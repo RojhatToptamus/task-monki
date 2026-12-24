@@ -6,6 +6,7 @@ import { DESIGN_OPERATIONS } from './design';
 import { DISCOURSE_OPERATIONS } from './discourse';
 import { PREVIEW_AGENT_OPERATIONS } from './previewAgent';
 import { PREVIEWS_OPERATIONS } from './previews';
+import { PROGRAMS_OPERATIONS } from './programs';
 import { REMOTE_WORK_OPERATIONS } from './remoteWork';
 import { REPOSITORIES_OPERATIONS } from './repositories';
 import { REVIEW_OPERATIONS } from './review';
@@ -29,6 +30,7 @@ export const HOST_OPERATIONS = {
   ...DISCOURSE_OPERATIONS,
   ...PREVIEW_AGENT_OPERATIONS,
   ...PREVIEWS_OPERATIONS,
+  ...PROGRAMS_OPERATIONS,
   ...REMOTE_WORK_OPERATIONS,
   ...REPOSITORIES_OPERATIONS,
   ...REVIEW_OPERATIONS,

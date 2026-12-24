@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { CLAUDE_AGENT_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
+import { resolveClaudeAgentAcpLoaderPath, resolveClaudeAgentAcpPath } from '../../core/agent/acp/AcpConnectionLaunch';
 import { resolveClientToolMcpServerPath } from '../../core/agent/clientTools/ClientToolBridge';
-import { resolveDesignBrowserRuntimePaths, resolveDesignBrowserSocketRoot } from '../../core/design/AgentBrowserRuntimePath';
+import { resolveDesignBrowserSocketRoot } from '../../core/design/AgentBrowserRuntimePath';
 import { resolveDesignSkillPackRoot } from '../../core/design/DesignSkillPack';
 import { createNodeOpenTargetHost } from '../../core/open/OpenTargetService';
 import { resolveOwnedProcessLauncherPath } from '../../core/process/ownedProcess';
@@ -11,7 +11,6 @@ import { taskWorktreeRoot } from '../../core/worktree/WorktreeService';
 import type { ConnectionKeyErrorCode, ConnectionKeyRequest, DesktopHostConfiguration, HostFailureReason, HostToMainMessage, MainToHostMessage, NativeCall } from '../../shared/host/desktopHost';
 import { KeychainUnavailableError, type ConnectionKeyAccess } from '../../core/connections/ConnectionService';
 import { createHost, type Host, type HostConfig } from '../composeHost';
-import { bundledProviderExecutables } from './bundledRuntimes';
 import { DesktopGitHostLender, desktopGitHostAccess } from './desktopGitHostLender';
 import { configureGitHubApi } from '../../core/github/GitHubApi';
 import { configureGitLabApi } from '../../core/gitlab/GitLabApi';
@@ -117,12 +116,6 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
     },
     service: ({ persistence }) => {
       const openTarget = createNodeOpenTargetHost();
-      const browser = configuration.designCanvas ? resolveDesignBrowserRuntimePaths(app) : undefined;
-      // The runtimes the app ships: `claude-agent-acp` runs on main's own binary as Node.
-      const bundled = bundledProviderExecutables({
-        ...(configuration.isPackaged ? { resourcesPath: configuration.resourcesPath } : {}),
-        appRoot: configuration.appPath
-      });
       return {
         worktreeRoot: taskWorktreeRoot(),
         agentCwd: configuration.providerRuntimeCwd,
@@ -132,12 +125,10 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
           keys: CONNECTION_KEYS,
           openSignInPage: (url: string) => native({ method: 'openExternal', args: [url] })
         },
-        bundledRuntimes: {
-          ...(bundled.codex ? { codex: bundled.codex } : {}),
-          ...(bundled.claudeAgentAcp ? { acp: { [CLAUDE_AGENT_ACP_PROFILE.descriptor.id]: { ...bundled.claudeAgentAcp, node: executable } } } : {})
-        },
+        programsRoot: path.join(userDataDir, 'programs'),
+        // Runs on main's own binary as Node.
+        claudeAdapter: { node: executable, loader: resolveClaudeAgentAcpLoaderPath(app), adapterEntry: resolveClaudeAgentAcpPath(app) },
         log: (message) => console.error(message),
-        ownInstallRoots: desktopOwnInstallRoots(configuration),
         ...(configuration.agentsDisabledReason
           ? { agentProviderStartupDisabledReason: configuration.agentsDisabledReason, allowAgentNetworkAccess: false }
           : {}),
@@ -153,35 +144,18 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
         discourseWorkspaceRoot: path.join(userDataDir, 'discourse-workspaces'),
         reviewSnapshotRoot: path.join(userDataDir, 'review-snapshots'),
         clientToolCredentialRoot: path.join(userDataDir, 'client-tool-credentials'),
-        ...(browser
+        ...(configuration.designCanvas
           ? {
               designRepositoryRoot: persistence.paths.designRepositoryRoot,
               designWorktreeRoot: persistence.paths.designWorktreeRoot,
               designDraftStore: persistence.designDrafts,
-              designBrowserExecutablePath: browser.executablePath,
-              designBrowserChromeExecutablePath: browser.browserExecutablePath,
               designBrowserScratchRoot: path.join(userDataDir, 'design-browser-runtime'),
-              designBrowserSocketRoot: resolveDesignBrowserSocketRoot(userDataDir),
-              designBrowserRequireCodeSignature: configuration.isPackaged
+              designBrowserSocketRoot: resolveDesignBrowserSocketRoot(userDataDir)
             }
           : {})
       };
     }
   };
-}
-
-/**
- * Task Monki's own install: the app's `node_modules`, in development and in the packaged
- * app's root, and the packaged resources, where the bundled runtimes are. The system connection's
- * discovery never takes a Codex found there for the person's own.
- */
-export function desktopOwnInstallRoots(configuration: Pick<DesktopHostConfiguration, 'isPackaged' | 'appPath' | 'resourcesPath'>): string[] {
-  const appRoot = configuration.appPath.replace(/\.asar$/u, '.asar.unpacked');
-  return [
-    path.join(configuration.appPath, 'node_modules'),
-    ...(appRoot !== configuration.appPath ? [path.join(appRoot, 'node_modules')] : []),
-    ...(configuration.isPackaged ? [configuration.resourcesPath] : [])
-  ];
 }
 
 export function hostFailureReason(error: unknown): HostFailureReason {

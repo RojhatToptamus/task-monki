@@ -242,7 +242,7 @@ export function createHttpHostTransport(baseUrl: string): HostTransport & { choo
     try {
       parsed = (await response.json()) as typeof parsed;
     } catch {
-      throw new HostRequestError(response.ok ? 'The server returned an invalid response.' : `HTTP ${response.status}`, 'FAILED', false, response.status);
+      throw new HostRequestError(response.ok ? 'The answer could not be read.' : `HTTP ${response.status}`, 'FAILED', false, response.status);
     }
     if (!response.ok) {
       throw new HostRequestError(parsed?.error?.message ?? `HTTP ${response.status}`, parsed?.error?.code ?? 'FAILED', parsed?.error?.retryable ?? false, response.status);

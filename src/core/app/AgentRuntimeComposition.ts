@@ -6,7 +6,9 @@ import type {
   TaskAgentRuntimeAccess
 } from '../agent/AgentRuntimeStore';
 import { AcpRuntimeAdapter } from '../agent/acp/AcpRuntimeAdapter';
-import { ACP_RUNTIME_PROFILES } from '../agent/acp/AcpRuntimeProfiles';
+import type { BundledAcpRuntime } from '../agent/acp/AcpConnectionLaunch';
+import { ACP_RUNTIME_PROFILES, CLAUDE_AGENT_ACP_PROFILE } from '../agent/acp/AcpRuntimeProfiles';
+import type { ProgramDownloads } from '../programs/ProgramDownloads';
 import { CodexAppServerAdapter, type CodexAppServerAdapterOptions } from '../agent/codex/CodexAppServerAdapter';
 import { OpenCodeAdapter } from '../agent/opencode/OpenCodeAdapter';
 import { TASK_MONKI_CODEX_BIN_ENV } from '../agent/codex/CodexRuntimeResolver';
@@ -25,24 +27,14 @@ export interface BuiltInAgentRuntimeOptions {
    * home or key from the host's connections.
    */
   connectionResolver?: (runtimeId: string) => AgentConnectionResolver;
-  /** The runtimes the app ships, each runtime family's choice after a named path and its variable. */
-  bundledRuntimes?: BundledAgentRuntimes;
-  /**
-   * Folders of Task Monki's own install: its `node_modules` and its packaged resources. The
-   * system connection's discovery skips any Codex inside them, so it never takes the app's own
-   * Codex for the person's.
-   */
-  ownInstallRoots?: readonly string[];
+  /** What the app downloads: Codex, the Agent SDK and Claude Code. */
+  downloads?: Pick<ProgramDownloads, 'entry'>;
+  /** The Claude adapter that ships with the app. */
+  claudeAdapter?: BundledClaudeAdapter;
 }
 
-/**
- * What the app ships of each provider runtime: Codex's executable, and each ACP runtime's
- * loader and adapter entry by its runtime id, which run on `node`, the app's own Electron as Node.
- */
-export interface BundledAgentRuntimes {
-  codex?: string;
-  acp?: Readonly<Record<string, { loader: string; adapterEntry: string; node: string }>>;
-}
+/** The Claude adapter that ships with the app: its loader and its entry, which run on `node`, the app's own Electron as Node. */
+export type BundledClaudeAdapter = Pick<BundledAcpRuntime, 'node' | 'loader' | 'adapterEntry'>;
 
 export function createBuiltInAgentRuntimes(
   store: SqliteTaskStore,
@@ -59,12 +51,14 @@ export function createBuiltInAgentRuntimes(
     clientToolBridge: options.clientToolBridge
   });
   const acp = ACP_RUNTIME_PROFILES.map((profile) => {
-    // A runtime that declares plans or keys runs their connections; one the app ships runs bundled.
+    // A runtime that declares plans or keys runs their connections; Claude's adapter ships with the app.
     const connects = profile.descriptor.ways.some((way) => way.way !== 'OWN_LOGIN');
-    const bundled = options.bundledRuntimes?.acp?.[profile.descriptor.id];
+    const { claudeAdapter, downloads } = options;
     const connections = {
       ...(connects && options.connectionResolver ? { connectionResolver: options.connectionResolver(profile.descriptor.id) } : {}),
-      ...(bundled ? { bundled: { ...bundled } } : {})
+      ...(profile === CLAUDE_AGENT_ACP_PROFILE && claudeAdapter && downloads
+        ? { bundled: { ...claudeAdapter, sdk: () => downloads.entry('claude-agent-sdk'), claudeCode: () => downloads.entry('claude-code') } }
+        : {})
     };
     return new AcpRuntimeAdapter(taskRuntime, runtimeStore, events, profile, {
       cwd: options.cwd,
@@ -79,8 +73,9 @@ export function createBuiltInAgentRuntimes(
   return [codex, openCode, ...acp];
 }
 
-/** The Codex adapter's options: its connections, its bundled Codex and the app's own install. */
+/** The Codex adapter's options: its connections and the downloaded Codex. */
 export function codexAdapterOptions(options: BuiltInAgentRuntimeOptions): CodexAppServerAdapterOptions {
+  const { downloads } = options;
   return {
     cwd: options.cwd,
     executable: options.codexExecutable,
@@ -88,8 +83,7 @@ export function codexAdapterOptions(options: BuiltInAgentRuntimeOptions): CodexA
     enforceBrowserDevBoundary: options.browserDevBoundary,
     designSkillRoot: options.designSkillRoot,
     ...(options.connectionResolver ? { connectionResolver: options.connectionResolver('codex') } : {}),
-    ...(options.bundledRuntimes?.codex ? { bundledExecutable: options.bundledRuntimes.codex } : {}),
-    ...(options.ownInstallRoots?.length ? { ownInstallRoots: [...options.ownInstallRoots] } : {})
+    ...(downloads ? { downloadedExecutable: () => downloads.entry('codex') } : {})
   };
 }
 

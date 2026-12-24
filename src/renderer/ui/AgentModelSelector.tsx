@@ -132,7 +132,7 @@ export function AgentModelSelector({
   fallbackSummary,
   selectionUnavailable = false,
   showSelectionError = true,
-  selectionUnavailableMessage = 'Choose an available provider and model.',
+  selectionUnavailableMessage = 'Choose a model.',
   showRuntimeLabel = true,
   runtimeStated = false,
   runtimeUnavailableReason,
@@ -541,12 +541,12 @@ export function AgentModelSelector({
               type="text"
               role="combobox"
               value={query}
-              aria-label="Search models and providers"
+              aria-label="Search models"
               aria-autocomplete="list"
               aria-controls={listboxId}
               aria-expanded={open}
               aria-activedescendant={activeOptionId}
-              placeholder="Search models and providers"
+              placeholder="Search models"
               onChange={(event) => {
                 setQuery(event.target.value);
                 setActiveOptionId(undefined);
@@ -607,7 +607,7 @@ export function AgentModelSelector({
                       ? discoveryLoading
                         ? 'Loading models…'
                         : discoveryFailed
-                          ? 'Retry model discovery'
+                          ? 'Load models again'
                           : 'Load models'
                       : option.model?.displayName ?? 'Default model';
                   const optionDisabled =
@@ -659,7 +659,7 @@ export function AgentModelSelector({
                       </span>
                       {option.kind === 'discovery' && discoveryFailed ? (
                         <small className="tm-agent-console__option-detail">
-                          Could not load models. Check the connection and try again.
+                          The models could not be loaded.
                         </small>
                       ) : null}
                     </button>
@@ -669,12 +669,12 @@ export function AgentModelSelector({
             ))}
             {runtimes.length === 0 ? (
               <div className="tm-agent-console__empty" role="presentation">
-                No agent supports this operation.
+                No agent can do this.
               </div>
             ) : pickerGroups.length === 0 ? (
               <div className="tm-agent-console__empty" role="presentation">
                 {query
-                  ? `No model matches “${query}”. Search matches model and provider names.`
+                  ? `No model matches “${query}”.`
                   : 'No models available.'}
               </div>
             ) : null}

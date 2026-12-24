@@ -11,6 +11,7 @@ import {
   type ConnectionAction,
   type DeclaredAgent
 } from '../model/connections';
+import type { ProgramDownload } from '../../shared/programs';
 import { groupedCode } from '../model/formatting';
 import { ActionMenu } from './ActionMenu';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -57,6 +58,8 @@ export interface SourceSteps {
   disconnect(connectionId: string): Promise<ConnectionSummary>;
   /** Forget, and what its confirmation says it removes; absent where nothing is forgotten (a team's key). */
   forget?: { run(connectionId: string): Promise<ConnectionSummary>; body: string };
+  /** Its agent's download, where this computer has one; Cancel ends it, or the sign-in that waits for it. */
+  download?: { start(): Promise<void>; cancel(): Promise<void> };
   /** Its place's sign-ins; absent where none is offered. */
   signIn?: SignInSteps;
   /**
@@ -135,15 +138,17 @@ type Pending = ConnectionAction | 'SUBMIT_CODE' | 'SAVE_KEY' | 'FORGET';
  * here and goes where its place keeps keys: the desktop's bridge to main, or sealed to the runner;
  * never to a host operation in the clear.
  */
-export function SourceArea({ agent, connection, steps, lead, onConfirm }: {
+export function SourceArea({ agent, connection, download, steps, lead, onConfirm }: {
   agent: DeclaredAgent;
   connection: ConnectionSummary;
+  /** What its agent still downloads. */
+  download?: ProgramDownload | undefined;
   steps: SourceSteps;
   lead?: ReactNode;
   onConfirm(confirmation: Confirmation): void;
 }) {
   const { signIn, saveKey, forget } = steps;
-  const view = sourceView(connection, agent);
+  const view = sourceView(connection, agent, download);
   // The steps take the focus as the step changes; the ways before them never do.
   const stepsRef = useRef<HTMLDivElement>(null);
   const lineId = useId();
@@ -171,6 +176,8 @@ export function SourceArea({ agent, connection, steps, lead, onConfirm }: {
 
   const run = (action: ConnectionAction) => {
     switch (action) {
+      case 'DOWNLOAD':
+        return steps.download ? void act(action, steps.download.start) : undefined;
       case 'SIGN_IN':
         // Its place's first way: This computer's browser, a runner's device code where the plan has one.
         return signIn ? void act(action, () => signIn.start(id, signInMethods(connection, agent)[0] ?? 'BROWSER')) : undefined;
@@ -181,7 +188,7 @@ export function SourceArea({ agent, connection, steps, lead, onConfirm }: {
           return signIn.start(id, 'DEVICE_CODE');
         }) : undefined;
       case 'CANCEL':
-        return signIn && signInId ? void act(action, () => signIn.cancel(signInId)) : undefined;
+        return signIn && signInId ? void act(action, () => signIn.cancel(signInId)) : steps.download ? void act(action, steps.download.cancel) : undefined;
       case 'SIGN_OUT':
       case 'SIGN_OUT_AGAIN':
       case 'REMOVE_KEY': {
@@ -211,7 +218,7 @@ export function SourceArea({ agent, connection, steps, lead, onConfirm }: {
   const busy = Boolean(pending);
   const button = (step: ConnectionAction, primary: boolean) => {
     // The plan is named by the way chosen beside it: its step is "Sign in".
-    const label = step === 'SIGN_IN' ? 'Sign in' : actionLabel(step, agent);
+    const label = download?.error && primary ? 'Try again' : step === 'SIGN_IN' ? 'Sign in' : actionLabel(step, agent);
     return (
       <BusyButton key={step} className={primary ? 'primary-button' : step === 'USE_CODE' ? 'ghost-button' : 'outline-button'}
         {...(primary ? { 'data-next-step': '' } : {})} state={action.state(step)} label={label} busyLabel={pendingLabel(step)} disabled={busy} onClick={() => run(step)} />
@@ -219,7 +226,7 @@ export function SourceArea({ agent, connection, steps, lead, onConfirm }: {
   };
   // One line: why nothing can be sent from here, why the last key did not get there, the source's
   // own state (connected, the account alone: the row's state names the plan), or the fact beside the field.
-  const own = connection.state === 'connected' && connection.account ? [connection.account.label] : view.line;
+  const own = connection.state === 'connected' && connection.account && !download ? [connection.account.label] : view.line;
   const lineText = blocked ? [blocked.line]
     : failure ? [failure]
       : own.length ? own
@@ -230,6 +237,9 @@ export function SourceArea({ agent, connection, steps, lead, onConfirm }: {
   const line = (
     <p id={lineId} className={tone ? `tm-settings__line tm-settings__line--${tone}` : 'tm-settings__line'} role="status">
       {lineText.length ? <FactLine facts={lineText} /> : null}
+      {view.percent === undefined ? null : (
+        <span className="tm-visually-hidden" role="progressbar" aria-label={`${agent.displayName} download progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
+      )}
     </p>
   );
   const trust = blocked?.onTrust;
@@ -283,6 +293,7 @@ export function SourceArea({ agent, connection, steps, lead, onConfirm }: {
 
 function pendingLabel(action: ConnectionAction): string {
   switch (action) {
+    case 'DOWNLOAD':
     case 'SIGN_IN':
     case 'USE_CODE':
       return 'Starting…';

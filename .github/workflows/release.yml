@@ -188,7 +188,6 @@ jobs:
       - name: Install dependencies and build
         run: |
           npm ci
-          npm run prepare:design-browser-runtime -- --arch=arm64
           npm run build
       - name: Import the certificate and create the signed DMG
         id: sign

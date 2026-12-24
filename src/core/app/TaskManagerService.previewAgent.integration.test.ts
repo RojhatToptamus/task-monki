@@ -236,7 +236,7 @@ describe('TaskManagerService Preview agent', () => {
     const primary = await scenario.service.startRun({ taskId: task.id });
     // The turn's repository comparison would fail as the task agent edits files.
     await expect(scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Inspect the configuration.' }))
-      .rejects.toThrow('Wait for the task agent to finish working in the worktree');
+      .rejects.toThrow('The task’s agent is working');
     expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.filter((item) => item.role === 'PREVIEW')).toEqual([]);
     await scenario.completeRun(primary.id);
 
@@ -317,11 +317,11 @@ describe('TaskManagerService Preview agent', () => {
     await expect(bridgeOf(scenario).invoke({
       tool: 'propose_preview_configuration', runId: first.runId!,
       arguments: { yaml: PROPOSAL_YAML, summary: 'Runs the server.' }
-    })).rejects.toThrow(/changed during/i);
+    })).rejects.toThrow(/changed while/i);
     await scenario.completeRun(first.runId!);
     await scenario.waitForSnapshot((snapshot) => snapshot.taskInstructions.some((item) => item.id === queued.id && item.status === 'HELD'));
     expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === queued.id)?.detail)
-      .toContain('Repository state changed during the read-only turn.');
+      .toContain('Files changed while the agent was only allowed to read.');
     expect((await scenario.store.getRun(first.runId!))?.status).toBe('FAILED');
     expect(scenario.agent.startedTurns).toHaveLength(1);
     expect(await fs.readFile(path.join(worktree.worktreePath, 'server.mjs'), 'utf8')).toBe('// unexpected change\n');

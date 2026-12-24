@@ -5,10 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHost, type Host, type HostConfig } from '../composeHost';
 import { nodeHostExecutables } from '../nodeExecutables';
-import { codexAdapterOptions } from '../../core/app/AgentRuntimeComposition';
-import { AppEventBus } from '../../core/runner/AppEventBus';
-import type { DesktopHostConfiguration } from '../../shared/host/desktopHost';
-import { desktopHostConfig, hostFailureReason } from './main';
+import { hostFailureReason } from './main';
 
 const roots: string[] = [];
 const hosts: Host[] = [];
@@ -75,33 +72,4 @@ describe('a desktop host that cannot open its profile', () => {
 
     expect(hostFailureReason(new Error('The design skill root is missing.'))).toBe('STARTUP');
   }, 60_000);
-});
-
-describe('the desktop host\'s own install', () => {
-  it('names the app\'s node_modules and packaged resources, so Codex discovery never takes the app\'s own Codex', async () => {
-    const configuration: DesktopHostConfiguration = {
-      userDataDir: '/profile', appVersion: 'test', isPackaged: true,
-      appPath: '/Applications/Task Monki.app/Contents/Resources/app.asar',
-      resourcesPath: '/Applications/Task Monki.app/Contents/Resources',
-      mainExecutable: '/Applications/Task Monki.app/Contents/MacOS/Task Monki',
-      defaultRepositoryPath: '', providerRuntimeCwd: '/profile/provider-runtime', designCanvas: false,
-      gitHostApiUrls: { GITHUB: 'https://api.github.com', GITLAB: 'https://gitlab.com/api/v4' }
-    };
-    const persistence = { paths: { connectionsRoot: '/profile/connections' } } as unknown as Parameters<HostConfig['service']>[0]['persistence'];
-    const options = await desktopHostConfig(configuration).service({ persistence, events: new AppEventBus() });
-    expect(options.ownInstallRoots).toEqual([
-      '/Applications/Task Monki.app/Contents/Resources/app.asar/node_modules',
-      '/Applications/Task Monki.app/Contents/Resources/app.asar.unpacked/node_modules',
-      '/Applications/Task Monki.app/Contents/Resources'
-    ]);
-    expect(options.connections?.root).toBe('/profile/connections');
-    // The composition hands them to Codex, whose resolver skips any Codex inside them.
-    const development = await desktopHostConfig({ ...configuration, isPackaged: false, appPath: '/src/task-monki' })
-      .service({ persistence, events: new AppEventBus() });
-    expect(development.ownInstallRoots).toEqual(['/src/task-monki/node_modules']);
-    expect(codexAdapterOptions({
-      cwd: '/tmp', browserDevBoundary: false,
-      clientToolBridge: {} as never, ownInstallRoots: development.ownInstallRoots!
-    }).ownInstallRoots).toEqual(['/src/task-monki/node_modules']);
-  });
 });

@@ -37,7 +37,7 @@ describe('Explicit worktree base selection', () => {
   it('requires a new confirmation when a branch moves and keeps one bound base after repeated or conflicting requests', async () => {
     const scenario = await scenarios.create();
     const task = await scenario.createTask();
-    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow('choose its base');
+    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow('Prepare the worktree first');
     await expect(scenario.service.prepareWorktree({ taskId: task.id } as never)).rejects.toThrow('explicit CREATE or RECOVER');
     const inspection = await scenario.service.inspectWorktreePreparation({ taskId: task.id });
     if (inspection.mode !== 'CREATE') throw new Error('Expected base selection.');
@@ -81,7 +81,7 @@ describe('Explicit worktree base selection', () => {
     // A person's change in it is never discarded.
     await fs.writeFile(path.join(prepared.worktree.worktreePath, 'mine.txt'), 'kept\n');
     const release = again.bases.find((base) => base.refName === 'refs/heads/release')!;
-    await expect(scenario.service.prepareWorktree(createInput(task.id, release))).rejects.toThrow('uncommitted or untracked');
+    await expect(scenario.service.prepareWorktree(createInput(task.id, release))).rejects.toThrow('uncommitted changes');
     await expect(fs.readFile(path.join(prepared.worktree.worktreePath, 'mine.txt'), 'utf8')).resolves.toBe('kept\n');
     await fs.rm(path.join(prepared.worktree.worktreePath, 'mine.txt'));
 
@@ -152,7 +152,7 @@ describe('Explicit worktree base selection', () => {
     if (prepared.outcome !== 'PREPARED') throw new Error('Expected a prepared worktree.');
     const worktree = prepared.worktree;
     await git(worktree.worktreePath, ['checkout', '-b', 'manually-switched']);
-    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow('Task Monki-owned branch');
+    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow('on another branch');
     expect((await scenario.store.snapshot()).runs).toHaveLength(0);
     await git(worktree.worktreePath, ['checkout', worktree.branchName]);
     await fs.writeFile(path.join(worktree.worktreePath, 'progress.txt'), 'saved work\n');
@@ -162,7 +162,7 @@ describe('Explicit worktree base selection', () => {
     const savedSha = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
     if (registration === 'registered') await fs.rm(worktree.worktreePath, { recursive: true });
     else await git(scenario.repositoryPath, ['worktree', 'remove', worktree.worktreePath]);
-    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow(/worktree/i);
+    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow(/moved or deleted/i);
     await expect(fs.access(worktree.worktreePath)).rejects.toThrow();
     await expect(scenario.service.prepareWorktree(createInput(task.id, base))).resolves.toMatchObject({ outcome: 'BASE_ALREADY_BOUND' });
     await expect(scenario.service.prepareWorktree({ taskId: task.id, intent: 'RECOVER' })).resolves.toMatchObject({
@@ -171,7 +171,7 @@ describe('Explicit worktree base selection', () => {
     await expect(fs.readFile(path.join(worktree.worktreePath, 'progress.txt'), 'utf8')).resolves.toBe('saved work\n');
     await git(scenario.repositoryPath, ['worktree', 'remove', worktree.worktreePath]);
     await git(scenario.repositoryPath, ['branch', '-f', worktree.branchName, base.sha]);
-    await expect(scenario.service.prepareWorktree({ taskId: task.id, intent: 'RECOVER' })).rejects.toThrow('different commit');
+    await expect(scenario.service.prepareWorktree({ taskId: task.id, intent: 'RECOVER' })).rejects.toThrow('moved outside Task Monki');
     await expect(fs.access(worktree.worktreePath)).rejects.toThrow();
     expect((await scenario.store.snapshot()).iterations).toHaveLength(1);
   }, 20_000);

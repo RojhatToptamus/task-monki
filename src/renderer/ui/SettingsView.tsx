@@ -22,6 +22,7 @@ import {
 import type { HostClient } from '../api/hostClient';
 import type { Appearance, ConnectionKeys } from '../api/platform/platform';
 import { connectionsStore } from '../api/connections';
+import { downloadsStore } from '../api/downloads';
 import { AgentsSettings, type ThisComputerAgents } from './AgentsSettings';
 import type { TeamConnections } from './TeamConnections';
 import { hubRunnerConnections } from './team/hubRunnerConnections';
@@ -218,6 +219,7 @@ function AgentsPane({ local, session, identities }: {
   // This computer's connections, where the platform has it; the browser asks it nothing.
   const thisComputer: ThisComputerAgents | undefined = local ? {
     store: connectionsStore(local.host),
+    downloads: downloadsStore(local.host),
     ops: local.host.ops,
     onChooseSource: local.onChooseSource,
     ...(local.connectionKeys ? { keys: local.connectionKeys } : {}),

@@ -29,7 +29,7 @@ export function codexCapabilities(input: {
       presets: [
         {
           id: 'isolated-read-only',
-          label: 'Isolated read-only',
+          label: 'Read-only',
           sandbox: 'READ_ONLY',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',
@@ -99,7 +99,7 @@ export function codexCapabilities(input: {
           )
         : unsupported(
             designBrowserVerification.detail ??
-              'The packaged Design browser runtime is unavailable.'
+              'The Design browser is unavailable.'
           )
     }
   };
@@ -123,7 +123,7 @@ export const CODEX_RUNTIME_DESCRIPTOR: AgentRuntimeDescriptor = {
   options: [
     {
       id: 'webSearch', label: 'Internet access', type: 'choice', default: 'disabled', browserDev: false,
-      description: 'Live enables web search and internet access for Design commands. Cached search keeps Design commands offline.',
+      description: 'Live also lets a Design’s commands use the internet.',
       choices: [{ value: 'disabled', label: 'Off' }, { value: 'cached', label: 'Cached search' }, { value: 'live', label: 'Live' }]
     },
     { id: 'mcpServers', label: 'MCP servers', type: 'switch', default: 'off', browserDev: false },

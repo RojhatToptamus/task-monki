@@ -195,7 +195,7 @@ export class AgentRuntimeRegistry {
   ): Promise<AgentRuntimeState> {
     const adapter = this.require(runtimeId);
     if (options.disabledRuntimeIds?.has(adapter.descriptor.id)) {
-      throw new Error(`${adapter.descriptor.displayName} is disabled.`);
+      throw new Error(`${adapter.descriptor.displayName} is turned off.`);
     }
     if (options.excludedRuntimeIds?.has(adapter.descriptor.id)) {
       throw new Error(
@@ -251,7 +251,7 @@ export class AgentRuntimeRegistry {
         runtime: adapter.descriptor,
         readiness: createRuntimeReadiness(
           'FAILED',
-          messages[0] ?? 'Runtime health could not be determined.',
+          messages[0] ?? 'The agent did not answer.',
           {
             diagnostics: messages.map((message) =>
               errorDiagnostic('RUNTIME_PREFLIGHT_FAILED', 'HEALTH', message)
@@ -301,7 +301,7 @@ export class AgentRuntimeRegistry {
           warningDiagnostic(
             'NATIVE_METADATA_UNAVAILABLE',
             'HEALTH',
-            'Native runtime metadata is unavailable.',
+            'No details from the agent.',
             cause instanceof Error ? cause.message : String(cause)
           )
         );
@@ -358,18 +358,18 @@ export class AgentRuntimeRegistry {
         runtime: adapter.descriptor,
         readiness: createRuntimeReadiness(
           'DISABLED',
-          `${adapter.descriptor.displayName} is disabled in Settings.`,
+          `${adapter.descriptor.displayName} is turned off.`,
           {
             diagnostics: [
               warningDiagnostic(
                 'RUNTIME_DISABLED',
                 'CONFIGURATION',
-                `${adapter.descriptor.displayName} is disabled for new agent work.`
+                `${adapter.descriptor.displayName} is turned off.`
               )
             ],
             nextAction: {
               kind: 'CONFIGURE',
-              label: 'Enable in Settings'
+              label: 'Turn on in Settings'
             }
           }
         ),
@@ -407,14 +407,14 @@ function modelCatalogFailurePreflight(
     ...preflight,
     readiness: createRuntimeReadiness(
       'FAILED',
-      'The runtime model catalog is unavailable.',
+      'The models could not be loaded.',
       {
         checks: {
           ...preflight.readiness.checks,
           modelCatalog: 'FAILED'
         },
         diagnostics: [...preflight.readiness.diagnostics, diagnostic],
-        nextAction: { kind: 'RETRY', label: 'Retry model discovery' }
+        nextAction: { kind: 'RETRY', label: 'Load models again' }
       }
     )
   };
@@ -539,7 +539,7 @@ async function safeCapabilities(
     maturity: 'unsupported',
     detail
   });
-  const detail = 'Runtime capability discovery failed.';
+  const detail = 'The agent did not answer.';
   return {
     runtimeId: adapter.descriptor.id,
     executionPolicy: {

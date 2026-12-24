@@ -53,18 +53,8 @@ function createIgnore(existingIgnore) {
     if (matchesExistingIgnore(existingIgnore, filePath)) {
       return true;
     }
-    return (
-      shouldIgnoreDataResource(filePath) ||
-      shouldKeepPinnedAgentBrowserSignature(filePath)
-    );
+    return shouldIgnoreDataResource(filePath);
   };
-}
-
-function shouldKeepPinnedAgentBrowserSignature(filePath) {
-  return (
-    path.basename(filePath) === 'agent-browser' &&
-    filePath.split(path.sep).includes('design-browser-runtime')
-  );
 }
 
 function matchesExistingIgnore(existingIgnore, filePath) {

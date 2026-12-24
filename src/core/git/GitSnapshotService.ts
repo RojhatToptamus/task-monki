@@ -123,7 +123,7 @@ export async function inspectExistingWorkSnapshot(worktree: GitComparison): Prom
   const snapshot = await inspectWorkingCopy(worktree);
   const after = await inspectGitWorkingTreeFingerprint(worktree.worktreePath);
   if (before !== after || snapshot.dirtyFingerprint !== before || snapshot.branch !== worktree.branchName) {
-    throw new Error('The checkout changed during inspection. Refresh and try again.');
+    throw new Error('The checkout changed meanwhile. Try again.');
   }
   return snapshot;
 }
@@ -135,7 +135,7 @@ export async function captureExistingWorkEvidence(
   snapshot ??= await inspectExistingWorkSnapshot(worktree);
   const diffEvidence = await buildDiffEvidence(worktree, true);
   if (snapshot.dirtyFingerprint !== await inspectGitWorkingTreeFingerprint(worktree.worktreePath)) {
-    throw new Error('The checkout changed during inspection. Refresh and try again.');
+    throw new Error('The checkout changed meanwhile. Try again.');
   }
   return { snapshot, diffEvidence };
 }

@@ -57,7 +57,6 @@ export interface PreviewDiagnosis {
   actionLabel: string;
   observed: string;
   unknown: string;
-  guarantee: string;
   excerpt?: string;
   command?: string;
 }

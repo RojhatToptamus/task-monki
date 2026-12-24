@@ -86,7 +86,7 @@ describe('buildPullRequestRecord', () => {
 
   it("never presents an earlier head's checks as current, and a merged pull request asks nothing", () => {
     const moved = buildPullRequestRecord({ pullRequest: pullRequest({ headRefOid: 'head-3' }), ciRollup: ci(), mergeSnapshot: merge({}) })!;
-    expect(moved.checks).toEqual({ summary: 'From an earlier head', tone: 'neutral', rows: [] });
+    expect(moved.checks).toEqual({ summary: 'From an earlier commit', tone: 'neutral', rows: [] });
     // Merge evidence for an earlier head says nothing about this one.
     expect(moved.merge).toBeUndefined();
 

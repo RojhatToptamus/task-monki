@@ -22,7 +22,7 @@ export async function inspectImportPreview(input: {
       }
     }
   }
-  if (!baseRef) throw new ImportPreviewError('No local comparison branch is available. Choose HEAD or a commit.');
+  if (!baseRef) throw new ImportPreviewError('There is no other local branch to compare with. Choose the last commit or a commit.');
   const baseSha = await git(input.worktreePath, ['rev-parse', '--verify', '--end-of-options', `${baseRef}^{commit}`])
     .then((sha) => sha.trim()).catch(() => { throw new ImportPreviewError('Enter a valid local branch or commit.'); });
   const snapshot = await inspectExistingWorkSnapshot({ ...input, baseRef, baseSha });
@@ -67,6 +67,6 @@ export async function inspectImportPreview(input: {
     }),
     fileCount, files,
     unavailableReason: snapshot.conflictedCount || snapshot.operationInProgress
-      ? 'Finish the current Git operation and resolve conflicts before importing.' : undefined
+      ? 'Finish the merge or rebase in this checkout first.' : undefined
   };
 }

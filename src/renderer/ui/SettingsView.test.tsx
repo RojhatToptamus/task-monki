@@ -184,7 +184,7 @@ describe('SettingsView', () => {
     );
 
     expect(html).toContain('No agent available');
-    expect(html).toContain('No agent supports this operation.');
+    expect(html).toContain('No agent can do this.');
     expect(html).not.toContain('Test model');
     expect(html).not.toContain('>Reasoning<');
     expect(html.match(/disabled=""/gu)).toHaveLength(1);

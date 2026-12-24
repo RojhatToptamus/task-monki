@@ -116,7 +116,7 @@ describe('TaskManagerService Design vertical slice', () => {
     const workspace = detail.currentWorktree!.worktreePath;
     await fs.writeFile(path.join(workspace, '.gitignore'), 'private.env\n');
     await fs.writeFile(path.join(workspace, 'private.env'), 'fake-secret=keep');
-    await expect(scenario.service.deleteTask({ taskId: detail.design.id, removeWorktree: true })).rejects.toThrow('ignored files');
+    await expect(scenario.service.deleteTask({ taskId: detail.design.id, removeWorktree: true })).rejects.toThrow('files that Git ignores');
     expect(await fs.readFile(path.join(workspace, 'private.env'), 'utf8')).toBe('fake-secret=keep');
     expect((await scenario.service.getDesign(detail.design.id)).design.status).toBe('ARCHIVED');
     const deleted = await scenario.service.deleteTask({ taskId: detail.design.id, removeWorktree: false });
@@ -216,9 +216,9 @@ readyPath: /ready
     await git(workspace, ['add', 'external.txt']);
     await git(workspace, ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'External commit']);
     detail = await scenario.service.getDesign(detail.task.id);
-    expect(detail.repositorySetup?.blocker).toContain('branch or commit changed');
+    expect(detail.repositorySetup?.blocker).toContain('on another branch or commit');
     expect(detail.repositorySetup?.workspaceChanged).not.toBe(true);
-    await expect(scenario.service.startDesign({ designId: detail.task.id, acceptWorkspaceSnapshotId: observed })).rejects.toThrow('branch or commit changed');
+    await expect(scenario.service.startDesign({ designId: detail.task.id, acceptWorkspaceSnapshotId: observed })).rejects.toThrow('on another branch or commit');
     expect(scenario.agent.startedTurns).toHaveLength(0);
     await scenario.service.cancelDesignTurn({ designId: detail.task.id, turnId: detail.turns[0]!.id });
   }, 30_000);
@@ -232,8 +232,8 @@ readyPath: /ready
     const internals = scenario.service as unknown as { applications: { host(directory: string): Promise<import('../preview/PreviewHost').PreviewHost> } };
     const host = await internals.applications.host((await scenario.store.getCurrentWorktree(detail.task.id))!.worktreePath);
     const reset = vi.spyOn(host, 'deleteData').mockRejectedValue(new Error('reset boundary reached'));
-    await expect(scenario.service.deleteApplicationPreviewData(request)).rejects.toThrow('Stop and settle');
-    await expect(scenario.service.stopApplicationPreview({ taskId: detail.task.id, expected: { active: null, candidate: null, latest: null } })).rejects.toThrow('Stop and settle');
+    await expect(scenario.service.deleteApplicationPreviewData(request)).rejects.toThrow('Stop the Design agent');
+    await expect(scenario.service.stopApplicationPreview({ taskId: detail.task.id, expected: { active: null, candidate: null, latest: null } })).rejects.toThrow('Stop the Design agent');
     await scenario.service.cancelDesignTurn({ designId: detail.task.id, turnId: detail.turns[0]!.id });
     await fs.writeFile(path.join(detail.currentWorktree!.worktreePath, 'external.txt'), 'keep these edits');
     await expect(scenario.service.deleteApplicationPreviewData(request)).rejects.toThrow('changed outside');

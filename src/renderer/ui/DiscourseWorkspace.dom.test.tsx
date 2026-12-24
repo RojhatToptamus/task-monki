@@ -109,7 +109,7 @@ describe('Discourse conversation loading', () => {
     const send = screen.getByRole('button', { name: policy === 'NONE' ? 'Post note' : 'Send' }) as HTMLButtonElement;
     await waitFor(() => expect(send.disabled).toBe(!enabled));
     if (enabled) expect(screen.queryByText(/image-capable|does not support image/)).toBeNull();
-    else expect(screen.getByRole('alert').textContent).toMatch(/does not support image/);
+    else expect(screen.getByRole('alert').textContent).toMatch(/cannot read images/);
   });
 
   it('clears adopted files after a send is recovered and sends the next message without them', async () => {

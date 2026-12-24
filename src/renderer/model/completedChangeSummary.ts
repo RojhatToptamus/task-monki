@@ -43,7 +43,7 @@ export function buildCompletedChangeSummary(
 
   return {
     fileCount: files.length,
-    title: `Captured Git changes in ${pluralize(files.length, 'file')}`,
+    title: `${pluralize(files.length, 'file')} changed`,
     additions,
     deletions,
     previewFiles,

@@ -152,7 +152,7 @@ function serverEnded(server: { status: string } | undefined): boolean {
 }
 
 /** Why startup ended a transient turn an earlier process left unfinished. */
-export const ABANDONED_TRANSIENT_TURN_REASON = 'Task Monki restarted before this turn finished; its provider process ended with the earlier process.';
+export const ABANDONED_TRANSIENT_TURN_REASON = 'Task Monki closed before the agent finished.';
 
 /** A review and a question in Ask share the Task read-only turn projection on the shared runtime-turn lane. */
 function isTaskReadOnlyTurnPurpose(
@@ -1240,7 +1240,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       if (!run) return undefined;
       if (run.status === 'RECOVERY_REQUIRED') {
         throw new Error(
-          run.terminalReason ?? 'The agent runtime turn requires recovery.'
+          run.terminalReason ?? 'The connection to the agent was lost.'
         );
       }
       if (!isTerminalRuntimeRun(run.status)) return undefined;
@@ -1278,7 +1278,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           (result) => {
             if (!result) {
               finish(() =>
-                reject(new Error('The provider reported completion without durable state.'))
+                reject(new Error('The agent finished, but its result could not be read.'))
               );
               return;
             }
@@ -1288,7 +1288,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         );
       });
       const timer = setTimeout(() => {
-        finish(() => reject(new Error('The agent runtime turn timed out.')));
+        finish(() => reject(new Error('The agent took too long and was stopped.')));
       }, timeoutMs);
       timer.unref();
       // A provider can settle between the first read and listener registration.
@@ -1400,7 +1400,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         status: 'failed',
         error:
           run.repositoryIntegrity.detail ??
-          'Task Monki could not verify the repository boundary for this read-only turn.',
+          'Task Monki could not check that the agent only read files.',
         completedAt:
           event.type === 'TERMINAL' ? event.completedAt : event.observedAt
       };
@@ -1437,13 +1437,13 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       if (!run.repositoryIntegrity?.beforeFingerprint || !afterFingerprint) {
         status = 'UNVERIFIABLE';
         failure =
-          'Task Monki could not verify the repository boundary for this read-only turn.';
+          'Task Monki could not check that the agent only read files.';
       } else if (
         run.repositoryIntegrity.beforeFingerprint !== afterFingerprint
       ) {
         status = 'CHANGED';
         failure =
-          'Repository state changed during the read-only turn. The changes were left in place as evidence.';
+          'Files changed while the agent was only allowed to read. The changes were left in place.';
       } else {
         status = 'UNCHANGED';
       }
@@ -1934,7 +1934,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         status: 'LOST',
         disconnectedAt: lostAt,
         exitedAt: lostAt,
-        exitReason: 'Task Monki restarted without the prior provider process.'
+        exitReason: 'Task Monki closed while the agent worked.'
       });
     }
     this.persistedServerOwnershipReconciled = true;
@@ -2579,7 +2579,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const reviewedTree = input.reviewedCode?.tree;
     return this.startPreparedTaskReadOnlyTurn(prepared, {
       startOperationId: `review-start:${prepared.run.id}`,
-      unconfirmedReason: 'Task Monki could not confirm whether the review started.',
+      unconfirmedReason: 'It is not clear whether the review started. Run it again.',
       // Recorded before the provider is asked, so even a review that ends at once finds the code it read.
       ...(reviewedTree
         ? {
@@ -2682,7 +2682,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     try {
       return await this.startPreparedTaskReadOnlyTurn(prepared, {
         startOperationId: `side-question-start:${prepared.run.id}`,
-        unconfirmedReason: 'Task Monki could not confirm whether the question started.',
+        unconfirmedReason: 'It is not clear whether the question was sent. Ask again.',
         attachments: async () => []
       });
     } catch (error) {
@@ -2767,7 +2767,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     if (!session.providerSessionId || !steeringSupport.supported || !adapter.steerTurn) {
       throw new Error(
         steeringSupport.supported
-          ? 'This provider session cannot steer the active turn.'
+          ? 'This agent takes no messages while it works. Queue the message instead.'
           : steeringSupport.reason
       );
     }
@@ -2854,7 +2854,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     if (run.status === 'RECOVERY_REQUIRED') {
       await this.resolveRecoveryRun(
         run,
-        'Recovery-required run was explicitly abandoned by the user.'
+        'You ended this run.'
       );
       return;
     }
@@ -2865,7 +2865,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         canonical.status === 'QUEUED' &&
         canonical.delivery === 'NOT_SENT'
       ) {
-        const terminalReason = 'Canceled before the turn was sent to the provider.';
+        const terminalReason = 'Canceled before the agent started.';
         const interrupted = await this.taskRuntime.applyTaskRuntimeEventIfRunStatus(
           createDomainEvent({
             type: 'AGENT_RUN_INTERRUPTED',
@@ -2899,7 +2899,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     if (canonical?.delivery === 'SENDING' || !run.providerTurnId) {
       throw new HostError(
         'BUSY',
-        'This turn is being sent to the provider. Stop it after the provider acknowledges it.',
+        'The agent is still starting. Stop it again in a moment.',
         true
       );
     }
@@ -2918,7 +2918,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       capabilities.turnInterruption.maturity === 'unsupported' ||
       !adapter.interruptTurn
     ) {
-      throw new Error('This provider session cannot interrupt the active turn.');
+      throw new Error('This agent cannot be stopped now.');
     }
     // A turn that ended while this Stop was on its way needs no stop and no error: the person wanted
     // it to end, and it did. A run that changed otherwise, as to recovery, is stopped as it now is.
@@ -2995,7 +2995,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     if (!run || run.status !== 'RECOVERY_REQUIRED') return;
     await this.resolveRecoveryRun(
       run,
-      'Recovery-required run was superseded by an explicit continue or retry action.'
+      'You continued without this run.'
     );
   }
 
@@ -3016,9 +3016,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     if (!run || run.purpose !== 'TASK_PREVIEW') throw new Error('The Preview analysis run is unavailable.');
     const session = await this.runtimeStore.getSession(run.sessionId);
     const before = run.repositoryIntegrity?.beforeFingerprint;
-    if (!session || !before) throw new Error('The Preview analysis has no verified repository baseline. Ask the agent again.');
+    if (!session || !before) throw new Error('The files could not be checked. Ask the agent again.');
     if (await inspectReadOnlyRepositoryState(session.executionContext) !== before) {
-      throw new Error('Repository state changed during Preview analysis. Review the changes and ask the agent again.');
+      throw new Error('Files changed while the Preview agent worked. Look at the changes, then ask again.');
     }
   }
 
@@ -3039,7 +3039,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const verified = await this.runtimeStore.getRun(runId);
     if (!verified || verified.repositoryIntegrity?.status === 'UNCHANGED') return undefined;
     const reason = verified.repositoryIntegrity?.detail ??
-      'Task Monki could not verify the repository boundary for this read-only turn.';
+      'Task Monki could not check that the agent only read files.';
     // An earlier check can have recorded the violation without failing the run.
     if (verified.status !== 'FAILED') await this.failRuntimeRunAfterIntegrityViolation(verified, reason, completedAt);
     return reason;
@@ -3144,7 +3144,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       current.id,
       {
         status: 'FAILED',
-        terminalReason: `${input.adapter.descriptor.displayName} could not resume its provider session during ${input.error.operation}. Task Monki started a replacement session without resending an uncertain turn.`
+        terminalReason: `${input.adapter.descriptor.displayName} could not continue the earlier conversation, so a new one started.`
       },
       `missing-provider-session-run:${current.id}`
     );
@@ -3524,7 +3524,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const activeRunCount = snapshot.runs.filter((run) => holdsTurn(run.status)).length;
     if (activeRunCount >= MAX_CONCURRENT_TURNS) {
       throw new TurnCapacityError(
-        `Task Monki allows at most ${MAX_CONCURRENT_TURNS} active agent turns.`
+        `${MAX_CONCURRENT_TURNS} agents already work. Wait for one to finish.`
       );
     }
   }

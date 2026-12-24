@@ -26,7 +26,7 @@ export function localBlock(text: { title: string; prompt: string } | undefined, 
   if (!state.modelSettled) return 'Choose a model';
   if (state.attachments === 'busy') return 'Adding files…';
   if (state.attachments === 'failed') return 'Remove the files that failed';
-  if (state.attachments === 'refused') return 'Remove attachments first';
+  if (state.attachments === 'refused') return 'Remove the files first';
   return undefined;
 }
 

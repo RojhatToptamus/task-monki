@@ -56,7 +56,7 @@ describe('Discourse response lifecycle', () => {
     const retry = vi.fn();
     render(<DiscourseResponseGroup wave={wave} aggregate={aggregate} streamDrafts={{}} onRetry={retry} onConfirm={vi.fn()} onStop={vi.fn()} />);
     await screen.findByText('First, make cancellation idempotent.');
-    expect(screen.getByText(/not a completed answer/)).toBeTruthy();
+    expect(screen.getByText(/part of the answer was kept/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ask again' }));
     expect(retry).toHaveBeenCalledWith('wave');
     expect(hostOps.readArtifact).toHaveBeenCalledWith({ artifactId: 'partial' });
@@ -69,7 +69,7 @@ describe('Discourse response lifecycle', () => {
     const confirm = vi.fn(), stop = vi.fn();
     render(<DiscourseResponseGroup wave={wave} aggregate={aggregate} streamDrafts={{}}
       onRetry={vi.fn()} onConfirm={confirm} onStop={stop} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Use updated context' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use new sources' }));
     expect(confirm).toHaveBeenCalledWith('wave');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(stop).toHaveBeenCalledWith('wave');

@@ -543,7 +543,7 @@ export class OpenCodeServerSupervisor implements OpenCodeSessionSupervisor {
       exitCode,
       signal,
       exitReason: unexpected
-        ? boundedDiagnostic('OpenCode exited unexpectedly.', diagnosticTail)
+        ? boundedDiagnostic('OpenCode stopped unexpectedly.', diagnosticTail)
         : 'OpenCode runtime shut down.'
     });
     if (this.server?.id === serverId) this.server = updated;

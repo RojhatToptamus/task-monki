@@ -65,7 +65,7 @@ export function DesignReadyMenu({
 }) {
   return (
     <DesignMenu
-      label={`Ready state ${ordinal} options`}
+      label={`Version ${ordinal} options`}
       compact
       items={[
         ...(canRestore ? [{

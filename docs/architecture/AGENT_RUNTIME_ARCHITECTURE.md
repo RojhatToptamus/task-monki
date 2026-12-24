@@ -502,7 +502,7 @@ Exact provider behavior belongs in
 ## Executable discovery
 
 Each runtime finds its provider CLI itself: Codex from settings,
-`TASK_MONKI_CODEX_BIN`, PATH, the Codex app bundle and editor extensions;
+`TASK_MONKI_CODEX_BIN`, PATH, the Codex app bundle, editor extensions and its download;
 OpenCode from settings, `TASK_MONKI_OPENCODE_BIN` and PATH; an ACP profile from
 settings, its `TASK_MONKI_*_ACP_BIN` and its candidate names on PATH; Settings ›
 Tools from its path setting, its environment variable and PATH. An executable
@@ -518,6 +518,41 @@ given, since an app opened from Finder or the Dock gets launchd's minimal one:
 on macOS the user's own (`~/.local/bin`, `~/.opencode/bin`, nvm's), then the
 system's common folders. The user's are those of the `HOME` the app was given, as every
 program it runs sees it, never the account's home from Electron.
+
+### Downloads
+
+The app ships no coding agent. `ProgramDownloads` (`src/core/programs`) gets
+Codex, the Claude Agent SDK, Claude Code and Design's browser from their makers'
+addresses when a person asks for what needs them. The order is the same for the
+own login, a plan and a key: a named path, then the person's own program where
+it is new enough, then the download. Grok and OpenCode are installed by the
+person. The Claude adapter ships with the app as one file.
+
+- `programs.json` lists the address, hash and sizes of each program for each
+  system. `npm run generate:programs` writes it from `package-lock.json`. Run it
+  after an agent's version changes. A test fails while the two differ.
+- A download uses HTTPS and follows no redirect. It stops above the listed size.
+  Nothing is unpacked before the whole file has the listed hash.
+- `<profile>/programs/<name>/<version>` appears by a rename once its files are
+  unpacked. A folder that exists is complete.
+- Cancel and quit keep the partial file, and the next download goes on from it.
+- A click on a sign-in, a saved key or Download starts a download. An agent that
+  was connected gets a new version at the app's start without a click. Its turns
+  are refused until the download ends.
+- `listProgramDownloads` and `download.updated` say what each agent, by its
+  runtime id, and Design still download. Settings › Agents and New design show it.
+
+If a company proxy blocks a download, install `@openai/codex` or
+`@agentclientprotocol/claude-agent-acp` with npm and choose its executable under
+Options in Settings › Agents.
+
+On Linux, Codex's sandbox is tried once before the first turn that needs it. If
+it does not start, the turn is refused and the agent's row says how to allow it.
+
+An agent's ways to connect are one list in its descriptor. A way that leaves the
+list is no longer shown, and a turn on it is refused, the own login included.
+Linux offers no Anthropic key: the scrub that keeps the key from the agent's
+commands also makes `package.json` and lock files read-only there.
 
 ## Agent environment
 

@@ -192,7 +192,7 @@ describe('TaskManagerService crash recovery', () => {
       ).resolves.toMatchObject({
         id: worktree.id,
         status: 'ERROR',
-        error: expect.stringContaining('could not verify this worktree after restart')
+        error: expect.stringContaining('could not be read after a restart')
       });
     } finally {
       await restarted.close();
@@ -270,7 +270,7 @@ describe('TaskManagerService crash recovery', () => {
         .filter((publication) => publication.iterationId === worktree.iterationId)
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
       expect(latest).toMatchObject({ status: 'FAILED', headSha });
-      expect(latest.error).toMatch(/retry is safe/iu);
+      expect(latest.error).toMatch(/push again/iu);
     } finally {
       await restarted.close();
     }

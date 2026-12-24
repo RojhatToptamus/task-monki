@@ -74,6 +74,7 @@ import {
   errorDiagnostic,
   infoDiagnostic,
   warningDiagnostic,
+  notDownloadedReadiness,
   tooOldReadiness
 } from '../AgentRuntimeReadiness';
 import { agentServersRequiringLossRecovery } from '../AgentRuntimeRecovery';
@@ -137,7 +138,8 @@ import {
   type PreparedAcpAttachmentDelivery
 } from './AcpAttachmentDelivery';
 import type { AcpNativeSessionState } from './AcpNativeSession';
-import { AgentTooOldError, compareAgentVersions } from '../agentVersion';
+import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from '../agentVersion';
+import type { ProgramName } from '../../programs/ProgramDownloads';
 import { ConnectionProcesses, MAX_CONNECTION_PROCESSES, type ConnectionProcessLane } from '../connectionProcesses';
 import {
   acpCapabilities,
@@ -374,7 +376,7 @@ export interface AcpRuntimeAdapterOptions
    */
   connectionResolver?: AgentConnectionResolver;
   /**
-   * The runtime shipped with the app: run where no executable is named, in place of
+   * The adapter shipped with the app: run where no executable is named, in place of
    * discovery on PATH.
    */
   bundled?: BundledAcpRuntime;
@@ -1427,8 +1429,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   /**
    * What each launch of this lane's process takes: a connection's folder and key, read
-   * again for every start, with its contract; or, on the system connection with the bundled
-   * runtime, the person's own Claude Code where they have one.
+   * again for every start, with its contract; and, on the bundled adapter, the Claude Code it runs.
    */
   private async prepareLaunch(): Promise<AcpLaunchPreparation> {
     const connectionId = this.options.connectionId;
@@ -1437,17 +1438,34 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const prepared = await acpConnectionLaunch(this.profile, launch);
     this.connectionKind = prepared.kind;
     this.sensitiveValues = [...this.hostSensitiveValues, ...(prepared.sensitiveValues ?? [])];
-    return prepared;
+    return this.withClaudeCode(prepared);
   }
 
-  private async systemLaunchPreparation(): Promise<AcpLaunchPreparation> {
-    if (!this.profile.connections?.launch.claudeCode) return {};
-    const runtime = await this.ensureResolvedRuntime();
-    if (!runtime.bundled) return {};
+  private systemLaunchPreparation(): Promise<AcpLaunchPreparation> {
+    return this.withClaudeCode({});
+  }
+
+  /** The bundled adapter runs the Claude Code that `CLAUDE_CODE_EXECUTABLE` names; one named in its place finds its own. */
+  private async withClaudeCode<T extends AcpLaunchPreparation>(preparation: T): Promise<T> {
+    if (!(await this.ensureResolvedRuntime()).bundled) return preparation;
+    const executable = (await this.newEnoughClaudeCode()) ?? this.options.bundled?.claudeCode();
+    if (!executable) throw new AgentNotDownloadedError(this.descriptor);
+    return { ...preparation, launchEnvironment: { ...preparation.launchEnvironment, CLAUDE_CODE_EXECUTABLE: executable } };
+  }
+
+  private async newEnoughClaudeCode(): Promise<string | undefined> {
     const own = await this.ownClaudeCode();
-    if (!own) return {};
-    if (own.version && compareAgentVersions(own.version, OLDEST_CLAUDE_CODE_VERSION) < 0) throw new AgentTooOldError(this.descriptor, own.version);
-    return claudeCodeLaunch(own.executable);
+    return own?.version && compareAgentVersions(own.version, OLDEST_CLAUDE_CODE_VERSION) >= 0 ? own.executable : undefined;
+  }
+
+  /** The bundled adapter's Agent SDK, and Claude Code where the person has none that is new enough. */
+  private async missingPrograms(): Promise<ProgramName[]> {
+    const { bundled } = this.options;
+    if (!bundled || this.configuredExecutable) return [];
+    return [
+      ...(bundled.sdk() ? [] : ['claude-agent-sdk' as const]),
+      ...(bundled.claudeCode() || (await this.newEnoughClaudeCode()) ? [] : ['claude-code' as const])
+    ];
   }
 
   private async resolveConnectionLaunch(connectionId: string): Promise<AgentConnectionLaunch> {
@@ -6281,7 +6299,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   private async handleRuntimeLoss(
     serverInstanceId: string,
-    reason = `${this.descriptor.displayName} exited unexpectedly.`
+    reason = `${this.descriptor.displayName} stopped unexpectedly.`
   ): Promise<void> {
     reason = this.redactProviderText(reason);
     if (this.ownsTaskSessions()) {
@@ -7139,7 +7157,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       signOut: (launch) => this.signOutConnection(launch),
       stopConnection: (connectionId) => this.stopConnection(connectionId),
       refreshConnection: (connectionId) => this.refreshConnection(connectionId),
-      ownInstall: () => this.readOwnInstall()
+      ownInstall: () => this.readOwnInstall(),
+      missingPrograms: () => this.missingPrograms()
     };
   }
 
@@ -7167,8 +7186,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const file = await fs.realpath(executable).catch(() => executable);
     const key = `${file} ${(await fs.stat(file).catch(() => undefined))?.mtimeMs}`;
     if (this.ownClaudeCodeVersion?.key !== key) {
-      const command = await this.commandOf(claudeCodeLaunch(executable));
-      const output = await runConnectionCommand(command, ['--cli', '--version']).catch(() => undefined);
+      const output = await runConnectionCommand({
+        executable,
+        argv: [],
+        env: acpLaunchEnvironment({ environment: this.options.environment ?? process.env, policy: this.profile.environmentPolicy }),
+        cwd: this.options.cwd,
+        sensitiveValues: this.hostSensitiveValues
+      }, ['--version']).catch(() => undefined);
       const version = /^\s*(\d+\.\d+\.\d+[-+.0-9A-Za-z]*)/u.exec(output?.stdout ?? '')?.[1];
       this.ownClaudeCodeVersion = { key, ...(version ? { version } : {}) };
     }
@@ -7196,7 +7220,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     launch: AgentConnectionLaunch
   ): Promise<AcpCommandLaunch & { kind: ConnectionKind }> {
     const runtime = await this.ensureResolvedRuntime();
-    const prepared = await acpConnectionLaunch(this.profile, launch);
+    const prepared = await this.withClaudeCode(await acpConnectionLaunch(this.profile, launch));
     return {
       kind: prepared.kind,
       executable: runtime.executable,
@@ -7255,15 +7279,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   /**
    * The system connection's command: the runtime's launch with the person's own
    * environment under the profile's contract, their own Claude folder, and on the bundled adapter
-   * their own Claude Code where they have one, as its process runs.
+   * the Claude Code it runs.
    */
   private async systemCommand(): Promise<AcpCommandLaunch> {
-    return this.commandOf(await this.systemLaunchPreparation());
-  }
-
-  /** A command on the person's own environment, launched as `preparation` says. */
-  private async commandOf(preparation: AcpLaunchPreparation): Promise<AcpCommandLaunch> {
     const runtime = await this.ensureResolvedRuntime();
+    const preparation = await this.systemLaunchPreparation();
     return {
       executable: runtime.executable,
       argv: [...(runtime.launchPrefixArgv ?? [])],
@@ -7556,16 +7576,12 @@ function acpRuntimeDiagnostics(authenticationAdvertised: boolean): AgentRuntimeD
   ];
 }
 
-/** Runs the adapter on `executable`: it starts the Claude Code that `CLAUDE_CODE_EXECUTABLE` names, else its own. */
-function claudeCodeLaunch(executable: string): AcpLaunchPreparation {
-  return { launchEnvironment: { CLAUDE_CODE_EXECUTABLE: executable } };
-}
-
 function acpFailureReadiness(
   profile: AcpRuntimeProfile,
   cause: unknown,
   sensitiveValues: readonly string[] = []
 ) {
+  if (cause instanceof AgentNotDownloadedError) return notDownloadedReadiness(profile.descriptor);
   const message = redactCredentialText(errorMessage(cause), sensitiveValues);
   if (cause instanceof AcpRuntimeResolutionError) {
     const found = cause.code === 'ACP_RUNTIME_INCOMPATIBLE';

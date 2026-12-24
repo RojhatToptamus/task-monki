@@ -133,7 +133,7 @@ export function ReviewPanel({
               <span className="tm-reviewcard__activity-k">Reviewer reported</span>
               <div className="tm-reviewcard__activity-row">
                 <span className="tm-reviewcard__activity-text">
-                  {reviewActivity?.label ?? 'Preparing review context.'}
+                  {reviewActivity?.label ?? 'Reading the changes.'}
                 </span>
               </div>
             </div>
@@ -198,7 +198,7 @@ function RawReviewOutput({
           {textExcerpt
             ? loadedReviewOutput === undefined
               ? 'Raw review output excerpt'
-              : 'Retained review artifact'
+              : 'Raw review output'
             : 'Raw review output'}
         </span>
       </summary>
@@ -217,10 +217,10 @@ function RawReviewOutput({
               disabled={loading}
               onClick={onLoad}
             >
-              {loading ? 'Loading review artifact…' : 'Load available review artifact'}
+              {loading ? 'Loading…' : 'Show all of it'}
             </button>
           ) : textExcerpt.availableContent.kind === 'NOT_AVAILABLE' ? (
-            <p>Additional content is not available from retained evidence.</p>
+            <p>The rest was not kept.</p>
           ) : null}
           {error ? <div className="tm-error">{error}</div> : null}
         </div>
@@ -305,8 +305,8 @@ function reviewBody(
           : verdict === 'INCONCLUSIVE' ? 'was inconclusive'
             : undefined;
     return own(earlier
-      ? `The diff changed after this review, which ${earlier} on the earlier version.`
-      : 'The diff changed after this review.');
+      ? `The code changed since this review, which ${earlier}.`
+      : 'The code changed since this review.');
   }
   if (reviewRun?.terminalReason) {
     return own(reviewRun.terminalReason);
@@ -319,14 +319,14 @@ function reviewBody(
     case 'NEEDS_CHANGES':
       return undefined;
     case 'PASSED':
-      return own('No blocking issues in the reviewed diff.');
+      return own('No issues that must be fixed.');
     case 'INCONCLUSIVE':
       return own('The review finished without a clear verdict.');
     case 'FAILED':
       return own('The review did not complete.');
     case 'CANCELED':
-      return own('The partial review result was discarded.');
+      return own('It stopped before it had a result.');
     case 'RUNNING':
-      return own('Reviewing the current diff.');
+      return own('Reading the changes.');
   }
 }

@@ -1,10 +1,12 @@
 import { Pending } from './pending';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { agentOptionValues, updateAgentWords, type AgentOption } from '../../shared/agent';
 import { systemConnectionId, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
 import type { AgentRuntimeState, TaskManagerAppSettings, UpdateAppSettingsRequest } from '../../shared/contracts';
 import type { ConnectionOperations, ConnectionsStore } from '../api/connections';
+import type { DownloadsStore } from '../api/downloads';
 import type { ConnectionKeys } from '../api/platform/platform';
+import type { ProgramDownload } from '../../shared/programs';
 import { agentSourceState, type AgentSourceState } from '../model/agentSourceState';
 import {
   chosenSource,
@@ -15,6 +17,7 @@ import {
 } from '../model/connections';
 import { runtimeReadinessView } from '../model/runtimeReadiness';
 import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
+import { CopyIconButton } from './CopyIconButton';
 import { DisclosureChevron } from './DisclosureChevron';
 import { ExecutableSetting } from './ExecutableSetting';
 import { FactLine } from './FactLine';
@@ -27,6 +30,7 @@ import { useConnections } from './useConnections';
 export interface ThisComputerAgents {
   store: ConnectionsStore;
   ops: ConnectionOperations;
+  downloads: DownloadsStore;
   /** Makes a source its agent's active source: each task's next turn runs on it. */
   onChooseSource(runtimeId: string, connectionId: string): Promise<void>;
   /** The desktop's key entry; without it, a key shows its state and takes no key. */
@@ -73,6 +77,7 @@ function ThisComputerSection({ local, rows }: { local: ThisComputerAgents; rows:
   const { store, keys, runtimes } = local;
   // The connections and each agent's active source, as one reading the host's `connection.updated` refreshes.
   const { connections, active = NO_ACTIVE_SOURCES, error: readError } = useConnections(local.cover ? undefined : store, false);
+  const downloads = useSyncExternalStore(local.downloads.subscribe, local.downloads.state);
   const [error, setError] = useState<string>();
   const [confirm, setConfirm] = useState<Confirmation>();
   // Where main keeps no key in an OS keychain (Linux's `basic_text`), no key is taken.
@@ -95,7 +100,7 @@ function ThisComputerSection({ local, rows }: { local: ThisComputerAgents; rows:
     : (
       <div className="tm-settings__list">
         {runtimes.map((runtime) => (
-          <LocalAgentRow key={runtime.preflight.runtime.id} runtime={runtime} connections={connections} active={active} local={local}
+          <LocalAgentRow key={runtime.preflight.runtime.id} runtime={runtime} download={downloads[runtime.preflight.runtime.id]} connections={connections} active={active} local={local}
             {...(keys && keychain ? { keys } : {})} rows={rows} onConfirm={setConfirm} onError={setError} />
         ))}
       </div>
@@ -126,8 +131,9 @@ function customExecutableWords(own: OwnLogin | undefined): string | undefined {
  * only where one is found that can run; one not found where Task Monki looks, where nothing else of
  * the agent can run, says so.
  */
-function LocalAgentRow({ runtime, connections, active: kept, local, keys, rows, onConfirm, onError }: {
+function LocalAgentRow({ runtime, download, connections, active: kept, local, keys, rows, onConfirm, onError }: {
   runtime: AgentRuntimeState;
+  download?: ProgramDownload | undefined;
   connections: readonly ConnectionSummary[];
   active: ActiveConnections;
   local: ThisComputerAgents;
@@ -162,10 +168,11 @@ function LocalAgentRow({ runtime, connections, active: kept, local, keys, rows, 
   const recovering = mine.reduce((count, connection) => count + (connection.recoveringTurns ?? 0), 0);
   const held = running > 0 ? (running === 1 ? '1 turn running' : `${running} turns running`) : recovering > 0 ? 'Recovery required' : undefined;
   const readiness = runtime.preflight.readiness;
+  const sandbox = readiness.diagnostics.find((diagnostic) => diagnostic.code === 'SANDBOX_BLOCKED');
   // A provider-inert profile runs no agent, and a named executable that cannot run blocks every way.
   const blocked = readiness.status === 'DISABLED' ? readiness.detail : executable ? customExecutableWords(own) : undefined;
   const state: AgentSourceState = !on ? { text: 'Off' } : missing ? { text: 'Not found' }
-    : blocked ? { text: blocked, tone: 'blocked' } : agentSourceState(chosen, agent);
+    : blocked ? { text: blocked, tone: 'blocked' } : agentSourceState(chosen, agent, download);
   const choose = async (connection: ConnectionSummary) => {
     if (connection.id === chosen?.id) return;
     setChoosing(connection.id);
@@ -189,13 +196,14 @@ function LocalAgentRow({ runtime, connections, active: kept, local, keys, rows, 
       setSwitching(false);
     }
   };
-  const { ops, store } = local;
+  const { ops, store, downloads } = local;
   // This computer's host signs in and out, and main opens the sign-in page; a key goes to main's
   // keychain, never to a host operation.
   const steps: SourceSteps = {
     take: (connection, replacing) => store.take(connection, replacing),
     disconnect: (connectionId) => ops.disconnectConnection({ connectionId }),
     forget: { run: (connectionId) => ops.forgetConnection({ connectionId }), body: 'What it keeps on this computer is removed.' },
+    download: { start: () => downloads.start(agent.id), cancel: () => downloads.cancel(agent.id) },
     signIn: {
       start: (connectionId, method) => ops.startConnectionSignIn({ connectionId, method }),
       submitCode: (_connectionId, signInId, code) => ops.submitConnectionCode({ signInId, code }),
@@ -210,9 +218,16 @@ function LocalAgentRow({ runtime, connections, active: kept, local, keys, rows, 
   return (
     <SettingsDisclosureRow name={agent.displayName} label={<AgentName agent={agent} />} state={state.text} tone={state.tone} open={rows.open === id} onToggle={() => rows.toggle(id)}>
       {on && !missing && !blocked ? (chosen
-        ? <SourceArea key={chosen.id} agent={agent} connection={chosen} steps={steps} lead={ways} onConfirm={onConfirm} />
+        ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />
         : <div className="tm-settings__open-line">{ways}</div>) : null}
       {on && !missing && !blocked && heldOwn ? <p id={ownReasonId} className="tm-settings__line"><FactLine facts={heldOwn} /></p> : null}
+      {on && !missing && !blocked && chosen?.state !== 'connected' ? <p className="tm-settings__line">You use your own account, under the provider's terms.</p> : null}
+      {on && sandbox ? (
+        <div className="tm-settings__open-line">
+          <p className="tm-settings__line tm-settings__line--waiting">{sandbox.message}{sandbox.detail ? <> <code>{sandbox.detail}</code></> : null}</p>
+          {sandbox.detail ? <CopyIconButton value={sandbox.detail} label="Copy command" size={13} className="tm-iconbtn" /> : null}
+        </div>
+      ) : null}
       <div className="tm-settings__foot">
         {on ? <AgentOptions runtime={runtime} agent={agent} executable={executable} open={Boolean(executable && blocked)} local={local} /> : <span />}
         <div className="tm-settings__steps">

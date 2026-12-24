@@ -67,9 +67,7 @@ export interface RunFailureBannerViewModel {
 }
 
 export interface TaskCompletionEvidenceViewModel {
-  label: 'Marked done' | 'Merged' | 'Completion unknown';
-  /** How the task came to be done, when the label alone does not say it. */
-  detail?: string;
+  label: 'Marked done' | 'Merged' | 'Done';
 }
 
 export function describeTaskCompletionEvidence(
@@ -92,10 +90,7 @@ export function describeTaskCompletionEvidence(
     (latestTransition.payload as Record<string, unknown>).toPhase === 'DONE'
   );
   if (markedDone) {
-    return {
-      label: 'Marked done',
-      detail: 'Accepted in Task Monki, not independently verified.'
-    };
+    return { label: 'Marked done' };
   }
   if (
     completionPolicyRequiresMerge(task.completionPolicy) &&
@@ -104,10 +99,7 @@ export function describeTaskCompletionEvidence(
     // The merge is how it ended; its date and method are the pull request's record.
     return { label: 'Merged' };
   }
-  return {
-    label: 'Completion unknown',
-    detail: 'Task Monki cannot tell how this task reached Done.'
-  };
+  return { label: 'Done' };
 }
 
 export interface TaskClosureViewModel {
@@ -138,7 +130,7 @@ export function describeTaskClosure(
   const at = closing?.receivedAt;
   if (task.workflowPhase === 'DONE') {
     const evidence = describeTaskCompletionEvidence(task, events);
-    return { label: evidence?.label ?? 'Done', detail: evidence?.detail, ...(at ? { at } : {}) };
+    return { label: evidence?.label ?? 'Done', ...(at ? { at } : {}) };
   }
   const reason = (closing?.payload as Record<string, unknown> | null)?.reason;
   // A transition the person asked for without a reason records only that its guard passed.
@@ -183,8 +175,8 @@ export function describeRunFailureBanner(
     case 'RECOVERY_REQUIRED':
       return {
         status: task.projection.agentRun,
-        title: task.projection.agentRun === 'LOST' ? 'Runtime lost' : 'Recovery required',
-        detail: 'Task Monki could not confirm how the run ended and will not resubmit it on its own.',
+        title: 'Connection lost',
+        detail: 'The agent may not have finished. Check its changes before you continue.',
         ...(recordedReason ? { reportedReason: asSentence(recordedReason) } : {})
       };
     default:
@@ -325,7 +317,7 @@ function describeDeliveryProgress(
     return describeAttentionStatus(outOfStep);
   }
   if (projection.ciChecks === 'STALE') {
-    return { label: 'Checks stale', tone: 'action' };
+    return { label: 'Checks out of date', tone: 'action' };
   }
   return undefined;
 }

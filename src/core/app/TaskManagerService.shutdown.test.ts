@@ -138,12 +138,12 @@ describe('TaskManagerService shutdown coordination', () => {
     expect(calls).toEqual(['store-init']);
     releaseStoreInit();
 
-    await expect(firstInit).rejects.toThrow('Task Manager is shutting down.');
+    await expect(firstInit).rejects.toThrow('Task Monki is closing.');
     await shutdown;
     expect(calls).toEqual(['store-init', 'agent-shutdown', 'preview-shutdown']);
     expect(calls).not.toContain('settings-read');
     expect(internals.lifecycleState).toBe('STOPPED');
-    await expect(service.init()).rejects.toThrow('Task Manager is shutting down.');
+    await expect(service.init()).rejects.toThrow('Task Monki is closing.');
   });
 
   it('joins active task actions and rejects actions submitted after shutdown begins', async () => {
@@ -193,7 +193,7 @@ describe('TaskManagerService shutdown coordination', () => {
     expect(shutdownSettled).toBe(false);
     await expect(
       internals.withTaskAction('task-2', 'Agent run', async () => undefined)
-    ).rejects.toThrow('Task Manager is shutting down.');
+    ).rejects.toThrow('Task Monki is closing.');
 
     releaseAction();
     await expect(action).resolves.toBe('finished');
@@ -328,7 +328,7 @@ describe('TaskManagerService shutdown coordination', () => {
     expect(internals.activeControlActions.size).toBe(0);
     expect(internals.lifecycleState).toBe('STOPPED');
     expect(() => service.updateAppSettings({ theme: 'dark' })).toThrow(
-      'Task Manager is shutting down.'
+      'Task Monki is closing.'
     );
   });
 

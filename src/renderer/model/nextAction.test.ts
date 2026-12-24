@@ -34,7 +34,7 @@ function createTask(overrides: Partial<Task> = {}): Task {
 }
 
 function clean(): FinishEvidenceState {
-  return { mode: 'clean', warnings: [] };
+  return { mode: 'clean' };
 }
 
 function baseInput(overrides: Partial<NextActionInput> = {}): NextActionInput {
@@ -69,8 +69,7 @@ describe('selectNextAction', () => {
 
   it('lets the owner finish without running the agent review', () => {
     const override: FinishEvidenceState = {
-      mode: 'override',
-      warnings: [{ title: 'No passing review is recorded.', detail: 'x' }]
+      mode: 'override'
     };
     const ids = (input: Partial<NextActionInput>) =>
       selectNextAction(baseInput(input)).secondaries.map((choice) => choice.id);
@@ -81,7 +80,7 @@ describe('selectNextAction', () => {
     expect(ids({ reviewStatus: 'NEEDS_CHANGES', reviewHasActionableFindings: true, finishEvidence: override }))
       .toEqual(['run-review-again', 'mark-done-anyway']);
     // A policy that still needs merge evidence blocks Mark done, not Commit.
-    expect(ids({ finishEvidence: { mode: 'blocked', warnings: [] }, canCommit: true })).toEqual(['commit']);
+    expect(ids({ finishEvidence: { mode: 'blocked' }, canCommit: true })).toEqual(['commit']);
     // Nothing to finish yet, and nothing while work is in flight.
     expect(ids({ hasReviewSource: false, finishEvidence: override })).toEqual([]);
     expect(ids({ runInFlight: true, finishEvidence: override })).toEqual([]);
@@ -94,13 +93,13 @@ describe('selectNextAction', () => {
     }));
 
     // The agent review no longer leads after delivery; the policy decides how to finish.
-    expect(merged({ mode: 'clean', warnings: [] }).primary?.id).toBe('mark-done');
+    expect(merged({ mode: 'clean' }).primary?.id).toBe('mark-done');
     // Marking done despite open evidence is offered as the owner's override, never the lead.
-    const override = merged({ mode: 'override', warnings: [{ title: 'No passing review is recorded.', detail: 'x' }] });
+    const override = merged({ mode: 'override' });
     expect(override.primary).toBeUndefined();
     expect(override.secondaries.map((choice) => choice.id)).toEqual(['mark-done-anyway']);
     // A policy still waiting on verified checks leaves nothing to press, only requirements.
-    const blocked = merged({ mode: 'blocked', warnings: [] });
+    const blocked = merged({ mode: 'blocked' });
     expect(blocked.primary).toBeUndefined();
     expect(blocked.title).toBe('Merged');
   });
@@ -108,7 +107,7 @@ describe('selectNextAction', () => {
   it('keeps finishing to the Review phases', () => {
     const inProgress = selectNextAction(baseInput({
       task: createTask({ workflowPhase: 'IN_PROGRESS' }),
-      finishEvidence: { mode: 'override', warnings: [{ title: 'No passing review is recorded.', detail: 'x' }] },
+      finishEvidence: { mode: 'override' },
       canCommit: true
     }));
 
@@ -156,7 +155,7 @@ describe('selectNextAction', () => {
     const pending = selectNextAction(baseInput({
       implementationRunStatus: 'COMPLETED', awaitingMoveToReview: true, outcomePending: true, hasReviewSource: false
     }));
-    expect(pending).toMatchObject({ title: 'Capturing Git changes', secondaries: [] });
+    expect(pending).toMatchObject({ title: 'Reading the changes', secondaries: [] });
     expect(pending.primary).toBeUndefined();
   });
 
@@ -273,7 +272,7 @@ describe('selectNextAction', () => {
 
   it('never leads with the mark-done override when there is nothing to commit', () => {
     const model = selectNextAction(
-      baseInput({ reviewStatus: 'PASSED', finishEvidence: { mode: 'override', warnings: [] }, canCommit: false })
+      baseInput({ reviewStatus: 'PASSED', finishEvidence: { mode: 'override' }, canCommit: false })
     );
     expect(model.primary).toBeUndefined();
     expect(model.secondaries.map((choice) => choice.id)).toEqual(['mark-done-anyway']);
@@ -283,7 +282,7 @@ describe('selectNextAction', () => {
     const model = selectNextAction(
       baseInput({
         reviewStatus: 'PASSED',
-        finishEvidence: { mode: 'override', warnings: [] },
+        finishEvidence: { mode: 'override' },
         canCommit: true
       })
     );
@@ -296,7 +295,7 @@ describe('selectNextAction', () => {
     const model = selectNextAction(
       baseInput({
         reviewStatus: 'PASSED',
-        finishEvidence: { mode: 'blocked', warnings: [] }
+        finishEvidence: { mode: 'blocked' }
       })
     );
     expect(model.primary).toBeUndefined();

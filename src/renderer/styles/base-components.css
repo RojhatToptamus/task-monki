@@ -1098,7 +1098,8 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
 
 .tm-composer.tm-composer--paused { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .tm-composer.tm-composer--paused textarea { min-height: calc(var(--h-toolbar) + 12px); height: calc(var(--h-toolbar) + 12px); max-height: calc(var(--h-toolbar) + 12px); padding: 10px 12px; overflow: hidden; resize: none; color: var(--text-disabled); }
-.tm-composer--paused .tm-composer__toolbar { border-top: 0; padding: 6px; }
+/* As a size container the toolbar would report no width to its track, and Stop would stand outside the field. */
+.tm-composer--paused .tm-composer__toolbar { container-type: normal; border-top: 0; padding: 6px; }
 .tm-composer--paused > :not(textarea):not(.tm-composer__toolbar):not(label) { grid-column: 1 / -1; }
 
 /* Surfaces enter and leave (DESIGN.md §12) through one mechanism, `presence.tsx`.

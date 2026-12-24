@@ -94,7 +94,7 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
         <div className="tm-main__head">
           <div>
             <h1 className="tm-main__title">{listedTitle ?? 'Task'}</h1>
-            <span className="tm-main__subtitle">Task detail could not be loaded.</span>
+            <span className="tm-main__subtitle">The task could not be loaded.</span>
           </div>
         </div>
         <div className="tm-error tm-error--page">{read.error}</div>

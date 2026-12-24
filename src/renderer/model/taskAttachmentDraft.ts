@@ -96,7 +96,7 @@ export function createAttachmentClientToken(
 ): string {
   const token = createUuid();
   if (!isAttachmentClientToken(token)) {
-    throw new Error('Secure attachment identifiers are unavailable.');
+    throw new Error('The file could not be added. Restart Task Monki.');
   }
   return token;
 }
@@ -130,7 +130,7 @@ export async function prepareImageAttachment(
     image = await decode(file);
   } catch (error) {
     if (error instanceof AttachmentValidationError) throw error;
-    throw new AttachmentValidationError('This image could not be safely decoded.');
+    throw new AttachmentValidationError('This image could not be read.');
   }
   try {
     assertSafeDimensions(image.width, image.height);
@@ -178,7 +178,7 @@ async function decodeBrowserImage(file: File): Promise<DecodedAttachmentImage> {
     ImageDecoder?: new (input: { data: ArrayBuffer; type: string }) => NativeImageDecoder;
   }).ImageDecoder;
   if (!ImageDecoderConstructor) {
-    throw new AttachmentValidationError('Safe image decoding is unavailable in this build.');
+    throw new AttachmentValidationError('Images cannot be read here.');
   }
   const decoder = new ImageDecoderConstructor({
     data: await file.arrayBuffer(),
@@ -188,7 +188,7 @@ async function decodeBrowserImage(file: File): Promise<DecodedAttachmentImage> {
   const track = decoder.tracks.selectedTrack;
   if (!track) {
     decoder.close();
-    throw new AttachmentValidationError('This image could not be safely decoded.');
+    throw new AttachmentValidationError('This image could not be read.');
   }
   let frame: Awaited<ReturnType<NativeImageDecoder['decode']>>['image'];
   try {
@@ -204,7 +204,7 @@ async function decodeBrowserImage(file: File): Promise<DecodedAttachmentImage> {
   ) => {
     const canvas = new OffscreenCanvas(width, height);
     const context = canvas.getContext('2d');
-    if (!context) throw new AttachmentValidationError('Image canvas is unavailable.');
+    if (!context) throw new AttachmentValidationError('Images cannot be read here.');
     context.drawImage(frame, 0, 0, width, height);
     return canvas.convertToBlob({ type: mediaType, quality: mediaType === 'image/png' ? undefined : 0.92 });
   };

@@ -22,6 +22,8 @@ export type OperationStubs = { [K in keyof RendererOperations]?: (...args: never
 
 /** This computer's host by default; with `facts`, another. */
 export function testHost(ops: OperationStubs, overrides: Partial<Pick<HostClient, 'native' | 'previewSecrets' | 'facts'>> = {}): TestHost {
+  // Most pages read it; a host that misses nothing is the usual one.
+  ops.listProgramDownloads ??= async () => ({});
   const listeners = new Set<(event: AppUpdateEvent) => void>();
   return {
     facts: overrides.facts ?? LOCAL_FACTS,

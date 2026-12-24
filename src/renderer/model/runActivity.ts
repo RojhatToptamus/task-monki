@@ -939,7 +939,7 @@ function curateAgentMessage(
     return path ? `Editing ${path}.` : 'Editing files.';
   }
   if (/\b(read(?:ing)?|inspect(?:ed|ing)?|trace(?:d|ing)?|confirm(?:ed|ing)?|check(?:ed|ing)?|discover(?:ed|ing)?|review(?:ed|ing)?)\b/.test(lower)) {
-    return path ? `Reading ${path}.` : 'Reading project context.';
+    return path ? `Reading ${path}.` : 'Reading the project.';
   }
   if (/\b(summar|final)\b/.test(lower)) {
     return 'Summarizing changes.';

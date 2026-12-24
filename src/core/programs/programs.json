@@ -1,0 +1,146 @@
+{
+  "codex": {
+    "version": "0.180.0",
+    "files": {
+      "darwin-arm64": {
+        "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-darwin-arm64.tgz",
+        "integrity": "sha512-19IG8fNGmwNPqdkP9EusfDJKCP1iexr+WqpgUMSBD5fSstK25p4G+g4w43G1Mlu286PI+nFEDWyA1bjVSTxAJA==",
+        "size": 147801584,
+        "unpackedSize": 388522030,
+        "entry": "vendor/aarch64-apple-darwin/bin/codex"
+      },
+      "darwin-x64": {
+        "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-darwin-x64.tgz",
+        "integrity": "sha512-ActayWiZ1sOVQCZkZEMFzRB5eEYi8Baiesav+QLZSkwjH8ZTPMRVVM/9mRkHRXv0LYdsjYrEr8okKSPNiqmHCA==",
+        "size": 159255419,
+        "unpackedSize": 412747222,
+        "entry": "vendor/x86_64-apple-darwin/bin/codex"
+      },
+      "linux-arm64": {
+        "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-linux-arm64.tgz",
+        "integrity": "sha512-8biBqj5XLrjfB1PKB5/WlZjKUGhQ8koRBVi5CIRwg97ZXlcd039vizJ3gOfr/3z/0sUaI+9Rx8GVEtS+fsQ5sA==",
+        "size": 165824016,
+        "unpackedSize": 436339396,
+        "entry": "vendor/aarch64-unknown-linux-musl/bin/codex"
+      },
+      "linux-x64": {
+        "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-linux-x64.tgz",
+        "integrity": "sha512-J4NDVus5omTCK+onN+a8KFUcXmP2ddc3FB/FPikrGQfIU5eJyMZ/5gu5bvp49+9pbbvx2YwO6VDMqmT+arcyQg==",
+        "size": 163489578,
+        "unpackedSize": 436381162,
+        "entry": "vendor/x86_64-unknown-linux-musl/bin/codex"
+      },
+      "win32-arm64": {
+        "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-win32-arm64.tgz",
+        "integrity": "sha512-Xgm/yL/aXoyP3AGMPKCGf7n0MK6svAjEr9KZCjodbGnhESTLEpxgw13Qotc4swycbqmRVLOTMvArq/jrVOFbcw==",
+        "size": 160998024,
+        "unpackedSize": 443798639,
+        "entry": "vendor/aarch64-pc-windows-msvc/bin/codex.exe"
+      },
+      "win32-x64": {
+        "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-win32-x64.tgz",
+        "integrity": "sha512-d2lvL89PG2IqUOoF66EeGOUP9swhXcXDrjcEUqf0oEwa6jUWbGGpi6pnZWugr4UsqsHNcPgMlA5JnHINRH6g0Q==",
+        "size": 173135347,
+        "unpackedSize": 515129975,
+        "entry": "vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+      }
+    }
+  },
+  "claude-agent-sdk": {
+    "version": "0.3.355",
+    "files": {
+      "any": {
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk/-/claude-agent-sdk-0.3.355.tgz",
+        "integrity": "sha512-17eq37sz6AMnrKjmIcFA840LZX6lUFTYk2NGNtoKPH9zwTeKXs7GkROWNV7lpC8ipIfGERQ/ZhNA8YwKsyfyxQ==",
+        "size": 1716941,
+        "unpackedSize": 5737753,
+        "entry": "sdk.mjs"
+      }
+    }
+  },
+  "claude-code": {
+    "version": "0.3.355",
+    "files": {
+      "darwin-arm64": {
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-darwin-arm64/-/claude-agent-sdk-darwin-arm64-0.3.355.tgz",
+        "integrity": "sha512-QSh2J//lY2glxWW7OZrlDVuOgD1uoZkofdz8qsmFEMGHgyuJzR/ulPp9qngD43EotkRbdiPqywRLHqZmBvtGjA==",
+        "size": 160521651,
+        "unpackedSize": 339612568,
+        "entry": "claude"
+      },
+      "darwin-x64": {
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-darwin-x64/-/claude-agent-sdk-darwin-x64-0.3.355.tgz",
+        "integrity": "sha512-rqrXcJsK7VEICMDGyyafbJzHvpYgY/NQn6y1ZwOBLZiVZdZUyPHOMPCS/nTQCNrnLRvhukvHzfN5Fs09exhRrQ==",
+        "size": 159626953,
+        "unpackedSize": 318132944,
+        "entry": "claude"
+      },
+      "linux-arm64": {
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-arm64/-/claude-agent-sdk-linux-arm64-0.3.355.tgz",
+        "integrity": "sha512-jWqtzC2hGof1E0xSt5j8t0lpjmApx5vLRuRxDKcqvlb0cdoF8v25Zy6Cp4AAk8Y5USHQHj7VmbWOuso4vH6K/g==",
+        "size": 170239466,
+        "unpackedSize": 350546077,
+        "entry": "claude"
+      },
+      "linux-x64": {
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-x64/-/claude-agent-sdk-linux-x64-0.3.355.tgz",
+        "integrity": "sha512-BAY9OFThLVV2U+m1PLFkYsOiifrV83pM5zBfANZ8GPKkTyyKGG0gOb1tJLhJvYdosL0AlkjwQ8zkmdLvk8YAEg==",
+        "size": 165695752,
+        "unpackedSize": 326362365,
+        "entry": "claude"
+      },
+      "win32-arm64": {
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-win32-arm64/-/claude-agent-sdk-win32-arm64-0.3.355.tgz",
+        "integrity": "sha512-EkXDRKLvsR9q+FtChqSSADFUsx9yjlWstl0Yq8e+7ZnzxemZ/GS+jjx1MG5rTHeyYAY4j/F61GTzoNYi4jNoiQ==",
+        "size": 169688738,
+        "unpackedSize": 348789480,
+        "entry": "claude.exe"
+      },
+      "win32-x64": {
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-win32-x64/-/claude-agent-sdk-win32-x64-0.3.355.tgz",
+        "integrity": "sha512-RIW7S1ifY32aJZrgc3uDxj4PCCidfs7naI7x+EEMN/4FDnySTpqhi7UirKVYIc3ePND7o1oouZ1WwAAsynkR7w==",
+        "size": 168588640,
+        "unpackedSize": 328425696,
+        "entry": "claude.exe"
+      }
+    }
+  },
+  "agent-browser": {
+    "version": "0.34.0",
+    "files": {
+      "darwin-arm64": {
+        "url": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.34.0.tgz",
+        "integrity": "sha512-eR6Ey4I/DMs9zZ60b3ziV6pgLIgpxXWzggr3dfFbtskLmeXPJAgXCIIwVL4PihVYJqEUpvWgUKlZ2CIjY1u44g==",
+        "size": 40586104,
+        "unpackedSize": 91471475,
+        "entry": "bin/agent-browser-darwin-arm64"
+      },
+      "darwin-x64": {
+        "url": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.34.0.tgz",
+        "integrity": "sha512-eR6Ey4I/DMs9zZ60b3ziV6pgLIgpxXWzggr3dfFbtskLmeXPJAgXCIIwVL4PihVYJqEUpvWgUKlZ2CIjY1u44g==",
+        "size": 40586104,
+        "unpackedSize": 91471475,
+        "entry": "bin/agent-browser-darwin-x64"
+      }
+    }
+  },
+  "chrome": {
+    "version": "152.0.7977.54",
+    "files": {
+      "darwin-arm64": {
+        "url": "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.54/mac-arm64/chrome-mac-arm64.zip",
+        "integrity": "sha256-DIdB1YAHazqK3VGN27Z0GDmS0AXN7jekh1lIyfJ0jSo=",
+        "size": 187918859,
+        "unpackedSize": 372284714,
+        "entry": "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+      },
+      "darwin-x64": {
+        "url": "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.54/mac-x64/chrome-mac-x64.zip",
+        "integrity": "sha256-SgJdh8SNpVuulKkHwNoFJRKn/a7aa7a714CFg2p9r70=",
+        "size": 197975881,
+        "unpackedSize": 372284714,
+        "entry": "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+      }
+    }
+  }
+}

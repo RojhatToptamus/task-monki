@@ -98,6 +98,9 @@ For a profile root, current application-owned paths are:
   connections/
     <connectionId>/
   connection-keys.json
+  programs/
+    <name>/<version>/
+    .partial/
 ```
 
 `design-worktrees` are derived data.
@@ -120,6 +123,11 @@ Profile backups leave it out, as they leave out everything outside `storage`.
 `connection-keys.json` (0600) is Electron main's: each key connection's key as
 `safeStorage` ciphertext with its last four characters. The host borrows a key for one launch and never stores it.
 The file is not application persistence, and a restore does not touch it.
+
+`programs/` holds the downloaded agents and Design's browser, and `.partial` the
+downloads under way (`ProgramDownloads`). Everything in it can be downloaded
+again, so backups leave it out. At each start, the app removes half-unpacked
+folders and versions that it no longer lists.
 
 During restore, the staging or live root can contain
 `.task-monki-restore-intent.json`. This temporary marker remains until restore

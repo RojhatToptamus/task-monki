@@ -55,7 +55,7 @@ describe('NewTaskPanel', () => {
 
   it('blocks images until an explicitly image-capable model is selected', () => {
     expect(imageAttachmentModelError(true, undefined)).toContain(
-      'No image-capable model is available'
+      'has no model that reads images'
     );
     expect(
       imageAttachmentModelError(true, {
@@ -70,7 +70,7 @@ describe('NewTaskPanel', () => {
         serviceTiers: [],
         inputModalities: ['text']
       })
-    ).toContain('does not support image input');
+    ).toContain('cannot read images');
     expect(
       imageAttachmentModelError(true, {
         id: 'vision-model',
@@ -204,7 +204,7 @@ describe('NewTaskPanel', () => {
     );
 
     expect(discoverModels).not.toHaveBeenCalled();
-    expect(html).toContain('Retry model discovery');
+    expect(html).toContain('Load models again');
     expect(html).not.toContain('>Load models<');
   });
 
@@ -366,7 +366,7 @@ describe('NewTaskPanel', () => {
     expect(html).toContain(`accept="${ATTACHMENT_FILE_INPUT_ACCEPT}"`);
     // Model and access are chips in the description's toolbar, not a settings section.
     expect(html).not.toContain('<details');
-    expect(html).toContain('aria-label="Search models and providers"');
+    expect(html).toContain('aria-label="Search models"');
     expect(html).toContain('aria-label="Models by provider"');
     expect(html).toContain('OpenCode');
     expect(html).toContain('OpenCode-only model');

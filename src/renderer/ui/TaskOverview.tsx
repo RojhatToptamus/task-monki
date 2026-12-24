@@ -19,6 +19,7 @@ import { ReportedQuote } from './ReportedQuote';
 import { MessageMarkdown } from './MessageMarkdown';
 import { BusyButton, ActionButton, ActionError, useAction, type ActionState } from './useAction';
 import { displayPlatformText } from '../../shared/remoteWork';
+import { abbreviateHomePath } from '../model/repositories';
 
 /**
  * The Overview's one raised element: what the task needs now. Every owner —
@@ -246,11 +247,11 @@ export function InteractionDecision({
         ) : null}
         {outsideDirectory ? (
           <p className="tm-slot__reported">
-            <span>Runs in</span> <code className="tm-slot__code">{outsideDirectory}</code>
+            <span>Runs in</span> <code className="tm-slot__code" title={outsideDirectory}>{abbreviateHomePath(outsideDirectory)}</code>
           </p>
         ) : null}
         {responding ? (
-          <p className="tm-slot__detail">Your answer was sent. Waiting for the agent to confirm it.</p>
+          <p className="tm-slot__detail">Answered. Waiting for the agent to confirm.</p>
         ) : (
           interaction.policyWarnings.map((warning) => (
             <p key={warning} className="tm-slot__detail tm-slot__detail--warning">
@@ -304,7 +305,7 @@ export function interactionHeadline(interaction: InteractionRequestRecord, agent
     case 'MCP_ELICITATION':
       return 'A tool needs your input';
     case 'DYNAMIC_TOOL':
-      return `${agent} called a tool Task Monki does not provide`;
+      return `${agent} called a tool Task Monki does not have`;
   }
 }
 

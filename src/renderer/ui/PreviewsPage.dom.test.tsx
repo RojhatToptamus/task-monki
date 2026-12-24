@@ -56,7 +56,7 @@ it('filters real instances, opens the serving attempt after a failed update, and
   api.listApplicationPreviews.mockRejectedValueOnce(new Error('Runtime disconnected'));
   fireEvent.click(screen.getByRole('button', { name: 'Refresh previews' }));
   const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toContain('Showing last known status');
+  expect(alert.textContent).toContain('This was the last known state');
   expect(screen.getByText('Inventory')).toBeTruthy();
   fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());

@@ -263,78 +263,22 @@ describe('Codex runtime resolution', () => {
     ).rejects.toThrow('turn/steer');
   });
 
-  // `@openai/codex` is a development dependency, so its `node_modules/.bin/codex` shim is on PATH
-  // for every npm script, and the packaged app carries the bundled binary. The system connection
-  // runs the person's own Codex, never Task Monki's copy.
-  it("never finds Task Monki's own Codex for the system connection", async () => {
-    const dir = await testDirectory('task-monki-codex-own-install-');
-    const app = path.join(dir, 'app');
-    const ran = path.join(dir, 'own-runs.log');
-    const recordRun = `require('node:fs').appendFileSync(${JSON.stringify(ran)}, process.argv.slice(2).join(' ') + '\\n'); process.exit(1);`;
-    // The npm shim: `.bin/codex` links to the package's script.
-    const shimTarget = await writeNodeExecutable(path.join(app, 'node_modules', '@openai', 'codex', 'bin'), 'codex.js', recordRun);
-    await fs.mkdir(path.join(app, 'node_modules', '.bin'), { recursive: true });
-    await fs.symlink(shimTarget, path.join(app, 'node_modules', '.bin', 'codex'));
-    // The packaged binary, and a link to it elsewhere on PATH.
-    const bundled = await writeNodeExecutable(path.join(app, 'resources', 'codex'), 'codex', recordRun);
-    await fs.mkdir(path.join(dir, 'linked'), { recursive: true });
-    await fs.symlink(bundled, path.join(dir, 'linked', 'codex'));
-    const own = {
-      environment: { ...process.env, [TASK_MONKI_CODEX_BIN_ENV]: '' },
-      bundledExecutable: bundled,
-      ownInstallRoots: [path.join(app, 'node_modules'), path.join(app, 'resources')],
-      appBundleCandidates: [],
-      extensionRoots: [],
-      requestTimeoutMs: 1_000
-    };
-    const pathEntries = [
-      path.join(app, 'node_modules', '.bin'),
-      path.join(app, 'resources', 'codex'),
-      path.join(dir, 'linked')
-    ];
-
-    await expect(resolveCodexRuntime({ cwd: dir, pathEntries, ...own }))
-      .rejects.toMatchObject({ name: 'CodexRuntimeResolutionError', diagnostics: [] });
-    await expect(fs.readFile(ran, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-
-    // The person's own Codex beside them is found.
-    const person = await writeFakeCodex(path.join(dir, 'person'), 'codex');
-    await expect(
-      resolveCodexRuntime({ cwd: dir, pathEntries: [...pathEntries, path.dirname(person)], ...own })
-    ).resolves.toMatchObject({ executable: person, source: 'path' });
-    await expect(fs.readFile(ran, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-  });
-
-  it('runs the bundled Codex for a connection, and never one it could find', async () => {
-    const dir = await testDirectory('task-monki-codex-bundled-');
-    const bundled = await writeFakeCodex(path.join(dir, 'bundled'), 'codex');
-    const ran = path.join(dir, 'found-runs.log');
-    const onPath = await writeNodeExecutable(path.join(dir, 'path'), 'codex',
-      `require('node:fs').appendFileSync(${JSON.stringify(ran)}, process.argv.slice(2).join(' ') + '\\n'); process.exit(1);`);
-    const elsewhere = { pathEntries: [path.dirname(onPath)], appBundleCandidates: [], extensionRoots: [] };
-
-    const runtime = await resolveCodexRuntime({
+  it('runs the downloaded Codex only where none on this computer runs, and never in place of a named one', async () => {
+    const dir = await testDirectory('task-monki-codex-download-');
+    const downloaded = await writeFakeCodex(path.join(dir, 'download'), 'codex');
+    const tooOld = await writeNodeExecutable(path.join(dir, 'old'), 'codex', "process.stdout.write('codex-cli 0.100.0\\n');");
+    const own = await writeFakeCodex(path.join(dir, 'own'), 'codex');
+    const options = {
       cwd: dir,
       environment: { ...process.env, [TASK_MONKI_CODEX_BIN_ENV]: '' },
       requestTimeoutMs: 1_000,
-      discover: false,
-      bundledExecutable: bundled,
-      ...elsewhere
-    });
-    expect(runtime).toMatchObject({ executable: bundled, source: 'bundled' });
-    expect(runtime.diagnostics.map((probe) => probe.candidate.executable)).toEqual([bundled]);
-
-    // A named Codex still wins over the bundled one, for every connection.
-    const named = await writeFakeCodex(path.join(dir, 'named'), 'codex');
-    await expect(resolveCodexRuntime({
-      executable: named, cwd: dir, requestTimeoutMs: 1_000, discover: false, bundledExecutable: bundled, ...elsewhere
-    })).resolves.toMatchObject({ executable: named, source: 'config' });
-
-    // Without a bundled one, a connection has no Codex rather than the person's own.
-    await expect(resolveCodexRuntime({
-      cwd: dir, environment: { ...process.env, [TASK_MONKI_CODEX_BIN_ENV]: '' }, discover: false, ...elsewhere
-    })).rejects.toMatchObject({ code: 'RUNTIME_UNAVAILABLE', diagnostics: [] });
-    await expect(fs.readFile(ran, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+      downloadedExecutable: () => downloaded,
+      appBundleCandidates: [],
+      extensionRoots: []
+    };
+    await expect(resolveCodexRuntime({ ...options, pathEntries: [path.dirname(tooOld)] })).resolves.toMatchObject({ executable: downloaded, source: 'download' });
+    await expect(resolveCodexRuntime({ ...options, pathEntries: [path.dirname(tooOld), path.dirname(own)] })).resolves.toMatchObject({ executable: own, source: 'path' });
+    await expect(resolveCodexRuntime({ ...options, pathEntries: [], executable: tooOld })).rejects.toMatchObject({ code: 'RUNTIME_TOO_OLD' });
   });
 
   it('rejects thread/start when the requested permission profile is not attested', async () => {

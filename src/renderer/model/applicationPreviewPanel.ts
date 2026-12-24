@@ -164,7 +164,7 @@ function worktreeRow(worktree: Exclude<PreviewWorktreeAvailability, { state: 'av
   return {
     chip: worktree.pending
       ? { label: absent ? 'Preparing' : 'Restoring', tone: 'info' }
-      : { label: absent ? 'Worktree not prepared' : worktree.state === 'failed' ? 'Worktree setup failed' : 'Worktree missing', tone: 'error' },
+      : { label: absent ? 'Worktree not prepared' : worktree.state === 'failed' ? 'Worktree setup failed' : 'Checkout missing', tone: 'error' },
     primary: {
       action: external ? 'reconnect-checkout' : absent ? 'prepare-worktree' : 'restore-worktree',
       label: external

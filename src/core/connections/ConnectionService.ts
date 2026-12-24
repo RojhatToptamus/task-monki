@@ -30,11 +30,12 @@ import type {
   AgentRuntimeConnectionSupport
 } from '../agent/AgentRuntimeAdapter';
 import { ConnectionRefusedError, connectionRefusalOf, type AgentConnectionRefusalReason } from '../agent/AgentConnectionRefusal';
+import type { ProgramDownloads } from '../programs/ProgramDownloads';
 import type { AppEventBus } from '../runner/AppEventBus';
 import { nextConnectionState, SIGN_IN_TIMEOUT_MS, type ConnectionEvent } from './connectionStateMachine';
 import type { ConnectionPatch, ConnectionStore, StoredConnection } from './ConnectionStore';
 import type { ConnectionUsage } from './connectionUsage';
-import { connectionErrorWords, NOTHING_CONNECTED_WORDS, refusedTurnWords } from './connectionWords';
+import { connectionErrorWords, NOTHING_CONNECTED_WORDS, notDownloadedWords, refusedTurnWords, WAY_GONE_WORDS } from './connectionWords';
 
 /**
  * Main's keychain, as the host reaches it: a connection's key for one launch, its last four
@@ -73,6 +74,10 @@ export interface ConnectionServiceOptions {
   keys?: ConnectionKeyAccess;
   /** Opens a browser sign-in's address in the person's browser (main's, on the desktop). */
   openSignInPage?: (url: string) => Promise<void>;
+  /** What each runtime still downloads before its connections run here, by its id; absent where nothing is downloaded. */
+  downloads?: Pick<ProgramDownloads, 'needs' | 'misses' | 'state' | 'download' | 'cancel'>;
+  /** A runtime's download ended: it starts again on what was downloaded, before its connections are checked. */
+  onDownloaded?: (runtimeId: string) => Promise<void>;
   /** What each connection is used by now, read on demand. */
   usage(): Promise<Map<string, ConnectionUsage>>;
   /** Stops these turns as each owner's Stop does, holding their tasks' queues. */
@@ -253,8 +258,38 @@ export class ConnectionService {
         .catch((error: unknown) => this.log(`Connection ${record.id}'s Disconnect did not finish: ${message(error)}`));
     }
     if (!this.options.root || this.options.providerStartupDisabledReason) return;
-    const records = (await this.options.store.list()).filter((record) => this.visible(record));
-    await Promise.allSettled(records.map((record) => this.check(record.id, { accountOnly: record.kind !== 'system' })));
+    await this.readDownloads();
+    const offered = (await this.options.store.list()).filter((record) => this.offered(record));
+    await Promise.allSettled(offered.map((record) => this.check(record.id, { accountOnly: record.kind !== 'system' })));
+  }
+
+  /** Reads what each runtime here still has to download. */
+  private async readDownloads(): Promise<void> {
+    const { downloads, runtimes } = this.options;
+    if (!downloads) return;
+    await Promise.allSettled(runtimes.list().map(async (adapter) => {
+      const missing = await adapter.connections?.missingPrograms?.();
+      if (missing) downloads.needs(adapter.descriptor.id, missing);
+    }));
+  }
+
+  private needsDownload(runtimeId: string): boolean {
+    return this.options.downloads?.misses(runtimeId) === true;
+  }
+
+  /** Downloads what a runtime misses, and starts and checks its connections on it. Rejects when the download failed or was cancelled. */
+  download(runtimeId: string): Promise<void> {
+    return this.options.downloads?.download(runtimeId, () => this.downloaded(runtimeId)) ?? Promise.resolve();
+  }
+
+  private async downloaded(runtimeId: string): Promise<void> {
+    await this.options.onDownloaded?.(runtimeId).catch((error: unknown) => this.log(`${runtimeId} did not start on its download: ${message(error)}`));
+    for (const record of await this.options.store.list()) {
+      if (record.runtimeId !== runtimeId || !this.offered(record)) continue;
+      await this.check(record.id);
+      const checked = await this.stored(record.id);
+      if (checked?.state === 'connected') await this.adoptIfNone(checked);
+    }
   }
 
   /**
@@ -287,21 +322,23 @@ export class ConnectionService {
   async recheckRuntime(runtimeId: string): Promise<void> {
     await this.init();
     if (this.options.providerStartupDisabledReason) return;
-    const others = (await this.options.store.list()).filter((record) => record.runtimeId === runtimeId && record.kind !== 'system' && this.visible(record));
-    await Promise.allSettled([systemConnectionId(runtimeId), ...others.map((record) => record.id)].map((id) => this.check(id)));
+    await this.readDownloads();
+    const offered = (await this.options.store.list()).filter((record) => record.runtimeId === runtimeId && this.offered(record));
+    await Promise.allSettled(offered.map((record) => this.check(record.id)));
   }
 
   /** Settings › Agents, checked against each runtime when the page opens (`check`). */
   async list(input: { check?: boolean } = {}): Promise<ConnectionSummary[]> {
     await this.init();
     if (input.check && !this.options.providerStartupDisabledReason) {
+      await this.readDownloads();
       const records = await this.options.store.list();
-      await Promise.allSettled(records.filter((record) => this.visible(record)).map((record) => this.check(record.id)));
+      await Promise.allSettled(records.filter((record) => this.offered(record)).map((record) => this.check(record.id)));
     }
     const usage = await this.options.usage();
     const stored = await this.options.store.list();
     for (const record of stored) this.runtimes.set(record.id, record.runtimeId);
-    const records = stored.filter((record) => this.visible(record));
+    const records = stored.filter((record) => this.offered(record));
     return Promise.all(records.map((record) => this.summary(record, usage)));
   }
 
@@ -321,7 +358,7 @@ export class ConnectionService {
     };
   }
 
-  /** Starts a plan connection's sign-in: its runtime's own, in the connection's home. */
+  /** Starts a plan connection's sign-in: its runtime's own, in the connection's home, once what the runtime misses is downloaded. */
   async startSignIn(input: StartConnectionSignInRequest): Promise<ConnectionSummary> {
     await this.init();
     this.assertProvidersRun();
@@ -344,9 +381,24 @@ export class ConnectionService {
     };
     this.signIns.set(record.id, signIn);
     this.emit(record.id);
+    if (!this.needsDownload(record.runtimeId)) return this.beginSignIn(signIn, record, support);
+    void this.download(record.runtimeId).then(
+      async () => {
+        if (!signIn.ended) await this.beginSignIn(signIn, record, support);
+      },
+      () => {
+        // The download says why it ended.
+        if (!signIn.ended) this.finish(signIn);
+        this.emit(record.id);
+      }
+    ).catch((error: unknown) => this.log(`The sign-in of connection ${record.id} did not follow its download: ${message(error)}`));
+    return this.get(record.id);
+  }
+
+  private async beginSignIn(signIn: SignInInProgress, record: StoredConnection, support: AgentRuntimeConnectionSupport): Promise<ConnectionSummary> {
     let handle: AgentConnectionSignIn;
     try {
-      handle = await support.startSignIn(await this.launchOf(record), input.method);
+      handle = await support.startSignIn(await this.launchOf(record), signIn.method);
     } catch (error) {
       this.signIns.delete(record.id);
       this.log(`The sign-in of connection ${record.id} could not start: ${message(error)}`);
@@ -360,7 +412,7 @@ export class ConnectionService {
     }
     signIn.handle = handle;
     signIn.disposeStep = handle.onStep((step) => this.stepped(signIn, step));
-    signIn.timer = this.setTimer(() => void this.endSignIn(signIn, 'TIMED_OUT'), SIGN_IN_TIMEOUT_MS[input.method]);
+    signIn.timer = this.setTimer(() => void this.endSignIn(signIn, 'TIMED_OUT'), SIGN_IN_TIMEOUT_MS[signIn.method]);
     void handle.done
       .then(
         (result) => this.signInDone(signIn, result),
@@ -383,7 +435,9 @@ export class ConnectionService {
   /** Cancel: the sign-in's process ends, and the connection returns to where it was. */
   async cancelSignIn(input: { signInId: string }): Promise<ConnectionSummary> {
     const signIn = this.requireSignIn(input.signInId);
+    const runtimeId = this.runtimeOf(signIn.connectionId);
     await this.endSignIn(signIn, 'CANCELLED');
+    if (!signIn.handle && runtimeId) await this.options.downloads?.cancel(runtimeId);
     return this.get(signIn.connectionId);
   }
 
@@ -608,7 +662,10 @@ export class ConnectionService {
   async admitTurn(input: { runtimeId: string; connectionId?: string }): Promise<AdmittedConnection> {
     await this.init();
     const connectionId = effectiveConnectionId(input.runtimeId, input.connectionId);
+    const download = this.options.downloads?.state(input.runtimeId);
+    if (download) throw new ConnectionRefusedError(notDownloadedWords(this.runtimeName(input.runtimeId), download), connectionId);
     if (connectionId === systemConnectionId(input.runtimeId)) {
+      if (!this.offered({ kind: 'system', runtimeId: input.runtimeId })) throw new ConnectionRefusedError(WAY_GONE_WORDS, connectionId);
       // The person's own login is theirs to fix, outside Task Monki: its runtime decides each turn,
       // and a refusal ends that turn in words.
       const record = await this.stored(connectionId);
@@ -627,6 +684,7 @@ export class ConnectionService {
     if (record.runtimeId !== input.runtimeId) {
       throw new Error(`That AI account does not run ${this.options.runtimes.has(input.runtimeId) ? this.options.runtimes.require(input.runtimeId).descriptor.displayName : input.runtimeId}.`);
     }
+    if (!this.offered(record)) throw new ConnectionRefusedError(WAY_GONE_WORDS, record.id);
     // Checked with nothing awaited after it: a Disconnect begun now refuses this turn, or waits for it.
     if (this.signIns.has(record.id) || this.closing.has(record.id) || record.state !== 'connected') {
       throw new ConnectionRefusedError(refusedTurnWords({ ...this.wordsOf(record), ...(record.errorCode ? { errorCode: record.errorCode } : {}) }), record.id);
@@ -651,6 +709,8 @@ export class ConnectionService {
    * connection's readiness is its runtime's, which the caller reads.
    */
   readiness(summary: Pick<ConnectionSummary, 'kind' | 'runtimeId' | 'state' | 'error'>): ConnectionReadiness {
+    const download = this.options.downloads?.state(summary.runtimeId);
+    if (download) return { startable: false, unavailableReason: notDownloadedWords(this.runtimeName(summary.runtimeId), download) };
     if (summary.kind === 'system') return { startable: true };
     if (summary.state === 'connected') return { startable: true };
     return {
@@ -727,6 +787,15 @@ export class ConnectionService {
       // A key its provider refused stays refused until a new key is added: a runtime may read a key
       // as signed in without asking its provider. The system connection is read again.
       if (record.errorCode === 'KEY_REFUSED' && !options.keyAdded) return;
+    }
+    if (this.needsDownload(record.runtimeId)) {
+      if (own) this.ownInstalls.set(record.id, await support.ownInstall());
+      // Kept in `error` until its runtime reads it, so the key is not asked for again.
+      if (options.keyAdded) await this.apply(record.id, { type: 'FAILED', code: 'RUNTIME_UNAVAILABLE' });
+      this.emit(record.id);
+      // A connected runtime whose program is gone, as after an update of the app, downloads it again.
+      if (options.keyAdded || record.state === 'connected') void this.download(record.runtimeId).catch(() => undefined);
+      return;
     }
     const launch = await this.launchOf(record);
     const disconnects = this.disconnects.get(record.id) ?? 0;
@@ -960,7 +1029,7 @@ export class ConnectionService {
       // Only a connection whose home holds a sign-in or sessions has something to forget.
       forgettable: record.kind !== 'system' && record.state !== 'connected' && !signIn &&
         (used?.unarchivedTasks ?? 0) === 0 && (used?.runningTurns ?? 0) === 0 && await this.homeHolds(record),
-      ...(this.ownInstalls.has(record.id) ? { own: ownLogin(record, this.ownInstalls.get(record.id)!) } : {})
+      ...(this.ownInstalls.has(record.id) ? { own: ownLogin(record, this.ownInstalls.get(record.id)!, this.needsDownload(record.runtimeId)) } : {})
     };
   }
 
@@ -1025,9 +1094,9 @@ export class ConnectionService {
     return record;
   }
 
-  /** A connection is listed while its runtime is here. */
-  private visible(record: StoredConnection): boolean {
-    return this.options.runtimes.has(record.runtimeId);
+  /** Whether its runtime is here and declares its way, the own login's too: only then is a connection listed, and does a turn run on it. */
+  private offered(record: Pick<StoredConnection, 'kind' | 'runtimeId'>): boolean {
+    return this.wayOf(record) !== undefined;
   }
 
   private adapterOf(record: Pick<StoredConnection, 'runtimeId'>): AgentRuntimeAdapter | undefined {
@@ -1076,7 +1145,7 @@ export class ConnectionService {
   /** Whether any connection of a runtime here is known to be signed in, its sign-in not under way. */
   private async anyConnected(): Promise<boolean> {
     return (await this.options.store.list()).some((record) =>
-      record.state === 'connected' && !this.signIns.has(record.id) && this.visible(record));
+      record.state === 'connected' && !this.signIns.has(record.id) && this.offered(record));
   }
 
   private assertProvidersRun(): void {
@@ -1131,7 +1200,9 @@ function errorCodeOf(error: unknown): ConnectionErrorCode {
  * The person's own login as the page says it: usable while its system connection is
  * connected, else why not, from its state and what its runtime found.
  */
-function ownLogin(record: StoredConnection, install: OwnInstall): OwnLogin {
+function ownLogin(record: StoredConnection, install: OwnInstall, needsDownload: boolean): OwnLogin {
+  // One too old or too new to run is no reason: the download runs in its place.
+  if (needsDownload) return { ...install, usable: false, ...(install.found ? {} : { reason: 'NOT_FOUND' as const }) };
   if (record.state === 'connected') return { ...install, usable: true };
   if (record.errorCode === 'RUNTIME_TOO_NEW') return { ...install, usable: false, reason: 'TOO_NEW' };
   if (record.errorCode === 'RUNTIME_TOO_OLD') return { ...install, usable: false, reason: 'TOO_OLD' };

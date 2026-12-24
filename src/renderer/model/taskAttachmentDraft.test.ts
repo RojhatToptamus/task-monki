@@ -125,7 +125,7 @@ describe('task attachment draft model', () => {
       prepareImageAttachment(
         new File([new Uint8Array([1])], 'screen.png', { type: 'image/png' })
       )
-    ).rejects.toThrow('safely decoded');
+    ).rejects.toThrow('could not be read');
     expect(decoderClose).toHaveBeenCalledOnce();
   });
 
@@ -133,7 +133,7 @@ describe('task attachment draft model', () => {
     expect(createAttachmentClientToken(() => 'client-token-renderer-0001')).toBe(
       'client-token-renderer-0001'
     );
-    expect(() => createAttachmentClientToken(() => '../bad')).toThrow('unavailable');
+    expect(() => createAttachmentClientToken(() => '../bad')).toThrow('could not be added');
     expect(formatAttachmentBytes(512)).toBe('512 B');
     expect(formatAttachmentBytes(1024)).toBe('1 KB');
     expect(formatAttachmentBytes(2 * 1024 * 1024)).toBe('2 MB');

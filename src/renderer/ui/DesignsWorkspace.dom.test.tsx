@@ -1539,12 +1539,12 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Ready state 1 options' }), { key: 'ArrowDown' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Version 1 options' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('menuitem', { name: 'Restore this version' }));
     await waitFor(() =>
       expect(onRestoreRevision).toHaveBeenCalledWith('design-1', 'revision-1')
     );
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Ready state 1 options' }), { key: 'ArrowDown' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Version 1 options' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate from here' }));
     await waitFor(() =>
       expect(onDuplicateDesign).toHaveBeenCalledWith('design-1', 'revision-1')
@@ -1594,7 +1594,7 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    expect(screen.getByText('Copied from Original portfolio, Ready state 3')).toBeTruthy();
+    expect(screen.getByText('Copied from Original portfolio, version 3')).toBeTruthy();
     expect(screen.getByText('Continue from this version')).toBeTruthy();
   });
 
@@ -1735,7 +1735,7 @@ describe('mounted Design workspace', () => {
     expect(onHideCanvas).not.toHaveBeenCalled();
 
     view.rerender(<DesignsWorkspace {...props} canvasOccluded />);
-    expect(screen.getByText('Canvas hidden')).toBeTruthy();
+    expect(screen.getByText('Preview hidden')).toBeTruthy();
     expect(onHideCanvas).toHaveBeenCalled();
 
     view.unmount();
@@ -2029,7 +2029,7 @@ describe('mounted Design workspace', () => {
     expect(screen.queryByRole('button', { name: 'Restore version 1 as a new version' })).toBeNull();
     expect(screen.getByText('shop/old')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Back to v2' })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Ready state 1 options' }), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Version 1 options' }), { key: 'Enter' });
     expect(screen.queryByRole('menuitem', { name: 'Restore this version' })).toBeNull();
     expect(await screen.findByRole('menuitem', { name: 'Duplicate from here' })).toBeTruthy();
   });

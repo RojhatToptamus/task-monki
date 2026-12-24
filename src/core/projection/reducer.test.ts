@@ -293,7 +293,7 @@ describe('projection reducer', () => {
     );
 
     expect(next.agentReview?.status).toBe('STALE');
-    expect(next.summary).toBe('The current diff changed after this agent review.');
+    expect(next.summary).toBe('The code changed since this review.');
   });
 
   it('marks cancellation as waiting until a signal or terminal event arrives', () => {

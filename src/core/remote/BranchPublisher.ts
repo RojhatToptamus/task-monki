@@ -46,7 +46,7 @@ export async function publishBranch(input: {
     ...(input.remoteUrl ? { remoteUrl: input.remoteUrl } : {}),
     ...(input.remoteBranch && input.previousRemoteSha ? { previousRemoteSha: input.previousRemoteSha } : {})
   };
-  if (!isGitObjectId(headSha)) return { ...base, status: 'FAILED', error: 'Publishing needs the full commit Task Monki read.' };
+  if (!isGitObjectId(headSha)) return { ...base, status: 'FAILED', error: 'The branch’s last commit could not be read. Refresh, then push again.' };
   if (!external) {
     // The commit published is the one Task Monki read, on the task's own branch: whatever the
     // worktree has out now is not trusted.
@@ -89,14 +89,14 @@ export async function publishBranch(input: {
   }
   if (external) {
     if (!input.remoteUrl || !input.expectedHeadSha || !input.expectedGitCommonDir) {
-      throw new Error('External publication requires a verified commit and an explicit destination.');
+      throw new Error('Refresh the checkout, then push again.');
     }
     try {
       const snapshot = await inspectExistingWorkSnapshot(input.worktree);
       if (snapshot.headSha !== headSha || snapshot.gitCommonDir !== input.expectedGitCommonDir ||
           snapshot.stagedCount || snapshot.unstagedCount || snapshot.untrackedCount ||
           snapshot.conflictedCount || snapshot.operationInProgress) {
-        throw new Error('The external checkout changed before publication. Refresh and try again.');
+        throw new Error('The checkout changed meanwhile. Refresh, then push again.');
       }
     } catch (error) {
       return { ...base, status: 'FAILED', error: errorMessage(error) };
@@ -182,7 +182,7 @@ export async function reconcileBranchPublication(input: {
   };
   let remoteHeadSha: string | undefined;
   if (input.worktree.ownership === 'EXTERNAL' && !input.remoteUrl) {
-    return { ...base, status: 'AMBIGUOUS', error: 'The interrupted push has no recorded destination. Inspect the remote before retrying.' };
+    return { ...base, status: 'AMBIGUOUS', error: 'It is not clear where the last push went. Check the branch on the remote, then push again.' };
   }
   try {
     const output = await git(input.worktree.worktreePath, [
@@ -198,7 +198,7 @@ export async function reconcileBranchPublication(input: {
       ...base,
       status: 'AMBIGUOUS',
       error:
-        `Could not confirm the remote branch after an interrupted push: ${errorMessage(error)}` +
+        `It is not clear whether the last push arrived: ${errorMessage(error)}` +
         (input.failureDetail ? ` Original push error: ${input.failureDetail}` : '')
     };
   }
@@ -208,7 +208,7 @@ export async function reconcileBranchPublication(input: {
       status: 'FAILED',
       error:
         input.failureDetail ??
-        'Branch publication was interrupted before the remote ref was created. Retry is safe.'
+        'The push stopped before it reached the remote. Push again.'
     };
   }
   if (input.expectedHeadSha && remoteHeadSha === input.expectedHeadSha) {
@@ -221,7 +221,7 @@ export async function reconcileBranchPublication(input: {
     return {
       ...base,
       status: 'FAILED',
-      error: input.failureDetail ?? 'The push did not reach the remote branch. Retry is safe.'
+      error: input.failureDetail ?? 'The push did not reach the remote. Push again.'
     };
   }
   return {

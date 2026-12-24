@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppUpdateEvent } from '../../shared/contracts';
 import type { AgentPreflight, AgentRuntimeDescriptor } from '../../shared/agent';
 import { type ConnectionAccount, type ConnectionSignInStep, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
-import { CLAUDE_AGENT_ACP_PROFILE } from '../agent/acp/AcpRuntimeProfiles';
+import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
 import { CODEX_RUNTIME_DESCRIPTOR } from '../agent/codex/codexCapabilities';
 import { OPENCODE_RUNTIME_DESCRIPTOR } from '../agent/opencode/opencodeCapabilities';
 import type {
@@ -132,6 +132,41 @@ class FakeSupport implements AgentRuntimeConnectionSupport {
   }
 }
 
+/** Codex's download, which the test ends: until then Codex misses it. */
+class FakeDownloads {
+  missing = true;
+  percent?: number;
+  private settle?: { resolve(): void; reject(error: Error): void };
+
+  needs(): void {}
+
+  misses(id: string): boolean {
+    return this.missing && id === 'codex';
+  }
+
+  state(id: string) {
+    return id === 'codex' && (this.missing || this.percent !== undefined)
+      ? { bytes: 148, diskBytes: 540, ...(this.percent === undefined ? {} : { percent: this.percent }) } : undefined;
+  }
+
+  async download(_id: string, use?: () => Promise<void>): Promise<void> {
+    this.percent = 0;
+    await new Promise<void>((resolve, reject) => { this.settle = { resolve, reject }; });
+    await use?.();
+    this.percent = undefined;
+  }
+
+  async cancel(): Promise<void> {
+    this.percent = undefined;
+    this.settle?.reject(new Error('Stopped.'));
+  }
+
+  end(): void {
+    this.missing = false;
+    this.settle!.resolve();
+  }
+}
+
 /** A runtime by what it declares, with its sign-ins where it has any, and its preflight's readiness. */
 function adapter(descriptor: AgentRuntimeDescriptor, connections?: AgentRuntimeConnectionSupport, preflight?: () => AgentPreflight): AgentRuntimeAdapter {
   return { descriptor, ...(connections ? { connections } : {}), ...(preflight ? { preflight: async () => preflight() } : {}) } as unknown as AgentRuntimeAdapter;
@@ -154,6 +189,9 @@ interface HarnessOptions {
   inert?: string;
   keys?: ConnectionKeyAccess;
   store?: MemoryConnectionStore;
+  /** Codex as another release declares it. */
+  codex?: AgentRuntimeDescriptor;
+  downloads?: FakeDownloads;
   root?: string;
   now?: () => Date;
 }
@@ -166,8 +204,8 @@ async function harness(options: HarnessOptions = {}) {
   const claude = new FakeSupport(order);
   const openCode = { ready: true };
   const adapters = [
-    adapter(CODEX_RUNTIME_DESCRIPTOR, codex),
-    adapter(CLAUDE_AGENT_ACP_PROFILE.descriptor, claude),
+    adapter(options.codex ?? CODEX_RUNTIME_DESCRIPTOR, codex),
+    adapter(CLAUDE_WITH_EVERY_WAY.descriptor, claude),
     adapter(OPENCODE_RUNTIME_DESCRIPTOR, undefined, () => openCodePreflight(openCode.ready))
   ];
   const timers: Array<{ ms: number; run: () => void; cleared: boolean }> = [];
@@ -197,6 +235,7 @@ async function harness(options: HarnessOptions = {}) {
       options.onStopTurns?.(runs.map((run) => run.runId), stoppedRuns.length);
     },
     ...(options.catalogs ? { catalogs: options.catalogs } : {}),
+    ...(options.downloads ? { downloads: options.downloads } : {}),
     restopMs: 30,
     ...(options.inert ? { providerStartupDisabledReason: options.inert } : {}),
     ...(options.now ? { now: options.now } : {}),
@@ -458,6 +497,60 @@ describe('ConnectionService', () => {
     expect(await service.get('system:codex')).toMatchObject({ state: 'connected', own: { found: true, version: '0.180.0', usable: true } });
     // A connection Task Monki signs in is not the person's own install.
     expect((await service.list()).filter((summary) => summary.own).map((summary) => summary.id).sort()).toEqual(['system:codex', 'system:opencode']);
+  });
+
+  it('downloads the agent a sign-in needs first, then signs in, and Cancel stops either', async () => {
+    const downloads = new FakeDownloads();
+    const { service, codex, byKind } = await harness({ downloads });
+    const { id } = await byKind('chatgpt-plan');
+    const first = await service.startSignIn({ connectionId: id, method: 'BROWSER' });
+    expect(first.state).toBe('connecting');
+    expect(codex.signIns).toEqual([]);
+    expect((await service.cancelSignIn({ signInId: first.signIn!.id })).state).toBe('disconnected');
+    expect(downloads.percent).toBeUndefined();
+    await settle();
+    expect(codex.signIns).toEqual([]);
+
+    await service.startSignIn({ connectionId: id, method: 'DEVICE_CODE' });
+    await expect(service.admitTurn({ runtimeId: 'codex', connectionId: id })).rejects.toThrow('Codex is still downloading. Try again when it is done.');
+    downloads.end();
+    await vi.waitFor(() => expect(codex.signIns).toMatchObject([{ method: 'DEVICE_CODE' }]));
+    codex.signIns[0]!.end({ ok: true, account: { label: 'maya@example.com' }, accountHash: 'hash-maya' });
+    await reaches(service, id, 'connected');
+    await expect(service.admitTurn({ runtimeId: 'codex', connectionId: id })).resolves.toMatchObject({ connectionId: id });
+  });
+
+  it('keeps an added key while its agent downloads, and downloads again for what was connected', async () => {
+    const { kept, keys } = memoryKeys();
+    const downloads = new FakeDownloads();
+    const store = new MemoryConnectionStore();
+    const first = await harness({ downloads, keys, store });
+    const { id } = await first.byKind('openai-key');
+    kept.set(id, 'sk-test-1234');
+    first.codex.accounts.set(id, { signedIn: true });
+    // Kept, and not connected: the field is not asked for again.
+    expect((await first.service.keyAdded(id)).state).toBe('error');
+    expect(downloads.percent).toBe(0);
+    downloads.end();
+    await reaches(first.service, id, 'connected');
+
+    // An update of the app needs another version: it comes without a click, and no turn starts meanwhile.
+    const updated = new FakeDownloads();
+    const second = await harness({ downloads: updated, keys, store, root: first.root });
+    second.codex.accounts.set(id, { signedIn: true });
+    await second.service.startup();
+    expect(updated.percent).toBe(0);
+    await expect(second.service.admitTurn({ runtimeId: 'codex', connectionId: id })).rejects.toThrow('still downloading');
+    updated.end();
+    await vi.waitFor(async () => expect(second.codex.launches.some((launch) => launch.connectionId === id)).toBe(true));
+    expect((await second.service.get(id)).state).toBe('connected');
+  });
+
+  // One line removed from an agent's ways switches that way off, for what was connected on it too.
+  it('lists and runs no connection of a way its agent no longer offers, the own login included', async () => {
+    const { service } = await harness({ codex: { ...CODEX_RUNTIME_DESCRIPTOR, ways: [{ kind: 'openai-key', way: 'KEY' }] } });
+    expect((await service.list()).filter((summary) => summary.runtimeId === 'codex').map((summary) => summary.kind)).toEqual(['openai-key']);
+    await expect(service.admitTurn({ runtimeId: 'codex' })).rejects.toThrow('Task Monki no longer offers this way to connect. Choose another in Settings › Agents.');
   });
 
   it('says each connection\'s own readiness, never another login\'s', async () => {

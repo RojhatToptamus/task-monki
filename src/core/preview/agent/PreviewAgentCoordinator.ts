@@ -59,8 +59,8 @@ const HELD_AFTER_STOP = 'Stopped. Send each message when you are ready.';
 const HELD_AFTER_FAILURE = 'The message could not start. Review the remaining messages.';
 const HELD_AFTER_ATTENTION = 'The agent needs attention. Send each message when you are ready.';
 const WAIT_FOR_WORKTREE_WRITER =
-  'Wait for the task agent to finish working in the worktree, or stop it. The Preview agent checks that the worktree is unchanged by its turn.';
-const HELD_FOR_WORKTREE_WRITER = 'The task agent is working in the worktree. Send each message when it finishes.';
+  'The task’s agent is working. Stop it or wait for it to finish.';
+const HELD_FOR_WORKTREE_WRITER = 'The task’s agent is working. Send each message when it finishes.';
 
 /**
  * The task's Preview conversation: a detached PREVIEW session per runtime and model on the task
@@ -366,7 +366,7 @@ function append(
   }
 ): TaskInstruction {
   if (records.some((item) => item.id === input.id)) throw new Error('Message already exists.');
-  if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) throw new Error('This task has reached its message history limit. Start a new task.');
+  if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) throw new Error('This task holds no more messages. Start a new task.');
   const at = now();
   const record: TaskInstruction = {
     id: input.id,

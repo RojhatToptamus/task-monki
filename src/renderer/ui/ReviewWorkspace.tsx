@@ -125,7 +125,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
             )}
             {props.historical ? (
               <>
-                <span className="tm-review__headline">{props.historical.capturedAt ? 'Earlier capture' : 'Earlier capture unavailable'}</span>
+                <span className="tm-review__headline">{props.historical.capturedAt ? 'Earlier version' : 'Earlier version not kept'}</span>
                 {props.historical.capturedAt ? (
                   <span className="tm-review__meta">
                     {props.historical.headSha ? <code>{props.historical.headSha.slice(0, 8)}</code> : null}
@@ -231,7 +231,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
           <ActionError error={run?.state.error ?? props.reviewing?.stop.error} className="tm-review__error" />
           {/* The Guide reads the capture too until a walkthrough brings its own code. */}
           {model.incomplete && (diffMode || !model.guide.model) ? (
-            <p className="tm-review__notice" role="status">The captured diff is incomplete. Listed files are real; missing ones are not established.</p>
+            <p className="tm-review__notice" role="status">Some changes could not be read. Other files may have changed too.</p>
           ) : null}
           <div className="tm-review__work">
             {diffMode ? <ReviewNavigator model={model} rail={rail} onRailChange={setRail} filterRef={filterRef} /> : null}

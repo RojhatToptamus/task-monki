@@ -12,12 +12,6 @@ cd task-monki
 npm ci
 ```
 
-On macOS, also download the browser that Design uses. The app does not start without it:
-
-```sh
-npm run prepare:design-browser-runtime
-```
-
 Then start the app with its own data folder:
 
 ```sh

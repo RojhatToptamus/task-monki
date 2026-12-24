@@ -1,4 +1,5 @@
 import { RUNNER_CONNECTION_WORDS, type ConnectionSummary } from '../../shared/connections';
+import type { ProgramDownload } from '../../shared/programs';
 import { isTeamSource, sourceName, wayOf, type DeclaredAgent } from './connections';
 
 /** An agent's state at the right of its row in Settings › Agents, in a few words and the tone it owes. */
@@ -12,8 +13,10 @@ export interface AgentSourceState {
  * Plus", "API key", "Team account"), the person's own on a runner as theirs ("Your Claude Max"), the
  * chosen source that does not run ("API key not connected"), or that nothing is chosen. The team pays under one name, whichever credential it is.
  */
-export function agentSourceState(chosen: ConnectionSummary | undefined, agent: DeclaredAgent): AgentSourceState {
+export function agentSourceState(chosen: ConnectionSummary | undefined, agent: DeclaredAgent, download?: ProgramDownload): AgentSourceState {
+  if (download?.percent !== undefined) return { text: `Downloading, ${download.percent}%` };
   if (!chosen) return { text: 'Not connected', tone: 'waiting' };
+  if (download && chosen.state === 'connected') return { text: 'Not downloaded', tone: 'waiting' };
   const team = isTeamSource(chosen);
   if (chosen.state === 'connected') {
     if (team) return { text: RUNNER_CONNECTION_WORDS.teamAccount };

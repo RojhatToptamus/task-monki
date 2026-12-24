@@ -4,6 +4,7 @@ import path from 'node:path';
 import { validateDesignEntryPath } from '../../shared/design';
 import type { DesignBrowserLease } from './DesignBrowserProxy';
 import { execFileOwnedPortable } from '../process/ownedProcess';
+import type { ProgramName } from '../programs/ProgramDownloads';
 
 const MARKER_FILE = '.task-monki-design-browser.json';
 const MARKER_VERSION = 1 as const;
@@ -18,13 +19,9 @@ const DAEMON_SHUTDOWN_IDLE_TIMEOUT_MS = 1_000;
 const DAEMON_SHUTDOWN_TIMEOUT_MS = 5_000;
 const REF = /^@e[1-9][0-9]{0,4}$/u;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const AGENT_BROWSER_VERSION = '0.34.0';
-const AGENT_BROWSER_COMMIT = '548b159b30eef119ccf6846c8bc807d0eaa3f6f8';
-const CHROME_VERSION = '152.0.7977.54';
-const AGENT_BROWSER_SHA256: Partial<Record<NodeJS.Architecture, string>> = {
-  arm64: 'd680a7a96ab86e9ab9d2b571b12919b761e93682ad1de714bbd5ac849c8d7c9c',
-  x64: 'dad3c9f9e67791a44a768a98847510c61a7b568a0499c602632b8aee411101e7'
-};
+
+/** What Design's browser is made of: the command that drives it, and Chrome. */
+export const DESIGN_BROWSER_PROGRAMS = ['agent-browser', 'chrome'] as const satisfies readonly ProgramName[];
 
 export type InspectDesignOperation =
   | { operation: 'open_candidate' }
@@ -76,17 +73,15 @@ export interface DesignBrowserToolResult {
 }
 
 export interface AgentBrowserRuntimeOptions {
-  executablePath: string;
-  browserExecutablePath: string;
+  /** The browser and the command that drives it, each once it is downloaded. */
+  programs: () => { agentBrowser?: string; chrome?: string };
   scratchRoot: string;
   socketRoot: string;
-  requireCodeSignature?: boolean;
   execute?: typeof execFileOwnedPortable;
-  attestResources?: () => Promise<void>;
 }
 
 export interface DesignBrowserOwner {
-  /** Checks the browser once, before a Design first runs it; says in one sentence why Design cannot. */
+  /** Refuses, in one sentence, while the browser is not downloaded. */
   attest(): Promise<void>;
   /** Stops what a run of an earlier process left open. */
   recover(): Promise<void>;
@@ -192,7 +187,6 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
   private readonly operations = new Map<string, Promise<unknown>>();
   private readonly imageUsage = new Map<string, { bytes: number; count: number }>();
   private accepting = true;
-  private attested = false;
   private readonly execute: typeof execFileOwnedPortable;
 
   constructor(private readonly options: AgentBrowserRuntimeOptions) {
@@ -200,119 +194,14 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
   }
 
   async attest(): Promise<void> {
-    if (this.attested) return;
-    try {
-      await this.attestRuntime();
-    } catch (cause) {
-      throw new Error('Design needs its browser, which is missing or damaged in this installation.', { cause });
-    }
-    this.attested = true;
+    this.programs();
+    await Promise.all([ensurePrivateDirectory(this.options.scratchRoot), ensurePrivateDirectory(this.options.socketRoot)]);
   }
 
-  private async attestRuntime(): Promise<void> {
-    await Promise.all([
-      assertExecutable(this.options.executablePath),
-      assertExecutable(this.options.browserExecutablePath),
-      ensurePrivateDirectory(this.options.scratchRoot),
-      ensurePrivateDirectory(this.options.socketRoot)
-    ]);
-    await (this.options.attestResources?.() ?? this.attestPackagedResources());
-    const { stdout } = await this.execute(
-      this.options.executablePath,
-      ['--version'],
-      {
-        timeout: 5_000,
-        maxBuffer: 8 * 1024,
-        env: runtimeProbeEnvironment()
-      }
-    );
-    if (stdout.trim() !== `agent-browser ${AGENT_BROWSER_VERSION}`) {
-      throw new Error('The packaged Design browser runtime has an unexpected version.');
-    }
-  }
-
-  private async attestPackagedResources(): Promise<void> {
-    const root = path.dirname(this.options.executablePath);
-    const expectedBrowserExecutable = path.join(
-      root,
-      'chrome',
-      'Google Chrome for Testing.app',
-      'Contents',
-      'MacOS',
-      'Google Chrome for Testing'
-    );
-    if (path.resolve(this.options.browserExecutablePath) !== path.resolve(expectedBrowserExecutable)) {
-      throw new Error('The packaged Design browser path is invalid.');
-    }
-    const manifestPath = path.join(root, 'runtime-manifest.json');
-    const manifestStat = await fs.lstat(manifestPath);
-    if (manifestStat.isSymbolicLink() || !manifestStat.isFile() || manifestStat.size > 8_192) {
-      throw new Error('The packaged Design browser manifest is invalid.');
-    }
-    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8')) as {
-      schemaVersion?: unknown;
-      architecture?: unknown;
-      agentBrowser?: { version?: unknown; commit?: unknown; binarySha256?: unknown };
-      chrome?: { version?: unknown };
-    };
-    const expectedSha = AGENT_BROWSER_SHA256[process.arch];
-    if (
-      !expectedSha ||
-      manifest.schemaVersion !== 1 ||
-      manifest.architecture !== process.arch ||
-      manifest.agentBrowser?.version !== AGENT_BROWSER_VERSION ||
-      manifest.agentBrowser.commit !== AGENT_BROWSER_COMMIT ||
-      manifest.agentBrowser.binarySha256 !== expectedSha ||
-      manifest.chrome?.version !== CHROME_VERSION
-    ) {
-      throw new Error('The packaged Design browser runtime does not match its pin.');
-    }
-    await Promise.all([
-      assertRegularNonEmpty(path.join(root, 'AGENT_BROWSER_LICENSE')),
-      assertRegularNonEmpty(path.join(root, 'CHROME_FOR_TESTING_NOTICES'))
-    ]);
-    const chromeApp = path.resolve(
-      path.dirname(this.options.browserExecutablePath),
-      '..',
-      '..'
-    );
-    const infoPlist = path.join(chromeApp, 'Contents', 'Info.plist');
-    const [{ stdout: chromeVersion }, { stdout: agentArch }, { stdout: chromeArch }] =
-      await Promise.all([
-        this.execute(
-          '/usr/bin/plutil',
-          ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', infoPlist],
-          { timeout: 5_000, maxBuffer: 8 * 1024 }
-        ),
-        this.execute('/usr/bin/lipo', ['-archs', this.options.executablePath], {
-          timeout: 5_000,
-          maxBuffer: 8 * 1024
-        }),
-        this.execute('/usr/bin/lipo', ['-archs', this.options.browserExecutablePath], {
-          timeout: 5_000,
-          maxBuffer: 8 * 1024
-        })
-      ]);
-    if (
-      chromeVersion.trim() !== CHROME_VERSION ||
-      !agentArch.trim().split(/\s+/u).includes(process.arch) ||
-      !chromeArch.trim().split(/\s+/u).includes(process.arch)
-    ) {
-      throw new Error('The packaged Design browser architecture or version is invalid.');
-    }
-    if (this.options.requireCodeSignature !== false) {
-      await Promise.all([
-        this.execute(
-          '/usr/bin/codesign',
-          ['--verify', '--strict', this.options.executablePath],
-          { timeout: 10_000, maxBuffer: 16 * 1024 }
-        ),
-        this.execute('/usr/bin/codesign', ['--verify', '--deep', '--strict', chromeApp], {
-          timeout: 30_000,
-          maxBuffer: 64 * 1024
-        })
-      ]);
-    }
+  private programs(): { agentBrowser: string; chrome: string } {
+    const { agentBrowser, chrome } = this.options.programs();
+    if (!agentBrowser || !chrome) throw new Error('Design\'s browser is not downloaded yet. New design downloads it.');
+    return { agentBrowser, chrome };
   }
 
   async recover(): Promise<void> {
@@ -626,7 +515,7 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
     timeout = COMMAND_TIMEOUT_MS
   ): Promise<string> {
     return this.execute(
-      this.options.executablePath,
+      this.programs().agentBrowser,
       ['--json', ...argv],
       {
         cwd: this.options.scratchRoot,
@@ -651,7 +540,7 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
       AGENT_BROWSER_SESSION: marker.session,
       AGENT_BROWSER_NAMESPACE: marker.session,
       AGENT_BROWSER_SOCKET_DIR: socketRoot,
-      AGENT_BROWSER_EXECUTABLE_PATH: this.options.browserExecutablePath,
+      AGENT_BROWSER_EXECUTABLE_PATH: this.programs().chrome,
       AGENT_BROWSER_ACTION_POLICY: path.join(root, 'action-policy.json'),
       AGENT_BROWSER_CONTENT_BOUNDARIES: '1',
       AGENT_BROWSER_MAX_OUTPUT: String(MAX_TEXT_BYTES),
@@ -699,9 +588,7 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
   }
 
   private assertAvailable(): void {
-    if (!this.accepting || !this.attested) {
-      throw new Error('The packaged Design browser runtime is unavailable.');
-    }
+    if (!this.accepting) throw new Error('Design\'s browser is closing.');
   }
 }
 
@@ -887,10 +774,6 @@ function runDirectoryName(runId: string): string {
   return `run-${createHash('sha256').update(runId).digest('hex').slice(0, 32)}`;
 }
 
-function runtimeProbeEnvironment(): NodeJS.ProcessEnv {
-  return { PATH: '/usr/bin:/bin' };
-}
-
 function parseActionOperation(
   value: Record<string, unknown>
 ): Extract<InspectDesignOperation, { operation: 'act' }> {
@@ -966,24 +849,6 @@ function assertOnlyKeys(
   const keys = new Set(allowed);
   if (Object.keys(value).some((key) => !keys.has(key))) {
     throw new Error('inspect_design received an unsupported argument.');
-  }
-}
-
-async function assertExecutable(filePath: string): Promise<void> {
-  const stat = await fs.lstat(filePath);
-  if (
-    stat.isSymbolicLink() ||
-    !stat.isFile() ||
-    (process.platform !== 'win32' && (stat.mode & 0o111) === 0)
-  ) {
-    throw new Error(`Design browser executable is invalid: ${filePath}`);
-  }
-}
-
-async function assertRegularNonEmpty(filePath: string): Promise<void> {
-  const stat = await fs.lstat(filePath);
-  if (stat.isSymbolicLink() || !stat.isFile() || stat.size === 0) {
-    throw new Error('A packaged Design browser legal resource is invalid.');
   }
 }
 

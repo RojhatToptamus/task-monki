@@ -89,7 +89,7 @@ export function runtimeReadinessView(
     return {
       canStart: false,
       label: 'Not checked',
-      detail: 'Runtime status has not been loaded.',
+      detail: 'Not checked yet.',
       tone: 'muted',
       optionSuffix: ' (not checked)',
       diagnostics: [],
@@ -145,6 +145,7 @@ export function runtimeFact(runtime: AgentRuntimeState | undefined): SettingFact
   const version = toolVersion(runtime.preflight.runtimeVersion);
   if (readiness.canStart) return { text: version ? `${name} ${version}` : name, blocked: false };
   if (readiness.nextAction?.kind === 'UPDATE') return { text: updateAgentWords(descriptor), blocked: true };
+  if (readiness.nextAction?.kind === 'DOWNLOAD') return { text: `${name} is not downloaded yet`, blocked: true };
   const words = BLOCKED_RUNTIME[readiness.status];
   if (!words) return { text: 'Checking…', blocked: false };
   return { text: words(name, version), blocked: true, ...(readiness.detail ? { title: readiness.detail } : {}) };

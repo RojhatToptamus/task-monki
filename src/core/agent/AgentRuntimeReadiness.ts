@@ -20,7 +20,7 @@ const DEFAULT_SUMMARIES: Record<AgentRuntimeReadinessStatus, string> = {
   READY: 'Ready',
   DEGRADED: 'Degraded',
   FAILED: 'Unavailable',
-  UNSUPPORTED_SECURITY_POLICY: 'Security policy unsupported',
+  UNSUPPORTED_SECURITY_POLICY: 'Not supported on this computer',
   DISABLED: 'Disabled'
 };
 
@@ -63,6 +63,16 @@ export function tooOldReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeRead
     checks: { discovery: 'FOUND', compatibility: 'INCOMPATIBLE', initialization: 'NOT_STARTED' },
     diagnostics: [errorDiagnostic('RUNTIME_TOO_OLD', 'COMPATIBILITY', words)],
     nextAction: { kind: 'UPDATE', label: `Update ${agent.displayName}`, ...(agent.updateCommand ? { command: agent.updateCommand } : {}) }
+  });
+}
+
+/** An agent that this computer still has to download: nothing starts until the person asks for it. */
+export function notDownloadedReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeReadiness {
+  const words = `${agent.displayName} is not downloaded yet.`;
+  return createRuntimeReadiness('NOT_INSTALLED', words, {
+    checks: { discovery: 'NOT_FOUND', initialization: 'NOT_STARTED' },
+    diagnostics: [errorDiagnostic('RUNTIME_NOT_DOWNLOADED', 'DISCOVERY', words)],
+    nextAction: { kind: 'DOWNLOAD', label: `Download ${agent.displayName}` }
   });
 }
 

@@ -44,7 +44,7 @@ describe('InteractionPanel', () => {
   it('shows only deny when policy warnings block command approval', () => {
     const interaction = commandInteraction();
     interaction.allowedActions = ['DECLINE', 'CANCEL'];
-    interaction.policyWarnings = ['The command working directory is outside the task worktree.'];
+    interaction.policyWarnings = ['It would run outside the task’s worktree.'];
     const html = renderToStaticMarkup(
       <InteractionPanel
         interactions={[interaction]}
@@ -53,7 +53,7 @@ describe('InteractionPanel', () => {
       />
     );
 
-    expect(html).toContain('The command working directory is outside the task worktree.');
+    expect(html).toContain('It would run outside the task’s worktree.');
     interaction.request = { ...interaction.request, cwd: '/Users/me/other-checkout' };
     // The warning names a directory, so the directory is shown with it.
     expect(renderToStaticMarkup(
@@ -164,7 +164,7 @@ describe('InteractionPanel', () => {
     expect(html).toContain('Cancel request');
     expect(html).not.toContain('Allow once');
     expect(html).not.toContain('>Deny<');
-    expect(html).not.toContain('Working directory');
+    expect(html).not.toContain('<dt>Folder</dt>');
     expect(html).not.toContain('/tmp/task');
   });
 });

@@ -344,14 +344,17 @@ import { DiscourseRuntimeHost } from './DiscourseRuntimeHost';
 import {
   builtInRuntimeExecutableOverrides,
   createBuiltInAgentRuntimes,
-  type BundledAgentRuntimes,
+  type BundledClaudeAdapter,
   findCodexRuntimeAdapter
 } from './AgentRuntimeComposition';
+import { ProgramDownloads } from '../programs/ProgramDownloads';
+import { DESIGN_BROWSER, type ProgramDownloadRequest, type ProgramDownloadStates } from '../../shared/programs';
 import { DesignSourceService } from '../design/DesignSourceService';
 import { DesignUpdateCoordinator } from '../design/DesignUpdateCoordinator';
 import type { DesignDraftStore } from '../design/DesignDraftStore';
 import {
   AgentBrowserRuntime,
+  DESIGN_BROWSER_PROGRAMS,
   type DesignBrowserOwner
 } from '../design/AgentBrowserRuntime';
 import { ClientToolBridge } from '../agent/clientTools/ClientToolBridge';
@@ -388,7 +391,7 @@ type ReviewWalkthroughIndex = { status: 'READY'; files: Extract<ReviewChangeInde
 /** Reviews whose index is kept at once; more run together only past this many. */
 const MAX_KEPT_REVIEW_INDEXES = 8;
 /** Why a task on a Local only folder delivers nothing. */
-const LOCAL_ONLY_DELIVERY = 'This repository is Local only: none of its remotes is on a Git host Task Monki delivers to.';
+const LOCAL_ONLY_DELIVERY = 'This repository has no GitHub or GitLab remote.';
 
 type TaskManagerLifecycleState =
   | 'NEW'
@@ -451,6 +454,7 @@ export class TaskManagerService {
   private readonly designSource?: DesignSourceService;
   private readonly designUpdates?: DesignUpdateCoordinator;
   private readonly designBrowser?: DesignBrowserOwner;
+  private readonly downloads?: ProgramDownloads;
   private readonly clientToolBridge: ClientToolBridge;
   private readonly previewAgent: PreviewAgentCoordinator;
   private readonly reviews: AgentReviewCoordinator;
@@ -537,11 +541,8 @@ export class TaskManagerService {
       /** Where the host records why its own work stopped, such as a Design candidate. */
       log?: (message: string) => void;
       designBrowserRuntime?: DesignBrowserOwner;
-      designBrowserExecutablePath?: string;
-      designBrowserChromeExecutablePath?: string;
       designBrowserScratchRoot?: string;
       designBrowserSocketRoot?: string;
-      designBrowserRequireCodeSignature?: boolean;
       clientToolMcpExecutablePath: string;
       clientToolMcpServerPath: string;
       clientToolCredentialRoot?: string;
@@ -559,10 +560,10 @@ export class TaskManagerService {
         keys?: ConnectionKeyAccess;
         openSignInPage?: (url: string) => Promise<void>;
       };
-      /** The provider runtimes the app ships. */
-      bundledRuntimes?: BundledAgentRuntimes;
-      /** Task Monki's own install, whose Codex the system connection's discovery skips. */
-      ownInstallRoots?: readonly string[];
+      /** Where the agents' programs and Design's browser are downloaded to. Without it, only what this computer has runs. */
+      programsRoot?: string;
+      /** The Claude adapter that ships with the app. */
+      claudeAdapter?: BundledClaudeAdapter;
     }
   ) {
     agentCwd = options.agentCwd ?? (agentCwd || process.cwd());
@@ -639,6 +640,11 @@ export class TaskManagerService {
       }
     });
     this.reviews = new AgentReviewCoordinator({ store, events });
+    this.downloads = options.programsRoot ? new ProgramDownloads({
+      root: options.programsRoot,
+      onChange: (id) => this.events.emit({ type: 'download.updated', scope: { kind: 'APP' }, payload: { id }, at: new Date().toISOString() }),
+      ...(options.log ? { log: options.log } : {})
+    }) : undefined;
     const clientToolScratchRoot = options.clientToolCredentialRoot ??
       path.join(store.getStorageRoot(), 'client-tool-credentials');
     this.clientToolBridge = new ClientToolBridge({
@@ -671,8 +677,8 @@ export class TaskManagerService {
         clientToolBridge: this.clientToolBridge,
         // Each runtime resolves its own connections' launches, as it starts their processes.
         connectionResolver: (runtimeId) => (connectionId) => this.connections.resolverFor(runtimeId)(connectionId),
-        ...(options.bundledRuntimes ? { bundledRuntimes: options.bundledRuntimes } : {}),
-        ...(options.ownInstallRoots ? { ownInstallRoots: options.ownInstallRoots } : {})
+        ...(this.downloads ? { downloads: this.downloads } : {}),
+        ...(options.claudeAdapter ? { claudeAdapter: options.claudeAdapter } : {})
       });
     this.codexAdapter = findCodexRuntimeAdapter(runtimeAdapters);
     this.runtimeRegistry = new AgentRuntimeRegistry(
@@ -685,6 +691,8 @@ export class TaskManagerService {
         runtimes: this.runtimeRegistry,
         ...(options.connections?.root ? { root: options.connections.root } : {}),
         ...(options.connections?.keys ? { keys: options.connections.keys } : {}),
+        ...(this.downloads ? { downloads: this.downloads } : {}),
+        onDownloaded: (runtimeId) => this.restartRuntime(runtimeId),
         ...(options.connections?.openSignInPage ? { openSignInPage: options.connections.openSignInPage } : {}),
         usage: () => this.connectionUsage(),
         stopTurns: (runs) => this.stopConnectionTurns(runs),
@@ -782,12 +790,11 @@ export class TaskManagerService {
       this.designBrowser =
         options.designBrowserRuntime ??
         createDesignBrowserRuntime({
-          executablePath: options.designBrowserExecutablePath,
-          browserExecutablePath: options.designBrowserChromeExecutablePath,
+          downloads: this.downloads,
           scratchRoot: options.designBrowserScratchRoot,
-          socketRoot: options.designBrowserSocketRoot,
-          requireCodeSignature: options.designBrowserRequireCodeSignature
+          socketRoot: options.designBrowserSocketRoot
         });
+      if (!options.designBrowserRuntime) this.downloads?.needs(DESIGN_BROWSER, DESIGN_BROWSER_PROGRAMS);
       this.designUpdates = new DesignUpdateCoordinator({
         store,
         agents: this.agents,
@@ -823,7 +830,7 @@ export class TaskManagerService {
       this.lifecycleState === 'SHUTTING_DOWN' ||
       this.lifecycleState === 'STOPPED'
     ) {
-      return Promise.reject(new Error('Task Manager is shutting down.'));
+      return Promise.reject(new Error('Task Monki is closing.'));
     }
     this.lifecycleState = 'INITIALIZING';
     const work = this.withRuntimeLifecycleChange(() => this.initializeInternal())
@@ -859,6 +866,7 @@ export class TaskManagerService {
       draft.attachmentDraftId ? [draft.attachmentDraftId] : []
     );
     if (attachmentDraftIds.length > 0) this.store.retainAttachmentDrafts(attachmentDraftIds);
+    await this.downloads?.clean();
     await this.agentRuntimeStore.init();
     this.assertInitializing();
     await this.clientToolBridge.recover();
@@ -988,7 +996,7 @@ export class TaskManagerService {
               ...worktree,
               status: 'ERROR',
               error:
-                'Task Monki restarted before worktree preparation completed, and the repository is unavailable.',
+                'Task Monki closed before the worktree was ready, and the repository is missing.',
               updatedAt: new Date().toISOString()
             },
             'WORKTREE_FAILED'
@@ -1022,8 +1030,8 @@ export class TaskManagerService {
             status: 'ERROR',
             error:
               worktree.status === 'CREATING'
-                ? `Task Monki could not reconcile interrupted worktree preparation: ${detail}`
-                : `Task Monki could not verify this worktree after restart: ${detail}`,
+                ? `The worktree could not be finished after a restart: ${detail}`
+                : `The worktree could not be read after a restart: ${detail}`,
             updatedAt: new Date().toISOString()
           },
           'WORKTREE_FAILED'
@@ -1129,7 +1137,7 @@ export class TaskManagerService {
     if (reconciled?.status === 'AMBIGUOUS') {
       throw new Error(
         reconciled.error ??
-          'The prior branch publication is ambiguous. Inspect the remote before retrying.'
+          'It is not clear whether the last push arrived. Check the branch on the remote, then push again.'
       );
     }
     return reconciled;
@@ -1277,7 +1285,7 @@ export class TaskManagerService {
       if (recoveryFailures.length > 0) {
         throw new AggregateError(
           [cause, ...recoveryFailures.map((failure) => failure.error)],
-          'Runtime disablement failed and Task Monki could not restore every stopped provider.'
+          'The agent could not be turned off.'
         );
       }
       throw cause;
@@ -1405,7 +1413,7 @@ export class TaskManagerService {
   async refreshRepository(repositoryId: string): Promise<Repository> {
     const existing = await this.requireRepository(repositoryId);
     if (existing.status === 'DISCONNECTED') {
-      throw new Error('Reconnect the repository before refreshing it.');
+      throw new Error('Reconnect the repository first.');
     }
     const repository = await this.store.recordRepositoryPreflight(
       existing.id,
@@ -1439,6 +1447,22 @@ export class TaskManagerService {
   /** Settings › Agents: each connection and its state, checked against its runtime when the page opens (`check`). */
   async listConnections(input?: ListConnectionsRequest): Promise<ConnectionSummary[]> {
     return this.connections.list({ check: input?.check === true });
+  }
+
+  /** What each agent, and Design, still downloads on this computer. */
+  async listProgramDownloads(): Promise<ProgramDownloadStates> {
+    return this.downloads?.states() ?? {};
+  }
+
+  /** Starts a download; `download.updated` says how it goes, and an agent's connections are checked on it once it ended. */
+  async startProgramDownload(input: ProgramDownloadRequest): Promise<void> {
+    if (!this.downloads?.state(input.id)) return;
+    const ended = input.id === DESIGN_BROWSER ? this.downloads.download(input.id) : this.connections.download(input.id);
+    void ended.catch(() => undefined);
+  }
+
+  async cancelProgramDownload(input: ProgramDownloadRequest): Promise<void> {
+    await this.downloads?.cancel(input.id);
   }
 
   /** Starts a plan connection's sign-in in its own home; a browser sign-in's page opens in the person's browser. */
@@ -1946,7 +1970,7 @@ export class TaskManagerService {
       for (const entry of entries) {
         try {
           if (entry.bare || entry.detached || !entry.branch) throw new Error('Select a checkout on a named branch.');
-          if (entry.locked || entry.prunable) throw new Error('The checkout is locked or unavailable. Repair it in Git before importing it.');
+          if (entry.locked || entry.prunable) throw new Error('Git has this checkout locked or cannot find it.');
           const worktreePath = await realpath(entry.path);
           const existing = await this.store.findTaskForExistingWork({ repositoryId, worktreePath, gitCommonDir, branchName: entry.branch });
           result.push({
@@ -1990,11 +2014,11 @@ export class TaskManagerService {
       ])).trim();
       const evidence = await captureExistingWorkEvidence({ ...observed, baseRef, baseSha });
       if (evidence.snapshot.conflictedCount || evidence.snapshot.operationInProgress) {
-        throw new Error('Finish the current Git operation and resolve conflicts before importing.');
+        throw new Error('Finish the merge or rebase in this checkout first.');
       }
       const current = await inspectExistingWorktree(repository.path, observed.worktreePath, observed.branchName);
       if (current.headSha !== evidence.snapshot.headSha || current.gitCommonDir !== observed.gitCommonDir) {
-        throw new Error('The checkout changed during import. Refresh and try again.');
+        throw new Error('The checkout changed meanwhile. Try again.');
       }
       const runtimeId = this.requireImportRuntime(input);
       const task = await this.store.importTask({
@@ -2082,7 +2106,7 @@ export class TaskManagerService {
       const worktree = await this.requireWorktree(task);
       const before = await this.refreshEvidenceInternal({ taskId: task.id }, { persistOnlyIfChanged: true });
       if (before.stagedCount || before.unstagedCount || before.untrackedCount || before.conflictedCount || before.operationInProgress) {
-        throw new Error('Commit or discard the worktree changes before syncing.');
+        throw new Error('Commit or discard your changes first.');
       }
       const noun = remoteWorkNoun(source.provider, 'PULL_REQUEST');
       const { pullRequest, mergeBaseSha } = await this.remoteWork.refetchPullRequest(repository, source);
@@ -2101,7 +2125,7 @@ export class TaskManagerService {
           const publications = snapshot.branchPublications.filter((record) => record.taskId === task.id);
           const latestPublication = latestForIteration(publications, task.currentIterationId, 'updatedAt');
           if (latestPublication?.status === 'PUSHING' || latestPublication?.status === 'AMBIGUOUS') {
-            throw new Error(`A push to the ${noun} is unresolved. Push update or refresh before syncing.`);
+            throw new Error(`A push to the ${noun} is not confirmed yet. Refresh first.`);
           }
           const leavable = leavablePullRequestHeads(
             source.pullRequest.headSha, snapshot.pullRequests.filter((record) => record.taskId === task.id), publications);
@@ -2268,8 +2292,8 @@ export class TaskManagerService {
     const repository = await this.requireAvailableRepository(task.repositoryId);
     const reconciled = await this.reconcilePendingBranchPublicationBeforeMutation(task, worktree);
     const latestGit = await this.ensureCommittedPublishableGit(task);
-    if (!latestGit.headSha) throw new Error('Cannot publish without a verified local HEAD.');
-    if (latestGit.status === 'CONFLICTED' || latestGit.operationInProgress) throw new Error('Resolve the Git operation before pushing.');
+    if (!latestGit.headSha) throw new Error('The branch’s last commit could not be read. Refresh, then push again.');
+    if (latestGit.status === 'CONFLICTED' || latestGit.operationInProgress) throw new Error('Finish the merge or rebase in Git first.');
     if (latestGit.behindCount > 0) throw new Error(`The ${noun} has newer commits. Sync the branch first.`);
     if (latestGit.aheadCount === 0 || (reconciled?.status === 'PUSHED' && reconciled.headSha === latestGit.headSha)) {
       // Nothing to push: the step is a read of the pull request alone.
@@ -2584,10 +2608,10 @@ export class TaskManagerService {
           const accepted = state.gitSnapshots.find((item) => item.id === detail.task.acceptedWorkspaceSnapshotId);
           const current = await this.refreshDesignGitEvidence(input.designId);
           if (!accepted || accepted.headSha !== current.headSha || accepted.branch !== current.branch) {
-            throw new Error('The workspace branch or commit changed. Restore the expected branch and commit before continuing.');
+            throw new Error('The Design’s folder is on another branch or commit. Check out the earlier one, then continue.');
           }
           if (!selected || selected.taskId !== detail.task.id || !sameDesignWorkspace(selected, current)) {
-            throw new Error('The workspace changed again. Review the latest changes before continuing.');
+            throw new Error('The Design’s files changed again. Look at the changes, then continue.');
           }
           await this.store.acceptDesignWorkspaceSnapshot(input.designId, current.id);
         }
@@ -2601,7 +2625,7 @@ export class TaskManagerService {
     if (!isWorkRepository(detail.repository)) return {};
     try {
       if (!detail.currentWorktree || !detail.currentIteration || detail.currentWorktree.status !== 'PRESENT') {
-        return { blocker: 'The Design workspace is unavailable. Recover its worktree before continuing.' };
+        return { blocker: 'The Design’s folder is missing. Restore it first.' };
       }
       const workspace = await this.inspectDesignWorkspace(detail, observation);
       if (workspace.blocker) return { ...workspace, application: await this.applications.read(detail.currentWorktree) };
@@ -2625,15 +2649,15 @@ export class TaskManagerService {
     const before = observation ?? (designRunActive(detail.currentRun) || settling ? undefined : await this.refreshDesignGitEvidence(detail.task.id));
     if (before) {
       if (!before.headSha || before.conflictedCount || before.operationInProgress || ['UNAVAILABLE', 'UNKNOWN'].includes(before.status)) {
-        return { blocker: 'Resolve the workspace Git conflict or unfinished operation before continuing.' };
+        return { blocker: 'Finish the merge or rebase in the Design’s folder first.' };
       }
       const state = await this.store.snapshot();
       const accepted = state.gitSnapshots.find((item) => item.id === detail.task.acceptedWorkspaceSnapshotId);
       if (!accepted || accepted.headSha !== before.headSha || accepted.branch !== before.branch) {
-        return { blocker: 'The workspace branch or commit changed. Restore the expected branch and commit before continuing.' };
+        return { blocker: 'The Design’s folder is on another branch or commit. Check out the earlier one, then continue.' };
       }
       if (!sameDesignWorkspace(accepted, before)) {
-        return { blocker: 'The workspace changed outside Design. Review the changes before continuing.', workspaceChanged: true, workspaceSnapshotId: before.id };
+        return { blocker: 'The Design’s files changed outside Task Monki. Look at the changes, then continue.', workspaceChanged: true, workspaceSnapshotId: before.id };
       }
     }
     return {};
@@ -2851,7 +2875,7 @@ export class TaskManagerService {
     input: Parameters<DesignUpdateCoordinator['inspectDesign']>[0]
   ): ReturnType<DesignUpdateCoordinator['inspectDesign']> {
     if (!this.designUpdates) {
-      throw new Error('Design Mode is not configured in this Task Monki host.');
+      throw new Error('Designs are not available here.');
     }
     return this.designUpdates.inspectDesign(input);
   }
@@ -3456,7 +3480,7 @@ export class TaskManagerService {
     }
 
     if (input.intent !== 'CREATE') {
-      throw new Error('Prepare the worktree and choose its base before starting implementation.');
+      throw new Error('Prepare the worktree first.');
     }
 
     const inspection = await this.inspectNewWorktreePreparation(task, repository);
@@ -3551,7 +3575,7 @@ export class TaskManagerService {
     const blocker = await this.baseChangeBlocker(task, worktree);
     if (blocker) throw new Error(blocker);
     const verified = await this.worktrees.verify(worktree, repositoryPath);
-    if (verified.status !== 'PRESENT') throw new Error(verified.error ?? 'Restore the worktree before choosing another base.');
+    if (verified.status !== 'PRESENT') throw new Error(verified.error ?? 'Restore the worktree first.');
     const removed = await this.worktrees.removeUntouched(verified, repositoryPath);
     await this.store.updateWorktree(removed, 'WORKTREE_VERIFIED');
   }
@@ -3635,7 +3659,7 @@ export class TaskManagerService {
         this.assertNoActiveTaskRun(snapshot, task.id, 'starting agent work');
         const existingWorktree = await this.store.getCurrentWorktree(task.id);
         if (!existingWorktree) {
-          throw new Error('Prepare the worktree and choose its base before starting implementation.');
+          throw new Error('Prepare the worktree first.');
         }
         if (existingWorktree.repositoryId !== task.repositoryId) {
           throw new Error('The prepared worktree repository does not match its task.');
@@ -3652,7 +3676,7 @@ export class TaskManagerService {
         if (worktree.status !== 'PRESENT') {
           throw new Error(
             worktree.error ??
-              'Prepare or restore the worktree before starting implementation.'
+              'Prepare or restore the worktree first.'
           );
         }
         return this.startPreparedRun({
@@ -3742,9 +3766,7 @@ export class TaskManagerService {
     // an imported checkout always takes the instruction confirmed with its warning.
     const explicitRequest = input.instruction?.trim() || (worktree.ownership === 'EXTERNAL' ? '' : task.prompt.trim());
     if (startsFromExistingWork(task, worktree) && !readOnlyMode && !explicitRequest) {
-      throw new Error(worktree.ownership === 'EXTERNAL'
-        ? 'Enter an instruction before starting coding work in this checkout.'
-        : 'Enter an instruction before starting coding work on this pull request.');
+      throw new Error('Say what the agent should do.');
     }
     // A turn on another connection or account than the task's open session.
     const handoff = await this.leavesSession(task.currentAgentSessionId, settings);
@@ -3807,7 +3829,7 @@ export class TaskManagerService {
       const detail = await this.store.getTaskDetail(input.taskId);
       const instruction = detail.taskInstructions.find((record) => record.id === input.id);
       if (!instruction || !await this.isPendingInstruction(instruction)) {
-        throw new Error('This instruction has already been claimed or removed.');
+        throw new Error('This message was already sent or removed.');
       }
       // An edit keeps some of the message's own files, never another message's.
       if (input.attachmentIds?.some((id) => !(instruction.attachmentIds ?? []).includes(id))) {
@@ -3824,7 +3846,7 @@ export class TaskManagerService {
         const index = records.findIndex((record) => record.id === input.id);
         const instruction = records[index];
         if (!instruction || !['QUEUED', 'HELD', 'FAILED'].includes(instruction.status)) {
-          throw new Error('This instruction has already been claimed or removed.');
+          throw new Error('This message was already sent or removed.');
         }
         if (input.expected !== undefined && instruction.text !== input.expected) throw new Error('The message changed since it was read.');
         if (text === undefined) records.splice(index, 1);
@@ -3837,16 +3859,16 @@ export class TaskManagerService {
   async sendTaskInstruction(input: SendTaskInstructionRequest): Promise<TurnReceipt> {
     return this.withAdmittedTurn(input.taskId, 'Send held instruction', (admit) => this.withRuntimeOperation(async () => {
       const record = (await this.store.getTaskDetail(input.taskId)).taskInstructions.find((item) => item.id === input.id);
-      if (!record) throw new Error('Instruction not found.');
+      if (!record) throw new Error('That message is gone.');
       // A Preview message goes to the read-only Preview agent, never to the task's agent.
       if (record.role === 'PREVIEW') throw new Error('Send this message from the Preview agent.');
       if (!await this.isPendingInstruction(record)) return this.instructionRun(record);
       const { task, run } = await this.requireInstructionTarget(input.taskId, input.runId);
       assertContinuable(run);
       if (record.iterationId !== task.currentIterationId || record.worktreeId !== task.currentWorktreeId) {
-        throw new Error('This instruction belongs to an earlier worktree. Remove it and write a new instruction.');
+        throw new Error('This message was for an earlier worktree. Remove it and write a new one.');
       }
-      await this.holdTaskQueue(task.id, 'Send each remaining instruction when you are ready.');
+      await this.holdTaskQueue(task.id, 'Send the other messages when you are ready.');
       const claimed = await this.claimInstruction(record, run, false);
       this.emitInstructionUpdate(task.id);
       admit({ taskId: task.id, runId: claimed.runId! });
@@ -3923,10 +3945,10 @@ export class TaskManagerService {
     return this.store.updateTaskInstructions(task.id, (records, addedIds) => {
       if (records.some((item) => item.id === id)) throw new Error('Instruction already exists.');
       if (status === 'QUEUED' && records.filter((item) => ['QUEUED', 'HELD'].includes(item.status)).length >= TASK_INSTRUCTION_QUEUE_LIMIT) {
-        throw new Error(`Keep at most ${TASK_INSTRUCTION_QUEUE_LIMIT} pending instructions.`);
+        throw new Error(`Keep at most ${TASK_INSTRUCTION_QUEUE_LIMIT} queued messages.`);
       }
       if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) {
-        throw new Error('This task has reached its instruction history limit. Start a new task.');
+        throw new Error('This task holds no more messages. Start a new task.');
       }
       const now = new Date().toISOString();
       const record: TaskInstruction = {
@@ -3947,7 +3969,7 @@ export class TaskManagerService {
     return this.store.updateTaskInstructions(record.taskId, (records) => {
       const pending = records.find((item) => item.id === record.id);
       if (!pending || !(automatic ? pending.status === 'QUEUED' : ['QUEUED', 'HELD', 'FAILED'].includes(pending.status))) {
-        throw new Error('Instruction is no longer waiting to send.');
+        throw new Error('That message is no longer queued.');
       }
       const runId = pending.status === 'FAILED' ? pending.runId! : randomUUID();
       Object.assign(pending, { status: 'SENDING', sourceRunId: source.id, runId,
@@ -3965,7 +3987,7 @@ export class TaskManagerService {
 
   private async instructionRun(record: TaskInstruction): Promise<RunRecord> {
     const run = record.runId ? await this.store.getRun(record.runId) : undefined;
-    if (!run) throw new Error(record.detail ?? 'This instruction was not admitted. Write a new instruction to try again.');
+    if (!run) throw new Error(record.detail ?? 'This message was not sent. Write it again.');
     return run;
   }
 
@@ -3974,13 +3996,13 @@ export class TaskManagerService {
       const run = await deliver();
       await this.setInstructionReceipt(record, 'SUBMITTED', undefined, run.id);
       if (run.id !== record.runId || run.sessionId !== record.sessionId) {
-        await this.holdTaskQueue(record.taskId, 'The session changed. Review the remaining instructions.');
+        await this.holdTaskQueue(record.taskId, 'The conversation changed. Check the queued messages.');
       }
       return run;
     } catch (error) {
       const admitted = record.runId ? await this.store.getRun(record.runId) : undefined;
       await this.setInstructionReceipt(record, admitted ? 'SUBMITTED' : 'FAILED', (error instanceof Error ? error.message : String(error)), record.runId, false);
-      await this.holdTaskQueue(record.taskId, 'The instruction could not start. Review the remaining instructions.');
+      await this.holdTaskQueue(record.taskId, 'The message could not be sent. Check the queued messages.');
       throw error;
     }
   }
@@ -4016,12 +4038,12 @@ export class TaskManagerService {
       await this.store.updateTaskInstructions(taskId, (records) => {
         for (const record of records) {
           if (record.status === 'QUEUED') {
-            Object.assign(record, { status: 'HELD', detail: 'Task Monki restarted. Send this instruction when you are ready.' });
+            Object.assign(record, { status: 'HELD', detail: 'Task Monki restarted. Send this message when you are ready.' });
           } else if (record.status === 'SENDING') {
             const admitted = snapshot.runs.some((run) => run.id === record.runId);
             Object.assign(record, record.mode === 'STEER'
-              ? { status: 'UNCERTAIN', detail: 'Delivery was not confirmed before restart. Check the conversation before sending again.' }
-              : { status: admitted ? 'SUBMITTED' : 'FAILED', detail: admitted ? undefined : 'Task Monki restarted before the instruction was admitted.' });
+              ? { status: 'UNCERTAIN', detail: 'Task Monki closed while sending. Check the conversation before you send it again.' }
+              : { status: admitted ? 'SUBMITTED' : 'FAILED', detail: admitted ? undefined : 'Task Monki closed before this message was sent.' });
           }
         }
       });
@@ -4049,7 +4071,7 @@ export class TaskManagerService {
               detail.runs.some((item) =>
                 ACTIVE_AGENT_RUN_STATUSES.has(item.status) && runHoldsTaskWorktree(item, detail.taskInstructions)) ||
               detail.interactionRequests.some((item) => ['PENDING', 'RESPONDING'].includes(item.status))) {
-            await this.holdTaskQueue(run.taskId, 'The run needs attention. Send each instruction when you are ready.');
+            await this.holdTaskQueue(run.taskId, 'The run stopped. Send each message when you are ready.');
             return;
           }
           const claimed = await this.claimInstruction(next, current, true);
@@ -4067,7 +4089,7 @@ export class TaskManagerService {
     return this.withRuntimeOperation(async () => {
       const run = await this.store.getRun(input.runId);
       if (!run) return;
-      await this.holdTaskQueue(run.taskId, 'Stopped. Send each instruction when you are ready.');
+      await this.holdTaskQueue(run.taskId, 'Stopped. Send each message when you are ready.');
       const cancelCurrentRun = async () => {
         const current = await this.store.getRun(input.runId);
         if (!current || current.taskId !== run.taskId) return;
@@ -4088,16 +4110,16 @@ export class TaskManagerService {
   }
 
   async steerRun(input: SteerRunRequest): Promise<void> {
-    if (input.attachmentDraftId || input.attachmentIds?.length) throw new Error('Files cannot be added to an active response. Queue this message instead.');
+    if (input.attachmentDraftId || input.attachmentIds?.length) throw new Error('Files cannot join a running response. Queue the message instead.');
     return this.withTaskAction(input.taskId, 'Agent steering', () => this.withRuntimeOperation(async () => {
       const id = input.clientMessageId ?? randomUUID();
       const existing = await this.existingInstruction(id, input.taskId, input.instruction, 'STEER');
       if (existing) {
         if (existing.status === 'SUBMITTED') return;
-        throw new Error(existing.detail ?? 'Delivery is not confirmed. Check the current run before sending again.');
+        throw new Error(existing.detail ?? 'It is not clear whether the agent got this. Check the conversation before you send it again.');
       }
       const { task, run } = await this.requireInstructionTarget(input.taskId, input.runId);
-      if (run.status !== 'RUNNING') throw new Error('Only a running implementation can accept a live instruction.');
+      if (run.status !== 'RUNNING') throw new Error('The agent is no longer working.');
       const snapshot = await this.store.snapshot();
       const worktree = snapshot.worktrees.find((candidate) => candidate.id === run.worktreeId);
       const record = await this.addInstruction(id, task, run, input.instruction, 'STEER', 'SENDING');
@@ -4108,7 +4130,7 @@ export class TaskManagerService {
       } catch (error) {
         await this.setInstructionReceipt(record, error instanceof AgentMutationAmbiguousError ? 'UNCERTAIN' : 'FAILED',
           error instanceof Error ? error.message : String(error));
-        if (error instanceof AgentMutationAmbiguousError) await this.holdTaskQueue(task.id, 'Instruction delivery needs attention.');
+        if (error instanceof AgentMutationAmbiguousError) await this.holdTaskQueue(task.id, 'The message may not have arrived.');
         throw error;
       }
       await this.setInstructionReceipt(record, 'SUBMITTED');
@@ -4194,10 +4216,10 @@ export class TaskManagerService {
   }
 
   async retryRun(input: RetryRunRequest): Promise<TurnReceipt> {
-    if (input.strategy === 'FORK' && (input.attachmentDraftId || input.attachmentIds?.length)) throw new Error('Send these files in a follow-up before forking.');
+    if (input.strategy === 'FORK' && (input.attachmentDraftId || input.attachmentIds?.length)) throw new Error('Send these files in a message first.');
     return this.withAdmittedTurn(input.taskId, 'Agent retry', (admit) => this.withRuntimeOperation(async () => {
       if (input.strategy === 'FORK') {
-        await this.holdTaskQueue(input.taskId, 'An alternative was started. Review the remaining instructions.');
+        await this.holdTaskQueue(input.taskId, 'A fork was started. Check the queued messages.');
         return this.retryRunUnlocked(input);
       }
       return this.submitAuthoredTurn(input, 'RETRY', (runId) => this.retryRunUnlocked(input, runId), admit);
@@ -4273,9 +4295,9 @@ export class TaskManagerService {
     const { task, run } = await this.requireInstructionTarget(input.taskId, input.runId);
     if (existing && (!existing.runId || existing.sourceRunId !== run.id || existing.sessionId !== run.sessionId ||
         existing.iterationId !== task.currentIterationId || existing.worktreeId !== task.currentWorktreeId)) {
-      throw new Error('This instruction belongs to an earlier session. Write a new instruction.');
+      throw new Error('This message was for an earlier conversation. Write a new one.');
     }
-    await this.holdTaskQueue(task.id, 'A new turn was requested. Send each remaining instruction when you are ready.');
+    await this.holdTaskQueue(task.id, 'A new turn was requested. Send the other messages when you are ready.');
     if (!input.instruction?.trim()) return start();
     // A failed admission has no provider turn to replay; reuse its owned files and reserved run ID.
     const record = existing ? await this.store.updateTaskInstructions(task.id, (records) => {
@@ -4391,6 +4413,15 @@ export class TaskManagerService {
       })
     );
     return status;
+  }
+
+  /** Starts a runtime again on what was downloaded for it: without it, none of its turns ran. Its unfinished ones recover as at startup. */
+  private restartRuntime(runtimeId: string): Promise<void> {
+    return this.withRuntimeLifecycleChange(async () => {
+      await this.applyRuntimeSettings({ updateAgentRuntimeIds: [runtimeId], activeRuntimeIds: new Set() });
+      if (!this.appSettings.disabledRuntimeIds.includes(runtimeId)) await this.initializeEnabledRuntimes([runtimeId]);
+      this.events.emit({ type: 'runtime.updated', scope: { kind: 'APP' }, payload: await this.getAgentRuntimeCatalogUnlocked(), at: new Date().toISOString() });
+    });
   }
 
   private async initializeEnabledRuntimes(
@@ -4532,7 +4563,7 @@ export class TaskManagerService {
           throw new Error('The source run no longer has a valid task iteration.');
         }
         if (!run && (!startsFromExistingWork(task, worktree) || task.currentRunId)) {
-          throw new Error('Complete an agent turn before starting a detached review.');
+          throw new Error('Let the agent finish a run first.');
         }
         const importedBeforeFirstRun = startsFromExistingWork(task, worktree) && !task.currentRunId && !run;
         if (
@@ -4542,7 +4573,7 @@ export class TaskManagerService {
             !(importedBeforeFirstRun && task.workflowPhase === 'IN_PROGRESS'))
         ) {
           throw new Error(
-            'A review requires a successfully completed implementation run. Retry the implementation or continue unfinished work first.'
+            'The last run did not finish. Continue or retry it first.'
           );
         }
         const gitSnapshot = await this.refreshEvidenceInternal({ taskId: task.id });
@@ -4552,7 +4583,7 @@ export class TaskManagerService {
             hasGitSnapshot: true, gitStatus: gitSnapshot.status
           });
           if (blockedReason) throw new Error(blockedReason);
-          if (gitSnapshot.operationInProgress) throw new Error('Finish the current Git operation before starting review.');
+          if (gitSnapshot.operationInProgress) throw new Error('Finish the merge or rebase in Git first.');
         }
         const configuredReviewRuntimeId =
           this.appSettings.reviewRuntimeId ?? task.runtimeId;
@@ -4602,7 +4633,7 @@ export class TaskManagerService {
             tree: reviewedTree,
             index: changeIndex?.status === 'READY' ? { status: 'READY', files: changeIndex.files } : changeIndex ?? { status: 'UNAVAILABLE', reason: 'NOT_RECORDED' }
           });
-          await this.holdTaskQueue(task.id, 'Agent review started. Review the remaining instructions.');
+          await this.holdTaskQueue(task.id, 'The review started. Check the queued messages.');
           const previousReview = task.projection.agentReview;
           const previousRequest = previousReview?.runId ? await this.reviewRound(task.id, previousReview.runId) : undefined;
           return await this.agents.startReview({
@@ -4855,6 +4886,7 @@ export class TaskManagerService {
     const runtimeDrain = this.runtimeOperations.close();
     const promptRefinementShutdown = this.promptRefiner.beginShutdown();
     this.previewRecipeGenerator.shutdown();
+    const downloadsShutdown = this.downloads?.shutdown() ?? Promise.resolve();
     const pendingInitialization = this.initWork;
     const pendingTaskActions = [...this.taskActionLocks.values()].map(
       ({ work }) => work
@@ -4867,7 +4899,7 @@ export class TaskManagerService {
       pendingTaskActions,
       pendingControlActions,
       pendingRuntimeLifecycle,
-      pendingRuntimeOperations,
+      [...pendingRuntimeOperations, downloadsShutdown],
       promptRefinementShutdown
     )
       .finally(() => {
@@ -4949,7 +4981,7 @@ export class TaskManagerService {
       return (await this.requireDesignUpdates()).withExclusiveAccess(taskId, async () => {
         const detail = await this.store.getDesignDetail(taskId);
         if (designRunActive(detail.currentRun) || operation !== 'configure' && detail.turns.some(turn => !turn.outcome)) {
-          throw new Error('Stop and settle the Design turn before changing its application preview.');
+          throw new Error('Stop the Design agent first.');
         }
         if (operation === 'configure' && (await this.store.getPreviewGenerations(taskId)).some(generation => generation.state === 'READY' || generation.routingState === 'CANDIDATE' && !['STOPPED', 'FAILED'].includes(generation.state))) {
           throw new Error('Stop the Design preview before editing its workspace configuration.');
@@ -4997,7 +5029,7 @@ export class TaskManagerService {
 
   private async assertEditableApplicationAttempt(taskId: string, attemptId: string): Promise<void> {
     if ((await this.store.getPreviewGenerations(taskId)).some(generation => generation.runtimeAttemptId === attemptId)) {
-      throw new Error('Load preview.yaml from the workspace to edit configuration. Saved Design sources are read only.');
+      throw new Error('Open preview.yaml from the Design’s folder to edit it.');
     }
   }
 
@@ -5321,11 +5353,11 @@ export class TaskManagerService {
     ])).trim();
     const evidence = await captureExistingWorkEvidence({ ...observed, baseRef, baseSha });
     if (evidence.snapshot.conflictedCount || evidence.snapshot.operationInProgress) {
-      throw new Error('Finish the current Git operation and resolve conflicts before updating this checkout.');
+      throw new Error('Finish the merge or rebase in this checkout first.');
     }
     const current = await inspectExistingWorktree(repository.path, observed.worktreePath, worktree.branchName);
     if (current.headSha !== evidence.snapshot.headSha || current.gitCommonDir !== evidence.snapshot.gitCommonDir) {
-      throw new Error('The checkout changed during inspection. Refresh and try again.');
+      throw new Error('The checkout changed meanwhile. Try again.');
     }
     const stored = await this.store.updateExistingWorktree({
       ...worktree, worktreePath: observed.worktreePath, headSha: current.headSha,
@@ -5403,7 +5435,7 @@ export class TaskManagerService {
     this.assertNoActiveTaskRun(snapshot, task.id, 'creating a delivery commit');
     const worktree = await this.requireWorktree(task);
     if (worktree.ownership === 'EXTERNAL') {
-      throw new Error('Commit the external checkout changes in your editor or Git client before publishing.');
+      throw new Error('Commit your changes in your editor or in Git first.');
     }
     const latestGit = await this.refreshEvidenceInternal({ taskId: task.id });
     if (
@@ -5412,10 +5444,10 @@ export class TaskManagerService {
       latestGit.status === 'UNAVAILABLE' ||
       latestGit.status === 'UNKNOWN'
     ) {
-      throw new Error(`Cannot create delivery commit while Git status is ${latestGit.status}.`);
+      throw new Error('Git cannot commit now. Finish the merge or rebase, or refresh the checkout.');
     }
     if (latestGit.workingDiffFileCount === 0 && latestGit.stagedCount === 0 && latestGit.untrackedCount === 0) {
-      throw new Error('No uncommitted task changes are available to commit.');
+      throw new Error('There is nothing to commit.');
     }
     return this.commitWorktree(task, worktree, 'TASK');
   }
@@ -5439,7 +5471,7 @@ export class TaskManagerService {
     }
     const hasStagedChanges = !(await gitSucceeds(worktree.worktreePath, ['diff', '--cached', '--quiet']));
     if (!hasStagedChanges) {
-      throw new Error('No staged changes are available to commit.');
+      throw new Error('There is nothing to commit.');
     }
     await git(worktree.worktreePath, ['commit', '-m', `Task: ${task.title}`], options);
     const headSha = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
@@ -5521,7 +5553,7 @@ export class TaskManagerService {
     const latestGit = await this.ensureCommittedPublishableGit(task);
     assertPublishReady(latestGit, worktree.ownership);
     if (!latestGit.headSha) {
-      throw new Error('Cannot publish a branch without a verified local HEAD.');
+      throw new Error('The branch’s last commit could not be read. Refresh, then push again.');
     }
     if (
       reconciled?.status === 'PUSHED' &&
@@ -5588,7 +5620,7 @@ export class TaskManagerService {
     });
     const stored = await this.store.recordBranchPublication(recordablePublication(publication));
     this.emitGitHubUpdate(task.id, worktree, stored);
-    if (stored.status !== 'PUSHED') throw publicationFailed(stored, refused, 'Branch publication failed.');
+    if (stored.status !== 'PUSHED') throw publicationFailed(stored, refused, 'The push failed.');
     await this.refreshEvidenceInternal({ taskId: task.id });
     return stored;
   }
@@ -5922,7 +5954,7 @@ export class TaskManagerService {
       const { latest, worktree, address, delivery } = action;
       const feedback = await this.latestPullRequestFeedback(task.id, latest.number);
       const discussion = feedback?.discussions.find((candidate) => candidate.id === input.discussionId);
-      if (!discussion?.resolvable) throw new Error('Task Monki has not read this thread. Refresh, then try again.');
+      if (!discussion?.resolvable) throw new Error('This thread is new. Refresh, then try again.');
       try {
         await delivery.resolveDiscussion(worktree, address, discussion.id, input.resolved);
       } catch (error) {
@@ -5953,7 +5985,7 @@ export class TaskManagerService {
       const action = await this.openPullRequestAction(task);
       const { latest, worktree, address, delivery } = action;
       const failed = await this.failedChecks(task, latest);
-      if (failed.length === 0) throw new Error('No check failed for the current head. Refresh, then try again.');
+      if (failed.length === 0) throw new Error('No check failed on the last commit. Refresh, then try again.');
       let started: number;
       try {
         started = await delivery.rerunFailedChecks(worktree, address, failed, latest.headRefOid);
@@ -6281,7 +6313,7 @@ export class TaskManagerService {
         throw new Error(blockedReason);
       }
 
-      await this.holdTaskQueue(task.id, 'The task moved to another phase. Review the remaining instructions.');
+      await this.holdTaskQueue(task.id, 'The task moved on. Check the queued messages.');
       const transitioned = await this.store.transitionTask(task.id, input.toPhase, GUARDED_TRANSITION_REASON);
       if (input.toPhase === 'ARCHIVED') {
         await this.stopArchivedTaskWork(task, currentWorktree);
@@ -6393,7 +6425,7 @@ export class TaskManagerService {
         (turn) => turn.designId === task.id && turn.outcome === undefined
       )
     ) {
-      throw new Error('Wait for the current Design update to settle before deleting it.');
+      throw new Error('Wait for the Design agent to finish first.');
     }
     const activeSourceAction = snapshot.designSourceActions.find(
       (action) =>
@@ -6493,7 +6525,7 @@ export class TaskManagerService {
     );
 
     if (preflight.status !== 'VALID') {
-      throw new Error(preflight.error ?? 'Repository preflight failed.');
+      throw new Error(preflight.error ?? 'The folder could not be read as a Git repository.');
     }
     return preflight;
   }
@@ -6803,7 +6835,7 @@ export class TaskManagerService {
   private async requireWorktree(task: Task): Promise<WorktreeRecord> {
     const worktree = await this.store.getCurrentWorktree(task.id);
     if (!worktree) {
-      throw new Error('Create a task worktree before running this action.');
+      throw new Error('Prepare the worktree first.');
     }
     return worktree;
   }
@@ -7097,7 +7129,7 @@ export class TaskManagerService {
     this.assertPreviewEnabled();
     this.assertAgentProviderAvailable();
     if (!this.designUpdates) {
-      throw new Error('Design Mode is not configured in this Task Monki host.');
+      throw new Error('Designs are not available here.');
     }
     return this.designUpdates;
   }
@@ -7203,7 +7235,7 @@ export class TaskManagerService {
     const worktree = await this.requireWorktree(task);
     if (worktree.ownership === 'EXTERNAL' && (latestGit.operationInProgress || latestGit.stagedCount ||
         latestGit.unstagedCount || latestGit.untrackedCount || latestGit.conflictedCount)) {
-      throw new Error('Commit or resolve the external checkout changes before publishing.');
+      throw new Error('Commit your changes in your editor or in Git first.');
     }
     if (worktree.ownership === 'MANAGED') {
       // A merge Git stopped on is finished here, once every file it left conflicted is text that holds
@@ -7317,7 +7349,7 @@ export class TaskManagerService {
 
   private assertInitializing(): void {
     if (this.lifecycleState !== 'INITIALIZING') {
-      throw new Error('Task Manager is shutting down.');
+      throw new Error('Task Monki is closing.');
     }
   }
 
@@ -7326,7 +7358,7 @@ export class TaskManagerService {
       this.lifecycleState === 'SHUTTING_DOWN' ||
       this.lifecycleState === 'STOPPED'
     ) {
-      throw new Error('Task Manager is shutting down.');
+      throw new Error('Task Monki is closing.');
     }
   }
 
@@ -7338,7 +7370,7 @@ export class TaskManagerService {
 
   private assertPreviewEnabled(): void {
     if (!this.previewEnabled) {
-      throw new Error('Preview runtime is not configured in this Task Monki host.');
+      throw new Error('Previews are not available here.');
     }
   }
 
@@ -7349,7 +7381,7 @@ export class TaskManagerService {
     if (this.activeAttachmentDrafts.has(draftId)) {
       throw new AttachmentStoreError(
         'ATTACHMENT_CONFLICT',
-        'Another operation is already updating this attachment draft.',
+        'Files are still being added. Try again in a moment.',
         409
       );
     }
@@ -7849,29 +7881,18 @@ function fileList(files: readonly string[]): string {
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 }
 
-function createDesignBrowserRuntime(input: {
-  executablePath?: string;
-  browserExecutablePath?: string;
+function createDesignBrowserRuntime({ downloads, scratchRoot, socketRoot }: {
+  downloads?: ProgramDownloads;
   scratchRoot?: string;
   socketRoot?: string;
-  requireCodeSignature?: boolean;
 }): DesignBrowserOwner {
-  if (
-    !input.executablePath ||
-    !input.browserExecutablePath ||
-    !input.scratchRoot ||
-    !input.socketRoot
-  ) {
-    throw new Error(
-      'Design Mode requires the packaged agent-browser, browser executable, scratch root, and socket root.'
-    );
+  if (!downloads || !scratchRoot || !socketRoot) {
+    throw new Error('Design Mode requires a programs root, a scratch root, and a socket root.');
   }
   return new AgentBrowserRuntime({
-    executablePath: input.executablePath,
-    browserExecutablePath: input.browserExecutablePath,
-    scratchRoot: input.scratchRoot,
-    socketRoot: input.socketRoot,
-    requireCodeSignature: input.requireCodeSignature
+    programs: () => ({ agentBrowser: downloads.entry('agent-browser'), chrome: downloads.entry('chrome') }),
+    scratchRoot,
+    socketRoot
   });
 }
 
@@ -7889,7 +7910,7 @@ function sameDesignWorkspace(left: GitSnapshotRecord, right: GitSnapshotRecord):
 /** A folder's preflight, which must find a Git checkout there. */
 async function validFolder(folderPath: string): Promise<RepositoryPreflight> {
   const preflight = await validateRepositoryPath(folderPath);
-  if (preflight.status !== 'VALID') throw new Error(preflight.error ?? 'The selected folder is not a valid Git repository.');
+  if (preflight.status !== 'VALID') throw new Error(preflight.error ?? 'This folder is not a Git repository.');
   return preflight;
 }
 
@@ -7906,12 +7927,12 @@ function implementationOutcomeBlocker(
   if (rejectedExecution && before.headSha === after.headSha && before.dirtyFingerprint === after.dirtyFingerprint) {
     const outcome = rejectedExecution.status === 'CANCELED' ? 'canceled' : 'declined';
     return {
-      reason: `A provider execution request was ${outcome} and this run produced no Git change. Retry the implementation or continue unfinished work before review.`,
+      reason: `A command was ${outcome}, and no files changed.`,
       cause: 'EXECUTION_REFUSED'
     };
   }
   return after.committedDiffFileCount === 0 && after.workingDiffFileCount === 0
-    ? { reason: 'The agent finished without changing any files. Continue the work or retry it before review.', cause: 'NO_CHANGE' }
+    ? { reason: 'The agent finished without changing any files.', cause: 'NO_CHANGE' }
     : undefined;
 }
 

@@ -52,15 +52,19 @@ Task Monki desktop builds include Electron and Chromium components. Packaged
 applications include Electron's `LICENSE` and `LICENSES.chromium.html`, which
 contain the applicable Electron, Chromium, and bundled component notices.
 
-## agent-browser and Chrome for Testing
+## Claude Agent ACP
 
-Design browser verification packages `agent-browser` 0.34.0 from Vercel Labs.
-It is licensed under Apache License 2.0. Desktop packages include the upstream
-license beside the Design browser runtime.
+Desktop packages include `claude-agent-acp`, which is licensed under the Apache
+License 2.0, in one file with the open source packages that it uses. Their
+licenses are at `legal/third-party/claude-agent-acp-licenses.txt` in desktop
+packages.
 
-The same runtime packages Chrome for Testing 152.0.7977.54. Desktop packages
-include `CHROME_FOR_TESTING_NOTICES` beside the browser. Chromium component
-notices are also available from `chrome://credits` while the browser runs.
+## Programs that Task Monki downloads
+
+Desktop packages do not include Codex, the Claude Agent SDK, Claude Code,
+`agent-browser` or Chrome for Testing. When a person asks for one of them, Task
+Monki downloads the unchanged file from its publisher's address. The terms of
+the publisher apply, and each download contains them.
 
 ## Main runtime dependencies
 

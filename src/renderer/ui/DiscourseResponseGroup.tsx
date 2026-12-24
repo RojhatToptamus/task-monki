@@ -51,19 +51,19 @@ export function DiscourseResponseGroup({ aggregate, wave, streamDrafts, models, 
   const output = plain ? (savedOutput?.id === artifactId ? savedOutput?.text : undefined) ?? (job ? streamDrafts[job.id] : undefined) : undefined;
   const failed = wave.settlementReason === 'FAILED';
   const changed = reconfirm || wave.outcome === 'STALE';
-  const status = stopping ? 'Stopping…' : reconfirm ? 'Context changed' : recovery ? 'Response interrupted'
+  const status = stopping ? 'Stopping…' : reconfirm ? 'Sources changed' : recovery ? 'Answer interrupted'
     : !settled ? job?.status === 'QUEUED' || !job ? 'Waiting to start' : job.assignment.assignmentRole === 'REVIEWER' ? 'Checking answer' : 'Responding'
     : wave.settlementReason === 'TIME_LIMIT' ? 'Time limit reached'
-    : changed ? 'Context changed'
-    : failed ? 'Response failed' : wave.outcome !== 'COMPLETE'
+    : changed ? 'Sources changed'
+    : failed ? 'Answer failed' : wave.outcome !== 'COMPLETE'
       ? unfinished.length ? `Stopped before ${author} finished` : 'Discussion paused' : undefined;
-  const detail = reconfirm ? 'Use the updated context for this response?'
-    : recovery ? 'Delivery is uncertain. Stop this response before asking again.'
-    : changed ? 'The selected sources changed. Ask again with current context.'
+  const detail = reconfirm ? 'The sources changed. Answer with the new ones?'
+    : recovery ? 'It is not clear whether the agent got your message. Stop it, then ask again.'
+    : changed ? 'The sources changed while the agent answered.'
     : wave.settlementReason === 'TIME_LIMIT' ? offer.timeAllowance.ended
-    : failed ? discourseTerminalJobDetail(jobs) ?? 'This response did not finish. You can ask again.'
-    : settled && status ? output ? 'Partial text is kept here; it is not a completed answer.'
-      : jobs.some((candidate) => candidate.status === 'COMPLETED') ? undefined : 'No completed answer was recorded.' : undefined;
+    : failed ? discourseTerminalJobDetail(jobs) ?? 'The answer did not finish.'
+    : settled && status ? output ? 'This part of the answer was kept.'
+      : jobs.some((candidate) => candidate.status === 'COMPLETED') ? undefined : 'There is no answer.' : undefined;
   const tone = stopping || (!settled && job?.status === 'RUNNING' && !recovery && !reconfirm) ? 'working'
     : changed || recovery ? 'waiting' : failed ? 'blocked' : 'idle';
   if (!status) return null;
@@ -74,11 +74,11 @@ export function DiscourseResponseGroup({ aggregate, wave, streamDrafts, models, 
       {output ? <div className="tm-discourse-message__content"><MessageMarkdown text={output} /></div> : null}
       {settled || reconfirm || recovery ? <div className="tm-discourse-message-notice" role="status">
         <div>{settled ? <strong>{status}</strong> : null}{detail ? <p>{detail}</p> : null}</div>
-        {reconfirm ? <button type="button" className="outline-button" disabled={held} onClick={() => onConfirm(wave.id)}>Use updated context</button>
+        {reconfirm ? <button type="button" className="outline-button" disabled={held} onClick={() => onConfirm(wave.id)}>Use new sources</button>
           : settled ? <button type="button" className="outline-button" onClick={() => onRetry(wave.id)}>Ask again</button> : null}
         {reconfirm ? <button type="button" className="ghost-button" disabled={held} onClick={() => onStop(wave.id)}>Cancel</button> : null}
       </div> : null}
-      {savedOutput?.id === artifactId && savedOutput?.error ? <p className="tm-discourse-message-notice">Saved partial output could not be loaded.</p> : null}
+      {savedOutput?.id === artifactId && savedOutput?.error ? <p className="tm-discourse-message-notice">The kept part could not be read.</p> : null}
       {job?.error?.message && settled ? <details className="tm-discourse-message-details"><summary><span className="tm-disclosure__label"><DisclosureChevron />Details</span></summary><p>{job.error.message}</p></details> : null}
     </article>
   </li>;

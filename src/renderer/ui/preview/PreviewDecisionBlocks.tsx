@@ -17,25 +17,18 @@ import { serves } from '../../api/hostClient';
 export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: WorktreeRecord; availability: Exclude<PreviewWorktreeAvailability, { state: 'available' }> }) {
   const commit = (worktree?.headSha ?? worktree?.baseSha)?.slice(0, 7);
   const external = availability.state !== 'absent' && availability.external;
-  const kind = availability.state === 'absent' ? 'Worktree not prepared' : external ? 'Checkout unavailable' : availability.state === 'failed' ? 'Worktree setup failed' : 'Worktree missing';
-  const title = availability.state === 'absent'
-    ? 'Prepare the task worktree to run Preview'
-    : external
-      ? 'Reconnect the checkout to run Preview'
-      : availability.state === 'failed'
-        ? 'Retry the worktree setup to run Preview'
-        : 'Restore the task worktree to run Preview';
+  const failed = availability.state === 'failed';
+  const kind = availability.state === 'absent' ? 'Worktree not prepared' : external ? 'Checkout unavailable' : failed ? 'Worktree setup failed' : 'Checkout missing';
   const summary = availability.state === 'absent'
-    ? 'Preview runs from the task’s own checkout. Preparing it chooses a base branch and creates an isolated worktree; nothing in the source checkout changes.'
+    ? 'The preview runs in the task’s own copy of the repository.'
     : external
-      ? `The connected checkout at ${worktree?.worktreePath ?? 'its folder'} is unavailable. Reconnect chooses its folder again; nothing is copied or changed.`
-      : `${availability.state === 'failed' && worktree?.error ? `${worktree.error.replace(/\.?$/, '.')} ` : ''}${availability.state === 'failed' ? 'Retry runs the checkout again' : 'Restore checks the branch out again'}${commit ? ` at commit ${commit}` : ''}. Uncommitted files cannot be recovered; the preview configuration file was in that folder. Secrets and retained data are kept. Git checkout hooks and content filters can run local commands.`;
+      ? 'Its folder moved or was deleted. Reconnecting copies and changes nothing.'
+      : `${failed && worktree?.error ? `${worktree.error.replace(/\.?$/, '.')} ` : ''}Uncommitted changes${failed ? '' : ', such as a new preview.yaml,'} cannot be restored. Git hooks in this repository can run.`;
   return (
     <DecisionBlock
       kind={kind}
       tone={availability.pending ? 'info' : 'error'}
       meta={worktree ? `${worktree.branchName}${commit ? ` at ${commit}` : ''}` : undefined}
-      title={title}
       summary={summary}
       details={
         worktree ? (
@@ -127,7 +120,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
       }}
       onSaved={() => {
         // The row leaves the block; when it was the last one, the toast is the only confirmation.
-        notify(secretReferences.length === 0 ? 'Secret storage unlocked' : secretReferences.length === 1 ? 'Secret saved' : 'Secrets saved', 'success');
+        notify(secretReferences.length === 0 ? 'Secrets unlocked' : secretReferences.length === 1 ? 'Secret saved' : 'Secrets saved', 'success');
         onSecretReferences(undefined);
         refresh();
       }}
@@ -184,7 +177,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
               );
             })}
           </div>
-          {offersConnect && connectsFolders ? <p className="tm-preview-help">Connected folders stay writable by preview commands until Task Monki quits.</p> : null}
+          {offersConnect && connectsFolders ? <p className="tm-preview-help">Preview commands can change files in these folders until Task Monki quits.</p> : null}
           {!connectsFolders && [...folders.values()].some(({ source }) => source.outsideWorktree) ? (
             <p className="tm-preview-help">{facts.name} runs no preview from a folder outside the task’s worktree.</p>
           ) : null}
@@ -212,12 +205,12 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
             {storageNeeded ? (
               <Row
                 className="tm-preview-row--line"
-                name="Secret storage"
+                name="Secrets storage"
                 expansion={secretReferences?.length === 0 ? secretForm : undefined}
                 detail={<span title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storage?.state === 'new' ? `Not set up on ${previewSecrets ? 'this computer' : facts.name}` : 'Locked'}{storageNeeds ? `, needed for ${storageNeeds}` : ''}</span>}
                 end={previewSecrets ? (
                   <button className="outline-button tm-preview-row-button" onClick={() => onSecretReferences([])}>
-                    {storage?.state === 'new' ? 'Set up storage' : 'Unlock storage'}
+                    {storage?.state === 'new' ? 'Set up' : 'Unlock'}
                   </button>
                 ) : undefined}
               />
@@ -245,7 +238,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
           <GroupLabel>Connections</GroupLabel>
           <div className="tm-preview-rows">
             {requirements.connections.map((service) => (
-              <Row key={service} name={service} detail="Needs the address of the running service" end={<button className="outline-button tm-preview-row-button" disabled={busy} aria-describedby={heldBy} onClick={onEditFile}>Set address</button>} />
+              <Row key={service} name={service} detail="Needs its address" end={<button className="outline-button tm-preview-row-button" disabled={busy} aria-describedby={heldBy} onClick={onEditFile}>Set address</button>} />
             ))}
           </div>
         </div>
@@ -286,9 +279,9 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
   const everything = <PreviewRunReview description={review.description} projectDirectory={projectDirectory} />;
   return (
     <DecisionBlock
-      kind={restart ? 'Restart review' : 'Approve this run'}
+      kind={restart ? 'Approve this restart' : 'Approve this run'}
       tone="action"
-      summary={restart ? 'Approving stops the serving app until the new version is ready.' : undefined}
+      summary={restart ? 'The app stops until the new version is ready.' : undefined}
       actions={restart && !changes ? <button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View changes</button> : undefined}
     >
       {restart && changes ? (
@@ -300,14 +293,14 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
                 <Row key={i} name={change.service} detail={change.change} end={change.concealed ? 'value concealed' : <button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
               ))
             ) : (
-              <Row name="preview.yaml" detail="Runs the same configuration; only comments or formatting differ." end={<button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
+              <Row name="preview.yaml" detail="Only comments or formatting changed." end={<button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
             )}
           </div>
         </>
       ) : null}
       {affected.length ? (
         <>
-          <GroupLabel>Rewrites live folders</GroupLabel>
+          <GroupLabel>Changes files in your folders</GroupLabel>
           <div className="tm-preview-rows">
             {affected.map((row) => (
               <Row key={row.job} name={row.job} detail={<code className="tm-preview-path" title={row.directory}>{shortenPath(row.directory)}</code>} end={<CopyPath path={row.directory} />}>
@@ -352,14 +345,13 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
         <>
           <button className="outline-button" disabled={primary.disabled} title={primary.disabledReason} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button>
           {secondary ? <button className="ghost-button" disabled={secondary.disabled} title={secondary.disabledReason} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button> : null}
-          {more?.length ? <ActionMenu label="More recovery actions" trigger={<>More<ChevronDown size={13} aria-hidden="true" /></>} items={more} /> : null}
+          {more?.length ? <ActionMenu label="More steps" trigger={<>More<ChevronDown size={13} aria-hidden="true" /></>} items={more} /> : null}
         </>
       ) : undefined}
       details={
         <ul className="tm-preview-facts">
-          <li><span className="tm-preview-facts__key">Observed</span><span>{diagnosis.observed}</span></li>
-          <li><span className="tm-preview-facts__key">Unknown</span><span>{diagnosis.unknown}</span></li>
-          <li><span className="tm-preview-facts__key">Runtime</span><span>{diagnosis.guarantee}</span></li>
+          <li><span className="tm-preview-facts__key">Error</span><span>{diagnosis.observed}</span></li>
+          <li><span className="tm-preview-facts__key">Check</span><span>{diagnosis.unknown}</span></li>
           {!diagnosis.excerpt ? <li><span className="tm-preview-facts__key">Logs</span><span><button className="ghost-button" onClick={onOpenLogs}>Open in Logs</button></span></li> : null}
         </ul>
       }

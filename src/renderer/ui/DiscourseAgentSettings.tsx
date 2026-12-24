@@ -54,7 +54,7 @@ export function DiscourseAgentSettings({
             ?? (eligibleRuntime ? models.find((model) => model.runtimeId === selection.runtimeId && model.id === selection.modelId) : undefined);
           const fallbackSummary = selection.modelId ??
             (currentRevision?.runtimeId === selection.runtimeId ? currentRevision?.model : undefined) ??
-            'Choose provider and model';
+            'Choose a model';
           return (
             <div className="tm-discourse-agent-config__agent" key={selection.agentProfileId}>
               <div className="tm-discourse-agent-config__identity">
