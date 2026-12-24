@@ -31,7 +31,6 @@ export interface AgentExecutionPolicyPreset {
   /** Runtime-owned stable ID; it is not assumed to exist on another runtime. */
   id: string;
   label: string;
-  detail: string;
   sandbox: NonNullable<AgentExecutionSettings['sandbox']>;
   approvalPolicy: string;
   approvalsReviewer: AgentApprovalsReviewer;

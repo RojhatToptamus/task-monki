@@ -80,9 +80,7 @@ describe('InteractionPanel', () => {
   it('renders provider-native tool context and exact permission choices', () => {
     const interaction = commandInteraction();
     interaction.runtimeId = 'grok-acp';
-    interaction.policyWarnings = [
-      'Grok owns the scope and lifetime of remembered choices.'
-    ];
+    interaction.policyWarnings = [];
     interaction.request = {
       startedAtMs: Date.now(),
       command: 'npm test',
@@ -137,14 +135,27 @@ describe('InteractionPanel', () => {
     expect(html).toContain('Yes, proceed');
     expect(html).toContain('No, tell Grok why');
     expect(html).toContain('Allow edits this session');
-    expect(html).toContain('Cancel request');
-    expect(html).toContain(
-      'Grok owns the scope and lifetime of remembered choices'
-    );
-    expect(html.indexOf('Run the project test suite before finishing.')).toBeLessThan(
-      html.indexOf('Grok owns the scope and lifetime of remembered choices')
-    );
+    expect(html).not.toContain('Cancel request');
     expect(html).not.toContain('Allow for session');
+  });
+
+  it('names a file once and from the worktree, as the agent asks to edit it', () => {
+    const interaction = commandInteraction();
+    const session = sessionFixture();
+    const file = `${session.worktreePath}/src/styles.css`;
+    interaction.runtimeId = 'grok-acp';
+    interaction.request = {
+      startedAtMs: Date.now(),
+      paths: [file],
+      reason: `Edit \`${file}\``,
+      providerOptions: [{ id: 'allow-once', label: 'Yes', action: 'ACCEPT', providerRemembersChoice: false }]
+    };
+    interaction.allowedActions = ['ACCEPT', 'DECLINE', 'CANCEL'];
+    const html = renderToStaticMarkup(
+      <InteractionPanel interactions={[interaction]} sessions={[session]} onRespond={async () => undefined} />
+    );
+    expect(html).toContain('<dd>Edit src/styles.css</dd>');
+    expect(html.split('src/styles.css')).toHaveLength(2);
   });
 
   it('keeps a cancel action when every provider grant is withheld', () => {

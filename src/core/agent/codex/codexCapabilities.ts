@@ -30,7 +30,6 @@ export function codexCapabilities(input: {
         {
           id: 'isolated-read-only',
           label: 'Isolated read-only',
-          detail: 'Explicitly attested read roots; network and approval exceptions disabled.',
           sandbox: 'READ_ONLY',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',
@@ -40,7 +39,6 @@ export function codexCapabilities(input: {
         {
           id: 'restricted',
           label: 'Restricted',
-          detail: 'Worktree only; network disabled; no exceptions.',
           sandbox: 'WORKSPACE_WRITE',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',
@@ -50,7 +48,6 @@ export function codexCapabilities(input: {
         {
           id: 'ask-for-approval',
           label: 'Ask for approval',
-          detail: 'Sandboxed; you review eligible exceptions.',
           sandbox: 'WORKSPACE_WRITE',
           approvalPolicy: 'on-request',
           approvalsReviewer: 'user',
@@ -60,7 +57,6 @@ export function codexCapabilities(input: {
         {
           id: 'approve-for-me',
           label: 'Auto review',
-          detail: 'Sandboxed; the automatic reviewer evaluates eligible exceptions.',
           sandbox: 'WORKSPACE_WRITE',
           approvalPolicy: 'on-request',
           approvalsReviewer: 'auto_review',
@@ -70,7 +66,6 @@ export function codexCapabilities(input: {
         {
           id: 'full-access',
           label: 'Full access',
-          detail: 'Unrestricted.',
           sandbox: 'DANGER_FULL_ACCESS',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',

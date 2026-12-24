@@ -189,7 +189,6 @@ function preset(
   return {
     repositoryMutation: input.repositoryMutation ?? 'ALLOW',
     ...input,
-    label: input.id,
-    detail: `${input.id} policy`
+    label: input.id
   };
 }

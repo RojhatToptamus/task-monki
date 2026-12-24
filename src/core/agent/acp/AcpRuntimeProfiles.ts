@@ -473,8 +473,6 @@ export function acpCapabilities(
         return {
           id: 'ask-for-approval',
           label: 'Ask for approval',
-          detail:
-            'Task Monki asks before provider-reported operations. The ACP agent process is not sandboxed, so unreported activity cannot be confined.',
           sandbox: 'DANGER_FULL_ACCESS' as const,
           approvalPolicy,
           approvalsReviewer: 'user' as const,
@@ -485,8 +483,6 @@ export function acpCapabilities(
         return {
           id: 'auto-accept-edits',
           label: 'Auto-accept edits',
-          detail:
-            'Verified file changes inside the task worktree are accepted once. Commands and other provider-reported operations still require approval; the provider process is not sandboxed.',
           sandbox: 'DANGER_FULL_ACCESS' as const,
           approvalPolicy,
           approvalsReviewer: 'user' as const,
@@ -497,8 +493,6 @@ export function acpCapabilities(
         return {
           id: 'full-access',
           label: 'Full access',
-          detail:
-            'Exact one-time provider permission requests are accepted automatically. Remembered choices always require explicit confirmation. The ACP agent process has unconfined filesystem and network access.',
           sandbox: 'DANGER_FULL_ACCESS' as const,
           approvalPolicy,
           approvalsReviewer: 'user' as const,
@@ -521,7 +515,6 @@ export function acpCapabilities(
           {
             id: 'native-read-only',
             label: 'Read-only',
-            detail: `${readOnlyPolicy.detail} The provider process still has normal user permissions and is not operating-system sandboxed.`,
             sandbox: 'DANGER_FULL_ACCESS' as const,
             approvalPolicy: 'NEVER',
             approvalsReviewer: 'user' as const,

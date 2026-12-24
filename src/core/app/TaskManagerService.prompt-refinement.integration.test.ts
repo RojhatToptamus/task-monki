@@ -54,7 +54,6 @@ describe('TaskManagerService prompt refinement', () => {
           {
             id: 'read-only',
             label: 'Read only',
-            detail: 'Denies repository mutation for this test runtime.',
             sandbox: 'READ_ONLY',
             approvalPolicy: 'never',
             approvalsReviewer: 'user',

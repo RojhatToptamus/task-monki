@@ -41,7 +41,8 @@ export function materializeAcpPermission(input: {
    * the provider's single one-time choice, like a Codex dynamic tool call.
    */
   trustedAppTool?: string;
-  rememberedPermissionOwner?: string;
+  /** Whether the person may choose an option the agent remembers. */
+  allowRemembered?: boolean;
 }): MaterializedAcpPermission {
   const paths = pathsFromToolCall(input.toolCall);
   const reason = reasonFromToolCall(input.toolCall);
@@ -137,7 +138,7 @@ export function materializeAcpPermission(input: {
     const action = agentActionForAcpPermissionKind(option.kind);
     if (
       acpPermissionKindRemembersChoice(option.kind) &&
-      input.rememberedPermissionOwner === undefined
+      !input.allowRemembered
     ) {
       return false;
     }
@@ -152,24 +153,11 @@ export function materializeAcpPermission(input: {
     providerRemembersChoice: acpPermissionKindRemembersChoice(option.kind)
   }));
   const allowedActions = interactionActionsForAcpOptions(permittedOptions);
-  const hasRememberedOption = request.providerOptions.some(
-    (option) => option.providerRemembersChoice
-  );
-  const rememberedPermissionOwner = input.rememberedPermissionOwner ?? 'The provider';
   return {
     request,
     allowedActions,
     ...(input.trustedAppTool ? { trustedAppTool: input.trustedAppTool } : {}),
-    warnings: [
-      ...new Set([
-        ...warnings,
-        ...(hasRememberedOption
-          ? [
-              `${rememberedPermissionOwner} owns the scope and lifetime of remembered choices.`
-            ]
-          : [])
-      ])
-    ]
+    warnings: [...new Set(warnings)]
   };
 }
 

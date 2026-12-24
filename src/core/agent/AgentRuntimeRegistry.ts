@@ -464,7 +464,6 @@ async function validateAdapterContract(adapter: AgentRuntimeAdapter): Promise<vo
       !preset.id.trim() ||
       preset.id !== preset.id.trim() ||
       !preset.label.trim() ||
-      !preset.detail.trim() ||
       presetIds.has(preset.id)
     ) {
       throw new Error(
@@ -543,7 +542,6 @@ async function safeCapabilities(
         {
           id: 'unavailable',
           label: 'Unavailable',
-          detail,
           sandbox: 'READ_ONLY',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',

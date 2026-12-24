@@ -38,7 +38,6 @@ export function opencodeCapabilities(input: {
         {
           id: 'native-read-only',
           label: 'Read only',
-          detail: 'OpenCode read, search, list, and language-service tools remain available. Its native policy denies edits, commands, child tasks, questions, external paths, and web tools. The provider process itself remains unconfined.',
           sandbox: 'DANGER_FULL_ACCESS',
           repositoryMutation: 'DENY',
           approvalPolicy: 'never',
@@ -48,7 +47,6 @@ export function opencodeCapabilities(input: {
         {
           id: 'ask-for-approval',
           label: 'Ask for approval',
-          detail: 'Commands, edits, and external-directory access require Task Monki approval. The OpenCode process itself remains unconfined and its network is provider-controlled.',
           sandbox: 'DANGER_FULL_ACCESS',
           repositoryMutation: 'ASK',
           approvalPolicy: 'on-request',
@@ -58,7 +56,6 @@ export function opencodeCapabilities(input: {
         {
           id: 'full-access',
           label: 'Full access',
-          detail: 'All native OpenCode tools may run without Task Monki approval; process network is provider-controlled.',
           sandbox: 'DANGER_FULL_ACCESS',
           repositoryMutation: 'ALLOW',
           approvalPolicy: 'never',

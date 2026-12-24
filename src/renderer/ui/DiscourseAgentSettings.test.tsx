@@ -34,7 +34,6 @@ describe('DiscourseAgentSettings', () => {
               {
                 id: 'write',
                 label: 'Write',
-                detail: 'Write access.',
                 sandbox: 'DANGER_FULL_ACCESS',
                 repositoryMutation: 'ALLOW',
                 approvalPolicy: 'never',

@@ -1305,6 +1305,28 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     }
   });
 
+  it('starts no process while it recovers an earlier run\'s, so one asked for as the app opens is not taken for lost', async () => {
+    const { adapter, runtime } = await createDualProcessFixture();
+    await adapter.shutdown();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const snapshot = runtime.snapshot.bind(runtime);
+    vi.spyOn(runtime, 'snapshot').mockImplementationOnce(async () => {
+      await held;
+      return snapshot();
+    });
+
+    const initialized = adapter.initialize();
+    const discovered = adapter.discoverModels();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await Promise.all([initialized, discovered]);
+
+    expect((await adapter.preflight()).readiness).toMatchObject({ canStart: true });
+    expect((await snapshot()).agentServers.map((server) => server.status)).toEqual(['READY', 'EXITED']);
+    await adapter.shutdown();
+  });
+
   it('continues a loaded read-only ACP session and refuses silent replacement when resume is unavailable', async () => {
     const fixture = await createDualProcessFixture();
     try {
@@ -5009,9 +5031,7 @@ describe('AcpRuntimeAdapter interaction materialization', () => {
           }
         ]
       });
-      expect(pending.policyWarnings.join(' ')).toContain(
-        'owns the scope and lifetime of remembered choices'
-      );
+      expect(pending.policyWarnings).toEqual([]);
 
       const interactionService = new AgentInteractionService(
         runtimeFixture(store).runtime,

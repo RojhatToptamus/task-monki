@@ -435,6 +435,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private sessionModelCatalog?: { models: AcpDiscoveredModel[]; effortsProbed?: true };
   private sessionModelDiscovery?: Promise<void>;
   private initialized = false;
+  /** Initialization under way. No process starts before it ends: its recovery takes any it finds recorded for an earlier run's. */
+  private initializing?: Promise<void>;
   private nativeSessions = new Map<string, AcpNativeSessionState>();
   private models: AgentModel[];
   private preflightState: AgentPreflight;
@@ -703,9 +705,14 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           )
         );
       }
-      return;
+      return this.initializing;
     }
     this.initialized = true;
+    this.initializing = this.initializeRuntime().finally(() => { this.initializing = undefined; });
+    return this.initializing;
+  }
+
+  private async initializeRuntime(): Promise<void> {
     try {
       await this.prepareDesignSkillPack();
       await this.recoverPersistedRuntimeLosses();
@@ -3193,6 +3200,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   private async ensureClient(): Promise<AcpRpcClient> {
+    await this.runtimeRoot().initializing;
     await this.waitForRuntimeQuarantine();
     if (!this.supervisor) {
       const runtime = await this.ensureResolvedRuntime();
@@ -4354,10 +4362,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       session,
       run,
       trustedAppTool,
-      rememberedPermissionOwner:
-        !trustedAppTool && this.profile.allowRememberedPermissions === true
-          ? this.descriptor.displayName
-          : undefined
+      allowRemembered: !trustedAppTool && this.profile.allowRememberedPermissions === true
     });
     if (!this.isCurrentClientEvent(client, generation, raw)) return;
     const automaticOption = readAccess

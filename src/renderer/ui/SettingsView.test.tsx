@@ -372,7 +372,6 @@ describe('SettingsView', () => {
               {
                 id: 'write',
                 label: 'Write',
-                detail: 'Write access.',
                 sandbox: 'WORKSPACE_WRITE',
                 approvalPolicy: 'never',
                 approvalsReviewer: 'user',
@@ -456,7 +455,6 @@ describe('SettingsView', () => {
               {
                 id: 'write',
                 label: 'Write',
-                detail: 'Write access.',
                 sandbox: 'WORKSPACE_WRITE',
                 repositoryMutation: 'ALLOW',
                 approvalPolicy: 'never',
