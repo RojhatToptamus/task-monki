@@ -68,19 +68,21 @@ publisher's terms apply.
 
 ## Main runtime dependencies
 
-Task Monki's direct open-source runtime dependencies include React and React
-DOM, Lucide React, `electron-updater`, node-postgres (`pg`), node-redis
-(`redis`), and `yaml`. These packages, and their transitive dependencies,
-remain licensed by their respective authors under the terms shipped with each
-package or source distribution.
+Task Monki's direct open-source runtime dependencies are React and React DOM,
+Radix UI, Lucide React, CodeMirror stream modes, the Lezer parsers,
+`use-stick-to-bottom`, `electron-updater`, Previewhost, and `yaml`. Previewhost
+uses node-postgres (`pg`), node-redis (`redis`), Koffi, and the Model Context
+Protocol SDK. These packages, and their transitive dependencies, remain
+licensed by their respective authors under the terms shipped with each package
+or source distribution.
 
 ## Trademarks and non-endorsement
 
 Task Monki is an independent project and is not affiliated with, sponsored by,
-or endorsed by OpenAI, Anthropic, Electron, GitHub, Docker, or the authors of
-other third-party products it supports. Third-party names and marks belong to
-their respective owners and are used only to identify compatible products,
-services, or upstream software. The OpenAI Blossom and the Anthropic symbol
+or endorsed by OpenAI, Anthropic, xAI, Electron, GitHub, GitLab, Docker, Google,
+or the authors of other third-party products it supports. Third-party names and
+marks belong to their respective owners and are used only to identify
+compatible products, services, or upstream software. The OpenAI Blossom and the Grok logomark
 appear beside the agents they identify, as their owners publish them; their
 sources and usage terms are recorded in
 `src/renderer/assets/provider-marks/README.md`.

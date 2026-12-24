@@ -19,69 +19,51 @@
   </a>
 </p>
 
-## Why Task Monki
+Task Monki is a desktop app that runs coding agents on your own computer. Each task gets its own copy of the code, so several agents can work on one repository at the same time.
 
-Task Monki is a local desktop app for managing several coding agents from one Kanban board. Each task keeps its agent run, code changes, Preview, review, fixes, and pull request together.
+## How it works
 
-Create a task, let an agent work in an isolated branch and worktree, and follow its activity. Then run the implementation locally, request an independent review, send findings back for fixes, and deliver it through GitHub.
+1. Add a folder with a Git repository, and write a task.
+2. An agent works on it in a separate Git worktree, on its own branch. You see its plan, commands, and questions.
+3. Read the changes, run them in a Preview, and ask another agent for a review. Send findings back to be fixed.
+4. Commit under your own name. Then open a draft pull request on GitHub or a merge request on GitLab, or push the branch yourself.
 
-## Features
+Task Monki reads Git and GitHub itself. What an agent reports about its own work is shown as a report.
 
-- Manage active, blocked, review, and completed tasks from one Kanban board.
-- Run several coding agents on the same repository without mixing their changes.
-- Preview each implementation in a separate local environment.
-- Request an agent review and send findings back for fixes in the same task.
-- Publish branches, open draft pull requests, and follow GitHub checks.
-- Compare independent answers or structured multi-agent discussions in Discourse.
-- Follow plans, messages, approvals, logs, file changes, and reported test output.
-- Keep every task in its own Git branch and worktree.
-- Read Git and GitHub evidence separately from agent reports.
+There is more when you need it:
 
-## Local Previews
-
-Task Monki can prepare dependencies, run jobs, start declared application services, workers, and supported containers, allocate ports, and wait for readiness.
-
-When the recipe declares them, it can also run managed PostgreSQL or Redis and supported Docker Compose services. Each task gets a separate route and local environment, so you can compare full-stack changes without preparing every worktree by hand.
-
-Preview starts only after you review and approve the application's root `preview.yaml` configuration. See the [Preview guide](https://www.monki.work/docs/?page=preview) for details.
-
-## Discourse
-
-Direct asks one agent. Panel collects independent answers from two or three agents. Team starts with a Lead answer, then Skeptic and Verifier agents challenge its assumptions and evidence. The Lead can add one correction when their concerns are material.
-
-## Design Mode
-
-Design Mode turns a brief and reference files into a working interface Preview. Each Design has an isolated worktree, conversation, canvas, and version history.
-
-Use Chat, Split, or Canvas view. Test desktop, tablet, and phone widths. Add references or editable assets. Preview an older version before you restore it as a new current version or duplicate it into a separate Design.
-
-The interactive canvas currently works in the macOS desktop app.
-
-## Supported Runtimes
-
-- Native integrations: Codex App Server and OpenCode server.
-- ACP compatibility integrations: Grok Build, Cursor Agent, and Claude Agent.
-
-Capabilities differ by runtime. The Claude integration uses an experimental ACP bridge.
+- **Preview** starts the app from a task's worktree, with its services and databases. You approve the commands first. See the [Preview guide](docs/PREVIEW_GUIDE.md).
+- **Discourse** is a conversation outside your tasks. Choose the agent that answers, or **No agent** to keep a note. You can ask another agent to review an answer.
+- **Design** builds an interface from a brief, on a canvas. It needs macOS and downloads its own browser.
 
 ## Install
 
-Download the latest build from [GitHub Releases](https://github.com/RojhatToptamus/task-monki/releases/latest).
+Download Task Monki for macOS (Apple silicon), Windows, or Linux from the [latest release](https://github.com/RojhatToptamus/task-monki/releases/latest). Task Monki downloads the agent that you choose, and helps you to install Git if it is missing. Windows and Linux builds are experimental.
 
-- Git is required.
-- One supported, installed, and authenticated coding-agent runtime is required for live work.
-- GitHub CLI is optional for branch publishing, pull requests, and GitHub checks.
-- Docker is optional for Previews that use managed services or Docker Compose.
+The [installation guide](docs/INSTALL.md) covers the first start, agents, GitHub and GitLab, where your data is, and how to remove everything.
 
-Task Monki is developed and tested primarily on macOS. Windows and Linux builds are experimental.
+## Agents
 
-macOS releases are signed and notarized. Windows and Linux releases are
-currently unsigned. Read the [installation guide](https://www.monki.work/docs/?page=install)
-before installation.
+| Agent | Account |
+| --- | --- |
+| Codex | ChatGPT plan or OpenAI API key |
+| Claude Code | Claude plan or Anthropic API key |
+| Grok | SuperGrok plan or xAI API key |
+| OpenCode | The models that OpenCode includes, or providers that you set up in it |
 
-## Run from Source
+You use your own account, at your own risk and under the provider's terms.
 
-Use Node.js 22.12 or newer, npm, and Git.
+## Before you start
+
+An agent runs with your rights: it can run commands, use the network, and read, change, or delete your files, also outside its worktree. Only Codex runs its commands in a sandbox, and **Full access** turns that off.
+
+Use repositories that you can recover, and do not run prompts or repositories that you do not trust. Task Monki is experimental software.
+
+Your tasks and worktrees stay on your computer. Task Monki sends no usage data. Each agent sends your prompts and code to its provider.
+
+## Run from source
+
+Use Node.js 22.23 or newer, npm, and Git.
 
 ```sh
 git clone https://github.com/RojhatToptamus/task-monki.git
@@ -90,15 +72,7 @@ npm install
 npm start
 ```
 
-These commands build and open the desktop app.
-
-## Status
-
-Task Monki is experimental software. It runs real local processes and Git operations.
-
-Use only repositories that you can recover. Do not use untrusted prompts or repositories.
-
-Task records, worktrees, and evidence stay on your machine. The installed runtime controls its network use and upstream data handling.
+To change the code, read the [contribution guide](CONTRIBUTING.md). Report a vulnerability as the [security policy](SECURITY.md) says.
 
 ## License
 

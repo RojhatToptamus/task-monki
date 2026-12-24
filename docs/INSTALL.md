@@ -1,255 +1,103 @@
 # Installing Task Monki
 
-Date: 2026-08-26
+## What you need
 
-Task Monki is distributed through
-[GitHub Releases](https://github.com/RojhatToptamus/task-monki/releases/latest).
-The app supports macOS, Windows, and Linux.
+- An account for one agent: Codex, Claude Code, or Grok. OpenCode also includes models that need no account.
+- [Git](https://git-scm.com/downloads). If it is missing, the first screen helps you to install it.
+- Optional: a GitHub or GitLab account, to open pull requests or merge requests from Task Monki.
+- Optional: [Docker](https://docs.docker.com/get-started/get-docker/), for a Preview that needs PostgreSQL, Redis, or Docker Compose.
 
-## Requirements
+## Install the app
 
-Install these before using Task Monki:
+Download the file for your system from the [latest release](https://github.com/RojhatToptamus/task-monki/releases/latest).
 
-- Git
-- at least one supported coding-agent runtime, installed and authenticated:
-  - Codex CLI with a compatible App Server;
-  - OpenCode with the native `opencode serve` API and one or more configured
-    model providers;
-  - an ACP profile: Grok Build, Cursor Agent, or `claude-agent-acp`;
-- Optional: GitHub CLI (`gh`), installed and authenticated, for GitHub issues,
-  pull requests, branch publishing and draft pull-request features
-- Optional: GitLab CLI (`glab`), installed and authenticated, for the same
-  features on gitlab.com with merge requests
-- Optional: Docker Desktop for managed-data and existing-Compose previews.
-  Compose previews require a Compose CLI that exposes
-  `docker compose config --no-env-resolution`; Task Monki feature-probes this
-  and refuses the preview before mutation when it is unavailable.
-
-See the [Preview Guide](PREVIEW_GUIDE.md) for recipe setup, private-input
-platform requirements, supported native and Compose behavior, and current
-limitations.
-
-Task Monki does not bundle Git, agent runtimes, GitHub CLI or GitLab CLI. Packaged desktop
-apps probe each registered runtime independently. One unavailable runtime does
-not prevent another from working. Authentication and upstream model-provider
-configuration remain owned by the selected runtime.
-
-Settings provides custom executable paths for Git, GitHub CLI, GitLab CLI, Codex CLI,
-OpenCode, and every registered ACP runtime. Use Auto-detect to
-return a saved path to environment-override and then PATH-based discovery.
-On macOS, the packaged app also checks common user CLI locations because apps
-opened from Finder do not receive the interactive shell PATH.
-
-Environment variables are supported as debug overrides and take precedence over
-saved Settings values:
-
-```sh
-TASK_MANAGER_GIT_PATH=/path/to/git
-TASK_MONKI_CODEX_BIN=/path/to/codex
-TASK_MONKI_OPENCODE_BIN=/path/to/opencode
-TASK_MONKI_GROK_ACP_BIN=/path/to/grok
-TASK_MONKI_CURSOR_AGENT_ACP_BIN=/path/to/cursor-agent
-TASK_MONKI_CLAUDE_AGENT_ACP_BIN=/path/to/claude-agent-acp
-TASK_MANAGER_GH_PATH=/path/to/gh
-TASK_MANAGER_GLAB_PATH=/path/to/glab
-```
-
-Git and one ready agent runtime are required to run a task. GitHub CLI and
-GitLab CLI are optional; their features report the CLI as unavailable when it
-cannot be resolved. Task Monki uses each CLI's signed-in account for the host
-and never stores its token; switch accounts with `gh auth switch` or
-`glab auth login`. GitHub Enterprise and self-managed GitLab hosts are not
-supported yet.
-
-Codex and OpenCode are native server integrations. ACP profiles
-remain distinct integrations, not interchangeable model-provider shims. The
-browser development server only enables runtimes that attest its stronger
-isolation boundary; use the packaged Electron app for OpenCode and current ACP
-profiles.
-
-## Provider setup and readiness
-
-Runtime discovery is intentionally staged. Finding an executable does not prove
-that it is the correct agent, that its protocol is compatible, or that the
-current provider account can create a session. Settings and the New Task flow
-show these states separately:
-
-| Status | Meaning | Next step |
-| --- | --- | --- |
-| Not installed | No candidate executable could be launched. | Install the runtime or choose its executable in Settings. |
-| Incompatible | An executable ran, but its required App Server, HTTP server, or provider-specific ACP launch contract was not proved. | Inspect the selected path and discovery diagnostics; choose the correct executable. |
-| Available to start | Non-mutating discovery succeeded. Live provider authentication, account access, and models have not yet been verified. | Start or attach a provider session. |
-| Sign in required | The runtime started, but the provider rejected session creation for missing authentication. | Sign in using that provider's own CLI, then refresh or retry. |
-| Account unsupported | The runtime is authenticated, but that account or client path cannot create the required session. | Choose a supported account path or another runtime. |
-| Ready | The runtime completed its required live validation. On-demand ACP runtimes reach this state after a provider session is created or resumed. | Create or continue the task. |
-| Security policy unsupported | The runtime cannot attest the filesystem, process, or network boundary required by the current surface or operation. | Choose a compatible runtime or use the packaged desktop surface when appropriate. |
-| Degraded / Unavailable | A later health, protocol, configuration, or initialization check failed. | Open runtime details and follow the reported action. |
-
-Provider-owned authentication should be completed with the provider's own CLI;
-Task Monki neither collects credentials nor runs login flows. Runtime details
-show bounded, redacted diagnostics, the selected executable, its native launch
-form, and rejected candidates. For ACP runtimes, every candidate—including a
-custom path—must pass both a version command and a non-mutating, profile-owned
-launch-contract probe. A successful `--version` alone is not accepted as ACP
-support.
-
-Each provider can be enabled independently in Settings. A disabled provider is
-removed from task and model choices and its agent process remains stopped.
-Executable paths can still be saved while disabled, but take effect only when
-the provider is enabled. Providers with active or recovery-required work must
-finish or be explicitly recovered before they can be disabled.
-
-After an ACP session is attached, the task's Provider inspector shows only the
-schema-selected native model, mode, and configuration controls advertised by
-that session. Model catalogs remain provider-specific; changing a session model
-uses that agent's native model operation rather than translating it into a
-generic model name. Controls are available only while the session is idle and
-are disabled for active or recovery-required work.
-
-Cursor offers **Ask for approval**, **Auto-accept edits**, and **Full access**
-through its native ACP permission requests; Claude Agent ACP remains
-Ask-for-approval only. Full access automatically selects only an exact
-`allow_once` option. A provider-remembered choice such as Cursor's
-`allow_always` always requires explicit confirmation, retains the provider's
-exact label and ID, and may outlive the ACP process because the provider owns
-its scope and lifetime. The provider process still runs
-outside a Task Monki filesystem or network sandbox, so these modes govern Task
-Monki's responses to reported requests rather than confining unreported
-provider activity.
-
-Grok also offers **Ask for approval**, **Auto-accept edits**, and **Full access**.
-Task Monki starts its managed ACP process with Grok's process-scoped
-`--permission-mode default`, then answers only the exact permission options Grok
-sends. Grok's global `--allow`/`--deny` rules remain provider-owned; Task Monki
-does not rewrite global or repository configuration. The current Grok ACP may
-offer only one-time allow and reject choices for an individual request, in which
-case Task Monki does not invent a remembered or scoped choice.
-
-Codex is different: it enforces and attests its managed sandbox. **Auto
-review**, the default, lets Codex's automatic reviewer evaluate eligible sandbox
-exceptions; **Ask for approval** sends them to you; **Restricted** permits only
-worktree writes with network and exceptions disabled; **Full access**
-intentionally removes the sandbox.
-
-OpenCode likewise has no attested process sandbox. Its two presets both report
-full process access: Ask for approval gates native mutation and external-
-directory tools, while Full access uses `approvalPolicy: never`. Provider,
-plugin, MCP, and process-level network activity remains provider-controlled in
-both modes.
-
-## Provider environment contracts
-
-Agent children do not inherit arbitrary host variables. They start with Task
-Monki's minimal process environment plus a versioned, exact provider contract:
-
-| Runtime | Explicitly supported environment configuration |
-| --- | --- |
-| Codex | `CODEX_HOME` only, through the Codex-owned environment contract; it is not exposed to other runtimes |
-| OpenCode | `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, inline OpenCode config, OpenAI/Azure OpenAI, Anthropic, xAI, Gemini/Google, AWS Bedrock, Google Vertex, and enterprise proxy/CA keys |
-| Grok Build ACP | xAI/Grok API keys and endpoint plus enterprise proxy/CA keys |
-| Cursor Agent ACP | Cursor API key plus enterprise proxy/CA keys |
-| Claude Agent ACP | Anthropic API/OAuth and endpoint settings, Claude config directory, Bedrock AWS credentials/profile/web-identity/container auth, Vertex Google credentials/project/region, and enterprise proxy/CA keys |
-
-The allowlists use exact names—never provider-looking prefixes—so unrelated
-application secrets remain unavailable to runtime children. File-path and
-inline-config values that may lead to credentials are treated as sensitive in
-diagnostics. OpenCode custom providers that need another environment variable
-must store authentication through OpenCode's own auth/config mechanisms rather
-than relying on Task Monki to forward the entire host environment.
-
-The contracts follow the providers' documented configuration surfaces:
-[OpenCode CLI](https://opencode.ai/docs/cli/) and
-[config](https://opencode.ai/docs/config/),
-[Claude gateway/cloud settings](https://docs.anthropic.com/en/docs/claude-code/llm-gateway),
-and the [AWS SDK environment reference](https://docs.aws.amazon.com/sdkref/latest/guide/settings-reference.html).
-
-## Downloads
-
-Use the installer for your platform:
-
-| Platform | File |
+| System | File |
 | --- | --- |
 | macOS 14 or newer, Apple silicon | `Task-Monki-<version>-mac-arm64.dmg` |
 | Windows 10 or newer, x64 | `Task-Monki-<version>-win-x64.exe` |
-| x64 Linux with AppImage support | `Task-Monki-<version>-linux-x86_64.AppImage` |
+| Linux, x64 | `Task-Monki-<version>-linux-x86_64.AppImage` |
 
-### macOS
+On macOS, open the DMG and drag Task Monki to Applications. The app is signed and notarized. If macOS blocks it, delete that copy and download it again.
 
-The macOS app uses Developer ID signing, Hardened Runtime, Apple notarization,
-and a stapled ticket.
+On Windows, run the installer. It is not signed, so Windows can show **Unknown Publisher**. To continue, select **More info**, then **Run anyway**.
 
-1. Open the DMG.
-2. Drag `Task Monki.app` to Applications.
-3. Open Task Monki from Applications.
-
-Do not remove quarantine attributes to bypass a trust failure. Delete a
-blocked copy and download it again from GitHub Releases. Report the version and
-Gatekeeper message if the new copy is also blocked.
-
-### Windows
-
-The first Windows release is unsigned. Windows can show SmartScreen or
-**Unknown Publisher**. To continue, select **More info**, then **Run anyway**.
-This warning remains until Task Monki adds Authenticode signing.
-
-Run the NSIS installer and select the install directory. Task Monki installs
-for the current user by default.
-
-### Linux
-
-Make the AppImage executable, then launch that file:
+On Linux, make the file executable and start it. Keep it in a folder that you can write to, because an update replaces the file.
 
 ```sh
 chmod +x Task-Monki-<version>-linux-x86_64.AppImage
 ./Task-Monki-<version>-linux-x86_64.AppImage
 ```
 
-Keep the AppImage in a location that your user can write. The updater replaces
-this file after an update download. Task Monki does not publish a DEB package.
+## First start
 
-## Updating
+The first screen shows your repository, Git, and the agents. Only Git is required to select **Finish setup**. You can add the other two later.
 
-Installed desktop builds check GitHub Releases when Task Monki starts. They
-check again every six hours while the app is open. Task Monki does not download
-an update until you select **Download**.
+If Git is missing, its row has one step. On macOS, **Install Git** opens Apple's installer. On Windows and Linux, **Get Git** opens the download page.
 
-You can also open **Settings → Updates** and select **Check now**. When a newer
-release exists, an update control appears at the foot of the left rail; its
-tooltip states the update. Select it to download the update. Select **Restart to update** when the download completes.
+Any folder with a Git repository works. Each task gets its own worktree in another folder, and a branch that starts with `task-monki/`. Only a task that you start from **Checkout** works in a folder that you already have.
 
-The **Install on quit** setting is on by default. With this option on, a
-downloaded update installs when Task Monki closes normally. It does not install
-during an operating-system shutdown. Turn the option off if you want to use
-only **Restart to update**.
+Commits carry the name and email address from your Git configuration. If Git has none, Task Monki asks once.
 
-Windows updates remain unsigned for now. The updater accepts the unsigned NSIS
-package by design. macOS updates still require the app's valid Developer ID
-signature. Every platform update also uses the digest in its GitHub update
-metadata.
+## Connect an agent
 
-If an update fails, select the rail's update control or the Settings action to retry.
-You can always install a newer release manually from GitHub Releases.
+Open the agent's row on the first screen or in **Settings › Agents**, and choose how it connects:
 
-The stable package identity preserves the same app data directory during a
-normal upgrade on one platform.
+- your plan, for example with **Sign in with ChatGPT**;
+- an **API key**, which you paste and save. Claude does not offer this on Linux;
+- the login of your own program, for example **Codex on this computer**.
 
-Task Monki stores its structured durable data in one versioned SQLite database.
-This data includes settings, tasks, evidence, runtime records, Discourse, and
-Preview control state. The database is under the platform application data
-directory. Large immutable attachments, artifacts, encrypted Preview-private
-values, and managed Design Git repositories remain files. Database records own
-their reachability and integrity metadata.
+OpenCode has no such choice. It uses the models that it includes and the providers that you set up in it.
 
-Startup rejects an unidentified, newer, or corrupt database and any invalid
-managed file required during initialization. Other managed bytes are verified
-before use and fail closed. Do not delete individual persistence files. The
-core recovery API can restore a verified backup or quarantine a closed
-`storage` root. The desktop UI does not expose these operations. Startup does
-not run them automatically.
+Task Monki uses the agent that you have if it is new enough. If not, it downloads one, and the row shows the size and the progress. You can cancel a download and continue later. If your network blocks it, choose a program that you have under **Options**.
 
-## First Launch
+You use your own account, at your own risk and under the provider's terms. The provider bills you for what an agent uses.
 
-Task Monki opens without a selected repository in packaged builds. Add a local
-Git repository from the repository menu before creating tasks. Use only
-repositories you can recover, because Task Monki creates worktrees, commits,
-branches, and optional draft pull requests when you explicitly ask it to.
+Design works on macOS. The first time, **New Design** offers to download its browser.
+
+## What an agent can do
+
+An agent runs with your rights: it can run commands, use the network, and read, change, or delete your files, also outside its worktree. Only Codex runs its commands in a sandbox, and **Full access** turns that off.
+
+You choose for each task how the agent works. With **Ask for approval**, it asks before it acts outside its limits. With **Full access**, it does not ask. If a Linux computer blocks Codex's sandbox, no turn starts, and the agent's row says how to allow it.
+
+## Connect GitHub or GitLab
+
+You need this only to open pull requests or merge requests and to start tasks from them or from issues. Without it, the task page shows the `git push` command for your branch.
+
+- **GitHub:** install [GitHub CLI](https://cli.github.com) and run `gh auth login`. Task Monki uses that login. You can also paste an access token in **Settings › Repositories**. **Create a token** there opens GitHub's page with the permissions filled in.
+- **GitLab:** paste an access token with the `api` and `write_repository` scopes in **Settings › Repositories**.
+
+Only github.com and gitlab.com are supported. If a branch goes to a fork or changes Git LFS files, you push it yourself.
+
+## Updates
+
+Task Monki looks for a new release at start and every six hours. It downloads one only when you select **Download**. You can also use **Settings › Updates**. The downloaded update installs when you quit the app, unless you turn off **Install on quit**.
+
+## Where your data is
+
+| What | Where |
+| --- | --- |
+| Tasks, settings, keys, and downloaded programs on macOS | `~/Library/Application Support/task-monki Data` |
+| The same on Windows | `%APPDATA%\task-monki Data` |
+| The same on Linux | `~/.config/task-monki Data` |
+| Worktrees of tasks | `.task-monki/worktrees` in your home folder |
+
+API keys and GitHub or GitLab tokens are encrypted with the keychain of your system. An agent can keep its own sign-in in a plain file in the data folder, so do not share that folder. Do not delete single files in it, because the app does not start with a damaged database.
+
+Version 0.5.0 and older used a folder named `task-monki` beside this one. Newer versions do not read or change it.
+
+## Remove Task Monki
+
+1. Open **Settings › Agents**. Select **Sign out** for each plan and **Remove key** for each API key.
+2. Open **Settings › Repositories**. Select **Disconnect** for each token that you pasted, then revoke it on GitHub or GitLab.
+3. Stop each running Preview. If it has a database, choose **Delete data**.
+4. Quit Task Monki and remove the app. On Windows, uninstall it in the system settings.
+5. Before you delete the worktrees, commit the work that you want to keep. Uncommitted changes are lost with the folder.
+6. Delete the data folder and the `.task-monki` folder from the table above. If you used version 0.5.0 or older, also delete the `task-monki` folder.
+7. In each repository, remove Git's entries for the deleted worktrees:
+
+```sh
+git worktree prune
+```
+
+Your repositories, commits, and `task-monki/` branches stay. Agents that you installed yourself stay too, with their own logins.

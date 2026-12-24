@@ -34,10 +34,7 @@ behavior and architecture, not private roadmap sequencing.
      remote-free throwaway Git repository.
 8. `docs/testing-strategy/STRATEGY.md`
    - Post-change agent testing workflow, layer boundaries, safety contract,
-     measured timings, and exact usage.
-9. `docs/testing-strategy/RESEARCH.md`
-   - Repository audit, primary-source comparison, measurements, and evidence
-     behind the selected testing workflow.
+     and exact usage.
 
 ### Architecture
 
@@ -80,7 +77,7 @@ behavior and architecture, not private roadmap sequencing.
    - Public Preview workflow, UI actions, recipe reference, native and Compose
      examples, private inputs, attachments, data effects, and troubleshooting.
 2. `docs/INSTALL.md`
-   - User-facing install, platform trust, and automatic-update instructions.
+   - Install, first start, agents, GitHub and GitLab, updates, data, and removal.
 3. `docs/RELEASING.md`
    - Maintainer workflow for trusted cross-platform GitHub Releases.
 4. `docs/CUSTOM_AGENT_PROFILES.md`
