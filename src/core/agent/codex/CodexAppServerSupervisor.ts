@@ -157,7 +157,6 @@ export class CodexAppServerSupervisor {
   private lifecycleFailure?: Error;
   private runtimeDiagnostics: CodexRuntimeProbeResult[] = [];
   private found?: { version?: string };
-  /** Whether the running App Server's Codex showed collaboration modes in its probe. */
   /** A key read for a start: redacted from every diagnostic and journal of this supervisor. */
   private readonly secretValues: string[] = [];
   private apiKeyLoginFailureReason?: string;

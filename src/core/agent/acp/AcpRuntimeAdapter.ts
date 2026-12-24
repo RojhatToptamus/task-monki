@@ -298,6 +298,8 @@ interface AcpRuntimeOutputBuffer {
   lastSequence: number;
   serverInstanceId: string;
   credentialCarry: string;
+  /** The message its last text belongs to. */
+  messageId?: string;
   truncated: boolean;
   timer?: NodeJS.Timeout;
 }
@@ -2306,7 +2308,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     }
     const attachments = input.attachments ?? [];
     assertAgentTurnAttachmentSelection(run.attachmentSelection, attachments);
-    const settings = input.settings ?? session.requestedSettings;
+    const settings = withChosenMode(this.descriptor.id, input.settings ?? session.requestedSettings, session.requestedSettings);
     assertAcpTaskExecutionPolicy(this.profile, settings);
     const toolSet = clientToolSetForMode(input.mode);
     const profileInstructions = this.profileInstructions(input);
@@ -3072,6 +3074,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       'session/set_mode',
       `ACP applied mode ${modeId}`
     );
+    // The person's own choice, which the session's next turns keep.
+    await this.taskRuntime.updateAgentSession(session.id, {
+      requestedSettings: withModeId(this.descriptor.id, session.requestedSettings, modeId)
+    }, acpRuntimeOperationId('session/mode-chosen', session.id, response.raw.serverInstanceId, response.raw.sequence));
     return redactAcpNativeValue(
       sanitizeAcpNativeSession(state, this.sensitiveValues)
     );
@@ -3738,6 +3744,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     this.refreshModels();
   }
 
+  private notAskingWords(): string {
+    return `${this.descriptor.displayName} could not be set to ask before it acts, so this turn did not start.`;
+  }
+
   private async applyRequestedNativeSettings(
     client: AcpRpcClient,
     initial: AcpNativeSessionState,
@@ -3747,7 +3757,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     let finalMutationResponse: AgentProtocolMessageReference | undefined;
     const native = settings.runtimeOptions?.[this.descriptor.id];
     const nativeRecord = isRecord(native) ? native : {};
-    const requestedMode = typeof nativeRecord.modeId === 'string' ? nativeRecord.modeId : undefined;
+    const requestedMode = typeof nativeRecord.modeId === 'string' ? nativeRecord.modeId : this.profile.askingModeId;
+    const asking = requestedMode !== undefined && requestedMode === this.profile.askingModeId;
     const values = requestedNativeConfigValues(this.descriptor.id, settings);
     const modelOption = state.configOptions.find(
       (option) => option.type === 'select' && option.category === 'model'
@@ -3757,7 +3768,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       requestedMode &&
       !state.modes?.availableModes.some((mode) => mode.id === requestedMode)
     ) {
-      throw new Error(`ACP session did not advertise requested mode ${requestedMode}.`);
+      throw new Error(asking ? this.notAskingWords() : `ACP session did not advertise requested mode ${requestedMode}.`);
     }
     if (settings.model && settings.model !== 'default') {
       if (!modelOption) {
@@ -3845,6 +3856,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
               { sessionId: state.sessionId, modeId: requestedMode },
               `The requested mode ${requestedMode} may have been applied during session setup.`
             );
+            // An agent that ends up in another mode says so in an update before its answer.
+            await this.inboundQueue;
+            const reported = this.nativeSessions.get(state.sessionId)?.modes?.currentModeId;
+            if (reported !== undefined && reported !== requestedMode && reported !== modes.currentModeId) {
+              throw new Error(asking ? this.notAskingWords() : `ACP session is in mode ${reported}, not in the requested ${requestedMode}.`);
+            }
             finalMutationResponse = response.raw;
           } catch (cause) {
             throw mapMutationError('session/set_mode', cause);
@@ -4358,10 +4375,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       case 'agent_message_chunk': {
         const text = textFromAcpContent(update.content);
         if (text !== undefined) {
-          await this.bufferRuntimeOutput(target.run, text, raw);
+          await this.bufferRuntimeOutput(target.run, text, raw, this.messageIdOf(target.run.id, update));
         }
         return;
       }
+      case 'tool_call':
+        if (typeof update.toolCallId === 'string') this.noteToolCall(target.run.id, update.toolCallId);
+        return;
       case 'current_mode_update': {
         if (typeof update.currentModeId !== 'string') return;
         const providerSessionId = target.session.providerSessionId;
@@ -4466,7 +4486,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private async bufferRuntimeOutput(
     run: AgentRuntimeRunRecord,
     providerText: string,
-    raw: AgentProtocolMessageReference
+    raw: AgentProtocolMessageReference,
+    messageId: string
   ): Promise<void> {
     let buffer = this.runtimeOutputBuffers.get(run.id);
     if (!buffer) {
@@ -4485,9 +4506,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       this.runtimeOutputBuffers.set(run.id, buffer);
     }
     if (buffer.serverInstanceId !== raw.serverInstanceId || buffer.truncated) return;
+    // One text holds the whole turn: a blank line parts its messages.
+    const parted = buffer.messageId !== undefined && buffer.messageId !== messageId ? `\n\n${providerText}` : providerText;
+    buffer.messageId = messageId;
     const redacted = redactAcpStreamChunk(
       buffer.credentialCarry,
-      providerText,
+      parted,
       this.sensitiveValues
     );
     buffer.credentialCarry = redacted.carry;
@@ -4960,9 +4984,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   ): Promise<void> {
     const providerText = textFromAcpContent(update.content);
     if (providerText === undefined) return;
-    const providerMessageId = typeof update.messageId === 'string'
-      ? update.messageId
-      : [run.id, update.sessionUpdate, this.lastToolCalls.get(run.id)].filter(Boolean).join(':');
+    const providerMessageId = this.messageIdOf(run.id, update);
     // ACP providers can reuse one messageId while moving output from a thought
     // stream to the final assistant stream. The semantic channel is therefore
     // part of Task Monki's durable item identity.
@@ -5401,9 +5423,16 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   private noteToolCall(runId: string, toolCallId: string): void {
     for (const other of this.lastToolCalls.keys()) {
-      if (!this.activePromptRunIds.has(other)) this.lastToolCalls.delete(other);
+      if (!this.activePromptRunIds.has(other) && !this.activeRuntimePromptRunIds.has(other)) this.lastToolCalls.delete(other);
     }
     this.lastToolCalls.set(runId, toolCallId);
+  }
+
+  /** The message a chunk belongs to: the one it names, else the text since the last tool call. */
+  private messageIdOf(runId: string, update: AcpSessionUpdate): string {
+    return typeof update.messageId === 'string'
+      ? update.messageId
+      : [runId, update.sessionUpdate, this.lastToolCalls.get(runId)].filter(Boolean).join(':');
   }
 
   private async handleToolUpdate(
@@ -7778,6 +7807,22 @@ export function requireAcpReadOnlyTurnPolicy(
     );
   }
   return profile.readOnlyTurnPolicy;
+}
+
+function modeIdOf(runtimeId: string, settings: AgentExecutionSettings): string | undefined {
+  const native = settings.runtimeOptions?.[runtimeId];
+  return isRecord(native) && typeof native.modeId === 'string' ? native.modeId : undefined;
+}
+
+function withModeId(runtimeId: string, settings: AgentExecutionSettings, modeId: string): AgentExecutionSettings {
+  const native = settings.runtimeOptions?.[runtimeId];
+  return { ...settings, runtimeOptions: { ...settings.runtimeOptions, [runtimeId]: { ...(isRecord(native) ? native : {}), modeId } } };
+}
+
+/** A turn's settings with the mode its session was put in by the person, where the turn names none. */
+function withChosenMode(runtimeId: string, settings: AgentExecutionSettings, session: AgentExecutionSettings): AgentExecutionSettings {
+  const chosen = modeIdOf(runtimeId, session);
+  return chosen === undefined || modeIdOf(runtimeId, settings) !== undefined ? settings : withModeId(runtimeId, settings, chosen);
 }
 
 export function normalizeAcpReadOnlyExecutionSettings(

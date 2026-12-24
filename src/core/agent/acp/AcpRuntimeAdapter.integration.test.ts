@@ -1386,6 +1386,16 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     }
   });
 
+  it('parts the messages of a read-only turn, which one text holds', async () => {
+    const fixture = await createDualProcessFixture();
+    try {
+      const shared = await fixture.startSharedTurn('Please say more after a tool.', 'COMPLETED');
+      await expect(fixture.runtimeStore.readArtifact(shared.run.outputArtifactId)).resolves.toBe('Read-only answer.\n\nAnd more.');
+    } finally {
+      await fixture.adapter.shutdown();
+    }
+  });
+
   it('does not allow Task settings to select the shared read-only process lane', async () => {
     const fixture = await createDualProcessFixture();
     try {
@@ -3605,6 +3615,96 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       await adapter.shutdown();
     }
   }, 120_000);
+});
+
+describe('AcpRuntimeAdapter session mode', () => {
+  // Claude starts a session in `auto`, where it decides alone, whatever Task Monki's access policy says.
+  async function modeFixture(start: string, modes: string[], reported?: string) {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-session-mode-'));
+    temporaryDirectories.push(directory);
+    const log = path.join(directory, 'messages.jsonl');
+    const agentScript = path.join(directory, 'agent.cjs');
+    await fs.writeFile(agentScript, `
+const fs = require('node:fs');
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\\n');
+const modes = { currentModeId: ${JSON.stringify(start)}, availableModes: ${JSON.stringify(modes.map((id) => ({ id, name: id })))} };
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ method, modeId: params?.modeId }) + '\\n');
+  if (method === 'initialize') send({ id, result: { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } } });
+  else if (method === 'session/new') send({ id, result: { sessionId: 'session-1', modes } });
+  else if (method === 'session/resume') send({ id, result: { modes } });
+  else if (method === 'session/set_mode') {
+    ${reported ? `send({ method: 'session/update', params: { sessionId: 'session-1', update: { sessionUpdate: 'current_mode_update', currentModeId: ${JSON.stringify(reported)} } } });` : ''}
+    send({ id, result: {} });
+  } else if (method === 'session/prompt') send({ id, result: { stopReason: 'end_turn' } });
+  else if (id !== undefined) send({ id, result: {} });
+});
+`);
+    const store = await createTestStore(path.join(directory, 'store'));
+    const profile: AcpRuntimeProfile = { ...TEST_ACP_PROFILE, askingModeId: 'default', executableCandidates: [process.execPath], argv: [agentScript] };
+    const runtimeId = profile.descriptor.id;
+    const settings: AgentExecutionSettings = { runtimeId, model: 'default', modelProvider: 'test-provider', sandbox: 'DANGER_FULL_ACCESS',
+      networkAccess: true, approvalPolicy: 'on-request', approvalsReviewer: 'user' };
+    const task = await store.createTask({ title: 'Ask first', prompt: 'Change a file.', repositoryId: (await addTestRepository(store, directory)).id, runtimeId, agentSettings: settings });
+    const { iteration, worktree } = await store.createIterationAndWorktree({ task, branchName: 'codex/ask-first', worktreePath: directory, baseSha: 'base' });
+    const session = await createTestAgentSession(store, { task, iteration, worktree, runtimeId, requestedSettings: settings });
+    const open = () => createTestAdapter(store, new AppEventBus(), profile, {
+      cwd: directory, requestTimeoutMs: 2_000,
+      runtimeResolver: async () => ({ executable: process.execPath, version: process.version, diagnostics: {
+        selectedExecutable: process.execPath, selectedSource: 'test', selectedLaunchArgv: [agentScript], requiredCapabilities: [], probes: [] } })
+    });
+    const turn = async (adapter: AcpRuntimeAdapter) => {
+      const run = await createTestRun(store, { task, session, mode: 'IMPLEMENTATION', prompt: task.prompt, requestedSettings: settings });
+      await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'IMPLEMENTATION', prompt: task.prompt, settings, attachments: [] });
+      await waitFor(async () => (await getTestRun(store, run.id))?.status === 'COMPLETED' ? true : undefined);
+    };
+    /** What reached the agent since the last look: its modes and prompts, in order. */
+    const said = async () => {
+      const lines = (await fs.readFile(log, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method: string; modeId?: string });
+      await fs.writeFile(log, '');
+      return lines.flatMap(({ method, modeId }) => method === 'session/set_mode' ? [modeId] : method === 'session/prompt' ? ['prompt'] : []);
+    };
+    return { open, turn, said, session };
+  }
+
+  it('asks before its first prompt, and keeps the mode a person chose in later turns and after a restart', async () => {
+    const { open, turn, said, session } = await modeFixture('auto', ['default', 'plan', 'auto']);
+    const adapter = open();
+    try {
+      await turn(adapter);
+      expect(await said()).toEqual(['default', 'prompt']);
+      await turn(adapter);
+      expect(await said()).toEqual(['prompt']);
+      const [controls] = await adapter.listSessionControls();
+      await adapter.applySessionControl({ localSessionId: session.id, controlId: 'mode', value: 'plan', revision: controls!.revision });
+      await turn(adapter);
+      expect(await said()).toEqual(['plan', 'prompt']);
+    } finally {
+      await adapter.shutdown();
+    }
+    const restarted = open();
+    try {
+      await turn(restarted);
+      expect(await said()).toEqual(['plan', 'prompt']);
+    } finally {
+      await restarted.shutdown();
+    }
+  });
+
+  it.each([
+    ['is not offered', ['auto', 'plan'], undefined],
+    ['does not take', ['default', 'auto', 'plan'], 'plan']
+  ])('starts no turn where the asking mode %s', async (_label, modes, reported) => {
+    const { open, turn, said } = await modeFixture('auto', modes, reported);
+    const adapter = open();
+    try {
+      await expect(turn(adapter)).rejects.toThrow('Test ACP Agent could not be set to ask before it acts, so this turn did not start.');
+      expect(await said()).not.toContain('prompt');
+    } finally {
+      await adapter.shutdown();
+    }
+  });
 });
 
 describe('AcpRuntimeAdapter process safety fence', () => {
@@ -5912,6 +6012,13 @@ input.on('line', (line) => {
         content: { type: 'text', text: 'Read-only answer.' }
       }
     }});
+    if (JSON.stringify(message.params.prompt).includes('say more after a tool')) {
+      for (const update of [
+        { sessionUpdate: 'tool_call', toolCallId: 'read-1', title: 'read_file' },
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'And ' } },
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'more.' } }
+      ]) send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: message.params.sessionId, update } });
+    }
     ${requestPermission ? '' : "send({ jsonrpc: '2.0', id: promptId, result: { stopReason: 'end_turn' } }); return;"}
     send({ jsonrpc: '2.0', id: 'permission-1', method: 'session/request_permission', params: {
       sessionId: message.params.sessionId,

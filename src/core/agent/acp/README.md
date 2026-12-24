@@ -303,6 +303,13 @@ automatically chooses only an exact `allow_once`. Remembered options always
 require an explicit user choice and remain provider-owned. These modes do not
 claim process confinement.
 
+An access mode decides an agent's questions, so the agent must ask them. Claude
+starts a session in `auto`, or in the person's own `defaultMode`. The profile's
+`askingModeId` puts every session into the mode that asks before its next prompt,
+and a turn does not start where that fails. A mode that the person chooses in the
+session's own controls stays, also after a restart. Grok gets the same by
+`--permission-mode default`.
+
 Task Monki launches the managed Grok ACP process with
 `--permission-mode default`, which makes approval behavior process-scoped
 without rewriting Grok's global or repository configuration. Grok's native

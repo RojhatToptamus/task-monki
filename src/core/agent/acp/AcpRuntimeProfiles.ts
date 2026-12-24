@@ -45,6 +45,12 @@ export interface AcpRuntimeProfile {
   defaultModel: string;
   /** Versioned, exact environment contract inherited by this provider child. */
   environmentPolicy: ProviderEnvironmentPolicy;
+  /**
+   * The session mode in which the agent asks before it acts, for an agent that starts a session in
+   * another one. Every turn runs in it unless its settings or the person chose a mode: Task Monki's
+   * access policy decides each answer, so it needs each question.
+   */
+  askingModeId?: string;
   /** Access policies Task Monki can enforce for this provider's ACP requests. */
   approvalPolicies?: readonly AcpApprovalPolicy[];
   /**
@@ -339,6 +345,8 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
       }
     ]
   },
+  // Without a `defaultMode` of the person's own, a new session starts in `auto`, where Claude decides.
+  askingModeId: 'default',
   defaultModelProvider: 'anthropic',
   defaultModel: 'default',
   approvalPolicies: ['on-request', 'never'],
