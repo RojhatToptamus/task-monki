@@ -7,7 +7,6 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
-import { assertProviderRuntimes, pinnedProviderVersions } from './provider-runtimes-check.mjs';
 
 const execFileAsync = promisify(execFile);
 const gunzipAsync = promisify(gunzip);
@@ -227,110 +226,16 @@ async function verifyApplication(appPath, expected) {
     }
   }
 
-  await verifyRuntime(
-    appPath,
-    expected.electronVersion,
-    expected.temporaryDirectory
-  );
+  await verifyRuntime(appPath, expected.electronVersion);
 }
 
-async function verifyRuntime(appPath, expectedElectronVersion, temporaryDirectory) {
-  const resources = path.join(appPath, 'Contents', 'Resources');
+async function verifyRuntime(appPath, expectedElectronVersion) {
   const electron = path.join(appPath, 'Contents', 'MacOS', 'Task Monki');
-  const browserRoot = path.join(resources, 'design-browser-runtime');
-  const agentBrowser = path.join(browserRoot, 'agent-browser');
-  const chrome = path.join(
-    browserRoot,
-    'chrome',
-    'Google Chrome for Testing.app',
-    'Contents',
-    'MacOS',
-    'Google Chrome for Testing'
-  );
-  const manifest = JSON.parse(
-    await fs.readFile(path.join(browserRoot, 'runtime-manifest.json'), 'utf8')
-  );
-  if (
-    manifest.schemaVersion !== 1 ||
-    manifest.architecture !== 'arm64' ||
-    typeof manifest.agentBrowser?.version !== 'string' ||
-    typeof manifest.chrome?.version !== 'string'
-  ) {
-    throw new Error('The Design browser runtime manifest is invalid.');
-  }
-
-  const [{ stdout: electronOutput }, { stdout: agentOutput }, { stdout: chromeOutput }] =
-    await Promise.all([
-      exec(electron, ['-e', 'process.stdout.write(process.versions.electron)'], {
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
-      }),
-      exec(agentBrowser, ['--version']),
-      exec(chrome, ['--version'])
-    ]);
-  if (electronOutput.trim() !== expectedElectronVersion) {
-    throw new Error(`The packaged Electron version is ${electronOutput.trim()}.`);
-  }
-  if (agentOutput.trim() !== `agent-browser ${manifest.agentBrowser.version}`) {
-    throw new Error('The packaged agent-browser version is invalid.');
-  }
-  if (!chromeOutput.includes(manifest.chrome.version)) {
-    throw new Error('The packaged Chrome version is invalid.');
-  }
-
-  await verifyDesignBrowser(agentBrowser, chrome, temporaryDirectory);
-  // The bundled Codex and claude-agent-acp: present at the pinned versions, never run here.
-  await assertProviderRuntimes(resources, {
-    architecture: 'arm64',
-    pins: await pinnedProviderVersions(new URL('../package.json', import.meta.url))
+  const { stdout } = await exec(electron, ['-e', 'process.stdout.write(process.versions.electron)'], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
   });
-}
-
-async function verifyDesignBrowser(agentBrowser, chrome, temporaryDirectory) {
-  const root = path.join(temporaryDirectory, 'design-browser');
-  const socketRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'tmrv-'));
-  const policyPath = path.join(root, 'action-policy.json');
-  await fs.mkdir(root, { recursive: true, mode: 0o700 });
-  await fs.writeFile(
-    policyPath,
-    `${JSON.stringify({ default: 'deny', allow: ['launch', 'navigate', 'snapshot', 'close'] })}\n`,
-    { mode: 0o600 }
-  );
-  const environment = {
-    PATH: '/usr/bin:/bin',
-    HOME: os.homedir(),
-    TMPDIR: root,
-    AGENT_BROWSER_SESSION: 'tmrel',
-    AGENT_BROWSER_NAMESPACE: 'tmrel',
-    AGENT_BROWSER_SOCKET_DIR: socketRoot,
-    AGENT_BROWSER_EXECUTABLE_PATH: chrome,
-    AGENT_BROWSER_ACTION_POLICY: policyPath,
-    AGENT_BROWSER_CONTENT_BOUNDARIES: '1',
-    AGENT_BROWSER_IDLE_TIMEOUT_MS: '3600000',
-    AGENT_BROWSER_AUTOSAVE_INTERVAL_MS: '0',
-    AGENT_BROWSER_PLUGINS: '[]'
-  };
-  let opened = false;
-  try {
-    await exec(agentBrowser, ['--json', 'open', 'about:blank'], {
-      env: environment,
-      timeout: 45_000
-    });
-    opened = true;
-    await exec(agentBrowser, ['--json', 'snapshot', '-i', '-c'], {
-      env: environment,
-      timeout: 30_000
-    });
-  } finally {
-    try {
-      if (opened) {
-        await exec(agentBrowser, ['--json', 'close'], {
-          env: environment,
-          timeout: 10_000
-        });
-      }
-    } finally {
-      await fs.rm(socketRoot, { recursive: true, force: true });
-    }
+  if (stdout.trim() !== expectedElectronVersion) {
+    throw new Error(`The packaged Electron version is ${stdout.trim()}.`);
   }
 }
 

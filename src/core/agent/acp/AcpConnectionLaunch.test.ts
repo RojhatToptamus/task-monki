@@ -3,9 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentConnectionLaunch } from '../AgentRuntimeAdapter';
-import { CLAUDE_AGENT_ACP_PROFILE, GROK_ACP_PROFILE } from './AcpRuntimeProfiles';
+import { CLAUDE_WITH_EVERY_WAY as CLAUDE } from '../../../testSupport/claudeProfile';
+import { GROK_ACP_PROFILE } from './AcpRuntimeProfiles';
 import { acpLaunchEnvironment } from './AcpStdioSupervisor';
 import {
+  CLAUDE_AGENT_ACP_LOADER_NAME,
+  CLAUDE_AGENT_ACP_NAME,
   acpConnectionLaunch,
   claudeConnectionSessionMeta,
   findPersonalClaudeCode,
@@ -59,7 +62,7 @@ const FORBIDDEN_ON_A_CONNECTION = [
 ];
 
 async function launchEnvironment(launch: AgentConnectionLaunch) {
-  const preparation = await acpConnectionLaunch(CLAUDE_AGENT_ACP_PROFILE, launch);
+  const preparation = await acpConnectionLaunch(CLAUDE, launch);
   return {
     preparation,
     env: acpLaunchEnvironment({
@@ -113,21 +116,21 @@ describe("a Claude connection's process environment (contract @v3)", () => {
   });
 
   it('keeps the system connection on the host\'s own setup', () => {
-    const env = acpLaunchEnvironment({ environment: HOST, policy: CLAUDE_AGENT_ACP_PROFILE.environmentPolicy });
-    expect(CLAUDE_AGENT_ACP_PROFILE.environmentPolicy.contractId).toBe('task-monki/claude-agent-acp-environment@v3');
+    const env = acpLaunchEnvironment({ environment: HOST, policy: CLAUDE.environmentPolicy });
+    expect(CLAUDE.environmentPolicy.contractId).toBe('task-monki/claude-agent-acp-environment@v3');
     expect(env.ANTHROPIC_API_KEY).toBe('host-api-key');
     expect(env.CLAUDE_CODE_USE_BEDROCK).toBe('1');
     expect(env.CLAUDE_CONFIG_DIR).toBe('/Users/person/.claude');
   });
 
   it('refuses a connection it cannot run, saying no key', async () => {
-    await expect(acpConnectionLaunch(CLAUDE_AGENT_ACP_PROFILE, { connectionId: 'system:claude-agent-acp', kind: 'system' }))
+    await expect(acpConnectionLaunch(CLAUDE, { connectionId: 'system:claude-agent-acp', kind: 'system' }))
       .rejects.toThrow(/cannot run a system connection/u);
-    await expect(acpConnectionLaunch(CLAUDE_AGENT_ACP_PROFILE, { connectionId: 'conn-plan', kind: 'claude-plan' }))
+    await expect(acpConnectionLaunch(CLAUDE, { connectionId: 'conn-plan', kind: 'claude-plan' }))
       .rejects.toThrow(/folder of its own/u);
-    await expect(acpConnectionLaunch(CLAUDE_AGENT_ACP_PROFILE, { connectionId: 'conn-key', kind: 'anthropic-key', home: '/h' }))
+    await expect(acpConnectionLaunch(CLAUDE, { connectionId: 'conn-key', kind: 'anthropic-key', home: '/h' }))
       .rejects.toThrow(/no key/u);
-    const unusable = acpConnectionLaunch(CLAUDE_AGENT_ACP_PROFILE, {
+    const unusable = acpConnectionLaunch(CLAUDE, {
       connectionId: 'conn-key', kind: 'anthropic-key', home: '/h', readKey: async () => 'secret-value\nsecond-line'
     });
     await expect(unusable).rejects.toThrow(/not usable/u);
@@ -249,26 +252,21 @@ describe("a Claude connection's account and sign-in method", () => {
 });
 
 describe('the bundled runtime', () => {
-  it('runs the bundled adapter through its loader on the app\'s binary as Node, its version its package\'s', async () => {
+  it('runs the bundled adapter through its loader on the app\'s binary as Node, once its Agent SDK is downloaded', async () => {
     const directory = await temporaryDirectory();
-    const entry = path.join(directory, 'claude-agent-acp', 'dist', 'index.js');
-    await fs.mkdir(path.dirname(entry), { recursive: true });
+    const [entry, loader, sdk] = [CLAUDE_AGENT_ACP_NAME, CLAUDE_AGENT_ACP_LOADER_NAME, 'sdk.mjs'].map((name) => path.join(directory, name)) as [string, string, string];
     await fs.writeFile(entry, '');
-    await fs.writeFile(path.join(directory, 'claude-agent-acp', 'package.json'), JSON.stringify({ version: '0.119.2' }));
-    const loader = path.join(directory, 'claude-agent-acp-loader.mjs');
     await fs.writeFile(loader, '');
-    const runtime = await resolveBundledAcpRuntime(CLAUDE_AGENT_ACP_PROFILE, { node: process.execPath, loader, adapterEntry: entry });
-    expect(runtime).toMatchObject({
+    const bundled = { node: process.execPath, loader, adapterEntry: entry, sdk: () => sdk, claudeCode: () => undefined };
+    expect(await resolveBundledAcpRuntime(CLAUDE, bundled)).toMatchObject({
       executable: process.execPath,
-      version: '0.119.2',
       bundled: true,
-      launchPrefixArgv: [loader, entry],
+      launchPrefixArgv: [loader, entry, sdk],
       launchEnvironment: { ELECTRON_RUN_AS_NODE: '1' }
     });
-    expect(profileArgvOfLaunch([loader, entry])).toEqual([]);
+    expect(profileArgvOfLaunch([loader, entry, sdk])).toEqual([]);
     expect(profileArgvOfLaunch(['--no-auto-update', 'agent', 'stdio'])).toEqual(['--no-auto-update', 'agent', 'stdio']);
-    await expect(resolveBundledAcpRuntime(CLAUDE_AGENT_ACP_PROFILE, { node: process.execPath, loader, adapterEntry: `${entry}.missing` }))
-      .rejects.toThrow(/missing from this build/u);
+    await expect(resolveBundledAcpRuntime(CLAUDE, { ...bundled, sdk: () => undefined })).rejects.toThrow('Claude is not downloaded yet.');
   });
 
   it('finds the person\'s own Claude Code on their PATH without running it', async () => {

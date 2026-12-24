@@ -10,6 +10,14 @@ export class AgentTooOldError extends Error {
   }
 }
 
+/** An agent that this computer still has to download, where none of the person's own runs. */
+export class AgentNotDownloadedError extends Error {
+  override readonly name = 'AgentNotDownloadedError';
+  constructor(agent: AgentRuntimeDescriptor) {
+    super(`${agent.displayName} is not downloaded yet.`);
+  }
+}
+
 /** Compares two versions by their numbers; a prerelease comes before its release. */
 export function compareAgentVersions(left: string, right: string): number {
   const a = parseVersion(left);

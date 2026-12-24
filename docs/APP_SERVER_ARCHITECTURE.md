@@ -479,22 +479,20 @@ Server, one per connection: the system connection's ("Your Codex
 login", the person's own `~/.codex`) and one in each connection Task Monki
 signs in, with `CODEX_HOME` in that connection's own home. The order is the
 same for every connection: a path named in Settings › Agents, then
-`TASK_MONKI_CODEX_BIN`, then the Codex the app bundles. When a path or the
-variable names a Codex, that is the only one probed: nothing on `PATH`
-or in a bundle runs, not even for its version, and a named one that is missing
-or incompatible fails instead of falling back. A connection Task Monki signs in
-never discovers one: without a named or bundled Codex it has none. Only the
-system connection, which writes the person's own home, goes on to the
-person's own runtime where it is found: every `codex` on `PATH`, then known
-bundled runtimes such as Codex Desktop and the OpenAI Codex VS Code extension.
+`TASK_MONKI_CODEX_BIN`, then the person's own Codex, then the download. When a
+path or the variable names a Codex, that is the only one probed: nothing on
+`PATH` or in a bundle runs, not even for its version, and a named one that is
+missing or incompatible fails instead of falling back. The person's own is every
+`codex` on `PATH`, then known bundled runtimes such as Codex Desktop and the
+OpenAI Codex VS Code extension.
 
 The version of the generated bindings (`CODEX_PROTOCOL_RUNTIME_VERSION`) is the
-oldest Codex that runs. An older one starts no App Server: it is refused with
-`RUNTIME_TOO_OLD`, and the person reads "Run codex update to use Codex." A newer
-one runs when it passes the probe. One that lacks a method the adapter calls is
-refused with `RUNTIME_TOO_NEW` ("Your Codex is newer than Task Monki supports.").
-Both leave "Your Codex login" in `error` while a ChatGPT connection runs on the
-bundled Codex. Regenerating the bindings is a change of its own.
+oldest Codex that runs. An older one starts no App Server, and a newer one runs
+when it passes the probe. The downloaded Codex takes the place of one that does
+not run. A named one has no such replacement: it is refused with
+`RUNTIME_TOO_OLD` ("Run codex update to use Codex.") or, where it lacks a method
+the adapter calls, `RUNTIME_TOO_NEW` ("Your Codex is newer than Task Monki
+supports."). Regenerating the bindings is a change of its own.
 
 Automatic discovery does not fail on the first stale binary. Each candidate is
 probed with `--version`, then with an isolated temporary `CODEX_HOME` and

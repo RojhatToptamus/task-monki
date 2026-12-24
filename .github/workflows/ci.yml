@@ -81,12 +81,6 @@ jobs:
         if: runner.os == 'Linux'
         run: npm run test:system
       - run: npm run build
-      - name: Prepare Design browser runtime
-        if: runner.os == 'macOS'
-        run: npm run prepare:design-browser-runtime
-      - name: Prepare provider runtimes
-        if: runner.os == 'macOS'
-        run: npm run prepare:provider-runtimes
       - name: Build unpacked native package
         run: npm exec electron-builder -- --dir --publish never
         env:

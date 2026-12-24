@@ -302,6 +302,8 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
  * own folder as `CLAUDE_CONFIG_DIR` with `HOME` left as the host's, so macOS keeps a plan's sign-in
  * in the Keychain under that folder; for a key, exactly that key with the subprocess scrub on, so
  * the agent's commands, hooks and MCP servers run without it (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`).
+ * On Linux that scrub also makes `package.json` and lock files read-only for the agent's commands
+ * (seen on 2.1.355), so no key is offered there.
  * A plan signs in by the terminal sign-in `claude-agent-acp` names; its CLI runs through the agent's `--cli`.
  */
 export const CLAUDE_CODE_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
@@ -324,7 +326,7 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
     updateCommand: 'claude update',
     ways: [
       { kind: 'claude-plan', way: 'PLAN', signIn: ['BROWSER'] },
-      { kind: 'anthropic-key', way: 'KEY' },
+      ...(process.platform === 'linux' ? [] : [{ kind: 'anthropic-key', way: 'KEY' as const }]),
       { kind: 'system', way: 'OWN_LOGIN' }
     ]
   }),

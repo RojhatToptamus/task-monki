@@ -49,10 +49,10 @@ export type TaskMonkiCodexAppServerMethod =
 export type CodexRuntimeCandidateSource =
   | 'config'
   | 'environment'
-  | 'bundled'
   | 'path'
   | 'codex-app-bundle'
-  | 'vscode-extension-bundle';
+  | 'vscode-extension-bundle'
+  | 'download';
 
 export interface CodexRuntimeCandidate {
   executable: string;
@@ -86,23 +86,8 @@ export interface CodexRuntimeResolverOptions {
   cwd: string;
   environment?: NodeJS.ProcessEnv;
   requestTimeoutMs?: number;
-  /**
-   * Whether the person's own Codex is looked for on PATH, in Codex.app and in editor
-   * extensions: only for a runtime's system connection, which writes their home.
-   * Defaults to true.
-   */
-  discover?: boolean;
-  /**
-   * The Codex the app ships: what a connection Task Monki signs in runs when no path or
-   * `TASK_MONKI_CODEX_BIN` names one. Not used where `discover` is on.
-   */
-  bundledExecutable?: string;
-  /**
-   * Folders of Task Monki's own install, such as its `node_modules` and its packaged resources.
-   * Discovery never takes a Codex inside one, nor the bundled executable, by real path: the
-   * person's own Codex is never Task Monki's copy.
-   */
-  ownInstallRoots?: readonly string[];
+  /** The Codex that Task Monki downloaded, once it has: what runs where no Codex found on this computer does. */
+  downloadedExecutable?: () => string | undefined;
   pathEntries?: string[];
   appBundleCandidates?: string[];
   extensionRoots?: string[];
@@ -124,7 +109,9 @@ export class CodexRuntimeResolutionError extends Error {
    * bindings, or it is newer and lacks a method Task Monki calls; else `RUNTIME_UNAVAILABLE`.
    */
   readonly code: 'RUNTIME_TOO_OLD' | 'RUNTIME_TOO_NEW' | 'RUNTIME_UNAVAILABLE';
-  /** The person's own Codex's version: the first whose version was read, in discovery order. None where no Codex was found. */
+  /** Whether a download would run in its place: not where the person named a Codex, which then is the only one. */
+  readonly replaceable: boolean;
+  /** The first version read, in discovery order. None where no Codex was found. */
   readonly foundVersion: string | undefined;
 
   constructor(readonly diagnostics: CodexRuntimeProbeResult[]) {
@@ -137,6 +124,7 @@ export class CodexRuntimeResolutionError extends Error {
     this.name = 'CodexRuntimeResolutionError';
     this.code = own?.tooOld ? 'RUNTIME_TOO_OLD' : own?.tooNew ? 'RUNTIME_TOO_NEW' : 'RUNTIME_UNAVAILABLE';
     this.foundVersion = own?.version;
+    this.replaceable = !diagnostics.some((result) => result.candidate.explicit);
   }
 }
 
@@ -149,8 +137,8 @@ export async function resolveCodexRuntime(
   }
 
   // The first compatible Codex in discovery order runs: a named one, else the `codex` the person's
-  // terminal runs (PATH in order), then Codex.app, then editor extensions. It keeps their home, so
-  // none after it is probed; an incompatible one before it is skipped. A Codex newer than
+  // terminal runs (PATH in order), then Codex.app, then editor extensions, then the downloaded one.
+  // None after it is probed; an incompatible one before it is skipped. A Codex newer than
   // the bindings runs where the methods Task Monki calls work; an older one does not run.
   const diagnostics: CodexRuntimeProbeResult[] = [];
   for (const candidate of candidates) {
@@ -206,58 +194,22 @@ export async function discoverCodexRuntimeCandidates(
   // A named Codex is the only one discovered and probed: none found on PATH, in an app bundle or
   // in an editor extension runs, not even for diagnostics.
   if (options.executable?.trim() || environment[TASK_MONKI_CODEX_BIN_ENV]?.trim()) return candidates;
-  // A connection Task Monki signs in runs the bundled Codex; only the system connection runs the
-  // person's own, where one is found.
-  if (options.discover === false) {
-    await add(options.bundledExecutable, 'bundled', false);
-    return candidates;
-  }
-
-  const ownInstall = await ownInstallPaths(options);
-  const discovered = async (executable: string, source: CodexRuntimeCandidateSource) => {
-    if (!(await isOwnInstall(executable, ownInstall))) await add(executable, source, false);
-  };
   for (const candidate of await pathCodexCandidates(options.pathEntries, environment)) {
-    await discovered(candidate, 'path');
+    await add(candidate, 'path', false);
   }
 
   for (const candidate of options.appBundleCandidates ?? defaultCodexAppBundleCandidates()) {
-    if (await canAccess(candidate)) await discovered(candidate, 'codex-app-bundle');
+    if (await canAccess(candidate)) await add(candidate, 'codex-app-bundle', false);
   }
 
   for (const candidate of await extensionCodexCandidates(
     options.extensionRoots ?? defaultExtensionRoots()
   )) {
-    await discovered(candidate, 'vscode-extension-bundle');
+    await add(candidate, 'vscode-extension-bundle', false);
   }
 
+  await add(options.downloadedExecutable?.(), 'download', false);
   return candidates;
-}
-
-/** Task Monki's own install, by real path: its folders and its bundled Codex. */
-async function ownInstallPaths(
-  options: Pick<CodexRuntimeResolverOptions, 'ownInstallRoots' | 'bundledExecutable'>
-): Promise<{ roots: string[]; executables: Set<string> }> {
-  const roots = await Promise.all(
-    (options.ownInstallRoots ?? []).filter((root) => root.trim()).map(candidateKey)
-  );
-  const executables = new Set(
-    options.bundledExecutable?.trim() ? [await candidateKey(options.bundledExecutable)] : []
-  );
-  return { roots, executables };
-}
-
-/** Whether a found Codex is Task Monki's own copy: a shim that resolves into it counts too. */
-async function isOwnInstall(
-  executable: string,
-  own: { roots: readonly string[]; executables: ReadonlySet<string> }
-): Promise<boolean> {
-  const real = await candidateKey(executable);
-  if (own.executables.has(real)) return true;
-  return own.roots.some((root) => {
-    const relative = path.relative(root, real);
-    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-  });
 }
 
 export async function probeCodexRuntime(

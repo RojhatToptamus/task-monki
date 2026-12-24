@@ -1,5 +1,6 @@
 import { updateAgentWords, type AgentRuntimeDescriptor, type AgentWay } from '../../shared/agent';
 import type { ConnectionErrorCode } from '../../shared/connections';
+import type { ProgramDownload } from '../../shared/programs';
 
 /** A connection's error, in fixed words. */
 export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<AgentRuntimeDescriptor, 'displayName' | 'updateCommand'>): string {
@@ -17,6 +18,14 @@ export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<Agen
     case 'KEYCHAIN_UNAVAILABLE':
       return 'This computer has no keychain to keep the key in.';
   }
+}
+
+/** A turn on a connection whose way its agent no longer offers. */
+export const WAY_GONE_WORDS = 'Task Monki no longer offers this way to connect. Choose another in Settings › Agents.';
+
+/** A turn on an agent that this computer still has to download. */
+export function notDownloadedWords(agent: string, download: Pick<ProgramDownload, 'percent'>): string {
+  return download.percent === undefined ? `${agent} is not downloaded yet. Download it in Settings › Agents.` : `${agent} is still downloading. Try again when it is done.`;
 }
 
 /** Nothing can run: no connection is connected, and no system login works. */

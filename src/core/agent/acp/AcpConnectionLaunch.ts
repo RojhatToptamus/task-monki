@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { ConnectionKind } from '../../../shared/connections';
 import type { AgentConnectionLaunch } from '../AgentRuntimeAdapter';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
+import { AgentNotDownloadedError } from '../agentVersion';
 import type { ResolvedAcpRuntime } from './AcpRuntimeResolver';
 import type { AcpLaunchPreparation } from './AcpStdioSupervisor';
 
@@ -23,42 +24,49 @@ export function resolveClaudeAgentAcpLoaderPath(input: {
     : path.join(input.appPath, 'src/core/agent/acp', CLAUDE_AGENT_ACP_LOADER_NAME);
 }
 
-/** A bundled runtime the composition passes: the app's binary, run as Node, the loader and the adapter's entry. */
+/** The bundled adapter's file name, as `scripts/build-claude-adapter.mjs` writes it. */
+export const CLAUDE_AGENT_ACP_NAME = 'claude-agent-acp.mjs';
+
+/** Where the bundled adapter is: beside its loader when packaged, in the build's output from a checkout. */
+export function resolveClaudeAgentAcpPath(input: { isPackaged: boolean; resourcesPath: string; appPath: string }): string {
+  return input.isPackaged
+    ? path.join(input.resourcesPath, CLAUDE_AGENT_ACP_NAME)
+    : path.join(input.appPath, 'dist-electron', CLAUDE_AGENT_ACP_NAME);
+}
+
+/**
+ * The adapter that ships with the app, in one file: the app's binary, run as Node, the loader and
+ * the adapter's entry. The Agent SDK it loads and Claude Code are downloads: each is undefined until
+ * Task Monki has it.
+ */
 export interface BundledAcpRuntime {
   node: string;
   loader: string;
   adapterEntry: string;
+  sdk(): string | undefined;
+  claudeCode(): string | undefined;
 }
 
 /**
- * The bundled runtime as a resolved launch. It is pinned by npm integrity and shipped with the
- * app, so it is not probed: its files must be there, and its version is its package's. Probing
- * it would run Claude Code for its help text at every first use.
+ * The bundled adapter as a resolved launch. It ships with the app and its SDK was checked as it was
+ * downloaded, so it is not probed. Probing it would run Claude Code for its help text at every first use.
  */
 export async function resolveBundledAcpRuntime(
   profile: AcpRuntimeProfile,
   bundled: BundledAcpRuntime
 ): Promise<ResolvedAcpRuntime> {
-  for (const file of [bundled.node, bundled.loader, bundled.adapterEntry]) {
-    try {
-      await fs.access(file);
-    } catch {
-      throw new Error(`${profile.descriptor.displayName} is missing from this build of Task Monki: ${file} was not found.`);
-    }
-  }
-  const version = await readPackageVersion(path.join(path.dirname(bundled.adapterEntry), '..', 'package.json'));
-  const launchPrefixArgv = [bundled.loader, bundled.adapterEntry];
-  const detail = `Bundled with Task Monki${version ? ` (${version})` : ''}; runs on the app's own binary as Node through ${CLAUDE_AGENT_ACP_LOADER_NAME}. ACP wire compatibility will be negotiated during initialize.`;
+  const sdk = bundled.sdk();
+  if (!sdk) throw new AgentNotDownloadedError(profile.descriptor);
+  const launchPrefixArgv = [bundled.loader, bundled.adapterEntry, sdk];
+  const detail = `Bundled with Task Monki; runs on the app's own binary as Node through ${CLAUDE_AGENT_ACP_LOADER_NAME}. ACP wire compatibility will be negotiated during initialize.`;
   return {
     executable: bundled.node,
-    ...(version ? { version } : {}),
     bundled: true,
     launchPrefixArgv,
     launchEnvironment: { ELECTRON_RUN_AS_NODE: '1' },
     diagnostics: {
       selectedExecutable: bundled.node,
       selectedSource: 'bundled',
-      ...(version ? { selectedVersion: version } : {}),
       selectedLaunchArgv: [...launchPrefixArgv, ...profile.argv],
       requiredCapabilities: ['ACP protocolVersion=1', 'session/new', 'session/prompt', 'session/cancel', 'session/update'],
       probes: [{
@@ -66,7 +74,6 @@ export async function resolveBundledAcpRuntime(
         source: 'bundled',
         explicit: false,
         compatible: true,
-        ...(version ? { version } : {}),
         launchArgv: [...launchPrefixArgv, ...profile.argv],
         launchForm: [bundled.node, ...launchPrefixArgv, ...profile.argv].join(' '),
         detail
@@ -75,18 +82,9 @@ export async function resolveBundledAcpRuntime(
   };
 }
 
-/** Server records name the loader and the entry before the profile's arguments; this drops them. */
+/** Server records name the loader, the entry and the SDK before the profile's arguments; this drops them. */
 export function profileArgvOfLaunch(argv: readonly string[]): readonly string[] {
-  return argv.length >= 2 && path.basename(argv[0]!) === CLAUDE_AGENT_ACP_LOADER_NAME ? argv.slice(2) : argv;
-}
-
-async function readPackageVersion(file: string): Promise<string | undefined> {
-  try {
-    const parsed = JSON.parse(await fs.readFile(file, 'utf8')) as { version?: unknown };
-    return typeof parsed.version === 'string' && /^[0-9A-Za-z.+-]{1,64}$/u.test(parsed.version) ? parsed.version : undefined;
-  } catch {
-    return undefined;
-  }
+  return path.basename(argv[0] ?? '') === CLAUDE_AGENT_ACP_LOADER_NAME ? argv.slice(3) : argv;
 }
 
 /**
@@ -96,7 +94,7 @@ async function readPackageVersion(file: string): Promise<string | undefined> {
 export const OLDEST_CLAUDE_CODE_VERSION = '2.1.352';
 
 /**
- * The person's own Claude Code, for their system connection on the bundled adapter: the
+ * The person's own Claude Code, which the bundled adapter runs where it is new enough: the
  * first `claude` on the host's PATH that is an executable file. It is found, never run, here.
  * On Windows its installer puts `claude.exe` there and npm puts `claude.cmd`, which the adapter
  * resolves to the package's own `claude.exe`.

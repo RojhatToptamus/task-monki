@@ -16,6 +16,7 @@ import type {
   InteractionRequestRecord
 } from '../../shared/agent';
 import type { AgentTurnAttachment } from './AgentAttachmentDelivery';
+import type { ProgramName } from '../programs/ProgramDownloads';
 import type { ConnectionAccount, ConnectionErrorCode, ConnectionKind, ConnectionSignInStep, OwnInstall } from '../../shared/connections';
 import type {
   AgentAttachmentSelection,
@@ -208,6 +209,8 @@ export interface AgentRuntimeConnectionSupport {
    * last start found it, and the version it runs or refused. Its connection's state says the rest.
    */
   ownInstall(): Promise<OwnInstall>;
+  /** What the runtime still has to download before any of its connections runs; absent where Task Monki downloads nothing for it. */
+  missingPrograms?(): Promise<readonly ProgramName[]>;
   /** Stops the connection's provider processes, as Disconnect needs once its turns stopped. */
   stopConnection(connectionId: string): Promise<void>;
   /**

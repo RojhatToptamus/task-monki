@@ -1745,7 +1745,8 @@ export interface AppUpdateEvent {
     | 'discourse.wave.updated'
     | 'discourse.job.updated'
     | 'discourse.delta'
-    | 'connection.updated';
+    | 'connection.updated'
+    | 'download.updated';
   scope: AppEventScope;
   iterationId?: string;
   runId?: string;

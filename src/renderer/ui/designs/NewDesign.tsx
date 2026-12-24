@@ -19,6 +19,11 @@ import { AttachmentComposerShell } from '../AttachmentComposerShell';
 import { useTeamRepositories } from '../team/useTeamRepositories';
 import { SendControl } from '../SendControl';
 import { useTaskAttachments } from '../useTaskAttachments';
+import { DESIGN_BROWSER, downloadWords, type ProgramDownload } from '../../../shared/programs';
+import type { DownloadsStore } from '../../api/downloads';
+import { FactLine } from '../FactLine';
+import { ActionButton, useAction } from '../useAction';
+import { useDownloads } from '../useDownloads';
 
 /** A new Design on a runner, as its hub takes one: in one of its team's repositories, from a brief. */
 export interface RunnerDesignCreation {
@@ -145,6 +150,10 @@ export function NewDesign({ head, local, runners }: {
   });
   const takesFiles = !runner && Boolean(runtime && runtime.preflight.capabilities.attachmentDelivery.maturity !== 'unsupported');
 
+  // Design's own browser, which This computer downloads once.
+  const downloads = useDownloads();
+  const browser = runner ? undefined : downloads?.states[DESIGN_BROWSER];
+
   // Why it cannot be created yet, in a few words: the one reason beside Send.
   const none = teamLists.lists && teamRows.length === 0
     ? emptyRepositoriesNote((teamLists.lists ?? []).filter((list) => list.organizationId === runner?.organizationId), () => false).words
@@ -152,6 +161,7 @@ export function NewDesign({ head, local, runners }: {
   const reason = runner
     ? runnerAwayWords({ ...runner, lastSeenAt: runner.lastSeenAt ?? null }) ?? (teamLists.lists ? none : undefined)
     : runtimeReason ?? (!runtimeId || !model ? 'No agent supports Designs' : undefined)
+      ?? (browser ? 'Design needs its browser first' : undefined)
       ?? (inspecting ? 'Reading the repository…' : undefined)
       ?? (attachments.isReadingClipboardImage ? 'Reading clipboard image…' : undefined);
   const ready = Boolean(brief.trim()) && !submitting && !reason && (runner
@@ -315,7 +325,28 @@ export function NewDesign({ head, local, runners }: {
           <p className="tm-design-create__error" role="alert">{attachments.overflowError ?? attachments.modelError}</p>
         ) : null}
         {error ? <p className="tm-design-create__error" role="alert">{error}</p> : null}
+        {browser && downloads ? <BrowserDownload download={browser} store={downloads.store} /> : null}
       </form>
+    </div>
+  );
+}
+
+/** Design's browser, while This computer does not have it: its size and Download, how far it is and Cancel, or why it ended. */
+function BrowserDownload({ download, store }: { download: ProgramDownload; store: DownloadsStore }) {
+  const action = useAction<'START' | 'CANCEL'>();
+  const running = download.percent !== undefined;
+  const words = downloadWords('Design\'s browser', download);
+  return (
+    <div className="tm-settings__open-line tm-design-create__browser">
+      <p className={action.error || download.error ? 'tm-settings__line tm-settings__line--blocked' : 'tm-settings__line'} role="status">
+        <FactLine facts={action.error ? [action.error.message] : running || download.error ? [words] : ['Design draws and checks in its own browser', words]} />
+        {running ? (
+          <span className="tm-visually-hidden" role="progressbar" aria-label="Browser download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={download.percent} />
+        ) : null}
+      </p>
+      {running
+        ? <ActionButton action={action} step="CANCEL" className="outline-button" label="Cancel" busyLabel="Canceling…" onRun={() => store.cancel(DESIGN_BROWSER)} />
+        : <ActionButton action={action} step="START" className="outline-button" label={download.error ? 'Try again' : 'Download'} busyLabel="Starting…" onRun={() => store.start(DESIGN_BROWSER)} />}
     </div>
   );
 }

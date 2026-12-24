@@ -6339,15 +6339,10 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
           snapshot.agentSessions.find((session) => session.id === sessionIds[connectionId])
         ).toMatchObject({ providerSessionId: `${connectionId}~thread-1`, materialized: true });
       }
-      // The person's own Codex serves the system connection; each connection runs the bundled
-      // Codex, and its threads stay on its own App Server.
+      // Each connection's threads stay on its own App Server, and all run the person's own Codex.
       const servers = codexServerThreads(snapshot.agentServers);
-      const byExecutable = async (executable: string) =>
-        (await servers).filter((server) => server.executable === executable);
-      expect((await byExecutable(fixture.systemCodex)).map((server) => server.threadIds)).toEqual([[]]);
-      expect(
-        (await byExecutable(fixture.bundled)).map((server) => server.threadIds).sort()
-      ).toEqual([['conn-key~thread-1'], ['conn-plan~thread-1']]);
+      expect((await servers).map((server) => server.executable)).toEqual(Array(3).fill(fixture.systemCodex));
+      expect((await servers).map((server) => server.threadIds).sort()).toEqual([[], ['conn-key~thread-1'], ['conn-plan~thread-1']]);
       expect(await launchesOf(fixture.homes['conn-plan'])).toEqual([
         expect.objectContaining({ codexHome: fixture.homes['conn-plan'], credentialsStore: 'file' })
       ]);
@@ -6371,9 +6366,36 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
       const restarted = (await codexServerThreads((await store.snapshot()).agentServers))
         .filter((server) => !known.has(server.id) && server.threadIds.length > 0);
       expect(restarted).toEqual([
-        expect.objectContaining({ executable: fixture.bundled, threadIds: ['conn-plan~thread-1'] })
+        expect.objectContaining({ executable: fixture.systemCodex, threadIds: ['conn-plan~thread-1'] })
       ]);
       expect(await launchesOf(fixture.homes['conn-plan'])).toHaveLength(2);
+    } finally {
+      await orchestrator.shutdown();
+      await closeCodexPersistenceForTaskStore(store);
+      await fs.rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  it.runIf(process.platform === 'linux')('starts no sandboxed turn while Linux blocks the sandbox, and says how to allow it until it starts', async () => {
+    const fixture = await createConnectionFixture('task-monki-codex-sandbox-');
+    const { store } = fixture;
+    const { task, iteration, worktree } = await createTaskContext(store, fixture.dir);
+    const adapter = fixture.createAdapter();
+    const orchestrator = createAgentOrchestrator(store, fixture.events, adapter, { connections: fixture.turnConnections });
+    const blocked = path.join(path.dirname(fixture.systemCodex), 'sandbox-blocked');
+    const start = (sandbox: AgentExecutionSettings['sandbox']) => orchestrator.startTurn({
+      task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: { ...task.agentSettings, sandbox, connectionId: 'conn-plan' }
+    });
+    const warnings = () => adapter.getProviderState().preflight.readiness.diagnostics.filter((diagnostic) => diagnostic.code === 'SANDBOX_BLOCKED');
+    try {
+      await orchestrator.initialize();
+      await fs.writeFile(blocked, '');
+      await expect(start('WORKSPACE_WRITE')).rejects.toThrow("This computer blocks Codex's sandbox.");
+      expect(warnings()).toHaveLength(1);
+      await fs.rm(blocked);
+      const run = await start('WORKSPACE_WRITE');
+      await waitForRunStatus(store, run.id, 'COMPLETED');
+      expect(warnings()).toEqual([]);
     } finally {
       await orchestrator.shutdown();
       await closeCodexPersistenceForTaskStore(store);
@@ -6389,7 +6411,7 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
       runtimeId: 'codex',
       runtimeKind: 'APP_SERVER',
       transport: 'STDIO',
-      executable: fixture.bundled,
+      executable: fixture.systemCodex,
       argv: ['app-server', '--stdio']
     });
     await updateTestAgentServer(store, priorServer.id, { status: 'RUNNING', pid: 41 });
@@ -6425,7 +6447,7 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
       expect(snapshot.agentServers.find((server) => server.id === priorServer.id)?.status).toBe('LOST');
       const servers = await codexServerThreads(snapshot.agentServers);
       expect(servers.filter((server) => server.threadIds.length > 0)).toEqual([
-        expect.objectContaining({ executable: fixture.bundled, threadIds: ['conn-plan~thread-1'] })
+        expect.objectContaining({ executable: fixture.systemCodex, threadIds: ['conn-plan~thread-1'] })
       ]);
       await expect(
         adapter.connections.readAccount(fixture.launches['conn-plan']!)
@@ -6533,7 +6555,7 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
       const [server] = (await fixture.store.snapshot()).agentServers.filter(
         (candidate) => candidate.runtimeId === 'codex'
       );
-      expect(server).toMatchObject({ executable: fixture.bundled, status: 'EXITED' });
+      expect(server).toMatchObject({ executable: fixture.systemCodex, status: 'EXITED' });
       await expectKeyOnlyInMemory(fixture);
     } finally {
       await adapter.shutdown();
@@ -6556,7 +6578,6 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
     const adapterFor = (pathEntries: string[]) => createCodexAdapter(fixture.store, fixture.events, {
       cwd: fixture.dir,
       environment: { ...process.env, CODEX_HOME: codexHome },
-      bundledExecutable: fixture.bundled,
       requestTimeoutMs: 2_000,
       restartDelaysMs: [],
       runtimeResolver: (options) => resolveCodexRuntime({ ...options, pathEntries, appBundleCandidates: [], extensionRoots: [] })
@@ -6646,13 +6667,11 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
 
 /**
  * Two connections Task Monki signs in, a ChatGPT plan and an OpenAI key, each with its home under
- * `<profile>/connections`, running the bundled Codex; and the person's own Codex on PATH, which
- * serves the system connection. Every Codex here is the fake.
+ * `<profile>/connections`; and the person's own Codex on PATH, which every connection runs. It is the fake.
  */
 async function createConnectionFixture(prefix: string) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
   const systemCodex = await writeNodeExecutable(path.join(dir, 'system-bin'), 'codex', fakeCodexScript());
-  const bundled = await writeFakeCodexExecutable(path.join(dir, 'bundled'));
   const store = await openCodexTaskStore(path.join(dir, 'store'));
   const homes = {
     'conn-plan': path.join(dir, 'profile', 'connections', 'conn-plan'),
@@ -6690,14 +6709,12 @@ async function createConnectionFixture(prefix: string) {
     events,
     turnConnections,
     systemCodex,
-    bundled,
     homes,
     fixtureKey,
     launches,
     createAdapter: () =>
       createCodexAdapter(store, events, {
         cwd: dir,
-        bundledExecutable: bundled,
         requestTimeoutMs: 2_000,
         restartDelaysMs: [],
         runtimeResolver: (options) =>
@@ -7448,6 +7465,8 @@ if (process.argv.includes('--version')) {
   process.stdout.write('codex-cli ${CODEX_PROTOCOL_RUNTIME_VERSION}\\n');
   process.exit(0);
 }
+// Linux tries the sandbox before a turn that needs it; the file beside this script says that it is blocked.
+if (process.argv[2] === 'sandbox') process.exit(require('node:fs').existsSync(require('node:path').join(__dirname, 'sandbox-blocked')) ? 1 : 0);
 if (process.argv[2] === 'mcp' && process.argv[3] === 'list') {
   process.stdout.write(${JSON.stringify(`${JSON.stringify(mcpList)}\n`)});
   process.exit(0);
