@@ -18,6 +18,9 @@ jobs:
     name: Validate source, test, and build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
     outputs:
       version: ${{ steps.metadata.outputs.version }}
       bundle_version: ${{ steps.metadata.outputs.bundle-version }}
@@ -110,6 +113,18 @@ jobs:
           done
           echo "The release commit must be on main or $release_branch." >&2
           exit 1
+      - name: Require a green CI run on the tagged commit
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          green_runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&status=success&head_sha=$GITHUB_SHA" --jq .total_count)"
+          if [ "$green_runs" -eq 0 ]; then
+            echo "CI has no green run on $GITHUB_SHA. Wait for CI, then run this workflow again." >&2
+            exit 1
+          fi
       - name: Require a new release tag
         if: github.event_name == 'push'
         shell: bash

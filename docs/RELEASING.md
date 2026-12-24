@@ -148,7 +148,8 @@ expires after seven days.
 1. Set the stable version in `package.json` and `package-lock.json`.
 2. Update release notes and run the local checks.
 3. Merge the release preparation to `main`.
-4. Confirm that all required checks pass on the intended commit.
+4. Wait until CI is green on the intended commit. The workflow rejects a tag
+   without a green CI run on its exact commit.
 5. Create and push the matching tag.
 
 For the first stable release:
