@@ -60,7 +60,7 @@ describe('mounted agent user-input interaction', () => {
       } } };
     const onRespond = vi.fn().mockRejectedValueOnce(new Error('Transport failed: internal-request-123')).mockResolvedValue(undefined);
     render(<InteractionPanel interactions={[interaction]} sessions={[]} onRespond={onRespond} />);
-    const allow = screen.getByRole('button', { name: 'Grant for turn' });
+    const allow = screen.getByRole('button', { name: 'Allow this turn' });
     fireEvent.click(allow);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).not.toContain('internal-request-123');

@@ -128,7 +128,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
         </label>
       </div>
       {readError ? <div className="tm-previews__error" role="alert">
-        <span>{readError}{instances?.length ? ' Showing last known status.' : ''}</span>
+        <span>{readError}{instances?.length ? ' This was the last known state.' : ''}</span>
         <button type="button" className="outline-button" disabled={reading} onClick={() => refresh.current()}>Retry</button>
       </div> : null}
       <div ref={scroll} className="tm-previews__list" id="previews-list" role="tabpanel"
@@ -136,7 +136,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
         onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
         {!loaded && !readError ? <p className="tm-previews__empty" role="status">Loading previews…</p>
           : !instances?.length && !readError ? <p className="tm-previews__empty">No previews</p> : !visible.length && loaded ? <div className="tm-previews__empty">
-            <p>No previews match these filters.</p>
+            <p>No previews match</p>
             <button type="button" className="outline-button" onClick={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</button>
           </div> : visible.length ? <div className="tm-table tm-previews__table"><table>
             <thead><tr><th scope="col">Project</th><th scope="col" className="tm-previews__status-col">Status</th><th scope="col" className="tm-table__actions"><span className="tm-visually-hidden">Actions</span></th></tr></thead>

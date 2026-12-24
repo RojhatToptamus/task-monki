@@ -39,7 +39,7 @@ export interface AskConversation {
  * uses an answer; while the agent works, answers read a snapshot of the worktree.
  */
 export function AskPanel({
-  conversation, defaultModel, models, runtimes, connections, catalogs, onDiscoverModels, threadId, implementationActive, draft, onDraftChange,
+  conversation, defaultModel, models, runtimes, connections, catalogs, onDiscoverModels, threadId, draft, onDraftChange,
   subject, onSubjectChange, subjectNames, answerAction, focusToken, onClose, returnFocusRef, docked, autoFocus
 }: {
   conversation: AskConversation;
@@ -52,8 +52,6 @@ export function AskPanel({
   catalogs?: readonly ConnectionCatalog[];
   onDiscoverModels?(runtimeId: string): Promise<void>;
   threadId: string;
-  /** The implementation agent is working, so answers read a snapshot taken when asked. */
-  implementationActive: boolean;
   draft: string;
   onDraftChange(text: string): void;
   /** What the next question is about; cleared once it is asked. */
@@ -194,7 +192,7 @@ export function AskPanel({
         if (!draft.trim()) onDraftChange(message.text);
       }} />
       <WorkingLine active={Boolean(active && (active.status === 'QUEUED' || active.status === 'STARTING' || !turns.at(-1)?.entries.length))}
-        label={active?.status === 'INTERRUPTING' ? 'Stopping…' : implementationActive ? 'Reading a snapshot…' : 'Reading the task…'} since={active?.startedAt ?? ''} />
+        label={active?.status === 'INTERRUPTING' ? 'Stopping…' : 'Reading the task…'} since={active?.startedAt ?? ''} />
     </ConversationPanel>
   );
 }

@@ -126,7 +126,7 @@ describe('branch publication', { timeout: 15_000 }, () => {
       expectedHeadSha: remoteHead
     });
     expect(unavailable.status).toBe('AMBIGUOUS');
-    expect(unavailable.error).toMatch(/Could not confirm the remote branch/iu);
+    expect(unavailable.error).toMatch(/not clear whether the last push arrived/iu);
   });
 });
 

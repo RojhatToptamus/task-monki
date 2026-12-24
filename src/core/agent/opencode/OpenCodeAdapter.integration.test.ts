@@ -1415,7 +1415,7 @@ describe('OpenCodeAdapter', () => {
     ).toMatchObject({
       status: 'RESOLVED',
       allowedActions: [],
-      policyWarnings: [expect.stringContaining('secret-safe response channel')]
+      policyWarnings: [expect.stringContaining('asked for a secret')]
     });
     expect(await fixture.runtime.getRun(run.id)).toMatchObject({ status: 'RUNNING' });
     expect(await fixture.runtime.getAgentSession(session.id)).toMatchObject({

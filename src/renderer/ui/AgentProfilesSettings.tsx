@@ -109,7 +109,7 @@ export function AgentProfilesSettings({
             />
           </label>
           <small id={instructionHelpId}>
-            Describe working methods, checks, and useful outputs. Up to 16 KB.
+            Up to 16 KB.
           </small>
           {error ? (
             <p role="alert" className="form-warning">
@@ -123,8 +123,7 @@ export function AgentProfilesSettings({
               aria-label="Confirm profile deletion"
             >
               <p>
-                Delete {draft.name} from the library? Existing tasks and Designs keep their
-                saved instructions.
+                Delete {draft.name}? Tasks and Designs that use it keep their copy.
               </p>
               <button
                 type="button"

@@ -65,13 +65,13 @@ export function getOrCreateTaskCreationToken(
 ): string {
   if (holder.current !== undefined) {
     if (!isTaskCreationToken(holder.current)) {
-      throw new Error('Secure task creation identifiers are unavailable.');
+      throw new Error('The task could not be created. Restart Task Monki.');
     }
     return holder.current;
   }
   const token = createUuid();
   if (!isTaskCreationToken(token)) {
-    throw new Error('Secure task creation identifiers are unavailable.');
+    throw new Error('The task could not be created. Restart Task Monki.');
   }
   holder.current = token;
   return token;
@@ -92,8 +92,8 @@ export function imageAttachmentModelError(
 ): string | undefined {
   if (!hasImageAttachments || modelAcceptsImageAttachments(selectedModel)) return undefined;
   return selectedModel
-    ? 'The selected model does not support image input. Choose an image-capable model or remove the images.'
-    : 'No image-capable model is available for the selected agent. Wait for models to load or remove the images.';
+    ? 'This model cannot read images. Choose another or remove the images.'
+    : 'This agent has no model that reads images. Remove the images.';
 }
 
 export function ensurePastedFileName(file: File, index: number): File {

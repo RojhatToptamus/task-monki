@@ -194,7 +194,7 @@ describe('TaskManagerService task deletion', () => {
     });
 
     await expect(service.deleteTask({ taskId: task.id })).rejects.toThrow(
-      'active agent run'
+      'The agent is working'
     );
     expect(await store.getTask(task.id)).toBeDefined();
   });
@@ -223,7 +223,7 @@ describe('TaskManagerService task deletion', () => {
 
     await expect(
       service.deleteTask({ taskId: task.id, removeWorktree: true })
-    ).rejects.toThrow('uncommitted or untracked files');
+    ).rejects.toThrow('uncommitted changes');
     expect(await store.getTask(task.id)).toBeDefined();
     await expect(fs.access(worktree.worktreePath)).resolves.toBeUndefined();
   });

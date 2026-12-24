@@ -98,7 +98,7 @@ describe('runtimeReadinessView', () => {
 
     expect(view).toMatchObject({
       canStart: false,
-      label: 'Security policy unsupported',
+      label: 'Not supported on this computer',
       tone: 'error',
       nextAction: 'Review security limits'
     });

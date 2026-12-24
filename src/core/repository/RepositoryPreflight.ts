@@ -12,7 +12,7 @@ export async function validateRepositoryPath(repositoryPath: string): Promise<Re
         path: repositoryPath,
         status: 'INVALID',
         remotes: [],
-        error: 'Repository path is not a directory.',
+        error: 'The folder was moved or deleted.',
         checkedAt
       };
     }
@@ -38,7 +38,7 @@ export async function validateRepositoryPath(repositoryPath: string): Promise<Re
       path: repositoryPath,
       status: missing ? 'MISSING' : 'INVALID',
       remotes: [],
-      error: error instanceof Error ? error.message : 'Unknown repository validation error.',
+      error: error instanceof Error ? error.message : 'The folder could not be read.',
       checkedAt
     };
   }
@@ -49,7 +49,7 @@ export async function inspectRepositoryWorktreePreparation(
 ): Promise<WorktreeBaseOption[]> {
   const preflight = await validateRepositoryPath(repositoryPath);
   if (preflight.status !== 'VALID' || !preflight.root) {
-    throw new Error(preflight.error ?? 'Repository preflight failed.');
+    throw new Error(preflight.error ?? 'The folder could not be read.');
   }
 
   const root = preflight.root;
@@ -75,7 +75,7 @@ export async function inspectRepositoryWorktreePreparation(
         ...branchOptions
       ];
   if (bases.length === 0) {
-    throw new Error('The repository has no local branch that points to a commit.');
+    throw new Error('This repository has no commits yet. Make one first.');
   }
 
   return bases;

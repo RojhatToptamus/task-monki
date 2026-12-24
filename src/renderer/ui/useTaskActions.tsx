@@ -245,7 +245,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       // Observing a checkout that is already known to be missing only checks
       // whether it came back; the task page states that it is missing.
       if (worktree && worktree.status !== 'PRESENT') return;
-      reportActionError(caught, 'Could not refresh the external checkout.');
+      reportActionError(caught, 'The checkout could not be read.');
     }
   });
 
@@ -257,7 +257,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
    */
   const askAfterMovedBase = async (taskId: string, base: WorktreeBaseOption, result: Partial<PrepareWorktreeResult>, returnFocus: HTMLElement | null) => {
     const read = 'inspection' in result && result.inspection ? result.inspection : await ops.inspectWorktreePreparation({ taskId });
-    if (read.mode !== 'CREATE') throw new Error('The worktree was prepared meanwhile.');
+    if (read.mode !== 'CREATE') throw new Error('The worktree is ready already.');
     const retained = read.bases.find((candidate) => candidate.refName === base.refName);
     const next = retained ?? read.bases.find((candidate) => candidate.current) ?? read.bases[0];
     setWorktreePreparation({
@@ -266,7 +266,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       selectedBaseRef: next?.refName,
       busy: false,
       error: retained
-        ? `${base.displayName} moved from ${base.sha.slice(0, 12)} to ${retained.sha.slice(0, 12)}. Review the new commit before preparing.`
+        ? `${base.displayName} moved from ${base.sha.slice(0, 12)} to ${retained.sha.slice(0, 12)}. Check the new commit, then prepare it.`
         : `${base.displayName} at ${base.sha.slice(0, 12)} is no longer available. Choose another base.`
     });
   };
@@ -324,7 +324,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       if (result.outcome === 'PREPARED' || result.outcome === 'BASE_ALREADY_BOUND') {
         await refresh();
       } else {
-        reportActionError(new Error('The recorded base moved. Prepare the worktree from the Overview to choose a base.'), 'Failed to restore the worktree.');
+        reportActionError(new Error('The branch moved. Choose a base on the Overview.'), 'Failed to restore the worktree.');
       }
     } catch (caught) {
       reportActionError(caught, 'Failed to restore the worktree.');
@@ -471,7 +471,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       const here = { hostId: client.facts.hostId, taskId };
       if (strategy === 'FORK') {
         await effects.current({ kind: 'open', from: here, hostId: here.hostId, taskId: retry.taskId });
-        notify('Alternative task started.', 'success');
+        notify('Fork started.', 'success');
       } else await refresh();
     } catch (caught) {
       if (strategy === 'FORK') {
@@ -653,7 +653,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     onUpdateAgentNativeSession: async (input: UpdateAgentNativeSessionRequest) => {
       await track(() => ops.updateAgentNativeSession(input));
       await Promise.all([workspace?.refreshCatalog(), refresh()]);
-      notify('Provider session updated.', 'success');
+      notify('Saved.', 'success');
     },
     ...delivery.steps,
     // Only an external checkout's page observes it again: This computer's alone.
@@ -742,7 +742,7 @@ function runnerActions(
       }, ...sentAs(id)), strategy === 'FORK' ? undefined : selection);
       if (strategy !== 'FORK') return;
       await context.onEffect({ kind: 'open', from: here, hostId: here.hostId, taskId: retried.taskId });
-      notify('Alternative task started.', 'success');
+      notify('Fork started.', 'success');
     },
     onRespondToInteraction: (interaction, decision) => command('respondToInteraction',
       () => remote.respondToInteraction({ taskId, runId: interaction.runId, interactionRequestId: interaction.id, decision })),
@@ -904,7 +904,7 @@ function deliveryActions(ops: HostClient['ops'], taskId: string, host: {
     onRefreshGitHub: () => step('refreshGitHub', () => ops.refreshGitHub({ taskId }))
   };
   const steps: Pick<TaskDetailProps, 'onCreateDeliveryCommit' | 'onReadPullRequestCheckLogs' | 'onMergePullRequestUpdate' | 'onSyncPullRequest'> = {
-    onCreateDeliveryCommit: () => step('createDeliveryCommit', () => ops.createDeliveryCommit({ taskId }), 'Delivery commit created.'),
+    onCreateDeliveryCommit: () => step('createDeliveryCommit', () => ops.createDeliveryCommit({ taskId }), 'Committed.'),
     // A task opened from a pull request moves to its head, with the pull request read again.
     onSyncPullRequest: () => step('syncPullRequest', () => ops.syncPullRequest({ taskId })),
     onReadPullRequestCheckLogs: () => run('readPullRequestCheckLogs', () => ops.readPullRequestCheckLogs({ taskId })),

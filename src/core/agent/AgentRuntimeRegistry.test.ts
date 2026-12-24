@@ -167,7 +167,7 @@ describe('AgentRuntimeRegistry', () => {
         readiness: {
           status: 'DISABLED',
           canStart: false,
-          nextAction: { kind: 'CONFIGURE', label: 'Enable in Settings' },
+          nextAction: { kind: 'CONFIGURE', label: 'Turn on in Settings' },
           diagnostics: [
             expect.objectContaining({
               code: 'RUNTIME_DISABLED',
@@ -215,7 +215,7 @@ describe('AgentRuntimeRegistry', () => {
       registry.discoverAgentRuntimeModels('grok-acp', {
         disabledRuntimeIds: new Set(['grok-acp'])
       })
-    ).rejects.toThrow('grok-acp is disabled');
+    ).rejects.toThrow('grok-acp is turned off');
     await expect(registry.discoverAgentRuntimeModels('unknown')).rejects.toThrow(
       'Agent runtime is not registered: unknown'
     );

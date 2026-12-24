@@ -68,7 +68,7 @@ describe('ReviewWorkspace captured diff states', () => {
     api.readArtifact.mockRejectedValueOnce(new Error('artifact unavailable'));
     render(<Harness findings={[]} />);
 
-    expect(await screen.findByText('The captured diff could not be read.')).toBeDefined();
+    expect(await screen.findByText('The changes could not be read.')).toBeDefined();
     expect(screen.queryByText('No changes in this scope.')).toBeNull();
   });
 
@@ -76,8 +76,8 @@ describe('ReviewWorkspace captured diff states', () => {
     api.readArtifact.mockResolvedValueOnce('# Git diff evidence\n\n## Committed diff unavailable\n\ngit failed\n');
     render(<Harness findings={[]} />);
 
-    expect(await screen.findByText('No paths could be confirmed from the incomplete capture.')).toBeDefined();
-    expect(screen.getByRole('status').textContent).toContain('incomplete');
+    expect(await screen.findByText('The changes could not be read fully.')).toBeDefined();
+    expect(screen.getByRole('status').textContent).toContain('could not be read');
     expect(screen.queryByText('No changes in this scope.')).toBeNull();
   });
 
@@ -119,7 +119,7 @@ describe('ReviewWorkspace captured diff states', () => {
     render(<Harness historical={{ capturedAt: '2026-07-07T09:00:00.000Z', headSha: 'c'.repeat(40), onBack }} />);
 
     expect(await screen.findByRole('region', { name: 'src/rateLimit.ts' })).toBeDefined();
-    expect(screen.getByText('Earlier capture')).toBeDefined();
+    expect(screen.getByText('Earlier version')).toBeDefined();
     expect(screen.queryByText('Limiter state is per process')).toBeNull();
     expect(screen.queryByRole('button', { name: /Comment on/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Request changes' })).toBeNull();

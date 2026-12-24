@@ -227,7 +227,7 @@ export function AgentSession(props: AgentSessionProps) {
     CONTINUE: followUp
       ? { label: 'Send', description: 'Follow up in this session', placeholder: 'Ask for follow-up changes' }
       : { label: 'Continue', description: 'Resume the unfinished work', placeholder: 'Add guidance (optional)' },
-    RETRY: { label: 'Retry', description: 'Start the implementation again from the current worktree', placeholder: 'Add guidance for the retry (optional)' }
+    RETRY: { label: 'Retry', description: 'Start again with the files as they are', placeholder: 'Add guidance for the retry (optional)' }
   };
   // A message the host holds whose turn starts: the working line says so, and the next message waits for the turn.
   const starting = props.away ? undefined : props.instructions.find((item) => item.status === 'SENDING' && item.mode !== 'STEER'
@@ -235,7 +235,7 @@ export function AgentSession(props: AgentSessionProps) {
   const sessionBlocked = activeReview ? 'Wait for the review to finish.'
     : props.worktreeHeld ? props.worktreeHeld
     : answerPending ? 'Answer the request first.'
-    : attentionPending ? 'Waiting for confirmation before sending a message.'
+    : attentionPending ? 'Waiting for the agent to confirm your answer.'
     : run?.status === 'INTERRUPTING' ? 'Waiting for the agent to stop.'
     : starting || run?.status === 'QUEUED' || run?.status === 'STARTING' ? 'Wait for the agent to start.'
     // Reopen, in the task's menu, undoes Archive; a done or canceled task takes no more work.
@@ -397,7 +397,7 @@ export function AgentSession(props: AgentSessionProps) {
   // An alternative starts from the turn as it ran: files go in a follow-up first.
   const forkHeld = blocked ?? (hasFiles ? 'Send these files in a follow-up first.' : undefined);
   const forkItem: ActionMenuItem | undefined = run && !active && actions?.canForkAlternative && onRetry ? {
-    label: 'Fork alternative', description: 'Start from the recorded base. Local changes are not included.', disabled: Boolean(forkHeld), disabledReason: forkHeld,
+    label: 'Fork alternative', description: 'A new task from the same start, without these changes', disabled: Boolean(forkHeld), disabledReason: forkHeld,
     onSelect: () => void act(() => onRetry(run.id, 'FORK', draft || undefined))
   } : undefined;
   const sessionItems = [forkItem, shareItem].filter((item): item is ActionMenuItem => Boolean(item));
@@ -479,7 +479,7 @@ export function AgentSession(props: AgentSessionProps) {
     </Conversation>
     {run && !props.readOnly ? <div className="tm-agent-session__dock"><div className="tm-agent-session__footer">
       {/* After another person's turns, until the person sends: what the agent starts from. */}
-      {props.startsSession ? <p className="tm-agent-session__handoff">Your next message starts a new session with the task, your message and what Task Monki observed.</p> : null}
+      {props.startsSession ? <p className="tm-agent-session__handoff">Your next message starts a new conversation.</p> : null}
       <form className="tm-agent-session__composer" aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (editing) saveEdit(); else void submit(); }}>
         <AttachmentComposerShell compact={questionPending} attachments={props.withFiles === false ? undefined : composerFiles} attachmentLabel="Message attachments"
           hint={<span id={`agent-composer-note-${task.id}`}>{hint ?? props.sentNote ?? model}</span>}

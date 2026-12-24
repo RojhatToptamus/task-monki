@@ -61,7 +61,7 @@ exactly once.
 The step's actions, in the order they lead:
 
 ```text
-Refresh              the recorded checks, reviews or merge state are for an earlier head, or a push was refused after the PR was last read
+Refresh              the recorded checks, reviews or merge state are for an earlier commit, or a push was refused after the PR was last read
 Sync branch          a task opened from a PR, behind it or rewritten under it
 Push update          the worktree holds commits or changes the PR does not, or a merge Git stopped on
 Pull changes         the PR's branch moved beside the worktree's own commits, not on a fork or in an imported checkout
@@ -733,7 +733,7 @@ If there is no source run to continue and the task is not existing work before
 its first turn, the button is disabled with:
 
 ```text
-No completed run is available.
+The agent has not finished a run yet.
 ```
 
 ## Stored Evidence Normalization
@@ -979,7 +979,7 @@ No action is shown because `canCreateDraftPr` is false.
 ```text
 PR Status
 o No PR
-Refresh Git evidence before opening a PR.
+The changes were not read yet
 [Create draft PR disabled]
 ```
 
@@ -988,7 +988,7 @@ Refresh Git evidence before opening a PR.
 ```text
 PR Status
 o No PR
-Run implementation or make a task change before opening a PR.
+No changes yet
 [Create draft PR disabled]
 ```
 
@@ -1027,7 +1027,7 @@ title is used only if a new PR is created.
 ```text
 PR Status
 o No PR
-Resolve Git conflicts before opening a PR.
+The branch has Git conflicts
 [Create draft PR disabled]
 ```
 
@@ -1036,7 +1036,7 @@ Resolve Git conflicts before opening a PR.
 ```text
 PR Status
 o No PR
-Sync the branch before opening a PR.
+The branch and its remote both changed
 [Create draft PR disabled]
 ```
 
@@ -1045,7 +1045,7 @@ Sync the branch before opening a PR.
 ```text
 PR Status
 o No PR
-Git status must be available before opening a PR.
+Git could not read the worktree
 [Create draft PR disabled]
 ```
 
@@ -1054,7 +1054,7 @@ Git status must be available before opening a PR.
 ```text
 PR Status
 o No PR
-Branch publication is already in progress.
+Pushing
 [Create draft PR disabled]
 ```
 
@@ -1171,7 +1171,7 @@ request offers Pull changes instead.
 
 ```text
 PR Status                         Jul 2, 10:56
-o Checks stale
+o Checks out of date
 #82 Refresh auth token
 [Refresh]
 ```
@@ -1419,19 +1419,19 @@ delivery action in flight (either platform, or local, such as a commit):
 
 agent review starting:
   disables every step that acts; Refresh remains available
-  disabled reason: Delivery actions pause while review starts.
+  disabled reason: Waits for the review to start
 
 agent review running:
   disables every step that acts; Refresh remains available
-  disabled reason: Delivery actions pause while review runs.
+  disabled reason: Waits for the review
 
 implementation running:
   disables every step that acts; Refresh remains available
-  disabled reason: Delivery actions pause while the agent runs.
+  disabled reason: Waits for the agent
 
 question in Ask reading the live worktree:
   disables every step that acts; Refresh remains available
-  disabled reason: Delivery actions pause while a question is answered.
+  disabled reason: Waits for the answer in Ask
 
 implementation outcome that requires a retry:
   disables every step that acts; Refresh remains available
@@ -1439,7 +1439,7 @@ implementation outcome that requires a retry:
 
 no source run to continue, outside existing work before its first turn:
   disables Fix checks, Pull changes and Update with <base>
-  disabled reason: No completed run is available.
+  disabled reason: The agent has not finished a run yet.
 ```
 
 Review and Finish use the reverse pause relationship:
@@ -1519,7 +1519,7 @@ diverged or conflicted) keeps the task open: a merge someone else made does not
 ship fixes that were never pushed.
 
 Between turns, an open PR's own progress (Branch diverged, Changes not pushed,
-Checks stale) is the task's status word in any phase, so a PR opened as a task,
+Checks out of date) is the task's status word in any phase, so a PR opened as a task,
 which starts In progress, reads as the PR card does. A PR rewritten under a
 worktree that holds nothing of its own reads "PR rewritten", as PR Status says
 it: the board summary carries `pullRequestRewritten`, decided by the same

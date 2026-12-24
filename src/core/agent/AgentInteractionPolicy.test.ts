@@ -113,7 +113,7 @@ describe('Agent interaction policy', () => {
     });
 
     expect(policy.allowedActions).toEqual(['DECLINE', 'CANCEL']);
-    expect(policy.warnings).toContain('Task Monki could not verify the requested command.');
+    expect(policy.warnings).toContain('The agent did not say which command it wants to run.');
   });
 
   it('exposes only provider-supplied command amendments', () => {
@@ -310,7 +310,7 @@ describe('Agent interaction policy', () => {
     });
 
     expect(policy.allowedActions).toEqual(['DECLINE', 'CANCEL']);
-    expect(policy.warnings.join(' ')).toContain('reserves commit');
+    expect(policy.warnings.join(' ')).toContain('Commits, pushes and merges');
   });
 
   it('rejects permission grants outside the requested and task-owned subset', () => {
@@ -387,7 +387,7 @@ describe('Agent interaction policy', () => {
         sessionFixture(),
         runFixture()
       )
-    ).toThrow('outside the task worktree');
+    ).toThrow('outside the task’s worktree');
 
     const parentRead = buildInteractionPolicy({
       type: 'PERMISSION_APPROVAL',
@@ -416,7 +416,7 @@ describe('Agent interaction policy', () => {
       additionalReadOnlyPaths: [attachmentPath]
     });
     expect(writePolicy.allowedActions).toEqual(['DECLINE']);
-    expect(writePolicy.warnings.join(' ')).toContain('write permission');
+    expect(writePolicy.warnings.join(' ')).toContain('would write outside');
 
   });
 
@@ -443,7 +443,7 @@ describe('Agent interaction policy', () => {
       });
 
       expect(policy.allowedActions).toEqual(['DECLINE']);
-      expect(policy.warnings.join(' ')).toContain('outside the task worktree');
+      expect(policy.warnings.join(' ')).toContain('outside the task’s worktree');
     }
   );
 
@@ -467,7 +467,7 @@ describe('Agent interaction policy', () => {
       });
 
       expect(policy.allowedActions).toEqual(['DECLINE']);
-      expect(policy.warnings.join(' ')).toContain('outside the task worktree');
+      expect(policy.warnings.join(' ')).toContain('outside the task’s worktree');
     }
   );
 
@@ -604,7 +604,7 @@ describe('Agent interaction policy', () => {
       })
     ).toMatchObject({
       allowedActions: [],
-      warnings: [expect.stringContaining('secret-safe response channel')]
+      warnings: [expect.stringContaining('asked for a secret')]
     });
   });
 
@@ -693,7 +693,7 @@ describe('Agent interaction policy', () => {
       })
     ).toMatchObject({
       allowedActions: [],
-      warnings: [expect.stringContaining('malformed or unanswerable')]
+      warnings: [expect.stringContaining('could not be shown')]
     });
   });
 });

@@ -292,7 +292,7 @@ function RunLogs({
               reason
             )
           )
-            setExpired('Logs for this run expired when the runtime restarted.');
+            setExpired('The logs of this run are gone.');
           else setError({ message: reason, retry: true });
         }
       } finally {

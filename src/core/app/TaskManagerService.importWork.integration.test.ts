@@ -28,7 +28,7 @@ describe('Import existing work', () => {
     const task = await s.service.importTask(await importRequest(s));
     const gitDir = (await git(s.repositoryPath, ['rev-parse', '--absolute-git-dir'])).trim();
     await fs.writeFile(path.join(gitDir, 'MERGE_HEAD'), '1'.repeat(40));
-    await expect(s.service.startReview({ taskId: task.id })).rejects.toThrow('Git operation');
+    await expect(s.service.startReview({ taskId: task.id })).rejects.toThrow('merge or rebase');
     await fs.unlink(path.join(gitDir, 'MERGE_HEAD'));
     const capabilities = vi.spyOn(s.agent, 'capabilities').mockRejectedValueOnce(new Error('Review runtime unavailable'));
     await expect(s.service.startReview({ taskId: task.id })).rejects.toThrow('runtime unavailable');
@@ -203,7 +203,7 @@ describe('Import existing work', () => {
     const gitDir = (await git(s.repositoryPath, ['rev-parse', '--absolute-git-dir'])).trim();
     await fs.writeFile(path.join(gitDir, 'MERGE_HEAD'), preview.headSha);
     await expect(s.service.previewImport({ ...request, baseRef: 'HEAD' })).resolves.toMatchObject({
-      unavailableReason: 'Finish the current Git operation and resolve conflicts before importing.'
+      unavailableReason: 'Finish the merge or rebase in this checkout first.'
     });
   }, 15_000);
 
@@ -240,8 +240,8 @@ describe('Import existing work', () => {
     const originalHead = (await git(s.repositoryPath, ['rev-parse', 'HEAD'])).trim();
     await prepareTestWorktree(s.service, task.id);
     await fs.writeFile(path.join(s.repositoryPath, 'external.txt'), 'keep this external file\n');
-    await expect(s.service.createDeliveryCommit({ taskId: task.id })).rejects.toThrow('external checkout');
-    await expect(s.service.publishBranch({ taskId: task.id })).rejects.toThrow('external checkout');
+    await expect(s.service.createDeliveryCommit({ taskId: task.id })).rejects.toThrow('Commit your changes');
+    await expect(s.service.publishBranch({ taskId: task.id })).rejects.toThrow('Commit your changes');
     await expect(s.service.deleteTask({ taskId: task.id, removeWorktree: true })).rejects.toThrow('external checkout');
     expect(await s.store.getTask(task.id)).toBeDefined();
     await s.service.deleteTask({ taskId: task.id });
@@ -421,7 +421,7 @@ describe('Import existing work', () => {
     const moved = path.join(s.rootDir, 'moved');
     await git(s.repositoryPath, ['worktree', 'add', '-b', 'feature', checkout]);
     const task = await s.service.importTask(await importRequest(s, checkout));
-    await expect(s.service.startRun({ taskId: task.id })).rejects.toThrow('Enter an instruction');
+    await expect(s.service.startRun({ taskId: task.id })).rejects.toThrow('Say what the agent should do');
     await expect(s.service.startRun({ taskId: task.id, instruction: 'x'.repeat(AGENT_RUNTIME_LIMITS.maxArtifactBytes) })).rejects.toThrow('prompt limit');
     expect((await s.store.snapshot()).agentSessions).toEqual([]);
     const instruction = 'Fix only the imported null-handling regression. Preserve the existing public behavior.';
@@ -431,7 +431,7 @@ describe('Import existing work', () => {
     expect(initialPrompt).toContain("user's original imported checkout");
     expect(initialPrompt).not.toContain('Perform this task in an isolated Git worktree.');
     await s.transitionRun(run.id, { status: 'FAILED', terminalReason: 'Provider stopped.' });
-    await expect(s.service.startReview({ taskId: task.id })).rejects.toThrow('successfully completed');
+    await expect(s.service.startReview({ taskId: task.id })).rejects.toThrow('did not finish');
     const retry = await startedTurn(s.service, s.service.retryRun({
       taskId: task.id, runId: run.id, strategy: 'SAME_SESSION', instruction: 'Add the missing boundary test.'
     }));

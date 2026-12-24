@@ -135,12 +135,12 @@ it('names the exit code it saw and quotes the error line instead of the runtime 
     } as unknown as PreviewDescription
   );
   expect(exited?.title).toBe('Application exited with code 1');
-  expect(exited?.summary).toBe('Nothing is serving.');
+  expect(exited?.summary).toBe('Nothing is running.');
   expect(exited?.excerpt).toBe(
     'Error: relation "notes" does not exist\n    at Migrator.apply (/project/src/migrate.ts:48:11)'
   );
   const never = await diagnosis('Native command could not start (ENOENT)', 'START_FAILED');
-  expect(never?.title).toBe('The configured command could not be found');
+  expect(never?.title).toBe('The command was not found');
   expect(never?.excerpt).toBeUndefined();
   const timeout = await diagnosis('Readiness probe timed out after 30000 ms.', 'TIMEOUT');
   expect(timeout?.title).toBe('Application did not become ready in time');

@@ -15,7 +15,7 @@ describe('CompletedChangeSummaryCard', () => {
       />
     );
 
-    expect(html).toContain('Captured Git changes in 4 files');
+    expect(html).toContain('Changes in 4 files');
     expect(html).toContain('+278');
     expect(html).toContain('−12');
     expect(html).toContain('src/core/app/TaskManagerService.progress.integration.test.ts');
@@ -24,7 +24,7 @@ describe('CompletedChangeSummaryCard', () => {
     expect(html).toContain('Show 1 more file');
     expect(html).toContain('src/renderer/ui/TaskDetail.tsx');
     expect(html).toContain('aria-label="modified"');
-    expect(html).toContain('Head aaaaaaaaaaaa');
+    expect(html).toContain('Commit aaaaaaa');
     expect(html).toContain('dateTime="2026-07-07T10:10:00.000Z"');
     expect(html).toContain('View diff');
     expect(html).not.toContain('Undo');
@@ -35,7 +35,7 @@ describe('CompletedChangeSummaryCard', () => {
       <CompletedChangeSummaryCard
         summary={{
           fileCount: 1,
-          title: 'Captured Git changes in 1 file',
+          title: 'Changes in 1 file',
           additions: 2,
           deletions: 1,
           previewFiles: [
@@ -54,21 +54,21 @@ describe('CompletedChangeSummaryCard', () => {
       />
     );
 
-    expect(html).toContain('Captured Git changes in 1 file');
+    expect(html).toContain('Changes in 1 file');
     expect(html).not.toContain('Show 0 more files');
   });
 
   it('renders missing, unavailable, loading, read-failure, empty, and uninterpretable states honestly', () => {
     const states = [
-      ['NOT_CAPTURED', 'No post-run Git capture. Changes are unknown.'],
+      ['NOT_CAPTURED', 'The changes were not read.'],
       [
         'DIFF_UNAVAILABLE',
-        'Capture recorded, but its diff is unavailable.'
+        'The changes could not be read.'
       ],
-      ['LOADING', 'Loading captured Git changes…'],
-      ['READ_FAILED', 'Could not read the captured diff. Changes are unknown.'],
-      ['NO_CHANGES', 'No file changes were captured.'],
-      ['UNINTERPRETABLE', 'Could not interpret the captured diff. Changes are unknown.']
+      ['LOADING', 'Loading changes…'],
+      ['READ_FAILED', 'The changes could not be read.'],
+      ['NO_CHANGES', 'No file changes'],
+      ['UNINTERPRETABLE', 'The changes could not be read.']
     ] as const;
 
     for (const [captureStatus, expected] of states) {
@@ -91,9 +91,9 @@ describe('CompletedChangeSummaryCard', () => {
       />
     );
 
-    expect(html).toContain('Incomplete captured diff, 4 files observed');
-    expect(html).toContain('Other files or changes may be missing.');
-    expect(html).toContain('Earlier snapshot. The worktree has changed since.');
+    expect(html).toContain('At least 4 files changed');
+    expect(html).toContain('Other files may have changed too.');
+    expect(html).toContain('The files changed since.');
     expect(html).not.toMatch(/out of scope|violation|owned by/i);
   });
 });
@@ -101,7 +101,7 @@ describe('CompletedChangeSummaryCard', () => {
 function summaryFixture(): CompletedChangeSummary {
   return {
     fileCount: 4,
-    title: 'Captured Git changes in 4 files',
+    title: 'Changes in 4 files',
     additions: 278,
     deletions: 12,
     previewFiles: [

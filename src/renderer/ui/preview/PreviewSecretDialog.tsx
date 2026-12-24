@@ -93,7 +93,7 @@ export function PreviewSecretDialog({
     setExists(undefined);
     async function read() {
       if (!api) {
-        setError('Secret storage is available in the desktop app.');
+        setError('Secrets open only in the desktop app.');
         return;
       }
       try {
@@ -118,16 +118,16 @@ export function PreviewSecretDialog({
   }, [api, creating, reference, refresh]);
   const locked = status && status.state !== 'unlocked';
   const title = !status
-    ? 'Secret storage'
+    ? 'Secrets'
     : locked
       ? status.state === 'new'
-        ? 'Create secret storage'
-        : 'Unlock secret storage'
+        ? 'Set up secrets'
+        : 'Unlock secrets'
       : creating
         ? 'New secret'
         : exists
-          ? 'Replace secret value'
-          : 'Add missing secret';
+          ? 'Replace secret'
+          : 'Add secret';
   async function submit() {
     if (!api || !status) return;
     setError(undefined);
@@ -164,7 +164,7 @@ export function PreviewSecretDialog({
         if (exists) {
           if (!(await api.updatePreviewSecret(input)))
             throw new Error(
-              'This reference was removed. Close this dialog and add it again.'
+              'This secret was deleted. Add it again.'
             );
         } else await api.createPreviewSecret(input);
         if (sequence && position < references!.length - 1) setReference(references![position + 1]!);
@@ -210,7 +210,7 @@ export function PreviewSecretDialog({
               ? 'Saving…'
               : locked
                 ? status?.state === 'new'
-                  ? 'Create storage'
+                  ? 'Set up'
                   : 'Unlock'
                 : unlockOnly
                   ? 'Done'
@@ -225,7 +225,7 @@ export function PreviewSecretDialog({
     >
       {creating ? (
         <label className="field">
-          <span>Reference</span>
+          <span>Name</span>
           <input
             value={reference}
             required
@@ -247,7 +247,7 @@ export function PreviewSecretDialog({
       ) : null}
       {reference && !creating && !referenceKnown ? (
         <label className="field">
-          <span>Secret reference</span>
+          <span>Name</span>
           {references!.length > 1 ? (
             <select
               value={reference}
@@ -269,21 +269,15 @@ export function PreviewSecretDialog({
       {recipients?.[reference]?.length && !inline ? (
         <p>Used by {recipients[reference].join(', ')}.</p>
       ) : null}
-      {!inline ? <p>
-        Saving or unlocking does not approve or start a preview.
-        {inPreview
-          ? ' Return to review before starting.'
-          : ' Changes apply on the next approved start.'}
-      </p> : null}
       {status?.warning ? <p role="status">{status.warning}</p> : null}
       {!status ? (
-        <p role="status">Loading secret storage…</p>
+        <p role="status">Loading…</p>
       ) : locked ? (
         <>
           <p>
             {status.state === 'new'
-              ? 'Choose a password to encrypt your local secret storage.'
-              : 'Enter your storage password to add or replace this value.'}
+              ? 'Choose a password. It encrypts your secrets on this computer.'
+              : 'Enter the password you chose for your secrets.'}
           </p>
           <label className="field">
             <span>Password</span>
@@ -318,18 +312,16 @@ export function PreviewSecretDialog({
         </>
       ) : unlockOnly ? (
         <p>
-          Storage is unlocked. Return to Preview to review the required
-          references.
+          Your secrets are unlocked.
         </p>
       ) : exists === undefined ? (
-        <p role="status">Checking reference…</p>
+        <p role="status">Checking…</p>
       ) : (
         <>
           {exists ? (
             <p>
-              This replaces the shared value for <code>{reference}</code>. Other
-              previews using this reference receive the new value on their next
-              start.
+              Every preview that uses <code>{reference}</code> gets the new value
+              when it next starts.
             </p>
           ) : null}
           <label className="field">
@@ -345,7 +337,7 @@ export function PreviewSecretDialog({
                 const hasLines = /[\r\n]/.test(text);
                 pastedValue.current = hasLines ? text : undefined;
                 event.currentTarget.value = hasLines
-                  ? 'Multiline value pasted'
+                  ? 'Several lines pasted'
                   : text;
                 setMultiline(hasLines);
               }}
@@ -357,8 +349,8 @@ export function PreviewSecretDialog({
           {multiline || !inline ? (
             <p>
               {multiline
-                ? 'Multiline value pasted. Paste again to replace it, or clear it to type a new value.'
-                : 'Values stay concealed. You can paste a multiline value.'}
+                ? 'Several lines pasted. Paste again to replace them.'
+                : 'You can paste several lines.'}
             </p>
           ) : null}
           {multiline ? (
@@ -370,7 +362,7 @@ export function PreviewSecretDialog({
                 value.current?.focus();
               }}
             >
-              Clear pasted value
+              Clear
             </button>
           ) : null}
         </>
@@ -390,7 +382,7 @@ export function PreviewSecretDialog({
               setRefresh((previous) => previous + 1);
             }}
           >
-            Retry storage check
+            Try again
           </button>
         </div>
       ) : null}

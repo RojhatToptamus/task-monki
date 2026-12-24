@@ -45,7 +45,7 @@ function runtime(readiness = createRuntimeReadiness('READY', 'Codex is ready.', 
   } as AgentRuntimeState;
 }
 
-function Harness(props: { conversation: AskConversation; implementationActive?: boolean; runtimes?: AgentRuntimeState[]; onUse?(text: string): void; subject?: AskSubject }) {
+function Harness(props: { conversation: AskConversation; runtimes?: AgentRuntimeState[]; onUse?(text: string): void; subject?: AskSubject }) {
   const [draft, setDraft] = useState('');
   const [subject, setSubject] = useState(props.subject);
   return (
@@ -55,7 +55,6 @@ function Harness(props: { conversation: AskConversation; implementationActive?: 
       models={models}
       runtimes={props.runtimes ?? [runtime()]}
       threadId="thread-1"
-      implementationActive={props.implementationActive ?? false}
       draft={draft}
       onDraftChange={setDraft}
       subject={subject}
@@ -71,7 +70,7 @@ function Harness(props: { conversation: AskConversation; implementationActive?: 
 describe('AskPanel', () => {
   it('asks in the open thread, on the model chosen for Ask', async () => {
     const side = conversation();
-    render(<Harness conversation={side} implementationActive />);
+    render(<Harness conversation={side} />);
 
     expect(screen.getByRole('button', { name: /Ask model reasoning effort: Low/ })).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'Ask about the work' }), { target: { value: 'Why a Map?' } });
@@ -166,7 +165,7 @@ describe('AskPanel on This computer\'s connections', () => {
       <AskPanel conversation={side} connections={connections}
         defaultModel={{ runtimeId: 'codex', model: 'gpt-6.1-sol', modelProvider: 'openai', connectionId: 'conn-chatgpt' }}
         models={[...models, { ...models[0]!, connectionId: 'conn-chatgpt' } as AgentModel]} runtimes={[runtime()]} threadId="thread-1"
-        implementationActive={false} draft="Why a Map?" onDraftChange={() => undefined} onSubjectChange={() => undefined}
+        draft="Why a Map?" onDraftChange={() => undefined} onSubjectChange={() => undefined}
         subjectNames={{ findings: new Map(), discussions: new Map() }} answerAction={{ label: 'Use in follow-up', onUse: () => undefined }}
         onClose={() => undefined} docked />
     );
@@ -190,7 +189,7 @@ describe('AskPanel on This computer\'s connections', () => {
         defaultModel={{ runtimeId: 'codex', model: 'gpt-6.1-sol', modelProvider: 'openai', connectionId: 'conn-chatgpt' }}
         models={[{ ...models[0]!, connectionId: 'conn-chatgpt' } as AgentModel]}
         runtimes={[runtime(createRuntimeReadiness('AUTHENTICATION_REQUIRED', 'Sign in to Codex before starting a task.'))]}
-        threadId="thread-1" implementationActive={false} draft="Why a Map?" onDraftChange={() => undefined} onSubjectChange={() => undefined}
+        threadId="thread-1" draft="Why a Map?" onDraftChange={() => undefined} onSubjectChange={() => undefined}
         subjectNames={{ findings: new Map(), discussions: new Map() }} answerAction={{ label: 'Use in follow-up', onUse: () => undefined }}
         onClose={() => undefined} docked />
     );

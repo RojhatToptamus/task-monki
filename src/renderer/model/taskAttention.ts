@@ -76,9 +76,8 @@ export function describeTaskAttention(
   }
   switch (task.projection.agentRun) {
     case 'RECOVERY_REQUIRED':
-      return { label: 'Recovery required', kind: 'failure', tone: 'error' };
     case 'LOST':
-      return { label: 'Runtime lost', kind: 'failure', tone: 'error' };
+      return { label: 'Connection lost', kind: 'failure', tone: 'error' };
     case 'FAILED':
       return { label: 'Run failed', kind: 'failure', tone: 'error' };
   }
@@ -271,7 +270,7 @@ function describeDeliveryAttention(
     projection.merge !== 'NOT_APPLICABLE';
   if (projection.health === 'ERROR' && hasDeliveryEvidence) {
     // The summary here can carry raw GitHub states; the label is the fact.
-    return { label: 'Delivery needs attention', kind: 'delivery', tone: 'error' };
+    return { label: 'Pull request needs attention', kind: 'delivery', tone: 'error' };
   }
   return undefined;
 }

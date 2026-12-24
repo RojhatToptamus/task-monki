@@ -75,7 +75,7 @@ describe('AgentModelSelector', () => {
     expect(discover).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Implementation: Auto via Grok' }));
     const search = screen.getByRole('combobox', {
-      name: 'Search models and providers'
+      name: 'Search models'
     });
     const loadOption = screen.getByRole('option', {
       name: 'Load models via Grok'
@@ -187,7 +187,7 @@ describe('AgentModelSelector', () => {
     });
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     const search = screen.getByRole('combobox', {
-      name: 'Search models and providers'
+      name: 'Search models'
     });
 
     fireEvent.change(search, { target: { value: 'Codex' } });
@@ -237,7 +237,7 @@ describe('AgentModelSelector', () => {
       screen.getByRole('button', { name: 'Implementation: Auto via Grok' })
     );
     const search = screen.getByRole('combobox', {
-      name: 'Search models and providers'
+      name: 'Search models'
     });
     await waitFor(() => expect(document.activeElement).toBe(search));
 

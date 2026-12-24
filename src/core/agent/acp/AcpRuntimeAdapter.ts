@@ -6283,7 +6283,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   private async handleRuntimeLoss(
     serverInstanceId: string,
-    reason = `${this.descriptor.displayName} exited unexpectedly.`
+    reason = `${this.descriptor.displayName} stopped unexpectedly.`
   ): Promise<void> {
     reason = this.redactProviderText(reason);
     if (this.ownsTaskSessions()) {

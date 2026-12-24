@@ -186,9 +186,9 @@ describe('mounted existing-work import', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
     await screen.findByRole('option', { name: 'feature at /tmp/project', selected: true });
-    fireEvent.click(screen.getByRole('button', { name: 'HEAD' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Last commit' }));
     await waitFor(() => expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole('button', { name: 'HEAD' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Last commit' }));
     fireEvent.click(screen.getByRole('option', { name: 'feature at /tmp/project', selected: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: true }));
     expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(false);
@@ -273,7 +273,7 @@ describe('mounted existing-work import', () => {
     renderPanel({ onImport, onPreviewImport, onListExistingWorktrees: async () => [{ worktreePath: '/tmp/one', branchName: 'feat/title' }] });
     fireEvent.click(screen.getByRole('button', { name: 'Checkout', pressed: false }));
     await waitFor(() => expect(onPreviewImport).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: 'HEAD' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Last commit' }));
     await screen.findByText('0 commits and 1 uncommitted file');
     await act(async () => resolveOld({ ...emptyPreview, commitCount: 9 }));
     expect(screen.queryByText('9 commits and 0 uncommitted files')).toBeNull();
@@ -404,7 +404,7 @@ describe('mounted remote work sources', () => {
     // A fork's head reads owner:branch, and the footer says up front that Task Monki will not push there.
     expect(option.textContent).toContain('contributor:main');
     fireEvent.click(option);
-    expect(screen.getByText('Opens as In progress. No agent starts, and Task Monki does not push to forks.')).toBeTruthy();
+    expect(screen.getByText('No agent starts. Task Monki cannot push to this fork.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open merge request' }));
 
     await waitFor(() => expect(onOpenPullRequest).toHaveBeenCalledOnce());

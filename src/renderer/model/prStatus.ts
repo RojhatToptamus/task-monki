@@ -168,7 +168,7 @@ export function buildPrStatusActionState(input: {
     input.implementationRetryReason;
   const missingInvestigationSource =
     input.view.canInvestigateFailure && !input.hasInvestigationSource
-      ? 'No completed run is available.'
+      ? 'The agent has not finished a run yet.'
       : undefined;
   const createOrPushReason =
     mutationPauseReason ??
@@ -214,13 +214,13 @@ export function shouldShowPrStatusOnOverview(view: PrStatusViewModel): boolean {
 function prStatusPauseText(reason: PrStatusActionPauseReason | undefined): string | undefined {
   switch (reason) {
     case 'review-starting':
-      return 'Delivery actions pause while review starts.';
+      return 'Waits for the review to start';
     case 'review-running':
-      return 'Delivery actions pause while review runs.';
+      return 'Waits for the review';
     case 'implementation-running':
-      return 'Delivery actions pause while the agent runs.';
+      return 'Waits for the agent';
     case 'question-running':
-      return 'Delivery actions pause while a question is answered.';
+      return 'Waits for the answer in Ask';
     default:
       return undefined;
   }
@@ -381,11 +381,11 @@ function buildPrStatusCore(input: {
   const external = input.worktree?.ownership === 'EXTERNAL';
   const externalPublishReason = external
     ? task.projection.worktree !== 'PRESENT' || !gitSnapshot || ['UNKNOWN', 'UNAVAILABLE', 'CONFLICTED'].includes(gitSnapshot.status)
-      ? 'Refresh or reconnect the checkout before publishing.'
+      ? 'Refresh the checkout first'
       : gitSnapshot.operationInProgress
-        ? 'Finish the current Git operation before publishing.'
+        ? 'Finish the merge or rebase in Git first'
       : gitSnapshot.stagedCount + gitSnapshot.unstagedCount + gitSnapshot.untrackedCount > 0
-        ? 'Commit external changes in your editor or terminal before publishing.'
+        ? 'Commit your changes in your editor or in Git first'
         : undefined
     : undefined;
 
@@ -408,7 +408,7 @@ function buildPrStatusCore(input: {
   if (!hasPullRequest || !pullRequest) {
     // A Local only folder opens none anywhere, so nothing says or offers one.
     const createDraftPr = input.localOnly ? { overviewRelevant: false, showAction: false }
-      : createDraftPrAvailability(task, provider, gitSnapshot, branchPublication, externalPublishReason, input.worktree?.ownership);
+      : createDraftPrAvailability(task, gitSnapshot, branchPublication, externalPublishReason, input.worktree?.ownership);
     return {
       kind: 'NO_PR',
       headline: `No ${noun}`,
@@ -441,7 +441,7 @@ function buildPrStatusCore(input: {
   if (terminal) {
     // A replacement draft is the task's own; a task opened from a pull request never creates one.
     if (terminal.kind === 'CLOSED_UNMERGED' && !openedPullRequest) {
-      const createDraftPr = createDraftPrAvailability(task, provider, gitSnapshot, branchPublication, externalPublishReason, input.worktree?.ownership);
+      const createDraftPr = createDraftPrAvailability(task, gitSnapshot, branchPublication, externalPublishReason, input.worktree?.ownership);
       return {
         ...baseStatus(pullRequest),
         ...terminal,
@@ -503,7 +503,7 @@ function buildPrStatusCore(input: {
     return {
       ...baseStatus(pullRequest),
       kind: 'UNKNOWN',
-      headline: 'Checks identity unknown',
+      headline: 'Checks unknown',
       tone: 'neutral'
     };
   }
@@ -529,7 +529,7 @@ function buildPrStatusCore(input: {
       return {
         ...baseStatus(pullRequest),
         kind: 'UNKNOWN',
-        headline: 'Review identity unknown',
+        headline: 'Reviews unknown',
         tone: 'neutral'
       };
     }
@@ -603,26 +603,8 @@ function checkEvidence(
   };
 }
 
-/**
- * The desktop's reasons that name a step to take before opening a pull request, each with the
- * fact it rests on. Where those steps are not offered (a runner task, whose runner keeps its
- * own worktree in step), the fact is what to say instead.
- */
-export function deliveryStepFacts(provider: RemoteProvider): ReadonlyMap<string, string> {
-  const noun = deliveryNoun(provider);
-  const beforeOpening = `before opening ${noun === 'MR' ? 'an' : 'a'} ${noun}.`;
-  return new Map([
-    [`Run implementation or make a task change ${beforeOpening}`, 'No changes to deliver'],
-    [`Resolve Git conflicts ${beforeOpening}`, 'The branch has Git conflicts'],
-    [`Sync the branch ${beforeOpening}`, 'The branch is out of sync'],
-    [`Git status must be available ${beforeOpening}`, 'Git status is unavailable'],
-    [`Refresh Git evidence ${beforeOpening}`, 'Git status not read yet']
-  ]);
-}
-
 function createDraftPrAvailability(
   task: Task,
-  provider: RemoteProvider,
   gitSnapshot?: GitSnapshotRecord,
   branchPublication?: BranchPublicationRecord,
   externalPublishReason?: string,
@@ -645,15 +627,12 @@ function createDraftPrAvailability(
       disabledReason: retryReason
     };
   }
-  // Task Monki's reasons in the platform's words: "before opening a PR", or "an MR" on GitLab.
-  const noun = deliveryNoun(provider);
-  const beforeOpening = `before opening ${noun === 'MR' ? 'an' : 'a'} ${noun}.`;
-  const noTaskChanges = `Run implementation or make a task change ${beforeOpening}`;
-  const conflicts = `Resolve Git conflicts ${beforeOpening}`;
-  const unsynced = `Sync the branch ${beforeOpening}`;
-  const gitUnavailable = `Git status must be available ${beforeOpening}`;
+  const noTaskChanges = 'No changes yet';
+  const conflicts = 'The branch has Git conflicts';
+  const unsynced = 'The branch and its remote both changed';
+  const gitUnavailable = 'Git could not read the worktree';
   if (task.projection.worktree !== 'PRESENT') {
-    const noWorktree = `A worktree is required before a draft ${noun} can be opened.`;
+    const noWorktree = 'Prepare the worktree first';
     return {
       showAction: false,
       overviewRelevant: ['LOCKED', 'PRUNABLE', 'MISSING', 'ERROR', 'UNKNOWN'].includes(
@@ -668,14 +647,14 @@ function createDraftPrAvailability(
     return {
       showAction: true,
       overviewRelevant: true,
-      line: 'Branch publication is already in progress.',
-      disabledReason: 'Branch publication is already in progress.'
+      line: 'Pushing',
+      disabledReason: 'Pushing'
     };
   }
   if (branchPublication?.status === 'AMBIGUOUS') {
     const reason =
       branchPublication.error ??
-      'The prior push could not be confirmed. Retry to recheck the remote safely.';
+      'It is not clear whether the last push arrived';
     return {
       showAction: true,
       overviewRelevant: true,
@@ -734,7 +713,7 @@ function createDraftPrAvailability(
           disabledReason: gitUnavailable
         };
       case 'NOT_INSPECTED': {
-        const notInspected = `Refresh Git evidence ${beforeOpening}`;
+        const notInspected = 'The changes were not read yet';
         return {
           showAction: true,
           overviewRelevant: false,
@@ -901,7 +880,7 @@ function deriveFreshness(input: {
   if (staleEvidence) {
     return {
       kind: 'STALE',
-      line: 'From an earlier head'
+      line: 'From an earlier commit'
     };
   }
   // The branch measured against this pull request head: Task Monki observed that the
@@ -918,7 +897,7 @@ function deriveFreshness(input: {
     // Push update commits these first: how many is what the title does not say.
     return {
       kind: 'LOCAL_NOT_PUSHED',
-      line: 'Local worktree has uncommitted changes',
+      line: 'Uncommitted changes',
       fact: pluralize(dirtyFiles, 'uncommitted file')
     };
   }
@@ -951,7 +930,7 @@ function freshnessToStatus(
     case 'BRANCH_DIVERGED':
       return { kind: 'BRANCH_DIVERGED', headline: 'Branch diverged', tone: 'error' };
     case 'STALE':
-      return { kind: 'STALE', headline: 'Checks stale', tone: 'action' };
+      return { kind: 'STALE', headline: 'Checks out of date', tone: 'action' };
     case 'LOCAL_NOT_PUSHED':
       return { kind: 'LOCAL_NOT_PUSHED', headline: 'Changes not pushed', tone: 'action' };
     case 'PR_NEWER_COMMITS':
@@ -985,7 +964,7 @@ function checksToStatus(
         ? { kind: 'NO_REQUIRED_CHECKS', headline: 'Checks skipped', tone: 'action' }
         : undefined;
     case 'STALE':
-      return { kind: 'STALE', headline: 'Checks stale', tone: 'action' };
+      return { kind: 'STALE', headline: 'Checks out of date', tone: 'action' };
     default:
       return undefined;
   }

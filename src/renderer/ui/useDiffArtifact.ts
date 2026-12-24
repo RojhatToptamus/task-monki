@@ -48,7 +48,7 @@ export function useDiffArtifact(artifactId: string | undefined, artifacts: reado
     void data.readArtifact({ taskId: artifact.taskId, artifactId: artifact.id })
       .then((text) => { if (!canceled) setLoad({ status: 'LOADED', artifactId: artifact.id, key: key!, text }); })
       .catch((error: unknown) => {
-        if (!canceled) setLoad({ status: 'FAILED', artifactId: artifact.id, error: error instanceof Error ? error.message : 'Could not read the diff.' });
+        if (!canceled) setLoad({ status: 'FAILED', artifactId: artifact.id, error: error instanceof Error ? error.message : 'The changes could not be read.' });
       });
     return () => { canceled = true; };
   }, [key, held, waiting, data]);

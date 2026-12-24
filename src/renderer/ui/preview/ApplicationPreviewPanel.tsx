@@ -605,7 +605,7 @@ export function ApplicationPreviewPanel({
               .map(([job]) => ({
                 label: `Run ${job} again`,
                 disabled: busy || !!serving || !!status?.candidate || !!status?.busy,
-                disabledReason: 'Stop the preview before rerunning a step. It can change retained data.',
+                disabledReason: 'Stop the preview first.',
                 onSelect: () => void run(() => ops.rerunApplicationPreviewJob({ taskId, attemptId: latest.id, job }))
               }))
           : []),
@@ -730,10 +730,10 @@ export function ApplicationPreviewPanel({
     notApproved
   ) : snapshot?.configurationError ? (
     <DecisionBlock
-      kind="Configuration needs attention"
+      kind="preview.yaml has an error"
       tone="error"
       summary={snapshot.configurationError}
-      actions={<button className="outline-button" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('YAML'))}>Review configuration</button>}
+      actions={<button className="outline-button" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('YAML'))}>Open preview.yaml</button>}
     />
   ) : diagnosis && !dirty ? (
     <PreviewDiagnosisBlock
@@ -756,8 +756,8 @@ export function ApplicationPreviewPanel({
     />
   ) : snapshot && !snapshot.hasConfigurationFile && latest && !dirty ? (
     <DecisionBlock
-      kind="Configuration file missing"
-      summary="preview.yaml is not in this worktree. The last run’s configuration can run again."
+      kind="preview.yaml is missing"
+      summary="The last run’s configuration can run again."
       actions={
         <button
           className="ghost-button"
@@ -772,8 +772,8 @@ export function ApplicationPreviewPanel({
     />
   ) : snapshot?.configurationChanged && serving ? (
     <DecisionBlock
-      kind="Configuration changed since this run started"
-      summary="preview.yaml differs from the running configuration. Applying it restarts the app."
+      kind="preview.yaml changed"
+      summary="The app still runs the earlier version."
       actions={
         <>
           <button className="outline-button" disabled={busy || !editable} aria-describedby={heldBy} onClick={() => void start()}>Restart with changes</button>
@@ -888,9 +888,9 @@ export function ApplicationPreviewPanel({
             <PreviewProjectFacts
               taskId={taskId}
               lead={
-                agentDisabled
-                  ? `No preview.yaml in this worktree. Write one to describe what runs; nothing runs until you approve it.${agent?.disabledReason ? ` ${agent.disabledReason}` : ''}`
-                  : 'No preview.yaml in this worktree. The agent reads the project and proposes one for your review; nothing runs until you approve it.'
+                row.primary?.action === 'write'
+                  ? `Write preview.yaml to say how the app starts. Nothing runs until you approve it.${agent?.disabledReason ? ` ${agent.disabledReason}` : ''}`
+                  : 'The agent reads the project and drafts preview.yaml, which says how the app starts. Nothing runs until you approve it.'
               }
             />
           ) : null}
@@ -933,7 +933,7 @@ export function ApplicationPreviewPanel({
                   ) : null}
                   {!asRun && conflicts ? (
                     <div className="tm-preview-file-conflict">
-                      <p>Both default files exist. Compare them and choose one. The other is kept with a .unused suffix.</p>
+                      <p>Keep one of these files. The other is renamed to end in .unused.</p>
                       {conflicts.map((file) => (
                         <section key={file.name}>
                           <h3>{file.name}</h3>
@@ -955,9 +955,9 @@ export function ApplicationPreviewPanel({
                   ) : null}
                   {!asRun && reconciliation ? (
                     <div className="tm-preview-reconciliation">
-                      <p>The last run used settings that differ from this file: {reconciliation.changes.join(', ') || 'concealed environment values'}.</p>
+                      <p>The last run used other settings than this file: {reconciliation.changes.join(', ') || 'hidden values'}.</p>
                       {reconciliation.concealedKeys.length ? (
-                        <p>Values for {reconciliation.concealedKeys.join(', ')} cannot be restored. Enter a secret reference or confirm the nonsecret value.</p>
+                        <p>Values for {reconciliation.concealedKeys.join(', ')} cannot be restored. Enter them again.</p>
                       ) : null}
                       {reconciliation.changes.length ? (
                         <button
@@ -968,7 +968,7 @@ export function ApplicationPreviewPanel({
                             setView('Changes');
                           }}
                         >
-                          Review settings from last run
+                          See the last run’s settings
                         </button>
                       ) : null}
                       <button className="ghost-button" onClick={() => setReconciliation(undefined)}>Not now</button>
@@ -1006,7 +1006,7 @@ export function ApplicationPreviewPanel({
       <Presence>{agentPanel}</Presence>
       <Presence>{confirmData && status?.data ? (
         <PreviewDialog
-          title="Delete retained data?"
+          title="Delete the preview’s data?"
           busy={busy}
           onClose={() => setConfirmData(false)}
           onOpenChange={onModalOpenChange}
@@ -1028,7 +1028,7 @@ export function ApplicationPreviewPanel({
             </>
           }
         >
-          <p>This deletes {status.data.resources.map((resource) => resource.name).join(', ')} for this worktree.</p>
+          <p>Deletes {status.data.resources.map((resource) => resource.name).join(', ')} and everything in it for this task.</p>
           {error ? <p className="form-error">{error}</p> : null}
         </PreviewDialog>
       ) : null}</Presence>

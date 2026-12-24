@@ -141,7 +141,7 @@ export function CompletedChangeSummaryCard({
     if (captureStatus === 'NO_CHANGES') return <p className="tm-changes__none">No file changes</p>;
     if (!summary) return <CaptureStatusMessage status={captureStatus} incomplete={incomplete} away={away} />;
     const note = [
-      historical ? 'Earlier snapshot' : undefined,
+      historical ? 'Changed since' : undefined,
       incomplete ? 'Incomplete' : undefined
     ].filter(Boolean).join(', ');
     return <section className="tm-changes" aria-label="Changed files">
@@ -151,7 +151,7 @@ export function CompletedChangeSummaryCard({
         {/* One file's row already carries its counts. */}
         {summary.fileCount > 1 ? <DiffStat additions={summary.additions} deletions={summary.deletions} /> : null}
         {note ? <span className="tm-changes__note" title={historical
-          ? `Captured ${snapshot ? formatCaptureTime(snapshot.capturedAt) : ''}; the worktree changed later.`.replace(' ;', ';')
+          ? snapshot ? `As of ${formatCaptureTime(snapshot.capturedAt)}` : undefined
           : undefined}>{note}</span> : null}
         {onViewDiff ? <button type="button" className="tm-osection__link tm-changes__action" onClick={onViewDiff}>View diff</button> : null}
       </header>
@@ -166,11 +166,11 @@ export function CompletedChangeSummaryCard({
   }
   const title =
     incomplete && summary
-      ? `Incomplete captured diff, ${pluralize(summary.fileCount, 'file')} observed`
-      : summary?.title ?? 'Captured Git changes';
+      ? `At least ${pluralize(summary.fileCount, 'file')} changed`
+      : summary?.title ?? 'Changes';
 
   return (
-    <section className="tm-change-summary" aria-label="Captured Git changes">
+    <section className="tm-change-summary" aria-label="Changes">
       <div className="tm-change-summary__head">
         <span className="tm-change-summary__icon" aria-hidden="true">
           <FilePlus2 size={16} />
@@ -189,20 +189,18 @@ export function CompletedChangeSummaryCard({
       </div>
       {snapshot ? (
         <p className="tm-change-summary__capture">
-          <span title={snapshot.headSha ?? 'HEAD was not observed'}>
-            {snapshot.headSha ? `Head ${snapshot.headSha.slice(0, 12)}` : 'Head Unknown'}
-          </span>
+          {snapshot.headSha ? <span title={snapshot.headSha}>Commit {snapshot.headSha.slice(0, 7)}</span> : null}
           <time dateTime={snapshot.capturedAt}>{formatCaptureTime(snapshot.capturedAt)}</time>
         </p>
       ) : null}
       {historical ? (
         <p className="tm-change-summary__notice">
-          Earlier snapshot. The worktree has changed since.
+          The files changed since.
         </p>
       ) : null}
       {incomplete ? (
         <p className="tm-change-summary__notice">
-          Incomplete capture. Other files or changes may be missing.
+          Some changes could not be read. Other files may have changed too.
         </p>
       ) : null}
       {summary ? (
@@ -240,26 +238,26 @@ function CaptureStatusMessage({
   incomplete: boolean;
   away?: string;
 }) {
-  let message = 'No file changes were captured.';
+  let message = 'No file changes';
   if (status === 'TURN_UNCHANGED') {
     message = TURN_UNCHANGED_WORDS;
   } else if (status === 'AWAY' && away) {
     message = away;
   } else if (incomplete) {
-    message = 'No files could be read from this incomplete capture.';
+    message = 'The changes could not be read.';
   } else if (status === 'LOADING') {
-    message = 'Loading captured Git changes…';
+    message = 'Loading changes…';
   } else if (status === 'CAPTURE_PENDING') {
-    message = 'Capturing Git changes…';
+    message = 'Reading the changes…';
   } else if (status === 'NOT_CAPTURED') {
-    message = 'No post-run Git capture. Changes are unknown.';
+    message = 'The changes were not read.';
   } else if (status === 'DIFF_UNAVAILABLE') {
     message =
-      'Capture recorded, but its diff is unavailable.';
+      'The changes could not be read.';
   } else if (status === 'READ_FAILED') {
-    message = 'Could not read the captured diff. Changes are unknown.';
+    message = 'The changes could not be read.';
   } else if (status === 'UNINTERPRETABLE') {
-    message = 'Could not interpret the captured diff. Changes are unknown.';
+    message = 'The changes could not be read.';
   }
 
   return (

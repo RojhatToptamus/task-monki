@@ -296,12 +296,12 @@ export function DesignsWorkspace({
     : undefined;
   const refineUnavailableReason = project && !agentCheckedByHost
     ? !projectRuntime
-      ? 'The agent for this Design is not available.'
+      ? 'This Design’s agent is not available.'
       : !projectRuntime.preflight.readiness.canStart
         ? projectRuntime.preflight.readiness.detail ||
           projectRuntime.preflight.readiness.summary
         : !projectModel
-          ? 'The selected Design model is not available from this provider.'
+          ? 'This Design’s model is not available. Choose another.'
           : designModelUnavailableReason(projectRuntime, projectModel)
     : undefined;
   const latestEntry = project?.conversation.at(-1);
@@ -1042,7 +1042,7 @@ function DeleteDesignDialog({
         {retainedWorkspace ? <>
           <p>The repository and Design branch are kept. The workspace stays at <code>{retainedWorkspace}</code>.</p>
           <label><input type="checkbox" checked={removeWorktree} disabled={deleting} onChange={(event) => setRemoveWorktree(event.target.checked)} /> Also remove the workspace if it has no unsaved, untracked, or ignored files.</label>
-        </> : <p>Task Monki removes the Design. It removes the managed workspace when that action is safe.</p>}
+        </> : <p>Its conversation and versions are deleted.</p>}
         <ActionError error={deletion.error} className="tm-modal__error" />
         <div className="tm-modal__actions">
           <button

@@ -320,7 +320,7 @@ export function worktreeBaseChangeBlocker(
   if (!worktree || worktree.ownership !== 'MANAGED' || worktree.status !== 'PRESENT') return 'Prepare the worktree first.';
   if (task.remoteSource?.kind === 'PULL_REQUEST') return 'The task starts from its pull request\'s head.';
   if (runs.some((run) => run.taskId === task.id && !isDetachedRunMode(run.mode))) {
-    return 'The agent has worked in this worktree. Archive the task and create it again to start from another base.';
+    return 'The agent has already worked here. Create a new task to start from another branch.';
   }
   return undefined;
 }
@@ -931,8 +931,6 @@ export interface RepositoryImpact {
   repositoryId: string;
   taskCount: number;
   activeRunCount: number;
-  worktreeCount: number;
-  openPullRequestCount: number;
   blockingReason?: string;
 }
 
@@ -1795,7 +1793,7 @@ export function createInitialProjection(now: string): StatusProjection {
     agentReview: { status: 'NOT_RUN' },
     merge: 'NOT_APPLICABLE',
     health: 'INFO',
-    summary: 'Ready for isolated implementation.',
+    summary: 'Not started.',
     findings: [],
     updatedAt: now
   };

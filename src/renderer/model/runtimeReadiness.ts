@@ -89,7 +89,7 @@ export function runtimeReadinessView(
     return {
       canStart: false,
       label: 'Not checked',
-      detail: 'Runtime status has not been loaded.',
+      detail: 'Not checked yet.',
       tone: 'muted',
       optionSuffix: ' (not checked)',
       diagnostics: [],

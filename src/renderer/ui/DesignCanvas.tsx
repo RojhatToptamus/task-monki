@@ -287,7 +287,7 @@ export function DesignCanvas({
       } preview`}
     >
       <span className="tm-visually-hidden">
-        The interactive preview is displayed in the isolated desktop canvas.
+        The preview is shown in the canvas.
       </span>
       {failedGenerationId === generationId ? (
         <div className="tm-design-canvas__placeholder" role="alert">
@@ -300,7 +300,7 @@ export function DesignCanvas({
   ) : (
     <div className="tm-design-canvas__placeholder" aria-live="polite">
       <strong>{presentation.title}</strong>
-      {presentation.kind === 'PLACEHOLDER' && presentation.failed && conversationVisible ? null : <span>{presentation.detail}</span>}
+      {presentation.kind === 'PLACEHOLDER' && presentation.failed && conversationVisible ? null : presentation.detail ? <span>{presentation.detail}</span> : null}
       {presentation.kind === 'PLACEHOLDER' && presentation.restart ? (
         <ActionButton action={canvas} step="restart" className="primary-button" label="Restart preview" busyLabel="Restarting…"
           disabled={operation !== undefined} onRun={() => onRestart(project.design.id)} />
