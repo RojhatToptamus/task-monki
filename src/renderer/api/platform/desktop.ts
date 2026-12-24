@@ -39,7 +39,7 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
       // Keys go to main's own keychain, never to a host operation; where main keeps them.
       ...(desktop.connectionKeys ? { connectionKeys: desktop.connectionKeys } : {}),
       // Git host links stay in main; the page starts and ends them.
-      ...(desktop.gitLab ? { gitLab: desktop.gitLab } : {})
+      ...(desktop.gitHosts ? { gitHosts: desktop.gitHosts } : {})
     },
     // This build offers no team.
     hub: noHubAccount(),

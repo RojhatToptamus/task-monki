@@ -6,8 +6,6 @@ interface TestLoan extends GitHostCredential {
   loanId: number;
 }
 
-const identity = { name: 'Dana Reyes', email: '7+dana@users.noreply.github.com' };
-
 /** A lender that records what it lent and what came back. */
 function recordingLender(refuse = false) {
   const released: number[] = [];
@@ -17,8 +15,8 @@ function recordingLender(refuse = false) {
       if (refuse) throw new Error('No credential for this operation.');
       lent += 1;
       return {
-        loanId: lent, token: `ghu_${'d'.repeat(36)}`, username: 'x-access-token', host: 'github.com', repository: { owner: 'acme', name: 'widgets' },
-        urls: ['https://github.com/acme/widgets.git', 'https://github.com/acme/widgets'], identity
+        loanId: lent, token: `gho_${'d'.repeat(36)}`, username: 'x-access-token', host: 'github.com', repository: { owner: 'acme', name: 'widgets' },
+        urls: ['https://github.com/acme/widgets.git', 'https://github.com/acme/widgets']
       };
     },
     release: (loan) => released.push(loan.loanId)
@@ -31,7 +29,7 @@ const request = { operation: 'DELIVER' as const, repositoryPath: '/work/widgets'
 describe('a Git host loan', () => {
   // The place that owns the link revokes a token when its loan ends: a loan the host never
   // released would leave a token valid until it expires on the host's clock.
-  it('holds the credential and its identity alone for its work, and is released once when the work ends, whether it succeeds or throws', async () => {
+  it('holds the credential alone for its work, and is released once when the work ends, whether it succeeds or throws', async () => {
     const { lender, released } = recordingLender();
 
     const seen = await withGitHostLoan(lender, request, async (loan) => ({ loanId: loan.loanId, scope: currentGitHostCredential() }));
@@ -39,8 +37,8 @@ describe('a Git host loan', () => {
       loanId: 1,
       // What else the loan carries stays with the caller.
       scope: {
-        token: `ghu_${'d'.repeat(36)}`, username: 'x-access-token', host: 'github.com', repository: { owner: 'acme', name: 'widgets' },
-        urls: ['https://github.com/acme/widgets.git', 'https://github.com/acme/widgets'], identity
+        token: `gho_${'d'.repeat(36)}`, username: 'x-access-token', host: 'github.com', repository: { owner: 'acme', name: 'widgets' },
+        urls: ['https://github.com/acme/widgets.git', 'https://github.com/acme/widgets']
       }
     });
     expect(released).toEqual([1]);

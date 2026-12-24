@@ -1719,8 +1719,10 @@ agent made and nobody pushed lead as Changes not pushed), a base that moved
 repository's own runs or jobs produced), comments to address or answers to post
 (Address comments, Reply on GitHub), then Mark as ready and Merge. A pull
 request closed without merge offers Create draft PR while its branch can open
-another, then Archive task. The title, the fact and the lead action name the
-same blocker, and the board and the Inbox name it in the same order. The fact
+another, then Archive task. Where the person pushes the branch themselves, the
+card before a pull request shows the command in a well with Copy, and Connect
+takes Create draft PR's place while the host is not connected. The title, the
+fact and the lead action name the same blocker, and the board and the Inbox name it in the same order. The fact
 line names the blocker and why its action leads: who asked for changes and how
 many threads are open, what is not pushed, the base it is behind. Failed checks
 are listed instead, three at most and then how many more failed; each row is its

@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { GitHostCondition } from '../../shared/gitHost';
-import type { GitIdentity } from '../../shared/taskCommits';
 
 /**
  * A Git host token for one operation on one repository, as its lender lent it. It is held in memory
@@ -17,8 +16,6 @@ export interface GitHostCredential {
   repository: { owner: string; name: string };
   /** The exact https addresses Git may send it to, the one Git reaches first. */
   urls: readonly string[];
-  /** Who authors and commits every commit made in its scope, where its place names the person. */
-  identity?: GitIdentity;
   /** The host account the token is, where its place lends the person's own (This computer's link). */
   login?: string;
 }
@@ -31,8 +28,9 @@ interface Scope {
   refused: boolean;
 }
 const scope = new AsyncLocalStorage<Scope>();
-/** Why a read runs with no credential: its lender refused one, for a condition the person can act on. */
-const unlent = new AsyncLocalStorage<GitHostCondition>();
+/** Why a read runs with no credential: a condition the person can act on, or its lender could not reach the host. */
+export type UnlentReason = GitHostCondition | 'UNAVAILABLE';
+const unlent = new AsyncLocalStorage<UnlentReason>();
 
 /** One line of Git's credential protocol: no line break, no NUL. */
 const PROTOCOL_VALUE = /^[^\s\0]+$/u;
@@ -56,8 +54,7 @@ export async function openGitHostScope<T>(credential: GitHostCredential, work: (
     credential: {
       ...credential,
       repository: { ...credential.repository },
-      urls: [...credential.urls],
-      ...(credential.identity ? { identity: { ...credential.identity } } : {})
+      urls: [...credential.urls]
     },
     open: true,
     refused: false
@@ -82,12 +79,12 @@ export function readGitHostScope(): GitHostCredential | undefined {
   return held?.open ? held.credential : undefined;
 }
 
-/** Runs `work`, a read, with no credential because its lender refused one for `condition`. */
-export function runUnlent<T>(condition: GitHostCondition, work: () => Promise<T>): Promise<T> {
-  return unlent.run(condition, work);
+/** Runs `work`, a read, with no credential because its lender refused one for `reason`. */
+export function runUnlent<T>(reason: UnlentReason, work: () => Promise<T>): Promise<T> {
+  return unlent.run(reason, work);
 }
 
 /** Why the read this runs in holds no credential, where its lender refused one. */
-export function readUnlentCondition(): GitHostCondition | undefined {
+export function readUnlentReason(): UnlentReason | undefined {
   return unlent.getStore();
 }

@@ -414,42 +414,6 @@ describe('TaskManagerService remote work', () => {
     expect(await github.refSha('acme', 'widgets', `refs/heads/${worktree.branchName}`)).toBe(merged);
   }, 90_000);
 
-  it('does not push a merged base\'s workflow change to a delivered branch, and delivers once the branch holds GitHub\'s update', async () => {
-    const { scenario, github, contributor } = await githubScenario('task-monki-own-branch-workflow-base');
-    await github.setItem({ owner: 'acme', repo: 'widgets', number: 31, kind: 'ISSUE', title: 'Crash on save' });
-    const task = await scenario.service.createTask({
-      title: '', prompt: '', repositoryId: scenario.repositoryId, issue: { repository, kind: 'ISSUE', number: 31 },
-      creationToken: 'own-branch-workflow-token-001', agentSettings: { model: 'scenario-model', reasoningEffort: 'low' }
-    });
-    const worktree = await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id });
-    await fs.writeFile(path.join(worktree.worktreePath, 'fix.txt'), 'fixed\n');
-    await scenario.completeRun(run.id, 'Fixed the crash.');
-    await scenario.service.createPullRequest({ taskId: task.id, title: 'Fix crash on save' });
-    const delivered = await github.refSha('acme', 'widgets', `refs/heads/${worktree.branchName}`);
-    await fs.mkdir(path.join(contributor, '.github', 'workflows'), { recursive: true });
-    await commit(contributor, '.github/workflows/ci.yml', 'on: push\n', 'Add CI');
-    await git(contributor, ['push', github.barePath('acme', 'widgets'), 'main:refs/heads/main']);
-    await scenario.service.mergePullRequestUpdate({ taskId: task.id, from: 'BASE' });
-
-    await expect(scenario.service.createPullRequest({ taskId: task.id })).rejects.toThrow(
-      'The base branch changed workflow files since this branch started. Update the branch on GitHub, then deliver again.');
-    expect(await github.refSha('acme', 'widgets', `refs/heads/${worktree.branchName}`)).toBe(delivered);
-
-    // GitHub updates the branch with its base; until the task holds that update, the remote is ahead.
-    await git(contributor, ['fetch', '--quiet', github.barePath('acme', 'widgets'), worktree.branchName]);
-    await git(contributor, ['checkout', '--quiet', '-b', 'updated', 'FETCH_HEAD']);
-    await git(contributor, ['-c', 'user.email=t@example.invalid', '-c', 'user.name=T', 'merge', '--no-edit', 'main']);
-    await git(contributor, ['push', github.barePath('acme', 'widgets'), `updated:refs/heads/${worktree.branchName}`]);
-    await scenario.service.refreshGitHub({ taskId: task.id });
-    await expect(scenario.service.createPullRequest({ taskId: task.id })).rejects.toThrow('Remote branch has newer commits');
-
-    await scenario.service.mergePullRequestUpdate({ taskId: task.id, from: 'PULL_REQUEST' });
-    await scenario.service.createPullRequest({ taskId: task.id });
-    expect(await github.refSha('acme', 'widgets', `refs/heads/${worktree.branchName}`))
-      .toBe((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim());
-  }, 90_000);
-
   it('moves the base with a pull request head that merged its moved base, so the diff keeps to the pull request\'s own changes', async () => {
     const { scenario, github, contributor } = await githubScenario('task-monki-pr-head-merged-base');
     await git(contributor, ['checkout', '-b', 'feature']);
@@ -720,7 +684,7 @@ describe('TaskManagerService remote work', () => {
     const attempt = { task, worktree, remoteName: 'origin', remoteBranch: 'feature', expectedHeadSha: 'a'.repeat(40), failureDetail: 'Permission denied.' };
     // The remote's branch is read with the person's loan, as a delivery reads it.
     const credential = lentGitHubCredential({
-      token: await github.issueMemberToken(desk.login), repository: { owner: 'acme', name: 'widgets' }, urls: [desk.url('acme', 'widgets')]
+      token: await github.issueToken(desk.login), repository: { owner: 'acme', name: 'widgets' }, urls: [desk.url('acme', 'widgets')]
     });
     const reconcile = (input: Parameters<typeof reconcileBranchPublication>[0]) => withLentCredential(credential, () => reconcileBranchPublication(input));
 
@@ -1034,25 +998,54 @@ describe('delivery publishes only what Task Monki verified', () => {
     expect((await remoteRefs(github)).filter((ref) => ref.includes(worktree.branchName))).toEqual([]);
   }, 60_000);
 
-  it('does not publish Git LFS files, whose push hook does not run', async () => {
+  /** The delivery check holds the refusal, and nothing else does: no push failed, on the task, the board or in the history. */
+  async function expectNothingTried(scenario: TaskMonkiScenario, taskId: string, check: Record<string, unknown>) {
+    const detail = await scenario.service.getTaskDetail(taskId);
+    expect(detail.githubRepositories[0]).toMatchObject(check);
+    expect(detail.branchPublications).toEqual([]);
+    expect(detail.events.filter((event) => event.type.startsWith('BRANCH_PUBLISH'))).toEqual([]);
+    expect(detail.task.projection).toMatchObject({ git: 'COMMITTED_UNPUSHED', branchPublication: 'NOT_PUSHED' });
+    expect(detail.task.projection.findings.map((finding) => finding.code)).not.toContain('GITHUB_PREFLIGHT_NOT_READY');
+  }
+
+  // Each stops after the commit, so the command the task page shows has the work to push.
+  it('leaves Git LFS files for the person to push, and opens the pull request once they did', async () => {
     const { scenario, github } = await githubScenario('task-monki-delivery-lfs');
     const { task, worktree } = await finishedTask(scenario, 'model.bin');
     await fs.writeFile(path.join(worktree.worktreePath, '.gitattributes'), '*.bin filter=lfs diff=lfs merge=lfs -text\n');
 
-    await expect(scenario.service.publishBranch({ taskId: task.id })).rejects.toThrow('Git LFS files');
+    await expect(scenario.service.createPullRequest({ taskId: task.id, title: 'Add a model' })).rejects.toThrow('Git LFS files');
     expect((await remoteRefs(github)).filter((ref) => ref.includes(worktree.branchName))).toEqual([]);
+    const head = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
+    await expectNothingTried(scenario, task.id, { status: 'LFS_FILES', headSha: head });
+
+    await github.pushRef('acme', 'widgets', scenario.repositoryPath, head, `refs/heads/${worktree.branchName}`);
+    expect(await scenario.service.createPullRequest({ taskId: task.id, title: 'Add a model' })).toMatchObject({ status: 'OPEN_DRAFT', headRefOid: head });
   }, 60_000);
 
-  it('refuses a delivery that edits a workflow file before anything is pushed, and records why', async () => {
-    const { scenario, github } = await githubScenario('task-monki-delivery-workflow');
+  // A pull request opened in the fork itself would reach no one.
+  it('opens no pull request in a fork, and leaves the commit for the person to push', async () => {
+    const { scenario, github, desk } = await githubScenario('task-monki-delivery-fork');
+    await github.setFork('acme', 'widgets');
     const { task, worktree } = await finishedTask(scenario);
-    await fs.mkdir(path.join(worktree.worktreePath, '.github', 'workflows'), { recursive: true });
-    await fs.writeFile(path.join(worktree.worktreePath, '.github', 'workflows', 'deploy.yml'), 'on: push\n');
 
-    await expect(scenario.service.createPullRequest({ taskId: task.id, title: 'Fix it' })).rejects.toThrow(
-      'This change edits .github/workflows/deploy.yml. The connected GitHub access cannot change workflow files. Remove that change, or push it yourself.');
+    await expect(scenario.service.createPullRequest({ taskId: task.id, title: 'Fix it' })).rejects.toThrow('acme/widgets is a fork');
+
     expect((await remoteRefs(github)).filter((ref) => ref.includes(worktree.branchName))).toEqual([]);
-    expect((await scenario.service.getTaskDetail(task.id)).branchPublications[0]).toMatchObject({ status: 'FAILED', condition: 'PROTECTED_PATH' });
+    expect(desk.api.requests().filter((request) => request.path.endsWith('/pulls'))).toEqual([]);
+    const head = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
+    expect(head).not.toBe(worktree.baseSha);
+    await expectNothingTried(scenario, task.id, { status: 'FORK', owner: 'acme', repo: 'widgets' });
+  }, 60_000);
+
+  it('records GitHub\'s own refusal of a workflow change as a failed push, not as an unconfirmed one', async () => {
+    const { scenario, github } = await githubScenario('task-monki-delivery-workflow');
+    await fs.writeFile(path.join(github.barePath('acme', 'widgets'), 'hooks', 'pre-receive'),
+      '#!/bin/sh\necho "refusing to allow an OAuth App to create or update workflow \\`.github/workflows/deploy.yml\\` without \\`workflow\\` scope" >&2\nexit 1\n', { mode: 0o755 });
+    const { task } = await finishedTask(scenario);
+
+    await expect(scenario.service.createPullRequest({ taskId: task.id, title: 'Fix it' })).rejects.toThrow('Your GitHub access can\'t change .github/workflows/deploy.yml. Push it yourself.');
+    expect((await scenario.service.getTaskDetail(task.id)).branchPublications[0]).toMatchObject({ status: 'FAILED' });
   }, 60_000);
 
   it('runs the repository\'s commit hooks, but never a push\'s, which holds the person\'s token', async () => {
@@ -1129,7 +1122,7 @@ function setEnvironment(name: string, value: string): void {
 }
 
 /**
- * A checkout of acme/widgets on This computer, which reaches GitHub through the person's App link
+ * A checkout of acme/widgets on This computer, which reaches GitHub through the person's link
  * in main: every call borrows a token for its operation, as the desktop host's do.
  */
 async function githubScenario(name: string): Promise<{ scenario: TaskMonkiScenario; github: FakeGitHub; desk: DesktopGitHub; contributor: string }> {

@@ -1,18 +1,20 @@
 import type { ClipboardAttachmentImage } from './attachments';
 import type { GitHostLinkStatus } from './gitHost';
 import type { HostStatus } from './host/desktopHost';
+import type { RemoteProvider } from './remoteWork';
 
 /**
- * This computer's GitLab link: main holds it and lends its token per operation to the host. The page
- * starts and ends it here and never sees a token, except the one the person pastes, which goes
- * straight to main.
+ * This computer's Git host links: main holds them and lends their tokens per operation to the host.
+ * The page starts and ends them here and never sees a token, except the one the person pastes, which
+ * goes straight to main.
  */
-export interface GitLabLinkBridge {
-  status(): Promise<GitHostLinkStatus>;
+export interface GitHostLinksBridge {
+  /** The link as it stands; GitHub's looks for GitHub CLI's sign-in again. */
+  status(provider: RemoteProvider): Promise<GitHostLinkStatus>;
   /** Links with a pasted access token, which main checks once and keeps. */
-  connect(token: string): Promise<GitHostLinkStatus>;
-  disconnect(): Promise<GitHostLinkStatus>;
-  onStatus(listener: (status: GitHostLinkStatus) => void): () => void;
+  connect(provider: RemoteProvider, token: string): Promise<GitHostLinkStatus>;
+  disconnect(provider: RemoteProvider): Promise<GitHostLinkStatus>;
+  onStatus(listener: (provider: RemoteProvider, status: GitHostLinkStatus) => void): () => void;
 }
 
 /**
@@ -45,6 +47,6 @@ export interface TaskMonkiDesktopBridge {
     /** Keeps a key for a key connection, replacing any it had; resolves with its last four characters. */
     save(input: { connectionId: string; key: string }): Promise<{ lastFour: string }>;
   };
-  /** Present where main holds the link: a capability the page offers GitLab's row by. */
-  gitLab?: GitLabLinkBridge;
+  /** Present where main holds the links: a capability the page offers the hosts' rows by. */
+  gitHosts?: GitHostLinksBridge;
 }

@@ -860,6 +860,25 @@
   min-width: 0;
 }
 
+/* A command for the person's own terminal: a payload's well (DESIGN.md 10), with Copy in its one line. */
+.tm-command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--r-sm);
+  background: var(--well);
+}
+
+.tm-command code {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-soft);
+  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
 .tm-prstatus__head {
   display: flex;
   align-items: center;

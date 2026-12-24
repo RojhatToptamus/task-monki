@@ -1,5 +1,4 @@
 import type {
-  BranchPublicationRecord,
   CiRollupRecord,
   GitHubCheckDetailRecord,
   GitHubCheckStatus,
@@ -12,7 +11,7 @@ import type {
 } from '../../shared/contracts';
 import { RAW_TAIL_CHARS, type PullRequestMergeOptions } from '../../shared/pullRequestActions';
 import type { PullRequestFeedback } from '../../shared/pullRequestFeedback';
-import { parseRemoteWorkReference } from '../../shared/remoteWork';
+import { parseRemoteWorkReference, type RemoteRepositoryRef } from '../../shared/remoteWork';
 import {
   GITHUB_FEEDBACK_QUERY,
   GITHUB_THREADS_PAGE_QUERY,
@@ -23,6 +22,7 @@ import {
 } from './GitHubPullRequestFeedback';
 import {
   GITHUB_ACTIONS_JOBS_QUERY,
+  GITHUB_FORK_QUERY,
   GITHUB_MERGE_OPTIONS_QUERY,
   GITHUB_PULL_REQUEST_ID_QUERY,
   GITHUB_READY_FOR_REVIEW_MUTATION,
@@ -34,8 +34,7 @@ import {
   parseGitHubMergeOptions,
   parseGitHubRepositoryRole
 } from './GitHubPullRequestActions';
-import type { PushedChanges } from '../git/pushedChanges';
-import { deliveryLoanRefusal, deliveryRemote, startEach, type CheckLogRead, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync, type PushProtection } from '../remote/PullRequestDelivery';
+import { deliveryLoanRefusal, deliveryRemote, startEach, type CheckLogRead, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
 import { externalTargetBranch, listCheckoutRemoteRepositories } from '../remote/RemoteCheckout';
 import { gitHostRefusalOf, RemoteWorkError } from '../remote/RemoteWorkError';
 import { ciRollup, type CheckRow } from '../remote/ciRollup';
@@ -49,17 +48,19 @@ import { GitHubApi, OPEN_PULL_REQUESTS_QUERY, PULL_REQUEST_STATUS_QUERY, ghPullR
  */
 export class GitHubService implements PullRequestDelivery {
   readonly provider = 'GITHUB' as const;
-  /** The connected GitHub access has no `workflows` permission. */
-  readonly pushProtection: PushProtection = {
-    paths: ['.github/workflows/'],
-    refusal: protectedPathRefusal,
-    refusedPaths: (output) => {
-      const workflow = /to create or update workflow `([^`]+)`/iu.exec(output)?.[1];
-      return workflow ? [workflow] : undefined;
-    }
-  };
-
   constructor(private readonly api = new GitHubApi()) {}
+
+  /** GitHub takes a change to a workflow file only from access that names workflows, which it says. */
+  pushRefusal(pushOutput: string): string | undefined {
+    const workflow = /to create or update workflow `([^`]+)`/iu.exec(pushOutput)?.[1];
+    return workflow ? `Your GitHub access can't change ${workflow}. Push it yourself.` : undefined;
+  }
+
+  async isFork(repository: RemoteRepositoryRef): Promise<boolean> {
+    const { owner, name } = gitHubRepositoryOf(repository);
+    const data = await this.api.graphql<{ repository?: { isFork?: unknown } | null }>({ owner, name }, GITHUB_FORK_QUERY);
+    return data.repository?.isFork === true;
+  }
 
   async preflight(
     task: Task,
@@ -361,27 +362,6 @@ function requireGitHubLocation(address: PullRequestAddress): GitHubLocation {
   const location = gitHubLocation(address.url);
   if (!location || location.number !== address.number) throw new Error('The pull request is not recorded.');
   return location;
-}
-
-/**
- * GitHub refuses a change to a workflow file from an App without the `workflows` permission, which
- * Task Monki's App does not ask for: the branch's own change is named; a newer base's change is
- * taken on GitHub, unless the remote already holds commits this branch lacks.
- */
-function protectedPathRefusal(
-  change: NonNullable<PushedChanges['protectedChange']>,
-  remoteAhead: boolean
-): Pick<BranchPublicationRecord, 'condition' | 'error'> {
-  if (change.cause === 'BASE') {
-    return remoteAhead
-      ? { error: 'Remote branch has newer commits' }
-      : { condition: 'PROTECTED_PATH', error: 'The base branch changed workflow files since this branch started. Update the branch on GitHub, then deliver again.' };
-  }
-  const [first, ...rest] = change.paths;
-  return {
-    condition: 'PROTECTED_PATH',
-    error: `This change edits ${first}${rest.length ? ` and ${rest.length} more` : ''}. The connected GitHub access cannot change workflow files. Remove that change, or push it yourself.`
-  };
 }
 
 /** A repository on a host, by owner and name. */

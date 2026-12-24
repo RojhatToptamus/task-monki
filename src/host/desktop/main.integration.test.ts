@@ -85,7 +85,7 @@ describe('the desktop host\'s own install', () => {
       resourcesPath: '/Applications/Task Monki.app/Contents/Resources',
       mainExecutable: '/Applications/Task Monki.app/Contents/MacOS/Task Monki',
       defaultRepositoryPath: '', providerRuntimeCwd: '/profile/provider-runtime', designCanvas: false,
-      gitLabApiUrl: 'https://gitlab.com/api/v4'
+      gitHostApiUrls: { GITHUB: 'https://api.github.com', GITLAB: 'https://gitlab.com/api/v4' }
     };
     const persistence = { paths: { connectionsRoot: '/profile/connections' } } as unknown as Parameters<HostConfig['service']>[0]['persistence'];
     const options = await desktopHostConfig(configuration).service({ persistence, events: new AppEventBus() });

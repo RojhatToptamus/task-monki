@@ -15,6 +15,9 @@ export const GITHUB_MERGE_OPTIONS_QUERY = `query($owner: String!, $name: String!
   }
 }`;
 
+/** Whether a repository is a fork of another. */
+export const GITHUB_FORK_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { isFork } }`;
+
 /** A pull request's node id, which a mutation on it names. */
 export const GITHUB_PULL_REQUEST_ID_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { id } }

@@ -45,6 +45,7 @@ import type {
   DomainEvent,
   ExistingWorktree,
   Finding,
+  GitHubRepositoryRecord,
   GitSnapshotRecord,
   AgentInteractionDecision,
   AgentItemRecord,
@@ -201,6 +202,9 @@ import { useBefore } from './useBefore';
 import { remoteSourceView } from '../model/remoteWork';
 import { deliveryNoun, deliveryProvider } from '../model/deliveryWords';
 import { gitHostRepositoryOf } from '../model/repositories';
+import { pushYourself } from '../model/pushYourself';
+import { CommandWell } from './CommandWell';
+import { useGitHostLinks } from './gitHostLinks';
 import { buildMergeConflictPromptTemplate, startsFromExistingWork } from '../../shared/promptTemplates';
 import { droppedStartReason, worktreeSetupHold } from '../../shared/repositorySetup';
 import { runnerAttributionRows, runnerAuthorshipNotes, runnerDeliveryState, runnerDeliveryView } from '../model/teamDelivery';
@@ -307,6 +311,7 @@ export interface TaskDetailProps {
   gitSnapshot?: GitSnapshotRecord;
   gitSnapshots: GitSnapshotRecord[];
   postRunEvidencePendingRunIds?: string[];
+  deliveryCheck?: GitHubRepositoryRecord;
   branchPublication?: BranchPublicationRecord;
   pullRequest?: PullRequestSnapshotRecord;
   /** Every head observed for the task's pull request, so Sync knows when the branch has no commits of its own. */
@@ -682,7 +687,19 @@ export function TaskDetail(props: TaskDetailProps) {
       })
     : undefined;
   // Where the checkout is the runner's, a step the person would take in it is said as the fact it rests on.
-  const prStatus = desktopPrStatus && !checkout ? runnerDeliveryView(desktopPrStatus, provider) : desktopPrStatus;
+  const hostPrStatus = desktopPrStatus && !checkout ? runnerDeliveryView(desktopPrStatus, provider) : desktopPrStatus;
+  const gitHostLinks = useGitHostLinks();
+  const ownPush = checkout && task && hostPrStatus
+    ? pushYourself({ task, repository: props.repository, worktree, gitSnapshot, check: props.deliveryCheck, links: gitHostLinks?.statuses, hasPullRequest: hostPrStatus.hasPullRequest })
+    : undefined;
+  // A branch the person pushes themselves is neither pushed nor opened from here: the reason stands
+  // in place of what the branch waits on, and where there is no host, only the push is left to show.
+  const prStatus = hostPrStatus && ownPush ? {
+    ...hostPrStatus,
+    canCreateDraftPr: false,
+    ...(ownPush.reason ? { overviewRelevant: true, leadLine: ownPush.reason, pushUpdateDisabledReason: ownPush.reason } : {}),
+    ...(ownPush.noHost ? { overviewRelevant: Boolean(ownPush.command) } : {})
+  } : hostPrStatus;
   // A read that failed holds the next one a while, whoever views the task.
   const refreshHeldUntil = useMemo(() => pullRequestRefreshHold(props.events, pullRequest?.observedAt), [props.events, pullRequest?.observedAt]);
   const refreshHeld = useBefore(refreshHeldUntil);
@@ -1682,7 +1699,8 @@ export function TaskDetail(props: TaskDetailProps) {
     owner: decisionOwner,
     prKind: prStatus.kind,
     overviewRelevant: shouldShowPrStatusOnOverview(prStatus),
-    canCreateDraftPr: prStatus.canCreateDraftPr
+    canCreateDraftPr: prStatus.canCreateDraftPr,
+    pushYourself: Boolean(ownPush)
   });
   const prSectionVisible = prPlacement.section;
   // Below a Runner task's requests, finishing keeps its step there, Create draft PR with it.
@@ -1935,6 +1953,8 @@ export function TaskDetail(props: TaskDetailProps) {
       view={prStatus}
       provider={provider}
       actionState={prActionState}
+      {...(ownPush ? { pushYourself: ownPush } : {})}
+      onConnect={gitHostLinks?.openSettings}
       onCreateDraftPr={openDraftPrModal}
       refreshState={prRead.state()}
       onRefresh={readPullRequest}
@@ -2083,6 +2103,7 @@ export function TaskDetail(props: TaskDetailProps) {
               onLoadLogs={() => void loadCheckLogs()} />
           ) : null}
           {comments.length > 0 ? <AskedComments discussions={comments} onShow={revealDiscussion} /> : null}
+          {ownPush?.command ? <CommandWell command={ownPush.command} /> : null}
         </SlotContent>
       </DecisionSlot>
     );

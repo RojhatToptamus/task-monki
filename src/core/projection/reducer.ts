@@ -512,14 +512,9 @@ export function reduceProjection(
       return {
         ...base,
         githubRepository: getGitHubRepositoryStatus(event.payload) ?? base.githubRepository,
-        health:
-          getGitHubRepositoryStatus(event.payload) === 'READY'
-            ? base.health
-            : maxHealth(base.health, 'WARNING'),
-        summary:
-          getGitHubRepositoryStatus(event.payload) === 'READY'
-            ? 'GitHub remote and gh authentication are ready.'
-            : 'GitHub capability check needs attention.',
+        health: preflightNeedsAttention(event.payload) ? maxHealth(base.health, 'WARNING') : base.health,
+        summary: preflightNeedsAttention(event.payload) ? 'The Git host check needs attention.'
+          : getGitHubRepositoryStatus(event.payload) === 'READY' ? 'The Git host is ready.' : base.summary,
         findings,
         updatedAt: event.receivedAt
       };
@@ -1335,13 +1330,13 @@ function findingsForEvent(event: DomainEvent, run?: RunRecord): Finding[] {
     ];
   }
 
-  if (event.type === 'GITHUB_PREFLIGHT_COMPLETED' && getString(event.payload, 'status') !== 'READY') {
+  if (event.type === 'GITHUB_PREFLIGHT_COMPLETED' && preflightNeedsAttention(event.payload)) {
     return [
       {
         id: `${event.id}:github-preflight`,
         code: 'GITHUB_PREFLIGHT_NOT_READY',
         severity: 'WARNING',
-        message: getString(event.payload, 'error') ?? 'GitHub remote or gh authentication is not ready.',
+        message: getString(event.payload, 'error') ?? 'The Git host is not ready.',
         createdAt: event.receivedAt
       }
     ];
@@ -1485,9 +1480,16 @@ function getGitHubRepositoryStatus(payload: unknown): StatusProjection['githubRe
     'READY',
     'MISSING_REMOTE',
     'NOT_CONNECTED',
+    'FORK',
+    'LFS_FILES',
     'ERROR',
     'UNKNOWN'
   ]);
+}
+
+/** Whether a delivery check found something to put right; a branch the person pushes themselves is as it was, committed. */
+function preflightNeedsAttention(payload: unknown): boolean {
+  return !['READY', 'FORK', 'LFS_FILES'].includes(getString(payload, 'status') ?? '');
 }
 
 function getPullRequestStatus(payload: unknown): PullRequestSnapshotRecord['status'] | undefined {

@@ -351,21 +351,6 @@ export function selectRemoteRepositories(
   return options;
 }
 
-/**
- * The hosts this build reads issues and pull requests from and delivers to: a folder whose remotes
- * are on no such host is Local only.
- */
-export const FOLDER_HOSTS: ReadonlySet<RemoteProvider> = new Set(['GITLAB']);
-
-/** Whether a folder added by hand reaches `provider`'s repositories. */
-export function isFolderHost(provider: RemoteProvider): boolean {
-  return FOLDER_HOSTS.has(provider);
-}
-
-/** The remote repositories a folder added by hand reaches, default first. */
-export function folderRemotes(remotes: Parameters<typeof selectRemoteRepositories>[0]): RemoteRepositoryOption[] {
-  return selectRemoteRepositories(remotes).filter((remote) => isFolderHost(remote.provider));
-}
 
 /** The remote of those a folder delivers through: `origin`, else the first; undefined where it is Local only. */
 export function folderRemote(remotes: readonly RemoteRepositoryOption[]): RemoteRepositoryOption | undefined {

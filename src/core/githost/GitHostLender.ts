@@ -3,10 +3,11 @@ import { remoteProviderName, type RemoteProvider } from '../../shared/remoteWork
 import {
   openGitHostScope,
   readGitHostScope,
-  readUnlentCondition,
+  readUnlentReason,
   refuseGitHostScope,
   runUnlent,
-  type GitHostCredential
+  type GitHostCredential,
+  type UnlentReason
 } from './gitHostScope';
 
 export type { GitHostCredential } from './gitHostScope';
@@ -72,7 +73,7 @@ export function refusedLoanAuthentication(stderr: string, urls: readonly string[
 
 /**
  * Runs `work` with a credential lent for `request` in a scope of its own, and releases the loan
- * when the work ends, whether it succeeds or throws. Only the credential, and the identity and
+ * when the work ends, whether it succeeds or throws. Only the credential, and the
  * account its place names, reach the scope, never what else the loan carries. This is the only way a scope opens.
  */
 export async function withGitHostLoan<Request extends GitHostLoanRequest, Loan extends GitHostCredential, T>(
@@ -81,8 +82,8 @@ export async function withGitHostLoan<Request extends GitHostLoanRequest, Loan e
   const loan = await lender.lend(request);
   let refused = false;
   try {
-    const { token, username, host, repository, urls, identity, login } = loan;
-    return await openGitHostScope({ token, username, host, repository, urls, ...(identity ? { identity } : {}), ...(login ? { login } : {}) }, () => work(loan), (was) => {
+    const { token, username, host, repository, urls, login } = loan;
+    return await openGitHostScope({ token, username, host, repository, urls, ...(login ? { login } : {}) }, () => work(loan), (was) => {
       refused = was;
     });
   } finally {
@@ -105,11 +106,16 @@ export function currentGitHostCredential(): GitHostCredential | undefined {
 }
 
 /**
- * Runs `work`, a read that goes ahead without a loan because its lender refused one for
- * `condition`: a call in it that needs a token then says that condition (`unlentWords`).
+ * Runs `work`, a read that goes ahead without a loan because its lender refused one for `reason`: a
+ * call in it that needs a token then says that reason (`unlentWords`).
  */
-export function withoutGitHostLoan<T>(condition: GitHostCondition, work: () => Promise<T>): Promise<T> {
-  return runUnlent(condition, work);
+export function withoutGitHostLoan<T>(reason: UnlentReason, work: () => Promise<T>): Promise<T> {
+  return runUnlent(reason, work);
+}
+
+/** What is said where a host could not be reached to lend for it. */
+export function unavailableWords(provider: RemoteProvider): string {
+  return `Could not reach ${remoteProviderName(provider)}. Try again.`;
 }
 
 /**
@@ -118,11 +124,12 @@ export function withoutGitHostLoan<T>(condition: GitHostCondition, work: () => P
  * the host is not connected here. The same words on every surface that reads, whatever it reads.
  */
 export function unlentWords(provider: RemoteProvider, path: string): string {
-  const condition = readUnlentCondition();
-  if (!condition || condition === 'NOT_CONNECTED') return `Connect ${remoteProviderName(provider)} to read ${path}.`;
+  const reason = readUnlentReason();
+  if (reason === 'UNAVAILABLE') return unavailableWords(provider);
+  if (!reason || reason === 'NOT_CONNECTED') return `Connect ${remoteProviderName(provider)} to read ${path}.`;
   // A GitLab namespace may hold groups within groups: the name is the last segment.
   const split = path.lastIndexOf('/');
-  return gitHostRefusalWords({ condition }, { provider, owner: path.slice(0, split), repository: path.slice(split + 1) });
+  return gitHostRefusalWords({ condition: reason }, { provider, owner: path.slice(0, split), repository: path.slice(split + 1) });
 }
 
 /**

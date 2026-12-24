@@ -13,6 +13,7 @@ import { KeychainUnavailableError, type ConnectionKeyAccess } from '../../core/c
 import { createHost, type Host, type HostConfig } from '../composeHost';
 import { bundledProviderExecutables } from './bundledRuntimes';
 import { DesktopGitHostLender, desktopGitHostAccess } from './desktopGitHostLender';
+import { configureGitHubApi } from '../../core/github/GitHubApi';
 import { configureGitLabApi } from '../../core/gitlab/GitLabApi';
 import { serveMessagePort, type HostPort } from '../transports/messagePort';
 import { PREVIEW_HOST_MODULE } from '../../core/preview/PreviewHost';
@@ -97,7 +98,8 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
   const app = { isPackaged: configuration.isPackaged, resourcesPath: configuration.resourcesPath, appPath: configuration.appPath };
   const executable = configuration.mainExecutable;
   const { userDataDir } = configuration;
-  configureGitLabApi(configuration.gitLabApiUrl);
+  configureGitHubApi(configuration.gitHostApiUrls.GITHUB);
+  configureGitLabApi(configuration.gitHostApiUrls.GITLAB);
   return {
     profileRoot: userDataDir,
     appVersion: configuration.appVersion,

@@ -1,10 +1,10 @@
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { Repository } from '../../shared/contracts';
-import type { GitLabLinkBridge } from '../api/platform/platform';
 import { abbreviateHomePath } from '../model/repositories';
 import { repositoryRows, rowOwnerNote, type RepositoryRow } from '../model/repositoryRows';
-import { GitHubRow, GitLabRow } from './GitHostRow';
+import { GitHostRow } from './GitHostRow';
+import { useGitHostLinks } from './gitHostLinks';
 import { ActionMenu, type ActionMenuItem } from './ActionMenu';
 import { SettingsDisclosureRow, SettingsPane, SettingsSubsection } from './SettingsPane';
 
@@ -34,7 +34,6 @@ const CONDITION: Partial<Record<Repository['status'], { label: string; tone?: 'b
 export function RepositorySettings({
   repositories,
   taskCounts,
-  gitLab,
   teamSections,
   addingRepository,
   onAddRepository,
@@ -43,17 +42,17 @@ export function RepositorySettings({
   /** This computer's records. */
   repositories: readonly Repository[];
   taskCounts: ReadonlyMap<string, number>;
-  gitLab?: GitLabLinkBridge;
   /** Each team's section, above This computer's. */
   teamSections?: ReactNode;
 }) {
+  const links = useGitHostLinks();
   // This computer's own; a team's are its section's.
   const own = <RepositoryList rows={repositoryRows({ repositories })} taskCounts={taskCounts} {...actions} />;
-  const hosts = gitLab ? (
+  const hosts = links ? (
     <SettingsSubsection title="Hosts">
       <div className="tm-settings__list">
-        <GitHubRow />
-        <GitLabRow bridge={gitLab} />
+        <GitHostRow provider="GITHUB" links={links} />
+        <GitHostRow provider="GITLAB" links={links} />
       </div>
     </SettingsSubsection>
   ) : null;

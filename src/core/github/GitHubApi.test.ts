@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { fakeGitHubToken } from '../../testSupport/fakeGitHub';
 import { lentGitHubCredential, withLentCredential } from '../../testSupport/gitHostLoan';
-import { configureGitHubApi, GitHubApi } from './GitHubApi';
+import { configureGitHubApi, ghPullRequestView, GitHubApi, PULL_REQUEST_STATUS_QUERY } from './GitHubApi';
 
 const API = 'https://api.github.test';
 const repository = { owner: 'acme', name: 'widgets' };
@@ -30,7 +30,7 @@ function redirectingTo(target: string, chunks: Array<string> | 'never', timeoutM
 
 function scoped<T>(work: () => Promise<T>): Promise<T> {
   configureGitHubApi(API);
-  const credential = lentGitHubCredential({ token: fakeGitHubToken('ghs'), repository, urls: ['https://github.com/acme/widgets.git'] });
+  const credential = lentGitHubCredential({ token: fakeGitHubToken('gho'), repository, urls: ['https://github.com/acme/widgets.git'] });
   return withLentCredential(credential, work);
 }
 
@@ -39,31 +39,39 @@ describe('a call GitHub refuses', () => {
     new GitHubApi({ fetch: (async () => new Response(JSON.stringify({ message }), { status, headers })) as typeof fetch });
 
   // The person acts on the condition's words; an expired sign-in keeps the code its lender hears.
-  it('names the condition a refusal carries: an expired sign-in, single sign-on, or permissions not approved', async () => {
+  it('names the condition a refusal carries: an expired sign-in, or single sign-on', async () => {
     await expect(scoped(() => refusing(401, {}).rest(repository, 'GET', 'pulls'))).rejects.toMatchObject({
-      code: 'SIGNED_OUT', message: 'Your GitHub token expired. Paste a new one.'
+      code: 'SIGNED_OUT', message: 'Your GitHub access expired. Connect GitHub again.'
     });
     await expect(scoped(() => refusing(403, { 'x-github-sso': 'required; url=https://github.com/orgs/acme/sso?authorization_request=1' }).rest(repository, 'GET', 'pulls')))
-      .rejects.toThrow('Authorize Task Monki for acme single sign-on.');
-    await expect(scoped(() => refusing(403, { 'x-accepted-github-permissions': 'members=read' }, 'Resource not accessible by integration').rest(repository, 'GET', 'pulls')))
-      .rejects.toThrow('acme needs to approve Task Monki\'s new permissions.');
+      .rejects.toThrow('Authorize your GitHub access for acme single sign-on.');
   });
 
-  // GitHub sends the permissions header on every 403 to an App's token, a rate limit's too.
-  it('names no condition for a rate limit or another refusal that carries the permissions header', async () => {
-    const permissions = { 'x-accepted-github-permissions': 'pull_requests=read' };
-    for (const refusal of [
-      refusing(403, { ...permissions, 'retry-after': '60' }, 'Resource not accessible by integration'),
-      refusing(403, { ...permissions, 'x-ratelimit-remaining': '0' }, 'Resource not accessible by integration'),
-      refusing(403, permissions, 'You have exceeded a secondary rate limit.'),
-      refusing(403, permissions, 'Must have admin rights to Repository.')
-    ]) {
-      await expect(scoped(() => refusal.rest(repository, 'GET', 'pulls'))).rejects.toMatchObject({ code: 'FAILED', message: expect.stringMatching(/^GitHub answered 403/u) });
-    }
+  it('says any other refusal in GitHub\'s own words, with what the token was not given', async () => {
+    await expect(scoped(() => refusing(403, {}, 'Resource not accessible by personal access token').rest(repository, 'GET', 'pulls')))
+      .rejects.toMatchObject({ code: 'FAILED', message: 'GitHub answered 403: Resource not accessible by personal access token.' });
   });
 
   it('sends nothing without a loan for the repository', async () => {
     await expect(refusing(200, {}).rest(repository, 'GET', 'pulls')).rejects.toThrow('Connect GitHub to read acme/widgets.');
+  });
+});
+
+describe('checks a token may not read', () => {
+  const pull = (errors: unknown[]) => new GitHubApi({ fetch: (async () => new Response(JSON.stringify({
+    data: { repository: { pullRequest: { number: 7, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE', contexts: { nodes: [null, null] } } } }] } } } }, errors
+  }), { status: 200 })) as typeof fetch });
+  const at = ['repository', 'pullRequest', 'commits', 'nodes', 0, 'commit', 'statusCheckRollup'];
+  const read = (api: GitHubApi) => scoped(() => api.graphql<{ repository: { pullRequest: Parameters<typeof ghPullRequestView>[0] } }>(repository, PULL_REQUEST_STATUS_QUERY, { number: 7 }));
+
+  // GitHub gives fine-grained tokens no permission for checks. Read as "no checks", a failing head would look ready to merge.
+  it('reads the pull request with GitHub\'s verdict in one row where each check run is refused', async () => {
+    const data = await read(pull([0, 1].map((index) => ({ type: 'FORBIDDEN', path: [...at, 'contexts', 'nodes', index], message: 'Resource not accessible by personal access token' }))));
+    expect(ghPullRequestView(data.repository.pullRequest).checks).toEqual([expect.objectContaining({ name: 'Checks', bucket: 'fail' })]);
+  });
+
+  it('fails the read where GitHub refuses more than single check runs', async () => {
+    await expect(read(pull([{ type: 'FORBIDDEN', path: at, message: 'Resource not accessible by personal access token' }]))).rejects.toThrow('GitHub refused');
   });
 });
 

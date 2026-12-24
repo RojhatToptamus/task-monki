@@ -533,12 +533,15 @@ process, on every runtime and host, starts with `agentProcessEnvironment`
 - `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR` name
   `agent-git-host` in the app profile. The host makes it again, empty and not
   writable, at each start.
-- The provider allowlist already leaves out `GH_TOKEN`, `GITHUB_TOKEN` and
-  `SSH_AUTH_SOCK`.
+- `GH_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITLAB_TOKEN` hold a placeholder no host
+  takes. gh and glab read them before the system's keychain, which they
+  otherwise ask even when their folder names no account.
+- The provider allowlist leaves out the person's own `GH_TOKEN`, `GITHUB_TOKEN`
+  and `SSH_AUTH_SOCK`.
 
 Codex turns carry all of these in `shell_environment_policy.set`
 (`docs/APP_SERVER_ARCHITECTURE.md`). Task Monki's own Git commands do not use
-this environment, and Task Monki runs no gh or glab of its own. MCP servers
+this environment. MCP servers
 Codex starts from the person's own configuration get Codex's environment for
 them, without these entries.
 
@@ -548,7 +551,8 @@ stored credentials.
 This is a limit, not a sandbox: the agent runs as the person,
 with their `HOME`. The agent can still reach the person's credentials if:
 
-- it unsets these variables, or reads `~/.ssh` or a plain-text gh sign-in;
+- it unsets these variables, or reads `~/.ssh`, a plain-text gh sign-in or the
+  system's keychain itself, as `gh auth token --secure-storage` does;
 - the person stored a token in plain text that Git reads without a helper:
   `~/.netrc`, a token inside a `url.<base>.insteadOf` rewrite, or an
   `http.<url>.extraHeader` named for one address, which outranks the reset;
@@ -597,27 +601,40 @@ locale:
 A call that reads goes ahead without a loan when main lends nothing, offline
 too; creating a task borrows only for an issue, and recovering a worktree never.
 
-Electron main holds the person's link to gitlab.com (`src/electron/gitLabLink.ts`),
-its secret as `safeStorage` ciphertext in a file of its own, refused where the
-vault has no OS keychain. The person pastes an access token (personal, group or
-project, with the `api` and `write_repository` scopes). The page hands it to main
-through the desktop's own bridge, never a host operation, as keys go. Main checks
-it once with `GET /api/v4/user` and `GET /api/v4/personal_access_tokens/self`
-(active, with both scopes; where GitLab does not describe the token, the account
-check stands alone), and keeps it. Self-managed GitLab is not supported: remotes
-name gitlab.com alone. This build has no link to GitHub yet.
+Electron main holds the person's links to github.com and gitlab.com
+(`src/electron/gitHostLinks.ts`), and each host's adapter tells it whose a token
+is and what a loan of it carries (`gitHubAccount.ts`, `gitLabAccount.ts`).
+
+- **A pasted access token**, on both hosts (`GitHostTokenLink`): kept as
+  `safeStorage` ciphertext in a file of the link's own, refused where the vault
+  has no OS keychain. The page hands it to main through the desktop's own bridge,
+  never a host operation, as keys go. Main checks it once. GitLab takes a
+  personal, group or project token, active and with the `api` and
+  `write_repository` scopes (`GET /user` and `GET /personal_access_tokens/self`;
+  where GitLab does not describe the token, the account check stands alone).
+  GitHub takes a classic token with the `repo` scope or a fine-grained one
+  (`GET /user`); GitHub lists no permissions for a fine-grained token, so what it
+  lacks shows at its first use.
+- **GitHub CLI's sign-in**, on GitHub while no token is pasted (`GitHubLink`):
+  main runs `gh auth token --hostname github.com` for each operation, with that
+  fixed argument list and from the app's own data folder, never a repository. The
+  token stays in memory for that operation and is never written or logged. GitHub
+  is asked once per token whose it is.
+
+Self-managed GitLab and GitHub Enterprise are not supported: remotes name
+gitlab.com and github.com alone. A development build reaches a stand-in named by
+`TASK_MONKI_<HOST>_URL` and `TASK_MONKI_<HOST>_API_URL`.
 
 The desktop host's `DesktopGitHostLender` asks main by a typed message
 (`git-host-lend`, naming the host) for each call that reaches a Git host
 (`desktopGitHostAccess`, by `GIT_HOST_STEPS`), and recovery reads an interrupted
 delivery with the access a refresh borrows. Main answers the token, the addresses
-`https://<host>/<path>` and its `.git` form, and the person's identity. Each
-host's adapter checks the token's form and names the user name Git sends with it
+`https://<host>/<path>` and its `.git` form, and the person's login. Each host's adapter checks the token's form and names the user name Git sends with it
 (`x-access-token` on GitHub, `oauth2` on GitLab). When the host refuses a lent
 token (an API's 401, or Git's failed authentication), the loan's lender hears it
-when the loan ends, though the call handled the refusal itself: a GitLab token
-expires once GitLab does not say whose it is (GitLab also answers 401 to an
-account that may not do a step). Disconnect deletes the link here: later loans
+when the loan ends, though the call handled the refusal itself: the link expires
+once the host does not say whose the token is (GitLab also answers 401 to an
+account that may not do a step). Disconnect deletes a pasted token here: later loans
 are refused, and a loan under way finishes with its token, which only the host
 can end sooner.
 

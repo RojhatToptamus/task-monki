@@ -1,10 +1,8 @@
 import {
-  FOLDER_HOSTS,
   INVISIBLE_CHARACTERS,
   REMOTE_WORK_LIMITS,
   formatRemoteWorkNumber,
   parseRemoteWorkReference,
-  remoteProviderName,
   remoteWorkKey,
   taskRemoteSourceRef,
   remoteWorkNoun,
@@ -66,7 +64,7 @@ export class RemoteWorkService {
   ): Promise<RemoteWorkListing> {
     const repositories = await listCheckoutRemoteRepositories(repository.path);
     if (repositories.length === 0) {
-      return { repositories, items: [], exact: false, unavailable: { code: 'NO_REMOTE', message: `This checkout has no ${[...FOLDER_HOSTS].map(remoteProviderName).join(' or ')} remote.` } };
+      return { repositories, items: [], exact: false, unavailable: { code: 'NO_REMOTE', message: 'This checkout has no GitHub or GitLab remote.' } };
     }
     let remote = repositories[0]!;
     try {

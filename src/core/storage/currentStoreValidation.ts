@@ -114,7 +114,7 @@ const REQUESTED_ACTION_STATUSES = [
 const REPOSITORY_PREFLIGHT_STATUSES = ['VALID', 'INVALID', 'UNKNOWN'] as const;
 const GITHUB_REPOSITORY_STATUSES = [
   'NOT_CHECKED', 'READY', 'MISSING_REMOTE',
-  'NOT_CONNECTED', 'ERROR', 'UNKNOWN'
+  'NOT_CONNECTED', 'FORK', 'LFS_FILES', 'ERROR', 'UNKNOWN'
 ] as const;
 const BRANCH_PUBLICATION_STATUSES = [
   'NOT_PUSHED', 'PUSHING', 'PUSHED', 'FAILED', 'AMBIGUOUS', 'UNKNOWN'
@@ -1112,6 +1112,7 @@ function validateGitHubRecords(state: StoreState): void {
     optionalStrings(record, 'githubRepositories', [
       'remoteName', 'remoteUrl', 'host', 'owner', 'repo', 'error'
     ], new Set(['error']));
+    if (record.headSha !== undefined) gitObjectIdField(record, 'headSha', 'githubRepositories');
     enumField(record, 'status', GITHUB_REPOSITORY_STATUSES, 'githubRepositories');
     timestamp(record, 'checkedAt', 'githubRepositories');
   }
@@ -1120,7 +1121,6 @@ function validateGitHubRecords(state: StoreState): void {
     optionalStrings(record, 'branchPublications', ['remoteUrl', 'headSha', 'error'], new Set(['error']));
     if (record.previousRemoteSha !== undefined) gitObjectIdField(record, 'previousRemoteSha', 'branchPublications');
     enumField(record, 'status', BRANCH_PUBLICATION_STATUSES, 'branchPublications');
-    optionalEnumField(record, 'condition', ['PROTECTED_PATH'], 'branchPublications');
     timestamp(record, 'requestedAt', 'branchPublications');
     timestamp(record, 'updatedAt', 'branchPublications');
   }

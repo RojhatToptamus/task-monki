@@ -223,7 +223,7 @@ import { isTaskCommit, listTaskCommits, readTaskCommitDiff } from '../git/TaskCo
 import type { ReadTaskCommitDiffRequest, ReadTaskCommitsRequest, TaskCommitDiffResult, TaskCommitsResult } from '../../shared/taskCommits';
 import { currentGitHostCredential, GitHostTokenRefusedError } from '../githost/GitHostLender';
 import { GitHubService } from '../github/GitHubService';
-import { publishBranch, reconcileBranchPublication } from '../remote/BranchPublisher';
+import { publishBranch, pushesLfsFiles, reconcileBranchPublication } from '../remote/BranchPublisher';
 import { deliveryRemote, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
 import { buildPullRequestBody } from '../remote/pullRequestBody';
 import { GitHubRemoteWork } from '../github/GitHubRemoteWork';
@@ -245,7 +245,6 @@ import {
   INVISIBLE_CHARACTERS,
   folderRemote,
   formatRemoteWorkNumber,
-  isFolderHost,
   leavablePullRequestHeads,
   parseRemoteWorkReference,
   remoteWorkNoun,
@@ -2130,7 +2129,7 @@ export class TaskManagerService {
 
   /**
    * The Git host a task's repository delivers to, read from its record: a folder added by hand reaches its
-   * remote on a host folders deliver to (`folderRemote`). None for a Local only folder or a Design's own
+   * remote on GitHub or GitLab (`folderRemote`). None for a Local only folder or a Design's own
    * repository.
    */
   private async gitHostOf(repository: Repository | undefined): Promise<RemoteProvider | undefined> {
@@ -2155,12 +2154,8 @@ export class TaskManagerService {
     return delivery;
   }
 
-  /**
-   * Where a task opened from an issue pushes: `origin`, else the remote that is the issue's
-   * repository. Task Monki delivers only to that repository itself: an `origin` that is a fork is
-   * refused, before anything reaches the host, since a loan is for the issue's repository alone.
-   */
-  private async linkedPushRemote(task: Task, worktree: WorktreeRecord): Promise<DeliveryRemote | undefined> {
+  /** Where a task opened from an issue pushes: `origin`, else the remote that is the issue's repository. */
+  private async linkedPushRemote(task: Task, worktree: WorktreeRecord): Promise<RemoteRepositoryOption | undefined> {
     const source = task.remoteSource;
     if (source?.kind !== 'ISSUE') return undefined;
     const base = taskRemoteSourceRef(source).repository;
@@ -2169,10 +2164,39 @@ export class TaskManagerService {
     const remote = remotes.find((candidate) => candidate.remoteName === 'origin') ??
       remotes.find((candidate) => sameRemoteRepository(candidate, base));
     if (!remote) throw new Error(`No remote of this checkout can publish to ${base.path}.`);
-    if (!sameRemoteRepository(remote, base)) {
-      throw new Error('Task Monki delivers only to the repository itself, not to a fork. Push the branch to your fork yourself.');
-    }
-    return deliveryRemote(remote);
+    return remote;
+  }
+
+  /**
+   * Whether a task's branch would go to a fork: another repository than the task's issue's, else one
+   * the host calls a fork, where the pull request would open in the fork itself. Asked before the
+   * first push, which decides the repository.
+   */
+  private async deliversToFork(task: Task, delivery: PullRequestDelivery, remote: RemoteRepositoryRef): Promise<boolean> {
+    if (task.remoteSource) return !sameRemoteRepository(remote, taskRemoteSourceRef(task.remoteSource).repository);
+    return !await this.firstDeliveryRepository(task.id, delivery.provider) && delivery.isFork(remote);
+  }
+
+  /**
+   * A commit with Git LFS files, which Task Monki does not push: refused before any push, as the
+   * delivery check says, until the remote branch holds it, because the person pushed it. Then that
+   * push is the publication. Undefined for any other commit.
+   */
+  private async personsLfsPush(
+    task: Task, worktree: WorktreeRecord, check: GitHubRepositoryRecord, headSha: string,
+    push: { remoteHeads: ReadonlyArray<string | undefined>; remoteUrl?: string; remoteBranch?: string }
+  ): Promise<Awaited<ReturnType<typeof reconcileBranchPublication>> | undefined> {
+    if (!await pushesLfsFiles({ cwd: worktree.worktreePath, base: worktree.baseSha, head: headSha, remoteHeads: push.remoteHeads })) return undefined;
+    const landed = await reconcileBranchPublication({
+      task, worktree, remoteName: check.remoteName ?? 'origin', remoteUrl: push.remoteUrl, remoteBranch: push.remoteBranch, expectedHeadSha: headSha
+    });
+    if (landed.status === 'PUSHED') return landed;
+    const { id: _id, checkedAt: _checkedAt, ...checked } = check;
+    const refused = await this.store.recordGitHubPreflight({
+      ...checked, status: 'LFS_FILES', headSha, error: 'This change holds Git LFS files, which Task Monki does not push.'
+    });
+    this.emitGitHubUpdate(task.id, worktree, refused);
+    throw new Error(refused.error);
   }
 
   /**
@@ -2263,16 +2287,17 @@ export class TaskManagerService {
     this.emitGitHubUpdate(task.id, worktree, preflight);
     if (preflight.status !== 'READY') throw new Error(preflight.error ?? `Preflight is ${preflight.status}.`);
     const previousHead = (await this.store.getLatestPullRequest(task.id))?.headRefOid ?? source.pullRequest.headSha;
-    await this.store.recordBranchPublishRequested(
+    const landed = await this.personsLfsPush(task, worktree, preflight, latestGit.headSha, { remoteHeads: [previousHead], remoteBranch: source.pullRequest.headRefName });
+    if (!landed) await this.store.recordBranchPublishRequested(
       task, worktree, remote.remoteName, latestGit.headSha, undefined, source.pullRequest.headRefName, previousHead);
-    const { refused, ...publication } = await publishBranch({
+    const { refused, ...publication } = landed ? { ...landed, refused: undefined } : await publishBranch({
       task,
       worktree,
       remoteName: remote.remoteName,
       expectedHeadSha: latestGit.headSha,
       remoteBranch: source.pullRequest.headRefName,
       previousRemoteSha: previousHead,
-      protection: delivery.pushProtection
+      refusal: (output) => delivery.pushRefusal?.(output)
     });
     const stored = await this.store.recordBranchPublication(recordablePublication(publication));
     this.emitGitHubUpdate(task.id, worktree, stored);
@@ -3366,8 +3391,7 @@ export class TaskManagerService {
    * The Git host repository a call on This computer reaches, and the checkout it runs in, for its
    * loan: the repository its input names, the one a task was opened from, the checkout's own on the
    * platform its delivery uses (`origin`, else its first remote there), or the one a listing reads
-   * (`listingRemote`). A folder added by hand reaches its GitLab remotes alone: Local only stays
-   * local whatever GitHub remote it gains. Undefined where it reaches none, so it borrows nothing.
+   * (`listingRemote`). Undefined where a folder reaches none, so it borrows nothing.
    */
   async gitHostTarget(input: {
     taskId?: string;
@@ -3381,7 +3405,6 @@ export class TaskManagerService {
     const repositoryId = task?.repositoryId ?? input.repositoryId;
     if (!repositoryId) return undefined;
     const repository = await this.requireAvailableRepository(repositoryId);
-    // A folder added by hand reaches its remotes on a host folders deliver to, and nothing else.
     if (repository.kind !== 'FOLDER') return undefined;
     const remotes = () => listCheckoutRemoteRepositories(repository.path);
     const listed = async () => {
@@ -3395,7 +3418,7 @@ export class TaskManagerService {
     };
     const named = task?.remoteSource ? taskRemoteSourceRef(task.remoteSource).repository
       : input.issue?.repository ?? input.pullRequest?.repository ?? (task ? input.remote ?? folderRemote(await remotes()) : await listed());
-    if (!named || !isFolderHost(named.provider)) return undefined;
+    if (!named) return undefined;
     // A GitLab project's namespace may hold groups within groups: the name is its last segment.
     const split = named.path.lastIndexOf('/');
     return { repositoryPath: repository.path, provider: named.provider, repository: { owner: named.path.slice(0, split), name: named.path.slice(split + 1) } };
@@ -5262,7 +5285,7 @@ export class TaskManagerService {
     // A completed turn whose Git outcome is still open is decided first.
     return this.withTaskAction(input.taskId, 'Git observation', async () => {
       await this.requireTaskWithPostRunEvidence(input.taskId);
-      return this.refreshEvidenceInternal(input);
+      return this.refreshEvidenceInternal(input, { persistOnlyIfChanged: true });
     });
   }
 
@@ -5364,7 +5387,6 @@ export class TaskManagerService {
     return storedSnapshot;
   }
 
-  /** The person the loan this runs in names authors and commits it, else the machine's own Git identity. */
   async createDeliveryCommit(input: CreateDeliveryCommitRequest): Promise<GitSnapshotRecord> {
     return this.withTaskAction(input.taskId, 'Delivery', () =>
       this.createDeliveryCommitUnlocked(input)
@@ -5447,13 +5469,28 @@ export class TaskManagerService {
     return this.preflightDelivery(task, await this.requireWorktree(task), await this.deliveryOf(task));
   }
 
+  /** The delivery check, recorded: where the branch goes and whether Task Monki may push it there. A fork is refused whatever was committed. */
   private async preflightDelivery(task: Task, worktree: WorktreeRecord, delivery: PullRequestDelivery | undefined) {
-    const preflight = delivery
-      ? await delivery.preflight(task, worktree, await this.linkedPushRemote(task, worktree))
-      : { taskId: task.id, iterationId: worktree.iterationId, worktreeId: worktree.id, status: 'MISSING_REMOTE' as const, error: LOCAL_ONLY_DELIVERY };
-    const stored = await this.store.recordGitHubPreflight(preflight);
+    const stored = await this.store.recordGitHubPreflight(delivery
+      ? await this.checkDelivery(task, worktree, delivery)
+      : { taskId: task.id, iterationId: worktree.iterationId, worktreeId: worktree.id, status: 'MISSING_REMOTE', error: LOCAL_ONLY_DELIVERY });
     this.emitGitHubUpdate(task.id, worktree, stored);
     return stored;
+  }
+
+  private async checkDelivery(task: Task, worktree: WorktreeRecord, delivery: PullRequestDelivery): ReturnType<PullRequestDelivery['preflight']> {
+    const linked = await this.linkedPushRemote(task, worktree);
+    const fork = (remote: DeliveryRemote) => ({
+      taskId: task.id, iterationId: worktree.iterationId, worktreeId: worktree.id, ...remote,
+      status: 'FORK' as const, error: `${remote.owner}/${remote.repo} is a fork, which Task Monki does not deliver to.`
+    });
+    // The loan is for the issue's repository, so another one is refused before anything reaches the host.
+    if (linked && await this.deliversToFork(task, delivery, linked)) return fork(deliveryRemote(linked));
+    const checked = await delivery.preflight(task, worktree, linked && deliveryRemote(linked));
+    const { status, remoteName, remoteUrl, host, owner, repo } = checked;
+    if (linked || status !== 'READY' || !remoteName || !remoteUrl || !host || !owner || !repo) return checked;
+    return await this.deliversToFork(task, delivery, { provider: delivery.provider, host, path: `${owner}/${repo}` })
+      ? fork({ remoteName, remoteUrl, host, owner, repo }) : checked;
   }
 
   async publishBranch(input: PublishBranchRequest) {
@@ -5475,7 +5512,6 @@ export class TaskManagerService {
     const snapshot = await this.store.snapshot();
     this.assertNoActiveTaskRun(snapshot, task.id, 'publishing the branch');
     const worktree = await this.requireWorktree(task);
-    // A fork is refused before anything reaches the host.
     await this.linkedPushRemote(task, worktree);
     const reconciled = await this.reconcilePendingBranchPublicationBeforeMutation(
       task,
@@ -5524,6 +5560,14 @@ export class TaskManagerService {
       .reduce<BranchPublicationRecord | undefined>((latest, record) => !latest || record.updatedAt > latest.updatedAt ? record : latest, undefined);
     const remoteHeads = [lastPushed?.headSha, pullRequest?.headRefName === worktree.branchName ? pullRequest.headRefOid : undefined];
 
+    const landed = await this.personsLfsPush(task, worktree, githubReady, latestGit.headSha, { remoteHeads, remoteUrl });
+    if (landed) {
+      const stored = await this.store.recordBranchPublication(recordablePublication(landed));
+      this.emitGitHubUpdate(task.id, worktree, stored);
+      await this.refreshEvidenceInternal({ taskId: task.id });
+      return stored;
+    }
+
     // The push goes to the URL as configured; records keep it without the credentials it can carry.
     await this.store.recordBranchPublishRequested(
       task,
@@ -5540,8 +5584,7 @@ export class TaskManagerService {
       ...(pushUrl ? { pushUrl } : {}),
       expectedHeadSha: latestGit.headSha,
       expectedGitCommonDir: latestGit.gitCommonDir,
-      remoteHeads,
-      protection: delivery.pushProtection
+      refusal: (output) => delivery.pushRefusal?.(output)
     });
     const stored = await this.store.recordBranchPublication(recordablePublication(publication));
     this.emitGitHubUpdate(task.id, worktree, stored);
@@ -5569,7 +5612,6 @@ export class TaskManagerService {
     const activeSnapshot = await this.store.snapshot();
     this.assertNoActiveTaskRun(activeSnapshot, task.id, 'opening a pull request');
     const worktree = await this.requireWorktree(task);
-    // A fork is refused before anything reaches the host.
     await this.linkedPushRemote(task, worktree);
     const delivery = await this.deliveryFor(task);
     let baseRef = worktree.baseRef;

@@ -14,9 +14,6 @@ in `src/renderer/model/prStatus.ts`. One set of handlers
 host's operations. Every pull request description ends with "Created with Task
 Monki".
 
-This build has no link to GitHub yet, so only GitLab projects deliver. The rules
-for GitHub below hold wherever a GitHub token is lent.
-
 ## Product Contract
 
 PR Status is the single GitHub delivery surface in the task detail Overview.
@@ -329,8 +326,9 @@ Task Monki reaches GitHub only through its API, on every host: `GitHubService`
 and `GitHubRemoteWork` make each call through `GitHubApi` from the host's own
 process, with the token its place lent for that step of that call
 (`withGitHostLoan`), for the loan's repository alone, and to GitHub's API alone.
-No GitHub CLI runs, and no stored Git credential is used. Electron main holds the
-person's link and lends a token per operation (`DesktopGitHostLender`). Git takes the loan's
+No stored Git credential is used, and GitHub CLI never makes a call: Electron main
+holds the person's link, which may ask `gh` for its sign-in, and lends a token per
+operation (`DesktopGitHostLender`). Git takes the loan's
 token from descriptor 3, and pushes and fetches go to the repository's https
 address even where the checkout's remote is SSH, with or without a loan
 (`gitHostGitAddress`). A Git command holding a loan runs no repository hook and
@@ -348,13 +346,12 @@ are shared, and Task Monki's own words become MR, `!N` and GitLab, in PR Status 
 in History alike. Push errors and check, branch and person names read as the
 platform wrote them. A task is delivered on the host its repository's record
 names: a Git host's repository on its own host; a folder added by
-hand on its remote on a host folders deliver to, GitLab, `origin` first
-(`folderRemote`); a Local only folder nowhere, which preflight records as
+hand on its remote on GitHub or GitLab, `origin` first (`folderRemote`); a Local only folder nowhere, which preflight records as
 `MISSING_REMOTE` with "This repository is Local only: none of its remotes is on
 a Git host Task Monki delivers to." (`deliveryFor` in `TaskManagerService`, `deliveryProvider` in the
 renderer, both from the record). Git's push and its recovery are the same on
-every host (`src/core/remote/BranchPublisher.ts`); what a host refuses to take
-is its adapter's `pushProtection`. The checkout's GitHub
+every host (`src/core/remote/BranchPublisher.ts`); how a host words its refusal
+of a push the person can make themselves is its adapter's `pushRefusal`. The checkout's GitHub
 remote is `origin` when it is on GitHub, otherwise the first GitHub remote
 (`upstream` first), read with the same remote grammar as GitLab's; preflight
 records its canonical host and a URL without credentials.
@@ -370,41 +367,40 @@ feedback reads `PullRequest.reviewThreads`, `latestReviews`,
 
 Where a step cannot reach a repository for a reason the person can act on,
 the host's adapter names a condition (`GitHostCondition`), said in fixed words
-with one action. GitLab's names only `NOT_CONNECTED` and `EXPIRED`, in its own
-name ("Connect GitLab to deliver."). The rest are GitHub's:
+with the step that resolves it. On this computer a host names three:
 
-| Condition | When | Words | Action |
-|---|---|---|---|
-| `NOT_CONNECTED` | No link in this place | "Connect GitHub to deliver." | Connect GitHub |
-| `EXPIRED` | GitHub refused the refresh, or a call answered 401; GitLab no longer takes the token | "Your GitLab token expired. Paste a new one." | Paste a token |
-| `NOT_COVERED` | No installation the person reaches is on the owner | "Not covered. Install Task Monki on <owner>." | Install on GitHub |
-| `NOT_SELECTED` | The owner's installation lacks the repository | "Add <repo> to Task Monki on GitHub." | Configure on GitHub |
-| `NO_PUSH` | The person may not push there | "You can't push to <repo>." | none |
-| `SSO_REQUIRED` | 403 with `X-GitHub-SSO` | "Authorize Task Monki for <org> single sign-on." | Authorize |
-| `PERMISSION_PENDING` | 403 with `X-Accepted-GitHub-Permissions` and "Resource not accessible by integration", not a rate limit | "<owner> needs to approve Task Monki's new permissions." | Review on GitHub |
+| Condition | When | Words |
+|---|---|---|
+| `NOT_CONNECTED` | No link in this place | "Connect GitHub to deliver." |
+| `EXPIRED` | The host no longer says whose the link's token is | "Your GitHub access expired. Connect GitHub again." |
+| `SSO_REQUIRED` | GitHub's 403 with `X-GitHub-SSO` | "Authorize your GitHub access for <org> single sign-on." |
 
-- `gitHostRefusalWords` is the one source of these words: the Settings card,
-  New task and delivery say an expired link in them, in its host's own way
-  back in.
+- `gitHostRefusalWords` is the one source of these words: New task and delivery
+  say them alike. Any other refusal reads in the host's own words, which name
+  what the token was not given; a repository the token does not reach reads
+  "Your GitHub access does not reach <owner>/<repo>."
 - A read whose loan main refused goes ahead without one (offline, a public
-  repository), carrying the refusal's condition: a call in it that needs a
-  token says that condition ("Your GitLab token expired. Paste a new one."),
-  or, with none named, "Connect GitLab to read <project>.", whatever it reads.
+  repository), carrying the reason: a call in it that needs a token says that
+  reason, "Could not reach GitHub. Try again." where main could not ask GitHub
+  whose the sign-in is, or, with none named, "Connect GitLab to read
+  <project>.", whatever it reads.
 - A delivery's preflight records `NOT_CONNECTED` in `GitHubRepositoryRecord.status`
-  when no loan holds the repository, on GitHub and GitLab alike, the one
-  condition a record holds; a refused loan stops the call before it records
+  when no loan holds the repository, on GitHub and GitLab alike; a refused loan
+  stops the call before it records
   anything.
 - A refused call carries its condition's words; a 401 keeps the code
-  `SIGNED_OUT`, and main hears it when the loan ends, though the call handled it: a
-  GitLab token expires once GitLab does not say whose it is. Git's refusal of a
+  `SIGNED_OUT`, and main hears it when the loan ends, though the call handled it:
+  the link expires once the host does not say whose the token is. Git's refusal of a
   loan's token counts only as Git's own `fatal: Authentication failed for
   '<the loan's address>'` in the loaned command (`GitHostTokenRefusedError`).
 - Settings › Repositories lists the repositories, then a Hosts group with one
-  row per host, GitHub's and GitLab's (`GitHostRow`), and shows each
-  repository's condition on its host, read from main when the page opens and
-  when a link changes; nothing polls. `NOT_CONNECTED` and `EXPIRED` are the
-  host rows' to say.
-- `PROTECTED_PATH` belongs to one push and stays on the branch publication.
+  row per host, GitHub's and GitLab's (`GitHostRow`), read from main as the app
+  opens, when a link changes and when the window gets the focus again, since
+  `gh` signs in and out in a terminal; nothing polls.
+- A fine-grained GitHub token has no permission for checks: GitHub answers a
+  pull request with each check run null. Checks then read as one row named
+  Checks with GitHub's own verdict on the head (`statusCheckRollup.state`), so
+  they never read as none; it has no log and no re-run.
 - Being unreachable or rate-limited is not a condition.
 
 GitLab review feedback comes from `GET .../merge_requests/:iid/discussions`
@@ -549,42 +545,41 @@ Dirty managed worktrees are allowed at the user action level because the backend
 creates a delivery commit. Conflicted, diverged, unavailable, and unknown states
 are blocked. Managed tasks also require a committed diff.
 
-### Workflow files (`PROTECTED_PATH`)
+### Pushes the person makes
 
-The connected GitHub access has no `workflows` permission, so GitHub refuses its
-push of a change to `.github/workflows/`. `publishBranch`, the one push path,
-checks this first, before any network call, so
-nothing lands partly. Each delivery names the paths its host protects:
-GitHub `.github/workflows/`, GitLab none.
+Two refusals are known before a push. The delivery stops after the commit and
+only its check records why (`GitHubRepositoryRecord.status`, with the reason as
+its error): nothing was tried, so there is no branch publication, no failed push
+on the task page, the board, the Inbox or in History, and no health warning. The
+task reads as any committed work that is not pushed.
 
-- The check lists the paths the push changes, from the branch's head on the
-  remote by Task Monki's own records (its last push of the branch, or the
-  pull request's observed head), else from the task's recorded base. Refs in
-  the checkout are never read for this: an agent can move them. A rename
-  counts as both its paths. The Git LFS check reads the same list.
-- When the change since the task's recorded base touches a protected path, the
-  publication fails with "This change edits .github/workflows/deploy.yml. The
-  connected GitHub access cannot change workflow files. Remove that change, or
-  push it yourself." It names the first path and how many more.
-- When only a newer base that Task Monki merged (and recorded as the base)
-  brings the change, it fails with "The base
-  branch changed workflow files since this branch started. Update the branch on
-  GitHub, then deliver again." Once GitHub has updated the branch, the push
-  fails with "Remote branch has newer commits" until the worktree holds that
-  update; then it publishes.
-- The failure is stored as a `FAILED` branch publication with
-  `condition: 'PROTECTED_PATH'` and the words as its error, and shows as any
-  push failure does ("Last push failed: ..."). GitHub's own refusal of a
-  workflow change, should a push reach it, is recorded the same way. Records
-  without `condition` stay valid.
+- `FORK`: before the first push, `origin` is another repository than the task's
+  issue's, or the host calls it a fork (`isFork`). The pull request would open in
+  the fork itself. It holds for as long as the folder delivers to that repository.
+- `LFS_FILES`: the paths the push changes hold Git LFS files. They are read from
+  the branch's head on the remote by Task Monki's own records, else from the
+  task's recorded base, never from refs in the checkout, which an agent can move.
+  It holds for that commit until it is pushed. Once the remote branch holds the
+  commit, because the person pushed it, the delivery goes on.
+
+PR Status then says the reason with the push command (`pushYourself` in the
+renderer's model) in place of Create draft PR, or beside Push update, which waits
+with that reason. Before a pull request exists, it shows the command too where
+the folder is on no Git host, and while its host is not connected, with Connect
+in Create draft PR's place. The command stands only while the branch holds
+commits that are not pushed and the worktree is clean. While it stands, the page
+reads the task's Git again as the person comes back to the window.
+
+A push that GitHub itself refuses is a failed push. For a workflow file the
+person's access may not change, its words name the file (`pushRefusal`): "Your
+GitHub access can't change .github/workflows/ci.yml. Push it yourself."
 
 ## Linked tasks
 
 A task opened from an issue names the issue's repository explicitly in its
 API calls, and delivers to that repository itself. A loan covers that one
 repository, so a checkout whose `origin` is a fork is refused before anything
-reaches the host, on GitHub and GitLab alike: "Task Monki delivers only to the
-repository itself, not to a fork. Push the branch to your fork yourself." The
+reaches the host, on GitHub and GitLab alike (`FORK`). The
 PR body's Summary starts with `Closes #N`, or `Related to #N` when the person
 turned off "Add “Closes #N” to the description".
 

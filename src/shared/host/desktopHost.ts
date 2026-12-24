@@ -20,8 +20,8 @@ export interface DesktopHostConfiguration {
   agentsDisabledReason?: string;
   /** Design's canvas exists where main can show it: macOS. */
   designCanvas: boolean;
-  /** GitLab's API, which the host calls with what main lends: gitlab.com's, or a stand-in's in development. */
-  gitLabApiUrl: string;
+  /** Each Git host's API, which the host calls with what main lends: its own, or a stand-in's in development. */
+  gitHostApiUrls: Record<import('../remoteWork').RemoteProvider, string>;
 }
 
 /**
@@ -35,16 +35,15 @@ export interface GitHostLendRequest {
   operation: import('../gitHost').GitHostOperation;
 }
 
-/** A loan: the token, where Git may send it, and who commits under it. */
+/** A loan: the token, and where Git may send it. */
 export interface GitHostLoan {
   token: string;
   urls: string[];
-  identity: import('../taskCommits').GitIdentity;
   /** The account the link signed in as, whose role on a repository the merge dialog reads. */
   login?: string;
 }
 
-/** Why main lent nothing: a condition the person acts on, or the host could not be reached to refresh. */
+/** Why main lent nothing: a condition the person acts on, or the host could not say whose the sign-in is. */
 export type GitHostLoanRefusal = 'NOT_CONNECTED' | 'EXPIRED' | 'UNAVAILABLE';
 
 /** Calls the host makes to main for what only the operating system's shell can do. */
@@ -93,8 +92,8 @@ export type HostToMainMessage =
   | { type: 'connection-key'; id: number; connectionId: string; request: ConnectionKeyRequest }
   | ({ type: 'git-host-lend'; id: number } & GitHostLendRequest)
   /**
-   * The host refused a token main lent (401): main drops GitHub's, and the next loan refreshes the
-   * sign-in; a GitLab token GitLab no longer takes expires.
+   * The host refused a token main lent (401): main asks it whose the token is, and the link expires
+   * when it no longer says.
    */
   | { type: 'git-host-refused'; provider: import('../remoteWork').RemoteProvider };
 

@@ -44,10 +44,11 @@ function run(cwd: string, argv: string[]) {
 }
 
 describe('the fake GitHub\'s Git server', () => {
-  it('serves an installation token only its repositories, and takes a push only from one that may write', async () => {
+  it('serves a fine-grained token only its repositories, and takes a push only from one that may write', async () => {
     const { github, server, source } = await hostedRepositories();
-    const reader = await github.issueInstallationToken({ repositories: ['octo/app'], permissions: { contents: 'read' } });
-    const writer = await github.issueInstallationToken({ repositories: ['octo/app'], permissions: { contents: 'write' } });
+    await github.setUser('dana', { id: 7, access: { 'octo/app': 'write', 'octo/other': 'write' } });
+    const reader = await github.issueToken('dana', { fineGrained: { repositories: ['octo/app'], permissions: { contents: 'read' } } });
+    const writer = await github.issueToken('dana', { fineGrained: { repositories: ['octo/app'], permissions: { contents: 'write' } } });
 
     await expect(run(source, ['ls-remote', address(server, 'app')])).rejects.toThrow();
     await expect(run(source, ['ls-remote', address(server, 'app', reader)])).resolves.toContain('refs/heads/main');
@@ -63,22 +64,20 @@ describe('the fake GitHub\'s Git server', () => {
     expect(server.requests().filter((request) => request.repository === 'octo/other').map((request) => request.status)).toContain(403);
   }, 60_000);
 
-  it('serves a member token where both the member and the installation reach, at the member\'s own level', async () => {
+  it('serves a person\'s sign-in at the person\'s own level, and a classic token only with the repo scope', async () => {
     const { github, server, source } = await hostedRepositories();
-    await github.setInstallation({ id: 176614235, repositories: ['octo/app'] });
-    await github.setUser('dana', { id: 7, access: { 'octo/app': 'write', 'octo/other': 'write' } });
+    await github.setUser('dana', { id: 7, access: { 'octo/app': 'write' } });
     await github.setUser('lee', { id: 8, access: { 'octo/app': 'read' } });
-    const dana = await github.issueMemberToken('dana');
-    const lee = await github.issueMemberToken('lee');
+    const dana = await github.issueToken('dana');
+    const lee = await github.issueToken('lee');
+    const unscoped = await github.issueToken('dana', { classic: ['gist'] });
 
     await run(source, ['push', address(server, 'app', dana), 'main:refs/heads/by-dana']);
-    // Dana may write octo/other, but the installation does not reach it.
-    await expect(run(source, ['push', address(server, 'other', dana), 'main:refs/heads/by-dana'])).rejects.toThrow();
+    await expect(run(source, ['push', address(server, 'app', unscoped), 'main:refs/heads/unscoped'])).rejects.toThrow();
     await expect(run(source, ['ls-remote', address(server, 'app', lee)])).resolves.toContain('refs/heads/main');
     await expect(run(source, ['push', address(server, 'app', lee), 'main:refs/heads/by-lee'])).rejects.toThrow();
 
     expect(await github.refSha('octo', 'app', 'refs/heads/by-dana')).toBeDefined();
-    expect(await github.refSha('octo', 'other', 'refs/heads/by-dana')).toBeUndefined();
-    expect(await github.refSha('octo', 'app', 'refs/heads/by-lee')).toBeUndefined();
+    for (const ref of ['unscoped', 'by-lee']) expect(await github.refSha('octo', 'app', `refs/heads/${ref}`)).toBeUndefined();
   }, 60_000);
 });

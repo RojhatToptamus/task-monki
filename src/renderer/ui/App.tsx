@@ -23,6 +23,7 @@ import { TaskPageSkeleton } from './TaskPageSkeleton';
 import { PageHead } from './PageHead';
 import { useNotify } from './NotifyContext';
 import type { SettingsSection } from './SettingsView';
+import { GitHostLinksProvider } from './gitHostLinks';
 import type { DetailTab } from './TaskDetail';
 import type { TaskTarget } from './TaskLists';
 import { TaskPage } from './TaskPage';
@@ -444,6 +445,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     shared.setSettingsRequest((request) => ({ section, count: (request?.count ?? 0) + 1 }));
   };
   const openConnections = () => openSettingsAt('agents');
+  const openRepositories = () => openSettingsAt('repositories');
   const openNewTask = () => {
     newTaskReturnFocusRef.current = refs.newTaskButtonRef.current;
     shared.setNewTaskOpen(true);
@@ -677,6 +679,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   return (
     // A connection that is not connected links to Settings › Agents from the pickers and New task.
     <OpenConnectionsContext.Provider value={openConnections}>
+    <GitHostLinksProvider {...(platform.local?.gitHosts ? { bridge: platform.local.gitHosts } : {})} openSettings={openRepositories}>
     <AppFrame
       rootRef={refs.appRootRef}
       inputModality={inputModality}
@@ -707,6 +710,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     >
       {page}
     </AppFrame>
+    </GitHostLinksProvider>
     </OpenConnectionsContext.Provider>
   );
 }

@@ -69,6 +69,13 @@ export class GitLabService implements PullRequestDelivery {
 
   constructor(private readonly api = new GitLabApi()) {}
 
+  async isFork(repository: RemoteRepositoryRef): Promise<boolean> {
+    const project = await this.api.request<{ forked_from_project?: unknown }>({
+      repository, endpoint: `projects/${gitLabProject(repository.path)}`, subject: repository.path
+    });
+    return Boolean(project.forked_from_project);
+  }
+
   async preflight(task: Task, worktree: WorktreeRecord, pushRemote?: DeliveryRemote): Promise<Omit<GitHubRepositoryRecord, 'id' | 'checkedAt'>> {
     const owner = { taskId: task.id, iterationId: worktree.iterationId, worktreeId: worktree.id };
     const remote = pushRemote ?? await detectGitLabRemote(worktree.worktreePath);

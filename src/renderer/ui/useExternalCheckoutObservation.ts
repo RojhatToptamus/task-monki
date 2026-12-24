@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
 
-/** Observe on opening an external task or returning to the app, never on a data reload. */
+/**
+ * Observe a task whose Git the person changes outside the app (an external checkout, a branch they
+ * push themselves) on opening it or returning to the app, never on a data reload.
+ */
 export function useExternalCheckoutObservation(input: {
   taskId?: string;
   paused: boolean;

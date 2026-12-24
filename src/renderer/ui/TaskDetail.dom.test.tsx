@@ -6,12 +6,16 @@ import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../core/agent/co
 import { EMPTY_REVIEW_DRAFT, REVIEW_REQUEST_ITEM_LIMIT, type AgentModel, type AgentRuntimeState } from '../../shared/contracts';
 import type { PullRequestCheckLog } from '../../shared/pullRequestActions';
 import { makeAgentItemRecord, makeGitSnapshotRecord, makeRunRecord, makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
+import type { GitHostLinksBridge } from '../api/platform/platform';
+import { GitHostLinksProvider } from './gitHostLinks';
 import { TaskDetail, type TaskDriveActions } from './TaskDetail';
 import { renderWithHost, runnerFacts, testHost } from '../../testSupport/hostTestKit';
 import type { RendererOperations } from '../../shared/host/operations';
 import type { HostFacts } from '../api/hostClient';
 
 const hostOps = { getApplicationPreview: vi.fn(async () => ({ name: 'fixture', hasConfigurationFile: true })), readArtifact: vi.fn(async () => 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n'), readReviewChanges: vi.fn(async () => ({ status: 'UNAVAILABLE', reason: 'NOT_RECORDED' })), listTaskCommits: vi.fn(async () => ({ status: 'UNAVAILABLE' })) } as unknown as RendererOperations;
+
+const GITHUB_REMOTE = (['fetch', 'push'] as const).map((direction) => ({ name: 'origin', url: 'https://github.com/acme/widgets.git', direction }));
 
 function detailProps(): ComponentProps<typeof TaskDetail> & {
   attachmentOptions: NonNullable<ComponentProps<typeof TaskDetail>['attachmentOptions']>;
@@ -22,7 +26,7 @@ function detailProps(): ComponentProps<typeof TaskDetail> & {
     attachmentOptions: { enabled: true, onStageBatch: vi.fn(), onDiscard: vi.fn() },
     agentInstructions: [], agentDraft: '', onPrepareTaskAgent: vi.fn(), onSavePrompt: vi.fn(), onReadAttachment: vi.fn(), onAgentDraftChange: vi.fn(), onFlushAgentDraft: vi.fn(), reviewDraft: EMPTY_REVIEW_DRAFT, onReviewDraftChange: vi.fn(),
     task: makeTaskRecord({ workflowPhase: 'IN_PROGRESS', currentWorktreeId: 'worktree-1', currentIterationId: 'iteration-1', projection: { worktree: 'PRESENT', git: 'DIRTY' } }),
-    repository: { id: 'repository-1', kind: 'GIT_HOST', gitHost: { provider: 'GITHUB', id: 'github:1', owner: 'acme', name: 'project' }, name: 'Project', path: '/tmp/project', status: 'AVAILABLE', remotes: [], createdAt: TEST_NOW, updatedAt: TEST_NOW },
+    repository: { id: 'repository-1', kind: 'FOLDER', name: 'Project', path: '/tmp/project', status: 'AVAILABLE', remotes: GITHUB_REMOTE, createdAt: TEST_NOW, updatedAt: TEST_NOW },
     worktree: { id: 'worktree-1', taskId: 'task-1', repositoryId: 'repository-1', iterationId: 'iteration-1', ownership: 'EXTERNAL', worktreePath: '/tmp/project', branchName: 'feature', baseRef: 'main', baseSha: 'abc123', status: 'PRESENT', createdAt: TEST_NOW, updatedAt: TEST_NOW },
     gitSnapshot: makeGitSnapshotRecord({ status: 'DIRTY', untrackedCount: 1 }),
     gitSnapshots: [], events: [], runs: [], sessions: [], items: [], planRevisions: [], usageSnapshots: [], settingsObservations: [], subagentObservations: [], artifacts: [], attachments: [], interactions: [],
@@ -302,6 +306,89 @@ describe('Overview decision slot', () => {
     expect(within(slot).queryByRole('button', { name: 'Mark done anyway' })).toBeNull();
     fireEvent.keyDown(within(slot).getByRole('button', { name: 'More actions' }), { key: 'ArrowDown' });
     expect(screen.getByRole('menuitem', { name: 'Mark done anyway' })).toBeTruthy();
+  });
+
+  /** A finished task in review, with one commit its branch has not pushed. */
+  function committed(remotes = GITHUB_REMOTE) {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const props = managed('MISSING', 'REVIEW');
+    props.repository = { ...props.repository!, remotes };
+    props.worktree = { ...props.worktree!, status: 'PRESENT', branchName: 'task/fix-it' };
+    props.gitSnapshot = makeGitSnapshotRecord({ status: 'COMMITTED_UNPUSHED', commitsAheadOfBase: 1, committedDiffFileCount: 1 });
+    props.run = makeRunRecord({ id: 'run-1', status: 'COMPLETED' });
+    props.runs = [props.run];
+    props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', currentRunId: 'run-1',
+      projection: { worktree: 'PRESENT', git: 'COMMITTED_UNPUSHED', agentRun: 'COMPLETED' } });
+    return props;
+  }
+  function renderLinked(props: ReturnType<typeof detailProps>, state: 'connected' | 'disconnected') {
+    const openSettings = vi.fn();
+    const bridge = {
+      status: async () => ({ state }), connect: vi.fn(), disconnect: vi.fn(), onStatus: () => () => undefined
+    } as GitHostLinksBridge;
+    render(<GitHostLinksProvider bridge={bridge} openSettings={openSettings}><TaskDetail {...props} /></GitHostLinksProvider>);
+    return openSettings;
+  }
+
+  it('shows the push command and the way to connect in place of Create draft PR while GitHub is not connected', async () => {
+    const openSettings = renderLinked(committed(), 'disconnected');
+    const card = within(await screen.findByRole('region', { name: 'Pull request' }));
+    expect(card.getByText('git push -u origin task/fix-it')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
+    fireEvent.click(card.getByRole('button', { name: 'Connect GitHub' }));
+    expect(openSettings).toHaveBeenCalledOnce();
+  });
+
+  it('offers Create draft PR and no command once GitHub is connected', async () => {
+    renderLinked(committed(), 'connected');
+    expect(await screen.findByRole('button', { name: 'Create draft PR' })).toBeTruthy();
+    expect(screen.queryByText(/^git push/u)).toBeNull();
+  });
+
+  it('shows only the push where the folder is on no Git host, and nothing where it has no remote', () => {
+    const elsewhere = GITHUB_REMOTE.map((remote) => ({ ...remote, name: 'backup', url: 'https://git.example.test/acme/widgets.git' }));
+    const view = render(<TaskDetail {...committed(elsewhere)} />);
+    expect(within(screen.getByRole('region', { name: 'Push' })).getByText('git push -u backup task/fix-it')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
+    view.unmount();
+    render(<TaskDetail {...committed([])} />);
+    expect(screen.queryByRole('region', { name: 'Push' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
+  });
+
+  /** The task's last delivery check, which found a push only the person can make. */
+  const checked = (props: ReturnType<typeof detailProps>, status: 'FORK' | 'LFS_FILES', error: string) => ({ id: 'check-1', taskId: 'task-1', iterationId: 'iteration-1',
+    worktreeId: 'worktree-1', remoteName: 'origin', host: 'github.com', owner: 'acme', repo: 'widgets', status, error, checkedAt: TEST_NOW,
+    ...(status === 'LFS_FILES' ? { headSha: props.gitSnapshot!.headSha } : {}) });
+
+  // Nothing was pushed and nothing failed: a control that could only be refused again is not offered.
+  it('says why the person pushes to a fork, with the command and no Create draft PR, under the words of any committed work', () => {
+    const props = committed();
+    const error = 'acme/widgets is a fork, which Task Monki does not deliver to.';
+    props.deliveryCheck = checked(props, 'FORK', error);
+    const view = render(<TaskDetail {...props} />);
+    const card = within(screen.getByRole('region', { name: 'Pull request' }));
+    expect(card.getByText(error)).toBeTruthy();
+    expect(card.getByText('git push -u origin task/fix-it')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
+    expect(screen.queryByText(/push failed/iu)).toBeNull();
+    // The folder delivers elsewhere since: what was found of the fork no longer holds.
+    const moved = GITHUB_REMOTE.map((remote) => ({ ...remote, url: 'https://github.com/upstream/widgets.git' }));
+    view.rerender(<TaskDetail {...props} repository={{ ...props.repository!, remotes: moved }} />);
+    expect(screen.getByRole('button', { name: 'Create draft PR' })).toBeTruthy();
+  });
+
+  it('offers Create draft PR again once the person pushed a commit with Git LFS files', () => {
+    const props = committed();
+    const error = 'This change holds Git LFS files, which Task Monki does not push.';
+    props.deliveryCheck = checked(props, 'LFS_FILES', error);
+    const view = render(<TaskDetail {...props} />);
+    expect(screen.getByText(error)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
+    view.rerender(<TaskDetail {...props} gitSnapshot={{ ...props.gitSnapshot!, status: 'PUSHED' }}
+      task={makeTaskRecord({ ...props.task, projection: { ...props.task!.projection, git: 'PUSHED' } })} />);
+    expect(screen.getByRole('button', { name: 'Create draft PR' })).toBeTruthy();
+    expect(screen.queryByText(error)).toBeNull();
   });
 
   it('keeps Create draft PR in PR Status while another step holds the Now panel', () => {

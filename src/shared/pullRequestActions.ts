@@ -34,9 +34,9 @@ export type GitHubRepositoryRole = (typeof GITHUB_REPOSITORY_ROLES)[number];
 
 /**
  * What GitHub says of a merge at the moment the dialog reads it: the person's role on the
- * repository, read by their GitHub login with the installation's grant, never their own token, and
- * the pull request's merge state at the head GitHub holds then. GitHub has no field for whether a
- * person may merge: the role says who, the merge state says whether its rules let it now.
+ * repository, read by their GitHub login, and the pull request's merge state at the head GitHub
+ * holds then. GitHub has no field for whether a person may merge: the role says who, the merge
+ * state says whether its rules let it now.
  */
 export interface PullRequestMergeGate {
   repository: { owner: string; name: string };

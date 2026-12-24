@@ -22,7 +22,7 @@ import path from 'node:path';
 import { resolveDevSeedProfile } from './devSeedProfile';
 import { DEV_SEED_AGENTS_DISABLED_REASON } from '../shared/devSeed';
 import { ConnectionKeyVault } from './connectionKeys';
-import { GitLabLink, gitLabLinkEndpoints } from './gitLabLink';
+import { createGitHostLinks, gitHostEndpoints } from './gitHostLinks';
 import type { TaskManagerAppSettings } from '../shared/agent';
 import type { AppUpdateEvent } from '../shared/contracts';
 import {
@@ -55,7 +55,7 @@ import {
 } from './rendererTrust';
 import {
   IPC_DESIGN_CANVAS_EVENT_CHANNEL,
-  IPC_GITLAB_STATUS_CHANNEL,
+  IPC_GIT_HOST_STATUS_CHANNEL,
   IPC_HOST_PORT_CHANNEL,
   IPC_HOST_STATUS_CHANNEL,
   IPC_SOFTWARE_UPDATE_CHANNEL,
@@ -79,7 +79,7 @@ let designCanvasHost: DesignCanvasHost | undefined;
 /** Connections' keys: kept here, lent to the host for one launch, never to the renderer. */
 let connectionKeys: ConnectionKeyVault | undefined;
 /** The person's Git host links: their secrets are kept here, and the host borrows a token per operation. */
-let gitLabLink: GitLabLink | undefined;
+let gitHostLinks: ReturnType<typeof createGitHostLinks> | undefined;
 let softwareUpdateController: SoftwareUpdateController | undefined;
 let ipcHandlersInstalled = false;
 let quitAfterShutdown = false;
@@ -383,20 +383,20 @@ function installConnectionKeyHandlers(): void {
   });
 }
 
-function installGitLabHandlers(): void {
-  const link = () => {
-    if (!gitLabLink) throw new Error('GitLab is not ready.');
-    return gitLabLink;
+function installGitHostHandlers(): void {
+  const link = (provider: unknown) => {
+    if (!gitHostLinks || (provider !== 'GITHUB' && provider !== 'GITLAB')) throw new Error('That Git host is not ready.');
+    return gitHostLinks[provider];
   };
-  handleTrustedIpc('gitLab:status', () => link().status());
+  handleTrustedIpc('gitHost:status', (_event, provider: unknown) => link(provider).status());
   // A pasted token goes no further than main, which checks it and keeps it.
-  handleTrustedIpc('gitLab:connect', (_event, token: unknown) => link().connect(typeof token === 'string' ? token.trim() : undefined));
-  handleTrustedIpc('gitLab:disconnect', () => link().disconnect());
+  handleTrustedIpc('gitHost:connect', (_event, provider: unknown, token: unknown) => link(provider).connect(typeof token === 'string' ? token.trim() : undefined));
+  handleTrustedIpc('gitHost:disconnect', (_event, provider: unknown) => link(provider).disconnect());
 }
 
 function installIpcHandlers(): void {
   installConnectionKeyHandlers();
-  installGitLabHandlers();
+  installGitHostHandlers();
   ipcMain.on(IPC_WINDOW_CHROME_CHANNEL, (event: IpcMainEvent) => {
     const window = mainWindow;
     const trustPolicy = rendererTrustPolicy;
@@ -659,6 +659,7 @@ function resolveDefaultRepositoryPath(): string {
 
 /** What This computer's host needs from Electron: the profile, the app's paths and main's own binary. */
 function desktopHostConfiguration(): DesktopHostConfiguration {
+  const endpoints = gitHostEndpoints(process.env, app.isPackaged);
   const defaultRepositoryPath = resolveDefaultRepositoryPath();
   const userDataDir = app.getPath('userData');
   return {
@@ -672,7 +673,7 @@ function desktopHostConfiguration(): DesktopHostConfiguration {
     providerRuntimeCwd: resolveProviderRuntimeCwd({ defaultRepositoryPath, userDataDir }),
     ...(devSeedProfileRoot ? { agentsDisabledReason: DEV_SEED_AGENTS_DISABLED_REASON } : {}),
     designCanvas: designCanvasHost !== undefined,
-    gitLabApiUrl: gitLabLinkEndpoints(process.env, app.isPackaged).apiUrl
+    gitHostApiUrls: { GITHUB: endpoints.GITHUB.apiUrl, GITLAB: endpoints.GITLAB.apiUrl }
   };
 }
 
@@ -698,8 +699,8 @@ function startHost(): HostSupervisor<MessagePortMain> {
       return {};
     },
     gitHost: {
-      lend: async (request) => (request.provider === 'GITLAB' ? gitLabLink?.lend(request) : undefined) ?? { ok: false, refusal: 'NOT_CONNECTED' },
-      refused: (provider) => { if (provider === 'GITLAB') void gitLabLink?.refused(); }
+      lend: async (request) => gitHostLinks?.[request.provider].lend(request) ?? { ok: false, refusal: 'NOT_CONNECTED' },
+      refused: (provider) => void gitHostLinks?.[provider].refused()
     },
     onStatus: (status) => {
       mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status);
@@ -771,14 +772,14 @@ void app.whenReady().then(async () => {
   // Before the host: its recovery may launch a key connection's process, which borrows the key.
   connectionKeys = new ConnectionKeyVault({ file: path.join(app.getPath('userData'), 'connection-keys.json'), encryption: safeStorage });
   await connectionKeys.load();
-  // Before the host too: its first operations may borrow GitLab's token.
-  gitLabLink = new GitLabLink({
-    file: path.join(app.getPath('userData'), 'gitlab-link.json'),
+  // Before the host too: its first operations may borrow a Git host's token.
+  gitHostLinks = createGitHostLinks({
+    userDataDir: app.getPath('userData'),
     encryption: safeStorage,
-    endpoints: gitLabLinkEndpoints(process.env, app.isPackaged),
-    emitStatus: (status) => mainWindow?.webContents.send(IPC_GITLAB_STATUS_CHANNEL, status)
+    endpoints: gitHostEndpoints(process.env, app.isPackaged),
+    emitStatus: (provider, status) => mainWindow?.webContents.send(IPC_GIT_HOST_STATUS_CHANNEL, provider, status)
   });
-  await gitLabLink.load();
+  await Promise.all(Object.values(gitHostLinks).map((link) => link.load()));
   // The host starts before the window, which shows it starting until it is ready.
   hostSupervisor = startHost();
   softwareUpdateController = new SoftwareUpdateController(

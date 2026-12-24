@@ -31,6 +31,8 @@ import { HostRequestError, isHostOffline } from '../api/hostTransports';
 import { attachmentBatchCall, readRemoteAttachment, type HubHostClient } from '../api/hubHost';
 import { resolveModelExecutionSettings, selectModel } from '../model/agentExecutionSettings';
 import { deliveryProvider } from '../model/deliveryWords';
+import { pushYourself } from '../model/pushYourself';
+import { useGitHostLinks } from './gitHostLinks';
 import { selectConfiguredRuntimeForOperation } from '../model/runtimeReadiness';
 import { runsPreview } from '../model/applicationPreviewPanel';
 import { appendToDraft } from '../model/sideQuestions';
@@ -226,8 +228,14 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const runs = records?.runs ?? [];
   const worktree = records?.worktree;
   const modalOpen = Boolean(worktreePreparation || deletion.open || commitIdentity.open);
+  // A branch the person pushes in a terminal is read again as they come back, as their own checkout is.
+  const links = useGitHostLinks();
+  const personPushes = Boolean(records && pushYourself({
+    task: records.task, repository: detail?.repository, worktree, gitSnapshot: records.gitSnapshot, check: records.deliveryCheck,
+    links: links?.statuses, hasPullRequest: Boolean(records.pullRequest)
+  })?.command);
   useExternalCheckoutObservation({
-    taskId: owner && worktree?.ownership === 'EXTERNAL' ? task?.id : undefined,
+    taskId: owner && (worktree?.ownership === 'EXTERNAL' || personPushes) ? task?.id : undefined,
     paused: context.covered || modalOpen || runs.some((candidate) =>
       ['QUEUED', 'STARTING', 'RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT', 'INTERRUPTING'].includes(candidate.status)),
     isActionPending: () => pending.current > 0,

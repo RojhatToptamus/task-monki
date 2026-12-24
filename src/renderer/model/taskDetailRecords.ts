@@ -5,6 +5,7 @@ import type {
   BranchPublicationRecord,
   CiRollupRecord,
   DomainEvent,
+  GitHubRepositoryRecord,
   GitSnapshotRecord,
   MergeSnapshotRecord,
   PullRequestSnapshotRecord,
@@ -22,6 +23,7 @@ import {
   selectActiveRun,
   selectCurrentWorktree,
   selectLatestBranchPublication,
+  selectLatestDeliveryCheck,
   selectLatestCiRollup,
   selectLatestGitSnapshot,
   selectLatestMergeSnapshot,
@@ -52,6 +54,8 @@ interface TaskDetailRecords {
   gitSnapshots: GitSnapshotRecord[];
   worktree?: WorktreeRecord;
   gitSnapshot?: GitSnapshotRecord;
+  /** The last check of where the task's branch goes and whether Task Monki pushes it there. */
+  deliveryCheck?: GitHubRepositoryRecord;
   branchPublication?: BranchPublicationRecord;
   pullRequest?: PullRequestSnapshotRecord;
   /** Every head observed for the task's pull request, so Sync knows when the branch has no commits of its own. */
@@ -87,6 +91,7 @@ export function taskDetailRecords(detail: TaskDetailSnapshot): TaskDetailRecords
     gitSnapshots: detail.gitSnapshots,
     worktree: selectCurrentWorktree(detail, task),
     gitSnapshot: selectLatestGitSnapshot(detail, task),
+    deliveryCheck: selectLatestDeliveryCheck(detail, task),
     branchPublication: selectLatestBranchPublication(detail, task),
     pullRequest,
     pullRequestHeads: leavablePullRequestHeads(task.remoteSource?.pullRequest?.headSha, detail.pullRequests, detail.branchPublications),
