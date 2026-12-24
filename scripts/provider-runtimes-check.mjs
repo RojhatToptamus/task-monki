@@ -47,7 +47,8 @@ async function assertFile(file, name, executable) {
   } catch {
     throw new Error(`${name} is missing from the application.`);
   }
-  if (!stat.isFile() || (executable && (stat.mode & 0o111) === 0)) {
+  // Windows files have no executable bit.
+  if (!stat.isFile() || (executable && process.platform !== 'win32' && (stat.mode & 0o111) === 0)) {
     throw new Error(`${name} in the application is not ${executable ? 'an executable file' : 'a file'}.`);
   }
 }

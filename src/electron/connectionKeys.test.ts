@@ -44,7 +44,7 @@ describe('ConnectionKeyVault', () => {
     const stored = await fs.readFile(file, 'utf8');
     expect(stored).not.toContain(KEY);
     expect(JSON.parse(stored)).toEqual({ keys: { 'conn-openai': { ciphertext: expect.any(String), lastFour: 'WXYZ' } } });
-    expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
 
     const restarted = open();
     await restarted.load();

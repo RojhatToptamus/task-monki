@@ -141,7 +141,7 @@ describe('selective mode', () => {
 
 describe('the main suite in two steps', () => {
   const listed = (...args) => {
-    const result = spawnSync('npx', ['vitest', 'list', '--filesOnly', ...args], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'list', '--filesOnly', ...args], { encoding: 'utf8' });
     expect(result.status).toBe(0);
     return result.stdout.split('\n').filter(Boolean);
   };
@@ -177,7 +177,8 @@ describe('a gate across a sleep', () => {
   });
 });
 
-describe('an exclusive run', () => {
+// An exclusive run ends its command's process group, which Windows does not have.
+describe.skipIf(process.platform === 'win32')('an exclusive run', () => {
   const GATE = path.join(process.cwd(), 'scripts/gate.mjs');
   const alive = (pid) => {
     try {
