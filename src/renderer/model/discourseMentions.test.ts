@@ -3,7 +3,6 @@ import {
   canRedoDiscourseMentionSelection,
   canUndoDiscourseMentionSelection,
   createDiscourseComposerMentionState,
-  DEFAULT_DISCOURSE_MENTION_SELECTION_MODE,
   findDiscourseMentionQuery,
   lastRenderedDiscourseComposerToken,
   moveDiscourseMentionActiveOption,
@@ -41,10 +40,6 @@ describe('discourse mention composer model', () => {
       tokens: [state.tokens[1]!]
     }, false)).toBeUndefined();
     expect(lastRenderedDiscourseComposerToken(state, true)?.key).toBe('AGENT:lead');
-  });
-
-  it('ships the token-only fallback until inline labels pass the rendered AT gate', () => {
-    expect(DEFAULT_DISCOURSE_MENTION_SELECTION_MODE).toBe('TOKEN_ONLY');
   });
 
   it('opens only at a token boundary and ignores email-like text', () => {

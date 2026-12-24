@@ -129,18 +129,6 @@ describe('agent session history', () => {
       .not.toHaveProperty('from');
   });
 
-  it('names the person behind a message that is not this profile\'s own: a teammate\'s request passed on, or a driver\'s words', () => {
-    const sam = { kind: 'PERSON' as const, personId: 'usr_sam', displayName: 'Sam Lee', verifiedBy: 'HUB_TOKEN' as const };
-    const dana = { ...sam, personId: 'usr_dana', displayName: 'Dana Reyes' };
-    const run = makeRunRecord({ id: 'carrying', mode: 'FOLLOW_UP', status: 'RUNNING', startedAt: '2026-07-19T12:06:00Z' });
-    const turn = sessionTurn(run, [], [
-      instruction({ id: 'request', runId: 'carrying', mode: 'FOLLOW_UP', text: 'Sam Lee, a teammate, sent this request.', author: sam, requestId: 'req-1' }),
-      instruction({ id: 'steer', runId: 'carrying', mode: 'STEER', status: 'SUBMITTED', text: 'Keep the cents.', author: dana, createdAt: '2026-07-19T12:07:00Z' })
-    ]);
-    expect(turn.opener).toMatchObject({ kind: 'prompt', from: 'Sam Lee' });
-    expect(turn.entries).toEqual([expect.objectContaining({ kind: 'message', author: 'You', from: 'Dana Reyes', text: 'Keep the cents.' })]);
-  });
-
   it('loads earlier history by page without leaving a turn outcome detached from its turn', () => {
     const turns = [turnWith('a', 30), turnWith('b', 50), turnWith('c', 100)];
     const latest = earlierHistory(turns, { first: turns.length, clip: 0 });

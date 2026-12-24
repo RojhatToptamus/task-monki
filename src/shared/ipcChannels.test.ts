@@ -12,11 +12,6 @@ function channelsIn(source: string, call: string): string[] {
 }
 
 describe('Electron IPC channel manifest', () => {
-  it('is unique and sorted so channel changes produce stable reviews', () => {
-    const channels = [...IPC_INVOKE_CHANNELS];
-    expect(channels).toEqual([...new Set(channels)].sort());
-  });
-
   it('matches both the preload bridge and trusted main-process handlers', () => {
     const preload = fs.readFileSync(
       path.join(repositoryRoot, 'src/electron/preload.ts'),

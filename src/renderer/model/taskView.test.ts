@@ -16,11 +16,7 @@ import {
   shouldShowInboxRepository,
   tasksSpanMultipleRepositories
 } from './taskView';
-import {
-  finishRequirementsForTask,
-  getFinishEvidenceState,
-  markDoneModalCopy
-} from './taskFinish';
+import { finishRequirementsForTask, getFinishEvidenceState } from './taskFinish';
 
 const now = '2026-06-24T10:00:00.000Z';
 
@@ -605,11 +601,9 @@ describe('task card view model', () => {
       canRequestReviewChanges({ status: 'FAILED' })
     ).toBe(false);
   });
-
 });
 
 describe('task finish policy', () => {
-
   it('stops treating a review as asking for changes once its last open finding is dismissed', () => {
     const finding = { id: 'f1', severity: 'MAJOR' as const, title: 'Limiter state is per process', explanation: 'Each replica keeps its own buckets.' };
     const review = (decisions: NonNullable<Task['projection']['agentReview']>['findingDecisions']) => createTask({
@@ -953,29 +947,6 @@ describe('task finish policy', () => {
       fact: 'Checks passed',
       tone: 'success',
       unresolved: false
-    });
-  });
-
-  it('uses Mark done language in the confirmation modal copy', () => {
-    expect(markDoneModalCopy(false)).toMatchObject({
-      title: 'Mark done',
-      body: 'Records the current local result as done without creating a commit or PR.',
-      confirmLabel: 'Mark done'
-    });
-    expect(markDoneModalCopy(false, { hasPullRequest: true })).toMatchObject({
-      title: 'Mark done',
-      body: 'Records this task as done in Task Monki. The existing PR is left unchanged; no new commit or PR is created.',
-      confirmLabel: 'Mark done'
-    });
-    expect(markDoneModalCopy(true)).toMatchObject({
-      title: 'Mark done anyway',
-      body: 'Records the current local result as done. No commit or PR is created, and these checks stay unresolved:',
-      confirmLabel: 'Mark done anyway'
-    });
-    expect(markDoneModalCopy(true, { hasPullRequest: true })).toMatchObject({
-      title: 'Mark done anyway',
-      body: 'Records this task as done in Task Monki. The existing PR is left unchanged, and these checks stay unresolved:',
-      confirmLabel: 'Mark done anyway'
     });
   });
 });

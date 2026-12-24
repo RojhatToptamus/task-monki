@@ -1081,7 +1081,30 @@ async function transitionScriptedRun(
   return requireRun(runtime, runId);
 }
 
+/** The files of a new scenario repository, made by Git once per test file and written for each scenario. */
+let initialRepository: Promise<ReadonlyArray<{ name: string; bytes: Buffer }>> | undefined;
+
 async function initRepository(repositoryPath: string): Promise<void> {
+  if (!initialRepository) {
+    initialRepository = createRepository(repositoryPath).then(() => readFiles(repositoryPath));
+    await initialRepository;
+    return;
+  }
+  for (const { name, bytes } of await initialRepository) {
+    await fs.mkdir(path.dirname(path.join(repositoryPath, name)), { recursive: true });
+    await fs.writeFile(path.join(repositoryPath, name), bytes);
+  }
+}
+
+async function readFiles(root: string): Promise<Array<{ name: string; bytes: Buffer }>> {
+  const entries = await fs.readdir(root, { recursive: true, withFileTypes: true });
+  return Promise.all(entries.filter((entry) => entry.isFile() && !entry.name.endsWith('.sample')).map(async (entry) => {
+    const file = path.join(entry.parentPath, entry.name);
+    return { name: path.relative(root, file), bytes: await fs.readFile(file) };
+  }));
+}
+
+async function createRepository(repositoryPath: string): Promise<void> {
   await git(repositoryPath, ['init', '-b', 'main']);
   await git(repositoryPath, ['config', 'user.email', 'task-monki@example.invalid']);
   await git(repositoryPath, ['config', 'user.name', 'Task Monki']);

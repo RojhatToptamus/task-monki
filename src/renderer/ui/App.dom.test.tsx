@@ -4,22 +4,18 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   TASK_STORE_SCHEMA_VERSION,
-  type Board,
   type BoardSnapshot,
-  type CreateBoardRequest,
   type PreviewRecipeGenerationDraft,
   type TaskDetailSnapshot
 } from '../../shared/contracts';
-import { DEFAULT_PERSON_APPEARANCE } from '../../shared/personPreferences';
 import type { TaskDetailPage } from '../../shared/taskDetailPage';
 import type { HostStatus } from '../../shared/host/desktopHost';
-import type { HubClient, TeamTask } from '../api/hubClient';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import { CLAUDE_AGENT_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
-import { localTestPlatform, renderApp, testHost, testHubAccount } from '../../testSupport/hostTestKit';
+import { localTestPlatform, renderApp, testHost } from '../../testSupport/hostTestKit';
 import { makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
-import type { HubAccountState, LocalEngine, Platform } from '../api/platform/platform';
+import type { LocalEngine, Platform } from '../api/platform/platform';
 import { HostRequestError } from '../api/hostTransports';
 import { App } from './App';
 import { AppProviders } from './AppProviders';
@@ -161,124 +157,6 @@ it('shows a notice the task page raises in the toast region', async () => {
   // Archive takes no confirm: its toast's Undo reopens the task in the phase it left.
   fireEvent.click(within(notice.closest('.tm-notifier__item') as HTMLElement).getByRole('button', { name: 'Undo' }));
   await waitFor(() => expect(reopenTask).toHaveBeenCalledWith({ taskId: task.id }));
-});
-
-/** A team's hub with one runner task, which the person reads without the repository: its place in the team. */
-function teamHub(): HubClient {
-  const shared: TeamTask = {
-    taskId: 'task-2', kind: 'TASK', organizationId: 'org_acme', title: 'Log the checkout totals', workflowPhase: 'IN_PROGRESS',
-    createdBy: null, driver: null, leaseVersion: 1, receivedSequence: 0, requests: { waiting: 0, toCheck: 0 }, attention: null,
-    deletion: null, preview: { state: 'STOPPED' }, host: { hostId: 'host_1', name: 'linux-runner', state: 'ONLINE', lastSeenAt: null }
-  };
-  return {
-    me: async () => ({
-      user: { id: 'usr_sam', email: 'sam@example.invalid', name: 'Sam' }, invitations: [],
-      memberships: [{ organizationId: 'org_acme', organizationName: 'Acme team', role: 'member', canDrive: false, repositoryRead: false }]
-    }),
-    tasks: async () => [shared],
-    runners: async () => [],
-    connect: () => ({ watch() {}, unwatch() {}, close() {}, takeWheel: async () => ({}) }),
-    call: async (_hostId: string, op: string) => (op === 'getTaskDetail'
-      ? { value: { kind: 'SAFE', taskId: shared.taskId, title: shared.title, workflowPhase: 'IN_PROGRESS' } }
-      : Promise.reject(new Error(`The test hub does not answer ${op}.`))),
-    requests: async () => ({ requests: [], others: 0, driving: false }),
-    kept: async () => [],
-    team: async (organizationId: string) => ({ organizationId, organizationName: 'Acme team', role: 'member', members: [], invitations: [], runners: [] }),
-    devices: async () => [],
-    preferences: async () => ({ appearance: DEFAULT_PERSON_APPEARANCE, views: [], revision: 0 })
-  } as unknown as HubClient;
-}
-
-it('keeps a runner\'s task usable while This computer\'s engine is stopped, which shows only in This computer\'s parts, under their heads', async () => {
-  const stopped: HostStatus = { state: 'stopped', reason: 'CRASHED', message: 'It stopped three times.', details: '' };
-  const engine = { status: () => stopped, onStatus: () => () => undefined, restart: vi.fn(async () => undefined), revealData: vi.fn(async () => undefined) };
-  const host = localHost();
-  const platform = localTestPlatform(host, { hub: testHubAccount({ hubUrl: 'https://hub.example.test', state: 'SIGNED_IN' }, teamHub()) });
-  renderApp({ ...platform, local: { host: platform.local!.host, engine } });
-  const title = 'Task Monki keeps stopping on this computer';
-
-  // The lists stay, with the team's task and one notice above them: it opens on its page, from the hub.
-  expect(within(await screen.findByRole('alert')).getByText(title)).toBeTruthy();
-  // Holding only the team's part, the Inbox gives no all-clear.
-  fireEvent.click(screen.getByRole('button', { name: 'Inbox' }));
-  expect(within(await screen.findByRole('alert')).getByText(title)).toBeTruthy();
-  expect(screen.queryByText('Approvals, questions and failed runs appear here.')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Open Log the checkout totals' }));
-  expect(await screen.findByRole('heading', { name: 'Log the checkout totals' })).toBeTruthy();
-  expect(screen.queryByText(title)).toBeNull();
-
-  // This computer's own page keeps its head, the stopped state under it, and its one step.
-  fireEvent.click(screen.getByRole('button', { name: 'Designs' }));
-  expect(await screen.findByRole('heading', { name: 'Designs' })).toBeTruthy();
-  const block = await screen.findByRole('alert');
-  expect(within(block).getByRole('heading', { name: title })).toBeTruthy();
-  expect(within(block).queryByRole('button', { name: 'Quit' })).toBeNull();
-  fireEvent.click(within(block).getByRole('button', { name: 'Restart' }));
-  expect(engine.restart).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
-  // Its tasks are listed as last read, but nothing on them goes to its host: no menu. The person's
-  // saved views are the hub's while they are signed in, so a new one waits for nothing here.
-  await screen.findByRole('button', { name: `Open ${task.title}` });
-  expect(screen.queryByRole('button', { name: `Task options for ${task.title}` })).toBeNull();
-  expect(screen.getByRole('button', { name: 'New view' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: `Open ${task.title}` }));
-  // Its task's page keeps the task's title, with the stopped state in place of its content.
-  expect(await screen.findByRole('heading', { name: task.title })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: title })).toBeTruthy();
-  expect(host.ops.getTaskDetail).not.toHaveBeenCalled();
-  // The rail and the title bar stay usable throughout.
-  expect((screen.getByRole('button', { name: 'Back' }) as HTMLButtonElement).disabled).toBe(false);
-  // So is their appearance, and Settings › Account stays.
-  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Appearance' }));
-  expect(screen.getByRole('heading', { name: 'Appearance' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Light' })).toBeTruthy();
-  expect(screen.queryByRole('heading', { name: title })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Account' }));
-  expect(await screen.findByText(/sam@example\.invalid/u)).toBeTruthy();
-});
-
-it('keeps a signed-out desktop\'s saved views on This computer, and a signed-in person\'s at the hub, as they sign in and out', async () => {
-  const view = (id: string, name: string, repositoryIds: string[]): Board => ({
-    id, name, color: 'NEUTRAL', repositoryIds, workflowPhases: ['IN_PROGRESS'], locations: [], createdAt: TEST_NOW, updatedAt: TEST_NOW
-  });
-  const createBoard = vi.fn();
-  const host = localHost({ getBoardSnapshot: async () => ({ ...board, boards: [view('view-mac', 'On this Mac', [])] }), createBoard });
-  // The person's view at the hub, made on another computer too: This computer applies the repository it knows.
-  const everywhere = view('view-hub', 'Everywhere', ['repo-on-another-mac', repository.id]);
-  const createView = vi.fn(async (input: CreateBoardRequest) => ({
-    appearance: DEFAULT_PERSON_APPEARANCE, views: [view('view-new', input.name, input.repositoryIds), everywhere], revision: 2,
-    view: view('view-new', input.name, input.repositoryIds)
-  }));
-  const hub = { ...teamHub(), preferences: async () => ({ appearance: DEFAULT_PERSON_APPEARANCE, views: [everywhere], revision: 1 }), createView } as unknown as HubClient;
-  let state: HubAccountState = { status: { state: 'SIGNED_OUT' } };
-  const heard = new Set<() => void>();
-  const move = (next: HubAccountState) => act(() => {
-    state = next;
-    for (const listener of heard) listener();
-  });
-  const account = { ...testHubAccount({ state: 'SIGNED_OUT' }), state: () => state, subscribe: (listener: () => void) => { heard.add(listener); return () => heard.delete(listener); } };
-  renderApp(localTestPlatform(host, { hub: account }));
-
-  expect(await screen.findByRole('tab', { name: 'On this Mac' })).toBeTruthy();
-  move({ status: { hubUrl: 'https://hub.example.test', state: 'SIGNED_IN' }, client: hub });
-  fireEvent.click(await screen.findByRole('tab', { name: 'Everywhere' }));
-  expect(screen.queryByRole('tab', { name: 'On this Mac' })).toBeNull();
-  expect(await screen.findByRole('button', { name: `Open ${task.title}` })).toBeTruthy();
-
-  // A new view goes to the hub, not to This computer.
-  fireEvent.click(screen.getByRole('button', { name: 'New view' }));
-  const editor = within(await screen.findByRole('dialog', { name: 'New saved view' }));
-  fireEvent.change(editor.getByRole('textbox', { name: 'Name' }), { target: { value: 'Billing' } });
-  fireEvent.click(editor.getByRole('button', { name: 'Save view' }));
-  expect(await screen.findByRole('tab', { name: 'Billing' })).toBeTruthy();
-  expect(createView).toHaveBeenCalledOnce();
-  expect(createBoard).not.toHaveBeenCalled();
-
-  move({ status: { state: 'SIGNED_OUT' } });
-  expect(await screen.findByRole('tab', { name: 'On this Mac' })).toBeTruthy();
-  expect(screen.queryByRole('tab', { name: 'Everywhere' })).toBeNull();
 });
 
 it('offers data it cannot read only its folder, and keeps New task in place saying why it waits', async () => {

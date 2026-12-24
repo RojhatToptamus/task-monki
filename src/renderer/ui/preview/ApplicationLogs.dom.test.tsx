@@ -1,8 +1,8 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PreviewStatus } from 'previewhost';
 import { ApplicationLogs } from './ApplicationLogs';
-import { renderWithHost, runnerFacts, testHost } from '../../../testSupport/hostTestKit';
+import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
 
 const api = {
   inspectApplicationPreviewConfiguration: vi.fn(),
@@ -72,34 +72,4 @@ it('searches split panes as one list in reading order, including the status mark
 
 afterEach(() => {
   vi.useRealTimers();
-});
-
-/** A runner task's log as the page reads it through the hub: all the run holds, each time. */
-function runnerLogs(readApplicationPreviewLogs: (input: { taskId: string; attemptId: string }) => Promise<unknown>) {
-  return renderWithHost(testHost({ readApplicationPreviewLogs }, { facts: runnerFacts() }));
-}
-
-it('reads a runner\'s log whole again without repeating it, and an ended run no more', async () => {
-  vi.useFakeTimers();
-  const readLogs = vi.fn(async (_input: { taskId: string; attemptId: string }) => ({ name: '', attemptId: 'serving', text: '[api] listening on 4000\n', truncated: false, cursor: 0 }));
-  const { rerender } = runnerLogs(readLogs)(<ApplicationLogs taskId="task" status={status} onSelect={() => undefined} />);
-  await act(() => vi.advanceTimersByTimeAsync(7_000));
-  expect(readLogs.mock.calls.length).toBeGreaterThan(2);
-  expect(screen.getAllByText('listening on 4000')).toHaveLength(1);
-  // Through the hub a log is read whole: no cursor goes with the read.
-  expect(readLogs.mock.calls.every(([input]) => Object.keys(input).sort().join() === 'attemptId,taskId')).toBe(true);
-  // Once the run ended, its log is read once more and is then complete.
-  rerender(<ApplicationLogs taskId="task" status={{ ...status, active: undefined, latest: { ...status.active!, state: 'stopped' } }} onSelect={() => undefined} />);
-  await act(() => vi.advanceTimersByTimeAsync(4_000));
-  const reads = readLogs.mock.calls.length;
-  await act(() => vi.advanceTimersByTimeAsync(10_000));
-  expect(readLogs.mock.calls.length).toBe(reads);
-});
-
-it('stops reading a runner\'s run whose log says it ended, though the status as last read has it running', async () => {
-  vi.useFakeTimers();
-  const readLogs = vi.fn(async () => ({ name: '', attemptId: 'serving', text: '[api] stopped\n', truncated: false, cursor: 0, live: false }));
-  runnerLogs(readLogs)(<ApplicationLogs taskId="task" status={status} onSelect={() => undefined} />);
-  await act(() => vi.advanceTimersByTimeAsync(10_000));
-  expect(readLogs).toHaveBeenCalledOnce();
 });

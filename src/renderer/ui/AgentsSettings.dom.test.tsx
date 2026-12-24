@@ -5,7 +5,7 @@ import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../../core/agent/codex/codexCapabilities';
 import { OPENCODE_RUNTIME_DESCRIPTOR } from '../../core/agent/opencode/opencodeCapabilities';
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type AgentRuntimeDescriptor } from '../../shared/agent';
-import { RUNNER_CONNECTION_WORDS, type ConnectionSummary } from '../../shared/connections';
+import { type ConnectionSummary } from '../../shared/connections';
 import type { AgentRuntimeState, AppUpdateEvent, TaskManagerAppSettings, UpdateAppSettingsRequest } from '../../shared/contracts';
 import { createConnectionsStore, type ConnectionOperations } from '../api/connections';
 import type { TeamRunner } from '../api/hubClient';
@@ -366,23 +366,5 @@ describe('Settings › Agents', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Forget ChatGPT plan?' })).getByRole('button', { name: 'Forget ChatGPT plan' }));
     await waitFor(() => expect(host.ops.forgetConnection).toHaveBeenCalledWith({ connectionId: 'conn-chatgpt' }));
     await waitFor(() => expect(host.store.state().connections?.map((connection) => connection.id)).toEqual(['system:codex', 'conn-chatgpt-new']));
-  });
-
-  it('shows the runners alone where the platform has no This computer, and asks it nothing', () => {
-    render(<AgentsSettings team={{ runners: [RUNNER] }} />);
-    expect(screen.queryByRole('heading', { name: 'This computer' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Recheck' })).toBeNull();
-    expect(screen.getAllByText('Team account')).toHaveLength(2);
-  });
-});
-
-describe('a runner with no rows', () => {
-  // Catches a runner shown as a bare title: online, its group says in one line why it holds no row.
-  it('says it has not reported its agents yet, or that it runs none', () => {
-    const { connections: _facts, ...unreported } = RUNNER;
-    const view = render(<AgentsSettings team={{ runners: [unreported] }} />);
-    expect(within(screen.getByRole('region', { name: 'linux-runner' })).getByRole('status').textContent).toBe(RUNNER_CONNECTION_WORDS.agentsUnreported);
-    view.rerender(<AgentsSettings team={{ runners: [{ ...RUNNER, connections: { ...RUNNER.connections!, agents: [] } }] }} />);
-    expect(within(screen.getByRole('region', { name: 'linux-runner' })).getByRole('status').textContent).toBe(RUNNER_CONNECTION_WORDS.noAgents);
   });
 });

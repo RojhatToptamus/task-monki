@@ -1,4 +1,4 @@
-import { runnerFacts, staticMarkupWithHost as renderToStaticMarkup, testHost } from '../../testSupport/hostTestKit';
+import { staticMarkupWithHost as renderToStaticMarkup } from '../../testSupport/hostTestKit';
 import { describe, expect, it } from 'vitest';
 import type { AgentSessionRecord, InteractionRequestRecord } from '../../shared/contracts';
 import { InteractionPanel } from './InteractionPanel';
@@ -20,19 +20,6 @@ describe('InteractionPanel', () => {
     expect(html).toContain('Allow once');
     expect(html).toContain('Allow for session');
     expect(html).not.toContain('Stop current turn');
-  });
-
-  // A runner's command policy is its operator's: its hub refuses an amendment from a driver.
-  it('offers a runner task\'s driver the same decisions without a policy amendment', () => {
-    const html = renderToStaticMarkup(
-      <InteractionPanel interactions={[commandInteraction()]} sessions={[sessionFixture()]} onRespond={async () => undefined} />,
-      testHost({}, { facts: runnerFacts() })
-    );
-
-    expect(html).not.toContain('Always allow matching commands');
-    expect(html).toContain('Deny');
-    expect(html).toContain('Allow once');
-    expect(html).toContain('Allow for session');
   });
 
   it('keeps provider rationale and policy details out of the approval surface', () => {
@@ -180,8 +167,6 @@ describe('InteractionPanel', () => {
     expect(html).not.toContain('Working directory');
     expect(html).not.toContain('/tmp/task');
   });
-
-
 });
 
 function commandInteraction(): InteractionRequestRecord {

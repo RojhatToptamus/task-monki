@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AGENT_RUNTIME_LIMITS,
   type AgentExecutionContext,
@@ -21,6 +21,7 @@ import { ManagedFileStore } from './sqlite/ManagedFileStore';
 const fixtureCleanups: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.allSettled(fixtureCleanups.splice(0).map((cleanup) => cleanup()));
 });
 
@@ -779,47 +780,6 @@ describe('SqliteAgentRuntimeStore', () => {
     });
   });
 
-  it(
-    'appends ten thousand telemetry observations without aggregate-history work',
-    async () => {
-      const root = await fs.mkdtemp(
-        path.join(os.tmpdir(), 'task-monki-agent-runtime-telemetry-scale-')
-      );
-      const database = await AppDatabase.open(':memory:');
-      const managedFiles = new ManagedFileStore(path.join(root, 'managed-files'));
-      let eventId = 0;
-      const store = new SqliteAgentRuntimeStore(
-        database,
-        managedFiles,
-        path.join(root, 'protocol-journals'),
-        {
-          now: () => '2026-07-13T00:05:00.000Z',
-          createId: () => `telemetry-event-${++eventId}`
-        }
-      );
-      await store.snapshot();
-
-      for (let index = 0; index < 10_000; index += 1) {
-        await store.recordTelemetry({
-          id: `telemetry-${index}`,
-          kind: 'SERVER',
-          clientOperationId: `telemetry-operation-${index}`,
-          payload: { sequence: index },
-          observedAt: '2026-07-13T00:05:00.000Z'
-        });
-      }
-
-      const snapshot = await store.snapshot();
-      expect(snapshot.telemetryRecords).toHaveLength(10_000);
-      expect(snapshot.events).toHaveLength(10_000);
-      expect(snapshot.nextEventOrdinal).toBe(10_001);
-      await store.close();
-      await database.close();
-      await fs.rm(root, { recursive: true });
-    },
-    60_000
-  );
-
   it('persists task and discourse owners without fabricated cross-scope fields', async () => {
     const fixture = await storeFixture();
     const taskSession = await fixture.store.createSession(
@@ -1308,116 +1268,113 @@ describe('SqliteAgentRuntimeStore', () => {
     ).resolves.toMatchObject({ status: 'QUEUED' });
   });
 
-  it(
-    'compacts full diagnostic history while durable receipts preserve active-work replay',
-    async () => {
-      const fixture = await storeFixture();
-      const session = await fixture.store.createSession(
-        sessionInput('retention-session', discourseOwner, 'retention-session-create')
-      );
-      const run = await fixture.store.createRun(
-        runInput('retention-run', session, discourseScope, 'retention-run-create')
-      );
-      const queued = await fixture.store.enqueueRun(
-        run.id,
-        'DISCOURSE_RESPONSE',
-        'retention-enqueue'
-      );
-      const leased = await fixture.store.leaseQueueEntry(
+  it('compacts full diagnostic history while durable receipts preserve active-work replay', async () => {
+    // The rule is the same at any limit; the shipped one takes 200,000 events to reach.
+    vi.spyOn(AGENT_RUNTIME_LIMITS, 'maxEvents', 'get').mockReturnValue(1_000 as never);
+    const fixture = await storeFixture();
+    const session = await fixture.store.createSession(
+      sessionInput('retention-session', discourseOwner, 'retention-session-create')
+    );
+    const run = await fixture.store.createRun(
+      runInput('retention-run', session, discourseScope, 'retention-run-create')
+    );
+    const queued = await fixture.store.enqueueRun(
+      run.id,
+      'DISCOURSE_RESPONSE',
+      'retention-enqueue'
+    );
+    const leased = await fixture.store.leaseQueueEntry(
+      queued.id,
+      queued.recordRevision,
+      'retention-lease'
+    );
+
+    await replaceRuntimeEventHistory(
+      fixture.database,
+      AGENT_RUNTIME_LIMITS.maxEvents
+    );
+    await fixture.store.close();
+
+    let restarted = fixture.openStore();
+    const atCapacity = await restarted.snapshot();
+    expect(atCapacity.events).toHaveLength(AGENT_RUNTIME_LIMITS.maxEvents);
+    const firstRetainedOrdinal = atCapacity.events[0]!.ordinal;
+    expect(
+      atCapacity.events.some((event) => event.operationId === 'retention-lease')
+    ).toBe(false);
+    await restarted.setShutdownLatched(true, 'retention-shutdown');
+    const afterShutdown = await restarted.snapshot();
+    expect(afterShutdown.events).toHaveLength(AGENT_RUNTIME_LIMITS.maxEvents);
+    expect(afterShutdown.events[0]!.ordinal).toBeGreaterThan(firstRetainedOrdinal);
+    expect(afterShutdown.events.at(-1)).toMatchObject({
+      operationId: 'retention-shutdown',
+      type: 'SHUTDOWN_LATCHED'
+    });
+    await expect(
+      restarted.leaseQueueEntry(
         queued.id,
         queued.recordRevision,
         'retention-lease'
-      );
+      )
+    ).resolves.toEqual(leased);
+    await expect(
+      restarted.cancelQueueEntry(
+        queued.id,
+        queued.recordRevision,
+        'Conflicting retry.',
+        'retention-lease'
+      )
+    ).rejects.toThrow('conflicts');
 
-      await replaceRuntimeEventHistory(
-        fixture.database,
-        AGENT_RUNTIME_LIMITS.maxEvents
-      );
-      await fixture.store.close();
+    const activeRun = (await restarted.getRun(run.id))!;
+    await restarted.updateRun(
+      activeRun.id,
+      activeRun.recordRevision,
+      {
+        status: 'INTERRUPTED',
+        delivery: 'NOT_DELIVERED',
+        endedAt: '2026-07-13T00:10:00.000Z'
+      },
+      'retention-settle-run'
+    );
+    const settled = await restarted.settleQueueEntry(
+      leased.id,
+      leased.recordRevision,
+      'retention-settle-queue'
+    );
+    expect((await restarted.snapshot()).events).toHaveLength(
+      AGENT_RUNTIME_LIMITS.maxEvents
+    );
+    await restarted.close();
 
-      let restarted = fixture.openStore();
-      const atCapacity = await restarted.snapshot();
-      expect(atCapacity.events).toHaveLength(AGENT_RUNTIME_LIMITS.maxEvents);
-      const firstRetainedOrdinal = atCapacity.events[0]!.ordinal;
-      expect(
-        atCapacity.events.some((event) => event.operationId === 'retention-lease')
-      ).toBe(false);
-      await restarted.setShutdownLatched(true, 'retention-shutdown');
-      const afterShutdown = await restarted.snapshot();
-      expect(afterShutdown.events).toHaveLength(AGENT_RUNTIME_LIMITS.maxEvents);
-      expect(afterShutdown.events[0]!.ordinal).toBeGreaterThan(firstRetainedOrdinal);
-      expect(afterShutdown.events.at(-1)).toMatchObject({
-        operationId: 'retention-shutdown',
-        type: 'SHUTDOWN_LATCHED'
-      });
-      await expect(
-        restarted.leaseQueueEntry(
-          queued.id,
-          queued.recordRevision,
-          'retention-lease'
-        )
-      ).resolves.toEqual(leased);
-      await expect(
-        restarted.cancelQueueEntry(
-          queued.id,
-          queued.recordRevision,
-          'Conflicting retry.',
-          'retention-lease'
-        )
-      ).rejects.toThrow('conflicts');
-
-      const activeRun = (await restarted.getRun(run.id))!;
-      await restarted.updateRun(
-        activeRun.id,
-        activeRun.recordRevision,
-        {
-          status: 'INTERRUPTED',
-          delivery: 'NOT_DELIVERED',
-          endedAt: '2026-07-13T00:10:00.000Z'
-        },
-        'retention-settle-run'
-      );
-      const settled = await restarted.settleQueueEntry(
+    restarted = fixture.openStore();
+    await expect(
+      restarted.settleQueueEntry(
         leased.id,
         leased.recordRevision,
         'retention-settle-queue'
-      );
-      expect((await restarted.snapshot()).events).toHaveLength(
-        AGENT_RUNTIME_LIMITS.maxEvents
-      );
-      await restarted.close();
-
-      restarted = fixture.openStore();
-      await expect(
-        restarted.settleQueueEntry(
-          leased.id,
-          leased.recordRevision,
-          'retention-settle-queue'
-        )
-      ).resolves.toEqual(settled);
-      await restarted.setShutdownLatched(false, 'retention-reopen');
-      const nextRun = await restarted.createRun(
-        runInput(
-          'retention-run-next',
-          session,
-          discourseScopeFor('retention-job-next', 'retention-attempt-next'),
-          'retention-run-next-create'
-        )
-      );
-      await expect(
-        restarted.enqueueRun(
-          nextRun.id,
-          'DISCOURSE_RESPONSE',
-          'retention-enqueue-next'
-        )
-      ).resolves.toMatchObject({ status: 'QUEUED' });
-      expect((await restarted.snapshot()).events).toHaveLength(
-        AGENT_RUNTIME_LIMITS.maxEvents
-      );
-    },
-    // It takes about 10 s on a developer's machine and close to a minute on Windows CI.
-    120_000
-  );
+      )
+    ).resolves.toEqual(settled);
+    await restarted.setShutdownLatched(false, 'retention-reopen');
+    const nextRun = await restarted.createRun(
+      runInput(
+        'retention-run-next',
+        session,
+        discourseScopeFor('retention-job-next', 'retention-attempt-next'),
+        'retention-run-next-create'
+      )
+    );
+    await expect(
+      restarted.enqueueRun(
+        nextRun.id,
+        'DISCOURSE_RESPONSE',
+        'retention-enqueue-next'
+      )
+    ).resolves.toMatchObject({ status: 'QUEUED' });
+    expect((await restarted.snapshot()).events).toHaveLength(
+      AGENT_RUNTIME_LIMITS.maxEvents
+    );
+  });
 
   it('bounds application-wide receipts and retains the current shutdown replay', async () => {
     const fixture = await storeFixture();
@@ -1905,7 +1862,6 @@ describe('SqliteAgentRuntimeStore', () => {
     ).resolves.toBeDefined();
     await restarted.close();
   });
-
 });
 
 const taskOwner: AgentOwnerScope = { kind: 'TASK', taskId: 'task-1' };

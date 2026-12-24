@@ -51,12 +51,12 @@ export async function inspectGitSnapshot(
 }
 
 async function inspectWorkingCopy(worktree: GitComparison, pullRequestHead?: PullRequestHead): Promise<GitObservation> {
+  // One status answers for the head, the branch, the upstream and the untracked files alike.
+  const statusOutput = await git(worktree.worktreePath, [...GIT_STATUS_ARGS]);
+  const parsedStatus = parseGitStatusPorcelain(statusOutput);
   const [
     repoRoot,
     gitCommonDir,
-    statusOutput,
-    headSha,
-    branch,
     upstreamSha,
     committedDiffNames,
     workingDiffNames,
@@ -66,22 +66,18 @@ async function inspectWorkingCopy(worktree: GitComparison, pullRequestHead?: Pul
   ] = await Promise.all([
     git(worktree.worktreePath, ['rev-parse', '--show-toplevel']),
     git(worktree.worktreePath, ['rev-parse', '--git-common-dir']),
-    git(worktree.worktreePath, [...GIT_STATUS_ARGS]),
-    git(worktree.worktreePath, ['rev-parse', 'HEAD']).catch(() => ''),
-    git(worktree.worktreePath, ['branch', '--show-current']).catch(() => ''),
-    git(worktree.worktreePath, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'])
-      .then((ref) => git(worktree.worktreePath, ['rev-parse', ref.trim()]))
-      .catch(() => ''),
+    parsedStatus.upstreamRef
+      ? git(worktree.worktreePath, ['rev-parse', '--verify', '--quiet', '@{upstream}']).catch(() => '')
+      : '',
     git(worktree.worktreePath, ['diff', '--name-only', `${worktree.baseSha}..HEAD`]).catch(() => ''),
     git(worktree.worktreePath, ['diff', '--name-only']).catch(() => ''),
-    buildDiffStat(worktree),
-    computeDirtyFingerprint(worktree.worktreePath),
+    buildDiffStat(worktree, parsedStatus.untrackedPaths),
+    computeDirtyFingerprint(worktree.worktreePath, statusOutput),
     git(worktree.worktreePath, ['rev-list', '--count', `${worktree.baseSha}..HEAD`])
       .then((value) => Number(value.trim()) || 0)
       .catch(() => 0)
   ]);
 
-  const parsedStatus = parseGitStatusPorcelain(statusOutput);
   const relation = pullRequestHead
     ? await relateToPullRequestHead(worktree.worktreePath, pullRequestHead)
     : undefined;
@@ -96,8 +92,8 @@ async function inspectWorkingCopy(worktree: GitComparison, pullRequestHead?: Pul
     worktreePath: worktree.worktreePath,
     repoRoot: repoRoot.trim(),
     gitCommonDir: path.resolve(worktree.worktreePath, gitCommonDir.trim()),
-    headSha: headSha.trim() || parsedStatus.headSha,
-    branch: branch.trim() || parsedStatus.branch,
+    headSha: parsedStatus.headSha,
+    branch: parsedStatus.branch,
     baseRef: worktree.baseRef,
     baseSha: worktree.baseSha,
     upstreamRef: parsedStatus.upstreamRef,
@@ -149,6 +145,7 @@ export async function buildDiffEvidence(worktree: GitComparison, strict = false)
     if (strict) throw error;
     return formatGitError(label, error);
   };
+  const untrackedPaths = await getUntrackedPaths(worktree.worktreePath);
   const [committed, staged, unstaged, untracked, stat] = await Promise.all([
     git(worktree.worktreePath, ['diff', `${worktree.baseSha}..HEAD`]).catch((error) =>
       reportError('Committed diff', error)
@@ -157,8 +154,8 @@ export async function buildDiffEvidence(worktree: GitComparison, strict = false)
       reportError('Staged diff', error)
     ),
     git(worktree.worktreePath, ['diff']).catch((error) => reportError('Unstaged diff', error)),
-    buildUntrackedDiff(worktree.worktreePath, strict),
-    buildDiffStat(worktree)
+    buildUntrackedDiff(worktree.worktreePath, untrackedPaths, strict),
+    buildDiffStat(worktree, untrackedPaths)
   ]);
   const unstagedAndUntracked = [unstaged.trim(), untracked.trim()].filter(Boolean).join('\n');
 
@@ -246,17 +243,16 @@ export function parseGitStatusPorcelain(output: string): ParsedStatus {
   return parsed;
 }
 
-async function buildDiffStat(worktree: GitComparison): Promise<string> {
+async function buildDiffStat(worktree: GitComparison, untrackedPaths: string[]): Promise<string> {
   const [committed, working, untracked] = await Promise.all([
     git(worktree.worktreePath, ['diff', '--stat', `${worktree.baseSha}..HEAD`]).catch(() => ''),
     git(worktree.worktreePath, ['diff', '--stat']).catch(() => ''),
-    buildUntrackedDiffStat(worktree.worktreePath)
+    buildUntrackedDiffStat(worktree.worktreePath, untrackedPaths)
   ]);
   return [committed.trim(), working.trim(), untracked.trim()].filter(Boolean).join('\n');
 }
 
-async function buildUntrackedDiff(worktreePath: string, strict = false): Promise<string> {
-  const paths = await getUntrackedPaths(worktreePath);
+async function buildUntrackedDiff(worktreePath: string, paths: string[], strict = false): Promise<string> {
   const chunks: string[] = [];
 
   for (const relativePath of paths) {
@@ -295,8 +291,7 @@ function syntheticAddedFileDiff(relativePath: string): string {
   ].join('\n');
 }
 
-async function buildUntrackedDiffStat(worktreePath: string): Promise<string> {
-  const paths = await getUntrackedPaths(worktreePath);
+async function buildUntrackedDiffStat(worktreePath: string, paths: string[]): Promise<string> {
   const chunks: string[] = [];
 
   for (const relativePath of paths) {
@@ -333,9 +328,8 @@ async function gitDiffAllowingChanges(cwd: string, argv: string[]): Promise<stri
   }
 }
 
-async function computeDirtyFingerprint(worktreePath: string): Promise<string> {
-  const [statusOutput, unstaged, staged] = await Promise.all([
-    git(worktreePath, [...GIT_STATUS_ARGS]).catch(() => ''),
+async function computeDirtyFingerprint(worktreePath: string, statusOutput: string): Promise<string> {
+  const [unstaged, staged] = await Promise.all([
     git(worktreePath, ['diff', '--binary']).catch(() => ''),
     git(worktreePath, ['diff', '--cached', '--binary']).catch(() => '')
   ]);

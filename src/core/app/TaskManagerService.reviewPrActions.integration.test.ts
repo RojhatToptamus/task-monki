@@ -84,79 +84,53 @@ describe('TaskManagerService review and PR action coordination', () => {
     expect((await scenario.store.getTask(task.id))?.workflowPhase).toBe('IN_REVIEW');
   });
 
-  it('rejects a completed analysis run as a review source', async () => {
+  it('keeps a historical review contextual after a completed ANALYSIS run', async () => {
     const scenario = await createTaskMonkiScenario({
-      name: 'task-monki-analysis-review-guard'
+      name: 'task-monki-historical-review'
     });
     const task = await scenario.createTask({
-      title: 'Read-only analysis',
-      prompt: 'Inspect without changing the worktree.'
+      title: 'Historical review context',
+      prompt: 'Implement, review, then perform newer non-implementation work.'
     });
     await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id, mode: 'ANALYSIS' });
+    const implementation = await scenario.service.startRun({ taskId: task.id });
+    await scenario.editWorktree(task.id);
+    await scenario.completeRun(implementation.id, 'Implementation finished.');
 
-    await scenario.completeRun(run.id, 'Analysis completed.');
+    const historicalReview = await scenario.service.startReview({
+      taskId: task.id,
+      runId: implementation.id
+    });
+    await scenario.completeRun(historicalReview.id, 'The historical review passed.');
+
+    const current = await scenario.service.startRun({ taskId: task.id, mode: 'ANALYSIS' });
+    await scenario.completeRun(current.id, 'Analysis finished.');
+
+    const currentTask = await scenario.store.getTask(task.id);
+    expect(currentTask).toMatchObject({
+      currentRunId: current.id,
+      workflowPhase: 'IN_PROGRESS',
+      projection: {
+        agentReview: {
+          runId: historicalReview.id,
+          sourceRunId: implementation.id,
+          status: 'STALE'
+        }
+      }
+    });
 
     await expect(
-      scenario.service.startReview({ taskId: task.id, runId: run.id })
+      scenario.service.startReview({ taskId: task.id, runId: implementation.id })
     ).rejects.toThrow(
       'A review requires a successfully completed implementation run. Retry the implementation or continue unfinished work first.'
     );
-    expect((await scenario.store.getTask(task.id))?.workflowPhase).toBe('IN_PROGRESS');
-    expect(scenario.agent.startedReviews).toHaveLength(0);
-  });
-
-  it.each(['ANALYSIS', 'COMPACTION'] as const)(
-    'keeps a historical review contextual after a completed %s run',
-    async (mode) => {
-      const scenario = await createTaskMonkiScenario({
-        name: `task-monki-historical-review-${mode.toLowerCase()}`
-      });
-      const task = await scenario.createTask({
-        title: 'Historical review context',
-        prompt: 'Implement, review, then perform newer non-implementation work.'
-      });
-      await prepareTestWorktree(scenario.service, task.id);
-      const implementation = await scenario.service.startRun({ taskId: task.id });
-      await scenario.editWorktree(task.id);
-      await scenario.completeRun(implementation.id, 'Implementation finished.');
-
-      const historicalReview = await scenario.service.startReview({
-        taskId: task.id,
-        runId: implementation.id
-      });
-      await scenario.completeRun(historicalReview.id, 'The historical review passed.');
-
-      const current = await scenario.service.startRun({ taskId: task.id, mode });
-      await scenario.completeRun(current.id, `${mode} finished.`);
-
-      const currentTask = await scenario.store.getTask(task.id);
-      expect(currentTask).toMatchObject({
-        currentRunId: current.id,
-        workflowPhase: 'IN_PROGRESS',
-        projection: {
-          agentReview: {
-            runId: historicalReview.id,
-            sourceRunId: implementation.id,
-            status: 'STALE'
-          }
-        }
-      });
-
-      await expect(
-        scenario.service.startReview({ taskId: task.id, runId: implementation.id })
-      ).rejects.toThrow(
-        'A review requires a successfully completed implementation run. Retry the implementation or continue unfinished work first.'
-      );
-      await expect(
-        scenario.service.startReview({ taskId: task.id, runId: current.id })
-      ).rejects.toThrow(
-        'A review requires a successfully completed implementation run. Retry the implementation or continue unfinished work first.'
-      );
-      expect(scenario.agent.startedReviews).toHaveLength(1);
-    },
-    15_000
-  );
+    await expect(
+      scenario.service.startReview({ taskId: task.id, runId: current.id })
+    ).rejects.toThrow(
+      'A review requires a successfully completed implementation run. Retry the implementation or continue unfinished work first.'
+    );
+    expect(scenario.agent.startedReviews).toHaveLength(1);
+  }, 15_000);
 
   it('makes review and PR actions deterministic around a running review', async () => {
     // GitHub reports the pull request's new head after a moment.

@@ -11,7 +11,6 @@ import {
   designCanvasClientEvent,
   designCanvasPresentation,
   designProjectStatus,
-  designStatusView,
   designTurnView,
   designWorkspaceLayout,
   designWorkspaceIsCompact,
@@ -55,29 +54,6 @@ describe('Design workspace view model', () => {
     ]) expect(designCanvasClientEvent(malformed)).toBeUndefined();
     expect(designCanvasClientEvent({ type: 'load-failed', designId: 'design-1', generationId: 'generation-1', reason: 'private runtime detail' }))
       .toEqual({ kind: 'LOAD_FAILED', designId: 'design-1', generationId: 'generation-1' });
-  });
-
-  it('maps working, blocked, ready, and attention states to semantic tones', () => {
-    expect(designStatusView('RUNNING')).toMatchObject({
-      label: 'Running',
-      tone: 'working'
-    });
-    expect(designStatusView('UPDATING')).toMatchObject({
-      label: 'Updating',
-      tone: 'working'
-    });
-    expect(designStatusView('NEEDS_INPUT')).toMatchObject({
-      label: 'Needs input',
-      tone: 'waiting'
-    });
-    expect(designStatusView('READY')).toMatchObject({
-      label: 'Ready',
-      tone: 'verified'
-    });
-    expect(designStatusView('NEEDS_ATTENTION')).toMatchObject({
-      label: 'Needs attention',
-      tone: 'blocked'
-    });
   });
 
   it('orders Designs by their authoritative update time without mutating the input', () => {

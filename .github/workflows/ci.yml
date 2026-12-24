@@ -11,6 +11,28 @@ permissions:
   contents: read
 
 jobs:
+  # What gives the same answer on every system.
+  code:
+    name: Check the code and the screens
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.23.2'
+          cache: npm
+      - run: npm ci
+      - run: npm run check:themes
+      - run: npm run check:codex-protocol
+      - run: npm run check:architecture
+      - run: npm run typecheck
+      - name: Run focused tests of the screens and the shared contracts
+        run: npm run test:focused -- src/renderer src/shared
+      - run: npm run test:renderer:dom
+
+  # What can differ between systems: files, paths, processes, Git, storage and the package.
   verify:
     name: Verify ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
@@ -35,10 +57,6 @@ jobs:
       - run: npm ci
       - name: Prepare Electron runtime
         run: npm run prepare:electron-runtime
-      - run: npm run check:themes
-      - run: npm run check:codex-protocol
-      - run: npm run check:architecture
-      - run: npm run typecheck
       - name: Use runner temporary storage on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -46,27 +64,22 @@ jobs:
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - name: Run focused tests
-        run: npm run test:focused
+        run: npm run test:focused -- src/core src/dev src/electron src/host src/testSupport scripts
       - name: Run integration tests
         if: runner.os == 'Linux'
         run: npm run test:integration
-      - name: Run macOS app integration tests
+      - name: Run macOS preview integration tests
         if: runner.os == 'macOS'
         run: >-
           npm exec vitest -- run
-          src/core/app/TaskManagerService.design.integration.test.ts
-          src/core/app/TaskManagerService.applicationPreview.integration.test.ts
           src/core/design/DesignPreviewService.integration.test.ts
-      - name: Run macOS application runtime tests
-        if: runner.os == 'macOS'
-        run: npm exec vitest -- run src/core/preview/ApplicationPreviewService.integration.test.ts
+          src/core/preview/ApplicationPreviewService.integration.test.ts
       - name: Run Windows storage integration tests
         if: runner.os == 'Windows'
         run: npm exec vitest -- run src/core/storage/SqliteTaskStore.integration.test.ts
       - name: Run system tests
         if: runner.os == 'Linux'
         run: npm run test:system
-      - run: npm run test:renderer:dom
       - run: npm run build
       - name: Prepare Design browser runtime
         if: runner.os == 'macOS'

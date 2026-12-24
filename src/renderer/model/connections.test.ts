@@ -9,7 +9,6 @@ import {
   actionLabel,
   activeSource,
   chosenSource,
-  billedTo,
   catalogOnActiveSources,
   connectionRuntimeState,
   disconnectWarning,
@@ -215,12 +214,5 @@ describe('work on an active source', () => {
     // An agent with no connections of its own still runs.
     expect(nothingToRun(none, [runtime('codex', true), runtime('opencode', true)])).toBe(false);
     expect(nothingToRun(undefined, [])).toBe(false);
-  });
-
-  it('says whom a runner turn billed in its source\'s few words, and nothing for a kind no agent declares any longer', () => {
-    expect(billedTo({ connectionId: 'conn-chatgpt-plan', kind: 'chatgpt-plan', plan: 'Plus' }, AGENTS)).toBe('ChatGPT Plus plan');
-    expect(billedTo({ connectionId: 'conn-anthropic-key', kind: 'anthropic-key' }, AGENTS)).toBe('Anthropic API key');
-    expect(billedTo({ connectionId: 'system:claude-agent-acp', kind: 'system' }, AGENTS)).toBe('Team account');
-    expect(billedTo({ connectionId: 'conn-gone', kind: 'gone-plan' }, AGENTS)).toBeUndefined();
   });
 });

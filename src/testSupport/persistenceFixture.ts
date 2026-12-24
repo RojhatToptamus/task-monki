@@ -4,9 +4,6 @@ import {
   ApplicationPersistence,
   type OpenApplicationPersistenceOptions
 } from '../core/storage/sqlite/ApplicationPersistence';
-import type { SqliteTaskStore } from '../core/storage/SqliteTaskStore';
-
-const persistenceByTaskStore = new WeakMap<SqliteTaskStore, ApplicationPersistence>();
 
 export async function openTestPersistence(
   profileRoot: string,
@@ -19,19 +16,6 @@ export async function openTestPersistence(
   });
   onTestFinished(() => persistence.close());
   return persistence;
-}
-
-export async function openTestTaskStore(
-  profileRoot: string,
-  options: Omit<OpenApplicationPersistenceOptions, 'profileRoot' | 'appVersion'> = {}
-) {
-  const persistence = await openTestPersistence(profileRoot, options);
-  persistenceByTaskStore.set(persistence.tasks, persistence);
-  return persistence.tasks;
-}
-
-export async function closeTestTaskStore(store: SqliteTaskStore): Promise<void> {
-  await persistenceByTaskStore.get(store)?.close();
 }
 
 export function taskManagerPersistenceOptions(

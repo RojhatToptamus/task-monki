@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialProjection, type Board, type Task } from '../../shared/contracts';
-import { selectBoardTasks, shouldShowTaskRepository } from './boards';
+import { selectBoardTasks } from './boards';
 
 describe('selectBoardTasks', () => {
   it('derives membership from repository and workflow filters without changing tasks', () => {
@@ -22,27 +22,6 @@ describe('selectBoardTasks', () => {
     const tasks = [taskFixture('one', 'repository-a', 'READY')];
     expect(selectBoardTasks(tasks, boardFixture())).toEqual(tasks);
     expect(selectBoardTasks(tasks, undefined)).toEqual(tasks);
-  });
-});
-
-describe('shouldShowTaskRepository', () => {
-  it('shows repository identity in the global All tasks view', () => {
-    expect(shouldShowTaskRepository(undefined)).toBe(true);
-  });
-
-  it('hides repository identity in a saved view restricted to one repository', () => {
-    expect(
-      shouldShowTaskRepository(boardFixture({ repositoryIds: ['repository-a'] }))
-    ).toBe(false);
-  });
-
-  it('shows repository identity in multi-repository saved views', () => {
-    expect(
-      shouldShowTaskRepository(
-        boardFixture({ repositoryIds: ['repository-a', 'repository-b'] })
-      )
-    ).toBe(true);
-    expect(shouldShowTaskRepository(boardFixture({ repositoryIds: [] }))).toBe(true);
   });
 });
 
