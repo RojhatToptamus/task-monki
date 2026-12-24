@@ -6,7 +6,7 @@ export function UserInputSummary({ interaction }: { interaction: InteractionRequ
   const answers = interaction.decision?.interactionType === 'USER_INPUT' ? interaction.decision.answers : undefined;
   const status = interaction.status === 'RESOLVED' ? undefined
     : interaction.status === 'RESPONDING' ? 'Confirmation pending'
-    : answers ? 'Delivery unconfirmed' : 'Not answered';
+    : answers ? 'Not confirmed' : 'Not answered';
   return <div className="interaction-answer" aria-label="Your answers">
     <dl>
       {(interaction.request as AgentUserInputRequest).questions.map((question) => <div key={question.id}>

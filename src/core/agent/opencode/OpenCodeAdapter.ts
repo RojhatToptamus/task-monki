@@ -2724,7 +2724,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
         await this.enqueueSessionOperation(sessionId, async () => {
           await this.handleRuntimeLoss(
             serverId,
-            'OpenCode session runtime exited unexpectedly.',
+            'OpenCode stopped unexpectedly.',
             sessionId
           );
           // Recovery is for the run this loss left on its server; any other run is its own start's.
@@ -5242,7 +5242,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
 
   private async handleRuntimeLoss(
     serverInstanceId: string,
-    reason = 'OpenCode session runtime exited unexpectedly.',
+    reason = 'OpenCode stopped unexpectedly.',
     owningSessionId?: string,
     runtimeRunToSettleAfterShutdownId?: string
   ): Promise<void> {

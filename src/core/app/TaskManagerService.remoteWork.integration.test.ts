@@ -76,7 +76,7 @@ describe('TaskManagerService remote work', () => {
     await expect(scenario.service.createPullRequest({ taskId: task.id })).rejects.toThrow('comes from a fork');
     // Nor is anything merged into a fork's branch, where the merge could never be pushed.
     await expect(scenario.service.mergePullRequestUpdate({ taskId: task.id, from: 'BASE' })).rejects.toThrow('comes from a fork');
-    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow('Enter an instruction');
+    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow('Say what the agent should do');
     // The request the person saves in the composer is that instruction; the pull request stays quoted data.
     await scenario.service.saveTaskPrompt({ taskId: task.id, prompt: 'Rename the fork change.' });
     await scenario.service.startRun({ taskId: task.id });
@@ -237,7 +237,7 @@ describe('TaskManagerService remote work', () => {
     await scenario.service.resolvePullRequestDiscussion({ taskId: task.id, discussionId: 'PRRT_null', resolved: true });
     expect((await github.item('acme', 'widgets', 14))!.reviewThreads![0]).toMatchObject({ resolved: true });
     await expect(scenario.service.resolvePullRequestDiscussion({ taskId: task.id, discussionId: 'PRR_1', resolved: true }))
-      .rejects.toThrow('has not read this thread');
+      .rejects.toThrow('This thread is new');
     // Only people who reviewed can be asked again, and only discussions Task Monki read can be answered.
     await expect(scenario.service.replyToPullRequest({ taskId: task.id, replies: [], requestReviewFrom: ['mallory'] }))
       .rejects.toThrow('Ask only people who reviewed');

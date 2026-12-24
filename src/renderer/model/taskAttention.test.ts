@@ -17,12 +17,12 @@ describe('describeTaskAttention', () => {
     {
       name: 'ambiguous recovery',
       task: makeTaskRecord({ projection: { agentRun: 'RECOVERY_REQUIRED' } }),
-      expected: { label: 'Recovery required', tone: 'error' }
+      expected: { label: 'Connection lost', tone: 'error' }
     },
     {
       name: 'lost runtime',
       task: makeTaskRecord({ projection: { agentRun: 'LOST' } }),
-      expected: { label: 'Runtime lost', tone: 'error' }
+      expected: { label: 'Connection lost', tone: 'error' }
     },
     {
       name: 'failed implementation',
@@ -81,7 +81,7 @@ describe('describeTaskAttention', () => {
           summary: 'GitHub merge state: NOT_MERGED.'
         }
       }),
-      expected: { label: 'Delivery needs attention', tone: 'error' }
+      expected: { label: 'Pull request needs attention', tone: 'error' }
     }
   ])('selects the highest-priority $name state', ({ task, expected }) => {
     expect(describeTaskAttention(task)).toMatchObject(expected);
@@ -135,11 +135,11 @@ describe('describeTaskAttention', () => {
     }))).toMatchObject({ label: 'Checkout missing' });
     expect(describeTaskAttention(makeTaskRecord({
       workflowPhase: 'READY',
-      projection: { ...unlinked, worktree: 'PRESENT', summary: 'Branch publication failed; reconcile remote state before retry.' }
+      projection: { ...unlinked, worktree: 'PRESENT', summary: 'The push failed.' }
     }))).toEqual({
       label: 'Needs attention',
       kind: 'failure',
-      detail: 'Branch publication failed; reconcile remote state before retry.',
+      detail: 'The push failed.',
       tone: 'error'
     });
   });
@@ -286,7 +286,7 @@ describe('describeTaskAttention', () => {
       })
     );
 
-    expect(delivery).toEqual({ label: 'Delivery needs attention', kind: 'delivery', tone: 'error' });
+    expect(delivery).toEqual({ label: 'Pull request needs attention', kind: 'delivery', tone: 'error' });
     expect(JSON.stringify(delivery)).not.toContain('NOT_MERGED');
     expect(describeTaskAttention(makeTaskRecord())).toBeUndefined();
   });

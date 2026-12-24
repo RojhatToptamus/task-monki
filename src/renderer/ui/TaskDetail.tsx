@@ -139,6 +139,7 @@ import {
 } from '../model/taskFinish';
 import type { FinishRequirement } from '../model/taskFinish';
 import type { Tone } from '../model/viewTypes';
+import { repositoryDisplayPath } from '../model/repositories';
 import { humanizeEnum } from './display';
 import {
   buildFailingChecksInvestigationPrompt,
@@ -207,7 +208,7 @@ import { CommandWell } from './CommandWell';
 import { useGitHostLinks } from './gitHostLinks';
 import { buildMergeConflictPromptTemplate, startsFromExistingWork } from '../../shared/promptTemplates';
 import { droppedStartReason, worktreeSetupHold } from '../../shared/repositorySetup';
-import { runnerAttributionRows, runnerAuthorshipNotes, runnerDeliveryState, runnerDeliveryView } from '../model/teamDelivery';
+import { runnerAttributionRows, runnerAuthorshipNotes, runnerDeliveryState } from '../model/teamDelivery';
 import { runnerAwayWork, runnerAwayWords, runnerPresence, runnerStateWords, teamDetailStatus, teamLifecycle, teamPhaseStatus } from '../model/team';
 import { teamCardStatus } from '../model/taskList';
 import { archiveHeld } from '../model/teamDriving';
@@ -686,20 +687,18 @@ export function TaskDetail(props: TaskDetailProps) {
         checksMayNotHaveStarted: props.checksMayNotHaveStarted
       })
     : undefined;
-  // Where the checkout is the runner's, a step the person would take in it is said as the fact it rests on.
-  const hostPrStatus = desktopPrStatus && !checkout ? runnerDeliveryView(desktopPrStatus, provider) : desktopPrStatus;
   const gitHostLinks = useGitHostLinks();
-  const ownPush = checkout && task && hostPrStatus
-    ? pushYourself({ task, repository: props.repository, worktree, gitSnapshot, check: props.deliveryCheck, links: gitHostLinks?.statuses, hasPullRequest: hostPrStatus.hasPullRequest })
+  const ownPush = checkout && task && desktopPrStatus
+    ? pushYourself({ task, repository: props.repository, worktree, gitSnapshot, check: props.deliveryCheck, links: gitHostLinks?.statuses, hasPullRequest: desktopPrStatus.hasPullRequest })
     : undefined;
   // A branch the person pushes themselves is neither pushed nor opened from here: the reason stands
   // in place of what the branch waits on, and where there is no host, only the push is left to show.
-  const prStatus = hostPrStatus && ownPush ? {
-    ...hostPrStatus,
+  const prStatus = desktopPrStatus && ownPush ? {
+    ...desktopPrStatus,
     canCreateDraftPr: false,
     ...(ownPush.reason ? { overviewRelevant: true, leadLine: ownPush.reason, pushUpdateDisabledReason: ownPush.reason } : {}),
     ...(ownPush.noHost ? { overviewRelevant: Boolean(ownPush.command) } : {})
-  } : hostPrStatus;
+  } : desktopPrStatus;
   // A read that failed holds the next one a while, whoever views the task.
   const refreshHeldUntil = useMemo(() => pullRequestRefreshHold(props.events, pullRequest?.observedAt), [props.events, pullRequest?.observedAt]);
   const refreshHeld = useBefore(refreshHeldUntil);
@@ -1126,7 +1125,7 @@ export function TaskDetail(props: TaskDetailProps) {
     return (
       <main className="tm-detail">
         <div className="tm-detail__body">
-          <div className="tm-grid__empty">Select a task to inspect isolated evidence.</div>
+          <div className="tm-grid__empty">No task selected</div>
         </div>
       </main>
     );
@@ -1134,7 +1133,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
   const executionSettings = draftSettings?.taskId === task.id ? draftSettings.settings : task.agentSettings;
   // A repository This computer lost is reconnected before a start.
-  const repositoryHeld = checkout && props.repository?.status !== 'AVAILABLE' ? 'Reconnect this repository before running repository actions.' : undefined;
+  const repositoryHeld = checkout && props.repository?.status !== 'AVAILABLE' ? 'Reconnect this repository first.' : undefined;
   // A new worktree's setup runs before the first turn.
   const setupHeld = worktreeSetupHold(worktree?.setup);
   const startWithSettings = (taskId: string, instruction?: string, reviewRequest?: ReviewRequestRecord) =>
@@ -1212,7 +1211,7 @@ export function TaskDetail(props: TaskDetailProps) {
   });
   // Through a runner, every step held while it is offline, and its pushes while it cannot deliver.
   const prActionState = !checkout
-    ? runnerDeliveryState(desktopPrActionState, { provider, away })
+    ? runnerDeliveryState(desktopPrActionState, { away })
     : desktopPrActionState;
   const overviewPreview = progressTurn ? conversationPreview(progressTurn) : undefined;
   const resultReport = progressTurn ? conversationAnswer(progressTurn) : undefined;
@@ -1467,7 +1466,7 @@ export function TaskDetail(props: TaskDetailProps) {
         'review-running': 'Review is running.',
         'implementation-running': 'Implementation is running.',
         'question-running': 'Waiting for the answer to a question.',
-        'delivery-running': 'A delivery action is in progress.'
+        'delivery-running': 'A pull request action is in progress.'
       }[reviewActionsPausedReason]
     : undefined;
   const taskActionBusyTitle = 'Another task action is in progress.';
@@ -1492,7 +1491,7 @@ export function TaskDetail(props: TaskDetailProps) {
     ) {
       return {
         disabled: true,
-        title: 'Reconnect this repository before running repository actions.'
+        title: 'Reconnect this repository first.'
       };
     }
     switch (id) {
@@ -1502,9 +1501,9 @@ export function TaskDetail(props: TaskDetailProps) {
           (!hasActionableReviewSource
             ? importedBeforeFirstRun
               ? gitSnapshot?.operationInProgress
-                ? 'Finish the current Git operation before starting review.'
-                : 'Refresh or reconnect the checkout before starting review.'
-              : 'Complete an implementation run before starting review.'
+                ? 'Finish the merge or rebase in Git first.'
+                : 'Refresh the checkout first.'
+              : 'Let the agent finish first.'
             : reviewActionPauseTitle ?? (busy ? taskActionBusyTitle : undefined));
         return {
           disabled: Boolean(title),
@@ -1513,20 +1512,20 @@ export function TaskDetail(props: TaskDetailProps) {
       }
       case 'request-changes': {
         const title = reviewActionPauseTitle ?? (
-          reviewActionBusy ? 'A review action is in progress.' : undefined
+          reviewActionBusy ? 'The review is starting or stopping.' : undefined
         );
         return { disabled: Boolean(title), title };
       }
       case 'commit': {
         const title = !canCreateDeliveryCommit(task, worktree)
-          ? 'A delivery commit is not available for the current tree.'
+          ? 'There is nothing to commit.'
           : reviewActionPauseTitle ?? (busy ? taskActionBusyTitle : undefined);
         return { disabled: Boolean(title), title };
       }
       case 'mark-done':
       case 'mark-done-anyway': {
         const title = finishEvidence.mode === 'blocked'
-          ? 'Finish requirements are still blocked.'
+          ? 'It needs a merged pull request first.'
           : reviewActionPauseTitle ?? (busy ? taskActionBusyTitle : undefined);
         return { disabled: Boolean(title), title };
       }
@@ -1598,14 +1597,6 @@ export function TaskDetail(props: TaskDetailProps) {
       task.projection.githubPullRequestNumber ||
       task.projection.githubPullRequestUrl
   );
-  const finishEvidence = getFinishEvidenceState(
-    task,
-    effectiveReviewGateStatus(reviewGate),
-    dirtyFileCount,
-    finishMergeStatus,
-    finishCiStatus,
-    finishVerifiedChecksEvidence
-  );
   const finishRequirements = finishRequirementsForTask(
     task,
     reviewPending ? 'RUNNING' : effectiveReviewGateStatus(reviewGate),
@@ -1614,6 +1605,7 @@ export function TaskDetail(props: TaskDetailProps) {
     finishCiStatus,
     finishVerifiedChecksEvidence
   );
+  const finishEvidence = getFinishEvidenceState(finishRequirements);
   const runFailure = describeRunFailureBanner(task, run);
 
   // The single "what next" model for the rail. Kept in one place so the header,
@@ -1726,7 +1718,7 @@ export function TaskDetail(props: TaskDetailProps) {
   })();
   const repositoryBlockedReason =
     props.repository?.status !== 'AVAILABLE'
-      ? 'Reconnect this repository before running repository actions.'
+      ? 'Reconnect this repository first.'
       : undefined;
   // A turn runs on the connection the task names, its runtime's own login where it names none:
   // that connection's catalog gates the start, never the runtime's, which is the own login's.
@@ -1815,7 +1807,7 @@ export function TaskDetail(props: TaskDetailProps) {
             secondary={canStop ? [{
               label: 'Stop review',
               disabled: reviewActionBusy,
-              reason: reviewActionBusy ? 'A review action is in progress.' : undefined,
+              reason: reviewActionBusy ? 'The review is starting or stopping.' : undefined,
               state: review.state('stop'),
               onClick: () => reviewRun && void stopReview(reviewRun.id)
             }] : []}
@@ -2028,7 +2020,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // Now panel, the Delivery section and the finishing facts.
   const deliveryChoices = (() => {
     const pause = prActionState.pauseReason;
-    const agentStepReason = pause ?? (!deliverySourceRun && !importedBeforeFirstRun ? 'No completed run is available.' : undefined);
+    const agentStepReason = pause ?? (!deliverySourceRun && !importedBeforeFirstRun ? 'The agent has not finished a run yet.' : undefined);
     const createOrPushReason = prActionState.createOrPushDisabled ? prActionState.createOrPushReason : undefined;
     // A step's control: pressed while it runs, and its failure under the actions until it runs again.
     const deliver = (step: DeliveryKey, work: () => Promise<void>) => ({ onClick: () => void delivery.run(work, step), state: delivery.state(step) });
@@ -2244,7 +2236,7 @@ export function TaskDetail(props: TaskDetailProps) {
       ) : null}
       {/* The branch is in the page header. */}
       {externalWork && worktree ? (
-        <PropRow label="Checkout" value={<code title={worktree.worktreePath}>{worktree.worktreePath}</code>} />
+        <PropRow label="Checkout" value={<code title={worktree.worktreePath}>{repositoryDisplayPath(worktree.worktreePath)}</code>} />
       ) : null}
     </dl>
   );
@@ -2343,7 +2335,6 @@ export function TaskDetail(props: TaskDetailProps) {
         .filter((candidate) => candidate.preflight.runtime.id === task.runtimeId)}
       onDiscoverModels={props.onDiscoverAgentRuntimeModels}
       threadId={askThread.id}
-      implementationActive={Boolean(activeImplementationRun)}
       draft={askDraft}
       onDraftChange={setAskDraft}
       subject={askSubject}
@@ -2893,9 +2884,6 @@ export function TaskDetail(props: TaskDetailProps) {
               {...(team ? { nameOf: named } : {})}
             />
             <TaskHealthFindings findings={task.projection.findings} />
-            <div className="tm-debug__notice">
-              Provider diagnostics are for troubleshooting. Verified evidence remains the source of truth.
-            </div>
             <SubagentHierarchyPanel
               sessions={sessions}
               runs={props.runs}
@@ -2942,7 +2930,6 @@ export function TaskDetail(props: TaskDetailProps) {
       <Presence>{markDoneModal ? (
         <MarkDoneModal
           withIssues={markDoneModal === 'issues'}
-          warnings={markDoneModal === 'issues' ? finishEvidence.warnings : []}
           hasPullRequest={hasPullRequest}
           requirements={
             markDoneModal === 'issues'
@@ -3151,9 +3138,6 @@ function TaskHealthFindings({ findings }: { findings: Finding[] }) {
       <div className="card__header">
         <div>
           <h3>Task health</h3>
-          <p className="tm-panel__lead">
-            Current projection and runtime findings.
-          </p>
         </div>
         <span className="tm-healthfindings__count">{findings.length}</span>
       </div>

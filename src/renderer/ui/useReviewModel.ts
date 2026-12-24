@@ -1275,13 +1275,13 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     ? { ...props.brief, ...(props.brief.round ? { round: { ...props.brief.round, onShowItem: actions.showRequestItem } } : {}) }
     : undefined;
   const unavailable = diff.away ?? (loading ? 'Loading changes…'
-    : diff.error ? 'The captured diff could not be read.'
-      : diff.missing ? (props.historical ? 'This capture has no diff.' : 'No changes captured yet.')
-        : diff.inspection.completeness === 'UNINTERPRETABLE' ? 'The captured paths could not be read.'
+    : diff.error ? 'The changes could not be read.'
+      : diff.missing ? (props.historical ? 'No changes were kept from then.' : 'No changes yet')
+        : diff.inspection.completeness === 'UNINTERPRETABLE' ? 'The changes could not be read.'
           : undefined);
   // An incomplete capture never reads as empty: missing paths are unknown, not absent.
   const emptyScope = !unavailable && files.length === 0
-    ? diff.inspection.completeness === 'INCOMPLETE' && !history ? 'No paths could be confirmed from the incomplete capture.' : scoped.empty
+    ? diff.inspection.completeness === 'INCOMPLETE' && !history ? 'The changes could not be read fully.' : scoped.empty
     : undefined;
 
   return {

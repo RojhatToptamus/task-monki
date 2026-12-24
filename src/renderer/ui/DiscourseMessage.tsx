@@ -75,7 +75,7 @@ export function DiscourseMessage({
   }, []);
   const copyMessage = async () => {
     try {
-      if (!navigator.clipboard) throw new Error('Clipboard access is unavailable.');
+      if (!navigator.clipboard) throw new Error('The clipboard is not available.');
       await navigator.clipboard.writeText(message.body);
       setCopyState('copied');
     } catch {
@@ -175,7 +175,7 @@ export function DiscourseMessage({
         ) : null}
         {job?.freshnessAtCompletion === 'CHANGED_DURING_JOB' ? (
           <p className="tm-discourse-message__stale-note">
-            Context changed while this response was running. It is preserved for history, not accepted as current evidence.
+            The sources changed while the agent answered.
           </p>
         ) : null}
         <MessageContent user={user} className="tm-discourse-message__content">{message.status === 'TOMBSTONE' ? (

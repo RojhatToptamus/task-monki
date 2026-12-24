@@ -23,7 +23,7 @@ describe('review activity model', () => {
         }),
         itemFixture({
           runId: reviewRun.id,
-          payload: { text: 'Progress: Inspecting changed files for regressions.' },
+          payload: { text: 'Progress: Reading the changes.' },
           providerCompletedAt: '2026-07-07T10:06:00.000Z'
         }),
         itemFixture({
@@ -55,7 +55,7 @@ describe('review activity model', () => {
       ]
     });
 
-    expect(view).toEqual({ label: 'Preparing review context.' });
+    expect(view).toEqual({ label: 'Reading the changes.' });
     expect(JSON.stringify(view)).not.toContain('/bin/zsh');
     expect(JSON.stringify(view)).not.toContain('git diff');
   });
@@ -175,7 +175,7 @@ describe('review activity model', () => {
       ]
     });
 
-    expect(view).toEqual({ label: 'Preparing review context.' });
+    expect(view).toEqual({ label: 'Reading the changes.' });
   });
 
   it('maps final review JSON to a compact activity label instead of raw output', () => {
@@ -226,7 +226,7 @@ describe('review activity model', () => {
         useRunActivity: false,
         items: []
       })
-    ).toEqual({ label: 'Preparing review context.' });
+    ).toEqual({ label: 'Reading the changes.' });
   });
 
   it('does not reuse activity from a terminal previous review while a new review starts', () => {
@@ -248,7 +248,7 @@ describe('review activity model', () => {
           })
         ]
       })
-    ).toEqual({ label: 'Preparing review context.' });
+    ).toEqual({ label: 'Reading the changes.' });
   });
 });
 
@@ -283,7 +283,7 @@ function itemFixture(input: Partial<AgentItemRecord> = {}): AgentItemRecord {
     providerItemId: 'item-1',
     type: 'AGENT_MESSAGE',
     status: 'COMPLETED',
-    payload: { text: 'Progress: Inspecting changed files for regressions.' },
+    payload: { text: 'Progress: Reading the changes.' },
     createdAt: '2026-07-07T10:00:00.000Z',
     updatedAt: '2026-07-07T10:00:00.000Z',
     ...input

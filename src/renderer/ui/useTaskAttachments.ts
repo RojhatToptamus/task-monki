@@ -213,7 +213,7 @@ export function useTaskAttachments(
       return;
     }
     if (!options.onReadDraftAttachment) {
-      setOverflowError('Saved draft files cannot be read in this app build.');
+      setOverflowError('The draft’s files cannot be read here.');
       return;
     }
     restoredDraftIdRef.current = draft.id;
@@ -235,7 +235,7 @@ export function useTaskAttachments(
         content.byteCount !== record.byteCount ||
         content.bytes.byteLength !== record.byteCount
       ) {
-        throw new Error('Saved draft attachment metadata changed.');
+        throw new Error('The draft’s files changed. Add them again.');
       }
       const file = new File([content.bytes], content.displayName, {
         type: content.mediaType
@@ -277,7 +277,7 @@ export function useTaskAttachments(
           setOverflowError(
             error instanceof Error
               ? error.message
-              : 'Saved draft files could not be loaded.'
+              : 'The draft’s files could not be read.'
           );
         }
       })

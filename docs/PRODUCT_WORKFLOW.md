@@ -499,7 +499,7 @@ across surfaces.
     shows a change against the base. A worktree with no change stays In
     Progress with the agent's last message, whatever the agent reported.
   - The provider's completion does not move the task. The turn stays In
-    Progress, its Result showing "Capturing Git changes…", until Task Monki
+    Progress, its Result showing "Reading the changes…", until Task Monki
     records its Git outcome from the post-run snapshot: Review, or blocked
     with its cause. A failed capture leaves the turn In Progress with
     its changes unknown; Move to review captures again and decides, as does

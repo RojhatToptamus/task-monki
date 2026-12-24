@@ -260,14 +260,14 @@ export function reduceRun(run: RunRecord, event: DomainEvent): RunRecord {
         recoveryState: 'REQUIRES_USER_ACTION',
         terminalReason:
           getString(event.payload, 'reason') ??
-          'Provider mutation delivery could not be confirmed.'
+          'It is not clear whether the agent got the message.'
       };
     case 'AGENT_RUNTIME_LOST':
       return {
         ...run,
         status: 'RECOVERY_REQUIRED',
         recoveryState: 'RECONCILING',
-        terminalReason: getString(event.payload, 'reason') ?? 'Agent runtime exited.'
+        terminalReason: getString(event.payload, 'reason') ?? 'The connection to the agent was lost.'
       };
     case 'AGENT_RUNTIME_RECONCILED':
       return {
@@ -378,7 +378,7 @@ export function reduceProjection(
         summary:
           getString(event.payload, 'status') === 'VALID'
             ? 'Repository preflight passed.'
-            : 'Repository preflight failed.',
+            : 'The folder could not be read as a Git repository.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -431,7 +431,7 @@ export function reduceProjection(
         ...base,
         worktree: 'ERROR',
         health: 'ERROR',
-        summary: 'Worktree creation or verification failed.',
+        summary: 'The worktree could not be set up.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -456,7 +456,7 @@ export function reduceProjection(
         ...base,
         requestedAction: 'FAILED',
         health: 'BLOCKED',
-        summary: getString(event.payload, 'reason') ?? 'Workflow transition blocked by missing evidence.',
+        summary: getString(event.payload, 'reason') ?? 'The task could not move on.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -513,7 +513,7 @@ export function reduceProjection(
         ...base,
         githubRepository: getGitHubRepositoryStatus(event.payload) ?? base.githubRepository,
         health: preflightNeedsAttention(event.payload) ? maxHealth(base.health, 'WARNING') : base.health,
-        summary: preflightNeedsAttention(event.payload) ? 'The Git host check needs attention.'
+        summary: preflightNeedsAttention(event.payload) ? 'GitHub or GitLab could not be read.'
           : getGitHubRepositoryStatus(event.payload) === 'READY' ? 'The Git host is ready.' : base.summary,
         findings,
         updatedAt: event.receivedAt
@@ -542,7 +542,7 @@ export function reduceProjection(
         ...base,
         branchPublication: getString(event.payload, 'status') === 'AMBIGUOUS' ? 'AMBIGUOUS' : 'FAILED',
         health: 'ERROR',
-        summary: 'Branch publication failed; reconcile remote state before retry.',
+        summary: 'The push failed.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -652,7 +652,7 @@ export function reduceProjection(
       return {
         ...base,
         health: maxHealth(base.health, 'WARNING'),
-        summary: 'The agent runtime emitted malformed or incomplete protocol output.',
+        summary: 'The agent sent something Task Monki could not read.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -684,7 +684,7 @@ export function reduceProjection(
         agentRun: 'FAILED',
         agentReview: reduceAgentReview(base.agentReview, event, run),
         health: 'ERROR',
-        summary: 'Agent turn failed. Review provider activity and diagnostics.',
+        summary: 'The agent failed.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -695,14 +695,14 @@ export function reduceProjection(
         agentRun: 'INTERRUPTED',
         agentReview: reduceAgentReview(base.agentReview, event, run),
         health: 'WARNING',
-        summary: 'Agent turn was interrupted; the session remains available for continuation.',
+        summary: 'The agent was stopped.',
         findings,
         updatedAt: event.receivedAt
       };
     case 'IMPLEMENTATION_OUTCOME_BLOCKED': {
       const reason =
         getString(event.payload, 'reason') ??
-        'Implementation needs another pass before review.';
+        'The agent changed no files.';
       return {
         ...base,
         requestedAction: 'FAILED',
@@ -735,7 +735,7 @@ export function reduceProjection(
         agentReview: reduceAgentReview(base.agentReview, event, run),
         health: 'WARNING',
         summary:
-          'Turn submission may have reached the provider. Task Monki will not resubmit it automatically.',
+          'It is not clear whether the agent got the message.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -754,7 +754,7 @@ export function reduceProjection(
         agentRun: 'RECOVERY_REQUIRED',
         agentReview: reduceAgentReview(base.agentReview, event, run),
         health: 'WARNING',
-        summary: 'The agent runtime exited; Task Monki is reconciling the persisted session.',
+        summary: 'The connection to the agent was lost.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -772,7 +772,7 @@ export function reduceProjection(
         summary:
           getString(event.payload, 'recoveryState') === 'RECOVERED'
             ? 'Agent session state was reconciled after runtime restart.'
-            : 'Agent session recovery requires user action.',
+            : 'The connection to the agent was lost.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -894,7 +894,7 @@ function reduceAgentReview(
             getString(event.payload, 'beforeGitSnapshotId') ?? run?.beforeGitSnapshotId,
           reviewedHeadSha: getString(event.payload, 'reviewedHeadSha'),
           reviewedDirtyFingerprint: getString(event.payload, 'reviewedDirtyFingerprint'),
-          summary: 'An agent is reviewing the current diff.',
+          summary: 'The agent is reading the changes.',
           findingDecisions: [],
           // A stored walkthrough stays as earlier context until this review's own outcome.
           ...(base.walkthrough?.status === 'STORED' ? { walkthrough: base.walkthrough } : {}),
@@ -916,7 +916,7 @@ function reduceAgentReview(
         return {
           ...base,
           status: 'STALE',
-          summary: 'Newer work started after this agent review.',
+          summary: 'The agent worked on after this review.',
           updatedAt: event.receivedAt
         };
       }
@@ -938,7 +938,7 @@ function reduceAgentReview(
         result,
         summary:
           result?.summary ??
-          'Agent review completed, but no structured pass/fail verdict was provided.',
+          'The review finished without a clear verdict.',
         ...(walkthrough ? { walkthrough } : {}),
         updatedAt: event.receivedAt
       };
@@ -956,7 +956,7 @@ function reduceAgentReview(
           getString(event.payload, 'error') ??
           getString(event.payload, 'terminalReason') ??
           getString(event.payload, 'reason') ??
-          'Agent review did not complete.',
+          'The review did not finish.',
         updatedAt: event.receivedAt
       };
     case 'ARTIFACT_CREATED':
@@ -975,7 +975,7 @@ function reduceAgentReview(
       return {
         ...base,
         status: 'CANCELED',
-        summary: 'Agent review was stopped before it produced a final result.',
+        summary: 'The review was stopped.',
         updatedAt: event.receivedAt
       };
     case 'AGENT_RUNTIME_RECONCILED':
@@ -1009,7 +1009,7 @@ function reduceAgentReview(
       return {
         ...base,
         status: 'STALE',
-        summary: 'The current diff changed after this agent review.',
+        summary: 'The code changed since this review.',
         updatedAt: event.receivedAt
       };
     case 'AGENT_REVIEW_FINDING_DECIDED': {
@@ -1286,7 +1286,7 @@ function findingsForEvent(event: DomainEvent, run?: RunRecord): Finding[] {
         severity: 'WARNING',
         message:
           getString(event.payload, 'parseError') ??
-          'The agent runtime emitted malformed or incomplete protocol output.',
+          'The agent sent something Task Monki could not read.',
         createdAt: event.receivedAt
       }
     ];
@@ -1300,7 +1300,7 @@ function findingsForEvent(event: DomainEvent, run?: RunRecord): Finding[] {
         severity: 'WARNING',
         message:
           getString(event.payload, 'reason') ??
-          'Provider mutation delivery is ambiguous; automatic resubmission is disabled.',
+          'It is not clear whether the agent got the message.',
         createdAt: event.receivedAt
       }
     ];
@@ -1312,7 +1312,7 @@ function findingsForEvent(event: DomainEvent, run?: RunRecord): Finding[] {
         id: `${event.id}:worktree`,
         code: 'WORKTREE_OPERATION_FAILED',
         severity: 'ERROR',
-        message: getString(event.payload, 'error') ?? 'Worktree operation failed.',
+        message: getString(event.payload, 'error') ?? 'The worktree could not be set up.',
         createdAt: event.receivedAt
       }
     ];
@@ -1336,7 +1336,7 @@ function findingsForEvent(event: DomainEvent, run?: RunRecord): Finding[] {
         id: `${event.id}:github-preflight`,
         code: 'GITHUB_PREFLIGHT_NOT_READY',
         severity: 'WARNING',
-        message: getString(event.payload, 'error') ?? 'The Git host is not ready.',
+        message: getString(event.payload, 'error') ?? 'GitHub or GitLab could not be read.',
         createdAt: event.receivedAt
       }
     ];
@@ -1348,7 +1348,7 @@ function findingsForEvent(event: DomainEvent, run?: RunRecord): Finding[] {
         id: `${event.id}:branch-publish`,
         code: 'BRANCH_PUBLISH_FAILED',
         severity: 'ERROR',
-        message: getString(event.payload, 'error') ?? 'Branch publication failed.',
+        message: getString(event.payload, 'error') ?? 'The push failed.',
         createdAt: event.receivedAt
       }
     ];

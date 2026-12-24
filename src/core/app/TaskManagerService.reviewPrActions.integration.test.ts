@@ -57,7 +57,7 @@ describe('TaskManagerService review and PR action coordination', () => {
     await expect(
       scenario.service.startReview({ taskId: task.id, runId: run.id })
     ).rejects.toThrow(
-      'A review requires a successfully completed implementation run. Retry the implementation or continue unfinished work first.'
+      'The last run did not finish. Continue or retry it first.'
     );
     expect((await scenario.store.getTask(task.id))?.workflowPhase).toBe('IN_PROGRESS');
     expect(scenario.agent.startedReviews).toHaveLength(0);
@@ -122,12 +122,12 @@ describe('TaskManagerService review and PR action coordination', () => {
     await expect(
       scenario.service.startReview({ taskId: task.id, runId: implementation.id })
     ).rejects.toThrow(
-      'A review requires a successfully completed implementation run. Retry the implementation or continue unfinished work first.'
+      'The last run did not finish. Continue or retry it first.'
     );
     await expect(
       scenario.service.startReview({ taskId: task.id, runId: current.id })
     ).rejects.toThrow(
-      'A review requires a successfully completed implementation run. Retry the implementation or continue unfinished work first.'
+      'The last run did not finish. Continue or retry it first.'
     );
     expect(scenario.agent.startedReviews).toHaveLength(1);
   }, 15_000);

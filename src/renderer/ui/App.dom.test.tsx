@@ -134,7 +134,7 @@ it('keeps the focus in the app when the task open on its page is deleted there',
   renderApp(localTestPlatform(localHost({ getBoardSnapshot, deleteTask })));
   fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
   fireEvent.click((await menuOf(`Task options for ${task.title}`)).getByRole('menuitem', { name: 'Delete…' }));
-  const dialog = await screen.findByRole('dialog', { name: /^Delete task/u });
+  const dialog = await screen.findByRole('dialog', { name: /^Delete “/u });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete task' }));
   await waitFor(() => expect(deleteTask).toHaveBeenCalledOnce());
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

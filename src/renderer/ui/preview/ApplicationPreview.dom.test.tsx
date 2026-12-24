@@ -324,7 +324,7 @@ it('shows current retained data after restart and deletion without duplicating s
   };
   const props = { onLogs: vi.fn(), onAsRun: vi.fn() };
   const view = render(<ApplicationActivity {...props} status={status} />);
-  expect(screen.getByRole('region', { name: 'Retained data' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Kept data' })).toBeTruthy();
   expect(screen.getByText('database')).toBeTruthy();
   view.rerender(
     <ApplicationActivity
@@ -340,7 +340,7 @@ it('shows current retained data after restart and deletion without duplicating s
       }}
     />
   );
-  expect(screen.queryByRole('region', { name: 'Retained data' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Kept data' })).toBeNull();
   expect(screen.getAllByText('database')).toHaveLength(1);
   expect(screen.getByText('Data kept')).toBeTruthy();
   view.rerender(
@@ -367,7 +367,7 @@ it('explains external service log ownership and offers a reviewed configuration 
     backend: { type: 'external-tcp', state: 'ready' }, app: { type: 'command', state: 'ready' }
   } } }} onLogs={onLogs} onAsRun={() => undefined} onConfigureLogs={onConfigureLogs} />);
   expect(screen.getByText('External TCP')).toBeTruthy();
-  expect(screen.getByText(/backend runs outside Preview/)).toBeTruthy();
+  expect(screen.getByText(/backend runs outside this preview/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Logs for backend' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Ask agent to enable logs' }));
   expect(onConfigureLogs).toHaveBeenCalledWith(['backend']);
@@ -621,7 +621,7 @@ it('returns focus after unlocking and clears secret input before transport settl
     )
   );
   fireEvent.click(await screen.findByRole('button', { name: 'New secret' }));
-  fireEvent.change(screen.getByLabelText('Reference'), {
+  fireEvent.change(screen.getByLabelText('Name'), {
     target: { value: 'synthetic/dev/test' }
   });
   const input = await screen.findByLabelText('Secret value') as HTMLInputElement;
@@ -738,12 +738,12 @@ it('saves and replaces a concealed value under the required reference without st
   render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} />);
   const addButtons = await screen.findAllByRole('button', { name: /Add value/ });
   fireEvent.click(addButtons[1]!);
-  await screen.findByRole('form', { name: 'Add missing secret' });
+  await screen.findByRole('form', { name: 'Add secret' });
   fireEvent.change(await screen.findByLabelText('TOKEN'), { target: { value: 'discard-this-unsaved-value' } });
   fireEvent.click(addButtons[0]!);
   await waitFor(() => expect(addButtons[0]!.getAttribute('aria-expanded')).toBe('true'));
   expect(await screen.findByLabelText('TOKEN')).toHaveProperty('value', '');
-  const form = await screen.findByRole('form', { name: 'Add missing secret' });
+  const form = await screen.findByRole('form', { name: 'Add secret' });
   expect(screen.queryByRole('dialog')).toBeNull();
   const input = form.querySelector<HTMLInputElement>('input[type="password"]')!;
   expect(input).toBeTruthy();
@@ -753,14 +753,14 @@ it('saves and replaces a concealed value under the required reference without st
   expect(input.value).toBe('');
   fireEvent.keyDown(screen.getByRole('button', { name: 'More preview actions' }), { key: 'ArrowDown' });
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Manage required secrets' }));
-  await screen.findByRole('form', { name: 'Replace secret value' });
-  expect(screen.getByLabelText('Secret reference')).toHaveProperty('value', reference);
+  await screen.findByRole('form', { name: 'Replace secret' });
+  expect(screen.getByLabelText('Name')).toHaveProperty('value', reference);
   const update = vi.fn(async () => true);
   keystore.current!.update = update;
   fireEvent.change(screen.getByLabelText('TOKEN'), { target: { value: 'SYNTHETIC_replacement_with_at_least_32_characters' } });
   fireEvent.click(screen.getByRole('button', { name: 'Replace value' }));
   await waitFor(() => expect(update).toHaveBeenCalledWith({ id: reference, value: 'SYNTHETIC_replacement_with_at_least_32_characters' }));
-  await waitFor(() => expect(screen.queryByRole('form', { name: 'Replace secret value' })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Replace secret' })).toBeNull());
   expect(api.startApplicationPreview).not.toHaveBeenCalled();
   expect(api.approveApplicationPreview).not.toHaveBeenCalled();
 });
@@ -770,10 +770,10 @@ it('carries a missing worktree inside the panel with Restore as the only primary
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: false, status: stopped, restoredRun: true });
   const onRestoreWorktree = vi.fn(async () => undefined);
   render(<ApplicationPreviewPanel taskId="task" worktree={worktree('MISSING')} onRestoreWorktree={onRestoreWorktree} />);
-  const block = await screen.findByRole('region', { name: 'Worktree missing' });
+  const block = await screen.findByRole('region', { name: 'Checkout missing' });
   expect(block.textContent).toContain('f390644');
-  expect(block.textContent).toContain('Git checkout hooks');
-  expect(screen.getAllByText('Worktree missing')).toHaveLength(2);
+  expect(block.textContent).toContain('Git hooks');
+  expect(screen.getAllByText('Checkout missing')).toHaveLength(2);
   const primaries = screen.getAllByRole('button').filter((button) => button.className.includes('primary-button'));
   expect(primaries.map((button) => button.textContent)).toEqual(['Restore worktree']);
   expect(screen.getByRole('tab', { name: 'Activity' })).toBeTruthy();
@@ -864,7 +864,7 @@ it('offers the retained run as the primary when the file is gone and shows its c
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: false, status: stopped });
   api.startRetainedApplicationPreview.mockResolvedValue(undefined);
   render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} agent={agentConversation()} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
-  const block = await screen.findByRole('region', { name: 'Configuration file missing' });
+  const block = await screen.findByRole('region', { name: 'preview.yaml is missing' });
   expect(screen.getByRole('button', { name: 'Start from last run' }).className).toContain('primary-button');
   expect(screen.getByRole('button', { name: 'Draft with Preview agent' }).className).not.toContain('primary-button');
   fireEvent.click(block.querySelector('button')!);
@@ -931,7 +931,7 @@ it('enters every missing value in one form, one reference after another', async 
     const polls = api.getApplicationPreview.mock.calls.length;
     await waitFor(() => expect(api.getApplicationPreview.mock.calls.length).toBeGreaterThan(polls + 1), { timeout: 3000 });
     expect(screen.getByText(/2 of 2/)).toBeTruthy();
-    expect(screen.queryByLabelText('Secret reference')).toBeNull();
+    expect(screen.queryByLabelText('Name')).toBeNull();
     fireEvent.change(await screen.findByLabelText('CLIENT_SECRET'), { target: { value: 'synthetic-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save secret' }));
     await waitFor(() => expect(screen.queryByLabelText('CLIENT_SECRET')).toBeNull());

@@ -216,10 +216,10 @@ export function walkthroughUnavailableWords(
 ): string {
   switch (reason) {
     case 'NOT_WRITTEN': return 'The review wrote no walkthrough';
-    case 'NO_SECTIONS': return 'No part of the walkthrough matched the change';
-    case 'NOT_RECORDED': return 'The code the review read was not kept';
+    case 'NO_SECTIONS': return 'The walkthrough does not fit the change';
+    case 'NOT_RECORDED': return 'The reviewed code was not kept';
     case 'TOO_LARGE': return 'The change is too large for a walkthrough';
-    case 'UNREADABLE': return 'The code the review read can no longer be read';
+    case 'UNREADABLE': return 'The reviewed code can no longer be read';
     case 'UNPARSED': return 'The walkthrough could not be read';
   }
 }

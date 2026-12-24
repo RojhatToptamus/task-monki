@@ -18,6 +18,8 @@ import {
 } from './taskView';
 import { finishRequirementsForTask, getFinishEvidenceState } from './taskFinish';
 
+const finishState = (...task: Parameters<typeof finishRequirementsForTask>) => getFinishEvidenceState(finishRequirementsForTask(...task));
+
 const now = '2026-06-24T10:00:00.000Z';
 
 describe('task card view model', () => {
@@ -46,7 +48,7 @@ describe('task card view model', () => {
       []
     )).toMatchObject({ label: 'Merged' });
     expect(describeTaskCompletionEvidence(doneTask, [])).toMatchObject({
-      label: 'Completion unknown'
+      label: 'Done'
     });
     expect(describeTaskCompletionEvidence(createTask(), [])).toBeUndefined();
   });
@@ -201,8 +203,8 @@ describe('task card view model', () => {
 
     expect(describeRunFailureBanner(task)).toEqual({
       status: 'RECOVERY_REQUIRED',
-      title: 'Recovery required',
-      detail: 'Task Monki could not confirm how the run ended and will not resubmit it on its own.'
+      title: 'Connection lost',
+      detail: 'The agent may not have finished. Check its changes before you continue.'
     });
     // The run's own reason is context beside Task Monki's explanation, never in place of it.
     expect(
@@ -211,7 +213,7 @@ describe('task card view model', () => {
         { id: 'run-1', terminalReason: 'stdio transport closed' }
       )
     ).toMatchObject({
-      detail: expect.stringMatching(/will not resubmit it/),
+      detail: expect.stringMatching(/may not have finished/),
       reportedReason: 'stdio transport closed.'
     });
   });
@@ -257,7 +259,7 @@ describe('task card view model', () => {
     expect(status({ git: 'PUSHED' })).toBe('In review');
     expect(status({ git: 'DIVERGED' })).toBe('Branch diverged');
     expect(status({ git: 'COMMITTED_UNPUSHED' })).toBe('Changes not pushed');
-    expect(status({ git: 'PUSHED', ciChecks: 'STALE' })).toBe('Checks stale');
+    expect(status({ git: 'PUSHED', ciChecks: 'STALE' })).toBe('Checks out of date');
     // A merged pull request ends delivery even before the task is done.
     expect(status({ githubPullRequest: 'MERGED', merge: 'MERGED', ciChecks: 'STALE' })).toBe('Merged');
     // Between turns, a pull request's progress names the task in any phase: one opened as a task starts in progress.
@@ -620,14 +622,14 @@ describe('task finish policy', () => {
     const open = review([]);
     const dismissed = review([{ id: 'd1', reviewRunId: 'review-1', findingId: 'f1', kind: 'DISMISS', dismissReason: 'ACCEPTED', note: 'One replica', createdAt: now }]);
 
-    expect(getFinishEvidenceState(open).mode).toBe('override');
+    expect(finishState(open).mode).toBe('override');
     expect(describeTaskStatus(open).label).toBe('Needs changes');
-    expect(getFinishEvidenceState(dismissed)).toEqual({ mode: 'clean', warnings: [] });
+    expect(finishState(dismissed)).toEqual({ mode: 'clean' });
     expect(describeTaskStatus(dismissed).label).not.toBe('Needs changes');
   });
 
   it('allows clean local completion only when review and Git evidence are healthy', () => {
-    const state = getFinishEvidenceState(
+    const state = finishState(
       createTask({
         projection: {
           ...createInitialProjection(now),
@@ -638,11 +640,11 @@ describe('task finish policy', () => {
       })
     );
 
-    expect(state).toEqual({ mode: 'clean', warnings: [] });
+    expect(state).toEqual({ mode: 'clean' });
   });
 
   it('uses Mark done anyway when Git is dirty even if review passed', () => {
-    const state = getFinishEvidenceState(
+    const state = finishState(
       createTask({
         projection: {
           ...createInitialProjection(now),
@@ -656,10 +658,6 @@ describe('task finish policy', () => {
     );
 
     expect(state.mode).toBe('override');
-    expect(state.warnings).toContainEqual({
-      title: 'Working tree is dirty.',
-      detail: '2 uncommitted files remain. Commit or open a PR to share the work.'
-    });
   });
 
   it('summarizes finish requirements without duplicate verdict chips', () => {
@@ -699,10 +697,10 @@ describe('task finish policy', () => {
       completionPolicy: 'LOCAL_ACCEPTANCE'
     });
 
-    const finishEvidence = getFinishEvidenceState(task, 'PASSED', 0, 'MERGEABLE');
+    const finishEvidence = finishState(task, 'PASSED', 0, 'MERGEABLE');
     const requirements = finishRequirementsForTask(task, 'PASSED', 0, 'MERGEABLE');
 
-    expect(finishEvidence).toEqual({ mode: 'clean', warnings: [] });
+    expect(finishEvidence).toEqual({ mode: 'clean' });
     expect(requirements).toEqual([
       { label: 'Review', fact: 'Agent review passed', tone: 'success', unresolved: false },
       { label: 'Tree', fact: 'Pushed', tone: 'success', unresolved: false }
@@ -726,17 +724,11 @@ describe('task finish policy', () => {
       completionPolicy: 'MERGED'
     });
 
-    const finishEvidence = getFinishEvidenceState(task, 'PASSED', 0, 'MERGEABLE');
+    const finishEvidence = finishState(task, 'PASSED', 0, 'MERGEABLE');
     const requirements = finishRequirementsForTask(task, 'PASSED', 0, 'MERGEABLE');
 
     expect(finishEvidence).toEqual({
-      mode: 'blocked',
-      warnings: [
-        {
-          title: 'Pull request is not merged.',
-          detail: 'This task requires a merged PR before it can be marked done.'
-        }
-      ]
+      mode: 'blocked'
     });
     expect(requirements).toContainEqual({
       label: 'Merge',
@@ -763,10 +755,10 @@ describe('task finish policy', () => {
       completionPolicy: 'MERGED'
     });
 
-    const finishEvidence = getFinishEvidenceState(task, 'PASSED', 0, 'MERGED');
+    const finishEvidence = finishState(task, 'PASSED', 0, 'MERGED');
     const requirements = finishRequirementsForTask(task, 'PASSED', 0, 'MERGED');
 
-    expect(finishEvidence).toEqual({ mode: 'clean', warnings: [] });
+    expect(finishEvidence).toEqual({ mode: 'clean' });
     expect(requirements).toContainEqual({
       label: 'Merge',
       fact: 'Merged',
@@ -801,7 +793,7 @@ describe('task finish policy', () => {
     };
 
     expect(
-      getFinishEvidenceState(
+      finishState(
         task,
         'PASSED',
         0,
@@ -849,15 +841,8 @@ describe('task finish policy', () => {
       completionPolicy: 'MERGED_AND_VERIFIED'
     });
 
-    expect(getFinishEvidenceState(task, 'PASSED', 0, 'MERGED', 'FAILING')).toEqual({
-      mode: 'blocked',
-      warnings: [
-        {
-          title: 'GitHub checks are not passing.',
-          detail:
-            'This task requires passing GitHub checks for the merged PR head before it can be marked done.'
-        }
-      ]
+    expect(finishState(task, 'PASSED', 0, 'MERGED', 'FAILING')).toEqual({
+      mode: 'blocked'
     });
     expect(finishRequirementsForTask(task, 'PASSED', 0, 'MERGED', 'FAILING')).toContainEqual({
       label: 'Checks',
@@ -892,22 +877,15 @@ describe('task finish policy', () => {
     };
 
     expect(
-      getFinishEvidenceState(task, 'PASSED', 0, 'MERGED', 'PASSING', staleChecksEvidence)
+      finishState(task, 'PASSED', 0, 'MERGED', 'PASSING', staleChecksEvidence)
     ).toEqual({
-      mode: 'blocked',
-      warnings: [
-        {
-          title: 'GitHub checks are not current.',
-          detail:
-            'This task requires passing GitHub checks for the merged PR head before it can be marked done.'
-        }
-      ]
+      mode: 'blocked'
     });
     expect(
       finishRequirementsForTask(task, 'PASSED', 0, 'MERGED', 'PASSING', staleChecksEvidence)
     ).toContainEqual({
       label: 'Checks',
-      fact: 'Checks passed on an older head',
+      fact: 'Checks passed on an older commit',
       tone: 'action',
       unresolved: true
     });
@@ -938,8 +916,8 @@ describe('task finish policy', () => {
     };
 
     expect(
-      getFinishEvidenceState(task, 'PASSED', 0, 'MERGED', 'PASSING', currentChecksEvidence)
-    ).toEqual({ mode: 'clean', warnings: [] });
+      finishState(task, 'PASSED', 0, 'MERGED', 'PASSING', currentChecksEvidence)
+    ).toEqual({ mode: 'clean' });
     expect(
       finishRequirementsForTask(task, 'PASSED', 0, 'MERGED', 'PASSING', currentChecksEvidence)
     ).toContainEqual({

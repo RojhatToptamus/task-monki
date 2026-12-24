@@ -1,31 +1,14 @@
 import type { PersonActor } from '../../shared/collab/actor';
-import type { RemoteProvider } from '../../shared/contracts';
 import type { DeliveryRequesters } from '../../shared/deliveryAttribution';
 import type { DeliveryAuthorship } from '../../shared/taskCommits';
-import { deliveryStepFacts, type PrStatusActionState, type PrStatusViewModel } from './prStatus';
+import type { PrStatusActionState } from './prStatus';
 import { personName } from './formatting';
-
-/**
- * A runner task's pull request as the task page states it: the desktop's own view, with
- * the reasons that name what the person would do in a checkout of their own (sync it, refresh it,
- * resolve its conflicts) said as the facts they rest on, since the checkout is the runner's.
- */
-export function runnerDeliveryView(view: PrStatusViewModel, provider: RemoteProvider): PrStatusViewModel {
-  const facts = deliveryStepFacts(provider);
-  const fact = (text: string | undefined) => (text ? facts.get(text) ?? text : text);
-  return {
-    ...view,
-    ...(view.leadLine ? { leadLine: fact(view.leadLine) } : {}),
-    ...(view.createDraftPrDisabledReason ? { createDraftPrDisabledReason: fact(view.createDraftPrDisabledReason) } : {})
-  };
-}
 
 /**
  * A runner task's delivery steps: the desktop's action state, with every step held, in its place,
  * while the runner is away (`runnerAwayWords`), since nothing the driver sends reaches it.
  */
-export function runnerDeliveryState(state: PrStatusActionState, input: { provider: RemoteProvider; away?: string | undefined }): PrStatusActionState {
-  const facts = deliveryStepFacts(input.provider);
+export function runnerDeliveryState(state: PrStatusActionState, input: { away?: string | undefined }): PrStatusActionState {
   if (input.away) {
     const offline = input.away;
     return {
@@ -33,7 +16,7 @@ export function runnerDeliveryState(state: PrStatusActionState, input: { provide
       investigateDisabled: true, investigateReason: offline, syncDisabled: true, syncReason: offline, pauseReason: offline, hint: offline
     };
   }
-  return { ...state, ...(state.createOrPushReason ? { createOrPushReason: facts.get(state.createOrPushReason) ?? state.createOrPushReason } : {}) };
+  return state;
 }
 
 /**

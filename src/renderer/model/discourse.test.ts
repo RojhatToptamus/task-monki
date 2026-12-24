@@ -388,7 +388,7 @@ describe('discourse renderer model', () => {
 
     const detail = discourseTerminalJobDetail([failed]);
     expect(detail).toBe(
-      'The selected agent is unavailable. Check its connection in Settings, then try again.'
+      'The agent is not available. Check it in Settings › Agents.'
     );
     expect(detail).not.toContain('codex');
     expect(detail).not.toContain('rawProviderResponse');

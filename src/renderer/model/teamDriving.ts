@@ -74,7 +74,7 @@ export function archiveHeld(
   const away = runnerAwayWords(task.host);
   if (away) return away;
   if (task.attention) return 'Answer the agent first';
-  if (projection?.agentRun === 'RECOVERY_REQUIRED') return 'Recovery required';
+  if (projection?.agentRun === 'RECOVERY_REQUIRED') return 'Connection lost';
   if (projection && ((projection.agentRun !== 'IDLE' && isActiveRunStatus(projection.agentRun as RunRecord['status'])) ||
     PENDING_PROVIDER_ACTIONS.has(projection.requestedAction))) return 'The agent is working';
   return undefined;

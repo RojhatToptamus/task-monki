@@ -17,8 +17,7 @@ import {
   type WorktreeRecord
 } from '../../shared/contracts';
 import type { RepositoryOption } from '../model/repositories';
-import { formatShortId } from '../model/selectors';
-import { ImpactList } from './ImpactList';
+import { pluralize } from '../model/formatting';
 import { RepositoryPicker } from './RepositoryPicker';
 import { StatusGlyph } from './StatusBadge';
 import { useDialogFocusBoundary } from './dialogFocus';
@@ -152,7 +151,6 @@ export function BoardEditorModal({
             ref={nameInputRef}
             value={name}
             maxLength={80}
-            placeholder="For example, Review across repositories"
             disabled={busy}
             onChange={(event) => setName(event.target.value)}
           />
@@ -231,10 +229,10 @@ export function BoardEditorModal({
         </fieldset> : null}
 
         <fieldset className="tm-board-editor__filter">
-          <legend>Workflow phases</legend>
+          <legend>Phases</legend>
           <div className="tm-board-editor__filter-head">
             <small>
-              {workflowPhases.length === 0 ? 'All workflow phases' : `${workflowPhases.length} selected`}
+              {workflowPhases.length === 0 ? 'All phases' : `${workflowPhases.length} selected`}
             </small>
             {workflowPhases.length > 0 ? (
               <button type="button" disabled={busy} onClick={() => setWorkflowPhases([])}>
@@ -382,14 +380,14 @@ export function DesignExternalLinkModal({
 
   const confirm = async () => {
     const opened = await onConfirm().catch(() => {
-      throw new Error('Task Monki could not open this site. Try again or cancel.');
+      throw new Error('The site did not open. Try again.');
     });
     if (opened) {
       onCancel();
       return;
     }
     setExpired(true);
-    throw new Error('This link request expired. Close this dialog and select the link again.');
+    throw new Error('This link expired. Open it from the Design again.');
   };
 
   return (
@@ -406,15 +404,8 @@ export function DesignExternalLinkModal({
         className="tm-modal__panel tm-design-external"
         tabIndex={-1}
       >
-        <h3 id="design-external-link-title">Open external site?</h3>
-        <p id="design-external-link-detail">
-          This Design wants to open an HTTPS site in your default browser.
-        </p>
-        <div className="tm-design-external__destination" aria-label="External destination">
-          <span>HTTPS destination</span>
-          <strong>{destinationHost}</strong>
-        </div>
-        <p>Only open destinations that you trust.</p>
+        <h3 id="design-external-link-title">Open {destinationHost}?</h3>
+        <p id="design-external-link-detail">This link leaves the Design and opens in your browser.</p>
         <ActionError error={open.error} className="tm-modal__error" />
         <div className="tm-modal__actions">
           <button
@@ -508,13 +499,13 @@ export function PrepareWorktreeModal({
           >
             {inspection.bases.map((base) => (
               <option key={base.refName ?? `detached-${base.sha}`} value={base.refName ?? ''}>
-                {base.displayName}{base.current ? ' (current checkout)' : ''}
+                {base.displayName}{base.current ? ' (checked out)' : ''}
               </option>
             ))}
           </select>
         </label>
 
-        <p>Creates an isolated checkout from the selected branch. Local changes stay in the source checkout.</p>
+        <p>The agent works in its own copy of this branch. Uncommitted changes are not copied.</p>
 
         <details className="tm-raw">
           <summary className="tm-disclosure__label"><DisclosureChevron />Git details</summary>
@@ -531,7 +522,7 @@ export function PrepareWorktreeModal({
         ) : null}
 
         <small className="tm-prepare-worktree__trust">
-          Git checkout hooks and content filters can run local commands.
+          Git hooks in this repository can run.
         </small>
 
         <div className="tm-modal__actions">
@@ -620,8 +611,7 @@ export function RecoverWorktreeModal({
         </div>
 
         <p>
-          If the worktree is missing, restore it from this commit. Uncommitted files cannot
-          be restored. An existing worktree is checked without replacing files.
+          {retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}
         </p>
 
         <details className="tm-raw">
@@ -635,7 +625,7 @@ export function RecoverWorktreeModal({
         </details>
 
         <small className="tm-prepare-worktree__trust">
-          Git checkout hooks and content filters can run local commands.
+          Git hooks in this repository can run.
         </small>
 
         {error ? (
@@ -698,22 +688,10 @@ export function RepositoryDisconnectModal({
       >
         <h3 id="disconnect-repository-title">Disconnect {repository.name}?</h3>
         <p>
-          Tasks, worktrees, branches, commits, reviews, and delivery evidence stay intact. Task
-          actions that need this checkout remain unavailable until it is reconnected.
+          {impact.taskCount > 0
+            ? `${pluralize(impact.taskCount, 'task')} and all files stay. Agents can work here again once you reconnect it.`
+            : 'All files stay.'}
         </p>
-        <ImpactList
-          ariaLabel="Repository disconnect impact"
-          groups={[
-            {
-              kind: 'untouched',
-              items: [
-                `${impact.taskCount} tasks`,
-                `${impact.worktreeCount} worktrees`,
-                `${impact.openPullRequestCount} open pull requests`
-              ]
-            }
-          ]}
-        />
         {impact.blockingReason ? <div className="tm-error">{impact.blockingReason}</div> : <ActionError error={disconnect.error} />}
         <div className="tm-modal__actions">
           <button
@@ -754,7 +732,8 @@ export function DeleteTaskModal({
   const panelRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const worktreeRemoval = describeWorktreeRemoval(worktree, gitSnapshot);
-  const canRemoveWorktree = worktreeRemoval.status === 'available';
+  const canRemoveWorktree = Boolean(worktreeRemoval && !worktreeRemoval.blocked);
+  const external = worktree?.ownership === 'EXTERNAL';
 
   const presence = usePresenceProps();
   useDialogFocusBoundary({
@@ -779,51 +758,26 @@ export function DeleteTaskModal({
     <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-task-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
       <div ref={panelRef} className="tm-modal__panel tm-delete-modal" tabIndex={-1}>
-        <h3 id="delete-task-title">Delete task #{formatShortId(task.id)}</h3>
+        <h3 id="delete-task-title">Delete “{task.title}”?</h3>
         <p>
-          Removes this task, its Task Monki records, and managed attachments. Provider
-          history and external protocol-journal traces may remain.
+          Deletes its conversation, reviews and attached files. Its {external ? 'folder, ' : ''}commits and pull request stay,
+          and the agent may keep its own history.
         </p>
 
-        <ImpactList
-          ariaLabel="Task deletion impact"
-          groups={[
-            {
-              kind: 'deleted',
-              items: [
-                'Task record and workflow state',
-                'Local run, event, and session records',
-                'Managed attachments, artifacts, and evidence records'
-              ]
-            },
-            {
-              kind: 'kept',
-              items: [
-                'Repository and Git history',
-                'Remote branch, PR, and commits',
-                'Fork alternatives and source tasks',
-                'Provider history and external protocol-journal traces'
-              ]
-            }
-          ]}
-        />
-
-        <label
-          className={`tm-delete-modal__worktree ${
-            canRemoveWorktree ? '' : 'tm-delete-modal__worktree--disabled'
-          } ${worktreeRemoval.status === 'dirty' ? 'tm-delete-modal__worktree--blocked' : ''}`}
-        >
-          <input
-            type="checkbox"
-            checked={removeWorktree}
-            disabled={!canRemoveWorktree || busy}
-            onChange={(event) => setRemoveWorktree(event.target.checked)}
-          />
-          <span>
-            <strong>Also remove local worktree</strong>
-            <small>{worktreeRemoval.detail}</small>
-          </span>
-        </label>
+        {worktreeRemoval ? (
+          <label className={`tm-delete-modal__worktree ${worktreeRemoval.blocked ? 'tm-delete-modal__worktree--disabled' : ''}`}>
+            <input
+              type="checkbox"
+              checked={removeWorktree}
+              disabled={!canRemoveWorktree || busy}
+              onChange={(event) => setRemoveWorktree(event.target.checked)}
+            />
+            <span>
+              <strong>Also delete its worktree</strong>
+              <small>{worktreeRemoval.blocked ?? 'Its folder is removed from this computer.'}</small>
+            </span>
+          </label>
+        ) : null}
 
         <ActionError error={deletion.error} />
         <div className="tm-modal__actions">
@@ -844,55 +798,19 @@ export function DeleteTaskModal({
   );
 }
 
+/** The worktree a task's deletion can also remove, with what blocks that; none where the task has no worktree of its own on disk. */
 function describeWorktreeRemoval(
   worktree: WorktreeRecord | undefined,
   gitSnapshot: GitSnapshotRecord | undefined
-): { status: 'available' | 'none' | 'unverified' | 'dirty' | 'unavailable'; detail: string } {
-  if (!worktree) {
-    return {
-      status: 'none',
-      detail: 'No local worktree is recorded for this task.'
-    };
+): { blocked?: string } | undefined {
+  if (!worktree || worktree.ownership === 'EXTERNAL' || worktree.status === 'MISSING' || worktree.status === 'REMOVED') {
+    return undefined;
   }
-  if (worktree.ownership === 'EXTERNAL') {
-    return { status: 'unavailable', detail: 'The external checkout and its files will remain on disk.' };
+  if (worktree.status !== 'PRESENT') return { blocked: 'Restore the worktree first.' };
+  if (!gitSnapshot) return { blocked: 'Its changes have not been read yet.' };
+  const changed = gitSnapshot.stagedCount + gitSnapshot.unstagedCount + gitSnapshot.untrackedCount + gitSnapshot.conflictedCount;
+  if (changed > 0 || gitSnapshot.status === 'DIRTY' || gitSnapshot.status === 'CONFLICTED') {
+    return { blocked: 'It has uncommitted changes. Commit or discard them first.' };
   }
-  if (worktree.status === 'MISSING' || worktree.status === 'REMOVED') {
-    return {
-      status: 'none',
-      detail: 'No removable local worktree exists for this task.'
-    };
-  }
-  if (worktree.status !== 'PRESENT') {
-    return {
-      status: 'unavailable',
-      detail:
-        `The local worktree is ${worktree.status.toLowerCase().replace(/_/g, ' ')}. ` +
-        'Repair or refresh it before removal.'
-    };
-  }
-  if (!gitSnapshot) {
-    return {
-      status: 'unverified',
-      detail: 'Refresh Git evidence before removing the local worktree.'
-    };
-  }
-
-  const dirtyCount =
-    gitSnapshot.stagedCount +
-    gitSnapshot.unstagedCount +
-    gitSnapshot.untrackedCount +
-    gitSnapshot.conflictedCount;
-  if (dirtyCount > 0 || gitSnapshot.status === 'DIRTY' || gitSnapshot.status === 'CONFLICTED') {
-    return {
-      status: 'dirty',
-      detail:
-        'The worktree has uncommitted, untracked, or conflicted files. Commit, stash, or clean it before removal.'
-    };
-  }
-
-  return {
-    status: 'available',
-    detail: `${worktree.worktreePath} will be removed from disk.`
-  };
+  return {};
 }

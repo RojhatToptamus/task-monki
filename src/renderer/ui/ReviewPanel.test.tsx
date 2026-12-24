@@ -75,7 +75,7 @@ describe('ReviewPanel', () => {
     // One state word; the old verdict is context, never the current state.
     expect(html).toContain('Needs re-review');
     expect(html).not.toContain('>Needs changes<');
-    expect(html).toContain('The diff changed after this review, which asked for changes on the earlier version.');
+    expect(html).toContain('The code changed since this review, which asked for changes.');
     // The reviewed commit is named; the dirty-tree fingerprint stays in Debug.
     // Without the snapshot it read, the worktree's changes now are not claimed for it.
     expect(html).toContain('Reviewed <code>feedfac</code>, ');
@@ -156,7 +156,7 @@ describe('ReviewPanel', () => {
 
     expect(excerptHtml).toContain('Raw review output excerpt');
     expect(excerptHtml).toContain('Displayed 131,072 of 186,130 bytes.');
-    expect(excerptHtml).toContain('Loading review artifact…');
+    expect(excerptHtml).toContain('Loading…');
     expect(excerptHtml).toContain('Artifact read failed.');
 
     const loadedHtml = renderToStaticMarkup(
@@ -166,9 +166,9 @@ describe('ReviewPanel', () => {
         loadedReviewOutput="Retained bounded artifact body."
       />
     );
-    expect(loadedHtml).toContain('Retained review artifact');
+    expect(loadedHtml).toContain('Raw review output');
     expect(loadedHtml).toContain('Retained bounded artifact body.');
-    expect(loadedHtml).not.toContain('Load available review artifact');
+    expect(loadedHtml).not.toContain('Show all of it');
 
     const unavailableHtml = renderToStaticMarkup(
       <ReviewPanel
@@ -180,7 +180,7 @@ describe('ReviewPanel', () => {
       />
     );
     expect(unavailableHtml).toContain(
-      'Additional content is not available from retained evidence.'
+      'The rest was not kept.'
     );
   });
 });

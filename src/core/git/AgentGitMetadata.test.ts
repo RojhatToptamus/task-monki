@@ -137,7 +137,7 @@ describe('resolveAgentGitMetadata', () => {
         repositoryPath: repository,
         worktreePath: repository
       })
-    ).rejects.toThrow('Cannot resolve trusted Git metadata for agent session');
+    ).rejects.toThrow('Git could not read this folder');
   });
 
   it('rejects a worktree that belongs to a different repository', async () => {

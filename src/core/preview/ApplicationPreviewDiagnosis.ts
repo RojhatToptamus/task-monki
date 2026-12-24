@@ -59,68 +59,63 @@ export async function diagnosePreviewFailure(
           : `${subject} failed`,
     summary:
       status.active && status.url
-        ? `The previous version is still serving at ${status.url}.`
+        ? `The previous version still runs at ${status.url}.`
         : notStarted.length
-          ? `${notStarted.join(', ')} did not start. Nothing is serving.`
-          : 'Nothing is serving.',
+          ? `${notStarted.join(', ')} did not start.`
+          : 'Nothing is running.',
     action: 'agent',
     actionLabel: 'Investigate with Preview agent',
     observed,
     unknown:
-      'Commands that ran may have changed files or data. Stopping or retrying does not undo those changes.',
-    guarantee:
-      spec?.type === 'compose'
-        ? 'Compose stops the previous application before replacement. Data is retained across Stop.'
-        : 'Routes switch after readiness. Shared files and databases are not rolled back.',
+      'Commands may have changed files or data. Stopping does not undo that.',
     excerpt: excerptOf(logs?.truncated ? logs.text.slice(logs.text.indexOf('\n') + 1) : logs?.text, observed, service ? undefined : name)
   };
   if (error?.code === 'SUPERVISOR_FAILED') {
-    result.title = 'The packaged process supervisor could not start';
+    result.title = 'Preview could not start';
     result.action = 'logs';
-    result.actionLabel = 'Open startup diagnostics';
-    result.summary =
-      'Check the startup diagnostics. This failure occurs before the project command can run.';
+    result.actionLabel = 'Open logs';
+    result.summary = 'None of the project’s commands ran.';
   } else if (error?.code?.startsWith('SECRET_')) {
-    result.title = 'Secret storage needs attention';
+    result.title = 'A secret is missing or locked';
     result.action = 'secrets';
-    result.actionLabel = 'Resolve required secrets';
+    result.actionLabel = 'Open secrets';
   } else if (error?.code === 'SOURCE_DENIED') {
-    result.title = 'A source folder needs connection';
+    result.title = 'A folder is not connected';
     result.action = 'source';
-    result.actionLabel = 'Review folder access';
+    result.actionLabel = 'Connect the folder';
   } else if (error?.code === 'CLEANUP_INCOMPLETE') {
-    result.title = 'Previous resources could not be stopped';
+    result.title = 'The previous run did not stop';
     result.action = 'cleanup';
-    result.actionLabel = 'Retry cleanup';
+    result.actionLabel = 'Stop it again';
   } else if (
     /(?:no such image|image .*not found|image .*missing|pull access denied)/i.test(
       text
     )
   ) {
-    result.title = 'A required container image is unavailable';
+    result.title = 'A Docker image is missing';
     const image =
       /(?:image[ :]+)["']?([a-z0-9][a-z0-9._/-]*(?::[a-z0-9._-]+)?)/i.exec(
         text
       )?.[1];
     if (image) {
       result.action = 'image';
-      result.actionLabel = 'Copy image download command';
+      result.actionLabel = 'Copy the docker pull command';
       result.command = `docker pull ${image}`;
     }
   } else if (
     /docker.*(?:socket|daemon|connect|unavailable)|connect.*docker/i.test(text)
   ) {
-    result.title = 'Docker is unavailable';
+    result.title = 'Docker is not running';
     result.action = 'docker';
     result.actionLabel = 'Start again';
     result.summary =
-      'Start Docker Desktop, wait for its engine to be ready, then start Preview again.';
+      'Start Docker, then start the preview again.';
   } else if (
     /relation .*already exists|migration.*failed|Traceback|SyntaxError|TypeError|ReferenceError/i.test(
       text
     )
   ) {
-    result.title = `${service ?? 'Application'} reported an application error`;
+    result.title = `${service ?? 'Application'} stopped with an error`;
     result.action = 'task-agent';
     result.actionLabel = 'Send to task agent';
   } else if (
@@ -163,22 +158,22 @@ export async function diagnosePreviewFailure(
       result.title = 'Project dependencies need an install step';
       result.action = 'install';
       result.actionLabel = 'Add install step';
-    } else result.title = 'The configured command could not be found';
+    } else result.title = 'The command was not found';
   } else if (
     error?.code === 'TIMEOUT' &&
     /connection refused|ECONNREFUSED|closed before headers/i.test(text)
   ) {
-    result.title = 'The service did not answer on its allocated port';
+    result.title = 'The app did not answer on its port';
     result.unknown =
-      'The last readiness probe could not connect. Check whether the command honors PORT and HOST; the output does not establish why it stopped listening.';
+      'The command must listen on the port in PORT and the address in HOST.';
   } else if (error?.code === 'TIMEOUT' && /\b50[0-9]\b/.test(text)) {
-    result.title = 'The service answered with an error during readiness';
+    result.title = 'The app answered with an error';
     result.unknown =
-      'The last readiness response was a server error. The response alone does not establish its cause.';
+      'The app’s own logs say why.';
   } else if (error?.code === 'TIMEOUT' && /\b404\b/.test(text)) {
-    result.title = 'The readiness URL was not found';
+    result.title = 'The page that shows it is ready was not found';
     result.action = 'readiness';
-    result.actionLabel = 'Review readiness path';
+    result.actionLabel = 'Edit the readiness path';
   }
   if (
     result.action !== 'install' &&
@@ -206,15 +201,14 @@ export async function diagnosePreviewFailure(
               conflict.code === 'HTTPS_LISTENER'
           )
         ) {
-          result.title = 'The development script conflicts with Preview';
+          result.title = 'The dev script fixes its own port or uses HTTPS';
           result.action = 'command';
-          result.actionLabel = 'Use compatible command';
+          result.actionLabel = 'Use a command that works';
           result.observed +=
             '\n' +
             capability.conflicts.map((conflict) => conflict.detail).join(' ');
           result.command = capability.compatiblePreviewCommand.join(' ');
-          result.summary =
-            'Review a command that uses HTTP and the port allocated by Preview.';
+          result.summary = 'Preview gives the app its port and uses HTTP.';
         }
       }
     } catch {

@@ -1595,7 +1595,7 @@ async function createAgentScenario(
     );
     await appendRunEvent(ctx, run, 'IMPLEMENTATION_OUTCOME_BLOCKED', {
       reason:
-        'The provider turn completed, but Task Monki verified that the implementation needs another pass.',
+        'The agent finished without changing any files.',
       cause: 'NO_CHANGE',
       turnChanged: false
     }, 'git');

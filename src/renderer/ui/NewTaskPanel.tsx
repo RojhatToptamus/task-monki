@@ -422,7 +422,7 @@ export function NewTaskPanel({
   // Runner's description is written as New work's is, so it takes the same writing size while
   // its form shows; a Runner with nothing to fill in has nothing to expand, but keeps the size the
   // person chose until they collapse it.
-  const expandable = source === 'new' && (!onRunner || runnerFields);
+  const expandable = source === 'new' && repositories.length > 0 && (!onRunner || runnerFields);
   const expanded = expandedPreference && source === 'new';
   const panelRef = useRef<HTMLFormElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -610,7 +610,7 @@ export function NewTaskPanel({
           if (data.exact && data.items.length === 1) chooseRemote(data.items[0]);
         },
         (caught: unknown) => {
-          if (!canceled) setRemoteListing({ scope: remoteScope, query: remoteSearch, error: caught instanceof Error ? caught.message : 'Could not reach the platform.' });
+          if (!canceled) setRemoteListing({ scope: remoteScope, query: remoteSearch, error: caught instanceof Error ? caught.message : 'GitHub or GitLab did not answer.' });
         }
       );
     }, remoteSearch ? 300 : 0);
@@ -693,7 +693,7 @@ export function NewTaskPanel({
   const runnerReason = runnerProblem ? undefined
     : !runnerHub.connected || !runnerHub.runners || !teamLists.lists ? 'Connecting…'
       : creationOutcomeUnknown ? undefined
-        : activeAttachmentItems.length > 0 ? 'Remove attachments first'
+        : activeAttachmentItems.length > 0 ? 'Remove the files first'
           : isRefining ? 'Refining'
             : !remoteKind ? runnerTaskBlock(runnerPlace, title, prompt)
               : remoteSelected?.existingTaskId ? undefined
@@ -821,7 +821,7 @@ export function NewTaskPanel({
         if (selectedCheckout.existingTaskId && onOpenExistingTask) {
           await onOpenExistingTask(selectedCheckout.existingTaskId);
         } else {
-          if (importDisabledReason || !currentPreview?.data) throw new Error(importDisabledReason ?? 'Check the comparison before importing.');
+          if (importDisabledReason || !currentPreview?.data) throw new Error(importDisabledReason ?? 'Choose what to compare with.');
           await onImport({
             repositoryId,
             worktreePath: selectedCheckout.worktreePath,
@@ -838,7 +838,7 @@ export function NewTaskPanel({
       }
       const attachmentDraftId = await attachments.prepareForCreate();
       if (!permissionPreset) {
-        throw new Error('The selected runtime does not expose an execution policy.');
+        throw new Error('This agent cannot start tasks here. Choose another.');
       }
       const permissionSettings = settingsForExecutionPolicyPreset(permissionPreset, {
         networkAccess: effectiveNetworkAccess
@@ -1132,7 +1132,7 @@ export function NewTaskPanel({
   };
   // What opening a pull request does, wherever the task goes.
   const pullOpens = remoteSelected?.crossRepository
-    ? 'Opens as In progress. No agent starts, and Task Monki does not push to forks.' : 'Opens as In progress. No agent starts.';
+    ? 'No agent starts. Task Monki cannot push to this fork.' : 'No agent starts.';
   // An issue's or a pull request's list, and a pull request's title, wherever the task goes.
   const remoteFields = remoteKind ? (
     <RemoteWorkFields key={`${chosenPlace ?? ''}:${workRepositoryId}:${remoteKind}`} kind={remoteKind} provider={remoteProvider}
@@ -1148,7 +1148,7 @@ export function NewTaskPanel({
     <div className="field">
       <span className="field__header"><label htmlFor="pull-task-title">Title</label>{effectiveRemoteTitle !== remoteSelected.title ?
         <button type="button" className="field__restore" disabled={locked} onClick={() => setRemoteTitle(undefined)}>Use {remoteWorkNoun(remoteProvider, 'PULL_REQUEST')} title</button> : null}</span>
-      <input id="pull-task-title" value={effectiveRemoteTitle} disabled={locked} placeholder="Short imperative summary"
+      <input id="pull-task-title" value={effectiveRemoteTitle} disabled={locked}
         onChange={(event) => setRemoteTitle(event.target.value)} />
     </div>
   ) : null;
@@ -1275,7 +1275,7 @@ export function NewTaskPanel({
                 <button key={value} type="button" className="segmented__btn"
                   aria-pressed={source === value}
                   disabled={locked || attachmentsBusy || activeAttachmentItems.length > 0}
-                  title={activeAttachmentItems.length > 0 ? 'Remove attachments before changing the task source.' : undefined}
+                  title={activeAttachmentItems.length > 0 ? 'Remove the files first.' : undefined}
                   onClick={() => changeSource(value)}>
                   {value === 'new' ? 'New work' : value === 'issue' ? 'Issue'
                     : value === 'pull' ? remoteWorkLabel(remoteProvider, 'PULL_REQUEST') : 'Checkout'}
@@ -1345,7 +1345,6 @@ export function NewTaskPanel({
                 ref={titleInputRef}
                 value={source === 'issue' ? effectiveRemoteTitle : title}
                 onChange={(event) => source === 'issue' ? setRemoteTitle(event.target.value) : updateTitle(event.target.value)}
-                placeholder="Short imperative summary"
                 disabled={locked}
               />
             </div>
@@ -1378,7 +1377,7 @@ export function NewTaskPanel({
                 bindDropTarget={false}
                 removeDisabled={locked}
                 hint={
-                  !onRunner && !runtimeSupportsAttachments ? 'Files are unavailable for this runtime'
+                  !onRunner && !runtimeSupportsAttachments ? 'This agent takes no files'
                     : isReadingClipboardImage ? 'Reading clipboard image…' : undefined
                 }
               >
@@ -1413,7 +1412,7 @@ export function NewTaskPanel({
                   className="task-attachment-message task-attachment-message--error"
                   role="alert"
                 >
-                  Remove the attachments or choose a runtime that supports them.
+                  This agent takes no files. Remove them or choose another agent.
                 </p>
               ) : null}
               {source === 'new' ? proposalShown : null}
@@ -1473,7 +1472,7 @@ export function NewTaskPanel({
             ) : null : null
           : !fieldsShown ? null
           : importing ? <p className="tm-form-reason" role="status">
-            {importDisabledReason ?? (selectedCheckout?.existingTaskId ? 'This checkout is already tracked.' : 'Imports as In progress. No files move and no agent starts.')}
+            {importDisabledReason ?? (selectedCheckout?.existingTaskId ? 'This checkout already has a task.' : 'No agent starts, and no files move.')}
           </p> : source === 'pull' ? <p className="tm-form-reason" role="status">
             {remoteSelected?.existingTaskId || remoteFooterQuiet ? '' : remoteDisabledReason ?? pullOpens}
           </p> : source === 'issue' && (remoteDisabledReason || remoteSelected?.existingTaskId) ? <p className="tm-form-reason" role="status">
@@ -1540,7 +1539,7 @@ function TaskFieldsSkeleton() {
   return <Skeleton>
     <div className="field" inert>
       <span className="field__header"><span className="field__label">Title</span></span>
-      <input placeholder="Short imperative summary" disabled />
+      <input disabled />
     </div>
     <div className="field field--prompt" inert>
       <span className="field__header"><span className="field__label">Description</span></span>

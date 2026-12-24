@@ -8,7 +8,7 @@ export interface ReviewActivityViewModel {
   label: string;
 }
 
-const REVIEW_ACTIVITY_FALLBACK = 'Preparing review context.';
+const REVIEW_ACTIVITY_FALLBACK = 'Reading the changes.';
 const REVIEW_ACTIVITY_TEXT_LIMIT = 120;
 
 /** How long Run review stays pending, after it was applied, for the review to show as running. */
@@ -67,9 +67,9 @@ function reviewActivityLabelForRow(row: RunActivityRow): string | undefined {
   const detail = row.detail;
   switch (row.category) {
     case 'read':
-      return `Reading ${detail ?? 'review context'}.`;
+      return `Reading ${detail ?? 'the changes'}.`;
     case 'search':
-      return `Searching ${detail ?? 'review context'}.`;
+      return `Searching ${detail ?? 'the changes'}.`;
     case 'list':
       return `Listing ${detail ?? 'review directories'}.`;
     case 'edit':
@@ -87,17 +87,17 @@ function reviewActivityLabelForRow(row: RunActivityRow): string | undefined {
         ? 'Running review command.'
         : 'Review command completed.';
     case 'web':
-      return `Checking web context${detail ? ` for ${detail}` : ''}.`;
+      return `Searching the web${detail ? ` for ${detail}` : ''}.`;
     case 'mcp':
       return `Using ${detail ?? 'tool'} for review.`;
     case 'subagent':
       return `Waiting on ${detail ?? 'review subagent'}.`;
     case 'permission':
-      return 'Waiting for review approval.';
+      return 'Waiting for your approval.';
     case 'question':
-      return 'Waiting for review input.';
+      return 'Waiting for your answer.';
     case 'compaction':
-      return 'Compacting review context.';
+      return 'Making room for more.';
     case 'other':
       return detail ? ensureSentence(truncateAtWord(detail, REVIEW_ACTIVITY_TEXT_LIMIT)) : undefined;
     case 'error':
@@ -150,7 +150,7 @@ function curateReviewActivity(text: string): string | undefined {
     return 'Preparing review findings.';
   }
   if (/\b(regression|regressions|diff|changed files?|patch|review|inspect|audit|analyz|scan)\b/.test(lower)) {
-    return 'Inspecting changed files for regressions.';
+    return 'Reading the changes.';
   }
 
   return undefined;

@@ -236,7 +236,7 @@ it('starts a retained configuration again only when it is not a saved Design cap
     ...(await getPreviewGenerations(taskId)),
     { runtimeAttemptId: attemptId } as Awaited<ReturnType<typeof getPreviewGenerations>>[number]
   ];
-  await expect(scenario.service.startRetainedApplicationPreview({ taskId: task.id })).rejects.toThrow('Saved Design sources are read only');
+  await expect(scenario.service.startRetainedApplicationPreview({ taskId: task.id })).rejects.toThrow('Open preview.yaml from the Design');
   expect((await scenario.service.getApplicationPreview({ taskId: task.id })).status?.latest?.id).toBe(attemptId);
 
   scenario.store.getPreviewGenerations = getPreviewGenerations;

@@ -24,7 +24,6 @@ describe('TaskManagerService repository lifecycle', () => {
 
     await expect(harness.service.getRepositoryImpact(repository.id)).resolves.toMatchObject({
       taskCount: 1,
-      worktreeCount: 1,
       activeRunCount: 0
     });
     await expect(
@@ -109,10 +108,10 @@ describe('TaskManagerService repository lifecycle', () => {
 
     const impact = await harness.service.getRepositoryImpact(repository.id);
     expect(impact.activeRunCount).toBe(1);
-    expect(impact.blockingReason).toContain('active repository runs');
+    expect(impact.blockingReason).toContain('An agent is working');
     await expect(
       harness.service.disconnectRepository({ repositoryId: repository.id, confirmed: true })
-    ).rejects.toThrow('active repository runs');
+    ).rejects.toThrow('An agent is working');
     expect((await harness.store.getRepository(repository.id))?.status).toBe('AVAILABLE');
   });
 });

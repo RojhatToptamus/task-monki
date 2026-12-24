@@ -70,10 +70,10 @@ describe('RuntimeOperationGate', () => {
     expect(gate.isClosing).toBe(true);
     expect(drain.operations).toHaveLength(1);
     expect(() => gate.runOperation(async () => undefined)).toThrow(
-      'cannot start provider work'
+      'is closing'
     );
     expect(() => gate.runLifecycleChange(async () => undefined)).toThrow(
-      'cannot start provider work'
+      'is closing'
     );
 
     releaseOperation();

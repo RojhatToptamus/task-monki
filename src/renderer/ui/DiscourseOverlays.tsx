@@ -85,8 +85,8 @@ export function ContextPreview({
         </Tooltip>
       </header>
       <p className="tm-discourse-preview__summary">{preview.references.length
-        ? 'Your message, recent conversation, and these sources:'
-        : 'Your message and recent conversation only.'}</p>
+        ? 'The agent gets your message, the recent conversation and:'
+        : 'The agent gets your message and the recent conversation.'}</p>
       {preview.references.length > 0 ? <ul className="tm-discourse-context-list" aria-label="Included sources">
         {preview.references.map((reference) => <ContextReference key={`${reference.entityKind}:${reference.entityId}`}
           kind={reference.entityKind} label={reference.labelSnapshot}
@@ -99,7 +99,7 @@ export function ContextPreview({
           ].filter((fact): fact is string => Boolean(fact))} />)}
       </ul> : null}
       {preview.exclusions.length > 0 ? <details className="tm-discourse-preview__exclusions">
-        <summary><span className="tm-disclosure__label"><DisclosureChevron />Context limits</span></summary>
+        <summary><span className="tm-disclosure__label"><DisclosureChevron />Limits</span></summary>
         <ul>{preview.exclusions.map((exclusion) => <li key={exclusion}>{exclusion}</li>)}</ul>
       </details> : null}
     </aside>
@@ -143,6 +143,6 @@ function accessModeLabel(value: string): string {
   return value === 'FILESYSTEM_READ'
     ? 'Read-only files'
     : value === 'METADATA_ONLY'
-      ? 'Metadata only'
+      ? 'Details only, no files'
       : 'Unavailable';
 }

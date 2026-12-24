@@ -80,5 +80,5 @@ export function sideQuestionSnapshotNote(question: Pick<TaskInstruction, 'snapsh
   if (Number.isNaN(taken.getTime())) return undefined;
   const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(taken);
   const omitted = question.snapshotOmittedFileCount ?? 0;
-  return `Read a snapshot from ${time}${omitted > 0 ? `, without ${pluralize(omitted, 'large untracked file')}` : ''}`;
+  return `As of ${time}${omitted > 0 ? `, without ${pluralize(omitted, 'large untracked file')}` : ''}`;
 }

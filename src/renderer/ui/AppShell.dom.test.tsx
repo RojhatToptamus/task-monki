@@ -84,7 +84,7 @@ describe('mounted application shell behavior', () => {
       />
     );
 
-    expect(screen.getByText('example.com')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Open example.com?' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBe(document.activeElement);
     const confirm = screen.getByRole('button', { name: 'Open site' });
     fireEvent.click(confirm);
@@ -109,7 +109,7 @@ describe('mounted application shell behavior', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open site' }));
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'This link request expired.'
+      'This link expired.'
     );
     expect((screen.getByRole('button', { name: 'Open site' }) as HTMLButtonElement).disabled)
       .toBe(true);
@@ -132,7 +132,7 @@ describe('mounted application shell behavior', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open site' }));
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'Task Monki could not open this site.'
+      'The site did not open.'
     );
     expect((screen.getByRole('button', { name: 'Open site' }) as HTMLButtonElement).disabled)
       .toBe(false);

@@ -31,7 +31,7 @@ export class AgentConnectionRefusedError extends Error {
 
   constructor(
     readonly reason: AgentConnectionRefusalReason,
-    message = reason === 'KEY' ? 'The provider refused the key.' : 'The provider refused the sign-in.'
+    message = reason === 'KEY' ? 'The key was refused.' : 'The sign-in was refused.'
   ) {
     super(message);
   }

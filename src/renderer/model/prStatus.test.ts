@@ -59,7 +59,7 @@ describe('a GitLab merge request', () => {
     expect(buildPrStatusViewModel(input)).toMatchObject({ headline: 'Draft PR' });
     // Before one exists, the reasons take GitLab's word with its article.
     expect(buildPrStatusViewModel({ task: taskFixture(), provider: 'GITLAB' }))
-      .toMatchObject({ headline: 'No MR', leadLine: 'Refresh Git evidence before opening an MR.' });
+      .toMatchObject({ headline: 'No MR', leadLine: 'The changes were not read yet' });
   });
 
   it('shows the platform\'s own text as written: a push error, a check name', () => {
@@ -187,7 +187,7 @@ describe('a task opened from a pull request', () => {
     });
     // While the agent resolves the files, the step waits on it.
     expect(buildPrStatusActionState({ view, pauseReason: 'implementation-running' }))
-      .toMatchObject({ createOrPushDisabled: true, createOrPushReason: 'Delivery actions pause while the agent runs.' });
+      .toMatchObject({ createOrPushDisabled: true, createOrPushReason: 'Waits for the agent' });
   });
 
   it('states that Task Monki does not push to a fork instead of offering an update that cannot run', () => {
@@ -225,7 +225,7 @@ describe('buildPrStatusViewModel', () => {
 
     expect(view.headline).toBe('No PR');
     expect(view.canCreateDraftPr).toBe(true);
-    expect(view.createDraftPrDisabledReason).toBe('Refresh Git evidence before opening a PR.');
+    expect(view.createDraftPrDisabledReason).toBe('The changes were not read yet');
     expect(view.canRefresh).toBe(false);
   });
 
@@ -247,10 +247,10 @@ describe('buildPrStatusViewModel', () => {
     const actionState = buildPrStatusActionState({ view });
 
     expect(view.headline).toBe('No PR');
-    expect(view.leadLine).toBe('Run implementation or make a task change before opening a PR.');
+    expect(view.leadLine).toBe('No changes yet');
     expect(actionState.createOrPushDisabled).toBe(true);
     expect(actionState.createOrPushReason).toBe(
-      'Run implementation or make a task change before opening a PR.'
+      'No changes yet'
     );
   });
 
@@ -291,7 +291,7 @@ describe('buildPrStatusViewModel', () => {
     });
 
     expect(view.canCreateDraftPr).toBe(false);
-    expect(view.leadLine).toBe('A worktree is required before a draft PR can be opened.');
+    expect(view.leadLine).toBe('Prepare the worktree first');
   });
 
   it('prioritizes failing checks over Waiting for review', () => {
@@ -393,8 +393,8 @@ describe('buildPrStatusViewModel', () => {
       ciRollup: ciFixture({ status: 'PASSING', passingCount: 2 })
     });
 
-    expect(stale).toMatchObject({ kind: 'STALE', headline: 'Checks stale' });
-    expect(unknown).toMatchObject({ kind: 'UNKNOWN', headline: 'Checks identity unknown' });
+    expect(stale).toMatchObject({ kind: 'STALE', headline: 'Checks out of date' });
+    expect(unknown).toMatchObject({ kind: 'UNKNOWN', headline: 'Checks unknown' });
   });
 
   it('keeps skipped, no-check, and unknown CI states distinct', () => {
@@ -495,8 +495,8 @@ describe('buildPrStatusViewModel', () => {
       mergeSnapshot: mergeFixture({ headSha: undefined, status: 'MERGED' })
     });
 
-    expect(failedChecks).toMatchObject({ kind: 'UNKNOWN', headline: 'Checks identity unknown' });
-    expect(requestedChanges).toMatchObject({ kind: 'UNKNOWN', headline: 'Review identity unknown' });
+    expect(failedChecks).toMatchObject({ kind: 'UNKNOWN', headline: 'Checks unknown' });
+    expect(requestedChanges).toMatchObject({ kind: 'UNKNOWN', headline: 'Reviews unknown' });
     expect(terminalMerge).toMatchObject({ kind: 'OPEN', headline: 'Open PR' });
   });
 
@@ -507,7 +507,7 @@ describe('buildPrStatusViewModel', () => {
       mergeSnapshot: mergeFixture({ headSha: 'old-head', status: 'MERGED' })
     });
 
-    expect(view).toMatchObject({ kind: 'STALE', headline: 'Checks stale' });
+    expect(view).toMatchObject({ kind: 'STALE', headline: 'Checks out of date' });
   });
 
   it('does not call a PR ready to merge when CI or review evidence is missing', () => {
@@ -713,7 +713,7 @@ describe('buildPrStatusViewModel', () => {
         },
         expected: {
           kind: 'STALE',
-          headline: 'Checks stale',
+          headline: 'Checks out of date',
           tone: 'action',
           canInvestigateFailure: false
         }
@@ -752,7 +752,7 @@ describe('buildPrStatusViewModel', () => {
           gitSnapshot: gitFixture({ headSha: 'local-head', status: 'CLEAN' }),
           branchPublication: branchPublicationFixture({ headSha: 'local-head', updatedAt: '2026-07-01T10:05:00.000Z' })
         },
-        expected: { kind: 'STALE', headline: 'Checks stale', tone: 'action', canRefresh: true }
+        expected: { kind: 'STALE', headline: 'Checks out of date', tone: 'action', canRefresh: true }
       }
     ];
 
@@ -780,8 +780,8 @@ describe('buildPrStatusViewModel', () => {
       ciRollup: ciFixture({ headSha: 'old-head', status: 'PASSING', passingCount: 3 })
     });
 
-    expect(view.headline).toBe('Checks stale');
-    expect(view.freshnessLine).toBe('From an earlier head');
+    expect(view.headline).toBe('Checks out of date');
+    expect(view.freshnessLine).toBe('From an earlier commit');
   });
 
   it('does not offer failing-check investigation when check evidence is stale', () => {
@@ -804,7 +804,7 @@ describe('buildPrStatusViewModel', () => {
     });
 
     expect(view.kind).toBe('STALE');
-    expect(view.freshnessLine).toBe('From an earlier head');
+    expect(view.freshnessLine).toBe('From an earlier commit');
     expect(view.canInvestigateFailure).toBe(false);
     expect(view.guidanceLine).toBeUndefined();
     expect(view.checkSummaryLine).toBeUndefined();
@@ -855,7 +855,7 @@ describe('buildPrStatusViewModel', () => {
     });
 
     expect(view.kind).toBe('LOCAL_NOT_PUSHED');
-    expect(view.freshnessLine).toBe('Local worktree has uncommitted changes');
+    expect(view.freshnessLine).toBe('Uncommitted changes');
     // Push update commits them first: the step says how many.
     expect(view.fact).toBe('1 uncommitted file');
     expect(view.canPushUpdate).toBe(true);
@@ -1037,8 +1037,8 @@ describe('buildPrStatusActionState', () => {
     expect(actions.refreshDisabled).toBe(false);
     expect(actions.createOrPushDisabled).toBe(true);
     expect(actions.investigateDisabled).toBe(true);
-    expect(actions.investigateReason).toBe('Delivery actions pause while review runs.');
-    expect(actions.hint).toBe('Delivery actions pause while review runs.');
+    expect(actions.investigateReason).toBe('Waits for the review');
+    expect(actions.hint).toBe('Waits for the review');
   });
 
   it('disables all PR actions while a delivery action is already running', () => {
@@ -1075,8 +1075,8 @@ describe('buildPrStatusActionState', () => {
 
     expect(actions.refreshDisabled).toBe(false);
     expect(actions.investigateDisabled).toBe(true);
-    expect(actions.investigateReason).toBe('No completed run is available.');
-    expect(actions.hint).toBe('No completed run is available.');
+    expect(actions.investigateReason).toBe('The agent has not finished a run yet.');
+    expect(actions.hint).toBe('The agent has not finished a run yet.');
   });
 });
 
@@ -1084,8 +1084,8 @@ describe('buildPrStatusCreateOrPushTitle', () => {
   it('omits a disabled action title when the same reason is already visible', () => {
     expect(
       buildPrStatusCreateOrPushTitle(
-        { leadLine: 'Run implementation or make a task change before opening a PR.' },
-        'Run implementation or make a task change before opening a PR.'
+        { leadLine: 'No changes yet' },
+        'No changes yet'
       )
     ).toBeUndefined();
   });
@@ -1093,10 +1093,10 @@ describe('buildPrStatusCreateOrPushTitle', () => {
   it('keeps paused action titles when they are not visible in the card', () => {
     expect(
       buildPrStatusCreateOrPushTitle(
-        { leadLine: 'Run implementation or make a task change before opening a PR.' },
-        'Delivery actions pause while the agent runs.'
+        { leadLine: 'No changes yet' },
+        'Waits for the agent'
       )
-    ).toBe('Delivery actions pause while the agent runs.');
+    ).toBe('Waits for the agent');
   });
 });
 

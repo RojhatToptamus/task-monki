@@ -48,8 +48,6 @@ describe('selectRepositoryImpact', () => {
       repositoryId: task.repositoryId,
       taskCount: 1,
       activeRunCount: 0,
-      worktreeCount: 1,
-      openPullRequestCount: 0,
       blockingReason: undefined
     });
   });

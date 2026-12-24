@@ -242,7 +242,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
           status: 'LOST',
           disconnectedAt: expect.any(String),
           exitedAt: expect.any(String),
-          exitReason: 'Task Monki restarted without the prior provider process.'
+          exitReason: 'Task Monki closed while the agent worked.'
         })
       ]
     });
@@ -421,7 +421,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     await restarted.initialize();
     // At startup: the turn whose process ended is lost, in fixed words, and its lease settled.
     await expect(runtime.store.getRun(cutOff.run.id)).resolves.toMatchObject({ status: 'LOST',
-      terminalReason: 'Task Monki restarted before this turn finished; its provider process ended with the earlier process.' });
+      terminalReason: 'Task Monki closed before the agent finished.' });
     const entryOf = async (runId: string) => (await runtime.store.snapshot()).queueEntries.find((entry) => entry.runId === runId)?.status;
     expect(await entryOf(cutOff.run.id)).toBe('SETTLED');
     // One found needing recovery later, its process gone: a stop ends it and settles its lease.
@@ -571,7 +571,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
       id: queued.id,
       status: 'INTERRUPTED',
       providerTurnId: undefined,
-      terminalReason: 'Canceled before the turn was sent to the provider.'
+      terminalReason: 'Canceled before the agent started.'
     });
     expect(adapter.startCount).toBe(0);
     await expect(runtime.store.getRun(queued.id)).resolves.toMatchObject({
@@ -633,7 +633,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     expect(sending).toMatchObject({ status: 'STARTING', providerTurnId: undefined });
 
     await expect(orchestrator.interruptRun(sending.id)).rejects.toThrow(
-      'This turn is being sent to the provider.'
+      'The agent is still starting.'
     );
     const stillSending = await runtime.store.getRun(sending.id);
     expect(stillSending).toMatchObject({
@@ -1000,7 +1000,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     await expect(store.getRun(runId)).resolves.toMatchObject({
       status: 'INTERRUPTED',
       recoveryState: 'NONE',
-      terminalReason: 'Recovery-required run was explicitly abandoned by the user.'
+      terminalReason: 'You ended this run.'
     });
     await expect(runtime.store.getRun(runId)).resolves.toMatchObject({
       delivery: delivery === 'ACKNOWLEDGED' ? 'TERMINAL' : 'NOT_DELIVERED'
@@ -1093,7 +1093,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     expect(resolved).toMatchObject({
       status: 'INTERRUPTED',
       recoveryState: 'NONE',
-      terminalReason: 'Recovery-required run was explicitly abandoned by the user.'
+      terminalReason: 'You ended this run.'
     });
     expect(resolved.finalArtifactId).toBeTruthy();
     await expect(runtime.store.readArtifact(resolved.finalArtifactId!)).resolves.toContain(

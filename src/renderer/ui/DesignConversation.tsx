@@ -286,7 +286,7 @@ export function DesignConversation({
           } catch {
             if (mountedRef.current) {
               setDraftStatus('error');
-              setError('The message was sent, but its saved draft could not be cleared.');
+              setError('The message was sent, but its draft is still saved.');
             }
           }
         }
@@ -295,8 +295,8 @@ export function DesignConversation({
         await attachments.markCreateFailed(unchangedRetry);
         if (unchangedRetry) setSubmissionOutcomeUnknown(true);
         throw new Error(unchangedRetry
-          ? `Delivery could not be confirmed. Retry sends the same message. ${caught instanceof Error ? caught.message : ''}`.trim()
-          : caught instanceof Error ? caught.message : 'Could not send the refinement.');
+          ? `It is not clear whether the message arrived. Retry sends it once. ${caught instanceof Error ? caught.message : ''}`.trim()
+          : caught instanceof Error ? caught.message : 'The message could not be sent.');
       } finally {
         submittingRef.current = false;
         suppressDraftSaveRef.current = false;
@@ -327,7 +327,7 @@ export function DesignConversation({
           <p className="tm-design-conversation__origin">
             Copied from {project.origin.designTitle ?? 'an earlier Design'}
             {project.origin.revisionOrdinal
-              ? `, Ready state ${project.origin.revisionOrdinal}`
+              ? `, version ${project.origin.revisionOrdinal}`
               : ''}
           </p>
         ) : null}
@@ -366,10 +366,10 @@ export function DesignConversation({
             </strong>
             <span>
               {failedCopy
-                ? 'Delete this copy and duplicate the earlier Ready state again.'
+                ? 'Delete this copy and duplicate the earlier version again.'
                 : project.origin
-                  ? 'Describe the next change. This Design has its own conversation and files.'
-                  : 'Describe what you want to see. The Design agent will build the first preview.'}
+                  ? 'Describe the next change.'
+                  : 'Describe what you want to see.'}
             </span>
           </div>
         ) : (
@@ -590,7 +590,7 @@ function DesignTurnMessages({
         ) : null}
         <MessageMeta className="tm-design-message__ready-actions">
           <span className="tm-design-message__turn-status" data-tone={view.tone}>
-            {entry.readyRevision ? `Ready state ${entry.readyRevision.ordinal}` : view.statusLabel}
+            {entry.readyRevision ? `Version ${entry.readyRevision.ordinal}` : view.statusLabel}
           </span>
           {entry.readyRevision ? (
             <DesignReadyMenu

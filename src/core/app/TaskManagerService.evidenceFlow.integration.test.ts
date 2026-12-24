@@ -136,7 +136,7 @@ describe('TaskManagerService evidence flow', () => {
     ['declined', recordDeclinedCommand],
     ['canceled', recordCanceledCommand]
   ] as const)(
-    'keeps a provider-completed implementation in progress when a %s execution produced no Git change',
+    'keeps a provider-completed implementation in progress when a %s execution produced no files changed',
     async (outcome, recordDecision) => {
       const scenario = await createTaskMonkiScenario({
         name: `task-monki-${outcome}-no-change`
@@ -148,7 +148,7 @@ describe('TaskManagerService evidence flow', () => {
       await prepareTestWorktree(scenario.service, task.id);
       const run = await scenario.service.startRun({ taskId: task.id });
       await recordDecision(scenario, run);
-      const retryReason = new RegExp(`${outcome}.*no Git change`, 'i');
+      const retryReason = new RegExp(`${outcome}.*no files changed`, 'i');
 
       const reconciled = scenario.waitForSnapshot((snapshot) => {
         const currentTask = snapshot.tasks.find((candidate) => candidate.id === task.id);
@@ -373,7 +373,7 @@ describe('TaskManagerService evidence flow', () => {
       expect(recoveredTask?.workflowPhase).toBe('IN_PROGRESS');
       expect(recoveredTask?.projection.implementationRetry).toMatchObject({
         runId: run.id,
-        reason: expect.stringMatching(/declined.*no Git change/i)
+        reason: expect.stringMatching(/declined.*no files changed/i)
       });
     } finally {
       await recoveredService.shutdown();
@@ -500,7 +500,7 @@ describe('TaskManagerService evidence flow', () => {
         merge: 'MERGED',
         implementationRetry: {
           runId: run.id,
-          reason: expect.stringMatching(/declined.*no Git change/i)
+          reason: expect.stringMatching(/declined.*no files changed/i)
         }
       }
     });

@@ -10,17 +10,10 @@ import {
   completionPolicyRequiresPassingChecks,
   verifiedChecksMatchMergeHead
 } from '../../shared/contracts';
-import { humanizeEnum, pluralize } from './formatting';
 import type { Tone } from './viewTypes';
-
-export interface FinishEvidenceWarning {
-  title: string;
-  detail: string;
-}
 
 export interface FinishEvidenceState {
   mode: 'clean' | 'override' | 'blocked';
-  warnings: FinishEvidenceWarning[];
 }
 
 export interface FinishRequirement {
@@ -31,45 +24,19 @@ export interface FinishRequirement {
   unresolved: boolean;
 }
 
-export interface MarkDoneModalCopy {
-  title: string;
-  body: string;
-  fallbackWarningTitle: string;
-  fallbackWarningDetail: string;
-  confirmLabel: string;
-}
-
-export interface MarkDoneModalContext {
-  hasPullRequest?: boolean;
-}
-
 export function taskReviewGate(
   task: Task
 ): NonNullable<Task['projection']['agentReview']> {
   return task.projection.agentReview ?? { status: 'NOT_RUN' };
 }
 
-export function getFinishEvidenceState(
-  task: Task,
-  reviewStatus: AgentReviewGateStatus = effectiveReviewGateStatus(taskReviewGate(task)),
-  dirtyFileCount?: number,
-  mergeStatus: MergeStatus = task.projection.merge,
-  ciStatus: Task['projection']['ciChecks'] = task.projection.ciChecks,
-  verifiedChecksEvidence?: VerifiedChecksEvidence
-): FinishEvidenceState {
-  const warnings = [
-    reviewFinishWarning(reviewStatus),
-    gitFinishWarning(task, dirtyFileCount)
-  ].filter((warning): warning is FinishEvidenceWarning => Boolean(warning));
-  const blockers = [
-    mergeFinishBlocker(task, mergeStatus),
-    verificationFinishBlocker(task, ciStatus, verifiedChecksEvidence)
-  ].filter((warning): warning is FinishEvidenceWarning => Boolean(warning));
-
-  if (blockers.length > 0) {
-    return { mode: 'blocked', warnings: [...warnings, ...blockers] };
+/** A merge or checks the task's completion policy asks for block Mark done; anything else open is the owner's to accept. */
+export function getFinishEvidenceState(requirements: readonly FinishRequirement[]): FinishEvidenceState {
+  const open = requirements.filter((requirement) => requirement.unresolved);
+  if (open.some((requirement) => requirement.label === 'Merge' || requirement.label === 'Checks')) {
+    return { mode: 'blocked' };
   }
-  return { mode: warnings.length === 0 ? 'clean' : 'override', warnings };
+  return { mode: open.length === 0 ? 'clean' : 'override' };
 }
 
 export function finishRequirementsForTask(
@@ -91,131 +58,6 @@ export function finishRequirementsForTask(
     requirements.push(checksRequirement(ciStatus, verifiedChecksEvidence));
   }
   return requirements;
-}
-
-export function markDoneModalCopy(
-  withIssues: boolean,
-  context: MarkDoneModalContext = {}
-): MarkDoneModalCopy {
-  const hasPullRequest = Boolean(context.hasPullRequest);
-  return {
-    title: withIssues ? 'Mark done anyway' : 'Mark done',
-    body: markDoneModalBody(withIssues, hasPullRequest),
-    fallbackWarningTitle: 'Evidence is not fully passing.',
-    fallbackWarningDetail: 'You are explicitly marking the current local result done.',
-    confirmLabel: withIssues ? 'Mark done anyway' : 'Mark done'
-  };
-}
-
-function markDoneModalBody(withIssues: boolean, hasPullRequest: boolean): string {
-  if (withIssues) {
-    return hasPullRequest
-      ? 'Records this task as done in Task Monki. The existing PR is left unchanged, and these checks stay unresolved:'
-      : 'Records the current local result as done. No commit or PR is created, and these checks stay unresolved:';
-  }
-  return hasPullRequest
-    ? 'Records this task as done in Task Monki. The existing PR is left unchanged; no new commit or PR is created.'
-    : 'Records the current local result as done without creating a commit or PR.';
-}
-
-function reviewFinishWarning(
-  status: AgentReviewGateStatus
-): FinishEvidenceWarning | undefined {
-  if (status === 'PASSED') return undefined;
-  if (status === 'STALE') {
-    return {
-      title: 'Review is stale.',
-      detail: 'Run review again before marking done cleanly, or mark done anyway.'
-    };
-  }
-  if (status === 'NEEDS_CHANGES') {
-    return {
-      title: 'Review: needs changes.',
-      detail: 'Request changes or mark the current result done as an owner override.'
-    };
-  }
-  if (status === 'RUNNING') {
-    return {
-      title: 'Review is running.',
-      detail: 'Wait for the review to finish before marking done cleanly.'
-    };
-  }
-  if (status === 'FAILED' || status === 'INCONCLUSIVE' || status === 'CANCELED') {
-    return {
-      title: `Review is ${humanizeEnum(status).toLowerCase()}.`,
-      detail: 'Run review again before marking done cleanly, or mark done anyway.'
-    };
-  }
-  return {
-    title: 'No passing review is recorded.',
-    detail: 'Run review before marking done cleanly, or mark done anyway.'
-  };
-}
-
-function gitFinishWarning(
-  task: Task,
-  dirtyFileCount?: number
-): FinishEvidenceWarning | undefined {
-  switch (task.projection.git) {
-    case 'CLEAN':
-    case 'COMMITTED_UNPUSHED':
-    case 'PUSHED':
-      return undefined;
-    case 'DIRTY':
-      return {
-        title: 'Working tree is dirty.',
-        detail:
-          dirtyFileCount && dirtyFileCount > 0
-            ? `${pluralize(dirtyFileCount, 'uncommitted file')} remain. Commit or open a PR to share the work.`
-            : 'Uncommitted changes remain. Commit or open a PR to share the work.'
-      };
-    case 'NOT_INSPECTED':
-      return {
-        title: 'Git evidence has not been inspected.',
-        detail: 'Refresh evidence before marking done cleanly, or mark done anyway.'
-      };
-    case 'CONFLICTED':
-    case 'DIVERGED':
-    case 'UNAVAILABLE':
-    case 'UNKNOWN':
-      return {
-        title: `Git state is ${humanizeEnum(task.projection.git).toLowerCase()}.`,
-        detail: 'Resolve or refresh Git evidence before marking done cleanly, or mark done anyway.'
-      };
-  }
-}
-
-function mergeFinishBlocker(
-  task: Task,
-  mergeStatus: MergeStatus
-): FinishEvidenceWarning | undefined {
-  if (!completionPolicyRequiresMerge(task.completionPolicy) || mergeStatus === 'MERGED') {
-    return undefined;
-  }
-  return {
-    title: 'Pull request is not merged.',
-    detail: 'This task requires a merged PR before it can be marked done.'
-  };
-}
-
-function verificationFinishBlocker(
-  task: Task,
-  ciStatus: Task['projection']['ciChecks'],
-  evidence?: VerifiedChecksEvidence
-): FinishEvidenceWarning | undefined {
-  if (!completionPolicyRequiresPassingChecks(task.completionPolicy)) return undefined;
-  if (verifiedChecksMatchMergeHead({ ...evidence, ciStatus })) return undefined;
-  return ciStatus === 'PASSING'
-    ? {
-        title: 'GitHub checks are not current.',
-        detail:
-          'This task requires passing GitHub checks for the merged PR head before it can be marked done.'
-      }
-    : {
-        title: 'GitHub checks are not passing.',
-        detail:
-          'This task requires passing GitHub checks for the merged PR head before it can be marked done.'
-      };
 }
 
 function reviewRequirement(status: AgentReviewGateStatus): FinishRequirement {
@@ -286,7 +128,7 @@ function mergeRequirement(status: MergeStatus): FinishRequirement {
     case 'MERGEABLE':
       return { label: 'Merge', fact: 'Ready to merge', tone: 'action', unresolved: true };
     case 'COMPUTING':
-      return { label: 'Merge', fact: 'Checking mergeability', tone: 'info', unresolved: true };
+      return { label: 'Merge', fact: 'Checking for conflicts', tone: 'info', unresolved: true };
     case 'QUEUED':
       return { label: 'Merge', fact: 'In the merge queue', tone: 'info', unresolved: true };
     case 'BLOCKED':
@@ -313,7 +155,7 @@ function checksRequirement(
     return { label: 'Checks', fact: 'Checks passed', tone: 'success', unresolved: false };
   }
   if (status === 'PASSING') {
-    return { label: 'Checks', fact: 'Checks passed on an older head', tone: 'action', unresolved: true };
+    return { label: 'Checks', fact: 'Checks passed on an older commit', tone: 'action', unresolved: true };
   }
   if (status === 'FAILING' || status === 'BLOCKED') {
     return {
@@ -328,7 +170,7 @@ function checksRequirement(
   }
   return {
     label: 'Checks',
-    fact: 'Checks not verified',
+    fact: 'Checks not read yet',
     tone: 'action',
     unresolved: true
   };

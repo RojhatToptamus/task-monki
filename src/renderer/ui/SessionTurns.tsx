@@ -224,8 +224,8 @@ function TurnFooter({ turn, noticeShown, onReadArtifact, onShowDebug }: {
       .catch((caught: unknown) => setPrompt((current) => ({ ...current, error: caught instanceof Error ? caught.message : String(caught) })));
   };
   const details = [
-    ...(onReadArtifact && promptArtifactId ? [{ label: prompt.open ? 'Hide sent prompt' : 'View sent prompt', description: 'The exact instructions the agent received', onSelect: showPrompt }] : []),
-    ...(onShowDebug ? [{ label: 'Open in Debug', description: 'Raw events and run records', onSelect: onShowDebug }] : [])
+    ...(onReadArtifact && promptArtifactId ? [{ label: prompt.open ? 'Hide sent prompt' : 'View sent prompt', description: 'What the agent received', onSelect: showPrompt }] : []),
+    ...(onShowDebug ? [{ label: 'Open in Debug', onSelect: onShowDebug }] : [])
   ];
   return <>
     <div className="tm-turn__footer">
@@ -267,7 +267,7 @@ export function UnattachedMessages({ instructions, attachments, onReadAttachment
 
 function UnattachedMessage({ item, startSaid, attachments, onReadAttachment }: { item: TaskInstruction; startSaid: boolean; attachments?: TaskAttachmentRecord[] | undefined; onReadAttachment?: ReadAttachment | undefined }) {
   const sending = usePending(item.status === 'SENDING' && !startSaid);
-  const status = item.status === 'FAILED' ? item.detail ?? 'Not sent' : item.status === 'UNCERTAIN' ? 'Delivery uncertain' : sending ? 'Sending…' : undefined;
+  const status = item.status === 'FAILED' ? item.detail ?? 'Not sent' : item.status === 'UNCERTAIN' ? 'Not confirmed' : sending ? 'Sending…' : undefined;
   return <UserMessage text={item.text} time={item.createdAt} {...(item.author ? { from: item.author.displayName } : {})} {...(status ? { status } : {})}
     {...(attachments ? { attachments } : {})} onReadAttachment={onReadAttachment} />;
 }

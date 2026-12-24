@@ -109,7 +109,7 @@ export class ReadOnlySnapshotService {
         headSha = await resolveHead(live);
         fingerprint = await inspectGitWorkingTreeFingerprint(live);
       } catch (error) {
-        throw new Error(`Task Monki could not read the task worktree for a snapshot: ${errorMessage(error)}`, { cause: error });
+        throw new Error(`The task’s files could not be read: ${errorMessage(error)}`, { cause: error });
       }
       const existing = this.entries.get(taskId);
       if (
@@ -275,7 +275,7 @@ export class ReadOnlySnapshotService {
       return { taskId, threadId, path: target, headSha, fingerprint, takenAt, omitted, liveWorktreePath: live };
     } catch (error) {
       await this.removeDirectory(target, live).catch(() => undefined);
-      throw new Error(`Task Monki could not prepare a read-only snapshot of the worktree: ${errorMessage(error)}`, { cause: error });
+      throw new Error(`The task’s files could not be copied for reading: ${errorMessage(error)}`, { cause: error });
     } finally {
       await Promise.all(Object.values(patches).map((file) => fs.rm(file, { force: true })));
     }

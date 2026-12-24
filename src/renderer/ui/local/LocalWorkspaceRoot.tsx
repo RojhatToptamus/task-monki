@@ -264,7 +264,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     taskDataCoordinatorRef.current = createTaskDataReadCoordinator({
       readBoard: () => ops.getBoardSnapshot(),
       applyBoard: (next) => setSnapshot(next),
-      reportBoardError: (caught) => reportReadError(caught, 'Failed to refresh the task board.')
+      reportBoardError: (caught) => reportReadError(caught, 'The tasks could not be refreshed.')
     });
   }
   const taskDataCoordinator = taskDataCoordinatorRef.current;
@@ -387,7 +387,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         }
       } catch (caught) {
         if (!canceled && !isHostOffline(caught)) {
-          setError(caught instanceof Error ? caught.message : 'Failed to load application state.');
+          setError(caught instanceof Error ? caught.message : 'The tasks could not be loaded.');
         }
       } finally {
         if (!canceled) setIsLoading(false);
@@ -599,7 +599,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     try {
       return await ops.readArtifact({ artifactId });
     } catch (caught) {
-      reportActionError(caught, 'Could not read the retained artifact.');
+      reportActionError(caught, 'The file could not be read.');
       throw caught;
     }
   };
@@ -620,7 +620,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       if (toPhase === 'ARCHIVED') notify('Task archived.', 'success', { label: 'Undo', onSelect: () => void reopenTask(taskId) });
       await refresh();
     } catch (caught) {
-      reportActionError(caught, 'Transition blocked.');
+      reportActionError(caught, 'The task did not move.');
     }
   };
   const reopenTask = async (taskId: string) => {
@@ -710,7 +710,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       if (!repository) throw new Error('Repository not found.');
       setRepositoryDisconnect({ repository, impact });
     } catch (caught) {
-      reportActionError(caught, 'Could not inspect repository impact.');
+      reportActionError(caught, 'The repository’s tasks could not be read.');
     }
   }, [ops, reportActionError, snapshot.repositories]);
   // The dialog says why a disconnection failed.
@@ -725,13 +725,12 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const finishFirstLaunchSetup = useCallback(async () => {
     const latestToolStatus = await ops.getExternalToolStatus();
     setExternalToolStatus(latestToolStatus);
-    if (latestToolStatus.tools.git.status !== 'ok') throw new Error('Git must be available before setup can finish.');
+    if (latestToolStatus.tools.git.status !== 'ok') throw new Error('Task Monki needs Git. Install it, then recheck.');
     setAppSettings(await ops.updateAppSettings({ firstLaunchSetupCompleted: true }));
     navRef.current.reset();
     navRef.current.showView('board');
     setError(undefined);
-    notify('Setup complete.', 'success');
-  }, [notify, ops]);
+  }, [ops]);
 
   // Designs opens one way: at once while This computer's engine is ready, else as soon as it is,
   // whether it was asked for while the engine was down or while this workspace's code loaded.

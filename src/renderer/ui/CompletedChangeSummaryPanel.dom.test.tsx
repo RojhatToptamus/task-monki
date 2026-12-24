@@ -27,17 +27,17 @@ describe('CompletedChangeSummaryPanel', () => {
       />
     );
 
-    expect(screen.getByText('Loading captured Git changes…')).toBeDefined();
-    expect(screen.queryByText('No file changes were captured.')).toBeNull();
+    expect(screen.getByText('Loading changes…')).toBeDefined();
+    expect(screen.queryByText('No file changes')).toBeNull();
 
     await act(async () => {
       pending.resolve(diffEvidence());
       await pending.promise;
     });
 
-    expect(screen.getByText('Captured Git changes in 1 file')).toBeDefined();
+    expect(screen.getByText('1 file changed')).toBeDefined();
     expect(screen.getByText('app.ts')).toBeDefined();
-    expect(screen.queryByText('Loading captured Git changes…')).toBeNull();
+    expect(screen.queryByText('Loading changes…')).toBeNull();
   });
 
   it('opens the response capture even when newer worktree evidence exists', async () => {
@@ -47,7 +47,7 @@ describe('CompletedChangeSummaryPanel', () => {
       gitSnapshots={[gitSnapshotFixture(), gitSnapshotFixture({ id: 'newer', capturedAt: '2026-07-07T11:00:00Z', dirtyFingerprint: 'changed' })]}
       onViewDiff={onViewDiff} />);
     fireEvent.click(await screen.findByText('1 file changed'));
-    expect(screen.getByText('Earlier snapshot')).toBeTruthy();
+    expect(screen.getByText('Changed since')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'View diff' }));
     expect(onViewDiff).toHaveBeenCalledWith('git-1');
   });
@@ -82,9 +82,9 @@ describe('CompletedChangeSummaryPanel', () => {
     );
 
     expect(
-      await screen.findByText('Could not read the captured diff. Changes are unknown.')
+      await screen.findByText('The changes could not be read.')
     ).toBeDefined();
-    expect(screen.queryByText('No file changes were captured.')).toBeNull();
+    expect(screen.queryByText('No file changes')).toBeNull();
   });
 
   it('shows a completed run whose post-run Git capture is missing', () => {
@@ -98,7 +98,7 @@ describe('CompletedChangeSummaryPanel', () => {
     );
 
     expect(
-      screen.getByText('No post-run Git capture. Changes are unknown.')
+      screen.getByText('The changes were not read.')
     ).toBeDefined();
     expect(api.readArtifact).not.toHaveBeenCalled();
   });
@@ -114,9 +114,9 @@ describe('CompletedChangeSummaryPanel', () => {
       />
     );
 
-    expect(screen.getByText('Capturing Git changes…')).toBeDefined();
+    expect(screen.getByText('Reading the changes…')).toBeDefined();
     expect(
-      screen.queryByText('No post-run Git capture. Changes are unknown.')
+      screen.queryByText('The changes were not read.')
     ).toBeNull();
   });
 });

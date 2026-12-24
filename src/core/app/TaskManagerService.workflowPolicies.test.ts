@@ -14,13 +14,13 @@ describe('TaskManagerService workflow policies', () => {
   it('blocks draft PR publication readiness when there are no committed task changes', () => {
     expect(() =>
       assertPublishReady(gitSnapshot('head-1', 'fingerprint-1', { commitsAheadOfBase: 0 }))
-    ).toThrow('no committed changes');
+    ).toThrow('no commits');
   });
 
   it('blocks draft PR publication readiness when the branch has diverged', () => {
     expect(() =>
       assertPublishReady(gitSnapshot('head-1', 'fingerprint-1', { status: 'DIVERGED' }))
-    ).toThrow('Sync the branch');
+    ).toThrow('its remote both changed');
   });
 
   it('allows IN_REVIEW only for a matching open pull request', () => {
@@ -45,7 +45,7 @@ describe('TaskManagerService workflow policies', () => {
         hasWorktree: true,
         mergeStatus: 'NOT_MERGED'
       })
-    ).toContain('merged');
+    ).toContain('Merge the pull request');
     expect(
       transitionBlocker(
         { completionPolicy: 'MERGED_AND_VERIFIED', projection: {} } as never,
@@ -55,7 +55,7 @@ describe('TaskManagerService workflow policies', () => {
           mergeStatus: 'NOT_MERGED'
         }
       )
-    ).toContain('merged');
+    ).toContain('Merge the pull request');
     expect(
       transitionBlocker(
         { completionPolicy: 'MERGED_AND_VERIFIED', projection: {} } as never,
@@ -77,7 +77,7 @@ describe('TaskManagerService workflow policies', () => {
           ciStatus: 'PASSING'
         }
       )
-    ).toContain('merged PR head');
+    ).toContain('checks must pass');
     expect(
       transitionBlocker(
         { completionPolicy: 'MERGED_AND_VERIFIED', projection: {} } as never,
@@ -92,7 +92,7 @@ describe('TaskManagerService workflow policies', () => {
           ciPullRequestNumber: 82
         }
       )
-    ).toContain('merged PR head');
+    ).toContain('checks must pass');
     expect(
       transitionBlocker(
         { completionPolicy: 'MERGED_AND_VERIFIED', projection: {} } as never,
@@ -132,7 +132,7 @@ describe('TaskManagerService workflow policies', () => {
             currentRun: { id: 'current-run', mode, status: 'COMPLETED' }
           }
         )
-      ).toContain('implementation run');
+      ).toContain('agent finish');
     }
   );
 
