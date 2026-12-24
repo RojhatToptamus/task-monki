@@ -18,12 +18,6 @@ describe('AgentProfileCatalog', () => {
       'builtin.skeptic',
       'builtin.verifier'
     ]);
-    expect(snapshot.profiles.map((entry) => entry.profile.roleTemplate)).toEqual([
-      'GENERAL',
-      'GENERAL',
-      'GENERAL'
-    ]);
-    expect(snapshot.profiles.every((entry) => entry.profile.roleContractVersion === 4)).toBe(true);
     expect(snapshot.profiles.map((entry) => entry.profile.displayName)).toEqual(['A', 'B', 'C']);
     expect(snapshot.profiles.every((entry) => entry.availability === 'AVAILABLE')).toBe(true);
     expect(snapshot.profiles.map((entry) => entry.resolvedSettings)).toEqual([
@@ -168,15 +162,9 @@ describe('AgentProfileCatalog', () => {
   it('rejects forged profile ids and does not share mutable settings', () => {
     const profiles = new AgentProfileCatalog();
     expect(() => profiles.require('builtin.admin')).toThrow('Unknown agent profile id');
-    expect(profiles.roleContract('builtin.verifier')).toContain('abstention');
     const entries = profiles.list(runtimeCatalog()).profiles;
     entries[0]!.resolvedSettings!.model = 'mutated';
     expect(entries[1]?.resolvedSettings?.model).toBe('gpt-primary');
-  });
-
-  it('gives every profile the same contract, with no permanent adversarial role', () => {
-    const profiles = new AgentProfileCatalog();
-    expect(profiles.roleContract('builtin.skeptic')).toBe(profiles.roleContract('builtin.lead'));
   });
 });
 

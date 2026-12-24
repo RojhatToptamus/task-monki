@@ -162,7 +162,7 @@ export function createHubHostLink(input: {
       // A turn's words as they stream, as This computer's own turns' arrive.
       const { taskId, runId, itemId, text } = signal;
       const payload: RunOutputPayload = { kind: 'MESSAGE', itemId, text };
-      const event: AppUpdateEvent = { type: 'run.output', scope: { kind: 'TASK', taskId }, taskId, runId, payload, at: new Date().toISOString() };
+      const event: AppUpdateEvent = { type: 'run.output', scope: { kind: 'TASK', taskId }, runId, payload, at: new Date().toISOString() };
       for (const listener of eventListeners) listener(event);
       return;
     }
@@ -172,7 +172,7 @@ export function createHubHostLink(input: {
       ? {
         type: signal.eventType as AppUpdateEvent['type'],
         scope: signal.eventType === 'design.updated' ? { kind: 'DESIGN', designId: signal.taskId } : { kind: 'TASK', taskId: signal.taskId },
-        taskId: signal.taskId, payload: null, at: new Date().toISOString()
+        payload: null, at: new Date().toISOString()
       }
       : readTaskAgain(signal.taskId);
     for (const listener of eventListeners) listener(event);
@@ -300,7 +300,6 @@ export function connectionEvent(event: ConnectionPersonEvent): AppUpdateEvent {
   return {
     type: 'connection.updated',
     scope: { kind: 'APP' },
-    taskId: 'connections',
     payload: { connectionId: event.connectionId } satisfies ConnectionUpdatedPayload,
     at: event.at
   };
@@ -315,7 +314,6 @@ export function discourseEvent(event: DiscoursePersonEvent): AppUpdateEvent {
   return {
     type: event.type,
     scope: { kind: 'DISCOURSE', conversationId: event.conversationId, ...(event.type === 'discourse.delta' ? { jobId: event.payload.jobId } : {}) },
-    taskId: `discourse:${event.conversationId}`,
     payload: event.type === 'discourse.delta' ? event.payload : null,
     at: event.at
   };

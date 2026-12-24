@@ -190,8 +190,9 @@ interface NewTaskPanelProps {
   onDiscoverAgentRuntimeModels?(runtimeId: string): Promise<void>;
   /** The teams' repositories and runners, where the app offers a team. */
   runner?: NewTaskRunner;
-  /** Shows Settings › Repositories, where This computer's repositories are added. */
-  onGoToRepositories?(): void;
+  /** Adds a folder the person chooses to This computer; a failure says so itself. */
+  onAddRepository?(): Promise<void>;
+  addingRepository?: boolean;
   initialTextDraft?: NewTaskTextDraft;
   onTextDraftChange?(draft: NewTaskTextDraft): void;
   returnFocusRef?: RefObject<HTMLElement | null>;
@@ -204,7 +205,7 @@ export type NewTaskLocalProps = Pick<NewTaskPanelProps,
   | 'agentProfiles' | 'repositoryId' | 'repositories' | 'models' | 'runtimes' | 'defaultAgentSettings' | 'connections' | 'connectionCatalogs' | 'activeConnections' | 'refineDisabledReason' | 'agentOff'
   | 'onCreate' | 'onImport' | 'onListExistingWorktrees' | 'onPreviewImport' | 'onOpenExistingTask' | 'onListRemoteWork'
   | 'onOpenPullRequest' | 'onRefinePrompt' | 'onCancelPromptRefinement' | 'onStageAttachmentBatch' | 'onDiscardAttachmentDraft'
-  | 'onReadClipboardImage' | 'onDiscoverAgentRuntimeModels'>;
+  | 'onReadClipboardImage' | 'onDiscoverAgentRuntimeModels' | 'onAddRepository' | 'addingRepository'>;
 
 export function NewTaskPanel({
   agentProfiles = [],
@@ -232,7 +233,8 @@ export function NewTaskPanel({
   onReadClipboardImage,
   onDiscoverAgentRuntimeModels,
   runner,
-  onGoToRepositories,
+  onAddRepository,
+  addingRepository,
   initialTextDraft,
   onTextDraftChange,
   returnFocusRef,
@@ -335,14 +337,13 @@ export function NewTaskPanel({
   // A runner's picker opens on the model its operator marks default; the choice goes with the creation.
   const defaultAgentSettings = onRunner ? undefined : localDefaults;
   const empty = rowsSettled && teamsSettled && shownRows.length === 0 && !teamLists.error && !runnerSignIn;
-  // Why nothing is listed and its one step: on This computer, Settings › Repositories, where
-  // folders are added; else as the hub knows it.
+  // Why nothing is listed and its one step: on This computer, choosing a folder; else as the hub knows it.
   const emptyNote: { words: string; step?: EmptyStep } | undefined = !empty ? undefined : thisComputer
     ? { words: 'No repositories' }
     : emptyRepositoriesNote(teamLists.lists ?? [], (organizationId) =>
       hubSession?.member?.memberships.some((membership) => membership.organizationId === organizationId && membership.role !== 'member') ?? false);
   const emptySettings = emptyNote?.step && emptyNote.step.kind !== 'RETRY' ? emptyNote.step : undefined;
-  const goesToSettings = Boolean(runnerSignIn) || (thisComputer ? Boolean(empty && onGoToRepositories) : Boolean(emptySettings));
+  const goesToSettings = Boolean(runnerSignIn || emptySettings);
   // The fields show once the repositories are known, so where a task runs is known (a draft can be
   // written meanwhile), with what a chosen runner offers, so its model row never moves them.
   const fieldsShown = Boolean(rowsSettled && shownRows.length > 0 && (!onRunner || (runnerClient && runnerCatalogSettled)));
@@ -938,8 +939,7 @@ export function NewTaskPanel({
   const goToSettings = () => {
     returnFocusAfterCloseRef.current = false;
     closePanel();
-    if (thisComputer && !runnerSignIn) onGoToRepositories?.();
-    else runner?.onGoToSettings(emptySettings?.kind === 'TEAM' ? `team:${emptySettings.organizationId}` : undefined);
+    runner?.onGoToSettings(emptySettings?.kind === 'TEAM' ? `team:${emptySettings.organizationId}` : undefined);
   };
   // Settings › Agents, from the picker or the empty state: New task closes first, as Go to Settings closes it for a runner.
   const openConnections = useOpenConnections();
@@ -1451,8 +1451,8 @@ export function NewTaskPanel({
           {source === 'new' && currentRefinementWarning ? (
             <p className="form-warning">{currentRefinementWarning}</p>
           ) : null}
-          {/* Creating still works; only starting waits for the runtime, so this is a warning. */}
-          {!onRunner && (source === 'new' || source === 'issue') && selectedRuntime && !selectedRuntimeReadiness.canStart ? (
+          {/* Creating still works; only starting waits for the runtime, so this is a warning. With no agent at all, the footer says it. */}
+          {!onRunner && fieldsShown && !noConnection && (source === 'new' || source === 'issue') && selectedRuntime && !selectedRuntimeReadiness.canStart ? (
             <p className="form-warning">
               {selectedRuntimeReadiness.detail}
               {selectedRuntimeReadiness.nextAction ? ` ${selectedRuntimeReadiness.nextAction}.` : ''}
@@ -1496,7 +1496,9 @@ export function NewTaskPanel({
               <button type="button" className="primary-button" onClick={goToSettings}>Go to Settings</button>
             ) : emptyNote?.step?.kind === 'RETRY' ? (
               <button type="button" className="primary-button" onClick={() => teamLists.reload()}>Try again</button>
-            ) : empty ? null : onRunner ? runnerClient && !(remoteKind && remoteSelected?.existingTaskId) ? (
+            ) : empty ? thisComputer && onAddRepository ? (
+              <button type="button" className="primary-button" disabled={addingRepository} onClick={() => void onAddRepository()}>Choose folder</button>
+            ) : null : onRunner ? runnerClient && !(remoteKind && remoteSelected?.existingTaskId) ? (
               <button className="primary-button" type="submit" disabled={createDisabled && !isSubmitting} aria-busy={isSubmitting || undefined}
                 aria-keyshortcuts="Meta+Enter Control+Enter"
                 aria-describedby={runnerProblem ? 'runner-task-problem' : listingHeld ? 'remote-work-problem' : runnerReason ? 'runner-task-reason' : undefined}

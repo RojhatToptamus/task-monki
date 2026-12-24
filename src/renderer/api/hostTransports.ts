@@ -39,7 +39,6 @@ const HOST_RECONNECTED_SOURCE = 'host-reconnected';
 export const RECONNECTED: AppUpdateEvent = {
   type: 'projection.updated',
   scope: { kind: 'APP' },
-  taskId: '__host_reconnected__',
   payload: { source: HOST_RECONNECTED_SOURCE },
   at: new Date(0).toISOString()
 };
@@ -59,7 +58,7 @@ export function isHostReconnected(event: AppUpdateEvent): boolean {
 
 /** A read of one task again: the hub could not relay what changed (`resync`, a lease that moved). */
 export function readTaskAgain(taskId: string): AppUpdateEvent {
-  return { ...RECONNECTED, scope: { kind: 'TASK', taskId }, taskId, at: new Date().toISOString() };
+  return { ...RECONNECTED, scope: { kind: 'TASK', taskId }, at: new Date().toISOString() };
 }
 
 
@@ -216,7 +215,7 @@ export function createHttpHostTransport(baseUrl: string): HostTransport & { choo
     for (const listener of listeners) listener(event);
   };
   const ensureFallbackPolling = () => {
-    fallbackPollTimer ??= setInterval(() => emit({ ...RECONNECTED, taskId: '__browser_poll__', payload: { source: 'fallback-poll' }, at: new Date().toISOString() }), FALLBACK_UPDATE_POLL_INTERVAL_MS);
+    fallbackPollTimer ??= setInterval(() => emit({ ...RECONNECTED, payload: { source: 'fallback-poll' }, at: new Date().toISOString() }), FALLBACK_UPDATE_POLL_INTERVAL_MS);
   };
   const stopFallbackPolling = () => {
     if (fallbackPollTimer) clearInterval(fallbackPollTimer);

@@ -31,7 +31,7 @@ describe('discourse state transitions', () => {
     const response = { ...wave(), startedAt: '2026-09-14T10:00:00.000Z' };
     expect(discourseDeadline(response)).toBe(Date.parse('2026-09-14T10:20:00.000Z'));
     expect(discourseTimeExpired(response, '2026-09-14T10:19:59.999Z')).toBe(false);
-    expect(discourseTimeExpired({ ...response, phase: 'ANSWER' }, '2026-09-14T10:20:00.000Z')).toBe(true);
+    expect(discourseTimeExpired(response, '2026-09-14T10:20:00.000Z')).toBe(true);
     expect(discourseDeadline({ ...response, startedAt: undefined })).toBeUndefined();
   });
 
@@ -158,7 +158,6 @@ describe('discourse record invariants', () => {
       assertDiscourseWaveRecord({
         ...wave(),
         status: 'SETTLED',
-        phase: 'COMPLETE',
         outcome: 'COMPLETE',
         settlementReason: 'COMPLETED',
         settledAt: '2026-07-13T10:02:00.000Z'
@@ -178,15 +177,11 @@ describe('discourse record invariants', () => {
       assertDiscourseWaveRecord({
         ...wave(),
         status: 'SETTLED',
-        phase: 'COMPLETE',
         outcome: 'COMPLETE',
         settlementReason: 'FAILED',
         settledAt: '2026-07-13T10:02:00.000Z'
       })
     ).toThrow('Invalid discourse wave settlement');
-    expect(() =>
-      assertDiscourseWaveRecord({ ...wave(), phase: 'COMPLETE' })
-    ).toThrow('active discourse wave');
   });
 
   it('allows a result only on a completed job, with the message it wrote', () => {
@@ -401,7 +396,7 @@ describe('discourse wave aggregation', () => {
     const reply = { ...answerJob(), phase: 2 };
     const derive = (...jobs: DiscourseAgentJobRecord[]) => deriveDiscourseWaveAggregate({ wave: checkedWave(), jobs });
 
-    expect(derive(peerJob(true))).toEqual({ status: 'RUNNING', nextPhase: 'ANSWER' });
+    expect(derive(peerJob(true))).toEqual({ status: 'RUNNING', awaitsAuthor: true });
     expect(derive(peerJob(false))).toEqual({ status: 'SETTLED', outcome: 'COMPLETE', settlementReason: 'COMPLETED' });
     expect(derive(peerJob(true), reply)).toEqual({ status: 'SETTLED', outcome: 'COMPLETE', settlementReason: 'COMPLETED' });
     expect(derive(peerJob(true), { ...job('lead', 'FAILED'), phase: 2 }))
@@ -461,7 +456,6 @@ function wave(): DiscourseResponseWaveRecord {
     attempt: 1,
     recordRevision: 1,
     status: 'RUNNING',
-    phase: 'ANSWER',
     clientOperationId: 'operation-1',
     requestFingerprint: 'fingerprint-1',
     dispatchGate: {
@@ -486,14 +480,10 @@ function assignment(
     stableParticipantId: id,
     participantRevisionId: `revision-${id}`,
     agentProfileId: `profile-${id}`,
-    profileRevision: 1,
     displayNameSnapshot: id,
     runtimeId: 'codex',
     model: 'gpt-test',
     modelProvider: 'openai',
-    configuredRole: 'GENERAL',
-    roleContractVersion: 1,
-    roleContractHash: 'role-contract-hash',
     assignmentRole
   };
 }

@@ -176,11 +176,11 @@ describe('the person\'s connections on a runner', () => {
     const stop = store.subscribe(() => undefined);
     await store.refresh();
     expect(ops.listConnections).toHaveBeenCalledTimes(1);
-    emit?.({ type: 'connection.updated', scope: { kind: 'APP' }, taskId: 'connections', payload: { connectionId: CONNECTION }, at: '' });
+    emit?.({ type: 'connection.updated', scope: { kind: 'APP' }, payload: { connectionId: CONNECTION }, at: '' });
     await vi.waitFor(() => expect(ops.listConnections).toHaveBeenCalledTimes(2));
     emit?.(RECONNECTED);
     await vi.waitFor(() => expect(ops.listConnections).toHaveBeenCalledTimes(3));
-    emit?.({ type: 'task.updated', scope: { kind: 'TASK', taskId: 't' }, taskId: 't', payload: null, at: '' });
+    emit?.({ type: 'task.updated', scope: { kind: 'TASK', taskId: 't' }, payload: null, at: '' });
     await store.refresh();
     expect(ops.listConnections).toHaveBeenCalledTimes(4);
 

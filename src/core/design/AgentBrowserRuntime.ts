@@ -86,7 +86,9 @@ export interface AgentBrowserRuntimeOptions {
 }
 
 export interface DesignBrowserOwner {
+  /** Checks the browser once, before a Design first runs it; says in one sentence why Design cannot. */
   attest(): Promise<void>;
+  /** Stops what a run of an earlier process left open. */
   recover(): Promise<void>;
   openCandidate(input: {
     designId: string;
@@ -198,6 +200,16 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
   }
 
   async attest(): Promise<void> {
+    if (this.attested) return;
+    try {
+      await this.attestRuntime();
+    } catch (cause) {
+      throw new Error('Design needs its browser, which is missing or damaged in this installation.', { cause });
+    }
+    this.attested = true;
+  }
+
+  private async attestRuntime(): Promise<void> {
     await Promise.all([
       assertExecutable(this.options.executablePath),
       assertExecutable(this.options.browserExecutablePath),
@@ -217,7 +229,6 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
     if (stdout.trim() !== `agent-browser ${AGENT_BROWSER_VERSION}`) {
       throw new Error('The packaged Design browser runtime has an unexpected version.');
     }
-    this.attested = true;
   }
 
   private async attestPackagedResources(): Promise<void> {
@@ -316,6 +327,7 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
       const root = path.join(this.options.scratchRoot, entry.name);
       const marker = await readMarker(root).catch(() => undefined);
       if (!marker || runDirectoryName(marker.runId) !== entry.name) continue;
+      await this.attest();
       const socketRoot = this.runSocketRoot(marker.runId);
       const environment = this.sessionEnvironment(marker, root, socketRoot);
       try {

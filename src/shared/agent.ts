@@ -318,6 +318,8 @@ export interface TaskManagerAppSettings {
   runtimeExecutablePaths: Record<AgentRuntimeId, string | null>;
   /** Each agent's declared options as set; a runtime with no adapter here is kept and not read. */
   runtimeOptions: Record<AgentRuntimeId, Record<string, string>>;
+  /** Who Task Monki's commits name where the person's Git names no one. */
+  commitIdentity?: import('./taskCommits').GitIdentity;
   /** UI preference only; repository records remain authoritative in the task store. */
   selectedRepositoryId: string | null;
 }

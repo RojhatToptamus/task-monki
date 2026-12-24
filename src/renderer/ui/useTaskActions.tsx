@@ -47,6 +47,7 @@ import type { TeamTaskState } from './team/useTeamTask';
 import { HubSessionContext } from './team/useHubSession';
 import { useRunnerConnections } from './team/hubRunnerConnections';
 import { useLocalWorkspace } from './local/localWorkspace';
+import { useCommitIdentity } from './useCommitIdentity';
 import { useExternalCheckoutObservation } from './useExternalCheckoutObservation';
 import type { HostTask } from './useHostTask';
 import { useTaskDeletion } from './useTaskDeletion';
@@ -218,11 +219,13 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     onDeleted: async () => { await effects.current({ kind: 'closed', deleted: true, hostId: client.facts.hostId, taskId }); }
   });
 
+  const commitIdentity = useCommitIdentity(ops);
+
   const task = records?.task;
   const run = records?.run;
   const runs = records?.runs ?? [];
   const worktree = records?.worktree;
-  const modalOpen = Boolean(worktreePreparation || deletion.open);
+  const modalOpen = Boolean(worktreePreparation || deletion.open || commitIdentity.open);
   useExternalCheckoutObservation({
     taskId: owner && worktree?.ownership === 'EXTERNAL' ? task?.id : undefined,
     paused: context.covered || modalOpen || runs.some((candidate) =>
@@ -385,7 +388,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       onConfirm={() => void confirmWorktreePreparation()}
       fallbackReturnFocusRef={context.fallbackFocus}
     />
-  ) : deletion.dialog(context.fallbackFocus);
+  ) : commitIdentity.dialog(context.fallbackFocus) ?? deletion.dialog(context.fallbackFocus);
 
   const error = read.error;
   if (!owner) {
@@ -497,7 +500,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   // What the task's delivery steps report is in its platform's words, as its page reads them.
   const platform = (): RemoteProvider => (task ? deliveryProvider(task, detail?.repository) : 'GITHUB');
   const delivery = deliveryActions(ops, taskId, {
-    run: (_op, work) => track(work), refresh, notify, platform
+    run: (_op, work) => track(() => commitIdentity.run(work)), refresh, notify, platform
   });
 
   const readArtifact = (artifactId: string) => ops.readArtifact({ artifactId, taskId });

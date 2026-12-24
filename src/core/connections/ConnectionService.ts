@@ -1074,7 +1074,6 @@ export class ConnectionService {
   private emit(connectionId: string): void {
     this.options.events.emit({
       type: 'connection.updated',
-      taskId: 'connections',
       scope: { kind: 'APP' },
       payload: { connectionId },
       at: this.now().toISOString()

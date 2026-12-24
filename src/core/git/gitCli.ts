@@ -83,6 +83,8 @@ async function executeGit(
     configCount: options.env?.GIT_CONFIG_COUNT ?? process.env.GIT_CONFIG_COUNT,
     loaned: LOANED_GIT_COMMANDS.has(gitSubcommand(argv) ?? '')
   });
+  // A worktree's files can lie deeper than Windows' 260 characters.
+  if (process.platform === 'win32') argv = ['-c', 'core.longpaths=true', ...argv];
   options = { ...options, env: { ...options.env, ...credentials.env } };
   const executable = getGitExecutablePath();
   const execOptions = {

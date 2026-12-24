@@ -23,8 +23,8 @@ describe('TaskManagerService fork alternatives', () => {
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const agent = scriptedRuntime.adapter;
     const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
-      worktreeRoot,
-      ...scriptedRuntime.serviceOptions
+      ...scriptedRuntime.serviceOptions,
+      worktreeRoot
     });
     onTestFinished(() => service.shutdown());
     const repository = await service.addRepository(repositoryPath);
@@ -119,8 +119,8 @@ describe('TaskManagerService fork alternatives', () => {
 
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
-      worktreeRoot,
-      ...scriptedRuntime.serviceOptions
+      ...scriptedRuntime.serviceOptions,
+      worktreeRoot
     });
     onTestFinished(() => service.shutdown());
     const repository = await service.addRepository(repositoryPath);

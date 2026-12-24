@@ -1942,14 +1942,10 @@ function participantSeed(conversationId: string): {
       conversationId,
       stableParticipantId: 'participant-1',
       agentProfileId: 'builtin.lead',
-      profileRevision: 1,
       displayNameSnapshot: 'Lead',
       runtimeId: 'codex',
       model: 'gpt-test',
       modelProvider: 'openai',
-      configuredRole: 'LEAD',
-      roleContractVersion: 1,
-      roleContractHash: 'a'.repeat(64),
       revision: 1,
       createdAt: '2026-07-13T00:00:00.000Z'
     }
@@ -1963,14 +1959,10 @@ function assignmentFromRevision(
     stableParticipantId: revision.stableParticipantId,
     participantRevisionId: revision.id,
     agentProfileId: revision.agentProfileId,
-    profileRevision: revision.profileRevision,
     displayNameSnapshot: revision.displayNameSnapshot,
     runtimeId: revision.runtimeId,
     model: revision.model,
     modelProvider: revision.modelProvider,
-    configuredRole: revision.configuredRole,
-    roleContractVersion: revision.roleContractVersion,
-    roleContractHash: revision.roleContractHash,
     assignmentRole: 'PRIMARY'
   };
 }
@@ -1991,7 +1983,6 @@ function chatWave(
     attempt: 1,
     recordRevision: 1,
     status: 'PLANNED',
-    phase: 'ANSWER',
     clientOperationId: 'wave-plan-1',
     requestFingerprint: 'b'.repeat(64),
     dispatchGate: {

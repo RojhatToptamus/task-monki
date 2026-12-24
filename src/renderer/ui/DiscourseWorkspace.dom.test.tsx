@@ -372,7 +372,7 @@ describe('Discourse on a runner', () => {
     await waitFor(() => expect(calls.getDiscourseConversation).toHaveBeenCalledTimes(3));
     expect(calls.listDiscourseConversations.mock.calls.length).toBeGreaterThan(listed);
     // A change the hub relays names the conversation by its routing key alone.
-    act(() => host.emit({ type: 'discourse.message.appended', scope: { kind: 'APP' }, taskId: `discourse:${conversation.id}`, payload: null, at }));
+    act(() => host.emit({ type: 'discourse.message.appended', scope: { kind: 'DISCOURSE', conversationId: conversation.id }, payload: null, at }));
     await waitFor(() => expect(calls.getDiscourseConversation).toHaveBeenCalledTimes(4));
     expect(onError).not.toHaveBeenCalled();
   });

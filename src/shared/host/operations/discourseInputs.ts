@@ -22,7 +22,6 @@ const CONTEXT_KINDS = ['TASK', 'REPOSITORY'] as const;
 const TOKEN_KINDS = ['TASK', 'REPOSITORY', 'AGENT'] as const;
 const AVAILABILITY = ['AVAILABLE', 'UNAVAILABLE', 'TOMBSTONED'] as const;
 const ACCESS_MODES = ['FILESYSTEM_READ', 'METADATA_ONLY', 'UNAVAILABLE'] as const;
-const ROLES = ['LEAD', 'SKEPTIC', 'VERIFIER', 'GENERAL'] as const;
 /** One line, as the catalog shows a name. */
 const ONE_LINE = /^[^\u0000-\u001f\u007f-\u009f]*$/u;
 
@@ -93,10 +92,7 @@ function agentEntry(value: unknown): AgentProfileCatalogEntry {
   const entry = record(value, 'an agent');
   exactKeys(entry, ['profile', 'availability'], ['unavailableReason', 'configurationRequired', 'resolvedSettings'], 'an agent');
   const profile = record(entry.profile, 'profile');
-  exactKeys(profile, ['id', 'displayName', 'roleTemplate', 'defaultModelPolicy', 'defaultReasoningPolicy', 'roleContractVersion', 'revision'], [], 'profile');
-  counter(profile, 'roleContractVersion', 1);
-  counter(profile, 'revision', 1);
-  if (profile.defaultModelPolicy !== 'APP_DEFAULT_OR_PROVIDER_DEFAULT' || profile.defaultReasoningPolicy !== 'APP_DEFAULT_OR_MODEL_DEFAULT') fail('profile names its default policies');
+  exactKeys(profile, ['id', 'displayName'], [], 'profile');
   const availability = oneOf(entry.availability, ['AVAILABLE', 'UNAVAILABLE'] as const, 'availability');
   // Why an agent cannot answer is said in the runner's fixed words, never its runtime's.
   if (entry.unavailableReason !== undefined && entry.unavailableReason !== RUNNER_AGENT_UNAVAILABLE) fail('unavailableReason must be the runner\'s words');
@@ -111,11 +107,7 @@ function agentEntry(value: unknown): AgentProfileCatalogEntry {
     };
   }
   return {
-    profile: {
-      id: oneOf(profile.id, AGENT_PROFILES, 'profile.id'), displayName: line(profile.displayName, 'profile.displayName'),
-      roleTemplate: oneOf(profile.roleTemplate, ROLES, 'profile.roleTemplate'), defaultModelPolicy: 'APP_DEFAULT_OR_PROVIDER_DEFAULT',
-      defaultReasoningPolicy: 'APP_DEFAULT_OR_MODEL_DEFAULT', roleContractVersion: profile.roleContractVersion as number, revision: profile.revision as number
-    },
+    profile: { id: oneOf(profile.id, AGENT_PROFILES, 'profile.id'), displayName: line(profile.displayName, 'profile.displayName') },
     availability,
     ...(entry.unavailableReason !== undefined ? { unavailableReason: RUNNER_AGENT_UNAVAILABLE } : {}),
     ...(entry.configurationRequired !== undefined ? { configurationRequired: entry.configurationRequired as boolean } : {}),

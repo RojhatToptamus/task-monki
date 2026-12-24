@@ -279,7 +279,7 @@ describe('Task instructions', () => {
     await s.persistence.close();
     const persistence = await openTestPersistence(s.persistence.paths.profileRoot);
     const fixture = createScriptedAgentRuntimeFixture(persistence);
-    const restarted = new TaskManagerService(persistence.tasks, s.repositoryPath, undefined, { ...testServiceExecutables(), worktreeRoot: s.worktreeRoot, ...fixture.serviceOptions });
+    const restarted = new TaskManagerService(persistence.tasks, s.repositoryPath, undefined, { ...testServiceExecutables(), ...fixture.serviceOptions, worktreeRoot: s.worktreeRoot });
     try {
       await restarted.init();
       const detail = await restarted.getTaskDetail(s.task.id);

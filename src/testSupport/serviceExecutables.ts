@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 import { resolveClientToolMcpServerPath } from '../core/agent/clientTools/ClientToolBridge';
 import type { PreviewHostLaunch } from '../core/preview/PreviewHost';
@@ -21,9 +22,13 @@ export function testPreviewHostLaunch(): PreviewHostLaunch {
   };
 }
 
-/** The programs a test's service runs its owned children with: this Node and the checkout's own. */
+/**
+ * The programs a test's service runs its owned children with, this Node and the checkout's own, and
+ * a worktree folder in the test file's temporary folder, never the person's.
+ */
 export function testServiceExecutables() {
   return {
+    worktreeRoot: path.join(os.tmpdir(), 'task-monki-worktrees'),
     previewHost: testPreviewHostLaunch(),
     clientToolMcpExecutablePath: process.execPath,
     clientToolMcpServerPath: resolveClientToolMcpServerPath({ isPackaged: false, resourcesPath: '', appPath: process.cwd() })

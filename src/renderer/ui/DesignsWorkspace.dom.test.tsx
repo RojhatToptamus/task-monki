@@ -76,7 +76,7 @@ describe('mounted Design workspace', () => {
     await waitFor(() => expect(getDesign).toHaveBeenCalledOnce());
     act(() => update({
       type: 'design.updated', scope: { kind: 'DESIGN', designId: project.design.id },
-      taskId: project.design.id, payload: {}, at: saved.updatedAt
+      payload: {}, at: saved.updatedAt
     }));
     await waitFor(() => expect(getDesign).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole('textbox', { name: 'Refine this Design' })).toBeNull();

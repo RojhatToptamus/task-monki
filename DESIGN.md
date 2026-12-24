@@ -1680,8 +1680,7 @@ under "Set up Task Monki" with no line beneath: "This computer", with Recheck
 on its label's line ("Checking…" while it runs), holds Repository (its folder
 in mono, or "No repository", and Choose folder), Agent (its name and version,
 or why it cannot start in the blocked ink with Go to Agents) and Git; then the
-foot, Finish setup alone,
-described by the rows that block it. A folder that
+foot, Finish setup alone, which only Git holds, described by its row. A folder that
 could not be added says why in a notice under its row, and Choose folder takes
 the focus back. GitHub's and GitLab's links are Settings' alone. A tool reads
 its version, "Not found" or "Could not run", here and in Settings › Tools.
@@ -2166,8 +2165,8 @@ its toolbar. Work with no description (a pull request, a checkout) keeps the
 chips in a row of their own under the fields.
 
 - **The picker's rows**: the name, then the owner on its Git host in the
-  interface face, or a folder's path in mono; Local only, for a folder on no
-  Git host, as a muted span.
+  interface face, or a folder's path in mono; Local only, for a folder with
+  no remote on a Git host Task Monki delivers to, as a muted span.
 - **Why Create task waits** sits in the footer's left in `.tm-form-reason`
   (`--t-help`), the one style for every reason and note there:
   - the text: "Needs a title", "Needs a description", "Title too long",
@@ -2184,8 +2183,7 @@ chips in a row of their own under the fields.
   page." when no retry is possible.
 - **A New task with nothing to fill in** says one fact in `--muted` body type
   where its fields would be, such as "No repositories". The footer's primary
-  becomes the one step that resolves it (Go to Settings, which opens Settings ›
-  Repositories), or goes when none does.
+  becomes the one step that resolves it (Choose folder), or goes when none does.
 - **Inside a notice**, a ghost action such as Retry takes the notice's ink.
 
 A list-detail workspace (Designs, New Design, Discourse) has a 48px head: the

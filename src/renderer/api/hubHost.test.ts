@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AppUpdateEvent } from '../../shared/contracts';
+import { eventTaskId, type AppUpdateEvent } from '../../shared/contracts';
 import type { HubCallAnswer, HubCallBody } from '../../shared/host/clientLink';
 import type { RemoteOperationName } from '../../shared/host/operations';
 import { LOCAL_FACTS, type HostFacts } from './hostClient';
@@ -215,14 +215,14 @@ describe('a runner\'s reads and events through the hub', () => {
     signal({ kind: 'task', taskId, eventType: 'run.output' });
     signal({ kind: 'task', taskId });
     signal({ kind: 'connected' });
-    expect(events.map((event) => [event.type, event.taskId === taskId, isHostReconnected(event)])).toEqual([
+    expect(events.map((event) => [event.type, eventTaskId(event) === taskId, isHostReconnected(event)])).toEqual([
       ['run.output', true, false], ['projection.updated', true, true], ['projection.updated', false, true]
     ]);
     // A turn's words as they stream reach the open task as This computer's turns' do.
     const runId = '4c1d7e2a-9b3f-4a6e-8d5c-2f7b9e1a3c6d';
     signal({ kind: 'liveOutput', taskId, runId, itemId: 'msg_1', text: 'Rounding down.' });
     expect(events.at(-1)).toEqual({
-      type: 'run.output', scope: { kind: 'TASK', taskId }, taskId, runId, payload: { kind: 'MESSAGE', itemId: 'msg_1', text: 'Rounding down.' }, at: expect.any(String)
+      type: 'run.output', scope: { kind: 'TASK', taskId }, runId, payload: { kind: 'MESSAGE', itemId: 'msg_1', text: 'Rounding down.' }, at: expect.any(String)
     });
   });
 
@@ -239,8 +239,8 @@ describe('a runner\'s reads and events through the hub', () => {
     signal({ kind: 'personEvent', hostId: 'linux-runner', event: { type: 'discourse.message.appended', conversationId, at } });
     signal({ kind: 'personEvent', hostId: 'other-runner', event: { type: 'discourse.wave.updated', conversationId, at } });
     expect(events).toEqual([
-      { type: 'discourse.delta', scope: { kind: 'DISCOURSE', conversationId, jobId }, taskId: `discourse:${conversationId}`, payload, at },
-      { type: 'discourse.message.appended', scope: { kind: 'DISCOURSE', conversationId }, taskId: `discourse:${conversationId}`, payload: null, at }
+      { type: 'discourse.delta', scope: { kind: 'DISCOURSE', conversationId, jobId }, payload, at },
+      { type: 'discourse.message.appended', scope: { kind: 'DISCOURSE', conversationId }, payload: null, at }
     ]);
   });
 
@@ -253,7 +253,7 @@ describe('a runner\'s reads and events through the hub', () => {
     const at = '2026-11-21T12:00:00.000Z';
     signal({ kind: 'personEvent', hostId: 'linux-runner', event: { type: 'connection.updated', connectionId, at } });
     signal({ kind: 'personEvent', hostId: 'other-runner', event: { type: 'connection.updated', connectionId, at } });
-    expect(events).toEqual([{ type: 'connection.updated', scope: { kind: 'APP' }, taskId: 'connections', payload: { connectionId }, at }]);
+    expect(events).toEqual([{ type: 'connection.updated', scope: { kind: 'APP' }, payload: { connectionId }, at }]);
     expect(isConnectionEvent(events[0]!)).toBe(true);
   });
 

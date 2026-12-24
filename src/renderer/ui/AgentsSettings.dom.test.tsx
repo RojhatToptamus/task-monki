@@ -69,7 +69,7 @@ function thisComputer(initial: ConnectionSummary[], chosen: Record<string, strin
   const updated = async (connection: ConnectionSummary) => {
     connections = connections.map((known) => (known.id === connection.id ? connection : known));
     await act(async () => {
-      emit?.({ type: 'connection.updated', scope: { kind: 'APP' }, taskId: 'connections', payload: { connectionId: connection.id }, at: '' } as AppUpdateEvent);
+      emit?.({ type: 'connection.updated', scope: { kind: 'APP' }, payload: { connectionId: connection.id }, at: '' } as AppUpdateEvent);
       // The read the event started.
       await store.refresh();
     });

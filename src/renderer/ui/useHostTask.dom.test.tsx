@@ -41,7 +41,7 @@ function Probe() {
   );
 }
 
-const changed = (type: AppUpdateEvent['type']): AppUpdateEvent => ({ type, scope: { kind: 'TASK', taskId }, taskId, payload: null, at: new Date().toISOString() });
+const changed = (type: AppUpdateEvent['type']): AppUpdateEvent => ({ type, scope: { kind: 'TASK', taskId }, payload: null, at: new Date().toISOString() });
 
 it('keeps the newest read of the task when an older one answers after it', async () => {
   const first = deferred<TaskDetailPage>();

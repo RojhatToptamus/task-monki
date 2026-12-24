@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { PreviewRecipeGenerationSnapshot } from '../../shared/contracts';
+import { eventTaskId, type PreviewRecipeGenerationSnapshot } from '../../shared/contracts';
 import type { HostClient } from '../api/hostClient';
 import { isHostReconnected } from '../api/hostTransports';
 import { useHost } from './hostContext';
@@ -37,7 +37,7 @@ export function usePreviewProposal(client: Pick<HostClient, 'ops' | 'onEvent'>, 
     };
     read();
     const stop = client.onEvent((event) => {
-      if (isHostReconnected(event) || (event.type === 'preview.recipe-generation.updated' && event.taskId === taskId)) read();
+      if (isHostReconnected(event) || (event.type === 'preview.recipe-generation.updated' && eventTaskId(event) === taskId)) read();
     });
     return () => {
       disposed = true;

@@ -350,8 +350,8 @@ platform wrote them. A task is delivered on the host its repository's record
 names: a Git host's repository on its own host; a folder added by
 hand on its remote on a host folders deliver to, GitLab, `origin` first
 (`folderRemote`); a Local only folder nowhere, which preflight records as
-`MISSING_REMOTE` with "This repository is Local only: it has no Git host to
-deliver to." (`deliveryFor` in `TaskManagerService`, `deliveryProvider` in the
+`MISSING_REMOTE` with "This repository is Local only: none of its remotes is on
+a Git host Task Monki delivers to." (`deliveryFor` in `TaskManagerService`, `deliveryProvider` in the
 renderer, both from the record). Git's push and its recovery are the same on
 every host (`src/core/remote/BranchPublisher.ts`); what a host refuses to take
 is its adapter's `pushProtection`. The checkout's GitHub
@@ -530,11 +530,10 @@ Backend flow:
 16. If GitHub reports an open PR, Task Monki transitions the task to
     `IN_REVIEW`.
 
-The whole flow runs in one loan for the delivery (`DELIVER`): its commits are
-authored and committed by the person the loan names, at their numbered GitHub
-noreply address, whatever their own Git configuration says. Without a
-link, nothing is committed, pushed or opened, and the step says "Connect
-GitHub to deliver."
+The whole flow runs in one loan for the delivery (`DELIVER`). Without a link,
+nothing is pushed or opened, and the step says "Connect GitHub to deliver." Its
+commits name the person as their own Git does. Where Git names no one, the step
+asks for a name and email once, keeps them, and goes on.
 
 The edited title applies only when a new PR is opened. If an open PR exists
 for the task branch, Task Monki reuses the observed PR and does not rename it.

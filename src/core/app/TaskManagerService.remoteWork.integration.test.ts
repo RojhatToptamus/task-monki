@@ -1084,20 +1084,19 @@ describe('delivery on This computer through the person\'s GitHub link', () => {
   const people = async (github: FakeGitHub, branch: string) =>
     (await git(github.barePath('acme', 'widgets'), ['log', '-1', '--format=%an <%ae>|%cn <%ce>', `refs/heads/${branch}`])).trim();
 
-  // The person's own Git configuration never names the commit: their private address would reach GitHub.
-  it('commits as the person the loan names, author and committer, and pushes over https with their token, though the checkout\'s remote is SSH', async () => {
+  it('commits as the person\'s own Git names them, and pushes over https with their token, though the checkout\'s remote is SSH', async () => {
     const { scenario, github, desk } = await githubScenario('task-monki-desktop-delivery');
     await git(scenario.repositoryPath, ['remote', 'set-url', 'origin', 'ssh://git@github.com/acme/widgets.git']);
     // No SSH key of the person's is used: an SSH connection would fail.
     setEnvironment('GIT_SSH_COMMAND', 'false');
-    await git(scenario.repositoryPath, ['config', 'user.name', 'Private Name']);
-    await git(scenario.repositoryPath, ['config', 'user.email', 'private@example.invalid']);
+    await git(scenario.repositoryPath, ['config', 'user.name', 'Dana Local']);
+    await git(scenario.repositoryPath, ['config', 'user.email', 'dana@example.invalid']);
     const { task, worktree } = await finishedTask(scenario);
 
     const pullRequest = await scenario.service.createPullRequest({ taskId: task.id, title: 'Fix it' });
 
     expect(pullRequest).toMatchObject({ status: 'OPEN_DRAFT' });
-    expect(await people(github, worktree.branchName)).toBe('Dana Reyes <7+dana@users.noreply.github.com>|Dana Reyes <7+dana@users.noreply.github.com>');
+    expect(await people(github, worktree.branchName)).toBe('Dana Local <dana@example.invalid>|Dana Local <dana@example.invalid>');
     const pushes = desk.server.requests().filter((request) => request.service === 'git-receive-pack' && request.status === 200);
     expect(pushes.length).toBeGreaterThan(0);
     const lent = desk.main.lent.filter((request) => request.operation === 'DELIVER');
@@ -1106,16 +1105,15 @@ describe('delivery on This computer through the person\'s GitHub link', () => {
     expect((await github.item('acme', 'widgets', pullRequest.number!))?.author).toBe('dana');
   }, 60_000);
 
-  it('lands nothing without a link: no commit, no push, no pull request, and the words name the step', async () => {
+  it('delivers nothing without a link, and still commits', async () => {
     const { scenario, github, desk } = await githubScenario('task-monki-desktop-no-link');
     const { task, worktree } = await finishedTask(scenario);
     desk.main.connected = false;
     const headBefore = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
 
     await expect(scenario.service.createPullRequest({ taskId: task.id })).rejects.toThrow('Connect GitHub to deliver.');
-    await expect(scenario.service.createDeliveryCommit({ taskId: task.id })).rejects.toThrow('Connect GitHub to deliver.');
-
     expect((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim()).toBe(headBefore);
+    expect((await scenario.service.createDeliveryCommit({ taskId: task.id })).commitsAheadOfBase).toBe(1);
     expect(await github.refSha('acme', 'widgets', `refs/heads/${worktree.branchName}`)).toBeUndefined();
     expect(desk.api.requests().filter((request) => request.method === 'POST')).toEqual([]);
   }, 60_000);

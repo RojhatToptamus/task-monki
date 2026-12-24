@@ -2492,7 +2492,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     });
     this.appEvents.emit({
       type: 'runtime.updated',
-      taskId: `runtime:${this.descriptor.id}`,
+      scope: { kind: 'APP' },
       payload,
       at: new Date().toISOString()
     });

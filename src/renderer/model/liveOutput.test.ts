@@ -7,7 +7,7 @@ import { liveAfterRead, NO_LIVE_OUTPUT, withLiveOutput, type LiveOutput } from '
 
 const at = '2026-07-19T12:05:00Z';
 const output = (payload: RunOutputPayload, runId = 'run-1'): AppUpdateEvent =>
-  ({ type: 'run.output', scope: { kind: 'TASK', taskId: 'task-1' }, taskId: 'task-1', runId, payload, at });
+  ({ type: 'run.output', scope: { kind: 'TASK', taskId: 'task-1' }, runId, payload, at });
 const said = (text: string, itemId = 'msg-1') => output({ kind: 'MESSAGE', itemId, text });
 const agentWords = (run: RunRecord, items: AgentItemRecord[], live: LiveOutput) =>
   sessionTurn(run, items, [], { live: live.get(run.id) }).entries.flatMap((entry) => entry.kind === 'message' ? [entry.text] : []);

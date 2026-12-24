@@ -1022,6 +1022,17 @@ describe('mounted New task on This computer\'s connections', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
+  it('offers a folder to choose where This computer has none, saying nothing yet of an agent that cannot start', () => {
+    const onAddRepository = vi.fn(async () => undefined);
+    const missing = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, capabilities: codexCapabilities(),
+      readiness: createRuntimeReadiness('NOT_INSTALLED', 'codex was not found on PATH.') }, models: [], refreshedAt: '2026-08-27T00:00:00.000Z' };
+    render(panel({ repositories: [], runtimes: [missing], onAddRepository }));
+    expect(screen.getByText('No repositories')).toBeTruthy();
+    expect(screen.queryByText(/not found on PATH/u)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
+    expect(onAddRepository).toHaveBeenCalledOnce();
+  });
+
   it('says so on a fresh Mac, where the person\'s own login is listed before it is checked but its runtime cannot start', () => {
     const signedOut = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR,
       readiness: createRuntimeReadiness('AUTHENTICATION_REQUIRED', 'Sign in to Codex before starting a task.', { checks: { authentication: 'REQUIRED' } }),

@@ -50,7 +50,7 @@ export interface PreparedDiscourseContextSnapshot {
 
 export class DiscourseContextChangedError extends Error {
   constructor() {
-    super('The selected context changed before this phase started.');
+    super('The selected context changed before this response started.');
     this.name = 'DiscourseContextChangedError';
   }
 }

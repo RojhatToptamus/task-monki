@@ -566,9 +566,9 @@ async function openRestartedScenario(
   let built: TaskManagerService | undefined;
   const gitHostAccess = gitHub ? desktopAccess(gitHub, () => built!) : undefined;
   const service = new TaskManagerService(store, scenario.repositoryPath, undefined, { ...testServiceExecutables(),
-    worktreeRoot: scenario.worktreeRoot,
     ...(gitHostAccess ? { gitHostAccess } : {}),
-    ...scriptedRuntime.serviceOptions
+    ...scriptedRuntime.serviceOptions,
+    worktreeRoot: scenario.worktreeRoot
   });
   built = service;
   await service.init();

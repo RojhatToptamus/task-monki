@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { taskWorktreeRoot } from '../core/worktree/WorktreeService';
 import { createHost, type Host } from '../host/composeHost';
 import { nodeHostExecutables } from '../host/nodeExecutables';
 import {
@@ -63,6 +64,7 @@ async function start(): Promise<void> {
       // Electron uses guarded IPC and does not enable this restriction.
       allowAgentNetworkAccess: false,
       agentProviderStartupDisabledReason,
+      worktreeRoot: taskWorktreeRoot(),
       discourseWorkspaceRoot,
       reviewSnapshotRoot: path.join(profileRoot, 'review-snapshots'),
       designSkillRoot: path.join(process.cwd(), 'resources', 'design-skills'),

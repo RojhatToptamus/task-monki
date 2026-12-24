@@ -351,6 +351,8 @@ export function checksMayNotHaveStarted(
 }
 
 function buildPrStatusCore(input: {
+  /** The task's folder has no remote on a Git host Task Monki delivers to. */
+  localOnly?: boolean;
   task: Task;
   worktree?: WorktreeRecord;
   gitSnapshot?: GitSnapshotRecord;
@@ -404,12 +406,14 @@ function buildPrStatusCore(input: {
     };
   }
   if (!hasPullRequest || !pullRequest) {
-    const createDraftPr = createDraftPrAvailability(task, provider, gitSnapshot, branchPublication, externalPublishReason, input.worktree?.ownership);
+    // A Local only folder opens none anywhere, so nothing says or offers one.
+    const createDraftPr = input.localOnly ? { overviewRelevant: false, showAction: false }
+      : createDraftPrAvailability(task, provider, gitSnapshot, branchPublication, externalPublishReason, input.worktree?.ownership);
     return {
       kind: 'NO_PR',
       headline: `No ${noun}`,
       tone: 'neutral',
-      overviewRelevant: external || createDraftPr.overviewRelevant,
+      overviewRelevant: !input.localOnly && (external || createDraftPr.overviewRelevant),
       hasPullRequest: false,
       leadLine: createDraftPr.line,
       canCreateDraftPr: createDraftPr.showAction,

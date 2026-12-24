@@ -57,12 +57,7 @@ describe('DiscourseAgentSettings', () => {
         {
           profile: {
             id: 'builtin.lead',
-            displayName: 'Lead',
-            roleTemplate: 'LEAD',
-            defaultModelPolicy: 'APP_DEFAULT_OR_PROVIDER_DEFAULT',
-            defaultReasoningPolicy: 'APP_DEFAULT_OR_MODEL_DEFAULT',
-            roleContractVersion: 3,
-            revision: 1
+            displayName: 'Lead'
           },
           availability: 'AVAILABLE',
           resolvedSettings: {

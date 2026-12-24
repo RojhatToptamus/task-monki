@@ -99,7 +99,7 @@ it('reads the proposal a task\'s Preview conversation left from its host as its 
   // The host says it changed, not how (its event carries no proposal): the page reads it again.
   const reads = getPreviewRecipeGeneration.mock.calls.length;
   getPreviewRecipeGeneration.mockResolvedValue({ taskId: task.id, status: 'READY', draft: { ...draft, id: 'draft-2' } });
-  act(() => host.emit({ type: 'preview.recipe-generation.updated', scope: { kind: 'TASK', taskId: task.id }, taskId: task.id, at: TEST_NOW, payload: null }));
+  act(() => host.emit({ type: 'preview.recipe-generation.updated', scope: { kind: 'TASK', taskId: task.id }, at: TEST_NOW, payload: null }));
   await waitFor(() => expect(getPreviewRecipeGeneration.mock.calls.length).toBeGreaterThan(reads));
   await waitFor(() => expect(host.ops.readApplicationPreviewFile).toHaveBeenCalledWith({ taskId: task.id, draftId: 'draft-2' }));
 });

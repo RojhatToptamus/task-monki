@@ -36,7 +36,7 @@ const LOAN_CREDENTIAL: Record<RemoteProvider, typeof gitHubLoanCredential> = { G
  * This computer's Git host lender: Electron main holds the person's link to each Git host, and
  * lends its token for one operation on one repository by a typed message (`git-host-lend`), as it
  * lends a connection's key. The token may go to the addresses main names and the checkout's
- * own https addresses of that repository; the person main names authors and commits under it.
+ * own https addresses of that repository.
  * Nothing is kept here: a loan ends with its operation. When the host refused the token meanwhile,
  * main hears it for that host: GitHub's next loan refreshes the sign-in, and a GitLab token GitLab
  * no longer takes expires.
@@ -67,10 +67,7 @@ export class DesktopGitHostLender implements GitHostLender<DesktopLoanRequest, D
   }
 }
 
-/**
- * The step of each operation that reaches a Git host. Committing a task's work for delivery borrows
- * as delivering does, since the person the loan names commits it.
- */
+/** The step of each operation that reaches a Git host. */
 export const GIT_HOST_STEPS: Readonly<Partial<Record<OperationName, GitHostOperation>>> = {
   listRemoteWork: 'LIST',
   createTask: 'ISSUE',
@@ -82,7 +79,6 @@ export const GIT_HOST_STEPS: Readonly<Partial<Record<OperationName, GitHostOpera
   createDesign: 'FETCH',
   mergePullRequestUpdate: 'FETCH',
   refreshGitHub: 'REFRESH',
-  createDeliveryCommit: 'DELIVER',
   createPullRequest: 'DELIVER',
   markPullRequestReady: 'READY',
   replyToPullRequest: 'REPLY',

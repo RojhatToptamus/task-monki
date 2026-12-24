@@ -103,8 +103,9 @@ For a profile root, current application-owned paths are:
 `design-worktrees` are derived data.
 Managed Design repositories are durable. Registered-repository Design commits
 remain in the registered Git repository; profile backups do not include that
-external repository or uncommitted worktree edits. The desktop host keeps ordinary task
-worktrees outside this persistence root. Preview runtime data and Discourse
+external repository or uncommitted worktree edits. The host keeps ordinary task
+worktrees outside this persistence root, in `~/.task-monki/worktrees`
+(`taskWorktreeRoot`), a folder that no system cleanup empties. Preview runtime data and Discourse
 execution workspaces are also outside this root. SQLite stores their durable
 identities and outcomes where required.
 

@@ -5,7 +5,6 @@ import { projectAppUpdateEventForClient } from './events';
 describe('projectAppUpdateEventForClient', () => {
   const common = {
     scope: { kind: 'TASK' as const, taskId: 'task-1' },
-    taskId: 'task-1',
     at: '2026-07-26T00:00:00.000Z'
   };
 
@@ -42,7 +41,6 @@ describe('projectAppUpdateEventForClient', () => {
           conversationId: 'conversation-1',
           jobId: 'job-1'
         },
-        taskId: 'discourse:conversation-1',
         payload: delta,
         at: common.at
       }).payload

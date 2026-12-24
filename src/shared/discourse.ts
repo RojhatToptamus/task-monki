@@ -35,8 +35,6 @@ export const DISCOURSE_LIMITS = {
 
 export type DiscourseConversationStatus = 'OPEN' | 'ARCHIVED';
 
-export type DiscourseParticipantRole = 'LEAD' | 'SKEPTIC' | 'VERIFIER' | 'GENERAL';
-
 export interface DiscourseConversationRecord {
   id: string;
   title: string;
@@ -55,11 +53,6 @@ export interface DiscourseConversationRecord {
 export interface AgentProfileRecord {
   id: BuiltInAgentProfileId;
   displayName: string;
-  roleTemplate: DiscourseParticipantRole;
-  defaultModelPolicy: 'APP_DEFAULT_OR_PROVIDER_DEFAULT';
-  defaultReasoningPolicy: 'APP_DEFAULT_OR_MODEL_DEFAULT';
-  roleContractVersion: number;
-  revision: number;
 }
 
 export interface AgentProfileCatalogEntry {
@@ -97,16 +90,12 @@ export interface DiscourseParticipantRevisionRecord {
   conversationId: string;
   stableParticipantId: string;
   agentProfileId: string;
-  profileRevision: number;
   displayNameSnapshot: string;
   runtimeId: string;
   model: string;
   modelProvider?: string;
   reasoningEffort?: string;
   serviceTier?: string;
-  configuredRole: DiscourseParticipantRole;
-  roleContractVersion: number;
-  roleContractHash: string;
   revision: number;
   createdAt: string;
 }
@@ -116,16 +105,12 @@ export interface AgentAssignmentSnapshot {
   stableParticipantId: string;
   participantRevisionId: string;
   agentProfileId: string;
-  profileRevision: number;
   displayNameSnapshot: string;
   runtimeId: string;
   model: string;
   modelProvider?: string;
   reasoningEffort?: string;
   serviceTier?: string;
-  configuredRole: DiscourseParticipantRole;
-  roleContractVersion: number;
-  roleContractHash: string;
   assignmentRole: DiscourseAssignmentRole;
 }
 
@@ -314,7 +299,6 @@ export type DiscourseWaveStatus =
   | 'RECOVERY_REQUIRED'
   | 'SETTLED';
 
-export type DiscourseWavePhase = 'ANSWER' | 'COMPLETE';
 export type DiscourseWaveOutcome =
   | 'COMPLETE'
   | 'PARTIAL'
@@ -342,7 +326,6 @@ export interface DiscourseResponseWaveRecord {
   attempt: number;
   recordRevision: number;
   status: DiscourseWaveStatus;
-  phase?: DiscourseWavePhase;
   outcome?: DiscourseWaveOutcome;
   settlementReason?: DiscourseWaveSettlementReason;
   clientOperationId: string;

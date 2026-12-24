@@ -28,6 +28,7 @@ function config(root: string, overrides: Partial<HostConfig> = {}): HostConfig {
     defaultRepositoryPath: root,
     executables: nodeHostExecutables(process.cwd()),
     service: () => ({
+      worktreeRoot: path.join(root, 'worktrees'),
       agentCwd: root,
       // No provider starts: this composes the host, it does not run agents.
       agentProviderStartupDisabledReason: 'The compose-host test runs no provider.',

@@ -66,7 +66,7 @@ import type { TaskRef } from '../useTaskActions';
 import { useTaskDeletion } from '../useTaskDeletion';
 import { useTaskDraftStore } from '../useTaskDraftStore';
 import { useConnections } from '../useConnections';
-import { NO_ACTIVE_SOURCES, promptRefinementSelection, runtimesOnActiveSources, withConnectionModels } from '../../model/connections';
+import { NO_ACTIVE_SOURCES, promptRefinementSelection, withConnectionModels } from '../../model/connections';
 import { setActiveConnection } from '../../api/connections';
 import type { LocalWorkspace } from './localWorkspace';
 import { useLocalDesigns } from './useLocalDesigns';
@@ -422,7 +422,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       }
       // The open Design's own events are its workspace's (useLocalDesigns).
       const selectedDesignId = selectedDesignIdRef.current;
-      if (event.scope.kind === 'DESIGN' || (event.scope.kind === 'TASK' && event.taskId === selectedDesignId)) return;
+      if (event.scope.kind === 'DESIGN' || (event.scope.kind === 'TASK' && event.scope.taskId === selectedDesignId)) return;
       if (event.type === 'runtime.updated') runtimeCatalogRefresh.request();
       if (taskDataRefreshPlan(event, { open: false }).board) boardRefresh.request();
     });
@@ -723,21 +723,15 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   }, [notify, ops, refresh, repositoryDisconnect]);
   // Finish setup says why it could not finish.
   const finishFirstLaunchSetup = useCallback(async () => {
-    const [latestToolStatus, latestRuntimeCatalog] = await Promise.all([ops.getExternalToolStatus(), ops.getAgentRuntimeCatalog()]);
+    const latestToolStatus = await ops.getExternalToolStatus();
     setExternalToolStatus(latestToolStatus);
-    setRuntimeCatalog(latestRuntimeCatalog);
-    // A new task's agent runs on Settings' default connection, which its own readiness gates.
-    const selectedRuntime = runtimesOnActiveSources(latestRuntimeCatalog.runtimes, connections, activeConnections, connectionCatalogs)
-      .find((runtime) => runtime.preflight.runtime.id === appSettings.defaultRuntimeId);
-    if (latestToolStatus.tools.git.status !== 'ok' || !selectedRuntime?.preflight.readiness.canStart) {
-      throw new Error(`Git and ${selectedRuntime?.preflight.runtime.displayName ?? 'the selected agent runtime'} must be available before setup can finish.`);
-    }
+    if (latestToolStatus.tools.git.status !== 'ok') throw new Error('Git must be available before setup can finish.');
     setAppSettings(await ops.updateAppSettings({ firstLaunchSetupCompleted: true }));
     navRef.current.reset();
     navRef.current.showView('board');
     setError(undefined);
     notify('Setup complete.', 'success');
-  }, [activeConnections, appSettings.defaultRuntimeId, connectionCatalogs, connections, notify, ops]);
+  }, [notify, ops]);
 
   // Designs opens one way: at once while This computer's engine is ready, else as soon as it is,
   // whether it was asked for while the engine was down or while this workspace's code loaded.
@@ -959,6 +953,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     // New task keeps what the person chose across an engine restart; only creating waits for it.
     ...(canCreateTask ? {
       newTask: {
+        onAddRepository: addRepository,
+        addingRepository: isAddingRepository,
         agentProfiles: appSettings.agentProfiles,
         repositoryId: activeRepositoryId,
         repositories: snapshot.repositories,

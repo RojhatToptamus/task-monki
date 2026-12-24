@@ -621,10 +621,12 @@ account that may not do a step). Disconnect deletes the link here: later loans
 are refused, and a loan under way finishes with its token, which only the host
 can end sooner.
 
-Every commit Task Monki makes in a task's worktree is authored and committed
-by the person it is for, at their numbered noreply address
-(`<id>+<login>@users.noreply.github.com`,
-`<id>-<username>@users.noreply.gitlab.com`): the one a loan names. A GitHub or GitLab push,
+Every commit Task Monki makes in a task's worktree names the person their own Git
+names for that repository (`src/core/git/commitIdentity.ts`). Where Git has no
+name or email, it names what the person gave Task Monki (`commitIdentity` in app
+settings), and with neither the step is refused with `COMMIT_IDENTITY_REQUIRED`,
+so the page asks. Git never guesses a name from the computer's. A commit borrows
+nothing. A GitHub or GitLab push,
 fetch or listing goes to the repository's https address, the loan's first,
 even where the checkout's remote is SSH.
 

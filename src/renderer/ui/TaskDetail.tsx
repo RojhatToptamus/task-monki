@@ -200,6 +200,7 @@ import { useReviewChanges } from './useReviewChanges';
 import { useBefore } from './useBefore';
 import { remoteSourceView } from '../model/remoteWork';
 import { deliveryNoun, deliveryProvider } from '../model/deliveryWords';
+import { gitHostRepositoryOf } from '../model/repositories';
 import { buildMergeConflictPromptTemplate, startsFromExistingWork } from '../../shared/promptTemplates';
 import { droppedStartReason, worktreeSetupHold } from '../../shared/repositorySetup';
 import { runnerAttributionRows, runnerAuthorshipNotes, runnerDeliveryState, runnerDeliveryView } from '../model/teamDelivery';
@@ -667,6 +668,7 @@ export function TaskDetail(props: TaskDetailProps) {
   const desktopPrStatus = task
     ? buildPrStatusViewModel({
         provider,
+        localOnly: props.repository !== undefined && !gitHostRepositoryOf(props.repository).gitHost,
         task,
         worktree,
         gitSnapshot,

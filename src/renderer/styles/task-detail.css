@@ -1713,11 +1713,11 @@
   }
 }
 
-.tm-draftpr-modal__field {
+.tm-modal__field {
   margin-top: 16px;
 }
 
-.tm-draftpr-modal__field small {
+.tm-modal__field small {
   text-align: right;
 }
 

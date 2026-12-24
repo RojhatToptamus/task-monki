@@ -7,6 +7,7 @@ import { createNodeOpenTargetHost } from '../../core/open/OpenTargetService';
 import { resolveOwnedProcessLauncherPath } from '../../core/process/ownedProcess';
 import { DatabaseIntegrityError, DatabaseVersionError, SqlitePersistenceError } from '../../core/storage/sqlite/SqliteErrors';
 import { StoreOwnedElsewhereError } from '../../core/storage/StoreOwnershipLease';
+import { taskWorktreeRoot } from '../../core/worktree/WorktreeService';
 import type { ConnectionKeyErrorCode, ConnectionKeyRequest, DesktopHostConfiguration, HostFailureReason, HostToMainMessage, MainToHostMessage, NativeCall } from '../../shared/host/desktopHost';
 import { KeychainUnavailableError, type ConnectionKeyAccess } from '../../core/connections/ConnectionService';
 import { createHost, type Host, type HostConfig } from '../composeHost';
@@ -121,6 +122,7 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
         appRoot: configuration.appPath
       });
       return {
+        worktreeRoot: taskWorktreeRoot(),
         agentCwd: configuration.providerRuntimeCwd,
         // This computer's connections: their homes outside the profile's backups, keys in main.
         connections: {

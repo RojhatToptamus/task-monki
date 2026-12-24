@@ -8,13 +8,14 @@ import {
   type PreviewSpec,
   type PreviewStatus
 } from 'previewhost';
-import type {
-  OpenPreviewRequest,
-  PreviewGenerationRecord,
-  PreviewRouteRecord,
-  Task,
-  TaskIteration,
-  WorktreeRecord
+import {
+  eventTaskId,
+  type OpenPreviewRequest,
+  type PreviewGenerationRecord,
+  type PreviewRouteRecord,
+  type Task,
+  type TaskIteration,
+  type WorktreeRecord
 } from '../../shared/contracts';
 import type { AppEventBus } from '../runner/AppEventBus';
 import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
@@ -100,7 +101,8 @@ export class DesignPreviewService {
       store.getStoreIdentity()
     );
     this.unsubscribe = events.on((event) => {
-      if (event.taskId) this.routes.delete(event.taskId);
+      const taskId = eventTaskId(event);
+      if (taskId) this.routes.delete(taskId);
     });
   }
 
@@ -567,7 +569,6 @@ export class DesignPreviewService {
     this.events.emit({
       type: 'design.updated',
       scope: { kind: 'DESIGN', designId: input.designId },
-      taskId: input.designId,
       payload: { reason: 'canvas-switched' },
       at: new Date().toISOString()
     });

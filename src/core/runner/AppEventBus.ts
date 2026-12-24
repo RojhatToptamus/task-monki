@@ -5,23 +5,11 @@ export class AppEventBus {
   private readonly emitter = new EventEmitter();
 
   emit(event: AppUpdateEvent | TaskAppUpdateEvent): void {
-    const scoped: AppUpdateEvent = 'scope' in event
-      ? event
-      : { ...event, scope: { kind: 'TASK', taskId: event.taskId } };
-    if (
-      scoped.scope.kind === 'TASK' &&
-      scoped.taskId !== undefined &&
-      scoped.taskId !== scoped.scope.taskId
-    ) {
-      throw new Error('Task app event scope does not match its task id.');
+    if ('taskId' in event) {
+      const { taskId, ...rest } = event;
+      event = { ...rest, scope: { kind: 'TASK', taskId } };
     }
-    if (
-      scoped.scope.kind === 'DESIGN' &&
-      scoped.taskId !== scoped.scope.designId
-    ) {
-      throw new Error('Design app event scope does not match its task id.');
-    }
-    this.emitter.emit('update', scoped);
+    this.emitter.emit('update', event);
   }
 
   on(listener: (event: AppUpdateEvent) => void): () => void {
