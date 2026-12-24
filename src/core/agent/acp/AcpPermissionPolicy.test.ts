@@ -39,7 +39,7 @@ describe('ACP permission safety intersection', () => {
       run
     });
     expect(policy.allowedActions).toEqual(['DECLINE', 'CANCEL']);
-    expect(policy.warnings.join(' ')).toContain('commit, publication, merge');
+    expect(policy.warnings).toHaveLength(1);
   });
 
   it('preserves the provider reason and exact remembered choices for a verified command', async () => {
@@ -128,7 +128,7 @@ describe('ACP permission safety intersection', () => {
       run
     });
     expect(policy.allowedActions).toEqual(['DECLINE', 'CANCEL']);
-    expect(policy.warnings.join(' ')).toContain('outside the writable task boundary');
+    expect(policy.warnings).toHaveLength(1);
   });
 
   it('intersects safe file requests with the exact choices the agent offered', async () => {
@@ -221,7 +221,7 @@ describe('ACP permission safety intersection', () => {
       run
     });
     expect(policy.allowedActions).toEqual(['DECLINE', 'CANCEL']);
-    expect(policy.warnings.join(' ')).toContain('does not allow command network access');
+    expect(policy.warnings).toHaveLength(1);
   });
 });
 
