@@ -1,7 +1,4 @@
 import type {
-  AgentGoalObservationSource,
-  AgentGoalStatus,
-  AgentGoalSyncState,
   AgentInstructionProfile,
   AgentInteractionAction,
   AgentInteractionDecision,
@@ -29,7 +26,7 @@ import type {
   AttachmentSubmissionRecord
 } from './attachments';
 
-export const AGENT_RUNTIME_STORE_SCHEMA_VERSION = 6 as const;
+export const AGENT_RUNTIME_STORE_SCHEMA_VERSION = 1 as const;
 
 export const AGENT_RUNTIME_LIMITS = {
   maxSessions: 20_000,
@@ -45,7 +42,8 @@ export const AGENT_RUNTIME_LIMITS = {
   maxClientOperationIdBytes: 512,
   maxGenerationKeyBytes: 1024,
   maxPrimaryCwdBytes: 16 * 1024,
-  maxExecutionRoots: 3,
+  // One above the repositories a Discourse wave reads (`DISCOURSE_LIMITS.maxFilesystemRootsPerWave`).
+  maxExecutionRoots: 4,
   maxManagedAttachments: 10,
   maxArtifactBytes: 4 * 1024 * 1024,
   maxTelemetryPayloadBytes: 256 * 1024
@@ -185,6 +183,12 @@ export interface AgentRuntimeSessionRecord {
   materialized: boolean;
   requestedSettings: AgentExecutionSettings;
   observedSettings?: AgentExecutionSettings;
+  /**
+   * The connection the session runs on, fixed when it starts; absent, its runtime's
+   * system connection. `accountHash`: the account it started with, opaque.
+   */
+  connectionId?: string;
+  accountHash?: string;
   recordRevision: number;
   createdAt: string;
   updatedAt: string;
@@ -210,14 +214,7 @@ export type AgentRuntimePurpose =
   | 'PROVIDER_SUBAGENT'
   | 'PROMPT_REFINEMENT'
   | 'PREVIEW_RECIPE_GENERATION'
-  | 'DISCOURSE_ANSWER'
-  | 'DISCOURSE_COMPARE'
-  | 'DISCOURSE_RESPOND'
-  | 'DISCOURSE_CRITIQUE'
-  | 'DISCOURSE_CORRECT'
-  | 'DISCOURSE_TARGETED_REPLY'
-  | 'DISCOURSE_SYNTHESIZE'
-  | 'DISCOURSE_COMPACT_HISTORY';
+  | 'DISCOURSE_ANSWER';
 
 export type AgentRuntimeDeliveryStatus =
   | 'NOT_SENT'
@@ -280,6 +277,11 @@ export interface AgentRuntimeRunRecord {
     finalMessage?: string;
   };
   stopRequestedAt?: string;
+  /**
+   * What the run was billed to, recorded when it starts: its connection, kind, account and
+   * plan then, so "Billed to" survives a later sign-out. Absent where the run records none.
+   */
+  billing?: import('./connections').ConnectionBilling;
   recordRevision: number;
   createdAt: string;
   startedAt?: string;
@@ -309,7 +311,6 @@ export type AgentRuntimeTelemetryKind =
   | 'SERVER'
   | 'ITEM'
   | 'INTERACTION'
-  | 'GOAL'
   | 'PLAN'
   | 'USAGE'
   | 'SETTINGS'
@@ -372,23 +373,6 @@ export interface AgentRuntimeInteractionRecord extends AgentRuntimeTypedRecordBa
   requestedAt: string;
   respondedAt?: string;
   resolvedAt?: string;
-}
-
-export interface AgentRuntimeGoalSnapshotRecord extends AgentRuntimeTypedRecordBase {
-  taskGoalHash: string;
-  lastSynchronizedTaskGoalHash?: string;
-  providerObjective?: string;
-  providerStatus?: AgentGoalStatus;
-  tokenBudget?: number;
-  tokensUsed?: number;
-  timeUsedSeconds?: number;
-  syncState: AgentGoalSyncState;
-  source: AgentGoalObservationSource;
-  detail?: string;
-  rawMessage?: AgentProtocolMessageReference;
-  providerCreatedAt?: string;
-  providerUpdatedAt?: string;
-  observedAt: string;
 }
 
 export interface AgentRuntimePlanRevisionRecord extends AgentRuntimeTypedRecordBase {
@@ -455,9 +439,7 @@ export interface AgentRuntimeTelemetryRecord {
 
 export type AgentSchedulerPriority =
   | 'TASK_FOREGROUND'
-  | 'DISCOURSE_RESPONSE'
-  | 'DISCOURSE_TARGETED'
-  | 'DISCOURSE_BACKGROUND';
+  | 'DISCOURSE_RESPONSE';
 
 export type AgentSchedulerQueueStatus =
   | 'QUEUED'
@@ -495,7 +477,6 @@ export type AgentRuntimeEventType =
   | 'ITEM_UPSERTED'
   | 'INTERACTION_CREATED'
   | 'INTERACTION_UPDATED'
-  | 'GOAL_RECORDED'
   | 'PLAN_RECORDED'
   | 'USAGE_RECORDED'
   | 'SETTINGS_RECORDED'
@@ -536,7 +517,6 @@ export interface AgentRuntimeStoreState {
   telemetryRecords: AgentRuntimeTelemetryRecord[];
   items: AgentRuntimeItemRecord[];
   interactions: AgentRuntimeInteractionRecord[];
-  goalSnapshots: AgentRuntimeGoalSnapshotRecord[];
   planRevisions: AgentRuntimePlanRevisionRecord[];
   usageSnapshots: AgentRuntimeUsageSnapshotRecord[];
   settingsObservations: AgentRuntimeSettingsObservationRecord[];

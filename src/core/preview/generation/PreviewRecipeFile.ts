@@ -1,7 +1,7 @@
-import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { ContainedFileError, readContainedFile } from '../containedFile';
 
 /** Reviewed file bytes are compared before every replacement. */
 export interface PreviewRecipeFile {
@@ -9,46 +9,24 @@ export interface PreviewRecipeFile {
   text: string;
 }
 
+/** The worktree's preview files, read only as regular files inside it, each at most 64 KiB (`readContainedFile`). */
 export async function readPreviewRecipeFiles(
   root: string
 ): Promise<PreviewRecipeFile[]> {
   const found: PreviewRecipeFile[] = [];
   for (const name of ['preview.yaml', 'preview.yml'] as const) {
-    let handle;
+    let text: string | undefined;
     try {
-      if (!(await fs.lstat(path.join(root, name))).isFile())
-        throw new Error(
-          'Preview configuration must be a regular file, not a link.'
-        );
-      handle = await fs.open(
-        path.join(root, name),
-        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-      );
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > 65_536)
-        throw new Error(
-          'Preview configuration must be a regular file of at most 64 KiB.'
-        );
-      const bytes = Buffer.alloc(65_537);
-      let bytesRead = 0;
-      while (bytesRead < bytes.length) {
-        const chunk = await handle.read(
-          bytes,
-          bytesRead,
-          bytes.length - bytesRead,
-          bytesRead
-        );
-        if (!chunk.bytesRead) break;
-        bytesRead += chunk.bytesRead;
-      }
-      if (bytesRead > 65_536)
-        throw new Error('Preview configuration exceeds 64 KiB.');
-      found.push({ name, text: bytes.subarray(0, bytesRead).toString('utf8') });
+      text = await readContainedFile(root, name, 65_536);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    } finally {
-      await handle?.close();
+      if (!(error instanceof ContainedFileError)) throw error;
+      throw new Error(
+        error.reason === 'TOO_LARGE'
+          ? 'Preview configuration exceeds 64 KiB.'
+          : 'Preview configuration must be a regular file, not a link.'
+      );
     }
+    if (text !== undefined) found.push({ name, text });
   }
   return found;
 }

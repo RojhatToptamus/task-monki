@@ -1,4 +1,4 @@
-import type { TaskCommit } from '../../shared/contracts';
+import type { AgentReviewGateProjection, RunRecord, TaskCommit } from '../../shared/contracts';
 import { formatShortAge } from './timeAgo';
 
 /**
@@ -88,4 +88,22 @@ export function stepCommit(commits: readonly TaskCommit[], scope: ReviewScope, d
   const at = scope.kind === 'commit' ? commits.findIndex((commit) => commit.sha === scope.sha) : -1;
   const commit = commits[at < 0 ? (direction > 0 ? 0 : commits.length - 1) : at + direction];
   return commit ? { kind: 'commit', sha: commit.sha } : undefined;
+}
+
+/**
+ * What the Review compares the worktree with, between rounds: the current review once it is out
+ * of date, or the previous review once a re-review of the changed code is current. Read again
+ * whenever the worktree's record changes (`refreshKey`).
+ */
+export function reviewChangesSince(
+  gate: Pick<AgentReviewGateProjection, 'status' | 'runId'>,
+  current: boolean,
+  runs: ReadonlyArray<Pick<RunRecord, 'id' | 'mode' | 'startedAt'>>,
+  refreshKey: string | undefined
+): { reviewRunId: string; label: string; refreshKey?: string } | undefined {
+  if (gate.status === 'STALE' && gate.runId) return { reviewRunId: gate.runId, label: 'Since the review', refreshKey };
+  if (!current || !gate.runId) return undefined;
+  const reviews = runs.filter((run) => run.mode === 'REVIEW').sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const previous = reviews[reviews.findIndex((run) => run.id === gate.runId) - 1];
+  return previous ? { reviewRunId: previous.id, label: 'Since the last review', refreshKey } : undefined;
 }

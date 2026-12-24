@@ -9,7 +9,6 @@ import type {
   ExternalToolStatusReport,
   TestExternalToolRequest
 } from '../../shared/contracts';
-import { TASK_MONKI_CODEX_BIN_ENV } from '../agent/codex/CodexRuntimeResolver';
 import { execFileOwnedPortable } from '../process/ownedProcess';
 
 const TOOL_DEFINITIONS: Record<
@@ -30,30 +29,6 @@ const TOOL_DEFINITIONS: Record<
     versionArgs: ['--version'],
     envVar: 'TASK_MANAGER_GIT_PATH',
     settingKey: 'gitExecutablePath'
-  },
-  codex: {
-    label: 'Codex CLI',
-    command: 'codex',
-    required: true,
-    versionArgs: ['--version'],
-    envVar: TASK_MONKI_CODEX_BIN_ENV,
-    settingKey: 'codexExecutablePath'
-  },
-  gh: {
-    label: 'GitHub CLI',
-    command: 'gh',
-    required: false,
-    versionArgs: ['--version'],
-    envVar: 'TASK_MANAGER_GH_PATH',
-    settingKey: 'ghExecutablePath'
-  },
-  glab: {
-    label: 'GitLab CLI',
-    command: 'glab',
-    required: false,
-    versionArgs: ['--version'],
-    envVar: 'TASK_MANAGER_GLAB_PATH',
-    settingKey: 'glabExecutablePath'
   }
 };
 
@@ -67,14 +42,8 @@ export class ExternalToolResolver {
   constructor(private readonly options: ExternalToolResolverOptions = {}) {}
 
   async getStatus(settings: ExternalExecutablePathSettings): Promise<ExternalToolStatusReport> {
-    const [git, codex, gh, glab] = await Promise.all([
-      this.probe('git', settings),
-      this.probe('codex', settings),
-      this.probe('gh', settings),
-      this.probe('glab', settings)
-    ]);
     return {
-      tools: { git, codex, gh, glab },
+      tools: { git: await this.probe('git', settings) },
       refreshedAt: new Date().toISOString()
     };
   }
@@ -151,15 +120,19 @@ export async function probeExecutable(input: {
       configuredPath: input.configuredPath,
       executable: input.executable,
       resolvedPath,
-      status: 'error',
+      status: isMissing(error) ? 'missing' : 'error',
       version: null,
       error: describeProbeError(error, input.executable)
     };
   }
 }
 
+function isMissing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+}
+
 function describeProbeError(error: unknown, executable: string): string {
-  if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+  if (isMissing(error)) {
     return `${executable} was not found.`;
   }
   return error instanceof Error ? error.message : String(error);

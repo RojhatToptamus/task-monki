@@ -11,6 +11,9 @@ export interface ReviewActivityViewModel {
 const REVIEW_ACTIVITY_FALLBACK = 'Preparing review context.';
 const REVIEW_ACTIVITY_TEXT_LIMIT = 120;
 
+/** How long Run review stays pending, after it was applied, for the review to show as running. */
+export const REVIEW_START_PENDING_TIMEOUT_MS = 5000;
+
 export function buildReviewActivityViewModel(input: {
   reviewRun?: RunRecord;
   reviewRunning: boolean;

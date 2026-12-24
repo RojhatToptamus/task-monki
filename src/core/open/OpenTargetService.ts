@@ -46,6 +46,8 @@ interface OpenTargetContext {
   getRepository(repositoryId: string): Promise<Repository | undefined>;
   getWorktree(worktreeId: string): Promise<WorktreeRecord | undefined>;
   getPreviewSource(target: Extract<OpenTargetRef, { type: 'previewSource' }>): Promise<string>;
+  /** Whether Git ignores a path of a worktree (in forward slashes); one it cannot judge counts as ignored. */
+  gitIgnores(worktreePath: string, relativePath: string): Promise<boolean>;
 }
 
 interface ResolvedOpenTarget {
@@ -68,6 +70,8 @@ export interface OpenTargetHost {
   platform: NodeJS.Platform;
   env: NodeJS.ProcessEnv;
   stat(filePath: string): Promise<{ isFile: boolean; isDirectory: boolean; size: number } | null>;
+  /** The entry itself, a link not followed; null when there is none. */
+  lstat(filePath: string): Promise<{ isSymbolicLink: boolean; isDirectory: boolean } | null>;
   realpath(filePath: string): Promise<string>;
   access(filePath: string, executable?: boolean): Promise<boolean>;
   readFile(filePath: string, rootPath?: string, maxBytes?: number): Promise<Buffer>;
@@ -149,9 +153,12 @@ export class OpenTargetService {
    * Reads a regular text file inside a task's recorded worktree, for showing the
    * unchanged lines around a captured change. The path must stay inside the
    * worktree lexically and after symlinks, and a path through any symlink is not
-   * a file here: Git records a symlink's target, not the file it points to. The
-   * file is opened without following a final symlink, checked to be the file the
-   * path resolved to, and read up to a size cap; anything else is refused.
+   * a file here: Git records a symlink's target, not the file it points to. Nor
+   * is Git's own (`.git`, in any case) or one Git ignores, such as a local
+   * environment file: review shows only tracked files and untracked ones Git
+   * would add. The file is opened without following a final symlink, checked to
+   * be the file the path resolved to, and read up to a size cap; anything else
+   * is refused.
    */
   async readWorktreeFile(
     input: ReadWorktreeFileRequest,
@@ -160,6 +167,8 @@ export class OpenTargetService {
     if (typeof input?.taskId !== 'string' || !input.taskId || typeof input.worktreeId !== 'string' || typeof input.relativePath !== 'string') {
       throw new Error('A task, its worktree and a relative file path are required.');
     }
+    const standing = await this.standingWorktreePath(input, context);
+    if (standing !== 'FILE') return { status: standing };
     const target = await this.resolveWorktreeFileTarget(
       { type: 'worktreeFile', taskId: input.taskId, worktreeId: input.worktreeId, relativePath: input.relativePath },
       context
@@ -192,6 +201,40 @@ export class OpenTargetService {
       return { status: 'BINARY' };
     }
     return { status: 'TEXT', text, blobSha1: gitBlobSha1(buffer) };
+  }
+
+  /**
+   * Each part of a worktree file's path as it stands, no link followed: a link anywhere in it is no
+   * file of the worktree, wherever it points, and a missing part is missing. So a read says nothing
+   * of what lies outside the worktree, not even whether it is there. Git's own files and the
+   * paths Git ignores are no file here either, whether they are there or not. The read that follows
+   * checks the opened file again.
+   */
+  private async standingWorktreePath(
+    input: ReadWorktreeFileRequest,
+    context: OpenTargetContext
+  ): Promise<'FILE' | 'MISSING' | 'NOT_FILE'> {
+    const worktree = await requireWorktree(context, input.worktreeId, input.taskId);
+    const resolvedPath = this.pathApi.resolve(worktree.worktreePath, this.normalizeRelativePath(input.relativePath));
+    this.assertPathWithinRoot(resolvedPath, worktree.worktreePath);
+    const segments = this.pathApi.relative(worktree.worktreePath, resolvedPath).split(this.pathApi.sep).filter(Boolean);
+    if (segments.some((segment) => segment.toLowerCase() === '.git')) return 'NOT_FILE';
+    const standing = await this.standingSegments(worktree.worktreePath, segments);
+    // Asked of a path with no link in it, which Git judges by its rules whether it is there or not.
+    if (standing === 'NOT_FILE' || await context.gitIgnores(worktree.worktreePath, segments.join('/'))) return 'NOT_FILE';
+    return standing;
+  }
+
+  private async standingSegments(root: string, segments: readonly string[]): Promise<'FILE' | 'MISSING' | 'NOT_FILE'> {
+    let current = root;
+    for (const [index, segment] of segments.entries()) {
+      current = this.pathApi.join(current, segment);
+      const entry = await this.host.lstat(current);
+      if (!entry) return 'MISSING';
+      if (entry.isSymbolicLink) return 'NOT_FILE';
+      if (index < segments.length - 1 && !entry.isDirectory) return 'MISSING';
+    }
+    return 'FILE';
   }
 
   private async resolveTarget(
@@ -295,8 +338,8 @@ export class OpenTargetService {
   }
 
   /**
-   * The installed editors, reused for a minute: every menu opening inspects the target, and
-   * probing each editor's command and install locations each time made the menu slow.
+   * The installed editors, reused for a minute: every menu opening inspects the target, and probing
+   * each editor's command and install locations takes long enough to feel in the menu.
    */
   private detectApps(): Promise<OpenTargetDetectedApp[]> {
     const now = Date.now();
@@ -504,7 +547,8 @@ export class OpenTargetService {
   }
 
   private normalizeRelativePath(value: string): string {
-    if (value.includes('\0')) {
+    // A lone surrogate (what `isWellFormed` refuses) names no file, and reaches Git as another character.
+    if (value.includes('\0') || /\p{Cs}/u.test(value)) {
       throw new Error('Path contains invalid characters.');
     }
     const normalized = value.replace(/[\\/]/g, this.pathApi.sep);
@@ -539,11 +583,6 @@ export class OpenTargetService {
     }
     throw new Error('Path escapes the recorded Task Monki root.');
   }
-
-  private samePath(left: string, right: string): boolean {
-    return comparablePath(this.normalizeLocalPath(left), this.host.platform)
-      === comparablePath(this.normalizeLocalPath(right), this.host.platform);
-  }
 }
 
 export function createNodeOpenTargetHost(): OpenTargetHost {
@@ -562,6 +601,16 @@ export function createNodeOpenTargetHost(): OpenTargetHost {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
           return null;
         }
+        throw error;
+      }
+    },
+    async lstat(filePath) {
+      try {
+        const stat = await fs.lstat(filePath);
+        return { isSymbolicLink: stat.isSymbolicLink(), isDirectory: stat.isDirectory() };
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ENOTDIR') return null;
         throw error;
       }
     },
@@ -653,7 +702,9 @@ async function readFileFromVerifiedDescriptor(
       }
     }
 
-    const buffer = Buffer.alloc(maxBytes + 1);
+    // Sized by the file, not the cap: many reads at once hold what their files hold. One byte more
+    // than the file shows that it grew, which the second look at it then refuses.
+    const buffer = Buffer.alloc(before.size + 1);
     let byteCount = 0;
     while (byteCount < buffer.byteLength) {
       const { bytesRead } = await handle.read(
@@ -992,10 +1043,6 @@ function positiveInt(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
     ? value
     : undefined;
-}
-
-function uniqueStrings(values: string[]): string[] {
-  return [...new Set(values.filter(Boolean))];
 }
 
 function expandHome(value: string, hostPath: typeof path.posix | typeof path.win32): string {

@@ -35,3 +35,32 @@ export type TaskCommitDiffResult =
   /** The commit's change against its first parent. */
   | { status: 'READY'; sha: string; diff: string }
   | { status: 'UNAVAILABLE'; reason: 'TOO_LARGE' | 'UNREADABLE' };
+
+/** Who Task Monki commits as where it delivers with no one at it: a runner's bot. */
+export interface GitIdentity {
+  name: string;
+  email: string;
+}
+
+/** One of the task branch's own commits whose author is not the identity Task Monki commits as. */
+export interface UnexpectedCommitAuthor {
+  sha: string;
+  subject: string;
+  author: string;
+  email: string;
+}
+
+/**
+ * The task branch's own commits that Task Monki's identity did not author, such as an agent's
+ * commit under its own Git configuration: shown where a delivery is decided and recorded with it,
+ * never rewritten. At most a few are listed, each field bounded; `total` counts them all.
+ * `partial`: the branch has more commits than were read, so `total` is a floor. `unreadable`:
+ * the commits could not be read, and none are listed.
+ */
+export interface DeliveryAuthorship {
+  identity: GitIdentity;
+  commits: UnexpectedCommitAuthor[];
+  total: number;
+  partial?: true;
+  unreadable?: true;
+}

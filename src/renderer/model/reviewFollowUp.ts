@@ -5,6 +5,7 @@ import {
   remoteProviderName,
   remoteWorkNoun,
   type AgentReviewFinding,
+  type AgentReviewGateProjection,
   type RemoteProvider,
   type ReviewComment,
   type ReviewFindingDismissReason,
@@ -223,4 +224,40 @@ export function buildReviewRequestInstruction(input: ReviewRequestInput): string
     );
   }
   return lines.join('\n');
+}
+
+/**
+ * What a request after a review sends, from the plan the person sees: the review it follows,
+ * current or not (the next review reads both), its summary only while it is current, the
+ * findings to fix and those dismissed, and the person's own words.
+ */
+export function reviewRequestInput(input: {
+  taskTitle: string;
+  gate: Pick<AgentReviewGateProjection, 'runId' | 'summary' | 'result'>;
+  current: boolean;
+  plan: Pick<ReviewRequestPlan, 'send' | 'settled'>;
+  draft: Pick<TaskReviewDraft, 'comments' | 'note'>;
+  discussions?: ReviewRequestInput['discussions'];
+  reviewOutput?: string;
+}): ReviewRequestInput {
+  return {
+    taskTitle: input.taskTitle,
+    reviewRunId: input.gate.runId,
+    // A running review has no summary yet.
+    summary: input.current ? input.gate.result?.summary ?? input.gate.summary : undefined,
+    findings: input.plan.send,
+    dismissed: input.plan.settled.map((finding) => ({ finding, reason: finding.dismissal?.reason, note: finding.dismissal?.note })),
+    ...(input.discussions ? { discussions: input.discussions } : {}),
+    comments: input.draft.comments,
+    note: input.draft.note,
+    reviewOutput: input.reviewOutput
+  };
+}
+
+/** A request that only restates the title adds nothing beneath it. */
+export function requestRepeatsTitle(task: { title: string; prompt: string }): boolean {
+  const normalize = (value: string) =>
+    value.replace(/\s+/gu, ' ').trim().replace(/[.!]+$/u, '').toLocaleLowerCase();
+  const prompt = normalize(task.prompt);
+  return !prompt || prompt === normalize(task.title);
 }

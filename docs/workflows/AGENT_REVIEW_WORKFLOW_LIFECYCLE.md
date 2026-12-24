@@ -98,9 +98,12 @@ The important product rule is:
 2. `TaskManagerService.startRun` verifies the prepared worktree.
 3. `AgentOrchestrator.startTurn` creates a run with `mode: "IMPLEMENTATION"`.
 4. Reducer moves the task to `IN_PROGRESS`.
-5. Only a successfully completed implementation run moves an `IN_PROGRESS`
-   task to `REVIEW`. Failed, interrupted, lost, and recovery-required runs stay
-   in `IN_PROGRESS` until the owner retries or continues them.
+5. A successfully completed implementation run keeps the task `IN_PROGRESS`
+   until Task Monki records its Git outcome from the post-run snapshot:
+   `IMPLEMENTATION_OUTCOME_READY` moves it to `REVIEW`, and
+   `IMPLEMENTATION_OUTCOME_BLOCKED` keeps it `IN_PROGRESS` with its cause.
+   Failed, interrupted, lost, and recovery-required runs stay in
+   `IN_PROGRESS` until the owner retries or continues them.
 
 Expected UI:
 
@@ -109,9 +112,10 @@ Expected UI:
 - After successful completion: Review column.
 - After an interrupted, lost, or recovery-required run: In Progress with
   Continue work as the primary action; review is unavailable.
-- After a definitive failure or a provider-completed run whose locally verified
-  outcome is blocked: In Progress with Retry implementation as the primary
-  action; review is unavailable.
+- After a definitive failure or a provider-completed run whose refused command
+  changed nothing: In Progress with Retry implementation as the primary action;
+  review is unavailable. After a completed turn that left no change, Send leads
+  and Retry implementation stays available.
 - Review gate: `NOT_RUN` unless a previous review exists.
 
 ### Starting agent review
@@ -173,9 +177,8 @@ Selecting Full access for implementation does not weaken the review policy.
 Codex uses an attested read-only permission profile.
 OpenCode uses native deny rules in a dedicated `--pure` session.
 Grok Build on macOS uses its native read-only sandbox in a dedicated process.
-Cursor ACP uses native Ask mode and rejects every permission request.
 Claude Agent ACP uses plan mode, but a packaged probe showed that this mode can
-still complete a Write tool call. The OpenCode, Cursor, and Claude processes are
+still complete a Write tool call. The OpenCode and Claude processes are
 not operating-system sandboxes. Task Monki tells every review agent not to modify
 files and uses repository comparison as the final acceptance boundary.
 Managed attachments use the shared provider delivery path.
@@ -331,8 +334,8 @@ Questions about the task go to Ask, on Overview, Agent and Review.
    findings and decisions, the subject with its diff, and the thread's earlier
    exchanges. While the implementation agent works, it reads a snapshot of the
    worktree taken when the question was asked.
-3. One question runs at a time per thread. A question reading the live worktree
-   holds other work until it ends or is stopped.
+3. One answer runs at a time on a task. A question reads the live worktree while
+   no run can change it, and holds other work until it ends or is stopped.
 4. Nothing reaches the agent unless the person uses an answer: Use in follow-up
    puts it in the agent's composer, and on Review, Add to request adds it to the
    request's note.
@@ -407,7 +410,9 @@ is still changing the implementation.
 
 When the follow-up completes successfully:
 
-1. Reducer moves the task from `IN_PROGRESS` back to `REVIEW`.
+1. Task Monki's Git outcome (`IMPLEMENTATION_OUTCOME_READY`) moves the task
+   from `IN_PROGRESS` back to `REVIEW`. A follow-up that changes nothing on a
+   worktree that holds changes still enters Review.
 2. The post-run Git snapshot decides the review: a changed diff makes it
    `STALE` and the task needs a fresh review; a follow-up that changed nothing
    (it answered or asked a question, say) leaves the review current.
@@ -604,6 +609,7 @@ When the UI shows the wrong state:
 8. Check audit events around:
    - `AGENT_RUN_STARTED`
    - `AGENT_RUN_COMPLETED`
+   - `IMPLEMENTATION_OUTCOME_READY` and `IMPLEMENTATION_OUTCOME_BLOCKED`
    - `AGENT_RUN_FAILED`
    - `AGENT_RUN_INTERRUPTED`
    - `AGENT_MUTATION_AMBIGUOUS`

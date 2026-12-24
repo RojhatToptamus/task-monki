@@ -1,19 +1,15 @@
-import type { ApplicationPreviewApi } from './applicationPreview';
 import type {
   AgentReviewFindingSeverity,
   AgentReviewGateProjection,
-  AgentReviewGateStatus,
-  DecideReviewFindingRequest,
-  DecideReviewRequestItemRequest,
-  ReviewFindingDecision,
-  ReviewRequestItemDecision
+  AgentReviewGateStatus
 } from './agentReviewFindings';
-import type { SaveTaskReviewDraftRequest, TaskReviewDraft } from './reviewDraft';
+import { isDetachedRunMode } from './agent';
+import type { GitHostRepositoryId } from './gitHostRepository';
+import type { TaskReviewDraft } from './reviewDraft';
 import type { ReviewRequestRecord } from './reviewRounds';
-import type { ReadTaskCommitDiffRequest, ReadTaskCommitsRequest, TaskCommitDiffResult, TaskCommitsResult } from './taskCommits';
+import type { PersonActor, RecordActor } from './collab/actor';
 import type {
   AgentExecutionSettings,
-  AgentGoalSnapshotRecord,
   AgentItemRecord,
   AgentPlanRevisionRecord,
   AgentReviewTarget,
@@ -32,39 +28,21 @@ import type {
   InteractionRequestRecord
 } from './agent';
 import type {
-  AcceptPreviewRecipeDraftRequest,
-  AcceptPreviewRecipeDraftResult,
-  DiscardPreviewRecipeDraftRequest,
-  GetPreviewRecipeGenerationRequest,
-  OpenPreviewRequest,
-  OpenPreviewResult,
-  PreviewGenerationRecord,
-  PreviewRecipeGenerationSnapshot,
-  PreviewRecipeValidation,
-  SendPreviewAgentMessageRequest,
-  StopPreviewAgentRequest,
-  ValidatePreviewRecipeDraftRequest
+  PreviewGenerationRecord
 } from './preview';
 import type {
-  AttachmentContent,
   AttachmentSubmissionRecord,
   AttachmentDraftSnapshot,
-  ClipboardAttachmentImage,
-  DiscardTaskAttachmentDraftRequest,
-  ReadTaskAttachmentRequest,
-  StageTaskAttachmentBatchRequest,
   TaskAttachmentRecord
 } from './attachments';
 import type {
-  CreateDesignRequest,
   DesignActionAvailability,
   DesignCanvasProjection,
   DesignConversationEntry,
   DesignListItem,
   DesignReference,
   DesignRevision,
-  DesignTurn,
-  SubmitDesignTurnRequest
+  DesignTurn
 } from './design';
 
 export * from './agent';
@@ -94,7 +72,7 @@ export interface DesignRepositorySetup {
   workspaceSnapshotId?: string;
 }
 
-export const TASK_STORE_SCHEMA_VERSION = 31 as const;
+export const TASK_STORE_SCHEMA_VERSION = 1 as const;
 
 const TASK_CREATION_TOKEN = /^[A-Za-z0-9_-]{16,128}$/u;
 
@@ -179,25 +157,12 @@ export type RequestedActionStatus =
   | 'NONE'
   | 'REQUESTED'
   | 'STARTING'
-  | 'RUNNING'
   | 'SUCCEEDED'
   | 'FAILED'
   | 'CANCEL_REQUESTED'
   | 'CANCELED';
 
-export type ProcessStatus =
-  | 'CREATED'
-  | 'SPAWNING'
-  | 'RUNNING'
-  | 'EXITED'
-  | 'SIGNALED'
-  | 'CANCELING'
-  | 'ORPHANED'
-  | 'UNKNOWN';
-
 export type RepositoryPreflightStatus = 'VALID' | 'MISSING' | 'INVALID' | 'UNKNOWN';
-
-export type ArtifactStatus = 'NONE' | 'FINAL_MESSAGE_PRESENT' | 'MISSING';
 
 export type HealthStatus = 'HEALTHY' | 'INFO' | 'WARNING' | 'ERROR' | 'BLOCKED';
 
@@ -224,13 +189,15 @@ export type GitStatus =
   | 'UNAVAILABLE'
   | 'UNKNOWN';
 
+/**
+ * A repository's delivery check. Delivery records `NOT_CONNECTED` when it runs with no loan; a loan
+ * refused stops the call before it records anything.
+ */
 export type GitHubRepositoryStatus =
   | 'NOT_CHECKED'
   | 'READY'
   | 'MISSING_REMOTE'
-  | 'GH_MISSING'
-  | 'AUTH_REQUIRED'
-  | 'UNSUPPORTED_HOST'
+  | 'NOT_CONNECTED'
   | 'ERROR'
   | 'UNKNOWN';
 
@@ -241,6 +208,9 @@ export type BranchPublicationStatus =
   | 'FAILED'
   | 'AMBIGUOUS'
   | 'UNKNOWN';
+
+/** `PROTECTED_PATH`: the push changes a path the delivering host does not take from Task Monki. */
+export type BranchPublicationCondition = 'PROTECTED_PATH';
 
 export type PullRequestStatus =
   | 'UNLINKED'
@@ -254,7 +224,6 @@ export type PullRequestStatus =
 export type CiChecksStatus =
   | 'NOT_APPLICABLE'
   | 'NO_CHECKS'
-  | 'EXPECTED_NOT_REPORTED'
   | 'PENDING'
   | 'PASSING'
   | 'FAILING'
@@ -299,6 +268,63 @@ export type MergeStatus =
   | 'CLOSED_UNMERGED'
   | 'UNKNOWN';
 
+/**
+ * The reason a transition the person asked for records when it gives none of its own: it says
+ * the guard passed, not why the task moved, so a page names the phase instead.
+ */
+export const GUARDED_TRANSITION_REASON = 'Guarded transition accepted.';
+
+/**
+ * The phase an archived task was archived from, by its last move into the archive: the one phase
+ * Reopen returns it to.
+ */
+export function phaseArchivedFrom(events: readonly Pick<DomainEvent, 'type' | 'payload' | 'receivedAt'>[]): WorkflowPhase | undefined {
+  let latest: { at: string; from: unknown } | undefined;
+  for (const event of events) {
+    const payload = event.payload as { fromPhase?: unknown; toPhase?: unknown } | null;
+    if (event.type !== 'TRANSITION_COMPLETED' || payload?.toPhase !== 'ARCHIVED' || payload.fromPhase === 'ARCHIVED') continue;
+    if (!latest || event.receivedAt > latest.at) latest = { at: event.receivedAt, from: payload.fromPhase };
+  }
+  return typeof latest?.from === 'string' ? latest.from as WorkflowPhase : undefined;
+}
+
+/** The longest a failed pull request read holds the next one. */
+const REFRESH_HOLD_MAX_MINUTES = 4;
+
+/**
+ * Until when a pull request is not read again after reads of it that failed: a minute after the
+ * first, doubling with each failure since the last read that landed, to at most four, to the whole
+ * minute. Core refuses Refresh until then, so a refusal that persists is not asked again every few
+ * seconds, by anyone; the page shows the same time.
+ */
+export function pullRequestRefreshHold(events: readonly Pick<DomainEvent, 'type' | 'payload' | 'receivedAt'>[], lastRead?: string): Date | undefined {
+  const failures = events.filter((event) => event.type === 'GITHUB_SYNC_FAILED' && (event.payload as { operation?: unknown }).operation === 'pull-request-refresh' &&
+    (!lastRead || event.receivedAt > lastRead));
+  if (failures.length === 0) return undefined;
+  const last = Math.max(...failures.map((event) => Date.parse(event.receivedAt)));
+  const minutes = Math.min(2 ** (failures.length - 1), REFRESH_HOLD_MAX_MINUTES);
+  return new Date(Math.ceil((last + minutes * 60_000) / 60_000) * 60_000);
+}
+
+/**
+ * Why the task's worktree takes no other base now; undefined while it may. Before the agent's
+ * first turn, a worktree Task Monki prepared is prepared again from another base; once any turn
+ * ran in it, the task is archived and created again instead. A side question, a review or a
+ * preview is not a turn of the task's agent.
+ */
+export function worktreeBaseChangeBlocker(
+  task: Pick<Task, 'id' | 'remoteSource'>,
+  worktree: Pick<WorktreeRecord, 'ownership' | 'status'> | undefined,
+  runs: readonly Pick<RunRecord, 'taskId' | 'mode'>[]
+): string | undefined {
+  if (!worktree || worktree.ownership !== 'MANAGED' || worktree.status !== 'PRESENT') return 'Prepare the worktree first.';
+  if (task.remoteSource?.kind === 'PULL_REQUEST') return 'The task starts from its pull request\'s head.';
+  if (runs.some((run) => run.taskId === task.id && !isDetachedRunMode(run.mode))) {
+    return 'The agent has worked in this worktree. Archive the task and create it again to start from another base.';
+  }
+  return undefined;
+}
+
 export const DOMAIN_EVENT_TYPES = [
   'TASK_CREATED',
   'TASK_ALTERNATIVE_CREATED',
@@ -311,13 +337,16 @@ export const DOMAIN_EVENT_TYPES = [
   'WORKTREE_ATTACHED',
   'WORKTREE_VERIFIED',
   'WORKTREE_FAILED',
+  'WORKTREE_SETUP_STARTED',
+  'WORKTREE_SETUP_ENDED',
+  /** A start that waited for the worktree's setup did not go: its person, and why. */
+  'START_DROPPED',
   'GIT_SNAPSHOT_CAPTURED',
   'DELIVERY_COMMIT_CREATED',
   'REVIEW_REQUEST_ANSWERED',
   'REVIEW_REQUEST_ITEM_DECIDED',
   'REVIEW_SNAPSHOT_RECORDED',
   'DIFF_ARTIFACT_CREATED',
-  'PROMPT_REFINED',
   'GITHUB_PREFLIGHT_COMPLETED',
   'BRANCH_UPDATE_REQUESTED',
   'BRANCH_PUBLISH_REQUESTED',
@@ -333,13 +362,9 @@ export const DOMAIN_EVENT_TYPES = [
   'REVIEW_ROLLUP_CAPTURED',
   'MERGE_SNAPSHOT_CAPTURED',
   'GITHUB_SYNC_FAILED',
-  'PROCESS_STARTED',
   'AGENT_SESSION_CREATED',
   'AGENT_RUN_STARTED',
   'AGENT_ACTIVITY_RECEIVED',
-  'AGENT_GOAL_UPDATED',
-  'AGENT_GOAL_CLEARED',
-  'AGENT_GOAL_SYNC_FAILED',
   'AGENT_PLAN_REVISED',
   'AGENT_USAGE_UPDATED',
   'AGENT_SETTINGS_OBSERVED',
@@ -353,14 +378,13 @@ export const DOMAIN_EVENT_TYPES = [
   'AGENT_RUN_COMPLETED',
   'AGENT_RUN_FAILED',
   'AGENT_RUN_INTERRUPTED',
+  /** Task Monki's Git outcome of a completed implementation turn: it enters Review, or it is blocked. */
+  'IMPLEMENTATION_OUTCOME_READY',
   'IMPLEMENTATION_OUTCOME_BLOCKED',
   'AGENT_MUTATION_AMBIGUOUS',
-  'AGENT_REVIEW_POLICY_VIOLATION',
   'AGENT_REVIEW_FINDING_DECIDED',
   'AGENT_RUNTIME_LOST',
   'AGENT_RUNTIME_RECONCILED',
-  'PROCESS_EXITED',
-  'PROCESS_SIGNALED',
   'CANCEL_REQUESTED',
   'ARTIFACT_CREATED',
   'PROJECTION_UPDATED',
@@ -399,7 +423,6 @@ export interface Finding {
 export interface StatusProjection {
   requestedAction: RequestedActionStatus;
   agentRun: AgentRunStatus | 'IDLE';
-  osProcess: ProcessStatus;
   repositoryPreflight: RepositoryPreflightStatus;
   worktree: WorktreeStatus;
   git: GitStatus;
@@ -415,7 +438,6 @@ export interface StatusProjection {
    */
   agentReview?: AgentReviewGateProjection;
   merge: MergeStatus;
-  artifact: ArtifactStatus;
   health: HealthStatus;
   summary: string;
   /**
@@ -425,6 +447,7 @@ export interface StatusProjection {
   implementationRetry?: {
     runId: string;
     reason: string;
+    cause: ImplementationRetryCause;
   };
   findings: Finding[];
   updatedAt: string;
@@ -474,6 +497,18 @@ export interface TaskInstruction extends InstructionAttachments {
   /** Reserved before admission; may be absent from runtime storage after a crash. */
   runId?: string;
   detail?: string;
+  /**
+   * The verified person whose words this is: the requester for a message made from a
+   * request, otherwise the person who wrote it. Absent for this profile's local user.
+   */
+  author?: PersonActor;
+  /**
+   * A request's message only: the verified driver whose command passed it on, the requester too
+   * when they drive. Its turn is theirs. Absent, the turn names no one.
+   */
+  sentBy?: PersonActor;
+  /** The hub request this message was made from; it carries the requester as `author`. */
+  requestId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -490,6 +525,8 @@ export interface EditTaskInstructionRequest extends InstructionAttachments {
   id: string;
   /** Omit to remove a pending instruction. */
   instruction?: string;
+  /** Its words as the person changing or removing it read them: words changed since are left as they are. */
+  expected?: string;
 }
 
 export interface SendTaskInstructionRequest {
@@ -587,7 +624,31 @@ export interface WorktreeRecord {
   createdAt: string;
   updatedAt: string;
   lastVerifiedAt?: string;
+  /**
+   * The repository's setup as this worktree took it when it was prepared, absent where the
+   * repository has none: written only by setup itself.
+   */
+  setup?: WorktreeSetup;
 }
+
+/**
+ * What a worktree's setup ran with and how it went. `environment`: the repository's plain
+ * variables, which its turns' processes and its preview runs also get while the worktree exists.
+ * `status` is absent where the repository has variables but no script. A failed one holds the first
+ * turn until it runs again and succeeds, or the driver starts without it (`SKIPPED`).
+ */
+export interface WorktreeSetup {
+  environment: Record<string, string>;
+  status?: WorktreeSetupStatus;
+  /** What the script printed, its last part, without credentials; or why it could not run. */
+  log?: string;
+  exitCode?: number;
+  startedAt?: string;
+  endedAt?: string;
+}
+
+export const WORKTREE_SETUP_STATUSES = ['RUNNING', 'SUCCEEDED', 'FAILED', 'SKIPPED'] as const;
+export type WorktreeSetupStatus = (typeof WORKTREE_SETUP_STATUSES)[number];
 
 export interface GitSnapshotRecord {
   id: string;
@@ -658,6 +719,8 @@ export interface RunRecord {
   /** Derived from the canonical runtime run. It contains no path or bytes. */
   attachmentSelection: import('./attachments').AgentAttachmentSelection[];
   attachmentSubmissions?: AttachmentSubmissionRecord[];
+  /** What the run was billed to when it started; absent where the run records none. */
+  billing?: import('./connections').ConnectionBilling;
 }
 
 export interface GitHubRepositoryRecord {
@@ -670,8 +733,6 @@ export interface GitHubRepositoryRecord {
   host?: string;
   owner?: string;
   repo?: string;
-  ghVersion?: string;
-  authStatus?: 'AUTHENTICATED' | 'UNAUTHENTICATED' | 'UNKNOWN';
   status: GitHubRepositoryStatus;
   error?: string;
   checkedAt: string;
@@ -694,6 +755,8 @@ export interface BranchPublicationRecord {
    */
   previousRemoteSha?: string;
   status: BranchPublicationStatus;
+  /** What the Git host refused before the push was sent; `error` says it in words. Absent for any other failure. */
+  condition?: BranchPublicationCondition;
   error?: string;
   requestedAt: string;
   updatedAt: string;
@@ -767,15 +830,20 @@ export interface MergeSnapshotRecord {
   raw?: unknown;
 }
 
-export interface ArtifactRecord {
+/** Which artifact it is, as a task's detail names it: a client reads it by its id (`readArtifact`), never by where its host keeps it. */
+export interface ArtifactDescriptor {
   id: string;
   taskId: string;
   runId?: string;
   kind: ArtifactKind;
-  path: string;
   byteCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** An artifact as its host's store records it: with the file that holds it. */
+export interface ArtifactRecord extends ArtifactDescriptor {
+  path: string;
 }
 
 export interface DomainEvent {
@@ -802,6 +870,8 @@ export interface DomainEvent {
     | 'prompt'
     | 'preview';
   sourceEventId: string;
+  /** Who caused the event, when the host knows from a verified source; `source` says which subsystem recorded it. */
+  actor?: RecordActor;
   occurredAt: string;
   receivedAt: string;
   payload: unknown;
@@ -820,10 +890,18 @@ export interface RepositoryPreflight {
 
 export type RepositoryStatus = 'AVAILABLE' | 'MISSING' | 'INVALID' | 'DISCONNECTED';
 
-/** Durable repository identity. The filesystem path is mutable connection metadata. */
+/**
+ * Durable repository identity. The filesystem path is mutable connection metadata.
+ * - `GIT_HOST`: a Git host's repository, named by `gitHost.id`, worked from its `checkout`.
+ * - `FOLDER`: a folder a person added by hand, Local only or on GitLab: no row of a Git
+ *   host's list names it.
+ * - `DESIGN_MANAGED`: a Design's own repository.
+ */
 export interface Repository {
   id: string;
-  kind: 'USER_REGISTERED' | 'DESIGN_MANAGED';
+  kind: 'GIT_HOST' | 'FOLDER' | 'DESIGN_MANAGED';
+  /** A `GIT_HOST` repository's Git host and its id there; owner and name are labels, refreshed by each fetch's loan. */
+  gitHost?: GitHostRepositoryRecord;
   name: string;
   path: string;
   status: RepositoryStatus;
@@ -834,6 +912,19 @@ export interface Repository {
   createdAt: string;
   updatedAt: string;
   checkedAt?: string;
+}
+
+/** A Git host's repository as This computer's or a runner's record names it: every step reads its host here. */
+export interface GitHostRepositoryRecord {
+  provider: import('./remoteWork').RemoteProvider;
+  id: GitHostRepositoryId;
+  owner: string;
+  name: string;
+}
+
+/** A repository tasks work in: a Git host's or a folder; never a Design's own. */
+export function isWorkRepository(repository: Pick<Repository, 'kind'> | undefined): boolean {
+  return repository?.kind === 'GIT_HOST' || repository?.kind === 'FOLDER';
 }
 
 export interface RepositoryImpact {
@@ -857,12 +948,23 @@ export const BOARD_COLORS = [
 
 export type BoardColor = (typeof BOARD_COLORS)[number];
 
+/**
+ * Where a task lives: on this computer, local and private, or on one of the team's runners,
+ * read through the hub. A saved view may hold either or both.
+ */
+export const TASK_LOCATIONS = ['LOCAL', 'RUNNER'] as const;
+
+export type TaskLocationValue = (typeof TASK_LOCATIONS)[number];
+
 export interface Board {
   id: string;
   name: string;
   color: BoardColor;
+  /** This computer's repositories it holds; none holds them all. Runner tasks belong to none of them. */
   repositoryIds: string[];
   workflowPhases: WorkflowPhase[];
+  /** The locations it holds; none holds both. */
+  locations: TaskLocationValue[];
   createdAt: string;
   updatedAt: string;
 }
@@ -872,6 +974,7 @@ export interface CreateBoardRequest {
   color: BoardColor;
   repositoryIds: string[];
   workflowPhases: WorkflowPhase[];
+  locations: TaskLocationValue[];
 }
 
 export interface UpdateBoardRequest extends CreateBoardRequest {
@@ -911,7 +1014,6 @@ export interface TaskSnapshot {
   agentServers: AgentServerInstance[];
   agentSessions: AgentSessionRecord[];
   agentItems: AgentItemRecord[];
-  agentGoalSnapshots: AgentGoalSnapshotRecord[];
   agentPlanRevisions: AgentPlanRevisionRecord[];
   agentUsageSnapshots: AgentUsageSnapshotRecord[];
   agentSettingsObservations: AgentSettingsObservationRecord[];
@@ -1074,7 +1176,6 @@ export interface TaskDetailSnapshot {
   agentServers: AgentServerInstance[];
   agentSessions: AgentSessionRecord[];
   agentItems: AgentItemRecord[];
-  agentGoalSnapshots: AgentGoalSnapshotRecord[];
   agentPlanRevisions: AgentPlanRevisionRecord[];
   agentUsageSnapshots: AgentUsageSnapshotRecord[];
   agentSettingsObservations: AgentSettingsObservationRecord[];
@@ -1082,7 +1183,7 @@ export interface TaskDetailSnapshot {
   interactionRequests: InteractionRequestRecord[];
   previewGenerations: PreviewGenerationRecord[];
   events: DomainEvent[];
-  artifacts: ArtifactRecord[];
+  artifacts: ArtifactDescriptor[];
   attachments: TaskAttachmentRecord[];
   textExcerpts: ClientTextExcerpt[];
   /** Process-owned post-run captures that have not settled yet. Never persisted. */
@@ -1192,6 +1293,16 @@ export interface RetryRunRequest extends InstructionAttachments {
   settings?: AgentExecutionSettings;
 }
 
+/**
+ * What a follow-up, a retry or a sent message answers: the task its turn runs in and the run that
+ * carries it. A message answers once the host holds it (SENDING), under the run reserved for it;
+ * its turn starts after, and a start that fails lands on the message as FAILED.
+ */
+export interface TurnReceipt {
+  taskId: string;
+  runId: string;
+}
+
 export interface StartReviewRequest {
   taskId: string;
   runId?: string;
@@ -1228,7 +1339,8 @@ export type AskSubject =
   | { kind: 'FILE'; path: string }
   | { kind: 'THREAD'; discussionId: string };
 
-export type SideQuestionModelChoice = Pick<AgentExecutionSettings, 'model' | 'modelProvider' | 'reasoningEffort'> & {
+/** `connectionId`: the task session's connection, which Ask runs on; absent, the runtime's own login. */
+export type SideQuestionModelChoice = Pick<AgentExecutionSettings, 'model' | 'modelProvider' | 'reasoningEffort' | 'connectionId'> & {
   runtimeId: AgentRuntimeId;
 };
 
@@ -1240,11 +1352,6 @@ export interface StopSideQuestionRequest {
 export interface EndSideThreadRequest {
   taskId: string;
   threadId: string;
-}
-
-export interface SyncAgentGoalRequest {
-  taskId: string;
-  sessionId: string;
 }
 
 export interface UpdateAgentNativeSessionRequest {
@@ -1314,6 +1421,15 @@ export type PrepareWorktreeRequest =
       intent: 'RECOVER';
     };
 
+/**
+ * After a worktree's setup failed: run it again, with the repository's setup as it is saved
+ * now, or start the first turn without it.
+ */
+export interface RunWorktreeSetupRequest {
+  taskId: string;
+  intent: 'RUN' | 'SKIP';
+}
+
 export type PrepareWorktreeResult =
   | { outcome: 'PREPARED'; worktree: WorktreeRecord }
   | {
@@ -1335,6 +1451,11 @@ export interface TransitionTaskRequest {
   toPhase: WorkflowPhase;
 }
 
+/** Reopen undoes Archive: the host returns the task to the phase it was archived from (`phaseArchivedFrom`). */
+export interface ReopenTaskRequest {
+  taskId: string;
+}
+
 export interface DeleteTaskRequest {
   taskId: string;
   removeWorktree?: boolean;
@@ -1343,14 +1464,19 @@ export interface DeleteTaskRequest {
 export interface DeleteTaskResult {
   taskId: string;
   removedWorktree: boolean;
+  /** A Design's workspaces in the person's own repository, which its deletion leaves in place. */
   retainedWorktrees?: Array<{ path: string; branchName: string }>;
 }
 
 export interface ReadArtifactRequest {
   artifactId: string;
+  /** The task it is a record of: a hub's read names it, and the host checks it. */
+  taskId?: string;
 }
 
 export interface ReadProtocolMessageRequest {
+  /** The task one of whose records names the message: through a hub, only such a message is read. */
+  taskId: string;
   reference: import('./agent').AgentProtocolMessageReference;
 }
 
@@ -1391,6 +1517,8 @@ export interface RefinePromptResponse {
   source: 'model' | 'unchanged-fallback';
   evidence: PromptRefinementEvidence;
   warning?: string;
+  /** What the refinement's turn was billed to, recorded as it started; absent where none ran. */
+  billing?: import('./connections').ConnectionBilling;
 }
 
 export interface UpdateAppSettingsRequest {
@@ -1418,15 +1546,17 @@ export interface UpdateAppSettingsRequest {
   sideQuestionRuntimeId?: import('./agent').AgentRuntimeId | null;
   sideQuestionModelProvider?: import('./agent').AgentModelProviderId | null;
   sideQuestionReasoningEffort?: string | null;
-  codexExternalTools?: Partial<import('./agent').CodexExternalToolSettings>;
   externalExecutables?: Partial<import('./agent').ExternalExecutablePathSettings>;
   runtimeExecutablePaths?: Record<import('./agent').AgentRuntimeId, string | null>;
+  /** One agent's declared options, merged over those it has. */
+  runtimeOptions?: Record<import('./agent').AgentRuntimeId, Record<string, string>>;
   selectedRepositoryId?: string | null;
 }
 
-export type ExternalToolId = 'git' | 'codex' | 'gh' | 'glab';
+export type ExternalToolId = 'git';
 export type ExternalToolResolutionSource = 'env' | 'override' | 'settings' | 'auto';
-export type ExternalToolProbeStatus = 'ok' | 'error';
+/** It ran; no executable was found where it was looked for; or one was found and did not answer its version. */
+export type ExternalToolProbeStatus = 'ok' | 'missing' | 'error';
 
 export interface ExternalToolProbeResult {
   tool: ExternalToolId;
@@ -1530,6 +1660,12 @@ export interface OpenTargetActionResult {
   clipboardText?: string;
 }
 
+/**
+ * The worktree files read at once on This computer, and checked at once against Git's ignore rules:
+ * as many as one `git check-ignore` takes.
+ */
+export const WORKTREE_FILES_AT_ONCE = 256;
+
 /** A file in a task's worktree, read as text to show the unchanged lines around a captured change. */
 export interface ReadWorktreeFileRequest {
   taskId: string;
@@ -1585,7 +1721,6 @@ export interface AppUpdateEvent {
     | 'run.output'
     | 'run.activity'
     | 'run.state.updated'
-    | 'agent.goal.updated'
     | 'run.diagnostic'
     | 'run.terminal'
     | 'interaction.updated'
@@ -1608,9 +1743,10 @@ export interface AppUpdateEvent {
     | 'discourse.message.appended'
     | 'discourse.wave.updated'
     | 'discourse.job.updated'
-    | 'discourse.delta';
+    | 'discourse.delta'
+    | 'connection.updated';
   scope: AppEventScope;
-  /** Compatibility routing key; discourse events use `discourse:<conversationId>`. */
+  /** The routing key: a task event's task id; discourse events use `discourse:<conversationId>`. */
   taskId: string;
   iterationId?: string;
   runId?: string;
@@ -1620,259 +1756,30 @@ export interface AppUpdateEvent {
   at: string;
 }
 
-export type LegacyTaskAppUpdateEvent = Omit<AppUpdateEvent, 'scope' | 'taskId'> & {
+/**
+ * What a `run.output` event carries: text a turn streamed, already redacted and appended to the
+ * run's output artifact. `MESSAGE` is the agent's reply, under the provider item it belongs to (the
+ * `providerItemId` its stored item will have); `OTHER` is everything else it streamed: reasoning,
+ * command output, a plan, a diff. Telemetry: no workflow decision reads it.
+ */
+export interface RunOutputPayload {
+  kind: 'MESSAGE' | 'OTHER';
+  itemId?: string;
+  text: string;
+}
+
+/** At most this much text rides one `run.output` event, so each stays a small frame on every client transport, a hub's too. */
+export const RUN_OUTPUT_EVENT_MAX_BYTES = 8 * 1024;
+
+/** An event about one task, whose scope follows from its task. */
+export type TaskAppUpdateEvent = Omit<AppUpdateEvent, 'scope' | 'taskId'> & {
   taskId: string;
 };
-
-export interface TaskManagerApi extends ApplicationPreviewApi {
-  chooseRepositoryFolder(): Promise<string | undefined>;
-  addRepository(path: string): Promise<Repository>;
-  getRepositoryImpact(repositoryId: string): Promise<RepositoryImpact>;
-  disconnectRepository(input: DisconnectRepositoryRequest): Promise<Repository>;
-  reconnectRepository(input: ReconnectRepositoryRequest): Promise<Repository>;
-  refreshRepository(repositoryId: string): Promise<Repository>;
-  createBoard(input: CreateBoardRequest): Promise<Board>;
-  updateBoard(input: UpdateBoardRequest): Promise<Board>;
-  deleteBoard(boardId: string): Promise<void>;
-  getAppSettings(): Promise<import('./agent').TaskManagerAppSettings>;
-  updateAppSettings(
-    input: UpdateAppSettingsRequest
-  ): Promise<import('./agent').TaskManagerAppSettings>;
-  getExternalToolStatus(): Promise<ExternalToolStatusReport>;
-  testExternalTool(input: TestExternalToolRequest): Promise<ExternalToolProbeResult>;
-  inspectOpenTarget(input: InspectOpenTargetRequest): Promise<OpenTargetInspection>;
-  executeOpenTargetAction(
-    input: ExecuteOpenTargetActionRequest
-  ): Promise<OpenTargetActionResult>;
-  readWorktreeFile(input: ReadWorktreeFileRequest): Promise<WorktreeFileRead>;
-  getAgentRuntimeCatalog(): Promise<import('./agent').AgentRuntimeCatalog>;
-  discoverAgentRuntimeModels(
-    runtimeId: import('./agent').AgentRuntimeId
-  ): Promise<import('./agent').AgentRuntimeState>;
-  updateAgentNativeSession(
-    input: UpdateAgentNativeSessionRequest
-  ): Promise<UpdateAgentNativeSessionResult>;
-  getBoardSnapshot(): Promise<BoardSnapshot>;
-  getTaskDetail(taskId: string): Promise<TaskDetailSnapshot>;
-  listExistingWorktrees(repositoryId: string): Promise<ExistingWorktree[]>;
-  previewImport(input: PreviewImportRequest): Promise<ImportPreview>;
-  importTask(input: ImportTaskRequest): Promise<Task>;
-  /** Open issues or pull requests of a registered checkout's remote repository. */
-  listRemoteWork(input: import('./remoteWork').ListRemoteWorkRequest): Promise<import('./remoteWork').RemoteWorkListing>;
-  /** Opens a pull request in a new task at its exact head; an already opened one returns its task. */
-  openPullRequest(input: import('./remoteWork').OpenPullRequestRequest): Promise<Task>;
-  /** Moves a clean pull request task to the pull request's newer head. */
-  syncPullRequest(input: import('./remoteWork').SyncPullRequestRequest): Promise<Task>;
-  /** Marks the task's draft pull request ready for review. */
-  markPullRequestReady(input: import('./pullRequestActions').MarkPullRequestReadyRequest): Promise<PullRequestSnapshotRecord>;
-  /** How the task's pull request can merge, for the merge dialog. */
-  readPullRequestMergeOptions(input: import('./pullRequestActions').ReadPullRequestMergeOptionsRequest): Promise<import('./pullRequestActions').PullRequestMergeOptions>;
-  /** Merges exactly the head the person saw. */
-  mergePullRequest(input: import('./pullRequestActions').MergePullRequestRequest): Promise<PullRequestSnapshotRecord>;
-  /** Posts the person's replies on the task's pull request, resolves the threads they chose and asks reviewers again. */
-  replyToPullRequest(input: import('./pullRequestActions').ReplyToPullRequestRequest): Promise<import('./pullRequestActions').ReplyToPullRequestResult>;
-  /** Resolves a thread on the task's pull request, or reopens one. */
-  resolvePullRequestDiscussion(input: import('./pullRequestActions').ResolvePullRequestDiscussionRequest): Promise<void>;
-  /** Runs the current head's failed checks again where the platform ran them. */
-  rerunPullRequestChecks(input: import('./pullRequestActions').RerunPullRequestChecksRequest): Promise<import('./pullRequestActions').RerunPullRequestChecksResult>;
-  /** Merges the commits the worktree lacks into its branch; the files a conflict stops on are left for the agent. */
-  mergePullRequestUpdate(input: import('./pullRequestActions').MergePullRequestUpdateRequest): Promise<import('./pullRequestActions').PullRequestUpdate>;
-  /** The end of each failing check's log for the pull request's current head. */
-  readPullRequestCheckLogs(input: import('./pullRequestActions').ReadPullRequestCheckLogsRequest): Promise<import('./pullRequestActions').PullRequestCheckLog[]>;
-  reconnectWorktree(input: ReconnectWorktreeRequest): Promise<WorktreeRecord>;
-  updateWorktreeComparison(input: UpdateWorktreeComparisonRequest): Promise<WorktreeRecord>;
-  listDesigns(): Promise<DesignListItem[]>;
-  getDesign(designId: string): Promise<DesignDetailSnapshot>;
-  listDesignConversation(
-    input: import('./design').ListDesignConversationRequest
-  ): Promise<import('./design').DesignConversationPage>;
-  createDesign(input: CreateDesignRequest): Promise<DesignDetailSnapshot>;
-  inspectDesignRepository(input: import('./design').InspectDesignRepositoryRequest): Promise<DesignRepositoryInspection>;
-  updateDesignPreviewTarget(input: import('./design').UpdateDesignPreviewTargetRequest): Promise<DesignDetailSnapshot>;
-  startDesign(input: import('./design').StartDesignRequest): Promise<DesignDetailSnapshot>;
-
-  submitDesignTurn(input: SubmitDesignTurnRequest): Promise<DesignDetailSnapshot>;
-  addDesignReferences(
-    input: import('./design').AddDesignReferencesRequest
-  ): Promise<DesignDetailSnapshot>;
-  removeDesignReference(
-    input: import('./design').RemoveDesignReferenceRequest
-  ): Promise<DesignDetailSnapshot>;
-  importDesignReferenceAsset(
-    input: import('./design').ImportDesignReferenceAssetRequest
-  ): Promise<DesignDetailSnapshot>;
-  cancelDesignTurn(
-    input: import('./design').CancelDesignTurnRequest
-  ): Promise<DesignDetailSnapshot>;
-  getDesignDraft(designId: string): Promise<import('./design').DesignDraftRecord | null>;
-  readDesignDraftAttachment(
-    input: import('./design').ReadDesignDraftAttachmentRequest
-  ): Promise<AttachmentContent>;
-  saveDesignDraft(
-    input: import('./design').SaveDesignDraftRequest
-  ): Promise<import('./design').DesignDraftRecord>;
-  deleteDesignDraft(input: import('./design').DeleteDesignDraftRequest): Promise<void>;
-  restartDesignPreview(
-    input: import('./design').RestartDesignPreviewRequest
-  ): Promise<DesignDetailSnapshot>;
-  restoreDesignRevision(
-    input: import('./design').RestoreDesignRevisionRequest
-  ): Promise<DesignDetailSnapshot>;
-  duplicateDesign(
-    input: import('./design').DuplicateDesignRequest
-  ): Promise<DesignDetailSnapshot>;
-  renameDesign(
-    input: import('./design').RenameDesignRequest
-  ): Promise<DesignDetailSnapshot>;
-  archiveDesign(
-    input: import('./design').ArchiveDesignRequest
-  ): Promise<DesignDetailSnapshot>;
-  listDiscourseConversations(
-    input?: import('./discourse').ListDiscourseConversationsRequest
-  ): Promise<import('./discourse').DiscourseConversationPage>;
-  getDiscourseConversation(
-    conversationId: string
-  ): Promise<import('./discourse').DiscourseConversationAggregateRecord>;
-  listDiscourseMessages(
-    input: import('./discourse').ListDiscourseMessagesRequest
-  ): Promise<import('./discourse').DiscourseMessagePage>;
-  getDiscourseMessageByClientId(
-    input: import('./discourse').GetDiscourseMessageByClientIdRequest
-  ): Promise<import('./discourse').DiscourseMessageRecord | null>;
-  getDiscourseMentionCatalog(): Promise<import('./discourse').DiscourseMentionCatalogSnapshot>;
-  createDiscourseConversation(
-    input: import('./discourse').CreateDiscourseConversationRequest
-  ): Promise<import('./discourse').DiscourseConversationRecord>;
-  appendHumanDiscourseMessage(
-    input: import('./discourse').AppendHumanDiscourseMessageRequest
-  ): Promise<import('./discourse').DiscourseMessageRecord>;
-  sendDiscourseMessage(
-    input: import('./discourse').SendDiscourseMessageRequest
-  ): Promise<import('./discourse').SendDiscourseMessageResult>;
-  resumeDiscourseAcceptedSend(
-    input: import('./discourse').ResumeDiscourseAcceptedSendRequest
-  ): Promise<import('./discourse').SendDiscourseMessageResult>;
-  cancelDiscourseAcceptedSend(
-    input: import('./discourse').CancelDiscourseAcceptedSendRequest
-  ): Promise<import('./discourse').DiscourseConversationAggregateRecord>;
-  tombstoneDiscourseMessage(
-    input: import('./discourse').TombstoneDiscourseMessageRequest
-  ): Promise<import('./discourse').DiscourseConversationRecord>;
-  setPinnedDiscourseContext(
-    input: import('./discourse').SetPinnedDiscourseContextRequest
-  ): Promise<import('./discourse').DiscourseConversationAggregateRecord>;
-  previewDiscourseContext(
-    input: import('./discourse').PreviewDiscourseContextRequest
-  ): Promise<import('./discourse').DiscourseContextPreview>;
-  saveDiscourseDraft(
-    input: import('./discourse').SaveDiscourseDraftRequest
-  ): Promise<import('./discourse').DiscourseDraftRecord>;
-  getDiscourseDraft(
-    draftId: string
-  ): Promise<import('./discourse').DiscourseDraftRecord | undefined>;
-  listDiscourseDrafts(): Promise<import('./discourse').DiscourseDraftRecord[]>;
-  deleteDiscourseDraft(input: import('./discourse').DeleteDiscourseDraftRequest): Promise<void>;
-  renameDiscourseConversation(
-    input: import('./discourse').RenameDiscourseConversationRequest
-  ): Promise<import('./discourse').DiscourseConversationRecord>;
-  setDiscourseConversationRead(
-    input: import('./discourse').SetDiscourseConversationReadRequest
-  ): Promise<import('./discourse').DiscourseConversationRecord>;
-  setDiscourseConversationArchived(
-    input: import('./discourse').SetDiscourseConversationArchivedRequest
-  ): Promise<import('./discourse').DiscourseConversationRecord>;
-  deleteDiscourseConversation(
-    input: import('./discourse').DeleteDiscourseConversationRequest
-  ): Promise<void>;
-  stopDiscourseWave(
-    input: import('./discourse').StopDiscourseWaveRequest
-  ): Promise<import('./discourse').DiscourseResponseWaveRecord>;
-  confirmDiscourseWaveContext(
-    input: import('./discourse').ConfirmDiscourseWaveContextRequest
-  ): Promise<import('./discourse').DiscourseResponseWaveRecord>;
-  stageTaskAttachmentBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
-  getAttachmentDraft(draftId: string): Promise<AttachmentDraftSnapshot>;
-  discardTaskAttachmentDraft(input: DiscardTaskAttachmentDraftRequest): Promise<void>;
-  readTaskAttachment(input: ReadTaskAttachmentRequest): Promise<AttachmentContent>;
-  readClipboardImage(): Promise<ClipboardAttachmentImage | undefined>;
-  saveAgentProfile(input: import('./agentProfiles').SaveAgentProfileRequest): Promise<import('./agent').TaskManagerAppSettings>;
-  deleteAgentProfile(profileId: string): Promise<import('./agent').TaskManagerAppSettings>;
-  createTask(input: CreateTaskRequest): Promise<Task>;
-  refinePrompt(input: RefinePromptRequest): Promise<RefinePromptResponse>;
-  cancelPromptRefinement(input: CancelPromptRefinementRequest): Promise<void>;
-  inspectWorktreePreparation(input: InspectWorktreePreparationRequest): Promise<WorktreePreparationInspection>;
-  prepareWorktree(input: PrepareWorktreeRequest): Promise<PrepareWorktreeResult>;
-  startRun(input: StartRunRequest): Promise<RunRecord>;
-  queueTaskInstruction(input: QueueTaskInstructionRequest): Promise<TaskInstruction>;
-  editTaskInstruction(input: EditTaskInstructionRequest): Promise<void>;
-  sendTaskInstruction(input: SendTaskInstructionRequest): Promise<RunRecord>;
-  saveTaskAgentDraft(input: SaveTaskAgentDraftRequest): Promise<void>;
-  /** Saves the person's unsent review of the task; an empty draft clears it. */
-  saveTaskReviewDraft(input: SaveTaskReviewDraftRequest): Promise<void>;
-  saveTaskPrompt(input: SaveTaskPromptRequest): Promise<void>;
-  steerRun(input: SteerRunRequest): Promise<void>;
-  continueRun(input: ContinueRunRequest): Promise<RunRecord>;
-  retryRun(input: RetryRunRequest): Promise<RunRecord>;
-  startReview(input: StartReviewRequest): Promise<RunRecord>;
-  /** Dismisses or restores a finding of the current, completed review. */
-  decideReviewFinding(input: DecideReviewFindingRequest): Promise<ReviewFindingDecision>;
-  /** Accepts the agent's answer to an item of the latest request after the review, or reopens it. */
-  decideReviewRequestItem(input: DecideReviewRequestItemRequest): Promise<ReviewRequestItemDecision>;
-  /** What changed from the code a review read to the worktree now. */
-  readReviewChanges(input: import('./reviewRounds').ReadReviewChangesRequest): Promise<import('./reviewRounds').ReviewChangesResult>;
-  /** The change a review read: from the base it compared against to the code it read. */
-  readReviewedDiff(input: import('./reviewRounds').ReadReviewChangesRequest): Promise<import('./reviewRounds').ReviewChangesResult>;
-  /** A capture's commits, oldest first, from the base it compares against to the head it captured. */
-  listTaskCommits(input: ReadTaskCommitsRequest): Promise<TaskCommitsResult>;
-  /** One of a capture's commits, as its change against its first parent. */
-  readTaskCommitDiff(input: ReadTaskCommitDiffRequest): Promise<TaskCommitDiffResult>;
-  /** Records a question in Ask and starts its read-only answer run. */
-  askSideQuestion(input: AskSideQuestionRequest): Promise<TaskInstruction>;
-  stopSideQuestion(input: StopSideQuestionRequest): Promise<void>;
-  /** Ends a side thread: stops its active question and removes its worktree snapshot. */
-  endSideThread(input: EndSideThreadRequest): Promise<void>;
-  syncAgentGoal(input: SyncAgentGoalRequest): Promise<AgentGoalSnapshotRecord>;
-  cancelRun(input: CancelRunRequest): Promise<void>;
-  respondToInteraction(
-    input: RespondToInteractionRequest
-  ): Promise<InteractionRequestRecord>;
-  refreshEvidence(input: RefreshEvidenceRequest): Promise<GitSnapshotRecord>;
-  createDeliveryCommit(input: CreateDeliveryCommitRequest): Promise<GitSnapshotRecord>;
-  preflightGitHub(input: GitHubPreflightRequest): Promise<GitHubRepositoryRecord>;
-  publishBranch(input: PublishBranchRequest): Promise<BranchPublicationRecord>;
-  createPullRequest(input: CreatePullRequestRequest): Promise<PullRequestSnapshotRecord>;
-  refreshGitHub(input: RefreshGitHubRequest): Promise<PullRequestSnapshotRecord | undefined>;
-  getPreviewRecipeGeneration(
-    input: GetPreviewRecipeGenerationRequest
-  ): Promise<PreviewRecipeGenerationSnapshot>;
-  sendPreviewAgentMessage(
-    input: SendPreviewAgentMessageRequest
-  ): Promise<TaskInstruction>;
-  stopPreviewAgent(input: StopPreviewAgentRequest): Promise<void>;
-  validatePreviewRecipeDraft(
-    input: ValidatePreviewRecipeDraftRequest
-  ): Promise<PreviewRecipeValidation>;
-  acceptPreviewRecipeDraft(
-    input: AcceptPreviewRecipeDraftRequest
-  ): Promise<AcceptPreviewRecipeDraftResult>;
-  discardPreviewRecipeDraft(
-    input: DiscardPreviewRecipeDraftRequest
-  ): Promise<PreviewRecipeGenerationSnapshot>;
-  openDesignPreview(input: OpenPreviewRequest): Promise<OpenPreviewResult>;
-  transitionTask(input: TransitionTaskRequest): Promise<Task>;
-  deleteTask(input: DeleteTaskRequest): Promise<DeleteTaskResult>;
-  readArtifact(input: ReadArtifactRequest): Promise<string>;
-  readProtocolMessage(
-    input: ReadProtocolMessageRequest
-  ): Promise<ProtocolMessageRecord>;
-  onUpdate(listener: (event: AppUpdateEvent) => void): () => void;
-}
 
 export function createInitialProjection(now: string): StatusProjection {
   return {
     requestedAction: 'NONE',
     agentRun: 'IDLE',
-    osProcess: 'UNKNOWN',
     repositoryPreflight: 'UNKNOWN',
     worktree: 'NOT_CREATED',
     git: 'NOT_INSPECTED',
@@ -1883,7 +1790,6 @@ export function createInitialProjection(now: string): StatusProjection {
     reviews: 'NOT_APPLICABLE',
     agentReview: { status: 'NOT_RUN' },
     merge: 'NOT_APPLICABLE',
-    artifact: 'NONE',
     health: 'INFO',
     summary: 'Ready for isolated implementation.',
     findings: [],
@@ -1891,15 +1797,34 @@ export function createInitialProjection(now: string): StatusProjection {
   };
 }
 
-export function getImplementationRetryReason(
+/**
+ * Why Task Monki's Git evidence keeps a completed implementation turn out of Review: the worktree
+ * holds no change against its base, or the agent was refused a command and the turn changed nothing.
+ */
+export const IMPLEMENTATION_RETRY_CAUSES = ['NO_CHANGE', 'EXECUTION_REFUSED'] as const;
+export type ImplementationRetryCause = (typeof IMPLEMENTATION_RETRY_CAUSES)[number];
+
+/** The current run's blocked outcome, if any. */
+export function currentImplementationRetry(
   task: {
     currentRunId?: string;
     projection: Pick<StatusProjection, 'implementationRetry'>;
   }
-): string | undefined {
+): StatusProjection['implementationRetry'] {
   const retry = task.projection.implementationRetry;
-  if (!retry || retry.runId !== task.currentRunId) {
-    return undefined;
-  }
-  return retry.reason;
+  return retry && retry.runId === task.currentRunId ? retry : undefined;
+}
+
+/**
+ * The words a blocked outcome is named by: a turn that changed nothing is not a failure to retry,
+ * and Send comes first after it; a refused command needs a retry.
+ */
+export function implementationRetryTitle(cause: ImplementationRetryCause | undefined): string {
+  return cause === 'NO_CHANGE' ? 'No files changed' : 'Needs retry';
+}
+
+export function getImplementationRetryReason(
+  task: Parameters<typeof currentImplementationRetry>[0]
+): string | undefined {
+  return currentImplementationRetry(task)?.reason;
 }

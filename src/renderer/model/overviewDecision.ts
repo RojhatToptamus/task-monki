@@ -6,9 +6,11 @@ import { isClosedPhase } from './taskPhase';
  * Which surface owns the task Overview's Now panel — the one raised
  * element that says what the task needs now. Owners follow PRODUCT_WORKFLOW's
  * UI priority: a decision the user owes the agent, then the checkout the work
- * lives in (Retry and Continue cannot run without it), then recovery, then work
- * in flight, then delivery while a pull request is unmerged, then finishing,
- * then setup. A closed task shows how it ended.
+ * lives in (Retry, Continue and a request passed on cannot run without it), then
+ * recovery (a request passed on would continue the turn without saying how it
+ * ended), then a Runner task's requests waiting on the person, then work in
+ * flight, then delivery while a pull request is unmerged, then finishing, then
+ * setup. A closed task shows how it ended.
  *
  * The panel never invents an action. Each owner brings the controls it already
  * has elsewhere (the interaction's decisions, the composer's recovery
@@ -20,6 +22,7 @@ export type OverviewDecisionOwner =
   | 'interaction'
   | 'checkout'
   | 'recovery'
+  | 'requests'
   | 'running'
   | 'delivery'
   | 'finish'
@@ -29,6 +32,11 @@ export interface OverviewDecisionInput {
   workflowPhase: WorkflowPhase;
   /** A provider request is pending, or its answer awaits delivery confirmation. */
   interactionPending: boolean;
+  /**
+   * A Runner task's request waits on the person and can be acted on now: a teammate's for the
+   * driver to pass on or decline, or their own, back from the agent, to check.
+   */
+  requestsWaiting: boolean;
   /** The current implementation-side run ended unsuccessfully or needs another pass. */
   recoveryRequired: boolean;
   /** An implementation-side run or the agent review is in flight. */
@@ -54,6 +62,7 @@ export function selectOverviewDecisionOwner(
   if (input.interactionPending) return 'interaction';
   if (input.checkoutUnavailable) return 'checkout';
   if (input.recoveryRequired) return 'recovery';
+  if (input.requestsWaiting) return 'requests';
   if (input.runInFlight) return 'running';
   if (input.deliveryOpen) return 'delivery';
   if (input.finishRelevant) return 'finish';
@@ -72,8 +81,11 @@ export interface PullRequestPlacementInput {
 export interface PullRequestPlacement {
   /** PR Status renders as a flat section of the work column. */
   section: boolean;
-  /** Create draft PR joins the finishing actions in the Now panel. */
-  createInNowPanel: boolean;
+  /**
+   * Create draft PR joins the finishing actions: in the Now panel, or in the Finishing section
+   * below the requests that hold it.
+   */
+  createWithFinishing: boolean;
 }
 
 /** Owners whose step comes before shipping anything: an unpublished PR would only wait. */
@@ -82,15 +94,16 @@ const OWNERS_BEFORE_SHIPPING = new Set<OverviewDecisionOwner>(['interaction', 'c
 /**
  * Where the pull request appears on the Overview, so Create draft PR is
  * offered exactly once. An open PR holds the Now panel. Before any PR exists,
- * creating one is a finishing action while finishing holds the panel, and a
- * PR Status section while setup does; while a request, the checkout, recovery
- * or running work holds the panel, an unpublished PR has nothing to offer yet.
+ * creating one is a finishing action while finishing holds the panel or waits
+ * in its section below a Runner task's requests, and a PR Status section while
+ * setup does; while a request, the checkout, recovery or running work holds the
+ * panel, an unpublished PR has nothing to offer yet.
  */
 export function selectPullRequestPlacement(input: PullRequestPlacementInput): PullRequestPlacement {
-  const none = { section: false, createInNowPanel: false };
+  const none = { section: false, createWithFinishing: false };
   if (input.owner === 'delivery' || !input.overviewRelevant) return none;
-  if (input.prKind !== 'NO_PR') return { section: true, createInNowPanel: false };
+  if (input.prKind !== 'NO_PR') return { section: true, createWithFinishing: false };
   if (!input.owner || OWNERS_BEFORE_SHIPPING.has(input.owner)) return none;
-  if (input.owner === 'finish') return { section: false, createInNowPanel: input.canCreateDraftPr };
-  return { section: true, createInNowPanel: false };
+  if (input.owner === 'finish' || input.owner === 'requests') return { section: false, createWithFinishing: input.canCreateDraftPr };
+  return { section: true, createWithFinishing: false };
 }

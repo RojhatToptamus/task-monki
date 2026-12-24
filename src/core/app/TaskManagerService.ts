@@ -1,8 +1,10 @@
-import type { ApplicationPreviewApi, ApplicationPreviewInstance } from '../../shared/applicationPreview';
+import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { ApplicationPreviewService } from '../preview/ApplicationPreviewService';
+import type { PreviewHostLaunch } from '../preview/PreviewHost';
 import { DesignPreviewService } from '../design/DesignPreviewService';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { readHandoffEvidence } from '../prompt/HandoffEvidence';
 import { readTaskUserContext } from '../prompt/TaskUserContext';
 import { validateDesignPreviewTarget, type InspectDesignRepositoryRequest, type UpdateDesignPreviewTargetRequest } from '../../shared/design';
 import {
@@ -52,6 +54,7 @@ import type {
   DeleteDesignDraftRequest,
   DisconnectRepositoryRequest,
   DiscardPreviewRecipeDraftRequest,
+  GitHubRepositoryRecord,
   GitSnapshotRecord,
   GitHubPreflightRequest,
   SendPreviewAgentMessageRequest,
@@ -82,11 +85,13 @@ import type {
   RepositoryImpact,
   RepositoryPreflight,
   RunRecord,
+  TurnReceipt,
   StartRunRequest,
   Task,
   TaskDetailSnapshot,
   TaskSnapshot,
   TransitionTaskRequest,
+  ReopenTaskRequest,
   WorktreeRecord,
   RefreshEvidenceRequest,
   CreatePullRequestRequest,
@@ -103,7 +108,6 @@ import type {
   StartReviewRequest,
   SteerRunRequest,
   SubmitDesignTurnRequest,
-  SyncAgentGoalRequest,
   AgentExecutionSettings,
   AgentRunMode,
   TaskManagerAppSettings,
@@ -118,6 +122,7 @@ import type {
   ReadWorktreeFileRequest,
   WorktreeFileRead,
   InteractionRequestRecord,
+  ImplementationRetryCause,
   OpenTargetInspection,
   OpenTargetRef,
   ExecuteOpenTargetActionRequest,
@@ -140,14 +145,18 @@ import {
   TASK_INSTRUCTION_QUEUE_LIMIT,
   ATTACHMENT_MAX_COUNT,
   ATTACHMENT_MAX_TOTAL_BYTES,
-  DEFAULT_CODEX_EXTERNAL_TOOL_SETTINGS,
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   effectiveReviewFindings,
   getImplementationRetryReason,
   isImplementationRunMode,
   normalizePullRequestTitle,
+  GUARDED_TRANSITION_REASON,
+  phaseArchivedFrom,
+  pullRequestRefreshHold,
+  worktreeBaseChangeBlocker,
+  isWorkRepository,
 } from '../../shared/contracts';
-import type { AgentRuntimeId } from '../../shared/agent';
+import { agentOptionValues, roleReadiness, type AgentRuntimeDescriptor, type AgentRuntimeId } from '../../shared/agent';
 import {
   CHECK_LOG_LIMITS,
   assertMergePullRequestRequest,
@@ -186,7 +195,6 @@ import {
   type PromptRefinementRunRequest
 } from '../prompt/PromptRefinementService';
 import type {
-  AppendHumanDiscourseMessageRequest,
   ConfirmDiscourseWaveContextRequest,
   CreateDiscourseConversationRequest,
   DeleteDiscourseConversationRequest,
@@ -208,19 +216,20 @@ import { lstat, open as openFile, realpath } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { UNTRUSTED_CHECKOUT_GIT_ENV, configureGitExecutablePath, git, gitSucceeds, isGitObjectId, type GitExecutionOptions } from '../git/gitCli';
+import { GitIgnoreChecks } from '../git/gitIgnores';
 import { buildDiffEvidence, captureExistingWorkEvidence, inspectExistingWorkSnapshot, inspectGitSnapshot, inspectGitWorkingTreeFingerprint, type PullRequestHead } from '../git/GitSnapshotService';
 import { ReviewSnapshotStore, type ReviewChangeIndex } from '../git/ReviewSnapshotStore';
 import { isTaskCommit, listTaskCommits, readTaskCommitDiff } from '../git/TaskCommits';
 import type { ReadTaskCommitDiffRequest, ReadTaskCommitsRequest, TaskCommitDiffResult, TaskCommitsResult } from '../../shared/taskCommits';
-import { GitHubCli } from '../github/GitHubCli';
+import { currentGitHostCredential, GitHostTokenRefusedError } from '../githost/GitHostLender';
 import { GitHubService } from '../github/GitHubService';
+import { publishBranch, reconcileBranchPublication } from '../remote/BranchPublisher';
 import { deliveryRemote, type DeliveryRemote, type DeliveryTarget, type PullRequestAddress, type PullRequestDelivery, type PullRequestSync } from '../remote/PullRequestDelivery';
 import { buildPullRequestBody } from '../remote/pullRequestBody';
 import { GitHubRemoteWork } from '../github/GitHubRemoteWork';
-import { GitLabCli } from '../gitlab/GitLabCli';
 import { GitLabRemoteWork } from '../gitlab/GitLabRemoteWork';
 import { GitLabService } from '../gitlab/GitLabService';
-import { RemoteWorkService, pullRequestHeadRef, type CapturedRemoteWork } from '../remote/RemoteWorkService';
+import { RemoteWorkService, listingRemote, type CapturedRemoteWork } from '../remote/RemoteWorkService';
 import {
   fetchRemoteObjects,
   hasCommit,
@@ -234,10 +243,11 @@ import {
 import { remoteWorkMessage, safeCliMessage } from '../remote/RemoteWorkError';
 import {
   INVISIBLE_CHARACTERS,
+  folderRemote,
   formatRemoteWorkNumber,
+  isFolderHost,
   leavablePullRequestHeads,
   parseRemoteWorkReference,
-  remoteProviderForHost,
   remoteWorkNoun,
   sameRemoteRepository,
   taskRemoteSourceRef,
@@ -247,12 +257,14 @@ import {
   type RemoteRepositoryOption,
   type RemoteRepositoryRef,
   type RemoteWorkListing,
+  type RemoteWorkRef,
   type SyncPullRequestRequest,
   type TaskRemoteSource
 } from '../../shared/remoteWork';
 import {
   buildContinuationPrompt,
   buildForkAlternativeTaskPrompt,
+  buildHandoffPrompt,
   buildInitialRunPrompt,
   buildRetryPrompt,
   buildSteerInstruction,
@@ -281,7 +293,6 @@ import {
 import { ExternalToolResolver } from '../tools/ExternalToolResolver';
 import { OpenTargetService, type OpenTargetHost } from '../open/OpenTargetService';
 import type { DesignPreviewContext } from '../design/DesignPreviewService';
-import type { DesignCanvasCutoverFence } from '../preview/DesignCanvasCutoverFence';
 import { PreviewRecipeGenerationService } from '../preview/generation/PreviewRecipeGenerationService';
 import {
   PreviewAgentCoordinator,
@@ -292,7 +303,7 @@ import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
 import { SideQuestionCoordinator } from '../sideQuestion/SideQuestionCoordinator';
 import { ReadOnlySnapshotService } from '../git/ReadOnlySnapshotService';
-import { runHoldsTaskWorktree } from '../../shared/sideQuestions';
+import { runHoldsTaskWorktree, TASK_MESSAGE_HISTORY_LIMIT } from '../../shared/sideQuestions';
 import { assertReviewRequestRecord, latestReviewRequest, parseReviewResponse, type ReadReviewChangesRequest, type ReviewChangesResult, type ReviewRequestRecord, type ReviewResponseAnswer } from '../../shared/reviewRounds';
 import type { ReviewWalkthroughState } from '../../shared/reviewWalkthrough';
 import type {
@@ -319,7 +330,8 @@ import {
   assertRetryable,
   followUpSettings,
   mergeRunSettings,
-  portableSecuritySettings
+  portableSecuritySettings,
+  withoutConnection
 } from './AgentRunSettingsPolicy';
 import {
   ACTIVE_AGENT_RUN_STATUSES,
@@ -333,6 +345,7 @@ import { DiscourseRuntimeHost } from './DiscourseRuntimeHost';
 import {
   builtInRuntimeExecutableOverrides,
   createBuiltInAgentRuntimes,
+  type BundledAgentRuntimes,
   findCodexRuntimeAdapter
 } from './AgentRuntimeComposition';
 import { DesignSourceService } from '../design/DesignSourceService';
@@ -343,18 +356,40 @@ import {
   type DesignBrowserOwner
 } from '../design/AgentBrowserRuntime';
 import { ClientToolBridge } from '../agent/clientTools/ClientToolBridge';
-import { resolveClientToolMcpServerPath } from '../agent/clientTools/ClientToolBridge';
 import { runReplyText } from '../agent/runReply';
 import {
   INSPECT_DESIGN_TOOL_DEFINITION,
   safeDesignClientToolFailure
 } from '../design/DesignClientToolContract';
 import { parseInspectDesignOperation } from '../design/AgentBrowserRuntime';
+import type { DesignCanvasRouteIdentity } from '../../shared/designCanvas';
+import { type HostOperations, type PreviewSecretsMethods } from '../../shared/host/operations';
+import { ConnectionService, type ConnectionKeyAccess } from '../connections/ConnectionService';
+import { MemoryConnectionStore, type ConnectionStore } from '../connections/ConnectionStore';
+import { connectionUsage, HOLDING_RUNTIME_STATUSES, type RunningConnectionRun } from '../connections/connectionUsage';
+import { ConnectionRefusedError } from '../agent/AgentConnectionRefusal';
+import { createRuntimeReadiness } from '../agent/AgentRuntimeReadiness';
+import {
+  storedConnectionId,
+  systemConnectionId,
+  type CancelConnectionSignInRequest,
+  type ConnectionIdRequest,
+  type ConnectionSummary,
+  type ActiveConnections,
+  type SetActiveConnectionRequest,
+  type ListConnectionsRequest,
+  type StartConnectionSignInRequest,
+  type SubmitConnectionCodeRequest
+} from '../../shared/connections';
+import type { ConnectionCatalog } from '../../shared/connectionCatalog';
+import type { AgentRuntimeCatalog, AgentRuntimeState } from '../../shared/agent';
 
 /** The change index a review was given, without the prompt's text: what its walkthrough is checked against. */
 type ReviewWalkthroughIndex = { status: 'READY'; files: Extract<ReviewChangeIndex, { status: 'READY' }>['files'] } | Extract<ReviewWalkthroughState, { status: 'UNAVAILABLE' }>;
 /** Reviews whose index is kept at once; more run together only past this many. */
 const MAX_KEPT_REVIEW_INDEXES = 8;
+/** Why a task on a Local only folder delivers nothing: its repository reaches no Git host. */
+const LOCAL_ONLY_DELIVERY = 'This repository is Local only: it has no Git host to deliver to.';
 
 type TaskManagerLifecycleState =
   | 'NEW'
@@ -379,12 +414,35 @@ async function settleOwnedWork(
   }
 }
 
+/** The Git host repository a call on this computer reaches, for its loan, and the checkout it runs in. */
+export interface GitHostTarget {
+  repositoryPath: string;
+  provider: RemoteProvider;
+  repository: { owner: string; name: string };
+}
+
+/** The label of a turn's start once the host holds its message: background work, as an observation is. */
+const TURN_START = 'Turn start';
+/** The label of a task's agent warm-up ahead of the person's next message: background work, like an observation. */
+const TASK_WARM = 'Agent warm-up';
+
 export class TaskManagerService {
   private readonly previewOpenHost?: PreviewUrlHost;
+  private readonly gitHostAccess?: (op: string, input: unknown, run: () => Promise<unknown>) => Promise<unknown>;
   readonly events: AppEventBus;
   private readonly agents: AgentOrchestrator;
   private readonly promptRefiner: PromptRefinementService;
   private readonly runtimeRegistry: AgentRuntimeRegistry;
+  /** A person's AI accounts and keys on this host, and which one each turn runs on. */
+  private readonly connections: ConnectionService;
+  /** Where the host records why its own work stopped. */
+  private readonly log?: (message: string) => void;
+  /** Connections' work as the service became ready; shutdown waits for it. */
+  private connectionStartup: Promise<void> = Promise.resolve();
+  /** How often Disconnect has asked each non-task turn to stop, for each ask's own operation id. */
+  private readonly connectionStops = new Map<string, number>();
+  /** What each refinement under way was billed to as its turn started, by request; gone once it answers. */
+  private readonly refinementBilling = new Map<string, import('../../shared/connections').ConnectionBilling>();
   private readonly agentRuntimeStore: AgentRuntimeStore;
   private readonly taskRuntime: TaskAgentRuntimeAccess;
   private readonly discourseHost?: DiscourseRuntimeHost;
@@ -407,14 +465,14 @@ export class TaskManagerService {
   private readonly reviewIndexes = new Map<string, { base?: string; tree?: string; index: ReviewWalkthroughIndex }>();
   private readonly sideQuestions: SideQuestionCoordinator;
   private readonly designDrafts?: DesignDraftStore;
-  private readonly githubCli: GitHubCli;
-  private readonly github: GitHubService;
-  private readonly gitlab: GitLabService;
-  private readonly gitlabCli: GitLabCli;
+  /** Each Git host's delivery, by the host a repository's record names. */
+  private readonly delivery: Readonly<Record<RemoteProvider, PullRequestDelivery>>;
   private readonly remoteWork: RemoteWorkService;
   private readonly appSettingsStore: AppSettingsStorage;
   private readonly externalToolResolver: ExternalToolResolver;
   private readonly openTargets: OpenTargetService;
+  /** Whether Git ignores a worktree's path, asked together for one worktree. */
+  private readonly ignoreChecks = new GitIgnoreChecks();
   private readonly applications: ApplicationPreviewService;
   private readonly designPreviews: DesignPreviewService;
   private readonly previewRecipeGenerator: PreviewRecipeGenerationService;
@@ -424,6 +482,8 @@ export class TaskManagerService {
   private readonly runtimeExecutableOverrides: Readonly<Record<string, string | undefined>>;
   private readonly runtimeOperations = new RuntimeOperationGate();
   private readonly postRunEvidenceTasks = new Map<string, Promise<void>>();
+  /** A run's Git outcome decision under way: a second capture of the same run waits for it, then finds it decided. */
+  private readonly outcomeDecisions = new Map<string, Promise<void>>();
   private readonly disposeAgentEventListener: () => void;
   private readonly agentProviderStartupDisabledReason?: string;
   private readonly taskActionLocks = new Map<string, TaskActionWork>();
@@ -434,7 +494,6 @@ export class TaskManagerService {
   private initWork?: Promise<void>;
   private shutdownWork?: Promise<void>;
   private appSettings: TaskManagerAppSettings = DEFAULT_TASK_MANAGER_APP_SETTINGS;
-  private codexExecutable?: string;
 
   constructor(
     private readonly store: SqliteTaskStore,
@@ -445,8 +504,6 @@ export class TaskManagerService {
       /** Where the code each review read is kept; under the profile in the app. */
       reviewSnapshotRoot?: string;
       gitPath?: string;
-      ghPath?: string;
-      glabPath?: string;
       codexPath?: string;
       openCodePath?: string;
       acpExecutablePaths?: Partial<Record<string, string>>;
@@ -461,34 +518,61 @@ export class TaskManagerService {
       openTargetHost?: OpenTargetHost;
       previewRecipeGenerator?: PreviewRecipeGenerationService;
       previewRoot?: string;
+      /** How the preview host's process starts. */
+      previewHost: PreviewHostLaunch;
+      /**
+       * How a call that reaches a Git host borrows its access where this host lends per call itself
+       * (This computer): the dispatcher runs each such operation in it, and recovery reads an
+       * interrupted delivery on GitHub as a refresh does. Unset where the host lends none.
+       */
+      gitHostAccess?: (op: string, input: unknown, run: () => Promise<unknown>) => Promise<unknown>;
       previewOpenHost?: PreviewUrlHost;
       previewEnabled?: boolean;
       allowAgentNetworkAccess?: boolean;
       agentProviderStartupDisabledReason?: string;
       designRepositoryRoot?: string;
       designWorktreeRoot?: string;
-      designCanvasFence?: DesignCanvasCutoverFence;
       designSkillRoot?: string;
       designDraftStore?: DesignDraftStore;
+      /** Where the host records why its own work stopped, such as a Design candidate. */
+      log?: (message: string) => void;
       designBrowserRuntime?: DesignBrowserOwner;
       designBrowserExecutablePath?: string;
       designBrowserChromeExecutablePath?: string;
       designBrowserScratchRoot?: string;
       designBrowserSocketRoot?: string;
       designBrowserRequireCodeSignature?: boolean;
-      clientToolMcpExecutablePath?: string;
-      clientToolMcpServerPath?: string;
+      clientToolMcpExecutablePath: string;
+      clientToolMcpServerPath: string;
       clientToolCredentialRoot?: string;
       /** Development qualification only; tests an unqualified model and its image-result path. */
       allowCandidateDesignModels?: boolean;
+      /** Where connections are recorded: the profile's SQLite store; memory without one. */
+      connectionStore?: ConnectionStore;
+      /**
+       * This computer's connections: each managed connection's home is below `root`, a key
+       * connection's key is main's (`keys`), and a browser sign-in's page opens in the person's
+       * browser. Absent, every turn runs on its runtime's system connection.
+       */
+      connections?: {
+        root: string;
+        keys?: ConnectionKeyAccess;
+        openSignInPage?: (url: string) => Promise<void>;
+      };
+      /** The provider runtimes the app ships. */
+      bundledRuntimes?: BundledAgentRuntimes;
+      /** Task Monki's own install, whose Codex the system connection's discovery skips. */
+      ownInstallRoots?: readonly string[];
     }
   ) {
     agentCwd = options.agentCwd ?? (agentCwd || process.cwd());
+    this.log = options.log;
     this.browserDevAgentBoundary = options.allowAgentNetworkAccess === false;
     this.allowCandidateDesignModels = options.allowCandidateDesignModels === true;
     this.agentProviderStartupDisabledReason =
       options.agentProviderStartupDisabledReason;
     this.runtimeExecutableOverrides = builtInRuntimeExecutableOverrides(
+      options.codexPath,
       options.openCodePath,
       options.acpExecutablePaths
     );
@@ -497,21 +581,16 @@ export class TaskManagerService {
     this.externalToolResolver = new ExternalToolResolver({
       cwd: agentCwd,
       overrides: {
-        git: options.gitPath,
-        codex: options.codexPath,
-        gh: options.ghPath,
-        glab: options.glabPath
+        git: options.gitPath
       }
     });
     this.openTargets = new OpenTargetService(options.openTargetHost);
     this.previewOpenHost = options.previewOpenHost;
+    this.gitHostAccess = options.gitHostAccess;
+    const previewRoot = path.join(options.previewRoot ?? process.env.TASK_MANAGER_PREVIEW_ROOT ?? path.join(store.getStorageRoot(), 'previews'), 'previewhost');
     this.applications = new ApplicationPreviewService({
-      root: path.join(options.previewRoot ?? process.env.TASK_MANAGER_PREVIEW_ROOT ?? path.join(store.getStorageRoot(), 'previews'), 'previewhost'),
-      supervisor: {
-        executable: process.execPath,
-        module: path.join(path.dirname(require.resolve('previewhost')), 'supervisor.js').replace(/\.asar([/\\])/, '.asar.unpacked$1'),
-        env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : undefined
-      },
+      root: previewRoot,
+      launch: options.previewHost,
       openHost: options.previewOpenHost,
       repositoryPath: async worktree => (await this.requireRepository(worktree.repositoryId)).path,
       previewTitle: async name => {
@@ -520,37 +599,23 @@ export class TaskManagerService {
         return snapshot.tasks.find(task => task.id === worktree?.taskId)?.title ?? 'another preview';
       },
       authorizeDesign: spec => this.designPreviews.authorizes(spec),
-      onApproval: async name => {
-        const worktree = (await store.snapshot()).worktrees.find(item => `tm-${item.id}` === name);
-        if (worktree) this.events.emit({ type: 'preview.updated', taskId: worktree.taskId, worktreeId: worktree.id, payload: {}, at: new Date().toISOString() });
-      }
+      onApproval: name => this.previewChanged(name),
+      onSettled: name => this.previewChanged(name)
     });
     this.previewEnabled = options.previewEnabled === true;
-    this.designPreviews = new DesignPreviewService(store, events, () => this.applications.owner(),
-      options.previewRoot ?? process.env.TASK_MANAGER_PREVIEW_ROOT ?? path.join(store.getStorageRoot(), 'previews'));
+    this.designPreviews = new DesignPreviewService(store, events, () => this.applications.host(),
+      options.previewRoot ?? process.env.TASK_MANAGER_PREVIEW_ROOT ?? path.join(store.getStorageRoot(), 'previews'),
+      options.log ? { log: options.log } : {});
     this.agentRuntimeStore = options.agentRuntimeStore;
     const taskRuntime = options.taskRuntimeAccess;
     this.taskRuntime = taskRuntime;
     store.bindAgentRuntime(taskRuntime);
     const designOwners =
-      options.designRepositoryRoot &&
-      options.designWorktreeRoot &&
-      options.designCanvasFence
-        ? {
-            repositoryRoot: options.designRepositoryRoot,
-            worktreeRoot: options.designWorktreeRoot,
-            canvasFence: options.designCanvasFence
-          }
+      options.designRepositoryRoot && options.designWorktreeRoot
+        ? { repositoryRoot: options.designRepositoryRoot, worktreeRoot: options.designWorktreeRoot }
         : undefined;
-    if (
-      !designOwners &&
-      (options.designRepositoryRoot ||
-        options.designWorktreeRoot ||
-        options.designCanvasFence)
-    ) {
-      throw new Error(
-        'Design Mode requires managed repository, worktree, and canvas owners together.'
-      );
+    if (!designOwners && (options.designRepositoryRoot || options.designWorktreeRoot)) {
+      throw new Error('Design Mode requires its managed repository and worktree roots together.');
     }
     this.previewRecipeGenerator =
       options.previewRecipeGenerator ?? new PreviewRecipeGenerationService();
@@ -577,10 +642,8 @@ export class TaskManagerService {
     const clientToolScratchRoot = options.clientToolCredentialRoot ??
       path.join(store.getStorageRoot(), 'client-tool-credentials');
     this.clientToolBridge = new ClientToolBridge({
-      executablePath: options.clientToolMcpExecutablePath ?? process.execPath,
-      serverPath:
-        options.clientToolMcpServerPath ??
-        resolveClientToolMcpServerPath({ isPackaged: false, resourcesPath: '', appPath: process.cwd() }),
+      executablePath: options.clientToolMcpExecutablePath,
+      serverPath: options.clientToolMcpServerPath,
       scratchRoot: clientToolScratchRoot,
       runtimeStore: this.agentRuntimeStore,
       handlers: [
@@ -604,15 +667,34 @@ export class TaskManagerService {
         openCodeExecutable: options.openCodePath,
         acpExecutablePaths: options.acpExecutablePaths,
         browserDevBoundary: this.browserDevAgentBoundary,
-        codexToolSettings: this.appSettings.codexExternalTools,
         designSkillRoot: options.designSkillRoot,
-        clientToolBridge: this.clientToolBridge
+        clientToolBridge: this.clientToolBridge,
+        // Each runtime resolves its own connections' launches, as it starts their processes.
+        connectionResolver: (runtimeId) => (connectionId) => this.connections.resolverFor(runtimeId)(connectionId),
+        ...(options.bundledRuntimes ? { bundledRuntimes: options.bundledRuntimes } : {}),
+        ...(options.ownInstallRoots ? { ownInstallRoots: options.ownInstallRoots } : {})
       });
     this.codexAdapter = findCodexRuntimeAdapter(runtimeAdapters);
     this.runtimeRegistry = new AgentRuntimeRegistry(
       runtimeAdapters,
       options.defaultAgentRuntimeId ?? runtimeAdapters[0].descriptor.id
     );
+      this.connections = new ConnectionService({
+        store: options.connectionStore ?? new MemoryConnectionStore(),
+        events,
+        runtimes: this.runtimeRegistry,
+        ...(options.connections?.root ? { root: options.connections.root } : {}),
+        ...(options.connections?.keys ? { keys: options.connections.keys } : {}),
+        ...(options.connections?.openSignInPage ? { openSignInPage: options.connections.openSignInPage } : {}),
+        usage: () => this.connectionUsage(),
+        stopTurns: (runs) => this.stopConnectionTurns(runs),
+        catalogs: {
+          read: async (adapter, launch) => (await this.runtimeRegistry.readConnectionModels(adapter, launch)) === 'BUSY' ? 'BUSY' : 'READ',
+          forget: (connectionId) => this.runtimeRegistry.forgetConnectionModels(connectionId)
+        },
+        ...(options.agentProviderStartupDisabledReason ? { providerStartupDisabledReason: options.agentProviderStartupDisabledReason } : {}),
+        ...(options.log ? { log: options.log } : {})
+      });
     this.agents = new AgentOrchestrator(
       store,
       this.agentRuntimeStore,
@@ -623,7 +705,17 @@ export class TaskManagerService {
         providerStartupDisabledReason: options.agentProviderStartupDisabledReason,
         allowCandidateDesignModels: this.allowCandidateDesignModels,
         ownsReadOnlySnapshot: (candidate) => this.snapshots.owns(candidate),
-        reviewWalkthrough: (run, review) => this.keepReviewWalkthrough(run, review)
+        reviewWalkthrough: (run, review) => this.keepReviewWalkthrough(run, review),
+        connections: {
+          resolveConnectionId: (runtimeId, named) => this.connections.sourceFor(runtimeId, named),
+          admitTurn: (input) => this.admitTurnConnection(input),
+          movesSession: (session, connectionId) => this.connections.movesSession(session, connectionId),
+          turnRefused: async (input) => {
+            const refused = await this.connections.turnRefused(input);
+            if (input.taskId) await this.holdTaskQueue(input.taskId, refused.message).catch(() => undefined);
+            return refused;
+          }
+        }
       }
     );
     this.promptRefiner = new PromptRefinementService((request) =>
@@ -639,8 +731,15 @@ export class TaskManagerService {
         runtimeOperations: this.runtimeOperations,
         workspaceRoot: options.discourseWorkspaceRoot,
         providerStartupDisabledReason: this.agentProviderStartupDisabledReason,
-        getRuntimeCatalog: () => this.getAgentRuntimeCatalogUnlocked(),
-        getAppSettings: () => this.appSettings
+        // Each agent's runtime as its connection is ready, never the person's own login's.
+        getRuntimeCatalog: async () => this.connectionRuntimeCatalog(
+          await this.getAgentRuntimeCatalogUnlocked(),
+          (runtimeId) => this.connections.activeConnectionOf(runtimeId)
+        ),
+        discoverRuntimeModels: (runtimeId) =>
+          this.agents.discoverAgentRuntimeModels(runtimeId, new Set(this.appSettings.disabledRuntimeIds)),
+        getAppSettings: () => this.appSettings,
+        connectionFor: (runtimeId) => this.connections.sourceFor(runtimeId)
       });
     }
     this.worktrees = new WorktreeService(
@@ -699,21 +798,17 @@ export class TaskManagerService {
         previews: this.designPreviews,
         source: this.designSource,
         browser: this.designBrowser,
-        fence: designOwners.canvasFence,
         events: this.events,
-        resolveExecutionSettings: (task) => this.designExecutionSettings(task.runtimeId, task.agentSettings),
+        resolveExecutionSettings: async (task) => this.designExecutionSettings(task.runtimeId, task.agentSettings),
         refreshGitEvidence: (designId) => this.refreshDesignGitEvidence(designId),
         ensurePostRunEvidence: (runId) => this.ensurePostRunEvidence(runId),
         ensureDesignWorktree: (designId) => this.ensureDesignWorktree(designId),
         prepareTurn: async (detail, before) => (await this.inspectDesignSetup(detail, before)).blocker
       });
     }
-    // One CLI per platform: delivery and remote work run the executable settings resolved.
-    this.githubCli = new GitHubCli(options.ghPath);
-    this.github = new GitHubService(this.githubCli);
-    this.gitlabCli = new GitLabCli(options.glabPath);
-    this.gitlab = new GitLabService(this.gitlabCli);
-    this.remoteWork = new RemoteWorkService({ GITHUB: new GitHubRemoteWork(this.githubCli), GITLAB: new GitLabRemoteWork(this.gitlabCli) });
+    // Each platform's delivery and remote work call its API with the token each operation borrows.
+    this.delivery = { GITHUB: new GitHubService(), GITLAB: new GitLabService() };
+    this.remoteWork = new RemoteWorkService({ GITHUB: new GitHubRemoteWork(), GITLAB: new GitLabRemoteWork() });
     this.disposeAgentEventListener = this.events.on((event) => {
       if (event.type === 'run.terminal' && event.runId) {
         this.trackPostRunEvidence(event.runId);
@@ -739,6 +834,10 @@ export class TaskManagerService {
       .then(() => {
         this.assertInitializing();
         this.lifecycleState = 'READY';
+        // Once ready, since a Disconnect a stop cut short stops turns as Stop does: it finishes,
+        // and each runtime's own login is checked once. Nothing waits on either.
+        this.connectionStartup = this.connections.startup()
+          .catch((error: unknown) => this.log?.(`Connections did not finish starting: ${error instanceof Error ? error.message : String(error)}`));
       })
       .catch((error: unknown) => {
         if (this.lifecycleState === 'INITIALIZING') {
@@ -792,14 +891,14 @@ export class TaskManagerService {
     this.codexAdapter?.setClientToolHandler((input) => this.clientToolBridge.invoke(input));
     this.appSettings = await this.loadBoundarySafeAppSettings();
     this.assertInitializing();
+    // Connections' records, before any turn: no provider starts for them.
+    await this.connections.init();
+    this.assertInitializing();
     await this.assertRuntimeEnablementValid(this.appSettings);
     await this.applyRuntimeSettings({
-      restartCodex: false,
-      updateCodex: true,
       updateAgentRuntimeIds: this.runtimeRegistry
         .list()
-        .map((adapter) => adapter.descriptor.id),
-      restartAgentRuntimes: false
+        .map((adapter) => adapter.descriptor.id)
     });
     this.assertInitializing();
     if (this.previewEnabled) {
@@ -837,27 +936,13 @@ export class TaskManagerService {
     );
     this.assertInitializing();
     const recovered = await this.store.snapshot();
-    const completedCurrentImplementationRuns = recovered.tasks.flatMap((task) => {
-      const run = task.currentRunId
-        ? recovered.runs.find((candidate) => candidate.id === task.currentRunId)
-        : undefined;
-      const requiresReconciliation =
-        run &&
-        (!run.afterGitSnapshotId ||
-          (['IN_PROGRESS', 'REVIEW'].includes(task.workflowPhase) &&
-            !getImplementationRetryReason(task) &&
-            recovered.interactionRequests.some((interaction) =>
-              isRejectedExecutionInteraction(interaction, run.id)
-            )));
-      return run &&
-        isImplementationRunMode(run.mode) &&
-        run.status === 'COMPLETED' &&
-        requiresReconciliation
-        ? [run.id]
-        : [];
+    // Every completed turn whose Git outcome the last process did not record is decided now.
+    const undecidedImplementationRuns = recovered.tasks.flatMap((task) => {
+      const run = recovered.runs.find((candidate) => candidate.id === task.currentRunId);
+      return run && awaitsImplementationOutcome(task, run) ? [run.id] : [];
     });
     await Promise.allSettled(
-      completedCurrentImplementationRuns.map((runId) =>
+      undecidedImplementationRuns.map((runId) =>
         this.ensurePostRunEvidence(runId)
       )
     );
@@ -963,11 +1048,13 @@ export class TaskManagerService {
       } catch {
         continue;
       }
-      await this.reconcilePendingBranchPublication(task, storedWorktree).catch(
+      // What an interrupted delivery left is read on GitHub with the access a refresh borrows here.
+      const asRefresh = <T>(work: () => Promise<T>) => (this.gitHostAccess ? this.gitHostAccess('refreshGitHub', { taskId: task.id }, work) as Promise<T> : work());
+      await asRefresh(() => this.reconcilePendingBranchPublication(task, storedWorktree)).catch(
         () => undefined
       );
       try {
-        await this.reconcilePendingPullRequest(task, storedWorktree);
+        await asRefresh(() => this.reconcilePendingPullRequest(task, storedWorktree));
       } catch (error) {
         await this.recordGitHubSyncFailure(task, storedWorktree, 'pull-request-recovery', error);
       }
@@ -1005,7 +1092,7 @@ export class TaskManagerService {
       worktree.iterationId,
       'checkedAt'
     );
-    const observed = recordablePublication(await this.github.reconcileBranchPublication({
+    const observed = recordablePublication(await reconcileBranchPublication({
       task,
       worktree,
       remoteName:
@@ -1072,7 +1159,8 @@ export class TaskManagerService {
     if (!request || (latest && latest.observedAt >= request.receivedAt)) {
       return undefined;
     }
-    const sync = await (await this.deliveryFor(task, worktree)).findOpenPullRequest(worktree, await this.deliveryTarget(task, worktree));
+    const delivery = await this.deliveryFor(task);
+    const sync = await delivery.findOpenPullRequest(worktree, await this.deliveryTarget(task, worktree, delivery.provider));
     if (!sync) return undefined;
     const pullRequest = await this.store.recordPullRequestSync(sync);
     this.emitGitHubUpdate(task.id, worktree, pullRequest);
@@ -1158,25 +1246,10 @@ export class TaskManagerService {
       const support = projectAgentExecutionSupport(capabilities, 'REVIEW');
       if (!support.supported) throw new Error(support.reason);
     }
-    if (
-      this.browserDevAgentBoundary &&
-      input.codexExternalTools &&
-      !codexExternalToolsAreDisabled({
-        ...current.codexExternalTools,
-        ...input.codexExternalTools
-      })
-    ) {
-      throw new Error(
-        'Codex web search, MCP servers, and apps are disabled in the browser development server because external tool processes are outside its loopback security boundary. Use the Electron app to enable them.'
-      );
+    for (const [runtimeId, options] of Object.entries(input.runtimeOptions ?? {})) {
+      this.assertDeclaredOptions(this.runtimeRegistry.require(runtimeId).descriptor, options);
     }
-    const safeInput: UpdateAppSettingsRequest = this.browserDevAgentBoundary
-      ? {
-          ...input,
-          codexExternalTools: { ...DEFAULT_CODEX_EXTERNAL_TOOL_SETTINGS }
-        }
-      : input;
-    const prospective = mergeAppSettings(current, safeInput);
+    const prospective = mergeAppSettings(current, input);
     await this.assertRuntimeEnablementValid(prospective, current);
     if (
       input.previewRecipeGenerationRuntimeId !== undefined ||
@@ -1203,7 +1276,7 @@ export class TaskManagerService {
         stoppedRuntimeIds.push(runtimeId);
         await this.runtimeRegistry.require(runtimeId).shutdown();
       }
-      this.appSettings = await this.appSettingsStore.update(safeInput);
+      this.appSettings = await this.appSettingsStore.update(input);
     } catch (cause) {
       const recoveryFailures = await this.runtimeRegistry.initialize(stoppedRuntimeIds);
       if (recoveryFailures.length > 0) {
@@ -1214,31 +1287,20 @@ export class TaskManagerService {
       }
       throw cause;
     }
-    const affectsExternalTools = Boolean(
-      input.codexExternalTools ||
-      input.externalExecutables ||
-      input.runtimeExecutablePaths
-    );
     const affectsRuntimeAvailability = input.disabledRuntimeIds !== undefined;
-    const updatedAgentRuntimeIds = Object.keys(input.runtimeExecutablePaths ?? {});
-    let runtimeConfigurationChanged = false;
-    if (affectsExternalTools) {
-      const affectsCodexRuntime = affectsCodexRuntimeSettings(input);
-      runtimeConfigurationChanged = Boolean(
-        affectsCodexRuntime || updatedAgentRuntimeIds.length > 0
-      );
-      const activeRuntimeIds = await this.activeAgentRuntimeIds();
+    const updatedAgentRuntimeIds = [...new Set([...Object.keys(input.runtimeExecutablePaths ?? {}), ...Object.keys(input.runtimeOptions ?? {})])];
+    const runtimeConfigurationChanged = updatedAgentRuntimeIds.length > 0;
+    if (input.externalExecutables || runtimeConfigurationChanged) {
       try {
         await this.applyRuntimeSettings({
-          restartCodex: affectsCodexRuntime && !activeRuntimeIds.has('codex'),
-          updateCodex: affectsCodexRuntime,
           updateAgentRuntimeIds: updatedAgentRuntimeIds,
-          restartAgentRuntimes: activeRuntimeIds.size === 0
+          activeRuntimeIds: await this.activeAgentRuntimeIds()
         });
       } catch {
         // The setting is still saved; provider/tool status reports the runtime failure.
       }
     }
+    await Promise.allSettled(Object.keys(input.runtimeExecutablePaths ?? {}).map((runtimeId) => this.connections.recheckOwnLogin(runtimeId)));
     await this.initializeEnabledRuntimes(newlyEnabledRuntimeIds);
     if (affectsRuntimeAvailability || runtimeConfigurationChanged) {
       this.events.emit({
@@ -1292,7 +1354,7 @@ export class TaskManagerService {
       getWorktree: (id: string) => this.store.getWorktree(id),
       getPreviewSource: async (target: Extract<OpenTargetRef, { type: 'previewSource' }>) => {
         const worktree = await this.applicationWorktree(target.taskId);
-        const status = await this.applications.owner().get(this.applications.name(worktree));
+        const status = await (await this.applications.host()).get(this.applications.name(worktree));
         const attempt = [status.active, status.candidate, status.latest, ...(status.history ?? [])]
           .find(candidate => candidate?.id === target.attemptId);
         if (!attempt) throw new Error('The preview attempt does not belong to this task.');
@@ -1300,15 +1362,14 @@ export class TaskManagerService {
           ? attempt.sources[target.sourceIndex] : undefined;
         if (!source) throw new Error('The preview source is unavailable.');
         return source;
-      }
+      },
+      gitIgnores: (worktreePath: string, relativePath: string) => this.ignoreChecks.ignores(worktreePath, relativePath)
     };
   }
 
+  /** Adds a folder with a Git checkout. A GitLab project's delivers there; any other stays local only. */
   async addRepository(repositoryPath: string): Promise<Repository> {
-    const preflight = await validateRepositoryPath(repositoryPath);
-    if (preflight.status !== 'VALID') {
-      throw new Error(preflight.error ?? 'The selected folder is not a valid Git repository.');
-    }
+    const preflight = await validFolder(repositoryPath);
     const repository = await this.store.addRepository(preflight);
     this.emitRepositoryUpdate(repository);
     return repository;
@@ -1341,11 +1402,7 @@ export class TaskManagerService {
     if (impact.blockingReason) {
       throw new Error(impact.blockingReason);
     }
-    const preflight = await validateRepositoryPath(input.path);
-    if (preflight.status !== 'VALID') {
-      throw new Error(preflight.error ?? 'The selected folder is not a valid Git repository.');
-    }
-    const repository = await this.store.recordRepositoryPreflight(existing.id, preflight);
+    const repository = await this.store.recordRepositoryPreflight(existing.id, await validFolder(input.path));
     this.emitRepositoryUpdate(repository);
     return repository;
   }
@@ -1384,8 +1441,197 @@ export class TaskManagerService {
     return this.withRuntimeOperation(() => this.getAgentRuntimeCatalogUnlocked());
   }
 
-  private getAgentRuntimeCatalogUnlocked() {
-    return this.agents.getRuntimeCatalog(new Set(this.appSettings.disabledRuntimeIds));
+  /** Settings › Agents: each connection and its state, checked against its runtime when the page opens (`check`). */
+  async listConnections(input?: ListConnectionsRequest): Promise<ConnectionSummary[]> {
+    return this.connections.list({ check: input?.check === true });
+  }
+
+  /** Starts a plan connection's sign-in in its own home; a browser sign-in's page opens in the person's browser. */
+  async startConnectionSignIn(input: StartConnectionSignInRequest): Promise<ConnectionSummary> {
+    return this.connections.startSignIn(input);
+  }
+
+  /** A code pasted from the sign-in page, which goes only to that sign-in's process. */
+  async submitConnectionCode(input: SubmitConnectionCodeRequest): Promise<ConnectionSummary> {
+    return this.connections.submitCode(input);
+  }
+
+  async cancelConnectionSignIn(input: CancelConnectionSignInRequest): Promise<ConnectionSummary> {
+    return this.connections.cancelSignIn(input);
+  }
+
+  /** Stops the connection's turns as Stop does, holds their tasks' queues and signs it out; its home stays. */
+  async disconnectConnection(input: ConnectionIdRequest): Promise<ConnectionSummary> {
+    return this.connections.disconnect(input.connectionId);
+  }
+
+  /** Removes a connection's home, where no unarchived task has a session on it. */
+  async forgetConnection(input: ConnectionIdRequest): Promise<ConnectionSummary> {
+    return this.connections.forget(input.connectionId);
+  }
+
+  /** Each provider's active source: what a turn that names no connection runs on. */
+  async getActiveConnections(): Promise<ActiveConnections> {
+    return this.connections.activeSources();
+  }
+
+  /**
+   * Chooses a provider's active source: one of its connections, or `system:<runtime>`, the
+   * person's own login. It does not sign in; a task's next turn runs on it, in a new session.
+   */
+  async setActiveConnection(input: SetActiveConnectionRequest): Promise<ActiveConnections> {
+    return this.connections.setActiveSource(input?.runtimeId, input?.connectionId);
+  }
+
+  /**
+   * The picker's models, by connection, each with whether a turn can start on it now: a
+   * managed connection's from its own state, kept from its last start and never read by starting
+   * its process; a system connection's from its runtime's catalog and readiness, as the picker read
+   * them before.
+   */
+  async getConnectionCatalog(): Promise<ConnectionCatalog[]> {
+    const [summaries, runtimeCatalog] = await Promise.all([
+      this.connections.list(),
+      this.withRuntimeOperation(() => this.getAgentRuntimeCatalogUnlocked())
+    ]);
+    const kept = new Map(this.runtimeRegistry.getConnectionCatalogs().map((catalog) => [catalog.connectionId, catalog]));
+    const managed = summaries
+      .filter((summary) => summary.kind !== 'system' && this.runtimeRegistry.has(summary.runtimeId))
+      .map((summary): ConnectionCatalog => {
+        const role = roleReadiness(this.appSettings, this.runtimeRegistry.require(summary.runtimeId).descriptor);
+        const readiness = role.ready ? this.connections.readiness(summary) : { startable: false, unavailableReason: role.reason };
+        return {
+          ...(kept.get(summary.id) ?? { connectionId: summary.id, runtimeId: summary.runtimeId, models: [] }),
+          state: summary.state,
+          ...readiness
+        };
+      });
+    const system = runtimeCatalog.runtimes.flatMap((runtime): ConnectionCatalog[] => {
+      const runtimeId = runtime.preflight.runtime.id;
+      const connectionId = systemConnectionId(runtimeId);
+      const own = summaries.find((summary) => summary.id === connectionId);
+      const readiness = runtime.preflight.readiness;
+      return [{
+        connectionId,
+        runtimeId,
+        models: runtime.models.map((model) => ({ ...model, connectionId })),
+        refreshedAt: runtime.refreshedAt,
+        state: own?.state ?? (readiness.canStart ? 'connected' : 'disconnected'),
+        startable: readiness.canStart,
+        ...(readiness.canStart ? {} : { unavailableReason: readiness.detail ?? readiness.summary })
+      }];
+    });
+    return [...managed, ...system];
+  }
+
+  /**
+   * A runtime catalog as work on connections reads it: each runtime whose turns run on a
+   * connection Task Monki signs in takes that connection's readiness and its own models, never the
+   * person's own login's; a runtime on its system connection keeps its own. Models of a connection
+   * not read yet are its runtime's, the same model ids.
+   */
+  private async connectionRuntimeCatalog(
+    catalog: AgentRuntimeCatalog,
+    connectionFor: (runtimeId: string) => string | undefined
+  ): Promise<AgentRuntimeCatalog> {
+    const managed = catalog.runtimes.map((runtime) => connectionFor(runtime.preflight.runtime.id));
+    if (managed.every((connectionId) => !connectionId)) return catalog;
+    const summaries = await this.connections.list();
+    const kept = new Map(this.runtimeRegistry.getConnectionCatalogs().map((entry) => [entry.connectionId, entry]));
+    const runtimes = catalog.runtimes.map((runtime, index): AgentRuntimeState => {
+      const connectionId = managed[index];
+      if (!connectionId) return runtime;
+      const summary = summaries.find((candidate) => candidate.id === connectionId);
+      const readiness = summary
+        ? this.connections.readiness(summary)
+        : { startable: false, unavailableReason: 'That AI account is not connected. Choose another in Settings.' };
+      const models = kept.get(connectionId)?.refreshedAt
+        ? kept.get(connectionId)!.models.map(({ connectionId: _connection, ...model }) => model)
+        : runtime.models;
+      return {
+        ...runtime,
+        preflight: {
+          ...runtime.preflight,
+          readiness: readiness.startable
+            ? createRuntimeReadiness('READY', `${runtime.preflight.runtime.displayName} runs on a connected AI account.`)
+            : createRuntimeReadiness('AUTHENTICATION_REQUIRED', readiness.unavailableReason ?? 'Sign in again, then retry.')
+        },
+        models: readiness.startable ? models : []
+      };
+    });
+    return { ...catalog, runtimes, models: runtimes.flatMap((runtime) => runtime.models) };
+  }
+
+  /**
+   * Main keeps a key the person added through the desktop's own bridge: the host checks it
+   * once by its runtime's account reading. Not an operation: no key crosses the host's port.
+   */
+  async connectionKeyAdded(connectionId: string): Promise<ConnectionSummary> {
+    return this.connections.keyAdded(connectionId);
+  }
+
+  /** Each connection's turns now, and the unarchived tasks with a session on it. */
+  private async connectionUsage() {
+    const [runtime, tasks] = await Promise.all([this.agentRuntimeStore.snapshot(), this.store.snapshot()]);
+    const phases = new Map(tasks.tasks.map((task) => [task.id, task.workflowPhase as string]));
+    return connectionUsage(runtime, (taskId) => phases.get(taskId));
+  }
+
+  /** Disconnect stops a connection's turns as Stop does: a task's holds its queue. */
+  /**
+   * Disconnect stops a connection's turns as each owner's Stop does: a task's as the task's
+   * Stop, holding its queue; a refinement's by its own cancel; a Discourse or Preview recipe turn
+   * by its runtime turn's interruption, which its workflow then settles.
+   */
+  private async stopConnectionTurns(runs: ReadonlyArray<RunningConnectionRun>): Promise<void> {
+    for (const run of runs) {
+      try {
+        if (run.taskId) {
+          await this.cancelRun({ runId: run.runId });
+          continue;
+        }
+        if (run.ownerKind === 'PROMPT_REFINEMENT' && run.requestId) await this.cancelPromptRefinement({ requestId: run.requestId });
+        const attempt = (this.connectionStops.get(run.runId) ?? 0) + 1;
+        this.connectionStops.set(run.runId, attempt);
+        await this.withRuntimeOperation(() => this.agents.interruptTurn(run.runId, 'The AI account was disconnected.', `connection-disconnect:${run.runId}:${attempt}`));
+      } catch (error) {
+        this.log?.(`Disconnect could not stop run ${run.runId}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    // Bounded: only the runs of Disconnects under way are counted.
+    if (this.connectionStops.size > 256) this.connectionStops.clear();
+  }
+
+  /**
+   * A turn's connection, admitted before anything starts. A refused one holds the task's
+   * queued messages, as an expired connection does: none would reach the agent.
+   */
+  private async admitTurnConnection(input: { runtimeId: string; connectionId?: string; taskId?: string }) {
+    try {
+      return await this.connections.admitTurn(input);
+    } catch (error) {
+      if (error instanceof ConnectionRefusedError && input.taskId) {
+        await this.holdTaskQueue(input.taskId, error.message).catch(() => undefined);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Whether a turn's connection or account is not its session's: such a turn starts a new session,
+   * and its prompt is the handoff's. A switched active source applies from each task's next turn this way.
+   */
+  private async leavesSession(sessionId: string | undefined, settings: AgentExecutionSettings): Promise<boolean> {
+    const session = sessionId ? await this.taskRuntime.getAgentSession(sessionId) : undefined;
+    if (!session) return false;
+    return this.connections.movesSession(session, await this.connections.sourceFor(session.runtimeId, settings.connectionId));
+  }
+
+  private async getAgentRuntimeCatalogUnlocked() {
+    const catalog = await this.agents.getRuntimeCatalog(new Set(this.appSettings.disabledRuntimeIds));
+    if (!this.browserDevAgentBoundary) return catalog;
+    // An option the boundary does not allow keeps its default here, and says so.
+    return { ...catalog, runtimes: catalog.runtimes.map((runtime) => ({ ...runtime, optionsHeld: 'Desktop app only' })) };
   }
 
   async discoverAgentRuntimeModels(runtimeId: AgentRuntimeId) {
@@ -1538,10 +1784,6 @@ export class TaskManagerService {
     );
   }
 
-  appendHumanDiscourseMessage(input: AppendHumanDiscourseMessageRequest) {
-    return this.requireDiscourseService().appendHumanMessage(input);
-  }
-
   sendDiscourseMessage(input: SendDiscourseMessageRequest) {
     return this.withRuntimeOperation(() =>
       this.requireDiscourseService().sendMessage(input)
@@ -1574,10 +1816,6 @@ export class TaskManagerService {
 
   saveDiscourseDraft(input: SaveDiscourseDraftRequest) {
     return this.requireDiscourseService().saveDraft(input);
-  }
-
-  getDiscourseDraft(draftId: string) {
-    return this.requireDiscourseService().getDraft(draftId);
   }
 
   listDiscourseDrafts() {
@@ -1696,13 +1934,16 @@ export class TaskManagerService {
   }
 
   async createTask(input: CreateTaskRequest): Promise<Task> {
-    return this.withRuntimeOperation(() => this.createTaskLocked(input));
+    const task = await this.withRuntimeOperation(() => this.createTaskLocked(input));
+    // Every client lists the new task at once, a retried creation's too.
+    this.events.emit({ type: 'task.updated', taskId: task.id, payload: task, at: new Date().toISOString() });
+    return task;
   }
 
   listExistingWorktrees(repositoryId: string): Promise<ExistingWorktree[]> {
     return this.withControlAction(async () => {
       const repository = await this.requireAvailableRepository(repositoryId);
-      if (repository.kind !== 'USER_REGISTERED') throw new Error('Select a registered repository.');
+      if (!isWorkRepository(repository)) throw new Error('Select a registered repository.');
       const entries = await listGitWorktrees(repository.path);
       const gitCommonDir = await realpath(path.resolve(repository.path,
         (await git(repository.path, ['rev-parse', '--git-common-dir'])).trim()));
@@ -1714,7 +1955,8 @@ export class TaskManagerService {
           const worktreePath = await realpath(entry.path);
           const existing = await this.store.findTaskForExistingWork({ repositoryId, worktreePath, gitCommonDir, branchName: entry.branch });
           result.push({
-            worktreePath, branchName: entry.branch, isPrimary: entry === entries[0], existingTaskId: existing?.id,
+            // A bare repository, as a Git host's here is, has no primary checkout: its first entry is itself.
+            worktreePath, branchName: entry.branch, isPrimary: entry === entries[0] && !entry.bare, existingTaskId: existing?.id,
             existingTask: existing ? { title: existing.title, workflowPhase: existing.workflowPhase } : undefined
           });
         } catch (error) {
@@ -1731,7 +1973,7 @@ export class TaskManagerService {
   previewImport(input: PreviewImportRequest): Promise<ImportPreview> {
     return this.withControlAction(async () => {
       const repository = await this.requireAvailableRepository(input.repositoryId);
-      if (repository.kind !== 'USER_REGISTERED') throw new Error('Select a registered repository.');
+      if (!isWorkRepository(repository)) throw new Error('Select a registered repository.');
       if (!input.branchName?.trim()) throw new Error('A named branch is required.');
       const observed = await inspectExistingWorktree(repository.path, input.worktreePath, input.branchName);
       return inspectImportPreview({ ...observed, baseRef: input.baseRef, repositoryBranch: repository.branch });
@@ -1741,7 +1983,7 @@ export class TaskManagerService {
   importTask(input: ImportTaskRequest): Promise<Task> {
     return this.withControlAction(async () => {
       const repository = await this.requireAvailableRepository(input.repositoryId);
-      if (repository.kind !== 'USER_REGISTERED') throw new Error('Select a registered repository.');
+      if (!isWorkRepository(repository)) throw new Error('Select a registered repository.');
       if (!input.branchName?.trim()) throw new Error('A named branch is required.');
       const observed = await inspectExistingWorktree(repository.path, input.worktreePath, input.branchName);
       const existing = await this.store.findTaskForExistingWork({ repositoryId: repository.id, ...observed });
@@ -1762,7 +2004,7 @@ export class TaskManagerService {
       const runtimeId = this.requireImportRuntime(input);
       const task = await this.store.importTask({
         ...input, worktreePath: observed.worktreePath, baseRef, runtimeId,
-        agentSettings: { ...input.agentSettings, runtimeId }
+        agentSettings: this.newTaskSettings(runtimeId, input.agentSettings)
       }, evidence);
       this.events.emit({ type: 'task.updated', taskId: task.id, payload: task, at: new Date().toISOString() });
       return task;
@@ -1774,7 +2016,7 @@ export class TaskManagerService {
     return this.withControlAction(async () => {
       if (input?.kind !== 'ISSUE' && input?.kind !== 'PULL_REQUEST') throw new Error('Choose issues or pull requests.');
       const repository = await this.requireAvailableRepository(input.repositoryId);
-      if (repository.kind !== 'USER_REGISTERED') throw new Error('Select a registered repository.');
+      if (!isWorkRepository(repository)) throw new Error('Select a registered repository.');
       return this.remoteWork.list(repository, input, (refs) => this.store.findTasksForRemoteWork(refs));
     });
   }
@@ -1787,7 +2029,7 @@ export class TaskManagerService {
   openPullRequest(input: OpenPullRequestRequest): Promise<Task> {
     return this.withControlAction(async () => {
       const repository = await this.requireAvailableRepository(input?.repositoryId);
-      if (repository.kind !== 'USER_REGISTERED') throw new Error('Select a registered repository.');
+      if (!isWorkRepository(repository)) throw new Error('Select a registered repository.');
       const ref = input.pullRequest;
       if (ref?.kind !== 'PULL_REQUEST' || !Number.isSafeInteger(ref.number) || ref.number < 1) {
         throw new Error('Choose a pull request.');
@@ -1801,7 +2043,7 @@ export class TaskManagerService {
         prompt: '',
         repositoryId: repository.id,
         runtimeId,
-        agentSettings: { ...input.agentSettings, runtimeId },
+        agentSettings: this.newTaskSettings(runtimeId, input.agentSettings),
         remote: { source: fetched.source, snapshot: fetched.snapshot }
       }, (opened) => ({
         ...this.worktrees.buildSpecFromBase(opened, { baseRef: fetched.pullRequest.baseRefName, baseSha: fetched.mergeBaseSha }),
@@ -1891,29 +2133,38 @@ export class TaskManagerService {
   }
 
   /**
-   * The platform that delivers a task: the one it was opened from, else the
-   * host of its recorded pull request, else GitLab when the checkout's only
-   * platform remotes are on GitLab; GitHub otherwise.
+   * The Git host a task's repository delivers to, read from its record: a folder added by hand reaches its
+   * remote on a host folders deliver to (`folderRemote`). None for a Local only folder or a Design's own
+   * repository.
    */
-  private async deliveryFor(task: Task, worktree: WorktreeRecord): Promise<PullRequestDelivery> {
-    if (task.remoteSource) return task.remoteSource.provider === 'GITLAB' ? this.gitlab : this.github;
-    // A recorded pull request names its platform; a remote added later does not move it.
-    const recorded = (await this.store.getLatestPullRequest(task.id))?.url;
-    const recordedProvider = recorded ? remoteProviderForUrl(recorded) : undefined;
-    if (recordedProvider) return recordedProvider === 'GITLAB' ? this.gitlab : this.github;
-    const providers = new Set((await listCheckoutRemoteRepositories(worktree.worktreePath).catch(() => []))
-      .map((remote) => remote.provider));
-    return providers.has('GITLAB') && !providers.has('GITHUB') ? this.gitlab : this.github;
+  private async gitHostOf(repository: Repository | undefined): Promise<RemoteProvider | undefined> {
+    if (repository?.kind !== 'FOLDER') return undefined;
+    return folderRemote(await listCheckoutRemoteRepositories(repository.path).catch(() => []))?.provider;
   }
 
   /**
-   * Where a task opened from an issue pushes: `origin` (a contributor's fork, or
-   * the repository itself), else the remote that is the issue's repository.
+   * The delivery of the Git host a task's repository names, or none where it reaches no host. A
+   * folder's is read from its remotes, so an operation reads it once and passes it, or its
+   * provider, to each step that needs it.
    */
-  private async linkedPushRemote(
-    task: Task,
-    worktree: WorktreeRecord
-  ): Promise<{ remote: DeliveryRemote; headRepository?: RemoteRepositoryRef } | undefined> {
+  private async deliveryOf(task: Task): Promise<PullRequestDelivery | undefined> {
+    const provider = await this.gitHostOf(await this.store.getRepository(task.repositoryId));
+    return provider && this.delivery[provider];
+  }
+
+  /** The delivery of the Git host a task's repository names; a step on a Local only task is refused. */
+  private async deliveryFor(task: Task): Promise<PullRequestDelivery> {
+    const delivery = await this.deliveryOf(task);
+    if (!delivery) throw new Error(LOCAL_ONLY_DELIVERY);
+    return delivery;
+  }
+
+  /**
+   * Where a task opened from an issue pushes: `origin`, else the remote that is the issue's
+   * repository. Task Monki delivers only to that repository itself: an `origin` that is a fork is
+   * refused, before anything reaches the host, since a loan is for the issue's repository alone.
+   */
+  private async linkedPushRemote(task: Task, worktree: WorktreeRecord): Promise<DeliveryRemote | undefined> {
     const source = task.remoteSource;
     if (source?.kind !== 'ISSUE') return undefined;
     const base = taskRemoteSourceRef(source).repository;
@@ -1922,23 +2173,63 @@ export class TaskManagerService {
     const remote = remotes.find((candidate) => candidate.remoteName === 'origin') ??
       remotes.find((candidate) => sameRemoteRepository(candidate, base));
     if (!remote) throw new Error(`No remote of this checkout can publish to ${base.path}.`);
-    return {
-      remote: deliveryRemote(remote),
-      ...(sameRemoteRepository(remote, base) ? {} : { headRepository: { provider: remote.provider, host: remote.host, path: remote.path } })
-    };
+    if (!sameRemoteRepository(remote, base)) {
+      throw new Error('Task Monki delivers only to the repository itself, not to a fork. Push the branch to your fork yourself.');
+    }
+    return deliveryRemote(remote);
   }
 
   /**
-   * The repository a task's pull request belongs to: the one it was opened from,
-   * or the issue's, with the fork it is pushed through. Undefined for other tasks.
+   * The repository a task first delivered to: the one the ready check before its first landed push
+   * named. A push that never landed decides nothing, so a remote fixed after a failed first attempt
+   * is used. Task Monki recorded both, so a remote changed since cannot move the task.
    */
-  private async deliveryTarget(task: Task, worktree: WorktreeRecord): Promise<DeliveryTarget | undefined> {
-    if (!task.remoteSource) return undefined;
-    const pushed = await this.linkedPushRemote(task, worktree);
-    return {
-      repository: taskRemoteSourceRef(task.remoteSource).repository,
-      ...(pushed?.headRepository ? { headRepository: pushed.headRepository } : {})
-    };
+  private async firstDeliveryRepository(taskId: string, provider: RemoteProvider): Promise<RemoteRepositoryRef | undefined> {
+    const snapshot = await this.store.snapshot();
+    const landed = snapshot.branchPublications
+      .filter((publication) => publication.taskId === taskId && publication.status === 'PUSHED')
+      .sort((left, right) => left.requestedAt.localeCompare(right.requestedAt))[0];
+    if (!landed) return undefined;
+    const checked = snapshot.githubRepositories
+      .filter((record) => record.taskId === taskId && record.status === 'READY' && record.host && record.owner && record.repo &&
+        record.checkedAt <= landed.requestedAt)
+      .sort((left, right) => right.checkedAt.localeCompare(left.checkedAt))[0];
+    return checked ? { provider, host: checked.host!, path: `${checked.owner}/${checked.repo}` } : undefined;
+  }
+
+  /**
+   * Where a managed task's branch is pushed: from the task's repository's own Git directory, through
+   * the remote preflight chose, which must push to one place as Git rewrites its address. That place
+   * is the repository the task first delivered to, or before then the one preflight named.
+   * The push goes to that verified address, not to the remote read again by name.
+   */
+  private async verifiedPushUrl(task: Task, worktree: WorktreeRecord, preflight: GitHubRepositoryRecord, provider: RemoteProvider): Promise<string> {
+    const repository = await this.requireAvailableRepository(task.repositoryId);
+    const [own, checkout] = await Promise.all([gitCommonDirOf(repository.path), gitCommonDirOf(worktree.worktreePath)]);
+    if (!own || own !== checkout) throw new Error('The worktree no longer uses the task\'s repository. Inspect it before publishing.');
+    const remoteName = preflight.remoteName ?? 'origin';
+    const expected = await this.firstDeliveryRepository(task.id, provider) ?? (preflight.host && preflight.owner && preflight.repo
+      ? { provider, host: preflight.host, path: `${preflight.owner}/${preflight.repo}` } : undefined);
+    const pushed = await singlePushRepository(worktree.worktreePath, remoteName).catch(() => undefined);
+    if (!expected || !pushed || !sameRemoteRepository(pushed.repository, expected)) {
+      throw new Error(`${remoteName} must push to ${expected?.path ?? 'the task\'s repository'} alone, by the repository's own address. Inspect the remote before publishing.`);
+    }
+    return pushed.url;
+  }
+
+  /**
+   * The repository a task's pull request belongs to: the one it was opened from, or the issue's. A
+   * managed task of the repository's own opens it where its branch first went, named, never as the
+   * checkout's remotes resolve now; undefined before that, and for an external checkout. `provider`:
+   * the task's delivery's, as the operation read it.
+   */
+  private async deliveryTarget(task: Task, worktree: WorktreeRecord, provider: RemoteProvider): Promise<DeliveryTarget | undefined> {
+    if (!task.remoteSource) {
+      if (worktree.ownership !== 'MANAGED') return undefined;
+      const repository = await this.firstDeliveryRepository(task.id, provider);
+      return repository ? { repository } : undefined;
+    }
+    return { repository: taskRemoteSourceRef(task.remoteSource).repository };
   }
 
   /**
@@ -1961,6 +2252,8 @@ export class TaskManagerService {
     if (latestGit.status === 'CONFLICTED' || latestGit.operationInProgress) throw new Error('Resolve the Git operation before pushing.');
     if (latestGit.behindCount > 0) throw new Error(`The ${noun} has newer commits. Sync the branch first.`);
     if (latestGit.aheadCount === 0 || (reconciled?.status === 'PUSHED' && reconciled.headSha === latestGit.headSha)) {
+      // Nothing to push: the step is a read of the pull request alone.
+      await this.assertPullRequestReadDue(task);
       return this.recordLinkedPullRequestStatus(task);
     }
     const pullRequestRepository = taskRemoteSourceRef(source).repository;
@@ -1969,27 +2262,29 @@ export class TaskManagerService {
     if (!pushed || !sameRemoteRepository(pushed.repository, pullRequestRepository)) {
       throw new Error(`${remote.remoteName} must push to ${source.repositoryPath} and nowhere else. Inspect the remote before pushing.`);
     }
-    const preflight = await this.store.recordGitHubPreflight(
-      await (await this.deliveryFor(task, worktree)).preflight(task, worktree, deliveryRemote(remote)));
+    const delivery = await this.deliveryFor(task);
+    const preflight = await this.store.recordGitHubPreflight(await delivery.preflight(task, worktree, deliveryRemote(remote)));
     this.emitGitHubUpdate(task.id, worktree, preflight);
     if (preflight.status !== 'READY') throw new Error(preflight.error ?? `Preflight is ${preflight.status}.`);
     const previousHead = (await this.store.getLatestPullRequest(task.id))?.headRefOid ?? source.pullRequest.headSha;
     await this.store.recordBranchPublishRequested(
       task, worktree, remote.remoteName, latestGit.headSha, undefined, source.pullRequest.headRefName, previousHead);
-    const publication = await this.github.publishBranch({
+    const { refused, ...publication } = await publishBranch({
       task,
       worktree,
       remoteName: remote.remoteName,
       expectedHeadSha: latestGit.headSha,
       remoteBranch: source.pullRequest.headRefName,
-      previousRemoteSha: previousHead
+      previousRemoteSha: previousHead,
+      protection: delivery.pushProtection
     });
     const stored = await this.store.recordBranchPublication(recordablePublication(publication));
     this.emitGitHubUpdate(task.id, worktree, stored);
-    if (stored.status !== 'PUSHED') throw new Error(stored.error ?? 'The push failed.');
-    const status = await this.recordLinkedPullRequestStatus(await this.requireTask(task.id), stored.headSha);
+    if (stored.status !== 'PUSHED') throw publicationFailed(stored, refused, 'The push failed.');
+    const recorded = await this.store.getLatestPullRequest(task.id);
+    const read = await this.readAfterPush(task, worktree, recorded, async () => this.recordLinkedPullRequestStatus(await this.requireTask(task.id), stored.headSha, delivery));
     await this.refreshEvidenceInternal({ taskId: task.id });
-    return status;
+    return 'kept' in read ? read.kept : read.read;
   }
 
   /**
@@ -2026,11 +2321,12 @@ export class TaskManagerService {
    * from. After a push the platform reports the new head a moment later, so the
    * read waits briefly for `expectedHeadSha` before it is recorded.
    */
-  private async recordLinkedPullRequestStatus(task: Task, expectedHeadSha?: string): Promise<PullRequestSnapshotRecord> {
+  private async recordLinkedPullRequestStatus(task: Task, expectedHeadSha?: string, known?: PullRequestDelivery): Promise<PullRequestSnapshotRecord> {
     const source = task.remoteSource;
     if (source?.kind !== 'PULL_REQUEST') throw new Error('The task was not opened from a pull request.');
     const worktree = await this.requireWorktree(task);
-    return this.observePullRequest(task, worktree, await this.deliveryFor(task, worktree), source.number, await this.deliveryTarget(task, worktree),
+    const delivery = known ?? await this.deliveryFor(task);
+    return this.observePullRequest(task, worktree, delivery, source.number, await this.deliveryTarget(task, worktree, delivery.provider),
       expectedHeadSha ? (sync) => sync.pullRequest.headRefOid === expectedHeadSha : undefined);
   }
 
@@ -2061,6 +2357,38 @@ export class TaskManagerService {
     return stored;
   }
 
+  /**
+   * A read of the pull request after a push this call made. The push was the step: a read that
+   * fails keeps the pull request on record (`kept`) and records its own failure, once, never as a
+   * push that did not happen. With no pull request on record, the failure is the step's.
+   */
+  private async readAfterPush<T>(
+    task: Task, worktree: WorktreeRecord, recorded: PullRequestSnapshotRecord | undefined, read: () => Promise<T>
+  ): Promise<{ read: T } | { kept: PullRequestSnapshotRecord }> {
+    try {
+      return { read: await read() };
+    } catch (error) {
+      if (!recorded) throw error;
+      await this.recordGitHubSyncFailure(task, worktree, 'pull-request-refresh', error);
+      return { kept: recorded };
+    }
+  }
+
+  /**
+   * Refuses a read of the task's pull request while reads of it that failed hold it
+   * (`pullRequestRefreshHold`): GitHub is not asked again until then, whoever asks.
+   */
+  private async assertPullRequestReadDue(task: Task): Promise<void> {
+    const events = (await this.store.snapshot()).events.filter((event) => event.taskId === task.id);
+    const until = pullRequestRefreshHold(events, (await this.store.getLatestPullRequest(task.id))?.observedAt);
+    const wait = until ? until.getTime() - Date.now() : 0;
+    if (wait <= 0) return;
+    // The cause is the last read's own, in the words that already name who puts it right.
+    const last = events.filter((event) => event.type === 'GITHUB_SYNC_FAILED').at(-1)?.payload as { error?: unknown } | undefined;
+    const cause = typeof last?.error === 'string' && last.error ? last.error : 'The last read of the pull request failed.';
+    throw new Error(`${/[.!?]$/u.test(cause) ? cause : `${cause}.`} Refresh again in ${Math.ceil(wait / 1000)} s.`);
+  }
+
   private async recordGitHubSyncFailure(task: Task, worktree: WorktreeRecord, operation: string, error: unknown): Promise<void> {
     await this.store.appendEvent(createDomainEvent({
       type: 'GITHUB_SYNC_FAILED',
@@ -2078,7 +2406,7 @@ export class TaskManagerService {
     if (source?.kind !== 'PULL_REQUEST' || !source.pullRequest) return undefined;
     const latest = await this.store.getLatestPullRequest(task.id);
     return {
-      ref: pullRequestHeadRef(source.provider, source.number),
+      ref: this.remoteWork.pullRequestHeadRef(source.provider, source.number),
       sha: latest?.headRefOid ?? source.pullRequest.headSha,
       knownSha: source.pullRequest.headSha
     };
@@ -2092,9 +2420,8 @@ export class TaskManagerService {
     ) {
       throw new Error('Task runtime and execution settings runtime must match.');
     }
-    const configuredDefaultRuntime = this.runtimeRegistry.has(
-      this.appSettings.defaultRuntimeId
-    )
+    // A new task that names no runtime takes the default connection's, else the default runtime.
+    const configuredDefaultRuntime = this.runtimeRegistry.has(this.appSettings.defaultRuntimeId)
       ? this.appSettings.defaultRuntimeId
       : this.runtimeRegistry.defaultRuntimeId;
     const runtimeId =
@@ -2105,6 +2432,7 @@ export class TaskManagerService {
       runtimeId,
       agentSettings: { ...input.agentSettings, runtimeId }
     };
+    const creationSettings = this.newTaskSettings(runtimeId, requestedInput.agentSettings);
     const acknowledgedTask = await this.store.resolveTaskCreationRetry(requestedInput);
     if (acknowledgedTask) {
       return acknowledgedTask;
@@ -2115,7 +2443,7 @@ export class TaskManagerService {
       const existing = await this.store.findTaskForRemoteWork(requestedInput.issue);
       if (existing) return existing;
       const repository = await this.requireAvailableRepository(requestedInput.repositoryId);
-      if (repository.kind !== 'USER_REGISTERED') throw new Error('Select a registered repository.');
+      if (!isWorkRepository(repository)) throw new Error('Select a registered repository.');
       captured = await this.remoteWork.captureIssue(repository, requestedInput.issue);
     }
     // The request crossed IPC: the task holds only what Task Monki captured, never a source the request names.
@@ -2130,7 +2458,7 @@ export class TaskManagerService {
     if (!requestedInput.attachmentDraftId) {
       const settings = await prepareTaskCreationSettings(
         adapter,
-        requestedInput.agentSettings ?? { runtimeId },
+        creationSettings,
         [],
         this.browserDevAgentBoundary
       );
@@ -2152,7 +2480,7 @@ export class TaskManagerService {
       const draft = await this.store.listAttachmentDraft(requestedInput.attachmentDraftId!);
       const settings = await prepareTaskCreationSettings(
         adapter,
-        requestedInput.agentSettings ?? { runtimeId },
+        creationSettings,
         draft.attachments,
         this.browserDevAgentBoundary
       );
@@ -2176,11 +2504,11 @@ export class TaskManagerService {
       project = await this.requireDesignSource().listProjectFiles({
         designId, repository: detail.repository, worktree: detail.currentWorktree
       }).catch((error) => {
-        if (detail.repository.kind !== 'USER_REGISTERED') throw error;
+        if (!isWorkRepository(detail.repository)) throw error;
         return project;
       });
     }
-    const repositorySetup = detail.repository.kind === 'USER_REGISTERED'
+    const repositorySetup = isWorkRepository(detail.repository)
       ? await this.inspectDesignSetup(detail) : undefined;
     return {
       ...detail,
@@ -2195,7 +2523,7 @@ export class TaskManagerService {
 
   async inspectDesignRepository(input: InspectDesignRepositoryRequest): Promise<DesignRepositoryInspection> {
     const repository = await this.requireAvailableRepository(input.repositoryId);
-    if (repository.kind !== 'USER_REGISTERED') throw new Error('Select a registered repository.');
+    if (!isWorkRepository(repository)) throw new Error('Select a registered repository.');
     return { repository, bases: await inspectRepositoryWorktreePreparation(repository.path) };
   }
 
@@ -2249,7 +2577,7 @@ export class TaskManagerService {
   }
 
   private async inspectDesignSetup(detail: DesignDetailSnapshot, observation?: GitSnapshotRecord): Promise<DesignRepositorySetup> {
-    if (detail.repository.kind !== 'USER_REGISTERED') return {};
+    if (!isWorkRepository(detail.repository)) return {};
     try {
       if (!detail.currentWorktree || !detail.currentIteration || detail.currentWorktree.status !== 'PRESENT') {
         return { blocker: 'The Design workspace is unavailable. Recover its worktree before continuing.' };
@@ -2261,7 +2589,6 @@ export class TaskManagerService {
       const description = await this.designPreviews.inspectConfiguration({ task: detail.task, iteration: detail.currentIteration, worktree: detail.currentWorktree });
       const target = detail.task.designPreviewTarget;
       if (!target) return { application, description, blocker: 'Select the application to design.' };
-      if (process.platform !== 'darwin') return { application, description, blocker: 'Design application previews are supported on macOS only.' };
       return { application, description, ...(application.approval ? { blocker: 'Review the requested application access.' } : {}) };
 
     } catch (error) {
@@ -2401,7 +2728,7 @@ export class TaskManagerService {
     ) => {
       const execution = await prepareDesignCreationExecution(
         adapter,
-        await this.designExecutionSettings(input.runtimeId, {
+        this.designExecutionSettings(input.runtimeId, {
           runtimeId: input.runtimeId,
           model: input.model,
           modelProvider: input.modelProvider,
@@ -2696,6 +3023,7 @@ export class TaskManagerService {
   ): Promise<RefinePromptResponse> {
     await this.assertAgentRuntimeAvailable();
     const repository = await this.requireAvailableRepository(input.repositoryId);
+    // Refinement runs on the connection Settings names, on its runtime.
     const configuredRuntimeId =
       this.appSettings.promptRefinementRuntimeId ??
       this.appSettings.defaultRuntimeId;
@@ -2714,9 +3042,12 @@ export class TaskManagerService {
           await this.store.verifyAttachmentDraft(input.attachmentDraftId)
         )
       : [];
+    // The refinement runs on its provider's active source, which resolves its model too.
+    const refinementConnectionId = await this.connections.sourceFor(runtimeId);
     const refinementExecution = await adapter.resolveExecution({
       settings: {
         runtimeId,
+        ...(refinementConnectionId ? { connectionId: refinementConnectionId } : {}),
         model:
           input.model ??
           (useConfiguredModel ? this.appSettings.promptRefinementModel : undefined),
@@ -2732,17 +3063,31 @@ export class TaskManagerService {
       },
       attachments
     });
+    const refinementSettings = {
+      ...refinementExecution.settings,
+      ...(refinementConnectionId ? { connectionId: refinementConnectionId } : {})
+    };
     const targetModel = await this.resolvePromptRefinementTargetModel(input);
-    const refined = await this.promptRefiner.refine({
-      requestId: input.requestId?.trim() || randomUUID(),
-      repositoryPath: repository.path,
-      input: input.input,
-      title: input.title,
-      refinementModel: refinementExecution.model,
-      settings: refinementExecution.settings,
-      targetModel,
-      attachments
-    });
+    let refined: RefinePromptResponse;
+    const requestId = input.requestId?.trim() || randomUUID();
+    try {
+      refined = await this.promptRefiner.refine({
+        requestId,
+        repositoryPath: repository.path,
+        input: input.input,
+        title: input.title,
+        refinementModel: refinementExecution.model,
+        settings: refinementSettings,
+        targetModel,
+        attachments
+      });
+    } catch (error) {
+      this.refinementBilling.delete(requestId);
+      throw error;
+    }
+    const billing = this.refinementBilling.get(requestId);
+    this.refinementBilling.delete(requestId);
+    if (billing) refined = { ...refined, billing };
     this.events.emit({
       type: 'prompt.refined',
       taskId: 'prompt-preview',
@@ -2835,6 +3180,9 @@ export class TaskManagerService {
       createdAt: new Date().toISOString(),
       attachmentSelection: toAgentAttachmentSelection(input.attachments)
     });
+    if (input.owner.kind === 'PROMPT_REFINEMENT' && prepared.run.billing) {
+      this.refinementBilling.set(input.owner.requestId, structuredClone(prepared.run.billing));
+    }
     try {
       const started = await this.agents.startPreparedTurnNow(
         prepared.queueEntry.id,
@@ -2971,6 +3319,8 @@ export class TaskManagerService {
     const repository = await this.requireAvailableRepository(task.repositoryId);
     const existing = await this.store.getCurrentWorktree(task.id);
     if (existing && !['REMOVED', 'REMOVING'].includes(existing.status)) {
+      // Before the first turn it offers the bases again (`worktreeBaseChangeBlocker`).
+      if (!await this.baseChangeBlocker(task, existing)) return this.inspectNewWorktreePreparation(task, repository);
       return {
         mode: 'RECOVER',
         taskId: task.id,
@@ -2996,7 +3346,7 @@ export class TaskManagerService {
         const recorded = detail.currentWorktree;
         if (!recorded || recorded.ownership !== 'MANAGED') throw new Error('The recorded Design worktree is unavailable.');
         const accepted = (await this.store.snapshot()).gitSnapshots.find((item) => item.id === task.acceptedWorkspaceSnapshotId);
-        if (detail.repository.kind === 'USER_REGISTERED' && !accepted?.headSha) throw new Error('The accepted Design source is unavailable.');
+        if (isWorkRepository(detail.repository) && !accepted?.headSha) throw new Error('The accepted Design source is unavailable.');
         const owner = this.requireDesignWorktrees();
         const observed = await owner.verify(recorded, detail.repository.path);
         if (observed.status === 'PRESENT') {
@@ -3009,11 +3359,50 @@ export class TaskManagerService {
         const created = await owner.create({ ...recorded, headSha: accepted?.headSha ?? recorded.headSha }, detail.repository.path);
         const stored = await this.store.updateWorktree(created, 'WORKTREE_CREATED');
         const snapshot = await this.refreshDesignGitEvidence(task.id);
-        if (detail.repository.kind === 'USER_REGISTERED') await this.store.acceptDesignWorkspaceSnapshot(task.id, snapshot.id);
+        if (isWorkRepository(detail.repository)) await this.store.acceptDesignWorkspaceSnapshot(task.id, snapshot.id);
         this.emitDesignUpdate(task.id, { reason: 'workspace-recovered' });
         return { outcome: 'PREPARED', worktree: stored };
       });
     });
+  }
+
+  /**
+   * The Git host repository a call on This computer reaches, and the checkout it runs in, for its
+   * loan: the repository its input names, the one a task was opened from, the checkout's own on the
+   * platform its delivery uses (`origin`, else its first remote there), or the one a listing reads
+   * (`listingRemote`). A folder added by hand reaches its GitLab remotes alone: Local only stays
+   * local whatever GitHub remote it gains. Undefined where it reaches none, so it borrows nothing.
+   */
+  async gitHostTarget(input: {
+    taskId?: string;
+    repositoryId?: string;
+    remote?: RemoteRepositoryRef;
+    query?: string;
+    issue?: RemoteWorkRef;
+    pullRequest?: RemoteWorkRef;
+  }): Promise<GitHostTarget | undefined> {
+    const task = input.taskId ? await this.store.getTask(input.taskId) : undefined;
+    const repositoryId = task?.repositoryId ?? input.repositoryId;
+    if (!repositoryId) return undefined;
+    const repository = await this.requireAvailableRepository(repositoryId);
+    // A folder added by hand reaches its remotes on a host folders deliver to, and nothing else.
+    if (repository.kind !== 'FOLDER') return undefined;
+    const remotes = () => listCheckoutRemoteRepositories(repository.path);
+    const listed = async () => {
+      const all = await remotes();
+      try {
+        return all.length > 0 ? listingRemote(all, input) : undefined;
+      } catch {
+        // The listing says which remote it lacks; its default borrows meanwhile.
+        return input.remote ?? all[0];
+      }
+    };
+    const named = task?.remoteSource ? taskRemoteSourceRef(task.remoteSource).repository
+      : input.issue?.repository ?? input.pullRequest?.repository ?? (task ? input.remote ?? folderRemote(await remotes()) : await listed());
+    if (!named || !isFolderHost(named.provider)) return undefined;
+    // A GitLab project's namespace may hold groups within groups: the name is its last segment.
+    const split = named.path.lastIndexOf('/');
+    return { repositoryPath: repository.path, provider: named.provider, repository: { owner: named.path.slice(0, split), name: named.path.slice(split + 1) } };
   }
 
   private async prepareWorktreeUnlocked(
@@ -3021,11 +3410,13 @@ export class TaskManagerService {
   ): Promise<PrepareWorktreeResult> {
     const task = await this.requireTask(input.taskId);
     const repository = await this.requireAvailableRepository(task.repositoryId);
-    const existing = await this.store.getCurrentWorktree(task.id);
-    if (existing && !['REMOVED', 'REMOVING'].includes(existing.status)) {
-      if (input.intent === 'CREATE') {
-        return { outcome: 'BASE_ALREADY_BOUND', worktree: existing };
-      }
+    const found = await this.store.getCurrentWorktree(task.id);
+    const existing = found && !['REMOVED', 'REMOVING'].includes(found.status) ? found : undefined;
+    // A prepared worktree is kept, unless it takes another base before the first turn.
+    if (existing && input.intent === 'CREATE' && await this.baseChangeBlocker(task, existing)) {
+      return { outcome: 'BASE_ALREADY_BOUND', worktree: existing };
+    }
+    if (existing && input.intent !== 'CREATE') {
       const verified = await this.worktrees.verify(existing, repository.path);
       const stored = await this.store.updateWorktree(verified, 'WORKTREE_VERIFIED');
       if (stored.status === 'PRESENT') {
@@ -3059,15 +3450,12 @@ export class TaskManagerService {
         inspection
       };
     }
+    const baseRef = selectedBase.refName?.slice('refs/heads/'.length);
+    if (existing && existing.baseRef === baseRef && existing.baseSha === selectedBase.sha) return { outcome: 'BASE_ALREADY_BOUND', worktree: existing };
     await this.validateAndRecordRepository(task);
-    const spec = this.worktrees.buildSpecFromBase(task, {
-      baseRef: selectedBase.refName?.slice('refs/heads/'.length),
-      baseSha: selectedBase.sha
-    });
-    return {
-      outcome: 'PREPARED',
-      worktree: await this.createAndPrepareWorktree(task, spec)
-    };
+    if (existing) await this.releaseUnusedWorktree(task, existing, repository.path);
+    const spec = this.worktrees.buildSpecFromBase(task, { baseRef, baseSha: selectedBase.sha });
+    return { outcome: 'PREPARED', worktree: await this.createAndPrepareWorktree(task, spec) };
   }
 
   private async inspectNewWorktreePreparation(
@@ -3127,7 +3515,26 @@ export class TaskManagerService {
   /** Fetches the head of the pull request a task was opened from into the repository's objects. */
   private async fetchPullRequestHead(repositoryPath: string, source: TaskRemoteSource): Promise<void> {
     const remote = requireCheckoutRemote(await listCheckoutRemoteRepositories(repositoryPath), taskRemoteSourceRef(source).repository);
-    await fetchRemoteObjects(repositoryPath, remote, [pullRequestHeadRef(source.provider, source.number)]);
+    await fetchRemoteObjects(repositoryPath, remote, [this.remoteWork.pullRequestHeadRef(source.provider, source.number)]);
+  }
+
+  /** Why the task's worktree takes no other base now (`worktreeBaseChangeBlocker`). */
+  private async baseChangeBlocker(task: Task, worktree: WorktreeRecord): Promise<string | undefined> {
+    return worktreeBaseChangeBlocker(task, worktree, (await this.store.snapshot()).runs);
+  }
+
+  /**
+   * Before the agent's first turn, removes the task's worktree and its branch, both still at their
+   * base, so the task is prepared again from another base in a new iteration. A change or a commit a
+   * person made in it is refused, never discarded.
+   */
+  private async releaseUnusedWorktree(task: Task, worktree: WorktreeRecord, repositoryPath: string): Promise<void> {
+    const blocker = await this.baseChangeBlocker(task, worktree);
+    if (blocker) throw new Error(blocker);
+    const verified = await this.worktrees.verify(worktree, repositoryPath);
+    if (verified.status !== 'PRESENT') throw new Error(verified.error ?? 'Restore the worktree before choosing another base.');
+    const removed = await this.worktrees.removeUntouched(verified, repositoryPath);
+    await this.store.updateWorktree(removed, 'WORKTREE_VERIFIED');
   }
 
   private async createAndPrepareWorktree(
@@ -3174,8 +3581,12 @@ export class TaskManagerService {
   }
 
   async startRun(input: StartRunRequest): Promise<RunRecord> {
-    return this.withTaskAction(input.taskId, 'Agent run', () =>
-      this.withRuntimeOperation(async () => {
+    return this.withTaskAction(input.taskId, 'Agent run', () => this.startRunUnlocked(input));
+  }
+
+  private startRunUnlocked(input: StartRunRequest): Promise<RunRecord> {
+    return this.withRuntimeOperation(
+      async () => {
         await this.assertAgentRuntimeAvailable();
         let task = await this.requireTask(input.taskId);
         this.assertNormalTask(task, 'Agent work');
@@ -3233,7 +3644,7 @@ export class TaskManagerService {
           instruction: input.instruction,
           reviewRequest: input.reviewRequest
         });
-      })
+      }
     );
   }
 
@@ -3316,10 +3727,15 @@ export class TaskManagerService {
         ? 'Enter an instruction before starting coding work in this checkout.'
         : 'Enter an instruction before starting coding work on this pull request.');
     }
-    const prompt = buildInitialRunPrompt({
-      task, worktree, settings, readOnlyMode, instruction: input.instruction,
-      userContext: await readTaskUserContext(this.store, task.id)
-    });
+    // A turn on another connection or account than the task's open session.
+    const handoff = await this.leavesSession(task.currentAgentSessionId, settings);
+    const userContext = await readTaskUserContext(this.store, task.id);
+    const prompt = handoff
+      ? buildHandoffPrompt({
+        task, worktree, gitSnapshot: snapshot, evidence: await readHandoffEvidence(this.store, task, worktree, snapshot),
+        readOnlyMode, instruction: input.instruction, userContext
+      })
+      : buildInitialRunPrompt({ task, worktree, settings, readOnlyMode, instruction: input.instruction, userContext });
     assertCompleteRunPrompt(prompt);
     const turn = {
       task,
@@ -3329,7 +3745,8 @@ export class TaskManagerService {
       prompt,
       settings,
       generationKey: snapshot.dirtyFingerprint,
-      beforeGitSnapshotId: snapshot.id
+      beforeGitSnapshotId: snapshot.id,
+      ...(handoff ? { freshSession: true } : {})
     };
     return input.instruction?.trim() && (input.reviewRequest || startsFromExistingWork(task, worktree))
       ? this.startTurnWithMessage(turn, input.instruction, input.reviewRequest)
@@ -3373,6 +3790,10 @@ export class TaskManagerService {
       if (!instruction || !await this.isPendingInstruction(instruction)) {
         throw new Error('This instruction has already been claimed or removed.');
       }
+      // An edit keeps some of the message's own files, never another message's.
+      if (input.attachmentIds?.some((id) => !(instruction.attachmentIds ?? []).includes(id))) {
+        throw new Error('A message keeps only its own files.');
+      }
       if (text !== undefined) {
         await this.validateInstructionAttachments(detail.task,
           detail.runs.find((run) => run.id === instruction.sourceRunId), {
@@ -3386,6 +3807,7 @@ export class TaskManagerService {
         if (!instruction || !['QUEUED', 'HELD', 'FAILED'].includes(instruction.status)) {
           throw new Error('This instruction has already been claimed or removed.');
         }
+        if (input.expected !== undefined && instruction.text !== input.expected) throw new Error('The message changed since it was read.');
         if (text === undefined) records.splice(index, 1);
         else records[index] = { ...instruction, text, attachmentIds: [...(input.attachmentIds ?? instruction.attachmentIds ?? []), ...addedIds], attachmentDraftId: input.attachmentDraftId ?? instruction.attachmentDraftId, updatedAt: new Date().toISOString() };
       }, undefined, input.attachmentDraftId);
@@ -3393,8 +3815,8 @@ export class TaskManagerService {
     });
   }
 
-  async sendTaskInstruction(input: SendTaskInstructionRequest): Promise<RunRecord> {
-    return this.withTaskAction(input.taskId, 'Send held instruction', () => this.withRuntimeOperation(async () => {
+  async sendTaskInstruction(input: SendTaskInstructionRequest): Promise<TurnReceipt> {
+    return this.withAdmittedTurn(input.taskId, 'Send held instruction', (admit) => this.withRuntimeOperation(async () => {
       const record = (await this.store.getTaskDetail(input.taskId)).taskInstructions.find((item) => item.id === input.id);
       if (!record) throw new Error('Instruction not found.');
       // A Preview message goes to the read-only Preview agent, never to the task's agent.
@@ -3407,6 +3829,8 @@ export class TaskManagerService {
       }
       await this.holdTaskQueue(task.id, 'Send each remaining instruction when you are ready.');
       const claimed = await this.claimInstruction(record, run, false);
+      this.emitInstructionUpdate(task.id);
+      admit({ taskId: task.id, runId: claimed.runId! });
       return this.deliverInstruction(claimed, () => claimed.mode === 'RETRY'
         ? this.retryRunUnlocked({ taskId: task.id, runId: run.id, instruction: claimed.text, strategy: 'SAME_SESSION' }, claimed.runId)
         : this.continueRunUnlocked({ taskId: task.id, runId: run.id, instruction: claimed.text }, claimed.runId));
@@ -3482,7 +3906,9 @@ export class TaskManagerService {
       if (status === 'QUEUED' && records.filter((item) => ['QUEUED', 'HELD'].includes(item.status)).length >= TASK_INSTRUCTION_QUEUE_LIMIT) {
         throw new Error(`Keep at most ${TASK_INSTRUCTION_QUEUE_LIMIT} pending instructions.`);
       }
-      if (records.length >= 1000) throw new Error('This task has reached its instruction history limit. Start a new task.');
+      if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) {
+        throw new Error('This task has reached its instruction history limit. Start a new task.');
+      }
       const now = new Date().toISOString();
       const record: TaskInstruction = {
         id, taskId: task.id, iterationId: run.iterationId, worktreeId: run.worktreeId,
@@ -3684,10 +4110,28 @@ export class TaskManagerService {
     return { record: instruction.reviewRequest, answers: reply ? parseReviewResponse(reply, instruction.reviewRequest).answers : [] };
   }
 
-  async continueRun(input: ContinueRunRequest): Promise<RunRecord> {
-    return this.withTaskAction(input.taskId, 'Agent follow-up', () => this.withRuntimeOperation(async () => {
-      return this.submitAuthoredTurn(input, 'FOLLOW_UP', (runId) => this.continueRunUnlocked(input, runId));
-    }));
+  /**
+   * The task's agent process up and its session loaded ahead of the person's next message, as the
+   * open page or composer asks. Only when nothing else holds the task, no turn runs, the next turn
+   * would continue the open session, and the runtime has a process slot free: it never stops another
+   * process, and a message sent meanwhile waits for it rather than loading the session again.
+   * Otherwise it does nothing.
+   */
+  async warmTask(input: { taskId: string }): Promise<void> {
+    if (this.taskActionLocks.has(input.taskId)) return;
+    await this.withTaskAction(input.taskId, TASK_WARM, () => this.withRuntimeOperation(async () => {
+      const detail = await this.store.getTaskDetail(input.taskId);
+      const { task } = detail;
+      const run = detail.runs.find((candidate) => candidate.id === task.currentRunId);
+      if (task.kind !== 'NORMAL' || !run || ACTIVE_AGENT_RUN_STATUSES.has(run.status)) return;
+      if (await this.leavesSession(run.sessionId, followUpSettings(task, run, undefined, false))) return;
+      await this.agents.warmSession(run.runtimeId, run.sessionId);
+    })).catch((error: unknown) => this.log?.(`Warming task ${input.taskId}'s agent did not finish: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
+  async continueRun(input: ContinueRunRequest): Promise<TurnReceipt> {
+    return this.withAdmittedTurn(input.taskId, 'Agent follow-up', (admit) => this.withRuntimeOperation(() =>
+      this.submitAuthoredTurn(input, 'FOLLOW_UP', (runId) => this.continueRunUnlocked(input, runId), admit)));
   }
 
   private async continueRunUnlocked(input: ContinueRunRequest, reservedRunId?: string): Promise<RunRecord> {
@@ -3706,14 +4150,13 @@ export class TaskManagerService {
     });
     const gitSnapshot = await this.refreshEvidenceInternal({ taskId: task.id });
     const settings = followUpSettings(task, run, input.settings, false);
-    const prompt = buildContinuationPrompt({
-      userContext: await readTaskUserContext(this.store, task.id),
-      task,
-      worktree,
-      run,
-      gitSnapshot,
-      instruction: input.instruction
-    });
+    const handoff = await this.leavesSession(run.sessionId, settings);
+    const userContext = await readTaskUserContext(this.store, task.id);
+    const prompt = handoff
+      ? buildHandoffPrompt({
+        task, worktree, gitSnapshot, evidence: await readHandoffEvidence(this.store, task, worktree, gitSnapshot), instruction: input.instruction, userContext
+      })
+      : buildContinuationPrompt({ userContext, task, worktree, run, gitSnapshot, instruction: input.instruction });
     assertCompleteRunPrompt(prompt);
     await this.agents.resolveRecoveryRunForReplacement(run.id);
     return this.agents.startTurn({
@@ -3721,7 +4164,7 @@ export class TaskManagerService {
       task,
       iteration,
       worktree,
-      sessionId: run.sessionId,
+      ...(handoff ? { freshSession: true } : { sessionId: run.sessionId }),
       mode: 'FOLLOW_UP',
       prompt,
       settings,
@@ -3731,14 +4174,14 @@ export class TaskManagerService {
     });
   }
 
-  async retryRun(input: RetryRunRequest): Promise<RunRecord> {
+  async retryRun(input: RetryRunRequest): Promise<TurnReceipt> {
     if (input.strategy === 'FORK' && (input.attachmentDraftId || input.attachmentIds?.length)) throw new Error('Send these files in a follow-up before forking.');
-    return this.withTaskAction(input.taskId, 'Agent retry', () => this.withRuntimeOperation(async () => {
+    return this.withAdmittedTurn(input.taskId, 'Agent retry', (admit) => this.withRuntimeOperation(async () => {
       if (input.strategy === 'FORK') {
         await this.holdTaskQueue(input.taskId, 'An alternative was started. Review the remaining instructions.');
         return this.retryRunUnlocked(input);
       }
-      return this.submitAuthoredTurn(input, 'RETRY', (runId) => this.retryRunUnlocked(input, runId));
+      return this.submitAuthoredTurn(input, 'RETRY', (runId) => this.retryRunUnlocked(input, runId), admit);
     }));
   }
 
@@ -3769,14 +4212,14 @@ export class TaskManagerService {
     assertRetryable(run, Boolean(getImplementationRetryReason(task)));
     const gitSnapshot = await this.refreshEvidenceInternal({ taskId: task.id });
     const settings = followUpSettings(task, run, input.settings, false);
-    const prompt = buildRetryPrompt({
-      userContext: await readTaskUserContext(this.store, task.id),
-      task,
-      worktree,
-      run,
-      gitSnapshot,
-      instruction: input.instruction
-    });
+    const handoff = await this.leavesSession(run.sessionId, settings);
+    const userContext = await readTaskUserContext(this.store, task.id);
+    // A retry's guidance is its message.
+    const prompt = handoff
+      ? buildHandoffPrompt({
+        task, worktree, gitSnapshot, evidence: await readHandoffEvidence(this.store, task, worktree, gitSnapshot), instruction: input.instruction, userContext
+      })
+      : buildRetryPrompt({ userContext, task, worktree, run, gitSnapshot, instruction: input.instruction });
     assertCompleteRunPrompt(prompt);
     await this.agents.resolveRecoveryRunForReplacement(run.id);
     return this.agents.startTurn({
@@ -3784,7 +4227,7 @@ export class TaskManagerService {
       task,
       iteration,
       worktree,
-      sessionId: run.sessionId,
+      ...(handoff ? { freshSession: true } : { sessionId: run.sessionId }),
       mode: 'RETRY',
       prompt,
       settings,
@@ -3795,7 +4238,7 @@ export class TaskManagerService {
   }
 
   private async submitAuthoredTurn(input: ContinueRunRequest, mode: 'FOLLOW_UP' | 'RETRY',
-    start: (reservedRunId?: string) => Promise<RunRecord>): Promise<RunRecord> {
+    start: (reservedRunId?: string) => Promise<RunRecord>, admit: (receipt: TurnReceipt) => void): Promise<RunRecord> {
     const id = input.clientMessageId ?? randomUUID();
     if ((input.attachmentDraftId || input.attachmentIds?.length) && !input.instruction?.trim()) throw new Error('Write a message to send with these files.');
     if (input.reviewRequest !== undefined) {
@@ -3821,6 +4264,9 @@ export class TaskManagerService {
       Object.assign(current, { status: 'SENDING', detail: undefined, updatedAt: new Date().toISOString() });
       return current;
     }) : await this.addInstruction(id, task, run, input.instruction, mode, 'SENDING', input, input.settings, input.reviewRequest);
+    // The message is the host's now: every client shows it while its turn starts, and its sender hears.
+    this.emitInstructionUpdate(task.id);
+    admit({ taskId: task.id, runId: record.runId! });
     return this.deliverInstruction(record, () => start(record.runId));
   }
 
@@ -3835,9 +4281,9 @@ export class TaskManagerService {
     const alternativeNumber = (sourceTask.forkedAlternativeTaskIds?.length ?? 0) + 1;
     const runtimeId = input.settings?.runtimeId ?? sourceTask.runtimeId;
     this.assertRuntimeEnabled(runtimeId);
+    // An alternative continues the turn it forks, as a retry does: on that turn's model and effort.
     const alternativeSettings: AgentExecutionSettings = {
-      ...sourceTask.agentSettings,
-      ...input.settings,
+      ...followUpSettings(sourceTask, input.sourceRun, input.settings, false),
       runtimeId
     };
     const adapter = this.runtimeRegistry.require(runtimeId);
@@ -3897,58 +4343,34 @@ export class TaskManagerService {
     }
   }
 
+  /**
+   * Applies the tools' paths, and each listed runtime's executable and options. Given
+   * the runtimes at work, each other one restarts on them now; at startup none has started yet.
+   */
   private async applyRuntimeSettings(input: {
-    restartCodex: boolean;
-    updateCodex: boolean;
-    updateAgentRuntimeIds?: readonly string[];
-    restartAgentRuntimes?: boolean;
+    updateAgentRuntimeIds: readonly string[];
+    activeRuntimeIds?: ReadonlySet<string>;
   }): Promise<ExternalToolStatusReport> {
     const status = await this.externalToolResolver.getStatus(
       this.appSettings.externalExecutables
     );
     configureGitExecutablePath(executableForRuntime(status.tools.git));
-    this.githubCli.setExecutable(executableForRuntime(status.tools.gh));
-    this.gitlabCli.setExecutable(executableForRuntime(status.tools.glab));
-    this.codexExecutable = explicitExecutableForCodexRuntime(status.tools.codex);
-    if (input.updateCodex && this.codexAdapter) {
-      await this.codexAdapter.updateRuntimeConfig({
-        executable: this.codexExecutable,
-        toolSettings: this.appSettings.codexExternalTools,
-        restart:
-          input.restartCodex &&
-          !this.appSettings.disabledRuntimeIds.includes(this.codexAdapter.descriptor.id)
-      });
-    }
-    if (input.updateAgentRuntimeIds) {
-      const updatedRuntimeIds = new Set(input.updateAgentRuntimeIds);
-      await Promise.all(
-        this.runtimeRegistry.list().map(async (adapter) => {
-          if (
-            !updatedRuntimeIds.has(adapter.descriptor.id) ||
-            !adapter.configureRuntime
-          ) {
-            return;
-          }
-          if (
-            this.browserDevAgentBoundary &&
-            !hasBrowserDevRuntimeIsolation(await adapter.capabilities())
-          ) {
-            return;
-          }
-          const configured = this.appSettings.runtimeExecutablePaths[adapter.descriptor.id];
-          const startupOverride =
-            this.runtimeExecutableOverrides[adapter.descriptor.id];
-          const executable =
-            startupOverride ?? (configured === null ? undefined : configured);
-          await adapter.configureRuntime({
-            executable,
-            restart:
-              input.restartAgentRuntimes === true &&
-              !this.appSettings.disabledRuntimeIds.includes(adapter.descriptor.id)
-          });
-        })
-      );
-    }
+    const updatedRuntimeIds = new Set(input.updateAgentRuntimeIds);
+    await Promise.all(
+      this.runtimeRegistry.list().map(async (adapter) => {
+        if (!updatedRuntimeIds.has(adapter.descriptor.id) || !adapter.configureRuntime) return;
+        if (this.browserDevAgentBoundary && !hasBrowserDevRuntimeIsolation(await adapter.capabilities())) return;
+        // One named at startup wins over the one named in Settings › Agents.
+        const configured = this.appSettings.runtimeExecutablePaths[adapter.descriptor.id];
+        const executable = this.runtimeExecutableOverrides[adapter.descriptor.id] ?? configured ?? undefined;
+        await adapter.configureRuntime({
+          executable,
+          options: this.runtimeOptionsOf(adapter.descriptor),
+          restart: input.activeRuntimeIds !== undefined && !input.activeRuntimeIds.has(adapter.descriptor.id)
+            && !this.appSettings.disabledRuntimeIds.includes(adapter.descriptor.id)
+        });
+      })
+    );
     return status;
   }
 
@@ -3970,45 +4392,49 @@ export class TaskManagerService {
     await this.runtimeRegistry.initialize(eligible);
   }
 
+  /** A runtime's declared options as it runs them: each as set, else its default. */
+  private runtimeOptionsOf(descriptor: AgentRuntimeDescriptor): Record<string, string> {
+    return agentOptionValues(descriptor, this.appSettings.runtimeOptions[descriptor.id]);
+  }
+
+  /**
+   * The settings, with each option the browser development boundary does not allow set back to its
+   * default where it differs: such an option runs a process outside the boundary.
+   */
   private async loadBoundarySafeAppSettings(): Promise<TaskManagerAppSettings> {
     const stored = await this.appSettingsStore.get();
-    if (
-      !this.browserDevAgentBoundary ||
-      codexExternalToolsAreDisabled(stored.codexExternalTools)
-    ) {
-      return stored;
+    if (!this.browserDevAgentBoundary) return stored;
+    const reset = Object.fromEntries(this.runtimeRegistry.list().flatMap(({ descriptor }) => {
+      const values = stored.runtimeOptions[descriptor.id] ?? {};
+      const outside = (descriptor.options ?? []).filter((option) => !option.browserDev && (values[option.id] ?? option.default) !== option.default);
+      return outside.length ? [[descriptor.id, Object.fromEntries(outside.map((option) => [option.id, option.default]))]] : [];
+    }));
+    return Object.keys(reset).length ? this.appSettingsStore.update({ runtimeOptions: reset }) : stored;
+  }
+
+  /** Refuses an option its runtime does not declare, a value outside its choices, and one the browser development boundary does not allow. */
+  private assertDeclaredOptions(descriptor: AgentRuntimeDescriptor, options: Readonly<Record<string, string>>): void {
+    for (const [id, value] of Object.entries(options)) {
+      const option = descriptor.options?.find((candidate) => candidate.id === id);
+      if (!option) throw new Error(`${descriptor.displayName} has no option ${id}.`);
+      const values = option.type === 'switch' ? ['on', 'off'] : (option.choices ?? []).map((choice) => choice.value);
+      if (!values.includes(value)) throw new Error(`${option.label} cannot be ${value}.`);
+      if (this.browserDevAgentBoundary && !option.browserDev && value !== option.default) {
+        throw new Error(`${option.label} runs outside the browser development server's loopback boundary. Use the desktop app to change it.`);
+      }
     }
-    return this.appSettingsStore.update({
-      codexExternalTools: { ...DEFAULT_CODEX_EXTERNAL_TOOL_SETTINGS }
-    });
   }
 
   private async assertRuntimeEnablementValid(
     prospective: TaskManagerAppSettings,
     current?: TaskManagerAppSettings
   ): Promise<void> {
-    const disabled = new Set(prospective.disabledRuntimeIds);
-    for (const runtimeId of disabled) {
-      this.runtimeRegistry.require(runtimeId);
-    }
-    for (const [purpose, runtimeId] of [
-      ['default task', prospective.defaultRuntimeId],
-      ['prompt refinement', prospective.promptRefinementRuntimeId],
-      ['Preview agent', prospective.previewRecipeGenerationRuntimeId],
-      ['review', prospective.reviewRuntimeId]
-    ] as const) {
-      if (!runtimeId) continue;
-      this.runtimeRegistry.require(runtimeId);
-      if (disabled.has(runtimeId)) {
-        throw new Error(
-          `${this.runtimeRegistry.require(runtimeId).descriptor.displayName} cannot be disabled while it is the ${purpose} runtime.`
-        );
-      }
+    // A role whose agent is off holds its work with that reason; turning one off is not refused for it.
+    for (const runtimeId of [...prospective.disabledRuntimeIds, prospective.defaultRuntimeId, prospective.promptRefinementRuntimeId,
+      prospective.previewRecipeGenerationRuntimeId, prospective.reviewRuntimeId]) {
+      if (runtimeId) this.runtimeRegistry.require(runtimeId);
     }
     for (const runtimeId of Object.keys(prospective.runtimeExecutablePaths)) {
-      if (runtimeId === 'codex') {
-        throw new Error('Codex does not use a provider runtime executable path.');
-      }
       const adapter = this.runtimeRegistry.require(runtimeId);
       if (!adapter.configureRuntime) {
         throw new Error(
@@ -4029,7 +4455,7 @@ export class TaskManagerService {
     );
     const activeRun = runtimeSnapshot.runs.find((run) => {
       const runtimeId = sessionRuntime.get(run.sessionId);
-      return runtimeId && newlyDisabled.has(runtimeId) && ACTIVE_RUNTIME_RUN_STATUSES.has(run.status);
+      return runtimeId && newlyDisabled.has(runtimeId) && HOLDING_RUNTIME_STATUSES.has(run.status);
     });
     if (activeRun) {
       const runtimeId = sessionRuntime.get(activeRun.sessionId)!;
@@ -4041,9 +4467,8 @@ export class TaskManagerService {
   }
 
   private assertRuntimeEnabled(runtimeId: TaskManagerAppSettings['defaultRuntimeId']): void {
-    if (!this.appSettings.disabledRuntimeIds.includes(runtimeId)) return;
-    const runtime = this.runtimeRegistry.require(runtimeId).descriptor.displayName;
-    throw new Error(`${runtime} is disabled. Enable it in Settings before starting agent work.`);
+    const readiness = roleReadiness(this.appSettings, this.runtimeRegistry.require(runtimeId).descriptor);
+    if (!readiness.ready) throw new Error(`${readiness.reason}. Turn it on in Settings › Agents.`);
   }
 
   private async activeAgentRuntimeIds(): Promise<Set<AgentRuntimeId>> {
@@ -4053,7 +4478,7 @@ export class TaskManagerService {
     );
     const runtimeIds = new Set<AgentRuntimeId>(
       snapshot.runs
-        .filter((run) => ACTIVE_RUNTIME_RUN_STATUSES.has(run.status))
+        .filter((run) => HOLDING_RUNTIME_STATUSES.has(run.status))
         .flatMap((run) => {
           const runtimeId = sessionRuntime.get(run.sessionId);
           return runtimeId ? [runtimeId] : [];
@@ -4383,7 +4808,7 @@ export class TaskManagerService {
       readOnly: true,
       settings: [
         detail.task.agentSettings,
-        latestImplementation?.requestedSettings,
+        latestImplementation ? withoutConnection(latestImplementation.requestedSettings) : undefined,
         { runtimeId: detail.task.runtimeId }
       ]
     });
@@ -4392,19 +4817,10 @@ export class TaskManagerService {
   /** Startup also clears registrations an earlier process left in available repositories. */
   private async sweepSnapshotsOnStartup(): Promise<void> {
     const { repositories } = await this.store.snapshot();
-    await this.snapshots.sweep(repositories
-      .filter((repository) => repository.kind === 'USER_REGISTERED' && repository.status === 'AVAILABLE')
-      .map((repository) => repository.path));
-  }
-
-  async syncAgentGoal(input: SyncAgentGoalRequest) {
-    return this.withRuntimeOperation(async () => {
-      await this.assertAgentRuntimeAvailable();
-      const task = await this.requireTask(input.taskId);
-      this.assertNormalTask(task, 'Goal synchronization');
-      this.assertRuntimeEnabled(task.runtimeId);
-      return this.agents.syncGoal(task, input.sessionId);
-    });
+    const available = repositories
+      .filter((repository) => isWorkRepository(repository) && repository.status === 'AVAILABLE')
+      .map((repository) => repository.path);
+    await this.snapshots.sweep(available);
   }
 
   respondToInteraction(input: RespondToInteractionRequest) {
@@ -4462,6 +4878,9 @@ export class TaskManagerService {
     ]);
 
     const cleanupResults = [
+      // A sign-in in progress ends with its process; its connection stays where it was.
+      await settleOwnedWork(this.connectionStartup),
+      await settleOwnedWork(this.connections.shutdown()),
       await settleOwnedWork(this.discourseHost?.beginShutdown()),
       await settleOwnedWork(this.designUpdates?.beginShutdown()),
       await settleOwnedWork(this.agents.shutdown()),
@@ -4493,6 +4912,12 @@ export class TaskManagerService {
     return this.discourseHost.service;
   }
 
+  /** A task's application preview changed in a way only Previewhost saw: a review waits, or an attempt settled. */
+  private async previewChanged(name: string): Promise<void> {
+    const worktree = (await this.store.snapshot()).worktrees.find(item => `tm-${item.id}` === name);
+    if (worktree) this.events.emit({ type: 'preview.updated', taskId: worktree.taskId, worktreeId: worktree.id, payload: {}, at: new Date().toISOString() });
+  }
+
   private async applicationWorktree(taskId: string): Promise<WorktreeRecord> {
     this.assertPreviewEnabled();
     const task = await this.requireRepositoryPreviewTask(taskId, 'Application preview');
@@ -4519,9 +4944,9 @@ export class TaskManagerService {
     });
   }
 
-  listApplicationPreviews: ApplicationPreviewApi['listApplicationPreviews'] = async () => {
+  listApplicationPreviews: HostOperations['listApplicationPreviews'] = async () => {
     this.assertPreviewEnabled();
-    const [snapshot, previews] = await Promise.all([this.store.snapshot(), this.applications.owner().list()]);
+    const [snapshot, previews] = await Promise.all([this.store.snapshot(), this.applications.list()]);
     const worktrees = new Map(snapshot.worktrees.map(worktree => [this.applications.name(worktree), worktree]));
     const tasks = new Map(snapshot.tasks.map(task => [task.id, task]));
     const repositories = new Map(snapshot.repositories.map(repository => [repository.id, repository]));
@@ -4545,7 +4970,7 @@ export class TaskManagerService {
     });
   };
 
-  getApplicationPreview: ApplicationPreviewApi['getApplicationPreview'] = async ({ taskId }) => {
+  getApplicationPreview: HostOperations['getApplicationPreview'] = async ({ taskId }) => {
     const snapshot = await this.applications.read(await this.applicationWorktree(taskId));
     if ((await this.requireTask(taskId)).kind !== 'DESIGN') return snapshot;
     return { ...snapshot, designAttempts: (await this.store.getPreviewGenerations(taskId)).flatMap(generation => generation.runtimeAttemptId ? [generation.runtimeAttemptId] : []) };
@@ -4557,52 +4982,52 @@ export class TaskManagerService {
     }
   }
 
-  readApplicationPreviewFile: ApplicationPreviewApi['readApplicationPreviewFile'] = async input => ({
+  readApplicationPreviewFile: HostOperations['readApplicationPreviewFile'] = async input => ({
     ...await this.applications.readFile(await this.applicationWorktree(input.taskId)),
     ...(input.draftId ? { original: this.previewRecipeGenerator.reviewedFile(input.taskId, input.draftId) } : {})
   });
 
-  saveApplicationPreviewFile: ApplicationPreviewApi['saveApplicationPreviewFile'] = input => this.withApplicationMutation(input.taskId, 'configure', async () =>
+  saveApplicationPreviewFile: HostOperations['saveApplicationPreviewFile'] = input => this.withApplicationMutation(input.taskId, 'configure', async () =>
     this.applications.saveFile(await this.applicationWorktree(input.taskId), input.original, input.text));
 
-  chooseApplicationPreviewFile: ApplicationPreviewApi['chooseApplicationPreviewFile'] = input => this.withApplicationMutation(input.taskId, 'configure', async () =>
+  chooseApplicationPreviewFile: HostOperations['chooseApplicationPreviewFile'] = input => this.withApplicationMutation(input.taskId, 'configure', async () =>
     this.applications.chooseFile(await this.applicationWorktree(input.taskId), input.keep, input.files));
 
-  startRetainedApplicationPreview: ApplicationPreviewApi['startRetainedApplicationPreview'] = input => this.withApplicationMutation(input.taskId, 'configure', async () =>
+  startRetainedApplicationPreview: HostOperations['startRetainedApplicationPreview'] = input => this.withApplicationMutation(input.taskId, 'configure', async () =>
     this.applications.startRetained(await this.applicationWorktree(input.taskId),
       (attemptId) => this.assertEditableApplicationAttempt(input.taskId, attemptId)));
 
-  inspectApplicationPreviewSetup: ApplicationPreviewApi['inspectApplicationPreviewSetup'] = async input =>
+  inspectApplicationPreviewSetup: HostOperations['inspectApplicationPreviewSetup'] = async input =>
     this.applications.inspectSetup(await this.applicationWorktree(input.taskId));
 
-  connectApplicationPreviewSource: ApplicationPreviewApi['connectApplicationPreviewSource'] = input => this.withApplicationMutation(input.taskId, 'configure', async () => {
+  connectApplicationPreviewSource: HostOperations['connectApplicationPreviewSource'] = input => this.withApplicationMutation(input.taskId, 'configure', async () => {
     if (input.attemptId) await this.assertEditableApplicationAttempt(input.taskId, input.attemptId);
     return this.applications.connectSource(await this.applicationWorktree(input.taskId), input);
   });
 
-  startApplicationPreview: ApplicationPreviewApi['startApplicationPreview'] = input =>
+  startApplicationPreview: HostOperations['startApplicationPreview'] = input =>
     this.withApplicationMutation(input.taskId, 'configure', async () => {
       await this.applicationWorktree(input.taskId);
       const context = await this.requirePreviewContext(input.taskId);
       return this.applications.start(context.worktree);
     });
 
-  approveApplicationPreview: ApplicationPreviewApi['approveApplicationPreview'] = input => this.withControlAction(async () =>
+  approveApplicationPreview: HostOperations['approveApplicationPreview'] = input => this.withControlAction(async () =>
     this.applications.approve(await this.applicationWorktree(input.taskId), input.attemptId));
 
-  stopApplicationPreview: ApplicationPreviewApi['stopApplicationPreview'] = input => this.withApplicationMutation(input.taskId, 'cleanup', async () => {
+  stopApplicationPreview: HostOperations['stopApplicationPreview'] = input => this.withApplicationMutation(input.taskId, 'cleanup', async () => {
     const worktree = await this.applicationWorktree(input.taskId);
-    await this.applications.owner().stop(this.applications.name(worktree), { expected: input.expected });
+    await (await this.applications.host()).stop(this.applications.name(worktree), { expected: input.expected });
     if ((await this.requireTask(input.taskId)).kind === 'DESIGN') await this.designPreviews.stopTask(input.taskId);
     return this.applications.read(worktree);
  });
 
-  cancelApplicationPreview: ApplicationPreviewApi['cancelApplicationPreview'] = input => this.withControlAction(async () => {
+  cancelApplicationPreview: HostOperations['cancelApplicationPreview'] = input => this.withControlAction(async () => {
     const worktree = await this.applicationWorktree(input.taskId);
     return this.applications.cancel(worktree, input.attemptId);
  });
 
-  openApplicationPreview: ApplicationPreviewApi['openApplicationPreview'] = async input => {
+  openApplicationPreview: HostOperations['openApplicationPreview'] = async input => {
     this.assertPreviewEnabled();
     const task = await this.requireTask(input.taskId);
     const worktree = input.worktreeId ? await this.store.getWorktree(input.worktreeId) : await this.requireWorktree(task);
@@ -4619,32 +5044,26 @@ export class TaskManagerService {
     return this.applications.open(worktree, input.attemptId, input.service);
   };
 
-  readApplicationPreviewLogs: ApplicationPreviewApi['readApplicationPreviewLogs'] = async input => {
+  readApplicationPreviewLogs: HostOperations['readApplicationPreviewLogs'] = async input => {
     const worktree = await this.applicationWorktree(input.taskId);
-    return this.applications.owner().logs(this.applications.name(worktree), input.attemptId,
+    return (await this.applications.host()).logs(this.applications.name(worktree), input.attemptId,
       { source: input.source, after: input.after, maxBytes: input.maxBytes });
   };
 
-  inspectApplicationPreviewConfiguration: ApplicationPreviewApi['inspectApplicationPreviewConfiguration'] = async input => {
-    const worktree = await this.applicationWorktree(input.taskId);
-    await this.applications.allowWorktree(worktree);
-    return this.applications.owner().configureBindings(this.applications.name(worktree), input.attemptId, input.changes, { operation: 'inspect' });
-  };
+  /** A run's configuration, read leaving Previewhost's source roots as they were. */
+  inspectApplicationPreviewConfiguration: HostOperations['inspectApplicationPreviewConfiguration'] = async input =>
+    this.applications.inspectConfiguration(await this.applicationWorktree(input.taskId), input.attemptId, input.changes);
 
-  rerunApplicationPreviewJob: ApplicationPreviewApi['rerunApplicationPreviewJob'] = input => this.withApplicationMutation(input.taskId, 'repair', async () => {
+  rerunApplicationPreviewJob: HostOperations['rerunApplicationPreviewJob'] = input => this.withApplicationMutation(input.taskId, 'repair', async () =>
+    this.applications.rerunJob(await this.applicationWorktree(input.taskId), input.attemptId, input.job));
+
+  deleteApplicationPreviewData: HostOperations['deleteApplicationPreviewData'] = input => this.withApplicationMutation(input.taskId, 'repair', async () => {
     const worktree = await this.applicationWorktree(input.taskId);
-    await this.applications.allowWorktree(worktree);
-    await this.applications.owner().rerunJob(this.applications.name(worktree), input.attemptId, input.job);
+    await (await this.applications.host()).deleteData(this.applications.name(worktree), { expected: input.expected });
     return this.applications.read(worktree);
  });
 
-  deleteApplicationPreviewData: ApplicationPreviewApi['deleteApplicationPreviewData'] = input => this.withApplicationMutation(input.taskId, 'repair', async () => {
-    const worktree = await this.applicationWorktree(input.taskId);
-    await this.applications.owner().deleteData(this.applications.name(worktree), { expected: input.expected });
-    return this.applications.read(worktree);
- });
-
-  get previewSecrets(): import('../../shared/applicationPreview').PreviewSecretsApi {
+  get previewSecrets(): PreviewSecretsMethods {
     const secrets = this.applications.secrets;
     return {
       has: input => this.withControlAction(() => secrets.has(input)),
@@ -4770,6 +5189,7 @@ export class TaskManagerService {
 
   /** Runtime, model and provider defaults for the Preview agent, from Settings. */
   private previewAgentDefaultSettings(): AgentExecutionSettings {
+    // Its connection is its provider's active source, which its turn resolves.
     return {
       runtimeId: this.appSettings.previewRecipeGenerationRuntimeId ?? this.appSettings.defaultRuntimeId,
       model: this.appSettings.previewRecipeGenerationModel ?? undefined,
@@ -4792,9 +5212,13 @@ export class TaskManagerService {
     });
   }
 
-  /** Main-process-only route resolution for the isolated Design canvas. */
-  async resolveDesignCanvasRoute(input: OpenPreviewRequest): Promise<ResolvedPreviewRoute> {
-    await this.assertCurrentDesignPreviewRoute(input);
+  /** Main-process-only route resolution for the isolated Design canvas: the revision it asks for, while current. */
+  async resolveDesignCanvasRoute(input: DesignCanvasRouteIdentity): Promise<ResolvedPreviewRoute> {
+    this.assertPreviewEnabled();
+    const task = await this.requireTask(input.taskId);
+    if (task.kind !== 'DESIGN') {
+      throw new Error('The in-app canvas is available only for Designs.');
+    }
     return this.designPreviews.resolveDesignCanvasRoute(input);
   }
 
@@ -4839,7 +5263,11 @@ export class TaskManagerService {
   async refreshEvidence(input: RefreshEvidenceRequest): Promise<GitSnapshotRecord> {
     const pending = this.taskActionLocks.get(input.taskId);
     if (pending?.label === 'Git observation') return pending.work as Promise<GitSnapshotRecord>;
-    return this.withTaskAction(input.taskId, 'Git observation', () => this.refreshEvidenceInternal(input));
+    // A completed turn whose Git outcome is still open is decided first.
+    return this.withTaskAction(input.taskId, 'Git observation', async () => {
+      await this.requireTaskWithPostRunEvidence(input.taskId);
+      return this.refreshEvidenceInternal(input);
+    });
   }
 
   reconnectWorktree(input: ReconnectWorktreeRequest): Promise<WorktreeRecord> {
@@ -4884,7 +5312,6 @@ export class TaskManagerService {
       ...worktree, worktreePath: observed.worktreePath, headSha: current.headSha,
       baseRef, baseSha, status: 'PRESENT', error: undefined
     }, evidence);
-    const detail = await this.store.getTaskDetail(taskId);
     this.events.emit({ type: 'task.updated', taskId, payload: await this.requireTask(taskId), at: new Date().toISOString() });
     return stored;
   }
@@ -4941,6 +5368,7 @@ export class TaskManagerService {
     return storedSnapshot;
   }
 
+  /** The person the loan this runs in names authors and commits it, else the machine's own Git identity. */
   async createDeliveryCommit(input: CreateDeliveryCommitRequest): Promise<GitSnapshotRecord> {
     return this.withTaskAction(input.taskId, 'Delivery', () =>
       this.createDeliveryCommitUnlocked(input)
@@ -4983,6 +5411,8 @@ export class TaskManagerService {
    */
   private async commitWorktree(task: Task, worktree: WorktreeRecord, kind: 'TASK' | 'MERGE'): Promise<GitSnapshotRecord> {
     const options = taskGitWriteOptions(task);
+    // Task Monki commits on the task's own branch, never on whatever the worktree has out since.
+    if (worktree.ownership === 'MANAGED') await assertTaskBranchCheckedOut(worktree);
     await git(worktree.worktreePath, ['add', '-A'], options);
     if (kind === 'MERGE') {
       // The message the merge wrote, without Git's comment lines naming the conflicts.
@@ -5013,20 +5443,29 @@ export class TaskManagerService {
   async preflightGitHub(input: GitHubPreflightRequest) {
     const task = await this.requireTask(input.taskId);
     this.assertNormalTask(task, 'Preflight');
-    const worktree = await this.requireWorktree(task);
-    const preflight = await (await this.deliveryFor(task, worktree)).preflight(task, worktree, (await this.linkedPushRemote(task, worktree))?.remote);
+    return this.preflightDelivery(task, await this.requireWorktree(task), await this.deliveryOf(task));
+  }
+
+  private async preflightDelivery(task: Task, worktree: WorktreeRecord, delivery: PullRequestDelivery | undefined) {
+    const preflight = delivery
+      ? await delivery.preflight(task, worktree, await this.linkedPushRemote(task, worktree))
+      : { taskId: task.id, iterationId: worktree.iterationId, worktreeId: worktree.id, status: 'MISSING_REMOTE' as const, error: LOCAL_ONLY_DELIVERY };
     const stored = await this.store.recordGitHubPreflight(preflight);
     this.emitGitHubUpdate(task.id, worktree, stored);
     return stored;
   }
 
   async publishBranch(input: PublishBranchRequest) {
-    return this.withTaskAction(input.taskId, 'Delivery', () =>
-      this.publishBranchUnlocked(input)
-    );
+    return this.withTaskAction(input.taskId, 'Delivery', async () => {
+        return this.publishBranchUnlocked(input);
+    });
   }
 
-  private async publishBranchUnlocked(input: PublishBranchRequest) {
+  /**
+   * A delivery commit this makes is authored and committed by the person the loan it runs in names.
+   * `known`: the task's delivery, where the operation already read it.
+   */
+  private async publishBranchUnlocked(input: PublishBranchRequest, known?: PullRequestDelivery) {
     const task = await this.requireTaskWithPostRunEvidence(input.taskId);
     this.assertNormalTask(task, 'Delivery');
     this.assertImplementationOutcomeReady(task);
@@ -5035,6 +5474,8 @@ export class TaskManagerService {
     const snapshot = await this.store.snapshot();
     this.assertNoActiveTaskRun(snapshot, task.id, 'publishing the branch');
     const worktree = await this.requireWorktree(task);
+    // A fork is refused before anything reaches the host.
+    await this.linkedPushRemote(task, worktree);
     const reconciled = await this.reconcilePendingBranchPublicationBeforeMutation(
       task,
       worktree
@@ -5053,8 +5494,9 @@ export class TaskManagerService {
       return reconciled;
     }
 
-    const githubReady = await this.preflightGitHub({ taskId: task.id });
-    if (githubReady.status !== 'READY') {
+    const delivery = known ?? await this.deliveryOf(task);
+    const githubReady = await this.preflightDelivery(task, worktree, delivery);
+    if (!delivery || githubReady.status !== 'READY') {
       throw new Error(githubReady.error ?? `Preflight is ${githubReady.status}.`);
     }
 
@@ -5063,13 +5505,23 @@ export class TaskManagerService {
       // The repository the push reaches must be the one preflight selected.
       const pushed = await singlePushRepository(worktree.worktreePath, githubReady.remoteName ?? 'origin');
       const selected = githubReady.host && githubReady.owner && githubReady.repo
-        ? { provider: (await this.deliveryFor(task, worktree)).provider, host: githubReady.host, path: `${githubReady.owner}/${githubReady.repo}` }
+        ? { provider: delivery.provider, host: githubReady.host, path: `${githubReady.owner}/${githubReady.repo}` }
         : undefined;
       if (!pushed || !selected || !sameRemoteRepository(pushed.repository, selected)) {
         throw new Error('Select one push destination in the selected repository. Inspect the remote settings before publishing.');
       }
       remoteUrl = pushed.url;
     }
+
+    // A managed task's branch goes only to the repository it first delivered to, by that address.
+    const pushUrl = worktree.ownership === 'MANAGED' ? await this.verifiedPushUrl(task, worktree, githubReady, delivery.provider) : undefined;
+    // Where the branch is on the remote by Task Monki's own records: its last push, and its pull request's
+    // observed head. Refs in the checkout are not read, since whatever works in it can move them.
+    const pullRequest = await this.store.getLatestPullRequest(task.id);
+    const lastPushed = snapshot.branchPublications
+      .filter((record) => record.taskId === task.id && record.branchName === worktree.branchName && record.status === 'PUSHED')
+      .reduce<BranchPublicationRecord | undefined>((latest, record) => !latest || record.updatedAt > latest.updatedAt ? record : latest, undefined);
+    const remoteHeads = [lastPushed?.headSha, pullRequest?.headRefName === worktree.branchName ? pullRequest.headRefOid : undefined];
 
     // The push goes to the URL as configured; records keep it without the credentials it can carry.
     await this.store.recordBranchPublishRequested(
@@ -5079,27 +5531,31 @@ export class TaskManagerService {
       latestGit.headSha,
       remoteUrl && recordedPushUrl(remoteUrl)
     );
-    const publication = await this.github.publishBranch({
+    const { refused, ...publication } = await publishBranch({
       task,
       worktree,
       remoteName: githubReady.remoteName,
       remoteUrl,
+      ...(pushUrl ? { pushUrl } : {}),
       expectedHeadSha: latestGit.headSha,
-      expectedGitCommonDir: latestGit.gitCommonDir
+      expectedGitCommonDir: latestGit.gitCommonDir,
+      remoteHeads,
+      protection: delivery.pushProtection
     });
     const stored = await this.store.recordBranchPublication(recordablePublication(publication));
     this.emitGitHubUpdate(task.id, worktree, stored);
-    if (stored.status !== 'PUSHED') {
-      throw new Error(stored.error ?? 'Branch publication failed.');
-    }
+    if (stored.status !== 'PUSHED') throw publicationFailed(stored, refused, 'Branch publication failed.');
     await this.refreshEvidenceInternal({ taskId: task.id });
     return stored;
   }
 
+  /**
+   * Delivers the task: commits, pushes, and opens a draft pull request or finds the open one.
+   */
   async createPullRequest(input: CreatePullRequestRequest): Promise<PullRequestSnapshotRecord> {
-    return this.withTaskAction(input.taskId, 'Delivery', () =>
-      this.createPullRequestUnlocked(input)
-    );
+    return this.withTaskAction(input.taskId, 'Delivery', async () => {
+        return this.createPullRequestUnlocked(input);
+    });
   }
 
   private async createPullRequestUnlocked(
@@ -5112,9 +5568,9 @@ export class TaskManagerService {
     const activeSnapshot = await this.store.snapshot();
     this.assertNoActiveTaskRun(activeSnapshot, task.id, 'opening a pull request');
     const worktree = await this.requireWorktree(task);
-    const delivery = await this.deliveryFor(task, worktree);
-    // A task opened from an issue opens its pull request in the issue's repository.
-    const target = await this.deliveryTarget(task, worktree);
+    // A fork is refused before anything reaches the host.
+    await this.linkedPushRemote(task, worktree);
+    const delivery = await this.deliveryFor(task);
     let baseRef = worktree.baseRef;
     if (worktree.ownership === 'EXTERNAL') {
       const observed = await this.refreshEvidenceInternal({ taskId: task.id });
@@ -5129,6 +5585,7 @@ export class TaskManagerService {
       }
     }
     await this.reconcilePendingBranchPublicationBeforeMutation(task, worktree);
+    // The delivery's commits are authored and committed by the person the loan names.
     let latestGit: GitSnapshotRecord | undefined =
       await this.ensureCommittedPublishableGit(task);
     let snapshot = await this.store.snapshot();
@@ -5138,8 +5595,9 @@ export class TaskManagerService {
       'updatedAt'
     );
 
-    if (latestPublication?.status !== 'PUSHED' || latestPublication.headSha !== latestGit.headSha) {
-      latestPublication = await this.publishBranchUnlocked({ taskId: task.id });
+    const pushes = latestPublication?.status !== 'PUSHED' || latestPublication.headSha !== latestGit.headSha;
+    if (pushes) {
+      latestPublication = await this.publishBranchUnlocked({ taskId: task.id }, delivery);
       snapshot = await this.store.snapshot();
       latestGit = latestForIteration(snapshot.gitSnapshots, task.currentIterationId, 'capturedAt');
     }
@@ -5150,13 +5608,28 @@ export class TaskManagerService {
       task,
       gitDiffStat: latestGit.diffStat,
       agentSummary: snapshot.runs.find((run) => run.id === task.currentRunId)?.finalMessage,
-      issueLine: issueReferenceLine(task, input.closeIssue !== false),
-      provider: delivery.provider
+      issueLine: issueReferenceLine(task, input.closeIssue !== false)
     });
     const bodyArtifact = await this.store.recordPullRequestBodyArtifact(task, prBodyContent);
+    // A task opened from an issue opens its pull request in the issue's repository; any other, where
+    // its branch was just pushed. Read after the push, which records that repository first.
+    const target = await this.deliveryTarget(task, worktree, delivery.provider);
 
     await this.store.recordPullRequestCreateRequested(task, worktree);
-    const sync = await delivery.createOrFindDraftPullRequest({
+    // With its pull request open, Push update's step is the push: a read that fails after a push this
+    // call made keeps the pull request on record and is reported on its own, never as a push that did
+    // not happen. Without a push, the read is the whole step, and its failure is the step's.
+    const recorded = pushes ? await this.store.getLatestPullRequest(task.id) : undefined;
+    const open = (recorded?.status === 'OPEN_DRAFT' || recorded?.status === 'OPEN_READY') && recorded.headRefName === worktree.branchName
+      ? recorded
+      : undefined;
+    let found: PullRequestSync | undefined;
+    if (open) {
+      const read = await this.readAfterPush(task, worktree, open, () => delivery.findOpenPullRequest(worktree, target));
+      if ('kept' in read) return read.kept;
+      found = read.read;
+    }
+    const sync = found ?? await delivery.createOrFindDraftPullRequest({
       worktree,
       baseRef,
       body: prBodyContent,
@@ -5175,19 +5648,25 @@ export class TaskManagerService {
   }
 
   async refreshGitHub(input: RefreshGitHubRequest): Promise<PullRequestSnapshotRecord | undefined> {
+    this.assertAcceptingWork();
+    const task = await this.requireTask(input.taskId);
+    this.assertNormalTask(task, 'Refresh');
+    const worktree = await this.requireWorktree(task);
+    // The task's own pull request is read outside the task's action lock (`readOwnPullRequest`). One
+    // it was opened from, or an imported checkout's, is read with the worktree: a step that holds the task.
+    if (task.remoteSource?.kind !== 'PULL_REQUEST' && worktree.ownership !== 'EXTERNAL') return this.readOwnPullRequest(task, worktree);
     return this.withTaskAction(input.taskId, 'Refresh', async () => {
       const task = await this.requireTask(input.taskId);
       this.assertNormalTask(task, 'Refresh');
       const worktree = await this.requireWorktree(task);
+      await this.assertPullRequestReadDue(task);
       if (task.remoteSource?.kind === 'PULL_REQUEST') return this.refreshOpenedPullRequest(task, worktree);
+      // An imported checkout: its evidence, then its pull request, or one found for its branch.
       const latest = await this.store.getLatestPullRequest(task.id);
-      if (!latest?.number && !latest?.url && worktree.ownership !== 'EXTERNAL') {
-        return undefined;
-      }
       try {
-        if (worktree.ownership === 'EXTERNAL') await this.refreshEvidenceInternal({ taskId: task.id });
-        const delivery = await this.deliveryFor(task, worktree);
-        const target = await this.deliveryTarget(task, worktree);
+        await this.refreshEvidenceInternal({ taskId: task.id });
+        const delivery = await this.deliveryFor(task);
+        const target = await this.deliveryTarget(task, worktree, delivery.provider);
         const sync = latest?.number || latest?.url
           ? await delivery.viewPullRequest(worktree, latest.number ?? latest.url ?? worktree.branchName, target)
           : await delivery.findOpenPullRequest(worktree, target);
@@ -5206,10 +5685,36 @@ export class TaskManagerService {
     });
   }
 
+  /**
+   * A read of the task's own pull request that holds no other step: Stop, an answer to the agent or a
+   * message never waits on GitHub. Only the record is ordered with the other steps' readings: one
+   * recorded while this read was under way is newer, and this one is dropped for it.
+   */
+  private async readOwnPullRequest(task: Task, worktree: WorktreeRecord): Promise<PullRequestSnapshotRecord | undefined> {
+    await this.assertPullRequestReadDue(task);
+    const latest = await this.store.getLatestPullRequest(task.id);
+    if (!latest || (!latest.number && !latest.url)) return undefined;
+    try {
+      const delivery = await this.deliveryFor(task);
+      const target = await this.deliveryTarget(task, worktree, delivery.provider);
+      const sync = await delivery.viewPullRequest(worktree, latest.number ?? latest.url ?? worktree.branchName, target);
+      // A merge read here completes the task only once the finished turn's evidence is recorded.
+      const currentTask = await this.requireTask(task.id);
+      if (currentTask.currentRunId) await this.ensurePostRunEvidence(currentTask.currentRunId);
+      const stored = await this.store.recordPullRequestReading(sync, latest.id);
+      if (!stored) return this.store.getLatestPullRequest(task.id);
+      this.emitGitHubUpdate(task.id, worktree, stored);
+      return stored;
+    } catch (error) {
+      await this.recordGitHubSyncFailure(task, worktree, 'pull-request-refresh', error);
+      throw error;
+    }
+  }
+
   /** Marks the task's draft pull request ready for review; the person's step on the platform. */
   async markPullRequestReady(input: MarkPullRequestReadyRequest): Promise<PullRequestSnapshotRecord> {
     return this.withTaskAction(input.taskId, 'Ready for review', async () => {
-      const task = await this.requireTask(input.taskId);
+        const task = await this.requireTask(input.taskId);
       this.assertNormalTask(task, 'Ready for review');
       const action = await this.pullRequestAction(task);
       if (action.latest.status !== 'OPEN_DRAFT') throw new Error(`The ${action.noun} is not a draft.`);
@@ -5220,11 +5725,14 @@ export class TaskManagerService {
     });
   }
 
-  /** How the platform lets the task's pull request merge: read-only, for the merge dialog. */
+  /**
+   * How the platform lets the task's pull request merge, and on GitHub whether the person may merge
+   * it now: read-only, for the merge dialog. The person is the account the link lent this read as.
+   */
   async readPullRequestMergeOptions(input: ReadPullRequestMergeOptionsRequest): Promise<PullRequestMergeOptions> {
     const task = await this.requireTask(input.taskId);
     const action = await this.pullRequestAction(task);
-    return action.delivery.readMergeOptions(action.worktree, action.address);
+    return action.delivery.readMergeOptions(action.worktree, action.address, { login: currentGitHostCredential()?.login });
   }
 
   /**
@@ -5235,7 +5743,7 @@ export class TaskManagerService {
   async mergePullRequest(input: MergePullRequestRequest): Promise<PullRequestSnapshotRecord> {
     assertMergePullRequestRequest(input);
     return this.withTaskAction(input.taskId, 'Merge', async () => {
-      const task = await this.requireTaskWithPostRunEvidence(input.taskId);
+        const task = await this.requireTaskWithPostRunEvidence(input.taskId);
       this.assertNormalTask(task, 'Merge');
       const action = await this.pullRequestAction(task);
       const { latest, noun, worktree } = action;
@@ -5263,6 +5771,7 @@ export class TaskManagerService {
       await action.delivery.mergePullRequest(worktree, action.address, {
         method: input.method,
         expectedHeadSha: input.expectedHeadSha,
+        ...(options.base ? { base: options.base } : {}),
         ...(deleteBranch ? { deleteBranch } : {})
       });
       // The merge landed; a read that fails afterwards must not report it refused. The next refresh records it.
@@ -5405,7 +5914,7 @@ export class TaskManagerService {
       if (failed.length === 0) throw new Error('No check failed for the current head. Refresh, then try again.');
       let started: number;
       try {
-        started = await delivery.rerunFailedChecks(worktree, address, failed);
+        started = await delivery.rerunFailedChecks(worktree, address, failed, latest.headRefOid);
       } catch (error) {
         throw new Error(remoteWorkMessage(error));
       }
@@ -5436,12 +5945,15 @@ export class TaskManagerService {
     const { delivery, worktree, address, latest } = await this.pullRequestAction(task);
     const failing = await this.failedChecks(task, latest);
     const logs: PullRequestCheckLog[] = [];
+    if (failing.length === 0) return logs;
+    // One reading of the platform's jobs serves every check: one that is none of them answers at once.
+    const readCheckLog = await delivery.checkLogReader(worktree, address, latest.headRefOid);
     let reads = CHECK_LOG_LIMITS.checks;
     // Side by side, a few at a time: a check the platform serves no log for answers at once and is passed over.
     for (let next = 0; reads > 0 && next < failing.length;) {
       const batch = failing.slice(next, next + reads);
       next += batch.length;
-      const read = await Promise.all(batch.map((check) => delivery.readCheckLog(worktree, address, check).then(
+      const read = await Promise.all(batch.map((check) => readCheckLog(check).then(
         (raw) => ({ check, served: raw !== undefined, raw }),
         () => ({ check, served: true, raw: undefined })
       )));
@@ -5450,7 +5962,7 @@ export class TaskManagerService {
         reads -= 1;
         // The log goes to the agent, so a token it printed is redacted; only the end is kept, so only
         // the end is redacted, before the last cut can split a token: a job's log can run to megabytes.
-        const bounded = raw === undefined ? undefined : boundCheckLog(raw, redactCredentialText);
+        const bounded = raw === undefined ? undefined : boundCheckLog(raw.text, redactCredentialText, raw.cut);
         if (!bounded?.text) continue;
         logs.push({ name: check.name, ...(check.link ? { link: check.link } : {}), truncated: bounded.truncated, text: bounded.text });
       }
@@ -5494,7 +6006,7 @@ export class TaskManagerService {
       } else {
         ref = latest.headRefName ?? `the ${noun}`;
         sha = latest.headRefOid;
-        fetchRef = pullRequestHeadRef(action.delivery.provider, latest.number);
+        fetchRef = this.remoteWork.pullRequestHeadRef(action.delivery.provider, latest.number);
       }
       if (!isGitObjectId(sha)) throw new Error(`Could not read ${ref} on the platform.`);
       await fetchRemoteObjects(repository.path, remote, [fetchRef]);
@@ -5554,11 +6066,11 @@ export class TaskManagerService {
         // The agent edits conflict markers; keeping one side of a binary, a deletion or a link is the person's choice.
         const choices = conflicts.filter((file) => !file.lines).map((file) => file.path);
         if (choices.length === 0) return conflicts.map((file) => file.path);
-        await git(worktree.worktreePath, ['merge', '--abort'], taskGitWriteOptions(task));
+        await git(worktree.worktreePath, ['merge', '--abort'], taskGitOptions(task));
         throw new Error(`${fileList(choices)} cannot be merged line by line. Merge ${ref} in your editor or Git client.`);
       }
       if (await gitSucceeds(worktree.worktreePath, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])) {
-        await git(worktree.worktreePath, ['merge', '--abort'], taskGitWriteOptions(task));
+        await git(worktree.worktreePath, ['merge', '--abort'], taskGitOptions(task));
       }
       throw new Error(`Git could not merge ${ref}: ${safeCliMessage(error)}`);
     }
@@ -5586,6 +6098,16 @@ export class TaskManagerService {
     return true;
   }
 
+  /**
+   * A new task's settings: a connection it names is its own (`system:<runtime>` the person's
+   * own login, stored as none); one that names none runs each turn on its provider's active source.
+   */
+  private newTaskSettings(runtimeId: string, settings: AgentExecutionSettings | undefined): AgentExecutionSettings {
+    const { connectionId: named, ...rest } = settings ?? {};
+    const connectionId = named === undefined ? undefined : storedConnectionId(runtimeId, named);
+    return { ...rest, runtimeId, ...(connectionId ? { connectionId } : {}) };
+  }
+
   /** The runtime of work brought in from a checkout or a pull request: the request's, else the default. */
   private requireImportRuntime(input: { runtimeId?: string; agentSettings?: { runtimeId?: string } }): string {
     const runtimeId = input.runtimeId ?? input.agentSettings?.runtimeId ?? this.appSettings.defaultRuntimeId;
@@ -5611,7 +6133,7 @@ export class TaskManagerService {
     noun: string;
   }> {
     const worktree = await this.requireWorktree(task);
-    const delivery = await this.deliveryFor(task, worktree);
+    const delivery = await this.deliveryFor(task);
     const noun = remoteWorkNoun(delivery.provider, 'PULL_REQUEST');
     const latest = await this.store.getLatestPullRequest(task.id);
     if (!latest?.number || !latest.url) throw new Error(`The task has no ${noun}.`);
@@ -5641,7 +6163,7 @@ export class TaskManagerService {
     landed?: (sync: PullRequestSync) => boolean
   ): Promise<PullRequestSnapshotRecord> {
     const stored = await this.observePullRequest(task, action.worktree, action.delivery, action.latest.number,
-      await this.deliveryTarget(task, action.worktree), landed);
+      await this.deliveryTarget(task, action.worktree, action.delivery.provider), landed);
     if (task.remoteSource?.kind === 'PULL_REQUEST') {
       await this.refreshEvidenceInternal({ taskId: task.id }, { persistOnlyIfChanged: true }).catch(() => undefined);
     }
@@ -5660,6 +6182,8 @@ export class TaskManagerService {
         ? await this.requireTaskWithPostRunEvidence(input.taskId)
         : await this.requireTask(input.taskId);
       this.assertNormalTask(task, 'Workflow transition');
+      // The turn's Git outcome, decided just now, may already have moved it there.
+      if (input.toPhase === 'REVIEW' && task.workflowPhase === 'REVIEW') return task;
       const currentWorktree = task.currentWorktreeId ? await this.store.getWorktree(task.currentWorktreeId) : undefined;
       if (input.toPhase === 'REVIEW' && currentWorktree?.ownership === 'EXTERNAL') {
         await this.refreshEvidenceInternal({ taskId: task.id });
@@ -5704,7 +6228,8 @@ export class TaskManagerService {
         ciPullRequestNumber: latestCi?.pullRequestNumber,
         mergeStatus: latestMerge?.status,
         mergeHeadSha: latestMerge?.headSha,
-        mergePullRequestNumber: latestMerge?.pullRequestNumber
+        mergePullRequestNumber: latestMerge?.pullRequestNumber,
+        ...(task.workflowPhase === 'ARCHIVED' ? { archivedFrom: phaseArchivedFrom(snapshot.events.filter((event) => event.taskId === task.id)) } : {})
       });
       if (blockedReason) {
         await this.store.recordBlockedTransition(task, input.toPhase, blockedReason);
@@ -5712,13 +6237,35 @@ export class TaskManagerService {
       }
 
       await this.holdTaskQueue(task.id, 'The task moved to another phase. Review the remaining instructions.');
-      const transitioned = await this.store.transitionTask(task.id, input.toPhase, 'Guarded transition accepted.');
+      const transitioned = await this.store.transitionTask(task.id, input.toPhase, GUARDED_TRANSITION_REASON);
       if (input.toPhase === 'ARCHIVED') {
+        await this.stopArchivedTaskWork(task, currentWorktree);
         // Startup and shutdown sweeps retry a removal that fails here.
         await this.sideQuestions.removeTask(task.id).catch(() => undefined);
       }
+      // Whoever follows the task hears that it moved, as another window does.
+      this.events.emit({ type: 'task.updated', taskId: task.id, payload: transitioned, at: new Date().toISOString() });
       return transitioned;
     });
+  }
+
+  /**
+   * An archived task keeps its records and its worktree, and nothing of it runs: its preview stops
+   * with its data kept, and its agent's sessions are released. Reopen starts each again when it is
+   * next used.
+   */
+  private async stopArchivedTaskWork(task: Task, worktree: WorktreeRecord | undefined): Promise<void> {
+    if (this.previewEnabled && worktree) await this.applications.stopForArchive(worktree);
+    await this.withRuntimeOperation(() => this.agents.releaseTask(task.id));
+  }
+
+  /** Reopen undoes Archive: the task goes back to the phase it was archived from, under that phase's guard. */
+  async reopenTask(input: ReopenTaskRequest): Promise<Task> {
+    const task = await this.requireTask(input.taskId);
+    if (task.workflowPhase !== 'ARCHIVED') throw new Error('The task is not archived.');
+    const toPhase = phaseArchivedFrom((await this.store.snapshot()).events.filter((event) => event.taskId === task.id));
+    if (!toPhase) throw new Error('Task Monki has no record of where this task was archived from. Create it again instead.');
+    return this.transitionTask({ taskId: task.id, toPhase });
   }
 
   async deleteTask(input: DeleteTaskRequest): Promise<DeleteTaskResult> {
@@ -5779,7 +6326,7 @@ export class TaskManagerService {
           this.store.deleteTask(task.id)
         );
         await this.agentRuntimeStore.purgeTask(task.id).catch(() => undefined);
-        const result = { taskId: task.id, removedWorktree };
+        const result: DeleteTaskResult = { taskId: task.id, removedWorktree };
         this.events.emit({
           type: 'task.deleted',
           taskId: task.id,
@@ -5826,7 +6373,7 @@ export class TaskManagerService {
     if (removeWorktree) {
       for (const worktree of snapshot.worktrees.filter((item) => item.taskId === task.id)) {
         const repository = await this.requireAvailableRepository(worktree.repositoryId);
-        if (repository.kind === 'USER_REGISTERED') {
+        if (isWorkRepository(repository)) {
           await worktreeOwner.inspectRemoval(worktree, repository.path, { preserveIgnored: true });
         }
       }
@@ -5955,23 +6502,33 @@ export class TaskManagerService {
     );
   }
 
+  /**
+   * Task Monki's Git outcome of a completed implementation turn, decided once from its post-run
+   * snapshot: the task enters Review, or stays In Progress blocked with its cause. A provider's
+   * completion leaves the phase alone, so a turn waits In Progress until this is recorded.
+   */
   private async reconcileImplementationOutcome(
+    run: RunRecord,
+    after: GitSnapshotRecord
+  ): Promise<void> {
+    const decision = (this.outcomeDecisions.get(run.id) ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(() => this.decideImplementationOutcome(run, after));
+    this.outcomeDecisions.set(run.id, decision);
+    try {
+      await decision;
+    } finally {
+      if (this.outcomeDecisions.get(run.id) === decision) this.outcomeDecisions.delete(run.id);
+    }
+  }
+
+  private async decideImplementationOutcome(
     run: RunRecord,
     after: GitSnapshotRecord
   ): Promise<void> {
     const state = await this.store.snapshot();
     const task = state.tasks.find((candidate) => candidate.id === run.taskId);
-    if (
-      task?.currentRunId !== run.id ||
-      !['IN_PROGRESS', 'REVIEW'].includes(task.workflowPhase) ||
-      getImplementationRetryReason(task)
-    ) {
-      return;
-    }
-    const rejectedExecution = state.interactionRequests.find((interaction) =>
-      isRejectedExecutionInteraction(interaction, run.id)
-    );
-    if (!rejectedExecution) {
+    if (!task || !awaitsImplementationOutcome(task, run)) {
       return;
     }
     const before = state.gitSnapshots.find(
@@ -5980,17 +6537,14 @@ export class TaskManagerService {
     if (!before) {
       throw new Error(`Run ${run.id} is missing its pre-run Git evidence.`);
     }
-    if (
-      before.headSha !== after.headSha ||
-      before.dirtyFingerprint !== after.dirtyFingerprint
-    ) {
-      return;
-    }
-    const outcome = rejectedExecution.status === 'CANCELED' ? 'canceled' : 'declined';
-    const reason = `A provider execution request was ${outcome} and this run produced no Git change. Retry the implementation or continue unfinished work before review.`;
+    const blocker = implementationOutcomeBlocker(
+      before,
+      after,
+      state.interactionRequests.find((interaction) => isRejectedExecutionInteraction(interaction, run.id))
+    );
     await this.store.appendEvent(
       createDomainEvent({
-        type: 'IMPLEMENTATION_OUTCOME_BLOCKED',
+        type: blocker ? 'IMPLEMENTATION_OUTCOME_BLOCKED' : 'IMPLEMENTATION_OUTCOME_READY',
         taskId: task.id,
         iterationId: run.iterationId,
         runId: run.id,
@@ -5998,12 +6552,17 @@ export class TaskManagerService {
         agentSessionId: run.sessionId,
         source: 'git',
         payload: {
-          reason,
+          ...blocker,
           beforeGitSnapshotId: before.id,
-          afterGitSnapshotId: after.id
+          afterGitSnapshotId: after.id,
+          // Whether this turn changed the worktree, whatever the outcome: History names a turn by it.
+          turnChanged: before.headSha !== after.headSha || before.dirtyFingerprint !== after.dirtyFingerprint
         }
       })
     );
+    // Every reader learns the phase the outcome set, whichever path decided it.
+    const decided = await this.store.getTask(task.id);
+    if (decided) this.events.emit({ type: 'task.updated', taskId: decided.id, payload: decided, at: new Date().toISOString() });
   }
 
   private scheduleDeferredCodexRuntimeRestart(runId: string): void {
@@ -6027,7 +6586,11 @@ export class TaskManagerService {
     const capture = this.capturePostRunEvidence(runId);
     let pending!: Promise<void>;
     pending = (async () => {
-      await capture.catch(() => undefined);
+      // A failed capture leaves the turn In Progress without an outcome: the task page says its
+      // changes are unknown, and Move to review or the next evidence refresh decides again.
+      await capture.catch((error: unknown) => {
+        this.log?.(`Run ${runId}'s post-run Git evidence was not captured: ${error instanceof Error ? error.message : String(error)}`);
+      });
       const run = await this.store.getRun(runId).catch(() => undefined);
       if (this.postRunEvidenceTasks.get(runId) === pending) {
         this.postRunEvidenceTasks.delete(runId);
@@ -6128,7 +6691,7 @@ export class TaskManagerService {
     if (task.kind === 'DESIGN' && task.workflowPhase === 'ARCHIVED') {
       throw new Error(`${action} is not available for an archived Design.`);
     }
-    if ((await this.requireRepository(task.repositoryId)).kind !== 'USER_REGISTERED') {
+    if (!isWorkRepository(await this.requireRepository(task.repositoryId))) {
       throw new Error(`${action} requires a registered repository.`);
     }
     return task;
@@ -6236,7 +6799,7 @@ export class TaskManagerService {
     }
     let worktree = await this.store.getCurrentWorktree(task.id);
     if (!worktree || ['REMOVED', 'REMOVING'].includes(worktree.status)) {
-      if (repository.kind === 'USER_REGISTERED' && !task.sourceDesignRevisionId) {
+      if (isWorkRepository(repository) && !task.sourceDesignRevisionId) {
         throw new Error('Recover the recorded Design workspace before continuing.');
       }
       const snapshot = await this.store.snapshot();
@@ -6277,7 +6840,7 @@ export class TaskManagerService {
         { taskId: task.id },
         { persistOnlyIfChanged: true, verifiedWorktree: stored }
       );
-      if (repository.kind === 'USER_REGISTERED' && !task.acceptedWorkspaceSnapshotId) {
+      if (isWorkRepository(repository) && !task.acceptedWorkspaceSnapshotId) {
         const detail = await this.store.getDesignDetail(task.id);
         if (!detail.turns.some((turn) => turn.runId) && !detail.revisions.length && observedGit.headSha === stored.baseSha && observedGit.status === 'CLEAN') {
           await this.store.acceptDesignWorkspaceSnapshot(task.id, observedGit.id);
@@ -6508,22 +7071,16 @@ export class TaskManagerService {
     await this.assertRuntimeAllowedInCurrentSurface(adapter);
     await prepareDesignCreationExecution(
       adapter,
-      await this.designExecutionSettings(task.runtimeId, task.agentSettings),
+      this.designExecutionSettings(task.runtimeId, task.agentSettings),
       attachments,
       this.allowCandidateDesignModels
     );
   }
 
-  private async designExecutionSettings(
-    runtimeId: AgentRuntimeId,
-    settings: AgentExecutionSettings
-  ): Promise<AgentExecutionSettings> {
-    if (runtimeId !== 'codex') return settings;
-    return {
-      ...settings,
-      networkAccess: !this.browserDevAgentBoundary &&
-        (await this.appSettingsStore.get()).codexExternalTools.webSearchMode === 'live'
-    };
+  /** A Design's execution settings under its agent's options. */
+  private designExecutionSettings(runtimeId: AgentRuntimeId, settings: AgentExecutionSettings): AgentExecutionSettings {
+    const adapter = this.runtimeRegistry.require(runtimeId);
+    return adapter.executionSettings?.(this.runtimeOptionsOf(adapter.descriptor), settings) ?? settings;
   }
 
   private emitDesignUpdate(designId: string, payload: unknown): void {
@@ -6599,6 +7156,7 @@ export class TaskManagerService {
     });
   }
 
+  /** A commit this makes is authored and committed by the person the loan it runs in names. */
   private async ensureCommittedPublishableGit(task: Task): Promise<GitSnapshotRecord> {
     let latestGit = await this.refreshEvidenceInternal({ taskId: task.id });
     const worktree = await this.requireWorktree(task);
@@ -6631,13 +7189,13 @@ export class TaskManagerService {
   private async withTaskAction<T>(
     taskId: string,
     label: string,
-    action: () => Promise<T>
+    action: (background: () => void) => Promise<T>
   ): Promise<T> {
     this.assertAcceptingWork();
     const observation = this.taskActionLocks.get(taskId);
-    if (observation && ['Git observation', 'Preview agent completion'].includes(observation.label) && label !== observation.label) {
-      // Background evidence checks must finish before the next user action,
-      // which revalidates its inputs against their result.
+    if (observation && ['Git observation', 'Preview agent completion', TURN_START, TASK_WARM].includes(observation.label) && label !== observation.label) {
+      // Background work must finish before the next user action, which revalidates its inputs
+      // against its result: evidence checks, and the start of a turn whose message the host holds.
       await observation.work.catch(() => undefined);
       this.assertAcceptingWork();
     }
@@ -6645,8 +7203,10 @@ export class TaskManagerService {
     if (current) {
       throw new Error(`${current.label} is already running for this task.`);
     }
-    const work = Promise.resolve().then(action);
-    const entry: TaskActionWork = { label, work };
+    const entry: TaskActionWork = { label, work: Promise.resolve() };
+    // What goes on once its caller has heard is background work: the next action waits for it.
+    const work = Promise.resolve().then(() => action(() => { entry.label = TURN_START; }));
+    entry.work = work;
     this.taskActionLocks.set(taskId, entry);
     try {
       return await work;
@@ -6655,6 +7215,27 @@ export class TaskManagerService {
         this.taskActionLocks.delete(taskId);
       }
     }
+  }
+
+  /**
+   * A person's message as a task action: its caller hears once `admit` says the host holds the
+   * message, and its turn goes on starting under the task's lock, as background work the next action
+   * waits for. A start that fails lands on the message (`deliverInstruction`), not on the caller.
+   * Where nothing is admitted (Continue without words, a message already sent, a fork), the caller
+   * hears when the work ends.
+   */
+  private withAdmittedTurn(taskId: string, label: string,
+    work: (admit: (receipt: TurnReceipt) => void) => Promise<RunRecord>): Promise<TurnReceipt> {
+    return new Promise((resolve, reject) => {
+      let admitted = false;
+      this.withTaskAction(taskId, label, (background) => work((receipt) => {
+        admitted = true;
+        background();
+        resolve(receipt);
+      })).then((run) => resolve({ taskId: run.taskId, runId: run.id }), (error: unknown) => {
+        if (!admitted) reject(error);
+      });
+    });
   }
 
   /** A task action that waits for the task's current action instead of refusing. */
@@ -6766,14 +7347,6 @@ export class TaskManagerService {
   }
 }
 
-function remoteProviderForUrl(url: string): RemoteProvider | undefined {
-  try {
-    return remoteProviderForHost(new URL(url).host);
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * How a new pull request names the issue its task was opened from. A closing
  * keyword closes the issue when the pull request merges into the default
@@ -6807,21 +7380,24 @@ async function prepareTaskCreationSettings(
   >[],
   browserDevBoundary: boolean
 ): Promise<AgentExecutionSettings> {
-  const { capabilities, settings } = await prepareAgentExecutionSettings(
+  const { settings } = await prepareAgentExecutionSettings(
     adapter,
     requestedSettings,
     attachments,
     'DEFAULT',
     browserDevBoundary
   );
+  // The task keeps the connection its person chose, as a session names it.
+  const connectionId = storedConnectionId(adapter.descriptor.id, settings.connectionId);
+  const { connectionId: _named, ...unconnected } = settings;
   if (attachments.length === 0) {
     // Task capture is local and must remain available while a runtime is
     // offline. Model/catalog resolution is definitive at turn start.
-    return settings;
+    return { ...unconnected, ...(connectionId ? { connectionId } : {}) };
   }
   const resolved = await adapter.resolveExecution({ settings, attachments });
   assertResolvedExecutionRuntime(adapter, resolved);
-  return resolved.settings;
+  return { ...resolved.settings, ...(connectionId ? { connectionId } : {}) };
 }
 
 async function prepareDesignCreationExecution(
@@ -6976,44 +7552,6 @@ function assertResolvedExecutionRuntime(
   }
 }
 
-function explicitExecutableForCodexRuntime(
-  result: ExternalToolProbeResult
-): string | undefined {
-  if (result.source === 'auto') {
-    return undefined;
-  }
-  return result.configuredPath ?? result.executable;
-}
-
-function affectsCodexRuntimeSettings(input: UpdateAppSettingsRequest): boolean {
-  return Boolean(
-    input.codexExternalTools ||
-      (input.externalExecutables && 'codexExecutablePath' in input.externalExecutables)
-  );
-}
-
-function codexExternalToolsAreDisabled(
-  settings: TaskManagerAppSettings['codexExternalTools']
-): boolean {
-  return (
-    settings.webSearchMode === 'disabled' &&
-    settings.mcpServers === 'disabled' &&
-    settings.apps === 'disabled'
-  );
-}
-
-const ACTIVE_RUNTIME_RUN_STATUSES: ReadonlySet<
-  import('../../shared/agentRuntime').AgentRuntimeRunRecord['status']
-> = new Set([
-  'QUEUED',
-  'STARTING',
-  'RUNNING',
-  'AWAITING_APPROVAL',
-  'AWAITING_USER_INPUT',
-  'INTERRUPTING',
-  'RECOVERY_REQUIRED'
-]);
-
 function isDeclinedInteractionAction(action: string | undefined): boolean {
   return action === 'DECLINE' || action === 'DECLINE_FOR_SESSION';
 }
@@ -7091,6 +7629,12 @@ function recordedPushUrl(url: string): string {
 }
 
 /** A publication as records keep it and the person reads it: without credentials. */
+/** A publication that failed, in its record's words: GitHub's refusal of the loan's token stays one. */
+function publicationFailed(stored: BranchPublicationRecord, refused: GitHostTokenRefusedError | undefined, fallback: string): Error {
+  const failed = new Error(stored.error ?? fallback);
+  return refused ? new GitHostTokenRefusedError(failed) : failed;
+}
+
 function recordablePublication<T extends { remoteUrl?: string; error?: string }>(publication: T): T {
   return {
     ...publication,
@@ -7161,9 +7705,38 @@ function latestEventForIteration(
     )[0];
 }
 
+/** A checkout's Git common directory, resolved, or undefined when Git cannot say. */
+async function gitCommonDirOf(checkoutPath: string): Promise<string | undefined> {
+  try {
+    return await realpath(path.resolve(checkoutPath, (await git(checkoutPath, ['rev-parse', '--git-common-dir'])).trim()));
+  } catch {
+    return undefined;
+  }
+}
+
+/** A managed worktree has the task's own branch out: Task Monki writes and publishes only that one. */
+async function assertTaskBranchCheckedOut(worktree: WorktreeRecord): Promise<void> {
+  const head = await git(worktree.worktreePath, ['symbolic-ref', '--quiet', 'HEAD']).then((value) => value.trim(), () => undefined);
+  if (head !== `refs/heads/${worktree.branchName}`) {
+    throw new Error(`The worktree is not on the task's branch ${worktree.branchName}. Check it out again before committing.`);
+  }
+}
+
 /** Git writes in a task's worktree. An opened pull request's hooks are its author's code: they do not run. */
+function taskGitOptions(task: Task, identity: Record<string, string> = {}): number | GitExecutionOptions {
+  if (task.remoteSource?.kind === 'PULL_REQUEST') return { timeout: 120_000, env: { ...UNTRUSTED_CHECKOUT_GIT_ENV, ...identity } };
+  return Object.keys(identity).length ? { timeout: 120_000, env: identity } : 120_000;
+}
+
+/**
+ * A Git write that commits in a task's worktree. The person the loan it runs in names authors and
+ * commits it, whatever the repository's or the machine's Git configuration says.
+ */
 function taskGitWriteOptions(task: Task): number | GitExecutionOptions {
-  return task.remoteSource?.kind === 'PULL_REQUEST' ? { timeout: 120_000, env: UNTRUSTED_CHECKOUT_GIT_ENV } : 120_000;
+  const who = currentGitHostCredential()?.identity;
+  return taskGitOptions(task, who ? {
+    GIT_AUTHOR_NAME: who.name, GIT_AUTHOR_EMAIL: who.email, GIT_COMMITTER_NAME: who.name, GIT_COMMITTER_EMAIL: who.email
+  } : {});
 }
 
 /**
@@ -7295,4 +7868,45 @@ function sameDesignWorkspace(left: GitSnapshotRecord, right: GitSnapshotRecord):
     left.branch === right.branch && left.gitCommonDir === right.gitCommonDir &&
     left.dirtyFingerprint === right.dirtyFingerprint && left.stagedCount === right.stagedCount &&
     !right.conflictedCount && !right.operationInProgress;
+}
+
+/** A folder's preflight, which must find a Git checkout there. */
+async function validFolder(folderPath: string): Promise<RepositoryPreflight> {
+  const preflight = await validateRepositoryPath(folderPath);
+  if (preflight.status !== 'VALID') throw new Error(preflight.error ?? 'The selected folder is not a valid Git repository.');
+  return preflight;
+}
+
+/**
+ * Why a completed implementation turn is not ready for review, by Task Monki's own Git evidence:
+ * a worktree with no change against its base has nothing to review, whatever the agent said;
+ * a run that changed nothing after a refused command did not do its work.
+ */
+function implementationOutcomeBlocker(
+  before: GitSnapshotRecord,
+  after: GitSnapshotRecord,
+  rejectedExecution: InteractionRequestRecord | undefined
+): { reason: string; cause: ImplementationRetryCause } | undefined {
+  if (rejectedExecution && before.headSha === after.headSha && before.dirtyFingerprint === after.dirtyFingerprint) {
+    const outcome = rejectedExecution.status === 'CANCELED' ? 'canceled' : 'declined';
+    return {
+      reason: `A provider execution request was ${outcome} and this run produced no Git change. Retry the implementation or continue unfinished work before review.`,
+      cause: 'EXECUTION_REFUSED'
+    };
+  }
+  return after.committedDiffFileCount === 0 && after.workingDiffFileCount === 0
+    ? { reason: 'The agent finished without changing any files. Continue the work or retry it before review.', cause: 'NO_CHANGE' }
+    : undefined;
+}
+
+/**
+ * A completed current implementation turn whose Git outcome is not recorded yet: its task is still
+ * In Progress and not blocked. Its post-run capture is pending, failed, or was cut short by a stop.
+ */
+function awaitsImplementationOutcome(task: Task, run: Pick<RunRecord, 'id' | 'mode' | 'status'>): boolean {
+  return task.currentRunId === run.id &&
+    isImplementationRunMode(run.mode) &&
+    run.status === 'COMPLETED' &&
+    task.workflowPhase === 'IN_PROGRESS' &&
+    !getImplementationRetryReason(task);
 }

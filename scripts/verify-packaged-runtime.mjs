@@ -10,6 +10,7 @@ const PROBE_TIMEOUT_MS = 30_000;
 const REQUIRED_APPLICATION_ENTRIES = [
   ['dist-electron/electron/main.js', 'Electron main entry point'],
   ['dist-electron/electron/preload.js', 'Electron preload entry point'],
+  ['dist-electron/host/desktop/main.js', 'This computer\'s host entry point'],
   ['dist-electron/core/app/TaskManagerService.js', 'core application entry point'],
   ['dist-electron/shared/contracts.js', 'shared contracts'],
   ['dist-renderer/index.html', 'renderer entry point'],

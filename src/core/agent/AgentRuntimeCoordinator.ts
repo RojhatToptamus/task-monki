@@ -4,6 +4,7 @@ import type {
   AgentSessionRole
 } from '../../shared/agent';
 import type { AgentTurnAttachment } from './AgentAttachmentDelivery';
+import type { AgentConnectionRefusalReason } from './AgentConnectionRefusal';
 import type { AgentAttachmentSelection } from '../../shared/attachments';
 import type {
   AgentAttestedReadRoot,
@@ -81,6 +82,12 @@ export type AgentRuntimeTurnEvent =
       providerTurnId: string;
       status: 'completed' | 'interrupted' | 'failed';
       error?: string;
+      /**
+       * A failed turn its provider refused for its connection's sign-in or key after it started:
+       * the connection turns `expired`, or `error` with `KEY_REFUSED`, and the turn ends in
+       * the connection's fixed words. A usage limit is not a refusal.
+       */
+      connectionRefusal?: AgentConnectionRefusalReason;
       completedAt: string;
     };
 
@@ -89,6 +96,11 @@ export type AgentRuntimeTurnEvent =
  * their own prompts, queues, projections, and user-visible state.
  */
 export interface AgentRuntimeCoordinator {
+  /**
+   * Whether a turn on `connectionId` leaves `session`'s connection or the account it started with,
+   * and so starts a new session.
+   */
+  connectionMovesSession?(session: AgentRuntimeSessionRecord, connectionId: string | undefined): Promise<boolean>;
   hasRuntime(runtimeId: string): boolean;
   buildExecutionContext(
     runtimeId: string,

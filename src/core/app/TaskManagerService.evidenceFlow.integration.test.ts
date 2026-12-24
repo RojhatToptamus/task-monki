@@ -1,6 +1,5 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import type { RunRecord } from '../../shared/contracts';
@@ -9,7 +8,8 @@ import type {
   AgentInteractionRequestPayload,
   InteractionRequestType
 } from '../../shared/agent';
-import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
+import { serveCannedGitHub } from '../../testSupport/desktopGitHub';
+import { git } from '../git/gitCli';
 import {
   createScriptedAgentRuntimeFixture,
   TaskMonkiScenarioRegistry,
@@ -19,6 +19,7 @@ import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { AppEventBus } from '../runner/AppEventBus';
 import { createDomainEvent } from '../storage/domainEvent';
 import { TaskManagerService } from './TaskManagerService';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 const createTaskMonkiScenario = scenarios.create.bind(scenarios);
@@ -39,6 +40,8 @@ describe('TaskManagerService evidence flow', () => {
     const run = await scenario.service.startRun({ taskId: task.id });
     expect(run.status).toBe('RUNNING');
     expect(scenario.agent.startedTurns).toHaveLength(1);
+    await scenario.editWorktree(task.id);
+    const capture = holdPostRunCapture(scenario);
 
     const postRunEvidence = scenario.waitForSnapshot((snapshot) =>
       snapshot.runs.some(
@@ -50,6 +53,13 @@ describe('TaskManagerService evidence flow', () => {
       Boolean((event.payload as { afterGitSnapshotId?: string } | undefined)?.afterGitSnapshotId)
     );
     await scenario.completeRun(run.id, 'Implementation finished.');
+    // Until Task Monki's Git outcome is recorded, the completed turn stays In Progress, capturing.
+    await capture.entered;
+    expect((await scenario.service.getTaskDetail(task.id))).toMatchObject({
+      task: { workflowPhase: 'IN_PROGRESS' },
+      postRunEvidencePendingRunIds: [run.id]
+    });
+    capture.release();
     await settledUpdate;
     expect((await scenario.service.getTaskDetail(task.id)).postRunEvidencePendingRunIds)
       .not.toContain(run.id);
@@ -60,6 +70,43 @@ describe('TaskManagerService evidence flow', () => {
     expect(afterRunTask?.workflowPhase).toBe('REVIEW');
     expect(afterRunTask?.projection.agentRun).toBe('COMPLETED');
     expect(completedRun?.afterGitSnapshotId).toBeTruthy();
+  }, 15_000);
+
+  // A turn that could not run a command can complete with no file change. Task Monki's own Git
+  // evidence keeps it In Progress.
+  it('keeps a completed implementation that changed no file in progress, whatever the agent said', async () => {
+    const scenario = await createTaskMonkiScenario({ name: 'task-monki-no-change' });
+    const task = await scenario.createTask({ title: 'No change', prompt: 'Add a file.' });
+    await prepareTestWorktree(scenario.service, task.id);
+    const run = await scenario.service.startRun({ taskId: task.id });
+    const capture = holdPostRunCapture(scenario);
+    // Every phase the task shows from the turn's completion until its Git outcome.
+    const phases: string[] = [];
+    const reconciled = scenario.waitForSnapshot((snapshot) => {
+      const currentTask = snapshot.tasks.find((candidate) => candidate.id === task.id);
+      if (snapshot.runs.find((candidate) => candidate.id === run.id)?.status === 'COMPLETED') {
+        phases.push(currentTask?.workflowPhase ?? 'MISSING');
+      }
+      return Boolean(
+        snapshot.runs.find((candidate) => candidate.id === run.id)?.afterGitSnapshotId &&
+          currentTask?.projection.implementationRetry?.runId === run.id
+      );
+    });
+    await scenario.completeRun(run.id, 'Implemented the change.');
+    await capture.entered;
+    phases.push((await scenario.store.getTask(task.id))?.workflowPhase ?? 'MISSING');
+    capture.release();
+    const snapshot = await reconciled;
+    const currentTask = snapshot.tasks.find((candidate) => candidate.id === task.id);
+
+    expect(phases).not.toContain('REVIEW');
+    expect(currentTask?.workflowPhase).toBe('IN_PROGRESS');
+    expect(currentTask?.projection.implementationRetry?.cause).toBe('NO_CHANGE');
+    expect(currentTask?.projection.agentRun).toBe('COMPLETED');
+    expect(currentTask?.projection.summary).toMatch(/without changing any files/);
+    await expect(
+      scenario.service.transitionTask({ taskId: task.id, toPhase: 'REVIEW' })
+    ).rejects.toThrow(/without changing any files/);
   }, 15_000);
 
   it.each([
@@ -100,6 +147,7 @@ describe('TaskManagerService evidence flow', () => {
       expect(currentRun?.status).toBe('COMPLETED');
       expect(currentTask?.projection.agentRun).toBe('COMPLETED');
       expect(currentTask?.projection.summary).toMatch(retryReason);
+      expect(currentTask?.projection.implementationRetry?.cause).toBe('EXECUTION_REFUSED');
       expect(
         snapshot.events.some(
           (event) =>
@@ -116,11 +164,11 @@ describe('TaskManagerService evidence flow', () => {
       await expect(
         scenario.service.startRun({ taskId: task.id, mode: 'ANALYSIS' })
       ).rejects.toThrow(retryReason);
-      const replacement = await scenario.service.retryRun({
+      const replacement = await startedTurn(scenario.service, scenario.service.retryRun({
         taskId: task.id,
         runId: run.id,
         strategy: 'SAME_SESSION'
-      });
+      }));
       expect(replacement).toMatchObject({
         mode: 'RETRY',
         retryOfRunId: run.id,
@@ -152,6 +200,7 @@ describe('TaskManagerService evidence flow', () => {
       status: 'DECLINED'
     });
 
+    await scenario.editWorktree(task.id);
     const postRunEvidence = scenario.waitForSnapshot((snapshot) =>
       snapshot.runs.some(
         (candidate) => candidate.id === run.id && Boolean(candidate.afterGitSnapshotId)
@@ -282,7 +331,7 @@ describe('TaskManagerService evidence flow', () => {
       reopenedStore,
       scenario.repositoryPath,
       new AppEventBus(),
-      {
+      { ...testServiceExecutables(),
         worktreeRoot: scenario.worktreeRoot,
         ...recoveredRuntime.serviceOptions
       }
@@ -309,12 +358,90 @@ describe('TaskManagerService evidence flow', () => {
     }
   }, 15_000);
 
+  // A failed capture leaves the task In Progress without an outcome, never in Review with the
+  // pre-run tree; Move to review captures again and decides.
+  it('keeps a turn whose post-run capture failed in progress until Move to review decides it', async () => {
+    const scenario = await createTaskMonkiScenario({ name: 'task-monki-failed-capture' });
+    const task = await scenario.createTask({ title: 'Failed capture', prompt: 'Add a file.' });
+    await prepareTestWorktree(scenario.service, task.id);
+    const run = await scenario.service.startRun({ taskId: task.id });
+    await scenario.editWorktree(task.id);
+    vi.spyOn(scenario.store, 'recordGitSnapshot').mockRejectedValueOnce(new Error('Transient Git inspection failure.'));
+    const settled = scenario.waitForEvent((event) => event.type === 'run.state.updated' && event.runId === run.id &&
+      Object.prototype.hasOwnProperty.call(event.payload ?? {}, 'afterGitSnapshotId'));
+
+    await scenario.completeRun(run.id, 'Implementation finished.');
+    await settled;
+    const detail = await scenario.service.getTaskDetail(task.id);
+    expect(detail.task.workflowPhase).toBe('IN_PROGRESS');
+    expect(detail.task.projection.implementationRetry).toBeUndefined();
+    expect(detail.postRunEvidencePendingRunIds).not.toContain(run.id);
+    expect(detail.runs.find((candidate) => candidate.id === run.id)?.afterGitSnapshotId).toBeUndefined();
+
+    await expect(scenario.service.transitionTask({ taskId: task.id, toPhase: 'REVIEW' }))
+      .resolves.toMatchObject({ workflowPhase: 'REVIEW' });
+    const snapshot = await scenario.store.snapshot();
+    expect(snapshot.runs.find((candidate) => candidate.id === run.id)?.afterGitSnapshotId).toBeTruthy();
+    expect(snapshot.events.filter((event) => event.runId === run.id && event.type === 'IMPLEMENTATION_OUTCOME_READY'))
+      .toHaveLength(1);
+  }, 15_000);
+
+  // A stop can come between the post-run snapshot and its outcome; a turn that changed nothing must
+  // not stay in Review.
+  it('decides on restart a completed turn whose post-run snapshot has no outcome yet', async () => {
+    const scenario = await createTaskMonkiScenario({ name: 'task-monki-outcome-restart' });
+    const task = await scenario.createTask({ title: 'Outcome restart', prompt: 'Add a file.' });
+    await prepareTestWorktree(scenario.service, task.id);
+    const run = await scenario.service.startRun({ taskId: task.id });
+    const appendEvent = scenario.store.appendEvent.bind(scenario.store);
+    let observeLostOutcome!: () => void;
+    const lostOutcome = new Promise<void>((resolve) => { observeLostOutcome = resolve; });
+    vi.spyOn(scenario.store, 'appendEvent').mockImplementation(async (event, ...rest) => {
+      if (event.type === 'IMPLEMENTATION_OUTCOME_BLOCKED' || event.type === 'IMPLEMENTATION_OUTCOME_READY') {
+        observeLostOutcome();
+        throw new Error('The host stopped.');
+      }
+      return appendEvent(event, ...rest);
+    });
+
+    await scenario.completeRun(run.id, 'Implemented the change.');
+    await lostOutcome;
+    await scenario.service.shutdown();
+    await scenario.persistence.close();
+
+    const reopenedPersistence = await openTestPersistence(scenario.persistence.paths.profileRoot);
+    const recoveredRuntime = createScriptedAgentRuntimeFixture(reopenedPersistence);
+    const recoveredService = new TaskManagerService(reopenedPersistence.tasks, scenario.repositoryPath, new AppEventBus(), {
+      ...testServiceExecutables(), worktreeRoot: scenario.worktreeRoot, ...recoveredRuntime.serviceOptions
+    });
+    try {
+      const before = await reopenedPersistence.tasks.snapshot();
+      expect(before.runs.find((candidate) => candidate.id === run.id)?.afterGitSnapshotId).toBeTruthy();
+      expect(before.tasks.find((candidate) => candidate.id === task.id)?.workflowPhase).toBe('IN_PROGRESS');
+      await recoveredService.init();
+      const recoveredTask = (await reopenedPersistence.tasks.snapshot()).tasks.find((candidate) => candidate.id === task.id);
+      expect(recoveredTask?.workflowPhase).toBe('IN_PROGRESS');
+      expect(recoveredTask?.projection.implementationRetry).toMatchObject({ runId: run.id, cause: 'NO_CHANGE' });
+    } finally {
+      await recoveredService.shutdown();
+      await reopenedPersistence.close();
+    }
+  }, 15_000);
+
   it('reconciles missing post-run evidence before recording a merged GitHub refresh', async () => {
-    const ghPath = await writeMergedPullRequestGh();
+    const github = await serveCannedGitHub({
+      repository: { owner: 'example', name: 'repo' },
+      pulls: () => [{
+        number: 82, url: 'https://github.com/example/repo/pull/82', state: 'MERGED', isDraft: false, headRefName: 'codex/reconcile-before-merge',
+        headRefOid: 'head', baseRefName: 'main', title: 'Reconcile before merge', mergedAt: '2026-07-19T12:00:00.000Z',
+        mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED'
+      }]
+    });
     const scenario = await createTaskMonkiScenario({
       name: 'task-monki-evidence-before-merge',
-      ghPath
+      gitHosts: github.main,
     });
+    await git(scenario.repositoryPath, ['remote', 'add', 'origin', 'https://github.com/example/repo.git']);
     const task = await scenario.createTask({
       title: 'Reconcile before merge',
       prompt: 'Create a file after approval.'
@@ -354,8 +481,24 @@ describe('TaskManagerService evidence flow', () => {
         }
       }
     });
+    await github.close();
   });
 });
+
+/** Holds the next post-run Git snapshot until `release`, to read the task while its outcome is pending. */
+function holdPostRunCapture(scenario: TaskMonkiScenario): { entered: Promise<void>; release: () => void } {
+  const record = scenario.store.recordGitSnapshot.bind(scenario.store);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let enter!: () => void;
+  const entered = new Promise<void>((resolve) => { enter = resolve; });
+  vi.spyOn(scenario.store, 'recordGitSnapshot').mockImplementationOnce(async (...input) => {
+    enter();
+    await gate;
+    return record(...input);
+  });
+  return { entered, release };
+}
 
 async function recordDeclinedCommand(
   scenario: TaskMonkiScenario,
@@ -440,40 +583,6 @@ async function recordOpenPullRequest(
       status: 'NOT_MERGED'
     }
   });
-}
-
-async function writeMergedPullRequestGh(): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-merged-gh-'));
-  return writeNodeExecutable(
-    dir,
-    'gh',
-    `#!/usr/bin/env node
-const args = process.argv.slice(2);
-if (args[0] === 'pr' && args[1] === 'view') {
-  console.log(JSON.stringify({
-    number: 82,
-    url: 'https://github.com/example/repo/pull/82',
-    state: 'MERGED',
-    isDraft: false,
-    headRefName: 'codex/reconcile-before-merge',
-    headRefOid: 'head',
-    baseRefName: 'main',
-    title: 'Reconcile before merge',
-    mergedAt: '2026-07-19T12:00:00.000Z',
-    mergeStateStatus: 'CLEAN',
-    reviewDecision: 'APPROVED',
-    statusCheckRollup: []
-  }));
-  process.exit(0);
-}
-if (args[0] === 'pr' && args[1] === 'checks') {
-  console.log('[]');
-  process.exit(0);
-}
-console.error('Unexpected gh invocation: ' + args.join(' '));
-process.exit(1);
-`
-  );
 }
 
 async function recordResolvedInteraction(

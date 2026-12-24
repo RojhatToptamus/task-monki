@@ -1,20 +1,15 @@
 import {
   Check,
-  ChevronDown,
   ClipboardCheck,
   Copy,
   FileText,
   Folder,
-  MessageSquare,
-  MessagesSquare,
   MoreHorizontal,
   PanelRight,
   Pin,
   Reply,
-  Users,
   X
 } from 'lucide-react';
-import type { DiscourseDefaultPolicy } from '../../shared/discourse';
 import { UiLucideIcon } from './UiIcons';
 
 export function DiscoursePinIcon() {
@@ -53,17 +48,6 @@ export function DiscourseMoreIcon() {
   return <UiLucideIcon component={MoreHorizontal} />;
 }
 
-export function DiscourseChevronDownIcon() {
-  return <UiLucideIcon component={ChevronDown} size={13} />;
-}
-
 export function DiscourseCloseIcon() {
   return <UiLucideIcon component={X} size={16} />;
-}
-
-export function DiscourseModeIcon({ policy }: { policy: DiscourseDefaultPolicy }) {
-  if (policy === 'NONE') return <UiLucideIcon component={FileText} />;
-  if (policy === 'CHAT' || policy === 'DIRECT') return <UiLucideIcon component={MessageSquare} />;
-  if (policy === 'PANEL') return <UiLucideIcon component={MessagesSquare} />;
-  return <UiLucideIcon component={Users} />;
 }

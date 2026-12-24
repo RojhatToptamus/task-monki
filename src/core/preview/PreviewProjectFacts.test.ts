@@ -1,11 +1,12 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { readPreviewProjectFacts } from './PreviewProjectFacts';
 
 async function project(files: Record<string, string>): Promise<string> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-facts-'));
+  const root = await testDirectory('task-monki-facts-');
   for (const [name, text] of Object.entries(files)) {
     await fs.mkdir(path.dirname(path.join(root, name)), { recursive: true });
     await fs.writeFile(path.join(root, name), text);
@@ -45,5 +46,22 @@ describe('readPreviewProjectFacts', () => {
     const python = await project({ 'pyproject.toml': '[project]\nname = "api"\n' });
     expect(await readPreviewProjectFacts(python)).toEqual([{ label: 'Application', detail: 'Python project', source: 'pyproject.toml' }]);
     expect(await readPreviewProjectFacts(await project({}))).toEqual([]);
+  });
+
+  // Whoever writes the worktree controls both: a link could read files outside it as the project's own, and a
+  // FIFO would block the reader.
+  it('reads nothing through a link out of the project, nor a FIFO, and reads the project\'s own files beside them', async () => {
+    const outside = await project({
+      'package.json': JSON.stringify({ scripts: { dev: 'next dev' }, dependencies: { next: '15' } }),
+      '.env.example': 'OPERATOR_TOKEN=x\n'
+    });
+    const root = await project({ 'client/package.json': JSON.stringify({ scripts: { start: 'node server.js' }, dependencies: { express: '5' } }) });
+    await fs.symlink(outside, path.join(root, 'web'));
+    await fs.symlink(path.join(outside, '.env.example'), path.join(root, '.env.example'));
+    execFileSync('mkfifo', [path.join(root, 'package.json')]);
+    expect(await readPreviewProjectFacts(root)).toEqual([
+      { label: 'Application', detail: 'Express in client, npm run start', source: 'client/package.json' },
+      { label: 'Dependencies', detail: 'npm, no lockfile committed', source: 'client/package.json' }
+    ]);
   });
 });

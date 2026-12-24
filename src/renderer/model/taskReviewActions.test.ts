@@ -30,7 +30,8 @@ describe('shouldShowMoveToReviewHeaderAction', () => {
         agentRun: 'COMPLETED',
         implementationRetry: {
           runId: 'current-run',
-          reason: 'Retry before review.'
+          reason: 'Retry before review.',
+          cause: 'NO_CHANGE'
         }
       }
     });

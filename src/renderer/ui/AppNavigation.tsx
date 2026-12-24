@@ -8,7 +8,7 @@ import {
   Palette,
   PanelLeft,
   Plus,
-  Settings2
+  Settings2,
 } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { Tooltip } from './Tooltip';

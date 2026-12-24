@@ -1,0 +1,79 @@
+import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { AcpRuntimeAdapter } from '../core/agent/acp/AcpRuntimeAdapter';
+import type { AppEventBus } from '../core/runner/AppEventBus';
+import type { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
+import { deterministicAcpProfile, deterministicAcpSource } from '../dev/deterministicAcpRuntime';
+import { testDirectory } from './testDirectory';
+
+const execFileAsync = promisify(execFile);
+
+/** A test's own folder with a Git repository of one commit, and the deterministic ACP agent's program beside it. */
+export interface DeterministicAcpEnvironment {
+  root: string;
+  repository: string;
+  providerScriptPath: string;
+}
+
+export async function deterministicAcpEnvironment(): Promise<DeterministicAcpEnvironment> {
+  const root = await fs.realpath(await testDirectory('task-monki-acp-host-'));
+  const repository = path.join(root, 'repository');
+  const runtimeRoot = path.join(root, 'runtime');
+  await Promise.all([fs.mkdir(repository), fs.mkdir(path.join(runtimeRoot, 'home'), { recursive: true })]);
+  const providerScriptPath = path.join(runtimeRoot, 'deterministic-acp.cjs');
+  await fs.writeFile(providerScriptPath, deterministicAcpSource(root, path.join(runtimeRoot, 'provider.log')), { mode: 0o600 });
+  await fs.writeFile(path.join(repository, 'README.md'), '# Repository\n');
+  await execFileAsync('git', ['init', '--initial-branch=main'], { cwd: repository });
+  await execFileAsync('git', ['add', '.'], { cwd: repository });
+  await execFileAsync('git', ['-c', 'user.name=Local test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'Initial commit'], { cwd: repository });
+  return { root, repository, providerScriptPath };
+}
+
+/** The deterministic ACP runtime, a real provider process that runs no model, as a service's only and default runtime. */
+export async function deterministicAcpRuntimes(
+  environment: DeterministicAcpEnvironment,
+  context: { persistence: Pick<ApplicationPersistence, 'settings' | 'taskRuntime' | 'agentRuntime'>; events: AppEventBus }
+): Promise<AcpRuntimeAdapter[]> {
+  const { persistence, events } = context;
+  const temporaryDir = path.join(environment.root, 'runtime', 'tmp');
+  await fs.mkdir(temporaryDir, { recursive: true });
+  await persistence.settings.update({
+    defaultRuntimeId: 'deterministic-acp',
+    defaultModel: 'deterministic',
+    defaultModelProvider: 'task-monki-test'
+  });
+  return [new AcpRuntimeAdapter(
+    persistence.taskRuntime,
+    persistence.agentRuntime,
+    events,
+    deterministicAcpProfile(environment.providerScriptPath),
+    {
+      cwd: environment.root,
+      environment: {
+        PATH: process.env.PATH,
+        HOME: path.join(environment.root, 'runtime', 'home'),
+        USER: 'task-monki-test',
+        LOGNAME: 'task-monki-test',
+        TMPDIR: temporaryDir,
+        TMP: temporaryDir,
+        TEMP: temporaryDir
+      },
+      requestTimeoutMs: 5_000,
+      interruptCompletionTimeoutMs: 5_000,
+      runtimeResolver: async () => ({
+        executable: process.execPath,
+        version: process.version,
+        diagnostics: {
+          selectedExecutable: process.execPath,
+          selectedSource: 'deterministic test agent',
+          selectedVersion: process.version,
+          selectedLaunchArgv: [environment.providerScriptPath],
+          requiredCapabilities: ['ACP protocolVersion=1'],
+          probes: []
+        }
+      })
+    }
+  )];
+}

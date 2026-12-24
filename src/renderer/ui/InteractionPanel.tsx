@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
+import { ChoiceMark } from './ChoiceMark';
 import type {
   AgentCommandApprovalRequest,
   AgentFileChangeApprovalRequest,
@@ -11,17 +11,28 @@ import type {
   AgentUserInputRequest,
   InteractionRequestRecord
 } from '../../shared/contracts';
+import { HUB_REFUSED_DECISIONS } from '../../shared/host/operations/remoteInputs';
 import { availableProviderCommandOptions } from '../model/agentPermissions';
+import { serves } from '../api/hostClient';
+import { useHost } from './hostContext';
 import { displayApprovalCommand, isWithinWorktree } from '../model/approvalCommand';
 import { StructuredData } from './display';
 import { StatusGlyph } from './StatusBadge';
 import { DisclosureChevron } from './DisclosureChevron';
 import { UserInputSummary } from './UserInputSummary';
+import { ActionButton, useAction, type Action } from './useAction';
 
 interface InteractionPanelProps {
   interactions: InteractionRequestRecord[];
   sessions: AgentSessionRecord[];
   offerAgentDecision?: boolean;
+  /** Why an answer cannot be sent now, as when the runner that takes it is offline: the answers wait. */
+  unavailable?: string;
+  /**
+   * Read, not answered, here, as by a teammate who does not drive: the card shows as its driver
+   * sees it, without its steps, and this line, such as "Waiting for Dana Kim", stands in their place.
+   */
+  readOnly?: string;
   onRespond(
     interaction: InteractionRequestRecord,
     decision: AgentInteractionDecision
@@ -32,6 +43,8 @@ export function InteractionPanel({
   interactions,
   sessions,
   offerAgentDecision = false,
+  unavailable,
+  readOnly,
   onRespond
 }: InteractionPanelProps) {
   const activeInteractions = useMemo(
@@ -63,9 +76,10 @@ export function InteractionPanel({
       aria-live={userInput ? undefined : 'polite'}
     >
       <header className="interaction-card__header">
-        {userInput ? <h3>Question{(active.request as AgentUserInputRequest).questions.length > 1 ? 's' : ''}</h3> : commandApproval ? (
+        {/* Read only, the request waits on someone else: no mark asks the reader to act. */}
+        {userInput ? <h3>Question{(active.request as AgentUserInputRequest).questions.length > 1 ? 's' : ''}</h3> : commandApproval || readOnly !== undefined ? (
           <h3>
-            <StatusGlyph kind="waiting" />
+            {readOnly === undefined ? <StatusGlyph kind="waiting" /> : null}
             {interactionTitle(active)}
           </h3>
         ) : (
@@ -90,6 +104,8 @@ export function InteractionPanel({
         interaction={active}
         sourceSession={sourceSession}
         offerAgentDecision={offerAgentDecision}
+        unavailable={unavailable}
+        readOnly={readOnly}
         onRespond={onRespond}
       />
     </section>
@@ -100,39 +116,37 @@ function InteractionBody({
   interaction,
   sourceSession,
   offerAgentDecision,
+  unavailable,
+  readOnly,
   onRespond
 }: {
   interaction: InteractionRequestRecord;
   sourceSession?: AgentSessionRecord;
   offerAgentDecision: boolean;
+  unavailable: string | undefined;
+  readOnly: string | undefined;
   onRespond: InteractionPanelProps['onRespond'];
 }) {
-  const [error, setError] = useState<string>();
-  const [submitting, setSubmitting] = useState(false);
-  const submittingRef = useRef(false);
+  const answer = useAction();
   const [formValues, setFormValues] = useState<Record<string, FormValue>>({});
 
+  const heldId = useId();
   const respond = async (decision: AgentInteractionDecision) => {
-    if (submittingRef.current || interaction.status !== 'PENDING') {
+    if (unavailable || readOnly !== undefined || interaction.status !== 'PENDING') {
       return;
     }
-    submittingRef.current = true;
-    setSubmitting(true);
-    setError(undefined);
-    try {
-      await onRespond(interaction, decision);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not submit the decision.');
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
+    await onRespond(interaction, decision);
   };
 
-  const disabled = submitting || interaction.status !== 'PENDING';
+  const disabled = Boolean(answer.running) || interaction.status !== 'PENDING' || readOnly !== undefined;
+  const error = answer.error?.message;
+  // Read only, the steps are gone, and what they wait on is said while the request does.
+  const held = readOnly !== undefined ? { id: heldId, reason: interaction.status === 'PENDING' ? readOnly : '', readOnly: true }
+    : unavailable && interaction.status === 'PENDING' ? { id: heldId, reason: unavailable } : undefined;
 
   return (
-    <>
+    <ActionsHeld.Provider value={held}>
+    <Answer.Provider value={answer}>
       {interaction.type === 'COMMAND_APPROVAL' || (interaction.type === 'USER_INPUT' && hasAction(interaction, 'ANSWER'))
         ? null
         : interaction.policyWarnings.map((warning) => (
@@ -175,7 +189,6 @@ function InteractionBody({
           formValues={formValues}
           setFormValues={setFormValues}
           offerAgentDecision={offerAgentDecision}
-          submitting={submitting}
           onRespond={respond}
         />
       ) : (
@@ -189,8 +202,7 @@ function InteractionBody({
       )}
       {interaction.status === 'RESPONDING' && interaction.type !== 'USER_INPUT' ? (
         <p className="muted">
-          Decision sent. Waiting for provider
-          confirmation…
+          {readOnly === undefined ? 'Decision sent. Waiting for provider confirmation…' : 'Answered. Waiting for the agent to confirm.'}
         </p>
       ) : null}
       {error ? (
@@ -202,7 +214,8 @@ function InteractionBody({
           </details>
         </div>
       ) : null}
-    </>
+    </Answer.Provider>
+    </ActionsHeld.Provider>
   );
 }
 
@@ -228,11 +241,17 @@ function CommandRequest({
   worktreePath,
   onRespond
 }: InteractionSectionProps & { worktreePath?: string }) {
+  const held = useContext(ActionsHeld);
   const request = interaction.request as AgentCommandApprovalRequest;
   const displayCommand = displayApprovalCommand(request.command);
-  const providerOptions = availableProviderCommandOptions(interaction, request);
+  // A policy amendment changes the host's own configuration, its owner's (HOST_CONFIG): a runner's is
+  // its operator's, so a driver answering through the hub is not offered one.
+  const configures = serves(useHost().facts, 'updateAppSettings');
+  const providerOptions = availableProviderCommandOptions(interaction, request)
+    .filter((option) => configures || !HUB_REFUSED_DECISIONS.has(option.decision.action));
   const providerNativeRequest = request.providerOptions !== undefined;
   const canRememberCommand =
+    configures &&
     hasAction(interaction, 'ACCEPT_EXEC_POLICY_AMENDMENT') &&
     Boolean(request.proposedExecPolicyAmendment?.length);
   const canAllowForSession = hasAction(interaction, 'ACCEPT_FOR_SESSION');
@@ -283,7 +302,7 @@ function CommandRequest({
         </p>
       ))}
       <div className="interaction-command__footer">
-        {!providerNativeRequest && canRememberCommand && canAllowForSession ? (
+        {!providerNativeRequest && canRememberCommand && canAllowForSession && !held?.readOnly ? (
           <label className="interaction-remember">
             <input
               type="checkbox"
@@ -297,10 +316,11 @@ function CommandRequest({
           <span />
         )}
         <div className="interaction-actions interaction-actions--command">
+          <HeldReason />
           {providerNativeRequest ? (
             <>
               {hasAction(interaction, 'CANCEL') ? (
-                <ActionButton
+                <AnswerButton
                   label="Cancel request"
                   variant="secondary"
                   disabled={disabled}
@@ -313,7 +333,7 @@ function CommandRequest({
                 />
               ) : null}
               {providerOptionsInOrder(providerOptions).map((option) => (
-                <ActionButton
+                <AnswerButton
                   key={option.id}
                   label={option.label}
                   variant={
@@ -337,7 +357,7 @@ function CommandRequest({
                 onRespond={onRespond}
               />
               {canAllowForSession || canRememberCommand ? (
-                <ActionButton
+                <AnswerButton
                   label={
                     useAlwaysAllow || !canAllowForSession
                       ? 'Always allow'
@@ -349,7 +369,7 @@ function CommandRequest({
                 />
               ) : null}
               {hasAction(interaction, 'ACCEPT') ? (
-                <ActionButton
+                <AnswerButton
                   label="Allow once"
                   disabled={disabled}
                   onClick={() =>
@@ -477,6 +497,7 @@ function FileChangeRequest({
         ) : null}
       </dl>
       <div className="interaction-actions">
+        <HeldReason />
         <RejectButtons
           interaction={interaction}
           interactionType="FILE_CHANGE_APPROVAL"
@@ -484,7 +505,7 @@ function FileChangeRequest({
           onRespond={onRespond}
         />
         {hasAction(interaction, 'ACCEPT_FOR_SESSION') ? (
-          <ActionButton
+          <AnswerButton
             label="Allow root for session"
             variant="secondary"
             disabled={disabled}
@@ -497,7 +518,7 @@ function FileChangeRequest({
           />
         ) : null}
         {hasAction(interaction, 'ACCEPT') ? (
-          <ActionButton
+          <AnswerButton
             label="Apply once"
             disabled={disabled}
             onClick={() =>
@@ -555,23 +576,22 @@ function PermissionRequest({
         ) : null}
       </dl>
       <div className="interaction-actions">
+        <HeldReason />
         {hasAction(interaction, 'DECLINE') ? (
-          <button
-            type="button"
-            className="outline-button"
+          <AnswerButton
+            label="Decline"
+            variant="secondary"
             disabled={disabled}
             onClick={() =>
-              void onRespond({
+              onRespond({
                 interactionType: 'PERMISSION_APPROVAL',
                 action: 'DECLINE'
               })
             }
-          >
-            Decline
-          </button>
+          />
         ) : null}
         {hasAction(interaction, 'GRANT_SESSION') ? (
-          <ActionButton
+          <AnswerButton
             label="Grant for session"
             variant="secondary"
             disabled={disabled}
@@ -585,7 +605,7 @@ function PermissionRequest({
           />
         ) : null}
         {hasAction(interaction, 'GRANT_TURN') ? (
-          <ActionButton
+          <AnswerButton
             label="Grant for turn"
             disabled={disabled}
             onClick={() =>
@@ -647,6 +667,7 @@ function McpRequest({
         />
       ) : null}
       <div className="interaction-actions">
+        <HeldReason />
         <RejectButtons
           interaction={interaction}
           interactionType="MCP_ELICITATION"
@@ -654,7 +675,7 @@ function McpRequest({
           onRespond={onRespond}
         />
         {hasAction(interaction, 'ACCEPT') ? (
-          <ActionButton
+          <AnswerButton
             label="Accept"
             disabled={disabled}
             onClick={() =>
@@ -677,9 +698,9 @@ function UserInputRequest({
   formValues,
   setFormValues,
   offerAgentDecision,
-  submitting,
   onRespond
-}: InteractionSectionProps & FormStateProps & { offerAgentDecision: boolean; submitting: boolean }) {
+}: InteractionSectionProps & FormStateProps & { offerAgentDecision: boolean }) {
+  const held = useContext(ActionsHeld);
   const request = interaction.request as AgentUserInputRequest;
   const answers = Object.fromEntries(
     request.questions.map((question) => [
@@ -714,15 +735,15 @@ function UserInputRequest({
       </div>
       {hasAction(interaction, 'ANSWER') ? (
         <div className="interaction-actions">
-          {request.questions.length > 1 && !canSubmit ? (
+          <HeldReason />
+          {request.questions.length > 1 && !canSubmit && !held ? (
             <span className="interaction-actions__hint">
               {request.questions.length - unanswered.length} of {request.questions.length} answered
             </span>
           ) : null}
           {canDelegate ? (
-            <ActionButton
+            <AnswerButton
               label={unanswered.length < request.questions.length ? 'Decide the rest' : 'Decide for me'}
-              busy={submitting}
               variant="secondary"
               disabled={disabled}
               onClick={() =>
@@ -739,9 +760,9 @@ function UserInputRequest({
               }
             />
           ) : null}
-          <ActionButton
-            label={submitting ? 'Sending…' : 'Submit answers'}
-            busy={submitting}
+          <AnswerButton
+            label="Submit answers"
+            busyLabel="Sending…"
             disabled={disabled || !canSubmit}
             onClick={() =>
               onRespond({
@@ -1028,79 +1049,70 @@ function RejectButtons({
   return (
     <>
       {hasAction(interaction, 'DECLINE') ? (
-        <button
-          type="button"
-          className="outline-button"
+        <AnswerButton
+          label={declineLabel}
+          variant="secondary"
           disabled={disabled}
-          onClick={() =>
-            void onRespond({
-              interactionType,
-              action: 'DECLINE'
-            } as AgentInteractionDecision)
-          }
-        >
-          {declineLabel}
-        </button>
+          onClick={() => onRespond({ interactionType, action: 'DECLINE' } as AgentInteractionDecision)}
+        />
       ) : null}
       {interactionType === 'COMMAND_APPROVAL' &&
       hasAction(interaction, 'DECLINE_FOR_SESSION') ? (
-        <button
-          type="button"
-          className="outline-button"
+        <AnswerButton
+          label="Deny for session"
+          variant="secondary"
           disabled={disabled}
-          onClick={() =>
-            void onRespond({
-              interactionType: 'COMMAND_APPROVAL',
-              action: 'DECLINE_FOR_SESSION'
-            })
-          }
-        >
-          Deny for session
-        </button>
+          onClick={() => onRespond({ interactionType: 'COMMAND_APPROVAL', action: 'DECLINE_FOR_SESSION' })}
+        />
       ) : null}
       {showCancel && hasAction(interaction, 'CANCEL') ? (
-        <button
-          type="button"
-          className="danger-button interaction-actions__stop"
+        <AnswerButton
+          label="Stop current turn…"
+          variant="danger"
           disabled={disabled}
-          onClick={() =>
-            void onRespond({
-              interactionType,
-              action: 'CANCEL'
-            } as AgentInteractionDecision)
-          }
-        >
-          Stop current turn…
-        </button>
+          onClick={() => onRespond({ interactionType, action: 'CANCEL' } as AgentInteractionDecision)}
+        />
       ) : null}
     </>
   );
 }
 
-function ActionButton({
+/**
+ * Why the card's actions wait, as while the runner that takes answers is offline: said at the
+ * start of each actions row and tied to its buttons. Only the actions wait; the fields stay open.
+ * Read only, there are no actions: the line says whom the request waits for.
+ */
+const ActionsHeld = createContext<{ id: string; reason: string; readOnly?: boolean } | undefined>(undefined);
+
+function HeldReason() {
+  const held = useContext(ActionsHeld);
+  return held?.reason ? <span id={held.id} className="interaction-actions__hint">{held.reason}</span> : null;
+}
+
+/** The request's one answer at a time: the control pressed holds its press until the answer is sent. */
+const Answer = createContext<Action | undefined>(undefined);
+
+const ANSWER_LOOKS = { primary: 'primary-button', secondary: 'outline-button', danger: 'danger-button interaction-actions__stop' };
+
+function AnswerButton({
   label,
+  busyLabel,
   variant = 'primary',
   disabled,
-  busy = false,
   onClick
 }: {
   label: string;
-  variant?: 'primary' | 'secondary';
+  busyLabel?: string;
+  variant?: keyof typeof ANSWER_LOOKS;
   disabled: boolean;
-  busy?: boolean;
   onClick(): Promise<void>;
 }) {
+  const held = useContext(ActionsHeld);
+  const answer = useContext(Answer)!;
+  if (held?.readOnly) return null;
   return (
-    <button
-      type="button"
-      className={variant === 'primary' ? 'primary-button' : 'outline-button'}
-      disabled={disabled && !busy}
-      aria-disabled={disabled || undefined}
-      aria-busy={busy || undefined}
-      onClick={() => { if (!disabled) void onClick(); }}
-    >
-      {label}
-    </button>
+    <ActionButton action={answer} step={label} className={ANSWER_LOOKS[variant]} label={label} {...(busyLabel ? { busyLabel } : {})}
+      disabled={disabled || Boolean(held)} aria-describedby={held?.id} onRun={onClick} />
   );
 }
 
@@ -1155,15 +1167,6 @@ function InteractionTechnicalDetails({
         <pre>{JSON.stringify((interaction.request as AgentPermissionApprovalRequest).permissions, null, 2)}</pre>
       ) : null}
     </details>
-  );
-}
-
-/** The visible radio or checkbox for a choice row; the native input stays for semantics. */
-function ChoiceMark({ kind }: { kind: 'radio' | 'checkbox' }) {
-  return (
-    <span className="interaction-choice__mark" data-kind={kind} aria-hidden="true">
-      {kind === 'checkbox' ? <Check size={13} /> : null}
-    </span>
   );
 }
 

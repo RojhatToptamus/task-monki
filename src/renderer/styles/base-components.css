@@ -9,6 +9,14 @@
   min-width: 0;
 }
 
+/* A summary that is itself the label carries the keyboard halo: it rounds and clears the text,
+   which keeps its place. */
+summary.tm-disclosure__label {
+  margin-inline: -4px;
+  padding-inline: 4px;
+  border-radius: var(--r-xs);
+}
+
 .tm-disclosure__chevron {
   display: block;
   flex: 0 0 auto;
@@ -71,14 +79,6 @@ details[open] > summary .tm-disclosure__chevron {
   user-select: none;
 }
 
-.tm-workspace-loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: var(--t-body);
-}
-
 /* One line weight for every stroke icon at every size: the stroke is drawn in
    screen pixels, so a 13px glyph and an 18px rail icon read as one family. */
 svg.lucide {
@@ -87,6 +87,42 @@ svg.lucide {
 
 svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
   vector-effect: non-scaling-stroke;
+}
+
+/* A provider's official mark (DESIGN.md 8.3): its owner's file for the surface's mode, never
+   recoloured, in an icon's box. Zero specificity, so a slot's own rule (a chip's mark) sizes and
+   shows it as it does an icon. */
+:where(.tm-provider-mark) {
+  display: inline-block;
+  flex: none;
+  width: var(--provider-mark-size);
+  height: var(--provider-mark-size);
+  /* Centred on both axes in its box, at 13 and at 16, whatever the file's canvas. */
+  background: var(--provider-mark-light) 50% 50% / var(--provider-mark-scale) auto no-repeat;
+  vertical-align: middle;
+}
+
+:root[data-mode='dark'] .tm-provider-mark {
+  background-image: var(--provider-mark-dark);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode='light']):not([data-mode='dark']) .tm-provider-mark {
+    background-image: var(--provider-mark-dark);
+  }
+}
+
+/* An agent's name led by its provider's mark, 8px apart (DESIGN.md 8.3): the name sets the
+   baseline its row aligns to, and the mark centres on the name's line. */
+.tm-agent-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tm-agent-name > :first-child {
+  align-self: center;
 }
 
 .tm-status-glyph {
@@ -110,11 +146,11 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
    hover ink never paints over the highlight. Reduced motion leaves the words
    still, in the label's own ink. */
 .tm-shimmer {
-  background: linear-gradient(90deg, var(--muted) 35%, var(--text) 50%, var(--muted) 65%) 0 0 / 200% 100%;
+  background: linear-gradient(90deg, var(--text-soft) 35%, var(--text) 50%, var(--text-soft) 65%) 0 0 / 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: tm-shimmer 2.4s linear infinite;
+  animation: tm-shimmer var(--motion-sweep) linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -233,9 +269,10 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
 /* Main detail                                                             */
 /* ----------------------------------------------------------------------- */
 
-/* One segmented control for every switch (text or icons): a field track, items
-   that change ink on hover, and the chosen item raised on the card plane. The
-   weight never changes, so nothing shifts. */
+/* One segmented control for every switch (text or icons): a field track with no
+   rim, items that change ink on hover, and the chosen item raised on the card
+   plane with the one rim, so no ring sits inside another. The weight never
+   changes, so nothing shifts. */
 .segmented {
   display: inline-flex;
   align-items: center;
@@ -243,7 +280,6 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
   padding: 2px;
   border-radius: var(--r-sm);
   background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
 }
 
 .segmented__btn {
@@ -373,6 +409,11 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
   white-space: nowrap;
 }
 
+/* A link drawn as a button (a sign-in page the person opens) reads as one: no underline. */
+a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
+  text-decoration: none;
+}
+
 .primary-button.button--sm,
 .outline-button.button--sm,
 .danger-button.button--sm {
@@ -406,12 +447,12 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
   color: var(--on-primary);
 }
 
-.primary-button:not(:disabled):hover {
+.primary-button:not(:disabled, [aria-disabled='true']):hover {
   background: var(--primary-hover);
 }
 
 /* Ink cannot take the shared ink overlay, so the primary family presses with its own fill. */
-.primary-button:not(:disabled):active,
+.primary-button:not(:disabled, [aria-disabled='true']):active,
 .tm-send-menu__trigger.tm-action-menu__trigger:not(:disabled):active {
   background: var(--primary-press);
   background-image: none;
@@ -436,8 +477,8 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
   background-color: var(--blocked-bg-hover);
 }
 
-/* Press: every button settles by a fraction on press and returns on release
-   (DESIGN.md 12). Fill and ink transition with it; geometry never does. */
+/* Press: every button settles by a fraction on press and returns on release, or holds it while
+   its step runs (DESIGN.md 6.5, 12). Fill and ink transition with it; geometry never does. */
 :where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn, .segmented__btn) {
   transition:
     background-color var(--motion-fast) var(--ease-out),
@@ -456,7 +497,7 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
   .tm-prstatus__refresh,
   .tm-preview-follow,
   .tm-discourse-new-responses
-):not(:disabled):active {
+):is(:not(:disabled):active, [aria-busy='true']) {
   transform: scale(0.97);
 }
 
@@ -580,6 +621,10 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
   display: inline-block;
   width: 8px;
   white-space: pre;
+}
+
+.tm-fact-line__owed {
+  color: var(--waiting-ink);
 }
 
 .interaction-card--question { padding: 12px; }
@@ -822,9 +867,10 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
   font-size: var(--t-body);
   line-height: 1.5;
 }
-.interaction-choice__text { flex: 1; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
-.interaction-choice strong { font-weight: var(--w-regular); }
-.interaction-choice small { color: var(--muted); font-size: var(--t-help); line-height: 1.5; }
+/* The choice and the line under it sit on whole-pixel line boxes, 2px apart (DESIGN.md 14). */
+.interaction-choice__text { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.interaction-choice strong { font-weight: var(--w-regular); line-height: var(--lh-body); }
+.interaction-choice small { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 .interaction-choice__mark { display: grid; place-items: center; flex: 0 0 16px; width: 16px; height: 16px; margin-top: 2px; border-radius: var(--r-2xs); background: var(--field); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--on-primary); }
 .interaction-choice__mark[data-kind='radio'] { border-radius: var(--r-pill); }
 .interaction-choice__mark svg { visibility: hidden; }
@@ -951,7 +997,7 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
 :is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger { display: inline-flex; align-items: center; gap: 6px; width: auto; min-width: 0; max-width: 240px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: transparent; box-shadow: none; color: var(--muted); font-size: var(--t-help); }
 .tm-composer-chip__trigger.tm-action-menu__trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-composer-chip__trigger.tm-action-menu__trigger:not(:disabled):hover,
-.tm-composer-chip__trigger.tm-action-menu__trigger[data-state='open'],
+.tm-composer-chip__trigger.tm-action-menu__trigger[aria-expanded='true'],
 :is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger:not(:disabled):hover,
 :is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger[aria-expanded='true'] { background: var(--hover); box-shadow: none; color: var(--text-soft); }
 /* Size containment would collapse the chip to nothing inside a flex toolbar. */
@@ -976,33 +1022,38 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
 }
 :is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger--error,
 :is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger--error:not(:disabled):hover { box-shadow: none; color: var(--blocked-ink); }
-.tm-composer__primary,
-.tm-composer__secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-toolbar); min-width: 64px; padding: 0 12px; font-size: var(--t-help); }
-.tm-composer__primary--icon { min-width: var(--h-toolbar); width: var(--h-toolbar); padding: 0; }
+.tm-composer__primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-toolbar); min-width: 64px; padding: 0 12px; font-size: var(--t-help); }
+/* A composer's one send and stop control (SendControl): one footprint, its state changing in place.
+   The icons share one cell and cross-fade, so nothing beside the control moves. */
+.tm-send { display: inline-grid; place-items: center; flex: 0 0 auto; width: var(--h-toolbar); min-width: var(--h-toolbar); height: var(--h-toolbar); padding: 0; border-radius: var(--r-sm); }
+.tm-send__icon { display: inline-grid; grid-area: 1 / 1; place-items: center; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.tm-send__icon[data-shown='false'] { opacity: 0; transform: scale(0.9); }
+/* Stop is the secondary family in the same footprint: only the fill changes. */
+.tm-send:is([data-state='stop'], [data-state='stopping']) { background-color: var(--field); color: var(--text); box-shadow: inset 0 0 0 1px var(--field-edge); }
+.tm-send[data-state='stop']:not(:disabled):hover { background-color: var(--field-hover); }
+/* Sending or stopping, once it lasts: the icon quiets while the press is refused. */
 .tm-composer__send { display: inline-flex; flex: 0 0 auto; }
-.tm-composer__send--split > .tm-composer__primary { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.tm-composer__send--split > .tm-send { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .tm-send-menu__trigger.tm-action-menu__trigger { min-width: 26px; width: 26px; height: var(--h-toolbar); padding: 0; border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--primary); box-shadow: inset 1px 0 0 var(--primary-hover); color: var(--on-primary); }
 .tm-send-menu__trigger.tm-action-menu__trigger:not(:disabled):hover,
-.tm-send-menu__trigger.tm-action-menu__trigger[data-state='open'] { background: var(--primary-hover); color: var(--on-primary); }
+.tm-send-menu__trigger.tm-action-menu__trigger[aria-expanded='true'] { background: var(--primary-hover); color: var(--on-primary); }
 /* Disabled, the pair keeps one rim: the chevron draws the seam, so the button
    leaves its own right edge open. */
-.tm-composer__send--split > .tm-composer__primary:disabled { box-shadow: inset 1px 0 0 var(--field-edge), inset 0 1px 0 var(--field-edge), inset 0 -1px 0 var(--field-edge); }
+.tm-composer__send--split > .tm-send:disabled { box-shadow: inset 1px 0 0 var(--field-edge), inset 0 1px 0 var(--field-edge), inset 0 -1px 0 var(--field-edge); }
 .tm-send-menu__trigger.tm-action-menu__trigger:disabled { background: var(--primary-disabled); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-disabled); }
 
 .tm-action-menu { display: inline-flex; flex: 0 0 auto; }
 .tm-action-menu__trigger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--h-toolbar); height: var(--h-toolbar); padding: 0 6px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-help); letter-spacing: normal; }
 .tm-action-menu__trigger:hover,
-.tm-action-menu__trigger[data-state='open'] { background: var(--hover); color: var(--text); }
+.tm-action-menu__trigger[aria-expanded='true'] { background: var(--hover); color: var(--text); }
 /* Menus sit on the card plane with the floating edge and shadow (DESIGN.md
    A.3); overlay is reserved for tooltips and toasts. They grow from their
-   trigger and leave faster than they arrive. */
+   trigger (Surfaces enter and leave, below). */
 .tm-action-menu__popover { z-index: var(--layer-menu); width: 240px; max-width: calc(100vw - 16px); max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; padding: 4px; border: 0; border-radius: var(--r); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); transform-origin: var(--radix-dropdown-menu-content-transform-origin); }
-.tm-action-menu__popover[data-state='open'] { animation: tm-menu-in var(--motion-standard) var(--ease-out); }
-.tm-action-menu__popover[data-state='closed'] { animation: tm-menu-out var(--motion-fast) var(--ease-out); }
 /* A submenu follows the pointer between rows, many times a minute: it fades in
    quickly without growing, and leaves at once so two never overlap. */
-.tm-action-menu__popover--sub[data-state='open'] { animation: tm-scrim-in var(--motion-fast) var(--ease-out); }
-.tm-action-menu__popover--sub[data-state='closed'] { animation: none; }
+.tm-action-menu__popover--sub { transition: opacity var(--motion-fast) var(--ease-out); }
+@starting-style { .tm-action-menu__popover--sub { opacity: 0; } }
 .tm-action-menu__item { display: flex; align-items: center; gap: 8px; min-height: var(--h-toolbar); height: auto; padding: 4px 8px; border-radius: var(--r-xs); color: var(--text); font-size: var(--t-body); line-height: var(--lh-body); cursor: default; outline: none; user-select: none; }
 .tm-action-menu__item[data-highlighted] { background: var(--hover); color: var(--text); }
 /* Menus portal outside the shell, so keyboard focus is keyed on the document. */
@@ -1034,9 +1085,6 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
 .tm-action-menu__subtrigger[data-state='open'] { background: var(--hover); }
 /* A right-click menu's stand-in trigger: a point at the pointer. */
 .tm-action-menu__anchor { position: fixed; width: 0; height: 0; pointer-events: none; }
-/* One icon action language for Agent, Design and Discourse composers. */
-.tm-composer-action { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: var(--h-toolbar); min-width: var(--h-toolbar); height: var(--h-toolbar); padding: 0; border-radius: var(--r-sm); }
-.tm-composer-action svg { width: 16px; height: 16px; }
 
 .interaction-permission { display: contents; }
 .interaction-details--permissions { grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -1052,6 +1100,49 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
 .tm-composer.tm-composer--paused textarea { min-height: calc(var(--h-toolbar) + 12px); height: calc(var(--h-toolbar) + 12px); max-height: calc(var(--h-toolbar) + 12px); padding: 10px 12px; overflow: hidden; resize: none; color: var(--text-disabled); }
 .tm-composer--paused .tm-composer__toolbar { border-top: 0; padding: 6px; }
 .tm-composer--paused > :not(textarea):not(.tm-composer__toolbar):not(label) { grid-column: 1 / -1; }
+
+/* Surfaces enter and leave (DESIGN.md §12) through one mechanism, `presence.tsx`.
+   A surface enters by transition from its starting style, so reopening it
+   halfway turns it back from where it is, and leaves on data-state='closed',
+   over --motion-fast and out of the pointer's way, before it is removed. Each
+   names its entrance: --presence-in, --presence-ease, --presence-from, and
+   --presence-to where it leaves another way. A surface with none fades over
+   --motion-standard, as a scrim and a modal's dimmed app do. */
+[data-presence] {
+  transition:
+    opacity var(--presence-in, var(--motion-standard)) var(--presence-ease, var(--ease-out)),
+    transform var(--presence-in, var(--motion-standard)) var(--presence-ease, var(--ease-out));
+}
+@starting-style {
+  [data-presence] { opacity: 0; transform: var(--presence-from, none); }
+}
+[data-presence][data-state='closed'] {
+  opacity: 0;
+  transform: var(--presence-to, var(--presence-from, none));
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-out);
+  pointer-events: none;
+}
+/* Menus, popovers and pickers grow from their trigger. */
+:is(.tm-action-menu__popover, .tm-theme-picker__menu, .tm-agent-console__menu, .tm-repository-select__popover, .tm-discourse-context-popover, .tm-review-sheet) { --presence-from: scale(0.96); }
+/* A modal's sheet scales in while the app dims behind it. */
+:is(.tm-modal__panel, .newtask-modal__panel) { transition: transform var(--motion-modal) var(--ease-out); }
+@starting-style { :is(.tm-modal__panel, .newtask-modal__panel) { transform: scale(0.97); } }
+.tm-modal[data-state='closed'] :is(.tm-modal__panel, .newtask-modal__panel) { transform: scale(0.97); transition-duration: var(--motion-fast); }
+/* The floating side panel slides in from its edge. Docked, the page makes room
+   at once and only the panel's content fades, on the sheet that stays. */
+.tm-side-sheet--floating { --presence-in: var(--motion-slow); --presence-ease: var(--ease-drawer); --presence-from: translateX(8%); }
+.tm-side-sheet[data-presence]:not(.tm-side-sheet--floating) { opacity: 1; transform: none; transition: none; }
+.tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation { transition: opacity var(--motion-standard) var(--ease-out); }
+@starting-style { .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation { opacity: 0; } }
+.tm-side-sheet[data-state='closed'] .tm-side-conversation { opacity: 0; transition-duration: var(--motion-fast); }
+/* The toast rises in and leaves downward. */
+.tm-notifier__item { --presence-in: var(--motion-toast); --presence-from: translateY(8px); --presence-to: translateY(4px); }
+@media (prefers-reduced-motion: reduce) {
+  /* Movement collapses; an entering surface still fades, so its arrival shows. It leaves at once. */
+  [data-presence],
+  .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation { transition: opacity var(--motion-fast) var(--ease-out) !important; }
+}
 
 /* Tooltip: the one surface on the overlay plane besides toasts (DESIGN.md
    A.3). It scales in from the trigger after the delay and appears instantly
@@ -1074,19 +1165,23 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
 .tm-table td:last-child { padding-right: 10px; }
 .tm-table td { height: var(--h-row-tall); padding: 0 12px; border-top: 1px solid var(--hair); color: var(--text-soft); vertical-align: middle; transition: background-color var(--motion-fast) var(--ease-out); }
 .tm-table tbody tr:hover td { background: var(--hover); }
+/* A row the reader cannot act on does not light up (DESIGN.md 10). */
+.tm-table tbody tr.tm-table__row--static:hover td { background-color: transparent; }
 .tm-table tbody tr:last-child td:first-child { border-bottom-left-radius: var(--r-md); }
 .tm-table tbody tr:last-child td:last-child { border-bottom-right-radius: var(--r-md); }
 .tm-table__primary { color: var(--text); font-weight: var(--w-medium); white-space: nowrap; }
-.tm-table__mono { max-width: 0; width: 100%; overflow: hidden; color: var(--muted); font-family: var(--font-mono); font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
-.tm-table .tm-table__num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tm-table__quiet { color: var(--muted); font-size: var(--t-help); }
+/* A quiet note beside a row's name: its own fact, in the name's cell. */
+.tm-table__primary .tm-table__aside { margin-left: 8px; font-weight: var(--w-regular); }
 .tm-table .tm-table__actions { width: 1%; text-align: right; }
-/* A long path keeps its end visible: the ellipsis takes the start. */
-.tm-table__path { direction: rtl; text-align: left; }
+/* Where there is room, the Status column is as wide as its widest condition chip, so a chip arriving
+   does not move the columns; at the narrowest window every column keeps only what it shows. */
+.tm-table:has(.tm-table__status) { container-type: inline-size; }
+@container (min-width: 440px) { .tm-table__status { display: inline-block; min-width: 16ch; } }
 .tm-table__menu .tm-action-menu__trigger { opacity: 0; }
 .tm-table tbody tr:hover .tm-table__menu .tm-action-menu__trigger,
 .tm-table__menu .tm-action-menu__trigger:focus-visible,
-.tm-table__menu .tm-action-menu__trigger[data-state='open'] { opacity: 1; }
+.tm-table__menu .tm-action-menu__trigger[aria-expanded='true'] { opacity: 1; }
 
 /* List rail: the Designs and Discourse history. A heading with New, search, a
    status filter, then rows that overhang the fields by 4px on each side; the
@@ -1116,8 +1211,26 @@ input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
 .tm-listrail__item-title { min-width: 0; overflow: hidden; font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-meta); text-overflow: ellipsis; white-space: nowrap; }
 .tm-listrail__item-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: var(--t-meta); line-height: var(--lh-meta); }
 .tm-listrail__item-meta time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tm-listrail__item-meta .tm-listrail__item-place { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A row that names its runner and keeps its time (Discourse): both at the right, the name giving way first. */
+.tm-listrail__item-meta .tm-listrail__item-place + time { margin-left: 0; }
 .tm-listrail__item-meta [data-tone='working'] { color: var(--accent-ink); }
 .tm-listrail__item-meta [data-tone='waiting'] { color: var(--waiting-ink); }
 .tm-listrail__item-meta [data-tone='blocked'] { color: var(--blocked-ink); }
 .tm-listrail__count { min-width: 18px; height: 18px; padding: 0 6px; border-radius: var(--r-pill); background: var(--field); color: var(--muted); font: var(--w-medium) var(--t-meta)/18px var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; }
-.tm-listrail__empty { margin: 28px 12px; color: var(--text-soft); font-size: var(--t-help); text-align: center; }
+/* An empty rail is one line where its first row would start. */
+.tm-listrail__empty { margin: 8px 0 0; padding: 0 8px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+
+/* A skeleton's bone (DESIGN.md §6.6): the height of the text it stands in, centred in that text's
+   line (inline, so stacked lines keep the text's rhythm). One neutral step off any surface, one slow
+   breath while it waits; reduced motion ends the breath at full ink (foundation.css). */
+.tm-bone { display: inline-block; vertical-align: top; flex: 0 0 auto; width: 100%; max-width: 100%; height: 1em; margin-block: calc((1lh - 1em) / 2); border-radius: var(--r-xs); background: var(--press); animation: tm-bone-pulse var(--motion-pulse) var(--ease-breathe) infinite; }
+.tm-bone[data-size='short'] { width: var(--w-bone-short); }
+.tm-bone[data-size='medium'] { width: var(--w-bone-medium); }
+.tm-bone[data-size='long'] { width: var(--w-bone-long); }
+
+/* A control's labels in one cell, one shown: the control keeps its width (DESIGN.md §6.3). */
+.tm-stacked-label { display: inline-grid; justify-items: start; }
+.tm-stacked-label--centred { justify-items: center; }
+.tm-stacked-label > span { grid-area: 1 / 1; }
+.tm-stacked-label > span[aria-hidden='true'] { visibility: hidden; }

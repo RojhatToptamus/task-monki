@@ -14,7 +14,7 @@ import {
 describe('DiscoursePromptBuilder', () => {
   it('gives the peer the exact answer without exposing messages outside its selected context', () => {
     const assignment = assignmentFor('builtin.skeptic', 'reviewer-1', 'Skeptic', 'REVIEWER');
-    const job = jobFor(assignment, 'ANSWER', ['lead-message'], ['trigger', 'lead-message']);
+    const job = jobFor(assignment, ['lead-message'], ['trigger', 'lead-message']);
     const prompt = buildDiscoursePrompt({
       aggregate: aggregateFor(job),
       job,
@@ -33,11 +33,9 @@ describe('DiscoursePromptBuilder', () => {
     expect(prompt.match(/Do not modify files\./g)).toHaveLength(1);
   });
 
-
-
   it('keeps the recent snapshot within the background transcript count', () => {
     const assignment = assignmentFor('builtin.skeptic', 'reviewer-1', 'Skeptic', 'REVIEWER');
-    const job = jobFor(assignment, 'ANSWER', ['lead-message'], ['trigger', 'lead-message']);
+    const job = jobFor(assignment, ['lead-message'], ['trigger', 'lead-message']);
     const history = Array.from({ length: 79 }, (_, index) =>
       messageFor(`history-${index + 1}`, index + 1, `History ${index + 1}`, { kind: 'USER' })
     );
@@ -61,88 +59,6 @@ describe('DiscoursePromptBuilder', () => {
       Buffer.byteLength(assembly.prompt, 'utf8')
     );
   });
-
-
-
-  it('carries bounded attributed review receipts into a later answer', () => {
-    const assignment = assignmentFor('builtin.lead', 'lead-1', 'Lead', 'RESPONDENT');
-    const job = jobFor(
-      assignment,
-      'ANSWER',
-      ['follow-up'],
-      ['trigger', 'lead-message', 'follow-up']
-    );
-    const aggregate = aggregateFor(job);
-    const skepticalReview = jobFor(
-      assignmentFor('builtin.skeptic', 'skeptic-1', 'Skeptic', 'REVIEWER'),
-      'CRITIQUE',
-      ['lead-message'],
-      ['trigger', 'lead-message']
-    );
-    skepticalReview.id = 'skeptical-review';
-    skepticalReview.status = 'COMPLETED';
-    skepticalReview.finishedAt = '2026-07-13T00:01:00.000Z';
-    skepticalReview.result = {
-      kind: 'REVIEW',
-      outcome: 'CONCERNS',
-      reviewedScope: 'lead-message',
-      limitations: [],
-      requiredAccessAvailable: true,
-      concernIds: ['race-concern']
-    };
-    const verifierReview = jobFor(
-      assignmentFor('builtin.verifier', 'verifier-1', 'Verifier', 'REVIEWER'),
-      'CRITIQUE',
-      ['lead-message'],
-      ['trigger', 'lead-message']
-    );
-    verifierReview.id = 'verifier-review';
-    verifierReview.status = 'COMPLETED';
-    verifierReview.finishedAt = '2026-07-13T00:02:00.000Z';
-    verifierReview.result = {
-      kind: 'REVIEW',
-      outcome: 'NO_CONCERN_FOUND',
-      reviewedScope: 'lead-message',
-      limitations: [],
-      requiredAccessAvailable: true,
-      concernIds: []
-    };
-    aggregate.jobs.push(skepticalReview, verifierReview);
-    aggregate.concerns = [{
-      ...concernFor('race-concern', 'MATERIAL', 'HIGH', 'CITED_SOURCE'),
-      reviewJobId: skepticalReview.id,
-      targetClaim: 'Deletion and send fail symmetrically.',
-      evidence: 'The revision fence makes the outcome order-dependent.'
-    }, {
-      ...concernFor('unrelated', 'MATERIAL', 'HIGH', 'CITED_SOURCE'),
-      reviewJobId: skepticalReview.id,
-      targetMessageId: 'not-visible',
-      evidence: 'This must not leak into the bounded response window.'
-    }];
-
-    const assembly = assembleDiscoursePrompt({
-      aggregate,
-      job,
-      snapshot: snapshotFor([1, 2, 3]),
-      messages: [
-        messageFor('trigger', 1, 'Inspect the race.', { kind: 'USER' }),
-        messageFor('lead-message', 2, 'Both operations fail.', agentAuthor('lead-1', 'Lead')),
-        messageFor('follow-up', 3, 'Refine the claim.', { kind: 'USER' })
-      ]
-    });
-
-    expect(assembly.prompt).toContain('Relevant prior review receipts');
-    expect(assembly.prompt).toContain('"reviewer":"Skeptic"');
-    expect(assembly.prompt).toContain('"outcome":"NO_CONCERN_FOUND"');
-    expect(assembly.prompt).toContain('The revision fence makes the outcome order-dependent.');
-    expect(assembly.prompt).not.toContain('This must not leak');
-    expect(assembly.prompt).toContain('End untrusted historical review receipts.');
-    expect(totalBudgetBytes(assembly.budgetSections)).toBe(
-      Buffer.byteLength(assembly.prompt, 'utf8')
-    );
-  });
-
-
 });
 
 function totalBudgetBytes(
@@ -153,7 +69,6 @@ function totalBudgetBytes(
     sections.exactTargets.bytes +
     sections.contextReferences.reduce((total, reference) => total + reference.bytes, 0) +
     sections.transcript.bytes +
-    sections.summary.bytes +
     sections.phaseVisibleOutputs.bytes;
 }
 
@@ -161,8 +76,7 @@ function assignmentFor(
   agentProfileId: AgentAssignmentSnapshot['agentProfileId'],
   stableParticipantId: string,
   displayNameSnapshot: string,
-  assignmentRole: AgentAssignmentSnapshot['assignmentRole'],
-  roleContractVersion = 4
+  assignmentRole: AgentAssignmentSnapshot['assignmentRole']
 ): AgentAssignmentSnapshot {
   return {
     stableParticipantId,
@@ -173,32 +87,29 @@ function assignmentFor(
     runtimeId: 'codex',
     model: 'gpt-test',
     modelProvider: 'openai',
-    configuredRole: agentProfileId === 'builtin.lead' ? 'LEAD' : 'SKEPTIC',
-    roleContractVersion,
+    configuredRole: 'GENERAL',
+    roleContractVersion: 4,
     roleContractHash: 'a'.repeat(64),
-    assignmentRole,
-    required: true
+    assignmentRole
   };
 }
 
 function jobFor(
   assignment: AgentAssignmentSnapshot,
-  role: DiscourseAgentJobRecord['role'],
   targetMessageIds: string[],
   visibleMessageIds: string[]
 ): DiscourseAgentJobRecord {
   return {
-    id: `${role.toLowerCase()}-job`,
+    id: 'answer-job',
     conversationId: 'conversation-1',
     waveId: 'wave-1',
     assignment,
-    role,
-    phase: role === 'CORRECT' ? 3 : 2,
+    phase: 1,
     targetMessageIds,
     visibleMessageIds,
     contextSnapshotId: 'snapshot-1',
     attemptId: 'attempt-1',
-    generationKey: `${role}-generation`,
+    generationKey: 'answer-generation',
     recordRevision: 1,
     status: 'QUEUED',
     delivery: 'NOT_SENT',
@@ -230,8 +141,6 @@ function aggregateFor(job: DiscourseAgentJobRecord): DiscourseConversationAggreg
       id: 'wave-1',
       conversationId: 'conversation-1',
       triggerMessageId: 'trigger',
-      policy: 'CHAT',
-      policyVersion: 1,
       assignments: [],
       sourceMessageIds: ['trigger'],
       plannedContextRevisionId: 'context-revision-1',
@@ -239,15 +148,13 @@ function aggregateFor(job: DiscourseAgentJobRecord): DiscourseConversationAggreg
       attempt: 1,
       recordRevision: 1,
       status: 'RUNNING',
-      phase: 'REVIEW',
+      phase: 'ANSWER',
       clientOperationId: 'wave-operation',
       requestFingerprint: 'b'.repeat(64),
       dispatchGate: { status: 'READY', previewFingerprint: 'preview', confirmedAtRevision: 1 },
       createdAt: '2026-07-13T00:00:00.000Z'
     }],
     jobs: [job],
-    concerns: [],
-    summaries: [],
     drafts: [],
     latestEventSequence: 1
   };
@@ -264,7 +171,6 @@ function snapshotFor(transcriptOrdinals: number[]): ContextSnapshotRecord {
     sources: [],
     transcriptOrdinals,
     attachmentIds: [],
-    permissionProfileHash: 'd'.repeat(64),
     budget: { inputBytes: 1, estimatedInputTokens: 1, reservedOutputTokens: 1, sourceCount: 0 },
     exclusions: [],
     contextSchemaVersion: 1,
@@ -298,32 +204,5 @@ function agentAuthor(stableParticipantId: string, displayNameSnapshot: string) {
     stableParticipantId,
     participantRevisionId: `${stableParticipantId}-revision`,
     displayNameSnapshot
-  };
-}
-
-function concernFor(
-  id: string,
-  severity: 'MATERIAL',
-  confidence: 'HIGH',
-  evidenceStatus: 'OBSERVED_CONTEXT' | 'CITED_SOURCE' | 'SPECULATIVE'
-) {
-  return {
-    id,
-    conversationId: 'conversation-1',
-    waveId: 'wave-1',
-    reviewJobId: 'review-job',
-    reviewerParticipantRevisionId: 'reviewer-revision',
-    targetMessageId: 'lead-message',
-    targetClaim: `${id} claim`,
-    category: 'correctness',
-    severity,
-    confidence,
-    evidenceStatus,
-    reason: `${id} reason`,
-    evidence: `${id} evidence`,
-    suggestedResolution: `${id} resolution`,
-    requiredAccessAvailable: true,
-    recordRevision: 1,
-    createdAt: '2026-07-13T00:00:00.000Z'
   };
 }

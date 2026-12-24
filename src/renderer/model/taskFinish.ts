@@ -95,7 +95,6 @@ export function finishRequirementsForTask(
 
 export function markDoneModalCopy(
   withIssues: boolean,
-  busy: boolean,
   context: MarkDoneModalContext = {}
 ): MarkDoneModalCopy {
   const hasPullRequest = Boolean(context.hasPullRequest);
@@ -104,7 +103,7 @@ export function markDoneModalCopy(
     body: markDoneModalBody(withIssues, hasPullRequest),
     fallbackWarningTitle: 'Evidence is not fully passing.',
     fallbackWarningDetail: 'You are explicitly marking the current local result done.',
-    confirmLabel: busy ? 'Marking done…' : withIssues ? 'Mark done anyway' : 'Mark done'
+    confirmLabel: withIssues ? 'Mark done anyway' : 'Mark done'
   };
 }
 
@@ -131,7 +130,7 @@ function reviewFinishWarning(
   }
   if (status === 'NEEDS_CHANGES') {
     return {
-      title: 'Review requested changes.',
+      title: 'Review: needs changes.',
       detail: 'Request changes or mark the current result done as an owner override.'
     };
   }

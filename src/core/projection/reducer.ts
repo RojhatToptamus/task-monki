@@ -52,7 +52,6 @@ export function createEmptyState(): StoreState {
     agentServers: [],
     agentSessions: [],
     agentItems: [],
-    agentGoalSnapshots: [],
     agentPlanRevisions: [],
     agentUsageSnapshots: [],
     agentSettingsObservations: [],
@@ -89,7 +88,6 @@ export function applyEventToState(state: StoreState, event: DomainEvent): StoreS
     agentServers: [...state.agentServers],
     agentSessions: [...state.agentSessions],
     agentItems: [...state.agentItems],
-    agentGoalSnapshots: [...state.agentGoalSnapshots],
     agentPlanRevisions: [...state.agentPlanRevisions],
     agentUsageSnapshots: [...state.agentUsageSnapshots],
     agentSettingsObservations: [...state.agentSettingsObservations],
@@ -160,23 +158,15 @@ export function applyEventToState(state: StoreState, event: DomainEvent): StoreS
 function isAgentRunScopedEvent(eventType: DomainEvent['type']): boolean {
   return (
     eventType.startsWith('AGENT_') ||
+    eventType === 'IMPLEMENTATION_OUTCOME_READY' ||
     eventType === 'IMPLEMENTATION_OUTCOME_BLOCKED' ||
     eventType === 'ARTIFACT_CREATED' ||
-    eventType === 'PROCESS_STARTED' ||
-    eventType === 'PROCESS_EXITED' ||
-    eventType === 'PROCESS_SIGNALED' ||
     eventType === 'CANCEL_REQUESTED'
   );
 }
 
 export function reduceRun(run: RunRecord, event: DomainEvent): RunRecord {
   switch (event.type) {
-    case 'PROCESS_STARTED':
-      return {
-        ...run,
-        status: 'RUNNING',
-        lastEventAt: event.receivedAt
-      };
     case 'AGENT_ACTIVITY_RECEIVED': {
       const terminalStatus = getString(event.payload, 'terminalStatus');
       const eventType = getString(event.payload, 'eventType');
@@ -325,32 +315,14 @@ function reduceWorkflowPhase(task: Task, event: DomainEvent, run?: RunRecord): T
       }
       return (getString(event.payload, 'toPhase') as Task['workflowPhase'] | undefined) ?? 'IN_PROGRESS';
     case 'AGENT_RUN_STARTED':
-    case 'PROCESS_STARTED':
       return isDetachedRunEvent(task, event, run) ? task.workflowPhase : 'IN_PROGRESS';
-    case 'AGENT_RUN_COMPLETED':
-      return run &&
-        isImplementationRunMode(run.mode) &&
-        task.workflowPhase === 'IN_PROGRESS'
-        ? 'REVIEW'
-        : task.workflowPhase;
-    case 'AGENT_RUN_FAILED':
-    case 'AGENT_RUN_INTERRUPTED':
-      // A stopped implementation is not review-ready. Keep it in the
-      // implementation phase so the next action remains the outcome-appropriate
-      // Continue work or Retry implementation action.
-      return task.workflowPhase;
-    case 'IMPLEMENTATION_OUTCOME_BLOCKED':
+    // A provider's completion, or a reconciliation that finds one, is telemetry: the turn keeps
+    // the phase until Task Monki's own Git outcome decides it. A stopped implementation is not
+    // review-ready either, so Continue work or Retry implementation stays the next action.
+    case 'IMPLEMENTATION_OUTCOME_READY':
       return run &&
         isImplementationRunMode(run.mode) &&
         run.status === 'COMPLETED' &&
-        task.workflowPhase === 'REVIEW'
-        ? 'IN_PROGRESS'
-        : task.workflowPhase;
-    case 'AGENT_RUNTIME_RECONCILED':
-      return run &&
-        isImplementationRunMode(run.mode) &&
-        getBoolean(event.payload, 'terminal') === true &&
-        getString(event.payload, 'status') === 'COMPLETED' &&
         task.workflowPhase === 'IN_PROGRESS'
         ? 'REVIEW'
         : task.workflowPhase;
@@ -410,10 +382,11 @@ export function reduceProjection(
         findings,
         updatedAt: event.receivedAt
       };
+    // Preparing a worktree asks nothing of the agent: its turn is requested when it starts
+    // (TRANSITION_REQUESTED), so a prepared task is not held as if one were pending.
     case 'TASK_ITERATION_CREATED':
       return {
         ...base,
-        requestedAction: 'REQUESTED',
         worktree: 'CREATING',
         git: 'NOT_INSPECTED',
         summary: 'Task iteration created; preparing isolated worktree.',
@@ -492,7 +465,6 @@ export function reduceProjection(
         ...base,
         requestedAction: 'STARTING',
         agentRun: 'STARTING',
-        osProcess: 'SPAWNING',
         agentReview: reduceAgentReview(base.agentReview, event, run),
         summary:
           getString(event.payload, 'mode') === 'IMPLEMENTATION'
@@ -500,17 +472,6 @@ export function reduceProjection(
             : getString(event.payload, 'mode') === 'REVIEW'
               ? 'Starting an agent review of the current diff.'
             : 'Starting an agent turn.',
-        findings,
-        updatedAt: event.receivedAt
-      };
-    case 'PROCESS_STARTED':
-      return {
-        ...base,
-        requestedAction: 'RUNNING',
-        agentRun: 'RUNNING',
-        osProcess: 'RUNNING',
-        health: 'INFO',
-        summary: 'Agent turn is active.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -657,13 +618,6 @@ export function reduceProjection(
         findings,
         updatedAt: event.receivedAt
       };
-    case 'PROMPT_REFINED':
-      return {
-        ...base,
-        summary: 'Prompt refined into a structured implementation request.',
-        findings,
-        updatedAt: event.receivedAt
-      };
     case 'AGENT_INTERACTION_REQUESTED':
       return {
         ...base,
@@ -699,32 +653,6 @@ export function reduceProjection(
         findings,
         updatedAt: event.receivedAt
       };
-    case 'AGENT_GOAL_UPDATED':
-      return {
-        ...base,
-        health:
-          getString(event.payload, 'syncState') === 'DIVERGED'
-            ? maxHealth(base.health, 'WARNING')
-            : base.health,
-        summary:
-          getString(event.payload, 'syncState') === 'DIVERGED'
-            ? 'The provider goal diverges from Task Monki’s authoritative goal.'
-            : base.summary,
-        findings,
-        updatedAt: event.receivedAt
-      };
-    case 'AGENT_GOAL_CLEARED':
-    case 'AGENT_GOAL_SYNC_FAILED':
-      return {
-        ...base,
-        health: maxHealth(base.health, 'WARNING'),
-        summary:
-          event.type === 'AGENT_GOAL_CLEARED'
-            ? 'The provider goal was cleared; Task Monki’s goal remains authoritative.'
-            : 'Task Monki could not confirm provider goal synchronization.',
-        findings,
-        updatedAt: event.receivedAt
-      };
     case 'AGENT_PROTOCOL_INCIDENT':
       return {
         ...base,
@@ -738,7 +666,6 @@ export function reduceProjection(
         ...base,
         requestedAction: 'CANCEL_REQUESTED',
         agentRun: base.agentRun === 'COMPLETED' ? base.agentRun : 'INTERRUPTING',
-        osProcess: 'CANCELING',
         health: 'WARNING',
         summary: 'Interruption requested; waiting for an authoritative terminal event.',
         findings,
@@ -749,9 +676,7 @@ export function reduceProjection(
         ...base,
         requestedAction: 'SUCCEEDED',
         agentRun: 'COMPLETED',
-        osProcess: terminalOsProcess(base.osProcess),
         agentReview: reduceAgentReview(base.agentReview, event, run),
-        artifact: 'FINAL_MESSAGE_PRESENT',
         health: findings.some((finding) => finding.severity === 'WARNING') ? 'WARNING' : 'HEALTHY',
         summary: 'Agent turn completed. Review the provider result and independent Git evidence.',
         findings,
@@ -762,7 +687,6 @@ export function reduceProjection(
         ...base,
         requestedAction: 'FAILED',
         agentRun: 'FAILED',
-        osProcess: terminalOsProcess(base.osProcess),
         agentReview: reduceAgentReview(base.agentReview, event, run),
         health: 'ERROR',
         summary: 'Agent turn failed. Review provider activity and diagnostics.',
@@ -774,7 +698,6 @@ export function reduceProjection(
         ...base,
         requestedAction: 'CANCELED',
         agentRun: 'INTERRUPTED',
-        osProcess: terminalOsProcess(base.osProcess),
         agentReview: reduceAgentReview(base.agentReview, event, run),
         health: 'WARNING',
         summary: 'Agent turn was interrupted; the session remains available for continuation.',
@@ -791,7 +714,11 @@ export function reduceProjection(
         health: 'WARNING',
         summary: reason,
         implementationRetry: event.runId
-          ? { runId: event.runId, reason }
+          ? {
+              runId: event.runId,
+              reason,
+              cause: getString(event.payload, 'cause') === 'EXECUTION_REFUSED' ? 'EXECUTION_REFUSED' : 'NO_CHANGE'
+            }
           : base.implementationRetry,
         findings,
         updatedAt: event.receivedAt
@@ -801,7 +728,6 @@ export function reduceProjection(
       return getString(event.payload, 'kind') === 'agent-final'
         ? {
             ...base,
-            artifact: 'FINAL_MESSAGE_PRESENT',
             findings,
             updatedAt: event.receivedAt
           }
@@ -826,20 +752,11 @@ export function reduceProjection(
         findings,
         updatedAt: event.receivedAt
       };
-    case 'AGENT_REVIEW_POLICY_VIOLATION':
-      return {
-        ...base,
-        health: 'ERROR',
-        summary: 'A read-only review changed independent Git state.',
-        findings,
-        updatedAt: event.receivedAt
-      };
     case 'AGENT_RUNTIME_LOST':
       return {
         ...base,
         requestedAction: 'FAILED',
         agentRun: 'RECOVERY_REQUIRED',
-        osProcess: 'ORPHANED',
         agentReview: reduceAgentReview(base.agentReview, event, run),
         health: 'WARNING',
         summary: 'The agent runtime exited; Task Monki is reconciling the persisted session.',
@@ -861,24 +778,6 @@ export function reduceProjection(
           getString(event.payload, 'recoveryState') === 'RECOVERED'
             ? 'Agent session state was reconciled after runtime restart.'
             : 'Agent session recovery requires user action.',
-        findings,
-        updatedAt: event.receivedAt
-      };
-    case 'PROCESS_EXITED':
-      return {
-        ...base,
-        osProcess: 'EXITED',
-        health: getNullableNumber(event.payload, 'exitCode') === 0 ? base.health : 'ERROR',
-        findings,
-        updatedAt: event.receivedAt
-      };
-    case 'PROCESS_SIGNALED':
-      return {
-        ...base,
-        requestedAction: 'CANCELED',
-        osProcess: 'SIGNALED',
-        health: 'WARNING',
-        summary: 'The local runtime ended after a signal.',
         findings,
         updatedAt: event.receivedAt
       };
@@ -950,20 +849,6 @@ function reduceReviewProjection(
       return {
         ...base,
         summary: 'Agent review stop requested; waiting for the review turn to end.',
-        findings,
-        updatedAt: event.receivedAt
-      };
-    case 'PROCESS_STARTED':
-      return {
-        ...base,
-        summary: 'Agent review process is active.',
-        findings,
-        updatedAt: event.receivedAt
-      };
-    case 'PROCESS_EXITED':
-    case 'PROCESS_SIGNALED':
-      return {
-        ...base,
         findings,
         updatedAt: event.receivedAt
       };
@@ -1166,8 +1051,8 @@ function reduceAgentReview(
       return {
         ...base,
         requestItemDecisions,
-        ...(answer?.instructionId === decision.instructionId && answer.decisionItems
-          ? { requestAnswer: { ...answer, awaitingDecision: awaitsDecision({ instructionId: answer.instructionId, decisionItems: answer.decisionItems }, requestItemDecisions) } }
+        ...(answer?.instructionId === decision.instructionId
+          ? { requestAnswer: { ...answer, awaitingDecision: awaitsDecision(answer, requestItemDecisions) } }
           : {})
       };
     }
@@ -1209,12 +1094,6 @@ function reduceAgentReview(
     default:
       return base;
   }
-}
-
-function terminalOsProcess(osProcess: StatusProjection['osProcess']): StatusProjection['osProcess'] {
-  return osProcess === 'SPAWNING' || osProcess === 'RUNNING' || osProcess === 'CANCELING'
-    ? 'EXITED'
-    : osProcess;
 }
 
 function gitSnapshotSummary(
@@ -1432,46 +1311,6 @@ function findingsForEvent(event: DomainEvent, run?: RunRecord): Finding[] {
     ];
   }
 
-  if (event.type === 'AGENT_REVIEW_POLICY_VIOLATION') {
-    return [
-      {
-        id: `${event.id}:review-policy`,
-        code: 'AGENT_REVIEW_CHANGED_GIT',
-        severity: 'ERROR',
-        message: 'The provider review changed Git state despite a read-only policy.',
-        createdAt: event.receivedAt
-      }
-    ];
-  }
-
-  if (event.type === 'PROCESS_EXITED' && getNullableNumber(event.payload, 'exitCode') !== 0) {
-    return [
-      {
-        id: `${event.id}:exit`,
-        code: 'PROCESS_NON_ZERO_EXIT',
-        severity: 'ERROR',
-        message: `Process exited with code ${getNullableNumber(event.payload, 'exitCode')}.`,
-        createdAt: event.receivedAt
-      }
-    ];
-  }
-
-  if (
-    event.type === 'PROCESS_EXITED' &&
-    run &&
-    !['COMPLETED', 'FAILED', 'INTERRUPTED'].includes(run.status)
-  ) {
-    return [
-      {
-        id: `${event.id}:unknown-agent-terminal`,
-        code: 'PROCESS_EXITED_WITHOUT_AGENT_TERMINAL_EVENT',
-        severity: 'WARNING',
-        message: 'The runtime exited before an authoritative agent terminal event was observed.',
-        createdAt: event.receivedAt
-      }
-    ];
-  }
-
   if (event.type === 'WORKTREE_FAILED') {
     return [
       {
@@ -1645,9 +1484,7 @@ function getGitHubRepositoryStatus(payload: unknown): StatusProjection['githubRe
     'NOT_CHECKED',
     'READY',
     'MISSING_REMOTE',
-    'GH_MISSING',
-    'AUTH_REQUIRED',
-    'UNSUPPORTED_HOST',
+    'NOT_CONNECTED',
     'ERROR',
     'UNKNOWN'
   ]);
@@ -1671,7 +1508,6 @@ function getCiChecksStatus(payload: unknown): StatusProjection['ciChecks'] | und
   return isOneOf(value, [
     'NOT_APPLICABLE',
     'NO_CHECKS',
-    'EXPECTED_NOT_REPORTED',
     'PENDING',
     'PASSING',
     'FAILING',
@@ -1727,12 +1563,4 @@ function getNumber(payload: unknown, key: string): number | undefined {
   }
   const value = (payload as Record<string, unknown>)[key];
   return typeof value === 'number' ? value : undefined;
-}
-
-function getNullableNumber(payload: unknown, key: string): number | null | undefined {
-  if (!payload || typeof payload !== 'object') {
-    return undefined;
-  }
-  const value = (payload as Record<string, unknown>)[key];
-  return typeof value === 'number' || value === null ? value : undefined;
 }

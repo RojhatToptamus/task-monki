@@ -1,4 +1,5 @@
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,20 +7,21 @@ import { git } from '../git/gitCli';
 import { parsePrView } from '../github/GitHubService';
 import { WorktreeService } from '../worktree/WorktreeService';
 import { SqliteTaskStore } from '../storage/SqliteTaskStore';
-import { createDomainEvent } from '../storage/domainEvent';
 import {
   createScriptedAgentRuntimeFixture,
   TaskMonkiScenarioRegistry,
   type TaskMonkiScenario
 } from '../../testSupport/taskMonkiScenario';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
-import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
+import { desktopAccess, lendingService, serveCannedGitHub, type CannedPullRequest, type DesktopGitHostMain } from '../../testSupport/desktopGitHub';
 import { TaskManagerService } from './TaskManagerService';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 const createTaskMonkiScenario = scenarios.create.bind(scenarios);
 
+const closers: Array<() => Promise<void>> = [];
 afterEach(async () => {
+  for (const close of closers.splice(0)) await close();
   await scenarios.dispose();
 });
 
@@ -335,6 +337,8 @@ describe('TaskManagerService crash recovery', () => {
     const remotePath = path.join(scenario.rootDir, 'mismatched-pr-remote.git');
     await git(scenario.rootDir, ['init', '--bare', remotePath]);
     await git(worktree.worktreePath, ['remote', 'add', 'origin', remotePath]);
+    // The folder delivers to its GitLab project; a Local only folder opens no pull request at all.
+    await git(worktree.worktreePath, ['remote', 'add', 'upstream', 'https://gitlab.com/acme/tools.git']);
     await git(worktree.worktreePath, [
       'push',
       'origin',
@@ -433,14 +437,10 @@ describe('TaskManagerService crash recovery', () => {
     const task = await scenario.createTask();
     const worktree = await prepareTestWorktree(scenario.service, task.id);
     const headSha = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
-    const ghPath = await writeRecoveryGh(
-      scenario.rootDir,
-      worktree.branchName,
-      headSha
-    );
+    const github = await cannedGitHub(scenario, () => [pull(42, worktree.branchName, headSha, 'Recovered PR')]);
     await scenario.store.recordPullRequestCreateRequested(task, worktree);
 
-    const restarted = await restartScenario(scenario, ghPath);
+    const restarted = await restartScenario(scenario, github.main);
     try {
       const snapshot = await restarted.store.snapshot();
       expect(snapshot.pullRequests[0]).toMatchObject({
@@ -464,14 +464,10 @@ describe('TaskManagerService crash recovery', () => {
     });
     const task = await scenario.createTask();
     const worktree = await prepareTestWorktree(scenario.service, task.id);
-    const invocationPath = path.join(scenario.rootDir, 'gh-recovery-failures.log');
-    const ghPath = await writeFailingRecoveryGh(
-      scenario.rootDir,
-      invocationPath
-    );
+    const github = await cannedGitHub(scenario, () => [], { failing: () => true });
     await scenario.store.recordPullRequestCreateRequested(task, worktree);
 
-    const restarted = await restartScenario(scenario, ghPath);
+    const restarted = await restartScenario(scenario, github.main);
     try {
       const snapshot = await restarted.store.snapshot();
       expect(snapshot.pullRequests).toHaveLength(0);
@@ -484,9 +480,9 @@ describe('TaskManagerService crash recovery', () => {
           })
         })
       );
-      const invocations = await fs.readFile(invocationPath, 'utf8');
-      expect(invocations).toContain('pr list');
-      expect(invocations).not.toContain('pr create');
+      // It looked for the pull request, and opened none.
+      expect(github.asked.some(({ query }) => query.includes('pullRequests(states: OPEN'))).toBe(true);
+      expect(github.asked.some(({ query }) => /mutation|createPullRequest/u.test(query))).toBe(false);
     } finally {
       await restarted.close();
     }
@@ -515,57 +511,70 @@ describe('TaskManagerService crash recovery', () => {
         worktree
       )
     );
-    const invocationPath = path.join(scenario.rootDir, 'gh-invocations.log');
-    const ghPath = await writeRefreshGh(
-      scenario.rootDir,
-      invocationPath,
-      worktree.branchName,
-      headSha
-    );
+    const github = await cannedGitHub(scenario, () => [pull(43, worktree.branchName, headSha, 'Explicitly refreshed snapshot')]);
 
-    const restarted = await restartScenario(scenario, ghPath);
+    const restarted = await restartScenario(scenario, github.main);
     try {
-      expect(await fs.readFile(invocationPath, 'utf8')).toBe('--version\n');
+      // Restarting asks GitHub nothing: no delivery was interrupted.
+      expect(github.asked).toEqual([]);
       expect((await restarted.store.getLatestPullRequest(task.id))?.title).toBe(
         'Last complete snapshot'
       );
 
       const refreshed = await restarted.service.refreshGitHub({ taskId: task.id });
       expect(refreshed?.title).toBe('Explicitly refreshed snapshot');
-      const invocations = await fs.readFile(invocationPath, 'utf8');
-      expect(invocations).toContain('pr view 43');
-      expect(invocations).toContain('pr checks 43');
+      expect(github.asked.some(({ query, variables }) => query.includes('PullRequestStatus') && variables.number === 43)).toBe(true);
     } finally {
       await restarted.close();
     }
   }, 20_000);
 });
 
+/** A pull request of example/repo as GitHub answers it. */
+function pull(number: number, headRefName: string, headRefOid: string, title: string): CannedPullRequest {
+  return {
+    number, url: `https://github.com/example/repo/pull/${number}`, state: 'OPEN', isDraft: true, mergedAt: null, reviewDecision: '',
+    headRefOid, headRefName, baseRefName: 'main', mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', title
+  };
+}
+
+/** The checkout delivers to example/repo, which GitHub answers as `pulls` says, through This computer's link. */
+async function cannedGitHub(scenario: TaskMonkiScenario, pulls: () => CannedPullRequest[], options: { failing?: () => boolean } = {}) {
+  await git(scenario.repositoryPath, ['remote', 'add', 'origin', 'https://github.com/example/repo.git']);
+  const github = await serveCannedGitHub({ repository: { owner: 'example', name: 'repo' }, pulls, ...options });
+  closers.push(github.close);
+  return github;
+}
+
 async function restartScenario(
   scenario: TaskMonkiScenario,
-  ghPath?: string
+  gitHub?: DesktopGitHostMain
 ): Promise<RestartedScenario> {
   await scenario.service.shutdown();
   await scenario.persistence.close();
-  return openRestartedScenario(scenario, ghPath);
+  return openRestartedScenario(scenario, gitHub);
 }
 
 async function openRestartedScenario(
   scenario: TaskMonkiScenario,
-  ghPath?: string
+  gitHub?: DesktopGitHostMain
 ): Promise<RestartedScenario> {
   const persistence = await openTestPersistence(scenario.persistence.paths.profileRoot);
   const store = persistence.tasks;
   const scriptedRuntime = createScriptedAgentRuntimeFixture(persistence);
-  const service = new TaskManagerService(store, scenario.repositoryPath, undefined, {
+  // Its recovery reads GitHub with This computer's link, as composeHost gives it.
+  let built: TaskManagerService | undefined;
+  const gitHostAccess = gitHub ? desktopAccess(gitHub, () => built!) : undefined;
+  const service = new TaskManagerService(store, scenario.repositoryPath, undefined, { ...testServiceExecutables(),
     worktreeRoot: scenario.worktreeRoot,
-    ghPath,
+    ...(gitHostAccess ? { gitHostAccess } : {}),
     ...scriptedRuntime.serviceOptions
   });
+  built = service;
   await service.init();
   return {
     store,
-    service,
+    service: gitHostAccess ? lendingService(service, gitHostAccess) : service,
     async close() {
       await service.shutdown();
       await persistence.close();
@@ -598,114 +607,4 @@ async function readReviewRecord(scenario: TaskMonkiScenario, reviewRunId: string
   } finally {
     await persistence.close();
   }
-}
-
-async function writeRecoveryGh(
-  root: string,
-  branchName: string,
-  headSha: string
-): Promise<string> {
-  return writeNodeExecutable(
-    root,
-    'gh-recovery',
-    `
-const args = process.argv.slice(2);
-const row = {
-  number: 42,
-  url: 'https://github.com/example/repo/pull/42',
-  state: 'OPEN',
-  isDraft: true,
-  mergedAt: null,
-  reviewDecision: '',
-  statusCheckRollup: [],
-  headRefOid: ${JSON.stringify(headSha)},
-  headRefName: ${JSON.stringify(branchName)},
-  baseRefName: 'main',
-  mergeable: 'UNKNOWN',
-  mergeStateStatus: 'UNKNOWN',
-  title: 'Recovered PR'
-};
-if (args[0] === 'pr' && args[1] === 'list') {
-  console.log(JSON.stringify([row]));
-  process.exit(0);
-}
-if (args[0] === 'pr' && args[1] === 'view') {
-  console.log(JSON.stringify(row));
-  process.exit(0);
-}
-if (args[0] === 'pr' && args[1] === 'checks') {
-  console.log('[]');
-  process.exit(0);
-}
-console.error('Unexpected gh invocation: ' + args.join(' '));
-process.exit(1);
-`
-  );
-}
-
-async function writeRefreshGh(
-  root: string,
-  invocationPath: string,
-  branchName: string,
-  headSha: string
-): Promise<string> {
-  return writeNodeExecutable(
-    root,
-    'gh-refresh-recovery',
-    `
-const fs = require('node:fs');
-const args = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(invocationPath)}, args.join(' ') + '\\n');
-if (args[0] === '--version') {
-  console.log('gh version 2.0.0');
-  process.exit(0);
-}
-const row = {
-  number: 43,
-  url: 'https://github.com/example/repo/pull/43',
-  state: 'OPEN',
-  isDraft: true,
-  mergedAt: null,
-  reviewDecision: '',
-  statusCheckRollup: [],
-  headRefOid: ${JSON.stringify(headSha)},
-  headRefName: ${JSON.stringify(branchName)},
-  baseRefName: 'main',
-  mergeable: 'UNKNOWN',
-  mergeStateStatus: 'UNKNOWN',
-  title: 'Explicitly refreshed snapshot'
-};
-if (args[0] === 'pr' && args[1] === 'view') {
-  console.log(JSON.stringify(row));
-  process.exit(0);
-}
-if (args[0] === 'pr' && args[1] === 'checks') {
-  console.log('[]');
-  process.exit(0);
-}
-console.error('Unexpected gh invocation: ' + args.join(' '));
-process.exit(1);
-`
-  );
-}
-
-async function writeFailingRecoveryGh(
-  root: string,
-  invocationPath: string
-): Promise<string> {
-  return writeNodeExecutable(
-    root,
-    'gh-failing-recovery',
-    `
-const fs = require('node:fs');
-const args = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(invocationPath)}, args.join(' ') + '\\n');
-if (args[0] === '--version') {
-  console.log('gh version 2.0.0');
-  process.exit(0);
-}
-console.error('Injected GitHub recovery failure.');
-process.exit(9);
-`
-  );
 }

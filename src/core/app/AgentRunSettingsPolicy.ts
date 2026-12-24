@@ -5,16 +5,34 @@ import type {
 } from '../../shared/contracts';
 import { normalizeAgentApprovalsReviewer } from '../../shared/contracts';
 
+/**
+ * The settings of a turn after `run`: the run's, the task's over them, and the turn's own request.
+ * A task's settings name what its first turn starts on, so a later turn keeps the model and effort
+ * the run ran on (a first turn may choose others).
+ */
 export function followUpSettings(
   task: Task,
   run: RunRecord,
   overrides: AgentExecutionSettings | undefined,
   readOnly: boolean
 ): AgentExecutionSettings {
+  // Only on the runtime the run ran on: another runtime's model means nothing to the next turn's.
+  const { model, modelProvider, reasoningEffort } = run.requestedSettings;
+  const sameRuntime = (overrides?.runtimeId ?? task.runtimeId) === run.runtimeId;
+  const ranOn: AgentExecutionSettings = model && sameRuntime ? { model, modelProvider, reasoningEffort } : {};
   return mergeRunSettings({
     readOnly,
-    settings: [run.requestedSettings, task.agentSettings, overrides]
+    settings: [withoutConnection(run.requestedSettings), task.agentSettings, ranOn, overrides]
   });
+}
+
+/**
+ * A turn's settings without the connection it ran on: the next turn resolves its own, the
+ * one its task or request names, else its provider's active source, so a switched source applies.
+ */
+export function withoutConnection(settings: AgentExecutionSettings): AgentExecutionSettings {
+  const { connectionId: _connection, ...rest } = settings;
+  return rest;
 }
 
 export function portableSecuritySettings(

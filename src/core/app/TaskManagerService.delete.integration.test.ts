@@ -1,11 +1,12 @@
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import {
   openScriptedTaskManagerPersistence,
   type TaskMonkiScenario,
@@ -160,10 +161,10 @@ describe('TaskManagerService task deletion', () => {
   });
 
   it('blocks deletion while an agent run is active', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-delete-active-'));
+    const dir = await testDirectory('task-manager-delete-active-');
     const { store, ...scriptedRuntime } =
       await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       codexPath: 'codex-not-used',
       ...scriptedRuntime.serviceOptions
     });
@@ -199,7 +200,7 @@ describe('TaskManagerService task deletion', () => {
   });
 
   it('blocks local worktree removal when the worktree is dirty', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-delete-dirty-'));
+    const dir = await testDirectory('task-manager-delete-dirty-');
     const repositoryPath = path.join(dir, 'repo');
     const worktreeRoot = path.join(dir, 'worktrees');
     await fs.mkdir(repositoryPath, { recursive: true });
@@ -207,7 +208,7 @@ describe('TaskManagerService task deletion', () => {
 
     const { store, ...scriptedRuntime } =
       await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
-    const service = new TaskManagerService(store, repositoryPath, undefined, {
+    const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
       worktreeRoot,
       ...scriptedRuntime.serviceOptions
     });
@@ -228,7 +229,7 @@ describe('TaskManagerService task deletion', () => {
   });
 
   it('removes a clean task worktree when explicitly requested', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-delete-clean-'));
+    const dir = await testDirectory('task-manager-delete-clean-');
     const repositoryPath = path.join(dir, 'repo');
     const worktreeRoot = path.join(dir, 'worktrees');
     await fs.mkdir(repositoryPath, { recursive: true });
@@ -236,7 +237,7 @@ describe('TaskManagerService task deletion', () => {
 
     const { store, ...scriptedRuntime } =
       await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
-    const service = new TaskManagerService(store, repositoryPath, undefined, {
+    const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
       worktreeRoot,
       ...scriptedRuntime.serviceOptions
     });

@@ -133,10 +133,10 @@ const rgba = (rgb, a) =>
  * darkest plane); light anchors on the seed, which is the top of the ladder.
  *
  * Every step here is deliberate:
- *   - field sits a full step above the sheet in dark mode (was +1.4, invisible)
+ *   - field sits a full step above the sheet in dark mode, so it is visible
  *   - card stays above field, so a field on a card still reads as recessed
  *   - overlay is the lightest plane in both modes: the topmost layer is the
- *     lightest layer, which is why light mode no longer ties card to overlay
+ *     lightest layer, so light mode does not tie card to overlay
  *   - state steps (hover/press/focus) are all smaller than the smallest
  *     structural step, so no state can be mistaken for elevation
  */
@@ -180,8 +180,8 @@ export const ALPHA = {
 
 /* The keyboard focus halo is the one loud state (DESIGN §7.5) and a non-text
  * indicator, so it must clear 3:1 against whatever plane it is drawn over
- * (§13). Like a line, it is accent at an alpha solved per theme per mode — a
- * fixed 0.18–0.22 measured 1.2–1.6:1 everywhere. */
+ * (§13). Like a line, it is accent at an alpha solved per theme per mode: a
+ * fixed 0.18 to 0.22 gives only 1.2 to 1.6:1. */
 export const FOCUS_RING_FLOOR = 3;
 
 /* Line weights, as CONTRAST TARGETS rather than fixed alphas — five jobs:
@@ -311,14 +311,12 @@ export const SURFACE_PLANE_TOKENS = [
 
 /** The waiting hue is shared by every theme so "needs you" reads the same
  *  everywhere — it is the one hue that must not be theme-specific, and that
- *  includes the four themes whose own accent is also warm. Moving it out of
- *  their way (−0.09 L, +0.02 C) cost more than it bought: it made the one
- *  constant in the system read as a second, muddier brown in Umber, Parchment,
- *  Brasspants and Greaseball — the themes least able to absorb another warm
- *  hue — while leaving the other twelve alone. The collision is real and it is
- *  resolved by form, not by hue: a status is a -bg pill with -ink text beside a
- *  word, and the accent never appears on a status pill (DESIGN §2.7). The
- *  proximity is reported by the build instead of corrected in the colour. */
+ *  includes the four themes whose own accent is also warm: Umber, Parchment,
+ *  Brasspants and Greaseball. Moved away from their accents, it would read
+ *  there as a second, muddier brown. Form tells the two apart, not hue: a
+ *  status is a -bg pill with -ink text beside a word, and the accent never
+ *  appears on a status pill (DESIGN §2.7). The build reports the proximity
+ *  instead of correcting the colour. */
 const WAITING = {
   dark: { L: 0.79, C: 0.11, h: 69 },
   light: { L: 0.6, C: 0.122, h: 76 }
@@ -378,20 +376,13 @@ export function deriveVariant(seeds, mode) {
   /* Chroma is HELD across the ladder, with one small absolute lift in dark mode
    * so a tint does not thin out as its plane lightens.
    *
-   * The previous rule multiplied chroma by (1 + 0.9 × offset / anchor), clamped
-   * at 4× — it held *saturation* constant rather than chroma. On a near-black
-   * ground the denominator is 3–11 L*, so the multiplier ran 2.2–5× and reached
-   * its clamp: the lighter the plane, the more colour it gained. On Graphite
-   * (seed C 0.006) 4× is 0.024 and invisible, which is why the rule read as
-   * harmless; on Blueprint (seed C 0.047) it emitted an 0.108 overlay — a
-   * saturated navy menu — and Forge, Nocturne and Brasspants the same. The
-   * amplification was inversely proportional to how dark a theme's ground is,
-   * so it hit hardest exactly the dark chromatic themes.
-   *
-   * The lift below is absolute: the same amount of colour in every theme rather
-   * than a multiple of what the theme already has, and none at all for an
-   * achromatic seed. L* is untouched, so every ladder step and every contrast
-   * ratio measured on the previous derivation still holds. */
+   * The lift is absolute: the same amount of colour in every theme rather than
+   * a multiple of what the theme already has, and none at all for an achromatic
+   * seed. A multiplier that grows with offset / anchor holds *saturation*
+   * constant instead: on a near-black ground (3–11 L*) it reaches 2.2–5×, so a
+   * lighter plane gains more colour, and a dark chromatic theme such as
+   * Blueprint (seed C 0.047) gets a saturated navy menu. The lift leaves L*
+   * untouched, so it moves no ladder step. */
   const span = Math.max(...Object.values(step));
   const plane = (offset) => {
     const L = dark ? anchor + offset : anchor - offset;
@@ -415,9 +406,8 @@ export function deriveVariant(seeds, mode) {
   /* Selection is derived, not seeded: one fixed step on the ladder, tinted with
    * the selection seed's own hue. Equal weight across themes comes from the L*
    * step, which is identical everywhere; the chroma is a CEILING, not a target.
-   * Clamping it up to a fixed value painted a tint onto the themes whose
-   * selection seed is grey — Monolith 0 → 0.021, Paper 0.012 → 0.021 — at a hue
-   * angle that is rounding noise, and doubled Graphite's. */
+   * Clamped up to a fixed value, it would tint the themes whose selection seed
+   * is grey (Monolith, Paper) at a hue angle that is rounding noise. */
   const selC = selSeed.C < ACHROMATIC ? 0 : Math.min(selSeed.C, dark ? 0.021 : 0.017);
   const sel = atLstar(
     { C: selC, h: selSeed.h },

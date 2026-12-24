@@ -112,6 +112,8 @@ const COLLECTIONS: readonly RuntimeCollectionCodec[] = [
       record_revision: field(record, 'recordRevision'),
       created_at: field(record, 'createdAt'),
       updated_at: field(record, 'updatedAt'),
+      connection_id: field(record, 'connectionId'),
+      account_hash: field(record, 'accountHash'),
       payload_json: json(record)
     })
   },
@@ -145,6 +147,7 @@ const COLLECTIONS: readonly RuntimeCollectionCodec[] = [
         started_at: field(record, 'startedAt'),
         last_event_at: field(record, 'lastEventAt'),
         ended_at: field(record, 'endedAt'),
+        connection_id: nullable((record.billing as { connectionId?: unknown } | undefined)?.connectionId),
         payload_json: json(record)
       };
     }
@@ -207,10 +210,6 @@ const COLLECTIONS: readonly RuntimeCollectionCodec[] = [
     requested_at: field(record, 'requestedAt'),
     responded_at: field(record, 'respondedAt'),
     resolved_at: field(record, 'resolvedAt')
-  })),
-  typedCodec('goalSnapshots', 'runtime_goal_snapshots', 'observed_at, id', (record) => ({
-    status: field(record, 'providerStatus'),
-    observed_at: field(record, 'observedAt')
   })),
   typedCodec('planRevisions', 'runtime_plan_revisions', 'observed_at, id', (record) => ({
     run_id: field(record, 'runId'),

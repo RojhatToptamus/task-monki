@@ -1,6 +1,7 @@
 import { useMemo, useState, type RefObject } from 'react';
 import { Pencil } from 'lucide-react';
 import type { PreviewRecipeGenerationDraft } from '../../../shared/contracts';
+import { resolveReasoningEffort } from '../../model/agentExecutionSettings';
 import { isActiveRunStatus } from '../../model/agentSession';
 import { proposalSummary } from '../../model/previewAgentRequests';
 import { previewAgentUnavailableReason, type PreviewAgentSelection } from '../../model/previewAgentSelection';
@@ -9,6 +10,7 @@ import { AgentModelSelector } from '../AgentModelSelector';
 import { ConversationPanel } from '../ConversationPanel';
 import { InteractionPanel } from '../InteractionPanel';
 import { MessageQueue } from '../MessageQueue';
+import { OutboxMessages, useOutbox } from '../outbox';
 import { Turn, UnattachedMessages, unattachedInstructions, useSessionTurns, WorkingLine } from '../SessionTurns';
 import type { PreviewAgentConversation } from './PreviewAgentProps';
 
@@ -50,30 +52,41 @@ export function PreviewAgentPanel({ agent, selection, onSelectionChange, proposa
     [agent.instructions, agent.runs]
   );
   const unattached = unattachedInstructions(agent.instructions, agent.runs);
+  const outbox = useOutbox((id) => agent.instructions.some((item) => item.id === id));
+  // The run the person pressed Stop on, or a step that failed, said in the composer's hint.
+  const [stopping, setStopping] = useState<string>();
+  const [failure, setFailure] = useState<string>();
   const lastTurn = turns.at(-1);
   const lastLiveEntry = lastTurn?.state === 'active' ? lastTurn.entries.at(-1) : undefined;
   const liveWorkVisible = lastLiveEntry?.kind === 'steps' && lastLiveEntry.steps.some((step) => (step.kind === 'reasoning' ? step.active : step.row.status === 'active'));
   const workingLabel = active?.status === 'INTERRUPTING' ? 'Stopping…'
     : active?.status === 'STARTING' || active?.status === 'QUEUED' ? 'Starting…' : 'Working…';
   const model = agent.models.find((candidate) => candidate.model === selection.model && candidate.runtimeId === selection.runtimeId && (!selection.modelProvider || candidate.modelProvider === selection.modelProvider));
-  const disabledReason = agent.disabledReason ?? previewAgentUnavailableReason(selection, agent.runtimes);
+  const disabledReason = agent.disabledReason ?? (agent.hostChooses ? undefined : previewAgentUnavailableReason(selection, agent.runtimes));
   // A provider may accept aliases absent from its catalog (for example, "sonnet").
   // Execution resolution validates the requested model; catalog display cannot reject it.
   const selectionUnavailable = !agent.runtimes.some((runtime) => runtime.preflight.runtime.id === selection.runtimeId);
   const act = async (action: () => Promise<void>) => {
     setBusy(true);
+    setFailure(undefined);
     try {
       await action();
+    } catch (caught) {
+      setFailure(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusy(false);
     }
   };
-  const send = (text: string) => editing
-    ? act(async () => {
-        await agent.editQueued(editing.id, text);
-        setEditing(undefined);
-      })
-    : agent.send(text, crypto.randomUUID(), selection);
+  const send = (text: string) => {
+    if (!editing) {
+      outbox.send(text, (id) => agent.send(text, id, selection));
+      return;
+    }
+    void act(async () => {
+      await agent.editQueued(editing.id, text);
+      setEditing(undefined);
+    });
+  };
   return (
     <ConversationPanel
       title="Preview agent"
@@ -82,7 +95,7 @@ export function PreviewAgentPanel({ agent, selection, onSelectionChange, proposa
       returnFocusRef={returnFocusRef}
       docked={docked}
       autoFocus={autoFocus}
-      tools={
+      tools={agent.hostChooses ? undefined :
         <AgentModelSelector
           label="Preview agent model"
           presentation="compact"
@@ -97,24 +110,29 @@ export function PreviewAgentPanel({ agent, selection, onSelectionChange, proposa
           showSelectionError={false}
           showRuntimeLabel={false}
           onDiscoverModels={agent.onDiscoverModels}
-          onSelectionChange={(runtimeId, modelId) => {
+          onSelectionChange={(runtimeId, modelId, kept) => {
             const next = agent.models.find((candidate) => candidate.id === modelId && candidate.runtimeId === runtimeId);
-            onSelectionChange({ runtimeId, model: next?.model, modelProvider: next?.modelProvider, reasoningEffort: next?.defaultReasoningEffort });
+            onSelectionChange({ runtimeId, model: next?.model, modelProvider: next?.modelProvider, reasoningEffort: resolveReasoningEffort(next, kept) });
           }}
           onReasoningEffortChange={(reasoningEffort) => onSelectionChange({ ...selection, reasoningEffort: reasoningEffort || undefined })}
         />
       }
       composer={{
-        placeholder: editing ? 'Edit the queued message' : active ? 'Queue a message for after this response' : turns.length ? 'Ask for a change or an explanation' : 'Ask about the preview or request a configuration',
-        hint: disabledReason ?? '',
+        placeholder: editing ? 'Edit the queued message' : active ? 'Queue a message for after this response' : turns.length ? 'Ask for a change or an explanation' : 'Ask about the preview',
+        hint: disabledReason ?? failure ?? '',
         sendLabel: editing ? 'Save' : active ? 'Queue' : 'Send',
-        disabled: !!disabledReason || (!editing && questionPending),
+        held: !!disabledReason || (!editing && questionPending),
         draft: editing?.text ?? draft,
         onDraftChange: (text) => (editing ? setEditing({ ...editing, text }) : onDraftChange(text)),
         onSubmit: send,
-        secondary: active && canStopTaskRun(active)
-          ? { label: 'Stop', title: 'Stop the current response', disabled: busy || active.status === 'INTERRUPTING', onClick: () => act(agent.stop) }
-          : undefined,
+        sending: outbox.sending || busy,
+        ...(active && canStopTaskRun(active) && !editing ? { stop: {
+          stopping: active.status === 'INTERRUPTING' || stopping === active.id,
+          onStop: () => {
+            setStopping(active.id);
+            void act(agent.stop).then(() => setStopping(undefined));
+          }
+        } } : {}),
         above: (
           <>
             <MessageQueue
@@ -145,18 +163,16 @@ export function PreviewAgentPanel({ agent, selection, onSelectionChange, proposa
         )
       }}
     >
-      {turns.length === 0 && unattached.length === 0 ? (
-        <p className="tm-side-conversation__empty">
-          Set up your preview, change how it runs, or investigate a failure.
-        </p>
-      ) : null}
-      {turns.map((turn) => (
-        <Turn key={turn.key} turn={turn} onReadArtifact={agent.readArtifact} />
+      {turns.map((turn, index) => (
+        <Turn key={turn.key} turn={turn} billedBefore={turns[index - 1]?.run.billing} onReadArtifact={agent.readArtifact} />
       ))}
       <UnattachedMessages instructions={unattached} />
-      {active && !questionPending && (active.status === 'INTERRUPTING' || active.status === 'STARTING' || active.status === 'QUEUED' || !liveWorkVisible) ? (
-        <WorkingLine label={workingLabel} since={active.startedAt} />
-      ) : null}
+      <OutboxMessages messages={outbox.messages} onRetry={outbox.retry} onEdit={(message) => {
+        outbox.discard(message.id);
+        if (!draft.trim()) onDraftChange(message.text);
+      }} />
+      <WorkingLine active={Boolean(active && !questionPending && (active.status === 'INTERRUPTING' || active.status === 'STARTING' || active.status === 'QUEUED' || !liveWorkVisible))}
+        label={workingLabel} since={active?.startedAt ?? ''} />
       <InteractionPanel interactions={agent.interactions} sessions={agent.sessions} onRespond={agent.respond} />
       {proposal ? (
         <div className="tm-preview-agent__proposal" role="status">

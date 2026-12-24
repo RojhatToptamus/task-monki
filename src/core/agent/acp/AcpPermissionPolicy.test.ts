@@ -60,7 +60,7 @@ describe('ACP permission safety intersection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Cursor Agent'
+      rememberedPermissionOwner: 'Grok'
     });
     expect(remembered.allowedActions).toEqual(['ACCEPT', 'DECLINE', 'CANCEL']);
     expect(remembered.request.reason).toBe('Not in allowlist: npm test');
@@ -72,7 +72,7 @@ describe('ACP permission safety intersection', () => {
       providerRemembersChoice: true
     });
     expect(remembered.warnings).toEqual([
-      'Cursor Agent owns the scope and lifetime of remembered choices.'
+      'Grok owns the scope and lifetime of remembered choices.'
     ]);
   });
 
@@ -173,7 +173,7 @@ describe('ACP permission safety intersection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Cursor Agent'
+      rememberedPermissionOwner: 'Grok'
     });
 
     expect(policy.allowedActions).toEqual(['ACCEPT', 'DECLINE', 'CANCEL']);
@@ -184,7 +184,7 @@ describe('ACP permission safety intersection', () => {
       providerRemembersChoice: true
     });
     expect(policy.warnings.join(' ')).toContain(
-      'Cursor Agent owns the scope and lifetime of remembered choices'
+      'Grok owns the scope and lifetime of remembered choices'
     );
   });
 
@@ -196,7 +196,7 @@ describe('ACP permission safety intersection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Cursor Agent'
+      rememberedPermissionOwner: 'Grok'
     });
     const disabled = materializeAcpPermission({
       toolCall: { toolCallId: 'tool-file', kind: 'edit', locations: [{ path: filePath }] },
@@ -325,7 +325,7 @@ describe('ACP automatic permission selection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Cursor Agent'
+      rememberedPermissionOwner: 'Grok'
     });
 
     expect(
@@ -355,7 +355,7 @@ describe('ACP automatic permission selection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Cursor Agent'
+      rememberedPermissionOwner: 'Grok'
     });
     expect(
       selectAutomaticAcpPermissionOption({
@@ -405,7 +405,7 @@ describe('ACP automatic permission selection', () => {
       options: duplicateRemembered,
       session,
       run,
-      rememberedPermissionOwner: 'Cursor Agent'
+      rememberedPermissionOwner: 'Grok'
     });
 
     expect(

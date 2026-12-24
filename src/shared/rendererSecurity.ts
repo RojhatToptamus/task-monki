@@ -8,6 +8,8 @@ export const VITE_REACT_REFRESH_PREAMBLE_SOURCE =
 export function rendererContentSecurityPolicy(options: {
   developmentWebSocketOrigin?: string;
   developmentScriptSources?: readonly string[];
+  /** The one origin the page may frame: a runner's Design it shows, at its preview origin. */
+  frameOrigin?: string;
 } = {}): string {
   const connectSources = ["'self'"];
   const scriptSources = ["'self'"];
@@ -32,6 +34,16 @@ export function rendererContentSecurityPolicy(options: {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
-    "frame-ancestors 'none'"
+    "frame-ancestors 'none'",
+    ...(options.frameOrigin ? [`frame-src ${exactOrigin(options.frameOrigin)}`] : [])
   ].join('; ');
+}
+
+/** An origin as a CSP source: http or https, a host and a port, nothing else, never a wildcard. */
+function exactOrigin(value: string): string {
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.origin !== value || url.hostname.includes('*')) {
+    throw new Error('A frame origin must be one exact http or https origin.');
+  }
+  return url.origin;
 }

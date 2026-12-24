@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { FilePlus2 } from 'lucide-react';
 import type {
-  ArtifactRecord,
+  ArtifactDescriptor,
   GitSnapshotRecord,
   RunRecord
 } from '../../shared/contracts';
@@ -22,9 +22,12 @@ interface CompletedChangeSummaryPanelProps {
   run?: RunRecord;
   capturePending?: boolean;
   compact?: boolean;
+  /** Only how many files the run's capture changed, as a turn read as one row says it. */
+  count?: boolean;
   gitSnapshots: GitSnapshotRecord[];
-  artifacts: ArtifactRecord[];
-  onViewDiff(snapshotId: string): void;
+  artifacts: ArtifactDescriptor[];
+  /** Absent where the diff cannot be opened from here. */
+  onViewDiff?(snapshotId: string): void;
 }
 
 type CaptureStatus =
@@ -32,15 +35,24 @@ type CaptureStatus =
   | 'CAPTURE_PENDING'
   | 'NOT_CAPTURED'
   | 'DIFF_UNAVAILABLE'
+  | 'AWAY'
   | 'READ_FAILED'
   | 'NO_CHANGES'
+  | 'TURN_UNCHANGED'
   | 'UNINTERPRETABLE'
   | 'CAPTURED';
+
+/**
+ * A run that left the worktree as it found it. Said of the turn: the worktree may still hold earlier
+ * changes, which the task's Tree line counts.
+ */
+const TURN_UNCHANGED_WORDS = 'No file changes this turn';
 
 export function CompletedChangeSummaryPanel({
   run,
   capturePending = false,
   compact = false,
+  count = false,
   gitSnapshots,
   artifacts,
   onViewDiff
@@ -64,13 +76,15 @@ export function CompletedChangeSummaryPanel({
   let captureStatus: CaptureStatus = 'LOADING';
   // A run that changed nothing says so, rather than listing the work that was there before it.
   if (snapshot && runChangedNothing(run, gitSnapshots)) {
-    captureStatus = 'NO_CHANGES';
+    captureStatus = 'TURN_UNCHANGED';
   } else if (!snapshot && capturePending) {
     captureStatus = 'CAPTURE_PENDING';
   } else if (!snapshot) {
     captureStatus = 'NOT_CAPTURED';
   } else if (diff.missing) {
     captureStatus = 'DIFF_UNAVAILABLE';
+  } else if (diff.away) {
+    captureStatus = 'AWAY';
   } else if (diff.error) {
     captureStatus = 'READ_FAILED';
   } else if (completeness === 'UNINTERPRETABLE') {
@@ -81,15 +95,21 @@ export function CompletedChangeSummaryPanel({
     captureStatus = 'NO_CHANGES';
   }
 
+  if (count) {
+    return captureStatus === 'CAPTURED' && summary ? <span className="tm-changes__count">{pluralize(summary.fileCount, 'file')} changed</span>
+      : captureStatus === 'TURN_UNCHANGED' ? <span className="tm-changes__count">{TURN_UNCHANGED_WORDS}</span>
+      : captureStatus === 'NO_CHANGES' ? <span className="tm-changes__count">No file changes</span> : null;
+  }
   return (
     <CompletedChangeSummaryCard
       compact={compact}
       summary={summary}
       captureStatus={captureStatus}
+      {...(diff.away ? { away: diff.away } : {})}
       snapshot={snapshot}
       incomplete={completeness === 'INCOMPLETE'}
       historical={snapshot ? hasNewerGitEvidence(snapshot, gitSnapshots) : false}
-      onViewDiff={snapshot ? () => onViewDiff(snapshot.id) : undefined}
+      onViewDiff={snapshot && onViewDiff ? () => onViewDiff(snapshot.id) : undefined}
     />
   );
 }
@@ -98,6 +118,7 @@ export function CompletedChangeSummaryCard({
   compact = false,
   summary,
   captureStatus,
+  away,
   snapshot,
   incomplete = false,
   historical = false,
@@ -106,6 +127,8 @@ export function CompletedChangeSummaryCard({
   compact?: boolean;
   summary?: CompletedChangeSummary;
   captureStatus: CaptureStatus;
+  /** Why the diff waits: its runner's away words. */
+  away?: string;
   snapshot?: GitSnapshotRecord;
   incomplete?: boolean;
   historical?: boolean;
@@ -114,8 +137,9 @@ export function CompletedChangeSummaryCard({
   if (compact) {
     if (captureStatus === 'NOT_CAPTURED') return null;
     // A finished run that changed nothing is worth saying, not an empty list.
+    if (captureStatus === 'TURN_UNCHANGED') return <p className="tm-changes__none">{TURN_UNCHANGED_WORDS}</p>;
     if (captureStatus === 'NO_CHANGES') return <p className="tm-changes__none">No file changes</p>;
-    if (!summary) return <CaptureStatusMessage status={captureStatus} incomplete={incomplete} />;
+    if (!summary) return <CaptureStatusMessage status={captureStatus} incomplete={incomplete} away={away} />;
     const note = [
       historical ? 'Earlier snapshot' : undefined,
       incomplete ? 'Incomplete' : undefined
@@ -201,7 +225,7 @@ export function CompletedChangeSummaryCard({
           ) : null}
         </div>
       ) : (
-        <CaptureStatusMessage status={captureStatus} incomplete={incomplete} />
+        <CaptureStatusMessage status={captureStatus} incomplete={incomplete} away={away} />
       )}
     </section>
   );
@@ -209,13 +233,19 @@ export function CompletedChangeSummaryCard({
 
 function CaptureStatusMessage({
   status,
-  incomplete
+  incomplete,
+  away
 }: {
   status: CaptureStatus;
   incomplete: boolean;
+  away?: string;
 }) {
   let message = 'No file changes were captured.';
-  if (incomplete) {
+  if (status === 'TURN_UNCHANGED') {
+    message = TURN_UNCHANGED_WORDS;
+  } else if (status === 'AWAY' && away) {
+    message = away;
+  } else if (incomplete) {
     message = 'No files could be read from this incomplete capture.';
   } else if (status === 'LOADING') {
     message = 'Loading captured Git changes…';

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { usePresenceProps } from './presence';
 
 const DIALOG_FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -110,7 +111,7 @@ export function useDialogFocusBoundary({
   trapFocus = true,
   onClose,
   returnFocus,
-  active = true,
+  active: requested = true,
   shouldReturnFocus
 }: {
   dialogRef: RefObject<HTMLElement | null>;
@@ -123,6 +124,9 @@ export function useDialogFocusBoundary({
   active?: boolean;
   shouldReturnFocus?(): boolean;
 }): void {
+  // A dialog that is leaving gives the keyboard and the focus back as it starts to leave.
+  const presence = usePresenceProps()['data-state'];
+  const active = requested && presence === 'open';
   const busyRef = useRef(busy);
   const closeRef = useRef(onClose);
   const shouldReturnFocusRef = useRef(shouldReturnFocus);

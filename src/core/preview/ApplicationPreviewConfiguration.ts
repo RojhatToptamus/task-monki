@@ -11,6 +11,7 @@ import type {
   PreviewConfigurationFile,
   PreviewSourceRequirement
 } from '../../shared/applicationPreview';
+import { canonicalProspectivePath } from './PreviewPaths';
 
 export function parseConfigurationFile(text: string): PreviewSpec {
   if (Buffer.byteLength(text) > 65_536)
@@ -77,12 +78,16 @@ export async function resolveConfigurationSources(
       unchanged &&
       (within(root, canonical!) ||
         roots.some((allowed) => within(allowed, canonical!)));
+    // Where links lead decides it, not the path's text: `web/link` may lead out of the worktree,
+    // to a folder that is there or not. A path that cannot be followed counts as outside.
+    const located = canonical ?? (await canonicalProspectivePath(directory).catch(() => undefined));
     sources.push({
       service,
       declaration,
       directory,
       connected,
-      ...(!exists ? { missing: true } : {})
+      ...(!exists ? { missing: true } : {}),
+      ...(!located || !within(root, located) ? { outsideWorktree: true as const } : {})
     });
     // Keep the declared path until access is checked; a re-pointed selection
     // must not silently become a newly approved directory.

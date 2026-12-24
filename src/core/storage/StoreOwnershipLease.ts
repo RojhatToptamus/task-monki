@@ -9,6 +9,14 @@ import {
   syncDirectoryIfSupported
 } from '../filesystem/secureFilesystem';
 
+/** Another live process holds the profile: a second app, or a host that has not exited yet. */
+export class StoreOwnedElsewhereError extends Error {
+  constructor(readonly ownerPid: number) {
+    super(`Task store is already owned by process ${ownerPid}. Close the other Task Monki instance first.`);
+    this.name = 'StoreOwnedElsewhereError';
+  }
+}
+
 export const STORE_OWNERSHIP_LEASE_FILE = '.task-monki-owner.lock';
 
 const STORE_LEASE_MAX_BYTES = 4 * 1024;
@@ -68,9 +76,7 @@ export async function acquireStoreOwnershipLease(
       throw error;
     }
     if (processIsAlive(existing.lease.pid)) {
-      throw new Error(
-        `Task store is already owned by process ${existing.lease.pid}. Close the other Task Monki instance first.`
-      );
+      throw new StoreOwnedElsewhereError(existing.lease.pid);
     }
     await reclaimStoreOwnershipLease(baseDir, leasePath, existing);
   }

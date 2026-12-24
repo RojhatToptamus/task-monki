@@ -1,3 +1,4 @@
+import { useHost } from '../hostContext';
 import {
   useCallback,
   useEffect,
@@ -6,10 +7,10 @@ import {
   type ComponentProps,
   type RefObject
 } from 'react';
-import type { PreviewSecretsApi } from '../../../shared/applicationPreview';
+import type { RendererOperations } from '../../../shared/host/operations';
 import { message, PreviewDialog } from './previewPresentation';
 
-type VaultStatus = Awaited<ReturnType<PreviewSecretsApi['status']>>;
+type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 
 export function PreviewSecretDialog({
   references,
@@ -37,7 +38,9 @@ export function PreviewSecretDialog({
   onSaved(): void | Promise<void>;
   onModalOpenChange?(open: boolean): void;
 }) {
-  const api = window.previewSecrets;
+  const host = useHost();
+  // The keystore is This computer's alone: absent on the development host.
+  const api = host.previewSecrets ? host.ops : undefined;
   const creating = references === undefined;
   const unlockOnly = references?.length === 0;
   const [reference, setReference] = useState(references?.[0] ?? '');
@@ -94,11 +97,11 @@ export function PreviewSecretDialog({
         return;
       }
       try {
-        const next = await api.status();
+        const next = await api.getPreviewSecretsStatus();
         const present = creating
           ? false
           : next.state === 'unlocked' && reference
-            ? await api.has({ id: reference })
+            ? await api.hasPreviewSecret({ id: reference })
             : undefined;
         if (!disposed) {
           setStatus(next);
@@ -147,7 +150,7 @@ export function PreviewSecretDialog({
         };
         if (password.current) password.current.value = '';
         if (confirmation.current) confirmation.current.value = '';
-        await api.unlock(input);
+        await api.unlockPreviewSecrets(input);
         if (unlockOnly) await onSaved();
         else setRefresh((previous) => previous + 1);
       } else if (unlockOnly) {
@@ -159,11 +162,11 @@ export function PreviewSecretDialog({
         };
         clearValue();
         if (exists) {
-          if (!(await api.update(input)))
+          if (!(await api.updatePreviewSecret(input)))
             throw new Error(
               'This reference was removed. Close this dialog and add it again.'
             );
-        } else await api.create(input);
+        } else await api.createPreviewSecret(input);
         if (sequence && position < references!.length - 1) setReference(references![position + 1]!);
         else await onSaved();
       }
@@ -309,7 +312,7 @@ export function PreviewSecretDialog({
           {status.canRemember ? (
             <label className="tm-application-preview__checkbox">
               <input type="checkbox" ref={remember} />
-              <span>Remember on this Mac</span>
+              <span>Remember on this computer</span>
             </label>
           ) : null}
         </>

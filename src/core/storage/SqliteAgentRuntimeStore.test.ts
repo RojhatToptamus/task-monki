@@ -128,7 +128,7 @@ describe('SqliteAgentRuntimeStore', () => {
     );
   });
 
-  it('accepts a side question snapshot only inside its own task folder of the snapshot layout', async () => {
+  it('accepts a side question snapshot only inside its own task folder of either snapshot layout', async () => {
     const fixture = await storeFixture();
     const root = await fs.realpath(fixture.root);
     const worktree = path.join(root, 'worktree');
@@ -145,12 +145,16 @@ describe('SqliteAgentRuntimeStore', () => {
       return input;
     };
 
-    for (const unrelated of [path.join(root, 'elsewhere'), path.join(root, 'snapshots', 'profile', 'task-2', 'thread-1')]) {
-      await expect(fixture.store.createSession(snapshotSession(`snapshot-${path.basename(path.dirname(unrelated))}`, unrelated)))
+    const unrelated = [
+      path.join(root, 'elsewhere'),
+      path.join(root, 'snapshots', 'task-2', 'thread-1'),
+      path.join(root, 'snapshots', 'task-1', 'deeper', 'thread-1')
+    ];
+    for (const [index, snapshot] of unrelated.entries()) {
+      await expect(fixture.store.createSession(snapshotSession(`snapshot-unrelated-${index}`, snapshot)))
         .rejects.toThrow('Task agent runtime session context is invalid.');
     }
-    const own = snapshotSession('snapshot-own', path.join(root, 'snapshots', 'profile', 'task-1', 'thread-1'));
-    const stored = await fixture.store.createSession(own);
+    const stored = await fixture.store.createSession(snapshotSession('snapshot-own', path.join(root, 'snapshots', 'task-1', 'thread-1')));
     // The snapshot is gone once its thread ends; the record still loads.
     await expect(fixture.openStore().getSession(stored.id)).resolves.toEqual(stored);
   });
@@ -252,12 +256,12 @@ describe('SqliteAgentRuntimeStore', () => {
       'send-task-run'
     );
     const started = createDomainEvent({
-      type: 'PROCESS_STARTED',
+      type: 'AGENT_ACTIVITY_RECEIVED',
       taskId: 'task-1',
       iterationId: 'iteration-1',
       runId: run.id,
-      source: 'process',
-      payload: {}
+      source: 'provider',
+      payload: { eventType: 'turn/started' }
     });
     await runtime.applyTaskRuntimeEvent(started, 'apply-process-started');
     await runtime.upsertAgentItem(
@@ -272,18 +276,6 @@ describe('SqliteAgentRuntimeStore', () => {
         payload: { text: 'provider output' }
       },
       'record-provider-item'
-    );
-    await runtime.recordAgentGoalSnapshot(
-      {
-        taskId: 'task-1',
-        iterationId: 'iteration-1',
-        sessionId: session.id,
-        runtimeId: 'codex',
-        taskGoalHash: 'a'.repeat(64),
-        syncState: 'IN_SYNC',
-        source: 'TASK_MONKI_SYNC'
-      },
-      'record-goal-snapshot'
     );
     await runtime.appendArtifact(
       run.outputArtifactId,
@@ -326,7 +318,6 @@ describe('SqliteAgentRuntimeStore', () => {
       'agent-prompt'
     ]);
     expect(snapshot.agentItems).toHaveLength(1);
-    expect(snapshot.agentGoalSnapshots).toHaveLength(1);
   });
 
   it('prepares a generic turn as one idempotent durable unit', async () => {
@@ -908,7 +899,7 @@ describe('SqliteAgentRuntimeStore', () => {
           attachmentSubmissions: [{
             ...selection[0]!,
             sha256: 'b'.repeat(64),
-            transport: 'text-block',
+            transport: 'embedded-resource',
             verifiedAt: '2026-07-13T00:00:10.000Z',
             correlation: { kind: 'client-request', id: 'request-1' },
             submittedAt: '2026-07-13T00:00:11.000Z'
@@ -1260,7 +1251,7 @@ describe('SqliteAgentRuntimeStore', () => {
     );
     const [first, second] = await Promise.all([
       fixture.store.enqueueRun(firstRun.id, 'DISCOURSE_RESPONSE', 'enqueue-1'),
-      fixture.store.enqueueRun(secondRun.id, 'DISCOURSE_TARGETED', 'enqueue-2')
+      fixture.store.enqueueRun(secondRun.id, 'DISCOURSE_RESPONSE', 'enqueue-2')
     ]);
     expect(new Set([first.enqueueOrdinal, second.enqueueOrdinal]).size).toBe(2);
     const leased = await fixture.store.leaseQueueEntry(
@@ -1424,7 +1415,8 @@ describe('SqliteAgentRuntimeStore', () => {
         AGENT_RUNTIME_LIMITS.maxEvents
       );
     },
-    60_000
+    // It takes about 10 s on a developer's machine and close to a minute on Windows CI.
+    120_000
   );
 
   it('bounds application-wide receipts and retains the current shutdown replay', async () => {
@@ -1531,12 +1523,12 @@ describe('SqliteAgentRuntimeStore', () => {
       'task-event-send'
     );
     const event = createDomainEvent({
-      type: 'PROCESS_STARTED',
+      type: 'AGENT_INTERACTION_RESOLVED',
       taskId: 'task-1',
       iterationId: 'iteration-1',
       runId: run.id,
-      source: 'process',
-      payload: { pid: 42 }
+      source: 'provider',
+      payload: { resumeConfirmed: true }
     });
     await fixture.store
       .taskAgentRuntimeAccess()
@@ -1562,7 +1554,7 @@ describe('SqliteAgentRuntimeStore', () => {
     ).toBeUndefined();
     await expect(
       fixture.store.taskAgentRuntimeAccess().applyTaskRuntimeEvent(
-        { ...event, payload: { pid: 43 } },
+        { ...event, payload: { resumeConfirmed: false } },
         'task-event-redundant'
       )
     ).rejects.toThrow('conflicts');
@@ -1579,7 +1571,7 @@ describe('SqliteAgentRuntimeStore', () => {
     ).resolves.toBeUndefined();
     await expect(
       restarted.applyTaskRuntimeEvent(
-        { ...event, payload: { pid: 43 } },
+        { ...event, payload: { resumeConfirmed: false } },
         'task-event-apply'
       )
     ).rejects.toThrow('conflicts');

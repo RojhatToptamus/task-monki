@@ -80,9 +80,9 @@ export function InteractionAuditPanel({
                     : <span className="provider-kv__text">{humanizeEnum(interaction.status)}</span>}
                 </dd>
               </dl>
-              <RawProviderMessage reference={interaction.requestRawMessage} />
+              <RawProviderMessage taskId={interaction.taskId} reference={interaction.requestRawMessage} />
               {interaction.responseRawMessage ? (
-                <RawProviderMessage reference={interaction.responseRawMessage} />
+                <RawProviderMessage taskId={interaction.taskId} reference={interaction.responseRawMessage} />
               ) : null}
             </div>
           </details>

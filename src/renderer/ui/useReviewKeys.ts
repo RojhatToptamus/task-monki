@@ -17,7 +17,7 @@ export function useReviewKeys(model: ReviewModel, { findFile }: { findFile(): vo
   const { actions, props, activeFileId, focusedFile, selection, commentDraft, sheetOpen, mode, fileIds: files } = model;
   const focusedFinding = props.findings.find((finding) => finding.id === model.focusedFindingId);
   const focusedDiscussion = model.discussions.find((discussion) => discussion.id === model.focusedDiscussionId);
-  const canSubmit = Boolean(props.requestChanges && !props.requestChanges.disabledReason && !props.requestChanges.busy && props.plan.queued);
+  const canSubmit = Boolean(props.requestChanges && !props.requestChanges.disabledReason && props.plan.queued);
   const guide = mode === 'guide' ? model.guide.model : undefined;
   const stages = guide?.stages;
   const underWay = activeFileId !== undefined && files.includes(activeFileId);
@@ -87,7 +87,7 @@ export function useReviewKeys(model: ReviewModel, { findFile }: { findFile(): vo
       actions.setFileViewed(fileId, nowViewed);
       const next = nowViewed ? nextUnviewed(files, fileId, new Set([...model.viewedIds, fileId])) : undefined;
       if (next) actions.showFile(next, { instant });
-    } else if (key === 'd' && focusedFinding?.state === 'OPEN' && model.findingsActionable && props.onDismissFinding) {
+    } else if (key === 'd' && focusedFinding?.state === 'OPEN' && model.findingsActionable && props.onDismissFinding && !props.held) {
       event.preventDefault();
       actions.setDismissing(focusedFinding.id);
     } else if (key === 'a' && focusedFinding && model.findingsActionable && props.onAskAboutFinding) {

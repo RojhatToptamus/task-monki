@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +7,7 @@ import { promisify } from 'node:util';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { openScriptedTaskManagerPersistence } from '../../testSupport/taskMonkiScenario';
 import { TaskManagerService } from './TaskManagerService';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const exec = promisify(execFile);
 
@@ -20,7 +22,7 @@ describe('TaskManagerService fork alternatives', () => {
 
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const agent = scriptedRuntime.adapter;
-    const service = new TaskManagerService(store, repositoryPath, undefined, {
+    const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
       worktreeRoot,
       ...scriptedRuntime.serviceOptions
     });
@@ -56,12 +58,12 @@ describe('TaskManagerService fork alternatives', () => {
       `fork-source-completed:${sourceRun.id}`
     );
 
-    const forkedRun = await service.retryRun({
+    const forkedRun = await startedTurn(service, service.retryRun({
       taskId: sourceTask.id,
       runId: sourceRun.id,
       strategy: 'FORK',
       instruction: 'Try a smaller state-machine approach.'
-    });
+    }));
     const snapshot = await store.snapshot();
     const refreshedSource = snapshot.tasks.find((task) => task.id === sourceTask.id);
     const alternativeTask = snapshot.tasks.find((task) => task.id === forkedRun.taskId);
@@ -90,12 +92,12 @@ describe('TaskManagerService fork alternatives', () => {
       true
     );
 
-    const secondForkedRun = await service.retryRun({
+    const secondForkedRun = await startedTurn(service, service.retryRun({
       taskId: sourceTask.id,
       runId: sourceRun.id,
       strategy: 'FORK',
       instruction: 'Try a data-first approach.'
-    });
+    }));
     const secondSnapshot = await store.snapshot();
     const sourceAfterSecondFork = secondSnapshot.tasks.find((task) => task.id === sourceTask.id);
     const secondAlternativeTask = secondSnapshot.tasks.find(
@@ -116,7 +118,7 @@ describe('TaskManagerService fork alternatives', () => {
     const baseSha = await initRepository(repositoryPath);
 
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
-    const service = new TaskManagerService(store, repositoryPath, undefined, {
+    const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
       worktreeRoot,
       ...scriptedRuntime.serviceOptions
     });
@@ -153,12 +155,12 @@ describe('TaskManagerService fork alternatives', () => {
     );
 
     await expect(
-      service.retryRun({
+      startedTurn(service, service.retryRun({
         taskId: sourceTask.id,
         runId: sourceRun.id,
         strategy: 'FORK',
         instruction: 'Try another approach.'
-      })
+      }))
     ).rejects.toThrow();
 
     const snapshot = await store.snapshot();

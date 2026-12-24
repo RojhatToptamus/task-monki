@@ -30,6 +30,14 @@ describe('rendererContentSecurityPolicy', () => {
     expect(policy).not.toContain('ws:;');
   });
 
+  it('frames one exact origin at most, never a wildcard or a path', () => {
+    expect(rendererContentSecurityPolicy()).not.toContain('frame-src');
+    expect(rendererContentSecurityPolicy({ frameOrigin: 'https://pabc.previews.example' })).toContain('; frame-src https://pabc.previews.example');
+    for (const frameOrigin of ['https://*.previews.example', 'https://pabc.previews.example/', 'https://pabc.previews.example/app', 'javascript:alert(1)', "'self' https:"]) {
+      expect(() => rendererContentSecurityPolicy({ frameOrigin }), frameOrigin).toThrow('one exact http or https origin');
+    }
+  });
+
   it('pins the installed Vite React preamble instead of allowing arbitrary inline scripts', () => {
     const preamble = react.preambleCode.replace('__BASE__', '/');
     const actual = `'sha256-${createHash('sha256').update(preamble).digest('base64')}'`;

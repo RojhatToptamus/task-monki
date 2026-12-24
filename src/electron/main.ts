@@ -1,166 +1,51 @@
-import type { SaveAgentProfileRequest } from '../shared/agentProfiles';
 import {
   app,
   BrowserWindow,
   clipboard,
   dialog,
   ipcMain,
+  MessageChannelMain,
   powerMonitor,
+  safeStorage,
   session,
   shell,
+  utilityProcess,
   WebContentsView,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
+  type MessagePortMain,
   type OpenDialogOptions
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import fs from 'node:fs';
 import path from 'node:path';
-import { TaskManagerService } from '../core/app/TaskManagerService';
-import { projectAppUpdateEventForClient } from '../core/app/AppUpdateClientProjection';
-import { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
 import { resolveDevSeedProfile } from './devSeedProfile';
 import { DEV_SEED_AGENTS_DISABLED_REASON } from '../shared/devSeed';
-import type {
-  AcceptPreviewRecipeDraftRequest,
-  AddDesignReferencesRequest,
-  AppUpdateEvent,
-  ContinueRunRequest,
-  CreateDesignRequest,
-  CancelDesignTurnRequest,
-  CancelPromptRefinementRequest,
-  CreateBoardRequest,
-  CreateDeliveryCommitRequest,
-  CreateTaskRequest,
-  ImportTaskRequest,
-  ListRemoteWorkRequest,
-  OpenPullRequestRequest,
-  SyncPullRequestRequest,
-  MarkPullRequestReadyRequest,
-  ResolvePullRequestDiscussionRequest,
-  RerunPullRequestChecksRequest,
-  ReadPullRequestMergeOptionsRequest,
-  MergePullRequestRequest,
-  ReplyToPullRequestRequest,
-  ReadPullRequestCheckLogsRequest,
-  MergePullRequestUpdateRequest,
-  PreviewImportRequest,
-  ReconnectWorktreeRequest,
-  UpdateWorktreeComparisonRequest,
-  CreatePullRequestRequest,
-  DeleteTaskRequest,
-  DeleteDesignDraftRequest,
-  DisconnectRepositoryRequest,
-  DiscardPreviewRecipeDraftRequest,
-  SendPreviewAgentMessageRequest,
-  StopPreviewAgentRequest,
-  GetPreviewRecipeGenerationRequest,
-  GitHubPreflightRequest,
-  InspectOpenTargetRequest,
-  ReadWorktreeFileRequest,
-  ImportDesignReferenceAssetRequest,
-  OpenPreviewRequest,
-  ExecuteOpenTargetActionRequest,
-  PrepareWorktreeRequest,
-  InspectWorktreePreparationRequest,
-  PublishBranchRequest,
-  RefreshEvidenceRequest,
-  RefreshGitHubRequest,
-  ReadDesignDraftAttachmentRequest,
-  RestartDesignPreviewRequest,
-  RestoreDesignRevisionRequest,
-  DuplicateDesignRequest,
-  RenameDesignRequest,
-  ArchiveDesignRequest,
-  ListDesignConversationRequest,
-  RespondToInteractionRequest,
-  RefinePromptRequest,
-  RemoveDesignReferenceRequest,
-  ReconnectRepositoryRequest,
-  StartRunRequest,
-  StartReviewRequest,
-  DecideReviewFindingRequest,
-  DecideReviewRequestItemRequest,
-  ReadReviewChangesRequest,
-  ReadTaskCommitDiffRequest,
-  ReadTaskCommitsRequest,
-  AskSideQuestionRequest,
-  EndSideThreadRequest,
-  StopSideQuestionRequest,
-  QueueTaskInstructionRequest,
-  EditTaskInstructionRequest,
-  SendTaskInstructionRequest,
-  SaveTaskAgentDraftRequest,
-  SaveTaskReviewDraftRequest,
-  SaveTaskPromptRequest,
-  SteerRunRequest,
-  RetryRunRequest,
-  SyncAgentGoalRequest,
-  ReadProtocolMessageRequest,
-  TestExternalToolRequest,
-  TransitionTaskRequest,
-  UpdateAgentNativeSessionRequest,
-  UpdateAppSettingsRequest,
-  SaveDesignDraftRequest,
-  SubmitDesignTurnRequest,
-  UpdateBoardRequest,
-  ValidatePreviewRecipeDraftRequest
-} from '../shared/contracts';
-import type {
-  AppendHumanDiscourseMessageRequest,
-  CancelDiscourseAcceptedSendRequest,
-  ConfirmDiscourseWaveContextRequest,
-  CreateDiscourseConversationRequest,
-  DeleteDiscourseConversationRequest,
-  DeleteDiscourseDraftRequest,
-  GetDiscourseMessageByClientIdRequest,
-  ListDiscourseConversationsRequest,
-  ListDiscourseMessagesRequest,
-  PreviewDiscourseContextRequest,
-  RenameDiscourseConversationRequest,
-  ResumeDiscourseAcceptedSendRequest,
-  SaveDiscourseDraftRequest,
-  SendDiscourseMessageRequest,
-  SetDiscourseConversationArchivedRequest,
-  SetDiscourseConversationReadRequest,
-  SetPinnedDiscourseContextRequest,
-  StopDiscourseWaveRequest,
-  TombstoneDiscourseMessageRequest
-} from '../shared/discourse';
+import { ConnectionKeyVault } from './connectionKeys';
+import { GitLabLink, gitLabLinkEndpoints } from './gitLabLink';
+import type { TaskManagerAppSettings } from '../shared/agent';
+import type { AppUpdateEvent } from '../shared/contracts';
 import {
   ATTACHMENT_MAX_CLIPBOARD_IMAGE_PIXELS,
   ATTACHMENT_MAX_IMAGE_BYTES,
-  type ClipboardAttachmentImage,
-  type DiscardTaskAttachmentDraftRequest,
-  type ReadTaskAttachmentRequest,
-  type StageTaskAttachmentBatchRequest
+  type ClipboardAttachmentImage
 } from '../shared/attachments';
+import { AttachmentOperationGate } from '../shared/host/attachmentLimits';
+import type { DesktopHostConfiguration, HostStatus } from '../shared/host/desktopHost';
 import {
   rendererContentSecurityPolicy,
   VITE_REACT_REFRESH_PREAMBLE_SOURCE
 } from '../shared/rendererSecurity';
-import {
-  AttachmentIpcOperationGate,
-  assertAttachmentIpcBatch
-} from './attachmentIpcSecurity';
-import { createElectronOpenTargetHost } from './openTargetHost';
 import { buildDesktopCliPath } from './desktopCliPath';
 import { getMacDockIconPath } from './dockIcon';
+import { HostShellClient } from './hostShellClient';
+import { HostSupervisor } from './hostSupervisor';
+import { NativeServices } from './nativeServices';
+import { desktopSurfaces } from './desktopSurfaces';
 import { resolveProviderRuntimeCwd } from './providerRuntimeCwd';
 import { DEFAULT_ZOOM_FACTOR, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlayHeight } from './windowChrome';
 import { shouldCreateWindowOnActivate } from './windowLifecycle';
 import { SoftwareUpdateController } from './SoftwareUpdateController';
-import {
-  configureOwnedProcessLauncher,
-  resolveOwnedProcessLauncherPath
-} from '../core/process/ownedProcess';
-import { resolveDesignSkillPackRoot } from '../core/design/DesignSkillPack';
-import { resolveClientToolMcpServerPath } from '../core/agent/clientTools/ClientToolBridge';
-import {
-  resolveDesignBrowserRuntimePaths,
-  resolveDesignBrowserSocketRoot
-} from '../core/design/AgentBrowserRuntimePath';
-import { createElectronPreviewUrlHost } from './previewOpenHost';
 import {
   createRendererTrustPolicy,
   isSafeExternalUrl,
@@ -169,15 +54,15 @@ import {
   type RendererTrustPolicy
 } from './rendererTrust';
 import {
-  IPC_UPDATE_CHANNEL,
+  IPC_DESIGN_CANVAS_EVENT_CHANNEL,
+  IPC_GITLAB_STATUS_CHANNEL,
+  IPC_HOST_PORT_CHANNEL,
+  IPC_HOST_STATUS_CHANNEL,
   IPC_SOFTWARE_UPDATE_CHANNEL,
   IPC_WINDOW_CHROME_CHANNEL,
   type IpcInvokeChannel
 } from '../shared/ipcChannels';
-import type {
-  DesignCanvasHostEvent,
-  DesignCanvasRuntime
-} from './DesignCanvasHost';
+import type { DesignCanvasHostEvent, DesignCanvasRuntime } from './DesignCanvasHost';
 import { DesignCanvasHost } from './DesignCanvasHost';
 import type {
   ApproveDesignCanvasExternalRequest,
@@ -187,19 +72,69 @@ import type {
 } from '../shared/designCanvas';
 
 let mainWindow: BrowserWindow | undefined;
-let service: TaskManagerService;
-let persistence: ApplicationPersistence | undefined;
+/** This computer's host, in Electron's utility process: main holds no profile and no service. */
+let hostSupervisor: HostSupervisor<MessagePortMain> | undefined;
+const shellClient = new HostShellClient();
 let designCanvasHost: DesignCanvasHost | undefined;
+/** Connections' keys: kept here, lent to the host for one launch, never to the renderer. */
+let connectionKeys: ConnectionKeyVault | undefined;
+/** The person's Git host links: their secrets are kept here, and the host borrows a token per operation. */
+let gitLabLink: GitLabLink | undefined;
 let softwareUpdateController: SoftwareUpdateController | undefined;
-let serviceCreated = false;
 let ipcHandlersInstalled = false;
 let quitAfterShutdown = false;
 let shutdownPromise: Promise<void> | undefined;
 let restartToInstallUpdate = false;
+/** How long a quit waits for the host to give the person's update preference. */
+const UPDATE_PREFERENCE_READ_MS = 5_000;
 let operatingSystemSessionEnding = false;
-let autoInstallUpdatesOnQuit = true;
 let rendererTrustPolicy: RendererTrustPolicy | undefined;
-const attachmentIpcGate = new AttachmentIpcOperationGate();
+const clipboardGate = new AttachmentOperationGate();
+/** The packaged verifier's switch: start the host, read its settings, print them and quit. */
+const VERIFY_HOST_SWITCH = 'task-monki-verify-host';
+/**
+ * For automated checks: the window is never shown or focused, and on macOS the app runs in the
+ * background without a Dock icon, so a check never takes the screen of the person at the machine.
+ * The page still renders, and a check drives it through DevTools.
+ */
+const HIDDEN_WINDOW = process.env.TASK_MONKI_CHECK_HIDDEN_WINDOW === '1';
+// Before the app finishes launching, so it never shows a Dock icon or becomes the active app.
+if (HIDDEN_WINDOW && process.platform === 'darwin') app.setActivationPolicy('accessory');
+
+/**
+ * The app's native surfaces outside its window: a link, a file opened or revealed, the folder
+ * picker and an error box. With a hidden window each is written to the console instead
+ * (`desktopSurfaces`), so none reaches the screen of the person at the machine.
+ */
+const surfaces = desktopSurfaces(
+  {
+    shell,
+    chooseFolder: async (title) => {
+      const options: OpenDialogOptions = { title, properties: ['openDirectory'] };
+      const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+      return result.canceled ? undefined : result.filePaths[0];
+    },
+    showErrorBox: (title, content) => dialog.showErrorBox(title, content)
+  },
+  HIDDEN_WINDOW ? async (line) => console.error(`Hidden window: ${line}`) : undefined
+);
+
+function openExternal(url: string): Promise<void> {
+  return surfaces.openExternal(url);
+}
+
+// The app's data lives in a folder of its own, unless the command line names one. Versions up to
+// 0.5.0 use Electron's default folder, which this app neither reads nor changes.
+if (!app.commandLine.getSwitchValue('user-data-dir')) {
+  app.setPath('userData', path.join(app.getPath('appData'), `${app.name} Data`));
+}
+
+// The verifier's switch runs only with a profile of its own, never the installed app's, which
+// an empty --user-data-dir= would leave.
+if (app.commandLine.hasSwitch(VERIFY_HOST_SWITCH) && !path.isAbsolute(app.commandLine.getSwitchValue('user-data-dir'))) {
+  console.error(`--${VERIFY_HOST_SWITCH} needs --user-data-dir with an absolute path.`);
+  app.exit(2);
+}
 
 const appId = 'dev.taskmonki.desktop';
 
@@ -211,7 +146,7 @@ if (devSeedProfileRoot) {
 if (devSeedProfile.error) {
   // Quits below without opening any profile.
   console.error(devSeedProfile.error);
-  dialog.showErrorBox('Task Monki development seed', devSeedProfile.error);
+  surfaces.showError('Task Monki development seed', devSeedProfile.error);
 }
 
 const ownsSingleInstanceLock = !devSeedProfile.error && app.requestSingleInstanceLock();
@@ -224,6 +159,7 @@ if (!ownsSingleInstanceLock) {
       return;
     }
     if (mainWindow && !mainWindow.isDestroyed()) {
+      if (HIDDEN_WINDOW) return;
       if (mainWindow.isMinimized()) {
         mainWindow.restore();
       }
@@ -231,7 +167,7 @@ if (!ownsSingleInstanceLock) {
       mainWindow.focus();
       return;
     }
-    if (app.isReady() && serviceCreated && ipcHandlersInstalled) {
+    if (app.isReady() && ipcHandlersInstalled) {
       createWindow();
     }
   });
@@ -264,6 +200,7 @@ function createWindow(): void {
     minHeight: 720,
     title: 'Task Monki',
     backgroundColor: '#101217',
+    ...(HIDDEN_WINDOW ? { show: false, focusable: false } : {}),
     ...getMainWindowChromeOptions(process.platform),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -276,7 +213,9 @@ function createWindow(): void {
       allowRunningInsecureContent: false,
       navigateOnDragDrop: false,
       webviewTag: false,
-      zoomFactor: DEFAULT_ZOOM_FACTOR
+      zoomFactor: DEFAULT_ZOOM_FACTOR,
+      // A hidden window's page keeps its timers and painting, as a shown one does.
+      ...(HIDDEN_WINDOW ? { backgroundThrottling: false } : {})
     }
   });
   mainWindow = window;
@@ -337,7 +276,7 @@ function hardenRendererWindow(
       trustPolicy.isTrustedUrl(window.webContents.getURL()) &&
       isSafeExternalUrl(url)
     ) {
-      void shell.openExternal(url).catch((error: unknown) => {
+      void openExternal(url).catch((error: unknown) => {
         console.error('Task Monki could not open an external link.', error);
       });
     }
@@ -415,7 +354,8 @@ function webSocketOrigin(entryUrl: string): string {
 }
 
 function configureMacDockIcon(): void {
-  if (process.platform !== 'darwin') {
+  // A check's app has no Dock icon to set.
+  if (process.platform !== 'darwin' || HIDDEN_WINDOW) {
     return;
   }
 
@@ -428,7 +368,35 @@ function configureMacDockIcon(): void {
   }
 }
 
+function installConnectionKeyHandlers(): void {
+  const vault = () => {
+    if (!connectionKeys) throw new Error('Keys are not ready.');
+    return connectionKeys;
+  };
+  handleTrustedIpc('connectionKeys:available', () => vault().available());
+  // The key goes no further than main: the host is told only that one was added, and checks it.
+  handleTrustedIpc('connectionKeys:save', async (_event, input: unknown) => {
+    const { connectionId, key } = (input && typeof input === 'object' ? input : {}) as { connectionId?: unknown; key?: unknown };
+    const saved = await vault().save(connectionId, key);
+    hostSupervisor?.connectionKeyAdded(String(connectionId));
+    return saved;
+  });
+}
+
+function installGitLabHandlers(): void {
+  const link = () => {
+    if (!gitLabLink) throw new Error('GitLab is not ready.');
+    return gitLabLink;
+  };
+  handleTrustedIpc('gitLab:status', () => link().status());
+  // A pasted token goes no further than main, which checks it and keeps it.
+  handleTrustedIpc('gitLab:connect', (_event, token: unknown) => link().connect(typeof token === 'string' ? token.trim() : undefined));
+  handleTrustedIpc('gitLab:disconnect', () => link().disconnect());
+}
+
 function installIpcHandlers(): void {
+  installConnectionKeyHandlers();
+  installGitLabHandlers();
   ipcMain.on(IPC_WINDOW_CHROME_CHANNEL, (event: IpcMainEvent) => {
     const window = mainWindow;
     const trustPolicy = rendererTrustPolicy;
@@ -442,34 +410,7 @@ function installIpcHandlers(): void {
     }
     syncWindowChrome(window);
   });
-  handleTrustedIpc('repository:chooseFolder', async () => {
-    const options: OpenDialogOptions = {
-      title: 'Choose folder',
-      properties: ['openDirectory']
-    };
-    const result = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, options)
-      : await dialog.showOpenDialog(options);
-    return result.canceled ? undefined : result.filePaths[0];
-  });
-  handleTrustedIpc('agent:runtimeCatalog', () => service.getAgentRuntimeCatalog());
-  handleTrustedIpc('agent:discoverRuntimeModels', async (_, runtimeId: string) =>
-    service.discoverAgentRuntimeModels(runtimeId)
-  );
-  handleTrustedIpc(
-    'agent:updateNativeSession',
-    async (_, input: UpdateAgentNativeSessionRequest) => {
-      return service.updateAgentNativeSession(input);
-    }
-  );
-  handleTrustedIpc('profile:save', (_, input: SaveAgentProfileRequest) => service.saveAgentProfile(input));
-  handleTrustedIpc('profile:delete', (_, profileId: string) => service.deleteAgentProfile(profileId));
-  handleTrustedIpc('settings:get', () => service.getAppSettings());
-  handleTrustedIpc('settings:update', async (_, input: UpdateAppSettingsRequest) => {
-    const settings = await service.updateAppSettings(input);
-    autoInstallUpdatesOnQuit = settings.autoInstallUpdatesOnQuit;
-    return settings;
-  });
+  handleTrustedIpc('repository:chooseFolder', () => surfaces.chooseFolder('Choose folder'));
   handleTrustedIpc('softwareUpdate:get', () => requireSoftwareUpdateController().getState());
   handleTrustedIpc('softwareUpdate:check', () =>
     requireSoftwareUpdateController().checkForUpdates()
@@ -484,126 +425,8 @@ function installIpcHandlers(): void {
     restartToInstallUpdate = true;
     await beginApplicationShutdown();
   });
-  handleTrustedIpc('settings:tools:status', () => service.getExternalToolStatus());
-  handleTrustedIpc('settings:tools:test', async (_, input: TestExternalToolRequest) => {
-    return service.testExternalTool(input);
-  });
-  handleTrustedIpc('openTarget:inspect', async (_, input: InspectOpenTargetRequest) => {
-    return service.inspectOpenTarget(input);
-  });
-  handleTrustedIpc('openTarget:execute', async (_, input: ExecuteOpenTargetActionRequest) => {
-    return service.executeOpenTargetAction(input);
-  });
-  handleTrustedIpc('worktree:readFile', async (_, input: ReadWorktreeFileRequest) => {
-    return service.readWorktreeFile(input);
-  });
-
-  handleTrustedIpc('repository:add', async (_, repositoryPath: string) => {
-    return service.addRepository(repositoryPath);
-  });
-  handleTrustedIpc('repository:impact', async (_, repositoryId: string) => {
-    return service.getRepositoryImpact(repositoryId);
-  });
-  handleTrustedIpc('repository:disconnect', async (_, input: DisconnectRepositoryRequest) => {
-    return service.disconnectRepository(input);
-  });
-  handleTrustedIpc('repository:reconnect', async (_, input: ReconnectRepositoryRequest) => {
-    return service.reconnectRepository(input);
-  });
-  handleTrustedIpc('repository:refresh', async (_, repositoryId: string) => {
-    return service.refreshRepository(repositoryId);
-  });
-  handleTrustedIpc('board:create', async (_, input: CreateBoardRequest) => {
-    return service.createBoard(input);
-  });
-  handleTrustedIpc('board:update', async (_, input: UpdateBoardRequest) => {
-    return service.updateBoard(input);
-  });
-  handleTrustedIpc('board:delete', async (_, boardId: string) => {
-    return service.deleteBoard(boardId);
-  });
-
-  handleTrustedIpc('task:getBoardSnapshot', async () => {
-    return service.getBoardSnapshot();
-  });
-  handleTrustedIpc('task:getDetail', async (_, taskId: string) => {
-    return service.getTaskDetail(taskId);
-  });
-  handleTrustedIpc('design:list', () => service.listDesigns());
-  handleTrustedIpc('design:get', async (_, designId: string) =>
-    service.getDesign(designId)
-  );
-  handleTrustedIpc(
-    'design:conversation:list',
-    async (_, input: ListDesignConversationRequest) =>
-      service.listDesignConversation(input)
-  );
-  handleTrustedIpc('design:draft:get', async (_, designId: string) =>
-    service.getDesignDraft(designId)
-  );
-  handleTrustedIpc(
-    'design:draft:attachment:read',
-    async (_, input: ReadDesignDraftAttachmentRequest) =>
-      service.readDesignDraftAttachment(input)
-  );
-  handleTrustedIpc(
-    'design:draft:save',
-    async (_, input: SaveDesignDraftRequest) => service.saveDesignDraft(input)
-  );
-  handleTrustedIpc(
-    'design:draft:delete',
-    async (_, input: DeleteDesignDraftRequest) => service.deleteDesignDraft(input)
-  );
-  handleTrustedIpc('design:repository:inspect', async (_, input: import('../shared/design').InspectDesignRepositoryRequest) => service.inspectDesignRepository(input));
-  handleTrustedIpc('design:target:update', async (_, input: import('../shared/design').UpdateDesignPreviewTargetRequest) => service.updateDesignPreviewTarget(input));
-  handleTrustedIpc('design:start', async (_, input: import('../shared/design').StartDesignRequest) => service.startDesign(input));
-  handleTrustedIpc(
-    'design:create',
-    async (_, input: CreateDesignRequest) => service.createDesign(input)
-  );
-  handleTrustedIpc(
-    'design:turn:submit',
-    async (_, input: SubmitDesignTurnRequest) => service.submitDesignTurn(input)
-  );
-  handleTrustedIpc(
-    'design:reference:add',
-    async (_, input: AddDesignReferencesRequest) => service.addDesignReferences(input)
-  );
-  handleTrustedIpc(
-    'design:reference:remove',
-    async (_, input: RemoveDesignReferenceRequest) =>
-      service.removeDesignReference(input)
-  );
-  handleTrustedIpc(
-    'design:reference:import-asset',
-    async (_, input: ImportDesignReferenceAssetRequest) =>
-      service.importDesignReferenceAsset(input)
-  );
-  handleTrustedIpc(
-    'design:turn:cancel',
-    async (_, input: CancelDesignTurnRequest) => service.cancelDesignTurn(input)
-  );
-  handleTrustedIpc(
-    'design:preview:restart',
-    async (_, input: RestartDesignPreviewRequest) =>
-      service.restartDesignPreview(input)
-  );
-  handleTrustedIpc(
-    'design:revision:restore',
-    async (_, input: RestoreDesignRevisionRequest) =>
-      service.restoreDesignRevision(input)
-  );
-  handleTrustedIpc(
-    'design:duplicate',
-    async (_, input: DuplicateDesignRequest) => service.duplicateDesign(input)
-  );
-  handleTrustedIpc(
-    'design:rename',
-    async (_, input: RenameDesignRequest) => service.renameDesign(input)
-  );
-  handleTrustedIpc(
-    'design:archive',
-    async (_, input: ArchiveDesignRequest) => service.archiveDesign(input)
+  handleTrustedIpc('attachment:clipboard:readImage', () =>
+    clipboardGate.run(ATTACHMENT_MAX_IMAGE_BYTES, () => readClipboardImage())
   );
   handleTrustedIpc(
     'design:canvas:show',
@@ -632,343 +455,24 @@ function installIpcHandlers(): void {
       requireDesignCanvasHost().approveExternal(input)
   );
 
-  handleTrustedIpc(
-    'discourse:conversations:list',
-    async (_, input: ListDiscourseConversationsRequest = {}) =>
-      service.listDiscourseConversations(input)
-  );
-  handleTrustedIpc('discourse:conversation:get', async (_, conversationId: string) =>
-    service.getDiscourseConversation(conversationId)
-  );
-  handleTrustedIpc('discourse:messages:list', async (_, input: ListDiscourseMessagesRequest) =>
-    service.listDiscourseMessages(input)
-  );
-  handleTrustedIpc(
-    'discourse:message:get-by-client-id',
-    async (_, input: GetDiscourseMessageByClientIdRequest) =>
-      service.getDiscourseMessageByClientId(input)
-  );
-  handleTrustedIpc('discourse:mentions:get', () => service.getDiscourseMentionCatalog());
-  handleTrustedIpc(
-    'discourse:conversation:create',
-    async (_, input: CreateDiscourseConversationRequest) =>
-      service.createDiscourseConversation(input)
-  );
-  handleTrustedIpc(
-    'discourse:message:append',
-    async (_, input: AppendHumanDiscourseMessageRequest) =>
-      service.appendHumanDiscourseMessage(input)
-  );
-  handleTrustedIpc(
-    'discourse:message:send',
-    async (_, input: SendDiscourseMessageRequest) => service.sendDiscourseMessage(input)
-  );
-  handleTrustedIpc(
-    'discourse:message:resume',
-    async (_, input: ResumeDiscourseAcceptedSendRequest) =>
-      service.resumeDiscourseAcceptedSend(input)
-  );
-  handleTrustedIpc(
-    'discourse:message:cancel-response',
-    async (_, input: CancelDiscourseAcceptedSendRequest) =>
-      service.cancelDiscourseAcceptedSend(input)
-  );
-  handleTrustedIpc(
-    'discourse:message:tombstone',
-    async (_, input: TombstoneDiscourseMessageRequest) =>
-      service.tombstoneDiscourseMessage(input)
-  );
-  handleTrustedIpc(
-    'discourse:context:pin',
-    async (_, input: SetPinnedDiscourseContextRequest) =>
-      service.setPinnedDiscourseContext(input)
-  );
-  handleTrustedIpc(
-    'discourse:context:preview',
-    async (_, input: PreviewDiscourseContextRequest) =>
-      service.previewDiscourseContext(input)
-  );
-  handleTrustedIpc('discourse:draft:save', async (_, input: SaveDiscourseDraftRequest) =>
-    service.saveDiscourseDraft(input)
-  );
-  handleTrustedIpc('discourse:draft:get', async (_, draftId: string) =>
-    service.getDiscourseDraft(draftId)
-  );
-  handleTrustedIpc('discourse:drafts:list', () => service.listDiscourseDrafts());
-  handleTrustedIpc('discourse:draft:delete', async (_, input: DeleteDiscourseDraftRequest) =>
-    service.deleteDiscourseDraft(input)
-  );
-  handleTrustedIpc(
-    'discourse:conversation:rename',
-    async (_, input: RenameDiscourseConversationRequest) =>
-      service.renameDiscourseConversation(input)
-  );
-  handleTrustedIpc(
-    'discourse:conversation:read',
-    async (_, input: SetDiscourseConversationReadRequest) =>
-      service.setDiscourseConversationRead(input)
-  );
-  handleTrustedIpc(
-    'discourse:conversation:archive',
-    async (_, input: SetDiscourseConversationArchivedRequest) =>
-      service.setDiscourseConversationArchived(input)
-  );
-  handleTrustedIpc(
-    'discourse:conversation:delete',
-    async (_, input: DeleteDiscourseConversationRequest) =>
-      service.deleteDiscourseConversation(input)
-  );
-  handleTrustedIpc(
-    'discourse:wave:stop',
-    async (_, input: StopDiscourseWaveRequest) => service.stopDiscourseWave(input)
-  );
-  handleTrustedIpc(
-    'discourse:wave:confirm-context',
-    async (_, input: ConfirmDiscourseWaveContextRequest) =>
-      service.confirmDiscourseWaveContext(input)
-  );
-
-  handleTrustedIpc(
-    'attachment:stage-batch',
-    async (_, input: StageTaskAttachmentBatchRequest) => {
-      const byteCount = assertAttachmentIpcBatch(input);
-      return attachmentIpcGate.run(byteCount, () =>
-        service.stageTaskAttachmentBatch(input)
-      );
+  // The renderer's port to This computer's host, posted to the trusted main frame, which hands it to the page.
+  // The port carries the page's request number, so the page takes only the port it asked for.
+  handleTrustedIpc('host:connect', (event, request: unknown) => {
+    if (!Number.isSafeInteger(request)) throw new Error('A host connection needs its request number.');
+    const supervisor = hostSupervisor;
+    if (!supervisor) return { state: 'starting' } satisfies HostStatus;
+    const { port1, port2 } = new MessageChannelMain();
+    if (supervisor.connect(port1)) {
+      event.sender.postMessage(IPC_HOST_PORT_CHANNEL, request, [port2]);
+    } else {
+      port1.close();
+      port2.close();
     }
-  );
-
-  handleTrustedIpc(
-    'attachment:draft:discard',
-    async (_, input: DiscardTaskAttachmentDraftRequest) =>
-      service.discardTaskAttachmentDraft(input)
-  );
-
-  handleTrustedIpc('attachment:draft:get', (_, draftId: string) => service.getAttachmentDraft(draftId));
-
-  handleTrustedIpc(
-    'attachment:read',
-    async (_, input: ReadTaskAttachmentRequest) =>
-      attachmentIpcGate.run(ATTACHMENT_MAX_IMAGE_BYTES, () =>
-        service.readTaskAttachment(input)
-      )
-  );
-
-  handleTrustedIpc('attachment:clipboard:readImage', () =>
-    attachmentIpcGate.run(ATTACHMENT_MAX_IMAGE_BYTES, () => readClipboardImage())
-  );
-  handleTrustedIpc('task:create', async (_, input: CreateTaskRequest) => {
-    const task = await service.createTask(input);
-    broadcast({
-      type: 'task.updated',
-      scope: { kind: 'TASK', taskId: task.id },
-      taskId: task.id,
-      payload: task,
-      at: new Date().toISOString()
-    });
-    return task;
+    return supervisor.status();
   });
-  handleTrustedIpc('task:import', (_, input: ImportTaskRequest) => service.importTask(input));
-  handleTrustedIpc('remote:list', (_, input: ListRemoteWorkRequest) => service.listRemoteWork(input));
-  handleTrustedIpc('remote:openPullRequest', (_, input: OpenPullRequestRequest) => service.openPullRequest(input));
-  handleTrustedIpc('remote:syncPullRequest', (_, input: SyncPullRequestRequest) => service.syncPullRequest(input));
-  handleTrustedIpc('remote:markPullRequestReady', (_, input: MarkPullRequestReadyRequest) => service.markPullRequestReady(input));
-  handleTrustedIpc('remote:resolvePullRequestDiscussion', (_, input: ResolvePullRequestDiscussionRequest) => service.resolvePullRequestDiscussion(input));
-  handleTrustedIpc('remote:rerunPullRequestChecks', (_, input: RerunPullRequestChecksRequest) => service.rerunPullRequestChecks(input));
-  handleTrustedIpc('remote:readPullRequestMergeOptions', (_, input: ReadPullRequestMergeOptionsRequest) => service.readPullRequestMergeOptions(input));
-  handleTrustedIpc('remote:mergePullRequest', (_, input: MergePullRequestRequest) => service.mergePullRequest(input));
-  handleTrustedIpc('remote:replyToPullRequest', (_, input: ReplyToPullRequestRequest) => service.replyToPullRequest(input));
-  handleTrustedIpc('remote:readPullRequestCheckLogs', (_, input: ReadPullRequestCheckLogsRequest) => service.readPullRequestCheckLogs(input));
-  handleTrustedIpc('remote:mergePullRequestUpdate', (_, input: MergePullRequestUpdateRequest) => service.mergePullRequestUpdate(input));
-  handleTrustedIpc('task:importPreview', (_, input: PreviewImportRequest) => service.previewImport(input));
-  handleTrustedIpc('worktree:list', (_, repositoryId: string) => service.listExistingWorktrees(repositoryId));
-  handleTrustedIpc('worktree:reconnect', (_, input: ReconnectWorktreeRequest) => service.reconnectWorktree(input));
-  handleTrustedIpc('worktree:comparison', (_, input: UpdateWorktreeComparisonRequest) => service.updateWorktreeComparison(input));
-
-  handleTrustedIpc('prompt:refine', async (_, input: RefinePromptRequest) => {
-    return service.refinePrompt(input);
-  });
-
-  handleTrustedIpc(
-    'prompt:refine:cancel',
-    async (_, input: CancelPromptRefinementRequest) => {
-      return service.cancelPromptRefinement(input);
-    }
-  );
-
-  handleTrustedIpc('worktree:prepare', async (_, input: PrepareWorktreeRequest) => {
-    return service.prepareWorktree(input);
-  });
-
-  handleTrustedIpc('worktree:inspectPreparation', async (_, input: InspectWorktreePreparationRequest) => {
-    return service.inspectWorktreePreparation(input);
-  });
-
-  handleTrustedIpc('agent:startRun', async (_, input: StartRunRequest) => {
-    return service.startRun(input);
-  });
-
-  handleTrustedIpc('agent:queueTaskInstruction', async (_, input: QueueTaskInstructionRequest) => service.queueTaskInstruction(input));
-
-  handleTrustedIpc('agent:editTaskInstruction', async (_, input: EditTaskInstructionRequest) => service.editTaskInstruction(input));
-
-  handleTrustedIpc('agent:sendTaskInstruction', async (_, input: SendTaskInstructionRequest) => service.sendTaskInstruction(input));
-
-  handleTrustedIpc('task:savePrompt', async (_, input: SaveTaskPromptRequest) => service.saveTaskPrompt(input));
-  handleTrustedIpc('agent:saveTaskAgentDraft', async (_, input: SaveTaskAgentDraftRequest) => service.saveTaskAgentDraft(input));
-  handleTrustedIpc('agent:saveTaskReviewDraft', async (_, input: SaveTaskReviewDraftRequest) => service.saveTaskReviewDraft(input));
-
-  handleTrustedIpc('agent:steerRun', async (_, input: SteerRunRequest) => {
-    return service.steerRun(input);
-  });
-
-  handleTrustedIpc('agent:continueRun', async (_, input: ContinueRunRequest) => {
-    return service.continueRun(input);
-  });
-
-  handleTrustedIpc('agent:retryRun', async (_, input: RetryRunRequest) => {
-    return service.retryRun(input);
-  });
-
-  handleTrustedIpc('agent:startReview', async (_, input: StartReviewRequest) => {
-    return service.startReview(input);
-  });
-
-  handleTrustedIpc('agent:decideReviewFinding', async (_, input: DecideReviewFindingRequest) =>
-    service.decideReviewFinding(input));
-  handleTrustedIpc('agent:decideReviewRequestItem', async (_, input: DecideReviewRequestItemRequest) =>
-    service.decideReviewRequestItem(input));
-  handleTrustedIpc('agent:readReviewChanges', async (_, input: ReadReviewChangesRequest) =>
-    service.readReviewChanges(input));
-  handleTrustedIpc('agent:readReviewedDiff', async (_, input: ReadReviewChangesRequest) =>
-    service.readReviewedDiff(input));
-
-  handleTrustedIpc('agent:askSideQuestion', async (_, input: AskSideQuestionRequest) =>
-    service.askSideQuestion(input));
-
-  handleTrustedIpc('agent:stopSideQuestion', async (_, input: StopSideQuestionRequest) =>
-    service.stopSideQuestion(input));
-
-  handleTrustedIpc('agent:endSideThread', async (_, input: EndSideThreadRequest) =>
-    service.endSideThread(input));
-
-  handleTrustedIpc('agent:syncGoal', async (_, input: SyncAgentGoalRequest) => {
-    return service.syncAgentGoal(input);
-  });
-
-  handleTrustedIpc('agent:cancelRun', async (_, { runId }: { runId: string }) => {
-    await service.cancelRun({ runId });
-  });
-
-  handleTrustedIpc(
-    'agent:respondToInteraction',
-    async (_, input: RespondToInteractionRequest) => {
-      return service.respondToInteraction(input);
-    }
-  );
-
-  handleTrustedIpc('evidence:refresh', async (_, input: RefreshEvidenceRequest) => {
-    return service.refreshEvidence(input);
-  });
-
-  handleTrustedIpc('git:deliveryCommit', async (_, input: CreateDeliveryCommitRequest) => {
-    return service.createDeliveryCommit(input);
-  });
-  handleTrustedIpc('git:listTaskCommits', async (_, input: ReadTaskCommitsRequest) =>
-    service.listTaskCommits(input));
-  handleTrustedIpc('git:readTaskCommitDiff', async (_, input: ReadTaskCommitDiffRequest) =>
-    service.readTaskCommitDiff(input));
-
-  handleTrustedIpc('github:preflight', async (_, input: GitHubPreflightRequest) => {
-    return service.preflightGitHub(input);
-  });
-
-  handleTrustedIpc('github:publish', async (_, input: PublishBranchRequest) => {
-    return service.publishBranch(input);
-  });
-
-  handleTrustedIpc('github:createPullRequest', async (_, input: CreatePullRequestRequest) => {
-    return service.createPullRequest(input);
-  });
-
-  handleTrustedIpc('github:refresh', async (_, input: RefreshGitHubRequest) => {
-    return service.refreshGitHub(input);
-  });
-
-  handleTrustedIpc('application:listApplicationPreviews', () => service.listApplicationPreviews());
-  handleTrustedIpc('application:getApplicationPreview', (_, input: Parameters<TaskManagerService['getApplicationPreview']>[0]) => service.getApplicationPreview(input));
-  handleTrustedIpc('application:connectApplicationPreviewSource', (_, input: Parameters<TaskManagerService['connectApplicationPreviewSource']>[0]) => service.connectApplicationPreviewSource(input));
-  handleTrustedIpc('application:inspectApplicationPreviewSetup', (_, input: Parameters<TaskManagerService['inspectApplicationPreviewSetup']>[0]) => service.inspectApplicationPreviewSetup(input));
-  handleTrustedIpc('application:readApplicationPreviewFile', (_, input: Parameters<TaskManagerService['readApplicationPreviewFile']>[0]) => service.readApplicationPreviewFile(input));
-  handleTrustedIpc('application:saveApplicationPreviewFile', (_, input: Parameters<TaskManagerService['saveApplicationPreviewFile']>[0]) => service.saveApplicationPreviewFile(input));
-  handleTrustedIpc('application:chooseApplicationPreviewFile', (_, input: Parameters<TaskManagerService['chooseApplicationPreviewFile']>[0]) => service.chooseApplicationPreviewFile(input));
-  handleTrustedIpc('application:startRetainedApplicationPreview', (_, input: Parameters<TaskManagerService['startRetainedApplicationPreview']>[0]) => service.startRetainedApplicationPreview(input));
-  handleTrustedIpc('application:startApplicationPreview', (_, input: Parameters<TaskManagerService['startApplicationPreview']>[0]) => service.startApplicationPreview(input));
-  handleTrustedIpc('application:approveApplicationPreview', (_, input: Parameters<TaskManagerService['approveApplicationPreview']>[0]) => service.approveApplicationPreview(input));
-  handleTrustedIpc('application:stopApplicationPreview', (_, input: Parameters<TaskManagerService['stopApplicationPreview']>[0]) => service.stopApplicationPreview(input));
-  handleTrustedIpc('application:cancelApplicationPreview', (_, input: Parameters<TaskManagerService['cancelApplicationPreview']>[0]) => service.cancelApplicationPreview(input));
-  handleTrustedIpc('application:openApplicationPreview', (_, input: Parameters<TaskManagerService['openApplicationPreview']>[0]) => service.openApplicationPreview(input));
-  handleTrustedIpc('application:readApplicationPreviewLogs', (_, input: Parameters<TaskManagerService['readApplicationPreviewLogs']>[0]) => service.readApplicationPreviewLogs(input));
-  handleTrustedIpc('application:inspectApplicationPreviewConfiguration', (_, input: Parameters<TaskManagerService['inspectApplicationPreviewConfiguration']>[0]) => service.inspectApplicationPreviewConfiguration(input));
-  handleTrustedIpc('application:rerunApplicationPreviewJob', (_, input: Parameters<TaskManagerService['rerunApplicationPreviewJob']>[0]) => service.rerunApplicationPreviewJob(input));
-  handleTrustedIpc('application:deleteApplicationPreviewData', (_, input: Parameters<TaskManagerService['deleteApplicationPreviewData']>[0]) => service.deleteApplicationPreviewData(input));
-  handleTrustedIpc('secrets:list', (_, input: Parameters<typeof service.previewSecrets.list>[0]) => service.previewSecrets.list(input));
-  handleTrustedIpc('secrets:unlock', (_, input: Parameters<typeof service.previewSecrets.unlock>[0]) => service.previewSecrets.unlock(input));
-  handleTrustedIpc('secrets:create', (_, input: Parameters<typeof service.previewSecrets.create>[0]) => service.previewSecrets.create(input));
-  handleTrustedIpc('secrets:update', (_, input: Parameters<typeof service.previewSecrets.update>[0]) => service.previewSecrets.update(input));
-  handleTrustedIpc('secrets:has', (_, input: Parameters<typeof service.previewSecrets.has>[0]) => service.previewSecrets.has(input));
-  handleTrustedIpc('secrets:remove', (_, input: Parameters<typeof service.previewSecrets.remove>[0]) => service.previewSecrets.remove(input));
-  handleTrustedIpc('secrets:status', () => service.previewSecrets.status());
-  handleTrustedIpc('secrets:lock', () => service.previewSecrets.lock());
-  handleTrustedIpc('secrets:remember', () => service.previewSecrets.remember());
-  handleTrustedIpc('secrets:forget', () => service.previewSecrets.forget());
-  handleTrustedIpc(
-    'preview:recipe-generation:get',
-    async (_, input: GetPreviewRecipeGenerationRequest) =>
-      service.getPreviewRecipeGeneration(input)
-  );
-  handleTrustedIpc(
-    'preview:agent:send',
-    async (_, input: SendPreviewAgentMessageRequest) => service.sendPreviewAgentMessage(input)
-  );
-  handleTrustedIpc(
-    'preview:agent:stop',
-    async (_, input: StopPreviewAgentRequest) => service.stopPreviewAgent(input)
-  );
-  handleTrustedIpc(
-    'preview:recipe-generation:validate',
-    async (_, input: ValidatePreviewRecipeDraftRequest) =>
-      service.validatePreviewRecipeDraft(input)
-  );
-  handleTrustedIpc(
-    'preview:recipe-generation:accept',
-    async (_, input: AcceptPreviewRecipeDraftRequest) =>
-      service.acceptPreviewRecipeDraft(input)
-  );
-  handleTrustedIpc(
-    'preview:recipe-generation:discard',
-    async (_, input: DiscardPreviewRecipeDraftRequest) =>
-      service.discardPreviewRecipeDraft(input)
-  );
-  handleTrustedIpc('design:preview:open', async (_, input: OpenPreviewRequest) => service.openDesignPreview(input));
-  handleTrustedIpc('task:transition', async (_, input: TransitionTaskRequest) => {
-    return service.transitionTask(input);
-  });
-
-  handleTrustedIpc('task:delete', async (_, input: DeleteTaskRequest) => {
-    return service.deleteTask(input);
-  });
-
-  handleTrustedIpc('artifact:read', async (_, { artifactId }: { artifactId: string }) => {
-    return service.readArtifact({ artifactId });
-  });
-
-  handleTrustedIpc(
-    'agent:readProtocolMessage',
-    async (_, input: ReadProtocolMessageRequest) => {
-      return service.readProtocolMessage(input);
-    }
-  );
+  handleTrustedIpc('host:restart', () => hostSupervisor?.restart());
+  // Unreadable data stays as it is: the person moves it aside or sends it (PERSISTENCE_ARCHITECTURE.md).
+  handleTrustedIpc('host:revealData', () => surfaces.showItemInFolder(app.getPath('userData')));
   ipcHandlersInstalled = true;
 }
 
@@ -1022,11 +526,9 @@ function handleTrustedIpc<TArgs extends unknown[], TResult>(
   });
 }
 
-function broadcast(event: AppUpdateEvent): void {
-  mainWindow?.webContents.send(
-    IPC_UPDATE_CHANNEL,
-    projectAppUpdateEventForClient(event)
-  );
+/** The canvas's own events, on a channel of their own. */
+function broadcastDesignCanvasEvent(event: DesignCanvasHostEvent): void {
+  mainWindow?.webContents.send(IPC_DESIGN_CANVAS_EVENT_CHANNEL, event);
 }
 
 function broadcastSoftwareUpdate(state: import('../shared/softwareUpdate').SoftwareUpdateState): void {
@@ -1062,25 +564,11 @@ function createDesignCanvasRuntime(): DesignCanvasRuntime {
         }
       }) as never;
     },
-    openExternal: async (url) => {
-      await shell.openExternal(url);
-    },
+    openExternal,
     wait: (milliseconds) =>
       new Promise((resolve) => setTimeout(resolve, milliseconds)),
     now: () => Date.now()
   };
-}
-
-function broadcastDesignCanvasEvent(event: DesignCanvasHostEvent): void {
-  broadcast({
-    type: 'design.updated',
-    scope: { kind: 'DESIGN', designId: event.designId },
-    taskId: event.designId,
-    previewGenerationId:
-      event.type === 'load-failed' ? event.generationId : undefined,
-    payload: { reason: event.type, canvasEvent: event },
-    at: new Date().toISOString()
-  });
 }
 
 function previewGenerationUnavailable(event: AppUpdateEvent): string | undefined {
@@ -1107,20 +595,16 @@ function previewGenerationUnavailable(event: AppUpdateEvent): string | undefined
 
 function beginApplicationShutdown(): Promise<void> {
   if (shutdownPromise) return shutdownPromise;
-  shutdownPromise = service
-    .shutdown()
-    .catch((error: unknown) => {
-      console.error('Failed to shut down the agent runtimes cleanly.', error);
-    })
-    .then(() => designCanvasHost?.shutdown())
-    .catch((error: unknown) => {
-      console.error('Failed to shut down the Design canvas cleanly.', error);
-    })
-    .then(() => persistence?.close())
-    .catch((error: unknown) => {
-      console.error('Failed to close application persistence cleanly.', error);
-    })
-    .then(() => {
+  // On a task of its own: Electron's quit is not re-entrant. With no host to wait for, as once it
+  // has stopped, the rest would run while before-quit is still being dispatched, and the quit it
+  // asks for would be undone when that dispatch returns prevented.
+  shutdownPromise = new Promise<void>((resolve) => setImmediate(resolve))
+    .then(readAutoInstallUpdatesOnQuit)
+    .then(async (autoInstallUpdatesOnQuit) => {
+      await hostSupervisor?.shutdown();
+      await designCanvasHost?.shutdown().catch((error: unknown) => {
+        console.error('Failed to shut down the Design canvas cleanly.', error);
+      });
       quitAfterShutdown = true;
       softwareUpdateController?.dispose();
       const installUpdate =
@@ -1140,13 +624,30 @@ function beginApplicationShutdown(): Promise<void> {
   return shutdownPromise;
 }
 
-function configureDesktopCliPath(): void {
-  process.env.PATH = buildDesktopCliPath({
-    platform: process.platform,
-    existingPath: process.env.PATH,
-    homeDir: app.getPath('home'),
-    localAppData: process.env.LOCALAPPDATA
+/**
+ * The person's update preference, read from the host as main quits. Main never sees the setting
+ * change, so a host that cannot answer in time means no install: a downloaded update waits for a
+ * later quit rather than going against a choice main could not read. The read is bounded, so a
+ * stuck host still reaches the supervisor's shutdown budget.
+ */
+async function readAutoInstallUpdatesOnQuit(): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The host did not give its settings in time.')), UPDATE_PREFERENCE_READ_MS);
   });
+  try {
+    return (await Promise.race([shellClient.call<TaskManagerAppSettings>('getAppSettings'), late])).autoInstallUpdatesOnQuit;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function configureDesktopCliPath(): void {
+  // The HOME the app was given, as its children see it: Electron's home path is the account's,
+  // whatever HOME says.
+  process.env.PATH = buildDesktopCliPath({ platform: process.platform, environment: process.env });
 }
 
 function resolveDefaultRepositoryPath(): string {
@@ -1156,106 +657,130 @@ function resolveDefaultRepositoryPath(): string {
   return app.isPackaged ? '' : process.cwd();
 }
 
+/** What This computer's host needs from Electron: the profile, the app's paths and main's own binary. */
+function desktopHostConfiguration(): DesktopHostConfiguration {
+  const defaultRepositoryPath = resolveDefaultRepositoryPath();
+  const userDataDir = app.getPath('userData');
+  return {
+    userDataDir,
+    appVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+    appPath: app.getAppPath(),
+    resourcesPath: process.resourcesPath,
+    mainExecutable: process.execPath,
+    defaultRepositoryPath,
+    providerRuntimeCwd: resolveProviderRuntimeCwd({ defaultRepositoryPath, userDataDir }),
+    ...(devSeedProfileRoot ? { agentsDisabledReason: DEV_SEED_AGENTS_DISABLED_REASON } : {}),
+    designCanvas: designCanvasHost !== undefined,
+    gitLabApiUrl: gitLabLinkEndpoints(process.env, app.isPackaged).apiUrl
+  };
+}
+
+function startHost(): HostSupervisor<MessagePortMain> {
+  const native = new NativeServices(surfaces);
+  const supervisor = new HostSupervisor<MessagePortMain>({
+    configuration: desktopHostConfiguration(),
+    fork: () => utilityProcess.fork(path.join(__dirname, '../host/desktop/main.js'), [], {
+      serviceName: 'Task Monki Host',
+      stdio: 'pipe'
+    }) as never,
+    channel: () => new MessageChannelMain(),
+    attachShell: (port) => shellClient.attach(port),
+    native: (call) => native.call(call),
+    connectionKey: async ({ connectionId, request }) => {
+      if (!connectionKeys) throw Object.assign(new Error('keychain'), { code: 'KEYCHAIN_UNAVAILABLE' });
+      if (request === 'READ') return { key: connectionKeys.read(connectionId) };
+      if (request === 'LAST_FOUR') {
+        const lastFour = connectionKeys.lastFour(connectionId);
+        return lastFour ? { lastFour } : {};
+      }
+      await connectionKeys.delete(connectionId);
+      return {};
+    },
+    gitHost: {
+      lend: async (request) => (request.provider === 'GITLAB' ? gitLabLink?.lend(request) : undefined) ?? { ok: false, refusal: 'NOT_CONNECTED' },
+      refused: (provider) => { if (provider === 'GITLAB') void gitLabLink?.refused(); }
+    },
+    onStatus: (status) => {
+      mainWindow?.webContents.send(IPC_HOST_STATUS_CHANNEL, status);
+      // A canvas route and its lease belong to the host that gave them.
+      if (status.state === 'ready') {
+        void designCanvasHost?.hostStarted();
+      } else {
+        designCanvasHost?.hostStopped();
+      }
+    },
+    log: (text) => process.stderr.write(`[host] ${text}`)
+  });
+  // The canvas follows the host: a generation that goes away, and a deleted Design.
+  shellClient.onEvent((event) => {
+    const unavailableGenerationId = previewGenerationUnavailable(event);
+    if (unavailableGenerationId) designCanvasHost?.handleGenerationUnavailable(unavailableGenerationId);
+    if (event.type === 'task.deleted' && event.scope.kind === 'DESIGN') {
+      void designCanvasHost?.close(event.scope.designId).catch((error: unknown) => {
+        console.error('Task Monki could not close the deleted Design canvas.', error);
+      });
+    }
+  });
+  supervisor.start();
+  return supervisor;
+}
+
+/**
+ * The packaged verifier only (with a fresh --user-data-dir): starts the host, reads its settings
+ * through main's client, prints them and quits with what outlived nothing.
+ */
+async function verifyHost(): Promise<void> {
+  const supervisor = startHost();
+  hostSupervisor = supervisor;
+  let code = 1;
+  try {
+    for (const deadline = Date.now() + 120_000; supervisor.status().state !== 'ready'; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      const status = supervisor.status();
+      if (status.state === 'stopped') throw new Error(`${status.reason}: ${status.message}`);
+      if (Date.now() > deadline) throw new Error('The host did not start in time.');
+    }
+    process.stdout.write(`${JSON.stringify({ settings: await shellClient.call('getAppSettings') })}\n`);
+    code = 0;
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  }
+  await supervisor.shutdown();
+  quitAfterShutdown = true;
+  app.exit(code);
+}
+
 void app.whenReady().then(async () => {
   if (!ownsSingleInstanceLock) {
     return;
   }
   app.setAppUserModelId(appId);
   configureDesktopCliPath();
+  if (app.commandLine.hasSwitch(VERIFY_HOST_SWITCH)) {
+    await verifyHost();
+    return;
+  }
   configureMacDockIcon();
-  const defaultRepositoryPath = resolveDefaultRepositoryPath();
-  const userDataDir = app.getPath('userData');
-  const providerRuntimeCwd = resolveProviderRuntimeCwd({
-    defaultRepositoryPath,
-    userDataDir
-  });
-  configureOwnedProcessLauncher({
-    launcherPath: resolveOwnedProcessLauncherPath({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      appPath: app.getAppPath()
-    }),
-    launcherExecutable: process.execPath,
-    launcherEnvironment: { ELECTRON_RUN_AS_NODE: '1' }
-  });
   if (process.platform === 'darwin') {
     designCanvasHost = new DesignCanvasHost({
       runtime: createDesignCanvasRuntime(),
-      resolveRoute: (identity) => service.resolveDesignCanvasRoute(identity),
+      resolveRoute: (identity) => shellClient.canvasRoute(identity),
       emit: broadcastDesignCanvasEvent
     });
   }
-  const designBrowserPaths = designCanvasHost
-    ? resolveDesignBrowserRuntimePaths({
-        isPackaged: app.isPackaged,
-        resourcesPath: process.resourcesPath,
-        appPath: app.getAppPath()
-      })
-    : undefined;
-  persistence = await ApplicationPersistence.open({
-    profileRoot: userDataDir,
-    appVersion: app.getVersion(),
+  // Before the host: its recovery may launch a key connection's process, which borrows the key.
+  connectionKeys = new ConnectionKeyVault({ file: path.join(app.getPath('userData'), 'connection-keys.json'), encryption: safeStorage });
+  await connectionKeys.load();
+  // Before the host too: its first operations may borrow GitLab's token.
+  gitLabLink = new GitLabLink({
+    file: path.join(app.getPath('userData'), 'gitlab-link.json'),
+    encryption: safeStorage,
+    endpoints: gitLabLinkEndpoints(process.env, app.isPackaged),
+    emitStatus: (status) => mainWindow?.webContents.send(IPC_GITLAB_STATUS_CHANNEL, status)
   });
-  service = new TaskManagerService(
-    persistence.tasks,
-    defaultRepositoryPath,
-    undefined,
-    {
-      agentCwd: providerRuntimeCwd,
-      appSettingsStore: persistence.settings,
-      ...(devSeedProfileRoot
-        ? {
-            agentProviderStartupDisabledReason: DEV_SEED_AGENTS_DISABLED_REASON,
-            allowAgentNetworkAccess: false
-          }
-        : {}),
-      openTargetHost: createElectronOpenTargetHost(),
-      previewEnabled: true,
-      previewRoot: path.join(app.getPath('userData'), 'preview-runtime'),
-      designSkillRoot: resolveDesignSkillPackRoot({
-        isPackaged: app.isPackaged,
-        resourcesPath: process.resourcesPath,
-        appPath: app.getAppPath()
-      }),
-      previewOpenHost: createElectronPreviewUrlHost(),
-      agentRuntimeStore: persistence.agentRuntime,
-      taskRuntimeAccess: persistence.taskRuntime,
-      discourseStore: persistence.discourse,
-      discourseWorkspaceRoot: path.join(userDataDir, 'discourse-workspaces'),
-      reviewSnapshotRoot: path.join(userDataDir, 'review-snapshots'),
-      clientToolMcpExecutablePath: process.execPath,
-      clientToolMcpServerPath: resolveClientToolMcpServerPath({
-        isPackaged: app.isPackaged,
-        resourcesPath: process.resourcesPath,
-        appPath: app.getAppPath()
-      }),
-      clientToolCredentialRoot: path.join(userDataDir, 'client-tool-credentials'),
-      ...(designCanvasHost
-        ? {
-            designRepositoryRoot: persistence.paths.designRepositoryRoot,
-            designWorktreeRoot: persistence.paths.designWorktreeRoot,
-            designDraftStore: persistence.designDrafts,
-            designBrowserExecutablePath: designBrowserPaths!.executablePath,
-            designBrowserChromeExecutablePath:
-              designBrowserPaths!.browserExecutablePath,
-            designBrowserScratchRoot: path.join(
-              userDataDir,
-              'design-browser-runtime'
-            ),
-            designBrowserSocketRoot: resolveDesignBrowserSocketRoot(userDataDir),
-            designBrowserRequireCodeSignature: app.isPackaged,
-            designCanvasFence: designCanvasHost
-          }
-        : {})
-    }
-  );
-  serviceCreated = true;
-  await service.init();
-  if (shutdownPromise) {
-    return;
-  }
-  const settings = await service.getAppSettings();
-  autoInstallUpdatesOnQuit = settings.autoInstallUpdatesOnQuit;
+  await gitLabLink.load();
+  // The host starts before the window, which shows it starting until it is ready.
+  hostSupervisor = startHost();
   softwareUpdateController = new SoftwareUpdateController(
     autoUpdater,
     app.isPackaged && autoUpdater.isUpdaterActive(),
@@ -1265,33 +790,14 @@ void app.whenReady().then(async () => {
   powerMonitor.on('shutdown', () => {
     operatingSystemSessionEnding = true;
   });
-  service.events.on((event) => {
-    const unavailableGenerationId = previewGenerationUnavailable(event);
-    if (unavailableGenerationId) {
-      designCanvasHost?.handleGenerationUnavailable(unavailableGenerationId);
-    }
-    if (event.type === 'task.deleted' && event.scope.kind === 'DESIGN') {
-      void designCanvasHost?.close(event.scope.designId).catch((error: unknown) => {
-        console.error('Task Monki could not close the deleted Design canvas.', error);
-      });
-    }
-    broadcast(event);
-  });
   installIpcHandlers();
   createWindow();
   softwareUpdateController.start();
 }).catch(async (error: unknown) => {
-  console.error('Task Monki failed to initialize its trusted local services.', error);
-  if (serviceCreated) {
-    await service.shutdown().catch((shutdownError: unknown) => {
-      console.error('Failed to shut down after application startup failed.', shutdownError);
-    });
-  }
+  console.error('Task Monki failed to start.', error);
+  await hostSupervisor?.shutdown();
   await designCanvasHost?.shutdown().catch((shutdownError: unknown) => {
     console.error('Failed to close the Design canvas after startup failed.', shutdownError);
-  });
-  await persistence?.close().catch((shutdownError: unknown) => {
-    console.error('Failed to close persistence after startup failed.', shutdownError);
   });
   quitAfterShutdown = true;
   app.quit();
@@ -1304,7 +810,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', (event) => {
-  if (quitAfterShutdown || !serviceCreated) {
+  if (quitAfterShutdown || !hostSupervisor) {
     return;
   }
   event.preventDefault();

@@ -3,7 +3,6 @@ import { toAgentAttachmentSelection } from '../agent/AgentAttachmentDelivery';
 import { isDeepStrictEqual } from 'node:util';
 import type {
   AgentExecutionContext,
-  AgentRuntimePurpose,
   AgentRuntimeRunRecord,
   AgentRuntimeSessionRecord,
   AgentSchedulerQueueEntry
@@ -11,14 +10,13 @@ import type {
 import type {
   DiscourseAgentJobRecord,
   DiscourseConversationAggregateRecord,
-  DiscourseConcernRecord,
   DiscourseConversationTombstoneRecord,
   DiscourseMessageFreshness,
   DiscourseMessageRecord,
   DiscourseResponseWaveRecord,
   StructuredDiscourseError
 } from '../../shared/discourse';
-import { DISCOURSE_LIMITS, isEligibleDiscourseConcern } from '../../shared/discourse';
+import { DISCOURSE_LIMITS } from '../../shared/discourse';
 import { assertReadOnlyExecutionContext, createAgentSessionAccessEpoch } from '../agent/AgentRuntimeOwnership';
 import type { AgentRuntimeStore } from '../agent/AgentRuntimeStore';
 import type { AgentRuntimeCoordinator } from '../agent/AgentRuntimeCoordinator';
@@ -26,11 +24,7 @@ import {
   deriveDiscourseWaveAggregate
 } from './DiscourseState';
 import {
-  parseDiscourseCorrection,
-  parseDiscourseReview,
-  parseDiscourseTeamOutput,
-  parseDiscoursePeerOutput,
-  discourseTeamOutputBody
+  parseDiscoursePeerOutput
 } from './DiscourseStructuredOutput';
 import { discourseTimeExpired } from './DiscourseResponses';
 import type { DiscourseStore } from './DiscourseStore';
@@ -76,22 +70,6 @@ export type DiscourseTerminalIngestionResult =
   | { kind: 'INVALID_RESULT'; job: DiscourseAgentJobRecord; error: StructuredDiscourseError }
   | { kind: 'IGNORED_TERMINAL'; job: DiscourseAgentJobRecord }
   | { kind: 'CONVERSATION_DELETED'; tombstone: DiscourseConversationTombstoneRecord };
-
-export type DiscourseReviewIngestionResult =
-  | { kind: 'REVIEW'; job: DiscourseAgentJobRecord; concerns: DiscourseConcernRecord[] }
-  | { kind: 'INVALID_RESULT'; job: DiscourseAgentJobRecord; error: StructuredDiscourseError }
-  | { kind: 'IGNORED_TERMINAL'; job: DiscourseAgentJobRecord }
-  | { kind: 'CONVERSATION_DELETED'; tombstone: DiscourseConversationTombstoneRecord };
-
-export type DiscourseCorrectionIngestionResult =
-  | DiscourseTerminalIngestionResult
-  | { kind: 'CORRECTION'; job: DiscourseAgentJobRecord }
-  | { kind: 'INVALID_RESULT'; job: DiscourseAgentJobRecord; error: StructuredDiscourseError };
-
-export type DiscourseSuccessfulTerminalIngestionResult =
-  | DiscourseTerminalIngestionResult
-  | DiscourseReviewIngestionResult
-  | DiscourseCorrectionIngestionResult;
 
 export interface DiscourseRuntimeRecoveryResult {
   recoveredJobIds: string[];
@@ -249,6 +227,10 @@ export class DiscourseRuntimeCoordinator {
         if (existingRun) throw new Error('The prepared Discourse session boundary changed.');
         sessionId = deterministicId('discourse-session', input.clientOperationId);
         executionContext = input.executionContext;
+      } else if (!existingRun && await this.agents.connectionMovesSession?.(continuation, input.executionContext.modelSettings.connectionId)) {
+        // Another account on the connection than the session started with: a new session.
+        sessionId = deterministicId('discourse-session', input.clientOperationId);
+        executionContext = input.executionContext;
       }
     }
     const prepared = await this.agents.prepareTurn({
@@ -265,12 +247,12 @@ export class DiscourseRuntimeCoordinator {
       },
       runtimeId: job.assignment.runtimeId,
       model: job.assignment.model,
-      purpose: purposeForJob(job),
+      purpose: 'DISCOURSE_ANSWER',
       generationKey: job.generationKey,
       executionContext,
       prompt: input.prompt,
       attachmentSelection: toAgentAttachmentSelection(attachments),
-      priority: priorityForJob(job),
+      priority: 'DISCOURSE_RESPONSE',
       clientOperationId: input.clientOperationId,
       createdAt: job.createdAt
     });
@@ -290,6 +272,7 @@ export class DiscourseRuntimeCoordinator {
           runId: run.id,
           promptArtifactId: run.promptArtifactId,
           outputArtifactId: run.outputArtifactId,
+          ...(run.billing ? { billing: structuredClone(run.billing) } : {}),
           recordRevision: job.recordRevision + 1,
           status: 'RESOLVING_CONTEXT'
         }
@@ -317,16 +300,14 @@ export class DiscourseRuntimeCoordinator {
     aggregate: DiscourseConversationAggregateRecord,
     job: DiscourseAgentJobRecord
   ): Promise<AgentRuntimeSessionRecord | undefined> {
-    const wave = aggregate.waves.find((candidate) => candidate.id === job.waveId);
     const previous = [...aggregate.jobs].reverse().find((candidate) =>
       candidate.id !== job.id && candidate.sessionId &&
       candidate.assignment.stableParticipantId === job.assignment.stableParticipantId);
-    if (wave?.policy !== 'CHAT' || !previous?.sessionId ||
+    if (!previous?.sessionId ||
       previous.assignment.participantRevisionId !== job.assignment.participantRevisionId ||
       previous.status !== 'COMPLETED' || previous.freshnessAtCompletion !== 'FRESH') return;
 
-    const previousOutput = previous.result?.kind === 'CONTRIBUTION'
-      ? previous.result.outputMessageId : undefined;
+    const previousOutput = previous.result?.outputMessageId;
     // A new peer examination is scoped to its target. Direct questions about
     // the peer's own contribution can continue that separate session.
     if ((job.assignment.assignmentRole === 'REVIEWER' ||
@@ -353,7 +334,7 @@ export class DiscourseRuntimeCoordinator {
         )) return;
       priorSnapshot.transcriptOrdinals.forEach((ordinal) => retainedOrdinals.add(ordinal));
       prior.visibleMessageIds.forEach((id) => retainedIds.add(id));
-      if (prior.result?.kind === 'CONTRIBUTION') retainedIds.add(prior.result.outputMessageId);
+      if (prior.result) retainedIds.add(prior.result.outputMessageId);
     }
     // Retained provider memory must remain inside the same bounded, visible
     // transcript. Edits, removals and queued turns with older cutoffs rebuild.
@@ -794,9 +775,9 @@ export class DiscourseRuntimeCoordinator {
     if (run.status !== 'QUEUED' || job.status !== 'RESOLVING_CONTEXT') {
       throw new Error('Discourse dispatch checkpoint is not safe to submit.');
     }
-    if (wave.policy !== 'CHAT' || discourseTimeExpired(wave, this.now()) || ['STOP_REQUESTED', 'STOPPING', 'SETTLED'].includes(wave.status)) {
+    if (discourseTimeExpired(wave, this.now()) || ['STOP_REQUESTED', 'STOPPING', 'SETTLED'].includes(wave.status)) {
       const stop = { conversationId: wave.conversationId, waveId: wave.id, clientOperationId: `${clientOperationId}:dispatch-stop`,
-        reason: wave.policy !== 'CHAT' ? 'This response used a retired conversation mode.' : 'Response stopped or reached its time limit before dispatch.' };
+        reason: 'Response stopped or reached its time limit before dispatch.' };
       if (['PLANNED', 'SNAPSHOTTING', 'QUEUED'].includes(wave.status)) await this.cancelQueuedWave(stop);
       else await this.stopActiveWave(stop);
       return requireRuntimeRun((await this.runtime.snapshot()).runs, run.id);
@@ -810,7 +791,7 @@ export class DiscourseRuntimeCoordinator {
           ...wave,
           recordRevision: wave.recordRevision + 1,
           status: 'RUNNING',
-          phase: phaseForJob(job),
+          phase: 'ANSWER',
           startedAt: wave.startedAt ?? this.now()
         }
       });
@@ -1087,38 +1068,6 @@ export class DiscourseRuntimeCoordinator {
     };
   }
 
-  private async failInvalidResult(
-    job: DiscourseAgentJobRecord,
-    input: IngestDiscourseContributionInput,
-    cause: unknown
-  ): Promise<{ kind: 'INVALID_RESULT'; job: DiscourseAgentJobRecord; error: StructuredDiscourseError }> {
-    const error: StructuredDiscourseError = {
-      code: 'INVALID_RESULT',
-      message: 'The agent returned a response that did not match the required structured format.',
-      category: 'VALIDATION',
-      retryable: true,
-      detail: cause instanceof Error ? cause.message : String(cause)
-    };
-    if (['FAILED', 'CANCELED', 'CONTEXT_STALE'].includes(job.status)) {
-      return { kind: 'INVALID_RESULT', job, error: job.error ?? error };
-    }
-    const canceled = job.status === 'CANCEL_REQUESTED';
-    const failed = await this.discourse.updateJob({
-      conversationId: job.conversationId,
-      expectedRevision: job.recordRevision,
-      clientOperationId: `${input.clientOperationId}:invalid-result`,
-      job: {
-        ...job,
-        recordRevision: job.recordRevision + 1,
-        status: canceled ? 'CANCELED' : 'FAILED',
-        delivery: 'TERMINAL',
-        ...(canceled ? {} : { error }),
-        finishedAt: input.completedAt
-      }
-    });
-    return { kind: 'INVALID_RESULT', job: failed, error };
-  }
-
   private async failTerminalResult(
     job: DiscourseAgentJobRecord,
     input: IngestDiscourseContributionInput,
@@ -1205,10 +1154,8 @@ export class DiscourseRuntimeCoordinator {
       return { kind: 'CONVERSATION_DELETED', tombstone: terminal.tombstone };
     }
     const aggregate = await this.discourse.getConversation(scope.conversationId);
+    const wave = requireWave(aggregate.waves, scope.waveId);
     let job = requireJob(aggregate.jobs, scope.jobId, scope.waveId);
-    if (!['ANSWER', 'TARGETED_REPLY', 'SYNTHESIZE', 'COMPARE', 'RESPOND'].includes(job.role)) {
-      throw new Error('This terminal ingestion path accepts contribution-producing jobs only.');
-    }
     const projection = await this.prepareTerminalProjection(
       run,
       session,
@@ -1228,23 +1175,13 @@ export class DiscourseRuntimeCoordinator {
       return { kind: 'IGNORED_TERMINAL', job };
     }
     let bodyError = await this.terminalBodyError(run, input.body);
-    let team: ReturnType<typeof parseDiscourseTeamOutput> | undefined;
     let peer: ReturnType<typeof parseDiscoursePeerOutput> | undefined;
-    if (!bodyError && requireWave(aggregate.waves, job.waveId).policy === 'CHAT' && job.assignment.assignmentRole === 'REVIEWER') {
+    if (!bodyError && job.assignment.assignmentRole === 'REVIEWER') {
       try { peer = parseDiscoursePeerOutput(input.body); }
       catch (error) { bodyError = { code: 'INVALID_RESULT', category: 'VALIDATION', retryable: false,
         message: error instanceof Error ? error.message : 'The peer response could not be read.' }; }
     }
-    if (!bodyError && (job.role === 'COMPARE' || job.role === 'RESPOND')) {
-      try {
-        team = parseDiscourseTeamOutput(input.body, job, requireWave(aggregate.waves, job.waveId), aggregate.jobs);
-      } catch (error) {
-        bodyError = { code: 'INVALID_RESULT', category: 'VALIDATION', retryable: false,
-          message: error instanceof Error ? error.message : 'Invalid Team output.' };
-      }
-    }
-    const messageBody = peer?.message ?? (team ? discourseTeamOutputBody(team) : input.body);
-    if (team && !bodyError) bodyError = await this.terminalBodyError(run, messageBody);
+    const messageBody = peer?.message ?? input.body;
     if (bodyError) {
       job = await this.failTerminalResult(job, input, bodyError);
       await this.settleRuntimeAfterTerminal(
@@ -1260,10 +1197,7 @@ export class DiscourseRuntimeCoordinator {
       );
       return { kind: 'INVALID_RESULT', job, error: bodyError };
     }
-    const existingOutputId =
-      job.status === 'COMPLETED' && job.result?.kind === 'CONTRIBUTION'
-        ? job.result.outputMessageId
-        : undefined;
+    const existingOutputId = job.status === 'COMPLETED' ? job.result?.outputMessageId : undefined;
     const message = existingOutputId
       ? requireMessage(
           (await this.discourse.listMessages({
@@ -1275,8 +1209,8 @@ export class DiscourseRuntimeCoordinator {
       : await this.discourse.appendAgentMessage({
           conversationId: scope.conversationId,
           body: messageBody,
-          ...(requireWave(aggregate.waves, job.waveId).policy === 'CHAT' && requireWave(aggregate.waves, job.waveId).assignments.length === 2
-            ? { replyToMessageId: job.targetMessageIds.find((id) => id !== requireWave(aggregate.waves, job.waveId).triggerMessageId) } : {}),
+          ...(wave.assignments.length === 2
+            ? { replyToMessageId: job.targetMessageIds.find((id) => id !== wave.triggerMessageId) } : {}),
           stableParticipantId: job.assignment.stableParticipantId,
           participantRevisionId: job.assignment.participantRevisionId,
           displayNameSnapshot: job.assignment.displayNameSnapshot,
@@ -1299,7 +1233,7 @@ export class DiscourseRuntimeCoordinator {
           delivery: 'TERMINAL',
           error: undefined,
           freshnessAtCompletion: input.freshnessAtCompletion,
-          result: { kind: 'CONTRIBUTION', outputMessageId: message.id, ...(team ? { team } : {}), ...(peer ? { requestAuthorResponse: peer.requestAuthorResponse } : {}) },
+          result: { outputMessageId: message.id, ...(peer ? { requestAuthorResponse: peer.requestAuthorResponse } : {}) },
           finishedAt: input.completedAt
         }
       });
@@ -1316,255 +1250,6 @@ export class DiscourseRuntimeCoordinator {
       input.clientOperationId
     );
     return { kind: 'CURATED', message };
-  }
-
-  /**
-   * Routes successful provider evidence by the durable runtime purpose. Keeping
-   * this decision beside terminal ingestion ensures live events and startup
-   * recovery cannot disagree about review and correction output.
-   */
-  async ingestSuccessfulTerminal(
-    input: IngestDiscourseContributionInput
-  ): Promise<DiscourseSuccessfulTerminalIngestionResult> {
-    const run = await this.runtime.getRun(input.runId);
-    if (!run || run.scope.kind !== 'DISCOURSE') {
-      throw new Error(`Discourse runtime run not found: ${input.runId}`);
-    }
-    switch (run.purpose) {
-      case 'DISCOURSE_CRITIQUE':
-        return this.ingestReview(input);
-      case 'DISCOURSE_CORRECT':
-        return this.ingestCorrection(input);
-      case 'DISCOURSE_ANSWER':
-      case 'DISCOURSE_COMPARE':
-      case 'DISCOURSE_RESPOND':
-      case 'DISCOURSE_TARGETED_REPLY':
-      case 'DISCOURSE_SYNTHESIZE':
-        return this.ingestContribution(input);
-      default:
-        throw new Error(`Unsupported discourse runtime purpose: ${run.purpose}`);
-    }
-  }
-
-  async ingestReview(
-    input: IngestDiscourseContributionInput
-  ): Promise<DiscourseReviewIngestionResult> {
-    const inputBytes = Buffer.byteLength(input.body, 'utf8');
-    const terminal = await this.persistSuccessfulTerminal(input, {
-      persistOutput: inputBytes <= DISCOURSE_LIMITS.maxAgentContributionBytes
-    });
-    const { run, session, scope } = terminal;
-    if (terminal.tombstone) {
-      return { kind: 'CONVERSATION_DELETED', tombstone: terminal.tombstone };
-    }
-    const aggregate = await this.discourse.getConversation(scope.conversationId);
-    let job = requireJob(aggregate.jobs, scope.jobId, scope.waveId);
-    if (job.role !== 'CRITIQUE' || job.targetMessageIds.length !== 1) {
-      throw new Error('This terminal ingestion path accepts one-target review jobs only.');
-    }
-    const projection = await this.prepareTerminalProjection(
-      run,
-      session,
-      job,
-      input.completedAt,
-      input.clientOperationId
-    );
-    job = projection.job;
-    if (!projection.mayProject) return { kind: 'IGNORED_TERMINAL', job };
-    if (['FAILED', 'CANCELED', 'CONTEXT_STALE'].includes(job.status)) {
-      await this.settleRuntimeAfterTerminal(
-        session,
-        run,
-        input.completedAt,
-        input.clientOperationId
-      );
-      return { kind: 'IGNORED_TERMINAL', job };
-    }
-    const bodyError = await this.terminalBodyError(run, input.body);
-    if (bodyError) {
-      job = await this.failTerminalResult(job, input, bodyError);
-      await this.settleRuntimeAfterTerminal(session, run, input.completedAt, input.clientOperationId);
-      await this.reconcileWaveFromChildren(scope.conversationId, scope.waveId, input.clientOperationId);
-      return { kind: 'INVALID_RESULT', job, error: bodyError };
-    }
-    let parsed: ReturnType<typeof parseDiscourseReview>;
-    try {
-      parsed = parseDiscourseReview(input.body);
-      if (parsed.reviewedScope !== job.targetMessageIds[0]) {
-        throw new Error('Discourse review did not identify its exact target message.');
-      }
-    } catch (error) {
-      const invalid = await this.failInvalidResult(job, input, error);
-      await this.settleRuntimeAfterTerminal(session, run, input.completedAt, input.clientOperationId);
-      await this.reconcileWaveFromChildren(scope.conversationId, scope.waveId, input.clientOperationId);
-      return invalid;
-    }
-    const priorConcerns = aggregate.concerns.filter(
-      (concern) => concern.waveId === scope.waveId
-    );
-    const concerns: DiscourseConcernRecord[] = [];
-    parsed.concerns.forEach((concern, index) => {
-      const duplicate = [...priorConcerns, ...concerns].find(
-        (candidate) => concernFingerprint(candidate) === concernFingerprint(concern)
-      );
-      concerns.push({
-        id: deterministicId('discourse-concern', `${job.id}:${index}:${job.targetMessageIds[0]}`),
-        conversationId: scope.conversationId,
-        waveId: scope.waveId,
-        reviewJobId: job.id,
-        reviewerParticipantRevisionId: job.assignment.participantRevisionId,
-        targetMessageId: job.targetMessageIds[0]!,
-        targetClaim: concern.targetClaim,
-        category: concern.category,
-        severity: concern.severity,
-        confidence: concern.confidence,
-        evidenceStatus: concern.evidenceStatus,
-        reason: concern.reason,
-        evidence: concern.evidence,
-        suggestedResolution: concern.suggestedResolution,
-        requiredAccessAvailable: parsed.requiredAccessAvailable,
-        ...(duplicate ? { redundantOfConcernId: duplicate.id } : {}),
-        recordRevision: 1,
-        createdAt: input.completedAt
-      });
-    });
-    if (job.status !== 'COMPLETED') {
-      job = await this.discourse.completeReviewJob({
-        conversationId: scope.conversationId,
-        expectedRevision: job.recordRevision,
-        clientOperationId: `${input.clientOperationId}:review-terminal`,
-        concerns,
-        job: {
-          ...job,
-          recordRevision: job.recordRevision + 1,
-          status: 'COMPLETED',
-          delivery: 'TERMINAL',
-          error: undefined,
-          freshnessAtCompletion: input.freshnessAtCompletion,
-          result: {
-            kind: 'REVIEW',
-            outcome: parsed.outcome,
-            reviewedScope: parsed.reviewedScope,
-            limitations: parsed.limitations,
-            requiredAccessAvailable: parsed.requiredAccessAvailable,
-            concernIds: concerns.map((concern) => concern.id)
-          },
-          finishedAt: input.completedAt
-        }
-      });
-    }
-    await this.settleRuntimeAfterTerminal(session, run, input.completedAt, input.clientOperationId);
-    await this.reconcileWaveFromChildren(scope.conversationId, scope.waveId, input.clientOperationId);
-    return { kind: 'REVIEW', job, concerns };
-  }
-
-  async ingestCorrection(
-    input: IngestDiscourseContributionInput
-  ): Promise<DiscourseCorrectionIngestionResult> {
-    const inputBytes = Buffer.byteLength(input.body, 'utf8');
-    const terminal = await this.persistSuccessfulTerminal(input, {
-      persistOutput: inputBytes <= DISCOURSE_LIMITS.maxAgentContributionBytes
-    });
-    const { run, session, scope } = terminal;
-    if (terminal.tombstone) {
-      return { kind: 'CONVERSATION_DELETED', tombstone: terminal.tombstone };
-    }
-    const aggregate = await this.discourse.getConversation(scope.conversationId);
-    let job = requireJob(aggregate.jobs, scope.jobId, scope.waveId);
-    if (job.role !== 'CORRECT') {
-      throw new Error('This terminal ingestion path accepts correction jobs only.');
-    }
-    const projection = await this.prepareTerminalProjection(
-      run,
-      session,
-      job,
-      input.completedAt,
-      input.clientOperationId
-    );
-    job = projection.job;
-    if (!projection.mayProject) return { kind: 'IGNORED_TERMINAL', job };
-    if (['FAILED', 'CANCELED', 'CONTEXT_STALE'].includes(job.status)) {
-      await this.settleRuntimeAfterTerminal(
-        session,
-        run,
-        input.completedAt,
-        input.clientOperationId
-      );
-      return { kind: 'IGNORED_TERMINAL', job };
-    }
-    const bodyError = await this.terminalBodyError(run, input.body);
-    if (bodyError) {
-      job = await this.failTerminalResult(job, input, bodyError);
-      await this.settleRuntimeAfterTerminal(session, run, input.completedAt, input.clientOperationId);
-      await this.reconcileWaveFromChildren(scope.conversationId, scope.waveId, input.clientOperationId);
-      return { kind: 'INVALID_RESULT', job, error: bodyError };
-    }
-    let parsed: ReturnType<typeof parseDiscourseCorrection>;
-    try {
-      parsed = parseDiscourseCorrection(input.body);
-    } catch (error) {
-      const invalid = await this.failInvalidResult(job, input, error);
-      await this.settleRuntimeAfterTerminal(session, run, input.completedAt, input.clientOperationId);
-      await this.reconcileWaveFromChildren(scope.conversationId, scope.waveId, input.clientOperationId);
-      return invalid;
-    }
-    const message = parsed.outcome === 'ABSTAINED'
-      ? undefined
-      : await this.discourse.appendAgentMessage({
-          conversationId: scope.conversationId,
-          body: parsed.body,
-          stableParticipantId: job.assignment.stableParticipantId,
-          participantRevisionId: job.assignment.participantRevisionId,
-          displayNameSnapshot: job.assignment.displayNameSnapshot,
-          waveId: job.waveId,
-          jobId: job.id,
-          contextSnapshotId: job.contextSnapshotId,
-          ...(job.targetMessageIds[0]
-            ? {
-                replyToMessageId: job.targetMessageIds[0],
-                supersedesMessageId: job.targetMessageIds[0]
-              }
-            : {}),
-          sourceMessageIds: job.visibleMessageIds,
-          freshnessAtCompletion: input.freshnessAtCompletion,
-          clientOperationId: `${input.clientOperationId}:message`
-        });
-    const eligibleConcernIds = aggregate.concerns
-      .filter(
-        (concern) =>
-          concern.waveId === job.waveId &&
-          !concern.resolution &&
-          isEligibleDiscourseConcern(concern)
-      )
-      .map((concern) => concern.id);
-    if (job.status !== 'COMPLETED') {
-      job = await this.discourse.completeCorrectionJob({
-        conversationId: scope.conversationId,
-        expectedRevision: job.recordRevision,
-        clientOperationId: `${input.clientOperationId}:correction-terminal`,
-        concernIds: eligibleConcernIds,
-        job: {
-          ...job,
-          recordRevision: job.recordRevision + 1,
-          status: 'COMPLETED',
-          delivery: 'TERMINAL',
-          error: undefined,
-          freshnessAtCompletion: input.freshnessAtCompletion,
-          result: {
-            kind: 'CORRECTION',
-            outcome: parsed.outcome,
-            limitations: parsed.limitations,
-            ...(message ? { outputMessageId: message.id } : {})
-          },
-          finishedAt: input.completedAt
-        }
-      });
-    }
-    await this.settleRuntimeAfterTerminal(session, run, input.completedAt, input.clientOperationId);
-    await this.reconcileWaveFromChildren(scope.conversationId, scope.waveId, input.clientOperationId);
-    return message
-      ? { kind: 'CURATED', message }
-      : { kind: 'CORRECTION', job };
   }
 
   async ingestFailure(input: IngestDiscourseFailureInput): Promise<{
@@ -1793,6 +1478,7 @@ export class DiscourseRuntimeCoordinator {
             runId: run.id,
             promptArtifactId: run.promptArtifactId,
             outputArtifactId: run.outputArtifactId,
+            ...(run.billing ? { billing: structuredClone(run.billing) } : {}),
             recordRevision: job.recordRevision + 1,
             status: 'RESOLVING_CONTEXT'
           }
@@ -1819,7 +1505,7 @@ export class DiscourseRuntimeCoordinator {
       if (!queueEntry && run.status === 'QUEUED') {
         await this.runtime.enqueueRun(
           run.id,
-          priorityForJob(job),
+          'DISCOURSE_RESPONSE',
           `recover-enqueue:${run.id}`
         );
         recoveredJobIds.add(job.id);
@@ -2043,7 +1729,7 @@ export class DiscourseRuntimeCoordinator {
           continue;
         }
         if (body.trim()) {
-          const result = await this.ingestSuccessfulTerminal({
+          const result = await this.ingestContribution({
             runId: run.id,
             providerTurnId: run.providerTurnId,
             body,
@@ -2480,7 +2166,7 @@ export class DiscourseRuntimeCoordinator {
           ...wave,
           recordRevision: wave.recordRevision + 1,
           status: 'RUNNING',
-          phase: phaseForJob(job),
+          phase: 'ANSWER',
           startedAt: wave.startedAt ?? this.now()
         }
       });
@@ -2497,8 +2183,7 @@ export class DiscourseRuntimeCoordinator {
     if (wave.status === 'SETTLED') return;
     const derived = deriveDiscourseWaveAggregate({
       wave,
-      jobs: aggregate.jobs.filter((job) => job.waveId === wave.id),
-      concerns: aggregate.concerns.filter((concern) => concern.waveId === wave.id)
+      jobs: aggregate.jobs.filter((job) => job.waveId === wave.id)
     });
     if (derived.status === 'RECOVERY_REQUIRED') {
       await this.markWaveRecovery(conversationId, wave, operationId);
@@ -2739,53 +2424,6 @@ function runtimeRunMatchesExactJobAttempt(
     run.scope.jobId === job.id &&
     run.scope.attemptId === job.attemptId &&
     run.generationKey === job.generationKey;
-}
-
-function purposeForJob(job: DiscourseAgentJobRecord): AgentRuntimePurpose {
-  switch (job.role) {
-    case 'ANSWER': return 'DISCOURSE_ANSWER';
-    case 'COMPARE': return 'DISCOURSE_COMPARE';
-    case 'RESPOND': return 'DISCOURSE_RESPOND';
-    case 'CRITIQUE': return 'DISCOURSE_CRITIQUE';
-    case 'CORRECT': return 'DISCOURSE_CORRECT';
-    case 'TARGETED_REPLY': return 'DISCOURSE_TARGETED_REPLY';
-    case 'SYNTHESIZE': return 'DISCOURSE_SYNTHESIZE';
-    case 'COMPACT_HISTORY': return 'DISCOURSE_COMPACT_HISTORY';
-  }
-}
-
-function priorityForJob(job: DiscourseAgentJobRecord) {
-  return job.role === 'CRITIQUE' || job.role === 'CORRECT' || job.role === 'COMPACT_HISTORY'
-    ? 'DISCOURSE_BACKGROUND' as const
-    : job.role === 'TARGETED_REPLY'
-      ? 'DISCOURSE_TARGETED' as const
-      : 'DISCOURSE_RESPONSE' as const;
-}
-
-function phaseForJob(job: DiscourseAgentJobRecord): DiscourseResponseWaveRecord['phase'] {
-  if (job.role === 'COMPARE' || job.role === 'RESPOND') return job.role;
-  return job.role === 'CRITIQUE'
-    ? 'REVIEW'
-    : job.role === 'CORRECT'
-      ? 'CORRECT'
-      : job.role === 'SYNTHESIZE'
-        ? 'SYNTHESIZE'
-        : 'ANSWER';
-}
-
-function concernFingerprint(concern: {
-  targetClaim: string;
-  category: string;
-  reason: string;
-  evidenceStatus: string;
-}): string {
-  return [
-    concern.targetClaim,
-    concern.category,
-    concern.reason,
-    concern.evidenceStatus
-  ].map((value) => value.normalize('NFC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase())
-    .join('\u0000');
 }
 
 function deterministicId(prefix: string, value: string): string {

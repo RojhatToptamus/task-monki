@@ -43,7 +43,7 @@ behavior and architecture, not private roadmap sequencing.
 
 1. `docs/architecture/PERSISTENCE_ARCHITECTURE.md`
    - Current SQLite authority, managed-file and Design Git ownership,
-     transactions, startup checks, schema upgrades, backup, restore, and
+     transactions, startup checks, the schema, backup, restore, and
      corruption handling.
 2. `docs/architecture/CRASH_RECOVERY.md`
    - Application-level startup ordering, authoritative recovery sources,

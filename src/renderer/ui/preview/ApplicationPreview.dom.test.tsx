@@ -1,7 +1,6 @@
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within
@@ -14,25 +13,26 @@ import type {
   LogResult
 } from 'previewhost';
 import type {
-  ApplicationPreviewSnapshot,
-  PreviewSecretsApi
+  ApplicationPreviewSnapshot
 } from '../../../shared/applicationPreview';
 import { ApplicationConfiguration } from './ApplicationConfiguration';
 import { ApplicationActivity } from './ApplicationActivity';
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
 import { ApplicationLogs } from './ApplicationLogs';
 import { PreviewSecretsSettings } from './PreviewSecretsSettings';
-import { ApplicationPreviewPanel } from './ApplicationPreviewPanel';
+import { ApplicationPreviewOverview, ApplicationPreviewPanel } from './ApplicationPreviewPanel';
 import { NotifyProvider } from '../NotifyContext';
 import { useRef, useState, type ComponentProps } from 'react';
 import type { PreviewAgentConversation, PreviewProposalActions } from './PreviewAgentProps';
 import { createRuntimeReadiness } from '../../../core/agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../../core/agent/codex/codexCapabilities';
+import type { PreviewSecretsMethods } from '../../../shared/host/operations';
+import { renderWithHost, runnerFacts, testHost } from '../../../testSupport/hostTestKit';
 import type {
   AgentModel, AgentRuntimeState, InteractionRequestRecord, PreviewRecipeGenerationSnapshot, RunRecord, TaskInstruction, WorktreeRecord
 } from '../../../shared/contracts';
 
-const api = vi.hoisted(() => ({
+const api = {
   getApplicationPreview: vi.fn(),
   inspectApplicationPreviewSetup: vi.fn(),
   startRetainedApplicationPreview: vi.fn(),
@@ -48,8 +48,24 @@ const api = vi.hoisted(() => ({
   chooseRepositoryFolder: vi.fn(),
   readApplicationPreviewLogs: vi.fn(),
   openApplicationPreview: vi.fn()
-}));
-vi.mock('../../api/taskManagerClient', () => ({ taskManagerApi: api }));
+};
+// The preview keystore the components read, set per test; This computer serves it only while one is set.
+const keystore = { current: undefined as PreviewSecretsMethods | undefined };
+const vault = () => keystore.current!;
+const host = Object.defineProperty(testHost({
+  ...api,
+  getPreviewSecretsStatus: () => vault().status(),
+  listPreviewSecrets: (input?: Parameters<PreviewSecretsMethods['list']>[0]) => vault().list(input),
+  hasPreviewSecret: (input: Parameters<PreviewSecretsMethods['has']>[0]) => vault().has(input),
+  unlockPreviewSecrets: (input: Parameters<PreviewSecretsMethods['unlock']>[0]) => vault().unlock(input),
+  lockPreviewSecrets: () => vault().lock(),
+  rememberPreviewSecretsUnlock: () => vault().remember(),
+  forgetPreviewSecretsUnlock: () => vault().forget(),
+  createPreviewSecret: (input: Parameters<PreviewSecretsMethods['create']>[0]) => vault().create(input),
+  updatePreviewSecret: (input: Parameters<PreviewSecretsMethods['update']>[0]) => vault().update(input),
+  removePreviewSecret: (input: Parameters<PreviewSecretsMethods['remove']>[0]) => vault().remove(input)
+}, { native: { chooseRepositoryFolder: api.chooseRepositoryFolder, readClipboardImage: async () => undefined } }), 'previewSecrets', { get: () => Boolean(keystore.current) });
+const render = renderWithHost(host);
 const initial: PreviewStatus = {
   name: 'fixture',
   busy: false,
@@ -91,7 +107,7 @@ beforeEach(() => {
   api.readApplicationPreviewLogs.mockResolvedValue({ text: '', cursor: 0, truncated: false });
 });
 function proposalActions(state: PreviewRecipeGenerationSnapshot): PreviewProposalActions {
-  return { state, get: vi.fn(async () => state),
+  return { state,
     validate: vi.fn(async () => ({ status: 'VALID' as const })),
     accept: vi.fn(async () => ({ recipePath: 'preview.yaml' as const })),
     discard: vi.fn(async () => ({ taskId: 'task', status: 'EMPTY' as const })) };
@@ -160,7 +176,9 @@ it('opens the conversation for a pending question, answers it in place, and neve
   expect(panel.textContent).toContain('Draft a preview configuration for this project.');
   expect(panel.textContent).toContain('Which application should run: Alpha or Beta?');
   expect((screen.getByRole('button', { name: 'Preview agent' }) as HTMLButtonElement).getAttribute('aria-pressed')).toBe('true');
-  expect((screen.getByRole('button', { name: 'Queue' }) as HTMLButtonElement).disabled).toBe(true);
+  // Nothing can be queued while the question waits: the one control is Stop.
+  expect(screen.queryByRole('button', { name: 'Queue' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
   fireEvent.change(screen.getByRole('textbox', { name: 'Which application should run: Alpha or Beta?' }), { target: { value: 'Alpha' } });
   fireEvent.click(screen.getByRole('button', { name: 'Submit answers' }));
   await waitFor(() => expect(agent.respond).toHaveBeenCalledWith(question, {
@@ -563,10 +581,10 @@ it('keeps a ready marker where it was observed while the service keeps logging',
 
 it('returns focus after unlocking and clears secret input before transport settles or entry is canceled', async () => {
   let complete!: () => void;
-  const secrets: PreviewSecretsApi = {
+  const secrets: PreviewSecretsMethods = {
     has: vi.fn(async () => false),
     status: vi
-      .fn<PreviewSecretsApi['status']>(async () => ({
+      .fn<PreviewSecretsMethods['status']>(async () => ({
         state: 'unlocked' as const,
         canRemember: false
       }))
@@ -589,7 +607,7 @@ it('returns focus after unlocking and clears secret input before transport settl
     update: vi.fn(async () => true),
     remove: vi.fn(async () => undefined)
   };
-  window.previewSecrets = secrets;
+  keystore.current = secrets;
   const view = render(<PreviewSecretsSettings />);
   const unlock = await screen.findByRole('button', { name: 'Unlock' });
   unlock.focus();
@@ -623,7 +641,7 @@ it('returns focus after unlocking and clears secret input before transport settl
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(canceled.value).toBe('');
   view.unmount();
-  delete window.previewSecrets;
+  keystore.current = undefined;
 });
 
 
@@ -717,9 +735,9 @@ it('saves and replaces a concealed value under the required reference without st
   api.getApplicationPreview.mockResolvedValue(missing);
   const create = vi.fn(async () => {
     api.getApplicationPreview.mockResolvedValue({ ...missing, requirements: { ...missing.requirements, secrets: missing.requirements!.secrets.map(secret => ({ ...secret, availability: 'available' })) } });
-    vi.mocked(window.previewSecrets!.has).mockResolvedValue(true);
+    vi.mocked(keystore.current!.has).mockResolvedValue(true);
   });
-  window.previewSecrets = { status: vi.fn(async () => ({ state: 'unlocked' })), has: vi.fn(async () => false), create } as unknown as PreviewSecretsApi;
+  keystore.current = { status: vi.fn(async () => ({ state: 'unlocked' })), has: vi.fn(async () => false), create } as unknown as PreviewSecretsMethods;
   render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} />);
   const addButtons = await screen.findAllByRole('button', { name: /Add value/ });
   fireEvent.click(addButtons[1]!);
@@ -741,7 +759,7 @@ it('saves and replaces a concealed value under the required reference without st
   await screen.findByRole('form', { name: 'Replace secret value' });
   expect(screen.getByLabelText('Secret reference')).toHaveProperty('value', reference);
   const update = vi.fn(async () => true);
-  window.previewSecrets!.update = update;
+  keystore.current!.update = update;
   fireEvent.change(screen.getByLabelText('TOKEN'), { target: { value: 'SYNTHETIC_replacement_with_at_least_32_characters' } });
   fireEvent.click(screen.getByRole('button', { name: 'Replace value' }));
   await waitFor(() => expect(update).toHaveBeenCalledWith({ id: reference, value: 'SYNTHETIC_replacement_with_at_least_32_characters' }));
@@ -808,10 +826,10 @@ it('opens the Preview agent from its own button, sends with the selected model, 
   const panel = await screen.findByRole('complementary', { name: 'Preview agent conversation' });
   expect(panel.textContent).toContain('Scenario model');
   // Opened by the person, the docked panel takes focus in its composer.
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ask about the preview or request a configuration' })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ask about the preview' })));
   fireEvent.click(screen.getByRole('tab', { name: 'Logs' }));
   expect(screen.getByRole('complementary', { name: 'Preview agent conversation' })).toBeTruthy();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Ask about the preview or request a configuration' }), { target: { value: 'Add a Redis service' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask about the preview' }), { target: { value: 'Add a Redis service' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(agent.send).toHaveBeenCalledWith('Add a Redis service', expect.any(String), { runtimeId: 'codex', model: 'scenario-model', modelProvider: 'openai', reasoningEffort: 'low' }));
   expect(api.startApplicationPreview).not.toHaveBeenCalled();
@@ -822,12 +840,16 @@ it('opens the Preview agent from its own button, sends with the selected model, 
     instructions: [previewMessage('m1', 'Add a Redis service', 'SUBMITTED', 'preview-run'), previewMessage('m2', 'Also a worker', 'QUEUED')]
   });
   view.rerender(<HostedPreview taskId="task" worktree={worktree('PRESENT')} agent={working} proposals={proposalActions({ taskId: 'task', status: 'EMPTY' })} />);
-  expect(screen.getByRole('list', { name: 'Pending instructions' }).textContent).toContain('Also a worker');
+  expect(screen.getByRole('list', { name: 'Pending messages' }).textContent).toContain('Also a worker');
+  // One control: Queue once something is written, Stop while nothing is.
+  fireEvent.change(screen.getByRole('textbox', { name: 'Queue a message for after this response' }), { target: { value: 'And a cache' } });
   expect(screen.getByRole('button', { name: 'Queue' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Queue a message for after this response' }), { target: { value: '' } });
   expect((screen.getByRole('button', { name: /^Preview agent model:/ }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
   await waitFor(() => expect(working.stop).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole('button', { name: 'Remove instruction 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove message 1' }));
   await waitFor(() => expect(working.editQueued).toHaveBeenCalledWith('m2'));
 
   // Docked beside the Preview it is part of the page: Escape elsewhere leaves it open, Escape inside closes it.
@@ -905,7 +927,7 @@ it('enters every missing value in one form, one reference after another', async 
   const create = vi.fn(async () => {
     api.getApplicationPreview.mockResolvedValue(snapshot(create.mock.calls.length));
   });
-  window.previewSecrets = { status: vi.fn(async () => ({ state: 'unlocked' })), has: vi.fn(async () => false), create } as unknown as PreviewSecretsApi;
+  keystore.current = { status: vi.fn(async () => ({ state: 'unlocked' })), has: vi.fn(async () => false), create } as unknown as PreviewSecretsMethods;
   try {
     render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add all values' }));
@@ -921,7 +943,7 @@ it('enters every missing value in one form, one reference after another', async 
     expect(create.mock.calls).toEqual([[{ id: references[0], value: 'synthetic-id' }], [{ id: references[1], value: 'synthetic-secret' }]]);
     expect(api.startApplicationPreview).not.toHaveBeenCalled();
   } finally {
-    delete window.previewSecrets;
+    keystore.current = undefined;
   }
 });
 
@@ -985,4 +1007,199 @@ it('reverts unsaved edits to the file without writing it', async () => {
   expect(screen.queryByRole('button', { name: 'Revert changes' })).toBeNull();
   expect(onNotify).toHaveBeenCalledWith('Changes reverted');
   expect(api.saveApplicationPreviewFile).not.toHaveBeenCalled();
+});
+
+it('reads a runner task\'s preview through the hub, without this computer\'s set-up, run steps or addresses', async () => {
+  const latest = { ...initial.active!, id: 'run-1', state: 'stopped' as const };
+  const getApplicationPreview = vi.fn(async () => ({
+    name: '', hasConfigurationFile: true, status: { name: 'fixture', busy: false, latest },
+    shared: { none: false, stopped: { attemptId: 'run-1', reason: 'This runner starts no previews.' } }
+  }));
+  renderWithHost(testHost({ getApplicationPreview }, { facts: runnerFacts() }))(
+    <ApplicationPreviewPanel taskId="task" controls={false} runner={{ online: true, state: 'FAILED' }} />
+  );
+  const block = await screen.findByRole('region', { name: 'Not approved' });
+  expect(block.textContent).toContain('This runner starts no previews.');
+  expect(screen.getByText('Startup failed')).toBeTruthy();
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Activity', 'Logs']);
+  expect(screen.queryByRole('button', { name: /Start preview|Stop|Open app|Restart/ })).toBeNull();
+  expect(getApplicationPreview).toHaveBeenCalledWith({ taskId: 'task' });
+  expect(api.getApplicationPreview).not.toHaveBeenCalled();
+  expect(api.readApplicationPreviewFile).not.toHaveBeenCalled();
+});
+
+it('lets a reader open a runner task\'s preview while it serves, and point while its window is open, with nothing offered when there is nothing to open', async () => {
+  const getApplicationPreview = vi.fn(async () => ({ name: '', hasConfigurationFile: true, status: { name: 'fixture', busy: false, latest: null } }));
+  const onOpen = vi.fn();
+  const onPoint = vi.fn();
+  const opening = (state: 'STOPPED' | 'SERVING', open: boolean) => ({
+    label: 'Open preview' as const, disabled: state !== 'SERVING', onOpen, onPoint,
+    ...(open ? { point: { disabled: false } } : {}), ...(state === 'STOPPED' ? { reason: 'No preview running', stateReason: 'No preview running' } : {})
+  });
+  const host = testHost({ getApplicationPreview }, { facts: runnerFacts() });
+  const { rerender } = renderWithHost(host)(
+    <ApplicationPreviewPanel taskId="task" controls={false} runner={{ online: true, state: 'STOPPED' }} window={opening('STOPPED', false)} />
+  );
+  await waitFor(() => expect(getApplicationPreview).toHaveBeenCalled());
+  expect(screen.queryByRole('button', { name: 'Open app' })).toBeNull();
+
+  rerender(<ApplicationPreviewPanel taskId="task" controls={false} runner={{ online: true, state: 'SERVING' }} window={opening('SERVING', true)} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open app' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Point' }));
+  expect([onOpen, onPoint].map((fn) => fn.mock.calls.length)).toEqual([1, 1]);
+});
+
+it('shows a runner task\'s preview on its Overview as a local task\'s, opened in this client\'s window, and nothing while none is set up', async () => {
+  const getApplicationPreview = vi.fn(async () => ({ name: '', hasConfigurationFile: true, status: initial }));
+  const previewWindow = { label: 'Open preview' as const, disabled: false, point: { disabled: false }, onOpen: vi.fn(), onPoint: vi.fn() };
+  const toTab = vi.fn();
+  const host = testHost({ getApplicationPreview }, { facts: runnerFacts() });
+  const { rerender } = renderWithHost(host)(
+    <ApplicationPreviewOverview taskId="task" onOpen={toTab} runner={{ online: true, state: 'UNAVAILABLE' }} window={previewWindow} />
+  );
+  // No preview set up: the record is not shown, and the runner is not asked.
+  expect(screen.queryByRole('heading', { name: 'Preview' })).toBeNull();
+  expect(getApplicationPreview).not.toHaveBeenCalled();
+
+  rerender(<ApplicationPreviewOverview taskId="task" onOpen={toTab} runner={{ online: true, state: 'SERVING' }} window={previewWindow} />);
+  expect(await screen.findByRole('heading', { name: 'Preview' })).toBeTruthy();
+  // Its app opens in this client's window, where a local preview's addresses stand; none is copied.
+  expect(screen.queryByRole('button', { name: /^Copy address/u })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Open app' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Point' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
+  expect([previewWindow.onOpen, previewWindow.onPoint, toTab].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1]);
+
+  // The card reads the hub's one state: the runner's record can serve while the hub does not yet.
+  rerender(<ApplicationPreviewOverview taskId="task" onOpen={toTab} runner={{ online: true, state: 'STARTING' }} window={previewWindow} />);
+  expect(await screen.findByText('Starting')).toBeTruthy();
+  expect(screen.queryByText('Ready')).toBeNull();
+  expect(screen.queryByText(/^Since /u)).toBeNull();
+});
+
+it('gives a runner task\'s driver This computer\'s panel, with the steps its host serves: approval where the driver approves, no keystore, folder or address', async () => {
+  const description = inspected.description;
+  const waiting: ApplicationPreviewSnapshot = {
+    name: '', hasConfigurationFile: true, projectDirectory: '/fixture',
+    status: { name: 'fixture', busy: false, candidate: { ...initial.active!, id: 'run-2', state: 'starting' } },
+    approval: { attemptId: 'run-2', description, secrets: [] },
+    requirements: { sources: [], connections: [], secrets: [] },
+    shared: { none: false }
+  };
+  const ops = {
+    getApplicationPreview: vi.fn(async (): Promise<ApplicationPreviewSnapshot> => waiting),
+    approveApplicationPreview: vi.fn(async () => undefined),
+    cancelApplicationPreview: vi.fn(async () => undefined),
+    readApplicationPreviewFile: vi.fn(async () => ({})),
+    readApplicationPreviewLogs: vi.fn(async () => ({ name: '', attemptId: 'run-2', text: '', cursor: 0, truncated: false })),
+    inspectApplicationPreviewConfiguration: vi.fn(async () => inspected)
+  };
+  const runner = testHost(ops, { facts: runnerFacts({ previewApproval: 'DRIVER' }) });
+  const onOpenApp = vi.fn();
+  const view = renderWithHost(runner)(
+    <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'STARTING' }} onOpenApp={onOpenApp} />
+  );
+  // The driver approves the run, as This computer's owner does, on the task's own host.
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve and start' }));
+  await waitFor(() => expect(ops.approveApplicationPreview).toHaveBeenCalledWith({ taskId: 'task', attemptId: 'run-2' }));
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Activity', 'Configuration', 'Logs']);
+  view.unmount();
+
+  // A run that names a secret the repository's record does not lend waits on it there: the
+  // row names it with the step for an owner or admin, and no keystore step the runner does not serve.
+  const secret = { id: 'DB_URL', selected: true, bindings: [{ service: 'web', key: 'DATABASE_URL' }], availability: 'missing' as const };
+  ops.getApplicationPreview.mockResolvedValue({
+    ...waiting, approval: { ...waiting.approval!, secrets: [secret] }, requirements: { ...waiting.requirements!, secrets: [secret] }
+  });
+  const blocked = renderWithHost(runner)(
+    <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'STARTING' }} onOpenApp={onOpenApp} />
+  );
+  const requirements = await screen.findByRole('region', { name: 'Before this runs' });
+  expect(within(requirements).getByText('DB_URL')).toBeTruthy();
+  expect(requirements.textContent).toContain('An owner or admin adds missing secrets in Settings, in the repository’s setup.');
+  expect(within(requirements).queryByRole('button')).toBeNull();
+  expect((screen.getByRole('button', { name: 'Approve and start' }) as HTMLButtonElement).disabled).toBe(true);
+  blocked.unmount();
+
+  // Serving, the app opens where this client opens it (the hub's window), never at the runner's address.
+  ops.getApplicationPreview.mockResolvedValue({
+    name: '', hasConfigurationFile: true, projectDirectory: '/fixture', status: { name: 'fixture', busy: false, active: initial.active!, latest: initial.active! },
+    requirements: { sources: [], connections: [], secrets: [] }, shared: { none: false }
+  });
+  renderWithHost(runner)(
+    <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'SERVING' }} onOpenApp={onOpenApp} />
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Open app' }));
+  expect(onOpenApp).toHaveBeenCalledOnce();
+  expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+  expect(api.openApplicationPreview).not.toHaveBeenCalled();
+});
+
+// The outside-folder note is not for a folder missing inside the worktree, nor the secrets one for a managed
+// database's credentials alone.
+it('says what a runner does not run only for the requirements it concerns', async () => {
+  const snapshot = (sources: NonNullable<ApplicationPreviewSnapshot['requirements']>['sources']): ApplicationPreviewSnapshot => ({
+    name: '', hasConfigurationFile: true, projectDirectory: '/fixture', status: { name: 'fixture', busy: false },
+    requirements: { sources, connections: [], secrets: [], storage: { services: ['db'], state: 'locked' } }, shared: { none: false }
+  });
+  const getApplicationPreview = vi.fn(async () => snapshot([{ service: 'web', declaration: 'web', directory: '/fixture/web', connected: false, missing: true }]));
+  const runner = testHost({ getApplicationPreview, readApplicationPreviewFile: vi.fn(async () => ({})) }, { facts: runnerFacts({ previewApproval: 'DRIVER' }) });
+  const view = renderWithHost(runner)(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'STOPPED' }} />);
+  const requirements = await screen.findByRole('region', { name: 'Before this runs' });
+  expect(within(requirements).getByText('Not found')).toBeTruthy();
+  expect(requirements.textContent).not.toContain('outside the task’s worktree');
+  expect(requirements.textContent).not.toContain('adds missing secrets');
+  view.unmount();
+
+  getApplicationPreview.mockResolvedValue(snapshot([{ service: 'api', declaration: '../api', directory: 'a folder outside the task’s worktree', connected: false, outsideWorktree: true }]));
+  renderWithHost(runner)(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'STOPPED' }} />);
+  expect((await screen.findByRole('region', { name: 'Before this runs' })).textContent).toContain('linux-runner runs no preview from a folder outside the task’s worktree.');
+});
+
+it('tells a runner task\'s driver why the runner canceled the run it could not approve', async () => {
+  const latest = { ...initial.active!, id: 'run-3', state: 'canceled' as const };
+  const ops = {
+    getApplicationPreview: vi.fn(async (): Promise<ApplicationPreviewSnapshot> => ({
+      name: '', hasConfigurationFile: true, projectDirectory: '/fixture', status: { name: 'fixture', busy: false, latest },
+      requirements: { sources: [], connections: [], secrets: [] },
+      shared: { none: false, stopped: { attemptId: 'run-3', reason: 'Resolve these secrets before approving: prod/token (missing).' } }
+    })),
+    readApplicationPreviewFile: vi.fn(async () => ({})),
+    readApplicationPreviewLogs: vi.fn(async () => ({ name: '', attemptId: 'run-3', text: '', cursor: 0, truncated: false }))
+  };
+  renderWithHost(testHost(ops, { facts: runnerFacts({ previewApproval: 'OPERATOR' }) }))(
+    <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'FAILED' }} onOpenApp={vi.fn()} />
+  );
+  const block = await screen.findByRole('region', { name: 'Not approved' });
+  expect(block.textContent).toContain('prod/token (missing)');
+  expect(screen.getByText('Startup failed')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Start again' })).toBeTruthy();
+});
+
+it('keeps a runner task\'s preview steps in place while its runner is offline, waiting, and says why', async () => {
+  const ops = {
+    getApplicationPreview: vi.fn(async (): Promise<ApplicationPreviewSnapshot> => ({
+      name: '', hasConfigurationFile: true, projectDirectory: '/fixture', status: { name: 'fixture', busy: false, active: initial.active!, latest: initial.active! },
+      requirements: { sources: [], connections: [], secrets: [] }, shared: { none: false }
+    })),
+    readApplicationPreviewFile: vi.fn(async () => ({})),
+    readApplicationPreviewLogs: vi.fn(async () => ({ name: '', attemptId: 'serving', text: '', cursor: 0, truncated: false }))
+  };
+  const runner = testHost(ops, { facts: runnerFacts({ previewApproval: 'DRIVER' }) });
+  const panel = (online: boolean) => <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online, ...(online ? {} : { away: 'linux-runner is stopped' }), state: 'SERVING' }} onOpenApp={vi.fn()} />;
+  const view = renderWithHost(runner)(panel(true));
+  expect((await screen.findByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(false);
+  view.rerender(panel(false));
+  const stop = screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement;
+  expect(stop.disabled).toBe(true);
+  const open = screen.getByRole('button', { name: 'Open app' }) as HTMLButtonElement;
+  expect(open.disabled).toBe(true);
+  // Said once beside the steps, and tied to each: a disabled button takes no focus, so a tooltip never reaches the keyboard.
+  expect(screen.getAllByText('linux-runner is stopped')).toHaveLength(1);
+  for (const step of [stop, open]) expect(document.getElementById(step.getAttribute('aria-describedby') ?? '')?.textContent).toBe('linux-runner is stopped');
+  // A menu's step says it in the item, as menus do.
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More preview actions' }), { key: 'ArrowDown' });
+  const update = await screen.findByRole('menuitem', { name: 'Review update' });
+  expect(document.getElementById(update.getAttribute('aria-describedby') ?? '')?.textContent).toBe('linux-runner is stopped');
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Activity', 'Configuration', 'Logs']);
 });

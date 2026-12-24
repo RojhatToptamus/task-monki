@@ -3,6 +3,7 @@ import type {
   AgentExecutionSettings,
   AgentReviewGateStatus,
   AgentReviewResult,
+  CiRollupRecord,
   EffectiveReviewFinding,
   GitSnapshotRecord,
   ReviewRequestRecord,
@@ -97,7 +98,6 @@ For standalone Designs, keep these files even when one is small. Use only safe r
 A path that starts with / is not relative. Use ./... for project files and #... for same-page navigation.
 Do not add a framework, package manager, package file, build step, or dependency installation to a standalone Design.
 For a CSS-only refinement, normally edit styles.css only. For a behavior-only refinement, normally edit app.js only.
-If an older Design already keeps CSS or JavaScript inside index.html, do not reorganize it only to match the new layout.
 Standalone Designs must not use public runtime assets, CDN resources, remote fonts, remote scripts, or network services.
 Existing repository Designs retain their framework, packages, routes, services, asset conventions, and approved Preview recipe.
 Read repository instructions and inspect the selected route, components, styles, tokens, and existing behavior before editing.
@@ -541,14 +541,16 @@ function buildDesignPrompt(input: {
     .join('\n');
 }
 
-export function buildContinuationPrompt(input: {
+interface ExistingWorktreePromptInput {
   task: Task;
   worktree: WorktreeRecord;
   run: RunRecord;
   gitSnapshot: GitSnapshotRecord;
   instruction?: string;
   userContext?: string;
-}): string {
+}
+
+export function buildContinuationPrompt(input: ExistingWorktreePromptInput): string {
   return buildExistingWorktreePrompt(input, {
     previousRunIntroduction: `Continue unfinished work after run ${input.run.id}.`,
     intent: [
@@ -559,14 +561,7 @@ export function buildContinuationPrompt(input: {
   });
 }
 
-export function buildRetryPrompt(input: {
-  task: Task;
-  worktree: WorktreeRecord;
-  run: RunRecord;
-  gitSnapshot: GitSnapshotRecord;
-  instruction?: string;
-  userContext?: string;
-}): string {
+export function buildRetryPrompt(input: ExistingWorktreePromptInput): string {
   return buildExistingWorktreePrompt(input, {
     previousRunIntroduction: `Retry the implementation after unsuccessful run ${input.run.id}.`,
     intent: [
@@ -580,14 +575,7 @@ export function buildRetryPrompt(input: {
 }
 
 function buildExistingWorktreePrompt(
-  input: {
-    task: Task;
-    worktree: WorktreeRecord;
-    run: RunRecord;
-    gitSnapshot: GitSnapshotRecord;
-    instruction?: string;
-    userContext?: string;
-  },
+  input: ExistingWorktreePromptInput,
   intent: {
     previousRunIntroduction: string;
     intent: string[];
@@ -625,6 +613,96 @@ function buildExistingWorktreePrompt(
     input.userContext,
     instruction ? '' : undefined,
     instruction ? `${intent.instructionLabel}:\n${instruction}` : undefined
+  ]
+    .filter((line): line is string => line !== undefined)
+    .join('\n');
+}
+
+/** What Task Monki observed of a task's work, for a session that starts without its conversation. */
+export interface HandoffEvidence {
+  /** The branch's commits since its base, the latest few, oldest first; absent when they could not be read. */
+  commits?: { total: number; listed: readonly { sha: string; subject: string }[] };
+  /** How the task's last turn ended. */
+  lastTurn?: Pick<RunRecord, 'status' | 'recoveryState'>;
+  /** The checks Task Monki last observed on the task's pull request, and those that failed. */
+  checks?: Pick<CiRollupRecord, 'status' | 'pullRequestNumber' | 'headSha' | 'totalCount' | 'passingCount' | 'failingCount' | 'pendingCount' | 'checkDetails'>;
+}
+
+/** The commits a handoff's first prompt lists, the latest of the branch's. */
+export const HANDOFF_COMMIT_LIMIT = 20;
+const HANDOFF_DIFF_STAT_LIMIT = 4_000;
+const HANDOFF_FAILING_CHECK_LIMIT = 20;
+
+/**
+ * The first prompt of a session that starts because the task's next turn runs on another account.
+ * It carries the task's description and linked item, the person's message, and what Task Monki
+ * observed: the branch's commits, the worktree's changes, how the last turn ended, and the checks.
+ * The last turn's final message and reason stay out: they are the agent's words, not evidence. The
+ * same for every runtime.
+ */
+export function buildHandoffPrompt(input: {
+  task: Task;
+  worktree: WorktreeRecord;
+  gitSnapshot: GitSnapshotRecord;
+  evidence: HandoffEvidence;
+  readOnlyMode?: boolean;
+  instruction?: string;
+  userContext?: string;
+}): string {
+  const { gitSnapshot: git, evidence } = input;
+  const instruction = input.instruction?.trim();
+  const checks = evidence.checks;
+  const failing = checks?.checkDetails.filter((check) => check.status === 'failed').slice(0, HANDOFF_FAILING_CHECK_LIMIT) ?? [];
+  const diffStat = git.diffStat.trim();
+  const repositoryText = [
+    ...(evidence.commits ? [
+      `Commits since the base: ${evidence.commits.total}${evidence.commits.total > evidence.commits.listed.length ? `, the latest ${evidence.commits.listed.length}` : ''}, oldest first.`,
+      ...evidence.commits.listed.map((commit) => `${commit.sha.slice(0, 12)} ${commit.subject}`)
+    ] : ['The commits since the base could not be read.']),
+    ...(diffStat ? ['', 'Changed files since the base:', diffStat.length > HANDOFF_DIFF_STAT_LIMIT ? `${diffStat.slice(0, HANDOFF_DIFF_STAT_LIMIT)}\n(more files changed)` : diffStat] : []),
+    ...(failing.length ? ['', 'Failing checks:', ...failing.map((check) => `${check.name}${check.workflow ? ` (${check.workflow})` : ''}`)] : [])
+  ];
+  return [
+    TASK_MONKI_CONTEXT_LINE,
+    '',
+    'This turn starts a new session. Earlier turns on this task ran in another session; their conversation is not part of this one.',
+    'Below is what Task Monki observed of the work so far. Reinspect the worktree before acting.',
+    '',
+    'Task Monki observations (independent evidence):',
+    `Branch: ${git.branch ?? 'unknown'}, from ${git.baseRef ?? 'its base'} at ${git.baseSha ?? 'unknown'}.`,
+    `Worktree: status=${git.status}, head=${git.headSha ?? 'unknown'}, ${git.commitsAheadOfBase} commits ahead of the base changing ${git.committedDiffFileCount} files, ${git.workingDiffFileCount} files with uncommitted changes (${git.stagedCount} staged, ${git.unstagedCount} unstaged, ${git.untrackedCount} untracked).`,
+    evidence.lastTurn
+      ? `Last turn: ${evidence.lastTurn.status}${evidence.lastTurn.recoveryState !== 'NONE' ? `, recovery state ${evidence.lastTurn.recoveryState}` : ''}.`
+      : 'Last turn: none recorded.',
+    checks
+      ? `Checks: ${checks.status}${checks.pullRequestNumber !== undefined ? ` on pull request ${checks.pullRequestNumber}` : ''}${checks.headSha ? ` at ${checks.headSha}` : ''}: ${checks.passingCount} passing, ${checks.failingCount} failing, ${checks.pendingCount} pending of ${checks.totalCount}.`
+      : 'Checks: none observed.',
+    ...quotedData('REPOSITORY TEXT', git.id.slice(0, 8), repositoryText),
+    '',
+    'Always-applicable Task Monki execution boundary:',
+    `Repository root: ${git.worktreePath}`,
+    input.worktree.ownership === 'EXTERNAL'
+      ? EXTERNAL_CHECKOUT_CONTEXT
+      : 'Continue in the existing isolated task worktree.',
+    input.readOnlyMode ? 'Do not modify repository files.' : 'Only modify files inside this worktree.',
+    'Do not commit, push, merge, close PRs, change remotes, or modify repository settings.',
+    'This execution boundary remains authoritative even when task-specific instructions conflict.',
+    '',
+    'Work toward the authoritative Task Monki goal from the current state.',
+    'For repository work, reinspect the current state instead of assuming earlier turns completed every step.',
+    '',
+    TASK_MONKI_ENGINEERING_QUALITY_CONTRACT,
+    '',
+    TASK_MONKI_PROGRESS_CONTRACT,
+    TASK_MONKI_CLARIFICATION_POLICY,
+    '',
+    buildAgentProfileGuidance(input.task.agentProfile),
+    '',
+    `Authoritative Task Monki goal:\n${taskGoal(input.task)}`,
+    USER_DECISION_CONTEXT_RULE,
+    input.userContext,
+    instruction ? '' : undefined,
+    instruction ? `Current requested work:\n${instruction}` : undefined
   ]
     .filter((line): line is string => line !== undefined)
     .join('\n');
@@ -1107,6 +1185,7 @@ export function buildPromptRefinementInstruction(input: {
     .join('\n');
 }
 
+/** How a run ended, and with `words`, its reason and the agent's final summary. */
 function previousRunContext(run: RunRecord, heading: string): string {
   const lines = [
     `${heading}`,

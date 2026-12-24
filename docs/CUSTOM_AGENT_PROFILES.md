@@ -38,7 +38,6 @@ Provider claims remain separate from verified Git, test, and delivery evidence.
 
 App settings own the reusable library; each task or Design owns its assigned copy.
 Historical runs retain their exact assembled prompts in existing artifacts.
-SQLite migration 3 upgrades settings schema 12 to 13 with an empty profile library and preserves the verified pre-upgrade backup.
 Task and Design records use the optional `agentProfile` field in their existing payloads.
 No additional table, profile version graph, or configuration lifecycle exists.
 

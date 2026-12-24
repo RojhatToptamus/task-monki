@@ -199,8 +199,7 @@ Normal task runs use the initial files and the files selected for the current in
 Queued files do not enter an earlier run. Each Design turn uses only its stored reference selection.
 The first Design turn selects the references adopted during creation.
 
-Schema migration 9 records the existing task files as the initial selection.
-It preserves the bytes and existing run records. New code requires this explicit selection.
+A task records its initial selection when it is created.
 There is no fallback that sends every task file.
 
 A restricted Codex session binds its first exact file grant before its first
@@ -227,8 +226,6 @@ Delivery is selected by the owning runtime:
 - Grok ACP uses an embedded text resource. Its provider profile also permits
   PNG and JPEG image blocks because Grok Build accepts them while its ACP
   handshake reports no image support. This rule does not list versions or models.
-- Cursor ACP uses a bounded text block. It sends admitted images as native ACP
-  image blocks when the connected agent advertises image input.
 - Claude Agent ACP uses an embedded text resource. It sends admitted images as
   native ACP image blocks when the connected agent advertises image input.
 
@@ -244,8 +241,7 @@ contains transport, verification time, correlation, and submission time. It
 proves Task Monki's transport action. It does not prove model use.
 
 The transport values are `native-image`, `native-file`, `embedded-resource`,
-`text-block`, and `managed-path`. Protocol journals remove attachment bytes,
-data URLs, marked inline text, and managed paths before durable storage.
+and `managed-path`. Protocol journals remove attachment bytes, data URLs, marked inline text, and managed paths before durable storage.
 
 ## Confidentiality boundary
 

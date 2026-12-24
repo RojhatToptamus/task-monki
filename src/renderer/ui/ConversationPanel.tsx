@@ -1,27 +1,32 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { ArrowUp, X } from 'lucide-react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { X } from 'lucide-react';
 import { Conversation, useConversationScroll } from './Conversation';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { ExpandToggle, isExpandShortcut } from './ExpandToggle';
 import { useSideSheetExpansion } from './TaskSidePanel';
-import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
+import { SendControl } from './SendControl';
+import { Tooltip } from './Tooltip';
 import { AgentMark } from './UiIcons';
 
 export interface ConversationPanelComposer {
   placeholder: string;
   /** One line beside the send control: what sending does, or why it is unavailable. */
   hint: string;
-  disabled?: boolean;
-  /** The agent is working; the field stays open because a message can wait its turn. */
-  busy?: boolean;
+  /** Nothing can be sent now; the field still takes typing and the hint says why (DESIGN.md 6.5). */
+  held?: boolean;
   /** What the send control does: "Send" now, "Queue" behind the current response. */
   sendLabel?: string;
   /** The unsent text, owned by the caller so it survives closing the panel. */
   draft: string;
   onDraftChange(text: string): void;
-  onSubmit(text: string): Promise<void>;
-  /** One outline action beside send, such as Stop. */
-  secondary?: { label: string; title?: string; disabled?: boolean; onClick(): Promise<void> };
+  /**
+   * Takes the sent text, which the field gives up at once: the caller shows it in the thread and
+   * delivers it (`useOutbox`), and `sending` holds the control while a delivery is under way.
+   */
+  onSubmit(text: string): void;
+  sending?: boolean;
+  /** The work can be stopped: where nothing can be sent now, the send control is Stop. */
+  stop?: { stopping: boolean; held?: boolean; onStop(): void };
   /** A strip above the field, such as the queue or an editing notice. */
   above?: ReactNode;
 }
@@ -58,8 +63,6 @@ export function ConversationPanel({ title, meta, tools, label, onClose, composer
   const root = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const { draft, onDraftChange } = composer;
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string>();
   const scroller = useConversationScroll();
   // In a side sheet the panel can take the page's place; Escape gives it back before it closes anything.
   const sheet = useSideSheetExpansion();
@@ -90,28 +93,23 @@ export function ConversationPanel({ title, meta, tools, label, onClose, composer
     onClose();
     returnFocusRef?.current?.focus({ preventScroll: true });
   };
-  const canSend = !composer.disabled && !sending && draft.trim().length > 0;
-  async function submit() {
+  const canSend = !composer.held && !composer.sending && draft.trim().length > 0;
+  function submit() {
     if (!canSend) return;
     const text = draft.trim();
-    setSending(true);
-    setError(undefined);
-    try {
-      await composer.onSubmit(text);
-      onDraftChange('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The message could not be sent.');
-    } finally {
-      setSending(false);
-      field.current?.focus();
-    }
+    onDraftChange('');
+    composer.onSubmit(text);
+    void scroller.scrollToBottom();
+    field.current?.focus();
   }
+  const { stop } = composer;
+  // Where nothing can be sent now, the one control stops the work (DESIGN.md 6.5).
+  const stopShown = Boolean(stop) && !canSend && !composer.sending;
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || event.key !== 'Enter' || (!event.metaKey && !event.ctrlKey)) return;
     event.preventDefault();
-    void submit();
+    submit();
   };
-  const sendLabel = composer.sendLabel ?? 'Send';
   return (
     <aside ref={root} className="tm-side-conversation" aria-label={label} tabIndex={-1} onKeyDown={onPanelKeyDown}>
       <header className="tm-side-conversation__head">
@@ -134,10 +132,9 @@ export function ConversationPanel({ title, meta, tools, label, onClose, composer
       </Conversation>
       <form
         className="tm-composer tm-side-conversation__composer"
-        aria-busy={sending}
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {composer.above}
@@ -149,29 +146,20 @@ export function ConversationPanel({ title, meta, tools, label, onClose, composer
           rows={2}
           value={draft}
           placeholder={composer.placeholder}
-          disabled={composer.disabled}
-          readOnly={sending}
-          aria-describedby={error || composer.hint ? hintId : undefined}
+          aria-describedby={composer.hint ? hintId : undefined}
           onChange={(event) => onDraftChange(event.target.value)}
           onKeyDown={onKeyDown}
         />
         <div className="tm-composer__toolbar">
           {tools ? <div className="tm-side-conversation__tools">{tools}</div> : null}
           {/* Always rendered: it takes the free width, so the actions sit at the right. */}
-          <span id={hintId} className="tm-composer__hint" title={error ?? composer.hint}>{error ?? composer.hint}</span>
-          {composer.secondary ? (
-            <button type="button" className="outline-button tm-composer__secondary" disabled={composer.secondary.disabled || sending} title={composer.secondary.title}
-              onClick={() => void composer.secondary!.onClick().catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)))}>
-              {composer.secondary.label}
-            </button>
-          ) : null}
-          <Tooltip label={sendLabel} shortcut={SUBMIT_SHORTCUT} side="top">
-            <button type="submit" className="primary-button tm-composer-action" disabled={!canSend} aria-label={sendLabel}>
-              <ArrowUp size={16} aria-hidden="true" />
-            </button>
-          </Tooltip>
+          <span id={hintId} className="tm-composer__hint" title={composer.hint}>{composer.hint}</span>
+          {stop && stopShown ? (
+            <SendControl state={stop.stopping ? 'stopping' : 'stop'} label="Stop" disabled={stop.held} onStop={stop.onStop} />
+          ) : (
+            <SendControl state={composer.sending ? 'sending' : 'send'} label={composer.sendLabel ?? 'Send'} disabled={!canSend && !composer.sending} />
+          )}
         </div>
-        {error ? <p className="tm-visually-hidden" role="alert">{error}</p> : null}
       </form>
     </aside>
   );

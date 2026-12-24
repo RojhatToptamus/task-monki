@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { ArtifactRecord, TaskCommit } from '../../shared/contracts';
+import type { ArtifactDescriptor, TaskCommit } from '../../shared/contracts';
 import type { DiffFile } from '../model/diffEvidence';
 import { ALL_CHANGES, SINCE_REVIEW, sameScope, scopeChoices, steppedCommits, type ReviewScope, type ScopeChoice } from '../model/reviewScope';
 import { filesChangedSinceReview, normalizeReviewPath } from '../model/reviewWorkspace';
@@ -17,7 +17,7 @@ export interface ReviewScopeSources {
   changesSince?: { reviewRunId: string; label: string; refreshKey?: string };
   currentDiffArtifactId?: string;
   reviewedDiffArtifactId?: string;
-  artifacts: readonly ArtifactRecord[];
+  artifacts: readonly ArtifactDescriptor[];
   gitSnapshotId?: string;
 }
 
@@ -55,7 +55,7 @@ export function useReviewScope(sources: ReviewScopeSources): ReviewScopeView {
   const { taskId, stale, historical, changesSince } = sources;
   const capture = useDiffArtifact(sources.currentDiffArtifactId, sources.artifacts);
   const reviewed = useDiffArtifact(sources.reviewedDiffArtifactId, sources.artifacts);
-  const canCompareSinceReview = stale && !historical && !reviewed.missing && !reviewed.error;
+  const canCompareSinceReview = stale && !historical && !reviewed.missing && !reviewed.error && !reviewed.away;
   // Exactly what changed since the review, from the code it read; without that code, the files whose diff changed.
   const changes = useReviewChanges(taskId, historical ? undefined : changesSince?.reviewRunId, changesSince?.refreshKey);
   const changedSinceReview = useMemo(

@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   console.log('Seed files are mode 0600.');
   console.log('');
   console.log('Then run:');
-  console.log('  npm run dev:api');
+  console.log('  npm run dev:host');
   console.log('  npm run dev:renderer');
 }
 

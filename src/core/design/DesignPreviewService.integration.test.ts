@@ -10,20 +10,27 @@ import { expect, it, vi } from 'vitest';
 import { openScriptedTaskManagerPersistence } from '../../testSupport/taskMonkiScenario';
 import { AppEventBus } from '../runner/AppEventBus';
 import { ApplicationPreviewService } from '../preview/ApplicationPreviewService';
+import { testPreviewHostLaunch } from '../../testSupport/serviceExecutables';
 import { DesignPreviewService } from './DesignPreviewService';
 
 const execute = promisify(execFile);
 
-it('keeps pending Design candidates, publishes exact commits only after settlement, and recovers stopped', async () => {
+it('keeps pending Design candidates, publishes exact commits only after settlement on a route that switches revision, and recovers stopped', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'monki-design-preview-'));
   const fixture = await openScriptedTaskManagerPersistence(path.join(root, 'profile'));
   let allowSource!: () => void;
   const sourceApproval = new Promise<void>(resolve => { allowSource = resolve; });
-  const applications: ApplicationPreviewService = new ApplicationPreviewService({ root: path.join(root, 'runtime'), authorizeDesign: async spec => {
+  const runtimeRoot = path.join(root, 'runtime');
+  const applications: ApplicationPreviewService = new ApplicationPreviewService({ root: runtimeRoot, launch: testPreviewHostLaunch(), authorizeDesign: async spec => {
     await sourceApproval;
     return service.authorizes(spec);
   } });
-  const service = new DesignPreviewService(fixture.store, new AppEventBus(), () => applications.owner(), path.join(root, 'sources'));
+  const events = new AppEventBus();
+  const switched: string[] = [];
+  events.on((event) => {
+    if (event.type === 'design.updated' && (event.payload as { reason?: string }).reason === 'canvas-switched') switched.push(event.taskId!);
+  });
+  const service = new DesignPreviewService(fixture.store, events, () => applications.host(), path.join(root, 'sources'));
   const repositoryPath = path.join(root, 'repository');
   await fs.mkdir(repositoryPath);
   const git = async (...args: string[]) => (await execute('git', ['-C', repositoryPath, ...args])).stdout.trim();
@@ -62,16 +69,31 @@ it('keeps pending Design candidates, publishes exact commits only after settleme
     } });
     return { generation, settlement: { kind: 'AGENT_TURN' as const, turnId: turn.id, runId: run.id } };
   }
-  let commits = 0;
-  let rollbacks = 0;
-  const fence = { async begin() { return { async commit() { commits++; }, async rollback() { rollbacks++; } }; } };
+  // While a cutover records itself, the Design's route serves no revision.
+  const routesWhileSwitching: unknown[] = [];
+  const cutover = fixture.store.cutoverPreviewGenerations.bind(fixture.store);
+  vi.spyOn(fixture.store, 'cutoverPreviewGenerations').mockImplementation(async (input) => {
+    routesWhileSwitching.push(await service.currentCanvasRoute(bundle.task.id));
+    return cutover(input);
+  });
+  const routeText = async (pathname = '/') => {
+    const route = await service.currentCanvasRoute(bundle.task.id);
+    if (!route) return { revision: undefined, text: undefined };
+    const lease = await service.resolveDesignCanvasRoute({ taskId: bundle.task.id, generationId: route.generationId, routeId: route.routeId, revision: route.revision });
+    try {
+      return { revision: route.revision, text: await (await fetch(new URL(pathname, lease.url))).text() };
+    } finally {
+      await lease.networkLease?.close();
+    }
+  };
   try {
     await applications.init();
-    const wait = applications.owner().wait.bind(applications.owner());
+    const host = await applications.host();
+    const wait = host.wait.bind(host);
     let observationTimedOut = false;
     // A bounded observation can expire while authorization is still pending.
     // Use the real runtime deadline without delaying this scenario for 30 seconds.
-    vi.spyOn(applications.owner(), 'wait').mockImplementationOnce(async (name, id, options) => {
+    vi.spyOn(host, 'wait').mockImplementationOnce(async (name, id, options) => {
       try { return await wait(name, id, { ...options, timeoutMs: 1 }); }
       catch (error) {
         observationTimedOut = error instanceof PreviewError && error.code === 'TIMEOUT';
@@ -85,9 +107,13 @@ it('keeps pending Design candidates, publishes exact commits only after settleme
     expect(await proxyRequest(lease.proxyUrl, `${lease.origin}/`)).toEqual({ status: 200, text: '<h1>First committed version</h1>' });
     expect((await proxyRequest(lease.proxyUrl, 'http://127.0.0.1:1/')).status).toBe(403);
     expect((await proxyRequest(lease.proxyUrl, 'https://example.invalid/')).status).toBe(403);
-    const firstReady = await service.cutoverManagedDesignCandidate({ generationId: first.generation.id, designId: bundle.task.id, settlement: first.settlement, fence });
+    const firstReady = await service.cutoverManagedDesignCandidate({ generationId: first.generation.id, designId: bundle.task.id, settlement: first.settlement });
     const stableUrl = firstReady.routes[0]!.url;
     expect((await fixture.store.getDesignDetail(bundle.task.id)).revisions).toHaveLength(1);
+    expect(await routeText()).toEqual({ revision: `${first.generation.id}:published`, text: '<h1>First committed version</h1>' });
+    expect(switched).toEqual([bundle.task.id]);
+    const firstCanvas = await service.resolveDesignCanvasRoute({ taskId: bundle.task.id, generationId: first.generation.id, routeId: 'app', revision: `${first.generation.id}:published` });
+    expect(await proxyRequest(firstCanvas.networkLease!.proxyUrl, firstCanvas.url)).toEqual({ status: 200, text: '<h1>First committed version</h1>' });
 
     await fs.writeFile(path.join(repositoryPath, 'index.html'), '<h1>Second committed version</h1>');
     await git('add', 'index.html');
@@ -100,18 +126,25 @@ it('keeps pending Design candidates, publishes exact commits only after settleme
     expect(await (await fetch(candidateUrl)).text()).toContain('Second committed');
     expect(await (await fetch(stableUrl)).text()).toContain('First committed');
     await expect(service.cutoverManagedDesignCandidate({ generationId: second.generation.id, designId: bundle.task.id,
-      settlement: { ...second.settlement, runId: randomUUID() }, fence })).rejects.toThrow('settlement ownership');
+      settlement: { ...second.settlement, runId: randomUUID() } })).rejects.toThrow('settlement ownership');
     expect(await (await fetch(stableUrl)).text()).toContain('First committed');
     expect((await fixture.store.getDesignDetail(bundle.task.id)).revisions).toHaveLength(1);
-    expect(rollbacks).toBe(1);
-    const secondReady = await service.cutoverManagedDesignCandidate({ generationId: second.generation.id, designId: bundle.task.id, settlement: second.settlement, fence });
+    // A cutover that failed switched nothing: the route and the canvas's lease still serve the first revision.
+    expect(await routeText()).toEqual({ revision: `${first.generation.id}:published`, text: '<h1>First committed version</h1>' });
+    expect((await proxyRequest(firstCanvas.networkLease!.proxyUrl, firstCanvas.url)).status).toBe(200);
+    expect(switched).toEqual([bundle.task.id]);
+    const secondReady = await service.cutoverManagedDesignCandidate({ generationId: second.generation.id, designId: bundle.task.id, settlement: second.settlement });
     expect(secondReady.routes[0]!.url).toBe(stableUrl);
     expect(await (await fetch(stableUrl)).text()).toContain('Second committed');
     expect((await fixture.store.getDesignDetail(bundle.task.id)).revisions).toHaveLength(2);
+    // The same route now serves the second revision; the lease made for the first serves nothing.
+    expect(await routeText()).toEqual({ revision: `${second.generation.id}:published`, text: '<h1>Second committed version</h1>' });
+    expect(await proxyRequest(firstCanvas.networkLease!.proxyUrl, firstCanvas.url).then((answer) => answer.status, () => 'closed')).not.toBe(200);
+    expect(switched).toEqual([bundle.task.id, bundle.task.id]);
+    expect(routesWhileSwitching).toEqual([undefined, undefined, undefined]);
     expect(await fixture.store.getPreviewGeneration(first.generation.id)).toMatchObject({ state: 'STOPPED', routingState: 'RETIRED' });
     await expect(fs.stat(first.generation.workspacePath)).rejects.toThrow();
-    expect(commits).toBe(2);
-    expect(applications.owner().sourceRoots()).toHaveLength(2); // profile root and the serving capture only
+    expect(await (await applications.host()).sourceRoots()).toHaveLength(2); // profile root and the serving capture only
     await service.shutdown();
     await applications.close();
     await applications.init();

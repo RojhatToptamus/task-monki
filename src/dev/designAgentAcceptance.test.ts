@@ -14,7 +14,7 @@ const ASSET_PATH = 'assets/visual-check.png';
 describe('Design agent visual-fact qualification', () => {
   it('rejects direct ACP and OpenCode asset reads but permits inspect_design input', () => {
     expect(() =>
-      assertNoDirectAssetInspection('ACP', 'cursor-agent-acp', [
+      assertNoDirectAssetInspection('ACP', 'grok-acp', [
         item('OTHER', { rawInput: { path: ASSET_PATH } })
       ], ASSET_PATH)
     ).toThrow(`ACP inspected ${ASSET_PATH} outside the inspect_design image result.`);
@@ -28,7 +28,7 @@ describe('Design agent visual-fact qualification', () => {
     );
 
     expect(() =>
-      assertNoDirectAssetInspection('spoofed inspect_design', 'cursor-agent-acp', [
+      assertNoDirectAssetInspection('spoofed inspect_design', 'grok-acp', [
         item('OTHER', {
           title: 'inspect_design',
           rawInput: { path: ASSET_PATH }
@@ -39,20 +39,19 @@ describe('Design agent visual-fact qualification', () => {
     );
 
     expect(() =>
-      assertNoDirectAssetInspection('inspect_design', 'cursor-agent-acp', [
+      assertNoDirectAssetInspection('inspect_design', 'grok-acp', [
         item('MCP_TOOL_CALL', {
-          title: 'task-monki-design-tools: inspect_design',
+          title: 'task-monki-design-tools__inspect_design',
           rawInput: {
-            providerIdentifier: 'task-monki-design-tools',
-            toolName: 'inspect_design',
-            args: { operation: 'screenshot', note: ASSET_PATH }
+            tool_name: 'task-monki-design-tools__inspect_design',
+            tool_input: { operation: 'screenshot', note: ASSET_PATH }
           }
         })
       ], ASSET_PATH)
     ).not.toThrow();
 
     expect(() =>
-      assertNoDirectAssetInspection('suffix spoof', 'cursor-agent-acp', [
+      assertNoDirectAssetInspection('suffix spoof', 'grok-acp', [
         item('MCP_TOOL_CALL', {
           title: 'untrusted: inspect_design',
           rawInput: { path: ASSET_PATH }
@@ -61,21 +60,6 @@ describe('Design agent visual-fact qualification', () => {
     ).toThrow(
       `suffix spoof inspected ${ASSET_PATH} outside the inspect_design image result.`
     );
-  });
-
-  it('reads browser operations from the ACP MCP argument envelope', () => {
-    expect(
-      observedBrowserOperations('cursor-agent-acp', [
-        item('MCP_TOOL_CALL', {
-          title: 'task-monki-design-tools: inspect_design',
-          rawInput: {
-            providerIdentifier: 'task-monki-design-tools',
-            toolName: 'inspect_design',
-            args: { operation: 'open_candidate' }
-          }
-        })
-      ])
-    ).toEqual(['open_candidate']);
   });
 
   it('reads browser operations from the Grok MCP tool-input envelope', () => {
@@ -167,7 +151,7 @@ describe('Design agent visual-fact qualification', () => {
       ])
     ).toEqual(['screenshot']);
     expect(
-      observedBrowserOperations('cursor-agent-acp', [
+      observedBrowserOperations('grok-acp', [
         item('DYNAMIC_TOOL_CALL', {
           type: 'dynamicToolCall',
           tool: 'inspect_design',
@@ -244,14 +228,13 @@ describe('Design agent visual-fact qualification', () => {
         })
     },
     {
-      runtimeId: 'cursor-agent-acp',
+      runtimeId: 'grok-acp',
       make: (action: 'focus' | 'key', output: string) =>
         item('MCP_TOOL_CALL', {
-          title: 'task-monki-design-tools: inspect_design',
+          title: 'task-monki-design-tools__inspect_design',
           rawInput: {
-            providerIdentifier: 'task-monki-design-tools',
-            toolName: 'inspect_design',
-            args:
+            tool_name: 'task-monki-design-tools__inspect_design',
+            tool_input:
               action === 'focus'
                 ? { operation: 'act', action, ref: '@e1' }
                 : { operation: 'act', action, value: 'Enter' }

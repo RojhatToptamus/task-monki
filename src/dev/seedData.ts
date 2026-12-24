@@ -42,8 +42,6 @@ import type {
   BuiltInAgentProfileId,
   ContextSnapshotRecord,
   DiscourseAgentJobRecord,
-  DiscourseConcernRecord,
-  DiscourseDefaultPolicy,
   DiscourseParticipantRecord,
   DiscourseParticipantRevisionRecord,
   DiscourseResponseWaveRecord
@@ -54,7 +52,7 @@ import {
   type DevSeedScenarioGroup
 } from './seedScenarios';
 
-export const TASK_MONKI_DEV_SEED_VERSION = 'task-monki-dev-seed/v7';
+export const TASK_MONKI_DEV_SEED_VERSION = 'task-monki-dev-seed/v8';
 export const TASK_MONKI_DEV_SEED_MARKER = '.task-monki-dev-seed';
 
 export type DevSeedScenarioSet = 'all' | DevSeedScenarioGroup;
@@ -306,13 +304,15 @@ export async function seedTaskMonkiDevelopmentData(
       name: 'Secondary repository',
       color: 'VIOLET',
       repositoryIds: [secondaryRepository.id],
-      workflowPhases: []
+      workflowPhases: [],
+      locations: ['LOCAL']
     });
     await store.createBoard({
       name: 'Review across repositories',
       color: 'BLUE',
       repositoryIds: [],
-      workflowPhases: ['REVIEW', 'IN_REVIEW']
+      workflowPhases: ['REVIEW', 'IN_REVIEW'],
+      locations: []
     });
     await runtimeStore.updateAgentServer(server.id, {
       status: 'EXITED',
@@ -499,12 +499,12 @@ async function seedDiscourseScenario(input: {
 }): Promise<string> {
   const { definition, discourseStore } = input;
   const conversationId = `seed-${definition.slug}`;
-  const seededPolicy = discourseSeedPolicy(definition.slug);
-  const bindings = discourseSeedBindings(conversationId, seededPolicy, definition.slug.startsWith('discourse-abc-'));
+  const answered = DISCOURSE_AGENT_SCENARIOS.includes(definition.slug);
+  const bindings = answered ? discourseSeedBindings(conversationId) : [];
   const conversation = await discourseStore.createConversation({
     id: conversationId,
     title: `[seed:${definition.slug}] ${definition.title}`,
-    defaultPolicy: seededPolicy,
+    defaultPolicy: answered ? 'CHAT' : 'NONE',
     participants: bindings.map((binding) => binding.participant),
     participantRevisions: bindings.map((binding) => binding.revision),
     clientOperationId: `create-${definition.slug}`,
@@ -580,21 +580,8 @@ async function seedDiscourseScenario(input: {
     return conversation.id;
   }
 
-  if (definition.slug.startsWith('discourse-abc-') || [
-    'discourse-team-running',
-    'discourse-panel-partial',
-    'discourse-review-silent',
-    'discourse-author-correction',
-    'discourse-followup-queued',
-    'discourse-recovery-required',
-    'discourse-canceled'
-  ].includes(definition.slug)) {
-    const trigger = await append(
-      definition.slug === 'discourse-abc-ready'
-        ? 'Rollback support must remain available for one release. How should we remove the old reader safely?'
-        : definition.description,
-      'message'
-    );
+  if (answered && definition.slug !== 'discourse-context-stale') {
+    const trigger = await append(definition.description, 'message');
     await seedDiscourseAgentWaveState({
       slug: definition.slug,
       store: discourseStore,
@@ -681,45 +668,25 @@ async function seedDiscourseScenario(input: {
 
 const DISCOURSE_SEED_TIME = '2026-07-20T09:00:00.000Z';
 
-function discourseSeedPolicy(slug: string): Exclude<DiscourseDefaultPolicy, 'CHAT'> {
-  if (slug.startsWith('discourse-abc-')) return 'TEAM';
-  if ([
-    'discourse-team-running',
-    'discourse-review-silent',
-    'discourse-author-correction'
-  ].includes(slug)) return 'TEAM';
-  if (slug === 'discourse-panel-partial') return 'PANEL';
-  if (['discourse-followup-queued', 'discourse-recovery-required', 'discourse-context-stale', 'discourse-canceled'].includes(slug)) {
-    return 'DIRECT';
-  }
-  return 'NONE';
-}
+const DISCOURSE_AGENT_SCENARIOS = [
+  'discourse-answer-running',
+  'discourse-peer-complete',
+  'discourse-peer-partial',
+  'discourse-followup-queued',
+  'discourse-recovery-required',
+  'discourse-context-stale',
+  'discourse-canceled'
+];
 
-function discourseSeedBindings(
-  conversationId: string,
-  policy: DiscourseDefaultPolicy,
-  adaptive = false
-): Array<{
+function discourseSeedBindings(conversationId: string): Array<{
   participant: DiscourseParticipantRecord;
   revision: DiscourseParticipantRevisionRecord;
 }> {
-  const profiles: BuiltInAgentProfileId[] = policy === 'TEAM'
-    ? ['builtin.lead', 'builtin.skeptic', 'builtin.verifier']
-    : policy === 'PANEL'
-      ? ['builtin.lead', 'builtin.skeptic']
-      : policy === 'DIRECT'
-        ? ['builtin.lead']
-        : [];
-  return profiles.map((profileId) => {
+  const profiles: Array<[BuiltInAgentProfileId, string]> = [['builtin.lead', 'A'], ['builtin.skeptic', 'B']];
+  return profiles.map(([profileId, displayName]) => {
     const suffix = profileId.split('.').at(-1)!;
     const participantId = `${conversationId}-${suffix}`;
     const revisionId = `${participantId}-revision`;
-    const displayName = adaptive ? ({ 'builtin.lead': 'A', 'builtin.skeptic': 'B', 'builtin.verifier': 'C' }[profileId]) : suffix.charAt(0).toUpperCase() + suffix.slice(1);
-    const configuredRole = adaptive ? 'GENERAL' as const : profileId === 'builtin.lead'
-      ? 'LEAD' as const
-      : profileId === 'builtin.skeptic'
-        ? 'SKEPTIC' as const
-        : 'VERIFIER' as const;
     return {
       participant: {
         id: participantId,
@@ -735,14 +702,14 @@ function discourseSeedBindings(
         conversationId,
         stableParticipantId: participantId,
         agentProfileId: profileId,
-        profileRevision: adaptive ? 2 : 1,
+        profileRevision: 2,
         displayNameSnapshot: displayName,
         runtimeId: 'codex',
         model: 'scenario-model',
         modelProvider: 'openai',
         reasoningEffort: 'medium',
-        configuredRole,
-        roleContractVersion: adaptive ? 4 : 1,
+        configuredRole: 'GENERAL',
+        roleContractVersion: 4,
         roleContractHash: 'a'.repeat(64),
         revision: 1,
         createdAt: DISCOURSE_SEED_TIME
@@ -760,7 +727,7 @@ async function seedDiscourseAgentWaveState(input: {
   contextRevisionId: string;
   bindings: ReturnType<typeof discourseSeedBindings>;
 }): Promise<void> {
-  const assignments = input.bindings.map((binding): AgentAssignmentSnapshot => ({
+  const [author, peer] = input.bindings.map((binding, index): AgentAssignmentSnapshot => ({
     stableParticipantId: binding.participant.id,
     participantRevisionId: binding.revision.id,
     agentProfileId: binding.revision.agentProfileId,
@@ -773,23 +740,12 @@ async function seedDiscourseAgentWaveState(input: {
     configuredRole: binding.revision.configuredRole,
     roleContractVersion: binding.revision.roleContractVersion,
     roleContractHash: binding.revision.roleContractHash,
-    assignmentRole: input.slug.startsWith('discourse-abc-')
-      ? binding.revision.agentProfileId === 'builtin.verifier' ? 'COMPARATOR' : 'AUTHOR'
-      : input.slug === 'discourse-panel-partial'
-      ? 'PANELIST'
-      : binding.revision.agentProfileId === 'builtin.lead'
-        ? 'PRIMARY'
-        : 'REVIEWER',
-    required: true
+    assignmentRole: index === 0 ? 'PRIMARY' : 'REVIEWER'
   }));
-  const policy = discourseSeedPolicy(input.slug);
   const first = await seedWavePlan({
     ...input,
     suffix: 'wave-1',
-    policyVersion: input.slug.startsWith('discourse-abc-') ? 2 : 1,
-    policy: policy === 'NONE' ? 'DIRECT' : policy,
-    assignments,
-    answerAssignments: policy === 'TEAM' ? assignments.slice(0, input.slug.startsWith('discourse-abc-') ? 2 : 1) : assignments,
+    assignments: [author!],
     ...(input.slug === 'discourse-context-stale'
       ? {
           dispatchGate: {
@@ -802,10 +758,6 @@ async function seedDiscourseAgentWaveState(input: {
       : {})
   });
 
-  if (input.slug.startsWith('discourse-abc-')) {
-    await seedAdaptiveTeam(input, first, assignments);
-    return;
-  }
   if (input.slug === 'discourse-context-stale') return;
   if (input.slug === 'discourse-followup-queued') {
     await seedWaveRunning(input.store, input.conversationId, first.wave.id);
@@ -813,9 +765,7 @@ async function seedDiscourseAgentWaveState(input: {
     await seedWavePlan({
       ...input,
       suffix: 'wave-2',
-      policy: 'DIRECT',
-      assignments,
-      answerAssignments: assignments
+      assignments: [author!]
     });
     return;
   }
@@ -908,187 +858,59 @@ async function seedDiscourseAgentWaveState(input: {
   }
 
   await seedWaveRunning(input.store, input.conversationId, first.wave.id);
-  if (input.slug === 'discourse-team-running') {
+  if (input.slug === 'discourse-answer-running') {
     await seedJobRunning(input.store, input.conversationId, first.jobs[0]!.id);
     return;
   }
-  if (input.slug === 'discourse-panel-partial') {
-    await seedCompleteContribution(
-      input.store,
-      input.conversationId,
-      first.jobs[0]!.id,
-      'Lead found that the event log remains reconstructible and bounded by segments.'
-    );
-    await seedFailJob(input.store, input.conversationId, first.jobs[1]!.id);
-    await seedSettleWave(input.store, input.conversationId, first.wave.id, 'PARTIAL', 'FAILED');
-    return;
-  }
 
-  const leadMessageId = await seedCompleteContribution(
-    input.store,
-    input.conversationId,
-    first.jobs[0]!.id,
-    'The durable owner-neutral runtime keeps discourse work isolated from task workflow.'
-  );
-  await seedWavePhase(input.store, input.conversationId, first.wave.id, 'REVIEW');
-  const aggregate = await input.store.getConversation(input.conversationId);
-  const snapshotId = first.wave.contextSnapshotId!;
-  const reviewerJobs = assignments.slice(1).map((assignment, index) =>
-    seedJobRecord({
-      conversationId: input.conversationId,
-      waveId: first.wave.id,
-      snapshotId,
-      assignment,
-      id: `${input.conversationId}-review-${index + 1}`,
-      role: 'CRITIQUE',
-      phase: 2,
-      targetMessageIds: [leadMessageId],
-      visibleMessageIds: [input.triggerMessageId, leadMessageId]
-    })
-  );
-  await input.store.addJobsToWave({
-    conversationId: input.conversationId,
-    waveId: first.wave.id,
-    jobs: reviewerJobs,
-    expectedConversationRevision: aggregate.conversation.recordRevision,
-    clientOperationId: `${input.slug}:add-reviews`
+  const { store, conversationId } = input;
+  const answerId = await seedCompleteAnswer(store, conversationId, first.jobs[0]!.id,
+    'Keep the event log append-only. Discourse work never changes a task, so the two need no shared lock.');
+  await seedSettleWave(store, conversationId, first.wave.id, 'COMPLETE', 'COMPLETED');
+  const question = await store.appendHumanMessage({
+    conversationId,
+    body: 'Check whether they really share nothing.',
+    replyToMessageId: answerId,
+    clientMessageId: `${input.slug}-peer-question`
   });
-  await seedCompleteReview(input.store, input.conversationId, reviewerJobs[0]!.id, leadMessageId, []);
-  const concern = input.slug === 'discourse-author-correction'
-    ? [seedConcern(input.conversationId, first.wave.id, reviewerJobs[1]!, leadMessageId)]
-    : [];
-  await seedCompleteReview(
-    input.store,
-    input.conversationId,
-    reviewerJobs[1]!.id,
-    leadMessageId,
-    concern
-  );
-  if (input.slug === 'discourse-review-silent') {
-    await seedSettleWave(input.store, input.conversationId, first.wave.id, 'COMPLETE', 'COMPLETED');
-    return;
-  }
-
-  await seedWavePhase(input.store, input.conversationId, first.wave.id, 'CORRECT');
-  const correctionAssignment = assignments[0]!;
-  const correctionJob = seedJobRecord({
-    conversationId: input.conversationId,
-    waveId: first.wave.id,
-    snapshotId,
-    assignment: correctionAssignment,
-    id: `${input.conversationId}-correction`,
-    role: 'CORRECT',
-    phase: 3,
-    targetMessageIds: [leadMessageId],
-    visibleMessageIds: [input.triggerMessageId, leadMessageId]
+  const check = await seedWavePlan({
+    ...input,
+    suffix: 'wave-2',
+    triggerMessageId: question.id,
+    triggerOrdinal: question.ordinal,
+    contextRevisionId: question.contextRevisionId!,
+    assignments: [author!, peer!]
   });
-  const beforeCorrection = await input.store.getConversation(input.conversationId);
-  await input.store.addJobsToWave({
-    conversationId: input.conversationId,
-    waveId: first.wave.id,
-    jobs: [correctionJob],
-    expectedConversationRevision: beforeCorrection.conversation.recordRevision,
-    clientOperationId: `${input.slug}:add-correction`
+  await seedWaveRunning(store, conversationId, check.wave.id);
+  const checkId = await seedCompleteAnswer(store, conversationId, check.jobs[0]!.id,
+    'They share the scheduler: both count against the same number of running agents. Does the answer still hold?',
+    { replyToMessageId: answerId, requestAuthorResponse: true });
+  const reply = seedJobRecord({
+    conversationId,
+    waveId: check.wave.id,
+    snapshotId: check.wave.contextSnapshotId!,
+    assignment: author!,
+    id: `${check.wave.id}-reply`,
+    phase: 2,
+    targetMessageIds: [checkId, question.id],
+    visibleMessageIds: [question.id, checkId]
   });
-  const runningCorrection = await seedJobRunning(input.store, input.conversationId, correctionJob.id);
-  const correctionMessage = await input.store.appendAgentMessage({
-    conversationId: input.conversationId,
-    body: 'Correction: discourse records remain isolated from task workflow, while each owner still uses bounded scheduling.',
-    stableParticipantId: correctionAssignment.stableParticipantId,
-    participantRevisionId: correctionAssignment.participantRevisionId,
-    displayNameSnapshot: correctionAssignment.displayNameSnapshot,
-    waveId: first.wave.id,
-    jobId: correctionJob.id,
-    contextSnapshotId: snapshotId,
-    replyToMessageId: leadMessageId,
-    sourceMessageIds: correctionJob.visibleMessageIds,
-    freshnessAtCompletion: 'FRESH',
-    clientOperationId: `${input.slug}:correction-message`
-  });
-  await input.store.completeCorrectionJob({
-    conversationId: input.conversationId,
-    expectedRevision: runningCorrection.recordRevision,
-    clientOperationId: `${input.slug}:correction-terminal`,
-    concernIds: concern.map((candidate) => candidate.id),
-    job: {
-      ...runningCorrection,
-      recordRevision: runningCorrection.recordRevision + 1,
-      status: 'COMPLETED',
-      delivery: 'TERMINAL',
-      freshnessAtCompletion: 'FRESH',
-      result: {
-        kind: 'CORRECTION',
-        outcome: 'REVISED',
-        limitations: [],
-        outputMessageId: correctionMessage.id
-      },
-      finishedAt: DISCOURSE_SEED_TIME
-    }
-  });
-  await seedSettleWave(input.store, input.conversationId, first.wave.id, 'COMPLETE', 'COMPLETED');
-}
-
-async function seedAdaptiveTeam(
-  input: { slug: string; store: SqliteDiscourseStore; conversationId: string; triggerMessageId: string },
-  first: { wave: DiscourseResponseWaveRecord; jobs: DiscourseAgentJobRecord[] },
-  assignments: AgentAssignmentSnapshot[]
-) {
-  const { store, conversationId, slug } = input;
-  const ready = slug.endsWith('-ready');
-  await seedWaveRunning(store, conversationId, first.wave.id);
-  const a = await seedCompleteContribution(store, conversationId, first.jobs[0]!.id,
-    'Retain the old reader during migration. Remove it after the rollback window closes. This avoids permanent compatibility code.');
-  if (slug.endsWith('-failed')) {
-    await seedFailJob(store, conversationId, first.jobs[1]!.id);
-    await seedSettleWave(store, conversationId, first.wave.id, 'PARTIAL', 'FAILED');
-    return;
-  }
-  const b = await seedCompleteContribution(store, conversationId, first.jobs[1]!.id,
-    ready
-      ? 'The requested support window is one release. Retain the old reader for that window, then remove it.'
-      : 'Keep rollback available for one release. If customers require longer support, retain the reader longer. We need that policy from the user.');
-  const comparisonJob = seedJobRecord({ conversationId, waveId: first.wave.id, snapshotId: first.wave.contextSnapshotId!,
-    assignment: assignments[2]!, id: `${first.wave.id}-comparison`, role: 'COMPARE', phase: 2,
-    targetMessageIds: [a, b], visibleMessageIds: [input.triggerMessageId, a, b] });
-  const appendJobs = async (jobs: DiscourseAgentJobRecord[]) => store.addJobsToWave({ conversationId, waveId: first.wave.id, jobs,
+  await store.addJobsToWave({
+    conversationId,
+    waveId: check.wave.id,
+    jobs: [reply],
     expectedConversationRevision: (await store.getConversation(conversationId)).conversation.recordRevision,
-    clientOperationId: `${jobs[0]!.id}:add` });
-  await appendJobs([comparisonJob]);
-  if (slug.endsWith('-stale')) {
-    const running = await seedJobRunning(store, conversationId, comparisonJob.id);
-    await store.updateJob({ conversationId, expectedRevision: running.recordRevision, clientOperationId: `${running.id}:stale`,
-      job: { ...running, recordRevision: running.recordRevision + 1, status: 'CONTEXT_STALE', delivery: 'TERMINAL', finishedAt: DISCOURSE_SEED_TIME } });
-    await seedSettleWave(store, conversationId, first.wave.id, 'STALE', 'CONTEXT_CHANGED');
-    return;
-  }
-  const responding = slug.endsWith('-responding');
-  const comparison: import('../shared/discourse').DiscourseTeamComparison = {
-    kind: 'COMPARISON', summary: ready ? 'Retain rollback support for the agreed release window, then remove the compatibility path.' : 'The answers agree on temporary compatibility. The open question is how long rollback must remain possible.',
-    points: [{ id: 'P1', question: 'How long should rollback remain available?', importance: 'MATERIAL',
-      status: ready ? 'AGREED' : responding ? 'OPEN' : 'NEEDS_USER',
-      explanation: ready
-        ? 'Both answers support temporary compatibility. The user has specified one release, so that sets the removal point.'
-        : 'A ties removal to the rollback window. B proposes one release, but this is a preference, not a verified requirement. Neither answer supports permanent dual readers.',
-      sourceMessageIds: ready ? [input.triggerMessageId, a, b] : [a, b], evidence: [], confidence: 'MEDIUM' }],
-    next: ready ? 'READY' : responding ? 'CONTINUE' : 'NEEDS_USER',
-    reason: ready ? 'The implementation can proceed with the agreed support window.' : responding ? 'Ask the authors to check the scope of their recommendations.' : 'Should rollback remain available for one release or for a longer support period?',
-    actions: responding ? assignments.slice(0, 2).map((assignment) => ({ pointId: 'P1', participantId: assignment.stableParticipantId,
-      task: 'Clarify the rollback requirement and correct any misreading.', expectedBenefit: 'Avoid unnecessary permanent support.', basisMessageIds: [a, b] })) : []
-  };
-  const c = await seedCompleteContribution(store, conversationId, comparisonJob.id, comparison.summary, comparison);
-  if (!responding) {
-    await seedSettleWave(store, conversationId, first.wave.id, ready ? 'COMPLETE' : 'PARTIAL', ready ? 'COMPLETED' : 'NEEDS_USER');
-    return;
-  }
-  const responseJobs = assignments.slice(0, 2).map((assignment, index) => seedJobRecord({ conversationId, waveId: first.wave.id,
-    snapshotId: first.wave.contextSnapshotId!, assignment, id: `${first.wave.id}-response-${index}`, role: 'RESPOND', phase: 3,
-    targetMessageIds: [c], visibleMessageIds: [input.triggerMessageId, a, b, c] }));
-  await appendJobs(responseJobs);
-  await seedCompleteContribution(store, conversationId, responseJobs[0]!.id, 'I did not recommend permanent support.', {
-    kind: 'RESPONSE', responses: [{ pointId: 'P1', stance: 'CLARIFY', answer: 'I did not recommend permanent support. My answer was conditional on the user’s rollback window.',
-      reason: 'C must not turn a condition into a requirement.', evidence: ['Original answer: remove it after the rollback window closes.'] }], newIssues: []
+    clientOperationId: `${reply.id}:add`
   });
-  await seedJobRunning(store, conversationId, responseJobs[1]!.id);
+  if (input.slug === 'discourse-peer-partial') {
+    await seedFailJob(store, conversationId, reply.id);
+    await seedSettleWave(store, conversationId, check.wave.id, 'PARTIAL', 'FAILED');
+    return;
+  }
+  await seedCompleteAnswer(store, conversationId, reply.id,
+    'Correct: they share the scheduler. They still share no records, so the log needs no lock.',
+    { replyToMessageId: checkId });
+  await seedSettleWave(store, conversationId, check.wave.id, 'COMPLETE', 'COMPLETED');
 }
 
 async function seedWavePlan(input: {
@@ -1099,10 +921,7 @@ async function seedWavePlan(input: {
   triggerMessageId: string;
   triggerOrdinal: number;
   contextRevisionId: string;
-  policy: 'DIRECT' | 'PANEL' | 'TEAM';
-  policyVersion?: number;
   assignments: AgentAssignmentSnapshot[];
-  answerAssignments: AgentAssignmentSnapshot[];
   dispatchGate?: DiscourseResponseWaveRecord['dispatchGate'];
 }) {
   const waveId = `${input.conversationId}-${input.suffix}`;
@@ -1111,8 +930,6 @@ async function seedWavePlan(input: {
     id: waveId,
     conversationId: input.conversationId,
     triggerMessageId: input.triggerMessageId,
-    policy: input.policy,
-    policyVersion: input.policyVersion ?? 1,
     assignments: input.assignments,
     sourceMessageIds: [input.triggerMessageId],
     plannedContextRevisionId: input.contextRevisionId,
@@ -1130,13 +947,13 @@ async function seedWavePlan(input: {
     },
     createdAt: DISCOURSE_SEED_TIME
   };
-  const jobs = input.answerAssignments.map((assignment, index) => seedJobRecord({
+  // A peer works first; its author answers after it.
+  const jobs = input.assignments.slice(-1).map((assignment) => seedJobRecord({
     conversationId: input.conversationId,
     waveId,
     snapshotId,
     assignment,
-    id: `${waveId}-answer-${index + 1}`,
-    role: 'ANSWER',
+    id: `${waveId}-answer`,
     phase: 1,
     targetMessageIds: [input.triggerMessageId],
     visibleMessageIds: [input.triggerMessageId]
@@ -1151,7 +968,6 @@ async function seedWavePlan(input: {
     sources: [],
     transcriptOrdinals: [input.triggerOrdinal],
     attachmentIds: [],
-    permissionProfileHash: 'd'.repeat(64),
     budget: {
       inputBytes: 128,
       estimatedInputTokens: 32,
@@ -1182,7 +998,6 @@ function seedJobRecord(input: {
   snapshotId: string;
   assignment: AgentAssignmentSnapshot;
   id: string;
-  role: DiscourseAgentJobRecord['role'];
   phase: number;
   targetMessageIds: string[];
   visibleMessageIds: string[];
@@ -1192,7 +1007,6 @@ function seedJobRecord(input: {
     conversationId: input.conversationId,
     waveId: input.waveId,
     assignment: input.assignment,
-    role: input.role,
     phase: input.phase,
     targetMessageIds: input.targetMessageIds,
     visibleMessageIds: input.visibleMessageIds,
@@ -1272,17 +1086,18 @@ async function seedJobRunning(
   });
 }
 
-async function seedCompleteContribution(
+async function seedCompleteAnswer(
   store: SqliteDiscourseStore,
   conversationId: string,
   jobId: string,
   body: string,
-  team?: Extract<DiscourseAgentJobRecord['result'], { kind: 'CONTRIBUTION' }>['team']
+  peer: { replyToMessageId?: string; requestAuthorResponse?: boolean } = {}
 ): Promise<string> {
   const job = await seedJobRunning(store, conversationId, jobId);
   const message = await store.appendAgentMessage({
     conversationId,
     body,
+    ...(peer.replyToMessageId ? { replyToMessageId: peer.replyToMessageId } : {}),
     stableParticipantId: job.assignment.stableParticipantId,
     participantRevisionId: job.assignment.participantRevisionId,
     displayNameSnapshot: job.assignment.displayNameSnapshot,
@@ -1303,7 +1118,10 @@ async function seedCompleteContribution(
       status: 'COMPLETED',
       delivery: 'TERMINAL',
       freshnessAtCompletion: 'FRESH',
-      result: { kind: 'CONTRIBUTION', outputMessageId: message.id, ...(team ? { team } : {}) },
+      result: {
+        outputMessageId: message.id,
+        ...(peer.requestAuthorResponse === undefined ? {} : { requestAuthorResponse: peer.requestAuthorResponse })
+      },
       finishedAt: DISCOURSE_SEED_TIME
     }
   });
@@ -1327,86 +1145,12 @@ async function seedFailJob(
       delivery: 'TERMINAL',
       error: {
         code: 'PROVIDER_UNAVAILABLE',
-        message: 'The second panelist did not return a response.',
+        message: 'The agent did not return a response.',
         category: 'PROVIDER',
         retryable: true
       },
       finishedAt: DISCOURSE_SEED_TIME
     }
-  });
-}
-
-async function seedCompleteReview(
-  store: SqliteDiscourseStore,
-  conversationId: string,
-  jobId: string,
-  targetMessageId: string,
-  concerns: DiscourseConcernRecord[]
-) {
-  const job = await seedJobRunning(store, conversationId, jobId);
-  await store.completeReviewJob({
-    conversationId,
-    expectedRevision: job.recordRevision,
-    clientOperationId: `${jobId}:completed`,
-    concerns,
-    job: {
-      ...job,
-      recordRevision: job.recordRevision + 1,
-      status: 'COMPLETED',
-      delivery: 'TERMINAL',
-      freshnessAtCompletion: 'FRESH',
-      result: {
-        kind: 'REVIEW',
-        outcome: concerns.length > 0 ? 'CONCERNS' : 'NO_CONCERN_FOUND',
-        reviewedScope: targetMessageId,
-        limitations: [],
-        requiredAccessAvailable: true,
-        concernIds: concerns.map((concern) => concern.id)
-      },
-      finishedAt: DISCOURSE_SEED_TIME
-    }
-  });
-}
-
-function seedConcern(
-  conversationId: string,
-  waveId: string,
-  reviewJob: DiscourseAgentJobRecord,
-  targetMessageId: string
-): DiscourseConcernRecord {
-  return {
-    id: `${reviewJob.id}-concern`,
-    conversationId,
-    waveId,
-    reviewJobId: reviewJob.id,
-    reviewerParticipantRevisionId: reviewJob.assignment.participantRevisionId,
-    targetMessageId,
-    targetClaim: 'Discourse work is completely separate from bounded runtime capacity.',
-    category: 'runtime isolation',
-    severity: 'MATERIAL',
-    confidence: 'HIGH',
-    evidenceStatus: 'LOGICAL_CONTRADICTION',
-    reason: 'The answer overstates isolation and omits that both owners still enforce bounded scheduling.',
-    evidence: 'Task and discourse scheduling are distinct but individually capacity-limited.',
-    suggestedResolution: 'Clarify record ownership while acknowledging bounded runtime capacity.',
-    requiredAccessAvailable: true,
-    recordRevision: 1,
-    createdAt: DISCOURSE_SEED_TIME
-  };
-}
-
-async function seedWavePhase(
-  store: SqliteDiscourseStore,
-  conversationId: string,
-  waveId: string,
-  phase: 'REVIEW' | 'CORRECT'
-) {
-  const wave = requireSeedWave(await store.getConversation(conversationId), waveId);
-  await store.updateWave({
-    conversationId,
-    expectedRevision: wave.recordRevision,
-    clientOperationId: `${waveId}:phase:${phase}`,
-    wave: { ...wave, recordRevision: wave.recordRevision + 1, phase }
   });
 }
 
@@ -1784,6 +1528,7 @@ async function createImplementedTask(
     verificationStatus: 'COMPLETED'
   });
   await completeRun(ctx, started, 'Seed implementation completed.', state.gitSnapshot?.id);
+  await recordReadyOutcome(ctx, started, state.gitSnapshot?.id);
   return { ...state, task: await requireTask(ctx, state.task.id), run: await requireRun(ctx, started.id) };
 }
 
@@ -1861,8 +1606,10 @@ async function createAgentScenario(
     );
     await appendRunEvent(ctx, run, 'IMPLEMENTATION_OUTCOME_BLOCKED', {
       reason:
-        'The provider turn completed, but Task Monki verified that the implementation needs another pass.'
-    });
+        'The provider turn completed, but Task Monki verified that the implementation needs another pass.',
+      cause: 'NO_CHANGE',
+      turnChanged: false
+    }, 'git');
   } else if (variant === 'runtime-lost') {
     await appendRunEvent(ctx, run, 'AGENT_RUNTIME_LOST', { reason: 'Seeded runtime loss.' });
   } else {
@@ -2113,6 +1860,7 @@ async function createReviewScenario(
     });
     if (definition.slug === 'review-stale-after-follow-up') {
       await completeRun(ctx, followUp, 'Seed follow-up completed.', changed.id);
+      await recordReadyOutcome(ctx, followUp, changed.id);
     }
   }
 
@@ -2518,7 +2266,7 @@ async function createRun(
     },
     `seed-run-running:${run.id}`
   );
-  await appendRunEvent(ctx, run, 'PROCESS_STARTED', { pid: 40_000 + ctx.turnCounter }, 'process');
+  await appendRunEvent(ctx, run, 'AGENT_ACTIVITY_RECEIVED', { eventType: 'turn/started' });
   return requireRun(ctx, run.id);
 }
 
@@ -2549,6 +2297,14 @@ async function completeRun(
     finalArtifactId: finalArtifact.id,
     ...extraPayload
   });
+}
+
+/** Task Monki's Git outcome of a seeded completed turn that changed the worktree: it enters Review. */
+async function recordReadyOutcome(ctx: SeedContext, run: RunRecord, afterGitSnapshotId: string | undefined): Promise<void> {
+  await appendRunEvent(ctx, run, 'IMPLEMENTATION_OUTCOME_READY', {
+    ...(afterGitSnapshotId ? { afterGitSnapshotId } : {}),
+    turnChanged: true
+  }, 'git');
 }
 
 async function createInteraction(
@@ -2629,10 +2385,6 @@ async function createInteraction(
     },
     `seed-interaction:${providerRequestId}`
   );
-  await appendRunEvent(ctx, run, 'AGENT_INTERACTION_REQUESTED', {
-    interactionRequestId: interaction.id,
-    type
-  });
   return interaction;
 }
 
@@ -2641,14 +2393,14 @@ async function appendRunEvent(
   run: RunRecord,
   type: Extract<
     DomainEvent['type'],
-    | 'PROCESS_STARTED'
+    | 'AGENT_ACTIVITY_RECEIVED'
     | 'AGENT_RUN_COMPLETED'
     | 'AGENT_RUN_FAILED'
     | 'AGENT_RUN_INTERRUPTED'
+    | 'IMPLEMENTATION_OUTCOME_READY'
     | 'IMPLEMENTATION_OUTCOME_BLOCKED'
     | 'AGENT_MUTATION_AMBIGUOUS'
     | 'AGENT_RUNTIME_LOST'
-    | 'AGENT_INTERACTION_REQUESTED'
     | 'CANCEL_REQUESTED'
   >,
   payload: Record<string, unknown>,
@@ -2782,8 +2534,6 @@ async function recordPr(
     host: 'github.com',
     owner: 'example',
     repo: 'task-monki-seed',
-    ghVersion: 'seed-gh',
-    authStatus: 'AUTHENTICATED',
     status: 'READY'
   });
   await ctx.store.recordPullRequestSync({

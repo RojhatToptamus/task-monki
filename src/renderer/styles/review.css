@@ -6,11 +6,14 @@
 /* --review-num is the review's gutter: wide enough for its largest line number and
    the comment "+" beside it, the same for every file. Threads start at the code
    column after the marker. */
-.tm-review { --review-index-width: 248px; --review-marker: 18px; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.tm-review { --review-index-width: 248px; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+/* The marker column, wherever a file is read: in the Review, and on its own. */
+.tm-review, .tm-review-file { --review-marker: 18px; }
 
 /* The toolbar: the mode, in one place in both, then the review's state, and in
    the Diff what is compared and the view; then the review action. */
-.tm-review__bar { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: var(--h-bar); padding: 0 16px 0 8px; border-bottom: 1px solid var(--hair); }
+/* The bar's controls start on the task's gutter, under the first tab's label and over the guide. */
+.tm-review__bar { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: var(--h-bar); padding: 0 var(--tm-gutter); border-bottom: 1px solid var(--hair); }
 .tm-review__modes { flex: 0 0 auto; }
 :is(.tm-review__modes, .tm-review__rail-switch) .segmented__btn { height: var(--h-compact); font-size: var(--t-help); }
 .tm-review__rail-switch { flex: 0 0 auto; margin: 8px 8px 0; }
@@ -344,8 +347,7 @@
 .tm-review__request-reason { align-self: center; max-width: 280px; color: var(--muted); font-size: var(--t-help); }
 
 /* The request sheet rises over the diff from the summary that opens it, without blocking it. */
-.tm-review-sheet { position: absolute; bottom: calc(100% + 8px); right: 16px; z-index: var(--layer-menu); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(600px, calc(100% - var(--review-index-width) - 32px)); max-height: min(520px, 54vh); border-radius: var(--r); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); transform-origin: bottom right; animation: tm-review-sheet-in var(--motion-standard) var(--ease-out); }
-@keyframes tm-review-sheet-in { from { opacity: 0; transform: scale(0.96); } }
+.tm-review-sheet { position: absolute; bottom: calc(100% + 8px); right: 16px; z-index: var(--layer-menu); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(600px, calc(100% - var(--review-index-width) - 32px)); max-height: min(520px, 54vh); border-radius: var(--r); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); transform-origin: bottom right; }
 .tm-review-sheet__head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 4px 14px; }
 .tm-review-sheet__head h2 { flex: 1; margin: 0; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); }
 .tm-review-sheet__head .tm-iconbtn { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
@@ -382,3 +384,6 @@
 .tm-review-brief__round .tm-review-brief__label .ghost-button { margin-left: auto; }
 /* A re-review marks an earlier finding still open, or a new one, beside its severity. */
 .tm-review-thread__round { color: var(--muted); font-size: var(--t-help); white-space: nowrap; }
+/* A step's failure: across the pane under the bar, square as the pane's notices are, or above the foot's step. */
+.tm-review__error { border-radius: 0; padding: 8px 16px; }
+.tm-review__foot-error { margin: 0 16px 8px; }

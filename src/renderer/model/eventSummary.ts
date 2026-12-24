@@ -37,21 +37,6 @@ export function summarizeEvent(event: DomainEvent): EventSummary {
         label: 'Agent update',
         detail: summarizeAgentEvent(stringField(payload, 'eventType'), stringField(payload, 'messageText'))
       };
-    case 'AGENT_GOAL_UPDATED':
-      return {
-        label: 'Provider goal updated',
-        detail: `Sync ${stringField(payload, 'syncState') ?? 'UNKNOWN'}, provider status ${stringField(payload, 'providerStatus') ?? 'unknown'}`
-      };
-    case 'AGENT_GOAL_CLEARED':
-      return {
-        label: 'Provider goal cleared',
-        detail: 'Task Monki’s task goal remains authoritative.'
-      };
-    case 'AGENT_GOAL_SYNC_FAILED':
-      return {
-        label: 'Provider goal sync unconfirmed',
-        detail: 'The task goal was not automatically resubmitted.'
-      };
     case 'AGENT_PLAN_REVISED':
       return {
         label: 'Provider plan revised',
@@ -109,11 +94,6 @@ export function summarizeEvent(event: DomainEvent): EventSummary {
           stringField(payload, 'reason') ??
           'Task Monki will not automatically resubmit this mutation.'
       };
-    case 'AGENT_REVIEW_POLICY_VIOLATION':
-      return {
-        label: 'Review changed Git state',
-        detail: 'Independent Git evidence changed during a read-only review.'
-      };
     case 'AGENT_RUNTIME_LOST':
       return {
         label: 'Agent runtime lost',
@@ -124,10 +104,6 @@ export function summarizeEvent(event: DomainEvent): EventSummary {
         label: 'Agent runtime reconciled',
         detail: `Status ${stringField(payload, 'status') ?? 'unknown'}, recovery ${stringField(payload, 'recoveryState') ?? 'unknown'}`
       };
-    case 'PROCESS_STARTED':
-      return { label: 'Process started', detail: `PID ${numberField(payload, 'pid') ?? 'unknown'}.` };
-    case 'PROCESS_EXITED':
-      return { label: 'Process exited', detail: `Exit ${nullableNumberField(payload, 'exitCode') ?? 'unknown'}.` };
     case 'GITHUB_PREFLIGHT_COMPLETED':
       return {
         label: 'GitHub checked',
@@ -150,8 +126,6 @@ export function summarizeEvent(event: DomainEvent): EventSummary {
       return { label: 'Merge state synced', detail: stringField(payload, 'status') ?? 'Merge status updated.' };
     case 'GITHUB_SYNC_FAILED':
       return { label: 'GitHub sync failed', detail: stringField(payload, 'error') ?? 'Inspect GitHub evidence.' };
-    case 'PROMPT_REFINED':
-      return { label: 'Prompt refined', detail: 'Structured prompt generated from short input.' };
     case 'TRANSITION_COMPLETED':
       return { label: 'Workflow moved', detail: transitionCompletedDetail(payload) };
     case 'TRANSITION_BLOCKED':
@@ -215,9 +189,4 @@ function stringField(payload: Record<string, unknown>, key: string): string | un
 function numberField(payload: Record<string, unknown>, key: string): number | undefined {
   const value = payload[key];
   return typeof value === 'number' ? value : undefined;
-}
-
-function nullableNumberField(payload: Record<string, unknown>, key: string): number | null | undefined {
-  const value = payload[key];
-  return typeof value === 'number' || value === null ? value : undefined;
 }

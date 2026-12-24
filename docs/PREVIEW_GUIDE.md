@@ -137,7 +137,7 @@ env:
 Secret values stay out of agent messages and ordinary logs. Changes affect the
 next start for every preview using that reference. Removing a binding keeps the
 stored value. Deleting a value can prevent those previews from starting again.
-Optional **Remember on this Mac** uses the macOS Keychain. Locking closes the
+Optional **Remember on this computer** uses the macOS Keychain. Locking closes the
 keystore session without changing the environment of processes already running.
 
 ## Jobs and retained data

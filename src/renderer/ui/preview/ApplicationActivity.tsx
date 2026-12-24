@@ -10,17 +10,20 @@ const hasLogs = (service: Pick<ServiceStatus, 'type'>) => ['command', 'worker', 
  * data kept across stops, and the runs themselves. The table keeps one shape in every state so
  * nothing jumps when a run becomes ready.
  */
-export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onConfigureLogs, onOpenAddress }: {
+export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onConfigureLogs, onOpenAddress, addresses = true }: {
   status?: PreviewStatus;
+  /** Whether a service can have an address here; a runner's is not reached at one, so it has no column. */
+  addresses?: boolean;
   /** Opens a serving address; without it addresses are text with their copy menu. */
   onOpenAddress?(address: PreviewAddress): void;
   restoredRun?: boolean;
   onLogs(attemptId: string, source?: string, failure?: boolean): void;
-  onAsRun(attempt: AttemptSummary): void;
+  /** Shows a run's configuration; without it, the configuration stays with the runner. */
+  onAsRun?(attempt: AttemptSummary): void;
   onConfigureLogs?(services: string[]): void;
 }) {
   const attempt = status?.candidate ?? status?.latest ?? status?.active;
-  if (!attempt) return <p className="tm-application-preview__empty">No runs yet.</p>;
+  if (!attempt) return <p className="tm-application-preview__empty">No runs</p>;
   const entries = Object.entries(attempt.services ?? {});
   const services = entries.filter(([, service]) => service.type !== 'job');
   const external = entries.filter(([, service]) => service.type === 'attach' || service.type.startsWith('external-')).map(([id]) => id);
@@ -52,7 +55,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
                   <th scope="col">Service</th>
                   <th scope="col">Type</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Address</th>
+                  {addresses ? <th scope="col">Address</th> : null}
                   <th scope="col"><span className="tm-visually-hidden">Actions</span></th>
                 </tr>
               </thead>
@@ -64,11 +67,13 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
                       <th scope="row"><span className="tm-application-preview__service-name" title={id}>{id}</span></th>
                       <td>{serviceTypeLabel(service.type)}</td>
                       <td><StateWord service={service} /></td>
-                      <td className="tm-application-preview__endpoint">
-                        {address ? (
-                          <PreviewAddressActions name={id} address={address} onOpen={onOpenAddress} />
-                        ) : retained(id) ? 'Data kept' : null}
-                      </td>
+                      {addresses ? (
+                        <td className="tm-application-preview__endpoint">
+                          {address ? (
+                            <PreviewAddressActions name={id} address={address} onOpen={onOpenAddress} />
+                          ) : retained(id) ? 'Data kept' : null}
+                        </td>
+                      ) : null}
                       <td>{logsFor(id === 'Application' ? undefined : id, service)}</td>
                     </tr>
                   );
@@ -120,9 +125,11 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
                     Logs
                   </button>
                 ) : null}
-                <button className="ghost-button" aria-label={`Run configuration at ${run.time}`} onClick={() => onAsRun(run.attempt)}>
-                  Run configuration
-                </button>
+                {onAsRun ? (
+                  <button className="ghost-button" aria-label={`Run configuration at ${run.time}`} onClick={() => onAsRun(run.attempt)}>
+                    Run configuration
+                  </button>
+                ) : null}
               </span>
             </div>
           ))}

@@ -48,7 +48,7 @@ export interface AgentReviewResolvedFinding {
 }
 
 export interface AgentReviewResult {
-  /** The stored result's shape, unchanged since schema 13; the walkthrough written with it is kept apart. */
+  /** The stored result's shape; the walkthrough written with it is kept apart. */
   schemaVersion: 'agent-review/v1';
   verdict: 'PASSED' | 'NEEDS_CHANGES' | 'INCONCLUSIVE';
   summary: string;
@@ -128,13 +128,12 @@ export type ReviewFindingDecision =
  * The agent's reply to the person's latest request after a review: which items
  * it left to them (`decisionItems`, of the request `instructionId`), and whether
  * any of those still waits on them. Accepting each of those answers settles the
- * wait (`awaitsDecision`). A reply recorded before SQLite migration 14 holds
- * only whether it waits.
+ * wait (`awaitsDecision`).
  */
 export interface ReviewRequestAnswerState {
   awaitingDecision: boolean;
-  instructionId?: string;
-  decisionItems?: number[];
+  instructionId: string;
+  decisionItems: number[];
 }
 
 /** Decisions on answers kept per review; a review that reaches it must be run again. */
@@ -184,7 +183,7 @@ export function acceptedRequestItems(
 
 /** An answer the agent left to the person is not accepted yet, by the decisions recorded so far, whenever they came. */
 export function awaitsDecision(
-  answer: Required<Pick<ReviewRequestAnswerState, 'instructionId' | 'decisionItems'>>,
+  answer: Pick<ReviewRequestAnswerState, 'instructionId' | 'decisionItems'>,
   decisions: readonly ReviewRequestItemDecision[]
 ): boolean {
   const accepted = acceptedRequestItems(decisions, answer.instructionId);

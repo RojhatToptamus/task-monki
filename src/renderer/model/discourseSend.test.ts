@@ -23,9 +23,9 @@ describe('Discourse send preparation', () => {
       { agentProfileId: 'builtin.lead', runtimeId: 'codex', modelId: 'a' }
     ];
     expect(
-      discoursePendingConversationFingerprint('Title', 'PANEL', selections)
+      discoursePendingConversationFingerprint('Title', 'CHAT', selections)
     ).toBe(
-      discoursePendingConversationFingerprint('Title', 'PANEL', [
+      discoursePendingConversationFingerprint('Title', 'CHAT', [
         ...selections
       ].reverse())
     );

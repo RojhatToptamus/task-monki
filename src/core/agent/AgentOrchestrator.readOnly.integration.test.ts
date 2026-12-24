@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { ScriptedAgentRuntimeAdapter } from '../../testSupport/taskMonkiScenario';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { git } from '../git/gitCli';
 import { AppEventBus } from '../runner/AppEventBus';
 import { SqliteAgentRuntimeStore } from '../storage/SqliteAgentRuntimeStore';
@@ -470,7 +470,7 @@ interface ReadOnlyFixture {
 }
 
 async function createFixture(name: string): Promise<ReadOnlyFixture> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), `task-monki-read-only-${name}-`));
+  const root = await testDirectory(`task-monki-read-only-${name}-`);
   const repositoryPath = path.join(root, 'repository');
   await fs.mkdir(repositoryPath);
   await git(repositoryPath, ['init']);

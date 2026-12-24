@@ -1,6 +1,10 @@
 import { useMemo, useState, type RefObject } from 'react';
 import { CornerDownLeft, CornerUpLeft, X } from 'lucide-react';
 import type { AgentModel, AgentRuntimeState, AskSubject, SideQuestionModelChoice } from '../../shared/contracts';
+import { effectiveConnectionId, type ConnectionSummary } from '../../shared/connections';
+import type { ConnectionCatalog } from '../../shared/connectionCatalog';
+import { resolveReasoningEffort } from '../model/agentExecutionSettings';
+import { connectionRuntimeState } from '../model/connections';
 import type { AgentConversationRecords } from '../model/agentRecords';
 import { runtimeExecutionUnavailableReason } from '../model/runtimeReadiness';
 import { AgentModelSelector } from './AgentModelSelector';
@@ -9,6 +13,7 @@ import { askPlaceholder, askSubjectLabel, sideQuestionFollowUp, sideQuestionSnap
 import { canStopTaskRun } from '../model/runProgress';
 import { ConversationPanel } from './ConversationPanel';
 import { Tooltip } from './Tooltip';
+import { OutboxMessages, useOutbox } from './outbox';
 import { Turn, UnattachedMessages, unattachedInstructions, useSessionTurns, WorkingLine } from './SessionTurns';
 
 export interface AskConversation {
@@ -20,6 +25,10 @@ export interface AskConversation {
   /** Ends the thread: its read-only snapshot is removed; its runs stay in Debug. */
   end(threadId: string): Promise<void>;
   readArtifact?(id: string): Promise<string>;
+  /** The host answers on its own runtime and model, so the panel offers no choice: a runner's operator's. */
+  hostChooses?: boolean;
+  /** Why asking and stopping wait: the runner is away. */
+  held?: string;
 }
 
 /**
@@ -30,7 +39,7 @@ export interface AskConversation {
  * uses an answer; while the agent works, answers read a snapshot of the worktree.
  */
 export function AskPanel({
-  conversation, defaultModel, models, runtimes, onDiscoverModels, threadId, implementationActive, draft, onDraftChange,
+  conversation, defaultModel, models, runtimes, connections, catalogs, onDiscoverModels, threadId, implementationActive, draft, onDraftChange,
   subject, onSubjectChange, subjectNames, answerAction, focusToken, onClose, returnFocusRef, docked, autoFocus
 }: {
   conversation: AskConversation;
@@ -38,6 +47,9 @@ export function AskPanel({
   defaultModel: SideQuestionModelChoice;
   models: AgentModel[];
   runtimes: AgentRuntimeState[];
+  /** This computer's connections: Ask offers the models of the task session's (`defaultModel.connectionId`) alone. */
+  connections?: readonly ConnectionSummary[];
+  catalogs?: readonly ConnectionCatalog[];
   onDiscoverModels?(runtimeId: string): Promise<void>;
   threadId: string;
   /** The implementation agent is working, so answers read a snapshot taken when asked. */
@@ -58,12 +70,21 @@ export function AskPanel({
   docked?: boolean;
   autoFocus?: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
   const [choice, setChoice] = useState(defaultModel);
+  // The run the person pressed Stop on, and why stopping it failed: the control says stopping at once.
+  const [stopping, setStopping] = useState<{ runId: string; error?: string }>();
+  // The session's connection, shown even where the person hid it from other pickers: Ask runs on nothing else.
+  const sessionConnection = effectiveConnectionId(defaultModel.runtimeId, defaultModel.connectionId);
+  const askConnections = useMemo(() => connections?.filter((connection) => connection.id === sessionConnection)
+    .map((connection) => ({ ...connection, hidden: false })), [connections, sessionConnection]);
   const chosenModel = models.find((model) => model.runtimeId === choice.runtimeId && model.model === choice.model);
-  const unavailable = runtimeExecutionUnavailableReason(
-    runtimes.find((runtime) => runtime.preflight.runtime.id === choice.runtimeId), 'SIDE_QUESTION'
-  );
+  // Ask waits on the session's connection's own readiness, not the runtime's own login's.
+  const askRuntime = runtimes.find((runtime) => runtime.preflight.runtime.id === choice.runtimeId);
+  const askConnection = connections?.find((connection) => connection.id === sessionConnection);
+  const unavailable = conversation.held ?? (conversation.hostChooses ? undefined : runtimeExecutionUnavailableReason(
+    askRuntime && connectionRuntimeState(askRuntime, askConnection, catalogs?.find((catalog) => catalog.connectionId === askConnection?.id)),
+    'SIDE_QUESTION'
+  ));
   const questions = useMemo(() => sideThreadQuestions(conversation.records.instructions, threadId), [conversation.records.instructions, threadId]);
   const runs = useMemo(
     () => conversation.records.runs.filter((run) => questions.some((question) => question.runId === run.id)),
@@ -78,6 +99,8 @@ export function AskPanel({
   });
   const active = runs.find((run) => isActiveRunStatus(run.status));
   const unattached = unattachedInstructions(questions, runs);
+  const outbox = useOutbox((id) => questions.some((question) => question.id === id));
+  const stopError = stopping?.runId === active?.id ? stopping?.error : undefined;
   const placeholder = askPlaceholder(subject);
 
   return (
@@ -89,7 +112,7 @@ export function AskPanel({
       docked={docked}
       autoFocus={autoFocus}
       focusToken={focusToken}
-      tools={
+      tools={conversation.hostChooses ? undefined : (
         <AgentModelSelector
           label="Ask model"
           presentation="compact"
@@ -99,33 +122,41 @@ export function AskPanel({
           reasoningEffort={choice.reasoningEffort ?? ''}
           models={models}
           runtimes={runtimes}
+          {...(askConnections ? { connections: askConnections, activeConnections: { [defaultModel.runtimeId]: sessionConnection }, ...(catalogs ? { catalogs } : {}) } : {})}
+          {...(choice.connectionId ? { connectionId: choice.connectionId } : {})}
           disabled={Boolean(active)}
           showSelectionError={false}
           showRuntimeLabel={false}
           onDiscoverModels={onDiscoverModels}
-          onSelectionChange={(runtimeId, modelId) => {
+          onSelectionChange={(runtimeId, modelId, kept) => {
             const next = models.find((candidate) => candidate.id === modelId && candidate.runtimeId === runtimeId);
-            setChoice({ runtimeId, model: next?.model, modelProvider: next?.modelProvider, reasoningEffort: next?.defaultReasoningEffort });
+            // Ask runs on the task session's connection whatever model is chosen.
+            setChoice({ runtimeId, model: next?.model, modelProvider: next?.modelProvider, reasoningEffort: resolveReasoningEffort(next, kept),
+              ...(defaultModel.connectionId ? { connectionId: defaultModel.connectionId } : {}) });
           }}
           onReasoningEffortChange={(reasoningEffort) => setChoice({ ...choice, reasoningEffort: reasoningEffort || undefined })}
         />
-      }
+      )}
       composer={{
         placeholder,
-        hint: unavailable ?? '',
-        disabled: Boolean(active || unavailable),
+        hint: unavailable ?? stopError ?? '',
+        held: Boolean(active || unavailable),
         draft,
         onDraftChange,
-        onSubmit: async (text) => {
-          await conversation.ask({ threadId, text, messageId: crypto.randomUUID(), model: choice, ...(subject ? { subject } : {}) });
+        sending: outbox.sending,
+        onSubmit: (text) => {
+          const asked = { threadId, text, ...(conversation.hostChooses ? {} : { model: choice }), ...(subject ? { subject } : {}) };
+          outbox.send(text, (messageId) => conversation.ask({ ...asked, messageId }));
           onSubjectChange(undefined);
         },
-        secondary: active && canStopTaskRun(active)
-          ? { label: 'Stop', disabled: busy || active.status === 'INTERRUPTING', onClick: async () => {
-              setBusy(true);
-              try { await conversation.stop(active.id); } finally { setBusy(false); }
-            } }
-          : undefined,
+        ...(active && canStopTaskRun(active) ? { stop: {
+          stopping: active.status === 'INTERRUPTING' || (stopping?.runId === active.id && !stopping.error),
+          held: Boolean(conversation.held),
+          onStop: () => {
+            setStopping({ runId: active.id });
+            conversation.stop(active.id).catch((caught: unknown) => setStopping({ runId: active.id, error: caught instanceof Error ? caught.message : String(caught) }));
+          }
+        } } : {}),
         above: subject ? (
           <div className="tm-ask__subject">
             <CornerUpLeft size={13} aria-hidden="true" />
@@ -139,14 +170,14 @@ export function AskPanel({
         ) : undefined
       }}
     >
-      {turns.map((turn) => {
+      {turns.map((turn, index) => {
         const question = questions.find((candidate) => candidate.id === turn.opener?.key);
         const answer = turn.state === 'completed' ? sideQuestionFollowUp(turn) : undefined;
         const snapshot = sideQuestionSnapshotNote(question);
         return (
           <div key={turn.key} className="tm-side-conversation__exchange">
             {question?.subject ? <p className="tm-ask__about">{askSubjectLabel(question.subject, subjectNames)}</p> : null}
-            <Turn turn={turn} onReadArtifact={conversation.readArtifact} />
+            <Turn turn={turn} billedBefore={turns[index - 1]?.run.billing} onReadArtifact={conversation.readArtifact} />
             {snapshot ? <p className="tm-side-conversation__note">{snapshot}</p> : null}
             {answer ? (
               <button type="button" className="ghost-button" onClick={() => answerAction.onUse(answer)}>
@@ -158,9 +189,12 @@ export function AskPanel({
         );
       })}
       <UnattachedMessages instructions={unattached} />
-      {active && (active.status === 'QUEUED' || active.status === 'STARTING' || !turns.at(-1)?.entries.length) ? (
-        <WorkingLine label={active.status === 'INTERRUPTING' ? 'Stopping…' : implementationActive ? 'Reading a snapshot…' : 'Reading the task…'} since={active.startedAt} />
-      ) : null}
+      <OutboxMessages messages={outbox.messages} onRetry={outbox.retry} onEdit={(message) => {
+        outbox.discard(message.id);
+        if (!draft.trim()) onDraftChange(message.text);
+      }} />
+      <WorkingLine active={Boolean(active && (active.status === 'QUEUED' || active.status === 'STARTING' || !turns.at(-1)?.entries.length))}
+        label={active?.status === 'INTERRUPTING' ? 'Stopping…' : implementationActive ? 'Reading a snapshot…' : 'Reading the task…'} since={active?.startedAt ?? ''} />
     </ConversationPanel>
   );
 }

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import type {
   AgentExecutionSettings,
   AgentRunMode,
@@ -15,12 +15,16 @@ import type {
 } from '../../../shared/contracts';
 import { addTestRepository } from '../../../testSupport/repositoryFixture';
 import { git } from '../../git/gitCli';
+import { configureAgentGitHostFolder } from '../../git/gitHostCredentials';
 import { ReadOnlySnapshotService } from '../../git/ReadOnlySnapshotService';
-import { AgentOrchestrator } from '../AgentOrchestrator';
+import { AgentOrchestrator, type TurnConnectionGate } from '../AgentOrchestrator';
+import { ConnectionRefusedError } from '../AgentConnectionRefusal';
 import {
   AgentMutationAmbiguousError,
-  AgentRuntimeDeliveryError
+  AgentRuntimeDeliveryError,
+  type AgentConnectionLaunch
 } from '../AgentRuntimeAdapter';
+import type { ConnectionSignInStep } from '../../../shared/connections';
 import { AgentRuntimeArtifactMutationAmbiguousError } from '../AgentRuntimeStore';
 import { createAgentSessionAccessEpoch } from '../AgentRuntimeOwnership';
 import { AppEventBus } from '../../runner/AppEventBus';
@@ -29,7 +33,10 @@ import { SqliteAgentRuntimeStore } from '../../storage/SqliteAgentRuntimeStore';
 import type { ApplicationPersistence } from '../../storage/sqlite/ApplicationPersistence';
 import { writeNodeExecutable } from '../../../testSupport/fakeExecutable';
 import { openTestPersistence } from '../../../testSupport/persistenceFixture';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import {
+  CODEX_CONNECTION_MISMATCH_MESSAGE,
+  CODEX_UNKNOWN_CONNECTION_MESSAGE,
   CodexAppServerAdapter,
   type CodexAppServerAdapterOptions
 } from './CodexAppServerAdapter';
@@ -41,8 +48,14 @@ import {
   CodexAmbiguousMutationError,
   type CodexRpcClient
 } from './CodexRpcClient';
+import { resolveCodexRuntime } from './CodexRuntimeResolver';
 
 const APP_SERVER_INTEGRATION_TIMEOUT_MS = 20_000;
+
+
+// Read-only turns share one isolated home for the life of the process, by design; these
+// tests made it in their own temporary folder, so they remove it.
+afterAll(() => fs.rm(path.join(os.tmpdir(), 'task-monki-isolated-home'), { recursive: true, force: true }));
 
 describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, () => {
   it.each([
@@ -88,7 +101,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     scope,
     purpose
   }) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-scoped-app-server-'));
+    const dir = await testDirectory('task-monki-scoped-app-server-');
     const executable = await writeFakeCodexExecutable(dir, 'scoped');
     const workspacePath = path.join(dir, 'read-only-workspace');
     await fs.mkdir(workspacePath, { mode: 0o700 });
@@ -363,7 +376,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       status: 'RECOVERY_REQUIRED', delivery: 'AMBIGUOUS'
     }
   ] as const)('blocks prompt delivery when the read-only thread contract fails ($mode)', async ({ mode, message, status, delivery }) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-scoped-mcp-failure-'));
+    const dir = await testDirectory('task-monki-scoped-mcp-failure-');
     const executable = await writeFakeCodexExecutable(
       dir,
       mode
@@ -457,7 +470,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     'scoped-model-reroute',
     'scoped-model-reroute-before-ack'
   ] as const)('fails a read-only turn when Codex reroutes the selected model (%s)', async (mode) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-scoped-reroute-'));
+    const dir = await testDirectory('task-monki-scoped-reroute-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const workspacePath = path.join(dir, 'read-only-workspace');
     await fs.mkdir(workspacePath, { mode: 0o700 });
@@ -539,7 +552,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('lets a read-only review of a linked worktree or its snapshot read Git metadata without the person\'s Git configuration', async () => {
-    const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-review-git-metadata-')));
+    const dir = await fs.realpath(await testDirectory('task-monki-review-git-metadata-'));
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     await git(repositoryDir, ['init', '-q', '-b', 'main']);
@@ -658,13 +671,22 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         await adapter.shutdown();
       }
     };
+    // The isolated HOME is never a fixed folder in the shared /tmp: another user of the host could
+    // make it first and fill it with an `.npmrc` or a Git configuration the review's tools read.
+    const planted = path.join(os.tmpdir(), 'task-monki-isolated-home');
+    await fs.mkdir(planted, { recursive: true });
     try {
       for (const [label, kind] of [['linked', 'WORKTREE'], ['snapshot', 'WORKTREE_SNAPSHOT']] as const) {
         const { checkout, config } = await review(label, kind);
         expect(config.permissions[config.default_permissions]!.filesystem).toMatchObject({ [checkout]: 'read', [commonDir]: 'read' });
         expect(config.allow_login_shell).toBe(false);
-        // Tools that write under ~ write outside the checkout the review must leave unchanged.
-        expect(config.shell_environment_policy.set).toMatchObject({ GIT_CONFIG_GLOBAL: '/dev/null', HOME: path.join(os.tmpdir(), 'task-monki-isolated-home') });
+        // Tools that write under ~ write outside the checkout the review must leave unchanged, in a
+        // folder the runtime made for itself and removed at its shutdown.
+        const home = config.shell_environment_policy.set.HOME!;
+        expect(config.shell_environment_policy.set).toMatchObject({ GIT_CONFIG_GLOBAL: '/dev/null' });
+        expect(path.dirname(home)).toBe(os.tmpdir());
+        expect(path.basename(home)).toMatch(/^task-monki-isolated-home-.+/u);
+        await expect(fs.access(home)).rejects.toMatchObject({ code: 'ENOENT' });
       }
     } finally {
       await snapshots.sweep([repositoryDir]);
@@ -672,7 +694,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('ignores a stale reroute and fences the matching Task-owned review reroute', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-review-reroute-'));
+    const dir = await testDirectory('task-monki-review-reroute-');
     const workspacePath = path.join(dir, 'review-workspace');
     await fs.mkdir(workspacePath, { mode: 0o700 });
     const workspace = await fs.realpath(workspacePath);
@@ -1003,9 +1025,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('rejects a missing read-only attachment before starting a provider thread', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-scoped-attachment-preflight-')
-    );
+    const dir = await testDirectory('task-monki-scoped-attachment-preflight-');
     const executable = await writeFakeCodexExecutable(dir, 'scoped');
     const workspacePath = path.join(dir, 'read-only-workspace');
     await fs.mkdir(workspacePath, { mode: 0o700 });
@@ -1175,7 +1195,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       ? 'INTERRUPTED' as const
       : scenario.terminalStatus
   }))))('$name ($purpose)', async ({ mode, action, terminalStatus, purpose }) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-scoped-interrupt-'));
+    const dir = await testDirectory('task-monki-scoped-interrupt-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const workspacePath = path.join(dir, 'read-only-workspace');
     await fs.mkdir(workspacePath, { mode: 0o700 });
@@ -1493,9 +1513,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     expectedSource,
     terminationFailure
   }) => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-scoped-unexpected-request-')
-    );
+    const dir = await testDirectory('task-monki-scoped-unexpected-request-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const workspacePath = path.join(dir, 'read-only-workspace');
     await fs.mkdir(workspacePath, { mode: 0o700 });
@@ -1569,7 +1587,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         generationKey: `generation-${mode}`,
         executionContext,
         prompt: 'Inspect this repository without changing it.',
-        priority: 'DISCOURSE_BACKGROUND',
+        priority: 'DISCOURSE_RESPONSE',
         clientOperationId: `unexpected-request-run-${mode}`,
         createdAt: new Date().toISOString()
       });
@@ -1624,6 +1642,10 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         }
       });
       expect(outbound.map((message) => message.method)).toContain('turn/interrupt');
+      if (expectsTerminalNotification) {
+        // Codex confirmed the stop, so the shared App Server keeps serving.
+        expect(server.status).toBe('READY');
+      }
     } finally {
       terminate?.mockRestore();
       await orchestrator.shutdown();
@@ -1632,7 +1654,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('can initialize again after a confirmed idle shutdown', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-app-server-reenable-'));
+    const dir = await testDirectory('task-monki-app-server-reenable-');
     const executable = await writeFakeCodexExecutable(dir);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const adapter = createCodexAdapter(store, new AppEventBus(), {
@@ -1664,7 +1686,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('does not report ready when the live Codex model catalog is empty', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-app-server-empty-models-'));
+    const dir = await testDirectory('task-monki-app-server-empty-models-');
     const executable = await writeFakeCodexExecutable(dir, 'empty-models');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const adapter = createCodexAdapter(store, new AppEventBus(), {
@@ -1695,9 +1717,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('preserves an explicit Codex model provider that model/list cannot identify', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-app-server-model-provider-')
-    );
+    const dir = await testDirectory('task-monki-app-server-model-provider-');
     const executable = await writeFakeCodexExecutable(dir);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const adapter = createCodexAdapter(store, new AppEventBus(), {
@@ -1754,9 +1774,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('rejects an explicit model that is absent after a forced catalog refresh', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-app-server-missing-model-')
-    );
+    const dir = await testDirectory('task-monki-app-server-missing-model-');
     const executable = await writeFakeCodexExecutable(dir);
     const adapter = createCodexAdapter(
       await openCodexTaskStore(path.join(dir, 'store')),
@@ -1843,7 +1861,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const emitted: unknown[] = [];
     const unsubscribe = events.on((event) => emitted.push(event));
     const adapterInternals = adapter as unknown as {
-      appendTurnOutput(turnId: string, source: string, text: string): Promise<void>;
+      appendTurnOutput(turnId: string, source: { method: string; itemId?: string }, text: string): Promise<void>;
       flushBufferedOutput(runId: string, releaseCredentialCarry?: boolean): Promise<void>;
       handleItem(
         threadId: string,
@@ -1887,7 +1905,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     try {
       await adapterInternals.appendTurnOutput(
         'turn-late-task-item',
-        'agentMessage',
+        { method: 'agentMessage' },
         'Late output must not be stored.'
       );
       await adapterInternals.flushBufferedOutput(run.id, true);
@@ -1933,7 +1951,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('replaces a one-way supervisor for an explicit safe runtime restart', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-app-server-restart-'));
+    const dir = await testDirectory('task-monki-app-server-restart-');
     const executable = await writeFakeCodexExecutable(dir);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const adapter = createCodexAdapter(store, new AppEventBus(), {
@@ -1944,13 +1962,9 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     });
 
     await adapter.initialize();
-    await adapter.updateRuntimeConfig({
+    await adapter.configureRuntime({
       executable,
-      toolSettings: {
-        webSearchMode: 'cached',
-        mcpServers: 'all',
-        apps: 'disabled'
-      },
+      options: { webSearch: 'cached', mcpServers: 'on', apps: 'off' },
       restart: true
     });
 
@@ -1969,9 +1983,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('uses Codex native unrestricted permissions for Full access', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-full-access-'));
+    const dir = await testDirectory('task-monki-codex-full-access-');
     const worktreePath = path.join(dir, 'worktree');
     await fs.mkdir(worktreePath);
+    const agentFolder = path.join(dir, 'agent-git-host');
+    await configureAgentGitHostFolder(agentFolder);
     const executable = await writeFakeCodexExecutable(dir);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const adapter = createCodexAdapter(store, new AppEventBus(), {
@@ -2033,13 +2049,23 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       expect((start?.params as { config?: unknown }).config).not.toHaveProperty(
         'permissions'
       );
+      // The person's own shell policy stays, with the agent's Git settings set over it and no
+      // `include_only` of theirs to drop them.
+      expect((start?.params as { config?: Record<string, unknown> }).config).toMatchObject({
+        'shell_environment_policy.set.GIT_CONFIG_KEY_0': 'credential.helper',
+        'shell_environment_policy.set.GIT_TERMINAL_PROMPT': '0',
+        'shell_environment_policy.set.GH_CONFIG_DIR': agentFolder,
+        'shell_environment_policy.include_only': []
+      });
+      expect((start?.params as { config?: unknown }).config).not.toHaveProperty('shell_environment_policy');
     } finally {
       await adapter.shutdown();
+      await configureAgentGitHostFolder(undefined);
     }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it.each([false, true])('keeps Design filesystem access scoped with command network %s', async (networkAccess) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-skills-app-server-'));
+    const dir = await testDirectory('task-monki-design-skills-app-server-');
     const executable = await writeFakeCodexExecutable(dir);
     const designSkillRoot = await fs.realpath(path.resolve('resources/design-skills'));
     const store = await openCodexTaskStore(path.join(dir, 'store'));
@@ -2123,7 +2149,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('registers the narrow Design browser tool and omits returned images from durable records', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-browser-tool-'));
+    const dir = await testDirectory('task-monki-design-browser-tool-');
     const executable = await writeFakeCodexExecutable(dir, 'design-browser');
     const designSkillRoot = await fs.realpath(path.resolve('resources/design-skills'));
     const store = await openCodexTaskStore(path.join(dir, 'store'));
@@ -2208,7 +2234,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('forks Design history into an exact permission scope when later references change', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-reference-scope-'));
+    const dir = await testDirectory('task-monki-design-reference-scope-');
     const executable = await writeFakeCodexExecutable(dir, 'profile-rebind');
     const designSkillRoot = await fs.realpath(path.resolve('resources/design-skills'));
     const store = await openCodexTaskStore(path.join(dir, 'store'));
@@ -2285,6 +2311,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       .managedAttachments;
 
     expect(firstConfig.default_permissions).not.toBe(laterConfig.default_permissions);
+    // A fork is a new thread: goals are off there too.
+    expect(laterConfig).toMatchObject({ 'features.goals': false });
     expect(laterRun.sessionId).not.toBe(firstRun.sessionId);
     expect(
       (await store.snapshot()).agentSessions.filter(
@@ -2313,8 +2341,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
-  it('delivers and interrupts a Design follow-up when resume emits a configuration warning', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-resume-warning-'));
+  it('delivers and interrupts a Design follow-up on a closed thread when resume emits a configuration warning', async () => {
+    const dir = await testDirectory('task-monki-design-resume-warning-');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
     const adapter = createCodexAdapter(store, events, {
@@ -2336,6 +2364,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         generationKey: turnId, prompt: task.prompt, settings: task.agentSettings
       });
       await terminal;
+      await waitForSnapshot(store, (snapshot) => snapshot.agentSessions.some((session) => session.status === 'NOT_LOADED'), 'thread closed');
       const followup = await store.createInlineDesignTurn({
         designId: task.id,
         clientMessageId: 'resume-warning-followup',
@@ -2362,6 +2391,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       const server = (await store.snapshot()).agentServers[0]!;
       const outbound = readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'));
       expect(outbound.filter((message) => message.method === 'turn/start')).toHaveLength(2);
+      expect(outbound.filter((message) => message.method === 'thread/resume')).toHaveLength(1);
       expect(outbound).toContainEqual(expect.objectContaining({
         method: 'turn/interrupt', params: { threadId: 'thread-1', turnId: 'turn-2' }
       }));
@@ -2370,8 +2400,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     }
   });
 
-  it('rebinds changed Design network access before delivery and resumes unchanged access', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-network-scope-'));
+  it('rebinds changed Design network access before delivery and keeps the loaded thread for unchanged access', async () => {
+    const dir = await testDirectory('task-monki-design-network-scope-');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
     const adapter = createCodexAdapter(store, events, {
@@ -2419,6 +2449,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       const server = (await store.snapshot()).agentServers[0]!;
       const outbound = readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'));
       expect(outbound.filter((message) => message.method === 'thread/fork')).toHaveLength(2);
+      expect(outbound.filter((message) => message.method === 'thread/resume')).toHaveLength(0);
       expect(outbound.filter((message) => message.method === 'turn/start')).toHaveLength(4);
       // Retired sessions retain the permissions under which their turns ran.
       const runtime = runtimeForTaskStore(store);
@@ -2430,7 +2461,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('sends a selected Design image as a native input on every turn', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-image-turns-'));
+    const dir = await testDirectory('task-monki-design-image-turns-');
     const executable = await writeFakeCodexExecutable(dir, 'profile-rebind');
     const designSkillRoot = await fs.realpath(path.resolve('resources/design-skills'));
     const store = await openCodexTaskStore(path.join(dir, 'store'));
@@ -2620,7 +2651,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('keeps normal Codex work available when the Design skill pack is missing', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-missing-design-skills-'));
+    const dir = await testDirectory('task-monki-missing-design-skills-');
     const executable = await writeFakeCodexExecutable(dir);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -2656,7 +2687,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('completes attachment delivery with Codex external tools enabled', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-app-server-'));
+    const dir = await testDirectory('task-monki-app-server-');
     const executable = await writeFakeCodexExecutable(dir);
 
     const store = await openCodexTaskStore(path.join(dir, 'store'));
@@ -2692,7 +2723,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       selectedSource: 'config',
       selectedVersion: '0.141.0',
       selectedLaunchArgv: ['app-server', '--stdio'],
-      requiredCapabilities: expect.arrayContaining(['thread/start', 'turn/start', 'review/start'])
+      requiredCapabilities: expect.arrayContaining(['thread/start', 'turn/start', 'turn/interrupt'])
     });
     expect(initializedServer.runtimeResolution?.probes).toEqual(
       expect.arrayContaining([
@@ -2807,7 +2838,6 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       store,
       (candidate) =>
         candidate.agentUsageSnapshots.length > 0 &&
-        candidate.agentGoalSnapshots.length > 0 &&
         candidate.agentSettingsObservations.some(
           (record) =>
             record.settings.networkAccess === false &&
@@ -2848,7 +2878,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     expect(snapshot.agentPlanRevisions).toHaveLength(1);
     expect(snapshot.agentPlanRevisions[0]?.steps[0]?.status).toBe('IN_PROGRESS');
     expect(snapshot.agentUsageSnapshots[0]?.total.totalTokens).toBe(120);
-    expect(snapshot.agentGoalSnapshots[0]?.syncState).toBe('IN_SYNC');
+    // Codex starts a turn of its own on an idle thread with an active goal: Task Monki sets none.
+    expect(readOutboundMethods(await fs.readFile(initializedServer.protocolJournalPath, 'utf8'))).not.toContain('thread/goal/set');
     expect(
       snapshot.agentSettingsObservations.some(
         (record) =>
@@ -2926,7 +2957,13 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
         GIT_CONFIG_SYSTEM: process.platform === 'win32' ? 'NUL' : '/dev/null',
         GIT_CONFIG_NOSYSTEM: '1',
-        GIT_OPTIONAL_LOCKS: '0'
+        GIT_OPTIONAL_LOCKS: '0',
+        // The agent's Git asks no helper of the person's, and its excludes file is still the null device.
+        GIT_CONFIG_COUNT: '3',
+        GIT_CONFIG_KEY_0: 'credential.helper',
+        GIT_CONFIG_VALUE_0: '',
+        GIT_CONFIG_KEY_2: 'core.excludesFile',
+        GIT_TERMINAL_PROMPT: '0'
       }
     });
     expect(profileConfig?.shell_environment_policy?.set).not.toHaveProperty('HOME');
@@ -2953,7 +2990,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('keeps the person\'s MCP servers off in a Preview session while its own tools stay native', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-preview-mcp-'));
+    const dir = await testDirectory('task-monki-codex-preview-mcp-');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
     // The scoped fake exits unless every listed MCP server is disabled for the thread.
@@ -2985,7 +3022,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('records the automatic reviewer\'s decisions as redacted run activity', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-auto-review-'));
+    const dir = await testDirectory('task-monki-codex-auto-review-');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
     const adapter = createCodexAdapter(store, events, {
@@ -3030,8 +3067,34 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
+  // The store refuses a message past a stored payload's limit, and a refused message would leave
+  // the thread.
+  it('keeps the newest words of a message past the stored payload limit', async () => {
+    const dir = await testDirectory('task-monki-codex-large-message-');
+    const executable = await writeFakeCodexExecutable(dir, 'large-message');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, { cwd: dir, executable, requestTimeoutMs: 2_000, restartDelaysMs: [] });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    try {
+      await orchestrator.initialize();
+      const { task, iteration, worktree } = await createTaskContext(store, dir);
+      const terminal = waitForAppEvent(events, 'run.terminal');
+      const run = await orchestrator.startTurn({ task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: task.agentSettings });
+      await terminal;
+      const snapshot = await store.snapshot();
+      expect(snapshot.runs.find((candidate) => candidate.id === run.id)?.status).toBe('COMPLETED');
+      const message = snapshot.agentItems.find((item) => item.runId === run.id && item.providerItemId === 'item-1');
+      const text = (message?.payload as { text?: string } | undefined)?.text ?? '';
+      expect(text.length).toBeGreaterThan(200 * 1024);
+      expect(text.endsWith('xend')).toBe(true);
+    } finally {
+      await orchestrator.shutdown();
+    }
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
   it('redacts Codex telemetry before normalized records and output artifacts are persisted', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-redaction-'));
+    const dir = await testDirectory('task-monki-codex-redaction-');
     const executable = await writeFakeCodexExecutable(dir, 'credential-telemetry');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -3118,7 +3181,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('restores a failed output batch ahead of deltas appended during persistence', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-output-buffer-'));
+    const dir = await testDirectory('task-monki-output-buffer-');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const adapter = createCodexAdapter(store, new AppEventBus(), {
       cwd: dir,
@@ -3147,7 +3210,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       status: 'RUNNING'
     });
     const buffered = adapter as unknown as {
-      appendTurnOutput(turnId: string, source: string, text: string): Promise<void>;
+      appendTurnOutput(turnId: string, source: { method: string; itemId?: string }, text: string): Promise<void>;
       flushBufferedOutput(runId: string, releaseCredentialCarry?: boolean): Promise<void>;
     };
     const runtime = runtimeForTaskStore(store);
@@ -3171,11 +3234,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       return appendArtifact(...args);
     });
 
-    await buffered.appendTurnOutput('buffered-turn', 'agentMessage', 'opaque-provider-');
-    await buffered.appendTurnOutput('buffered-turn', 'agentMessage', 'credential-1742');
+    await buffered.appendTurnOutput('buffered-turn', { method: 'agentMessage' }, 'opaque-provider-');
+    await buffered.appendTurnOutput('buffered-turn', { method: 'agentMessage' }, 'credential-1742');
     const failedFlush = buffered.flushBufferedOutput(run.id);
     await persistenceStarted;
-    await buffered.appendTurnOutput('buffered-turn', 'agentMessage', ' after');
+    await buffered.appendTurnOutput('buffered-turn', { method: 'agentMessage' }, ' after');
     const concurrentFlush = buffered.flushBufferedOutput(run.id);
     const concurrentFailure = expect(concurrentFlush).rejects.toThrow(
       'injected output persistence failure'
@@ -3195,22 +3258,24 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('redacts unresolved credential prefixes at source and terminal boundaries', async () => {
-    const { adapter, run, store } = await createBufferedCodexRun(
+    const { adapter, events, run, store } = await createBufferedCodexRun(
       'task-monki-output-prefix-'
     );
+    const live: string[] = [];
+    events.on((event) => { if (event.type === 'run.output') live.push((event.payload as { text: string }).text); });
     const buffered = adapter as unknown as {
-      appendTurnOutput(turnId: string, source: string, text: string): Promise<void>;
+      appendTurnOutput(turnId: string, source: { method: string; itemId?: string }, text: string): Promise<void>;
       recordLocalInterruption(run: RunRecord, reason: string): Promise<void>;
     };
 
     await buffered.appendTurnOutput(
       'buffered-turn',
-      'agentMessage',
+      { method: 'agentMessage' },
       'opaque-provider-'
     );
     await buffered.appendTurnOutput(
       'buffered-turn',
-      'reasoning',
+      { method: 'reasoning' },
       'opaque-provider-'
     );
     await buffered.recordLocalInterruption(run, 'Provider output ended.');
@@ -3218,6 +3283,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const output = await runtimeForTaskStore(store).readArtifact(run.outputArtifactId);
     expect(output.match(/\[REDACTED\]/gu)).toHaveLength(2);
     expect(output).not.toContain('opaque-provider-');
+    // The words shown as they stream pass redaction first: no possible credential prefix goes out live.
+    expect(live).toEqual(['[REDACTED]', '[REDACTED]']);
     await closeCodexPersistenceForTaskStore(store);
   });
 
@@ -3227,11 +3294,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       'aaaaaaaa'
     );
     const buffered = adapter as unknown as {
-      appendTurnOutput(turnId: string, source: string, text: string): Promise<void>;
+      appendTurnOutput(turnId: string, source: { method: string; itemId?: string }, text: string): Promise<void>;
       recordLocalInterruption(run: RunRecord, reason: string): Promise<void>;
     };
 
-    await buffered.appendTurnOutput('buffered-turn', 'output', 'aaaaaaaa');
+    await buffered.appendTurnOutput('buffered-turn', { method: 'output' }, 'aaaaaaaa');
     await buffered.recordLocalInterruption(run, 'Provider output ended.');
 
     const output = await runtimeForTaskStore(store).readArtifact(run.outputArtifactId);
@@ -3245,7 +3312,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       'task-monki-output-ambiguous-'
     );
     const buffered = adapter as unknown as {
-      appendTurnOutput(turnId: string, source: string, text: string): Promise<void>;
+      appendTurnOutput(turnId: string, source: { method: string; itemId?: string }, text: string): Promise<void>;
       flushBufferedOutput(runId: string): Promise<void>;
       streamBuffers: Map<string, unknown>;
     };
@@ -3259,7 +3326,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       )
     );
 
-    await buffered.appendTurnOutput('buffered-turn', 'agentMessage', 'safe output');
+    await buffered.appendTurnOutput('buffered-turn', { method: 'agentMessage' }, 'safe output');
     await expect(buffered.flushBufferedOutput(run.id)).rejects.toBeInstanceOf(
       AgentRuntimeArtifactMutationAmbiguousError
     );
@@ -3278,7 +3345,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       'task-monki-output-retries-'
     );
     const buffered = adapter as unknown as {
-      appendTurnOutput(turnId: string, source: string, text: string): Promise<void>;
+      appendTurnOutput(turnId: string, source: { method: string; itemId?: string }, text: string): Promise<void>;
       flushBufferedOutput(runId: string): Promise<void>;
       streamBuffers: Map<string, unknown>;
     };
@@ -3286,7 +3353,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       .spyOn(runtimeForTaskStore(store), 'appendArtifact')
       .mockRejectedValue(new Error('injected output persistence failure'));
 
-    await buffered.appendTurnOutput('buffered-turn', 'agentMessage', 'safe output');
+    await buffered.appendTurnOutput('buffered-turn', { method: 'agentMessage' }, 'safe output');
     await expect(buffered.flushBufferedOutput(run.id)).rejects.toThrow(
       'injected output persistence failure'
     );
@@ -3435,9 +3502,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('fences the App Server when terminal materialization cannot be reconciled durably', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-terminal-materialization-fence-')
-    );
+    const dir = await testDirectory('task-monki-terminal-materialization-fence-');
     const executable = await writeFakeCodexExecutable(dir);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -3523,9 +3588,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('replaces an unmaterialized empty thread after App Server restart without resuming or replaying a prompt', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-empty-thread-restart-')
-    );
+    const dir = await testDirectory('task-monki-empty-thread-restart-');
     const executable = await writeFakeCodexExecutable(dir);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -3606,9 +3669,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('keeps an empty thread unmaterialized when run startup persistence fails before provider input', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-first-turn-pre-submit-failure-')
-    );
+    const dir = await testDirectory('task-monki-first-turn-pre-submit-failure-');
     const executable = await writeFakeCodexExecutable(dir);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -3704,9 +3765,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('reuses an attested empty thread after a definitive first-turn rejection', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-first-turn-definite-rejection-')
-    );
+    const dir = await testDirectory('task-monki-first-turn-definite-rejection-');
     const executable = await writeFakeCodexExecutable(
       dir,
       'turn-start-rejected-once'
@@ -3775,9 +3834,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('keeps the no-resend fence when turn evidence precedes a definitive error response', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-first-turn-error-with-evidence-')
-    );
+    const dir = await testDirectory('task-monki-first-turn-error-with-evidence-');
     const executable = await writeFakeCodexExecutable(
       dir,
       'turn-start-rejected-with-evidence'
@@ -3829,9 +3886,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('keeps the no-resend fence when first-turn evidence fails to materialize', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-first-turn-evidence-store-failure-')
-    );
+    const dir = await testDirectory('task-monki-first-turn-evidence-store-failure-');
     const executable = await writeFakeCodexExecutable(
       dir,
       'turn-start-rejected-with-evidence'
@@ -3914,9 +3969,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('retains the no-resend fence and binds a late turn/started after an ambiguous first turn', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-first-turn-late-evidence-')
-    );
+    const dir = await testDirectory('task-monki-first-turn-late-evidence-');
     const executable = await writeFakeCodexExecutable(
       dir,
       'turn-start-ambiguous-late'
@@ -4014,9 +4067,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('drains permission-profile drift before submitting the first turn', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-first-turn-profile-drift-')
-    );
+    const dir = await testDirectory('task-monki-first-turn-profile-drift-');
     const executable = await writeFakeCodexExecutable(dir);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4128,9 +4179,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('retains run attachments when persistence fails after Codex acknowledges turn/start', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-post-ack-persistence-')
-    );
+    const dir = await testDirectory('task-monki-post-ack-persistence-');
     const executable = await writeFakeCodexExecutable(dir, 'ack-only');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4244,9 +4293,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('records recovery before a provider-acknowledged thread/start can be retried', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-thread-start-post-ack-')
-    );
+    const dir = await testDirectory('task-monki-thread-start-post-ack-');
     const executable = await writeFakeCodexExecutable(dir, 'ack-only');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4313,9 +4360,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
 
   it.each(['profile-mismatch-create', 'profile-network-mismatch'] as const)(
     'fences App Server before prompt delivery for %s', async (mode) => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-thread-start-profile-mismatch-')
-    );
+    const dir = await testDirectory('task-monki-thread-start-profile-mismatch-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4359,7 +4404,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('submits one typed approval response and waits for server resolution', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-approval-'));
+    const dir = await testDirectory('task-monki-approval-');
     const executable = await writeFakeCodexExecutable(dir, 'approval');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4446,7 +4491,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it.each(['user-input', 'user-input-after-permission'] as const)('answers questions and resumes the same Codex run (%s)', async (mode) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-user-input-'));
+    const dir = await testDirectory('task-monki-user-input-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4582,8 +4627,71 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   });
 
+  // The experimental `turn/start.collaborationMode` goes only to a Codex whose probe found
+  // collaboration modes: a Codex without them runs an implementation turn without native mid-turn
+  // questions, and refuses a Design run, whose instructions travel in it (fail closed).
+  it('sends collaboration modes only to a Codex that has them', async () => {
+    const dir = await testDirectory('task-monki-no-collaboration-modes-');
+    const executable = await writeFakeCodexExecutable(dir, 'no-collaboration-modes');
+    const designSkillRoot = await fs.realpath(path.resolve('resources/design-skills'));
+    // Each case on its own store: the fake names every thread alike.
+    const open = async (name: string) => {
+      const store = await openCodexTaskStore(path.join(dir, name));
+      const events = new AppEventBus();
+      const adapter = createCodexAdapter(store, events, {
+        cwd: dir,
+        executable,
+        requestTimeoutMs: 2_000,
+        restartDelaysMs: [],
+        designSkillRoot
+      });
+      adapter.setClientToolHandler(async () => ({ text: 'candidate ready' }));
+      qualifyFakeDesignModel(adapter);
+      const orchestrator = createAgentOrchestrator(store, events, adapter);
+      await orchestrator.initialize();
+      return { store, events, orchestrator };
+    };
+
+    const implementation = await open('implementation');
+    const { task, iteration, worktree } = await createTaskContext(implementation.store, path.join(dir, 'implementation'));
+    const terminal = waitForAppEvent(implementation.events, 'run.terminal');
+    const run = await implementation.orchestrator.startTurn({
+      task,
+      iteration,
+      worktree,
+      mode: 'IMPLEMENTATION',
+      prompt: task.prompt,
+      settings: task.agentSettings
+    });
+    await terminal;
+    expect(await implementation.store.getRun(run.id)).toMatchObject({ status: 'COMPLETED' });
+    const server = (await implementation.store.snapshot()).agentServers[0]!;
+    const turnStart = readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'))
+      .find((message) => message.method === 'turn/start');
+    expect(turnStart?.params).toBeDefined();
+    expect(turnStart?.params).not.toHaveProperty('collaborationMode');
+    await implementation.orchestrator.shutdown();
+
+    const designing = await open('design');
+    const design = await createDesignTaskContext(designing.store, path.join(dir, 'design'));
+    await expect(designing.orchestrator.startTurn({
+      task: design.task,
+      iteration: design.iteration,
+      worktree: design.worktree,
+      mode: 'DESIGN',
+      prompt: design.task.prompt,
+      instructionProfile: 'DESIGN',
+      generationKey: design.turnId,
+      settings: design.task.agentSettings
+    })).rejects.toThrow('This Codex cannot run Design sessions: it has no collaboration modes.');
+    const designServer = (await designing.store.snapshot()).agentServers[0]!;
+    expect(readOutboundMessages(await fs.readFile(designServer.protocolJournalPath, 'utf8'))
+      .map((message) => message.method)).not.toContain('turn/start');
+    await designing.orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
   it('returns a provider error when a question cannot be stored instead of stranding the turn', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-question-storage-'));
+    const dir = await testDirectory('task-monki-question-storage-');
     const executable = await writeFakeCodexExecutable(dir, 'user-input');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4607,7 +4715,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('clears a canceled typed question without accepting a late answer', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-user-input-clear-'));
+    const dir = await testDirectory('task-monki-user-input-clear-');
     const executable = await writeFakeCodexExecutable(dir, 'user-input-clear');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4675,9 +4783,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('never retries a typed answer whose post-submission delivery is ambiguous', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-user-input-ambiguous-')
-    );
+    const dir = await testDirectory('task-monki-user-input-ambiguous-');
     const executable = await writeFakeCodexExecutable(dir, 'user-input');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4745,9 +4851,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('keeps a confirmed answer resolved when the runtime disconnects afterward', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-user-input-answer-exit-')
-    );
+    const dir = await testDirectory('task-monki-user-input-answer-exit-');
     const executable = await writeFakeCodexExecutable(dir, 'user-input-answer-exit');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4813,7 +4917,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('aborts a pending typed question when the Codex runtime disconnects', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-user-input-exit-'));
+    const dir = await testDirectory('task-monki-user-input-exit-');
     const executable = await writeFakeCodexExecutable(dir, 'user-input-exit');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4865,7 +4969,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('does not offer a retry after approval-response delivery becomes ambiguous', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-approval-ambiguous-'));
+    const dir = await testDirectory('task-monki-approval-ambiguous-');
     const executable = await writeFakeCodexExecutable(dir, 'approval');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4923,7 +5027,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('settles active ownership when shutdown reports a failure after process exit', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-approval-shutdown-'));
+    const dir = await testDirectory('task-monki-approval-shutdown-');
     const executable = await writeFakeCodexExecutable(dir, 'approval');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -4976,9 +5080,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('rebinds a recovered running turn before accepting approval on a replacement server', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-recovered-approval-')
-    );
+    const dir = await testDirectory('task-monki-recovered-approval-');
     const executable = await writeFakeCodexExecutable(dir, 'recovery-approval');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const { task, iteration, worktree } = await createTaskContext(store, dir);
@@ -5099,102 +5201,120 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await closeCodexPersistenceForTaskStore(reloaded);
   });
 
-  it('adopts and interrupts a goal continuation started by recovery resume', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-recovered-goal-continuation-')
-    );
-    const executable = await writeFakeCodexExecutable(
-      dir,
-      'recovery-goal-continuation'
-    );
+  // Codex 0.141 can start a turn of its own on `thread/resume` and steer the follow-up into it.
+  it('sends a follow-up on a live thread as turn/start alone, streams it, and stops its own turn', async () => {
+    const dir = await testDirectory('task-monki-live-thread-follow-up-');
+    const executable = await writeFakeCodexExecutable(dir, 'live-thread');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
-    const { task, iteration, worktree } = await createTaskContext(store, dir);
-    const priorServer = await createTestAgentServer(store, {
-      runtimeId: 'codex',
-      runtimeKind: 'APP_SERVER',
-      transport: 'STDIO',
-      executable,
-      argv: ['app-server', '--stdio']
-    });
-    await updateTestAgentServer(store, priorServer.id, {
-      status: 'EXITED',
-      disconnectedAt: new Date().toISOString(),
-      exitedAt: new Date().toISOString(),
-      exitReason: 'Injected prior App Server crash.'
-    });
-    let session = await createTestAgentSession(store, {
-      task,
-      iteration,
-      worktree,
-      runtimeId: 'codex',
-      requestedSettings: task.agentSettings
-    });
-    session = await updateTestAgentSession(store, session.id, {
-      providerSessionId: 'thread-1',
-      providerSessionTreeId: 'session-tree-1',
-      status: 'NOT_LOADED',
-      materialized: true
-    });
-    const run = await createTestRun(store, {
-      task,
-      session,
-      mode: 'IMPLEMENTATION',
-      prompt: task.prompt,
-      serverInstanceId: priorServer.id,
-      requestedSettings: task.agentSettings
-    });
-    await updateTestRun(store, run.id, {
-      providerTurnId: 'turn-1',
-      status: 'RUNNING'
-    });
-
     const events = new AppEventBus();
-    const adapter = createCodexAdapter(store, events, {
-      cwd: dir,
-      executable,
-      requestTimeoutMs: 2_000,
-      restartDelaysMs: []
-    });
+    const adapter = createCodexAdapter(store, events, { cwd: dir, executable, requestTimeoutMs: 2_000, restartDelaysMs: [] });
     const orchestrator = createAgentOrchestrator(store, events, adapter);
     await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const first = await orchestrator.startTurn({
+      task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: task.agentSettings
+    });
+    await waitForRunStatus(store, first.id, 'COMPLETED');
 
-    const recovered = await waitForSnapshot(
-      store,
-      (snapshot) =>
-        snapshot.runs.some(
-          (candidate) =>
-            candidate.id === run.id &&
-            candidate.status === 'RUNNING' &&
-            candidate.recoveryState === 'RECOVERED' &&
-            candidate.providerTurnId === 'continued-turn'
-        ),
-      'provider goal continuation adoption'
-    );
-    const replacementServer = recovered.agentServers.find(
-      (server) => server.runtimeId === 'codex' && server.status === 'READY'
-    )!;
-    expect(replacementServer.id).not.toBe(priorServer.id);
+    const second = await orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'FOLLOW_UP', prompt: 'Round the total too.', settings: task.agentSettings
+    });
+    expect(second.sessionId).toBe(first.sessionId);
+    await waitForAgentItem(store, second.id, 'answer-2');
+    const running = await waitForRunStatus(store, second.id, 'RUNNING');
+    expect(running.providerTurnId).toMatch(/^turn-\d+-2$/u);
+    await orchestrator.interruptRun(second.id);
+    await waitForRunStatus(store, second.id, 'INTERRUPTED');
 
-    await orchestrator.interruptRun(run.id);
-    await waitForRunStatus(store, run.id, 'INTERRUPTED');
-
-    const outbound = readOutboundMessages(
-      await fs.readFile(replacementServer.protocolJournalPath, 'utf8')
-    );
+    const server = (await store.snapshot()).agentServers.find((candidate) => candidate.status === 'READY')!;
+    const outbound = readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'));
+    const methods = outbound.map((message) => message.method);
+    expect(methods).not.toContain('thread/resume');
+    expect(methods).not.toContain('thread/goal/set');
+    expect(methods.filter((method) => method === 'turn/start')).toHaveLength(2);
     expect(
-      outbound
-        .filter((message) => message.method === 'turn/interrupt')
-        .map((message) => (message.params as { turnId: string }).turnId)
-    ).toEqual(['continued-turn']);
-    expect(outbound.filter((message) => message.method === 'turn/start')).toHaveLength(0);
-
+      outbound.filter((message) => message.method === 'turn/interrupt').map((message) => (message.params as { turnId: string }).turnId)
+    ).toEqual([running.providerTurnId]);
     await orchestrator.shutdown();
-  });
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  it('resumes a thread Codex closed before the next follow-up, though the App Server is the same', async () => {
+    const dir = await testDirectory('task-monki-closed-thread-follow-up-');
+    const executable = await writeFakeCodexExecutable(dir, 'live-thread');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, { cwd: dir, executable, requestTimeoutMs: 2_000, restartDelaysMs: [] });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const first = await orchestrator.startTurn({
+      task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: task.agentSettings
+    });
+    await waitForRunStatus(store, first.id, 'COMPLETED');
+    const client = (adapter as unknown as { boundClient?: CodexRpcClient }).boundClient!;
+    const closed = { method: 'thread/closed' as const, params: { threadId: 'thread-1' } };
+    client.events.emit('notification', closed,
+      await appendTestProtocolMessage(store, client.serverInstanceId, 'INBOUND', JSON.stringify(closed)));
+    await vi.waitFor(async () => expect((await store.getAgentSession(first.sessionId))?.status).toBe('NOT_LOADED'));
+
+    const second = await orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'FOLLOW_UP', prompt: 'Round the total too.', settings: task.agentSettings
+    });
+    await waitForRunStatus(store, second.id, 'RUNNING');
+    const server = (await store.snapshot()).agentServers.find((candidate) => candidate.status === 'READY')!;
+    const methods = readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8')).map((message) => message.method);
+    expect(methods.lastIndexOf('thread/resume')).toBeGreaterThan(methods.indexOf('turn/start'));
+    expect(methods.lastIndexOf('thread/resume')).toBeLessThan(methods.lastIndexOf('turn/start'));
+    await orchestrator.interruptRun(second.id);
+    await waitForRunStatus(store, second.id, 'INTERRUPTED');
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  // `thread/resume` of a thread with an active goal starts Codex's own turn; a follow-up would be
+  // steered into it, and its own turn would never run.
+  it('turns Codex goals off on every thread, so a thread with an old goal starts no turn of its own on a new App Server', async () => {
+    const dir = await testDirectory('task-monki-goal-continuation-');
+    const executable = await writeFakeCodexExecutable(dir, 'goal-continuation');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const start = async () => {
+      const orchestrator = createAgentOrchestrator(store, events, createCodexAdapter(store, events, {
+        cwd: dir, executable, requestTimeoutMs: 2_000, restartDelaysMs: []
+      }));
+      await orchestrator.initialize();
+      return orchestrator;
+    };
+    const first = await start();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const run = await first.startTurn({
+      task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: task.agentSettings
+    });
+    await waitForRunStatus(store, run.id, 'COMPLETED');
+    await first.shutdown();
+
+    const restarted = await start();
+    const followUp = await restarted.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'FOLLOW_UP', prompt: 'Round the total too.', settings: task.agentSettings
+    });
+    const completed = await waitForRunStatus(store, followUp.id, 'COMPLETED');
+    expect(completed.providerTurnId).toMatch(/^turn-\d+-1$/u);
+    await waitForAgentItem(store, followUp.id, 'answer-1');
+
+    const server = (await store.snapshot()).agentServers.find((candidate) => candidate.status === 'READY')!;
+    const journal = await fs.readFile(server.protocolJournalPath, 'utf8');
+    const outbound = readOutboundMessages(journal);
+    const methods = outbound.map((message) => message.method);
+    expect(outbound.find((message) => message.method === 'thread/resume')?.params).toMatchObject({
+      config: { 'features.goals': false }
+    });
+    expect(methods.filter((method) => method?.startsWith('thread/goal/'))).toEqual([]);
+    // Codex started no turn of its own.
+    expect(journal).not.toContain('6f9619ff-8b86-4011-b42d-00c04fc964ff');
+    await restarted.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('replaces a lost typed question during restart and answers only the recovered request', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-recovered-user-input-')
-    );
+    const dir = await testDirectory('task-monki-recovered-user-input-');
     const executable = await writeFakeCodexExecutable(dir, 'recovery-user-input');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const { task, iteration, worktree } = await createTaskContext(store, dir);
@@ -5328,9 +5448,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('ignores late notifications and requests from a replaced App Server generation', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-stale-codex-generation-')
-    );
+    const dir = await testDirectory('task-monki-stale-codex-generation-');
     const executable = await writeFakeCodexExecutable(dir, 'stale-generation');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -5465,9 +5583,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('drains accepted notifications before settling runtime loss and starting a replacement', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-codex-generation-drain-')
-    );
+    const dir = await testDirectory('task-monki-codex-generation-drain-');
     const executable = await writeFakeCodexExecutable(dir, 'exit');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -5580,7 +5696,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('redacts and declines redundant attachment path permission requests', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-permission-ref-'));
+    const dir = await testDirectory('task-monki-permission-ref-');
     const executable = await writeFakeCodexExecutable(dir, 'permission');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -5645,7 +5761,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('aborts pending approvals when the owning App Server exits', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-approval-loss-'));
+    const dir = await testDirectory('task-monki-approval-loss-');
     const executable = await writeFakeCodexExecutable(dir, 'exit');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -5688,7 +5804,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('marks a request stale when App Server clears it before a response', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-approval-stale-'));
+    const dir = await testDirectory('task-monki-approval-stale-');
     const executable = await writeFakeCodexExecutable(dir, 'clear');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -5728,7 +5844,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('keeps parent ownership and follow-ups after child messages and approvals', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-subagent-'));
+    const dir = await testDirectory('task-monki-subagent-');
     const executable = await writeFakeCodexExecutable(dir, 'subagent');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -5834,9 +5950,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('stops Codex and ignores buffered commands after unsafe live settings are observed', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-live-settings-boundary-')
-    );
+    const dir = await testDirectory('task-monki-live-settings-boundary-');
     const executable = await writeFakeCodexExecutable(dir, 'unsafe-live-settings');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const runtime = runtimeForTaskStore(store);
@@ -5942,9 +6056,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('terminates Codex when live settings remove the attested permission profile', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-live-profile-boundary-')
-    );
+    const dir = await testDirectory('task-monki-live-profile-boundary-');
     const executable = await writeFakeCodexExecutable(dir, 'profile-drift');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const events = new AppEventBus();
@@ -5985,9 +6097,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('stops initialization before persisting an unsafe recovery resume response', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-recovery-response-boundary-')
-    );
+    const dir = await testDirectory('task-monki-recovery-response-boundary-');
     const executable = await writeFakeCodexExecutable(dir, 'unsafe-recovery-resume');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
     const { task, iteration, worktree } = await createTaskContext(store, dir);
@@ -6056,9 +6166,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('keeps an ambiguous implementation interrupt in the cancel path until the provider terminal event arrives', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-interrupt-terminal-')
-    );
+    const dir = await testDirectory('task-monki-interrupt-terminal-');
     const executable = await writeFakeCodexExecutable(
       dir,
       'interrupt-ambiguous-then-terminal'
@@ -6099,9 +6207,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 
   it('locally interrupts an implementation run when the provider never confirms the stop', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-interrupt-timeout-')
-    );
+    const dir = await testDirectory('task-monki-interrupt-timeout-');
     const executable = await writeFakeCodexExecutable(
       dir,
       'interrupt-ambiguous-no-terminal'
@@ -6153,10 +6259,45 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   });
 
+  // A run left Stopping with no end would keep the composer locked, so a refused stop arms the
+  // deadline as an acknowledged or ambiguous one does.
+  it('ends an implementation run whose stop Codex refused, by the same deadline', async () => {
+    const dir = await testDirectory('task-monki-interrupt-refused-');
+    const executable = await writeFakeCodexExecutable(dir, 'interrupt-refused-no-terminal');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir,
+      executable,
+      requestTimeoutMs: 2_000,
+      restartDelaysMs: [],
+      interruptRequestTimeoutMs: 200,
+      interruptCompletionTimeoutMs: 40
+    });
+    const orchestrator = createAgentOrchestrator(store, events, adapter, {});
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const run = await orchestrator.startTurn({
+      task,
+      iteration,
+      worktree,
+      mode: 'IMPLEMENTATION',
+      prompt: task.prompt,
+      settings: task.agentSettings
+    });
+
+    // The stop is taken, not refused: the run shows Stopping until the deadline ends it.
+    await orchestrator.interruptRun(run.id);
+    const interrupted = await waitForRunStatus(store, run.id, 'INTERRUPTED');
+    await (adapter as unknown as { inboundQueue: Promise<void> }).inboundQueue;
+
+    expect(interrupted.recoveryState).toBe('NONE');
+    expect(interrupted.terminalReason).toContain('did not emit a terminal event');
+    await orchestrator.shutdown();
+  });
+
   it('requires recovery when local interruption cannot confirm process-tree termination', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-interrupt-termination-failure-')
-    );
+    const dir = await testDirectory('task-monki-interrupt-termination-failure-');
     const executable = await writeFakeCodexExecutable(
       dir,
       'interrupt-ambiguous-no-terminal'
@@ -6219,6 +6360,460 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
   });
 });
 
+describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, () => {
+  it("runs each connection's sessions on its own App Server and CODEX_HOME, and again after a restart", async () => {
+    const fixture = await createConnectionFixture('task-monki-codex-connection-lanes-');
+    const { store, events } = fixture;
+    let orchestrator = createAgentOrchestrator(store, events, fixture.createAdapter(), {
+      connections: fixture.turnConnections
+    });
+    try {
+      await orchestrator.initialize();
+      const sessionIds: Record<string, string> = {};
+      for (const connectionId of ['conn-plan', 'conn-key'] as const) {
+        const { task, iteration, worktree } = await createTaskContext(
+          store,
+          path.join(fixture.dir, connectionId)
+        );
+        const run = await orchestrator.startTurn({
+          task,
+          iteration,
+          worktree,
+          mode: 'IMPLEMENTATION',
+          prompt: task.prompt,
+          settings: { ...task.agentSettings, connectionId }
+        });
+        await waitForRunStatus(store, run.id, 'COMPLETED');
+        sessionIds[connectionId] = run.sessionId;
+      }
+
+      const snapshot = await store.snapshot();
+      for (const connectionId of ['conn-plan', 'conn-key']) {
+        expect(
+          snapshot.agentSessions.find((session) => session.id === sessionIds[connectionId])
+        ).toMatchObject({ providerSessionId: `${connectionId}~thread-1`, materialized: true });
+      }
+      // The person's own Codex serves the system connection; each connection runs the bundled
+      // Codex, and its threads stay on its own App Server.
+      const servers = codexServerThreads(snapshot.agentServers);
+      const byExecutable = async (executable: string) =>
+        (await servers).filter((server) => server.executable === executable);
+      expect((await byExecutable(fixture.systemCodex)).map((server) => server.threadIds)).toEqual([[]]);
+      expect(
+        (await byExecutable(fixture.bundled)).map((server) => server.threadIds).sort()
+      ).toEqual([['conn-key~thread-1'], ['conn-plan~thread-1']]);
+      expect(await launchesOf(fixture.homes['conn-plan'])).toEqual([
+        expect.objectContaining({ codexHome: fixture.homes['conn-plan'], credentialsStore: 'file' })
+      ]);
+      expect(await launchesOf(fixture.homes['conn-key'])).toEqual([
+        expect.objectContaining({ codexHome: fixture.homes['conn-key'], credentialsStore: 'ephemeral' })
+      ]);
+      await expectKeyOnlyInMemory(fixture);
+
+      await orchestrator.shutdown();
+      const adapter = fixture.createAdapter();
+      orchestrator = createAgentOrchestrator(store, events, adapter, {
+        connections: fixture.turnConnections
+      });
+      await orchestrator.initialize();
+      await expect(
+        adapter.readSession({ localSessionId: sessionIds['conn-plan']! })
+      ).resolves.toMatchObject({
+        session: { providerSessionId: 'conn-plan~thread-1' }
+      });
+      const known = new Set(snapshot.agentServers.map((server) => server.id));
+      const restarted = (await codexServerThreads((await store.snapshot()).agentServers))
+        .filter((server) => !known.has(server.id) && server.threadIds.length > 0);
+      expect(restarted).toEqual([
+        expect.objectContaining({ executable: fixture.bundled, threadIds: ['conn-plan~thread-1'] })
+      ]);
+      expect(await launchesOf(fixture.homes['conn-plan'])).toHaveLength(2);
+    } finally {
+      await orchestrator.shutdown();
+      await closeCodexPersistenceForTaskStore(store);
+      await fs.rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("recovers a connection's unfinished run on its own App Server though it is not signed in", async () => {
+    const fixture = await createConnectionFixture('task-monki-codex-connection-recovery-');
+    const { store } = fixture;
+    const { task, iteration, worktree } = await createTaskContext(store, fixture.dir);
+    const priorServer = await createTestAgentServer(store, {
+      runtimeId: 'codex',
+      runtimeKind: 'APP_SERVER',
+      transport: 'STDIO',
+      executable: fixture.bundled,
+      argv: ['app-server', '--stdio']
+    });
+    await updateTestAgentServer(store, priorServer.id, { status: 'RUNNING', pid: 41 });
+    const settings = { ...task.agentSettings, connectionId: 'conn-plan' };
+    let session = await createTestAgentSession(store, {
+      task,
+      iteration,
+      worktree,
+      runtimeId: 'codex',
+      requestedSettings: settings
+    });
+    session = await updateTestAgentSession(store, session.id, {
+      providerSessionId: 'conn-plan~thread-1',
+      providerSessionTreeId: 'conn-plan~session-tree-1',
+      status: 'NOT_LOADED',
+      materialized: true
+    });
+    const run = await createTestRun(store, {
+      task,
+      session,
+      mode: 'IMPLEMENTATION',
+      prompt: task.prompt,
+      serverInstanceId: priorServer.id,
+      requestedSettings: settings
+    });
+    await updateTestRun(store, run.id, { providerTurnId: 'conn-plan~turn-1', status: 'RUNNING' });
+    const adapter = fixture.createAdapter();
+    try {
+      await adapter.initialize();
+
+      await waitForRunStatus(store, run.id, 'COMPLETED');
+      const snapshot = await store.snapshot();
+      expect(snapshot.agentServers.find((server) => server.id === priorServer.id)?.status).toBe('LOST');
+      const servers = await codexServerThreads(snapshot.agentServers);
+      expect(servers.filter((server) => server.threadIds.length > 0)).toEqual([
+        expect.objectContaining({ executable: fixture.bundled, threadIds: ['conn-plan~thread-1'] })
+      ]);
+      await expect(
+        adapter.connections.readAccount(fixture.launches['conn-plan']!)
+      ).resolves.toEqual({ signedIn: false });
+    } finally {
+      await adapter.shutdown();
+      await closeCodexPersistenceForTaskStore(store);
+      await fs.rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  it('signs a ChatGPT connection in by browser or device code, cancels, and signs it out', async () => {
+    const fixture = await createConnectionFixture('task-monki-codex-connection-sign-in-');
+    const adapter = fixture.createAdapter();
+    const plan = fixture.launches['conn-plan']!;
+    const home = fixture.homes['conn-plan'];
+    try {
+      await expect(adapter.connections.readAccount(plan)).resolves.toEqual({ signedIn: false });
+
+      const browser = await adapter.connections.startSignIn(plan, 'BROWSER');
+      const browserSteps: ConnectionSignInStep[] = [];
+      browser.onStep((step) => browserSteps.push(step));
+      expect(browserSteps).toEqual([
+        { kind: 'BROWSER', url: 'https://auth.openai.com/oauth/authorize?fake=conn-plan' }
+      ]);
+      await fs.writeFile(
+        path.join(home, 'fake-login-complete.json'),
+        JSON.stringify({ email: 'Person@Example.com', planType: 'plus' })
+      );
+      const accountHash = createHash('sha256').update('person@example.com').digest('hex');
+      await expect(browser.done).resolves.toEqual({
+        ok: true,
+        account: { label: 'Person@Example.com', plan: 'Plus' },
+        accountHash
+      });
+      // Codex keeps the sign-in in the connection's own home, and refreshes it there.
+      await expect(fs.access(path.join(home, 'auth.json'))).resolves.toBeUndefined();
+      await expect(adapter.connections.readAccount(plan)).resolves.toEqual({
+        signedIn: true,
+        account: { label: 'Person@Example.com', plan: 'Plus' },
+        accountHash
+      });
+
+      const startedAt = Date.now();
+      const device = await adapter.connections.startSignIn(plan, 'DEVICE_CODE');
+      const deviceSteps: ConnectionSignInStep[] = [];
+      device.onStep((step) => deviceSteps.push(step));
+      expect(deviceSteps).toEqual([{
+        kind: 'DEVICE_CODE',
+        url: 'https://auth.openai.com/codex/device',
+        code: 'FAKE-2',
+        expiresAt: expect.any(String)
+      }]);
+      const expiresIn = Date.parse((deviceSteps[0] as { expiresAt: string }).expiresAt) - startedAt;
+      expect(expiresIn).toBeGreaterThanOrEqual(15 * 60_000);
+      expect(expiresIn).toBeLessThan(15 * 60_000 + 10_000);
+      await device.cancel();
+      await expect(device.done).resolves.toMatchObject({ ok: false, code: 'SIGN_IN_FAILED' });
+
+      await adapter.connections.signOut(plan);
+      await expect(adapter.connections.readAccount(plan)).resolves.toEqual({ signedIn: false });
+      await expect(fs.access(path.join(home, 'auth.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+      const [server] = (await codexServerThreads((await fixture.store.snapshot()).agentServers));
+      const outbound = readOutboundMessages(await fs.readFile(server!.protocolJournalPath, 'utf8'));
+      expect(outbound).toContainEqual(expect.objectContaining({
+        method: 'account/login/cancel',
+        params: { loginId: 'login-2' }
+      }));
+      expect(outbound).toContainEqual(expect.objectContaining({ method: 'account/logout' }));
+
+      // Each connection's catalog comes from its own App Server.
+      await expect(adapter.connections.listModels(plan)).resolves.toEqual([
+        expect.objectContaining({ id: 'codex:fake-model', description: 'Test model of conn-plan' })
+      ]);
+      await expect(
+        adapter.connections.listModels(fixture.launches['conn-key']!)
+      ).resolves.toEqual([
+        expect.objectContaining({ id: 'codex:fake-model', description: 'Test model of conn-key' })
+      ]);
+      // Task Monki never signs the person's own login in or out.
+      await expect(
+        adapter.connections.signOut({ connectionId: 'system:codex', kind: 'system' })
+      ).rejects.toThrow('never signs the system connection out');
+      await expect(
+        adapter.connections.startSignIn({ connectionId: 'system:codex', kind: 'system' }, 'BROWSER')
+      ).rejects.toThrow('Only a ChatGPT plan connection signs in');
+    } finally {
+      await adapter.shutdown();
+      await closeCodexPersistenceForTaskStore(fixture.store);
+      await fs.rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  it("gives an OpenAI key to Codex in memory only, and no record holds it", async () => {
+    const fixture = await createConnectionFixture('task-monki-codex-connection-key-');
+    const adapter = fixture.createAdapter();
+    const key = fixture.launches['conn-key']!;
+    try {
+      await expect(adapter.connections.readAccount(key)).resolves.toEqual({ signedIn: true });
+      await expect(adapter.connections.startSignIn(key, 'BROWSER')).rejects.toThrow(
+        'Only a ChatGPT plan connection signs in'
+      );
+      await adapter.connections.stopConnection('conn-key');
+
+      const [server] = (await fixture.store.snapshot()).agentServers.filter(
+        (candidate) => candidate.runtimeId === 'codex'
+      );
+      expect(server).toMatchObject({ executable: fixture.bundled, status: 'EXITED' });
+      await expectKeyOnlyInMemory(fixture);
+    } finally {
+      await adapter.shutdown();
+      await closeCodexPersistenceForTaskStore(fixture.store);
+      await fs.rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  // A Codex newer than the bindings is no reason to take an old npm copy found later, and a refusal
+  // keeps its code, so the page says why the login does not run.
+  it("runs the person's own Codex, the first compatible on PATH though newer, and says why when none runs", async () => {
+    const fixture = await createConnectionFixture('task-monki-codex-own-first-');
+    // The person's own Codex, newer than the bindings, which speaks the same methods.
+    const own = await writeNodeExecutable(path.join(fixture.dir, 'local-bin'), 'codex', [
+      `if (process.argv.includes('--version')) { process.stdout.write('codex-cli 0.160.0\\n'); process.exit(0); }`,
+      `require(${JSON.stringify(`${fixture.systemCodex}.cjs`)});`
+    ].join('\n'));
+    const codexHome = path.join(fixture.dir, 'own-codex-home');
+    await fs.mkdir(codexHome);
+    const adapterFor = (pathEntries: string[]) => createCodexAdapter(fixture.store, fixture.events, {
+      cwd: fixture.dir,
+      environment: { ...process.env, CODEX_HOME: codexHome },
+      bundledExecutable: fixture.bundled,
+      requestTimeoutMs: 2_000,
+      restartDelaysMs: [],
+      runtimeResolver: (options) => resolveCodexRuntime({ ...options, pathEntries, appBundleCandidates: [], extensionRoots: [] })
+    });
+    const system = { connectionId: 'system:codex', kind: 'system' } as const;
+    const adapter = adapterFor([path.dirname(own), path.dirname(fixture.systemCodex)]);
+    const nothing = adapterFor([]);
+    try {
+      await expect(adapter.connections.readAccount(system)).resolves.toMatchObject({ signedIn: true });
+      expect((await fixture.store.snapshot()).agentServers).toEqual([
+        expect.objectContaining({ executable: own, runtimeVersion: '0.160.0', status: 'READY' })
+      ]);
+      await expect(adapter.connections.ownInstall()).resolves.toEqual({ found: true, version: '0.160.0' });
+      // A login it runs but refuses to read is no account: signed out, not a Codex that cannot run.
+      // Any other error stays the runtime's.
+      const accountError = path.join(codexHome, 'account-error.json');
+      await fs.writeFile(accountError, JSON.stringify({ code: -32600, message: 'plan type is required for chatgpt authentication' }));
+      await expect(adapter.connections.readAccount(system)).resolves.toEqual({ signedIn: false });
+      await fs.writeFile(accountError, JSON.stringify({ code: -32603, message: 'internal error' }));
+      await expect(adapter.connections.readAccount(system)).rejects.toThrow('internal error');
+      await fs.rm(accountError);
+
+      // None found: the login cannot start, with its code.
+      await expect(nothing.connections.readAccount(system)).rejects.toMatchObject({ code: 'RUNTIME_UNAVAILABLE' });
+      await expect(nothing.connections.ownInstall()).resolves.toEqual({ found: false });
+      expect((await nothing.preflight()).readiness.status).toBe('NOT_INSTALLED');
+    } finally {
+      await adapter.shutdown();
+      await nothing.shutdown();
+      await closeCodexPersistenceForTaskStore(fixture.store);
+      await fs.rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a session on a connection that does not exist, and a turn on another connection', async () => {
+    const fixture = await createConnectionFixture('task-monki-codex-connection-unknown-');
+    const { store } = fixture;
+    const adapter = fixture.createAdapter();
+    try {
+      const { task, iteration, worktree } = await createTaskContext(store, fixture.dir);
+      await expect(adapter.resolveExecution({
+        settings: { ...task.agentSettings, connectionId: 'conn-missing' },
+        attachments: []
+      })).rejects.toThrow(CODEX_UNKNOWN_CONNECTION_MESSAGE);
+      const missing = await createTestAgentSession(store, {
+        task,
+        iteration,
+        worktree,
+        runtimeId: 'codex',
+        requestedSettings: { ...task.agentSettings, connectionId: 'conn-missing' }
+      });
+      await expect(adapter.createSession({
+        runtimeId: 'codex',
+        localSessionId: missing.id,
+        taskId: task.id,
+        iterationId: iteration.id,
+        worktreeId: worktree.id,
+        worktreePath: worktree.worktreePath,
+        settings: missing.requestedSettings
+      })).rejects.toThrow(CODEX_UNKNOWN_CONNECTION_MESSAGE);
+
+      const plan = await createTestAgentSession(store, {
+        task,
+        iteration,
+        worktree,
+        runtimeId: 'codex',
+        requestedSettings: { ...task.agentSettings, connectionId: 'conn-plan' }
+      });
+      const run = await createTestRun(store, { task, session: plan, mode: 'IMPLEMENTATION', prompt: task.prompt });
+      await expect(adapter.startTurn({
+        localRunId: run.id,
+        session: { localSessionId: plan.id },
+        mode: 'IMPLEMENTATION',
+        prompt: task.prompt,
+        settings: { ...plan.requestedSettings, connectionId: 'conn-key' }
+      })).rejects.toThrow(CODEX_CONNECTION_MISMATCH_MESSAGE);
+      // Nothing started for any of them.
+      expect((await store.snapshot()).agentServers).toEqual([]);
+    } finally {
+      await adapter.shutdown();
+      await closeCodexPersistenceForTaskStore(store);
+      await fs.rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
+});
+
+
+/**
+ * Two connections Task Monki signs in, a ChatGPT plan and an OpenAI key, each with its home under
+ * `<profile>/connections`, running the bundled Codex; and the person's own Codex on PATH, which
+ * serves the system connection. Every Codex here is the fake.
+ */
+async function createConnectionFixture(prefix: string) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  const systemCodex = await writeNodeExecutable(path.join(dir, 'system-bin'), 'codex', fakeCodexScript());
+  const bundled = await writeFakeCodexExecutable(path.join(dir, 'bundled'));
+  const store = await openCodexTaskStore(path.join(dir, 'store'));
+  const homes = {
+    'conn-plan': path.join(dir, 'profile', 'connections', 'conn-plan'),
+    'conn-key': path.join(dir, 'profile', 'connections', 'conn-key')
+  };
+  for (const home of Object.values(homes)) await fs.mkdir(home, { recursive: true, mode: 0o700 });
+  // A stand-in key that matches no credential pattern, so only exact-value redaction hides it.
+  const fixtureKey = `fixture-connection-${randomUUID()}`;
+  const launches: Record<string, AgentConnectionLaunch> = {
+    'conn-plan': { connectionId: 'conn-plan', kind: 'chatgpt-plan', home: homes['conn-plan'] },
+    'conn-key': {
+      connectionId: 'conn-key',
+      kind: 'openai-key',
+      home: homes['conn-key'],
+      readKey: async () => fixtureKey
+    }
+  };
+  const events = new AppEventBus();
+  // The host's connections: both are connected, and a session keeps the one it started on.
+  const turnConnections: TurnConnectionGate = {
+    admitTurn: async ({ connectionId }) => ({
+      ...(connectionId ? { connectionId } : {}),
+      billing: {
+        connectionId: connectionId ?? 'system:codex',
+        kind: connectionId ? launches[connectionId]!.kind : 'system'
+      }
+    }),
+    movesSession: async (session, connectionId) => session.connectionId !== connectionId,
+    turnRefused: async ({ connectionId }) =>
+      new ConnectionRefusedError('Sign in again, then retry.', connectionId ?? 'system:codex')
+  };
+  return {
+    dir,
+    store,
+    events,
+    turnConnections,
+    systemCodex,
+    bundled,
+    homes,
+    fixtureKey,
+    launches,
+    createAdapter: () =>
+      createCodexAdapter(store, events, {
+        cwd: dir,
+        bundledExecutable: bundled,
+        requestTimeoutMs: 2_000,
+        restartDelaysMs: [],
+        runtimeResolver: (options) =>
+          resolveCodexRuntime({
+            ...options,
+            pathEntries: [path.dirname(systemCodex)],
+            appBundleCandidates: [],
+            extensionRoots: []
+          }),
+        connectionResolver: async (connectionId) => launches[connectionId]
+      })
+  };
+}
+
+/** Each Codex App Server's executable and the threads Task Monki named to it. */
+async function codexServerThreads(
+  servers: readonly { id: string; runtimeId: string; executable: string; protocolJournalPath: string }[]
+) {
+  return Promise.all(
+    servers
+      .filter((server) => server.runtimeId === 'codex')
+      .map(async (server) => {
+        const outbound = readOutboundMessages(
+          await fs.readFile(server.protocolJournalPath, 'utf8').catch(() => '')
+        );
+        const threadIds = [...new Set(outbound.flatMap((message) => {
+          const threadId = (message.params as { threadId?: unknown } | undefined)?.threadId;
+          return typeof threadId === 'string' ? [threadId] : [];
+        }))].sort();
+        return { ...server, threadIds };
+      })
+  );
+}
+
+async function launchesOf(home: string): Promise<Array<Record<string, unknown>>> {
+  return (await fs.readFile(path.join(home, 'fake-launches.jsonl'), 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+/**
+ * The key connection's Codex got the key, kept it in memory only (no auth.json), and no journal,
+ * server record or diagnostic holds it, though Codex echoed it.
+ */
+async function expectKeyOnlyInMemory(
+  fixture: Awaited<ReturnType<typeof createConnectionFixture>>
+): Promise<void> {
+  const home = fixture.homes['conn-key'];
+  await expect(fs.access(path.join(home, 'auth.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(JSON.parse(await fs.readFile(path.join(home, 'fake-key-login.json'), 'utf8'))).toEqual({
+    sha256: createHash('sha256').update(fixture.fixtureKey).digest('hex'),
+    credentialsStore: 'ephemeral'
+  });
+  const snapshot = await fixture.store.snapshot();
+  expect(JSON.stringify(snapshot)).not.toContain(fixture.fixtureKey);
+  for (const server of snapshot.agentServers) {
+    const journal = await fs.readFile(server.protocolJournalPath, 'utf8').catch(() => '');
+    expect(journal).not.toContain(fixture.fixtureKey);
+  }
+}
+
 const persistenceByTaskStore = new WeakMap<SqliteTaskStore, ApplicationPersistence>();
 
 async function openCodexPersistence(
@@ -6269,8 +6864,21 @@ function createCodexAdapter(
     taskRuntimeForTaskStore(store),
     runtime,
     events,
-    adapterOptions
+    { runtimeResolver: resolveConfiguredCodexOnly, ...adapterOptions }
   );
+}
+
+// Discovery would also probe every Codex on the machine: on PATH and in the
+// Codex app and editor-extension bundles. These tests configure a fake.
+function resolveConfiguredCodexOnly(
+  options: Parameters<typeof resolveCodexRuntime>[0]
+): ReturnType<typeof resolveCodexRuntime> {
+  return resolveCodexRuntime({
+    ...options,
+    pathEntries: [],
+    appBundleCandidates: [],
+    extensionRoots: []
+  });
 }
 
 function createAgentOrchestrator(
@@ -6602,7 +7210,7 @@ async function createBufferedCodexRun(
   directoryPrefix: string,
   credential = 'opaque-provider-credential-1742'
 ) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), directoryPrefix));
+  const dir = await testDirectory(directoryPrefix);
   const store = await openCodexTaskStore(path.join(dir, 'store'));
   const events = new AppEventBus();
   const adapter = createCodexAdapter(store, events, {
@@ -6811,6 +7419,7 @@ function fakeCodexScript(
     | 'scoped-unexpected-request-ambiguous-stop'
     | 'scoped-unexpected-request-no-terminal'
     | 'credential-telemetry'
+    | 'large-message'
     | 'auto-review'
     | 'empty-models'
     | 'ack-only'
@@ -6826,7 +7435,8 @@ function fakeCodexScript(
     | 'user-input-exit'
     | 'recovery-approval'
     | 'recovery-user-input'
-    | 'recovery-goal-continuation'
+    | 'live-thread'
+    | 'goal-continuation'
     | 'stale-generation'
     | 'permission'
     | 'exit'
@@ -6843,7 +7453,9 @@ function fakeCodexScript(
     | 'unsafe-recovery-resume'
     | 'interrupt-ambiguous-then-terminal'
     | 'interrupt-ambiguous-no-terminal'
-    | 'design-delete' = 'normal'
+    | 'interrupt-refused-no-terminal'
+    | 'design-delete'
+    | 'no-collaboration-modes' = 'normal'
 ): string {
   const mcpList = mode === 'scoped'
     ? [
@@ -6884,21 +7496,53 @@ if (process.argv[2] === 'app-server' && process.argv.includes('--help')) {
 }
 
 const readline = require('node:readline');
+const fs = require('node:fs');
+const path = require('node:path');
 const rl = readline.createInterface({ input: process.stdin });
 let scopedTurnNumber = 0;
 let ephemeral = false;
-const send = (message) => process.stdout.write(JSON.stringify(message, (key, value) =>
+// A connection's App Server runs in <profile>/connections/<id>. There, the fake keeps
+// that home's sign-in, names its threads and turns after the connection, and records its launch.
+const codexHome = process.env.CODEX_HOME;
+const connectionName = codexHome && path.basename(path.dirname(codexHome)) === 'connections'
+  ? path.basename(codexHome) : undefined;
+const credentialsStore = (process.argv.map((argument) =>
+  /^cli_auth_credentials_store="?([a-z]+)"?$/.exec(argument)).find(Boolean) || [])[1];
+const authFile = connectionName ? path.join(codexHome, 'auth.json') : undefined;
+let account = authFile && fs.existsSync(authFile) ? JSON.parse(fs.readFileSync(authFile, 'utf8')) : null;
+const storeAccount = (next) => {
+  account = next;
+  if (credentialsStore === 'ephemeral') return;
+  if (next) fs.writeFileSync(authFile, JSON.stringify(next));
+  else fs.rmSync(authFile, { force: true });
+};
+let loginCount = 0;
+let activeLogin;
+if (connectionName) {
+  fs.appendFileSync(path.join(codexHome, 'fake-launches.jsonl'), JSON.stringify({
+    codexHome, credentialsStore: credentialsStore || null, argv: process.argv.slice(2)
+  }) + '\\n');
+}
+const threadPrefix = connectionName;
+const connectionId = (value) =>
+  threadPrefix && typeof value === 'string' && /^(thread|turn|session-tree)-/.test(value)
+    ? threadPrefix + '~' + value : value;
+const send = (message) => process.stdout.write(JSON.stringify(message, (key, value) => connectionId(
   (mode === 'scoped' || mode === 'subagent') && scopedTurnNumber > 1 && value === 'turn-1'
     ? 'turn-' + scopedTurnNumber : value
-) + '\\n');
+)) + '\\n');
 const mode = ${JSON.stringify(mode)};
-const interruptMode = mode === 'interrupt-ambiguous-then-terminal' || mode === 'interrupt-ambiguous-no-terminal';
+const interruptMode = mode === 'interrupt-ambiguous-then-terminal' || mode === 'interrupt-ambiguous-no-terminal' || mode === 'interrupt-refused-no-terminal';
 const scopedMode = mode === 'scoped' || mode === 'scoped-ephemeral-rejected' || mode === 'scoped-interrupt-no-terminal' || mode === 'scoped-interrupt-terminal-race' || mode === 'scoped-interrupt-model-reroute' || mode === 'scoped-model-reroute' || mode === 'scoped-model-reroute-before-ack' || mode.startsWith('scoped-unexpected-request-');
 const approvalMode = mode === 'approval' || mode === 'permission' || mode === 'exit' || mode === 'clear' || mode === 'subagent' || mode === 'stale-generation';
 let inputCwd;
 const userInputMode = mode === 'user-input-after-permission' || mode === 'user-input' || mode === 'user-input-answer-exit' || mode === 'user-input-clear' || mode === 'user-input-exit';
-let goalContinuationStarted = false;
 const deletedThreadIds = new Set();
+// Codex 0.141's goal extension: a thread with an active goal starts a turn of its own, with a v4 id,
+// once it is idle after \`thread/resume\`, unless the thread's config turns \`features.goals\` off;
+// \`turn/start\` then steers its input into that turn and answers with an id that never starts.
+let goalActive = mode === 'goal-continuation';
+let activeTurnId;
 const turn = (status, error = null) => ({
   id: 'turn-1',
   items: [],
@@ -7012,9 +7656,20 @@ const threadResponse = (request = {}) => {
 };
 
 rl.on('line', (line) => {
-  const message = JSON.parse(line);
+  const message = JSON.parse(line, (key, value) =>
+    threadPrefix && typeof value === 'string' && value.startsWith(threadPrefix + '~')
+      ? value.slice(threadPrefix.length + 1) : value);
   if (!('id' in message)) return;
   if (!message.method) {
+    // The answer to a refresh request: the fake records only the token's hash, in its home.
+    if (message.id === 'refresh-1') {
+      fs.writeFileSync(path.join(process.env.HOME, 'fake-refresh.json'), JSON.stringify(message.result
+        ? { sha256: require('node:crypto').createHash('sha256').update(message.result.accessToken).digest('hex'), accountId: message.result.chatgptAccountId }
+        : { error: true }));
+      send({ method: 'turn/started', params: { threadId: 'thread-1', turn: turn('inProgress') } });
+      send({ method: 'turn/completed', params: { threadId: 'thread-1', turn: turn('completed') } });
+      return;
+    }
     if (mode === 'design-browser' && message.id === 101) {
       const image = message.result?.contentItems?.find((item) => item.type === 'inputImage');
       if (message.result?.success !== true || !image?.imageUrl?.startsWith('data:image/png;base64,')) {
@@ -7234,10 +7889,82 @@ rl.on('line', (line) => {
       } });
       break;
     case 'account/read':
+      // The error a test names, as Codex 0.160.0 answers an \`auth.json\` it cannot read.
+      if (codexHome && fs.existsSync(path.join(codexHome, 'account-error.json'))) {
+        send({ id: message.id, error: JSON.parse(fs.readFileSync(path.join(codexHome, 'account-error.json'), 'utf8')) });
+        break;
+      }
+      send({ id: message.id, result: connectionName
+        ? { account, requiresOpenaiAuth: true }
+        : { account: { type: 'apiKey' }, requiresOpenaiAuth: false } });
+      break;
+    case 'config/read': {
+      // The effective config as this App Server reads it from its own home: a test plants one.
+      const planted = path.join(process.env.HOME || '', 'fake-config.json');
       send({ id: message.id, result: {
-        account: { type: 'apiKey' },
-        requiresOpenaiAuth: false
+        config: fs.existsSync(planted) ? JSON.parse(fs.readFileSync(planted, 'utf8')) : {},
+        origins: {},
+        layers: null
       } });
+      break;
+    }
+    case 'account/login/start': {
+      if (!connectionName) {
+        send({ id: message.id, error: { code: -32601, message: 'unsupported' } });
+        break;
+      }
+      if (message.params.type === 'apiKey') {
+        fs.writeFileSync(path.join(codexHome, 'fake-key-login.json'), JSON.stringify({
+          sha256: require('node:crypto').createHash('sha256').update(message.params.apiKey).digest('hex'),
+          credentialsStore: credentialsStore || null
+        }));
+        storeAccount({ type: 'apiKey' });
+        // Codex echoing the key, here and on stderr, must not reach any record.
+        process.stderr.write('fake codex: signed in with ' + message.params.apiKey + '\\n');
+        send({ id: message.id, result: { type: 'apiKey', echo: message.params.apiKey } });
+        send({ method: 'account/login/completed', params: { loginId: null, success: true, error: null } });
+        send({ method: 'account/updated', params: { authMode: 'apikey', planType: null } });
+        break;
+      }
+      loginCount += 1;
+      const loginId = 'login-' + loginCount;
+      activeLogin = loginId;
+      send({ id: message.id, result: message.params.type === 'chatgpt'
+        ? { type: 'chatgpt', loginId, authUrl: 'https://auth.openai.com/oauth/authorize?fake=' + connectionName }
+        : { type: 'chatgptDeviceCode', loginId, verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'FAKE-' + loginCount } });
+      // The person finishes signing in when the test writes fake-login-complete.json in the home.
+      const poll = setInterval(() => {
+        const done = path.join(codexHome, 'fake-login-complete.json');
+        if (activeLogin !== loginId) {
+          clearInterval(poll);
+          return;
+        }
+        if (!fs.existsSync(done)) return;
+        clearInterval(poll);
+        activeLogin = undefined;
+        const profile = JSON.parse(fs.readFileSync(done, 'utf8'));
+        fs.rmSync(done);
+        storeAccount({ type: 'chatgpt', email: profile.email, planType: profile.planType });
+        send({ method: 'account/login/completed', params: { loginId, success: true, error: null } });
+        send({ method: 'account/updated', params: { authMode: 'chatgpt', planType: profile.planType } });
+      }, 20);
+      break;
+    }
+    case 'account/login/cancel':
+      if (activeLogin && activeLogin === message.params.loginId) {
+        activeLogin = undefined;
+        send({ id: message.id, result: { status: 'canceled' } });
+        send({ method: 'account/login/completed', params: {
+          loginId: message.params.loginId, success: false, error: 'Login was canceled.'
+        } });
+      } else {
+        send({ id: message.id, result: { status: 'notFound' } });
+      }
+      break;
+    case 'account/logout':
+      storeAccount(null);
+      send({ id: message.id, result: {} });
+      send({ method: 'account/updated', params: { authMode: null, planType: null } });
       break;
     case 'modelProvider/capabilities/read':
       send({ id: message.id, result: {
@@ -7247,6 +7974,10 @@ rl.on('line', (line) => {
       } });
       break;
     case 'collaborationMode/list':
+      if (mode === 'no-collaboration-modes') {
+        send({ id: message.id, error: { code: -32601, message: 'Method not found' } });
+        break;
+      }
       send({ id: message.id, result: { data: [] } });
       break;
     case 'model/list':
@@ -7258,7 +7989,7 @@ rl.on('line', (line) => {
           upgradeInfo: null,
           availabilityNux: null,
           displayName: 'Fake Model',
-          description: 'Test model',
+          description: connectionName ? 'Test model of ' + connectionName : 'Test model',
           hidden: false,
           supportedReasoningEfforts: [
             { reasoningEffort: 'low', description: 'Low' },
@@ -7307,9 +8038,6 @@ rl.on('line', (line) => {
           mode === 'recovery-approval' && message.params.threadId === 'thread-1';
         const recoveringUserInput =
           mode === 'recovery-user-input' && message.params.threadId === 'thread-1';
-        const recoveringGoalContinuation =
-          mode === 'recovery-goal-continuation' &&
-          message.params.threadId === 'thread-1';
         const recoveringTurn =
           (recoveringApproval || recoveringUserInput || mode === 'stale-generation') &&
           message.params.threadId === 'thread-1';
@@ -7317,13 +8045,7 @@ rl.on('line', (line) => {
           ...threadResponse(message.params),
           thread: {
             ...thread([
-              turn(
-                recoveringTurn
-                  ? 'inProgress'
-                  : recoveringGoalContinuation
-                    ? 'interrupted'
-                    : 'completed'
-              )
+              turn(recoveringTurn ? 'inProgress' : 'completed')
             ]),
             id:
               mode === 'profile-rebind' || mode === 'network-rebind'
@@ -7343,6 +8065,13 @@ rl.on('line', (line) => {
           break;
         }
         send({ id: message.id, result: response });
+        if (goalActive && message.params.config?.['features.goals'] !== false && !activeTurnId) {
+          activeTurnId = '6f9619ff-8b86-4011-b42d-00c04fc964ff';
+          send({ method: 'turn/started', params: {
+            threadId: 'thread-1',
+            turn: { ...turn('inProgress'), id: activeTurnId }
+          } });
+        }
         if (mode === 'recovery-notification-echo') {
           send({ method: 'turn/completed', params: {
             threadId: 'thread-1',
@@ -7404,45 +8133,11 @@ rl.on('line', (line) => {
             } });
           }, 20);
         }
-        if (recoveringGoalContinuation) {
-          setTimeout(() => {
-            goalContinuationStarted = true;
-            const goal = {
-              threadId: 'thread-1',
-              objective: 'Finish the fake task.',
-              status: 'active',
-              tokenBudget: null,
-              tokensUsed: 10,
-              timeUsedSeconds: 2,
-              createdAt: 1,
-              updatedAt: 2
-            };
-            send({ method: 'thread/goal/updated', params: {
-              threadId: 'thread-1',
-              turnId: null,
-              goal
-            } });
-            send({ method: 'thread/status/changed', params: {
-              threadId: 'thread-1',
-              status: { type: 'active', activeFlags: [] }
-            } });
-            send({ method: 'turn/started', params: {
-              threadId: 'thread-1',
-              turn: { ...turn('inProgress'), id: 'continued-turn' }
-            } });
-          }, 1200);
-        }
       }
       break;
     case 'thread/read':
       send({ id: message.id, result: {
-        thread: thread([
-          mode === 'recovery-goal-continuation'
-            ? goalContinuationStarted
-              ? { ...turn('inProgress'), id: 'continued-turn' }
-              : turn('interrupted')
-            : turn('completed')
-        ])
+        thread: thread([turn('completed')])
       } });
       break;
     case 'thread/list': {
@@ -7486,41 +8181,6 @@ rl.on('line', (line) => {
         send({ id: message.id, result: response });
       }
       break;
-    case 'thread/goal/set': {
-      const goal = {
-        threadId: 'thread-1',
-        objective: message.params.objective,
-        status: 'active',
-        tokenBudget: null,
-        tokensUsed: 0,
-        timeUsedSeconds: 0,
-        createdAt: 1,
-        updatedAt: 1
-      };
-      send({ id: message.id, result: { goal } });
-      send({ method: 'thread/goal/updated', params: {
-        threadId: 'thread-1',
-        turnId: 'turn-1',
-        goal
-      } });
-      break;
-    }
-    case 'thread/goal/get':
-      send({ id: message.id, result: {
-        goal: mode === 'recovery-goal-continuation'
-          ? {
-              threadId: 'thread-1',
-              objective: 'Finish the fake task.',
-              status: 'active',
-              tokenBudget: null,
-              tokensUsed: 10,
-              timeUsedSeconds: 2,
-              createdAt: 1,
-              updatedAt: 2
-            }
-          : null
-      } });
-      break;
     case 'turn/steer':
       send({ id: message.id, result: { turnId: 'turn-1' } });
       break;
@@ -7533,14 +8193,42 @@ rl.on('line', (line) => {
     case 'turn/start':
       scopedTurnNumber += 1;
       turnStartAttempts += 1;
+      if (mode === 'live-thread' || mode === 'goal-continuation') {
+        if (activeTurnId) {
+          send({ id: message.id, result: { turn: { ...turn('inProgress'), id: 'turn-steered-' + turnStartAttempts } } });
+          return;
+        }
+        // Each turn has its own id, in every process; in 'live-thread' the second runs until stopped.
+        const current = { ...turn('inProgress'), id: 'turn-' + process.pid + '-' + turnStartAttempts };
+        activeTurnId = current.id;
+        const attempt = turnStartAttempts;
+        send({ id: message.id, result: { turn: current } });
+        setTimeout(() => {
+          send({ method: 'turn/started', params: { threadId: message.params.threadId, turn: current } });
+          send({ method: 'item/completed', params: {
+            threadId: message.params.threadId,
+            turnId: current.id,
+            completedAtMs: Date.now(),
+            item: { type: 'agentMessage', id: 'answer-' + attempt, text: 'Answer ' + attempt, phase: null, memoryCitation: null }
+          } });
+          if (mode === 'live-thread' && attempt > 1) return;
+          activeTurnId = undefined;
+          send({ method: 'turn/completed', params: { threadId: message.params.threadId, turn: { ...current, status: 'completed' } } });
+        }, 10);
+        return;
+      }
       if (mode === 'network-rebind' || mode === 'resume-warning') {
         const currentTurn = { ...turn('inProgress'), id: 'turn-' + turnStartAttempts };
         send({ id: message.id, result: { turn: currentTurn } });
         if (mode === 'resume-warning' && turnStartAttempts > 1) return;
-        setTimeout(() => send({ method: 'turn/completed', params: {
-          threadId: message.params.threadId,
-          turn: { ...currentTurn, status: 'completed' }
-        } }), 20);
+        setTimeout(() => {
+          send({ method: 'turn/completed', params: {
+            threadId: message.params.threadId,
+            turn: { ...currentTurn, status: 'completed' }
+          } });
+          // Codex unloads the thread, so the follow-up resumes it.
+          if (mode === 'resume-warning') send({ method: 'thread/closed', params: { threadId: message.params.threadId } });
+        }, 20);
         return;
       }
       if (mode === 'turn-start-rejected-once' && turnStartAttempts === 1) {
@@ -8099,7 +8787,9 @@ rl.on('line', (line) => {
               id: 'item-1',
               text: mode === 'credential-telemetry'
                 ? 'Bearer credential-message-secret'
-                : 'Fake task completed.',
+                : mode === 'large-message'
+                  ? 'start' + 'x'.repeat(320 * 1024) + 'end'
+                  : 'Fake task completed.',
               phase: null,
               memoryCitation: null
             }
@@ -8143,6 +8833,21 @@ rl.on('line', (line) => {
       }, 10);
       break;
     case 'turn/interrupt':
+      if (mode === 'live-thread' || mode === 'goal-continuation') {
+        if (message.params.turnId !== activeTurnId) {
+          send({ id: message.id, error: { code: -32600, message: activeTurnId
+            ? 'expected active turn id ' + message.params.turnId + ' but found ' + activeTurnId
+            : 'no active turn to interrupt' } });
+          break;
+        }
+        send({ id: message.id, result: {} });
+        send({ method: 'turn/completed', params: {
+          threadId: message.params.threadId,
+          turn: { ...turn('interrupted'), id: activeTurnId }
+        } });
+        activeTurnId = undefined;
+        break;
+      }
       if (mode === 'resume-warning') {
         send({ id: message.id, result: {} });
         send({ method: 'turn/completed', params: {
@@ -8178,22 +8883,11 @@ rl.on('line', (line) => {
         } });
         break;
       }
-      if (mode === 'recovery-goal-continuation') {
-        if (message.params.turnId !== 'continued-turn') {
-          send({ id: message.id, error: {
-            code: -32602,
-            message: 'expected active turn id ' + message.params.turnId + ' but found continued-turn'
-          } });
+      if (interruptMode && message.params.threadId === 'thread-1') {
+        if (mode === 'interrupt-refused-no-terminal') {
+          send({ id: message.id, error: { code: -32603, message: 'The interrupt could not be applied.' } });
           break;
         }
-        send({ id: message.id, result: {} });
-        send({ method: 'turn/completed', params: {
-          threadId: 'thread-1',
-          turn: { ...turn('interrupted'), id: 'continued-turn' }
-        } });
-        break;
-      }
-      if (interruptMode && message.params.threadId === 'thread-1') {
         if (mode === 'interrupt-ambiguous-then-terminal') {
           setTimeout(() => {
             send({ method: 'turn/completed', params: {
@@ -8214,10 +8908,11 @@ rl.on('line', (line) => {
           mode === 'scoped-unexpected-request-no-terminal' &&
           currentProfileId !== 'task_monki_capability_probe'
         ) break;
-        send({ method: 'turn/completed', params: {
+        // App Server confirms the interruption once the turn has stopped.
+        setTimeout(() => send({ method: 'turn/completed', params: {
           threadId: 'thread-1',
           turn: turn('interrupted')
-        } });
+        } }), 50);
         break;
       }
       if (mode.startsWith('scoped-model-reroute')) {

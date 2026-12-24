@@ -3,7 +3,6 @@ import * as Collapsible from '@radix-ui/react-collapsible';
 import {
   Circle,
   CircleCheck,
-  CircleDashed,
   CircleDot,
   CircleStop,
   CircleX,
@@ -25,7 +24,7 @@ export interface PlanListStep {
  * stopped ("stopped here"). Kept separate from status so the plan model stays the
  * provider's plan while the card supplies run-outcome context.
  */
-export type PlanStepMarker = 'failed' | 'stopped' | 'unfinished';
+export type PlanStepMarker = 'failed' | 'stopped';
 
 export interface PlanListMarker {
   /** Index of the step the marker sits on. */
@@ -41,8 +40,7 @@ const STEP_MARKS = {
 
 const MARKER_MARKS = {
   failed: CircleX,
-  stopped: CircleStop,
-  unfinished: CircleDashed
+  stopped: CircleStop
 } satisfies Record<PlanStepMarker, unknown>;
 
 /**
@@ -92,12 +90,14 @@ export function PlanList({
  * The plan inside a conversation: open while the agent works through it or
  * when a run ended partway, otherwise one line with its progress.
  */
-export function PlanCard({ steps, marker, live = false }: {
+export function PlanCard({ steps: reported, marker, live = false }: {
   steps: PlanListStep[];
   marker?: PlanListMarker;
   live?: boolean;
 }) {
   const [userOpen, setUserOpen] = useState<boolean>();
+  // An ended turn's plan is the agent's last report: a step it left under way is not under way now.
+  const steps = live ? reported : reported.map((step) => (step.status === 'IN_PROGRESS' ? { ...step, status: 'PENDING' as const } : step));
   const done = steps.filter((step) => step.status === 'COMPLETED').length;
   return <Collapsible.Root className="tm-plan-card" open={userOpen ?? (live || Boolean(marker))} onOpenChange={setUserOpen}>
     <Collapsible.Trigger className="tm-plan-card__head" data-disclosure="">
@@ -111,7 +111,6 @@ export function PlanCard({ steps, marker, live = false }: {
 }
 
 function planStepStatusLabel(step: PlanListStep, marker?: PlanStepMarker): string {
-  if (marker === 'unfinished') return 'Unfinished';
   if (marker === 'failed') {
     return 'Failed';
   }

@@ -31,9 +31,9 @@ const rules = [
   { pattern: /text-transform:\s*uppercase|letter-spacing:\s*(?:0?\.\d+|[1-9][\d.]*)(?:em|px)/g, message: 'capitals or added tracking; labels are sentence case (DESIGN.md §8.2)' },
   { pattern: /content:\s*["'][^"']*(?:·|\s[•—–]\s)[^"']*["']/g, message: 'separator glyph in generated content; separate facts with space or layout (DESIGN.md §5)' },
   { pattern: /transition:\s*all\b/g, message: 'transition: all; name the properties that move' },
-  // Durations and curves are motion tokens; 0s, the shimmer's loop and the
-  // reduced-motion collapse (0.01ms) are the exceptions.
-  { pattern: /(?:transition|animation)(?:-duration|-delay)?:[^;{}]*?(?<![\w-])(?!0s\b)\d+(?:\.\d+)?m?s\b/g, message: 'literal duration; use a --motion-* token (DESIGN.md §12)', allow: /tm-shimmer|0\.01ms/ },
+  // Durations and curves are motion tokens; 0s and the reduced-motion
+  // collapse (0.01ms) are the exceptions.
+  { pattern: /(?:transition|animation)(?:-duration|-delay)?:[^;{}]*?(?<![\w-])(?!0s\b)\d+(?:\.\d+)?m?s\b/g, message: 'literal duration; use a --motion-* token (DESIGN.md §12)', allow: /0\.01ms/ },
   { pattern: /(?:transition|animation)(?:-timing-function)?:[^;{}]*?(?<![\w-])(?:ease-in(?!-out)|ease(?![-\w])|cubic-bezier\()/g, message: 'literal easing; use --ease-out, --ease-in-out or --ease-drawer (DESIGN.md §12)' }
 ];
 

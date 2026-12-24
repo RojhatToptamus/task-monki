@@ -1,11 +1,13 @@
 /* ======================================================================= */
-/* Task Monki Redesign — app shell (title bar + slim nav + main column)     */
+/* App shell (title bar + slim nav + main column)                          */
 /* ======================================================================= */
 
 /* Positioned so absolutely positioned descendants without a closer containing block (visually
    hidden labels deep in a scrolling pane) are clipped here instead of growing the document:
    the window itself must never scroll. */
 .tm-app {
+  --tm-titlebar-h: 44px;
+  --tm-rail-w: 56px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -24,7 +26,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 44px;
+  height: var(--tm-titlebar-h);
   padding: 0 12px 0 10px;
   padding-right: max(
     12px,
@@ -114,6 +116,15 @@
   transition-duration: var(--motion-standard);
 }
 .tm-titlebar__task[data-instant] { transition: none; }
+
+/* A Runner task's runner while it is away, in the context line's quiet type, after the menu. */
+.tm-titlebar__runner {
+  display: inline-flex;
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: var(--t-help);
+  white-space: nowrap;
+}
 
 .tm-titlebar__title {
   min-width: 0;
@@ -231,12 +242,12 @@
 /* The rail is permanent and icon-only (DESIGN.md 11.2). Names are tooltips; a
    dot appears only when something waits on the user. */
 .tm-rail {
-  flex: 0 0 56px;
+  flex: 0 0 var(--tm-rail-w);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  width: 56px;
+  width: var(--tm-rail-w);
   padding: 2px 0 14px;
   background: var(--ground);
 }
@@ -326,6 +337,13 @@
   color: var(--text);
 }
 
+/* What is happening to the page, on the title's line. */
+.tm-main__head-status {
+  color: var(--muted);
+  font-size: var(--t-help);
+  line-height: var(--lh-ui);
+}
+
 .tm-main__subtitle {
   display: block;
   margin-top: 2px;
@@ -377,8 +395,10 @@
   min-height: 0;
 }
 
+/* Under a tab bar, a list keeps the same distance from its hairline (the browser's Inbox is a tab). */
 .tm-main__panel > .tm-board,
-.tm-main__panel > .tm-grid {
+.tm-main__panel > .tm-grid,
+.tm-main__panel > .tm-inbox {
   padding-top: 16px;
 }
 
@@ -396,6 +416,147 @@
 
 .tm-error.tm-error--page {
   margin: 0 var(--tm-gutter) 8px;
+}
+
+/* Under a page's tabs, a notice stands off their rule as the page's content does. */
+.tm-main__tabbar + .tm-error.tm-error--page {
+  margin-top: 12px;
+}
+
+/* A notice whose one step sits at its end (Retry, Choose repositories), on the notice's own line. */
+.tm-error.tm-error--action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Everything inside a notice takes its tone's ink (DESIGN.md 10), a ghost action such as Retry too:
+   --muted is not solved against the tints. */
+.tm-error .ghost-button,
+.tm-error .ghost-button:not(:disabled):hover {
+  color: inherit;
+}
+
+/* This computer's engine while it is not ready: only its parts say so, in place, under their own
+   heads, so the frame, the rail and the team's tasks stay. On a page, its line or block takes the
+   gutter; in Settings it sits in the section's pane. */
+.tm-engine-page {
+  padding: 4px var(--tm-gutter) 24px;
+}
+
+.tm-main__panel > .tm-engine-page {
+  padding-top: 16px;
+}
+
+/* Designs and Discourse keep their list rail's head (DESIGN.md 11.1); the line or block takes the
+   workspace's side. */
+.tm-engine-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr);
+}
+
+.tm-engine-workspace__rail {
+  min-width: 0;
+  background: var(--panel);
+  box-shadow: inset -1px 0 0 var(--hair);
+}
+
+.tm-engine-workspace > .tm-engine-page {
+  padding-top: 16px;
+}
+
+/* Starting and restarting are waits, not live work: a still, muted line. */
+.tm-engine-wait {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-body);
+  line-height: var(--lh-body);
+}
+
+/* Stopped: one title, at most one fact, the step, and the output behind Details. */
+.tm-engine-stopped {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 560px;
+}
+
+.tm-engine-stopped__head {
+  display: grid;
+  gap: 4px;
+}
+
+.tm-engine-stopped h2 {
+  margin: 0;
+  font-size: var(--t-heading);
+  font-weight: var(--w-medium);
+  line-height: var(--lh-body);
+}
+
+.tm-engine-stopped p {
+  margin: 0;
+  color: var(--text-soft);
+  line-height: var(--lh-prose);
+}
+
+.tm-engine-stopped__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.tm-engine-stopped .tm-raw {
+  justify-self: stretch;
+}
+
+.tm-engine-stopped .tm-raw summary {
+  height: var(--h-compact);
+}
+
+.tm-engine-stopped .tm-raw pre {
+  max-height: 240px;
+}
+
+/* On a page that holds the team's tasks too: the page's notice, its steps quiet in its ink. */
+.tm-engine-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+}
+
+.tm-engine-notice > svg {
+  flex: none;
+}
+
+.tm-engine-notice > span:not(.tm-engine-notice__actions) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Its steps stand together at its end, their own padding apart. */
+.tm-engine-notice__actions {
+  display: flex;
+  flex: none;
+}
+
+.tm-engine-notice__toggle[aria-expanded='true'] .tm-disclosure__chevron {
+  transform: rotate(90deg);
+}
+
+/* Its Details open the output under it, as a well (DESIGN.md 10). */
+.tm-engine-notice__details {
+  max-height: 240px;
+  margin: 0 var(--tm-gutter) 12px;
+  padding: 8px 12px;
+  overflow: auto;
+  border-radius: var(--r-sm);
+  background: var(--well);
+  color: var(--text-soft);
+  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
+  white-space: pre-wrap;
 }
 
 /* ---- Kanban board ---- */
@@ -682,7 +843,7 @@
 
 .tm-card:hover .tm-card__actions,
 .tm-card:focus-within .tm-card__actions,
-.tm-card__actions:has([data-state='open']) {
+.tm-card__actions:has([aria-expanded='true']) {
   opacity: 1;
   visibility: visible;
 }
@@ -710,25 +871,6 @@
 
 .tm-inbox__inner {
   max-width: 1040px;
-}
-
-.tm-inbox__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 72px 16px;
-  color: var(--muted);
-  text-align: center;
-}
-
-.tm-inbox__empty-mark {
-  display: flex;
-  color: var(--muted);
-}
-
-.tm-inbox__empty span {
-  font-size: var(--t-body);
 }
 
 /* One list in the table container (DESIGN.md A.5): a tile for the kind of
@@ -900,6 +1042,38 @@
 /* Fixed columns, so an approval's buttons never push the age out of line. */
 .tm-inbox-row__repo { grid-column: 4; }
 
+/* A Runner task's place in a list, where a local task names its repository: the runner's glyph in the
+   faint ink, so its name never reads as a repository's, then its state word while it is away. */
+.tm-runner-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tm-runner-tag > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.tm-runner-tag__name,
+.tm-runner-tag__state {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-runner-tag__name {
+  flex: 0 1 auto;
+}
+
+.tm-runner-tag__state {
+  flex: 0 2 auto;
+  color: var(--muted);
+}
+
 .tm-inbox-row__age {
   grid-column: 5;
   min-width: 28px;
@@ -933,237 +1107,28 @@
 
 /* ---- First-launch setup ---- */
 
+/* What coding tasks need on this computer, in Settings' rows on its reading column (DESIGN.md 10,
+   11.1), the team's sign-in, then the one step, which its blocking rows describe. */
 .tm-setup {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px var(--tm-gutter) 32px;
-}
-
-/* The page's reading column, under its title like every other page. */
-.tm-setup__inner {
-  width: min(100%, 880px);
-}
-
-.tm-setup__panel {
   display: grid;
+  align-content: start;
   gap: 24px;
+  max-width: 880px;
+  padding: 0 var(--tm-gutter) 24px;
 }
 
-.tm-setup-section {
-  display: grid;
-  gap: 8px;
+.tm-setup .tm-settings__subsection + .tm-settings__subsection {
+  margin-top: 0;
 }
 
-.tm-setup-section__head {
-  margin: 0 0 0 2px;
-  color: var(--muted);
-  font-size: var(--t-group);
-  font-weight: var(--w-medium);
-}
-
-/* The settings container: the object edge, no fill of its own. */
-.tm-setup-step,
-.tm-setup__card {
-  border-radius: var(--r-md);
-  box-shadow: inset 0 0 0 1px var(--edge-raised);
-}
-
-.tm-setup-step {
-  padding: 16px;
-}
-
-.tm-setup-step__head {
+.tm-setup__foot {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.tm-setup-step h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--t-label);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-ui);
-}
-
-.tm-setup-step p {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-}
-
-.tm-setup-step__actions {
-  display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-.tm-setup-step__content {
-  margin-top: 14px;
-}
-
-.tm-setup-tools__head {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
+  padding-top: 16px;
   border-top: 1px solid var(--hair);
-  color: var(--muted);
-  font-size: var(--t-group);
-  font-weight: var(--w-medium);
-}
-
-.tm-setup-tools__checked {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-regular);
-  font-variant-numeric: tabular-nums;
-}
-
-.tm-setup-tools {
-  display: grid;
-  gap: 0;
-  padding: 0 16px 8px;
-}
-
-.tm-setup-tools__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(120px, auto);
-  align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  padding: 4px 0;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-setup-tools__row:first-child {
-  border-top: 0;
-}
-
-.tm-setup-tools__copy,
-.tm-setup-tools__meta {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.tm-setup-tools__copy strong {
-  color: var(--text);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-setup-tools__copy span {
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.tm-setup-tools__meta {
-  display: grid;
-  grid-template-columns: minmax(80px, auto) 76px;
-  align-items: center;
-  justify-items: end;
-  gap: 16px;
-  text-align: right;
-}
-
-.tm-setup-tools__meta strong {
-  color: var(--text-soft);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-}
-
-.tm-setup-tools__meta span {
-  max-width: 220px;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-setup-tools__meta .tm-setup-tools__value {
-  font-family: var(--font-mono);
-}
-
-.tm-setup__model {
-  padding: 0;
-}
-
-.tm-setup__model .tm-model-default {
-  padding-inline: 16px;
-}
-
-.tm-setup-finish {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 16px 0 0;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-setup-finish__status {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.tm-setup-finish__status strong {
-  color: var(--text-soft);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-setup-finish__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
-}
-
-@media (max-width: 720px) {
-  .tm-setup {
-    padding: 6px 16px 24px;
-  }
-
-  .tm-setup-step__head {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .tm-setup-finish {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .tm-setup-step__actions {
-    justify-content: flex-start;
-  }
-
-  .tm-setup-tools__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tm-setup-tools__meta {
-    grid-template-columns: minmax(0, 1fr) auto;
-    justify-items: start;
-    text-align: left;
-  }
-
-  .tm-setup-finish__actions {
-    justify-content: flex-end;
-  }
 }
 
 /* ---- Settings ---- */
@@ -1220,6 +1185,19 @@
   color: var(--text);
 }
 
+/* The first of another keeper's sections: the team's after this computer's, or the app's after the team's. */
+.tm-settings__nav-item--group {
+  margin-top: 16px;
+}
+
+/* A team's name may run long: it ends in an ellipsis here, and its section's head says it whole. */
+.tm-settings__nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tm-settings__inner {
   flex: 1;
   min-width: 0;
@@ -1249,13 +1227,6 @@
   font-weight: var(--w-medium);
 }
 
-.tm-settings__pane-head p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-}
-
 /* Rows of settings share the list container every table uses: the object
    edge, 12px corners, no fill of its own, and dividers that run edge to edge
    (each row carries the 16px inset, below). */
@@ -1283,7 +1254,22 @@
   margin-top: 8px;
 }
 
-.tm-settings__subsection > h3 {
+/* One height whether or not the label has an action beside it, so what follows starts alike. */
+.tm-settings__subsection-head {
+  display: flex;
+  min-height: var(--h-toolbar);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* Under its label, as a table would be: the subsection's gap places it, not a paragraph's margins. */
+.tm-settings__subsection > .tm-settings__empty {
+  margin: 0;
+  padding-top: 0;
+}
+
+.tm-settings__subsection-head h3 {
   margin: 0 0 0 2px;
   color: var(--muted);
   font-size: var(--t-group);
@@ -1303,6 +1289,11 @@
 
 .tm-settings__row:first-child {
   border-top: 0;
+}
+
+/* A notice about one row sits under it, at the rows' inset. */
+.tm-settings__list > .tm-error {
+  margin: 0 16px 8px;
 }
 
 .tm-settings__label {
@@ -1382,7 +1373,6 @@
   scrollbar-gutter: stable;
   /* It grows from its trigger, as a menu does (DESIGN.md 12). */
   transform-origin: top right;
-  animation: tm-menu-in var(--motion-standard) var(--ease-out);
 }
 
 .tm-theme-picker__group + .tm-theme-picker__group {
@@ -1600,6 +1590,205 @@
   line-height: var(--lh-ui);
 }
 
+/* A fact under a row's label that keeps work from starting. */
+.tm-settings__description--blocked {
+  color: var(--blocked-ink);
+}
+
+/* A row's state at its right: a value in muted ink, the waiting ink where the person owes a step,
+   the blocked ink where it failed. */
+.tm-settings__state {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--t-help);
+  line-height: var(--lh-ui);
+  white-space: nowrap;
+}
+
+.tm-settings__state--waiting {
+  color: var(--waiting-ink);
+}
+
+.tm-settings__state--blocked {
+  color: var(--blocked-ink);
+}
+
+/* A row that opens in place, or holds a line under it (Settings › Agents, Repositories): its head
+   is a settings row, and what it opens to stands under it at the same inset. */
+.tm-settings__item {
+  border-top: 1px solid var(--hair);
+}
+
+.tm-settings__item:first-child {
+  border-top: 0;
+}
+
+.tm-settings__item-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--h-row-tall);
+  padding-block: 8px;
+  text-align: left;
+}
+
+.tm-settings__item-head > .tm-settings__k {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A head that opens its row lights up across the list's width, the row's own inset kept inside. */
+button.tm-settings__item-head {
+  width: calc(100% + 32px);
+  margin-inline: -16px;
+  padding-inline: 16px;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+button.tm-settings__item-head:hover {
+  background-color: var(--hover);
+}
+
+.tm-settings__item:first-child > button.tm-settings__item-head {
+  border-start-start-radius: var(--r-md);
+  border-start-end-radius: var(--r-md);
+}
+
+.tm-settings__item:last-child > button.tm-settings__item-head[aria-expanded='false'] {
+  border-end-start-radius: var(--r-md);
+  border-end-end-radius: var(--r-md);
+}
+
+.tm-settings__item-head .tm-disclosure__chevron {
+  color: var(--faint);
+}
+
+.tm-settings__item-head[aria-expanded='true'] .tm-disclosure__chevron {
+  transform: rotate(90deg);
+}
+
+/* An open row's body starts clear of its head, so the head's hover band never touches a control. */
+.tm-settings__item-body {
+  display: grid;
+  gap: 12px;
+  padding-block: 8px 16px;
+}
+
+/* A part of an open row that is not the person's own choice (the team's key, its admins'): under a
+   hairline, its title on its own line, then its line and step. */
+.tm-settings__part {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+}
+
+/* An open row's one line: what leads it (the ways), its state, and its steps at the right, wrapping
+   only where the column is too narrow for them. */
+.tm-settings__open-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: var(--h-control);
+}
+
+.tm-settings__line {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--t-help);
+  line-height: var(--lh-ui);
+}
+
+/* An identifier the line names (a token's scopes) in the app's mono, in the line's own ink. */
+.tm-settings__line code {
+  color: inherit;
+  font-size: var(--t-meta);
+}
+
+.tm-settings__line--waiting {
+  color: var(--waiting-ink);
+}
+
+.tm-settings__line--blocked {
+  color: var(--blocked-ink);
+}
+
+/* A row's controls at its right, 8px apart. */
+.tm-settings__steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.tm-settings__steps--wrap {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* The foot of an open row: Options at the left, the agent's switch at the right, on one line. */
+.tm-settings__foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tm-settings__foot > .tm-settings__steps {
+  min-height: var(--h-compact);
+}
+
+/* A folder: a string the person copies, so mono, cut with an ellipsis, its whole path in its tooltip. */
+.tm-settings__path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An agent's Options at its open row's foot: the disclosure's name, then "Custom executable" in the
+   quieter ink, with no separator between them (DESIGN.md 5). 16 + 4 + 4 keeps a 24px target. */
+.tm-agent-options {
+  flex: 1;
+  min-width: 0;
+}
+
+.tm-agent-options > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: var(--t-help);
+  line-height: var(--lh-meta);
+  list-style: none;
+}
+
+.tm-agent-options > summary > span:last-child {
+  color: var(--faint);
+}
+
+.tm-agent-options > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tm-agent-options[open] > summary {
+  color: var(--text-soft);
+}
+
+.tm-agent-options > .tm-settings__list,
+.tm-agent-options > .tm-settings__line {
+  margin-top: 8px;
+}
+
 /* Single-line fields (DESIGN.md 10): 32 tall, 12px inset, the value in body
    type like every other field and field-style trigger. */
 .tm-settings__select,
@@ -1623,13 +1812,19 @@
   width: 124px;
 }
 
+/* A value the provider refused (DESIGN.md A.4, Input error). */
+.tm-settings__input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--blocked);
+}
+
 .tm-settings__select:disabled,
 .tm-settings__input:disabled {
   background-color: var(--field-disabled);
   color: var(--text-disabled);
 }
 
-/* An executable path: a string the user copies, so it is set in mono. */
+/* An executable path: a string the user copies, so it is set in mono. Its placeholder is words, in the
+   interface's face. */
 .tm-settings__input {
   min-width: 180px;
   flex: 1 1 260px;
@@ -1637,138 +1832,46 @@
   font-family: var(--font-mono);
 }
 
-.tm-settings-status,
-.tm-agent-setting__identity {
+.tm-settings__input::placeholder {
+  font-family: var(--font-ui);
+}
+
+/* A key and a pasted sign-in code: strings the person pastes, so mono, at a field's width, with
+   their one step beside them. */
+.tm-key-form {
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 
-.tm-settings-status {
-  gap: 6px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-}
-
-.tm-agent-setting {
-  border-top: 1px solid var(--hair);
-}
-
-.tm-agent-setting:first-child {
-  border-top: 0;
-}
-
-/* A two-line row (DESIGN.md 9.1): the agent's name and its status over a switch. */
-.tm-agent-setting__summary {
-  display: flex;
-  min-height: var(--h-row-tall);
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 8px 0;
-}
-
-.tm-agent-setting__identity {
-  min-width: 0;
-  gap: 0;
-}
-
-.tm-agent-setting__identity > div {
+.tm-key-form__field {
+  flex: none;
+  width: 240px;
   min-width: 0;
 }
 
-.tm-agent-setting__identity h3,
-.tm-executable-setting h4 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--t-label);
-  font-weight: var(--w-medium);
+.tm-key-form__code {
+  flex: none;
+  width: 140px;
+  min-width: 0;
 }
 
-.tm-agent-setting__identity p,
-.tm-executable-setting p {
-  margin: 2px 0 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-  text-overflow: ellipsis;
+/* A role's model in Settings › Models: its picker at the row's right, a reset before it where one
+   applies, and under it what the role says of its agent. */
+.tm-model-row {
+  display: flex;
+  flex: 0 1 360px;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
 }
 
-.tm-agent-setting__details {
-  margin: -4px 0 10px;
-}
-
-/* The disclosure's name, then its current value in the quieter ink: no
-   separator between them (DESIGN.md 5). 16 + 4 + 4 keeps a 24px target. */
-.tm-agent-setting__details > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 0;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-  list-style: none;
-}
-
-.tm-agent-setting__details > summary > span:last-child {
-  color: var(--faint);
-}
-
-.tm-agent-setting__details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-agent-setting__details[open] > summary .tm-disclosure__chevron {
-  transform: rotate(90deg);
-}
-
-.tm-agent-setting__details[open] > summary {
-  color: var(--text-soft);
-}
-
-.tm-agent-setting__editor {
-  padding: 10px 0 4px 20px;
-}
-
-.tm-model-default {
+.tm-model-row__picker {
   display: grid;
-  grid-template-columns: minmax(142px, 0.75fr) minmax(0, 2.25fr);
-  gap: 24px;
-  padding: 16px 0;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-model-default:first-child {
-  border-top: 0;
-}
-
-/* The title's first line centres on the 32px model field beside it. */
-.tm-model-default__title {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  padding-top: 6px;
-}
-
-.tm-model-default__title strong {
-  color: var(--text);
-  font-size: var(--t-label);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-body);
-}
-
-.tm-model-default__title span {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
-/* The ghost's label lines up with the title above it. */
-.tm-model-default__reset {
-  justify-self: start;
-  margin: 2px 0 0 -8px;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
 }
 
 .tm-agent-console {
@@ -1895,10 +1998,8 @@
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop);
   overflow: hidden;
-  /* It grows from its trigger, as an ActionMenu does (DESIGN.md 12); showing
-     it again replays the entrance because [hidden] removes its box. */
+  /* It grows from its trigger, as an ActionMenu does (DESIGN.md 12). */
   transform-origin: top left;
-  animation: tm-menu-in var(--motion-standard) var(--ease-out);
 }
 
 .tm-agent-console__menu--top {
@@ -1989,11 +2090,13 @@
   scrollbar-gutter: stable;
 }
 
+/* A meta too long to sit beside the name, such as whom a provider's source bills, goes under it. */
 .tm-agent-console__group-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 2px 12px;
   padding: 8px 8px 4px;
   color: var(--muted);
   font-size: var(--t-group);
@@ -2062,7 +2165,7 @@
   flex: 0 0 auto;
 }
 
-/* "default", "no catalog": words, so the interface face. */
+/* "default": a word, so the interface face. */
 .tm-agent-console__option-meta {
   color: var(--faint);
   font-size: var(--t-meta);
@@ -2248,68 +2351,6 @@
   line-height: var(--lh-meta);
 }
 
-.tm-executable-setting {
-  padding: 16px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-executable-setting:first-child {
-  border-top: 0;
-}
-
-.tm-executable-setting__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 12px;
-}
-
-.tm-executable-editor {
-  display: grid;
-  gap: 8px;
-}
-
-/* The resolved path, then its version, apart by space; the path gives way first. */
-.tm-executable-editor__meta {
-  display: flex;
-  gap: 12px;
-  min-width: 0;
-  color: var(--muted);
-  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
-  white-space: nowrap;
-}
-
-.tm-executable-editor__meta > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tm-executable-editor__meta > span + span {
-  flex: 0 0 auto;
-}
-
-.tm-executable-editor__controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tm-executable-editor__actions {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 8px;
-}
-
-.tm-executable-editor__feedback {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
 /* Every row in a settings list carries the 16px inset itself, so the hair
    between rows runs to the list's edge, as in a table. Scoped under the shell
    so it holds over a row's own padding shorthand in a later file. */
@@ -2332,39 +2373,11 @@
     gap: 12px;
   }
 
-  .tm-model-default {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .tm-model-default__title {
-    padding-top: 0;
-  }
-
-  .tm-executable-editor__controls {
-    align-items: stretch;
-    flex-wrap: wrap;
-  }
-
-  .tm-executable-editor__controls .tm-settings__input {
-    flex-basis: calc(100% - 132px);
-  }
 }
 
 @media (max-width: 520px) {
-  .tm-settings__row,
-  .tm-agent-setting__summary,
-  .tm-executable-setting__head {
+  .tm-settings__row {
     align-items: flex-start;
-  }
-
-  .tm-executable-editor__controls .tm-settings__input {
-    flex-basis: 100%;
-    order: 3;
-  }
-
-  .tm-executable-editor__actions {
-    margin-left: auto;
   }
 
   .tm-appearance .tm-settings__row {
@@ -2400,7 +2413,6 @@
   line-height: var(--lh-ui);
 }
 
-.tm-profile-row__actions,
 .tm-profile-editor__actions,
 .tm-profile-editor__delete {
   display: flex;
@@ -2417,4 +2429,18 @@
   flex-basis: 100%;
   margin: 0;
   font-size: var(--t-help);
+}
+
+/* The board with no task: one fact and its one step, where the first task will appear (DESIGN.md 5). */
+.tm-board__empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: var(--t-body);
+}
+
+.tm-board__empty p {
+  margin: 0;
 }

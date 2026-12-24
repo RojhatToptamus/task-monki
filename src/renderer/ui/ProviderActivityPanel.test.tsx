@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { staticMarkupWithHost as renderToStaticMarkup } from '../../testSupport/hostTestKit';
 import { describe, expect, it } from 'vitest';
 import type {
   AgentItemRecord,
@@ -21,7 +21,7 @@ describe('ProviderActivityPanel', () => {
             id: 'command-1',
             type: 'COMMAND_EXECUTION',
             payload: {
-              command: "/bin/zsh -lc 'npm run typecheck /Users/rojhat/project/src/app.ts'",
+              command: "/bin/zsh -lc 'npm run typecheck /Users/dev/project/src/app.ts'",
               commandActions: [{ type: 'unknown' }],
               exitCode: 0,
               aggregatedOutput: 'secret output line'
@@ -50,7 +50,7 @@ describe('ProviderActivityPanel', () => {
     expect(curatedHtml).toContain('Verify');
     expect(curatedHtml).toContain('command approval');
     expect(curatedHtml).not.toContain('/bin/zsh');
-    expect(curatedHtml).not.toContain('/Users/rojhat/project');
+    expect(curatedHtml).not.toContain('/Users/dev/project');
     expect(curatedHtml).not.toContain('secret output line');
 
     expect(html).toContain('/bin/zsh');

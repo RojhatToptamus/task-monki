@@ -7,6 +7,7 @@ import { git } from '../git/gitCli';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const scenarioRegistry = new TaskMonkiScenarioRegistry();
 
@@ -245,7 +246,7 @@ describe('TaskManagerService Preview agent', () => {
     await scenario.waitForSnapshot((snapshot) => snapshot.runs.some((run) => run.id === preview.runId && run.status === 'INTERRUPTED'));
     expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === queued.id)?.status).toBe('HELD');
     // A held Preview message is sent from the Preview agent only.
-    await expect(scenario.service.sendTaskInstruction({ taskId: task.id, id: queued.id, runId: primary.id }))
+    await expect(startedTurn(scenario.service, scenario.service.sendTaskInstruction({ taskId: task.id, id: queued.id, runId: primary.id })))
       .rejects.toThrow('Send this message from the Preview agent');
     expect(scenario.agent.startedTurns.filter((turn) => turn.prompt.includes('Explain the requirements.'))).toEqual([]);
   });
@@ -260,7 +261,7 @@ describe('TaskManagerService Preview agent', () => {
     internals.appSettings = { ...internals.appSettings, disabledRuntimeIds: [scenario.agent.descriptor.id] };
     await scenario.completeRun(first.runId!);
     await scenario.waitForSnapshot((snapshot) => snapshot.taskInstructions.some((item) => item.id === second.id && item.status === 'HELD'));
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === second.id)?.detail).toMatch(/disabled/i);
+    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === second.id)?.detail).toMatch(/is off/);
     expect(scenario.agent.startedTurns).toHaveLength(1);
 
     // An error while checking the finished turn holds the queue too, instead of leaving it waiting.
@@ -291,7 +292,7 @@ describe('TaskManagerService Preview agent', () => {
     const internals = scenario.service as unknown as { appSettings: Record<string, unknown> };
     internals.appSettings = { ...internals.appSettings, disabledRuntimeIds: [scenario.agent.descriptor.id] };
     const id = randomUUID();
-    await expect(scenario.service.sendPreviewAgentMessage({ taskId: task.id, id, text: 'Hello' })).rejects.toThrow('disabled');
+    await expect(scenario.service.sendPreviewAgentMessage({ taskId: task.id, id, text: 'Hello' })).rejects.toThrow('is off');
     expect(scenario.agent.startedTurns).toHaveLength(0);
     expect((await scenario.store.getTaskDetail(task.id)).taskInstructions).toEqual([]);
   });
@@ -327,7 +328,7 @@ describe('TaskManagerService Preview agent', () => {
     expect((await scenario.service.getPreviewRecipeGeneration({ taskId: task.id })).status).toBe('EMPTY');
   });
 
-  (process.platform === 'darwin' ? it : it.skip)('lets a repository Design without preview.yaml draft and save one through its detached Preview conversation', async () => {
+  it('lets a repository Design without preview.yaml draft and save one through its detached Preview conversation', async () => {
     const scenario = await scenarioRegistry.create({ name: 'preview-agent-design-setup', designMode: true, previewEnabled: true });
     await scenario.commitFile('package.json', JSON.stringify({ scripts: { dev: 'node server.mjs' } }));
     await scenario.commitFile('server.mjs', 'import http from "node:http"; http.createServer().listen(Number(process.env.PORT));\n');

@@ -1,4 +1,5 @@
 import {
+  folderRemotes,
   formatRemoteWorkNumber,
   formatTaskRemoteReference,
   remoteProviderName,
@@ -10,9 +11,9 @@ import {
   type Task
 } from '../../shared/contracts';
 
-/** The platform of a checkout's default remote, from its recorded remotes. */
-export function defaultRemoteProvider(repository: Pick<Repository, 'remotes'> | undefined): RemoteProvider | undefined {
-  return repository ? selectRemoteRepositories(repository.remotes)[0]?.provider : undefined;
+/** The host New task reads a folder's issues and pull requests from, by its recorded remotes; none where it is Local only. */
+export function folderWorkProvider(repository: Pick<Repository, 'remotes'> | undefined): RemoteProvider | undefined {
+  return repository ? folderRemotes(repository.remotes)[0]?.provider : undefined;
 }
 
 export interface RemoteSourceView {

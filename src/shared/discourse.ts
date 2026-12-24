@@ -13,10 +13,7 @@ export type { BuiltInAgentProfileId, DiscourseDefaultPolicy, DiscourseAgentSelec
 export const DISCOURSE_LIMITS = {
   maxContextReferencesPerWave: 8,
   maxFilesystemRootsPerWave: 3,
-  // Bounds for reading and reconciling saved conversations from retired modes.
-  maxTeamParticipants: 3,
-  maxTeamJobs: 4,
-  maxAdaptiveTeamJobs: 12,
+  maxParticipants: 3,
   maxChatJobs: 2,
   maxChatDurationMs: 20 * 60 * 1000,
   maxHumanMessageBytes: 32 * 1024,
@@ -27,38 +24,16 @@ export const DISCOURSE_LIMITS = {
   maxRecentTranscriptTokens: 48_000,
   maxRecentTranscriptMessages: 80,
   maxEventsPerConversation: 100_000,
-  maxEventLogSegments: 512,
-  maxSummaryBytes: 32 * 1024,
   maxWaveOutputBytes: 256 * 1024,
   promptContextSafetyPermille: 800,
   defaultReservedOutputTokens: 16_000,
   transcriptPageSize: 100,
   maxConversationSummariesInSnapshot: 500,
-  deltaCoalesceIntervalMs: 75,
   maxPendingDeltaBytesPerJob: 32 * 1024,
-  foregroundTaskSchedulerP95DelayMs: 250,
-  maxDeltaEventsPerBatch: 256,
-  maxDeltaBatchBytes: 512 * 1024,
-  maxSnapshotBytes: 2 * 1024 * 1024
+  maxDeltaEventsPerBatch: 256
 } as const;
 
 export type DiscourseConversationStatus = 'OPEN' | 'ARCHIVED';
-
-/** Current user-authored response waves. */
-export type CurrentDiscourseWavePolicy = 'CHAT';
-
-/** Read/recovery compatibility for conversations written by earlier prototypes. */
-export type LegacyDiscourseWavePolicy =
-  | 'DIRECT'
-  | 'PANEL'
-  | 'TEAM'
-  | 'TARGETED_REVIEW'
-  | 'TARGETED_REPLY'
-  | 'SYNTHESIS';
-
-export type DiscourseWavePolicy =
-  | CurrentDiscourseWavePolicy
-  | LegacyDiscourseWavePolicy;
 
 export type DiscourseParticipantRole = 'LEAD' | 'SKEPTIC' | 'VERIFIER' | 'GENERAL';
 
@@ -152,7 +127,6 @@ export interface AgentAssignmentSnapshot {
   roleContractVersion: number;
   roleContractHash: string;
   assignmentRole: DiscourseAssignmentRole;
-  required: boolean;
 }
 
 /** Durable handoff between accepted user input and fallible context/runtime preparation. */
@@ -161,9 +135,6 @@ export interface DiscourseAcceptedSendRecord {
   conversationId: string;
   triggerMessageId: string;
   clientMessageId: string;
-  policy: Exclude<DiscourseDefaultPolicy, 'NONE'>;
-  /** Missing on historical accepted sends, which retain policy version 1. */
-  policyVersion?: number;
   assignments: AgentAssignmentSnapshot[];
   /** Exact bounded conversation window visible to every initial response job. */
   visibleMessageIds: string[];
@@ -175,14 +146,8 @@ export interface DiscourseAcceptedSendRecord {
   canceledAt?: string;
 }
 
-export type DiscourseAssignmentRole =
-  | 'AUTHOR'
-  | 'COMPARATOR'
-  | 'PRIMARY'
-  | 'REVIEWER'
-  | 'PANELIST'
-  | 'RESPONDENT'
-  | 'SYNTHESIZER';
+/** The author answers; a peer checks an answer when the person asks for one. */
+export type DiscourseAssignmentRole = 'PRIMARY' | 'REVIEWER';
 
 export type DiscourseMessageAuthor =
   | { kind: 'USER' }
@@ -301,8 +266,8 @@ export interface ContextSnapshotSourceRecord {
 
 /**
  * Size of the reusable frozen-context baseline carried by a snapshot. The
- * input measures cover context references, background transcript, and summary
- * content only; trigger messages, exact targets, role instructions, and phase
+ * input measures cover context references and background transcript
+ * only; trigger messages, exact targets, role instructions, and phase
  * output are assessed separately for every agent job before runtime creation.
  */
 export interface ContextSnapshotBudgetRecord {
@@ -324,10 +289,7 @@ interface ContextSnapshotBase {
   recordRevision: number;
   sources: ContextSnapshotSourceRecord[];
   transcriptOrdinals: number[];
-  summaryRevisionId?: string;
   attachmentIds: string[];
-  /** Historical snapshots only. Native permission identity now belongs to each runtime session. */
-  permissionProfileHash?: string;
   budget: ContextSnapshotBudgetRecord;
   exclusions: string[];
   contextSchemaVersion: number;
@@ -352,7 +314,7 @@ export type DiscourseWaveStatus =
   | 'RECOVERY_REQUIRED'
   | 'SETTLED';
 
-export type DiscourseWavePhase = 'ANSWER' | 'REVIEW' | 'CORRECT' | 'SYNTHESIZE' | 'COMPARE' | 'RESPOND' | 'COMPLETE';
+export type DiscourseWavePhase = 'ANSWER' | 'COMPLETE';
 export type DiscourseWaveOutcome =
   | 'COMPLETE'
   | 'PARTIAL'
@@ -361,12 +323,7 @@ export type DiscourseWaveOutcome =
   | 'STALE'
   | 'FAILED';
 export type DiscourseWaveSettlementReason =
-  | 'NEEDS_EVIDENCE'
-  | 'NEEDS_USER'
-  | 'OPEN_DISAGREEMENT'
-  | 'TURN_LIMIT'
   | 'TIME_LIMIT'
-  | 'NO_NEW_BASIS'
   | 'COMPLETED'
   | 'USER_CANCELED'
   | 'SUPERSEDED'
@@ -378,8 +335,6 @@ export interface DiscourseResponseWaveRecord {
   id: string;
   conversationId: string;
   triggerMessageId: string;
-  policy: DiscourseWavePolicy;
-  policyVersion: number;
   assignments: AgentAssignmentSnapshot[];
   sourceMessageIds: string[];
   plannedContextRevisionId: string;
@@ -410,19 +365,6 @@ export interface DiscourseResponseWaveRecord {
   settledAt?: string;
 }
 
-export type CurrentDiscourseJobRole = 'ANSWER';
-
-export type LegacyDiscourseJobRole =
-  | 'COMPARE'
-  | 'RESPOND'
-  | 'CRITIQUE'
-  | 'CORRECT'
-  | 'TARGETED_REPLY'
-  | 'SYNTHESIZE'
-  | 'COMPACT_HISTORY';
-
-export type DiscourseJobRole = CurrentDiscourseJobRole | LegacyDiscourseJobRole;
-
 export type DiscourseJobStatus =
   | 'QUEUED'
   | 'RESOLVING_CONTEXT'
@@ -443,74 +385,11 @@ export type DiscourseDeliveryStatus =
   | 'AMBIGUOUS'
   | 'TERMINAL';
 
-export type DiscourseReviewOutcome = 'CONCERNS' | 'NO_CONCERN_FOUND' | 'ABSTAINED';
-export type DiscourseCorrectionOutcome =
-  | 'REVISED'
-  | 'DEFENDED'
-  | 'PARTIALLY_REVISED'
-  | 'ACKNOWLEDGED_UNRESOLVED'
-  | 'ABSTAINED';
-
-/** C's map is a contestable agent statement, never a verified review verdict. */
-export interface DiscourseTeamComparison {
-  kind: 'COMPARISON';
-  summary: string;
-  points: {
-    id: string;
-    question: string;
-    importance: 'MATERIAL' | 'ADVISORY';
-    status: 'OPEN' | 'AGREED' | 'CORRECTED' | 'DISAGREED' | 'NEEDS_EVIDENCE' | 'NEEDS_USER';
-    explanation: string;
-    /** Message IDs locate arguments, not independent factual evidence. */
-    sourceMessageIds: string[];
-    evidence: string[];
-    confidence: 'LOW' | 'MEDIUM' | 'HIGH';
-  }[];
-  next: 'CONTINUE' | 'READY' | 'NEEDS_EVIDENCE' | 'NEEDS_USER' | 'OPEN_DISAGREEMENT';
-  reason: string;
-  actions: {
-    pointId: string;
-    participantId: string;
-    task: string;
-    expectedBenefit: string;
-    /** A previously unexamined claim, new response, or evidence in the visible messages. */
-    basisMessageIds: string[];
-  }[];
+export interface DiscourseJobResult {
+  outputMessageId: string;
+  /** A peer's answer says whether it asks for one author response, not whether the answer is correct. */
+  requestAuthorResponse?: boolean;
 }
-
-export interface DiscourseTeamResponse {
-  kind: 'RESPONSE';
-  responses: {
-    pointId: string;
-    stance: 'REVISE' | 'DEFEND' | 'CLARIFY' | 'WITHDRAW' | 'UNCERTAIN' | 'ABSTAIN';
-    answer: string;
-    reason: string;
-    evidence: string[];
-  }[];
-  /** Includes corrections to C and self-found issues. An empty list is valid. */
-  newIssues: string[];
-}
-
-export type DiscourseJobResult =
-  | { kind: 'CONTRIBUTION'; outputMessageId: string; team?: DiscourseTeamComparison | DiscourseTeamResponse;
-      /** Requests one author response, not a correctness verdict. */
-      requestAuthorResponse?: boolean }
-  | {
-      kind: 'REVIEW';
-      outcome: DiscourseReviewOutcome;
-      reviewedScope: string;
-      limitations: string[];
-      requiredAccessAvailable: boolean;
-      concernIds: string[];
-      outputMessageId?: string;
-    }
-  | {
-      kind: 'CORRECTION';
-      outcome: DiscourseCorrectionOutcome;
-      limitations: string[];
-      outputMessageId?: string;
-    }
-  | { kind: 'COMPACTION'; summaryRevisionId: string };
 
 export type StructuredDiscourseErrorCode =
   | 'CONTEXT_UNAVAILABLE'
@@ -539,7 +418,6 @@ export interface DiscourseAgentJobRecord {
   conversationId: string;
   waveId: string;
   assignment: AgentAssignmentSnapshot;
-  role: DiscourseJobRole;
   phase: number;
   targetMessageIds: string[];
   visibleMessageIds: string[];
@@ -556,69 +434,12 @@ export interface DiscourseAgentJobRecord {
   result?: DiscourseJobResult;
   promptArtifactId?: string;
   outputArtifactId?: string;
+  /** What the job's run was billed to, recorded as it was linked to its run; absent where the job records none. */
+  billing?: import('./connections').ConnectionBilling;
   error?: StructuredDiscourseError;
   createdAt: string;
   startedAt?: string;
   finishedAt?: string;
-}
-
-export type DiscourseConcernSeverity = 'ADVISORY' | 'MATERIAL' | 'BLOCKING';
-export type DiscourseConcernConfidence = 'LOW' | 'MEDIUM' | 'HIGH';
-export type DiscourseConcernEvidenceStatus =
-  | 'OBSERVED_CONTEXT'
-  | 'CITED_SOURCE'
-  | 'LOGICAL_CONTRADICTION'
-  | 'SPECULATIVE';
-
-export interface DiscourseConcernRecord {
-  id: string;
-  conversationId: string;
-  waveId: string;
-  reviewJobId: string;
-  reviewerParticipantRevisionId: string;
-  targetMessageId: string;
-  targetClaim: string;
-  category: string;
-  severity: DiscourseConcernSeverity;
-  confidence: DiscourseConcernConfidence;
-  evidenceStatus: DiscourseConcernEvidenceStatus;
-  reason: string;
-  evidence: string;
-  suggestedResolution: string;
-  requiredAccessAvailable: boolean;
-  redundantOfConcernId?: string;
-  recordRevision: number;
-  resolution?: {
-    correctionJobId: string;
-    correctionMessageId?: string;
-    outcome: DiscourseCorrectionOutcome;
-  };
-  createdAt: string;
-}
-
-/** One eligibility rule is shared by orchestration and user-facing summaries. */
-export function isEligibleDiscourseConcern(concern: DiscourseConcernRecord): boolean {
-  return (
-    !concern.redundantOfConcernId &&
-    (concern.severity === 'MATERIAL' || concern.severity === 'BLOCKING') &&
-    (concern.confidence === 'MEDIUM' || concern.confidence === 'HIGH') &&
-    concern.evidenceStatus !== 'SPECULATIVE' &&
-    concern.requiredAccessAvailable
-  );
-}
-
-export interface DiscourseSummaryRecord {
-  id: string;
-  conversationId: string;
-  revision: number;
-  coveredOrdinalStart: number;
-  coveredOrdinalEnd: number;
-  sourceChecksum: string;
-  runtimeId: string;
-  model: string;
-  promptVersion: number;
-  body: string;
-  createdAt: string;
 }
 
 export interface DiscourseDraftToken {
@@ -675,7 +496,8 @@ export interface DiscourseMentionTaskEntry {
 export interface DiscourseMentionRepositoryEntry {
   id: string;
   displayName: string;
-  displayPath: string;
+  /** Where This computer's repository is; a runner's catalog through a hub names no path. */
+  displayPath?: string;
   taskCount: number;
   availability: DiscourseContextAvailability;
   accessMode: ContextSourceAccessMode;
@@ -861,39 +683,6 @@ export interface PreviewDiscourseContextRequest {
   messageContext: DiscourseContextSelection[];
 }
 
-export type DiscourseAuditEventType =
-  | 'CONVERSATION_CREATED'
-  | 'CONVERSATION_UPDATED'
-  | 'MESSAGE_APPENDED'
-  | 'CONTEXT_RESOLVED'
-  | 'WAVE_TRANSITIONED'
-  | 'JOB_TRANSITIONED'
-  | 'DELIVERY_TRANSITIONED'
-  | 'RECOVERY_DECIDED'
-  | 'CONVERSATION_DELETED';
-
-export type DiscourseJsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | DiscourseJsonValue[]
-  | { [key: string]: DiscourseJsonValue };
-
-export interface DiscourseAuditEventRecord {
-  id: string;
-  conversationId: string;
-  waveId?: string;
-  jobId?: string;
-  type: DiscourseAuditEventType;
-  payload: Record<string, DiscourseJsonValue>;
-  at: string;
-}
-
-export type DiscourseIdempotencyDecision = 'NEW' | 'REPLAY';
-
-export const DISCOURSE_STORE_SCHEMA_VERSION = 3 as const;
-
 export interface DiscourseConversationSummary {
   id: string;
   title: string;
@@ -929,8 +718,6 @@ export interface DiscourseConversationAggregateRecord {
   contextSnapshots: ContextSnapshotRecord[];
   waves: DiscourseResponseWaveRecord[];
   jobs: DiscourseAgentJobRecord[];
-  concerns: DiscourseConcernRecord[];
-  summaries: DiscourseSummaryRecord[];
   drafts: DiscourseDraftRecord[];
   latestEventSequence: number;
 }

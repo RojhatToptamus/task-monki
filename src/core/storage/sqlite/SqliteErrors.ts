@@ -62,7 +62,7 @@ export class DatabaseVersionError extends SqlitePersistenceError {
 
   constructor(actualVersion: number, supportedVersion: number) {
     super(
-      `Database schema version ${actualVersion} is newer than supported version ${supportedVersion}.`,
+      `Another version of Task Monki saved this data: its database schema is ${actualVersion}, and this version reads ${supportedVersion}.`,
       { kind: 'SCHEMA' }
     );
     this.name = 'DatabaseVersionError';

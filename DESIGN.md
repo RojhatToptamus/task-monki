@@ -223,6 +223,9 @@ Copy is held to the same budget as colour. The best label is no label.
   headlines.
 - A state has one name, the one the status function returns, on every surface.
   It is said once per surface.
+- A fact true of many rows is said once, where it can change, never copied onto
+  every row, option or message. A reason is a few words, never a tail that
+  repeats where the reader already is.
 - An empty surface shows nothing, or one noun phrase stating the fact: "No file
   changes", "No findings". It never says what the surface is for or how to fill
   it. If one action resolves it, the action stands alone. No illustration, no
@@ -240,6 +243,13 @@ Copy is held to the same budget as colour. The best label is no label.
 - Never "Click", "Please", "successfully", "Note:", "Tip:", an exclamation
   mark, an emoji, or a marketing word.
 - Provider text is quoted and attributed, never set as Task Monki's own.
+- An error names its real cause, who can resolve it and the one step they
+  take, with that step beside it when the person can take it here. Words that
+  cover several causes ("could not answer", "did not answer") are for an
+  unknown cause alone, and no internal word reaches an error.
+- A person is named by their name. With none set, the part of their address
+  before the @ stands in ("dana"), the whole address in its tooltip; the whole
+  address shows only where it is the subject, as in an account's sign-in.
 
 **Real cases**
 
@@ -273,8 +283,8 @@ Copy is held to the same budget as colour. The best label is no label.
 - **A control that looks enabled succeeds.** Check preconditions before the
   click, not after. If a run cannot start, Start is disabled with its reason; it
   never fails into a toast.
-- A pending control shows pending on itself and stays disabled until it
-  resolves.
+- A pending control shows pending on itself, marked busy, and refuses another
+  press until it resolves.
 
 ### 6.2 Defaults are never empty
 
@@ -308,18 +318,34 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
 - **Hover reveals, it does not relocate.** Actions that appear on hover occupy
   reserved space at rest so nothing shifts. No hover-only affordance may be the
   only route to an action — it must also exist in a menu or on the detail surface.
-- **Optimistic where the action is local and reversible** (rename, reorder,
-  toggle), pending where it leaves the app (run, merge, deploy). A pending
-  control shows the pending state on itself, not a global overlay, and stays
-  disabled until it resolves.
+- **Input answers in the next frame.** A control shows its pressed state on
+  pointer-down and keeps it while its action is pending; the action's visible
+  result, or a stand-in for it, follows within 100ms.
+- **What the person writes appears at once,** where it will stay, and its field
+  clears. It confirms in place or stays, marked failed, with Retry and Edit;
+  nothing the person wrote disappears without their action. Other local,
+  reversible actions (rename, reorder, toggle) apply at once too.
+- **One control per action.** An action that changes over time (send, then
+  stop) is one control with states, a fixed footprint and its icon; its
+  accessible name says the current state. Two controls never offer the same
+  decision, and an icon control never turns into a word. A composer's field
+  takes typing while work runs or a request waits; only the send control and
+  its hint change.
+- **Pending waits, then holds.** A pending mark, busy label, working line or
+  placeholder appears only after `--motion-wait`, and once shown stays for
+  `--motion-hold` unless content replaces it. It sits on the control or surface
+  that waits, never as a global overlay. A busy control keeps its label and its
+  width, and the other actions stay available unless they conflict with it.
 - **Autosave settings, submit forms.** A settings row applies on change with no
   Save button and no toast. A form with interdependent fields submits explicitly.
-- **Feedback lands where the action happened.** A sent message appears in the
-  conversation, Stop becomes "Stopping…", an answered request closes its card;
-  none of these also raises a toast. A success toast is for an outcome the user
+- **Feedback lands where the action happened, once.** A sent message appears in
+  the conversation, Stop becomes stopping, an answered request closes its card;
+  none of these also raises a toast. An error stands at the control or surface
+  that failed until the person acts or its cause clears. A success toast is for an outcome the user
   cannot see from where they are — a commit or pull request created, a
-  repository added, a worktree restored, something archived — and an error
-  toast for a failure with no surface of its own.
+  repository added, something archived — and an error toast for a failure with
+  no surface of its own. One toast stands at a time, never over a control; a
+  new one replaces it.
 - **Selection survives** a refresh, a filter change, and a drawer opening; it is
   cleared only by the user. Scroll position is restored when returning to a list.
 - **Tooltips are for names and shortcuts**, delayed 500ms, never for information
@@ -343,14 +369,22 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
   still half-filled circle (`StatusGlyph` "working") wherever its state sits —
   the lifecycle track, a status word, a run header. Motion is kept for the one
   line of live text on a surface — a conversation's working line, the running
-  step when it is the latest thing said, "Reviewing" — which takes a slow text
-  shimmer (`.tm-shimmer`, 2.4s) beside a ticking elapsed time. That time, and
+  step when it is the latest thing said, "Reviewing" — which names the step it
+  is on and takes a quick, quiet text sweep (`.tm-shimmer`, one pass per
+  `--motion-sweep`) beside a ticking elapsed time. Output is shown as it
+  arrives, not when the page next reads the record. That time, and
   a finished turn's "Worked for", counts the work alone: while a question or an
   approval waits on the person, it does not count. The shimmer
   clears the glyphs with the text fill colour, so a label's own ink or a hover
   never paints over it; reduced motion leaves the words still in that ink.
-  Loading copy ("Loading conversation…") is a still, muted line: loading is not
-  live work. A pending button keeps its own icon and is disabled;
+  A surface read for the first time shows its skeleton after the pending
+  delay: its own layout, built from its own components, and only what is
+  known to come. A skeleton draws known chrome for real, waiting, and bones
+  only for data still on its way. Bones sit one neutral step off
+  their surface and breathe once per `--motion-pulse`, slower than live work,
+  still under reduced motion; content replaces them in place. The region is
+  busy and says "Loading" once; its bones are hidden from assistive
+  technology. A pending button keeps its own icon and is marked busy;
   its label changes only when it has one ("Checking…").
 - **A checklist is read by its marks.** An agent's plan is the one collection
   whose state is a mark, because every checklist reads that way: shapes, not
@@ -494,7 +528,7 @@ hand.
   | Weight | Belongs to | Examples |
   |---|---|---|
   | `--hair` | an **interior divider** — content continuing on the same plane | rows in a list, a footer inside a card, a settings separator |
-  | `--field-edge` | the **resting boundary of a filled control** | input, textarea, composer, select trigger, segmented track, secondary button |
+  | `--field-edge` | the **resting boundary of a filled control** | input, textarea, composer, select trigger, secondary button |
   | `--field-edge-focus` | the same rim while the control **holds focus** — one notch darker/lighter, same hue-free ink | focused input, textarea, composer |
   | `--edge-raised` | the boundary of an **object** resting on its plane | card, panel, response, decision block |
   | `--edge` | a **floating** layer's boundary, and a drawer's edge | drawer edge, menu, popover, modal, tooltip |
@@ -731,6 +765,26 @@ question, the reviewer, the Preview agent, prompt refinement — is marked with
 bubble, a robot or a comment icon; the same mark everywhere is how a user
 learns "an agent answers here".
 
+**Provider marks, the one exception.** Where the provider itself is the
+subject (an agent's row in Settings › Agents, a sign-in, a task's
+Agent), `ProviderMark` leads the name with the official mark of
+the provider its adapter declares (`billing.provider`): OpenAI's Blossom
+for Codex, the Grok logomark for Grok. A person picks an agent by the
+company that makes it, and that company's own mark is how they recognise it;
+a generic or redrawn glyph says nothing and imitates a trademark. So these are
+the owners' files, unmodified, in the monochrome pair each owner publishes for
+light and dark surfaces, never recoloured to an ink, cropped or redrawn
+(`src/renderer/assets/provider-marks/README.md` records each source and its
+usage rules). A provider mark sits in an icon's box at 13 or 16, centred on the
+name's line, as far from the name as any icon from its label, on no tile, each
+at the same optical weight. Where the agent is named in a sentence or by
+its role ("the reviewer", "Agent review"), it takes `AgentMark` or nothing. An
+agent whose provider has no mark in that folder, as Claude today, keeps
+`AgentMark`. Choosing
+a model is not about the provider: the model picker and the model chip carry
+no provider mark; the chip leads with Lucide `Brain`, as Access leads with its
+shield.
+
 Icons are decoration next to a label and information when alone: an icon-only
 control carries an `aria-label` and a `Tooltip`; a native `title` is not a
 tooltip. Optically centre against text
@@ -746,7 +800,8 @@ its label's or a 24px wrapper's.
 ## 9. Spacing, radii and geometry
 
 Use the shared spacing and geometry defaults below. Align related headings,
-content, fields, and actions to common edges. Keep spacing within a group smaller
+content, fields, and actions to common edges: whatever sits under a head (a
+tab bar, a toolbar, the body) starts on the head's first label. Keep spacing within a group smaller
 than spacing between groups. Give containers consistent internal padding,
 including expanded and error states. Place actions beside the content they affect
 or in its established footer. Add a container only when it communicates a
@@ -869,9 +924,13 @@ copy.
 - Composers: `AttachmentComposerShell` or `ConversationPanel`, with the chips
   (`AgentModelSelector` compact, `AccessMenu`, `AgentProfileSelect`).
 - Activity: `StatusGlyph` "working" is still; live text takes `.tm-shimmer`.
-  Never a spinner.
+  Never a spinner. A first load: `Skeleton` around the surface's own layout,
+  with `Bone` where its content goes.
+- Entering and leaving: `Presence` around a surface its parent shows, or
+  `usePresence` where the surface owns its open state.
 - Notices: `.tm-error` in its container, `.tm-error--page` on a page.
-- Agents: `AgentMark`, the only icon for any agent.
+- Agents: `AgentMark` for an agent in its role; `ProviderMark` where the
+  provider is the subject (8.3), never in model selection.
 - Expand: `ExpandToggle`, at the end of a surface's head and before Close
   (Maximize2/Minimize2, named Expand and Collapse, or what it shows when the
   head's disclosure already owns those words), ⌘⇧F. Escape collapses before it
@@ -903,13 +962,17 @@ secondary and destructive share the decision geometry so a pair aligns;
 action priority, not by whether the button contains an icon or a label.
 Icon-only buttons (`tm-iconbtn`, 28 square) use a 16px glyph and always carry an
 `aria-label` and a `Tooltip`, never a native `title`. Every button settles to
-`scale(0.97)` while pressed (§12); a menu trigger does not, because its menu is
-already open beside it.
+`scale(0.97)` while pressed, and holds it while its step runs: a busy control is
+marked busy, never disabled, and refuses another press (§6.5, §12); a menu
+trigger does not, because its menu is already open beside it.
 
 Primary and secondary are **one geometry with different fills** — same height,
 same padding, same radius, same minimum width — so a pair aligns to the pixel. A
 transparent border on one of them to "reserve space" is not that: it offsets the
 label by its own width.
+
+**No rim inside a rim.** Where a part of a control is raised (a chosen
+segment), it carries the rim and its container does not.
 
 **States must not move geometry.** Size, padding, border width and radius are
 identical across rest, hover, active, focus and disabled — only fill, ink and
@@ -1141,7 +1204,8 @@ it. A tab's weight never changes and a tab never carries a count.
 - Content extremes are part of the design: test with a 120-character title, a
   4-digit count, an empty list, and 500 rows.
 - **Layer order** is fixed: content → pinned headers → side panel → popover →
-  tooltip → modal → toast. Escape closes the topmost only. A popover never survives the scroll of
+  tooltip → modal → toast. A modal's own popovers and tooltips are drawn in the
+  modal, above it. Escape closes the topmost only. A popover never survives the scroll of
   the surface it is anchored to.
 - Panel widths, collapse state and the active theme persist per user and restore
   on load. Nothing the user arranged is reset by a navigation.
@@ -1183,8 +1247,11 @@ scroller eases from where it is on `--motion-move` and `--ease-in-out`; a target
 more than a viewport away is first jumped to from one viewport short of it, so
 every travel is short; a new move takes over mid-flight; wheel, touch, a press
 or a key hands the scroller back. A key held down, and reduced motion, arrive at
-once. Nothing loops unless work is actually running. Durations and curves are
-tokens.
+once. Nothing loops unless work is actually running. A surface that enters also
+leaves, faster, through the same mechanism, and a re-trigger takes over from
+where it is, so anything that can fire twice is a transition, not a keyframe.
+A surface leaves over `--motion-fast`, the way it came, and takes no input
+while it leaves. Durations and curves are tokens.
 
 | Element | From | Duration | Easing token |
 |---|---|---|---|
@@ -1200,6 +1267,7 @@ tokens.
 | Disclosure content | opacity; the height changes at once; not when it mounts open | `--motion-fast` 120ms | `--ease-out` |
 | Jump to latest | 4px up; leaves at 120ms; stays mounted | `--motion-standard` 180ms | `--ease-out` |
 | Toast | 8px up; leaves 4px down at 120ms | `--motion-toast` 240ms | `--ease-out` |
+| A pending mark, busy label or placeholder | nothing; it appears at once after the delay and stays at least the hold | `--motion-wait` 300ms delay, `--motion-hold` 500ms | — |
 | Something moving on screen | its current position | `--motion-move` (200ms) | `--ease-in-out` |
 | Travel to a place in code: a file row, a term, an attention line, a menu choice, J/K, N/P, [ ] | where the scroller is; from one viewport short of a far target | `--motion-move` 200ms | `--ease-in-out` |
 | A list's current-row plane (`--sel`) | the previous row; still when rows move under it or it first appears | `--motion-move` 200ms | `--ease-in-out` |
@@ -1218,7 +1286,8 @@ animate width or height.
 
 `--ease-out` is `cubic-bezier(0.23, 1, 0.32, 1)`, `--ease-in-out`
 `cubic-bezier(0.77, 0, 0.175, 1)`, `--ease-drawer` `cubic-bezier(0.32, 0.72, 0, 1)`.
-Under `prefers-reduced-motion` every transition and animation collapses to an instant change.
+Under `prefers-reduced-motion` movement collapses to an instant change and a
+change of state stays visible as opacity.
 
 ---
 
@@ -1296,7 +1365,7 @@ A UI change is done when every line below is true and the PR says how each one
 was checked.
 
 1. **Real app, real data.** Run the desktop app from this branch with a fresh
-   profile (`--user-data-dir=<scratch dir>`, never the installed app's profile)
+   profile (`--user-data-dir=<scratch dir>`, never your own profile)
    on a disposable testing repository, with real tasks and real agent runs. Use
    the dev seed only for a state a real run cannot reach, and name it.
 2. **Every state you touched, reached for real**: rest, hover, press, keyboard
@@ -1514,7 +1583,7 @@ inside it reads as a second fact.
 | Plan step, done / current / pending | — | label `--muted` / `--text` 500 / `--text-soft`; mark `--muted` / `--text` / `--faint` (check / dot / ring) |
 | History row | — | title `--text`, source `--text-soft`, time `--muted`; no mark |
 | Stale ribbon | `--waiting-bg` | `--waiting-ink` |
-| Skeleton / loading placeholder | `--field-disabled` | — |
+| Skeleton / loading placeholder | `--field` | — |
 | Diff added / removed | `--diff-added-bg` / `--diff-removed-bg` (`--verified` / `--blocked` at 10%) | number and marker `--verified-ink` / `--blocked-ink`; code in its syntax inks (A.2) |
 | Accent-tinted surface (selected filter, active pill, `@`-mention chip) | `--accent-soft` | `--accent-ink` |
 | Categorical dot / bar (repo, agent, saved view) | `--id-1` … `--id-6` (§7.7) | label stays `--text` / `--muted` |
@@ -1557,19 +1626,80 @@ decision), Review failed, Fixes ready for review (the agent answered a request
 and the code changed), Needs changes. A review that finishes also says so in a
 toast, wherever the person is.
 
+**Agents.** Settings › Agents follows Repositories. Its head keeps Recheck
+("Checking…"), which reads the runtimes again and checks every connection.
+- **One row per agent** in one settings list (`SettingsDisclosureRow`): its
+  `ProviderMark`, its name, its state in a few words, one row open at a time.
+  The open row holds the ways the adapter declares as a segmented control, the
+  chosen way's line and its step; the switch and Options sit at its foot.
+- **Models** keeps the five role defaults, each on its agent's active source.
+  A role whose agent is off keeps it and says "{agent} is off" in the blocked
+  ink under its picker (`roleReadiness`); nothing falls back, and its work is
+  held with that reason. New task opens on Implementation's agent even while
+  it is off; Create is held with that reason only while an agent that is off
+  is chosen, and the picker shows that agent's models unavailable with it.
+- **The picker** groups by agent, "Codex" and "Claude", each group titled by
+  the agent's name alone, offering its active source's models. The agents whose
+  source is not connected share one last row, "Connect Claude" for one or
+  "Connect an agent" for several, which opens Settings at Agents (closing New
+  task first). What a source bills is never said in the picker. A
+  choice names no connection. In a composer the model chip leads with Lucide
+  `Brain`, and a narrow composer shows that mark alone; a task's Agent property
+  leads its name with the `ProviderMark`. With no model chosen, the chip names
+  the agent. Where the form says why the agent or its source cannot run, the
+  chip is not marked red too (6.6).
+- **Whom a turn billed** is said where the account is chosen, in Settings ›
+  Agents. New task with nothing to run says "Connect an AI account to start."
+  where Create task waits, and its primary is Go to Settings.
+
+**This computer while its engine is not ready.** Only this computer's
+parts say so, in place, under their own heads: its tasks' pages (with the
+task's title), Designs, Previews, Discourse, its Settings sections and the
+lists. The frame, the rail and New task's place stay usable. The words name
+this computer, never its engine.
+
+- **Starting and restarting** are one still, muted line where the content
+  goes, "Starting…" or "Restarting…", shown only after the pending delay, so
+  a quick start shows nothing.
+- **Stopped** is one title in the state's words ("Task Monki could not start
+  on this computer", "Task Monki keeps stopping on this computer", "Another
+  Task Monki is using this computer's data", "Another version of Task Monki
+  saved this computer's data", "Task Monki could not read this computer's data"), at most
+  one fact, the one step that helps, and the output behind Details. The step
+  is Restart; Check for updates, then the update's own steps as the rail's
+  notice says them, for data another version saved; Show data folder, an outline
+  step, for data it cannot read. Quitting is the system's. Nothing takes the
+  focus.
+- **New task waits in its place** while nothing can take a task: while this
+  computer starts, restarts or has stopped, and on setup. It is
+  `aria-disabled`, its reason in the shared tooltip: the state's own words or
+  "Setup is not finished".
+
+**First-launch setup.** One column of Settings' rows on its reading column,
+under "Set up Task Monki" with no line beneath: "This computer", with Recheck
+on its label's line ("Checking…" while it runs), holds Repository (its folder
+in mono, or "No repository", and Choose folder), Agent (its name and version,
+or why it cannot start in the blocked ink with Go to Agents) and Git; then the
+foot, Finish setup alone,
+described by the rows that block it. A folder that
+could not be added says why in a notice under its row, and Choose folder takes
+the focus back. GitHub's and GitLab's links are Settings' alone. A tool reads
+its version, "Not found" or "Could not run", here and in Settings › Tools.
+
 **The Now panel.** A single sheet that asks the user for a step has exactly one
 raised element: the Now panel, at the top of the work column. It holds the step
 the subject needs now, and its owner follows the UI priority in
-`docs/PRODUCT_WORKFLOW.md` — a pending request, the checkout, recovery, running
-work, an unmerged pull request, finishing, setup, or how a closed subject ended.
+`docs/PRODUCT_WORKFLOW.md` — a pending request, the checkout, recovery,
+running work, an unmerged pull request, finishing, setup, or how a closed
+subject ended.
 Each owner brings the controls it already has; the panel only decides which one
 leads, so the next step never moves between cards. When the board card's word
 for the task is the agent review asking for action, finishing holds the panel
 even while a pull request is open: the next step is the review's. A review asks
 for action only while a finding is open; once the user dismisses the last one,
 the pull request leads again. Its anatomy
-is fixed: a factual title, at most one line of facts or of quoted provider text,
-then the actions. The title and its facts read as one group, 8px apart; the
+is fixed: a factual title, at most one fact or one line of quoted provider
+text, then the actions. The title and its facts read as one group, 8px apart; the
 panel's other parts stand 12px apart inside its 16px inset. A fact is set the
 same way whichever owner states it, in its tone's ink only while the step is
 the person's to take. The title is the board card's word for the task, unless that
@@ -1578,9 +1708,9 @@ say keeps its own words: "Codex wants to run a command", "Codex is working".
 While no pull request exists and finishing holds the panel, opening one is a
 finishing action here; otherwise PR Status offers it as a section, so it appears
 exactly once on the page. Marking done despite open evidence is the owner's
-override: never the filled primary, always last. Three actions sit side by
-side; past three, the first two stay and the rest — the overrides — move under
-a More menu, each keeping its disabled reason inline.
+override: never the filled primary, always under the More menu with its
+disabled reason inline. At most three actions sit side by side; past three, the
+first two stay and the rest move under More.
 
 An open pull request's step is one blocker and its way through, in this order:
 evidence read for an earlier head or before a push was refused (Refresh), a
@@ -1687,9 +1817,10 @@ control's icon, state or tooltip already carries.
   never move as its subject changes. Then a View icon (By importance, By path;
   expand or collapse every file); all of these in the Diff alone; and the review
   action. A stale review keeps Run review again as the primary
-  there, in both modes; a finished, current one offers it as an icon beside its
-  time. When the Guide has no walkthrough to show, its step sits where the
-  walkthrough would be instead.
+  there, in both modes, until a request is written, whose sending in the foot
+  then leads; a finished, current one offers it as an icon beside its time.
+  When the Guide has no walkthrough to show, its step sits where the
+  walkthrough would be instead, the primary only where the foot offers none.
 - *Navigator* (248px on `--panel`, in the Diff). Its switch (Files, with viewed
   progress as "2/7", and Feedback) sits at its top. Files: the shared file
   filter (every word typed is in the path, in any case; Enter goes to the first
@@ -1856,7 +1987,8 @@ control's icon, state or tooltip already carries.
   GitHub comments, 1 comment"), which opens the request sheet; a note that grows
   to four lines; and one primary: Request changes when something is queued
   (Address comments when what is queued is only the pull request's comments),
-  otherwise the step that finishes the task. The sheet lists what goes out in
+  otherwise the step that finishes the task, which waits as a secondary while
+  an out-of-date review's Run review again leads. The sheet lists what goes out in
   send order (To fix, From GitHub, Your comments), what is left out (with Add on
   a suggestion or an open discussion), and the instruction, one disclosure away.
   Sending closes the sheet, and so does taking out its last item. A request
@@ -2026,12 +2158,41 @@ On the Agent tab the conversation starts under the tab bar, which stays pinned
 while it scrolls; the title row is in the window's top bar, and nothing slides
 away.
 
+**New task's repository.** The modal's head holds the source switch alone;
+Expand (while the fields show, or while the modal is expanded) and Close stay
+at the end. The body starts with one Repository picker, then the task's fields:
+the title, and the description in a composer with the model and access chips in
+its toolbar. Work with no description (a pull request, a checkout) keeps the
+chips in a row of their own under the fields.
+
+- **The picker's rows**: the name, then the owner on its Git host in the
+  interface face, or a folder's path in mono; Local only, for a folder on no
+  Git host, as a muted span.
+- **Why Create task waits** sits in the footer's left in `.tm-form-reason`
+  (`--t-help`), the one style for every reason and note there:
+  - the text: "Needs a title", "Needs a description", "Title too long",
+    "Description too long";
+  - the place: "Choose a repository";
+  - what settles: "Connecting…", "Refining…", "Loading models…", "Models
+    could not be loaded", "Choose an agent", "Choose a model", "Adding
+    files…";
+  - files: "Remove the files that failed", "Remove attachments first".
+  The ⌘↵ hint shows only when Create task can go, never beside Retry
+  creation.
+- **A creation with no answer** says "The task may have been created." and
+  what follows: "Retrying sends the same one.", or "It would be on the Tasks
+  page." when no retry is possible.
+- **A New task with nothing to fill in** says one fact in `--muted` body type
+  where its fields would be, such as "No repositories". The footer's primary
+  becomes the one step that resolves it (Go to Settings, which opens Settings ›
+  Repositories), or goes when none does.
+- **Inside a notice**, a ghost action such as Retry takes the notice's ink.
+
 A list-detail workspace (Designs, New Design, Discourse) has a 48px head: the
 panel toggle, a 15/500 title with its state beside it on the same line, then the
 actions. Side panels and the Discourse settings share that 48px line, so every
-hairline under a head lines up. New Design is one centred column at the Agent
-conversation's width: the source switch, then a single composer holding the
-brief, the model and profile chips, the reason a run cannot start, and Create.
+hairline under a head lines up. New Design is one composer; what it
+starts from is a chip in its toolbar, as the model is.
 
 ---
 

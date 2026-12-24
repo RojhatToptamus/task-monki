@@ -157,6 +157,43 @@ describe('createUpdateRefreshScheduler', () => {
     vi.useRealTimers();
   });
 
+  // Catches a step that reads again beside the read its own event scheduled, or that trusts a read
+  // which started before its change.
+  it('serves a step and its own event with one read, and never answers a step with an older read', async () => {
+    vi.useFakeTimers();
+    const ends: Array<() => void> = [];
+    const refresh = vi.fn(() => new Promise<void>((resolve) => ends.push(resolve)));
+    const scheduler = createUpdateRefreshScheduler({
+      delayMs: 100,
+      refresh,
+      setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
+      clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)
+    });
+
+    scheduler.request();
+    let read = false;
+    void scheduler.now().then(() => { read = true; });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    ends[0]!();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(read).toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    scheduler.request();
+    await vi.advanceTimersByTimeAsync(100);
+    read = false;
+    void scheduler.now().then(() => { read = true; });
+    ends[1]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).toBe(false);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    ends[2]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).toBe(true);
+    scheduler.dispose();
+    vi.useRealTimers();
+  });
+
   it('continues scheduling after a refresh rejects', async () => {
     vi.useFakeTimers();
     const refresh = vi

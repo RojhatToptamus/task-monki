@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -46,7 +47,7 @@ describe.skipIf(!runtimeId)('Preview agent with a live provider', () => {
     await git(repositoryPath, ['commit', '-m', 'Initial commit']);
 
     const persistence = await openTestPersistence(path.join(root, 'profile'));
-    const service = new TaskManagerService(persistence.tasks, repositoryPath, new AppEventBus(), {
+    const service = new TaskManagerService(persistence.tasks, repositoryPath, new AppEventBus(), { ...testServiceExecutables(),
       worktreeRoot: path.join(root, 'worktrees'),
       agentCwd: repositoryPath,
       appSettingsStore: persistence.settings,

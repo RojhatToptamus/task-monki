@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
-import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { AgentModel, AgentRuntimeId } from '../../shared/agent';
 import type { AgentRuntimeAdapter } from '../agent/AgentRuntimeAdapter';
 import type { TaskAgentRuntimeAccess } from '../agent/AgentRuntimeStore';
@@ -32,6 +33,17 @@ import {
   taskManagerPersistenceOptions
 } from '../../testSupport/persistenceFixture';
 
+// The service resolves Codex itself. Keep that discovery to the PATH these
+// tests build: the machine's Codex app and editor-extension bundles are not fakes.
+vi.mock('../agent/codex/CodexRuntimeResolver', async (importOriginal) => {
+  const resolver = await importOriginal<typeof import('../agent/codex/CodexRuntimeResolver')>();
+  return {
+    ...resolver,
+    resolveCodexRuntime: (options: Parameters<typeof resolver.resolveCodexRuntime>[0]) =>
+      resolver.resolveCodexRuntime({ ...options, appBundleCandidates: [], extensionRoots: [] })
+  };
+});
+
 const SERVICE_INTEGRATION_TIMEOUT_MS = 20_000;
 
 describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_MS }, () => {
@@ -48,10 +60,9 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
 
   it('applies external executable settings to Git operations', async () => {
     delete process.env.TASK_MANAGER_GIT_PATH;
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-service-settings-'));
+    const dir = await testDirectory('task-monki-service-settings-');
     const fakeGit = await writeOutputExecutable(dir, 'fake-git', 'git version service-test');
     const fakeCodex = await writeOutputExecutable(dir, 'fake-codex', 'codex-cli test');
-    const fakeGh = await writeOutputExecutable(dir, 'fake-gh', 'gh version test');
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const service = new TaskManagerService(
       persistence.tasks,
@@ -60,8 +71,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       {
         ...taskManagerPersistenceOptions(persistence),
         appSettingsStore: new MemoryAppSettingsStore(),
-        codexPath: fakeCodex,
-        ghPath: fakeGh
+        codexPath: fakeCodex
       }
     );
 
@@ -84,7 +94,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
 
   it('uses the normalized Git executable instead of rereading raw env overrides', async () => {
     process.env.TASK_MANAGER_GIT_PATH = '   ';
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-service-git-env-'));
+    const dir = await testDirectory('task-monki-service-git-env-');
     const fakeGit = await writeOutputExecutable(dir, 'fake-git', 'git version normalized-env');
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const service = new TaskManagerService(
@@ -107,11 +117,11 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     expect(getGitExecutablePath()).toBe(fakeGit);
   }, 15_000);
 
-  it('uses persisted Codex external tool settings before provider startup', async () => {
+  it('uses Codex\'s persisted declared options before provider startup', async () => {
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-settings-service-'));
+    const dir = await testDirectory('task-monki-settings-service-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '9.9.9'
+      version: '0.141.0'
     });
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
@@ -119,11 +129,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       ...taskManagerPersistenceOptions(persistence),
       codexPath: executable,
       appSettingsStore: new MemoryAppSettingsStore({
-        codexExternalTools: {
-          webSearchMode: 'cached',
-          mcpServers: 'all',
-          apps: 'enabled'
-        }
+        runtimeOptions: { codex: { webSearch: 'cached', mcpServers: 'on', apps: 'on' } }
       }),
       worktreeRoot: path.join(dir, 'worktrees')
     });
@@ -144,18 +150,14 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     }
   }, 20_000);
 
-  it('forces Codex external tools off and rejects enabling them in browser development', async () => {
+  it('sets options a browser development server does not allow back to their defaults, and refuses them there', async () => {
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-browser-tools-'));
+    const dir = await testDirectory('task-monki-browser-tools-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '9.9.9'
+      version: '0.141.0'
     });
     const settingsStore = new MemoryAppSettingsStore({
-      codexExternalTools: {
-        webSearchMode: 'live',
-        mcpServers: 'all',
-        apps: 'enabled'
-      }
+      runtimeOptions: { codex: { webSearch: 'live', mcpServers: 'on', apps: 'on' } }
     });
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
@@ -169,11 +171,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
 
     await service.init();
     try {
-      expect((await service.getAppSettings()).codexExternalTools).toEqual({
-        webSearchMode: 'disabled',
-        mcpServers: 'disabled',
-        apps: 'disabled'
-      });
+      expect((await service.getAppSettings()).runtimeOptions.codex).toEqual({ webSearch: 'disabled', mcpServers: 'off', apps: 'off' });
       const snapshot = await waitForAgentServerSnapshot(store);
       expect(codexServers(snapshot)[0]?.argv).toEqual([
         'app-server',
@@ -186,15 +184,14 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
         'mcp_servers.docs={enabled=false, command="docs-mcp"}'
       ]);
       await expect(
-        service.updateAppSettings({
-          codexExternalTools: { apps: 'enabled' }
-        })
-      ).rejects.toThrow('disabled in the browser development server');
-      expect((await settingsStore.get()).codexExternalTools).toEqual({
-        webSearchMode: 'disabled',
-        mcpServers: 'disabled',
-        apps: 'disabled'
-      });
+        service.updateAppSettings({ runtimeOptions: { codex: { apps: 'on' } } })
+      ).rejects.toThrow('outside the browser development server\'s loopback boundary');
+      // Its catalog says so, so Settings holds those options before the click.
+      expect((await service.getAgentRuntimeCatalog()).runtimes.find((runtime) => runtime.preflight.runtime.id === 'codex')?.optionsHeld).toBe('Desktop app only');
+      // An option no agent declares, or a value outside its choices, is refused anywhere.
+      await expect(service.updateAppSettings({ runtimeOptions: { codex: { sandboxes: 'on' } } })).rejects.toThrow('Codex has no option sandboxes');
+      await expect(service.updateAppSettings({ runtimeOptions: { codex: { webSearch: 'always' } } })).rejects.toThrow('Internet access cannot be always');
+      expect((await settingsStore.get()).runtimeOptions.codex).toEqual({ webSearch: 'disabled', mcpServers: 'off', apps: 'off' });
     } finally {
       await service.shutdown();
     }
@@ -202,9 +199,9 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
 
   it('aborts browser-dev startup when MCP disable discovery cannot be proven', async () => {
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-browser-mcp-fail-'));
+    const dir = await testDirectory('task-monki-browser-mcp-fail-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '9.9.9',
+      version: '0.141.0',
       mcpList: 'fail'
     });
     const persistence = await openTestPersistence(path.join(dir, 'store'));
@@ -225,7 +222,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   });
 
   it('keeps deterministic seed hosts inert without starting Codex', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-inert-seed-'));
+    const dir = await testDirectory('task-monki-inert-seed-');
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
     const repository = await addTestRepository(store, dir);
@@ -253,11 +250,43 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     }
   });
 
+  // A deterministic seed's profile starts no provider: neither its startup nor Settings › Tools
+  // runs a Codex on PATH, which on a developer's Mac is their real one. Codex's card says the
+  // profile's reason from its runtime's readiness.
+  it('runs no provider CLI in a provider-inert profile, not even for its version', async () => {
+    delete process.env[TASK_MONKI_CODEX_BIN_ENV];
+    const dir = await testDirectory('task-monki-inert-tools-');
+    // A Codex on PATH that records any run of it.
+    const ran = path.join(dir, 'codex-runs.log');
+    const codex = await writeNodeExecutable(path.join(dir, 'bin'), 'codex',
+      `require('node:fs').appendFileSync(${JSON.stringify(ran)}, process.argv.slice(2).join(' ') + '\\n'); process.stdout.write('codex-cli 0.141.0\\n');`);
+    process.env.PATH = withPath(path.dirname(codex));
+    const persistence = await openTestPersistence(path.join(dir, 'store'));
+    const reason = 'Codex is disabled while deterministic seed scenarios are loaded.';
+    const service = new TaskManagerService(persistence.tasks, dir, undefined, {
+      ...taskManagerPersistenceOptions(persistence),
+      appSettingsStore: new MemoryAppSettingsStore(),
+      agentProviderStartupDisabledReason: reason
+    });
+
+    await service.init();
+    try {
+      // Settings › Tools checks Git alone; each agent says the profile's reason.
+      expect(Object.keys((await service.getExternalToolStatus()).tools)).toEqual(['git']);
+      expect((await service.getExternalToolStatus()).tools.git.status).toBe('ok');
+      expect((await service.getAgentRuntimeCatalog()).runtimes[0]?.preflight.readiness).toMatchObject({ status: 'DISABLED', detail: reason });
+      expect((await service.listConnections({ check: true })).find((connection) => connection.id === 'system:codex')?.own).toBeUndefined();
+      await expect(fs.readFile(ran, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      await service.shutdown();
+    }
+  });
+
   it('applies deferred Codex settings after the last Codex run terminalizes', async () => {
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-settings-recovery-'));
+    const dir = await testDirectory('task-monki-settings-recovery-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '9.9.9'
+      version: '0.141.0'
     });
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
@@ -300,11 +329,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       );
 
       await service.updateAppSettings({
-        codexExternalTools: {
-          webSearchMode: 'live',
-          mcpServers: 'all',
-          apps: 'enabled'
-        }
+        runtimeOptions: { codex: { webSearch: 'live', mcpServers: 'on', apps: 'on' } }
       });
 
       const snapshot = await waitForAgentServerSnapshot(store);
@@ -347,9 +372,9 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
 
   it('restarts idle Codex while another provider owns active work', async () => {
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-settings-other-run-'));
+    const dir = await testDirectory('task-monki-settings-other-run-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '9.9.9'
+      version: '0.141.0'
     });
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
@@ -397,7 +422,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       );
 
       await service.updateAppSettings({
-        codexExternalTools: { webSearchMode: 'cached' }
+        runtimeOptions: { codex: { webSearch: 'cached' } }
       });
 
       const restarted = await waitForAgentServerSnapshot(store, 2, true);
@@ -414,9 +439,9 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   it('does not restart Codex when only the Git executable path changes', async () => {
     delete process.env.TASK_MANAGER_GIT_PATH;
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-git-only-settings-'));
+    const dir = await testDirectory('task-monki-git-only-settings-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '9.9.9'
+      version: '0.141.0'
     });
     const fakeGit = await writeOutputExecutable(dir, 'fake-git', 'git version git-only');
     const persistence = await openTestPersistence(path.join(dir, 'store'));
@@ -449,47 +474,15 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     }
   });
 
-  it('shows an auto-detected Codex path without persisting it', async () => {
+  it('leaves an unnamed App Server launch unpinned so compatibility resolution can skip stale PATH binaries', async () => {
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-status-'));
-    const codex = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '9.9.9'
-    });
-    process.env.PATH = withPath(path.dirname(codex));
-    const settingsStore = new MemoryAppSettingsStore();
-    const persistence = await openTestPersistence(path.join(dir, 'store'));
-    const service = new TaskManagerService(
-      persistence.tasks,
-      dir,
-      undefined,
-      {
-        ...taskManagerPersistenceOptions(persistence),
-        appSettingsStore: settingsStore
-      }
-    );
-
-    const status = await service.getExternalToolStatus();
-    const settings = await service.getAppSettings();
-
-    expect(status.tools.codex).toMatchObject({
-      source: 'auto',
-      executable: 'codex',
-      resolvedPath: await expectedDiscoveredPath(codex),
-      status: 'ok',
-      version: 'codex-cli 9.9.9'
-    });
-    expect(settings.externalExecutables.codexExecutablePath).toBeNull();
-  });
-
-  it('leaves Auto App Server launch unpinned so compatibility resolution can skip stale PATH binaries', async () => {
-    delete process.env[TASK_MONKI_CODEX_BIN_ENV];
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-auto-runtime-'));
+    const dir = await testDirectory('task-monki-codex-auto-runtime-');
     const staleCodex = await writeFakeCodex(path.join(dir, 'stale'), 'codex', {
       version: '0.22.0',
       appServer: 'none'
     });
     const compatibleCodex = await writeFakeCodex(path.join(dir, 'compatible'), 'codex', {
-      version: '9.9.9'
+      version: '0.141.0'
     });
     process.env.PATH = withPath(path.dirname(staleCodex), path.dirname(compatibleCodex));
     const persistence = await openTestPersistence(path.join(dir, 'store'));
@@ -502,14 +495,8 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
 
     await service.init();
     try {
-      const status = await service.getExternalToolStatus();
       const snapshot = await waitForAgentServerSnapshot(store);
 
-      expect(status.tools.codex).toMatchObject({
-        source: 'auto',
-        resolvedPath: await expectedDiscoveredPath(staleCodex),
-        version: 'codex-cli 0.22.0'
-      });
       expect(codexServers(snapshot)[0]?.executable).toBe(compatibleCodex);
       expect(codexServers(snapshot)[0]?.runtimeResolution?.selectedExecutable).toBe(
         compatibleCodex
@@ -519,25 +506,18 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     }
   });
 
-  it('passes a custom Codex executable path explicitly to App Server launch', async () => {
+  it('passes the executable named in Settings › Agents explicitly to Codex\'s App Server launch', async () => {
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-custom-runtime-'));
+    const dir = await testDirectory('task-monki-codex-custom-runtime-');
     const customCodex = await writeFakeCodex(path.join(dir, 'custom'), 'codex-custom', {
-      version: '9.9.9'
+      version: '0.141.0'
     });
     process.env.PATH = withPath(path.dirname(customCodex));
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
     const service = new TaskManagerService(store, dir, undefined, {
       ...taskManagerPersistenceOptions(persistence),
-      appSettingsStore: new MemoryAppSettingsStore({
-        externalExecutables: {
-          gitExecutablePath: null,
-          codexExecutablePath: customCodex,
-          ghExecutablePath: null,
-          glabExecutablePath: null
-        }
-      }),
+      appSettingsStore: new MemoryAppSettingsStore({ runtimeExecutablePaths: { codex: customCodex } }),
       worktreeRoot: path.join(dir, 'worktrees')
     });
 
@@ -552,13 +532,13 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     }
   });
 
-  it('reports TASK_MONKI_CODEX_BIN as env and passes it explicitly to App Server launch', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-env-runtime-'));
+  it('passes TASK_MONKI_CODEX_BIN explicitly to App Server launch', async () => {
+    const dir = await testDirectory('task-monki-codex-env-runtime-');
     const envCodex = await writeFakeCodex(path.join(dir, 'env'), 'codex-env', {
-      version: '9.9.9'
+      version: '0.141.0'
     });
     const pathCodex = await writeFakeCodex(path.join(dir, 'path'), 'codex', {
-      version: '9.8.0'
+      version: '0.140.0'
     });
     process.env[TASK_MONKI_CODEX_BIN_ENV] = envCodex;
     process.env.PATH = withPath(path.dirname(pathCodex));
@@ -572,16 +552,8 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
 
     await service.init();
     try {
-      const status = await service.getExternalToolStatus();
       const snapshot = await waitForAgentServerSnapshot(store);
 
-      expect(status.tools.codex).toMatchObject({
-        source: 'env',
-        configuredPath: envCodex,
-        executable: envCodex,
-        resolvedPath: envCodex,
-        status: 'ok'
-      });
       expect(codexServers(snapshot)[0]?.executable).toBe(envCodex);
       expect(codexServers(snapshot)[0]?.runtimeResolution?.selectedSource).toBe('config');
     } finally {
@@ -589,39 +561,8 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     }
   });
 
-  it('keeps the Settings row Auto test on env override precedence', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-auto-test-'));
-    const envCodex = await writeOutputExecutable(dir, 'codex-env', 'codex-cli env-test');
-    const pathCodex = await writeOutputExecutable(dir, 'codex', 'codex-cli path-test');
-    process.env[TASK_MONKI_CODEX_BIN_ENV] = envCodex;
-    process.env.PATH = withPath(path.dirname(pathCodex));
-    const persistence = await openTestPersistence(path.join(dir, 'store'));
-    const service = new TaskManagerService(
-      persistence.tasks,
-      dir,
-      undefined,
-      {
-        ...taskManagerPersistenceOptions(persistence),
-        appSettingsStore: new MemoryAppSettingsStore()
-      }
-    );
-
-    const result = await service.testExternalTool({
-      tool: 'codex',
-      executablePath: null
-    });
-
-    expect(result).toMatchObject({
-      source: 'env',
-      executable: envCodex,
-      resolvedPath: envCodex,
-      status: 'ok',
-      version: 'codex-cli env-test'
-    });
-  });
-
-  it('persists provider disablement and rejects disabled defaults and task creation', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-runtime-disable-'));
+  it('turns an agent off whatever role names it, holding that role\'s work with "{agent} is off"', async () => {
+    const dir = await testDirectory('task-monki-runtime-disable-');
     const settingsStore = new MemoryAppSettingsStore();
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
@@ -639,7 +580,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
         detail: 'This lifecycle fixture supports read-only turns.'
       }
     });
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       agentRuntimeAdapters: [scriptedRuntime.adapter, opencode],
       appSettingsStore: settingsStore,
@@ -650,18 +591,10 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     await expect(
       service.updateAppSettings({ previewRecipeGenerationRuntimeId: 'opencode' })
     ).resolves.toMatchObject({ previewRecipeGenerationRuntimeId: 'opencode' });
+    // The role keeps its agent, off: nothing falls back to another.
     await expect(
-      service.updateAppSettings({ disabledRuntimeIds: ['opencode'] })
-    ).rejects.toThrow(
-      'cannot be disabled while it is the Preview agent runtime'
-    );
-    await service.updateAppSettings({ previewRecipeGenerationRuntimeId: null });
-    await expect(
-      service.updateAppSettings({ disabledRuntimeIds: ['opencode'] })
-    ).resolves.toMatchObject({ disabledRuntimeIds: ['opencode'] });
-    await expect(
-      service.updateAppSettings({ defaultRuntimeId: 'opencode' })
-    ).rejects.toThrow('cannot be disabled while it is the default task runtime');
+      service.updateAppSettings({ disabledRuntimeIds: ['opencode'], defaultRuntimeId: 'opencode' })
+    ).resolves.toMatchObject({ disabledRuntimeIds: ['opencode'], defaultRuntimeId: 'opencode', previewRecipeGenerationRuntimeId: 'opencode' });
     await expect(
       service.createTask({
         title: 'Disabled provider task',
@@ -669,21 +602,21 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
         repositoryId: (await addTestRepository(store, dir)).id,
         runtimeId: 'opencode'
       })
-    ).rejects.toThrow('OpenCode is disabled');
+    ).rejects.toThrow('OpenCode is off. Turn it on in Settings › Agents.');
 
-    expect((await settingsStore.get()).defaultRuntimeId).toBe('codex');
+    expect((await settingsStore.get()).defaultRuntimeId).toBe('opencode');
     await service.shutdown();
   });
 
   it('does not disable a runtime that owns active or recovery-required work', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-runtime-active-'));
+    const dir = await testDirectory('task-monki-runtime-active-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const cursor = createLifecycleRuntime(
       scriptedRuntime.taskRuntime,
-      'cursor-agent-acp',
-      'Cursor Agent'
+      'grok-acp',
+      'Grok'
     );
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       agentRuntimeAdapters: [scriptedRuntime.adapter, cursor],
       appSettingsStore: new MemoryAppSettingsStore(),
@@ -694,8 +627,8 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       title: 'Active provider task',
       prompt: 'Keep this runtime enabled.',
       repositoryId: (await addTestRepository(store, dir)).id,
-      runtimeId: 'cursor-agent-acp',
-      agentSettings: { runtimeId: 'cursor-agent-acp' }
+      runtimeId: 'grok-acp',
+      agentSettings: { runtimeId: 'grok-acp' }
     });
     const { iteration, worktree } = await store.createIterationAndWorktree({
       task,
@@ -707,7 +640,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       task,
       iteration,
       worktree,
-      runtimeId: 'cursor-agent-acp'
+      runtimeId: 'grok-acp'
     });
     const run = await scriptedRuntime.createRun({
       task,
@@ -721,8 +654,11 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       `settings-disabled-run-recovery-required:${run.id}`
     );
 
+    // What holds the switch is what the core refuses on: the turn whose recovery waits.
+    expect((await service.listConnections()).find((connection) => connection.id === 'system:grok-acp'))
+      .toMatchObject({ runningTurns: 0, recoveringTurns: 1 });
     await expect(
-      service.updateAppSettings({ disabledRuntimeIds: ['cursor-agent-acp'] })
+      service.updateAppSettings({ disabledRuntimeIds: ['grok-acp'] })
     ).rejects.toThrow('active or requires recovery');
     await expect(service.getAppSettings()).resolves.toMatchObject({
       disabledRuntimeIds: []
@@ -731,13 +667,13 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   });
 
   it('keeps disabled runtimes stopped and initializes them when re-enabled', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-runtime-toggle-'));
+    const dir = await testDirectory('task-monki-runtime-toggle-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const codex = createLifecycleRuntime(scriptedRuntime.taskRuntime, 'codex', 'Codex');
     const opencode = createLifecycleRuntime(scriptedRuntime.taskRuntime, 'opencode', 'OpenCode');
     const configureRuntime = vi.fn().mockResolvedValue(undefined);
     (opencode as AgentRuntimeAdapter).configureRuntime = configureRuntime;
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       appSettingsStore: new MemoryAppSettingsStore(),
       agentRuntimeAdapters: [codex, opencode],
@@ -754,6 +690,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     });
     expect(configureRuntime).toHaveBeenLastCalledWith({
       executable: '/opt/task-monki/opencode',
+      options: {},
       restart: false
     });
     expect(opencode.initialize).toHaveBeenCalledOnce();
@@ -769,14 +706,14 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   });
 
   it('serializes runtime disablement behind a provider start', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-runtime-race-'));
+    const root = await testDirectory('task-monki-runtime-race-');
     const repositoryPath = path.join(root, 'repo');
     await fs.mkdir(repositoryPath);
     await initializeRepository(repositoryPath);
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(root, 'store'));
     const codex = createLifecycleRuntime(scriptedRuntime.taskRuntime, 'codex', 'Codex');
     const opencode = createLifecycleRuntime(scriptedRuntime.taskRuntime, 'opencode', 'OpenCode');
-    const service = new TaskManagerService(store, repositoryPath, undefined, {
+    const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       appSettingsStore: new MemoryAppSettingsStore(),
       agentRuntimeAdapters: [codex, opencode],
@@ -837,7 +774,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   });
 
   it('serializes live catalog discovery before runtime disablement', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-catalog-disable-race-'));
+    const dir = await testDirectory('task-monki-catalog-disable-race-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const codex = createLifecycleRuntime(scriptedRuntime.taskRuntime, 'codex', 'Codex');
     const opencode = createLifecycleRuntime(scriptedRuntime.taskRuntime, 'opencode', 'OpenCode');
@@ -856,7 +793,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       await catalogGate;
       return models;
     });
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       appSettingsStore: new MemoryAppSettingsStore(),
       agentRuntimeAdapters: [codex, opencode],
@@ -892,7 +829,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   });
 
   it('allows active-run controls while unrelated catalog discovery is pending', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-control-catalog-'));
+    const root = await testDirectory('task-monki-control-catalog-');
     const repositoryPath = path.join(root, 'repo');
     await fs.mkdir(repositoryPath);
     await initializeRepository(repositoryPath);
@@ -906,7 +843,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
         detail: 'Lifecycle test runtime accepts active-turn steering.'
       }
     });
-    const service = new TaskManagerService(store, repositoryPath, undefined, {
+    const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       appSettingsStore: new MemoryAppSettingsStore(),
       agentRuntimeAdapters: [runtime],
@@ -955,7 +892,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   });
 
   it('settles interrupted initialization before provider shutdown and store closure', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-init-shutdown-race-'));
+    const dir = await testDirectory('task-monki-init-shutdown-race-');
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
     const closeStore = vi.spyOn(store, 'close');
@@ -973,7 +910,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       markInitializationEntered();
       await initializationGate;
     });
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       appSettingsStore: new MemoryAppSettingsStore(),
       agentRuntimeAdapters: [runtime]
@@ -994,7 +931,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   });
 
   it('queues shutdown behind provider lifecycle work and rejects later starts', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-runtime-shutdown-race-'));
+    const dir = await testDirectory('task-monki-runtime-shutdown-race-');
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
     const closeStore = vi.spyOn(store, 'close');
@@ -1015,7 +952,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       await catalogGate;
       return models;
     });
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       appSettingsStore: new MemoryAppSettingsStore(),
       agentRuntimeAdapters: [runtime]
@@ -1037,7 +974,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   });
 
   it('serializes task runtime release before provider disablement', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-release-disable-race-'));
+    const dir = await testDirectory('task-monki-release-disable-race-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const codex = createLifecycleRuntime(scriptedRuntime.taskRuntime, 'codex', 'Codex');
     const opencode = createLifecycleRuntime(scriptedRuntime.taskRuntime, 'opencode', 'OpenCode');
@@ -1054,7 +991,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       await releaseGate;
     });
     (opencode as AgentRuntimeAdapter).releaseTask = releaseRuntimeTask;
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       appSettingsStore: new MemoryAppSettingsStore(),
       agentRuntimeAdapters: [codex, opencode],
@@ -1159,10 +1096,6 @@ function restoreEnv(name: string, value: string | undefined): void {
   }
 }
 
-async function expectedDiscoveredPath(candidate: string): Promise<string> {
-  return process.platform === 'win32' ? fs.realpath(candidate) : candidate;
-}
-
 function withPath(...entries: string[]): string {
   return [...entries, process.env.PATH ?? ''].filter(Boolean).join(path.delimiter);
 }
@@ -1191,7 +1124,7 @@ function createCodexSettingsTestService(input: {
       restartDelaysMs: []
     }
   );
-  const service = new TaskManagerService(store, input.repositoryPath, events, {
+  const service = new TaskManagerService(store, input.repositoryPath, events, { ...testServiceExecutables(),
     codexPath: input.executable,
     appSettingsStore: new MemoryAppSettingsStore(),
     worktreeRoot: path.join(input.repositoryPath, 'worktrees'),
@@ -1350,8 +1283,7 @@ rl.on('line', (line) => {
     case 'thread/resume':
     case 'thread/fork':
     case 'thread/read':
-    case 'thread/goal/get':
-    case 'thread/goal/set':
+    case 'thread/goal/clear':
     case 'turn/start':
     case 'turn/steer':
     case 'turn/interrupt':

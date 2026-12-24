@@ -1,7 +1,4 @@
-import {
-  DEFAULT_CODEX_EXTERNAL_TOOL_SETTINGS,
-  type CodexExternalToolSettings
-} from '../../../shared/agent';
+import type { AgentExecutionSettings } from '../../../shared/agent';
 import { sanitizeEnvironment } from '../../process/ProcessSupervisor';
 import { execFileOwnedPortable } from '../../process/ownedProcess';
 import { CODEX_ENVIRONMENT_POLICY } from './CodexEnvironmentPolicy';
@@ -20,6 +17,33 @@ interface CodexMcpTransport {
   args?: unknown;
   cwd?: unknown;
   url?: unknown;
+}
+
+/** Codex's web search, MCP servers and apps, as its declared options set them. */
+export interface CodexExternalToolSettings {
+  webSearchMode: 'disabled' | 'cached' | 'live';
+  mcpServers: 'disabled' | 'all';
+  apps: 'disabled' | 'enabled';
+}
+
+export const DEFAULT_CODEX_EXTERNAL_TOOL_SETTINGS: CodexExternalToolSettings = {
+  webSearchMode: 'disabled',
+  mcpServers: 'disabled',
+  apps: 'disabled'
+};
+
+/** Codex's tool settings from its options' values (`CODEX_RUNTIME_DESCRIPTOR.options`). */
+export function codexToolSettingsOf(options: Readonly<Record<string, string>>): CodexExternalToolSettings {
+  return normalizeCodexExternalToolSettings({
+    webSearchMode: options.webSearch as CodexExternalToolSettings['webSearchMode'],
+    mcpServers: options.mcpServers === 'on' ? 'all' : 'disabled',
+    apps: options.apps === 'on' ? 'enabled' : 'disabled'
+  });
+}
+
+/** A Design reaches the internet only with live web search: Codex's `executionSettings` hook. */
+export function codexExecutionSettings(options: Readonly<Record<string, string>>, settings: AgentExecutionSettings): AgentExecutionSettings {
+  return { ...settings, networkAccess: codexToolSettingsOf(options).webSearchMode === 'live' };
 }
 
 export function normalizeCodexExternalToolSettings(

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type http from 'node:http';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   authorizeDevApiRequest,
   consumeDevApiToken,
@@ -17,6 +17,11 @@ import {
   readBoundedBinary,
   readDevApiToken
 } from './devApiSecurity';
+
+
+// The token folder is shared by every dev host of this user and outlives its tokens on
+// purpose; the tests made it in their own temporary folder, so they remove it.
+afterAll(() => fs.rm(path.dirname(devApiTokenPath(0)), { recursive: true, force: true }));
 
 describe('development API security', () => {
   it('parses only valid explicit ports', () => {

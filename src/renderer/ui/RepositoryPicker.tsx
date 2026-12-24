@@ -4,6 +4,7 @@ import {
   filterRepositoryOptions,
   type RepositoryOption
 } from '../model/repositories';
+import { usePresence } from './presence';
 import { UiChevronDownIcon } from './UiIcons';
 
 interface RepositoryPickerProps {
@@ -15,10 +16,24 @@ interface RepositoryPickerProps {
 }
 
 interface RepositorySelectProps {
-  options: RepositoryOption[];
+  options: readonly RepositoryOption[];
   selectedId: string;
   disabled?: boolean;
   ariaLabel: string;
+  /**
+   * What each option's second part is, unless the option says: its checkout path, in mono, or a
+   * name read from data in the interface face, such as a GitHub repository's owner.
+   */
+  detail?: 'path' | 'name';
+  /** What the closed control says while there are no options. */
+  emptyLabel?: string;
+  /** Text under the control that says more about the choice, such as who will see the task. */
+  describedBy?: string;
+  /**
+   * Facts the list states about an option beside its second part, each its own muted span, such
+   * as the team a runner works for or that it is offline. The closed control does not repeat them.
+   */
+  optionNotes?(optionId: string): readonly string[];
   onChange(repositoryId: string): void;
 }
 
@@ -27,9 +42,15 @@ export function RepositorySelect({
   selectedId,
   disabled = false,
   ariaLabel,
+  detail = 'path',
+  emptyLabel = 'No repositories available',
+  describedBy,
+  optionNotes,
   onChange
 }: RepositorySelectProps) {
+  const detailClass = (option: RepositoryOption) => `tm-repository-picker__path${(option.detail ?? detail) === 'name' ? ' tm-repository-picker__path--name' : ''}`;
   const [open, setOpen] = useState(false);
+  const popover = usePresence(open);
   const [query, setQuery] = useState('');
   const popupId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -63,7 +84,7 @@ export function RepositorySelect({
     setOpen(false);
     setQuery('');
   };
-  const triggerName = selectedOption?.name ?? (options.length > 0 ? 'Select a repository' : 'No repositories available');
+  const triggerName = selectedOption?.name ?? (options.length > 0 ? 'Select a repository' : emptyLabel);
 
   return (
     <div
@@ -96,6 +117,7 @@ export function RepositorySelect({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? popupId : undefined}
+        aria-describedby={describedBy}
         disabled={disabled || options.length === 0}
         onClick={() => {
           setQuery('');
@@ -105,7 +127,7 @@ export function RepositorySelect({
         <span className="tm-repository-picker__identity">
           <strong>{triggerName}</strong>
           {selectedOption ? (
-            <span className="tm-repository-picker__path" title={selectedOption.path}>
+            <span className={detailClass(selectedOption)} title={selectedOption.path}>
               {selectedOption.displayPath}
             </span>
           ) : null}
@@ -113,8 +135,9 @@ export function RepositorySelect({
         <UiChevronDownIcon open={open} size={13} className="tm-repository-select__chevron" />
       </button>
 
-      {open ? (
+      {popover.mounted ? (
         <div
+          {...popover.props}
           className="tm-repository-select__popover"
           id={popupId}
           role="dialog"
@@ -125,6 +148,7 @@ export function RepositorySelect({
             {filteredOptions.length > 0 ? (
               filteredOptions.map((option) => {
                 const selected = option.id === selectedId;
+                const notes = optionNotes?.(option.id) ?? [];
                 return (
                   <button
                     type="button"
@@ -132,7 +156,7 @@ export function RepositorySelect({
                       selected ? 'tm-repository-select__option--selected' : ''
                     }`}
                     key={option.id}
-                    aria-label={`${option.name}, ${option.path}`}
+                    aria-label={[option.name, option.path, ...notes].join(', ')}
                     aria-pressed={selected}
                     disabled={disabled}
                     onClick={() => {
@@ -143,8 +167,11 @@ export function RepositorySelect({
                   >
                     <span className="tm-repository-picker__identity">
                       <strong>{option.name}</strong>
-                      <span className="tm-repository-picker__path" title={option.path}>
-                        {option.displayPath}
+                      <span className="tm-repository-select__meta">
+                        <span className={detailClass(option)} title={option.path}>
+                          {option.displayPath}
+                        </span>
+                        {notes.map((note) => <span key={note} className="tm-repository-select__note">{note}</span>)}
                       </span>
                     </span>
                     <span className="tm-repository-select__check" aria-hidden="true">

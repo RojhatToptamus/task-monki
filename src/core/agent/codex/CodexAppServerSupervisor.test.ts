@@ -5,17 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  CodexAppsMode,
-  CodexMcpServersMode,
-  CodexWebSearchMode
-} from '../../../shared/agent';
+import type { CodexExternalToolSettings } from './CodexToolConfig';
 import {
   CODEX_APP_SERVER_NOTIFICATION_OPT_OUTS,
   CodexAppServerSupervisor,
   codexAppServerArgv,
+  codexCompanionDirectory,
   resolveCodexAppServerArgv
 } from './CodexAppServerSupervisor';
+import { CodexRuntimeResolutionError } from './CodexRuntimeResolver';
 import {
   codexExternalToolConfigOverrides,
   parseDisabledCodexMcpServerConfigOverrides,
@@ -35,9 +33,9 @@ vi.mock('../../process/portableChildProcess', async (importOriginal) => ({
   }
 }));
 
-const WEB_SEARCH_MODES: CodexWebSearchMode[] = ['disabled', 'cached', 'live'];
-const MCP_SERVER_MODES: CodexMcpServersMode[] = ['disabled', 'all'];
-const APP_MODES: CodexAppsMode[] = ['disabled', 'enabled'];
+const WEB_SEARCH_MODES: CodexExternalToolSettings['webSearchMode'][] = ['disabled', 'cached', 'live'];
+const MCP_SERVER_MODES: CodexExternalToolSettings['mcpServers'][] = ['disabled', 'all'];
+const APP_MODES: CodexExternalToolSettings['apps'][] = ['disabled', 'enabled'];
 const SAMPLE_MCP_DISABLE_OVERRIDE =
   'mcp_servers.docs={enabled=false, command="docs-mcp", args=["--stdio"]}';
 
@@ -252,6 +250,56 @@ describe('Codex App Server launch configuration', () => {
     await expect(supervisor.start()).rejects.toThrow('shut down');
     store.createAgentServer = originalCreate;
     await closeRuntimeStore(store, directory);
+  });
+
+  // The code tells the connection why no Codex runs, and the type tells readiness whether one was
+  // found.
+  it('throws the resolver\'s refusal with its code and type, its diagnostics redacted', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-refusal-'));
+    const store = await openRuntimeStore(path.join(directory, 'store'));
+    const spawnProcess = vi.fn();
+    const supervisor = new CodexAppServerSupervisor(store, {
+      cwd: directory,
+      appVersion: 'test',
+      environment: { PATH: process.env.PATH, OPENAI_API_KEY: 'codex-refusal-secret' },
+      runtimeResolver: async () => {
+        throw new CodexRuntimeResolutionError([{
+          candidate: { executable: '/home/dana/.local/bin/codex', source: 'path', explicit: false },
+          compatible: false,
+          version: '0.200.0',
+          missingMethods: ['turn/steer'],
+          tooNew: true,
+          detail: 'Codex App Server exited: OPENAI_API_KEY=codex-refusal-secret'
+        }]);
+      },
+      spawnProcess
+    });
+
+    const refusal = await supervisor.start().catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(CodexRuntimeResolutionError);
+    expect(refusal).toMatchObject({ code: 'RUNTIME_TOO_NEW', message: 'Codex 0.200.0 is newer than Task Monki supports (0.141.0).' });
+    expect(JSON.stringify((refusal as CodexRuntimeResolutionError).diagnostics)).not.toContain('codex-refusal-secret');
+    expect(supervisor.foundRuntime).toEqual({ version: '0.200.0' });
+    expect(spawnProcess).not.toHaveBeenCalled();
+    await closeRuntimeStore(store, directory);
+  });
+
+  // Codex's native layout holds `codex-path` beside `bin/`; without it on the PATH, commands have
+  // no `rg`.
+  it("finds Codex's companion tools beside its bin folder, else beside the executable", async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-companion-'));
+    try {
+      const vendor = path.join(directory, 'vendor');
+      await fs.mkdir(path.join(vendor, 'bin'), { recursive: true });
+      await expect(codexCompanionDirectory(path.join(vendor, 'bin', 'codex'))).resolves.toBeUndefined();
+      await fs.mkdir(path.join(vendor, 'codex-path'));
+      await expect(codexCompanionDirectory(path.join(vendor, 'bin', 'codex'))).resolves.toBe(path.join(vendor, 'codex-path'));
+      await expect(codexCompanionDirectory(path.join(directory, 'codex'))).resolves.toBeUndefined();
+      await fs.mkdir(path.join(directory, 'codex-path'));
+      await expect(codexCompanionDirectory(path.join(directory, 'codex'))).resolves.toBe(path.join(directory, 'codex-path'));
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('preserves packaged tools in the startup path and redacts process diagnostics', async () => {
@@ -664,7 +712,8 @@ function resolvedCodexRuntime() {
         transport: 'STDIO' as const,
         form: 'stdio-flag' as const
       },
-      requiredMethods: []
+      requiredMethods: [],
+      collaborationModes: true
     },
     diagnostics: []
   };

@@ -54,6 +54,13 @@ function readyIn(attempt: AttemptSummary): string {
   return Number.isFinite(seconds) && seconds >= 0 ? `, ready in ${seconds} s` : '';
 }
 
+/** Which run a block about the latest one is about, beside its kind: "this run, 10:42" or "update, 10:42". */
+export function latestRunMeta(status: PreviewStatus | undefined): string {
+  const latest = status?.candidate ?? status?.latest;
+  const time = latest?.startedAt ? previewRunRows(status, false).find((run) => run.attempt.id === latest.id)?.time : undefined;
+  return `${status?.active && latest?.id !== status.active.id ? 'update' : 'this run'}${time ? `, ${time}` : ''}`;
+}
+
 /** The failing service and the fact the runtime reported for it. */
 export function failureCause(attempt: AttemptSummary): string | undefined {
   const failed = Object.entries(attempt.services ?? {}).find(([, service]) => service.state === 'failed');

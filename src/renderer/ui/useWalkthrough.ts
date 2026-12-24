@@ -5,8 +5,8 @@ import {
   type ReviewWalkthrough,
   type ReviewWalkthroughState
 } from '../../shared/contracts';
-import { taskManagerApi } from '../api/taskManagerClient';
 import { inspectGitDiffEvidence, type DiffFile } from '../model/diffEvidence';
+import { useReviewData } from './reviewData';
 
 export interface WalkthroughView {
   /** A stored walkthrough or its change is still being read. */
@@ -21,9 +21,13 @@ export interface WalkthroughView {
 
 interface Reading {
   key: string;
+  /** Where it was read: a failure there is read again from a new source, such as a runner come back. */
+  data: unknown;
   walkthrough?: ReviewWalkthrough;
   diff: ReviewChangesResult;
 }
+
+const readWhole = (reading: Reading) => Boolean(reading.walkthrough) && !(reading.diff.status === 'UNAVAILABLE' && reading.diff.reason === 'UNREADABLE');
 
 /**
  * The review gate's stored walkthrough with the change it describes: the diff
@@ -37,21 +41,23 @@ export function useWalkthrough(taskId: string, state: ReviewWalkthroughState | u
   const artifactId = stored?.artifactId;
   const key = reviewRunId && artifactId ? `${taskId}\u0000${reviewRunId}\u0000${artifactId}` : undefined;
   const [reading, setReading] = useState<Reading>();
+  const data = useReviewData();
 
-  // Both are immutable for their review: a reading already held for this one is not read again.
-  const held = reading?.key === key;
+  // Both are immutable for their review: a reading already held for this one is not read again,
+  // unless part of it failed and there is a new source to read it from.
+  const held = reading !== undefined && reading.key === key && (reading.data === data || readWhole(reading));
   useEffect(() => {
     if (!key || !reviewRunId || !artifactId || held) return;
     let canceled = false;
     void Promise.all([
-      taskManagerApi.readArtifact({ artifactId }).then((text) => parseReviewWalkthrough(text, reviewRunId), () => undefined),
-      taskManagerApi.readReviewedDiff({ taskId, reviewRunId })
+      data.readArtifact({ taskId, artifactId }).then((text) => parseReviewWalkthrough(text, reviewRunId), () => undefined),
+      data.readReviewedDiff({ taskId, reviewRunId })
         .catch((): ReviewChangesResult => ({ status: 'UNAVAILABLE', reason: 'UNREADABLE' }))
     ]).then(([walkthrough, diff]) => {
-      if (!canceled) setReading({ key, walkthrough, diff });
+      if (!canceled) setReading({ key, data, walkthrough, diff });
     });
     return () => { canceled = true; };
-  }, [key, taskId, reviewRunId, artifactId, held]);
+  }, [key, taskId, reviewRunId, artifactId, held, data]);
 
   const current = reading?.key === key ? reading : undefined;
   const files = useMemo(

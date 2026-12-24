@@ -1,5 +1,7 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { redactGitHostTokens } from '../../shared/gitHost';
+import { agentProcessEnvironment } from '../git/gitHostCredentials';
 import {
   isPortableProcessTreeRunning,
   terminatePortableProcessTree,
@@ -55,9 +57,10 @@ export class ProcessSupervisor {
       terminationUnconfirmed: [ProcessTerminationUnconfirmed];
     }>();
 
+    // An agent runtime's server (OpenCode's), which names no `confine`: its environment is an agent's all the same.
     const child = spawnOwnedPortable(spec.executable, spec.argv, {
       cwd: spec.cwd,
-      env: sanitizeEnvironment(spec.env ?? process.env, spec.allowedEnvironmentKeys),
+      env: agentProcessEnvironment(sanitizeEnvironment(spec.env ?? process.env, spec.allowedEnvironmentKeys)),
       stdio: ['pipe', 'pipe', 'pipe'],
       detached: process.platform !== 'win32'
     }) as ChildProcessWithoutNullStreams;
@@ -197,9 +200,10 @@ export function redactProcessDiagnostic(
     .replace(
       /\b([a-z0-9_-]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth(?:orization)?|password|client[_-]?secret|session[_-]?secret|token|secret|cookie))\b(["']?\s*[:=]\s*)(["']?)[^"'\s,;]+\3/giu,
       '$1$2$3[REDACTED]$3'
-    )
+    );
+  redacted = redactGitHostTokens(redacted, '[REDACTED]')
     .replace(
-      /\b(?:sk-(?:ant-)?[A-Za-z0-9_-]{12,}|gh[oprsu]_[A-Za-z0-9_]{12,}|AIza[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{12,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/gu,
+      /\b(?:sk-(?:ant-)?[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{12,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/gu,
       '[REDACTED]'
     )
     .replace(

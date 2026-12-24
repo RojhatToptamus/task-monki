@@ -107,7 +107,7 @@
 .tm-review-guide__more-files:hover { background-color: var(--hover); color: var(--text); }
 .tm-review-guide__group { display: flex; flex-direction: column; gap: 10px; }
 /* Opened by the person, a disclosure's content fades in; the height changes at once. */
-.tm-review-guide [data-entering] { animation: tm-scrim-in var(--motion-fast) var(--ease-out); }
+.tm-review-guide [data-entering] { animation: tm-fade-in var(--motion-fast) var(--ease-out); }
 
 /* Before a walkthrough: the step, or why there is none; the change's files by folder. */
 /* Before a walkthrough, the column holds its place: the byline, a chapter line, the change's facts or the

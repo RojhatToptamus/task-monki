@@ -10,7 +10,7 @@ import {
 import { isGitObjectId } from '../git/gitCli';
 import { RemoteWorkError } from '../remote/RemoteWorkError';
 import { buildRemoteWorkSnapshot, type RemotePullRequest, type RemoteWorkReader } from '../remote/RemoteWorkReader';
-import type { GitHubCli } from './GitHubCli';
+import { GitHubApi } from './GitHubApi';
 
 const LIST_ISSUE_FIELDS = 'number title url state updatedAt author { login }';
 // The review and checks a pull request row shows, read the same way for a listing and for one item.
@@ -58,18 +58,45 @@ const LIST_CHECKS: Record<string, NonNullable<RemoteWorkSummary['checks']>> = {
   SUCCESS: 'PASSING'
 };
 
-/** GitHub issues and pull requests through the signed-in GitHub CLI. */
-export class GitHubRemoteWork implements RemoteWorkReader {
-  constructor(private readonly cli: GitHubCli) {}
+/**
+ * The GraphQL reads of a repository's issues or pull requests, by kind: a page of the open ones
+ * (`LIST`), a search of them (`SEARCH`), or one by its number (`ITEM`). What each asks of GitHub is
+ * what its token must be allowed to read.
+ */
+export function remoteWorkQuery(read: 'LIST' | 'SEARCH' | 'ITEM', kind: RemoteWorkKind): string {
+  const type = kind === 'ISSUE' ? 'Issue' : 'PullRequest';
+  const fields = kind === 'ISSUE' ? LIST_ISSUE_FIELDS : LIST_PULL_FIELDS;
+  switch (read) {
+    case 'SEARCH':
+      return `query($q: String!) { search(query: $q, type: ISSUE, first: ${REMOTE_WORK_LIMITS.listItems}) { nodes { __typename ... on ${type} { ${fields} repository { nameWithOwner } } } } }`;
+    case 'LIST':
+      return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${kind === 'ISSUE' ? 'issues' : 'pullRequests'}(first: ${REMOTE_WORK_LIMITS.listItems}, states: [OPEN], orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${fields} } } } }`;
+    case 'ITEM':
+      return `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename ... on ${type} { ${kind === 'ISSUE' ? ISSUE_FIELDS : PULL_FIELDS} } } } }`;
+  }
+}
 
-  async list(repository: RemoteRepositoryRef, kind: RemoteWorkKind, words: string | undefined, cwd: string): Promise<RemoteWorkSummary[]> {
+/**
+ * GitHub issues and pull requests through GitHub's API, with the token its place lends for the read.
+ */
+export class GitHubRemoteWork implements RemoteWorkReader {
+  pullRequestHeadRef(number: number): string {
+    return `refs/pull/${number}/head`;
+  }
+
+  /** GitHub numbers issues and pull requests alike with `#`. */
+  referenceKind(): undefined {
+    return undefined;
+  }
+
+  constructor(private readonly api = new GitHubApi()) {}
+
+  async list(repository: RemoteRepositoryRef, kind: RemoteWorkKind, words: string | undefined): Promise<RemoteWorkSummary[]> {
     const [owner, name] = repository.path.split('/') as [string, string];
-    const fields = kind === 'ISSUE' ? LIST_ISSUE_FIELDS : LIST_PULL_FIELDS;
     // The service passes the search words trimmed and bounded.
     if (words) {
       // Search qualifiers in the words can widen the query, so results are filtered to this repository.
-      const data = await this.graphql<{ search?: { nodes?: Array<GitHubNode | null> } }>(repository, cwd,
-        `query($q: String!) { search(query: $q, type: ISSUE, first: ${REMOTE_WORK_LIMITS.listItems}) { nodes { __typename ... on ${kind === 'ISSUE' ? 'Issue' : 'PullRequest'} { ${fields} repository { nameWithOwner } } } } }`,
+      const data = await this.graphql<{ search?: { nodes?: Array<GitHubNode | null> } }>(repository, remoteWorkQuery('SEARCH', kind),
         { q: `repo:${repository.path} is:${kind === 'ISSUE' ? 'issue' : 'pr'} is:open ${words} sort:updated-desc` });
       return (data.search?.nodes ?? [])
         .filter((node): node is GitHubNode => Boolean(node) &&
@@ -78,22 +105,21 @@ export class GitHubRemoteWork implements RemoteWorkReader {
         .map((node) => summary(repository, kind, node));
     }
     const connection = kind === 'ISSUE' ? 'issues' : 'pullRequests';
-    const data = await this.graphql<{ repository?: Record<string, { nodes?: Array<GitHubNode | null> } | null> | null }>(repository, cwd,
-      `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${connection}(first: ${REMOTE_WORK_LIMITS.listItems}, states: [OPEN], orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${fields} } } } }`,
-      { owner, name });
+    const data = await this.graphql<{ repository?: Record<string, { nodes?: Array<GitHubNode | null> } | null> | null }>(repository,
+      remoteWorkQuery('LIST', kind), { owner, name });
     if (!data.repository) throw notFound(repository);
     return (data.repository[connection]?.nodes ?? [])
       .filter((node): node is GitHubNode => Boolean(node))
       .map((node) => summary(repository, kind, node));
   }
 
-  async readIssue(ref: RemoteWorkRef, cwd: string) {
-    const node = await this.readItem(ref, cwd, ISSUE_FIELDS);
+  async readIssue(ref: RemoteWorkRef) {
+    const node = await this.readItem(ref);
     return { summary: summary(ref.repository, 'ISSUE', node), snapshot: snapshot(ref, node, node.state ?? 'UNKNOWN') };
   }
 
-  async readPullRequest(ref: RemoteWorkRef, cwd: string): Promise<RemotePullRequest> {
-    const node = await this.readItem(ref, cwd, PULL_FIELDS);
+  async readPullRequest(ref: RemoteWorkRef): Promise<RemotePullRequest> {
+    const node = await this.readItem(ref);
     const headSha = node.headRefOid;
     const baseSha = node.baseRefOid;
     if (!node.headRefName || !node.baseRefName || !isGitObjectId(headSha) || !isGitObjectId(baseSha) ||
@@ -115,11 +141,10 @@ export class GitHubRemoteWork implements RemoteWorkReader {
     };
   }
 
-  private async readItem(ref: RemoteWorkRef, cwd: string, fields: string): Promise<GitHubNode> {
+  private async readItem(ref: RemoteWorkRef): Promise<GitHubNode> {
     const [owner, name] = ref.repository.path.split('/') as [string, string];
-    const data = await this.graphql<{ repository?: { issueOrPullRequest?: GitHubNode | null } | null }>(ref.repository, cwd,
-      `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename ... on ${ref.kind === 'ISSUE' ? 'Issue' : 'PullRequest'} { ${fields} } } } }`,
-      { owner, name }, { number: ref.number });
+    const data = await this.graphql<{ repository?: { issueOrPullRequest?: GitHubNode | null } | null }>(ref.repository,
+      remoteWorkQuery('ITEM', ref.kind), { owner, name }, { number: ref.number });
     if (!data.repository) throw notFound(ref.repository);
     const node = data.repository.issueOrPullRequest;
     const number = formatRemoteWorkNumber('GITHUB', ref.kind, ref.number);
@@ -133,12 +158,13 @@ export class GitHubRemoteWork implements RemoteWorkReader {
 
   private graphql<T>(
     repository: RemoteRepositoryRef,
-    cwd: string,
     query: string,
     strings: Record<string, string>,
     integers: Record<string, number> = {}
   ): Promise<T> {
-    return this.cli.graphql<T>({ host: repository.host, cwd, query, strings, integers, subject: repository.path });
+    const [owner, name] = repository.path.split('/') as [string, string];
+    // A search names the repository in its words; every other read names it by its variables.
+    return 'q' in strings ? this.api.search<T>({ owner, name }, query, strings) : this.api.graphql<T>({ owner, name }, query, integers);
   }
 }
 

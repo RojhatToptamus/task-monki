@@ -63,13 +63,17 @@ export function resolveReasoningEffort(
   if (!model) {
     return undefined;
   }
-  if (
-    preferredReasoningEffort &&
-    model.supportedReasoningEfforts.includes(preferredReasoningEffort)
-  ) {
-    return preferredReasoningEffort;
-  }
-  return model.defaultReasoningEffort;
+  return preferredReasoningEffort && model.supportedReasoningEfforts.includes(preferredReasoningEffort)
+    ? preferredReasoningEffort : model.defaultReasoningEffort;
+}
+
+/**
+ * The effort a model change carries to `next`: the one shown, where the person chose it (it is not
+ * `previousDefault`, what shows when nothing is chosen) and `next` offers it; undefined otherwise,
+ * so the caller takes the new model's default.
+ */
+export function keptReasoningEffort(next: AgentModel | undefined, effort: string | undefined, previousDefault: string | undefined): string | undefined {
+  return effort && effort !== previousDefault && next?.supportedReasoningEfforts.includes(effort) ? effort : undefined;
 }
 
 export function formatReasoningEffort(value: string): string {

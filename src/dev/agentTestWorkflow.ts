@@ -6,16 +6,22 @@ import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { TaskManagerService } from '../core/app/TaskManagerService';
+import type { TaskManagerService } from '../core/app/TaskManagerService';
 import { AcpRuntimeAdapter } from '../core/agent/acp/AcpRuntimeAdapter';
-import type { AcpRuntimeProfile } from '../core/agent/acp/AcpRuntimeProfiles';
+import {
+  DETERMINISTIC_ACP_RUNTIME_ID,
+  deterministicAcpProfile,
+  deterministicAcpSource
+} from './deterministicAcpRuntime';
 import { git } from '../core/git/gitCli';
 import {
   spawnPortable,
   terminatePortableProcessTree,
   waitForPortableProcessTreeExit
 } from '../core/process/portableChildProcess';
-import { AppEventBus } from '../core/runner/AppEventBus';
+import type { AppEventBus } from '../core/runner/AppEventBus';
+import { createHost, type Host, type HostServiceContext } from '../host/composeHost';
+import { nodeHostExecutables } from '../host/nodeExecutables';
 import { SqliteTaskStore } from '../core/storage/SqliteTaskStore';
 import { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
 import type {
@@ -38,7 +44,7 @@ import { createDevHttpServer } from './devHttpServer';
 
 const REPORT_SCHEMA_VERSION = 'task-monki/agent-test-workflow@v1' as const;
 const STRESS_REPORT_SCHEMA_VERSION = 'task-monki/agent-resource-stress@v2' as const;
-const RUNTIME_ID = 'deterministic-acp';
+const RUNTIME_ID = DETERMINISTIC_ACP_RUNTIME_ID;
 const TIMEOUT_MS = 15_000;
 const POLL_INTERVAL_MS = 20;
 const MAX_DIAGNOSTIC_TAIL = 8_000;
@@ -245,6 +251,7 @@ interface AgentTestEnvironment {
   providerLogPath: string;
   initialHead: string;
   store: SqliteTaskStore;
+  host: Host;
   persistence: ApplicationPersistence;
   service: TaskManagerService;
   events: AppEventBus;
@@ -1407,8 +1414,7 @@ async function createAgentTestEnvironment(
   const temporaryDir = path.join(rootDir, 'tmp');
   const providerScriptPath = path.join(runtimeRoot, 'deterministic-acp.cjs');
   const providerLogPath = path.join(runtimeRoot, 'provider.log');
-  let service: TaskManagerService | undefined;
-  let persistence: ApplicationPersistence | undefined;
+  let host: Host | undefined;
 
   try {
     await Promise.all([
@@ -1428,10 +1434,50 @@ async function createAgentTestEnvironment(
       { encoding: 'utf8', mode: 0o600 }
     );
 
-    persistence = await ApplicationPersistence.open({
+    host = await createHost({
       profileRoot: storeDir,
-      appVersion: REPORT_SCHEMA_VERSION
+      appVersion: REPORT_SCHEMA_VERSION,
+      defaultRepositoryPath: sourceRepositoryPath,
+      executables: nodeHostExecutables(process.cwd()),
+      service: ({ persistence: opened, events }: HostServiceContext) => {
+        const profile = deterministicAcpProfile(providerScriptPath);
+        const adapter = new AcpRuntimeAdapter(opened.taskRuntime, opened.agentRuntime, events, profile, {
+          cwd: rootDir,
+          environment: {
+            PATH: process.env.PATH,
+            HOME: runtimeHome,
+            USER: 'task-monki-agent-test',
+            LOGNAME: 'task-monki-agent-test',
+            TMPDIR: temporaryDir,
+            TMP: temporaryDir,
+            TEMP: temporaryDir
+          },
+          requestTimeoutMs: 3_000,
+          interruptCompletionTimeoutMs: 3_000,
+          runtimeResolver: async () => ({
+            executable: process.execPath,
+            version: process.version,
+            diagnostics: {
+              selectedExecutable: process.execPath,
+              selectedSource: 'deterministic developer workflow',
+              selectedVersion: process.version,
+              selectedLaunchArgv: [providerScriptPath],
+              requiredCapabilities: ['ACP protocolVersion=1'],
+              probes: []
+            }
+          })
+        });
+        return {
+          worktreeRoot,
+          agentRuntimeAdapters: [adapter],
+          discourseWorkspaceRoot: path.join(rootDir, 'discourse-workspaces'),
+          defaultAgentRuntimeId: RUNTIME_ID,
+          previewRoot,
+          previewEnabled: options.previewEnabled === true
+        };
+      }
     });
+    const { persistence, service, events } = host;
     const store = persistence.tasks;
     await persistence.settings.update({
       firstLaunchSetupCompleted: true,
@@ -1439,50 +1485,7 @@ async function createAgentTestEnvironment(
       defaultModel: 'deterministic',
       defaultModelProvider: 'task-monki-test'
     });
-    const events = new AppEventBus();
-    const profile = deterministicAcpProfile(providerScriptPath);
-    const runtimeStore = persistence.agentRuntime;
-    const taskRuntime = persistence.taskRuntime;
-    const adapter = new AcpRuntimeAdapter(taskRuntime, runtimeStore, events, profile, {
-      cwd: rootDir,
-      environment: {
-        PATH: process.env.PATH,
-        HOME: runtimeHome,
-        USER: 'task-monki-agent-test',
-        LOGNAME: 'task-monki-agent-test',
-        TMPDIR: temporaryDir,
-        TMP: temporaryDir,
-        TEMP: temporaryDir
-      },
-      requestTimeoutMs: 3_000,
-      interruptCompletionTimeoutMs: 3_000,
-      runtimeResolver: async () => ({
-        executable: process.execPath,
-        version: process.version,
-        diagnostics: {
-          selectedExecutable: process.execPath,
-          selectedSource: 'deterministic developer workflow',
-          selectedVersion: process.version,
-          selectedLaunchArgv: [providerScriptPath],
-          requiredCapabilities: ['ACP protocolVersion=1'],
-          probes: []
-        }
-      })
-    });
-    service = new TaskManagerService(store, sourceRepositoryPath, events, {
-      worktreeRoot,
-      appSettingsStore: persistence.settings,
-      agentRuntimeAdapters: [adapter],
-      agentRuntimeStore: runtimeStore,
-      taskRuntimeAccess: taskRuntime,
-      discourseStore: persistence.discourse,
-      discourseWorkspaceRoot: path.join(rootDir, 'discourse-workspaces'),
-      defaultAgentRuntimeId: RUNTIME_ID,
-      previewRoot,
-      previewEnabled: options.previewEnabled === true,
-    });
-
-    await service.init();
+    await host.init();
     const repository = await service.addRepository(sourceRepositoryPath);
     await persistence.settings.update({ selectedRepositoryId: repository.id });
     return {
@@ -1495,6 +1498,7 @@ async function createAgentTestEnvironment(
       providerLogPath,
       initialHead: (await git(sourceRepositoryPath, ['rev-parse', 'HEAD'])).trim(),
       store,
+      host,
       persistence,
       service,
       events,
@@ -1502,13 +1506,9 @@ async function createAgentTestEnvironment(
     };
   } catch (cause) {
     const cleanupErrors: unknown[] = [];
-    if (service) {
-      const initializedService = service;
-      await attemptCleanup(() => initializedService.shutdown(), cleanupErrors);
-    }
-    if (persistence) {
-      const openedPersistence = persistence;
-      await attemptCleanup(() => openedPersistence.close(), cleanupErrors);
+    if (host) {
+      const openedHost = host;
+      await attemptCleanup(() => openedHost.shutdown(), cleanupErrors);
     }
     await attemptCleanup(() => removeOwnedRoot(rootDir), cleanupErrors);
     const rootRemoved = !(await pathExists(rootDir));
@@ -1587,7 +1587,9 @@ async function exerciseRepresentativeScenarios(
         run &&
           TERMINAL_STATUSES.has(run.status) &&
           run.afterGitSnapshotId &&
-          candidate.tasks.find((record) => record.id === task.id)
+          // A completed implementation's Git outcome is written after its snapshot.
+          candidate.tasks.find((record) => record.id === task.id && (run.status !== 'COMPLETED' ||
+            record.workflowPhase !== 'IN_PROGRESS' || record.projection.implementationRetry?.runId === run.id))
       );
     });
     reports.push(
@@ -1844,367 +1846,6 @@ async function initializeRepositoryFixture(
   await git(sourceRepositoryPath, ['push', '--set-upstream', 'origin', 'main']);
 }
 
-function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeProfile {
-  return {
-    descriptor: {
-      id: RUNTIME_ID,
-      displayName: 'Deterministic ACP test runtime',
-      kind: 'ACP_AGENT',
-      transport: 'STDIO',
-      lifecycleScope: 'APPLICATION',
-      startupPolicy: 'ON_DEMAND'
-    },
-    executableEnvironmentKey: 'TASK_MONKI_DETERMINISTIC_ACP_BIN',
-    executableCandidates: [process.execPath],
-    argv: [providerScriptPath],
-    versionArgv: ['--version'],
-    launchContractProbe: {
-      argv: ['--version'],
-      description: 'Node runtime used by the deterministic ACP test child',
-      requiredOutput: [{ pattern: /^v\d+/u, description: 'Node version' }]
-    },
-    defaultModelProvider: 'task-monki-test',
-    defaultModel: 'deterministic',
-    environmentPolicy: {
-      contractId: 'task-monki/deterministic-acp-environment@v1',
-      allowedKeys: [],
-      sensitiveKeys: []
-    },
-    approvalPolicies: ['never']
-  };
-}
-
-function deterministicAcpSource(ownedRoot: string, providerLogPath: string): string {
-  return `
-const fs = require('node:fs');
-const Module = require('node:module');
-const path = require('node:path');
-const readline = require('node:readline');
-const ownedRoot = ${JSON.stringify(path.resolve(ownedRoot))};
-const logPath = ${JSON.stringify(providerLogPath)};
-const sessions = new Map();
-const pendingPrompts = new Map();
-const streamingPrompts = new Map();
-let sessionCounter = 0;
-
-const log = (event, detail = {}) => {
-  fs.appendFileSync(logPath, JSON.stringify({ at: new Date().toISOString(), pid: process.pid, event, ...detail }) + '\\n');
-};
-const originalModuleLoad = Module._load;
-Module._load = function (request, parent, isMain) {
-  if (/^(?:node:)?(?:net|http|https|http2|tls|dgram|dns)(?:\\/|$)|^undici(?:\\/|$)/u.test(request)) {
-    log('network-access-rejected', { request });
-    throw new Error('The deterministic ACP runtime cannot load network modules.');
-  }
-  return originalModuleLoad.call(this, request, parent, isMain);
-};
-Object.defineProperty(globalThis, 'fetch', {
-  configurable: true,
-  value: () => {
-    throw new Error('The deterministic ACP runtime cannot use fetch.');
-  }
-});
-for (const key of ['WebSocket', 'EventSource']) {
-  if (key in globalThis) {
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: class {
-        constructor() {
-          throw new Error('The deterministic ACP runtime cannot create network clients.');
-        }
-      }
-    });
-  }
-}
-log('network-guard-installed');
-const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
-const update = (sessionId, value) => send({
-  jsonrpc: '2.0',
-  method: 'session/update',
-  params: { sessionId, update: value }
-});
-const insideOwnedRoot = (candidate) => {
-  const resolved = path.resolve(candidate);
-  return resolved === ownedRoot || resolved.startsWith(ownedRoot + path.sep);
-};
-const promptText = (message) => JSON.stringify(message.params?.prompt ?? []);
-const finish = (id, stopReason) => send({
-  jsonrpc: '2.0',
-  id,
-  result: { stopReason }
-});
-const streamPrompt = (sessionId, promptId, chunkCount, delayMs) => {
-  const state = { canceled: false, emitted: 0 };
-  streamingPrompts.set(sessionId, state);
-  update(sessionId, {
-    sessionUpdate: 'plan',
-    entries: [
-      { content: 'Stream bounded deterministic provider activity', priority: 'high', status: 'in_progress' },
-      { content: 'Finish after the requested chunk count', priority: 'medium', status: 'pending' }
-    ]
-  });
-  update(sessionId, {
-    sessionUpdate: 'tool_call',
-    toolCallId: 'deterministic-long-output',
-    title: 'Generate bounded provider output',
-    kind: 'execute',
-    status: 'in_progress',
-    rawInput: { chunkCount }
-  });
-  const emitBatch = () => {
-    if (state.canceled) {
-      streamingPrompts.delete(sessionId);
-      finish(promptId, 'cancelled');
-      return;
-    }
-    const end = Math.min(chunkCount, state.emitted + 16);
-    while (state.emitted < end) {
-      const index = state.emitted;
-      update(sessionId, {
-        sessionUpdate: 'agent_message_chunk',
-        messageId: 'deterministic-long-message',
-        content: {
-          type: 'text',
-          text: 'chunk-' + String(index).padStart(5, '0') + ':' + 'x'.repeat(512) + '\\n'
-        }
-      });
-      state.emitted += 1;
-      if (state.emitted % 250 === 0) {
-        update(sessionId, {
-          sessionUpdate: 'plan',
-          entries: [
-            { content: 'Stream bounded deterministic provider activity', priority: 'high', status: 'in_progress' },
-            { content: 'Finish after the requested chunk count', priority: 'medium', status: 'pending' }
-          ]
-        });
-        update(sessionId, {
-          sessionUpdate: 'tool_call_update',
-          toolCallId: 'deterministic-long-output',
-          kind: 'execute',
-          status: 'in_progress',
-          rawOutput: { emitted: state.emitted, chunkCount }
-        });
-      }
-    }
-    if (state.emitted < chunkCount) {
-      if (delayMs > 0) {
-        setTimeout(emitBatch, delayMs);
-      } else {
-        setImmediate(emitBatch);
-      }
-      return;
-    }
-    update(sessionId, {
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'deterministic-long-output',
-      kind: 'execute',
-      status: 'completed',
-      rawOutput: { emitted: state.emitted, chunkCount }
-    });
-    update(sessionId, {
-      sessionUpdate: 'plan',
-      entries: [
-        { content: 'Stream bounded deterministic provider activity', priority: 'high', status: 'completed' },
-        { content: 'Finish after the requested chunk count', priority: 'medium', status: 'completed' }
-      ]
-    });
-    streamingPrompts.delete(sessionId);
-    finish(promptId, 'end_turn');
-  };
-  setImmediate(emitBatch);
-};
-
-for (const key of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY']) {
-  if (process.env[key] !== undefined) {
-    log('credential-environment-rejected', { key });
-    process.exit(91);
-  }
-}
-
-log('started');
-const input = readline.createInterface({ input: process.stdin });
-input.on('line', (line) => {
-  const message = JSON.parse(line);
-  log('received', { method: message.method });
-  if (message.method === 'initialize') {
-    send({
-      jsonrpc: '2.0',
-      id: message.id,
-      result: {
-        protocolVersion: 1,
-        agentCapabilities: {
-          promptCapabilities: {},
-          sessionCapabilities: { resume: {}, close: {} }
-        },
-        agentInfo: {
-          name: 'task-monki-deterministic-acp',
-          title: 'Deterministic ACP test runtime',
-          version: '1.0.0'
-        }
-      }
-    });
-    return;
-  }
-  if (message.method === 'session/new') {
-    const cwd = message.params?.cwd;
-    if (typeof cwd !== 'string' || !insideOwnedRoot(cwd)) {
-      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'cwd is outside the owned test root' } });
-      return;
-    }
-    const sessionId = 'deterministic-session-' + process.pid + '-' + (++sessionCounter);
-    sessions.set(sessionId, { cwd });
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      sessionId,
-      configOptions: [{
-        id: 'model',
-        name: 'Model',
-        category: 'model',
-        type: 'select',
-        currentValue: 'deterministic',
-        options: [{ value: 'deterministic', name: 'Deterministic' }]
-      }]
-    } });
-    return;
-  }
-  if (message.method === 'session/resume' || message.method === 'session/load') {
-    const sessionId = message.params?.sessionId;
-    if (!sessions.has(sessionId)) {
-      send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
-      return;
-    }
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      sessionId,
-      configOptions: [{
-        id: 'model',
-        name: 'Model',
-        category: 'model',
-        type: 'select',
-        currentValue: 'deterministic',
-        options: [{ value: 'deterministic', name: 'Deterministic' }]
-      }]
-    } });
-    return;
-  }
-  if (message.method === 'session/close') {
-    sessions.delete(message.params?.sessionId);
-    send({ jsonrpc: '2.0', id: message.id, result: {} });
-    return;
-  }
-  if (message.method === 'session/prompt') {
-    const sessionId = message.params?.sessionId;
-    const session = sessions.get(sessionId);
-    if (!session) {
-      send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
-      return;
-    }
-    const prompt = promptText(message);
-    if (prompt.includes('TASK_MONKI_PROFILE_GUIDANCE:')) log('profile-guidance-received');
-    if (prompt.includes('[agent-stress:stream')) {
-      const match = /chunks=(\\d+)/u.exec(prompt);
-      const delayMatch = /delay=(\\d+)/u.exec(prompt);
-      const chunkCount = Math.max(1, Math.min(20_000, Number(match?.[1] ?? 1_000)));
-      const delayMs = Math.max(0, Math.min(50, Number(delayMatch?.[1] ?? 0)));
-      streamPrompt(sessionId, message.id, chunkCount, delayMs);
-      return;
-    }
-    if (prompt.includes('[agent-stress:disappear]')) {
-      update(sessionId, {
-        sessionUpdate: 'plan',
-        entries: [{ content: 'Wait for deterministic provider disappearance', priority: 'high', status: 'in_progress' }]
-      });
-      update(sessionId, {
-        sessionUpdate: 'agent_message_chunk',
-        messageId: 'deterministic-disappearance-message',
-        content: { type: 'text', text: 'Waiting for the owned provider process to disappear.' }
-      });
-      pendingPrompts.set(sessionId, message.id);
-      return;
-    }
-    if (prompt.includes('[agent-test:complete]')) {
-      update(sessionId, {
-        sessionUpdate: 'plan',
-        entries: [{ content: 'Create deterministic worktree output', priority: 'high', status: 'in_progress' }]
-      });
-      update(sessionId, {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'deterministic-file-change',
-        title: 'Write agent-output.txt',
-        kind: 'edit',
-        status: 'in_progress',
-        rawInput: { path: 'agent-output.txt' }
-      });
-      fs.writeFileSync(path.join(session.cwd, 'agent-output.txt'), 'TASK_MONKI_DETERMINISTIC_AGENT_OK\\n');
-      update(sessionId, {
-        sessionUpdate: 'tool_call_update',
-        toolCallId: 'deterministic-file-change',
-        kind: 'edit',
-        status: 'completed',
-        rawOutput: { path: 'agent-output.txt', bytes: 35 }
-      });
-      update(sessionId, {
-        sessionUpdate: 'agent_message_chunk',
-        messageId: 'deterministic-complete-message',
-        content: { type: 'text', text: 'Created deterministic worktree output.' }
-      });
-      finish(message.id, 'end_turn');
-      return;
-    }
-    if (prompt.includes('[agent-test:fail]')) {
-      update(sessionId, {
-        sessionUpdate: 'plan',
-        entries: [{ content: 'Report a deterministic provider failure', priority: 'high', status: 'in_progress' }]
-      });
-      update(sessionId, {
-        sessionUpdate: 'agent_message_chunk',
-        messageId: 'deterministic-failure-message',
-        content: { type: 'text', text: 'Deterministic runtime reached its configured token limit.' }
-      });
-      finish(message.id, 'max_tokens');
-      return;
-    }
-    if (prompt.includes('[agent-test:cancel]')) {
-      update(sessionId, {
-        sessionUpdate: 'plan',
-        entries: [{ content: 'Wait for Task Monki cancellation', priority: 'high', status: 'in_progress' }]
-      });
-      update(sessionId, {
-        sessionUpdate: 'agent_message_chunk',
-        messageId: 'deterministic-cancel-message',
-        content: { type: 'text', text: 'Waiting for Task Monki cancellation.' }
-      });
-      pendingPrompts.set(sessionId, message.id);
-      return;
-    }
-    send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'unknown deterministic scenario' } });
-    return;
-  }
-  if (message.method === 'session/cancel') {
-    const sessionId = message.params?.sessionId;
-    const streaming = streamingPrompts.get(sessionId);
-    if (streaming) {
-      streaming.canceled = true;
-      return;
-    }
-    const promptId = pendingPrompts.get(sessionId);
-    if (promptId !== undefined) {
-      pendingPrompts.delete(sessionId);
-      finish(promptId, 'cancelled');
-    }
-  }
-});
-input.on('close', () => {
-  log('stdin-closed');
-});
-process.on('SIGTERM', () => {
-  log('sigterm');
-  process.exit(0);
-});
-process.on('SIGINT', () => {
-  log('sigint');
-  process.exit(0);
-});
-`;
-}
 
 async function startUiHost(environment: AgentTestEnvironment): Promise<UiHost> {
   const rendererPort = await reserveLoopbackPort();
@@ -2214,7 +1855,7 @@ async function startUiHost(environment: AgentTestEnvironment): Promise<UiHost> {
     expectedOrigin: devRendererOrigin(rendererPort)
   };
   const devServer = createDevHttpServer({
-    service: environment.service,
+    host: environment.host,
     security,
     chooseRepositoryFolder: async () => undefined
   });

@@ -12,6 +12,7 @@ import type {
   InteractionRequestRecord,
   StageTaskAttachmentBatchRequest
 } from '../../shared/contracts';
+import { isWorkRepository } from '../../shared/contracts';
 import {
   designActivityRows,
   designDetailedActivityRows,
@@ -23,6 +24,8 @@ import { Conversation, useConversationScroll } from './Conversation';
 import { Message, MessageContent, MessageMeta, MessageTime } from './Message';
 import { MessageMarkdown } from './MessageMarkdown';
 import { MessageQueue } from './MessageQueue';
+import { OutboxMessages, sentFiles, useOutbox } from './outbox';
+import { SendControl } from './SendControl';
 import { InteractionPanel } from './InteractionPanel';
 import { AttachmentComposerShell } from './AttachmentComposerShell';
 import { StoredAttachmentChip } from './AttachmentChip';
@@ -31,8 +34,7 @@ import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { creationRequiresUnchangedRetry } from '../model/taskAttachmentComposer';
 import { DesignReadyMenu } from './DesignActionsMenu';
 import { DisclosureChevron } from './DisclosureChevron';
-import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
-import { ArrowUp, RotateCcw, Square } from 'lucide-react';
+import { SUBMIT_SHORTCUT } from './Tooltip';
 
 export interface DesignConversationProps {
   project: DesignProjectDetail;
@@ -94,7 +96,9 @@ export function DesignConversation({
   onOpenReferences
 }: DesignConversationProps) {
   const [message, setMessage] = useState(draft?.body ?? '');
-  const [submitting, setSubmitting] = useState(false);
+  // What the person sent shows at once and delivers in the background (DESIGN.md 6.5).
+  const outbox = useOutbox();
+  const submitting = outbox.sending;
   const [submissionOutcomeUnknown, setSubmissionOutcomeUnknown] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [removingQueuedTurn, setRemovingQueuedTurn] = useState(false);
@@ -103,7 +107,6 @@ export function DesignConversation({
   const [draftStatus, setDraftStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [error, setError] = useState<string | undefined>();
   const submittingRef = useRef(false);
-  const focusAfterSubmit = useRef(false);
   const draftRevisionRef = useRef(draft?.recordRevision ?? 0);
   const savedDraftSignatureRef = useRef(
     draftSignature(
@@ -125,7 +128,7 @@ export function DesignConversation({
   const questionPrompt = project.interactions.some((item) => item.type === 'USER_INPUT' && item.status === 'PENDING')
     ? 'Answer above to continue' : 'Waiting for confirmation…';
   const canRefine = project.actions.canRefine && !refineUnavailableReason;
-  const failedCopy = project.repository.kind === 'DESIGN_MANAGED' && project.origin &&
+  const failedCopy = !isWorkRepository(project.repository) && project.origin &&
     project.revisions.length === 0 && project.design.status === 'NEEDS_ATTENTION';
   const attachments = useTaskAttachments({
     enabled: true,
@@ -138,6 +141,8 @@ export function DesignConversation({
     onReadDraftAttachment,
     preserveDraftOnClose: true
   });
+  // The files in the composer now: a failed message is retried only while they are the ones it went with.
+  const holding = sentFiles(attachments.activeItems);
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
   const activityRows = designActivityRows(project);
@@ -246,68 +251,59 @@ export function DesignConversation({
     scheduleDraftSave(messageRef.current, selectedReferenceIds);
   }, [attachments.contentRevision, selectedReferenceIds.join('\u0000')]);
 
-  const submit = async () => {
+  const submit = () => {
     const nextMessage = message.trim();
     if (!nextMessage || !canRefine || questionPending || submittingRef.current) return;
-    submittingRef.current = true;
-    setSubmitting(true);
+    const references = selectedReferenceIds;
+    const sentWith = holding;
+    if (draftTimerRef.current !== undefined) {
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = undefined;
+    }
+    suppressDraftSaveRef.current = true;
+    setMessage('');
+    messageRef.current = '';
     setError(undefined);
-    try {
-      if (draftTimerRef.current !== undefined) {
-        window.clearTimeout(draftTimerRef.current);
-        draftTimerRef.current = undefined;
-      }
-      await persistDraft(nextMessage, selectedReferenceIds);
-      const attachmentDraftId = await attachments.prepareForCreate();
-      await onSubmit(nextMessage, selectedReferenceIds, attachmentDraftId);
+    composerRef.current?.focus();
+    void scroller.scrollToBottom();
+    outbox.send(nextMessage, async () => {
+      submittingRef.current = true;
       suppressDraftSaveRef.current = true;
-      await attachments.finishAdoption();
-      setMessage('');
-      messageRef.current = '';
-      onSelectionChange([]);
-      savedDraftSignatureRef.current = draftSignature('', [], undefined);
-      setSubmissionOutcomeUnknown(false);
-      const revision = draftRevisionRef.current;
-      if (revision > 0) {
-        try {
-          await onDeleteDraft(revision);
-          draftRevisionRef.current = 0;
-          if (mountedRef.current) setDraftStatus('idle');
-        } catch {
-          if (mountedRef.current) {
-            setDraftStatus('error');
-            setError('The message was sent, but its saved draft could not be cleared.');
+      try {
+        await persistDraft(nextMessage, references);
+        const attachmentDraftId = await attachments.prepareForCreate();
+        await onSubmit(nextMessage, references, attachmentDraftId);
+        await attachments.finishAdoption();
+        onSelectionChange([]);
+        savedDraftSignatureRef.current = draftSignature('', [], undefined);
+        setSubmissionOutcomeUnknown(false);
+        const revision = draftRevisionRef.current;
+        if (revision > 0) {
+          try {
+            await onDeleteDraft(revision);
+            draftRevisionRef.current = 0;
+            if (mountedRef.current) setDraftStatus('idle');
+          } catch {
+            if (mountedRef.current) {
+              setDraftStatus('error');
+              setError('The message was sent, but its saved draft could not be cleared.');
+            }
           }
         }
+      } catch (caught) {
+        const unchangedRetry = creationRequiresUnchangedRetry(caught);
+        await attachments.markCreateFailed(unchangedRetry);
+        if (unchangedRetry) setSubmissionOutcomeUnknown(true);
+        throw new Error(unchangedRetry
+          ? `Delivery could not be confirmed. Retry sends the same message. ${caught instanceof Error ? caught.message : ''}`.trim()
+          : caught instanceof Error ? caught.message : 'Could not send the refinement.');
+      } finally {
+        submittingRef.current = false;
+        suppressDraftSaveRef.current = false;
       }
-      suppressDraftSaveRef.current = false;
-    } catch (caught) {
-      suppressDraftSaveRef.current = false;
-      const unchangedRetry = creationRequiresUnchangedRetry(caught);
-      await attachments.markCreateFailed(unchangedRetry);
-      if (unchangedRetry) setSubmissionOutcomeUnknown(true);
-      setError(
-        unchangedRetry
-          ? `Message delivery could not be confirmed. Retry unchanged to recover safely. ${
-              caught instanceof Error ? caught.message : 'Could not send the refinement.'
-            }`
-          : caught instanceof Error
-            ? caught.message
-            : 'Could not send the refinement.'
-      );
-    } finally {
-      submittingRef.current = false;
-      focusAfterSubmit.current = true;
-      setSubmitting(false);
-    }
+    }, { queued: activeWork, ...(sentWith ? { sentWith } : {}) });
   };
 
-  useLayoutEffect(() => {
-    if (!submitting && focusAfterSubmit.current) {
-      focusAfterSubmit.current = false;
-      composerRef.current?.focus();
-    }
-  }, [submitting]);
 
   const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || (!event.metaKey && !event.ctrlKey)) return;
@@ -359,7 +355,7 @@ export function DesignConversation({
             {loadingEarlier ? 'Loading…' : 'Load earlier messages'}
           </button>
         ) : null}
-        {conversation.length === 0 && pending.length === 0 ? (
+        {conversation.length === 0 && pending.length === 0 && outbox.messages.length === 0 ? (
           <div className="tm-design-conversation__empty">
             <strong>
               {failedCopy
@@ -404,6 +400,15 @@ export function DesignConversation({
           ))
         )}
 
+        <OutboxMessages messages={outbox.messages.filter((sent) => !sent.queued || sent.failed)} holding={holding} onRetry={outbox.retry}
+          onEdit={(sent) => {
+            outbox.discard(sent.id);
+            const restored = messageRef.current.trim() ? `${messageRef.current}\n\n${sent.text}` : sent.text;
+            messageRef.current = restored;
+            setMessage(restored);
+            composerRef.current?.focus();
+          }} />
+
         {activityRows.length > 0 ? (
           <ActivitySteps steps={activityRows.map((row) => ({ key: row.key, at: row.at, kind: 'tool' as const, row }))} />
         ) : null}
@@ -445,33 +450,20 @@ export function DesignConversation({
           onAddButtonClick={onOpenReferences}
           toolbarAction={
             <>
-              {project.actions.canStop && project.actions.stopTurnId ? (
-                <button
-                  type="button"
-                  className="outline-button tm-composer-action"
-                  aria-label={stopping ? 'Stopping' : 'Stop'} title="Stop response"
-                  disabled={stopping}
-                  onClick={() => {
-                    setStopping(true);
-                    setError(undefined);
-                    void onStop(project.actions.stopTurnId!)
-                      .catch((caught) => {
-                        setError(caught instanceof Error ? caught.message : 'Could not stop work.');
-                      })
-                      .finally(() => setStopping(false));
-                  }}
-                >
-                  <Square size={13} aria-hidden="true" />
-                </button>
+              {project.actions.canStop && project.actions.stopTurnId && !canSubmit && !submitting ? (
+                // Where nothing can be sent now, the one control stops the response (DESIGN.md 6.5).
+                <SendControl state={stopping ? 'stopping' : 'stop'} label="Stop" onStop={() => {
+                  setStopping(true);
+                  setError(undefined);
+                  void onStop(project.actions.stopTurnId!)
+                    .catch((caught) => {
+                      setError(caught instanceof Error ? caught.message : 'Could not stop work.');
+                    })
+                    .finally(() => setStopping(false));
+                }} />
+              ) : !questionPending ? (
+                <SendControl state={submitting ? 'sending' : 'send'} label={activeWork ? 'Queue' : 'Send'} disabled={!canSubmit && !submitting} />
               ) : null}
-              {!questionPending ? <Tooltip label={submissionOutcomeUnknown ? 'Retry sending' : activeWork ? 'Queue after response' : 'Send'}
-                shortcut={submissionOutcomeUnknown ? undefined : SUBMIT_SHORTCUT} side="top">
-                <button type="submit" className="primary-button tm-composer-action" disabled={!canSubmit}
-                  aria-label={submitting ? 'Sending…' : submissionOutcomeUnknown ? 'Retry' : activeWork ? 'Queue' : 'Send'}>
-                  {submissionOutcomeUnknown ? <RotateCcw size={16} aria-hidden="true" />
-                    : <ArrowUp size={16} aria-hidden="true" />}
-                </button>
-              </Tooltip> : null}
             </>
           }
           hint={<span id="design-refinement-help">{
@@ -486,8 +478,9 @@ export function DesignConversation({
                   : disabledReason ?? (draftStatus === 'saving' ? 'Saving draft…' : draftStatus === 'error' ? 'Draft not saved' : SUBMIT_SHORTCUT)
           }</span>}
         >
-          <MessageQueue items={pending.map((entry) => ({ id: entry.turn.id, text: entry.userMessage,
-            detail: referenceNames(entry.turn.referenceIds).join(', ') || undefined }))}
+          <MessageQueue items={[...pending.map((entry) => ({ id: entry.turn.id, text: entry.userMessage,
+            detail: referenceNames(entry.turn.referenceIds).join(', ') || undefined })),
+          ...outbox.messages.filter((sent) => sent.queued && !sent.failed).map((sent) => ({ id: sent.id, text: sent.text, sending: true }))]}
             disabled={removingQueuedTurn || submitting || submissionOutcomeUnknown || stopping}
             onRemove={(id) => {
               setRemovingQueuedTurn(true); setError(undefined);
@@ -504,12 +497,9 @@ export function DesignConversation({
             id="design-refinement-message"
             value={message}
             rows={3}
-            readOnly={questionPending}
-            aria-disabled={questionPending || undefined}
             placeholder={questionPending ? questionPrompt : activeWork ? 'Queue a message for after this response' : 'Describe the next change'}
             disabled={
               !canRefine ||
-              submitting ||
               submissionOutcomeUnknown ||
               attachments.isRestoringDraft
             }

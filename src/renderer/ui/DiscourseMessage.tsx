@@ -17,14 +17,13 @@ import {
   DiscourseTaskIcon
 } from './DiscourseIcons';
 import { MessageMarkdown } from './MessageMarkdown';
-import { DiscourseHistoryContent } from './DiscourseHistoryContent';
 import { MessageContent, MessageMeta, MessageTime } from './Message';
 import { MessageHeader } from './MessageHeader';
 import { Tooltip } from './Tooltip';
 import { messageModelName } from '../model/messageIdentity';
 import type { AgentModel } from '../../shared/contracts';
 import { StoredAttachmentChip } from './AttachmentChip';
-import { taskManagerApi } from '../api/taskManagerClient';
+import { useHost } from './hostContext';
 
 export function DiscourseMessage({
   message,
@@ -32,7 +31,6 @@ export function DiscourseMessage({
   context,
   job,
   relatedJobs = [],
-  sourceMessages = [],
   onNavigate,
   onReply,
   onCorrect,
@@ -43,6 +41,7 @@ export function DiscourseMessage({
   peerName = 'peer',
   peerRequestName,
   models,
+  held,
   onToggleSource
 }: {
   message: DiscourseMessageRecord;
@@ -50,7 +49,6 @@ export function DiscourseMessage({
   context: ConversationContextReferenceSnapshot[];
   job?: DiscourseConversationAggregateRecord['jobs'][number];
   relatedJobs?: DiscourseConversationAggregateRecord['jobs'];
-  sourceMessages?: DiscourseMessageRecord[];
   onNavigate(messageId: string): void;
   onReply(): void;
   onCorrect(): void;
@@ -61,18 +59,15 @@ export function DiscourseMessage({
   peerName?: string;
   peerRequestName?: string;
   models?: readonly AgentModel[];
+  /** Why steps on the host wait (its runner is offline): Delete keeps its place, disabled. */
+  held?: string;
   onToggleSource(): void;
 }) {
+  const { ops } = useHost();
   const user = message.author.kind === 'USER';
   const authorName = messageModelName(job?.assignment.model, messageAuthorLabel(message), models, job?.assignment.runtimeId);
   const replyJob = relatedJobs.find((candidate) => candidate.id === replyTarget?.jobId);
-  const peer = job?.role === 'ANSWER' && job.assignment.assignmentRole === 'REVIEWER';
-  const team = job?.result?.kind === 'CONTRIBUTION' ? job.result.team : undefined;
-  const comparisonOutdated = team?.kind === 'COMPARISON' && relatedJobs.some((candidate) =>
-    candidate.result?.kind === 'CONTRIBUTION' && (candidate.waveId === job!.waveId
-      ? candidate.phase > job!.phase : candidate.role === 'COMPARE' && candidate.targetMessageIds.includes(message.id)));
-  const sourceComparison = relatedJobs.find((candidate) => candidate.result?.kind === 'CONTRIBUTION' && candidate.result.team?.kind === 'COMPARISON' &&
-    job?.targetMessageIds.includes(candidate.result.outputMessageId))?.result;
+  const peer = job?.assignment.assignmentRole === 'REVIEWER';
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copyTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => () => {
@@ -132,7 +127,8 @@ export function DiscourseMessage({
                   ? [{ label: 'Correct message', onSelect: onCorrect }]
                   : []),
                 ...(user
-                  ? [{ label: 'Delete message', danger: true, separated: true, onSelect: onDelete }]
+                  ? [{ label: 'Delete message', danger: true, separated: true, onSelect: onDelete,
+                    ...(held ? { disabled: true, disabledReason: held } : {}) }]
                   : [])
               ]}
             />
@@ -158,7 +154,6 @@ export function DiscourseMessage({
           {actions}
         </details> : <>
         {!user ? <MessageHeader author={authorName} time={message.createdAt}>
-          {team ? <span className="tm-discourse-message__state">{team.kind === 'COMPARISON' ? 'Comparison' : 'Response'}</span> : null}
           {message.status === 'SUPERSEDED' ? (
             <span className="tm-discourse-message__state">Corrected</span>
           ) : null}
@@ -183,12 +178,8 @@ export function DiscourseMessage({
             Context changed while this response was running. It is preserved for history, not accepted as current evidence.
           </p>
         ) : null}
-        {comparisonOutdated ? <p className="tm-discourse-message__updated-note">Updated below</p> : null}
         <MessageContent user={user} className="tm-discourse-message__content">{message.status === 'TOMBSTONE' ? (
           <p className="tm-discourse-message__tombstone">Message deleted</p>
-        ) : team ? (
-          <DiscourseHistoryContent result={team} sources={sourceMessages} onNavigate={onNavigate}
-            comparison={sourceComparison?.kind === 'CONTRIBUTION' && sourceComparison.team?.kind === 'COMPARISON' ? sourceComparison.team : undefined} />
         ) : message.author.kind === 'AGENT' ? (
           <MessageMarkdown text={message.body} />
         ) : (
@@ -197,7 +188,7 @@ export function DiscourseMessage({
         </MessageContent>
         {message.status !== 'TOMBSTONE' && message.attachments?.length ? <ul className="task-attachments" aria-label="Message files">
           {message.attachments.map((attachment) => <StoredAttachmentChip key={attachment.id} attachment={attachment}
-            onRead={() => taskManagerApi.readTaskAttachment({ conversationId: message.conversationId, attachmentId: attachment.id })} />)}
+            onRead={() => ops.readTaskAttachment({ conversationId: message.conversationId, attachmentId: attachment.id })} />)}
         </ul> : null}
         {user ? <MessageMeta><MessageTime value={message.createdAt} />{message.status === 'SUPERSEDED' ? <span>Corrected</span> : null}</MessageMeta> : null}
         </>}

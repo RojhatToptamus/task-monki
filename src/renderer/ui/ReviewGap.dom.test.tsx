@@ -1,13 +1,13 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_REVIEW_DRAFT, type ArtifactRecord, type TaskReviewDraft, type WorktreeFileRead, type WorktreeRecord } from '../../shared/contracts';
+import { EMPTY_REVIEW_DRAFT, type ArtifactDescriptor, type TaskReviewDraft, type WorktreeFileRead, type WorktreeRecord } from '../../shared/contracts';
 import { planReviewRequest } from '../model/reviewFollowUp';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
+import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
+import { LOCAL_FACTS, type HostFacts } from '../api/hostClient';
 
-const api = vi.hoisted(() => ({ readArtifact: vi.fn(), readWorktreeFile: vi.fn(), inspectOpenTarget: vi.fn() }));
-vi.mock('../api/taskManagerClient', () => ({ taskManagerApi: api }));
-
+const api = { readArtifact: vi.fn(), readWorktreeFile: vi.fn(), inspectOpenTarget: vi.fn() };
 // The checkout's file: 61 lines, line 10 changed and line 41 added since the base.
 const checkout = Array.from({ length: 61 }, (_, index) => {
   const line = index + 1;
@@ -34,7 +34,7 @@ function capturedDiff(): string {
   return `# Git diff evidence\n\n## Committed diff\n\nNo committed diff.\n\n## Staged diff\n\nNo staged diff.\n\n## Unstaged diff\n\n${patch}\n`;
 }
 
-const artifact: ArtifactRecord = { id: 'diff-1', taskId: 'task-1', kind: 'diff', path: '/tmp/diff-1.md', byteCount: 256, createdAt: '2026-07-07T10:10:00.000Z', updatedAt: '2026-07-07T10:10:00.000Z' };
+const artifact: ArtifactDescriptor = { id: 'diff-1', taskId: 'task-1', kind: 'diff', byteCount: 256, createdAt: '2026-07-07T10:10:00.000Z', updatedAt: '2026-07-07T10:10:00.000Z' };
 const worktree: WorktreeRecord = {
   id: 'worktree-1', taskId: 'task-1', iterationId: 'iteration-1', repositoryId: 'repository-1', ownership: 'MANAGED',
   worktreePath: '/worktrees/task-1', branchName: 'codex/task', baseSha: 'abc123', status: 'PRESENT',
@@ -55,7 +55,7 @@ function Harness(overrides: Partial<ReviewWorkspaceProps> & { onSubmit?(draft: T
       onDraftChange={setDraft}
       plan={planReviewRequest([], draft, { runId: 'review-1', findingsSendable: true, asksForChanges: false })}
       findingsSendable
-      requestChanges={{ busy: false, instruction: () => 'Address the review.', onSubmit: () => overrides.onSubmit?.(draft) }}
+      requestChanges={{ instruction: () => 'Address the review.', onSubmit: () => overrides.onSubmit?.(draft) }}
       {...overrides}
     />
   );
@@ -69,6 +69,8 @@ async function openFileMenu() {
   fireEvent.keyDown(trigger, { key: 'ArrowDown' });
   return screen.findByRole('menu');
 }
+
+const render = renderWithHost(testHost(api));
 
 describe('ReviewWorkspace unchanged lines', () => {
   beforeEach(() => {
@@ -140,6 +142,37 @@ describe('ReviewWorkspace unchanged lines', () => {
     const item = within(await openFileMenu()).getByRole('menuitem', { name: /Show whole file/ });
     expect(item.getAttribute('aria-disabled')).toBe('true');
     expect(item.textContent).toContain('Differs from the checkout');
+  });
+
+  // A hub takes a few calls per person at a time and refuses the rest, whose gaps would never open. This
+  // computer takes a batch at once, so its checks against Git's ignore rules go to Git together.
+  it.each([
+    ['through a hub, a few at a time', { ...LOCAL_FACTS, kind: 'runner', hostId: 'linux-runner', name: 'linux-runner' } satisfies HostFacts, 4],
+    ['on This computer, the batch at once', LOCAL_FACTS, 12]
+  ])('reads the checkout\'s files %s, every one in the end', async (_how, facts, atOnce) => {
+    const files = Array.from({ length: 12 }, (_, index) => `src/file-${index}.ts`);
+    const patch = files.flatMap((file) => [
+      `diff --git a/${file} b/${file}`, 'index 1111111..2222222 100644', `--- a/${file}`, `+++ b/${file}`,
+      '@@ -20,3 +20,3 @@', ' const a = 1;', '-const b = 2;', '+const b = 3;', ' const c = 4;'
+    ]).join('\n');
+    api.readArtifact.mockResolvedValue(`# Git diff evidence\n\n## Committed diff\n\nNo committed diff.\n\n## Staged diff\n\nNo staged diff.\n\n## Unstaged diff\n\n${patch}\n`);
+    let open = 0;
+    let most = 0;
+    const waiting: Array<() => void> = [];
+    api.readWorktreeFile.mockImplementation(async () => {
+      open += 1;
+      most = Math.max(most, open);
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      open -= 1;
+      return { status: 'MISSING' } satisfies WorktreeFileRead;
+    });
+    renderWithHost(testHost(api, { facts }))(<Harness />);
+    await waitFor(() => expect(api.readWorktreeFile).toHaveBeenCalledTimes(atOnce));
+    while (api.readWorktreeFile.mock.calls.length < files.length || waiting.length > 0) {
+      await act(async () => { waiting.splice(0).forEach((resolve) => resolve()); });
+    }
+    expect(most).toBe(atOnce);
+    expect(api.readWorktreeFile.mock.calls.map(([input]) => (input as { relativePath: string }).relativePath).sort()).toEqual([...files].sort());
   });
 
   it('never reads the checkout for an earlier capture', async () => {

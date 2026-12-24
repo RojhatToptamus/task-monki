@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type {
   AgentModel,
   AgentRuntimeCapabilities,
@@ -23,7 +24,7 @@ import {
 
 describe('TaskManagerService prompt refinement', () => {
   it('resolves both models and passes verified staged attachments to one refinement run', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refinement-'));
+    const root = await testDirectory('task-monki-refinement-');
     const repositoryPath = path.join(root, 'repository');
     await fs.mkdir(repositoryPath);
     await initializeRepository(repositoryPath);
@@ -87,8 +88,9 @@ describe('TaskManagerService prompt refinement', () => {
           model: selected
         };
       });
-    const service = new TaskManagerService(store, root, undefined, {
+    const service = new TaskManagerService(store, root, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
+      worktreeRoot: path.join(root, 'worktrees'),
       agentRuntimeAdapters: [adapter],
       appSettingsStore: new MemoryAppSettingsStore({
         defaultRuntimeId: runtimeId,
@@ -250,13 +252,14 @@ describe('TaskManagerService prompt refinement', () => {
   });
 
   it('fences later refinements when provider interruption is uncertain', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refinement-stop-'));
+    const root = await testDirectory('task-monki-refinement-stop-');
     const repositoryPath = path.join(root, 'repository');
     await fs.mkdir(repositoryPath);
     await initializeRepository(repositoryPath);
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(root, 'store'));
-    const service = new TaskManagerService(store, root, undefined, {
+    const service = new TaskManagerService(store, root, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
+      worktreeRoot: path.join(root, 'worktrees'),
       appSettingsStore: new MemoryAppSettingsStore({
         defaultRuntimeId: 'codex',
         promptRefinementRuntimeId: 'codex'
@@ -332,13 +335,14 @@ describe('TaskManagerService prompt refinement', () => {
 });
 
 async function createPromptRefinementFixture(name: string) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), `task-monki-refinement-${name}-`));
+  const root = await testDirectory(`task-monki-refinement-${name}-`);
   const repositoryPath = path.join(root, 'repository');
   await fs.mkdir(repositoryPath);
   await initializeRepository(repositoryPath);
   const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(root, 'store'));
-  const service = new TaskManagerService(store, root, undefined, {
+  const service = new TaskManagerService(store, root, undefined, { ...testServiceExecutables(),
     ...scriptedRuntime.serviceOptions,
+    worktreeRoot: path.join(root, 'worktrees'),
     appSettingsStore: new MemoryAppSettingsStore({
       defaultRuntimeId: 'codex',
       promptRefinementRuntimeId: 'codex'

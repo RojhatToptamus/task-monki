@@ -8,10 +8,22 @@ import {
 } from 'react';
 import { Brain, Check, ChevronDown, Gauge, RefreshCw, Search, X } from 'lucide-react';
 import type { AgentModel, AgentRuntimeState } from '../../shared/contracts';
-import { formatReasoningEffort } from '../model/agentExecutionSettings';
+import type { ConnectionSummary } from '../../shared/connections';
+import { formatReasoningEffort, keptReasoningEffort } from '../model/agentExecutionSettings';
+import type { ConnectionCatalog } from '../../shared/connectionCatalog';
+import {
+  connectionRuntimeIds,
+  connectionRuntimeState,
+  modelConnectionId,
+  namedConnection,
+  sourceView,
+  type ActiveConnections
+} from '../model/connections';
 import { runtimeReadinessView } from '../model/runtimeReadiness';
 import { ActionMenu } from './ActionMenu';
+import { usePresence } from './presence';
 import { Tooltip } from './Tooltip';
+import { useOpenConnections } from './useConnections';
 
 export type ModelDiscoveryStatus = 'idle' | 'loading' | 'failed';
 
@@ -22,6 +34,18 @@ interface AgentModelSelectorProps {
   reasoningEffort?: string;
   models: AgentModel[];
   runtimes: AgentRuntimeState[];
+  /**
+   * The connections a runtime's models are grouped by: This computer's, or on a runner's task
+   * the person's own there beside the team's account. A runtime that has them is its
+   * agent's group, offering its active source's models and saying what that bills. Absent, by runtime.
+   */
+  connections?: readonly ConnectionSummary[];
+  /** Each agent's active source, by runtime id; one never chosen is the person's own login. */
+  activeConnections?: ActiveConnections;
+  /** Each connection's catalog: its models and its own readiness, which gate its group. */
+  catalogs?: readonly ConnectionCatalog[];
+  /** The connection the turn names; absent, its runtime's active source. */
+  connectionId?: string;
   disabled?: boolean;
   presentation?: 'full' | 'compact';
   fallbackSummary?: string;
@@ -29,6 +53,8 @@ interface AgentModelSelectorProps {
   showSelectionError?: boolean;
   selectionUnavailableMessage?: string;
   showRuntimeLabel?: boolean;
+  /** The form says why the selected agent or its source cannot run, so the trigger does not mark it again. */
+  runtimeStated?: boolean;
   runtimeUnavailableReason?(runtime: AgentRuntimeState): string | undefined;
   modelUnavailableReason?(
     model: AgentModel,
@@ -36,8 +62,14 @@ interface AgentModelSelectorProps {
   ): string | undefined;
   onDiscoverModels?(runtimeId: string): Promise<void>;
   onDiscoveryStatusChange?(status: ModelDiscoveryStatus): void;
-  onSelectionChange(runtimeId: string, modelId: string): void;
+  /**
+   * A model is chosen on its agent's active source: the choice names no connection.
+   * `reasoningEffort`: the effort the person chose, where the new model offers it (`keptReasoningEffort`).
+   */
+  onSelectionChange(runtimeId: string, modelId: string, reasoningEffort: string | undefined): void;
   onReasoningEffortChange?(value: string): void;
+  /** The effort shown when none is chosen, where it is not the model's own default: a Design's. */
+  defaultReasoningEffort?(model: AgentModel): string | undefined;
 }
 
 interface DiscoveryState {
@@ -45,13 +77,18 @@ interface DiscoveryState {
   status: Exclude<ModelDiscoveryStatus, 'idle'> | 'resolved';
 }
 
-type PickerOptionKind = 'model' | 'provider-default' | 'discovery';
+/** `connect`: a connection that is not connected, which opens Settings › Agents. */
+type PickerOptionKind = 'model' | 'provider-default' | 'discovery' | 'connect';
 
 interface PickerOption {
   id: string;
   kind: PickerOptionKind;
   runtime: AgentRuntimeState;
   model?: AgentModel;
+  /** The group's connection, where the picker groups by connection. */
+  connection?: ConnectionSummary;
+  /** A connect line's words. */
+  label?: string;
   selected: boolean;
   meta: string;
   title: string;
@@ -59,6 +96,9 @@ interface PickerOption {
 }
 
 interface PickerGroup {
+  /** The connection's id, or the runtime's where its models are not grouped by connection. */
+  key: string;
+  /** The agent it is named for. */
   runtimeId: string;
   label: string;
   meta: string;
@@ -66,6 +106,7 @@ interface PickerGroup {
 }
 
 const MODEL_MENU_GAP = 6;
+const NO_ACTIVE: ActiveConnections = {};
 const MODEL_MENU_MIN_HEIGHT = 152;
 const MODEL_MENU_MAX_HEIGHT = 320;
 const MODEL_MENU_WIDTH = 260;
@@ -82,6 +123,10 @@ export function AgentModelSelector({
   reasoningEffort = '',
   models,
   runtimes,
+  connections,
+  activeConnections = NO_ACTIVE,
+  catalogs,
+  connectionId,
   disabled = false,
   presentation = 'full',
   fallbackSummary,
@@ -89,14 +134,17 @@ export function AgentModelSelector({
   showSelectionError = true,
   selectionUnavailableMessage = 'Choose an available provider and model.',
   showRuntimeLabel = true,
+  runtimeStated = false,
   runtimeUnavailableReason,
   modelUnavailableReason,
   onDiscoverModels,
   onDiscoveryStatusChange,
   onSelectionChange,
-  onReasoningEffortChange
+  onReasoningEffortChange,
+  defaultReasoningEffort = (model) => model.defaultReasoningEffort
 }: AgentModelSelectorProps) {
   const [open, setOpen] = useState(false);
+  const menu = usePresence(open);
   const [query, setQuery] = useState('');
   const [activeOptionId, setActiveOptionId] = useState<string>();
   const [discovery, setDiscovery] = useState<DiscoveryState>();
@@ -114,9 +162,17 @@ export function AgentModelSelector({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const discoveryRevisionRef = useRef(0);
   const mountedRef = useRef(true);
-  const selectedRuntime = runtimes.find(
+  // The source the turn runs on, where the picker groups this runtime by its source: the runtime as
+  // a turn on it meets it, with that source's own readiness.
+  const selectedConnection = connections && connectionRuntimeIds(connections).has(runtimeId)
+    ? namedConnection(connections, runtimeId, connectionId, activeConnections)
+    : undefined;
+  const runtimeState = runtimes.find(
     (runtime) => runtime.preflight.runtime.id === runtimeId
   );
+  const selectedRuntime = runtimeState
+    ? connectionRuntimeState(runtimeState, selectedConnection, catalogs?.find((catalog) => catalog.connectionId === selectedConnection?.id))
+    : undefined;
   const selectedRuntimeReadiness = runtimeReadinessView(selectedRuntime);
   const selectedRuntimeUnavailableReason = selectedRuntime
     ? runtimeUnavailableReason?.(selectedRuntime) ??
@@ -124,10 +180,16 @@ export function AgentModelSelector({
         ? selectedRuntimeReadiness.detail
         : undefined)
     : undefined;
+  const openConnections = useOpenConnections();
+  const selectedConnectionUnavailable = selectedConnection && selectedConnection.state !== 'connected' && runtimeState
+    ? sourceView(selectedConnection, runtimeState.preflight.runtime).line.join(' ') || `Connect ${runtimeState.preflight.runtime.displayName}`
+    : undefined;
   const runtimeModels = selectedRuntime
     ? models.filter((model) => model.runtimeId === runtimeId)
     : [];
-  const selectedModel = runtimeModels.find((model) => model.id === modelId);
+  const selectedModel = (selectedConnection
+    ? runtimeModels.find((model) => model.id === modelId && modelConnectionId(model) === selectedConnection.id)
+    : undefined) ?? runtimeModels.find((model) => model.id === modelId);
   const efforts = selectedModel
     ? [
         ...new Set(
@@ -150,6 +212,11 @@ export function AgentModelSelector({
     modelId,
     models,
     runtimes,
+    ...(connections ? { connections } : {}),
+    activeConnections,
+    ...(catalogs ? { catalogs } : {}),
+    ...(connectionId ? { connectionId } : {}),
+    connectable: Boolean(openConnections),
     discovery,
     runtimeUnavailableReason,
     modelUnavailableReason
@@ -321,12 +388,18 @@ export function AgentModelSelector({
 
   const choose = async (option: PickerOption) => {
     if (option.unavailableReason) return;
+    if (option.kind === 'connect') {
+      closeMenu(false);
+      openConnections?.();
+      return;
+    }
     if (option.kind === 'discovery') {
       setActiveOptionId(option.id);
       await discover(option.runtime);
       return;
     }
-    onSelectionChange(option.runtime.preflight.runtime.id, option.model?.id ?? '');
+    onSelectionChange(option.runtime.preflight.runtime.id, option.model?.id ?? '',
+      keptReasoningEffort(option.model, reasoningEffort, selectedModel && defaultReasoningEffort(selectedModel)));
     clearDiscovery();
     closeMenu(true);
   };
@@ -381,10 +454,12 @@ export function AgentModelSelector({
   const triggerSummary =
     selectedModel?.displayName ??
     fallbackSummary ??
-    (selectedRuntime ? 'Provider default' : 'No agent available');
-  // The model, then the agent it runs on, as the menu's options name them.
+    selectedRuntime?.preflight.runtime.displayName ??
+    'No agent available';
+  // The model, then the agent it runs on; with no model chosen, the agent alone.
   const triggerDetails = selectedRuntime
-    ? `${triggerSummary} via ${selectedRuntime.preflight.runtime.displayName}`
+    ? triggerSummary === selectedRuntime.preflight.runtime.displayName ? triggerSummary
+      : `${triggerSummary} via ${selectedRuntime.preflight.runtime.displayName}`
     : runtimeId
       ? `${triggerSummary} via ${runtimeId}`
       : triggerSummary;
@@ -408,14 +483,14 @@ export function AgentModelSelector({
         {showRuntimeLabel ? (
           <span className="tm-agent-console__label">Model</span>
         ) : null}
-        <Tooltip label={selectedRuntimeUnavailableReason ?? triggerDetails}>
+        <Tooltip label={selectedRuntimeUnavailableReason ?? selectedConnectionUnavailable ?? triggerDetails}>
           <button
             ref={triggerRef}
             type="button"
             className={`tm-agent-console__trigger ${
               (discovery?.runtimeId === runtimeId && discovery.status === 'failed') ||
               selectedRuntime?.preflight.readiness.checks.modelCatalog === 'FAILED' ||
-              selectedRuntimeUnavailableReason ||
+              ((selectedRuntimeUnavailableReason || selectedConnectionUnavailable) && !runtimeStated) ||
               selectionUnavailable
                 ? 'tm-agent-console__trigger--error'
                 : ''
@@ -448,7 +523,8 @@ export function AgentModelSelector({
           className={`tm-agent-console__menu ${
             menuGeometry?.placement === 'top' ? 'tm-agent-console__menu--top' : ''
           } ${menuGeometry?.alignRight ? 'tm-agent-console__menu--right' : ''}`}
-          hidden={!open}
+          {...menu.props}
+          hidden={!menu.mounted}
           style={
             menuGeometry
               ? {
@@ -501,15 +577,15 @@ export function AgentModelSelector({
               <div
                 className="tm-agent-console__group"
                 role="presentation"
-                key={group.runtimeId}
+                key={group.key}
               >
-                <div
+                {group.label ? <div
                   className="tm-agent-console__group-title"
                   role="presentation"
                 >
                   <span>{group.label}</span>
                   {group.meta ? <span>{group.meta}</span> : null}
-                </div>
+                </div> : null}
                 {group.options.map((option) => {
                   const active = option.id === activeOptionId;
                   const discoveryFailed =
@@ -525,13 +601,15 @@ export function AgentModelSelector({
                       option.runtime.preflight.runtime.id &&
                     discovery.status === 'loading';
                   const optionLabel =
-                    option.kind === 'discovery'
+                    option.kind === 'connect'
+                      ? option.label ?? ''
+                      : option.kind === 'discovery'
                       ? discoveryLoading
                         ? 'Loading models…'
                         : discoveryFailed
                           ? 'Retry model discovery'
                           : 'Load models'
-                      : option.model?.displayName ?? 'Provider default';
+                      : option.model?.displayName ?? 'Default model';
                   const optionDisabled =
                     Boolean(option.unavailableReason) || discoveryLoading;
                   return (
@@ -544,7 +622,8 @@ export function AgentModelSelector({
                       aria-disabled={optionDisabled}
                       aria-busy={discoveryLoading || undefined}
                       disabled={optionDisabled}
-                      aria-label={`${optionLabel} via ${group.label}${
+                      aria-label={option.kind === 'connect' ? `${optionLabel}${
+                        option.unavailableReason ? '' : '. Open Settings, Agents'}` : `${optionLabel} via ${group.label}${
                         option.unavailableReason
                           ? `, unavailable. ${option.unavailableReason}`
                           : ''
@@ -717,6 +796,12 @@ function buildPickerGroups(input: {
   modelId: string;
   models: AgentModel[];
   runtimes: AgentRuntimeState[];
+  connections?: readonly ConnectionSummary[];
+  activeConnections: ActiveConnections;
+  catalogs?: readonly ConnectionCatalog[];
+  connectionId?: string;
+  /** An agent with no usable source links to Settings › Agents. */
+  connectable: boolean;
   discovery?: DiscoveryState;
   runtimeUnavailableReason?(runtime: AgentRuntimeState): string | undefined;
   modelUnavailableReason?(
@@ -726,26 +811,36 @@ function buildPickerGroups(input: {
 }): PickerGroup[] {
   const query = input.query.trim().toLocaleLowerCase();
   const matches = (value: string) => value.toLocaleLowerCase().includes(query);
+  const byConnection = connectionRuntimeIds(input.connections);
 
-  return input.runtimes.flatMap((runtime): PickerGroup[] => {
+  const groupOf = (runtimeState: AgentRuntimeState, connection?: ConnectionSummary): PickerGroup[] => {
+    // A person's connection is gated on its own readiness and offers its own catalog's models; the
+    // runtime's readiness and its Load models are its system login's.
+    const runtime = connectionRuntimeState(runtimeState, connection,
+      input.catalogs?.find((catalog) => catalog.connectionId === connection?.id));
+    const personConnection = Boolean(connection && connection.kind !== 'system');
     const runtimeId = runtime.preflight.runtime.id;
-    const label = runtime.preflight.runtime.displayName;
+    const runtimeName = runtime.preflight.runtime.displayName;
+    const key = connection?.id ?? runtimeId;
+    // A group is named for its agent; what pays is said beside it.
+    const label = runtimeName;
     const readiness = runtimeReadinessView(runtime);
     const runtimeUnavailableReason =
       input.runtimeUnavailableReason?.(runtime) ??
       (!readiness.canStart ? readiness.detail : undefined);
-    const providerMatches = query.length === 0 || matches(label);
+    const providerMatches = query.length === 0 || matches(label) || matches(runtimeName);
     const needsDiscovery = modelCatalogNeedsActivation(runtime);
     const discoveryInProgress =
       input.discovery?.runtimeId === runtimeId &&
       input.discovery.status === 'loading';
-    const showDiscoveryOption = needsDiscovery || discoveryInProgress;
+    const showDiscoveryOption = !personConnection && (needsDiscovery || discoveryInProgress);
+    const chosen = runtimeId === input.runtimeId;
     const candidateModels = input.models
       .filter(
         (model) =>
           model.runtimeId === runtimeId &&
-          (!model.hidden ||
-            (model.id === input.modelId && runtimeId === input.runtimeId))
+          (!connection || modelConnectionId(model) === connection.id) &&
+          (!model.hidden || (model.id === input.modelId && chosen))
       )
       .map((model, catalogIndex) => ({
         model,
@@ -773,17 +868,19 @@ function buildPickerGroups(input: {
       return [];
     }
 
+    const scope = connection ? { connection } : {};
     let options: PickerOption[] = [];
 
     if (showDiscoveryOption) {
       options = [
         {
-          id: pickerOptionId(input.popupId, runtimeId, 'discovery'),
+          id: pickerOptionId(input.popupId, key, 'discovery'),
           kind: 'discovery',
           runtime,
+          ...scope,
           selected: false,
           meta: '',
-          title: runtimeUnavailableReason ?? `Load models from ${label}.`,
+          title: runtimeUnavailableReason ?? `Load models from ${runtimeName}.`,
           ...(runtimeUnavailableReason
             ? { unavailableReason: runtimeUnavailableReason }
             : {})
@@ -791,11 +888,12 @@ function buildPickerGroups(input: {
       ];
     } else if (candidateModels.length > 0) {
       options = candidateModels.map(({ model, unavailableReason }) => ({
-        id: pickerOptionId(input.popupId, runtimeId, model.id),
+        id: pickerOptionId(input.popupId, key, model.id),
         kind: 'model',
         runtime,
         model,
-        selected: runtimeId === input.runtimeId && model.id === input.modelId,
+        ...scope,
+        selected: chosen && model.id === input.modelId,
         meta: model.isDefault ? 'default' : '',
         title:
           unavailableReason ?? `Run ${model.displayName} through ${label}.`,
@@ -804,11 +902,12 @@ function buildPickerGroups(input: {
     } else if (providerMatches) {
       options = [
         {
-          id: pickerOptionId(input.popupId, runtimeId, 'provider-default'),
+          id: pickerOptionId(input.popupId, key, 'provider-default'),
           kind: 'provider-default',
           runtime,
-          selected: runtimeId === input.runtimeId && input.modelId === '',
-          meta: 'no catalog',
+          ...scope,
+          selected: chosen && input.modelId === '',
+          meta: '',
           title:
             runtimeUnavailableReason ??
             `Run ${label} on the model selected by the provider.`,
@@ -831,8 +930,43 @@ function buildPickerGroups(input: {
       : unavailableCount > 0
         ? `${unavailableCount} unavailable`
         : '';
-    return [{ runtimeId, label, meta, options }];
+    return [{ key, runtimeId, label, meta, options }];
+  };
+
+  // The agents whose source is not connected share one last line, which opens Settings › Agents:
+  // it names the one agent, or says "an agent" for several.
+  const unconnected = input.runtimes.flatMap((runtime) => {
+    const runtimeId = runtime.preflight.runtime.id;
+    if (!byConnection.has(runtimeId)) return [];
+    const source = namedConnection(input.connections, runtimeId, runtimeId === input.runtimeId ? input.connectionId : undefined, input.activeConnections);
+    return source && source.state !== 'connected' && (query.length === 0 || matches(runtime.preflight.runtime.displayName)) ? [{ runtime, source }] : [];
   });
+  const connectGroup = (): PickerGroup[] => {
+    const [first] = unconnected;
+    if (!first) return [];
+    const label = unconnected.length === 1 ? `Connect ${first.runtime.preflight.runtime.displayName}` : 'Connect an agent';
+    const reason = unconnected.length === 1 ? sourceView(first.source, first.runtime.preflight.runtime).line.join(' ') || label : label;
+    return [{
+      key: 'connect', runtimeId: '', label: '', meta: '',
+      options: [{
+        id: pickerOptionId(input.popupId, 'connect', 'connect'), kind: 'connect', runtime: first.runtime, label,
+        selected: false, meta: '', title: reason, ...(input.connectable ? {} : { unavailableReason: reason })
+      }]
+    }];
+  };
+
+  // One group per provider, on the source its turns run on: the one the turn names, else its active
+  // source; then the runtimes that have no connections.
+  return [
+    ...input.runtimes.filter((runtime) => byConnection.has(runtime.preflight.runtime.id)).flatMap((runtime) => {
+      const runtimeId = runtime.preflight.runtime.id;
+      const source = namedConnection(input.connections, runtimeId, runtimeId === input.runtimeId ? input.connectionId : undefined, input.activeConnections);
+      if (!source) return groupOf(runtime);
+      return source.state === 'connected' ? groupOf(runtime, source) : [];
+    }),
+    ...input.runtimes.filter((runtime) => !byConnection.has(runtime.preflight.runtime.id)).flatMap((runtime) => groupOf(runtime)),
+    ...connectGroup()
+  ];
 }
 
 function pickerOptionId(
@@ -889,73 +1023,6 @@ export function agentModelMenuGeometry(input: {
     width,
     alignRight: input.trigger.left + width > input.boundary.right - 8
   };
-}
-
-export function AgentModelSetting({
-  label,
-  hint,
-  runtimeId,
-  modelId,
-  fallbackSummary,
-  selectionUnavailable,
-  selectionUnavailableMessage,
-  reasoningEffort,
-  models,
-  runtimes,
-  runtimeUnavailableReason,
-  modelUnavailableReason,
-  onDiscoverModels,
-  onSelectionChange,
-  onReasoningEffortChange,
-  reset
-}: {
-  label: string;
-  hint?: string;
-  /** Returns the setting to what it follows when nothing is chosen, such as each task's model. */
-  reset?: { label: string; onReset(): void };
-  runtimeId: string;
-  modelId: string;
-  fallbackSummary?: string;
-  selectionUnavailable?: boolean;
-  selectionUnavailableMessage?: string;
-  reasoningEffort?: string;
-  models: AgentModel[];
-  runtimes: AgentRuntimeState[];
-  runtimeUnavailableReason?(runtime: AgentRuntimeState): string | undefined;
-  modelUnavailableReason?(
-    model: AgentModel,
-    runtime: AgentRuntimeState
-  ): string | undefined;
-  onDiscoverModels?(runtimeId: string): Promise<void>;
-  onSelectionChange(runtimeId: string, modelId: string): void;
-  onReasoningEffortChange?(value: string): void;
-}) {
-  return (
-    <div className="tm-model-default">
-      <div className="tm-model-default__title">
-        <strong>{label}</strong>
-        {hint ? <span>{hint}</span> : null}
-        {reset ? <button type="button" className="ghost-button button--sm tm-model-default__reset" onClick={reset.onReset}>{reset.label}</button> : null}
-      </div>
-      <AgentModelSelector
-        label={label}
-        showRuntimeLabel={false}
-        runtimeId={runtimeId}
-        modelId={modelId}
-        fallbackSummary={fallbackSummary}
-        selectionUnavailable={selectionUnavailable}
-        selectionUnavailableMessage={selectionUnavailableMessage}
-        reasoningEffort={reasoningEffort}
-        models={models}
-        runtimes={runtimes}
-        runtimeUnavailableReason={runtimeUnavailableReason}
-        modelUnavailableReason={modelUnavailableReason}
-        onDiscoverModels={onDiscoverModels}
-        onSelectionChange={onSelectionChange}
-        onReasoningEffortChange={onReasoningEffortChange}
-      />
-    </div>
-  );
 }
 
 function modelCatalogNeedsActivation(runtime: AgentRuntimeState): boolean {

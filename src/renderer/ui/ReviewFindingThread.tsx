@@ -8,6 +8,8 @@ import { ActionMenu, type ActionMenuItem } from './ActionMenu';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
 import { Tooltip } from './Tooltip';
 import { AgentMark } from './UiIcons';
+import { ActionError, useAction } from './useAction';
+import type { ReviewHold } from '../model/reviewRounds';
 
 /** Why a finding is dismissed: the reviewer is wrong, the code is so on purpose, or it waits. */
 const DISMISS_REASON_LABELS: Record<ReviewFindingDismissReason, string> = {
@@ -43,7 +45,7 @@ export function settledLabel(finding: ReviewFindingView): string {
  * keys stay on it when it folds or opens.
  */
 export function ReviewFindingThread({
-  finding, location, about, round, answer, focused, actionable, inRequest, dismissing, onDismissingChange, onFocus, onDismiss, onRestore, onAsk, onToggleInclude
+  finding, location, about, round, answer, focused, actionable, inRequest, dismissing, onDismissingChange, onFocus, onDismiss, onRestore, onAsk, onToggleInclude, held
 }: {
   finding: ReviewFindingView;
   /** Its file and lines, above the files where no row says them. */
@@ -64,27 +66,23 @@ export function ReviewFindingThread({
   onRestore?(findingId: string): Promise<void>;
   onAsk?(findingId: string): void;
   onToggleInclude?(findingId: string): void;
+  /** Why dismissing and restoring wait, such as the task's runner being offline: they keep their place, held. */
+  held?: ReviewHold;
 }) {
   const [reason, setReason] = useState<ReviewFindingDismissReason>('NOT_A_PROBLEM');
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
+  // Dismissing or restoring, one at a time; a failure stays on the thread, which keeps its input for a retry.
+  const decision = useAction<'dismiss' | 'restore'>();
   const noteId = useId();
   const rootRef = useRef<HTMLElement>(null);
 
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await action();
-      onDismissingChange(false);
-      setNote('');
-      // What was pressed went with the fold, or with the opening: the finding keeps the keys.
-      rootRef.current?.focus({ preventScroll: true });
-    } catch {
-      // The shell reports the error; the thread keeps its input for a retry.
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = (step: 'dismiss' | 'restore', action: () => Promise<void>) => void decision.run(async () => {
+    await action();
+    onDismissingChange(false);
+    setNote('');
+    // What was pressed went with the fold, or with the opening: the finding keeps the keys.
+    rootRef.current?.focus({ preventScroll: true });
+  }, step);
 
   if (finding.state !== 'OPEN') {
     return (
@@ -93,10 +91,12 @@ export function ReviewFindingThread({
         <span className="tm-review-thread__struck" title={finding.title}>{finding.title}</span>
         <span>{settledLabel(finding)}</span>
         {finding.state === 'DISMISSED' && actionable && onRestore ? (
-          <button type="button" className="ghost-button tm-review-thread__undo" disabled={busy} onClick={() => void run(() => onRestore(finding.id))}>
+          <button type="button" className="ghost-button tm-review-thread__undo" disabled={!decision.state('restore').busy && Boolean(held)}
+            aria-busy={decision.state('restore').busy || undefined} aria-describedby={held?.id} onClick={() => run('restore', () => onRestore(finding.id))}>
             <Undo2 size={13} aria-hidden="true" />Restore
           </button>
         ) : null}
+        <ActionError error={decision.error} />
       </article>
     );
   }
@@ -115,7 +115,7 @@ export function ReviewFindingThread({
   const blocking = isBlockingFinding(finding);
   const dismissItems: ActionMenuItem[] = [
     ...(Object.keys(DISMISS_REASON_LABELS) as ReviewFindingDismissReason[]).map((value) => ({
-      id: value, label: DISMISS_REASON_LABELS[value], onSelect: () => { if (onDismiss) void run(() => onDismiss(finding.id, value)); }
+      id: value, label: DISMISS_REASON_LABELS[value], onSelect: () => { if (onDismiss) run('dismiss', () => onDismiss(finding.id, value)); }
     })),
     { id: 'note', label: 'With a note…', separated: true, onSelect: () => onDismissingChange(true) }
   ];
@@ -160,6 +160,7 @@ export function ReviewFindingThread({
                 side="bottom"
                 trigger={<X size={13} aria-hidden="true" />}
                 items={dismissItems}
+                disabled={Boolean(held)}
               />
             ) : null}
           </span>
@@ -169,8 +170,8 @@ export function ReviewFindingThread({
       <p className="tm-review-thread__why">{finding.explanation}</p>
       {finding.recommendation ? <p className="tm-review-thread__fix">{finding.recommendation}</p> : null}
       {answer ? <RequestItemAnswer answer={answer} /> : null}
-      {dismissing && onDismiss ? (
-        <form className="tm-review-thread__dismiss" onSubmit={(event) => { event.preventDefault(); void run(() => onDismiss(finding.id, reason, note.trim() || undefined)); }}>
+      {dismissing && onDismiss && !held ? (
+        <form className="tm-review-thread__dismiss" onSubmit={(event) => { event.preventDefault(); run('dismiss', () => onDismiss(finding.id, reason, note.trim() || undefined)); }}>
           <div className="segmented" role="group" aria-label="Why dismiss it">
             {(Object.keys(DISMISS_REASON_LABELS) as ReviewFindingDismissReason[]).map((value) => (
               <button key={value} type="button" className="segmented__btn" aria-pressed={reason === value} onClick={() => setReason(value)}>
@@ -190,9 +191,10 @@ export function ReviewFindingThread({
             onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onDismissingChange(false); } }}
           />
           <button type="button" className="ghost-button" onClick={() => onDismissingChange(false)}>Cancel</button>
-          <button type="submit" className="outline-button button--sm" disabled={busy}>Dismiss</button>
+          <button type="submit" className="outline-button button--sm" aria-busy={decision.state('dismiss').busy || undefined}>Dismiss</button>
         </form>
       ) : null}
+      <ActionError error={decision.error} />
     </article>
   );
 }

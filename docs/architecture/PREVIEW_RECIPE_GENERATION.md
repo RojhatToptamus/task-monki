@@ -68,9 +68,9 @@ Codex otherwise enforces a read-only, offline sandbox. OpenCode runs a `--pure`
 session whose native rules deny edits, commands, delegation and web tools; allow
 reads, questions and the Task Monki tools; and ask before external paths. Its
 process is not confined and keeps provider network access. Claude ACP uses plan
-mode and Cursor ACP uses Ask mode. In live qualification both read a file
-outside the worktree without a permission request, so only the instructions
-limit those reads. Neither mode provides an OS sandbox or offline guarantee. The
+mode. In live qualification it read a file outside the worktree without a
+permission request, so only the instructions limit those reads. Plan mode
+provides no OS sandbox or offline guarantee. The
 exact model selected must resolve or the message is refused before a record
 is written.
 

@@ -1,12 +1,27 @@
-import type { PullRequestMergeMethod, PullRequestMergeOptions } from '../../shared/pullRequestActions';
+import {
+  GITHUB_REPOSITORY_ROLES, MERGE_HEAD_MOVED_LINE, mergeRoleLine, mergeRulesLine,
+  type GitHubRepositoryRole, type PullRequestMergeGate, type PullRequestMergeMethod, type PullRequestMergeOptions
+} from '../../shared/pullRequestActions';
 
-/** What the repository allows when this pull request merges, readable by anyone who can read it. */
+/**
+ * What the repository allows when this pull request merges, and GitHub's merge state at its head
+ * now, readable by anyone who can read it.
+ */
 export const GITHUB_MERGE_OPTIONS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge viewerDefaultMergeMethod
     defaultBranchRef { name }
-    pullRequest(number: $number) { headRefName baseRefName isCrossRepository }
+    pullRequest(number: $number) { headRefName baseRefName isCrossRepository headRefOid isDraft mergeable mergeStateStatus reviewDecision }
   }
+}`;
+
+/** A pull request's node id, which a mutation on it names. */
+export const GITHUB_PULL_REQUEST_ID_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { id } }
+}`;
+
+export const GITHUB_READY_FOR_REVIEW_MUTATION = `mutation($pullRequestId: ID!) {
+  markPullRequestReadyForReview(input: { pullRequestId: $pullRequestId }) { pullRequest { isDraft } }
 }`;
 
 export const GITHUB_THREAD_REPLY_MUTATION = `mutation($threadId: ID!, $body: String!) {
@@ -29,7 +44,10 @@ interface GitHubMergeOptionsData {
     deleteBranchOnMerge?: boolean;
     viewerDefaultMergeMethod?: string;
     defaultBranchRef?: { name?: string } | null;
-    pullRequest?: { headRefName?: string; baseRefName?: string; isCrossRepository?: boolean } | null;
+    pullRequest?: {
+      headRefName?: string; baseRefName?: string; isCrossRepository?: boolean;
+      headRefOid?: string; isDraft?: boolean; mergeable?: string; mergeStateStatus?: string; reviewDecision?: string | null;
+    } | null;
   } | null;
 }
 
@@ -40,7 +58,14 @@ const GITHUB_METHODS: Array<[PullRequestMergeMethod, keyof NonNullable<GitHubMer
   ['REBASE', 'rebaseMergeAllowed']
 ];
 
-export function parseGitHubMergeOptions(data: GitHubMergeOptionsData | undefined): PullRequestMergeOptions {
+/**
+ * The options, and with `role`, the person's role read beside them, GitHub's word on the merge
+ * at the head it reports.
+ */
+export function parseGitHubMergeOptions(
+  data: GitHubMergeOptionsData | undefined,
+  gate?: { repository: { owner: string; name: string }; role: GitHubRepositoryRole }
+): PullRequestMergeOptions {
   const repository = data?.repository;
   const pullRequest = repository?.pullRequest;
   if (!repository || !pullRequest) throw new Error('GitHub did not report how this pull request can merge.');
@@ -54,46 +79,95 @@ export function parseGitHubMergeOptions(data: GitHubMergeOptionsData | undefined
     deletesBranchOnMerge: repository.deleteBranchOnMerge === true,
     canDeleteBranch: pullRequest.isCrossRepository === false && Boolean(head) && head !== repository.defaultBranchRef?.name,
     ...(head ? { head } : {}),
-    ...(pullRequest.baseRefName ? { base: pullRequest.baseRefName } : {})
+    ...(pullRequest.baseRefName ? { base: pullRequest.baseRefName } : {}),
+    ...(gate ? { gate: mergeGate(pullRequest, gate) } : {})
   };
 }
 
-/** A job of GitHub Actions named by a check's link, the only check log GitHub serves. */
-export function gitHubActionsJob(link: string | undefined): { owner: string; name: string; run: number; job: number } | undefined {
-  const match = /^https:\/\/[^/]+\/([^/]+)\/([^/]+)\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#].*)?$/u.exec(link ?? '');
-  return match ? { owner: match[1]!, name: match[2]!, run: Number(match[3]), job: Number(match[4]) } : undefined;
+function mergeGate(
+  pullRequest: NonNullable<NonNullable<GitHubMergeOptionsData['repository']>['pullRequest']>,
+  gate: { repository: { owner: string; name: string }; role: GitHubRepositoryRole }
+): PullRequestMergeGate {
+  if (typeof pullRequest.headRefOid !== 'string' || typeof pullRequest.mergeStateStatus !== 'string') {
+    throw new Error('GitHub did not report how this pull request can merge.');
+  }
+  return {
+    repository: { ...gate.repository },
+    role: gate.role,
+    mergeStateStatus: pullRequest.mergeStateStatus.toUpperCase(),
+    mergeable: typeof pullRequest.mergeable === 'string' ? pullRequest.mergeable.toUpperCase() : 'UNKNOWN',
+    ...(pullRequest.reviewDecision ? { reviewDecision: pullRequest.reviewDecision.toUpperCase() } : {}),
+    isDraft: pullRequest.isDraft === true,
+    headSha: pullRequest.headRefOid
+  };
 }
 
 /**
- * A merge GitHub refused, in words that say what to do about it. `text` is gh's
- * output: the response body on stdout and `gh: <message> (HTTP <status>)` on stderr.
+ * The person's role on the repository from GitHub's collaborator permission (REST
+ * `collaborators/{login}/permission`): its `role_name` where it is a base role, as it names
+ * `maintain` and `triage`, else its `permission`, the base role a custom role builds on. Anything
+ * else may not merge.
  */
-export function gitHubMergeFailure(text: string): string {
-  if (/\b409\b|head branch was modified|sha does not match/iu.test(text)) {
-    return 'The pull request changed since Task Monki read it. Refresh, then merge.';
-  }
-  if (/\b405\b|not mergeable|required status|review.*required|protected branch/iu.test(text)) {
-    const reason = mergeRefusalReason(text);
-    return reason ? `GitHub refused the merge: ${reason}.` : 'GitHub refused the merge.';
-  }
-  if (/\b403\b|must have (?:write|push)|not authorized|permission/iu.test(text)) {
-    return 'The signed-in GitHub account cannot merge this pull request.';
-  }
-  return 'GitHub could not merge the pull request.';
+export function parseGitHubRepositoryRole(answer: unknown): GitHubRepositoryRole {
+  const record = answer && typeof answer === 'object' ? answer as Record<string, unknown> : {};
+  const base = (value: unknown) => (GITHUB_REPOSITORY_ROLES as readonly unknown[]).includes(value) ? value as GitHubRepositoryRole : undefined;
+  return base(record.role_name) ?? base(record.permission) ?? 'none';
 }
 
-/** GitHub's own reason for a refused merge, on one line and bounded, without its closing period. */
-function mergeRefusalReason(text: string): string | undefined {
-  // The response's whole `message` string, escaped quotes included, else gh's line for it.
-  const literal = /"message"\s*:\s*("(?:[^"\\]|\\.)*")/u.exec(text)?.[1];
-  let reason: unknown;
-  try {
-    reason = literal ? JSON.parse(literal) : undefined;
-  } catch {
-    reason = undefined;
+/**
+ * The check runs of a pull request's head commit with their own ids, by suite: a GitHub Actions
+ * job's check run is the job, and its suite's workflow run is the job's run. Commit statuses are
+ * not asked for: whoever may post one names any address in it, another run's included.
+ */
+export const GITHUB_ACTIONS_JOBS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      commits(last: 1) { nodes { commit { oid checkSuites(first: 50) { nodes {
+        workflowRun { databaseId }
+        checkRuns(first: 100) { nodes { databaseId detailsUrl } }
+      } } } } }
+    }
   }
-  if (typeof reason !== 'string') reason = /^gh: (.{1,200}?) \(HTTP 405\)$/mu.exec(text)?.[1];
-  if (typeof reason !== 'string') return undefined;
-  const words = Array.from(reason.replace(/\s+/gu, ' ').trim()).slice(0, 200).join('').trimEnd().replace(/\.$/u, '');
-  return words || undefined;
+}`;
+
+interface GitHubActionsJobsData {
+  repository?: { pullRequest?: { commits?: { nodes?: Array<{ commit?: { oid?: unknown; checkSuites?: { nodes?: Array<{
+    workflowRun?: { databaseId?: unknown } | null;
+    checkRuns?: { nodes?: Array<{ databaseId?: unknown; detailsUrl?: unknown } | null> } | null;
+  } | null> } | null } | null } | null> } | null } | null } | null;
+}
+
+/**
+ * The head and its GitHub Actions jobs, by the address each check run names, the only checks whose
+ * logs GitHub serves and whose runs it runs again: each with its own id and its run's, as GitHub
+ * gives them, never as an address reads. The head's first 50 check suites and each one's first 100
+ * check runs: a job beyond them is passed over.
+ */
+export function parseGitHubActionsJobs(data: GitHubActionsJobsData): { head?: string; jobs: Map<string, { run: number; job: number }> } {
+  const jobs = new Map<string, { run: number; job: number }>();
+  const commit = data.repository?.pullRequest?.commits?.nodes?.[0]?.commit;
+  for (const suite of commit?.checkSuites?.nodes ?? []) {
+    const run = suite?.workflowRun?.databaseId;
+    if (!Number.isSafeInteger(run)) continue;
+    for (const check of suite?.checkRuns?.nodes ?? []) {
+      if (Number.isSafeInteger(check?.databaseId) && typeof check?.detailsUrl === 'string' && check.detailsUrl) {
+        jobs.set(check.detailsUrl, { run: run as number, job: check.databaseId as number });
+      }
+    }
+  }
+  return { ...(typeof commit?.oid === 'string' ? { head: commit.oid } : {}), jobs };
+}
+
+/**
+ * A merge GitHub refused, by the status it answered, in fixed words that say what to do about it,
+ * never GitHub's own text: a head that moved is refused with 409, a merge the person may not
+ * make with 403, one GitHub's rules or state hold with 405.
+ */
+export function gitHubMergeFailure(status: number | undefined, merge: { repository: { owner: string; name: string }; base?: string }): string {
+  switch (status) {
+    case 409: return MERGE_HEAD_MOVED_LINE;
+    case 403: return mergeRoleLine(merge.repository);
+    case 405: return mergeRulesLine(merge.base);
+    default: return 'GitHub could not merge the pull request.';
+  }
 }

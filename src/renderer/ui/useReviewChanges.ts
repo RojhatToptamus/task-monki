@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReviewChangesResult } from '../../shared/contracts';
-import { taskManagerApi } from '../api/taskManagerClient';
 import { inspectGitDiffEvidence, type DiffFile } from '../model/diffEvidence';
+import type { ReviewData } from '../api/reviewReads';
+import { useReviewData } from './reviewData';
 
 export interface ReviewChangesView {
   loading: boolean;
@@ -9,13 +10,18 @@ export interface ReviewChangesView {
   files?: DiffFile[];
 }
 
-/** Reads under way, by task, review and capture: the task page and the Review tab read the same changes once. */
-const reading = new Map<string, Promise<ReviewChangesResult | undefined>>();
+/**
+ * Reads under way, by source, then task, review and capture: the task page and the Review tab
+ * read the same changes once, and the desktop's store and a hub never share a read.
+ */
+const readingBySource = new WeakMap<ReviewData, Map<string, Promise<ReviewChangesResult | undefined>>>();
 
-function readReviewChanges(key: string, taskId: string, reviewRunId: string): Promise<ReviewChangesResult | undefined> {
+function readReviewChanges(data: ReviewData, key: string, taskId: string, reviewRunId: string): Promise<ReviewChangesResult | undefined> {
+  const reading = readingBySource.get(data) ?? new Map<string, Promise<ReviewChangesResult | undefined>>();
+  readingBySource.set(data, reading);
   const known = reading.get(key);
   if (known) return known;
-  const read = taskManagerApi.readReviewChanges({ taskId, reviewRunId })
+  const read = data.readReviewChanges({ taskId, reviewRunId })
     // A review whose code cannot be read falls back to the file comparison.
     .catch(() => undefined)
     .finally(() => reading.delete(key));
@@ -30,13 +36,14 @@ function readReviewChanges(key: string, taskId: string, reviewRunId: string): Pr
 export function useReviewChanges(taskId: string, reviewRunId: string | undefined, refreshKey: string | undefined): ReviewChangesView {
   const [result, setResult] = useState<{ key: string; value?: ReviewChangesResult }>();
   const key = reviewRunId ? `${taskId}\u0000${reviewRunId}\u0000${refreshKey ?? ''}` : undefined;
+  const data = useReviewData();
 
   useEffect(() => {
     if (!key || !reviewRunId) return;
     let canceled = false;
-    void readReviewChanges(key, taskId, reviewRunId).then((value) => { if (!canceled) setResult({ key, value }); });
+    void readReviewChanges(data, key, taskId, reviewRunId).then((value) => { if (!canceled) setResult({ key, value }); });
     return () => { canceled = true; };
-  }, [key, reviewRunId, taskId]);
+  }, [key, reviewRunId, taskId, data]);
 
   const current = result?.key === key ? result : undefined;
   const files = useMemo(

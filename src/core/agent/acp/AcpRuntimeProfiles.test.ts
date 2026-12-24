@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACP_RUNTIME_PROFILES,
-  CURSOR_PARAMETERIZED_MODEL_CATALOG,
-  CURSOR_ACP_PROFILE,
   GROK_ACP_PROFILE,
   GROK_SESSION_MODEL_EXTENSION,
   CLAUDE_AGENT_ACP_PROFILE,
   acpCapabilities,
   acpDesignSupport,
   acpImageInputSupport,
-  acpModelInputModalities,
-  defaultAcpModel
+  acpModelInputModalities
 } from './AcpRuntimeProfiles';
 import { TEST_ACP_PROFILE } from '../../../testSupport/acpRuntimeProfile';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
@@ -22,9 +19,15 @@ describe('ACP runtime profiles', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
       'grok-acp',
-      'cursor-agent-acp',
       'claude-agent-acp'
     ]);
+  });
+
+  // Grok's own read-only sandbox is a launch contract for macOS alone.
+  it("keeps Grok off runners and its own read-only sandbox unsupported on Linux", () => {
+    const offeredOnRunners = ACP_RUNTIME_PROFILES.filter((profile) => profile.descriptor.ways.some((way) => way.runner));
+    expect(offeredOnRunners).not.toContain(GROK_ACP_PROFILE);
+    expect(acpCapabilities(GROK_ACP_PROFILE, { platform: 'linux' }).readOnlyTurns.maturity).toBe('unsupported');
   });
 
   it('uses provider-native ACP launch forms', () => {
@@ -72,10 +75,6 @@ describe('ACP runtime profiles', () => {
       '--no-leader',
       'stdio'
     ]);
-    expect(CURSOR_ACP_PROFILE.argv).toEqual(['acp']);
-    expect(CURSOR_ACP_PROFILE.executableCandidates).toEqual(['cursor-agent']);
-    expect(CURSOR_ACP_PROFILE.launchContractProbe.argv).toEqual(['help', 'acp']);
-    expect(CURSOR_ACP_PROFILE.defaultModel).toBe('default');
     expect(CLAUDE_AGENT_ACP_PROFILE.argv).toEqual([]);
   });
 
@@ -103,7 +102,6 @@ describe('ACP runtime profiles', () => {
       ACP_RUNTIME_PROFILES.map((profile) => profile.executableEnvironmentKey)
     ).toEqual([
       'TASK_MONKI_GROK_ACP_BIN',
-      'TASK_MONKI_CURSOR_AGENT_ACP_BIN',
       'TASK_MONKI_CLAUDE_AGENT_ACP_BIN'
     ]);
     for (const profile of ACP_RUNTIME_PROFILES) {
@@ -153,23 +151,10 @@ describe('ACP runtime profiles', () => {
         (profile) => profile.descriptor.id
       )
     ).toEqual(['grok-acp']);
-    expect(
-      ACP_RUNTIME_PROFILES.filter((profile) => profile.parameterizedModelCatalog).map(
-        (profile) => profile.descriptor.id
-      )
-    ).toEqual(['cursor-agent-acp']);
-    expect(CURSOR_ACP_PROFILE.parameterizedModelCatalog).toBe(
-      CURSOR_PARAMETERIZED_MODEL_CATALOG
-    );
-    expect(CURSOR_PARAMETERIZED_MODEL_CATALOG).toEqual({
-      contractId: 'cursor-agent-acp/parameterized-model-picker@v1',
-      listModelsMethod: 'cursor/list_available_models',
-      clientCapabilityMeta: { parameterizedModelPicker: true }
-    });
   });
 
   it('exposes only the access policies each provider profile can enforce', () => {
-    const policy = acpCapabilities(CURSOR_ACP_PROFILE).executionPolicy;
+    const policy = acpCapabilities(CLAUDE_AGENT_ACP_PROFILE).executionPolicy;
     expect(policy.defaultPresetId).toBe('ask-for-approval');
     expect(policy.presets).toEqual([
       expect.objectContaining({
@@ -178,13 +163,6 @@ describe('ACP runtime profiles', () => {
         sandbox: 'DANGER_FULL_ACCESS',
         approvalPolicy: 'on-request',
         repositoryMutation: 'ASK'
-      }),
-      expect.objectContaining({
-        id: 'auto-accept-edits',
-        label: 'Auto-accept edits',
-        sandbox: 'DANGER_FULL_ACCESS',
-        approvalPolicy: 'auto-accept-edits',
-        repositoryMutation: 'ALLOW'
       }),
       expect.objectContaining({
         id: 'full-access',
@@ -227,7 +205,6 @@ describe('ACP runtime profiles', () => {
     expect(projectAgentExecutionSupport(qualifiedGrok, 'PREVIEW_AGENT')).toMatchObject({ supported: false });
     expect(projectAgentExecutionSupport(acpCapabilities(GROK_ACP_PROFILE), 'PREVIEW_AGENT')).toMatchObject({ supported: false });
     expect(projectAgentExecutionSupport(acpCapabilities(CLAUDE_AGENT_ACP_PROFILE), 'PREVIEW_AGENT')).toEqual({ supported: true });
-    expect(projectAgentExecutionSupport(acpCapabilities(CURSOR_ACP_PROFILE), 'PREVIEW_AGENT')).toEqual({ supported: true });
     expect(acpCapabilities(CLAUDE_AGENT_ACP_PROFILE).executionPolicy.presets).toEqual([
       expect.objectContaining({ id: 'ask-for-approval', approvalPolicy: 'on-request' }),
       expect.objectContaining({ id: 'full-access', approvalPolicy: 'never' }),
@@ -239,13 +216,6 @@ describe('ACP runtime profiles', () => {
   });
 
   it('uses proven native read-only modes without executable version allowlists', () => {
-    expect(CURSOR_ACP_PROFILE.readOnlyTurnPolicy).toMatchObject({
-      modeId: 'ask',
-      policyId: 'cursor-agent-acp/ask-read-only@v1'
-    });
-    expect(acpCapabilities(CURSOR_ACP_PROFILE)).toMatchObject({
-      readOnlyTurns: { maturity: 'stable' }
-    });
     expect(CLAUDE_AGENT_ACP_PROFILE.readOnlyTurnPolicy).toMatchObject({
       modeId: 'plan',
       policyId: 'claude-agent-acp/plan-preview-generation@v1'
@@ -277,10 +247,10 @@ describe('ACP runtime profiles', () => {
     ).toMatchObject({ readOnlyTurns: { maturity: 'stable' } });
   });
 
-  it('maps provider-neutral read-only resolution to Cursor Ask without changing normal Tasks', () => {
+  it('maps provider-neutral read-only resolution to Claude Plan without changing normal Tasks', () => {
     expect(
-      normalizeAcpReadOnlyExecutionSettings(CURSOR_ACP_PROFILE, {
-        runtimeId: CURSOR_ACP_PROFILE.descriptor.id,
+      normalizeAcpReadOnlyExecutionSettings(CLAUDE_AGENT_ACP_PROFILE, {
+        runtimeId: CLAUDE_AGENT_ACP_PROFILE.descriptor.id,
         sandbox: 'READ_ONLY',
         approvalPolicy: 'never',
         approvalsReviewer: 'user',
@@ -292,17 +262,17 @@ describe('ACP runtime profiles', () => {
       approvalsReviewer: 'user',
       networkAccess: true,
       runtimeOptions: {
-        'cursor-agent-acp': { modeId: 'ask' }
+        'claude-agent-acp': { modeId: 'plan' }
       }
     });
     const normal = {
-      runtimeId: CURSOR_ACP_PROFILE.descriptor.id,
+      runtimeId: CLAUDE_AGENT_ACP_PROFILE.descriptor.id,
       sandbox: 'DANGER_FULL_ACCESS' as const,
       approvalPolicy: 'never',
       approvalsReviewer: 'user' as const,
       networkAccess: true
     };
-    expect(normalizeAcpReadOnlyExecutionSettings(CURSOR_ACP_PROFILE, normal)).toBe(
+    expect(normalizeAcpReadOnlyExecutionSettings(CLAUDE_AGENT_ACP_PROFILE, normal)).toBe(
       normal
     );
     expect(
@@ -322,43 +292,19 @@ describe('ACP runtime profiles', () => {
     });
   });
 
-  it('gates provider-owned remembered permission choices to Cursor and Grok', () => {
-    expect(CURSOR_ACP_PROFILE.allowRememberedPermissions).toBe(true);
+  it('gates provider-owned remembered permission choices to Grok', () => {
     expect(GROK_ACP_PROFILE.allowRememberedPermissions).toBe(true);
     expect(CLAUDE_AGENT_ACP_PROFILE.allowRememberedPermissions).toBeUndefined();
     expect(TEST_ACP_PROFILE.allowRememberedPermissions).toBeUndefined();
   });
 
-  it('owns the known Cursor plan gate as a failed terminal response', () => {
-    expect(CURSOR_ACP_PROFILE.terminalFailureMessage).toEqual({
-      exactText: 'Upgrade your plan to continue',
-      diagnostic:
-        'Cursor Agent could not continue because the current account plan or usage allowance requires an upgrade.'
-    });
-    expect(GROK_ACP_PROFILE.terminalFailureMessage).toBeUndefined();
-    expect(CLAUDE_AGENT_ACP_PROFILE.terminalFailureMessage).toBeUndefined();
-  });
-
-  it('describes the Cursor default without relying on a prior task session', () => {
-    expect(defaultAcpModel(CURSOR_ACP_PROFILE)).toMatchObject({
-      model: 'default',
-      displayName: 'Auto',
-      native: {
-        source: 'cursor-agent-acp/parameterized-model-picker@v1'
-      }
-    });
-    expect(defaultAcpModel(CURSOR_ACP_PROFILE).description).not.toContain(
-      'task-owned session'
-    );
-  });
-
   it('uses negotiated ACP image support without a provider-version allowlist', () => {
     expect(
       acpModelInputModalities({
-        profile: CURSOR_ACP_PROFILE,
+        profile: CLAUDE_AGENT_ACP_PROFILE,
         promptCapabilities: { image: true },
         runtimeVersion: '2026.08.25-3e8eec8',
-        modelId: 'composer-2.5'
+        modelId: 'sonnet'
       })
     ).toEqual(['text', 'image']);
     expect(
@@ -375,7 +321,7 @@ describe('ACP runtime profiles', () => {
     ]) {
       expect(
         acpModelInputModalities({
-          profile: CURSOR_ACP_PROFILE,
+          profile: CLAUDE_AGENT_ACP_PROFILE,
           promptCapabilities: { image: input.image },
           runtimeVersion: input.runtimeVersion,
           modelId: input.modelId
@@ -384,10 +330,10 @@ describe('ACP runtime profiles', () => {
     }
     expect(
       acpModelInputModalities({
-        profile: CURSOR_ACP_PROFILE,
+        profile: CLAUDE_AGENT_ACP_PROFILE,
         promptCapabilities: { image: false },
         runtimeVersion: 'a-newer-version',
-        modelId: 'composer-2.5'
+        modelId: 'sonnet'
       })
     ).toEqual(['text']);
     expect(
@@ -455,9 +401,6 @@ describe('ACP runtime profiles', () => {
       mediaTypes: ['image/png', 'image/jpeg', 'image/webp'],
       capabilityDrift: false
     });
-    expect(GROK_ACP_PROFILE.attachmentTextTransport).toBe('embedded-resource');
-    expect(CURSOR_ACP_PROFILE.attachmentTextTransport).toBe('text-block');
-    expect(CLAUDE_AGENT_ACP_PROFILE.attachmentTextTransport).toBe('embedded-resource');
     expect(
       acpCapabilities(GROK_ACP_PROFILE, {
         prompt: { embeddedContext: true }
@@ -468,9 +411,6 @@ describe('ACP runtime profiles', () => {
         prompt: { embeddedContext: false }
       }).attachmentDelivery.maturity
     ).toBe('unsupported');
-    expect(acpCapabilities(CURSOR_ACP_PROFILE).attachmentDelivery.maturity).toBe(
-      'stable'
-    );
     expect(
       acpCapabilities(CLAUDE_AGENT_ACP_PROFILE, {
         prompt: { embeddedContext: true }
@@ -481,10 +421,10 @@ describe('ACP runtime profiles', () => {
   it('enables Design when the connected ACP path supports images', () => {
     expect(
       acpDesignSupport({
-        profile: CURSOR_ACP_PROFILE,
+        profile: CLAUDE_AGENT_ACP_PROFILE,
         promptCapabilities: { image: true },
         runtimeVersion: 'a-newer-version',
-        modelId: 'composer-2.5'
+        modelId: 'sonnet'
       })
     ).toMatchObject({ maturity: 'stable' });
     expect(
@@ -500,10 +440,10 @@ describe('ACP runtime profiles', () => {
     ).toBe(true);
     expect(
       acpDesignSupport({
-        profile: CURSOR_ACP_PROFILE,
+        profile: CLAUDE_AGENT_ACP_PROFILE,
         promptCapabilities: { image: true },
         runtimeVersion: 'other-version',
-        modelId: 'composer-2.5'
+        modelId: 'sonnet'
       })
     ).toMatchObject({ maturity: 'stable' });
     expect(

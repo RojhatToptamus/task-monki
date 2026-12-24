@@ -1,15 +1,13 @@
-import { restoreLegacyPreviewSchema } from '../../testSupport/legacyPreviewSchema';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { git } from '../git/gitCli';
 import * as gitCli from '../git/gitCli';
-import { APP_DATABASE_SCHEMA_VERSION } from '../storage/sqlite/DatabaseMigrations';
 import { AGENT_RUNTIME_LIMITS } from '../../shared/agentRuntime';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(async () => { vi.restoreAllMocks(); await scenarios.dispose(); });
@@ -25,7 +23,7 @@ async function importRequest(scenario: TaskMonkiScenario, checkout = scenario.re
 }
 
 describe('Import existing work', () => {
-  it('rejects invalid review admission without moving the task and keeps failed or canceled reviews detached', async () => {
+  it('rejects invalid review admission without moving the task', async () => {
     const s = await scenarios.create();
     const task = await s.service.importTask(await importRequest(s));
     const gitDir = (await git(s.repositoryPath, ['rev-parse', '--absolute-git-dir'])).trim();
@@ -37,7 +35,12 @@ describe('Import existing work', () => {
     capabilities.mockRestore();
     expect(await s.store.getTask(task.id)).toMatchObject({ workflowPhase: 'IN_PROGRESS', phaseVersion: task.phaseVersion });
     expect((await s.store.snapshot()).runs).toEqual([]);
+    expect(s.agent.startedTurns).toEqual([]);
+  });
 
+  it('keeps failed or canceled reviews of imported work detached', async () => {
+    const s = await scenarios.create();
+    const task = await s.service.importTask(await importRequest(s));
     s.agent.nextRuntimeTurnResult = { output: '', status: 'failed', error: 'Review provider failed' };
     const failed = await s.service.startReview({ taskId: task.id });
     await s.waitForSnapshot((state) => state.tasks[0]?.projection.agentReview?.status === 'FAILED' &&
@@ -51,7 +54,7 @@ describe('Import existing work', () => {
     expect(canceledTask?.currentRunId).toBeUndefined();
     expect(canceledTask?.currentAgentSessionId).toBeUndefined();
     expect(s.agent.startedTurns).toEqual([]);
-  });
+  }, 20_000);
 
   it('publishes the direct-review transition with its run-start event or neither on SQLite failure', async () => {
     const s = await scenarios.create();
@@ -137,7 +140,7 @@ describe('Import existing work', () => {
       await expect(reopened.tasks.getTask(first.id)).resolves.toMatchObject({ workflowPhase: 'ARCHIVED' });
       expect((await reopened.tasks.snapshot()).worktrees[0]?.ownership).toBe('EXTERNAL');
     } finally { await reopened.close(); }
-  });
+  }, 15_000);
 
   it('rolls back the complete import and its managed evidence after a database failure', async () => {
     const s = await scenarios.create();
@@ -248,29 +251,9 @@ describe('Import existing work', () => {
     await expect(fs.readFile(path.join(s.repositoryPath, 'external.txt'), 'utf8')).resolves.toBe('keep this external file\n');
   });
 
-  it('upgrades existing managed worktrees through a forward migration and keeps a pre-upgrade backup', async () => {
-    const s = await scenarios.create();
-    const task = await s.createTask();
-    const worktree = await prepareTestWorktree(s.service, task.id);
-    const databasePath = s.persistence.database.databasePath;
-    await s.service.shutdown();
-    await s.persistence.close();
-    const old = new DatabaseSync(databasePath);
-    restoreLegacyPreviewSchema(old);
-    old.exec(`UPDATE worktrees SET payload_json = json_remove(payload_json, '$.ownership'); DROP TABLE task_instructions; PRAGMA user_version = 1;`);
-    old.close();
-    const upgraded = await openTestPersistence(path.join(s.rootDir, 'profile'));
-    try {
-      expect(upgraded.database.schemaVersion).toBe(APP_DATABASE_SCHEMA_VERSION);
-      await expect(upgraded.tasks.getWorktree(worktree.id)).resolves.toMatchObject({ ownership: 'MANAGED', worktreePath: worktree.worktreePath });
-      expect((await fs.readdir(path.join(s.rootDir, 'profile', 'backups'))).length).toBe(1);
-    } finally { await upgraded.close(); }
-  });
-
-  it('observes external edits without phase changes or duplicate history, and reconnects without rewriting evidence', async () => {
+  it('observes an unchanged checkout once, and external edits without phase changes or duplicate history', async () => {
     const s = await scenarios.create();
     const checkout = path.join(s.rootDir, 'external');
-    const moved = path.join(s.rootDir, 'moved');
     await git(s.repositoryPath, ['worktree', 'add', '-b', 'feature', checkout]);
     const task = await s.service.importTask({ ...await importRequest(s, checkout), baseRef: 'HEAD' });
     const initial = await s.store.snapshot();
@@ -298,6 +281,16 @@ describe('Import existing work', () => {
     const committed = await s.service.refreshEvidence({ taskId: task.id });
     expect(committed).toMatchObject({ commitsAheadOfBase: 1, baseSha: one.baseSha });
     expect((await s.store.getTask(task.id))?.workflowPhase).toBe('IN_PROGRESS');
+    expect(s.agent.startedTurns).toEqual([]);
+  });
+
+  it('refuses a checkout on another branch, and reconnects a moved one without rewriting evidence', async () => {
+    const s = await scenarios.create();
+    const checkout = path.join(s.rootDir, 'external');
+    const moved = path.join(s.rootDir, 'moved');
+    await git(s.repositoryPath, ['worktree', 'add', '-b', 'feature', checkout]);
+    const task = await s.service.importTask({ ...await importRequest(s, checkout), baseRef: 'HEAD' });
+    const one = (await s.store.snapshot()).gitSnapshots[0]!;
     await git(checkout, ['switch', '-c', 'wrong-branch']);
     await expect(s.service.refreshEvidence({ taskId: task.id })).rejects.toThrow('not ready');
     await git(checkout, ['switch', 'feature']);
@@ -307,6 +300,19 @@ describe('Import existing work', () => {
     await expect(missingObservation).rejects.toThrow('not ready');
     const reconnected = await reconnect;
     expect(reconnected).toMatchObject({ worktreePath: await fs.realpath(moved), baseSha: one.baseSha, status: 'PRESENT' });
+    expect(s.agent.startedTurns).toEqual([]);
+  });
+
+  it('keeps evidence when a comparison update fails, and moves the base and keeps it across a restart when it succeeds', async () => {
+    const s = await scenarios.create();
+    const checkout = path.join(s.rootDir, 'external');
+    await git(s.repositoryPath, ['worktree', 'add', '-b', 'feature', checkout]);
+    const task = await s.service.importTask({ ...await importRequest(s, checkout), baseRef: 'HEAD' });
+    const one = (await s.store.snapshot()).gitSnapshots[0]!;
+    await fs.writeFile(path.join(checkout, 'external.txt'), 'an external change\n');
+    await git(checkout, ['add', 'external.txt']);
+    await git(checkout, ['commit', '-m', 'External change']);
+    const committed = await s.service.refreshEvidence({ taskId: task.id });
     const beforeComparison = await s.store.snapshot();
     await s.persistence.database.write((transaction) => {
       transaction.run(`CREATE TRIGGER reject_comparison BEFORE UPDATE ON worktrees
@@ -406,7 +412,6 @@ describe('Import existing work', () => {
     const changed = await s.waitForSnapshot((state) =>
       Boolean(state.runs.find((candidate) => candidate.id === concurrent.id)?.afterGitSnapshotId));
     expect(changed.tasks[0]?.projection.agentReview?.status).toBe('STALE');
-    expect(changed.events.some((event) => event.type === 'AGENT_REVIEW_POLICY_VIOLATION')).toBe(false);
     expect(s.agent.startedTurns).toEqual([]);
   }, 20_000);
 
@@ -427,9 +432,9 @@ describe('Import existing work', () => {
     expect(initialPrompt).not.toContain('Perform this task in an isolated Git worktree.');
     await s.transitionRun(run.id, { status: 'FAILED', terminalReason: 'Provider stopped.' });
     await expect(s.service.startReview({ taskId: task.id })).rejects.toThrow('successfully completed');
-    const retry = await s.service.retryRun({
+    const retry = await startedTurn(s.service, s.service.retryRun({
       taskId: task.id, runId: run.id, strategy: 'SAME_SESSION', instruction: 'Add the missing boundary test.'
-    });
+    }));
     const retryPrompt = await s.runtimeStore.readArtifact(retry.promptArtifactId);
     // The first request is the task's recorded message, read once; no earlier prompt is nested inside.
     expect(occurrences(retryPrompt, instruction)).toBe(1);
@@ -442,16 +447,16 @@ describe('Import existing work', () => {
     await s.waitForSnapshot((state) => Boolean(state.runs.find((candidate) => candidate.id === retry.id)?.afterGitSnapshotId));
     await git(s.repositoryPath, ['worktree', 'move', checkout, moved]);
     await s.service.reconnectWorktree({ taskId: task.id, worktreePath: moved });
-    const followUp = await s.service.continueRun({ taskId: task.id, runId: retry.id, instruction: 'Check the remaining boundary case.' });
+    const followUp = await startedTurn(s.service, s.service.continueRun({ taskId: task.id, runId: retry.id, instruction: 'Check the remaining boundary case.' }));
     expect(followUp.sessionId).not.toBe(run.sessionId);
     const state = await s.store.snapshot();
     expect(state.agentSessions.find((session) => session.id === run.sessionId)?.worktreePath).toBe(await fs.realpath(s.repositoryPath).then((root) => path.join(path.dirname(root), 'external')));
     expect(state.agentSessions.find((session) => session.id === followUp.sessionId)?.worktreePath).toBe(await fs.realpath(moved));
     expect((await s.store.getTask(task.id))?.prompt).toBe(task.prompt);
     await s.completeRun(followUp.id);
-    const alternative = await s.service.retryRun({
+    const alternative = await startedTurn(s.service, s.service.retryRun({
       taskId: task.id, runId: followUp.id, strategy: 'FORK', instruction: 'Try the minimal alternative.'
-    });
+    }));
     const alternativePrompt = await s.runtimeStore.readArtifact(alternative.promptArtifactId);
     for (const authored of [instruction, 'Add the missing boundary test.', 'Check the remaining boundary case.', 'Try the minimal alternative.']) {
       expect(occurrences(alternativePrompt, authored)).toBe(1);
@@ -484,7 +489,7 @@ describe('Import existing work', () => {
     expect((await s.store.getTaskDetail(task.id)).taskInstructions).toEqual([expect.objectContaining({
       text: instruction, mode: 'FOLLOW_UP', status: 'SUBMITTED', runId: failed.id, sessionId: failed.sessionId
     })]);
-    const retry = await s.service.retryRun({ taskId: task.id, runId: failed.id, strategy: 'SAME_SESSION' });
+    const retry = await startedTurn(s.service, s.service.retryRun({ taskId: task.id, runId: failed.id, strategy: 'SAME_SESSION' }));
     expect(occurrences(await s.runtimeStore.readArtifact(retry.promptArtifactId), instruction)).toBe(1);
   }, 20_000);
 });

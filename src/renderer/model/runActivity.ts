@@ -437,7 +437,7 @@ function commandFallbackActivityRow(
     return rowFromItem(item, {
       category: failed ? 'error' : 'bash',
       label: 'Bash',
-      detail: commandLabel ?? (failed ? 'command failed' : 'running command'),
+      detail: commandLabel,
       metric: commandMetric,
       tone: activityToneForStatus(status, false),
       status,
@@ -729,7 +729,7 @@ function providerToolDetail(
 function clientToolNameFromPayload(payload: Record<string, unknown>): string | undefined {
   const rawInput = objectPayload(payload.rawInput);
   const claudeCode = objectPayload(objectPayload(payload._meta).claudeCode);
-  return [payload.tool, payload.title, rawInput.toolName, rawInput.tool_name, claudeCode.toolName]
+  return [payload.tool, payload.title, rawInput.tool_name, claudeCode.toolName]
     .map((value) => clientToolNameFromIdentifier(stringValue(value)))
     .find((tool) => tool !== undefined);
 }

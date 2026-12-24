@@ -22,7 +22,7 @@ import {
   type ScriptedAgentRuntimeFixture
 } from '../../testSupport/taskMonkiScenario';
 import type { DesignSourceService } from './DesignSourceService';
-import { DesignUpdateCoordinator } from './DesignUpdateCoordinator';
+import { DesignUpdateCoordinator, type DesignUpdateCoordinatorOptions } from './DesignUpdateCoordinator';
 import type { ApplicationPersistence } from '../storage/sqlite/ApplicationPersistence';
 
 const COMMIT = 'a'.repeat(40);
@@ -31,8 +31,12 @@ const harnesses: CoordinatorHarness[] = [];
 afterEach(async () => {
   await Promise.allSettled(
     harnesses.splice(0).map(async (harness) => {
-      await harness.persistence.close();
-      await fs.rm(harness.dir, { recursive: true, force: true });
+      // The folder goes even when closing fails, or while a write still lands in it.
+      try {
+        await harness.persistence.close();
+      } finally {
+        await fs.rm(harness.dir, { recursive: true, force: true, maxRetries: 3 });
+      }
     })
   );
 });
@@ -64,7 +68,8 @@ describe('DesignUpdateCoordinator', () => {
       state: 'PREVIEWING',
       target: {
         generationId: detail.turns[0]?.finalOpenedCandidate?.previewGenerationId,
-        routeId: 'main'
+        routeId: 'main',
+        revision: `${detail.turns[0]?.finalOpenedCandidate?.previewGenerationId}:candidate`
       },
       detail: 'The Design agent is checking this working preview. It is not Ready yet.'
     });
@@ -291,7 +296,8 @@ describe('DesignUpdateCoordinator', () => {
     expect(prompt).not.toContain('FUTURE:');
     const firstEntry = (await harness.store.listDesignConversation({ designId: harness.designId })).entries[0];
     expect(firstEntry.userInputInteractions).toEqual([expect.objectContaining({ id: question.id, decision: { interactionType: 'USER_INPUT', action: 'ANSWER', answers: { audience: ['Staff inventory, never a storefront.'] } } })]);
-  });
+    // Nine durable turns take 1.1 to 1.5 s on Linux CI, and over 5 s on a loaded machine.
+  }, 15_000);
 
   it('retries transient browser cleanup before settling a completed turn', async () => {
     const harness = await createHarness();
@@ -485,7 +491,8 @@ describe('DesignUpdateCoordinator', () => {
 
     expect(harness.browser.closeRun).toHaveBeenCalledTimes(2);
     expect(harness.previews.stopManagedDesignCandidate).toHaveBeenCalledWith(
-      turn.finalOpenedCandidate!.previewGenerationId
+      turn.finalOpenedCandidate!.previewGenerationId,
+      'a new candidate replaces it.'
     );
     expect((await harness.store.getDesignDetail(harness.designId)).turns[0]).toMatchObject({
       outcome: 'NEEDS_ATTENTION', failureReason: expect.stringContaining('browser could not close')
@@ -829,6 +836,8 @@ describe('DesignUpdateCoordinator', () => {
 });
 
 interface CoordinatorHarness {
+  /** The same coordinator as the host would make it again after a restart, with `overrides`. */
+  restart(overrides: Partial<DesignUpdateCoordinatorOptions>): DesignUpdateCoordinator;
   dir: string;
   persistence: ApplicationPersistence;
   store: SqliteTaskStore;
@@ -895,7 +904,7 @@ async function createHarness(
   });
   const { iteration, worktree } = await store.createIterationAndWorktree({
     task: created.task,
-    branchName: `task-monki/design-${created.task.id.slice(0, 8)}`,
+    branchName: `task-monki/task-${created.task.id.slice(0, 8)}-new-design`,
     worktreePath: path.join(dir, 'worktrees', created.task.id),
     baseRef: 'main',
     baseSha: COMMIT
@@ -1043,29 +1052,26 @@ async function createHarness(
     closeRun: vi.fn(async () => undefined),
     shutdown: vi.fn(async () => undefined)
   };
-  const coordinator = new DesignUpdateCoordinator({
+  const coordinatorOptions: DesignUpdateCoordinatorOptions = {
     store,
     agents,
     previews: previews as unknown as DesignPreviewService,
     source: source as unknown as DesignSourceService,
     browser,
-    fence: {
-      async begin() {
-        return { async commit() {}, async rollback() {} };
-      }
-    },
     events: new AppEventBus(),
     resolveExecutionSettings: async (task) => task.agentSettings,
     refreshGitEvidence: options.refreshGitEvidence ?? (async () => before),
     ensurePostRunEvidence: async () => undefined,
     ensureDesignWorktree
-  });
+  };
+  const coordinator = new DesignUpdateCoordinator(coordinatorOptions);
   const harness = {
     dir,
     persistence,
     store,
     scriptedRuntime,
     designId: task.id,
+    restart: (overrides: Partial<DesignUpdateCoordinatorOptions>) => new DesignUpdateCoordinator({ ...coordinatorOptions, ...overrides }),
     coordinator,
     startTurn,
     source,

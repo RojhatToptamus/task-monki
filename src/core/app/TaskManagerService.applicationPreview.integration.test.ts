@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import http from 'node:http';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -53,7 +54,7 @@ it('retains source ownership across restart, replacement, and desktop opening', 
   const editor = path.join(toolDirectory, process.platform === 'win32' ? 'code.EXE' : 'code');
   const openDefault = vi.fn(async (_directory: string) => {});
   const launchExecutable = vi.fn(async (_executable: string, _argv: string[], _cwd?: string) => {});
-  const reopened = new TaskManagerService(persistence.tasks, scenario.repositoryPath, new AppEventBus(), {
+  const reopened = new TaskManagerService(persistence.tasks, scenario.repositoryPath, new AppEventBus(), { ...testServiceExecutables(),
     ...runtime.serviceOptions,
     openTargetHost: {
       ...createNodeOpenTargetHost(),

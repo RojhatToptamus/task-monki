@@ -5,6 +5,7 @@ import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import {
   TaskMonkiScenarioRegistry
 } from '../../testSupport/taskMonkiScenario';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 const createTaskMonkiScenario = scenarios.create.bind(scenarios);
@@ -67,11 +68,11 @@ describe('TaskManagerService prompt composition', () => {
       `prompt-recovery-required:${run.id}`
     );
 
-    const continued = await scenario.service.continueRun({
+    const continued = await startedTurn(scenario.service, scenario.service.continueRun({
       taskId: task.id,
       runId: run.id,
       instruction: 'Continue from the current local state.'
-    });
+    }));
 
     const prompt = await scenario.service.readArtifact({
       artifactId: continued.promptArtifactId
@@ -113,12 +114,12 @@ describe('TaskManagerService prompt composition', () => {
       `prompt-run-failed:${run.id}`
     );
 
-    const retry = await scenario.service.retryRun({
+    const retry = await startedTurn(scenario.service, scenario.service.retryRun({
       taskId: task.id,
       runId: run.id,
       strategy: 'SAME_SESSION',
       instruction: 'Keep the correction focused.'
-    });
+    }));
 
     const prompt = await scenario.service.readArtifact({
       artifactId: retry.promptArtifactId
@@ -159,7 +160,7 @@ describe('TaskManagerService prompt composition', () => {
       decision: { interactionType: 'USER_INPUT', action: 'ANSWER', answers: { stock: ['Only the Vienna warehouse.'] } }
     }, 'stock-answer');
     await scenario.transitionRun(run.id, { status: 'FAILED', endedAt: new Date().toISOString() });
-    const retry = await scenario.service.retryRun({ taskId: task.id, runId: run.id, strategy: 'SAME_SESSION', instruction: 'Correction: use German labels.' });
+    const retry = await startedTurn(scenario.service, scenario.service.retryRun({ taskId: task.id, runId: run.id, strategy: 'SAME_SESSION', instruction: 'Correction: use German labels.' }));
     const retryPrompt = await scenario.service.readArtifact({ artifactId: retry.promptArtifactId });
     expect(retryPrompt).toContain('Only the Vienna warehouse.');
     expect(retryPrompt).toContain('prior delivery unconfirmed');
@@ -167,8 +168,9 @@ describe('TaskManagerService prompt composition', () => {
     expect(retryPrompt).toContain('Correction: use German labels.');
     expect(retryPrompt).toContain('Keep keyboard access.');
     expect(retryPrompt).not.toContain('UNSENT:');
+    await scenario.editWorktree(task.id);
     await scenario.completeRun(retry.id);
-    const continued = await scenario.service.continueRun({ taskId: task.id, runId: retry.id, instruction: 'Add low-stock filtering.' });
+    const continued = await startedTurn(scenario.service, scenario.service.continueRun({ taskId: task.id, runId: retry.id, instruction: 'Add low-stock filtering.' }));
     const continuedPrompt = await scenario.service.readArtifact({ artifactId: continued.promptArtifactId });
     expect(continuedPrompt).toContain('Only the Vienna warehouse.');
     expect(continuedPrompt).toContain('Correction: use German labels.');
@@ -180,7 +182,7 @@ describe('TaskManagerService prompt composition', () => {
     expect(reviewPrompt).toContain('Correction: use German labels.');
     expect(reviewPrompt).toContain('Add low-stock filtering.');
     await scenario.completeRun(review.id);
-    const fork = await scenario.service.retryRun({ taskId: task.id, runId: run.id, strategy: 'FORK' });
+    const fork = await startedTurn(scenario.service, scenario.service.retryRun({ taskId: task.id, runId: run.id, strategy: 'FORK' }));
     const forkPrompt = await scenario.service.readArtifact({ artifactId: fork.promptArtifactId });
     expect(forkPrompt).toContain('Only the Vienna warehouse.');
     expect(forkPrompt).toContain('Use French labels.');
@@ -217,11 +219,11 @@ describe('TaskManagerService prompt composition', () => {
     );
 
     await expect(
-      scenario.service.retryRun({
+      startedTurn(scenario.service, scenario.service.retryRun({
         taskId: task.id,
         runId: run.id,
         strategy: 'SAME_SESSION'
-      })
+      }))
     ).rejects.toThrow(`Run ${run.id} cannot be retried while it is COMPLETED.`);
   }, 15_000);
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ArtifactRecord, WorktreeRecord } from '../../shared/contracts';
-import { taskManagerApi } from '../api/taskManagerClient';
+import type { ArtifactDescriptor, WorktreeRecord } from '../../shared/contracts';
+import { useReviewData } from './reviewData';
 import type { DiffBlock, DiffFile } from '../model/diffEvidence';
 import {
   NO_WHOLE_FILE,
@@ -55,7 +55,7 @@ const shownFiles = new WeakMap<DiffFile, { reveals: ReadonlyArray<ReadonlySet<nu
 export function useReviewContext({ worktree, captureId, artifacts, files }: {
   worktree?: Pick<WorktreeRecord, 'id' | 'taskId'>;
   captureId?: string;
-  artifacts: readonly ArtifactRecord[];
+  artifacts: readonly ArtifactDescriptor[];
   files: DiffFile[];
 }): ReviewContextView {
   const capture = captureId ? artifacts.find((artifact) => artifact.id === captureId) : undefined;
@@ -68,6 +68,7 @@ export function useReviewContext({ worktree, captureId, artifacts, files }: {
   const candidatesKey = candidates.join('\u0000');
   const taskId = worktree?.taskId;
   const worktreeId = worktree?.id;
+  const { readWorktreeFile, filesAtOnce } = useReviewData();
 
   useEffect(() => {
     if (!key || !taskId || !worktreeId) return;
@@ -75,10 +76,11 @@ export function useReviewContext({ worktree, captureId, artifacts, files }: {
     const missing = candidates.filter((path) => !requested.current.paths.has(path));
     if (!missing.length) return;
     for (const path of missing) requested.current.paths.add(path);
-    // One update for the whole batch, so a review of many files renders once.
-    void Promise.all(missing.map((relativePath) => taskManagerApi.readWorktreeFile({ taskId, worktreeId, relativePath })
+    // As many at a time as the host takes (a runner's hub would refuse the rest), so its ignore checks
+    // go together. One update for the whole batch, so a review of many files renders once.
+    void readInTurn(missing, filesAtOnce, (relativePath) => readWorktreeFile({ taskId, worktreeId, relativePath })
       .then((read): CheckoutRead => read, (): CheckoutRead => ({ status: 'FAILED' }))
-      .then((read) => [relativePath, read] as const)))
+      .then((read) => [relativePath, read] as const))
       .then((entries) => setReads((current) => {
         if (requested.current.key !== key) return current;
         const byPath = new Map(current.key === key ? current.byPath : NO_READS);
@@ -86,7 +88,7 @@ export function useReviewContext({ worktree, captureId, artifacts, files }: {
         return { key, byPath };
       }));
     // `candidates` is tracked by its key, so a new array with the same paths reads nothing again.
-  }, [key, taskId, worktreeId, candidatesKey]);
+  }, [key, taskId, worktreeId, candidatesKey, readWorktreeFile, filesAtOnce]);
 
   const currentReads = reads.key === key ? reads.byPath : NO_READS;
   const currentReveals = reveals.key === key ? reveals.byBlock : NO_REVEALS;
@@ -137,4 +139,18 @@ export function useReviewContext({ worktree, captureId, artifacts, files }: {
   }, [filled, key]);
 
   return { files: shown, fillable: candidates.length > 0, reveal, wholeFile, setWholeFile };
+}
+
+/** Each of `items` read by `read`, at most `width` at a time, in their order. */
+async function readInTurn<T, R>(items: readonly T[], width: number, read: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await read(items[index]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker));
+  return results;
 }

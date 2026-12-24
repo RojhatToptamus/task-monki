@@ -63,14 +63,57 @@ export interface AgentRuntimeCapabilities {
 export type AgentRuntimeLifecycleScope = 'APPLICATION' | 'SESSION';
 export type AgentRuntimeStartupPolicy = 'EAGER' | 'ON_DEMAND';
 
+/**
+ * One way a person connects an agent: a plan they sign in to, an API key, or their own login
+ * on this computer, whose stored kind is `system`.
+ */
+export interface AgentWay {
+  /** The stored kind: `chatgpt-plan`, `openai-key`, `system`. */
+  kind: string;
+  way: 'PLAN' | 'KEY' | 'OWN_LOGIN';
+  /** A plan's sign-ins: the browser, and a device code where the runtime offers one. */
+  signIn?: Array<'BROWSER' | 'DEVICE_CODE'>;
+  /** A way a person may use on a runner: a key they keep there, or a plan they sign in there. */
+  runner?: true;
+}
+
+/** An option an agent takes, applied on change. A switch is `on` or `off`. */
+export interface AgentOption {
+  id: string;
+  label: string;
+  description?: string;
+  type: 'switch' | 'choice';
+  choices?: Array<{ value: string; label: string }>;
+  default: string;
+  /** Whether it may differ from its default under the browser development boundary. */
+  browserDev: boolean;
+}
+
 export interface AgentRuntimeDescriptor {
   id: AgentRuntimeId;
+  /** The agent's name, the only one a person reads: "Codex", "Claude". */
   displayName: string;
   kind: AgentRuntimeKind;
   transport: AgentTransport;
   lifecycleScope: AgentRuntimeLifecycleScope;
   /** EAGER runtimes are prepared at app startup; ON_DEMAND runtimes only perform passive discovery until selected or recovered. */
   startupPolicy?: AgentRuntimeStartupPolicy;
+  /**
+   * Who bills its plan and its keys, named in billing lines alone: "OpenAI", its plan "ChatGPT".
+   * The provider also picks the official mark beside the agent's name (`ProviderMark`).
+   */
+  billing?: { provider: string; plan?: string };
+  /** Its ways of connecting, in the card's order. */
+  ways: AgentWay[];
+  options?: AgentOption[];
+}
+
+/** An agent's options as stored: each declared option's value, its default where unset. */
+export function agentOptionValues(
+  descriptor: Pick<AgentRuntimeDescriptor, 'options'>,
+  stored: Readonly<Record<string, string>> | undefined
+): Record<string, string> {
+  return Object.fromEntries((descriptor.options ?? []).map((option) => [option.id, stored?.[option.id] ?? option.default]));
 }
 
 export type AgentRunStatus =
@@ -131,7 +174,7 @@ export type AgentRecoveryState =
 
 /** Durable server evidence vocabulary; registered runtimes are defined independently. */
 export type AgentRuntimeKind = 'APP_SERVER' | 'HTTP_AGENT' | 'ACP_AGENT';
-export type AgentTransport = 'STDIO' | 'HTTP_SSE' | 'UNIX_SOCKET' | 'IN_PROCESS';
+export type AgentTransport = 'STDIO' | 'HTTP_SSE';
 export type AgentServerStatus =
   | 'STARTING'
   | 'READY'
@@ -191,6 +234,11 @@ export interface AgentExecutionSettings {
   approvalsReviewer?: AgentApprovalsReviewer;
   /** Runtime-owned settings keyed by runtime ID; other adapters must ignore them. */
   runtimeOptions?: Record<AgentRuntimeId, AgentJsonValue>;
+  /**
+   * The connection a turn runs on; absent, its runtime's system connection. A turn whose
+   * connection differs from its session's starts a new session.
+   */
+  connectionId?: string;
 }
 
 export const DEFAULT_AGENT_APPROVALS_REVIEWER: AgentApprovalsReviewer = 'user';
@@ -203,21 +251,8 @@ export function normalizeAgentApprovalsReviewer(
     : DEFAULT_AGENT_APPROVALS_REVIEWER;
 }
 
-export type CodexWebSearchMode = 'disabled' | 'cached' | 'live';
-export type CodexMcpServersMode = 'disabled' | 'all';
-export type CodexAppsMode = 'disabled' | 'enabled';
-
-export interface CodexExternalToolSettings {
-  webSearchMode: CodexWebSearchMode;
-  mcpServers: CodexMcpServersMode;
-  apps: CodexAppsMode;
-}
-
 export interface ExternalExecutablePathSettings {
   gitExecutablePath: string | null;
-  codexExecutablePath: string | null;
-  ghExecutablePath: string | null;
-  glabExecutablePath: string | null;
 }
 
 export type TaskManagerThemePreference = 'light' | 'dark' | 'device';
@@ -247,7 +282,7 @@ export function isTaskManagerThemePreset(value: unknown): value is TaskManagerTh
   return TASK_MANAGER_THEME_PRESETS.includes(value as TaskManagerThemePreset);
 }
 
-export const TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION = 15 as const;
+export const TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION = 1 as const;
 
 export interface TaskManagerAppSettings {
   schemaVersion: typeof TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION;
@@ -258,7 +293,7 @@ export interface TaskManagerAppSettings {
   disabledRuntimeIds: AgentRuntimeId[];
   defaultRuntimeId: AgentRuntimeId;
   agentProfiles: import('./agentProfiles').CustomAgentProfile[];
-  /** Optional additive preference: older profiles have no Discourse defaults. */
+  /** Absent until the person sets Discourse defaults. */
   discourseDefaults?: import('./discourseSettings').DiscourseDefaults;
   defaultModel?: string;
   defaultModelProvider?: AgentModelProviderId;
@@ -278,24 +313,29 @@ export interface TaskManagerAppSettings {
   sideQuestionRuntimeId?: AgentRuntimeId;
   sideQuestionModelProvider?: AgentModelProviderId;
   sideQuestionReasoningEffort?: string;
-  codexExternalTools: CodexExternalToolSettings;
   externalExecutables: ExternalExecutablePathSettings;
+  /** Each agent's named executable; null where none is named. */
   runtimeExecutablePaths: Record<AgentRuntimeId, string | null>;
+  /** Each agent's declared options as set; a runtime with no adapter here is kept and not read. */
+  runtimeOptions: Record<AgentRuntimeId, Record<string, string>>;
   /** UI preference only; repository records remain authoritative in the task store. */
   selectedRepositoryId: string | null;
 }
 
-export const DEFAULT_CODEX_EXTERNAL_TOOL_SETTINGS: CodexExternalToolSettings = {
-  webSearchMode: 'disabled',
-  mcpServers: 'disabled',
-  apps: 'disabled'
-};
+/**
+ * Whether a role's work can run on its agent: a role whose agent is off holds its work with
+ * "{agent} is off", and nothing falls back to another agent. The one selector: the core holds the
+ * work with it, and Settings › Models and New task say it.
+ */
+export function roleReadiness(
+  settings: Pick<TaskManagerAppSettings, 'disabledRuntimeIds'>,
+  agent: Pick<AgentRuntimeDescriptor, 'id' | 'displayName'>
+): { ready: true } | { ready: false; reason: string } {
+  return settings.disabledRuntimeIds.includes(agent.id) ? { ready: false, reason: `${agent.displayName} is off` } : { ready: true };
+}
 
 export const DEFAULT_EXTERNAL_EXECUTABLE_PATH_SETTINGS: ExternalExecutablePathSettings = {
-  gitExecutablePath: null,
-  codexExecutablePath: null,
-  ghExecutablePath: null,
-  glabExecutablePath: null
+  gitExecutablePath: null
 };
 
 export const DEFAULT_TASK_MANAGER_APP_SETTINGS: TaskManagerAppSettings = {
@@ -307,9 +347,9 @@ export const DEFAULT_TASK_MANAGER_APP_SETTINGS: TaskManagerAppSettings = {
   disabledRuntimeIds: [],
   agentProfiles: [],
   defaultRuntimeId: CODEX_RUNTIME_ID,
-  codexExternalTools: DEFAULT_CODEX_EXTERNAL_TOOL_SETTINGS,
   externalExecutables: DEFAULT_EXTERNAL_EXECUTABLE_PATH_SETTINGS,
   runtimeExecutablePaths: {},
+  runtimeOptions: {},
   selectedRepositoryId: null
 };
 
@@ -333,49 +373,6 @@ export interface AgentSettingsObservationRecord {
   settings: AgentExecutionSettings;
   detail?: string;
   rawMessage?: AgentProtocolMessageReference;
-  observedAt: string;
-}
-
-export type AgentGoalSyncState =
-  | 'IN_SYNC'
-  | 'DIVERGED'
-  | 'CLEARED'
-  | 'SYNC_FAILED'
-  | 'UNKNOWN';
-
-export type AgentGoalStatus =
-  | 'active'
-  | 'paused'
-  | 'blocked'
-  | 'usageLimited'
-  | 'budgetLimited'
-  | 'complete';
-
-export type AgentGoalObservationSource =
-  | 'TASK_MONKI_SYNC'
-  | 'PROVIDER_NOTIFICATION'
-  | 'PROVIDER_CLEARED'
-  | 'SYNC_ERROR';
-
-export interface AgentGoalSnapshotRecord {
-  id: string;
-  taskId: string;
-  iterationId: string;
-  sessionId: string;
-  runtimeId: AgentRuntimeId;
-  taskGoalHash: string;
-  lastSynchronizedTaskGoalHash?: string;
-  providerObjective?: string;
-  providerStatus?: AgentGoalStatus;
-  tokenBudget?: number;
-  tokensUsed?: number;
-  timeUsedSeconds?: number;
-  syncState: AgentGoalSyncState;
-  source: AgentGoalObservationSource;
-  detail?: string;
-  rawMessage?: AgentProtocolMessageReference;
-  providerCreatedAt?: string;
-  providerUpdatedAt?: string;
   observedAt: string;
 }
 
@@ -507,6 +504,10 @@ export interface AgentSessionRecord {
   materialized: boolean;
   requestedSettings: AgentExecutionSettings;
   observedSettings?: AgentExecutionSettings;
+  /** The connection the session runs on; absent, its runtime's system connection. */
+  connectionId?: string;
+  /** The account it started with, opaque. */
+  accountHash?: string;
   ownership: 'TASK_MONKI';
   createdAt: string;
   updatedAt: string;
@@ -1004,6 +1005,11 @@ export interface AgentSessionControlSet {
 export interface AgentRuntimeState {
   preflight: AgentPreflight;
   models: AgentModel[];
+  /**
+   * Under the browser development boundary: why each option whose `browserDev` is false keeps its
+   * default there.
+   */
+  optionsHeld?: string;
   /** Runtime-native catalog/configuration view, redacted as required by its adapter. */
   native?: AgentJsonValue;
   /** Typed actionable controls; the renderer never interprets opaque native metadata. */

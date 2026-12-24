@@ -6,7 +6,11 @@ import type {
   AgentRuntimeId,
   AgentRuntimeState
 } from '../../shared/agent';
-import type { AgentRuntimeAdapter } from './AgentRuntimeAdapter';
+import type { ConnectionCatalog } from '../../shared/connectionCatalog';
+
+/** A connection's models as the registry keeps them; its readiness is the connection's to say. */
+export type KeptConnectionModels = Omit<ConnectionCatalog, 'state' | 'startable' | 'unavailableReason'>;
+import type { AgentConnectionLaunch, AgentRuntimeAdapter } from './AgentRuntimeAdapter';
 import {
   appendRuntimeDiagnostic,
   createRuntimeReadiness,
@@ -28,6 +32,8 @@ export interface AgentRuntimeInitializationFailure {
 export class AgentRuntimeRegistry {
   private readonly adapters = new Map<AgentRuntimeId, AgentRuntimeAdapter>();
   private readonly initializationFailures = new Map<AgentRuntimeId, Error>();
+  /** Each connection's models, kept from its last start; reading them never starts a process. */
+  private readonly connectionCatalogs = new Map<string, KeptConnectionModels>();
 
   constructor(
     adapters: readonly AgentRuntimeAdapter[],
@@ -130,6 +136,49 @@ export class AgentRuntimeRegistry {
     };
   }
 
+  /**
+   * Reads a connection's models from its own process, as a sign-in's end or Settings ›
+   * Connections asks, and keeps them: each entry is named by its connection too, so one model under
+   * two connections is two entries. A failed read keeps the models read before, with its reason.
+   */
+  async readConnectionModels(adapter: AgentRuntimeAdapter, launch: AgentConnectionLaunch): Promise<KeptConnectionModels | 'BUSY'> {
+    const runtimeId = adapter.descriptor.id;
+    if (this.adapters.get(runtimeId) !== adapter) throw new Error(`Agent runtime is not registered: ${runtimeId}`);
+    if (!adapter.connections) throw new Error(`${adapter.descriptor.displayName} has no connections.`);
+    const previous = this.connectionCatalogs.get(launch.connectionId);
+    let catalog: KeptConnectionModels;
+    try {
+      const models = await adapter.connections.listModels(launch);
+      assertRuntimeModels(adapter, models);
+      catalog = {
+        connectionId: launch.connectionId,
+        runtimeId,
+        models: models.map((model) => ({ ...model, connectionId: launch.connectionId })),
+        refreshedAt: new Date().toISOString()
+      };
+    } catch (cause) {
+      // A process restarting once its turns end (Replace key) refuses for now: the models kept stay
+      // as they were, with no error, to be read again once it has.
+      if (cause instanceof Error && cause.name === 'TurnCapacityError') return 'BUSY';
+      catalog = {
+        ...(previous ?? { connectionId: launch.connectionId, runtimeId, models: [] }),
+        error: cause instanceof Error ? cause.message : String(cause)
+      };
+    }
+    this.connectionCatalogs.set(launch.connectionId, catalog);
+    return structuredClone(catalog);
+  }
+
+  /** The models kept for each connection that has any, read from its last start. */
+  getConnectionCatalogs(): KeptConnectionModels[] {
+    return [...this.connectionCatalogs.values()].map((catalog) => structuredClone(catalog));
+  }
+
+  /** Drops a connection's kept models, when it is disconnected or forgotten. */
+  forgetConnectionModels(connectionId: string): void {
+    this.connectionCatalogs.delete(connectionId);
+  }
+
   async discoverAgentRuntimeModels(
     runtimeId: AgentRuntimeId,
     options: {
@@ -214,25 +263,7 @@ export class AgentRuntimeRegistry {
     if (preflight.readiness.canStart) {
       try {
         models = await adapter.listModels();
-        const modelIds = new Set<string>();
-        for (const model of models) {
-          if (
-            model.runtimeId !== adapter.descriptor.id ||
-            !model.id.startsWith(`${adapter.descriptor.id}:`) ||
-            !model.model.trim() ||
-            (model.modelProvider !== undefined && !model.modelProvider.trim())
-          ) {
-            throw new Error(
-              `Runtime ${adapter.descriptor.id} returned an invalid or unqualified model identity: ${model.id}.`
-            );
-          }
-          if (modelIds.has(model.id)) {
-            throw new Error(
-              `Runtime ${adapter.descriptor.id} returned duplicate model id ${model.id}.`
-            );
-          }
-          modelIds.add(model.id);
-        }
+        assertRuntimeModels(adapter, models);
         // Model discovery may be the runtime's first live operation. Re-read
         // readiness so the catalog reports the state proven by that operation
         // instead of the passive discovery snapshot captured above.
@@ -381,6 +412,29 @@ function modelCatalogFailurePreflight(
       }
     )
   };
+}
+
+/** A runtime's models are its own, each named `<runtimeId>:<model>` once. */
+function assertRuntimeModels(adapter: AgentRuntimeAdapter, models: readonly AgentRuntimeState['models'][number][]): void {
+  const modelIds = new Set<string>();
+  for (const model of models) {
+    if (
+      model.runtimeId !== adapter.descriptor.id ||
+      !model.id.startsWith(`${adapter.descriptor.id}:`) ||
+      !model.model.trim() ||
+      (model.modelProvider !== undefined && !model.modelProvider.trim())
+    ) {
+      throw new Error(
+        `Runtime ${adapter.descriptor.id} returned an invalid or unqualified model identity: ${model.id}.`
+      );
+    }
+    if (modelIds.has(model.id)) {
+      throw new Error(
+        `Runtime ${adapter.descriptor.id} returned duplicate model id ${model.id}.`
+      );
+    }
+    modelIds.add(model.id);
+  }
 }
 
 function normalizeRuntimeId(runtimeId: AgentRuntimeId): AgentRuntimeId {

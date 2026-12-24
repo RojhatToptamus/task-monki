@@ -13,16 +13,21 @@ import type {
   ServiceStatus
 } from 'previewhost';
 import type { OpenTargetRef } from '../../../shared/contracts';
+import { HostRequestError } from '../../api/hostTransports';
 import { serviceOutcome } from '../../model/applicationPreviewRuns';
+import { commandRejection } from '../../model/teamDriving';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { FactLine } from '../FactLine';
 import { Tooltip } from '../Tooltip';
 import { useDialogFocusBoundary } from '../dialogFocus';
+import { usePresenceProps } from '../presence';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useNotify } from '../NotifyContext';
 
+/** What failed, in the person's words: a runner's refusal of a step by that step, else the error's own. */
 export const message = (error: unknown) =>
-  error instanceof Error ? error.message : 'The preview request failed.';
+  error instanceof HostRequestError && error.status === undefined && error.op ? commandRejection(error.code, error.op) ?? error.message
+    : error instanceof Error ? error.message : 'The preview request failed.';
 export const expected = (status?: PreviewStatus) => ({
   active: status?.active?.id ?? null,
   candidate: status?.candidate?.id ?? null,
@@ -193,6 +198,7 @@ export function PreviewDialog({
     onOpenChange?.(true);
     return () => onOpenChange?.(false);
   }, [onOpenChange]);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef: ref,
     busy,
@@ -207,7 +213,7 @@ export function PreviewDialog({
     </>
   );
   return createPortal(
-    <div className="tm-modal">
+    <div {...presence} className="tm-modal">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onClose} />
       <div
         ref={ref}

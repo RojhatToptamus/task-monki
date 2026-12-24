@@ -8,6 +8,7 @@ import { PullRequestStateIcon } from './PullRequestIcon';
 import { StatusGlyph } from './StatusBadge';
 import { OverviewSection, PropRow } from './TaskOverview';
 import { Tooltip } from './Tooltip';
+import { ActionError, useAction, type ActionState } from './useAction';
 
 /**
  * When the pull request was last read, and the control that reads it again.
@@ -15,24 +16,27 @@ import { Tooltip } from './Tooltip';
  * the control so the keyboard reaches it too; a reason the card already states
  * elsewhere is tied by its id instead.
  */
-export function PullRequestRefresh({ updated, reason, describedBy, disabled, noun, onRefresh }: {
+export function PullRequestRefresh({ updated, reason, describedBy, disabled, state, noun, onRefresh }: {
   updated?: string;
   reason?: string;
   /** The id of the disabled reason when the card states it beside another action. */
   describedBy?: string;
   disabled?: boolean;
+  /** Its own read while it runs: pressed, with no reason of its own; the card says a failure. */
+  state?: ActionState;
   noun: string;
   onRefresh(): void;
 }) {
   const reasonId = useId();
-  const why = disabled ? reason : undefined;
+  const held = disabled && !state?.busy;
+  const why = held ? reason : undefined;
   return (
     <span className="tm-prstatus__refreshline">
       {why ? <span id={reasonId} className="tm-prstatus__refreshtext" title={why}>{why}</span>
         : updated ? <span className="tm-prstatus__refreshtext">{updated}</span> : null}
       <Tooltip label={`Refresh ${noun}`}>
-        <button type="button" className="tm-prstatus__refresh" disabled={disabled} aria-label={`Refresh ${noun}`}
-          aria-describedby={why ? reasonId : disabled ? describedBy : undefined} onClick={onRefresh}>
+        <button type="button" className="tm-prstatus__refresh" disabled={held} aria-busy={state?.busy || undefined} aria-label={`Refresh ${noun}`}
+          aria-describedby={why ? reasonId : held ? describedBy : undefined} onClick={onRefresh}>
           <RefreshCw aria-hidden="true" size={13} />
         </button>
       </Tooltip>
@@ -48,32 +52,26 @@ export function PullRequestRefresh({ updated, reason, describedBy, disabled, nou
 export function PullRequestRecord({
   view,
   refresh,
+  updated,
   onOpenThreads,
-  onAskAgain
+  onAskAgain,
+  askHeld
 }: {
   view: PullRequestRecordView;
-  refresh?: { updated?: string; disabled: boolean; reason?: string; onRefresh(): void };
+  /** `describedBy`: the id of the reason, when the step beside the record states it. */
+  refresh?: { updated?: string; disabled: boolean; reason?: string; describedBy?: string; state?: ActionState; onRefresh(): void };
+  /** When it was last read, for someone who cannot read it again here. */
+  updated?: string;
   /** Opens the discussions where they are read and answered. */
   onOpenThreads(): void;
   /** Asks a reviewer to review again, as beside their name on the platform; rejects with its reason. */
   onAskAgain?(reviewer: string): Promise<void>;
+  /** Why asking again waits, such as the task's runner being offline: it keeps its place, held. */
+  askHeld?: string;
 }) {
   const [checksOpen, setChecksOpen] = useState(false);
-  const [asking, setAsking] = useState<string>();
-  const [askError, setAskError] = useState<string>();
+  const ask = useAction();
   const checksId = useId();
-  const askAgain = async (reviewer: string) => {
-    if (!onAskAgain || asking) return;
-    setAsking(reviewer);
-    setAskError(undefined);
-    try {
-      await onAskAgain(reviewer);
-    } catch (caught) {
-      setAskError(caught instanceof Error ? caught.message : `Could not ask ${reviewer} to review again.`);
-    } finally {
-      setAsking(undefined);
-    }
-  };
   const noun = remoteWorkNoun(view.provider, 'PULL_REQUEST');
   const rows = view.checks?.rows ?? [];
   return (
@@ -81,8 +79,10 @@ export function PullRequestRecord({
       title={remoteWorkLabel(view.provider, 'PULL_REQUEST')}
       inset
       className="tm-prrecord"
-      aside={refresh ? <PullRequestRefresh {...refresh} noun={noun} /> : undefined}
+      aside={refresh ? <PullRequestRefresh {...refresh} noun={noun} />
+        : updated ? <span className="tm-prstatus__refreshline"><span className="tm-prstatus__refreshtext">{updated}</span></span> : undefined}
     >
+      <ActionError error={refresh?.state?.error} />
       {view.url ? (
         <a className="tm-prrecord__identity" href={view.url} target="_blank" rel="noreferrer">
           <Identity view={view} link />
@@ -127,9 +127,10 @@ export function PullRequestRecord({
                   <span className="tm-prrecord__word" data-tone={reviewer.tone}>{reviewer.word}</span>
                   {/* A person who reviewed can be asked again; one already asked, or an app, cannot. */}
                   {onAskAgain && !reviewer.waiting && !reviewer.bot ? (
-                    <Tooltip label={`Ask ${reviewer.name} to review again`}>
+                    <Tooltip label={askHeld ?? `Ask ${reviewer.name} to review again`}>
                       <button type="button" className="tm-iconbtn tm-prrecord__iconbtn tm-prrecord__ask" aria-label={`Ask ${reviewer.name} to review again`}
-                        disabled={Boolean(asking)} onClick={() => void askAgain(reviewer.name)}>
+                        disabled={!ask.state(reviewer.name).busy && (Boolean(ask.running) || Boolean(askHeld))} aria-busy={ask.state(reviewer.name).busy || undefined}
+                        onClick={() => void ask.run(() => onAskAgain(reviewer.name), reviewer.name)}>
                         <RotateCw aria-hidden="true" size={13} />
                       </button>
                     </Tooltip>
@@ -137,7 +138,7 @@ export function PullRequestRecord({
                 </li>
               ))}
             </ul>
-            {askError ? <p className="form-error" role="alert">{askError}</p> : null}
+            <ActionError error={ask.error} />
           </>} />
         ) : view.review ? (
           <PropRow label="Review" value={<span className="tm-prrecord__word" data-tone={view.review.tone}>{view.review.word}</span>} />

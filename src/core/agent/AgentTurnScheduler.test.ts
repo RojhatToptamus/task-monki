@@ -19,7 +19,7 @@ describe('selectNextAgentTurn', () => {
       'discourse',
       discourseOwner('conversation-1', 'participant-1'),
       discourseScope('conversation-1', 'wave-1', 'job-1'),
-      'DISCOURSE_BACKGROUND',
+      'DISCOURSE_RESPONSE',
       1,
       180_000
     );
@@ -158,7 +158,6 @@ function state(entries: AgentSchedulerQueueEntry[]): AgentRuntimeStoreState {
     artifacts: [],
     items: [],
     interactions: [],
-    goalSnapshots: [],
     planRevisions: [],
     usageSnapshots: [],
     settingsObservations: [],

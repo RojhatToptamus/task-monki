@@ -1,10 +1,11 @@
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { openScriptedTaskManagerPersistence } from '../../testSupport/taskMonkiScenario';
 import { TaskManagerService } from './TaskManagerService';
 
@@ -72,6 +73,13 @@ describe('TaskManagerService repository lifecycle', () => {
     expect(worktree.status).toBe('PRESENT');
   }, 20_000);
 
+  it('adds any Git folder, a checkout of a GitHub repository included, and refuses one that is no repository', async () => {
+    const harness = await createHarness('any-folder');
+    const folder = await checkout(harness.rootDir, 'widgets', 'https://github.com/acme/widgets.git');
+    await expect(harness.service.addRepository(folder)).resolves.toMatchObject({ kind: 'FOLDER', name: 'widgets', status: 'AVAILABLE' });
+    await expect(harness.service.addRepository(harness.rootDir)).rejects.toThrow();
+  });
+
   it('blocks disconnect while a repository task has an active run', async () => {
     const harness = await createHarness('active-run');
     const repository = await harness.service.addRepository(harness.repositoryPath);
@@ -110,7 +118,7 @@ describe('TaskManagerService repository lifecycle', () => {
 });
 
 async function createHarness(name: string) {
-  const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), `task-monki-repository-${name}-`));
+  const rootDir = await testDirectory(`task-monki-repository-${name}-`);
   const repositoryPath = path.join(rootDir, 'repository');
   await fs.mkdir(repositoryPath);
   await git(repositoryPath, ['init']);
@@ -120,12 +128,22 @@ async function createHarness(name: string) {
   await git(repositoryPath, ['add', 'README.md']);
   await git(repositoryPath, ['commit', '-m', 'Initial commit']);
   const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(rootDir, 'store'));
-  const service = new TaskManagerService(store, repositoryPath, undefined, {
+  const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
     ...scriptedRuntime.serviceOptions,
     worktreeRoot: path.join(rootDir, 'worktrees'),
     codexPath: 'codex-not-used'
   });
   return { rootDir, repositoryPath, store, scriptedRuntime, service };
+}
+
+/** A checkout with one commit whose origin is `origin`. */
+async function checkout(rootDir: string, name: string, origin: string): Promise<string> {
+  const folder = path.join(rootDir, name);
+  await fs.mkdir(folder);
+  await git(folder, ['init', '-q']);
+  await git(folder, ['-c', 'user.email=task-monki@example.invalid', '-c', 'user.name=Task Monki', 'commit', '-q', '--allow-empty', '-m', 'Initial commit']);
+  await git(folder, ['remote', 'add', 'origin', origin]);
+  return folder;
 }
 
 async function git(cwd: string, argv: string[]): Promise<void> {

@@ -1,6 +1,5 @@
 import type {
   AgentExecutionSettings,
-  AgentGoalSnapshotRecord,
   AgentItemStatus,
   AgentItemType,
   AgentModel,
@@ -13,14 +12,41 @@ import { normalizeAgentApprovalsReviewer } from '../../../shared/contracts';
 import type { Account } from './protocol/generated/v2/Account';
 import type { Model } from './protocol/generated/v2/Model';
 import type { SandboxPolicy } from './protocol/generated/v2/SandboxPolicy';
-import type { ThreadGoal } from './protocol/generated/v2/ThreadGoal';
 import type { ThreadItem } from './protocol/generated/v2/ThreadItem';
 import type { ThreadSettings } from './protocol/generated/v2/ThreadSettings';
 import type { TokenUsageBreakdown } from './protocol/generated/v2/TokenUsageBreakdown';
 import type { TurnPlanStep } from './protocol/generated/v2/TurnPlanStep';
 import type { ThreadStatus } from './protocol/generated/v2/ThreadStatus';
 import type { Turn } from './protocol/generated/v2/Turn';
+import type { TurnError } from './protocol/generated/v2/TurnError';
 import { CODEX_RUNTIME_ID } from '../../../shared/agent';
+import type { ConnectionKind } from '../../../shared/connections';
+import type { AgentConnectionRefusalReason } from '../AgentConnectionRefusal';
+
+/**
+ * Whether Codex ended a turn because its connection was refused: its structured error says
+ * `unauthorized`, or carries an HTTP 401. A key connection's refusal is its key's; any other is its
+ * sign-in's. A usage limit, a 403 or an outage is not a refusal: the connection stays connected.
+ */
+export function codexTurnConnectionRefusal(
+  error: TurnError | null | undefined,
+  connectionKind?: ConnectionKind
+): AgentConnectionRefusalReason | undefined {
+  const info = error?.codexErrorInfo;
+  if (!info) return undefined;
+  const unauthorized =
+    info === 'unauthorized' ||
+    (typeof info === 'object' &&
+      Object.values(info).some(
+        (detail) =>
+          typeof detail === 'object' &&
+          detail !== null &&
+          'httpStatusCode' in detail &&
+          detail.httpStatusCode === 401
+      ));
+  if (!unauthorized) return undefined;
+  return connectionKind === 'openai-key' ? 'KEY' : 'SIGN_IN';
+}
 
 export function mapModel(model: Model): AgentModel {
   const supportsImages = model.inputModalities.some(
@@ -137,27 +163,6 @@ export function mapTokenUsage(
     cachedInputTokens: usage.cachedInputTokens,
     outputTokens: usage.outputTokens,
     reasoningOutputTokens: usage.reasoningOutputTokens
-  };
-}
-
-export function mapGoalFields(goal: ThreadGoal): Pick<
-  AgentGoalSnapshotRecord,
-  | 'providerObjective'
-  | 'providerStatus'
-  | 'tokenBudget'
-  | 'tokensUsed'
-  | 'timeUsedSeconds'
-  | 'providerCreatedAt'
-  | 'providerUpdatedAt'
-> {
-  return {
-    providerObjective: goal.objective,
-    providerStatus: goal.status,
-    tokenBudget: goal.tokenBudget ?? undefined,
-    tokensUsed: goal.tokensUsed,
-    timeUsedSeconds: goal.timeUsedSeconds,
-    providerCreatedAt: new Date(goal.createdAt * 1_000).toISOString(),
-    providerUpdatedAt: new Date(goal.updatedAt * 1_000).toISOString()
   };
 }
 

@@ -1,5 +1,12 @@
 import { Columns3, Inbox, Monitor, Palette } from 'lucide-react';
-import { SettingsPane, SettingsRow } from './SettingsPane';
+import { SettingsPane, SettingsRow, SettingsSubsection, SettingsSwitch } from './SettingsPane';
+import { ActionButton, ActionError, useAction } from './useAction';
+import { ExecutableSetting } from './ExecutableSetting';
+import { TeamRepositorySections } from './team/TeamRepositories';
+import { TeamSettings, type TeamSettingsProps } from './team/TeamSettings';
+import { useHubAccount } from './team/useHubAccount';
+import { orderedTeams, teamLabel, teamSections, type TeamSection } from '../model/teamAdmin';
+import { useTeamRepositories } from './team/useTeamRepositories';
 import { PreviewSecretsSettings } from './preview/PreviewSecretsSettings';
 import { AgentProfilesSettings, type AgentProfilesSettingsActions } from './AgentProfilesSettings';
 import {
@@ -12,12 +19,23 @@ import {
   type FocusEvent,
   type ReactNode
 } from 'react';
+import type { HostClient } from '../api/hostClient';
+import type { Appearance, ConnectionKeys, GitLabLinkBridge } from '../api/platform/platform';
+import { connectionsStore } from '../api/connections';
+import { AgentsSettings, type ThisComputerAgents } from './AgentsSettings';
+import type { TeamConnections } from './TeamConnections';
+import { hubRunnerConnections } from './team/hubRunnerConnections';
+import type { HubSession } from './team/useHubSession';
+import type { RunnerIdentities } from '../api/runnerConnections';
+import { useConnections } from './useConnections';
+import { NO_ACTIVE_SOURCES, runtimesOnActiveSources, withConnectionModels } from '../model/connections';
+import { HostContext } from './hostContext';
 import {
   type AgentModel,
   type AgentRuntimeState,
-  type ExternalToolId,
   type ExternalToolProbeResult,
   type ExternalToolStatusReport,
+  type Repository,
   type TaskManagerAppSettings,
   type TestExternalToolRequest,
   type UpdateAppSettingsRequest
@@ -28,17 +46,13 @@ import {
 } from '../../shared/agentExecutionSupport';
 import { resolveReasoningEffort, selectModel } from '../model/agentExecutionSettings';
 import {
-  buildExecutableTestRequest,
-  selectExecutableDisplayStatus
-} from '../model/executableSettings';
-import {
+  agentOffReason,
   runtimeExecutionUnavailableReason,
-  runtimeReadinessView
+  runtimeFact
 } from '../model/runtimeReadiness';
 import { RepositorySettings, type RepositorySettingsActions } from './RepositorySettings';
-import type { RepositoryOption } from '../model/repositories';
-import { AgentModelSetting } from './AgentModelSelector';
-import type { ThemePreference } from './theme';
+import { toolFact } from '../model/toolFacts';
+import { AgentModelSelector } from './AgentModelSelector';
 import {
   resolveTheme,
   resolveThemePreset,
@@ -47,15 +61,15 @@ import {
   themeTokens,
   type ThemePreset
 } from './theme';
-import { StatusGlyph } from './StatusBadge';
-import { DisclosureChevron } from './DisclosureChevron';
-import { FactLine } from './FactLine';
+import { usePresence } from './presence';
 import { UiCheckIcon, UiChevronDownIcon } from './UiIcons';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 
-export type SettingsSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
+type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 
-const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string }> = [
+export type SettingsSection = AppSection | TeamSection;
+
+const APP_SECTIONS: Array<{ id: AppSection; label: string }> = [
   { id: 'repositories', label: 'Repositories' },
   { id: 'agents', label: 'Agents' },
   { id: 'models', label: 'Models' },
@@ -66,13 +80,19 @@ const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string }> = [
   { id: 'updates', label: 'Updates' }
 ];
 
-export interface SettingsViewProps extends AgentProfilesSettingsActions, RepositorySettingsActions {
-  repositories: RepositoryOption[];
-  /** The section shown first, for links that open Settings at a specific place. */
-  initialSection?: SettingsSection;
-  theme: ThemePreference;
-  onSetTheme(theme: ThemePreference): void;
-  onPreviewThemePreset?(themePreset: ThemePreset | null): void;
+function isTeamSection(section: SettingsSection): section is TeamSection {
+  return section === 'team' || section === 'account' || section.startsWith('team:');
+}
+
+/** This computer's own settings: its repositories, agents, models, profiles, secrets, tools and updates. */
+export interface LocalSettingsProps extends AgentProfilesSettingsActions, RepositorySettingsActions {
+  /** This computer's host, which its sections reach. */
+  host: HostClient;
+  /** Shown in place of its sections while its engine is not ready. */
+  cover?: ReactNode;
+  /** This computer's repository records, and how many tasks each holds. */
+  repositories: readonly Repository[];
+  taskCounts: ReadonlyMap<string, number>;
   appSettings: TaskManagerAppSettings;
   onSetAppSettings(settings: UpdateAppSettingsRequest): void | Promise<unknown>;
   softwareUpdateState: SoftwareUpdateState;
@@ -87,443 +107,379 @@ export interface SettingsViewProps extends AgentProfilesSettingsActions, Reposit
   onTestExternalTool(input: TestExternalToolRequest): Promise<ExternalToolProbeResult>;
   models: AgentModel[];
   runtimes: AgentRuntimeState[];
+  /** This computer's GitLab link, where main holds it. */
+  gitLab?: GitLabLinkBridge;
+  /** Where a key connection's key is given: the desktop's own bridge. */
+  connectionKeys?: ConnectionKeys;
+  /** Makes a source its agent's active one. */
+  onChooseSource(runtimeId: string, connectionId: string): Promise<void>;
 }
 
-/** Settings is one sheet with its own section list (DESIGN.md 11.1, settings archetype). */
+/** The person's appearance, wherever the app keeps it. */
+export interface AppearanceSettingsProps {
+  appearance: Appearance;
+  onChange(change: Partial<Appearance>): void | Promise<unknown>;
+  /** A theme shown while the person points at it in the picker; null when they leave it. */
+  onPreviewThemePreset?(themePreset: ThemePreset | null): void;
+  /** Shown in its place while what keeps it cannot change it: This computer's engine. */
+  cover?: ReactNode;
+}
+
+export interface SettingsViewProps {
+  /** The section shown first, for links that open Settings at a specific place. */
+  initialSection?: SettingsSection;
+  /** This computer's settings, where the app has This computer. */
+  local?: LocalSettingsProps;
+  /** The team's hub, where the app offers one: Team signs in; signed in, Account and each team. */
+  team?: TeamSettingsProps;
+  appearance: AppearanceSettingsProps;
+  /** The desktop's pins of runners' host keys, which Agents' Team cards seal keys under. */
+  runnerIdentities?: RunnerIdentities;
+}
+
+const LOCAL_SECTIONS = new Set<SettingsSection>(['models', 'profiles', 'secrets', 'tools', 'updates']);
+
+/**
+ * Settings is one sheet with its own section list (DESIGN.md 11.1, settings archetype): this
+ * computer's sections, then the team's after a gap (Team signed out; Account and each team signed
+ * in); in the browser, the team's, then Appearance. A team section the person no longer has, or one
+ * of another sign-in state, shows the first of the team's.
+ */
 export function SettingsView(props: SettingsViewProps) {
-  const [section, setSection] = useState<SettingsSection>(props.initialSection ?? 'repositories');
+  const { local } = props;
+  const status = useHubAccount(props.team?.hub)?.status;
+  const team = props.team ? teamSections(status?.state === 'SIGNED_IN', props.team.session?.member?.memberships ?? []) : [];
+  const session = status?.state === 'SIGNED_IN' ? props.team?.session : undefined;
+  // Agents and Appearance on every platform; Repositories where there is This computer or a team;
+  // This computer's other sections where it is.
+  const own = APP_SECTIONS.filter((item) => item.id === 'appearance' || item.id === 'agents' || (item.id === 'repositories' && session) || Boolean(local));
+  const items = (local ? [own, team] : [team, own]).filter((group) => group.length)
+    .flatMap((group, index) => group.map((item, at) => ({ ...item, grouped: index > 0 && at === 0 })));
+  const [wanted, setWanted] = useState<SettingsSection>(props.initialSection ?? items[0]!.id);
+  const section = items.some((item) => item.id === wanted) ? wanted : isTeamSection(wanted) && team[0] ? team[0].id : items[0]!.id;
 
   return (
     <div className="tm-settings">
       <nav className="tm-settings__nav" aria-label="Settings">
         <h1 className="tm-settings__title">Settings</h1>
-        {SETTINGS_SECTIONS.map((item) => (
+        {items.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={`tm-settings__nav-item${section === item.id ? ' tm-settings__nav-item--active' : ''}`}
+            className={`tm-settings__nav-item${item.grouped ? ' tm-settings__nav-item--group' : ''}${section === item.id ? ' tm-settings__nav-item--active' : ''}`}
             aria-current={section === item.id ? 'page' : undefined}
-            onClick={() => setSection(item.id)}
+            onClick={() => setWanted(item.id)}
           >
-            {item.label}
+            <span className="tm-settings__nav-label">{item.label}</span>
           </button>
         ))}
       </nav>
       <div className="tm-settings__inner">
-        {section === 'repositories' ? (
-          <RepositorySettings
-            repositories={props.repositories}
-            addingRepository={props.addingRepository}
-            revealLabel={props.revealLabel}
-            onAddRepository={props.onAddRepository}
-            onRefreshRepository={props.onRefreshRepository}
-            onReconnectRepository={props.onReconnectRepository}
-            onDisconnectRepository={props.onDisconnectRepository}
-            onRevealRepository={props.onRevealRepository}
+        {isTeamSection(section) && props.team ? <TeamSettings {...props.team} section={section} openAgents={() => setWanted('agents')} /> : null}
+        {section === 'repositories' ? <RepositoriesPane {...(local ? { local } : {})} {...(session?.member ? { session } : {})} /> : null}
+        {section === 'agents' ? (
+          <AgentsPane
+            {...(local ? { local } : {})}
+            {...(session ? { session } : {})}
+            {...(props.runnerIdentities ? { identities: props.runnerIdentities } : {})}
           />
         ) : null}
-        {section === 'profiles' ? (
-          <AgentProfilesSettings
-            profiles={props.appSettings.agentProfiles}
-            onSaveAgentProfile={props.onSaveAgentProfile}
-            onDeleteAgentProfile={props.onDeleteAgentProfile}
-          />
-        ) : null}
-        {section === 'agents' ? <AgentSettings {...props} /> : null}
-        {section === 'models' ? <ModelSettings {...props} /> : null}
-        {section === 'tools' ? <ToolSettings {...props} /> : null}
-        {section === 'updates' ? <UpdateSettings {...props} /> : null}
-        {section === 'appearance' ? <AppearanceSettings {...props} /> : null}
-        {section === 'secrets' ? <PreviewSecretsSettings /> : null}
+        {section === 'appearance' ? (props.appearance.cover ? coveredPane(section, props.appearance.cover) : <AppearanceSettings {...props.appearance} />) : null}
+        {local && LOCAL_SECTIONS.has(section) ? (local.cover ? coveredPane(section, local.cover) : (
+          <HostContext.Provider value={local.host}>
+            <LocalSettingsSection section={section} local={local} openAgents={() => setWanted('agents')} />
+          </HostContext.Provider>
+        )) : null}
       </div>
     </div>
   );
 }
 
-function AgentSettings({
-  appSettings,
-  onSetAppSettings,
-  externalToolStatus,
-  onRefreshAgentRuntimes,
-  onTestExternalTool,
-  runtimes,
-  agentRuntimesLoading
-}: SettingsViewProps) {
-  const [refreshing, setRefreshing] = useState(false);
-  const [updatingRuntime, setUpdatingRuntime] = useState(false);
-  const catalogLoading = agentRuntimesLoading || refreshing;
-  const disabledRuntimeIds = useMemo(
-    () => new Set(appSettings.disabledRuntimeIds),
-    [appSettings.disabledRuntimeIds]
-  );
-
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await onRefreshAgentRuntimes();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const setRuntimeEnabled = async (runtimeId: string, enabled: boolean) => {
-    const nextDisabledRuntimeIds = enabled
-      ? appSettings.disabledRuntimeIds.filter((candidate) => candidate !== runtimeId)
-      : [...new Set([...appSettings.disabledRuntimeIds, runtimeId])];
-    setUpdatingRuntime(true);
-    try {
-      await onSetAppSettings({ disabledRuntimeIds: nextDisabledRuntimeIds });
-    } finally {
-      setUpdatingRuntime(false);
-    }
-  };
-
-  return (
-    <SettingsPane
-      id="agents"
-      title="Agents"
-      detail="Choose which coding agents Task Monki can use."
-      action={
-        <button
-          type="button"
-          className="outline-button button--sm"
-          disabled={refreshing}
-          aria-busy={refreshing}
-          onClick={() => void refresh()}
-        >
-          {refreshing ? 'Checking…' : 'Recheck'}
-        </button>
-      }
-    >
-      <div className="tm-settings__list">
-        {runtimes.map((runtime) => {
-          const runtimeId = runtime.preflight.runtime.id;
-          const isDisabled = disabledRuntimeIds.has(runtimeId);
-          const disableReason = isDisabled
-            ? undefined
-            : runtimeDisableReason(appSettings, runtimeId);
-          const isCodex = runtimeId === 'codex';
-          const executablePath = isCodex
-            ? appSettings.externalExecutables.codexExecutablePath
-            : (appSettings.runtimeExecutablePaths[runtimeId] ?? null);
-
-          return (
-            <AgentRuntimeSetting
-              key={runtimeId}
-              runtime={runtime}
-              enabled={!isDisabled}
-              executablePath={executablePath}
-              toggleDisabled={updatingRuntime || Boolean(disableReason)}
-              toggleDisabledReason={disableReason}
-              onSetEnabled={(enabled) => setRuntimeEnabled(runtimeId, enabled)}
-              onSetExecutablePath={(path) =>
-                isCodex
-                  ? onSetAppSettings({
-                      externalExecutables: { codexExecutablePath: path }
-                    })
-                  : onSetAppSettings({
-                      runtimeExecutablePaths: { [runtimeId]: path }
-                    })
-              }
-              tool={isCodex ? 'codex' : undefined}
-              toolStatus={isCodex ? externalToolStatus?.tools.codex : undefined}
-              onTestExternalTool={onTestExternalTool}
-            />
-          );
-        })}
-        {runtimes.length === 0 ? (
-          <div
-            className="tm-settings__empty"
-            role={catalogLoading ? 'status' : undefined}
-            aria-live={catalogLoading ? 'polite' : undefined}
-          >
-            {catalogLoading ? 'Checking agents…' : 'No agent runtimes found.'}
-          </div>
-        ) : null}
-      </div>
-    </SettingsPane>
-  );
-}
-
-function AgentRuntimeSetting({
-  runtime,
-  enabled,
-  executablePath,
-  toggleDisabled,
-  toggleDisabledReason,
-  onSetEnabled,
-  onSetExecutablePath,
-  tool,
-  toolStatus,
-  onTestExternalTool
-}: {
-  runtime: AgentRuntimeState;
-  enabled: boolean;
-  executablePath: string | null;
-  toggleDisabled: boolean;
-  toggleDisabledReason?: string;
-  onSetEnabled(enabled: boolean): void;
-  onSetExecutablePath(path: string | null): void;
-  tool?: ExternalToolId;
-  toolStatus?: ExternalToolProbeResult;
-  onTestExternalTool(input: TestExternalToolRequest): Promise<ExternalToolProbeResult>;
+/**
+ * Settings › Agents: This computer's agents, where the platform has it, and the Team section
+ * while the person is signed in to their team's hub: every runner of their teams, and their own
+ * connections there through the hub.
+ */
+function AgentsPane({ local, session, identities }: {
+  local?: LocalSettingsProps;
+  session?: HubSession;
+  identities?: RunnerIdentities;
 }) {
-  const readiness = runtimeReadinessView(runtime);
-  const statusId = `agent-runtime-${runtime.preflight.runtime.id}-status`;
-  // Each fact is its own word group, set apart by space rather than a separator.
-  const statusDetail = enabled
-    ? [
-        readiness.label,
-        runtime.preflight.runtimeVersion,
-        !readiness.canStart ? readiness.nextAction : undefined,
-        toggleDisabledReason
-      ].filter((part): part is string => Boolean(part))
-    : ['Disabled'];
+  const connections = session ? hubRunnerConnections(session, identities) : undefined;
+  // Each runner names its team where the person is in more than one.
+  const memberships = session?.member?.memberships ?? [];
+  const teams = memberships.length > 1 ? Object.fromEntries(memberships.map((membership) => [membership.organizationId, teamLabel(membership)])) : undefined;
+  // The directory's first read failed: the runners could not be read, rather than there being none.
+  const unread = session?.loaded && session.error && session.teamRunners.length === 0;
+  const team: TeamConnections | undefined = session ? {
+    ...(session.loaded && !unread ? { runners: session.teamRunners } : {}),
+    ...(unread ? { unread: { retry: () => void session.reload() } } : {}),
+    ...(teams ? { teams } : {}),
+    ...(connections ? { connections } : {})
+  } : undefined;
+  // This computer's connections, where the platform has it; the browser asks it nothing.
+  const thisComputer: ThisComputerAgents | undefined = local ? {
+    store: connectionsStore(local.host),
+    ops: local.host.ops,
+    onChooseSource: local.onChooseSource,
+    ...(local.connectionKeys ? { keys: local.connectionKeys } : {}),
+    ...(local.cover ? { cover: local.cover } : {}),
+    runtimes: local.runtimes,
+    runtimesLoading: local.agentRuntimesLoading,
+    settings: local.appSettings,
+    onSetAppSettings: local.onSetAppSettings,
+    onRecheck: local.onRefreshAgentRuntimes
+  } : undefined;
+  return <AgentsSettings {...(thisComputer ? { local: thisComputer } : {})} {...(team ? { team } : {})} />;
+}
 
+/** A section kept by This computer while its engine is not ready: its head, and the engine's line or block. */
+function coveredPane(section: SettingsSection, cover: ReactNode) {
+  return <SettingsPane id={section} title={APP_SECTIONS.find((item) => item.id === section)?.label ?? ''}>{cover}</SettingsPane>;
+}
+
+/**
+ * Settings › Repositories: each of the person's teams', then This computer's own where the
+ * platform has it, kept by its engine while that is not ready. The teams' lists are read once,
+ * as the pane opens.
+ */
+function RepositoriesPane({ local, session }: { local?: LocalSettingsProps; session?: HubSession }) {
+  const memberships = orderedTeams(session?.member?.memberships ?? []);
+  const read = useTeamRepositories(session?.client, memberships.map((team) => team.organizationId));
+  const sections = session ? <TeamRepositorySections client={session.client} teams={memberships} read={read} /> : undefined;
+  if (!local) return <SettingsPane id="repositories" title="Repositories">{sections}</SettingsPane>;
+  if (local.cover) {
+    return sections ? (
+      <SettingsPane id="repositories" title="Repositories">
+        {sections}
+        <SettingsSubsection title="This computer">{local.cover}</SettingsSubsection>
+      </SettingsPane>
+    ) : coveredPane('repositories', local.cover);
+  }
   return (
-    <article className="tm-agent-setting">
-      <div className="tm-agent-setting__summary">
-        <div className="tm-agent-setting__identity">
-          <div>
-            <h3>{runtime.preflight.runtime.displayName}</h3>
-            <p id={statusId}><FactLine facts={statusDetail} /></p>
-          </div>
-        </div>
-        <SettingsSwitch
-          label={`${runtime.preflight.runtime.displayName} enabled`}
-          checked={enabled}
-          disabled={toggleDisabled}
-          describedBy={toggleDisabledReason ? statusId : undefined}
-          onChange={onSetEnabled}
-        />
-      </div>
-
-      <details className="tm-agent-setting__details">
-        <summary>
-          <span className="tm-disclosure__label"><DisclosureChevron /><span>Executable</span></span>
-          <span>{executablePath ? 'Custom path' : 'Auto-detect'}</span>
-        </summary>
-        <div className="tm-agent-setting__editor">
-          <ExecutablePathEditor
-            label={`${runtime.preflight.runtime.displayName} executable`}
-            value={executablePath}
-            tool={tool}
-            status={toolStatus}
-            onSetPath={onSetExecutablePath}
-            onTest={onTestExternalTool}
-          />
-        </div>
-      </details>
-    </article>
+    <HostContext.Provider value={local.host}>
+      <RepositorySettings
+        repositories={local.repositories}
+        taskCounts={local.taskCounts}
+        addingRepository={local.addingRepository}
+        revealLabel={local.revealLabel}
+        onAddRepository={local.onAddRepository}
+        onRefreshRepository={local.onRefreshRepository}
+        onReconnectRepository={local.onReconnectRepository}
+        onDisconnectRepository={local.onDisconnectRepository}
+        onRevealRepository={local.onRevealRepository}
+        {...(local.gitLab ? { gitLab: local.gitLab } : {})}
+        {...(sections ? { teamSections: sections } : {})}
+      />
+    </HostContext.Provider>
   );
 }
 
+/** One of This computer's own sections, against its host. */
+function LocalSettingsSection({ section, local, openAgents }: { section: SettingsSection; local: LocalSettingsProps; openAgents(): void }) {
+  return (
+    <>
+      {section === 'profiles' ? (
+        <AgentProfilesSettings
+          profiles={local.appSettings.agentProfiles}
+          onSaveAgentProfile={local.onSaveAgentProfile}
+          onDeleteAgentProfile={local.onDeleteAgentProfile}
+        />
+      ) : null}
+      {section === 'models' ? <ModelSettings {...local} openAgents={openAgents} /> : null}
+      {section === 'tools' ? <ToolSettings {...local} /> : null}
+      {section === 'updates' ? <UpdateSettings {...local} /> : null}
+      {section === 'secrets' ? <PreviewSecretsSettings /> : null}
+    </>
+  );
+}
+
+/**
+ * Settings › Models: the five role defaults, each a row with its picker at the right, on its
+ * agent's active source. An agent that cannot run is said once, in a notice above them, with Go to
+ * Agents; the pickers keep their neutral rim. A role whose agent is off keeps it and says so under
+ * its picker; nothing falls back.
+ */
 function ModelSettings({
+  host,
   appSettings,
   onSetAppSettings,
   onDiscoverAgentRuntimeModels,
   models,
-  runtimes
-}: SettingsViewProps) {
-  const disabledRuntimeIds = useMemo(
-    () => new Set(appSettings.disabledRuntimeIds),
-    [appSettings.disabledRuntimeIds]
-  );
-  const enabledRuntimes = runtimes.filter(
-    (runtime) => !disabledRuntimeIds.has(runtime.preflight.runtime.id)
-  );
-  const enabledRuntimeIds = new Set(
-    enabledRuntimes.map((runtime) => runtime.preflight.runtime.id)
-  );
+  runtimes,
+  openAgents
+}: LocalSettingsProps & { openAgents(): void }) {
+  const disabledRuntimeIds = useMemo(() => new Set(appSettings.disabledRuntimeIds), [appSettings.disabledRuntimeIds]);
+  const enabledRuntimes = runtimes.filter((runtime) => !disabledRuntimeIds.has(runtime.preflight.runtime.id));
+  const enabledRuntimeIds = new Set(enabledRuntimes.map((runtime) => runtime.preflight.runtime.id));
   const enabledModels = models.filter((model) => enabledRuntimeIds.has(model.runtimeId));
-  const selected = selectSettingsModels(enabledModels, enabledRuntimes, appSettings);
-  const selectedPreviewRuntime = enabledRuntimes.find(
-    (runtime) =>
-      runtime.preflight.runtime.id === selected.previewRecipeGenerationRuntimeId
-  );
-  const previewUnavailableReason = selectedPreviewRuntime
-      ? runtimeExecutionUnavailableReason(
-          selectedPreviewRuntime,
-          'PREVIEW_AGENT',
-          { model: selected.selectedPreviewRecipeGenerationModel }
-        )
-      : undefined;
+  const selected = selectSettingsModels(enabledModels, runtimes, appSettings);
+  const { connections, catalogs, active = NO_ACTIVE_SOURCES } = useConnections(connectionsStore(host));
+  const connectionModels = connections ? withConnectionModels(enabledModels, catalogs) : enabledModels;
+  // Each picker groups by agent, on its active source, which Settings › Agents chooses.
+  const picker = {
+    runtimes: enabledRuntimes,
+    models: connectionModels,
+    ...(connections ? { connections, activeConnections: active, ...(catalogs ? { catalogs } : {}) } : {})
+  };
+  const modelFor = (runtimeId: string, modelId: string) =>
+    connectionModels.find((candidate) => candidate.runtimeId === runtimeId && candidate.id === modelId) ?? selectModel(enabledModels, undefined, runtimeId);
+  // The agents the roles run on that cannot start on their active source, each said once (DESIGN.md 5).
+  const onSources = runtimesOnActiveSources(enabledRuntimes, connections, active, catalogs);
+  const roleRuntimeIds = [
+    selected.defaultRuntimeId, selected.promptRefinementRuntimeId, selected.previewRecipeGenerationRuntimeId,
+    ...(selected.selectedReviewModel ? [selected.reviewRuntimeId] : []), selected.sideQuestionRuntimeId
+  ];
+  const cannotRun = [...new Set(roleRuntimeIds)].flatMap((runtimeId) => {
+    const runtime = onSources.find((candidate) => candidate.preflight.runtime.id === runtimeId);
+    // The words `runtimeExecutionUnavailableReason` gives for an agent that cannot start, whatever the role.
+    return runtime && !runtime.preflight.readiness.canStart ? [runtimeFact(runtime).text] : [];
+  });
+  // What a role shows with no model chosen: the agent's default model where its catalog names one.
+  const agentDefault = (runtimeId: string) => {
+    const runtime = runtimes.find((candidate) => candidate.preflight.runtime.id === runtimeId);
+    return connectionModels.find((model) => model.runtimeId === runtimeId && model.isDefault)?.displayName
+      ?? (runtime ? `${runtime.preflight.runtime.displayName} default` : undefined);
+  };
+  const row = (input: {
+    label: string;
+    runtimeId: string;
+    model: AgentModel | undefined;
+    effort?: string;
+    fallback?: string;
+    /** Under the picker: the agent is off, or the chosen model is no longer offered. */
+    note?: string;
+    reset?: { label: string; onReset(): void };
+    operation?: AgentExecutionOperation;
+    /** `effort`: the one shown, where the model offers it. */
+    onSelect(model: AgentModel | undefined, runtimeId: string, effort: string | undefined): void;
+    onEffort?(effort: string): void;
+  }) => {
+    const note = input.note ?? agentOffReason(appSettings, runtimes, input.runtimeId);
+    const fallback = input.fallback ?? agentDefault(input.runtimeId);
+    return (
+      <SettingsRow label={input.label}>
+        <div className="tm-model-row">
+          {input.reset ? <button type="button" className="ghost-button button--sm" onClick={input.reset.onReset}>{input.reset.label}</button> : null}
+          <div className="tm-model-row__picker">
+            <AgentModelSelector
+              label={input.label}
+              showRuntimeLabel={false}
+              // The agent's state is the notice's, above the rows: the trigger does not mark it again.
+              runtimeStated
+              runtimeId={input.runtimeId}
+              modelId={input.model?.id ?? ''}
+              {...(input.effort !== undefined ? { reasoningEffort: input.effort } : {})}
+              {...(fallback ? { fallbackSummary: fallback } : {})}
+              {...picker}
+              {...(input.operation ? {
+                runtimeUnavailableReason: (runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!),
+                modelUnavailableReason: (model: AgentModel, runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!, { model })
+              } : {})}
+              onDiscoverModels={onDiscoverAgentRuntimeModels}
+              onSelectionChange={(runtimeId, modelId, kept) => input.onSelect(modelFor(runtimeId, modelId), runtimeId, kept)}
+              {...(input.onEffort ? { onReasoningEffortChange: input.onEffort } : {})}
+            />
+            {note ? <small className="tm-agent-console__selection-error" role="status">{note}</small> : null}
+          </div>
+        </div>
+      </SettingsRow>
+    );
+  };
+  // A Preview agent or model the person chose that the catalog no longer offers; an agent that cannot
+  // start says why in the notice instead, since its catalog says nothing then.
+  const previewRuntime = enabledRuntimes.find((runtime) => runtime.preflight.runtime.id === selected.previewRecipeGenerationRuntimeId);
+  const previewGone = Boolean((appSettings.previewRecipeGenerationModel || appSettings.previewRecipeGenerationModelProvider)
+    && !selected.selectedPreviewRecipeGenerationModel
+    && (!previewRuntime || (previewRuntime.preflight.readiness.canStart && previewRuntime.preflight.readiness.checks.modelCatalog !== 'UNKNOWN')));
   return (
-    <SettingsPane
-      id="models"
-      title="Models"
-      detail="Defaults for implementation, prompt refinement, the Preview agent, review, and Ask."
-    >
-      <div className="tm-settings__list tm-model-defaults">
-        <AgentModelSetting
-          label="Implementation"
-          runtimeId={selected.defaultRuntimeId}
-          modelId={selected.selectedDefaultModel?.id ?? ''}
-          reasoningEffort={selected.selectedDefaultEffort}
-          models={enabledModels}
-          runtimes={enabledRuntimes}
-          onDiscoverModels={onDiscoverAgentRuntimeModels}
-          onSelectionChange={(runtimeId, modelId) => {
-            const nextModel =
-              enabledModels.find(
-                (candidate) => candidate.runtimeId === runtimeId && candidate.id === modelId
-              ) ?? selectModel(enabledModels, undefined, runtimeId);
-            onSetAppSettings({
-              defaultRuntimeId: runtimeId,
-              defaultModel: nextModel?.model ?? null,
-              defaultModelProvider: nextModel?.modelProvider ?? null,
-              defaultReasoningEffort: resolveReasoningEffort(nextModel, undefined) ?? null
-            });
-          }}
-          onReasoningEffortChange={(reasoningEffort) =>
-            onSetAppSettings({ defaultReasoningEffort: reasoningEffort || null })
-          }
-        />
-        <AgentModelSetting
-          label="Prompt refinement"
-          runtimeId={selected.promptRefinementRuntimeId}
-          modelId={selected.selectedPromptRefinementModel?.id ?? ''}
-          models={enabledModels}
-          runtimes={enabledRuntimes}
-          runtimeUnavailableReason={(runtime) =>
-            runtimeExecutionUnavailableReason(runtime, 'PROMPT_REFINEMENT')
-          }
-          onDiscoverModels={onDiscoverAgentRuntimeModels}
-          onSelectionChange={(runtimeId, modelId) => {
-            const nextModel =
-              enabledModels.find(
-                (candidate) => candidate.runtimeId === runtimeId && candidate.id === modelId
-              ) ?? selectModel(enabledModels, undefined, runtimeId);
-            onSetAppSettings({
-              promptRefinementRuntimeId: runtimeId,
-              promptRefinementModel: nextModel?.model ?? null,
-              promptRefinementModelProvider: nextModel?.modelProvider ?? null
-            });
-          }}
-        />
-        <AgentModelSetting
-          label="Preview agent"
-          runtimeId={selected.previewRecipeGenerationRuntimeId}
-          modelId={selected.selectedPreviewRecipeGenerationModel?.id ?? ''}
-          fallbackSummary={
-            selected.selectedPreviewRecipeGenerationModel
-              ? undefined
-              : enabledRuntimes.some(
-                    (runtime) =>
-                      runtime.preflight.runtime.id ===
-                      selected.previewRecipeGenerationRuntimeId
-                  )
-                ? (appSettings.previewRecipeGenerationModel ?? undefined)
-                : (appSettings.previewRecipeGenerationModel ?? 'Choose a model')
-          }
-          selectionUnavailable={Boolean(
-            !enabledRuntimes.some(
-              (runtime) =>
-                runtime.preflight.runtime.id ===
-                selected.previewRecipeGenerationRuntimeId
-            ) ||
-              ((appSettings.previewRecipeGenerationModel ||
-                appSettings.previewRecipeGenerationModelProvider) &&
-                !selected.selectedPreviewRecipeGenerationModel &&
-                selectedPreviewRuntime?.preflight.readiness.checks.modelCatalog !== 'UNKNOWN') ||
-              previewUnavailableReason
-          )}
-          selectionUnavailableMessage={
-            previewUnavailableReason ??
-            'The selected Preview agent or model is no longer available. Choose another selection.'
-          }
-          models={enabledModels}
-          runtimes={enabledRuntimes}
-          runtimeUnavailableReason={(runtime) =>
-            runtimeExecutionUnavailableReason(runtime, 'PREVIEW_AGENT')
-          }
-          modelUnavailableReason={(model, runtime) =>
-            runtimeExecutionUnavailableReason(
-              runtime,
-              'PREVIEW_AGENT',
-              { model }
-            )
-          }
-          onDiscoverModels={onDiscoverAgentRuntimeModels}
-          onSelectionChange={(runtimeId, modelId) => {
-            const nextModel =
-              enabledModels.find(
-                (candidate) => candidate.runtimeId === runtimeId && candidate.id === modelId
-              ) ?? selectModel(enabledModels, undefined, runtimeId);
-            onSetAppSettings({
-              previewRecipeGenerationRuntimeId: runtimeId,
-              previewRecipeGenerationModel: nextModel?.model ?? null,
-              previewRecipeGenerationModelProvider: nextModel?.modelProvider ?? null
-            });
-          }}
-        />
+    <SettingsPane id="models" title="Models">
+      {cannotRun.length ? (
+        <div className="tm-error tm-error--action" role="status">
+          <span className="tm-fact-line">{cannotRun.map((reason) => <span key={reason}>{reason}</span>)}</span>
+          <button type="button" className="ghost-button button--sm" onClick={openAgents}>Go to Agents</button>
+        </div>
+      ) : null}
+      <div className="tm-settings__list">
+        {row({
+          label: 'Implementation',
+          runtimeId: selected.defaultRuntimeId,
+          model: selected.selectedDefaultModel,
+          effort: selected.selectedDefaultEffort,
+          onSelect: (model, runtimeId, effort) => void onSetAppSettings({
+            defaultRuntimeId: runtimeId,
+            defaultModel: model?.model ?? null,
+            defaultModelProvider: model?.modelProvider ?? null,
+            defaultReasoningEffort: resolveReasoningEffort(model, effort) ?? null
+          }),
+          onEffort: (reasoningEffort) => void onSetAppSettings({ defaultReasoningEffort: reasoningEffort || null })
+        })}
+        {row({
+          label: 'Prompt refinement',
+          runtimeId: selected.promptRefinementRuntimeId,
+          model: selected.selectedPromptRefinementModel,
+          operation: 'PROMPT_REFINEMENT',
+          onSelect: (model, runtimeId) => void onSetAppSettings({
+            promptRefinementRuntimeId: runtimeId,
+            promptRefinementModel: model?.model ?? null,
+            promptRefinementModelProvider: model?.modelProvider ?? null
+          })
+        })}
+        {row({
+          label: 'Preview agent',
+          runtimeId: selected.previewRecipeGenerationRuntimeId,
+          model: selected.selectedPreviewRecipeGenerationModel,
+          ...(appSettings.previewRecipeGenerationModel && !selected.selectedPreviewRecipeGenerationModel ? { fallback: appSettings.previewRecipeGenerationModel } : {}),
+          ...(previewGone ? { note: 'No longer available' } : {}),
+          operation: 'PREVIEW_AGENT',
+          onSelect: (model, runtimeId) => void onSetAppSettings({
+            previewRecipeGenerationRuntimeId: runtimeId,
+            previewRecipeGenerationModel: model?.model ?? null,
+            previewRecipeGenerationModelProvider: model?.modelProvider ?? null
+          })
+        })}
         {/* Until a model is chosen here, each review runs on its task's own model. */}
-        <AgentModelSetting
-          label="Review"
-          runtimeId={selected.reviewRuntimeId}
-          modelId={selected.selectedReviewModel?.id ?? ''}
-          fallbackSummary={selected.selectedReviewModel ? undefined : 'Each task\'s model'}
-          reasoningEffort={selected.selectedReviewEffort}
-          reset={selected.selectedReviewModel ? {
-            label: 'Use each task\'s model',
-            onReset: () => onSetAppSettings({ reviewRuntimeId: null, reviewModel: null, reviewModelProvider: null, reviewReasoningEffort: null })
-          } : undefined}
-          models={enabledModels}
-          runtimes={enabledRuntimes}
-          runtimeUnavailableReason={(runtime) =>
-            runtimeExecutionUnavailableReason(runtime, 'REVIEW')
-          }
-          onDiscoverModels={onDiscoverAgentRuntimeModels}
-          onSelectionChange={(runtimeId, modelId) => {
-            const nextModel =
-              enabledModels.find(
-                (candidate) => candidate.runtimeId === runtimeId && candidate.id === modelId
-              ) ?? selectModel(enabledModels, undefined, runtimeId);
-            onSetAppSettings({
-              reviewRuntimeId: runtimeId,
-              reviewModel: nextModel?.model ?? null,
-              reviewModelProvider: nextModel?.modelProvider ?? null,
-              reviewReasoningEffort: resolveReasoningEffort(nextModel, undefined) ?? null
-            });
-          }}
-          onReasoningEffortChange={(reasoningEffort) =>
-            onSetAppSettings({ reviewReasoningEffort: reasoningEffort || null })
-          }
-        />
+        {row({
+          label: 'Review',
+          runtimeId: selected.reviewRuntimeId,
+          model: selected.selectedReviewModel,
+          effort: selected.selectedReviewEffort,
+          ...(selected.selectedReviewModel ? {
+            reset: {
+              label: 'Use each task\'s model',
+              onReset: () => void onSetAppSettings({ reviewRuntimeId: null, reviewModel: null, reviewModelProvider: null, reviewReasoningEffort: null })
+            }
+          } : { fallback: 'Each task\'s model', note: '' }),
+          operation: 'REVIEW',
+          onSelect: (model, runtimeId, effort) => void onSetAppSettings({
+            reviewRuntimeId: runtimeId,
+            reviewModel: model?.model ?? null,
+            reviewModelProvider: model?.modelProvider ?? null,
+            reviewReasoningEffort: resolveReasoningEffort(model, effort) ?? null
+          }),
+          onEffort: (reasoningEffort) => void onSetAppSettings({ reviewReasoningEffort: reasoningEffort || null })
+        })}
         {/* Ask starts here; each question can still pick another model in its panel. */}
-        <AgentModelSetting
-          label="Ask"
-          runtimeId={selected.sideQuestionRuntimeId}
-          modelId={selected.selectedSideQuestionModel?.id ?? ''}
-          reasoningEffort={selected.selectedSideQuestionEffort}
-          models={enabledModels}
-          runtimes={enabledRuntimes}
-          runtimeUnavailableReason={(runtime) =>
-            runtimeExecutionUnavailableReason(runtime, 'SIDE_QUESTION')
-          }
-          onDiscoverModels={onDiscoverAgentRuntimeModels}
-          onSelectionChange={(runtimeId, modelId) => {
-            const nextModel =
-              enabledModels.find(
-                (candidate) => candidate.runtimeId === runtimeId && candidate.id === modelId
-              ) ?? selectModel(enabledModels, undefined, runtimeId);
-            onSetAppSettings({
-              sideQuestionRuntimeId: runtimeId,
-              sideQuestionModel: nextModel?.model ?? null,
-              sideQuestionModelProvider: nextModel?.modelProvider ?? null,
-              sideQuestionReasoningEffort: resolveReasoningEffort(nextModel, undefined) ?? null
-            });
-          }}
-          onReasoningEffortChange={(reasoningEffort) =>
-            // Choosing an effort makes the whole selection explicit, so it stops following the implementation default.
-            onSetAppSettings({
-              sideQuestionRuntimeId: selected.sideQuestionRuntimeId,
-              sideQuestionModel: selected.selectedSideQuestionModel?.model ?? null,
-              sideQuestionModelProvider: selected.selectedSideQuestionModel?.modelProvider ?? null,
-              sideQuestionReasoningEffort: reasoningEffort || null
-            })
-          }
-        />
+        {row({
+          label: 'Ask',
+          runtimeId: selected.sideQuestionRuntimeId,
+          model: selected.selectedSideQuestionModel,
+          effort: selected.selectedSideQuestionEffort,
+          operation: 'SIDE_QUESTION',
+          onSelect: (model, runtimeId, effort) => void onSetAppSettings({
+            sideQuestionRuntimeId: runtimeId,
+            sideQuestionModel: model?.model ?? null,
+            sideQuestionModelProvider: model?.modelProvider ?? null,
+            sideQuestionReasoningEffort: resolveReasoningEffort(model, effort) ?? null
+          }),
+          // Choosing an effort makes the whole selection explicit, so it stops following the implementation default.
+          onEffort: (reasoningEffort) => void onSetAppSettings({
+            sideQuestionRuntimeId: selected.sideQuestionRuntimeId,
+            sideQuestionModel: selected.selectedSideQuestionModel?.model ?? null,
+            sideQuestionModelProvider: selected.selectedSideQuestionModel?.modelProvider ?? null,
+            sideQuestionReasoningEffort: reasoningEffort || null
+          })
+        })}
       </div>
     </SettingsPane>
   );
@@ -666,116 +622,28 @@ function ToolSettings({
   onSetAppSettings,
   externalToolStatus,
   onRefreshExternalTools,
-  onTestExternalTool,
-  runtimes
-}: SettingsViewProps) {
-  const [refreshing, setRefreshing] = useState(false);
-  const pendingSettings = runtimeReadinessView(
-    runtimes.find((runtime) => runtime.preflight.runtime.id === 'codex')
-  ).warnings.find((warning) => warning.code === 'RUNTIME_RESTART_REQUIRED');
-
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await onRefreshExternalTools();
-    } finally {
-      setRefreshing(false);
-    }
-  };
+  onTestExternalTool
+}: LocalSettingsProps) {
+  const recheck = useAction();
 
   return (
     <SettingsPane
       id="tools"
       title="Tools"
-      detail="Repository delivery and Codex integrations."
-      action={
-        <button
-          type="button"
-          className="outline-button button--sm"
-          disabled={refreshing}
-          aria-busy={refreshing}
-          onClick={() => void refresh()}
-        >
-          {refreshing ? 'Checking…' : 'Recheck'}
-        </button>
-      }
+      action={<ActionButton action={recheck} className="outline-button button--sm" label="Recheck" busyLabel="Checking…" onRun={onRefreshExternalTools} />}
     >
-      <SettingsSubsection title="Executables">
-        <div className="tm-settings__list">
-          <ExecutableToolSetting
-            tool="git"
-            label="Git"
-            hint="Required for repository evidence"
-            value={appSettings.externalExecutables.gitExecutablePath}
-            status={externalToolStatus?.tools.git}
-            onSetPath={(gitExecutablePath) =>
-              onSetAppSettings({ externalExecutables: { gitExecutablePath } })
-            }
-            onTest={onTestExternalTool}
-          />
-          <ExecutableToolSetting
-            tool="gh"
-            label="GitHub CLI"
-            hint="Used for pull requests and delivery evidence"
-            value={appSettings.externalExecutables.ghExecutablePath}
-            status={externalToolStatus?.tools.gh}
-            onSetPath={(ghExecutablePath) =>
-              onSetAppSettings({ externalExecutables: { ghExecutablePath } })
-            }
-            onTest={onTestExternalTool}
-          />
-          <ExecutableToolSetting
-            tool="glab"
-            label="GitLab CLI"
-            hint="Used for merge requests and delivery evidence"
-            value={appSettings.externalExecutables.glabExecutablePath}
-            status={externalToolStatus?.tools.glab}
-            onSetPath={(glabExecutablePath) =>
-              onSetAppSettings({ externalExecutables: { glabExecutablePath } })
-            }
-            onTest={onTestExternalTool}
-          />
-        </div>
-      </SettingsSubsection>
-
-      <SettingsSubsection title="Codex integrations">
-        {pendingSettings ? (
-          <p className="form-warning" role="status">{pendingSettings.message}</p>
-        ) : null}
-        <div className="tm-settings__list">
-          <ChoiceSettingRow
-            label="Internet access"
-            description="Live enables web search and internet access for Design commands. Cached search keeps Design commands offline."
-            value={appSettings.codexExternalTools.webSearchMode}
-            options={[
-              { value: 'disabled', label: 'Off' },
-              { value: 'cached', label: 'Cached search' },
-              { value: 'live', label: 'Live' }
-            ]}
-            onChange={(webSearchMode) =>
-              onSetAppSettings({ codexExternalTools: { webSearchMode } })
-            }
-          />
-          <SettingsSwitchRow
-            label="MCP servers"
-            checked={appSettings.codexExternalTools.mcpServers === 'all'}
-            onChange={(checked) =>
-              onSetAppSettings({
-                codexExternalTools: { mcpServers: checked ? 'all' : 'disabled' }
-              })
-            }
-          />
-          <SettingsSwitchRow
-            label="Apps and connectors"
-            checked={appSettings.codexExternalTools.apps === 'enabled'}
-            onChange={(checked) =>
-              onSetAppSettings({
-                codexExternalTools: { apps: checked ? 'enabled' : 'disabled' }
-              })
-            }
-          />
-        </div>
-      </SettingsSubsection>
+      <ActionError error={recheck.error} />
+      <div className="tm-settings__list">
+        <ExecutableSetting
+          title="Git"
+          // Its state is its fact: the version, "Not found" or "Could not run".
+          fact={toolFact(externalToolStatus?.tools.git)}
+          label="Git executable"
+          value={appSettings.externalExecutables.gitExecutablePath}
+          test={{ tool: 'git', ...(externalToolStatus?.tools.git ? { status: externalToolStatus.tools.git } : {}), run: onTestExternalTool }}
+          onSetPath={(gitExecutablePath) => onSetAppSettings({ externalExecutables: { gitExecutablePath } })}
+        />
+      </div>
     </SettingsPane>
   );
 }
@@ -787,8 +655,10 @@ function UpdateSettings({
   onCheckForSoftwareUpdates,
   onDownloadSoftwareUpdate,
   onInstallSoftwareUpdate
-}: SettingsViewProps) {
+}: LocalSettingsProps) {
   const busy = ['checking', 'downloading'].includes(softwareUpdateState.status);
+  const check = useAction();
+  const update = useAction();
   const version = softwareUpdateState.availableVersion;
   const canCheck = !version && softwareUpdateState.status !== 'unavailable';
   const updateAction =
@@ -806,17 +676,8 @@ function UpdateSettings({
     <SettingsPane
       id="updates"
       title="Updates"
-      detail="Keep Task Monki current on this device."
       action={canCheck ? (
-        <button
-          type="button"
-          className="outline-button button--sm"
-          disabled={busy}
-          aria-busy={softwareUpdateState.status === 'checking'}
-          onClick={() => void onCheckForSoftwareUpdates()}
-        >
-          {softwareUpdateState.status === 'checking' ? 'Checking…' : 'Check now'}
-        </button>
+        <ActionButton action={check} className="outline-button button--sm" label="Check now" busyLabel="Checking…" disabled={busy} onRun={onCheckForSoftwareUpdates} />
       ) : undefined}
     >
       <div className="tm-settings__list" aria-live="polite">
@@ -828,13 +689,7 @@ function UpdateSettings({
         {version && softwareUpdateState.status !== 'up-to-date' ? (
           <SettingsRow label={`Version ${version}`} description={updateAvailableDetail(softwareUpdateState)}>
             {updateAction ? (
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => void updateAction.run()}
-              >
-                {updateAction.label}
-              </button>
+              <ActionButton action={update} className="primary-button" label={updateAction.label} onRun={updateAction.run} />
             ) : softwareUpdateState.status === 'downloading' ? (
               <span className="tm-update-settings__value">
                 {Math.round(softwareUpdateState.progress?.percent ?? 0)}%
@@ -887,18 +742,17 @@ function updateAvailableDetail(state: SoftwareUpdateState): string {
 }
 
 function AppearanceSettings({
-  theme,
-  onSetTheme,
-  onPreviewThemePreset,
-  appSettings,
-  onSetAppSettings
-}: SettingsViewProps) {
+  appearance,
+  onChange,
+  onPreviewThemePreset
+}: AppearanceSettingsProps) {
+  const { theme } = appearance;
   const [previewThemePreset, setPreviewThemePreset] = useState<ThemePreset | null>(null);
   const prefersDark =
     typeof window !== 'undefined' &&
     (window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
   const resolvedPreviewMode = resolveTheme(theme, prefersDark);
-  const persistedThemePreset = resolveThemePreset(appSettings.themePreset);
+  const persistedThemePreset = resolveThemePreset(appearance.themePreset);
   const activeThemePreset = previewThemePreset ?? persistedThemePreset;
   const previewTheme = useCallback((themePreset: ThemePreset | null) => {
     setPreviewThemePreset(themePreset);
@@ -913,7 +767,7 @@ function AppearanceSettings({
               value={persistedThemePreset}
               mode={resolvedPreviewMode}
               onPreview={previewTheme}
-              onChange={(themePreset) => onSetAppSettings({ themePreset })}
+              onChange={(themePreset) => onChange({ themePreset })}
             />
           </SettingsRow>
           <SettingsRow label="Mode" description={theme === 'device' ? `Follows the system, now ${resolvedPreviewMode}` : undefined}>
@@ -924,7 +778,7 @@ function AppearanceSettings({
                   type="button"
                   className="segmented__btn"
                   aria-pressed={theme === option}
-                  onClick={() => onSetTheme(option)}
+                  onClick={() => void onChange({ theme: option })}
                 >
                   {option === 'device' ? 'Device' : option === 'light' ? 'Light' : 'Dark'}
                 </button>
@@ -1000,6 +854,7 @@ function ThemePresetPicker({
   };
 
   useEffect(() => () => onPreview(null), [onPreview]);
+  const menu = usePresence(open);
 
   const closeWhenFocusLeaves = (event: FocusEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget)) cancelPreview();
@@ -1056,8 +911,8 @@ function ThemePresetPicker({
         <span>{selected.label}</span>
         <UiChevronDownIcon open={open} size={13} />
       </button>
-      {open ? (
-        <div className="tm-theme-picker__menu" role="listbox" aria-label="Theme preset">
+      {menu.mounted ? (
+        <div className="tm-theme-picker__menu" {...menu.props} role="listbox" aria-label="Theme preset">
           {groups.map((group) => (
             <div key={group} className="tm-theme-picker__group" role="group" aria-label={group}>
               <div className="tm-theme-picker__group-label">{group}</div>
@@ -1124,320 +979,4 @@ function ThemePreview({ preset, mode }: { preset: string; mode: 'light' | 'dark'
       </div>
     </section>
   );
-}
-
-
-function SettingsSubsection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="tm-settings__subsection">
-      <h3>{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function SettingsSwitchRow({
-  label,
-  checked,
-  onChange
-}: {
-  label: string;
-  checked: boolean;
-  onChange(checked: boolean): void;
-}) {
-  return (
-    <SettingsRow label={label}>
-      <SettingsSwitch label={label} checked={checked} onChange={onChange} />
-    </SettingsRow>
-  );
-}
-
-function SettingsSwitch({
-  label,
-  checked,
-  disabled = false,
-  describedBy,
-  onChange
-}: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  describedBy?: string;
-  onChange(checked: boolean): void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`network-toggle__switch ${checked ? 'network-toggle__switch--on' : ''}`}
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      aria-describedby={describedBy}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-    >
-      <span />
-    </button>
-  );
-}
-
-function ChoiceSettingRow<Value extends string>({
-  label,
-  description,
-  value,
-  options,
-  onChange
-}: {
-  label: string;
-  description?: string;
-  value: Value;
-  options: Array<{ value: Value; label: string }>;
-  onChange(value: Value): void;
-}) {
-  return (
-    <label className="tm-settings__row">
-      <span className="tm-settings__label">
-        <span className="tm-settings__k">{label}</span>
-        {description ? <span className="tm-settings__description">{description}</span> : null}
-      </span>
-      <select
-        className="tm-settings__select tm-settings__select--compact"
-        value={value}
-        aria-label={label}
-        aria-description={description}
-        onChange={(event) => onChange(event.target.value as Value)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function ExecutableToolSetting({
-  tool,
-  label,
-  hint,
-  value,
-  status,
-  onSetPath,
-  onTest
-}: {
-  tool: ExternalToolId;
-  label: string;
-  hint: string;
-  value: string | null;
-  status?: ExternalToolProbeResult;
-  onSetPath(path: string | null): void;
-  onTest(input: TestExternalToolRequest): Promise<ExternalToolProbeResult>;
-}) {
-  const availability = describeExternalToolAvailability(status);
-
-  return (
-    <div className="tm-executable-setting">
-      <div className="tm-executable-setting__head">
-        <div>
-          <h4>{label}</h4>
-          <p>{hint}</p>
-        </div>
-        <span className="tm-settings-status">
-          {availability.label}
-        </span>
-      </div>
-      <ExecutablePathEditor
-        label={`${label} executable`}
-        value={value}
-        tool={tool}
-        status={status}
-        onSetPath={onSetPath}
-        onTest={onTest}
-      />
-    </div>
-  );
-}
-
-export function ExecutablePathEditor({
-  label,
-  value,
-  tool,
-  status,
-  onSetPath,
-  onTest
-}: {
-  label: string;
-  value: string | null;
-  tool?: ExternalToolId;
-  status?: ExternalToolProbeResult;
-  onSetPath(path: string | null): void;
-  onTest(input: TestExternalToolRequest): Promise<ExternalToolProbeResult>;
-}) {
-  const savedPath = value ?? '';
-  const [mode, setMode] = useState<'auto' | 'custom'>(savedPath ? 'custom' : 'auto');
-  const [draftPath, setDraftPath] = useState(savedPath);
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<ExternalToolProbeResult>();
-  const [feedback, setFeedback] = useState<ExecutableTestFeedback>();
-
-  useEffect(() => {
-    setMode(savedPath ? 'custom' : 'auto');
-    setDraftPath(savedPath);
-    setTestResult(undefined);
-    setFeedback(undefined);
-  }, [savedPath]);
-
-  const normalizedDraft = draftPath.trim();
-  const pendingPath = mode === 'auto' ? null : normalizedDraft;
-  const canSave =
-    (mode === 'auto' && value !== null) ||
-    (mode === 'custom' && Boolean(normalizedDraft) && normalizedDraft !== savedPath);
-  const displayStatus = selectExecutableDisplayStatus(status, testResult);
-  const metadata = [displayStatus?.resolvedPath, displayStatus?.version].filter((part): part is string => Boolean(part));
-
-  const runTest = async () => {
-    if (!tool) return;
-    setTesting(true);
-    setFeedback({ state: 'running' });
-    try {
-      const result = await onTest(buildExecutableTestRequest(tool, mode, draftPath));
-      setTestResult(result);
-      setFeedback(
-        result.status === 'ok'
-          ? { state: 'passed' }
-          : {
-              state: 'failed',
-              message: result.error ?? 'The executable could not be verified.'
-            }
-      );
-    } catch (caught) {
-      setTestResult(undefined);
-      setFeedback({
-        state: 'failed',
-        message: caught instanceof Error ? caught.message : 'The executable test could not run.'
-      });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  return (
-    <div className="tm-executable-editor">
-      {metadata.length ? (
-        <div className="tm-executable-editor__meta">
-          {metadata.map((part, index) => <span key={index}>{index > 0 ? ' ' : null}{part}</span>)}
-        </div>
-      ) : null}
-      <div className="tm-executable-editor__controls">
-        <select
-          className="tm-settings__select tm-settings__select--compact"
-          value={mode}
-          aria-label={`${label} mode`}
-          onChange={(event) => {
-            const nextMode = event.target.value === 'custom' ? 'custom' : 'auto';
-            setMode(nextMode);
-            setTestResult(undefined);
-            setFeedback(undefined);
-            if (nextMode === 'auto') setDraftPath('');
-          }}
-        >
-          <option value="auto">Auto</option>
-          <option value="custom">Custom</option>
-        </select>
-        {mode === 'custom' ? (
-          <input
-            className="tm-settings__input"
-            value={draftPath}
-            placeholder="/path/to/executable"
-            aria-label={`${label} path`}
-            onChange={(event) => {
-              setDraftPath(event.target.value);
-              setTestResult(undefined);
-              setFeedback(undefined);
-            }}
-          />
-        ) : null}
-        <div className="tm-executable-editor__actions">
-          {canSave ? (
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => onSetPath(pendingPath)}
-            >
-              Save
-            </button>
-          ) : null}
-          {tool ? (
-            <button
-              type="button"
-              className="outline-button"
-              disabled={testing}
-              aria-busy={testing}
-              onClick={() => void runTest()}
-            >
-              Test
-            </button>
-          ) : null}
-        </div>
-      </div>
-      {feedback ? (
-        <div
-          className={`tm-executable-editor__feedback tm-executable-editor__feedback--${feedback.state}`}
-          role={feedback.state === 'failed' ? 'alert' : 'status'}
-          aria-live={feedback.state === 'failed' ? 'assertive' : 'polite'}
-        >
-          <StatusGlyph
-            kind={
-              feedback.state === 'running'
-                ? 'working'
-                : feedback.state === 'passed'
-                  ? 'verified'
-                  : 'blocked'
-            }
-          />
-          {feedback.state === 'running'
-            ? 'Testing…'
-            : feedback.state === 'passed'
-              ? 'Test passed'
-              : `Test failed: ${feedback.message}`}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-type ExecutableTestFeedback =
-  | { state: 'running' }
-  | { state: 'passed' }
-  | { state: 'failed'; message: string };
-
-export function describeExternalToolAvailability(
-  status: ExternalToolProbeResult | undefined
-): { tone: 'ok' | 'error' | 'muted'; label: string } {
-  if (!status) {
-    return { tone: 'muted', label: 'Not checked' };
-  }
-  if (status.status === 'ok') {
-    return { tone: 'ok', label: 'Available' };
-  }
-  return status.required
-    ? { tone: 'error', label: 'Unavailable' }
-    : { tone: 'muted', label: 'Optional' };
-}
-
-function runtimeDisableReason(
-  appSettings: TaskManagerAppSettings,
-  runtimeId: string
-): string | undefined {
-  const purposes = [
-    appSettings.defaultRuntimeId === runtimeId ? 'Implementation' : undefined,
-    appSettings.promptRefinementRuntimeId === runtimeId ? 'Prompt refinement' : undefined,
-    appSettings.previewRecipeGenerationRuntimeId === runtimeId
-      ? 'Preview agent'
-      : undefined,
-    appSettings.reviewRuntimeId === runtimeId ? 'Review' : undefined
-  ].filter((purpose): purpose is string => Boolean(purpose));
-
-  return purposes.length > 0 ? `Used by ${purposes.join(', ')}.` : undefined;
 }

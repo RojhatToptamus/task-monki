@@ -64,6 +64,21 @@ Domain stores remain authoritative for product state.
 Do not store the same mutable value in two owners.
 Renderer state is a projection of these owners.
 
+Every owner above runs in the host process, a utility process on the desktop. Provider processes are the
+host's children, each started through the owned-process launcher, which stops
+its process group if the host dies. Electron main runs no provider.
+
+### A provider process per connection
+
+An adapter runs its system connection in the runtime's own process and every
+other connection in a process of its own (`ConnectionProcesses`,
+`src/core/agent/connectionProcesses.ts`). A connection's process stops after five
+idle minutes. At most `MAX_CONNECTION_PROCESSES` run per runtime: a connection
+that needs another stops the one idle longest, and when none is idle the call is
+refused with `TurnCapacityError`. The open conversation and composer focus warm
+the task's process (`warmTask`) only in a free slot, so a warm-up stops no other
+process.
+
 ## Runtime identity
 
 Keep these identities separate:
@@ -79,6 +94,42 @@ A Task keeps its runtime for the life of its provider session.
 A continuation does not replace that runtime.
 A detached review can use another explicit runtime and session.
 
+A connection is the account or key a session runs on, a fourth identity
+beside these: a session records it, and the account's opaque hash, when it
+starts, and keeps both to its end. None is the runtime's system connection, the
+person's own login. A turn
+names its connection in its settings (`connectionId`); one whose connection or
+account is not its session's starts a new session with the handoff's prompt
+(`buildHandoffPrompt`): the task's description and linked item, the person's
+message, and what Task Monki observed (the branch's commits since the base, the
+latest Git snapshot's counts and changed files, how the last turn ended, the
+latest checks). `ConnectionService` (`src/core/connections`) admits
+each turn's connection before anything starts: a missing, expired or refused
+one refuses the turn in fixed words, holds the task's queue, and nothing falls
+back to another connection or to a key in the environment. A system
+connection's turns are its runtime's to decide: the person signs it in outside
+Task Monki. Each
+connection's catalog says whether a turn can start on it (`state`, `startable`,
+`unavailableReason`) from its own state, so a connected plan starts while the
+person's own login is signed out; Discourse reads each agent's runtime as its
+connection is ready, with that connection's models. A turn is admitted until its run is recorded:
+Disconnect closes admission at once and stops every turn on the connection,
+admitted ones included. Each provider has one active source (
+`provider_active_sources`, by owner): a turn, review, Ask, refinement, Preview agent turn or
+Discourse job that names no connection runs on it, and with none set on the
+system connection; switching it applies from each task's next turn, in a new
+session, since a session keeps its connection. Each adapter resolves a
+connection's launch (home, or a key borrowed from
+main for one launch) through `connectionResolver`, and reports sign-in,
+account, models and sign-out through its `connections`. An adapter throws
+`AgentConnectionRefusedError` when its provider refuses a turn for the
+connection's sign-in or key as it starts; a refusal after the turn started is
+marked `connectionRefusal` (`SIGN_IN` or `KEY`) on a task turn's
+`AGENT_RUN_FAILED` and `run.terminal` payloads, or on a runtime turn's
+`TERMINAL` event. Either way the connection turns `expired`, or `error` with
+`KEY_REFUSED`, the task's queue is held, and the run ends in the connection's
+fixed words; a usage limit is no refusal. A turn's connection is resolved once, as it starts; the next turn resolves its own.
+
 ## Application composition
 
 `src/core/app/AgentRuntimeComposition.ts` creates the built-in adapters.
@@ -87,7 +138,10 @@ A detached review can use another explicit runtime and session.
 and the service creates one `AgentOrchestrator` over those stores.
 
 The registry owns initialization, shutdown, lookup, catalogs, and readiness.
-It does not own workflow prompts or domain state.
+It does not own workflow prompts or domain state. Besides each runtime's
+catalog, it keeps each connection's models from its last start, named by
+connection and model, read when a sign-in ends or Settings › Agents opens
+and never by starting a process to fill the picker.
 
 ## Shared turn boundary
 
@@ -119,7 +173,7 @@ Each provider adapter can implement these shared operations:
 - stop its owned processes.
 
 An adapter can also expose native optional operations.
-Examples include steering, fork, session controls, goals, and subagents.
+Examples include steering, fork, session controls, and subagents.
 The shared boundary does not pretend that every provider supports them.
 
 ## Workflow paths
@@ -267,12 +321,20 @@ It stores:
 - runs and delivery state.
 - scheduler entries.
 - items and interactions.
-- goals, plans, usage, settings, and subagent observations.
+- plans, usage, settings, and subagent observations.
 - bounded artifacts and telemetry references.
 - owner-scoped events.
 
 The runtime record does not own Task or Design domain state.
 Task projections can derive their provider view from the runtime store.
+
+A turn's streamed words leave the adapter as `run.output` events once they
+pass its credential redaction, carry included: a run's first words after a
+quiet interval at once, the rest within 50 ms together (`LiveRunOutput`,
+`src/core/agent/runOutput.ts`). They are live telemetry. The
+run's output artifact keeps the same redacted text in batches, apart from
+them, and is what Ask history, Discourse answers and runtime turns read after
+the turn.
 
 ### Session record
 
@@ -292,11 +354,28 @@ A run record includes its exact scope, purpose, generation key,
 delivery phase, provider turn identity, and terminal state.
 It also contains the ordered attachment selection and path-free delivery evidence.
 
+A run records what it was billed to as it starts: its connection, kind,
+plan and account hash then, never the account's name, which outlive a later
+sign-out. A
+refinement's answer and a Discourse job carry their run's billing too.
+
 Read-only runs keep repository integrity evidence.
 Design runs keep exact app-owned tool grants.
 Task runs can keep bounded Task projection details.
 
 The run record does not store attachment paths or bytes.
+
+### Interaction record
+
+An adapter records a provider's approval request or question through the
+Task runtime access, whatever its runtime. The record puts the run and session
+in `AWAITING_APPROVAL` or `AWAITING_USER_INPUT`. A request the person can
+answer also records `AGENT_INTERACTION_REQUESTED` as the task's own event, in
+the same transaction: the task's projection, its card and the Inbox show the
+wait until the request resolves. A request with no answer for the person (an
+unregistered dynamic tool, a malformed or secret question) leaves the task as
+it was; Codex and OpenCode answer one at once. The adapter records the turn's
+resumption once no request of the run remains.
 
 ### Bounds
 
@@ -333,6 +412,7 @@ Durable protocol references and local evidence remain.
 Cancellation stops admission first.
 It then asks the adapter to interrupt native work.
 An uncertain cancellation uses reconciliation, not resend.
+A Stop that reaches a turn that already ended returns with no error.
 
 ## Attachment contract
 
@@ -416,6 +496,138 @@ Share it only when ordering, redaction, failure, and cleanup are identical.
 Exact provider behavior belongs in
 `docs/architecture/PROVIDER_RUNTIME_COMPATIBILITY.md`.
 
+## Executable discovery
+
+Each runtime finds its provider CLI itself: Codex from settings,
+`TASK_MONKI_CODEX_BIN`, PATH, the Codex app bundle and editor extensions;
+OpenCode from settings, `TASK_MONKI_OPENCODE_BIN` and PATH; an ACP profile from
+settings, its `TASK_MONKI_*_ACP_BIN` and its candidate names on PATH; Settings ›
+Tools from its path setting, its environment variable and PATH. An executable
+named in settings or the environment is the only one a runtime discovers and
+probes: none it could find runs, for diagnostics or otherwise, and a
+named one that is missing or incompatible fails instead of falling back. A
+provider-inert profile (a
+deterministic development seed) runs no provider CLI at all: its tool check
+reports Codex with the profile's reason instead of running it.
+
+The desktop app puts the folders CLIs usually live in ahead of the PATH it was
+given, since an app opened from Finder or the Dock gets launchd's minimal one:
+on macOS the user's own (`~/.local/bin`, `~/.opencode/bin`, nvm's), then the
+system's common folders. The user's are those of the `HOME` the app was given, as every
+program it runs sees it, never the account's home from Electron.
+
+## Agent environment
+
+An agent gets none of the person's Git host credentials. Every provider
+process, on every runtime and host, starts with `agentProcessEnvironment`
+(`src/core/git/gitHostCredentials.ts`), which the launch path applies.
+
+- `GIT_CONFIG_COUNT` entries add `credential.helper=` and `http.extraHeader=`
+  after any already set. The first clears every helper the system, the user or
+  a repository names. The second clears extra HTTP headers named for every
+  address.
+- `GIT_TERMINAL_PROMPT=0`, and `GIT_ASKPASS` and `SSH_ASKPASS` are empty, so a
+  missing credential fails at once.
+- `GIT_SSH_COMMAND` runs ssh with no configuration file, no key and
+  `BatchMode=yes`.
+- `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR` name
+  `agent-git-host` in the app profile. The host makes it again, empty and not
+  writable, at each start.
+- The provider allowlist already leaves out `GH_TOKEN`, `GITHUB_TOKEN` and
+  `SSH_AUTH_SOCK`.
+
+Codex turns carry all of these in `shell_environment_policy.set`
+(`docs/APP_SERVER_ARCHITECTURE.md`). Task Monki's own Git commands do not use
+this environment, and Task Monki runs no gh or glab of its own. MCP servers
+Codex starts from the person's own configuration get Codex's environment for
+them, without these entries.
+
+So agents cannot fetch private Git dependencies over ssh or with the person's
+stored credentials.
+
+This is a limit, not a sandbox: the agent runs as the person,
+with their `HOME`. The agent can still reach the person's credentials if:
+
+- it unsets these variables, or reads `~/.ssh` or a plain-text gh sign-in;
+- the person stored a token in plain text that Git reads without a helper:
+  `~/.netrc`, a token inside a `url.<base>.insteadOf` rewrite, or an
+  `http.<url>.extraHeader` named for one address, which outranks the reset;
+- a shell start-up file, such as `~/.zshenv` or `~/.zprofile`, exports a
+  token such as `GH_TOKEN` after the agent's environment is set.
+
+## Task Monki's own Git host access
+
+Task Monki itself gets a Git host credential only by borrowing it for one
+operation on one repository from a `GitHostLender` (`src/core/githost`). Only a
+loan opens a credential scope (`withGitHostLoan`, the one importer of
+`gitHostScope.ts`, which `check:architecture` holds). Outside a loan, every Git
+command Task Monki runs, on every host, clears every credential helper and asks
+no prompt, so it has no credential at all. In a loan, Git takes the token from
+descriptor 3, for the loan's own addresses alone, and `GitHubApi` sends it as a
+bearer header to GitHub's API alone.
+
+Only `fetch`, `push` and `ls-remote` get the token's descriptor and helper.
+Commits and merges never do, even during a loan, so the repository's hooks they
+run see neither. An agent runs as the person, so it can write
+the repository's, the person's and the system's Git configuration. A command
+that holds a loan therefore overrides them through its environment, which Git
+reads last (`loanConnection` in `gitHostCredentials.ts`), and runs in the C
+locale:
+
+- No program a configuration names runs while the descriptor may still hold
+  the token, since an address rewritten to a public repository never asks for
+  it: no repository hook or file-system monitor, no command listing an
+  alternate object store's refs (`core.alternateRefsCommand`), no signed push,
+  and no submodule, garbage collection, maintenance or bundle download.
+  GitHub and GitLab deliveries hold a loan, so they never run the
+  repository's `pre-push` hook, and a change that holds
+  Git LFS files is refused with words that ask the person to push it.
+- No transport but the loan's own scheme runs (`GIT_ALLOW_PROTOCOL`), so no
+  `ext::` address or remote helper a configuration names starts.
+- For each loan address: certificates are verified, `GIT_SSL_NO_VERIFY` is
+  dropped, the proxy is only the one Task Monki's own environment names
+  (`https_proxy`, `all_proxy`), and host resolution is only its own
+  environment's. A proxy set only in a Git configuration file is not used for
+  GitHub or GitLab. A certificate authority a configuration names cannot be cleared this
+  way, but with no proxy or resolution of its own no other server can present it.
+- The one credential helper hands over the token only when Git asks for exactly
+  one of the loan's addresses with no user name, so an address a configuration
+  rewrites (`url.<base>.insteadOf`) gets nothing.
+
+A call that reads goes ahead without a loan when main lends nothing, offline
+too; creating a task borrows only for an issue, and recovering a worktree never.
+
+Electron main holds the person's link to gitlab.com (`src/electron/gitLabLink.ts`),
+its secret as `safeStorage` ciphertext in a file of its own, refused where the
+vault has no OS keychain. The person pastes an access token (personal, group or
+project, with the `api` and `write_repository` scopes). The page hands it to main
+through the desktop's own bridge, never a host operation, as keys go. Main checks
+it once with `GET /api/v4/user` and `GET /api/v4/personal_access_tokens/self`
+(active, with both scopes; where GitLab does not describe the token, the account
+check stands alone), and keeps it. Self-managed GitLab is not supported: remotes
+name gitlab.com alone. This build has no link to GitHub yet.
+
+The desktop host's `DesktopGitHostLender` asks main by a typed message
+(`git-host-lend`, naming the host) for each call that reaches a Git host
+(`desktopGitHostAccess`, by `GIT_HOST_STEPS`), and recovery reads an interrupted
+delivery with the access a refresh borrows. Main answers the token, the addresses
+`https://<host>/<path>` and its `.git` form, and the person's identity. Each
+host's adapter checks the token's form and names the user name Git sends with it
+(`x-access-token` on GitHub, `oauth2` on GitLab). When the host refuses a lent
+token (an API's 401, or Git's failed authentication), the loan's lender hears it
+when the loan ends, though the call handled the refusal itself: a GitLab token
+expires once GitLab does not say whose it is (GitLab also answers 401 to an
+account that may not do a step). Disconnect deletes the link here: later loans
+are refused, and a loan under way finishes with its token, which only the host
+can end sooner.
+
+Every commit Task Monki makes in a task's worktree is authored and committed
+by the person it is for, at their numbered noreply address
+(`<id>+<login>@users.noreply.github.com`,
+`<id>-<username>@users.noreply.gitlab.com`): the one a loan names. A GitHub or GitLab push,
+fetch or listing goes to the repository's https address, the loan's first,
+even where the checkout's remote is SSH.
+
 ## Security boundary
 
 Keep these controls:
@@ -424,7 +636,7 @@ Keep these controls:
 - path rejection for renderer and provider input.
 - attachment admission, hashes, ownership, and no-follow checks.
 - credential redaction before durable protocol storage.
-- minimal provider child environments.
+- minimal provider child environments, with no Git host credential.
 - server-generation fences and late-event rejection.
 - no-resend recovery for uncertain delivery.
 - worktree ownership and local Git verification.

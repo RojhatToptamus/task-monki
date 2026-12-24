@@ -357,6 +357,17 @@ export async function inspectGitWorkingTreeFingerprint(worktreePath: string): Pr
   return hashDirtyFingerprint(worktreePath, statusOutput, unstaged, staged);
 }
 
+/**
+ * The status without its remote-tracking headers. The upstream and the ahead/behind counts say
+ * where the remote stands, not what the checkout holds, so a push or a fetch keeps the fingerprint.
+ */
+function checkoutStatus(statusOutput: string): string {
+  return statusOutput
+    .split('\0')
+    .filter((record) => !record.startsWith('# branch.upstream ') && !record.startsWith('# branch.ab '))
+    .join('\0');
+}
+
 async function hashDirtyFingerprint(
   worktreePath: string,
   statusOutput: string,
@@ -365,7 +376,7 @@ async function hashDirtyFingerprint(
 ): Promise<string> {
   const parsed = parseGitStatusPorcelain(statusOutput);
   const hash = createHash('sha256');
-  hash.update(statusOutput);
+  hash.update(checkoutStatus(statusOutput));
   hash.update('\0unstaged\0');
   hash.update(unstaged);
   hash.update('\0staged\0');

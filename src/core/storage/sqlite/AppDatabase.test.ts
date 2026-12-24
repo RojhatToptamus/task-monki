@@ -3,11 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  APP_DATABASE_APPLICATION_ID,
-  APP_DATABASE_SCHEMA_VERSION,
-  validateDatabaseMigrations
-} from './DatabaseMigrations';
+import { APP_DATABASE_APPLICATION_ID, APP_DATABASE_SCHEMA_VERSION } from './DatabaseSchema';
 import { AppDatabase } from './AppDatabase';
 import {
   DatabaseIdentityError,
@@ -419,7 +415,7 @@ describe('AppDatabase', () => {
     );
   });
 
-  it('rejects an unrelated or newer database without initializing it', async () => {
+  it('rejects an unrelated database and any other schema without initializing it', async () => {
     const root = await createRoot();
     const unrelatedPath = path.join(root, 'unrelated.sqlite3');
     const unrelated = new DatabaseSync(unrelatedPath);
@@ -430,11 +426,19 @@ describe('AppDatabase', () => {
 
     const { database, databasePath } = await createDatabase();
     await closeDatabase(database);
-    const newer = new DatabaseSync(databasePath);
-    newer.exec(`PRAGMA user_version = ${APP_DATABASE_SCHEMA_VERSION + 1}`);
-    newer.close();
+    for (const version of [APP_DATABASE_SCHEMA_VERSION + 1, 14]) {
+      const other = new DatabaseSync(databasePath);
+      other.exec(`PRAGMA user_version = ${version}`);
+      other.close();
+      const before = await fs.readFile(databasePath);
 
-    await expect(AppDatabase.open(databasePath)).rejects.toBeInstanceOf(DatabaseVersionError);
+      const refused = await AppDatabase.open(databasePath).catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(DatabaseVersionError);
+      expect((refused as Error).message).toBe(
+        `Another version of Task Monki saved this data: its database schema is ${version}, and this version reads ${APP_DATABASE_SCHEMA_VERSION}.`
+      );
+      expect(await fs.readFile(databasePath)).toEqual(before);
+    }
   });
 
   it('reports foreign-key damage and recognizes a non-database as corruption', async () => {
@@ -460,20 +464,6 @@ describe('AppDatabase', () => {
       (caught: unknown) => caught
     );
     expect(isSqliteCorruptionError(invalidError)).toBe(true);
-  });
-});
-
-describe('validateDatabaseMigrations', () => {
-  it('rejects migration gaps and empty migration definitions', () => {
-    expect(() =>
-      validateDatabaseMigrations([{ version: 2, name: 'gap', sql: 'SELECT 1' }])
-    ).toThrow('missing 1');
-    expect(() =>
-      validateDatabaseMigrations([{ version: 1, name: '', sql: 'SELECT 1' }])
-    ).toThrow('must have a name');
-    expect(() =>
-      validateDatabaseMigrations([{ version: 1, name: 'empty', sql: ' ' }])
-    ).toThrow('must have SQL');
   });
 });
 

@@ -9,7 +9,7 @@ import type {
   Repository,
   WorktreeRecord
 } from '../../shared/contracts';
-import { isTaskCreationToken } from '../../shared/contracts';
+import { isTaskCreationToken, isWorkRepository } from '../../shared/contracts';
 import type { ManagedDesignRepositoryInput } from '../storage/SqliteTaskStore';
 import {
   enforcePosixMode,
@@ -27,21 +27,6 @@ const MARKER_SCHEMA_VERSION = 1 as const;
 const INITIAL_BRANCH = 'main';
 const INITIAL_COMMIT_MESSAGE = 'Initialize Task Monki Design source';
 const EMPTY_ASSET_PATH = 'assets/.gitkeep';
-const LEGACY_INITIAL_INDEX_HTML = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>New Design</title>
-</head>
-<body>
-  <main>
-    <h1>New Design</h1>
-    <p>Replace this minimal shell with the requested experience.</p>
-  </main>
-</body>
-</html>
-`;
 const INITIAL_INDEX_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -65,9 +50,6 @@ interface InitialSourceFile {
   path: string;
   content: string;
 }
-const LEGACY_INITIAL_SOURCE_FILES: readonly InitialSourceFile[] = [
-  { path: 'index.html', content: LEGACY_INITIAL_INDEX_HTML }
-];
 const INITIAL_SOURCE_FILES: readonly InitialSourceFile[] = [
   { path: 'app.js', content: INITIAL_APP_JS },
   { path: EMPTY_ASSET_PATH, content: '' },
@@ -219,7 +201,7 @@ export class DesignSourceService {
     input: DesignProjectOwnership
   ): Promise<DesignProjectFileList> {
     await this.assertManagedProjectOwnership(input);
-    const output = await (input.repository.kind === 'USER_REGISTERED' ? git : managedGit)(input.worktree.worktreePath, [
+    const output = await (isWorkRepository(input.repository) ? git : managedGit)(input.worktree.worktreePath, [
       'ls-files',
       '--cached',
       '--others',
@@ -272,6 +254,7 @@ export class DesignSourceService {
       }
     } else {
       await fs.mkdir(assetDirectory, { mode: 0o700 });
+      await enforcePosixMode(assetDirectory, 0o700);
       await syncDirectoryIfSupported(input.worktree.worktreePath);
     }
     const realWorktree = await fs.realpath(input.worktree.worktreePath);
@@ -331,7 +314,7 @@ export class DesignSourceService {
     input: CaptureDesignCandidateInput
   ): Promise<DesignCandidateCapture> {
     await this.assertSourceOwnership(input, input.expectedParentCommit);
-    const indexTreeSha = input.repository.kind === 'USER_REGISTERED'
+    const indexTreeSha = isWorkRepository(input.repository)
       ? cleanGitOutput(await git(input.worktree.worktreePath, ['write-tree']))
       : undefined;
     const firstTree = await this.captureWorktreeTree(
@@ -431,7 +414,7 @@ export class DesignSourceService {
       throw new Error('Design candidate branch no longer matches its expected parent.');
     }
     await this.assertCandidateCommit(input, input.checkpoint.candidateCommitSha);
-    if (input.repository.kind === 'USER_REGISTERED' && cleanGitOutput(await git(input.worktree.worktreePath, ['write-tree'])) !== input.checkpoint.indexTreeSha) {
+    if (isWorkRepository(input.repository) && cleanGitOutput(await git(input.worktree.worktreePath, ['write-tree'])) !== input.checkpoint.indexTreeSha) {
       throw new Error('The Design index changed after inspection. Its contents were preserved.');
     }
     await managedGit(input.repository.path, [
@@ -482,7 +465,7 @@ export class DesignSourceService {
       throw new Error('Design candidate branch changed before index repair.');
     }
     await this.assertCandidateCommit(input, currentCommit);
-    if (input.repository.kind === 'USER_REGISTERED') {
+    if (isWorkRepository(input.repository)) {
       const metadata = await resolveAgentGitMetadata({ repositoryPath: input.repository.path, worktreePath: input.worktree.worktreePath });
       const indexPath = path.join(metadata.gitDir, 'index');
       const lockPath = `${indexPath}.lock`;
@@ -771,11 +754,11 @@ export class DesignSourceService {
     await managedGit(repositoryPath, ['config', 'core.autocrlf', 'false']);
     await ensureMarkerExcluded(repositoryPath);
     if (!(await gitReferenceExists(repositoryPath, 'HEAD'))) {
-      const initialSource = await ensureStagingInitialSource(repositoryPath);
+      await ensureStagingInitialSource(repositoryPath);
       await managedGit(repositoryPath, [
         'add',
         '--',
-        ...initialSource.map((file) => file.path)
+        ...INITIAL_SOURCE_FILES.map((file) => file.path)
       ]);
       await managedGit(repositoryPath, [
         'commit',
@@ -829,7 +812,7 @@ export class DesignSourceService {
     ) {
       throw new Error('Design project ownership is inconsistent.');
     }
-    if (input.repository.kind === 'USER_REGISTERED') {
+    if (isWorkRepository(input.repository)) {
       const expectedPath = path.join(this.worktreeRoot, input.designId);
       if (!samePath(path.resolve(input.worktree.worktreePath), expectedPath)) {
         throw new Error('Design source worktree escaped its managed root.');
@@ -862,10 +845,7 @@ export class DesignSourceService {
       expectedRepositoryPath,
       await fs.lstat(expectedRepositoryPath)
     );
-    await assertPrivateOwnedDirectory(
-      expectedWorktreePath,
-      await fs.lstat(expectedWorktreePath)
-    );
+    await assertPrivateOwnedDirectory(expectedWorktreePath, await fs.lstat(expectedWorktreePath));
     const marker = await readMarker(expectedRepositoryPath);
     if (marker?.state !== 'READY' || marker.repositoryId !== input.repository.id) {
       throw new Error('Design source repository marker is invalid.');
@@ -1051,7 +1031,7 @@ export class DesignSourceService {
     await enforcePosixMode(temporaryRoot, 0o700);
     const indexPath = path.join(temporaryRoot, 'index');
     const env = { GIT_INDEX_FILE: indexPath };
-    const captureGit = repositoryKind === 'USER_REGISTERED' ? git : managedGit;
+    const captureGit = isWorkRepository({ kind: repositoryKind }) ? git : managedGit;
     try {
       await captureGit(worktreePath, ['read-tree', expectedParentCommit], { env });
       await captureGit(worktreePath, ['add', '-A', '--', '.'], { env, timeout: 60_000 });
@@ -1253,6 +1233,7 @@ async function assertProjectAssetVisibleToGit(
   }
 }
 
+/** Design's repositories, its worktrees and their roots are the owner's alone. */
 async function ensurePrivateOwnedRoot(root: string): Promise<void> {
   await fs.mkdir(root, { recursive: true, mode: 0o700 });
   const stat = await fs.lstat(root);
@@ -1399,17 +1380,10 @@ async function verifyInitialRepository(
     '--porcelain=v1',
     '--untracked-files=all'
   ]);
-  const supportedInitialSource =
-    (await commitMatchesInitialSource(repositoryPath, head, INITIAL_SOURCE_FILES)) ||
-    (await commitMatchesInitialSource(
-      repositoryPath,
-      head,
-      LEGACY_INITIAL_SOURCE_FILES
-    ));
   if (
     head !== marker.initialCommitSha ||
     branch !== INITIAL_BRANCH ||
-    !supportedInitialSource ||
+    !(await commitMatchesInitialSource(repositoryPath, head)) ||
     remotes !== '' ||
     status !== ''
   ) {
@@ -1417,9 +1391,7 @@ async function verifyInitialRepository(
   }
 }
 
-async function ensureStagingInitialSource(
-  repositoryPath: string
-): Promise<readonly InitialSourceFile[]> {
+async function ensureStagingInitialSource(repositoryPath: string): Promise<void> {
   const allowedRootEntries = new Set([
     '.git',
     DESIGN_REPOSITORY_MARKER,
@@ -1431,22 +1403,6 @@ async function ensureStagingInitialSource(
   const rootEntries = await fs.readdir(repositoryPath);
   if (rootEntries.some((entry) => !allowedRootEntries.has(entry))) {
     throw new Error('Staging Design repository contains unexpected files.');
-  }
-
-  const index = await readStagingSourceFile(
-    path.join(repositoryPath, 'index.html')
-  );
-  if (index === LEGACY_INITIAL_INDEX_HTML) {
-    const legacyEntries = rootEntries.filter(
-      (entry) => entry !== '.git' && entry !== DESIGN_REPOSITORY_MARKER
-    );
-    if (legacyEntries.length !== 1 || legacyEntries[0] !== 'index.html') {
-      throw new Error('Staging Design repository mixes legacy and current source.');
-    }
-    return LEGACY_INITIAL_SOURCE_FILES;
-  }
-  if (index !== undefined && index !== INITIAL_INDEX_HTML) {
-    throw new Error('Staging Design repository initial source changed before registration.');
   }
 
   const assetsPath = path.join(repositoryPath, 'assets');
@@ -1478,7 +1434,6 @@ async function ensureStagingInitialSource(
     }
     await writePrivateFile(absolutePath, file.content);
   }
-  return INITIAL_SOURCE_FILES;
 }
 
 async function readStagingSourceFile(filePath: string): Promise<string | undefined> {
@@ -1492,8 +1447,7 @@ async function readStagingSourceFile(filePath: string): Promise<string | undefin
 
 async function commitMatchesInitialSource(
   repositoryPath: string,
-  commitSha: string,
-  sourceFiles: readonly InitialSourceFile[]
+  commitSha: string
 ): Promise<boolean> {
   const files = await managedGit(repositoryPath, [
     'ls-tree',
@@ -1502,9 +1456,9 @@ async function commitMatchesInitialSource(
     '-z',
     commitSha
   ]);
-  const expectedFiles = `${sourceFiles.map((file) => file.path).sort().join('\0')}\0`;
+  const expectedFiles = `${INITIAL_SOURCE_FILES.map((file) => file.path).sort().join('\0')}\0`;
   if (files !== expectedFiles) return false;
-  for (const file of sourceFiles) {
+  for (const file of INITIAL_SOURCE_FILES) {
     if (
       (await managedGit(repositoryPath, [
         'show',

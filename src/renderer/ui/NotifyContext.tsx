@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
-import type { NotificationTone } from './AppOverlays';
+import type { NotificationAction, NotificationTone } from './AppOverlays';
 
-export type Notify = (message: string, tone?: NotificationTone) => void;
+export type Notify = (message: string, tone?: NotificationTone, action?: NotificationAction) => void;
 
 const NotifyContext = createContext<Notify>(() => undefined);
 

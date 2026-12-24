@@ -28,26 +28,24 @@ export function DesignProjectMenu({
   canDuplicate: boolean;
   canArchive: boolean;
   canDelete: boolean;
-  onOpenInFinder(): void;
+  /** Absent where the Design has no folder on this computer. */
+  onOpenInFinder?(): void;
   onDuplicate(): void;
-  onRename(): void;
+  /** Absent where the person may not rename it. */
+  onRename?(): void;
   onArchive(): void;
-  onDelete(): void;
+  /** Absent where its host deletes none for the page. */
+  onDelete?(): void;
   onOpenChange(open: boolean): void;
 }) {
-  return (
-    <DesignMenu
-      label={`Design options for ${title}`}
-      onOpenChange={onOpenChange}
-      items={[
-        { label: 'Open in Finder', disabled: !canOpenInFinder, action: onOpenInFinder },
-        { label: 'Duplicate current', disabled: !canDuplicate, action: onDuplicate },
-        { label: 'Rename…', action: onRename },
-        { label: 'Archive', disabled: !canArchive, action: onArchive },
-        { label: 'Delete…', disabled: !canDelete, danger: true, separated: true, action: onDelete }
-      ]}
-    />
-  );
+  const items: DesignMenuItem[] = [
+    ...(onOpenInFinder ? [{ label: 'Open in Finder', disabled: !canOpenInFinder, action: onOpenInFinder }] : []),
+    { label: 'Duplicate current', disabled: !canDuplicate, action: onDuplicate },
+    ...(onRename ? [{ label: 'Rename…', action: onRename }] : []),
+    { label: 'Archive', disabled: !canArchive, action: onArchive },
+    ...(onDelete ? [{ label: 'Delete…', disabled: !canDelete, danger: true, separated: true, action: onDelete }] : [])
+  ];
+  return <DesignMenu label={`Design options for ${title}`} onOpenChange={onOpenChange} items={items} />;
 }
 
 export function DesignReadyMenu({

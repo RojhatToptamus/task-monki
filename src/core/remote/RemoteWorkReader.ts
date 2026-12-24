@@ -31,9 +31,13 @@ export interface RemotePullRequest {
 
 /** Reads one platform's issues and pull requests. Platform text is untrusted. */
 export interface RemoteWorkReader {
-  list(repository: RemoteRepositoryRef, kind: RemoteWorkKind, text: string | undefined, cwd: string): Promise<RemoteWorkSummary[]>;
-  readIssue(ref: RemoteWorkRef, cwd: string): Promise<{ summary: RemoteWorkSummary; snapshot: RemoteWorkSnapshot }>;
-  readPullRequest(ref: RemoteWorkRef, cwd: string): Promise<RemotePullRequest>;
+  list(repository: RemoteRepositoryRef, kind: RemoteWorkKind, text: string | undefined): Promise<RemoteWorkSummary[]>;
+  readIssue(ref: RemoteWorkRef): Promise<{ summary: RemoteWorkSummary; snapshot: RemoteWorkSnapshot }>;
+  readPullRequest(ref: RemoteWorkRef): Promise<RemotePullRequest>;
+  /** The ref the host keeps a pull request's head at, which a fetch brings into a checkout. */
+  pullRequestHeadRef(number: number): string;
+  /** The kind a typed reference names by its sign on this host, where its sign names one: GitLab's `#12` is an issue. */
+  referenceKind(query: string): RemoteWorkKind | undefined;
 }
 
 /** The bounded text a task keeps: the body and the most recent comments. */

@@ -1,13 +1,13 @@
 import { ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
-import { taskManagerApi } from '../api/taskManagerClient';
 import { applicationPreviewStatus } from '../model/applicationPreviewStatus';
 import { visiblePreviewInstances, type PreviewInstanceFilter } from '../model/previewInstances';
 import { AccessibleTab } from './AccessibleTabs';
 import { Chip } from './StatusBadge';
 import { Tooltip } from './Tooltip';
 import { message } from './preview/previewPresentation';
+import { useHost } from './hostContext';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -19,13 +19,13 @@ export interface PreviewsPageState {
   selectedWorktreeId?: string;
 }
 
-export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen, onBrowseTasks }: {
+export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   state: PreviewsPageState;
   onStateChange(state: PreviewsPageState): void;
   scrollPosition: RefObject<number>;
   onOpen(instance: ApplicationPreviewInstance, trigger: HTMLElement): void;
-  onBrowseTasks(): void;
 }) {
+  const { ops } = useHost();
   const [instances, setInstances] = useState<ApplicationPreviewInstance[]>();
   const [readError, setReadError] = useState<string>();
   const [reading, setReading] = useState(false);
@@ -45,7 +45,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen, onB
       inFlight = true;
       setReading(true);
       try {
-        const result = await taskManagerApi.listApplicationPreviews();
+        const result = await ops.listApplicationPreviews();
         if (!disposed) {
           setInstances(result);
           setReadError(undefined);
@@ -94,7 +94,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen, onB
     setOpeningId(instance.worktreeId);
     setActionError(undefined);
     try {
-      await taskManagerApi.openApplicationPreview({ taskId: instance.taskId, worktreeId: instance.worktreeId, attemptId: instance.status.active.id });
+      await ops.openApplicationPreview({ taskId: instance.taskId, worktreeId: instance.worktreeId, attemptId: instance.status.active.id });
     } catch (error) {
       setActionError({ worktreeId: instance.worktreeId, message: message(error) });
     } finally {
@@ -135,10 +135,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen, onB
         aria-labelledby={`previews-${state.filter}`}
         onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
         {!loaded && !readError ? <p className="tm-previews__empty" role="status">Loading previews…</p>
-          : !instances?.length && !readError ? <div className="tm-previews__empty">
-            <p>Start an application from a task’s Preview tab or a Design.</p>
-            <button type="button" className="outline-button" onClick={onBrowseTasks}>View tasks</button>
-          </div> : !visible.length && loaded ? <div className="tm-previews__empty">
+          : !instances?.length && !readError ? <p className="tm-previews__empty">No previews</p> : !visible.length && loaded ? <div className="tm-previews__empty">
             <p>No previews match these filters.</p>
             <button type="button" className="outline-button" onClick={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</button>
           </div> : visible.length ? <div className="tm-table tm-previews__table"><table>

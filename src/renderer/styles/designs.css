@@ -38,7 +38,6 @@
   border: 0;
   border-radius: 0;
   background: var(--scrim);
-  animation: tm-scrim-in var(--motion-standard) var(--ease-out);
 }
 
 /* The layout and device switches are the shared segmented control with icon
@@ -404,7 +403,7 @@
   margin-top: 8px;
 }
 
-.tm-design-composer .tm-composer__toolbar > button:not(.tm-iconbtn, .tm-composer-action) {
+.tm-design-composer .tm-composer__toolbar > button:not(.tm-iconbtn, .tm-send) {
   flex-shrink: 0;
   height: var(--h-toolbar);
   padding: 0 10px;
@@ -795,7 +794,7 @@
   background: var(--surface);
 }
 
-/* A 40px bar under the toolbar while an earlier version is shown. */
+/* A 40px bar under the toolbar while a version other than the latest is shown. */
 .tm-design-canvas__revision-actions {
   min-height: 40px;
   flex: 0 0 auto;
@@ -933,6 +932,15 @@
   background: var(--surface);
 }
 
+/* A runner's Design in the browser: its preview origin in a sandboxed frame. */
+.tm-design-canvas__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--surface);
+}
+
 .tm-design-canvas__placeholder {
   position: absolute;
   inset: 0;
@@ -1031,18 +1039,12 @@
 }
 
 .tm-design-create {
+  display: flex;
   min-height: 0;
   flex: 1;
+  flex-direction: column;
   overflow: hidden;
   background: var(--surface);
-}
-
-.tm-design-create__form {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
   font-size: var(--t-body);
 }
 
@@ -1069,50 +1071,35 @@
   flex: 0 0 auto;
 }
 
-/* The form is one column at the Agent conversation's width, centred in the
-   page and sitting a little above the middle, like the Agent tab before its
-   first run. */
+/* One composer, at most 600px wide, centred and sitting a little above the
+   middle of the page, as the Agent tab's before its first run. */
 .tm-design-create__body {
   display: flex;
   min-height: 0;
   flex: 1;
   flex-direction: column;
+  justify-content: safe center;
   align-items: center;
   overflow-y: auto;
   padding: 32px var(--tm-gutter) 12vh;
-  scrollbar-gutter: stable both-edges;
 }
 
-.tm-design-create__content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(712px, 100%);
-  min-width: 0;
-  margin-block: auto;
+.tm-design-create__composer {
+  width: min(600px, 100%);
 }
 
+/* Two lines at rest; it grows with the brief. */
 .tm-design-create__composer .tm-composer__input {
-  min-height: 180px;
+  min-height: calc(2 * var(--lh-body) + 16px);
   max-height: min(420px, 50vh);
-}
-
-.tm-design-create__repository {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.tm-design-create .segmented {
-  align-self: flex-start;
 }
 
 .tm-design-create__composer .task-attachments {
   padding-top: 2px;
 }
 
-.tm-design-create .task-attachment-message {
-  margin-top: 8px;
+.tm-design-create__error {
+  width: min(600px, 100%);
 }
 
 /* Loading, errors, deletion, and compact mode */
@@ -1232,19 +1219,6 @@
     transition: none;
   }
 
-}
-
-.tm-designs-loading {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.tm-designs-loading__body {
-  display: grid;
-  flex: 1;
-  place-items: center;
 }
 
 .tm-design-canvas__setup-title {

@@ -3,6 +3,7 @@ import type { AgentRuntimeState } from '../../shared/contracts';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import {
   runtimeExecutionUnavailableReason,
+  runtimeFact,
   runtimeReadinessView,
   selectConfiguredRuntimeForOperation
 } from './runtimeReadiness';
@@ -166,7 +167,7 @@ describe('runtimeReadinessView', () => {
     ).toEqual({ runtime: configured });
   });
 
-  it('uses typed runtime readiness detail before workflow capability support', () => {
+  it('says why a runtime cannot start in Task Monki\'s few words before workflow capability support, never the runtime\'s sentence', () => {
     const runtime = state(
       createRuntimeReadiness(
         'AUTHENTICATION_REQUIRED',
@@ -174,9 +175,7 @@ describe('runtimeReadinessView', () => {
       )
     );
 
-    expect(runtimeExecutionUnavailableReason(runtime, 'REVIEW')).toBe(
-      'Sign in before starting this workflow.'
-    );
+    expect(runtimeExecutionUnavailableReason(runtime, 'REVIEW')).toBe('Test is signed out');
   });
 
   it('does not block a Preview agent model on workflow capability metadata', () => {
@@ -197,6 +196,16 @@ describe('runtimeReadinessView', () => {
   });
 });
 
+describe('runtimeFact', () => {
+  it('says the agent by name and version while it can start, and why not from its typed status otherwise', () => {
+    const ready = state(createRuntimeReadiness('READY', 'Connected.'));
+    ready.preflight.runtimeVersion = 'codex-cli 0.48.0';
+    expect(runtimeFact(ready)).toEqual({ text: 'Test 0.48.0', blocked: false });
+    expect(runtimeFact(state(createRuntimeReadiness('NOT_INSTALLED', 'codex: command not found'))))
+      .toEqual({ text: 'Test was not found', blocked: true, title: 'codex: command not found' });
+  });
+});
+
 function state(
   readiness: AgentRuntimeState['preflight']['readiness']
 ): AgentRuntimeState {
@@ -206,8 +215,9 @@ function state(
         id: 'test',
         displayName: 'Test',
         kind: 'ACP_AGENT',
-        transport: 'IN_PROCESS',
-        lifecycleScope: 'APPLICATION'
+        transport: 'STDIO',
+        lifecycleScope: 'APPLICATION',
+        ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
       },
       readiness,
       capabilities: {

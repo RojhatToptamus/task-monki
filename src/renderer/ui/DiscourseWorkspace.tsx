@@ -1,3 +1,4 @@
+import { catalogOnActiveSources } from '../model/connections';
 import {
   Fragment,
   useCallback,
@@ -7,7 +8,8 @@ import {
   useRef,
   useState
 } from 'react';
-import { ArrowDown, ArrowUp, Square, X } from 'lucide-react';
+import { ArrowDown, X } from 'lucide-react';
+import { SendControl } from './SendControl';
 import type {
   ConversationContextReferenceSnapshot,
   DiscourseConversationAggregateRecord,
@@ -21,8 +23,8 @@ import type {
   DiscourseMessageRecord,
   DiscourseMentionCatalogSnapshot
 } from '../../shared/discourse';
-import { taskManagerApi } from '../api/taskManagerClient';
 import { listDiscourseConversationSnapshot } from '../api/discoursePaging';
+import { isHostReconnected } from '../api/hostTransports';
 import {
   composerTokensFromDraft,
   canDeleteAbandonedDiscourseShell,
@@ -30,7 +32,6 @@ import {
   defaultDiscourseAgentSelection,
   discourseClientMessageWasPersisted,
   discourseConversationActionsDisabled,
-  discourseComposerPolicy,
   discourseDraftsAlreadySent,
   discourseAcceptedSendForClientMessage,
   discourseMentionCandidates,
@@ -55,14 +56,23 @@ import type { DiscourseComposerMentionState } from '../model/discourseMentions';
 import { createDiscourseComposerMentionState } from '../model/discourseMentions';
 import { DiscourseDraftAutosaveCoordinator } from '../model/discourseDraftAutosave';
 import {
+  discourseEventConversation,
+  discourseHeld,
+  discourseHostOffer,
+  carriedDraftText,
+  placedConversations,
+  type DiscourseEntry,
+  type DiscoursePlaces
+} from '../model/discourseHosts';
+import {
   dedupeDiscourseContextSelections,
   dedupeDiscourseMessages,
   deriveDiscourseConversationTitle,
   discoursePendingConversationFingerprint
 } from '../model/discourseSend';
 import { ActionMenu } from './ActionMenu';
-import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
-import { DiscourseAgentSettings } from './DiscourseAgentSettings';
+import { Tooltip } from './Tooltip';
+import { DiscourseAgentSettings, type DiscourseConnections } from './DiscourseAgentSettings';
 import { DiscourseConversationRail } from './DiscourseConversationRail';
 import { DiscourseMessage } from './DiscourseMessage';
 import { DiscourseMentionInput } from './DiscourseMentionInput';
@@ -78,8 +88,8 @@ import {
   DiscoursePinIcon as PinIcon
 } from './DiscourseIcons';
 import { PanelIcon } from './AppNavigation';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
-  ConfirmDialog,
   ContextPreview,
   ContextReference,
   InspectorSidebar,
@@ -88,18 +98,32 @@ import {
 import { DisclosureChevron } from './DisclosureChevron';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { PanelResizeHandle } from './PanelResizeHandle';
+import { useHost } from './hostContext';
+import { discourseRefusalWords, namedDiscourseRefusals } from './discourseCalls';
+import { DiscoursePlaceChoice } from './DiscoursePlaceChoice';
+import { StackedLabel } from './StackedLabel';
+import { usePending } from './pending';
 import {
   focusedPanelWidth,
   persistFocusedPanelWidth
 } from '../model/workspaceLayout';
+import { Presence } from './presence';
+import { Pending } from './pending';
+import { ComposerSkeleton, ConversationSkeleton, Skeleton } from './Skeleton';
 
 interface DiscourseWorkspaceProps {
   defaults?: DiscourseDefaults;
   onDefaultsChange?(defaults: DiscourseDefaults): Promise<void>;
+  /** This computer's connections, by which its agents' pickers group models; none on a runner. */
+  connections?: DiscourseConnections;
   historyCollapsed?: boolean;
   onHistoryCollapsedChange?(collapsed: boolean): void;
   onNotify(message: string, tone?: 'info' | 'success' | 'error'): void;
   onError(error: unknown, fallback: string): void;
+  places?: DiscoursePlaces;
+  entry?: DiscourseEntry;
+  /** This host's conversations each time it reads them, for other hosts' rails. */
+  onConversations?(conversations: DiscourseConversationSummary[]): void;
 }
 
 type ConfirmAction =
@@ -137,25 +161,56 @@ interface PendingNewConversation {
 export function DiscourseWorkspace({
   defaults,
   onDefaultsChange,
+  connections,
   historyCollapsed,
   onHistoryCollapsedChange,
   onNotify,
-  onError
+  onError,
+  places,
+  entry,
+  onConversations
 }: DiscourseWorkspaceProps) {
-  const [conversations, setConversations] = useState<DiscourseConversationSummary[]>([]);
+  const host = useHost();
+  const { onEvent: onHostEvent, facts } = host;
+  // What the host offers is what it is: a runner chooses the agents' model, takes no files and
+  // lists names only; while it is away its steps wait in place.
+  const offer = discourseHostOffer(facts);
+  const held = discourseHeld(facts);
+  // As last rendered: what a read that fails, or the runner coming back, compares with.
+  const heldRef = useRef(held);
+  const ops = useMemo(() => namedDiscourseRefusals(host.ops), [host.ops]);
+  const entryRef = useRef(entry);
+  const carriedTextRef = useRef<string | undefined>(entry && 'text' in entry ? entry.text : undefined);
+  // Opened from another host's row or place: the page keeps its frame while this host is read, the
+  // conversation, or the new one, already in place (DESIGN.md 6.3).
+  const keepsFrameRef = useRef(Boolean(entry));
+  const enteredConversationId = entry && 'conversationId' in entry ? entry.conversationId : undefined;
+  const onConversationsRef = useRef(onConversations);
+  onConversationsRef.current = onConversations;
+  // Where several hosts offer Discourse, this one's rows as last listed stand until it is read.
+  const [conversations, setConversations] = useState<DiscourseConversationSummary[]>(() => [...(places?.own ?? [])]);
+  const severalRef = useRef(Boolean(places));
+  severalRef.current = Boolean(places);
   const [aggregate, setAggregate] = useState<DiscourseConversationAggregateRecord>();
   const [messages, setMessages] = useState<DiscourseMessageRecord[]>([]);
   const [previousCursor, setPreviousCursor] = useState<string>();
-  const [catalog, setCatalog] = useState<DiscourseMentionCatalogSnapshot>();
+  const [hostCatalog, setCatalog] = useState<DiscourseMentionCatalogSnapshot>();
+  // Discourse's agents wait on their runtimes' active sources' own readiness, not on their own logins'.
+  const catalog = useMemo(() => hostCatalog && (connections ? catalogOnActiveSources(hostCatalog, connections.list, connections.active, connections.catalogs) : hostCatalog),
+    [hostCatalog, connections]);
   const [drafts, setDrafts] = useState<DiscourseDraftRecord[]>([]);
   const [durablySentDraftIds, setDurablySentDraftIds] = useState<Set<string>>(
     () => new Set()
   );
-  const [selectedConversationId, setSelectedConversationId] = useState<string>();
-  const [newConversation, setNewConversation] = useState(false);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | undefined>(enteredConversationId);
+  const [newConversation, setNewConversation] = useState(Boolean(entry && 'text' in entry));
+  // The host's drafts have been read: until then the composer waits, so no draft is restored over what was written.
+  const [draftsRead, setDraftsRead] = useState(false);
+  const draftsReadRef = useRef(draftsRead);
+  draftsReadRef.current = draftsRead;
   const [railQuery, setRailQuery] = useState('');
   const [showArchived, setShowArchived] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!entry);
   const [workspaceLoadFailed, setWorkspaceLoadFailed] = useState(false);
   const [conversationLoadState, setConversationLoadState] = useState<
     { status: 'idle' | 'loading' | 'ready' | 'error'; detail?: string }
@@ -175,7 +230,9 @@ export function DiscourseWorkspace({
   const [preview, setPreview] = useState<DiscourseContextPreview>();
   const [previewLoading, setPreviewLoading] = useState(false);
   const [acceptedSendActionId, setAcceptedSendActionId] = useState<string>();
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const acceptedSendPending = usePending(Boolean(acceptedSendActionId));
+  // The conversation's settings open when the person opens them (or a peer is asked for).
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [historyWidth, setHistoryWidth] = useState(() =>
     focusedPanelWidth('discourse-history', 268, 220, 360)
   );
@@ -207,7 +264,7 @@ export function DiscourseWorkspace({
   const blockingConversationLoadRef = useRef(false);
   const workspaceLoadGeneration = useRef(0);
   const navigationGenerationRef = useRef(0);
-  const selectedConversationIdRef = useRef<string | undefined>(undefined);
+  const selectedConversationIdRef = useRef<string | undefined>(enteredConversationId);
   const pendingNewConversationRef = useRef<PendingNewConversation | undefined>(undefined);
   const supersededConversationCleanupIdsRef = useRef<string[]>([]);
   const pendingConversationCleanupRef = useRef<Promise<void>>(Promise.resolve());
@@ -270,19 +327,22 @@ export function DiscourseWorkspace({
     active: railModalOpen
   });
 
+  // A runner's refusal says why in its operation's words; anything else, the step's own.
+  const { wordsRefusals } = offer;
   const reportDiscourseError = useCallback((error: unknown, safeMessage: string) => {
     console.error(safeMessage, error);
-    onError(undefined, safeMessage);
-  }, [onError]);
+    onError(undefined, (wordsRefusals ? discourseRefusalWords(error) : undefined) ?? safeMessage);
+  }, [onError, wordsRefusals]);
 
   const refreshSummaries = useCallback(async () => {
-    const next = await listDiscourseConversationSnapshot(taskManagerApi);
+    const next = await listDiscourseConversationSnapshot(ops);
     setConversations(next);
+    onConversationsRef.current?.(next);
     return next;
   }, []);
 
   const refreshDrafts = useCallback(async () => {
-    const next = await taskManagerApi.listDiscourseDrafts();
+    const next = await ops.listDiscourseDrafts();
     draftsRef.current = next;
     setDrafts(next);
     return next;
@@ -305,8 +365,8 @@ export function DiscourseWorkspace({
     const previousLatestOrdinal = messagesRef.current.at(-1)?.ordinal ?? 0;
     try {
       const [nextAggregate, page] = await Promise.all([
-        taskManagerApi.getDiscourseConversation(conversationId),
-        taskManagerApi.listDiscourseMessages({ conversationId, limit: 100 })
+        ops.getDiscourseConversation({ conversationId }),
+        ops.listDiscourseMessages({ conversationId, limit: 100 })
       ]);
       const conversationDrafts = draftsRef.current.filter(
         (draft) =>
@@ -328,7 +388,7 @@ export function DiscourseWorkspace({
       const durableClientMessageIds = new Set(
         (await Promise.all(
           [...lookupClientIds].map((clientMessageId) =>
-            taskManagerApi.getDiscourseMessageByClientId({
+            ops.getDiscourseMessageByClientId({
               conversationId,
               clientMessageId
             })
@@ -395,7 +455,7 @@ export function DiscourseWorkspace({
         // the conversation revision between this snapshot and the mutation;
         // the next guarded load will reconcile it without replacing newer UI
         // state or surfacing a false conversation-load error.
-        const read = await taskManagerApi.setDiscourseConversationRead({
+        const read = await ops.setDiscourseConversationRead({
           conversationId,
           readOrdinal: nextAggregate.conversation.latestOrdinal,
           expectedRevision: nextAggregate.conversation.recordRevision,
@@ -413,7 +473,8 @@ export function DiscourseWorkspace({
       if (loadGeneration === conversationLoadGeneration.current && mode === 'blocking') {
         setConversationLoadState({
           status: 'error',
-          detail: 'The latest conversation state could not be loaded.'
+          detail: (wordsRefusals ? discourseRefusalWords(error) : undefined) ??
+            'The latest conversation state could not be loaded.'
         });
       }
       throw error;
@@ -422,21 +483,42 @@ export function DiscourseWorkspace({
         blockingConversationLoadRef.current = false;
       }
     }
-  }, []);
+  }, [wordsRefusals]);
 
-  const loadWorkspace = useCallback(async () => {
+  /**
+   * Reads the host whole; resolves whether it was read. `again`: read after it could not be, where
+   * other hosts' conversations and places stand beside it: the page keeps its frame, and what the
+   * person chose meanwhile.
+   */
+  const loadWorkspace = useCallback(async (again = false): Promise<boolean> => {
     const generation = ++workspaceLoadGeneration.current;
-    setLoading(true);
+    if (!keepsFrameRef.current && !again) setLoading(true);
+    keepsFrameRef.current = false;
     setWorkspaceLoadFailed(false);
     try {
       const [summaries, nextCatalog] = await Promise.all([
         refreshSummaries(),
-        taskManagerApi.getDiscourseMentionCatalog(),
+        ops.getDiscourseMentionCatalog(),
         refreshDrafts()
       ]);
-      if (generation !== workspaceLoadGeneration.current) return;
+      if (generation !== workspaceLoadGeneration.current) return false;
       setCatalog(nextCatalog);
-      if (summaries.length > 0) {
+      setDraftsRead(true);
+      const wanted = entryRef.current;
+      entryRef.current = undefined;
+      if (wanted && 'conversationId' in wanted && summaries.some((conversation) => conversation.id === wanted.conversationId)) {
+        selectedConversationIdRef.current = wanted.conversationId;
+        setSelectedConversationId(wanted.conversationId);
+        setNewConversation(false);
+      } else if (wanted && 'text' in wanted) {
+        carriedTextRef.current = wanted.text;
+        selectedConversationIdRef.current = undefined;
+        setSelectedConversationId(undefined);
+        setNewConversation(true);
+      } else if (again && (!selectedConversationIdRef.current ||
+        summaries.some((conversation) => conversation.id === selectedConversationIdRef.current))) {
+        // The conversation, or the new one, the person is on stays.
+      } else if (summaries.length > 0) {
         const first = summaries.find((conversation) => conversation.status === 'OPEN') ?? summaries[0];
         selectedConversationIdRef.current = first?.id;
         setSelectedConversationId(first?.id);
@@ -446,11 +528,17 @@ export function DiscourseWorkspace({
         setSelectedConversationId(undefined);
         setNewConversation(true);
       }
+      return true;
     } catch (error) {
       if (generation === workspaceLoadGeneration.current) {
         setWorkspaceLoadFailed(true);
-        reportDiscourseError(error, 'Could not load Discourse.');
+        // Beside other hosts the page stays usable: a new conversation's place, held, unless one
+        // was opened here.
+        if (severalRef.current && !selectedConversationIdRef.current) setNewConversation(true);
+        // A runner that is away says so in place, and is read again when it is back.
+        if (!heldRef.current) reportDiscourseError(error, 'Could not load Discourse.');
       }
+      return false;
     } finally {
       if (generation === workspaceLoadGeneration.current) setLoading(false);
     }
@@ -474,18 +562,59 @@ export function DiscourseWorkspace({
       setConversationLoadState({ status: 'idle' });
       return;
     }
-    void loadConversation(selectedConversationId).catch((error) =>
-      reportDiscourseError(error, 'Could not load the conversation.')
-    );
+    void loadConversation(selectedConversationId).catch((error) => {
+      // Away, the conversation says so in place.
+      if (!heldRef.current) reportDiscourseError(error, 'Could not load the conversation.');
+    });
     return () => {
       conversationLoadGeneration.current += 1;
     };
   }, [loadConversation, reportDiscourseError, selectedConversationId]);
 
+  // Read again what may have changed unseen: after the host's link came back, which replays no
+  // event, or once its runner is back; a page that never read it reads it whole.
+  const rereadRef = useRef<() => void>(() => undefined);
+  const readAgain = () => {
+    const again = Boolean(places);
+    void loadWorkspace(again).then((read) => {
+      const activeConversationId = selectedConversationIdRef.current;
+      // The conversation that stayed open, unread before, is read now.
+      if (read && again && activeConversationId) {
+        void loadConversation(activeConversationId).catch((error) => reportDiscourseError(error, 'Could not load the conversation.'));
+      }
+    });
+  };
+  rereadRef.current = () => {
+    if (loading) return;
+    if (workspaceLoadFailed) {
+      readAgain();
+      return;
+    }
+    void Promise.all([
+      refreshSummaries(),
+      ops.getDiscourseMentionCatalog().then(setCatalog)
+    ]).catch((error) => reportDiscourseError(error, 'Could not refresh Discourse conversations.'));
+    const activeConversationId = selectedConversationIdRef.current;
+    if (activeConversationId) {
+      void loadConversation(activeConversationId, true, 'background').catch((error) =>
+        reportDiscourseError(error, 'Could not refresh the conversation.')
+      );
+    }
+  };
   useEffect(() => {
-    const unsubscribe = taskManagerApi.onUpdate((event) => {
+    const wasHeld = heldRef.current;
+    heldRef.current = held;
+    if (wasHeld && !held) rereadRef.current();
+  }, [held]);
+
+  useEffect(() => {
+    const unsubscribe = onHostEvent((event) => {
+      if (isHostReconnected(event) && event.scope.kind === 'APP') {
+        if (!heldRef.current) rereadRef.current();
+        return;
+      }
       if (event.type === 'runtime.updated') {
-        void taskManagerApi.getDiscourseMentionCatalog()
+        void ops.getDiscourseMentionCatalog()
           .then(setCatalog)
           .catch((error) => reportDiscourseError(
             error,
@@ -493,9 +622,10 @@ export function DiscourseWorkspace({
           ));
         return;
       }
-      if (event.scope.kind !== 'DISCOURSE') return;
+      const eventConversationId = discourseEventConversation(event);
+      if (!eventConversationId) return;
       if (event.type === 'discourse.delta') {
-        if (event.scope.conversationId !== selectedConversationIdRef.current) return;
+        if (eventConversationId !== selectedConversationIdRef.current) return;
         const payload = event.payload as {
           jobId?: string;
           publication?: { kind?: string; text?: string };
@@ -510,9 +640,7 @@ export function DiscourseWorkspace({
         }
         return;
       }
-      if (event.scope.conversationId) {
-        eventRefreshConversationIdsRef.current.add(event.scope.conversationId);
-      }
+      eventRefreshConversationIdsRef.current.add(eventConversationId);
       if (eventRefreshTimerRef.current !== undefined) {
         window.clearTimeout(eventRefreshTimerRef.current);
       }
@@ -579,8 +707,12 @@ export function DiscourseWorkspace({
     setCorrectionTargetId(activeDraft?.supersedesMessageId);
     setSelectedSourceMessageIds(activeDraft?.sourceMessageIds ?? []);
     const savedDefaults = defaultsRef.current;
+    // The words a new conversation brought from another host join, never replace, the unsent draft
+    // this host kept for a new one.
+    const carried = draftsRead && newConversation && !selectedConversationId ? carriedTextRef.current : undefined;
+    if (draftsRead) carriedTextRef.current = undefined;
     const next = {
-      ...createDiscourseComposerMentionState(activeDraft?.body ?? ''),
+      ...createDiscourseComposerMentionState(carried ? carriedDraftText(activeDraft?.body ?? '', carried) : activeDraft?.body ?? ''),
       tokens: activeDraft ? composerTokensFromDraft(activeDraft.tokens).filter((token, index, tokens) => activeDraft.policy === 'CHAT' || token.kind !== 'AGENT' || tokens.findIndex((candidate) => candidate.kind === 'AGENT') === index) :
         !selectedConversationId && savedDefaults?.policy !== 'NONE'
           ? (savedDefaults?.responderProfileIds ?? []).slice(0, 1).map((id) => ({
@@ -593,7 +725,7 @@ export function DiscourseWorkspace({
     const defaultPolicy = activeDraft?.policy ??
       conversations.find((conversation) => conversation.id === selectedConversationId)?.defaultPolicy ??
       savedDefaults?.policy ?? 'NONE';
-    setResponsePolicy(discourseComposerPolicy(defaultPolicy));
+    setResponsePolicy(defaultPolicy);
     setAgentSelectionOverrides(Object.fromEntries(
       (activeDraft?.agentSelections ?? (!selectedConversationId ? savedDefaults?.agents : undefined) ?? []).map((selection) => [
         selection.agentProfileId,
@@ -605,7 +737,7 @@ export function DiscourseWorkspace({
   // Draft content is restored when navigation changes. Saving the first
   // revision must not remount the focused composer merely because it gained an id.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newConversation, selectedConversationId]);
+  }, [newConversation, selectedConversationId, draftsRead]);
 
   const savedMainId = aggregate?.participants[0]?.agentProfileId ?? defaultsRef.current?.responderProfileIds[0];
   const mainProfileId: BuiltInAgentProfileId = savedMainId && isBuiltInAgentProfileId(savedMainId) ? savedMainId : 'builtin.lead';
@@ -619,7 +751,7 @@ export function DiscourseWorkspace({
       return next;
     });
     for (const draft of alreadySentDrafts) {
-      void taskManagerApi.deleteDiscourseDraft({
+      void ops.deleteDiscourseDraft({
         draftId: draft.id,
         expectedRevision: draft.recordRevision
       }).catch((error) => {
@@ -649,7 +781,7 @@ export function DiscourseWorkspace({
         )
       });
       setAgentSelectionOverrides({});
-      setResponsePolicy(discourseComposerPolicy(activeDraft.policy));
+      setResponsePolicy(activeDraft.policy);
       setComposerVersion((value) => value + 1);
       onNotify('Recovered the conversation without resending its saved message.', 'info');
     }
@@ -664,8 +796,9 @@ export function DiscourseWorkspace({
   const configuredProfileIds: BuiltInAgentProfileId[] = [mainProfileId, ...(peerEnabled ? [peerProfileId] : [])];
   const activeAgentProfileIds: BuiltInAgentProfileId[] = responsePolicy === 'NONE' ? []
     : selectedAgentProfileIds.length ? selectedAgentProfileIds.slice(0, 2) : [mainProfileId];
-  const agentSelection = (agentProfileId: BuiltInAgentProfileId) =>
-    agentSelectionOverrides[agentProfileId] ??
+  // Where the host chooses, an agent is named alone: the runner refuses a selection that names a model.
+  const agentSelection = (agentProfileId: BuiltInAgentProfileId): DiscourseAgentSelectionInput => !offer.choosesModels
+    ? { agentProfileId } : agentSelectionOverrides[agentProfileId] ??
     defaultsRef.current?.agents.find((selection) => selection.agentProfileId === agentProfileId) ??
     (catalog
       ? discourseAgentSelectionFromCurrentRevision(aggregate, catalog, agentProfileId) ??
@@ -679,26 +812,29 @@ export function DiscourseWorkspace({
   );
 
   const persistDraft = useCallback((input: DraftPersistenceInput) => {
-    if (!input.scope) {
+    // Until the host's drafts are read nothing is saved: a save then would start another draft beside
+    // the one it keeps (a row toward a runner's cap).
+    if (!input.scope || !draftsReadRef.current) {
       return input.required
         ? Promise.reject(new Error('The message draft is not ready to send.'))
         : Promise.resolve();
     }
     return draftAutosave.enqueue(input.scope, async (existing) => {
+      // A new draft is saved only for something the person wrote or chose to send; the mode and the
+      // agents every composer has are not a draft.
       if (
+        !existing &&
         !input.snapshot.text &&
         !input.attachmentDraftId &&
-        input.snapshot.tokens.length === 0 &&
+        !input.snapshot.tokens.some((token) => token.kind !== 'AGENT') &&
         !input.replyToMessageId &&
         !input.supersedesMessageId &&
         (input.sourceMessageIds?.length ?? 0) === 0 &&
-        input.policy === 'NONE' &&
-        input.selections.length === 0 &&
-        !existing
+        !input.pendingClientMessageId
       ) return;
       const conversationId =
         input.conversationId ?? input.scope?.conversationId ?? existing?.conversationId;
-      return taskManagerApi.saveDiscourseDraft({
+      return ops.saveDiscourseDraft({
         ...(existing ? { draftId: existing.id, expectedRevision: existing.recordRevision } : {}),
         ...(conversationId ? { conversationId } : {}),
         body: input.snapshot.text,
@@ -732,7 +868,7 @@ export function DiscourseWorkspace({
 
   persistDraftRef.current = persistDraft;
   latestDraftPersistenceRef.current =
-    selectedConversationId || newConversation
+    (selectedConversationId || newConversation) && draftsRead
       ? {
           scope: draftAutosave.currentScope(),
           snapshot: composer,
@@ -759,7 +895,7 @@ export function DiscourseWorkspace({
   }, []);
 
   useEffect(() => {
-    if (!selectedConversationId && !newConversation) return;
+    if ((!selectedConversationId && !newConversation) || !draftsRead) return;
     const scope = draftAutosave.currentScope();
     if (!scope) return;
     const timer = window.setTimeout(() => {
@@ -785,13 +921,17 @@ export function DiscourseWorkspace({
       window.clearTimeout(timer);
       if (draftSaveTimerRef.current === timer) draftSaveTimerRef.current = undefined;
     };
-  }, [agentSelectionOverrides, aggregate, catalog, composer, correctionTargetId, draftAutosave, newConversation, persistDraft, replyTargetId, responsePolicy, selectedConversationId, selectedSourceMessageIds]);
+  }, [agentSelectionOverrides, aggregate, catalog, composer, correctionTargetId, draftAutosave, draftsRead, newConversation, persistDraft, replyTargetId, responsePolicy, selectedConversationId, selectedSourceMessageIds]);
 
+  // The main agent's runtime names the composer's agent chip; where the host chooses, its catalog may say which.
+  const answeringRuntimeId = agentSelection(mainProfileId).runtimeId ??
+    catalog?.agents.find((entry) => entry.profile.id === mainProfileId)?.resolvedSettings?.runtimeId;
+  const answeringRuntime = catalog?.runtimeCatalog.runtimes.find((runtime) => runtime.preflight.runtime.id === answeringRuntimeId)?.preflight.runtime;
   const selectedAgentName = (profileId: BuiltInAgentProfileId, fallback = 'Agent') => {
     const selection = agentSelection(profileId);
     return messageModelName(selection.modelId, fallback, catalog?.runtimeCatalog.models, selection.runtimeId);
   };
-  const candidates = catalog ? discourseMentionCandidates(catalog, activeDraft?.tokens)
+  const candidates = catalog ? discourseMentionCandidates(catalog, activeDraft?.tokens, { details: offer.details })
     .filter((candidate) => candidate.kind !== 'AGENT' || configuredProfileIds.includes(candidate.id as BuiltInAgentProfileId))
     .map((candidate) => candidate.kind === 'AGENT' ? { ...candidate,
       label: selectedAgentName(candidate.id as BuiltInAgentProfileId, candidate.label) } : candidate) : [];
@@ -844,7 +984,7 @@ export function DiscourseWorkspace({
     'Stop or finish the active response before archiving or deleting this conversation.';
   const activeWave = aggregate?.waves.find((wave) => wave.status !== 'SETTLED');
   const composerUnavailable =
-    conversationUnavailable || responseDecisionPending || activeDraftAlreadySent;
+    conversationUnavailable || responseDecisionPending || activeDraftAlreadySent || Boolean(held) || !draftsRead;
   const contextTokens = composer.tokens.filter((token) => token.kind !== 'AGENT');
   const availableAgentProfileIds = new Set(
     catalog?.agents
@@ -857,7 +997,7 @@ export function DiscourseWorkspace({
   const eligibleRuntimeCatalog = catalog
     ? eligibleDiscourseRuntimeCatalog(catalog)
     : undefined;
-  const configuredAgentsReady = activeAgentSelections.every((selection) =>
+  const configuredAgentsReady = !offer.choosesModels || activeAgentSelections.every((selection) =>
     Boolean(
       selection.runtimeId &&
       selection.modelId &&
@@ -875,6 +1015,9 @@ export function DiscourseWorkspace({
   });
   const safeResponseReady = responseReadiness.ready;
   const responseRequirement = responseReadiness.requirement;
+  // The one reason sending waits, beside the actions: the runner away, or what the answer needs
+  // (with the settings open, the agent field there states that itself).
+  const sendingReason = held ?? (!safeResponseReady && responsePolicy !== 'NONE' && !inspectorOpen ? responseRequirement : undefined);
 
   const rememberDefaults = (
     policy: DiscourseDefaultPolicy,
@@ -901,10 +1044,9 @@ export function DiscourseWorkspace({
   };
 
   const changeResponsePolicy = (policy: DiscourseDefaultPolicy) => {
-    const next = discourseComposerPolicy(policy);
-    rememberDefaults(next, configuredProfileIds.map(agentSelection));
-    setResponsePolicy(next);
-    setAgentRoster(next === 'CHAT' ? [mainProfileId] : []);
+    rememberDefaults(policy, configuredProfileIds.map(agentSelection));
+    setResponsePolicy(policy);
+    setAgentRoster(policy === 'CHAT' ? [mainProfileId] : []);
   };
 
   const setAgentRoster = (profileIds: readonly BuiltInAgentProfileId[]) => {
@@ -942,8 +1084,8 @@ export function DiscourseWorkspace({
   };
 
   const discoverAgentModels = async (runtimeId: string) => {
-    await taskManagerApi.discoverAgentRuntimeModels(runtimeId);
-    setCatalog(await taskManagerApi.getDiscourseMentionCatalog());
+    await ops.discoverAgentRuntimeModels(runtimeId);
+    setCatalog(await ops.getDiscourseMentionCatalog());
   };
 
   const prepareAgentFollowUp = (
@@ -1011,7 +1153,7 @@ export function DiscourseWorkspace({
     try {
       [summaries, savedDrafts] = await Promise.all([
         refreshSummaries(),
-        taskManagerApi.listDiscourseDrafts()
+        ops.listDiscourseDrafts()
       ]);
     } catch (error) {
       console.error('Could not inspect superseded Discourse conversations.', error);
@@ -1021,15 +1163,15 @@ export function DiscourseWorkspace({
     for (const conversationId of candidates) {
       if (!summaries.some((summary) => summary.id === conversationId)) continue;
       try {
-        const supersededAggregate = await taskManagerApi.getDiscourseConversation(
+        const supersededAggregate = await ops.getDiscourseConversation({
           conversationId
-        );
+        });
         if (!canDeleteAbandonedDiscourseShell({
           conversationId,
           latestOrdinal: supersededAggregate.conversation.latestOrdinal,
           drafts: savedDrafts
         })) continue;
-        await taskManagerApi.deleteDiscourseConversation({
+        await ops.deleteDiscourseConversation({
           conversationId,
           expectedRevision: supersededAggregate.conversation.recordRevision,
           clientOperationId: crypto.randomUUID()
@@ -1063,7 +1205,7 @@ export function DiscourseWorkspace({
     let conversationId = pending.conversationId;
     if (!conversationId) {
       try {
-        const recovered = await taskManagerApi.createDiscourseConversation({
+        const recovered = await ops.createDiscourseConversation({
           ...pending.createRequest,
           clientOperationId: pending.clientOperationId
         });
@@ -1082,8 +1224,8 @@ export function DiscourseWorkspace({
     await cleanupSupersededConversations(pending.supersededConversationIds ?? []);
     try {
       const [pendingAggregate, savedDrafts] = await Promise.all([
-        taskManagerApi.getDiscourseConversation(conversationId),
-        taskManagerApi.listDiscourseDrafts()
+        ops.getDiscourseConversation({ conversationId }),
+        ops.listDiscourseDrafts()
       ]);
       if (!canDeleteAbandonedDiscourseShell({
         conversationId,
@@ -1093,7 +1235,7 @@ export function DiscourseWorkspace({
         await refreshSummaries();
         return;
       }
-      await taskManagerApi.deleteDiscourseConversation({
+      await ops.deleteDiscourseConversation({
         conversationId,
         expectedRevision: pendingAggregate.conversation.recordRevision,
         clientOperationId: crypto.randomUUID()
@@ -1104,12 +1246,8 @@ export function DiscourseWorkspace({
     }
   };
 
-  const selectConversation = (conversationId: string) => {
-    if (sending) return;
-    if (selectedConversationIdRef.current === conversationId) {
-      setRailOpen(false);
-      return;
-    }
+  /** What the composer holds is saved, and an empty conversation it made is cleared, before another opens. */
+  const leaveCurrent = () => {
     const pendingShell = pendingNewConversationRef.current?.conversationId;
     const draftFlush = flushCurrentDraft(
       pendingSendIdentityRef.current?.clientMessageId,
@@ -1124,6 +1262,30 @@ export function DiscourseWorkspace({
     void pendingConversationCleanupRef.current;
     pendingSendIdentityRef.current = undefined;
     navigationGenerationRef.current += 1;
+  };
+
+  /** A row of another host's conversation: it opens on that host's page, once this one's composer is saved. */
+  const openElsewhere = (hostId: string, conversationId: string) => {
+    if (sending || !places) return;
+    leaveCurrent();
+    places.open(hostId, conversationId);
+  };
+
+  /** A new conversation on another host, with the words written here so far. */
+  const startNewElsewhere = (hostId: string) => {
+    if (sending || !places) return;
+    const text = composer.text;
+    leaveCurrent();
+    places.startNew(hostId, text);
+  };
+
+  const selectConversation = (conversationId: string) => {
+    if (sending) return;
+    if (selectedConversationIdRef.current === conversationId) {
+      setRailOpen(false);
+      return;
+    }
+    leaveCurrent();
     conversationLoadGeneration.current += 1;
     selectedConversationIdRef.current = conversationId;
     setNewConversation(false);
@@ -1140,20 +1302,7 @@ export function DiscourseWorkspace({
 
   const startNewConversation = () => {
     if (sending) return;
-    const pendingShell = pendingNewConversationRef.current?.conversationId;
-    const draftFlush = flushCurrentDraft(
-      pendingSendIdentityRef.current?.clientMessageId,
-      pendingShell,
-      Boolean(pendingShell)
-    );
-    pendingConversationCleanupRef.current = pendingConversationCleanupRef.current.then(() =>
-      pendingNewConversationRef.current
-        ? abandonPendingNewConversation(draftFlush)
-        : cleanupSupersededConversations([])
-    );
-    void pendingConversationCleanupRef.current;
-    pendingSendIdentityRef.current = undefined;
-    navigationGenerationRef.current += 1;
+    leaveCurrent();
     conversationLoadGeneration.current += 1;
     selectedConversationIdRef.current = undefined;
     setSelectedConversationId(undefined);
@@ -1224,14 +1373,14 @@ export function DiscourseWorkspace({
         if (!pending.conversationId) {
           supersededConversationIds = await recoverPendingDiscourseCreateForReplacement({
             pending,
-            replay: (request) => taskManagerApi.createDiscourseConversation(request)
+            replay: (request) => ops.createDiscourseConversation(request)
           });
           pendingNewConversationRef.current = undefined;
           pending = undefined;
         } else {
-          const pendingAggregate = await taskManagerApi.getDiscourseConversation(
-            pending.conversationId
-          );
+          const pendingAggregate = await ops.getDiscourseConversation({
+            conversationId: pending.conversationId
+          });
           if (pendingAggregate.conversation.latestOrdinal === 0) {
             supersededConversationIds = [...new Set([
               ...supersededConversationIds,
@@ -1262,7 +1411,7 @@ export function DiscourseWorkspace({
             ? { supersededConversationIds }
             : {})
         };
-        const created = await taskManagerApi.createDiscourseConversation({
+        const created = await ops.createDiscourseConversation({
           ...createRequest,
           clientOperationId
         });
@@ -1299,13 +1448,13 @@ export function DiscourseWorkspace({
         };
       }
       const contextPreview = sentPolicy !== 'NONE'
-        ? await taskManagerApi.previewDiscourseContext({
+        ? await ops.previewDiscourseContext({
             conversationId,
             messageContext
           })
         : undefined;
       deliveryAttempted = true;
-      await taskManagerApi.sendDiscourseMessage({
+      await ops.sendDiscourseMessage({
         conversationId,
         body,
         attachmentDraftId,
@@ -1323,7 +1472,7 @@ export function DiscourseWorkspace({
       await files.finishAdoption();
       const savedDraft = draftScope ? draftAutosave.draftFor(draftScope) : undefined;
       if (savedDraft) {
-        await taskManagerApi.deleteDiscourseDraft({
+        await ops.deleteDiscourseDraft({
           draftId: savedDraft.id,
           expectedRevision: savedDraft.recordRevision
         }).catch(() => undefined);
@@ -1355,7 +1504,6 @@ export function DiscourseWorkspace({
           setSelectedConversationId(conversationId);
           setNewConversation(false);
         }
-        onNotify(sentPolicy === 'NONE' ? 'Message added.' : 'Response queued.', 'success');
         const refreshResults = await Promise.allSettled([
           refreshSummaries(),
           wasNewConversation
@@ -1379,14 +1527,14 @@ export function DiscourseWorkspace({
     } catch (error) {
       if (conversationId && deliveryAttempted) {
         try {
-          const recovered = await taskManagerApi.getDiscourseConversation(conversationId);
+          const recovered = await ops.getDiscourseConversation({ conversationId });
           const accepted = discourseAcceptedSendForClientMessage(
             recovered,
             sendIdentity.clientMessageId
           );
           const recoveredMessages = accepted
             ? []
-            : (await taskManagerApi.listDiscourseMessages({
+            : (await ops.listDiscourseMessages({
                 conversationId,
                 limit: 100
               })).messages;
@@ -1399,7 +1547,7 @@ export function DiscourseWorkspace({
             await files.finishAdoption();
             const savedDraft = draftScope ? draftAutosave.draftFor(draftScope) : undefined;
             if (savedDraft) {
-              await taskManagerApi.deleteDiscourseDraft({
+              await ops.deleteDiscourseDraft({
                 draftId: savedDraft.id,
                 expectedRevision: savedDraft.recordRevision
               }).catch(() => undefined);
@@ -1484,7 +1632,7 @@ export function DiscourseWorkspace({
     const container = transcriptRef.current;
     const beforeHeight = container.scrollHeight;
     try {
-      const page = await taskManagerApi.listDiscourseMessages({
+      const page = await ops.listDiscourseMessages({
         conversationId: selectedConversationId,
         beforeCursor: previousCursor,
         limit: 100
@@ -1507,11 +1655,10 @@ export function DiscourseWorkspace({
     if (!aggregate || acceptedSendActionId) return;
     setAcceptedSendActionId(acceptedSendId);
     try {
-      await taskManagerApi.resumeDiscourseAcceptedSend({
+      await ops.resumeDiscourseAcceptedSend({
         conversationId: aggregate.conversation.id,
         acceptedSendId
       });
-      onNotify('Agent response resumed.', 'success');
       const results = await Promise.allSettled([
         refreshSummaries(),
         loadConversation(aggregate.conversation.id, true)
@@ -1533,7 +1680,7 @@ export function DiscourseWorkspace({
     if (!aggregate || acceptedSendActionId) return;
     setAcceptedSendActionId(acceptedSendId);
     try {
-      const next = await taskManagerApi.cancelDiscourseAcceptedSend({
+      const next = await ops.cancelDiscourseAcceptedSend({
         conversationId: aggregate.conversation.id,
         acceptedSendId,
         expectedConversationRevision: aggregate.conversation.recordRevision,
@@ -1543,7 +1690,6 @@ export function DiscourseWorkspace({
       await refreshSummaries().catch((error) =>
         reportDiscourseError(error, 'The response was canceled, but the conversation list could not refresh.')
       );
-      onNotify('Agent response canceled. Your message remains in the conversation.', 'info');
     } catch (error) {
       reportDiscourseError(error, 'Could not cancel the interrupted agent response.');
     } finally {
@@ -1554,7 +1700,7 @@ export function DiscourseWorkspace({
   const showPreview = async () => {
     setPreviewLoading(true);
     try {
-      setPreview(await taskManagerApi.previewDiscourseContext({
+      setPreview(await ops.previewDiscourseContext({
         ...(selectedConversationId ? { conversationId: selectedConversationId } : {}),
         messageContext: contextTokens.map((token) => ({
           entityKind: token.kind as 'TASK' | 'REPOSITORY',
@@ -1578,7 +1724,7 @@ export function DiscourseWorkspace({
       { entityKind, entityId }
     ]);
     try {
-      const next = await taskManagerApi.setPinnedDiscourseContext({
+      const next = await ops.setPinnedDiscourseContext({
         conversationId: aggregate.conversation.id,
         context: selections,
         expectedRevision: aggregate.conversation.recordRevision,
@@ -1594,7 +1740,7 @@ export function DiscourseWorkspace({
   const unpinContext = async (reference: ConversationContextReferenceSnapshot) => {
     if (!aggregate) return;
     try {
-      const next = await taskManagerApi.setPinnedDiscourseContext({
+      const next = await ops.setPinnedDiscourseContext({
         conversationId: aggregate.conversation.id,
         context: pinned
           .filter((candidate) => candidate.contextLinkId !== reference.contextLinkId)
@@ -1614,7 +1760,7 @@ export function DiscourseWorkspace({
   const renameConversation = async () => {
     if (!aggregate || !renameValue.trim()) return;
     try {
-      const conversation = await taskManagerApi.renameDiscourseConversation({
+      const conversation = await ops.renameDiscourseConversation({
         conversationId: aggregate.conversation.id,
         title: renameValue.trim(),
         expectedRevision: aggregate.conversation.recordRevision,
@@ -1631,7 +1777,7 @@ export function DiscourseWorkspace({
   const setArchived = async (archived: boolean) => {
     if (!aggregate) return;
     try {
-      const conversation = await taskManagerApi.setDiscourseConversationArchived({
+      const conversation = await ops.setDiscourseConversationArchived({
         conversationId: aggregate.conversation.id,
         archived,
         expectedRevision: aggregate.conversation.recordRevision,
@@ -1651,7 +1797,7 @@ export function DiscourseWorkspace({
   const deleteConversation = async () => {
     if (!aggregate) return;
     try {
-      await taskManagerApi.deleteDiscourseConversation({
+      await ops.deleteDiscourseConversation({
         conversationId: aggregate.conversation.id,
         expectedRevision: aggregate.conversation.recordRevision,
         clientOperationId: crypto.randomUUID()
@@ -1670,7 +1816,7 @@ export function DiscourseWorkspace({
   const tombstoneMessage = async (message: DiscourseMessageRecord) => {
     if (!aggregate) return;
     try {
-      const conversation = await taskManagerApi.tombstoneDiscourseMessage({
+      const conversation = await ops.tombstoneDiscourseMessage({
         conversationId: aggregate.conversation.id,
         messageId: message.id,
         expectedConversationRevision: aggregate.conversation.recordRevision,
@@ -1686,14 +1832,13 @@ export function DiscourseWorkspace({
   const stopWave = async (waveId: string) => {
     if (!aggregate) return;
     try {
-      await taskManagerApi.stopDiscourseWave({
+      await ops.stopDiscourseWave({
         conversationId: aggregate.conversation.id,
         waveId,
         clientOperationId: crypto.randomUUID(),
         reason: 'User stopped the discourse response.'
       });
       await loadConversation(aggregate.conversation.id, true);
-      onNotify('Stopping the response.', 'info');
     } catch (error) {
       reportDiscourseError(error, 'Could not stop the response.');
     }
@@ -1704,7 +1849,7 @@ export function DiscourseWorkspace({
     const wave = aggregate.waves.find((candidate) => candidate.id === waveId);
     if (!wave || wave.dispatchGate.status !== 'RECONFIRMATION_REQUIRED') return;
     try {
-      await taskManagerApi.confirmDiscourseWaveContext({
+      await ops.confirmDiscourseWaveContext({
         conversationId: aggregate.conversation.id,
         waveId,
         previewFingerprint: wave.dispatchGate.currentFingerprint,
@@ -1712,7 +1857,6 @@ export function DiscourseWorkspace({
         clientOperationId: crypto.randomUUID()
       });
       await loadConversation(aggregate.conversation.id, true);
-      onNotify('Response queued with the updated context.', 'success');
     } catch (error) {
       reportDiscourseError(error, 'Could not confirm the updated context.');
     }
@@ -1729,7 +1873,7 @@ export function DiscourseWorkspace({
       : undefined;
     if (!wave || !trigger) return;
     const policy: DiscourseDefaultPolicy = 'CHAT';
-    const assignment = wave.assignments.find((entry) => entry.assignmentRole === 'PRIMARY' || entry.assignmentRole === 'AUTHOR') ?? wave.assignments[0]!;
+    const assignment = wave.assignments.find((entry) => entry.assignmentRole === 'PRIMARY')!;
     const agentTokens = [{ key: `AGENT:${assignment.agentProfileId}`, kind: 'AGENT' as const,
       entityId: assignment.agentProfileId, labelSnapshot: assignment.displayNameSnapshot, available: true }];
     const contextTokens = contextRevision?.references.map((reference) => ({
@@ -1751,39 +1895,111 @@ export function DiscourseWorkspace({
     requestAnimationFrame(() => workspaceRef.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus());
   };
 
+  // Where several hosts offer Discourse, the rail lists every one's conversations, newest first,
+  // a runner's named, as the Designs list names a runner's Design.
+  const listedConversations = places
+    ? placedConversations([{ hostId: facts.hostId, ...(places.name ? { place: places.name } : {}), conversations }, ...places.others])
+    : conversations;
   const displayedConversations = visibleConversationSummaries(
-    conversations.filter((conversation) =>
+    listedConversations.filter((conversation) =>
       (showArchived ? conversation.status === 'ARCHIVED' : conversation.status === 'OPEN') &&
       conversation.id !== pendingNewConversationRef.current?.conversationId
     ),
     railQuery
   );
 
+  const rail = (
+    <DiscourseConversationRail
+      loading={loading}
+      archived={showArchived}
+      conversations={displayedConversations}
+      modalOpen={railModalOpen}
+      newConversation={newConversation}
+      query={railQuery}
+      railRef={railRef}
+      searchRef={railSearchRef}
+      selectedConversationId={selectedConversationId}
+      sending={sending}
+      onArchivedChange={setShowArchived}
+      onClose={() => setHistoryVisible(false)}
+      onNewConversation={startNewConversation}
+      onQueryChange={setRailQuery}
+      onSelectConversation={(conversationId, hostId) => (hostId && hostId !== facts.hostId
+        ? openElsewhere(hostId, conversationId) : selectConversation(conversationId))}
+    />
+  );
+  const historyToggle = (
+    <Tooltip label={effectiveHistoryCollapsed ? 'Show conversation history' : 'Hide conversation history'}><button
+      ref={railReturnFocusRef}
+      type="button"
+      className="tm-iconbtn tm-mode-history-toggle tm-discourse-rail-toggle"
+      aria-label={effectiveHistoryCollapsed ? 'Show conversation history' : 'Hide conversation history'}
+      aria-expanded={!effectiveHistoryCollapsed}
+      onClick={() => setHistoryVisible(effectiveHistoryCollapsed)}
+    >
+      <PanelIcon />
+    </button></Tooltip>
+  );
+
+  const inspectorToggle = (
+    <Tooltip label={inspectorOpen ? 'Close conversation settings' : 'Open conversation settings'}><button
+      ref={inspectorReturnFocusRef}
+      type="button"
+      className="tm-iconbtn"
+      aria-label={inspectorOpen ? 'Close conversation settings' : 'Open conversation settings'}
+      aria-expanded={inspectorOpen}
+      onClick={() => setInspectorOpen((value) => !value)}
+    >
+      <DiscoursePanelRightIcon />
+    </button></Tooltip>
+  );
+  // One workspace element, measured and sized the same while it loads and once it is read.
+  const workspaceClass = `tm-discourse ${compactLayout ? 'tm-discourse--compact' : ''} ${
+    inspectorOpen ? 'tm-discourse--inspector-open' : ''
+  } ${effectiveHistoryCollapsed ? 'tm-discourse--history-collapsed' : ''}`;
+
   if (loading) {
+    // Its own rail, head and composer, with bones where what is not read yet goes (DESIGN.md §6.6).
     return (
-      <div
-        className="tm-discourse tm-discourse--loading"
-        role="status"
-        aria-busy="true"
-        aria-label="Loading Discourse"
-      >
-        <div className="tm-workspace-loading">
-          <span>Loading Discourse</span>
-        </div>
-      </div>
+      <main ref={workspaceRef} className={workspaceClass} aria-busy="true" aria-label="Loading Discourse">
+        {rail}
+        {!compactLayout && !effectiveHistoryCollapsed ? <span aria-hidden="true" /> : null}
+        <section className="tm-discourse-conversation">
+          <header className="tm-discourse-header">
+            {historyToggle}
+            <div className="tm-discourse-header__title" />
+            <div className="tm-discourse-header__actions" inert>{inspectorToggle}</div>
+          </header>
+          <div className="tm-discourse-transcript-shell" aria-hidden="true">
+            <div className="tm-discourse-transcript">
+              {selectedConversationId ? <Pending><div className="tm-discourse-messages"><ConversationSkeleton /></div></Pending> : null}
+            </div>
+          </div>
+          <Skeleton>
+            <div className="tm-discourse-composer-wrap" inert>
+              <ComposerSkeleton className="tm-discourse-composer" field="discourse-mention-input__textarea" />
+            </div>
+          </Skeleton>
+        </section>
+      </main>
     );
   }
 
-  if (workspaceLoadFailed) {
+  if (workspaceLoadFailed && !places) {
     return (
       <div className="tm-discourse tm-discourse--failed" role="alert">
-        <div className="tm-discourse-workspace-error">
-          <strong>Discourse could not be loaded</strong>
-          <span>Conversations, agents, and drafts are unavailable until the connection recovers.</span>
-          <button type="button" className="outline-button" onClick={() => void loadWorkspace()}>
-            Try again
-          </button>
-        </div>
+        {held ? (
+          // Read again as soon as the runner is back: nothing to try until then.
+          <div className="tm-discourse-workspace-error"><strong>{held}</strong></div>
+        ) : (
+          <div className="tm-discourse-workspace-error">
+            <strong>Discourse could not be loaded</strong>
+            <span>Conversations, agents, and drafts are unavailable until the connection recovers.</span>
+            <button type="button" className="outline-button" onClick={() => void loadWorkspace()}>
+              Try again
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -1792,26 +2008,9 @@ export function DiscourseWorkspace({
   return (
     <main
       ref={workspaceRef}
-      className={`tm-discourse ${compactLayout ? 'tm-discourse--compact' : ''} ${
-        inspectorOpen ? 'tm-discourse--inspector-open' : ''
-      } ${effectiveHistoryCollapsed ? 'tm-discourse--history-collapsed' : ''}`}
+      className={workspaceClass}
     >
-      <DiscourseConversationRail
-        archived={showArchived}
-        conversations={displayedConversations}
-        modalOpen={railModalOpen}
-        newConversation={newConversation}
-        query={railQuery}
-        railRef={railRef}
-        searchRef={railSearchRef}
-        selectedConversationId={selectedConversationId}
-        sending={sending}
-        onArchivedChange={setShowArchived}
-        onClose={() => setHistoryVisible(false)}
-        onNewConversation={startNewConversation}
-        onQueryChange={setRailQuery}
-        onSelectConversation={selectConversation}
-      />
+      {rail}
       {!compactLayout && !effectiveHistoryCollapsed ? (
         <PanelResizeHandle
           label="Resize conversation history"
@@ -1829,16 +2028,7 @@ export function DiscourseWorkspace({
 
       <section className="tm-discourse-conversation">
         <header className="tm-discourse-header">
-          <Tooltip label={effectiveHistoryCollapsed ? 'Show conversation history' : 'Hide conversation history'}><button
-            ref={railReturnFocusRef}
-            type="button"
-            className="tm-iconbtn tm-mode-history-toggle tm-discourse-rail-toggle"
-            aria-label={effectiveHistoryCollapsed ? 'Show conversation history' : 'Hide conversation history'}
-            aria-expanded={!effectiveHistoryCollapsed}
-            onClick={() => setHistoryVisible(effectiveHistoryCollapsed)}
-          >
-            <PanelIcon />
-          </button></Tooltip>
+          {historyToggle}
           <div className="tm-discourse-header__title">
             {renameOpen && aggregate ? (
               <form
@@ -1869,7 +2059,7 @@ export function DiscourseWorkspace({
                 <button
                   type="button"
                   className="tm-discourse-title-button"
-                  disabled={!aggregate}
+                  disabled={!aggregate || Boolean(held)}
                   onClick={() => {
                     if (!aggregate) return;
                     setRenameValue(aggregate.conversation.title);
@@ -1882,17 +2072,11 @@ export function DiscourseWorkspace({
             )}
             {aggregate?.conversation.status === 'ARCHIVED' ? <div className="tm-discourse-header__meta">Archived</div> : null}
           </div>
+          {newConversation && places && places.options.length > 1 ? (
+            <DiscoursePlaceChoice places={places} hostId={facts.hostId} disabled={sending} onChoose={startNewElsewhere} />
+          ) : null}
           <div className="tm-discourse-header__actions">
-            <Tooltip label={inspectorOpen ? 'Close conversation settings' : 'Open conversation settings'}><button
-              ref={inspectorReturnFocusRef}
-              type="button"
-              className="tm-iconbtn"
-              aria-label={inspectorOpen ? 'Close conversation settings' : 'Open conversation settings'}
-              aria-expanded={inspectorOpen}
-              onClick={() => setInspectorOpen((value) => !value)}
-            >
-              <DiscoursePanelRightIcon />
-            </button></Tooltip>
+            {inspectorToggle}
             {aggregate ? (
               <ActionMenu
                 className="tm-action-menu"
@@ -1904,9 +2088,9 @@ export function DiscourseWorkspace({
                       ? 'Restore conversation'
                       : 'Archive conversation',
                     disabled:
-                      aggregate.conversation.status !== 'ARCHIVED' &&
-                      conversationActionsDisabled,
-                    disabledReason: conversationActionsDisabledReason,
+                      Boolean(held) || (aggregate.conversation.status !== 'ARCHIVED' &&
+                      conversationActionsDisabled),
+                    disabledReason: held ?? conversationActionsDisabledReason,
                     onSelect: () => void setArchived(
                       aggregate.conversation.status !== 'ARCHIVED'
                     )
@@ -1915,8 +2099,8 @@ export function DiscourseWorkspace({
                     label: 'Delete conversation',
                     danger: true,
                     separated: true,
-                    disabled: conversationActionsDisabled,
-                    disabledReason: conversationActionsDisabledReason,
+                    disabled: Boolean(held) || conversationActionsDisabled,
+                    disabledReason: held ?? conversationActionsDisabledReason,
                     onSelect: () => setConfirmAction({ type: 'delete-conversation' })
                   }
                 ]}
@@ -1968,14 +2152,15 @@ export function DiscourseWorkspace({
               <div className="tm-discourse-status-banner__actions">
                 <button
                   type="button"
-                  disabled={Boolean(acceptedSendActionId)}
+                  disabled={Boolean(acceptedSendActionId || held)}
                   onClick={() => void resumeAcceptedSend(interruptedAcceptedSends[0]!.id)}
                 >
-                  {acceptedSendActionId === interruptedAcceptedSends[0]!.id ? 'Working…' : 'Resume'}
+                  <StackedLabel shown={acceptedSendPending && acceptedSendActionId === interruptedAcceptedSends[0]!.id ? 'Working…' : 'Resume'}
+                    labels={['Resume', 'Working…']} centred />
                 </button>
                 <button
                   type="button"
-                  disabled={Boolean(acceptedSendActionId)}
+                  disabled={Boolean(acceptedSendActionId || held)}
                   onClick={() => void cancelAcceptedSend(interruptedAcceptedSends[0]!.id)}
                 >
                   Cancel
@@ -1990,6 +2175,7 @@ export function DiscourseWorkspace({
                 aggregate={aggregate}
                 wave={unanchoredResponseWave}
                 streamDrafts={streamDrafts}
+                held={Boolean(held)}
                 onStop={(waveId) => void stopWave(waveId)}
                 onConfirm={(waveId) => void confirmWaveContext(waveId)}
                 onRetry={prepareWaveRetry}
@@ -2001,7 +2187,13 @@ export function DiscourseWorkspace({
               Load earlier messages
             </button>
           ) : null}
-          {conversationLoadFailed ? (
+          {workspaceLoadFailed ? (
+            // Beside other hosts' conversations: this host could not be read, said where its own would be.
+            <div className="tm-discourse-empty" role="alert">
+              <h2>{held ?? 'Discourse could not be loaded'}</h2>
+              {held ? null : <button type="button" className="outline-button" onClick={readAgain}>Try again</button>}
+            </div>
+          ) : conversationLoadFailed ? (
             <div className="tm-discourse-empty" role="alert">
               <h2>Conversation unavailable</h2>
               <p>{conversationLoadState.detail ?? 'The conversation could not be loaded.'}</p>
@@ -2015,14 +2207,10 @@ export function DiscourseWorkspace({
               </button>
             </div>
           ) : conversationPending ? (
-            <div className="tm-discourse-empty tm-discourse-empty--loading" aria-busy="true">
-              <h2>Loading conversation…</h2>
+            <div className="tm-discourse-messages" aria-busy="true">
+              <Skeleton><ConversationSkeleton /></Skeleton>
             </div>
-          ) : messages.length === 0 ? (
-            <div className="tm-discourse-empty">
-              <h2>{newConversation ? 'Start a conversation' : 'Nothing has been said yet'}</h2>
-            </div>
-          ) : (
+          ) : messages.length === 0 ? null : (
             <ol className="tm-discourse-messages">
               {messages.map((message) => (
                 <Fragment key={message.id}>
@@ -2035,11 +2223,10 @@ export function DiscourseWorkspace({
                     peerName={selectedAgentName(aggregate?.jobs.find((job) => job.id === message.jobId)?.assignment.agentProfileId === peerProfileId
                         ? mainProfileId : peerProfileId, 'peer')}
                     peerRequestName={(() => {
-                      const peer = aggregate?.waves.find((wave) => wave.policy === 'CHAT' && wave.triggerMessageId === message.id && wave.assignments.length === 2)?.assignments[1];
+                      const peer = aggregate?.waves.find((wave) => wave.triggerMessageId === message.id && wave.assignments.length === 2)?.assignments[1];
                       return peer ? messageModelName(peer.model, peer.displayNameSnapshot, catalog?.runtimeCatalog.models, peer.runtimeId) : undefined;
                     })()}
                     relatedJobs={aggregate?.jobs}
-                    sourceMessages={messages}
                     onNavigate={(messageId) => navigateToMessage(messageId)}
                     onReply={() => {
                       if (message.author.kind === 'AGENT') { prepareAgentFollowUp(message, 'AUTHOR'); return; }
@@ -2056,6 +2243,7 @@ export function DiscourseWorkspace({
                       setComposerVersion((value) => value + 1);
                     }}
                     onDelete={() => setConfirmAction({ type: 'delete-message', message })}
+                    {...(held ? { held } : {})}
                     onAskAuthor={() => prepareAgentFollowUp(message, 'AUTHOR')}
                     onAskOthers={() => prepareAgentFollowUp(message, 'OTHERS')}
                     selectedAsSource={selectedSourceMessageIds.includes(message.id)}
@@ -2074,6 +2262,7 @@ export function DiscourseWorkspace({
                         aggregate={aggregate}
                         wave={wave}
                         streamDrafts={streamDrafts}
+                        held={Boolean(held)}
                         onStop={(waveId) => void stopWave(waveId)}
                         onConfirm={(waveId) => void confirmWaveContext(waveId)}
                         onRetry={prepareWaveRetry}
@@ -2123,7 +2312,8 @@ export function DiscourseWorkspace({
           <DiscourseComposer
             key={selectedConversationId ?? 'new'}
             model={catalog?.runtimeCatalog.models.find((model) => model.runtimeId === activeAgentSelections[0]?.runtimeId && model.id === activeAgentSelections[0]?.modelId)}
-            validateModel={responsePolicy !== 'NONE'}
+            validateModel={offer.choosesModels && responsePolicy !== 'NONE'}
+            takesFiles={offer.files}
             draftId={activeDraftAlreadySent ? undefined : activeDraft?.attachmentDraftId}
             blocked={sending || composerUnavailable || aggregate?.conversation.status === 'ARCHIVED'}
             onPersistDraft={(attachmentDraftId) => {
@@ -2132,6 +2322,7 @@ export function DiscourseWorkspace({
             }}
             mode={<DiscourseModeMenu
                 value={responsePolicy}
+                {...(answeringRuntime ? { agent: answeringRuntime } : {})}
                 disabled={sending || composerUnavailable || aggregate?.conversation.status === 'ARCHIVED'}
                 onChange={changeResponsePolicy}
               />}
@@ -2149,24 +2340,22 @@ export function DiscourseWorkspace({
                   <DiscourseContextPreviewIcon />
                   <span>{previewLoading ? 'Resolving…' : 'Context'}</span>
                 </button>
-                {preview ? (
+                <Presence>{preview ? (
                   <ContextPreview
                     preview={preview}
                     returnFocus={previewButtonRef.current}
                     onClose={() => setPreview(undefined)}
                   />
-                ) : null}
-                <Tooltip label={activeWave ? 'Stop response' : responsePolicy === 'NONE' ? 'Post note' : 'Send'}
-                  shortcut={activeWave ? undefined : SUBMIT_SHORTCUT} side="top"><button
-                  type="button"
-                  className={`${activeWave ? 'outline-button' : 'primary-button'} tm-composer-action`}
-                  disabled={activeWave ? ['STOP_REQUESTED', 'STOPPING'].includes(activeWave.status) : files.busy || files.hasErrors || Boolean(files.modelError) || files.interactionBlocked || !composer.text.trim() || !safeResponseReady || sending || composerUnavailable || aggregate?.conversation.status === 'ARCHIVED'}
-                  aria-label={activeWave ? ['STOP_REQUESTED', 'STOPPING'].includes(activeWave.status) ? 'Stopping…' : 'Stop' : sending ? 'Sending…' : responsePolicy === 'NONE' ? 'Post note' : activeAgentProfileIds.length === 2 ? `Ask ${selectedAgentName(activeAgentProfileIds[1]!, 'peer')}` : 'Send'}
-                  aria-describedby={!safeResponseReady && responsePolicy !== 'NONE' && !inspectorOpen ? 'discourse-response-requirement' : undefined}
-                  onClick={() => activeWave ? void stopWave(activeWave.id) : void send(composer, files)}
-                >
-                  {activeWave ? <Square size={13} aria-hidden="true" /> : <ArrowUp size={16} aria-hidden="true" />}
-                </button></Tooltip>
+                ) : null}</Presence>
+                {activeWave ? (
+                  <SendControl state={['STOP_REQUESTED', 'STOPPING'].includes(activeWave.status) ? 'stopping' : 'stop'} label="Stop"
+                    disabled={Boolean(held)} onStop={() => void stopWave(activeWave.id)} />
+                ) : (
+                  <SendControl state={sending ? 'sending' : 'send'}
+                    label={responsePolicy === 'NONE' ? 'Post note' : activeAgentProfileIds.length === 2 ? `Ask ${selectedAgentName(activeAgentProfileIds[1]!, 'peer')}` : 'Send'}
+                    disabled={!sending && (files.busy || files.hasErrors || Boolean(files.modelError) || files.interactionBlocked || !composer.text.trim() || !safeResponseReady || composerUnavailable || aggregate?.conversation.status === 'ARCHIVED')}
+                    describedBy={sendingReason ? 'discourse-response-requirement' : undefined} onSend={() => void send(composer, files)} />
+                )}
               </div>
             )}
           >
@@ -2202,6 +2391,7 @@ export function DiscourseWorkspace({
                     <button
                       key={token.key}
                       type="button"
+                      disabled={Boolean(held)}
                       onClick={() => void pinContext(token.kind as 'TASK' | 'REPOSITORY', token.entityId)}
                     >
                       <PinIcon /> Pin {token.labelSnapshot}
@@ -2210,10 +2400,9 @@ export function DiscourseWorkspace({
                 })}
               </div>
             ) : null}
-            {/* With the settings open, the agent field there states this itself. */}
-            {!safeResponseReady && responsePolicy !== 'NONE' && !inspectorOpen ? (
+            {sendingReason ? (
               <p id="discourse-response-requirement" className="tm-discourse-composer__requirement" role="status">
-                {responseRequirement}
+                {sendingReason}
               </p>
             ) : null}
             </>}
@@ -2245,6 +2434,8 @@ export function DiscourseWorkspace({
               <DiscourseAgentSettings
                 aggregate={aggregate}
                 catalog={catalog}
+                hostChooses={!offer.choosesModels}
+                {...(connections ? { connections } : {})}
                 disabled={sending || Boolean(activeWave) || composerUnavailable || aggregate?.conversation.status === 'ARCHIVED'}
                 selections={configuredProfileIds.map(agentSelection)}
                 onDiscoverModels={discoverAgentModels}
@@ -2253,15 +2444,13 @@ export function DiscourseWorkspace({
               />
             </InspectorSection>
           ) : null}
-          <InspectorSection title="Pinned context" count={pinned.length || undefined}>
-            {pinned.length === 0 ? (
-              <p className="tm-discourse-inspector__empty">Nothing pinned.</p>
-            ) : (
+          {pinned.length > 0 || (aggregate && catalog?.repositories.length) ? <InspectorSection title="Pinned context" count={pinned.length || undefined}>
+            {pinned.length === 0 ? null : (
               <ul className="tm-discourse-context-list">
                 {pinned.map((reference) => (
                   <ContextReference key={reference.contextLinkId} kind={reference.entityKind} label={reference.labelSnapshot}
                     description={[reference.entityKind === 'TASK' ? 'Task context' : 'Repository context', availabilityLabel(reference.availability)]}>
-                    <button type="button" aria-label={`Unpin ${reference.labelSnapshot}`} onClick={() => void unpinContext(reference)}>
+                    <button type="button" aria-label={`Unpin ${reference.labelSnapshot}`} disabled={Boolean(held)} onClick={() => void unpinContext(reference)}>
                       <X aria-hidden="true" size={13} />
                     </button>
                   </ContextReference>
@@ -2271,11 +2460,12 @@ export function DiscourseWorkspace({
             {aggregate && catalog?.repositories.length ? <div className="tm-discourse-pin-menu"><ActionMenu
               className="tm-discourse-message-menu"
               label="Pin a repository"
+              disabled={Boolean(held)}
               trigger={<><PinIcon />Pin a repository</>}
               items={catalog.repositories.map((repository) => ({ label: repository.displayName,
                 onSelect: () => void pinContext('REPOSITORY', repository.id) }))}
             /></div> : null}
-          </InspectorSection>
+          </InspectorSection> : null}
           <InspectorSection title="Access and limits">
             <dl className="tm-discourse-access-policy">
               <div><dt>Requested access</dt><dd>Read only</dd></div>
@@ -2286,7 +2476,7 @@ export function DiscourseWorkspace({
             <dl className="tm-discourse-access-policy">
               <div><dt>Approvals</dt><dd>Never</dd></div>
               <div><dt>Peer check</dt><dd>Up to two replies</dd></div>
-              <div><dt>Time allowance</dt><dd>20 minutes per request</dd></div>
+              <div><dt>Time allowance</dt><dd>{offer.timeAllowance.limit}</dd></div>
             </dl>
             </details>
           </InspectorSection>
@@ -2294,7 +2484,7 @@ export function DiscourseWorkspace({
         </>
       ) : null}
 
-      {confirmAction?.type === 'delete-conversation' ? (
+      <Presence>{confirmAction?.type === 'delete-conversation' ? (
         <ConfirmDialog
           title="Delete conversation?"
           body="This removes the transcript and its Task Monki discourse records. Referenced tasks and repositories are not changed."
@@ -2302,8 +2492,8 @@ export function DiscourseWorkspace({
           onCancel={() => setConfirmAction(undefined)}
           onConfirm={() => void deleteConversation()}
         />
-      ) : null}
-      {confirmAction?.type === 'delete-message' ? (
+      ) : null}</Presence>
+      <Presence>{confirmAction?.type === 'delete-message' ? (
         <ConfirmDialog
           title="Delete message?"
           body="The message will remain as a deleted entry so replies and conversation history stay coherent."
@@ -2315,7 +2505,7 @@ export function DiscourseWorkspace({
             void tombstoneMessage(message);
           }}
         />
-      ) : null}
+      ) : null}</Presence>
     </main>
   );
 }

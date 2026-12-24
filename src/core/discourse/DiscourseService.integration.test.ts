@@ -1,6 +1,5 @@
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -9,6 +8,7 @@ import {
 } from '../../shared/contracts';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { ScriptedAgentRuntimeCoordinator } from '../../testSupport/ScriptedAgentRuntimeCoordinator';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { AppEventBus } from '../runner/AppEventBus';
 import { createRuntimeReadiness } from '../agent/AgentRuntimeReadiness';
 import {
@@ -21,7 +21,6 @@ import type { ApplicationPersistence } from '../storage/sqlite/ApplicationPersis
 import { DiscourseContextResolver } from './DiscourseContextResolver';
 import {
   DiscourseContextSnapshotService,
-  DiscourseContextChangedError,
   type DiscourseReadOnlyExecutionScopeInput
 } from './DiscourseContextSnapshotService';
 import { DiscourseRuntimeCoordinator } from './DiscourseRuntimeCoordinator';
@@ -29,7 +28,6 @@ import { DiscourseService } from './DiscourseService';
 import { DiscourseWorkspace } from './DiscourseWorkspace';
 import { git } from '../git/gitCli';
 import {
-  DISCOURSE_LIMITS,
   type BuiltInAgentProfileId,
   type ContextSnapshotRecord,
   type DiscourseAgentSelectionInput,
@@ -80,7 +78,7 @@ describe('DiscourseService', () => {
     const run = (await fixture.runtimeStore.getRun(sent.jobs[0]!.runId!))!;
     expect(run.attachmentSelection[0]).not.toHaveProperty('path');
     await markRepositoryUnchanged(fixture.runtimeStore, run.id, 'file-integrity');
-    await fixture.coordinator.ingestSuccessfulTerminal({ runId: run.id, providerTurnId: run.providerTurnId!,
+    await fixture.coordinator.ingestContribution({ runId: run.id, providerTurnId: run.providerTurnId!,
       body: 'The selected file was read.', freshnessAtCompletion: 'FRESH', clientOperationId: 'file-terminal',
       completedAt: '2026-07-13T00:10:00.000Z', providerTerminalSource: 'TEST_TERMINAL' });
     const nextPreview = await fixture.service.previewContext({ conversationId: conversation.id, messageContext: [] });
@@ -88,44 +86,6 @@ describe('DiscourseService', () => {
       clientMessageId: 'send-without-file', attachmentDraftId: undefined, previewFingerprint: nextPreview.fingerprint });
     expect(fixture.executionContextInputs.at(-1)?.attachments).toEqual([]);
   });
-  it('stops every queued retired response during recovery without rebuilding old prompts', async () => {
-    const fixture = await serviceFixture('retired-queue');
-    const initial = await startChat(fixture);
-    const conversationId = initial.message.conversationId;
-    await completeChatJob(fixture, conversationId, () => 'A preserved answer.');
-    const assignment = initial.jobs[0]!.assignment;
-    for (const index of [1, 2]) {
-      const message = await fixture.service.appendHumanMessage({ conversationId,
-        body: `Saved legacy request ${index}`, context: [], clientMessageId: `legacy-request-${index}` });
-      const aggregate = await fixture.discourseStore.getConversation(conversationId);
-      const waveId = `legacy-wave-${index}`;
-      const snapshotId = `legacy-snapshot-${index}`;
-      await fixture.discourseStore.createWave({ conversationId,
-        expectedConversationRevision: aggregate.conversation.recordRevision,
-        clientOperationId: waveId,
-        wave: { ...initial.wave!, id: waveId, triggerMessageId: message.id,
-          policy: 'DIRECT', status: 'PLANNED', recordRevision: 1, clientOperationId: waveId,
-          sourceMessageIds: [message.id], plannedContextRevisionId: message.contextRevisionId!, contextSnapshotId: snapshotId },
-        contextSnapshot: { ...aggregate.contextSnapshots[0]!, id: snapshotId, waveId,
-          contextRevisionId: message.contextRevisionId!, transcriptOrdinals: [message.ordinal], recordRevision: 1 },
-        jobs: [{ id: `legacy-job-${index}`, conversationId, waveId, assignment, role: 'ANSWER', phase: 1,
-          targetMessageIds: [message.id], visibleMessageIds: [message.id], contextSnapshotId: snapshotId,
-          attemptId: `legacy-attempt-${index}`, generationKey: `legacy-generation-${index}`, recordRevision: 1,
-          status: 'QUEUED', delivery: 'NOT_SENT', createdAt: initial.jobs[0]!.createdAt }]
-      });
-    }
-    const prepare = vi.spyOn(fixture.provider, 'prepareTurn');
-    await fixture.service.recoverConversation(conversationId);
-    await fixture.service.recoverConversation(conversationId);
-    const aggregate = await fixture.discourseStore.getConversation(conversationId);
-    expect(aggregate.waves.every((wave) => wave.status === 'SETTLED')).toBe(true);
-    expect(aggregate.jobs.filter((job) => job.waveId.startsWith('legacy-')).map((job) => job.status))
-      .toEqual(['CANCELED', 'CANCELED']);
-    expect(prepare).not.toHaveBeenCalled();
-    expect((await fixture.discourseStore.listMessages({ conversationId })).messages.map((message) => message.body))
-      .toEqual(['How should we bound email retries?', 'A preserved answer.', 'Saved legacy request 1', 'Saved legacy request 2']);
-  });
-
   it.each([false, true])('keeps a peer check bounded, with author response requested=%s', async (requestAuthorResponse) => {
     const catalog = runtimeCatalog();
     const peerModel = { ...catalog.models[0]!, id: 'alternate:peer-model', runtimeId: 'alternate',
@@ -166,7 +126,7 @@ describe('DiscourseService', () => {
     if (requestAuthorResponse) {
       const author = checkJobs.find((job) => job.assignment.assignmentRole === 'PRIMARY')!;
       const peer = checkJobs.find((job) => job.assignment.assignmentRole === 'REVIEWER')!;
-      expect(author.targetMessageIds).toContain(peer.result?.kind === 'CONTRIBUTION' ? peer.result.outputMessageId : 'missing');
+      expect(author.targetMessageIds).toContain(peer.result!.outputMessageId);
       expect(await fixture.runtimeStore.readArtifact(author.promptArtifactId!)).toContain('separate worker counters');
       await completeChatJob(fixture, conversationId, () => 'I revise the claim: use one durable, atomically consumed attempt budget across workers. Delivery remains uncertain.');
       await fixture.service.advanceWave(conversationId, check.wave!.id, 'no-more-rounds');
@@ -201,6 +161,39 @@ describe('DiscourseService', () => {
     const aggregate = await fixture.discourseStore.getConversation(conversationId);
     expect(aggregate.waves.find((wave) => wave.id === check.wave!.id)?.outcome).toBe('STALE');
     expect(aggregate.jobs.filter((job) => job.waveId === check.wave!.id)).toHaveLength(1);
+  });
+
+  // An ACP runtime lists only its default model after its agent process is replaced, until it lists
+  // its models again. A job judged by that list alone would fail for good, though its model is
+  // there.
+  it.each([true, false])('has a runtime list its models again before it judges a saved model unavailable (lists it again: %s)', async (listsAgain) => {
+    const replaced = runtimeCatalog({ id: 'codex:default-only', model: 'default-only' });
+    let catalog = runtimeCatalog();
+    const discovered: string[] = [];
+    const fixture = await serviceFixture(`rediscovered-${listsAgain}`, () => catalog, async (runtimeId) => {
+      discovered.push(runtimeId);
+      if (listsAgain) catalog = runtimeCatalog();
+    });
+    const conversationId = (await startChat(fixture)).wave!.conversationId;
+    await completeChatJob(fixture, conversationId, () => 'A current answer.');
+    const answer = (await fixture.discourseStore.listMessages({ conversationId, limit: 100 })).messages.at(-1)!;
+    const preview = await fixture.service.previewContext({ conversationId, messageContext: [] });
+    const check = await fixture.service.sendMessage({ conversationId, body: 'Check this answer.', policy: 'CHAT',
+      agents: selections('builtin.lead', 'builtin.skeptic'), replyToMessageId: answer.id, context: [],
+      previewFingerprint: preview.fingerprint, clientMessageId: 'bounded-check' });
+    await completeChatJob(fixture, conversationId, () => JSON.stringify({ message: 'A, what enforces the bound?', requestAuthorResponse: true }));
+    // The author's agent process was replaced: its runtime lists only its default model for now.
+    catalog = replaced;
+    await fixture.service.recoverConversation(conversationId);
+    const author = (await fixture.discourseStore.getConversation(conversationId)).jobs
+      .find((job) => job.waveId === check.wave!.id && job.assignment.assignmentRole === 'PRIMARY')!;
+    expect(discovered).toEqual(['codex']);
+    if (listsAgain) {
+      expect(author.status).not.toBe('FAILED');
+    } else {
+      expect(author).toMatchObject({ status: 'FAILED', error: { code: 'PROVIDER_UNAVAILABLE' } });
+      expect(author.error?.message).toContain('saved model');
+    }
   });
 
   it.each(['invalid-output', 'stopped', 'model-unavailable', 'context-unavailable'] as const)('preserves the peer result and does not dispatch an author after %s', async (failure) => {
@@ -317,7 +310,7 @@ describe('DiscourseService', () => {
   });
 
   it('persists an idempotent Chat send through frozen context and a queued scoped run', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-discourse-service-'));
+    const root = await testDirectory('task-monki-discourse-service-');
     const persistence = await openTestPersistence(path.join(root, 'profile'));
     const taskStore = persistence.tasks;
     const discourseStore = persistence.discourse;
@@ -343,8 +336,7 @@ describe('DiscourseService', () => {
         },
         clientOperationId: input.clientOperationId
       }),
-      discourseStore,
-      () => '2026-07-13T00:01:00.000Z'
+      discourseStore
     );
     const agents = new ScriptedAgentRuntimeCoordinator(runtimeStore);
     const coordinator = new DiscourseRuntimeCoordinator(
@@ -396,7 +388,7 @@ describe('DiscourseService', () => {
     expect(replay).toEqual(sent);
     expect(sent).toMatchObject({
       message: { ordinal: 1, contextRevisionId: expect.any(String) },
-      wave: { policy: 'CHAT', status: 'QUEUED' },
+      wave: { status: 'QUEUED' },
       jobs: [{ status: 'RESOLVING_CONTEXT', runId: expect.any(String) }]
     });
     expect(schedulerNotifications).toBe(1);
@@ -621,7 +613,6 @@ describe('DiscourseService', () => {
       acceptedSends: [
         {
           clientMessageId: request.clientMessageId,
-          policy: 'CHAT',
           status: 'PENDING',
           visibleMessageIds: [expect.any(String)],
           assignments: [{ runtimeId: 'codex', model: 'gpt-recovery' }]
@@ -837,7 +828,6 @@ describe('DiscourseService', () => {
         status: _status,
         resolvedAt: _resolvedAt,
         error: _error,
-        permissionProfileHash: _permissionProfileHash,
         ...snapshotBase
       } = prepared.snapshot;
       const blockedSnapshot: ContextSnapshotRecord = {
@@ -1269,14 +1259,15 @@ describe('DiscourseService', () => {
 
 async function serviceFixture(
   label: string,
-  getRuntimeCatalog: () => AgentRuntimeCatalog = runtimeCatalog
+  getRuntimeCatalog: () => AgentRuntimeCatalog = runtimeCatalog,
+  discoverRuntimeModels?: (runtimeId: string) => Promise<unknown>
 ) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), `task-monki-discourse-${label}-`));
+  const root = await testDirectory(`task-monki-discourse-${label}-`);
   const persistence = await openTestPersistence(path.join(root, 'profile'));
   return {
     root,
     persistence,
-    ...composeServiceFixture(root, persistence, getRuntimeCatalog)
+    ...composeServiceFixture(root, persistence, getRuntimeCatalog, discoverRuntimeModels)
   };
 }
 
@@ -1309,7 +1300,7 @@ async function completeChatJob(
         contextFreshnessAtCompletion: 'FRESH', providerTerminalSource: 'TEST_RECOVERY_TERMINAL',
         endedAt: '2026-07-13T00:10:00.000Z', lastEventAt: '2026-07-13T00:10:00.000Z' }, `terminal:${run.id}`);
     } else {
-      const result = await fixture.coordinator.ingestSuccessfulTerminal({ runId: run.id, providerTurnId: run.providerTurnId!, body: body(job),
+      const result = await fixture.coordinator.ingestContribution({ runId: run.id, providerTurnId: run.providerTurnId!, body: body(job),
         freshnessAtCompletion: 'FRESH', clientOperationId: `terminal:${run.id}`, completedAt: '2026-07-13T00:10:00.000Z', providerTerminalSource: 'TEST_TERMINAL' });
       expect(result.kind).toBe('CURATED');
     }
@@ -1319,7 +1310,8 @@ async function completeChatJob(
 function composeServiceFixture(
   root: string,
   persistence: ApplicationPersistence,
-  getRuntimeCatalog: () => AgentRuntimeCatalog
+  getRuntimeCatalog: () => AgentRuntimeCatalog,
+  discoverRuntimeModels?: (runtimeId: string) => Promise<unknown>
 ) {
   const taskStore = persistence.tasks;
   const discourseStore = persistence.discourse;
@@ -1351,8 +1343,7 @@ function composeServiceFixture(
         clientOperationId: input.clientOperationId
       };
     },
-    discourseStore,
-    () => '2026-07-13T00:01:00.000Z'
+    discourseStore
   );
   const provider = new ScriptedAgentRuntimeCoordinator(runtimeStore);
   const coordinator = new DiscourseRuntimeCoordinator(
@@ -1371,6 +1362,7 @@ function composeServiceFixture(
     new AppEventBus(),
     {
       getRuntimeCatalog,
+      ...(discoverRuntimeModels ? { discoverRuntimeModels } : {}),
       getAppSettings: () => DEFAULT_TASK_MANAGER_APP_SETTINGS,
       now: () => '2026-07-13T00:01:00.000Z',
       runtime: {

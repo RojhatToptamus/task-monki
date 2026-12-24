@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -78,7 +79,7 @@ describe('TaskManagerService interaction and cancellation coordination', () => {
     );
     const { store, ...scriptedRuntime } = opened;
     const adapter = scriptedRuntime.adapter;
-    const service = new TaskManagerService(store, directory, undefined, {
+    const service = new TaskManagerService(store, directory, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions
     });
     let releaseCancellation = () => {};

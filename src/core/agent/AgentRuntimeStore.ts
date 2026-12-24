@@ -1,5 +1,4 @@
 import type {
-  AgentRuntimeGoalSnapshotRecord,
   AgentExecutionContext,
   AgentRuntimeInteractionRecord,
   AgentRuntimeItemRecord,
@@ -20,7 +19,6 @@ import type {
   AgentSchedulerQueueEntry
 } from '../../shared/agentRuntime';
 import type {
-  AgentGoalSnapshotRecord,
   AgentExecutionSettings,
   AgentItemRecord,
   AgentPlanRevisionRecord,
@@ -176,11 +174,6 @@ export type RuntimeInteractionUpdate = Partial<
   >
 >;
 
-export type CreateRuntimeGoalSnapshotInput = Omit<
-  AgentRuntimeGoalSnapshotRecord,
-  'id' | 'requestFingerprint' | 'recordRevision' | 'observedAt'
->;
-
 export type CreateRuntimePlanRevisionInput = Omit<
   AgentRuntimePlanRevisionRecord,
   'id' | 'requestFingerprint' | 'recordRevision' | 'revision' | 'observedAt'
@@ -206,7 +199,6 @@ export interface TaskAgentRuntimeSnapshot {
   agentServers: AgentServerInstance[];
   agentSessions: AgentSessionRecord[];
   agentItems: AgentItemRecord[];
-  agentGoalSnapshots: AgentGoalSnapshotRecord[];
   agentPlanRevisions: AgentPlanRevisionRecord[];
   agentUsageSnapshots: AgentUsageSnapshotRecord[];
   agentSettingsObservations: AgentSettingsObservationRecord[];
@@ -255,6 +247,9 @@ export interface CreateTaskRuntimeSessionInput {
   operationId: string;
   parentSessionId?: string;
   forkedFromSessionId?: string;
+  /** The connection the session runs on and the account it starts with; none, the system connection. */
+  connectionId?: string;
+  accountHash?: string;
 }
 
 export interface CreateTaskRuntimeRunInput {
@@ -274,6 +269,8 @@ export interface CreateTaskRuntimeRunInput {
   instructionProfile?: import('../../shared/agent').AgentInstructionProfile;
   clientToolGrants?: string[];
   attachmentSelection?: AgentAttachmentSelection[];
+  /** What the run is billed to, recorded as it starts. */
+  billing?: import('../../shared/connections').ConnectionBilling;
   operationId: string;
 }
 
@@ -342,13 +339,6 @@ export interface TaskAgentRuntimeAccess {
     update: RuntimeInteractionUpdate,
     operationId: string
   ): Promise<InteractionRequestRecord>;
-  getLatestAgentGoalSnapshot(
-    sessionId: string
-  ): Promise<AgentGoalSnapshotRecord | undefined>;
-  recordAgentGoalSnapshot(
-    record: Omit<AgentGoalSnapshotRecord, 'id' | 'observedAt'>,
-    operationId: string
-  ): Promise<AgentGoalSnapshotRecord>;
   recordAgentPlanRevision(
     record: Omit<AgentPlanRevisionRecord, 'id' | 'revision' | 'observedAt'>,
     operationId: string
@@ -535,12 +525,6 @@ export interface AgentRuntimeStore extends AgentProviderRuntimeStore {
     operationId: string
   ): Promise<AgentRuntimeInteractionRecord>;
   listInteractionsByOwner(owner: AgentOwnerScope): Promise<AgentRuntimeInteractionRecord[]>;
-  recordGoalSnapshot(
-    input: CreateRuntimeGoalSnapshotInput
-  ): Promise<AgentRuntimeGoalSnapshotRecord>;
-  getLatestGoalSnapshot(
-    sessionId: string
-  ): Promise<AgentRuntimeGoalSnapshotRecord | undefined>;
   recordPlanRevision(
     input: CreateRuntimePlanRevisionInput
   ): Promise<AgentRuntimePlanRevisionRecord>;

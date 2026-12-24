@@ -1,0 +1,83 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { execFileOwnedPortable } from '../core/process/ownedProcess';
+import { StoreOwnedElsewhereError } from '../core/storage/StoreOwnershipLease';
+import { createHost, type Host, type HostConfig } from './composeHost';
+import { nodeHostExecutables } from './nodeExecutables';
+
+const roots: string[] = [];
+const hosts: Host[] = [];
+
+afterEach(async () => {
+  await Promise.allSettled(hosts.splice(0).map((host) => host.shutdown()));
+  await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
+});
+
+async function scratch(): Promise<string> {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tm-compose-host-'));
+  roots.push(root);
+  return root;
+}
+
+function config(root: string, overrides: Partial<HostConfig> = {}): HostConfig {
+  return {
+    profileRoot: path.join(root, 'profile'),
+    appVersion: 'compose-host-test',
+    defaultRepositoryPath: root,
+    executables: nodeHostExecutables(process.cwd()),
+    service: () => ({
+      agentCwd: root,
+      // No provider starts: this composes the host, it does not run agents.
+      agentProviderStartupDisabledReason: 'The compose-host test runs no provider.',
+      allowAgentNetworkAccess: false,
+      previewRoot: path.join(root, 'preview'),
+      discourseWorkspaceRoot: path.join(root, 'discourse')
+    }),
+    ...overrides
+  };
+}
+
+describe('createHost', () => {
+  it('holds the profile in this process, admits no caller until init, and shuts down in order', async () => {
+    const root = await scratch();
+    const host = await createHost(config(root));
+    hosts.push(host);
+    // The profile is this process's while the host runs: another opener is refused, naming it.
+    const refused = await createHost(config(root)).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(StoreOwnedElsewhereError);
+    expect((refused as StoreOwnedElsewhereError).ownerPid).toBe(process.pid);
+
+    await expect(host.dispatcher.call('getBoardSnapshot', undefined, 'renderer')).rejects.toMatchObject({ code: 'HOST_STARTING' });
+    await expect(host.dispatcher.call('getBoardSnapshot', undefined, 'shell')).rejects.toMatchObject({ code: 'HOST_STARTING' });
+    // Not even main's own shell operations while init runs: nothing in recovery calls back into main.
+    const initializing = host.init();
+    await expect(host.dispatcher.call('releaseDesignCanvasRoute', 'canvas-unknown', 'shell')).rejects.toMatchObject({ code: 'HOST_STARTING' });
+    await initializing;
+    await expect(host.dispatcher.call('getBoardSnapshot', undefined, 'renderer')).resolves.toMatchObject({ tasks: [] });
+
+    await host.shutdown();
+    await expect(host.dispatcher.call('getBoardSnapshot', undefined, 'renderer')).rejects.toMatchObject({ code: 'HOST_STOPPING' });
+    // The profile is free again: the next host opens it.
+    const next = await createHost(config(root));
+    hosts.push(next);
+    await next.init();
+  }, 60_000);
+
+  it('runs every owned child through the launcher executable it is given, never this process\'s own binary', async () => {
+    const root = await scratch();
+    const marker = path.join(root, 'launched');
+    const wrapper = path.join(root, 'main-binary');
+    await fs.writeFile(wrapper, `#!/bin/sh\nprintf '%s %s\\n' "$TASK_MONKI_TEST_LAUNCHER_ENV" "$1" >> '${marker}'\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+    const executables = nodeHostExecutables(process.cwd());
+    const host = await createHost(config(root, {
+      executables: { ...executables, launcher: { ...executables.launcher, executable: wrapper, environment: { TASK_MONKI_TEST_LAUNCHER_ENV: 'set' } } }
+    }));
+    hosts.push(host);
+
+    const { stdout } = await execFileOwnedPortable('/bin/echo', ['owned'], {});
+    expect(stdout.trim()).toBe('owned');
+    expect((await fs.readFile(marker, 'utf8')).trim()).toBe(`set ${executables.launcher.module}`);
+  }, 60_000);
+});

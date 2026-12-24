@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -15,29 +14,10 @@ import { AgentTurnScheduler } from '../agent/AgentTurnScheduler';
 import { createAgentSessionAccessEpoch } from '../agent/AgentRuntimeOwnership';
 import type { SqliteAgentRuntimeStore } from '../storage/SqliteAgentRuntimeStore';
 import { ScriptedAgentRuntimeCoordinator } from '../../testSupport/ScriptedAgentRuntimeCoordinator';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { DiscourseRuntimeCoordinator } from './DiscourseRuntimeCoordinator';
 
 describe('DiscourseRuntimeCoordinator', () => {
-  it('cancels a prepared retired-mode job before provider delivery and keeps its request', async () => {
-    const fixture = await coordinatorFixture('DIRECT');
-    const start = vi.spyOn(fixture.provider, 'startPreparedTurn');
-    const prepared = await fixture.coordinator.prepareJob({
-      conversationId: fixture.conversationId, waveId: fixture.waveId, jobId: fixture.jobId,
-      executionContext: fixture.executionContext, prompt: 'Previously prepared Direct prompt.',
-      clientOperationId: 'legacy-prepare'
-    });
-    const [leased] = await fixture.scheduler.leaseAvailable('legacy-lease');
-    const result = await fixture.coordinator.dispatchLeasedJob(leased!.id, 'legacy-dispatch');
-    expect(result).toMatchObject({ status: 'INTERRUPTED', delivery: 'NOT_DELIVERED' });
-    expect(start).not.toHaveBeenCalled();
-    expect(await fixture.runtime.readArtifact(prepared.run.promptArtifactId)).toBe('Previously prepared Direct prompt.');
-    const aggregate = await fixture.discourse.getConversation(fixture.conversationId);
-    expect(aggregate.waves[0]?.status).toBe('SETTLED');
-    expect(aggregate.jobs[0]?.status).toBe('CANCELED');
-    expect((await fixture.discourse.listMessages({ conversationId: fixture.conversationId })).messages[0]?.body)
-      .toBe('Explain the runtime boundary.');
-  });
-
   it('runs and settles a scoped contribution without creating task-owned runtime state', async () => {
     const fixture = await coordinatorFixture();
     const prepared = await fixture.coordinator.prepareJob({
@@ -115,7 +95,7 @@ describe('DiscourseRuntimeCoordinator', () => {
           id: fixture.jobId,
           status: 'COMPLETED',
           delivery: 'TERMINAL',
-          result: { kind: 'CONTRIBUTION', outputMessageId: message.id }
+          result: { outputMessageId: message.id }
         }
       ]
     });
@@ -954,7 +934,7 @@ describe('DiscourseRuntimeCoordinator', () => {
     });
     expect(await fixture.discourse.getConversation(fixture.conversationId)).toMatchObject({
       waves: [{ status: 'SETTLED', outcome: 'COMPLETE' }],
-      jobs: [{ status: 'COMPLETED', result: { kind: 'CONTRIBUTION' } }]
+      jobs: [{ status: 'COMPLETED', result: { outputMessageId: expect.any(String) } }]
     });
   });
 
@@ -1023,7 +1003,7 @@ describe('DiscourseRuntimeCoordinator', () => {
         status: 'COMPLETED',
         delivery: 'TERMINAL',
         freshnessAtCompletion: 'FRESH',
-        result: { kind: 'CONTRIBUTION', outputMessageId: message.id },
+        result: { outputMessageId: message.id },
         finishedAt: completedAt
       }
     });
@@ -1336,7 +1316,7 @@ describe('DiscourseRuntimeCoordinator', () => {
     const aggregate = await fixture.discourse.getConversation(fixture.conversationId);
     expect(aggregate).toMatchObject({
       waves: [{ status: 'SETTLED', outcome: 'COMPLETE' }],
-      jobs: [{ status: 'COMPLETED', result: { kind: 'CONTRIBUTION' } }]
+      jobs: [{ status: 'COMPLETED', result: { outputMessageId: expect.any(String) } }]
     });
     expect((await fixture.discourse.listMessages({
       conversationId: fixture.conversationId,
@@ -1732,8 +1712,8 @@ describe('DiscourseRuntimeCoordinator', () => {
   });
 });
 
-async function coordinatorFixture(policy: 'CHAT' | 'DIRECT' = 'CHAT') {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-discourse-runtime-'));
+async function coordinatorFixture() {
+  const root = await testDirectory('task-monki-discourse-runtime-');
   const persistence = await openTestPersistence(path.join(root, 'profile'));
   const runtime = persistence.agentRuntime;
   const discourse = persistence.discourse;
@@ -1741,7 +1721,7 @@ async function coordinatorFixture(policy: 'CHAT' | 'DIRECT' = 'CHAT') {
   const conversation = await discourse.createConversation({
     id: 'conversation-1',
     title: 'Scoped runtime test',
-    defaultPolicy: policy,
+    defaultPolicy: 'CHAT',
     participants: [participant.participant],
     participantRevisions: [participant.revision],
     clientOperationId: 'create-conversation',
@@ -1754,7 +1734,7 @@ async function coordinatorFixture(policy: 'CHAT' | 'DIRECT' = 'CHAT') {
   });
   const aggregate = await discourse.getConversation(conversation.id);
   const assignment = assignmentFromRevision(participant.revision);
-  const wave = chatWave(trigger.id, trigger.contextRevisionId!, assignment, policy);
+  const wave = chatWave(trigger.id, trigger.contextRevisionId!, assignment);
   const job = chatJob(trigger.id, assignment);
   const contextSnapshot = chatContextSnapshot(wave, trigger.ordinal);
   await discourse.createWave({
@@ -1991,23 +1971,19 @@ function assignmentFromRevision(
     configuredRole: revision.configuredRole,
     roleContractVersion: revision.roleContractVersion,
     roleContractHash: revision.roleContractHash,
-    assignmentRole: 'PRIMARY',
-    required: true
+    assignmentRole: 'PRIMARY'
   };
 }
 
 function chatWave(
   triggerMessageId: string,
   contextRevisionId: string,
-  assignment: AgentAssignmentSnapshot,
-  policy: 'CHAT' | 'DIRECT'
+  assignment: AgentAssignmentSnapshot
 ): DiscourseResponseWaveRecord {
   return {
     id: 'wave-1',
     conversationId: 'conversation-1',
     triggerMessageId,
-    policy,
-    policyVersion: 1,
     assignments: [assignment],
     sourceMessageIds: [triggerMessageId],
     plannedContextRevisionId: contextRevisionId,
@@ -2041,7 +2017,6 @@ function chatContextSnapshot(
     sources: [],
     transcriptOrdinals: [triggerOrdinal],
     attachmentIds: [],
-    permissionProfileHash: 'd'.repeat(64),
     budget: {
       inputBytes: 128,
       estimatedInputTokens: 32,
@@ -2065,7 +2040,6 @@ function chatJob(
     conversationId: 'conversation-1',
     waveId: 'wave-1',
     assignment,
-    role: 'ANSWER',
     phase: 1,
     targetMessageIds: [],
     visibleMessageIds: [triggerMessageId],

@@ -9,7 +9,27 @@ const GENERATED_SOURCE_SEGMENTS = [
   '/src/shared/codex-protocol/'
 ];
 
+/**
+ * Where the app starts: Electron's main process, its preload, the host process and the window.
+ * The other entries are programs that the app starts by path, so no import leads to them.
+ */
+const APP_ENTRIES = [
+  'src/electron/main.ts',
+  'src/electron/preload.ts',
+  'src/host/desktop/main.ts',
+  'src/renderer/main.tsx',
+  'src/core/agent/acp/claude-agent-acp-loader.mjs',
+  'src/core/agent/clientTools/client-tool-mcp-server.mjs',
+  'src/core/preview/previewHostMain.ts',
+  'src/core/process/owned-process-launcher.mjs'
+];
+
 const LAYER_RULES = [
+  {
+    prefix: 'src/host/',
+    allowed: ['src/host/', 'src/core/', 'src/shared/'],
+    detail: 'the host module composes core and cannot depend on Electron, the renderer or development hosts'
+  },
   {
     prefix: 'src/shared/',
     allowed: ['src/shared/'],
@@ -42,21 +62,62 @@ const LAYER_RULES = [
   },
   {
     prefix: 'src/dev/',
-    allowed: ['src/dev/', 'src/core/', 'src/shared/'],
-    detail: 'development hosts may compose core but cannot depend on renderer or Electron'
+    allowed: ['src/dev/', 'src/host/', 'src/core/', 'src/shared/'],
+    detail: 'development hosts compose the host module and cannot depend on renderer or Electron'
   },
   {
     prefix: 'src/electron/',
-    allowed: ['src/electron/', 'src/core/', 'src/shared/'],
-    detail: 'Electron hosts may compose core but cannot depend on renderer or development hosts'
+    allowed: ['src/electron/', 'src/shared/'],
+    detail: 'Electron main is a shell: the core runs in the host module, which main reaches through its port and shared contracts only'
   }
 ];
 
+/**
+ * Git host adapters: only an adapter's own folder names its provider. Outside it, only these files
+ * import an adapter, each for the reason given. The Git host layer imports no adapter, nor GitHub's
+ * token format.
+ */
+const GIT_HOST_ADAPTERS = ['src/core/github/', 'src/core/gitlab/'];
+const GIT_HOST_LAYER = 'src/core/githost/';
+const GIT_HOST_PROVIDER_MODULES = [...GIT_HOST_ADAPTERS, 'src/shared/host/githubTokens.ts'];
+const GIT_HOST_ADAPTER_IMPORTERS = new Map([
+  // The composition root builds each adapter.
+  ['src/core/app/TaskManagerService.ts', GIT_HOST_ADAPTERS],
+  // The lender of main's links, whose credential each host's adapter checks and names.
+  ['src/host/desktop/desktopGitHostLender.ts', GIT_HOST_ADAPTERS],
+  // The desktop's host says where each host's API is.
+  ['src/host/desktop/main.ts', GIT_HOST_ADAPTERS],
+  // Electron main holds this computer's GitLab link.
+  ['src/electron/gitLabLink.ts', GIT_HOST_ADAPTERS]
+]);
+
+/**
+ * What Electron main runs of the Git host adapters: GitLab's token check, which imports shared
+ * contracts alone, so main stays a shell that holds the link.
+ */
+const MAIN_GIT_HOST_MODULE = 'src/core/gitlab/gitLabAccount.ts';
+/** Only a loan opens a credential scope: `withGitHostLoan` in the lender's module. */
+const GIT_HOST_SCOPE = 'src/core/githost/gitHostScope.ts';
+const GIT_HOST_SCOPE_OPENER = 'src/core/githost/GitHostLender.ts';
+
+function gitHostViolation(source, dependency) {
+  if (dependency === GIT_HOST_SCOPE && source !== GIT_HOST_SCOPE_OPENER) {
+    return 'only a loan opens a Git host credential scope (withGitHostLoan); read the scope through GitHostLender';
+  }
+  if (source === MAIN_GIT_HOST_MODULE && !dependency.startsWith('src/shared/')) {
+    return 'what Electron main runs of a Git host adapter imports shared contracts alone';
+  }
+  if (source.startsWith(GIT_HOST_LAYER) && GIT_HOST_PROVIDER_MODULES.some((prefix) => dependency.startsWith(prefix))) {
+    return 'the Git host layer names no provider: adapters and lenders do';
+  }
+  const adapter = GIT_HOST_ADAPTERS.find((prefix) => dependency.startsWith(prefix));
+  // Test support stands in for the hosts themselves, as their fakes do.
+  if (!adapter || source.startsWith(adapter) || source.startsWith('src/testSupport/') || GIT_HOST_ADAPTER_IMPORTERS.get(source)?.includes(adapter)) return undefined;
+  return 'only a Git host adapter names its provider; other code goes through the Git host layer';
+}
+
 export async function collectProductionGraph(rootDir) {
-  const sourceRoot = path.join(rootDir, 'src');
-  const files = (await walkFiles(sourceRoot))
-    .filter(isProductionSourceFile)
-    .sort();
+  const files = (await collectProductionFiles(rootDir)).sort();
   const fileSet = new Set(files);
   const graph = new Map();
 
@@ -80,9 +141,14 @@ export function validateBoundaries(rootDir, graph) {
     const sourcePath = relativePath(rootDir, source);
     const rule = LAYER_RULES.find((candidate) => sourcePath.startsWith(candidate.prefix));
     const sourceProvider = agentProvider(sourcePath);
-    if (!rule) continue;
     for (const dependency of dependencies) {
       const dependencyPath = relativePath(rootDir, dependency);
+      const gitHost = gitHostViolation(sourcePath, dependencyPath);
+      if (gitHost) {
+        violations.push({ source: sourcePath, dependency: dependencyPath, detail: gitHost });
+        continue;
+      }
+      if (!rule) continue;
       if (dependencyPath.startsWith('src/testSupport/')) {
         violations.push({
           source: sourcePath,
@@ -104,7 +170,8 @@ export function validateBoundaries(rootDir, graph) {
         });
         continue;
       }
-      if (!rule.allowed.some((prefix) => dependencyPath.startsWith(prefix))) {
+      const mainRunsGitHost = sourcePath === 'src/electron/gitLabLink.ts' && dependencyPath === MAIN_GIT_HOST_MODULE;
+      if (!mainRunsGitHost && !rule.allowed.some((prefix) => dependencyPath.startsWith(prefix))) {
         violations.push({
           source: sourcePath,
           dependency: dependencyPath,
@@ -173,13 +240,168 @@ export function findCycles(rootDir, graph) {
   return cycles.sort((left, right) => left[0].localeCompare(right[0]));
 }
 
+/**
+ * Core files that the app never reaches from `APP_ENTRIES`. A module only for development or tests
+ * belongs in `src/dev` or `src/testSupport`.
+ */
+export function findUnreachedCore(rootDir, graph) {
+  const reached = new Set();
+  const next = APP_ENTRIES.map((entry) => path.join(rootDir, entry));
+  for (const file of next) {
+    if (!graph.has(file)) throw new Error(`The app's entry ${relativePath(rootDir, file)} does not exist.`);
+  }
+  while (next.length > 0) {
+    const file = next.pop();
+    if (reached.has(file)) continue;
+    reached.add(file);
+    next.push(...(graph.get(file) ?? []));
+  }
+  return [...graph.keys()]
+    .filter((file) => !reached.has(file))
+    .map((file) => relativePath(rootDir, file))
+    .filter((file) => file.startsWith('src/core/'))
+    .sort();
+}
+
+/** Only Electron main and its preload load Electron: the host module runs without it. */
+export async function validateElectronImports(rootDir) {
+  const violations = [];
+  const files = (await collectProductionFiles(rootDir)).filter((file) => {
+    const source = relativePath(rootDir, file);
+    return !source.startsWith('src/electron/');
+  });
+  for (const file of files.sort()) {
+    const source = await fs.readFile(file, 'utf8');
+    for (const specifier of importSpecifiers(source)) {
+      if (specifier !== 'electron' && !specifier.startsWith('electron/')) continue;
+      violations.push({
+        source: relativePath(rootDir, file),
+        dependency: specifier,
+        detail: 'only Electron main and its preload load Electron; the host module and core run without it'
+      });
+    }
+  }
+  return violations;
+}
+
+const PLATFORM_PREFIX = 'src/renderer/api/platform/';
+/** The one type that declares the desktop's window bridges. */
+const DESKTOP_WINDOW = `${PLATFORM_PREFIX}desktopWindow.ts`;
+/** What builds a platform: the app's entry, and the test kits that build one for a test. */
+const builds = (source) => source === 'src/renderer/main.tsx' || source.startsWith('src/testSupport/');
+/**
+ * The desktop's bridges as renderer code would reach them. The two with their own names are
+ * found wherever they are named: a property, an alias's property, a destructured name, a string.
+ * `designCanvas` is also the platform's own field, so only the window's forms count for it.
+ */
+const BRIDGE_PATTERNS = [
+  /\b(taskMonkiDesktop|taskManagerShell)\b/gu,
+  /(?<!\bplatform)\s*(?:\?\.|\.)\s*(designCanvas)\b/gu,
+  /['"`](designCanvas)['"`]/gu,
+  /\{[^{}]*\b(designCanvas)\b[^{}]*\}\s*=\s*(?:window|globalThis|self|document\s*\.\s*defaultView)\b/gu
+];
+
+/**
+ * The desktop's window bridges are read in one place: the platform objects under
+ * `src/renderer/api/platform/`, which alone see the type that declares them (`DesktopWindow`).
+ * This rule backs that type up for what the compiler cannot see, such as `Reflect.get`.
+ */
+export async function validateDesktopBridges(rootDir) {
+  const violations = [];
+  const files = (await collectProductionFiles(rootDir)).filter((file) => {
+    const source = relativePath(rootDir, file);
+    return source.startsWith('src/renderer/') && !source.startsWith(PLATFORM_PREFIX);
+  });
+  for (const file of files.sort()) {
+    const source = await fs.readFile(file, 'utf8');
+    const named = new Set(BRIDGE_PATTERNS.flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1])));
+    for (const bridge of [...named].sort()) {
+      violations.push({
+        source: relativePath(rootDir, file),
+        dependency: `window.${bridge}`,
+        detail: 'only src/renderer/api/platform/ reads the desktop\'s window bridges; the app takes them from its platform object'
+      });
+    }
+  }
+  return violations;
+}
+
+/**
+ * Only `main.tsx` builds the platform, and test kits build one for a test. Everything else imports only types from
+ * `src/renderer/api/platform/`, re-exports none of its values, and imports nothing it cannot
+ * name: a dynamic import of a computed path is refused in the renderer. Nothing outside it
+ * imports `DesktopWindow` at all, so no other code can type the window with the bridges.
+ */
+export async function validatePlatformImports(rootDir) {
+  const violations = [];
+  const files = await collectProductionFiles(rootDir);
+  const fileSet = new Set(files);
+  for (const file of files.sort()) {
+    const sourcePath = relativePath(rootDir, file);
+    if (sourcePath.startsWith(PLATFORM_PREFIX) || builds(sourcePath)) continue;
+    const source = await fs.readFile(file, 'utf8');
+    for (const { specifier, typeOnly } of importStatements(source)) {
+      if (specifier === undefined) {
+        if (sourcePath.startsWith('src/renderer/')) {
+          violations.push({ source: sourcePath, dependency: 'import(…)', detail: 'renderer code imports only paths it names, so the platform rule can see them' });
+        }
+        continue;
+      }
+      if (!specifier.startsWith('.')) continue;
+      const resolved = resolveSourceImport(file, specifier, fileSet);
+      const dependency = resolved ? relativePath(rootDir, resolved) : undefined;
+      if (dependency === DESKTOP_WINDOW) {
+        violations.push({ source: sourcePath, dependency, detail: 'the desktop\'s window bridges are typed for src/renderer/api/platform/ alone, types included' });
+        continue;
+      }
+      if (!dependency?.startsWith(PLATFORM_PREFIX) || typeOnly) continue;
+      violations.push({
+        source: sourcePath,
+        dependency,
+        detail: 'only src/renderer/main.tsx builds the platform; other code imports only types from src/renderer/api/platform/'
+      });
+    }
+  }
+  return violations;
+}
+
+/**
+ * Each static, side-effect and dynamic import or re-export, and whether it brings types alone.
+ * A dynamic import of anything but a plain literal has no specifier.
+ */
+function importStatements(source) {
+  const statements = [];
+  const clauses = /\b(import|export)\s+(type\s+)?([^'";]*?)\s+from\s+['"]([^'"]+)['"]/gu;
+  for (const match of source.matchAll(clauses)) {
+    const named = /^\{([^}]*)\}$/u.exec(match[3].trim());
+    const allTyped = Boolean(named) && named[1].split(',').map((entry) => entry.trim()).filter(Boolean)
+      .every((entry) => entry.startsWith('type '));
+    statements.push({ specifier: match[4], typeOnly: Boolean(match[2]) || allTyped });
+  }
+  for (const match of source.matchAll(/\bimport\s+['"]([^'"]+)['"]/gu)) statements.push({ specifier: match[1], typeOnly: false });
+  for (const match of source.matchAll(/(?<![.\w])import\s*\(\s*([^)]*?)\s*\)/gu)) {
+    const literal = /^(['"`])([^'"`$]+)\1$/u.exec(match[1]);
+    statements.push({ specifier: literal?.[2], typeOnly: false });
+  }
+  return statements;
+}
+
 export async function checkArchitecture(rootDir) {
   const graph = await collectProductionGraph(rootDir);
   return {
     productionFileCount: graph.size,
-    boundaryViolations: validateBoundaries(rootDir, graph),
+    boundaryViolations: [
+      ...validateBoundaries(rootDir, graph),
+      ...(await validateElectronImports(rootDir)),
+      ...(await validateDesktopBridges(rootDir)),
+      ...(await validatePlatformImports(rootDir))
+    ].sort(compareViolations),
     cycles: findCycles(rootDir, graph)
   };
+}
+
+async function collectProductionFiles(rootDir) {
+  return (await walkFiles(path.join(rootDir, 'src'))).filter(isProductionSourceFile);
 }
 
 function importSpecifiers(source) {
@@ -239,7 +461,8 @@ function compareViolations(left, right) {
 async function main() {
   const rootDir = process.cwd();
   const result = await checkArchitecture(rootDir);
-  if (result.boundaryViolations.length === 0 && result.cycles.length === 0) {
+  const unreachedCore = findUnreachedCore(rootDir, await collectProductionGraph(rootDir));
+  if (result.boundaryViolations.length === 0 && result.cycles.length === 0 && unreachedCore.length === 0) {
     console.log(
       `Architecture check passed for ${result.productionFileCount} production source files.`
     );
@@ -257,6 +480,10 @@ async function main() {
   if (result.cycles.length > 0) {
     console.error('Production dependency cycles:');
     for (const cycle of result.cycles) console.error(`- ${cycle.join(' <-> ')}`);
+  }
+  if (unreachedCore.length > 0) {
+    console.error('Core files that the app never reaches:');
+    for (const file of unreachedCore) console.error(`- ${file}`);
   }
   process.exitCode = 1;
 }

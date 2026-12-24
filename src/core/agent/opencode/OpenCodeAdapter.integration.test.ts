@@ -6,6 +6,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { addTestRepository } from '../../../testSupport/repositoryFixture';
 import { openTestPersistence } from '../../../testSupport/persistenceFixture';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import type {
   AgentExecutionSettings,
   AgentProtocolMessageReference,
@@ -107,7 +108,7 @@ describe('OpenCodeAdapter', () => {
         const run = await createRun(fixture, session);
         const turn = await fixture.adapter.startTurn({
           localRunId: run.id, session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
-          mode, prompt: fixture.task.prompt, authoritativeGoal: fixture.task.prompt, settings: SETTINGS
+          mode, prompt: fixture.task.prompt, settings: SETTINGS
         });
         return { run, turn };
       };
@@ -142,7 +143,6 @@ describe('OpenCodeAdapter', () => {
       mode,
       instructionProfile: mode,
       prompt: mode === 'DESIGN' ? 'Create and verify the Design.' : 'Inspect the project and propose its preview configuration.',
-      authoritativeGoal: mode === 'DESIGN' ? 'Create and verify the Design.' : 'Inspect the project and propose its preview configuration.',
       settings: SETTINGS
     });
 
@@ -264,7 +264,6 @@ describe('OpenCodeAdapter', () => {
       mode: 'PREVIEW',
       instructionProfile: 'PREVIEW',
       prompt: 'Inspect the project and propose its preview configuration.',
-      authoritativeGoal: 'Inspect the project and propose its preview configuration.',
       settings
     });
 
@@ -340,7 +339,6 @@ describe('OpenCodeAdapter', () => {
       mode: 'DESIGN',
       instructionProfile: 'DESIGN',
       prompt: 'Create and verify the Design.',
-      authoritativeGoal: 'Create and verify the Design.',
       settings: SETTINGS
     })).rejects.toBeInstanceOf(AgentMutationAmbiguousError);
 
@@ -372,7 +370,6 @@ describe('OpenCodeAdapter', () => {
       mode: 'DESIGN',
       instructionProfile: 'DESIGN',
       prompt: 'Create and verify the Design.',
-      authoritativeGoal: 'Create and verify the Design.',
       settings: SETTINGS
     })).rejects.toThrow('reported failed for the Design MCP server');
 
@@ -402,7 +399,6 @@ describe('OpenCodeAdapter', () => {
         mode: 'DESIGN',
         instructionProfile: 'DESIGN',
         prompt: 'Create and verify the Design.',
-        authoritativeGoal: 'Create and verify the Design.',
         settings: SETTINGS,
         attachments: []
       })
@@ -567,7 +563,6 @@ describe('OpenCodeAdapter', () => {
         mode: 'DESIGN',
         instructionProfile: 'DESIGN',
         prompt: 'Create and verify the Design.',
-        authoritativeGoal: 'Create and verify the Design.',
         settings: SETTINGS
       })
     ).rejects.toThrow('reports no image input');
@@ -596,7 +591,6 @@ describe('OpenCodeAdapter', () => {
       mode: 'DESIGN',
       instructionProfile: 'DESIGN',
       prompt: 'Create and verify the Design.',
-      authoritativeGoal: 'Create and verify the Design.',
       settings: SETTINGS
     });
     const activeSession = (await fixture.runtime.getAgentSession(session.id))!;
@@ -634,7 +628,6 @@ describe('OpenCodeAdapter', () => {
       mode: 'DESIGN',
       instructionProfile: 'DESIGN',
       prompt: 'Create and verify the Design.',
-      authoritativeGoal: 'Create and verify the Design.',
       settings: SETTINGS
     });
 
@@ -664,7 +657,6 @@ describe('OpenCodeAdapter', () => {
       mode: 'DESIGN',
       instructionProfile: 'DESIGN',
       prompt: 'Create and verify the Design.',
-      authoritativeGoal: 'Create and verify the Design.',
       settings: SETTINGS
     });
 
@@ -1181,7 +1173,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -1253,7 +1244,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await fixture.harness.emit({
@@ -1393,7 +1383,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     fixture.harness.questions = [
@@ -1547,7 +1536,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await fixture.harness.emit({
@@ -1591,7 +1579,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -1657,7 +1644,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const userMessage = fixture.harness.messages
@@ -1727,7 +1713,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     fixture.harness.sessions.get(session.providerSessionId!)!.permission!.push({
@@ -1776,7 +1761,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -1809,7 +1793,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     })).rejects.toMatchObject({
       name: 'AgentMutationAmbiguousError',
@@ -1910,7 +1893,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     })).resolves.toMatchObject({ localRunId: run.id });
 
@@ -2002,7 +1984,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -2051,7 +2032,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -2107,6 +2087,37 @@ describe('OpenCodeAdapter', () => {
     await fixture.adapter.shutdown();
   });
 
+  // A text part stored without its text would leave the thread when its turn ends.
+  it('keeps the newest words of a message past the stored payload limit', async () => {
+    const fixture = await createFixture();
+    await fixture.adapter.initialize();
+    const session = await materializeSession(fixture);
+    const run = await createRun(fixture, session);
+    const turn = await fixture.adapter.startTurn({
+      localRunId: run.id,
+      session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
+      mode: 'IMPLEMENTATION',
+      prompt: fixture.task.prompt,
+      settings: SETTINGS
+    });
+    const text = `start${'x'.repeat(320 * 1024)}end`;
+    fixture.harness.messages.get(session.providerSessionId!)!.push({
+      info: {
+        id: 'msg_large', sessionID: session.providerSessionId!, role: 'assistant', parentID: turn.providerTurnId,
+        finish: 'stop', time: { created: Date.now(), completed: Date.now() }
+      },
+      parts: [{ id: 'prt_large', sessionID: session.providerSessionId!, messageID: 'msg_large', type: 'text', text }]
+    });
+    fixture.harness.statuses[session.providerSessionId!] = { type: 'idle' };
+    await fixture.harness.emit({ type: 'session.idle', properties: { sessionID: session.providerSessionId } });
+
+    expect(await fixture.runtime.getRun(run.id)).toMatchObject({ status: 'COMPLETED' });
+    const stored = (await fixture.runtime.getAgentItemByProviderId(run.id, 'prt_large'))?.payload as { text?: string };
+    expect(stored.text!.length).toBeGreaterThan(200 * 1024);
+    expect(stored.text!.endsWith('xend')).toBe(true);
+    await fixture.adapter.shutdown();
+  });
+
   it('does not infer a user interruption from a provider abort error', async () => {
     const fixture = await createFixture();
     await fixture.adapter.initialize();
@@ -2120,7 +2131,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -2153,7 +2163,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -2216,7 +2225,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -2268,7 +2276,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await fixture.adapter.interruptTurn({
@@ -2303,7 +2310,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const userMessage = fixture.harness.messages.get(session.providerSessionId!)![0]!;
@@ -2364,7 +2370,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await fixture.adapter.interruptTurn({
@@ -2405,7 +2410,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: stalledAbort.task.prompt,
-      authoritativeGoal: stalledAbort.task.prompt,
       settings: SETTINGS
     });
     stalledAbort.harness.stallAbort = true;
@@ -2437,7 +2441,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: stalledReconciliation.task.prompt,
-      authoritativeGoal: stalledReconciliation.task.prompt,
       settings: SETTINGS
     });
     stalledReconciliation.harness.stallMessageReads = true;
@@ -2474,7 +2477,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await fixture.adapter.interruptTurn({
@@ -2508,7 +2510,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await fixture.adapter.interruptTurn({
@@ -2554,7 +2555,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'RETRY',
       prompt: 'Start the replacement turn only.',
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await replacementStart;
@@ -2598,7 +2598,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     fixture.harness.sessionSupervisor.shutdownFailure = new Error(
@@ -2647,7 +2646,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     fixture.harness.messages.set(session.providerSessionId!, [
@@ -2747,7 +2745,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -2848,7 +2845,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const providerError = {
@@ -2966,7 +2962,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const startedOldRun = (await fixture.runtime.getRun(oldRun.id))!;
@@ -3056,7 +3051,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: 'Retry on the replacement runtime.',
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     }).then((turn) => {
       replacementStarted = true;
@@ -3116,7 +3110,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     fixture.harness.messages.set(
@@ -3157,7 +3150,7 @@ describe('OpenCodeAdapter', () => {
     const turn = await adapter.startTurn({
       localRunId: run.id,
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
-      mode: 'IMPLEMENTATION', prompt: fixture.task.prompt, authoritativeGoal: fixture.task.prompt, settings: SETTINGS
+      mode: 'IMPLEMENTATION', prompt: fixture.task.prompt, settings: SETTINGS
     });
     const root = fixture.worktree.worktreePath;
     const outside = path.join(path.dirname(root), 'outside');
@@ -3228,7 +3221,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -3441,7 +3433,7 @@ describe('OpenCodeAdapter', () => {
 
   it('never resends an accepted prompt when post-ack persistence fails and reconciles by message id', async () => {
     const fixture = await createFixture();
-    const { adapter, harness, store, runtime } = fixture;
+    const { adapter, harness, runtime } = fixture;
     await adapter.initialize();
     const session = await materializeSession(fixture);
     const run = await createRun(fixture, session);
@@ -3465,7 +3457,6 @@ describe('OpenCodeAdapter', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'IMPLEMENTATION',
         prompt: fixture.task.prompt,
-        authoritativeGoal: fixture.task.prompt,
         settings: SETTINGS
       })
     ).rejects.toBeInstanceOf(AgentMutationAmbiguousError);
@@ -3544,7 +3535,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const upsert = vi.spyOn(runtime, 'upsertAgentItem');
@@ -3737,7 +3727,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const winnerArtifact = await fixture.runtime.writeFinalArtifact(
@@ -3857,17 +3846,6 @@ describe('OpenCodeAdapter', () => {
     const append = vi.spyOn(fixture.runtime, 'appendArtifact');
     append.mockRejectedValueOnce(new Error('simulated transient output failure'));
     append.mockImplementation((...args) => appendArtifact(...args));
-    let outputPersisted = false;
-    const unsubscribe = fixture.appEvents.on((event) => {
-      if (
-        event.type === 'run.output' &&
-        event.runId === run.id &&
-        (event.payload as { text?: string }).text ===
-          'output retained across runtime loss'
-      ) {
-        outputPersisted = true;
-      }
-    });
     await fixture.harness.emit({
       type: 'message.part.delta',
       properties: {
@@ -3884,12 +3862,10 @@ describe('OpenCodeAdapter', () => {
     await waitForCondition(async () =>
       (await fixture.runtime.getRun(run.id))?.status === 'RECOVERY_REQUIRED'
     );
-    await waitForCondition(() => outputPersisted, 4_000);
-    expect(await fixture.runtimeStore.readArtifact(run.outputArtifactId)).toContain(
-      'output retained across runtime loss'
-    );
+    // The append that failed is retried within its bound, so the output survives the loss.
+    await waitForCondition(async () =>
+      (await fixture.runtimeStore.readArtifact(run.outputArtifactId)).includes('output retained across runtime loss'), 4_000);
     expect(append).toHaveBeenCalledTimes(2);
-    unsubscribe();
     await fixture.adapter.shutdown();
   });
 
@@ -3932,7 +3908,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await fixture.harness.emit({
@@ -4047,7 +4022,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'RETRY',
       prompt: 'Start a new question after recovery.',
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -4220,7 +4194,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const first = {
@@ -4288,7 +4261,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const terminal = {
@@ -4415,7 +4387,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const terminal = {
@@ -4519,7 +4490,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -4554,7 +4524,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const messages = fixture.harness.messages.get(session.providerSessionId!)!;
@@ -4714,7 +4683,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     fixture.harness.todos.set(session.providerSessionId!, [
@@ -4799,7 +4767,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: projectSettings
     });
     expect(fixture.harness.promptBodies.at(-1)).toEqual(
@@ -4817,7 +4784,6 @@ describe('OpenCodeAdapter', () => {
         session: { localSessionId: staleSession.id },
         mode: 'IMPLEMENTATION',
         prompt: fixture.task.prompt,
-        authoritativeGoal: fixture.task.prompt,
         settings: { ...SETTINGS, modelProvider: 'xai', model: 'removed-model' }
       })
     ).rejects.toThrow('worktree catalog');
@@ -4835,7 +4801,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const firstSupervisor = fixture.harness.sessionSupervisor;
@@ -4892,7 +4857,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: 'Continue the same conversation.',
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     expect(fixture.harness.sessionSupervisor).not.toBe(firstSupervisor);
@@ -5195,7 +5159,6 @@ describe('OpenCodeAdapter', () => {
       },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await fixture.harness.emit({
@@ -5240,7 +5203,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     await fixture.harness.emit({
@@ -5290,7 +5252,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -5324,7 +5285,6 @@ describe('OpenCodeAdapter', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'IMPLEMENTATION',
         prompt: fixture.task.prompt,
-        authoritativeGoal: fixture.task.prompt,
         settings: SETTINGS
       })
     ).rejects.toBeInstanceOf(AgentMutationAmbiguousError);
@@ -5366,7 +5326,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'RETRY',
       prompt: 'Run only the explicit replacement.',
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     expect(fixture.harness.sessionSupervisor).not.toBe(oldSupervisor);
@@ -5511,7 +5470,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const activeSupervisor = fixture.harness.sessionSupervisor;
@@ -5567,6 +5525,83 @@ describe('OpenCodeAdapter', () => {
     await fixture.adapter.shutdown();
   });
 
+  // The recovery timer a runtime loss schedules reconciles the run it was set for, not whatever run
+  // the session has when it fires. A replacement not yet sent, settled as RECOVERY_REQUIRED
+  // (delivery NOT_DELIVERED), would fail its own start with "Invalid agent runtime delivery
+  // transition: NOT_DELIVERED -> SENDING".
+  it('leaves a replacement run to its own start when the lost run\'s recovery timer fires', async () => {
+    const fixture = await createFixture();
+    await fixture.adapter.initialize();
+    const session = await materializeSession(fixture);
+    const lostRun = await createRun(fixture, session);
+    await fixture.adapter.startTurn({
+      localRunId: lostRun.id,
+      session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
+      mode: 'IMPLEMENTATION',
+      prompt: fixture.task.prompt,
+      settings: SETTINGS
+    });
+    await fixture.harness.sessionSupervisor.lose();
+    await waitForCondition(
+      async () => (await fixture.runtime.getRun(lostRun.id))?.status === 'RECOVERY_REQUIRED'
+    );
+    const finalArtifact = await fixture.runtime.writeFinalArtifact(
+      lostRun.taskId,
+      lostRun.id,
+      '# Recovery run closed\n',
+      `test:lost-run-final:${lostRun.id}`
+    );
+    await fixture.runtime.applyTaskRuntimeEvent(
+      createDomainEvent({
+        type: 'AGENT_RUN_INTERRUPTED',
+        taskId: lostRun.taskId,
+        iterationId: lostRun.iterationId,
+        runId: lostRun.id,
+        worktreeId: lostRun.worktreeId,
+        agentSessionId: lostRun.sessionId,
+        serverInstanceId: lostRun.serverInstanceId,
+        source: 'ui',
+        payload: { terminalReason: 'Closed before replacement.', finalArtifactId: finalArtifact.id }
+      }),
+      `test:lost-run-interrupted:${lostRun.id}`
+    );
+    const replacementRun = await createRun(fixture, (await fixture.runtime.getAgentSession(session.id))!);
+
+    // The lost run's first recovery attempt fires (500 ms) before the replacement is sent.
+    await wait(700);
+    expect(await fixture.runtime.getRun(replacementRun.id)).toMatchObject({ status: 'QUEUED' });
+
+    await fixture.adapter.startTurn({
+      localRunId: replacementRun.id,
+      session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
+      mode: 'RETRY',
+      prompt: 'Start the replacement turn only.',
+      settings: SETTINGS
+    });
+    expect((await fixture.runtime.getRun(replacementRun.id))?.status).toBe('RUNNING');
+    await fixture.adapter.shutdown();
+  });
+
+  it('leaves a run waiting for its start alone when the session runtime is lost', async () => {
+    const fixture = await createFixture();
+    await fixture.adapter.initialize();
+    const session = await materializeSession(fixture);
+    const queued = await createRun(fixture, session);
+    await fixture.harness.sessionSupervisor.lose();
+    // Past the first recovery attempt (500 ms): nothing on the lost server needed recovery.
+    await wait(700);
+    expect(await fixture.runtime.getRun(queued.id)).toMatchObject({ status: 'QUEUED' });
+    await fixture.adapter.startTurn({
+      localRunId: queued.id,
+      session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
+      mode: 'IMPLEMENTATION',
+      prompt: fixture.task.prompt,
+      settings: SETTINGS
+    });
+    expect((await fixture.runtime.getRun(queued.id))?.status).toBe('RUNNING');
+    await fixture.adapter.shutdown();
+  });
+
   it('applies a pending executable before the next start after lost work is explicitly closed', async () => {
     const observedExecutables: Array<string | undefined> = [];
     const fixture = await createFixture({
@@ -5584,7 +5619,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
     const lostSupervisor = fixture.harness.sessionSupervisor;
@@ -5631,7 +5665,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
       mode: 'RETRY',
       prompt: 'Start only the explicit replacement turn.',
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS
     });
 
@@ -5707,7 +5740,6 @@ describe('OpenCodeAdapter', () => {
       session: { localSessionId: session.id },
       mode: 'IMPLEMENTATION',
       prompt: fixture.task.prompt,
-      authoritativeGoal: fixture.task.prompt,
       settings: SETTINGS,
       attachments
     });
@@ -6008,7 +6040,7 @@ async function createOwnerNeutralRuntimeFixture(
 }
 
 async function createFixture(options: AdapterFixtureOptions = {}): Promise<AdapterFixture> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-opencode-adapter-'));
+  const root = await testDirectory('task-monki-opencode-adapter-');
   const appCwd = path.join(root, 'app');
   const worktreePath = path.join(root, 'worktree');
   await fs.mkdir(appCwd, { recursive: true });
@@ -6058,7 +6090,6 @@ async function createFixture(options: AdapterFixtureOptions = {}): Promise<Adapt
   const harness = new FakeOpenCodeHarness();
   harness.catalogs.set(path.resolve(appCwd), defaultProviderCatalog());
   harness.catalogs.set(path.resolve(worktreePath), defaultProviderCatalog());
-  const runtime = fakeRuntime();
   const appEvents = new AppEventBus();
   const fixture = {
     persistence,
@@ -6310,7 +6341,6 @@ async function startStreamingRun(fixture: AdapterFixture): Promise<{
     },
     mode: 'IMPLEMENTATION',
     prompt: fixture.task.prompt,
-    authoritativeGoal: fixture.task.prompt,
     settings: SETTINGS
   });
   await fixture.harness.emit({

@@ -537,7 +537,7 @@ describe('runProviderSmoke', () => {
   it('reports an advertised ACP image path when real content qualification fails', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
     const candidate = model(
-      'cursor-agent-acp:cursor/gpt-5.6-luna',
+      'grok-acp:xai/gpt-5.6-luna',
       [],
       undefined,
       ['text', 'image']
@@ -545,7 +545,7 @@ describe('runProviderSmoke', () => {
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [catalogWith([
         runtime(
-          'cursor-agent-acp',
+          'grok-acp',
           'READY',
           true,
           [candidate],
@@ -579,7 +579,7 @@ describe('runProviderSmoke', () => {
   it('does not label a general provider failure as image capability drift', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
     const candidate = model(
-      'cursor-agent-acp:cursor/gpt-5.6-luna',
+      'grok-acp:xai/gpt-5.6-luna',
       [],
       undefined,
       ['text', 'image']
@@ -587,7 +587,7 @@ describe('runProviderSmoke', () => {
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [catalogWith([
         runtime(
-          'cursor-agent-acp',
+          'grok-acp',
           'READY',
           true,
           [candidate],
@@ -809,36 +809,36 @@ describe('runProviderSmoke', () => {
 
   it('activates an explicitly selected runtime catalog once before queuing models', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
-    const cursorModel = model('cursor-agent-acp:cursor/claude-haiku-4-5');
-    const cursorBeforeDiscovery = runtime(
-      'cursor-agent-acp',
+    const claudeModel = model('claude-agent-acp:claude/claude-haiku-4-5');
+    const claudeBeforeDiscovery = runtime(
+      'claude-agent-acp',
       'DISCOVERED',
       true,
-      [model('cursor-agent-acp:cursor/auto')],
+      [model('claude-agent-acp:claude/auto')],
       true
     );
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [
         catalogWith([
-          cursorBeforeDiscovery,
+          claudeBeforeDiscovery,
           runtime('grok-acp', 'DISCOVERED', true, [model('grok-acp:xai/grok-build')], true)
         ]),
         catalogWith([
-          runtime('cursor-agent-acp', 'READY', true, [cursorModel], true),
+          runtime('claude-agent-acp', 'READY', true, [claudeModel], true),
           runtime('grok-acp', 'DISCOVERED', true, [model('grok-acp:xai/grok-build')], true)
         ])
       ]
     });
 
     const report = await runHarness(repositoryPath, service, cleanupPaths, {
-      runtimeIds: ['cursor-agent-acp']
+      runtimeIds: ['claude-agent-acp']
     });
 
-    expect(service.discoveredRuntimeIds).toEqual(['cursor-agent-acp']);
+    expect(service.discoveredRuntimeIds).toEqual(['claude-agent-acp']);
     expect(service.startedModels).toEqual([
       { model: 'claude-haiku-4-5', reasoningEffort: undefined }
     ]);
-    expect(report.results.map((result) => result.modelId)).toEqual([cursorModel.id]);
+    expect(report.results.map((result) => result.modelId)).toEqual([claudeModel.id]);
     expect(report.authoritative).toBe(true);
   });
 
@@ -1538,7 +1538,7 @@ class FakeProviderSmokeService implements ProviderSmokeService {
     const now = new Date().toISOString();
     const repository = {
       id: 'repository-smoke',
-      kind: 'USER_REGISTERED' as const,
+      kind: 'FOLDER' as const,
       name: path.basename(repositoryPath),
       path: repositoryPath,
       status: 'AVAILABLE' as const,
@@ -1610,7 +1610,6 @@ class FakeProviderSmokeService implements ProviderSmokeService {
       id: 'wave-read-only',
       conversationId: input.conversationId,
       triggerMessageId: 'message-read-only',
-      policy: 'DIRECT' as const,
       status: 'SETTLED' as const,
       outcome: 'COMPLETE' as const
     } as DiscourseResponseWaveRecord;
@@ -1618,7 +1617,6 @@ class FakeProviderSmokeService implements ProviderSmokeService {
       id: 'job-read-only',
       conversationId: input.conversationId,
       waveId: wave.id,
-      role: 'ANSWER' as const,
       runId: 'runtime-run-read-only',
       status: 'COMPLETED' as const
     } as DiscourseAgentJobRecord;
@@ -1744,7 +1742,7 @@ class FakeProviderSmokeService implements ProviderSmokeService {
           : {}),
         transport:
           this.behavior.mismatchAttachmentTransport && index === 0
-            ? 'text-block'
+            ? 'embedded-resource'
             : fakeAttachmentTransport(task.runtimeId, attachment.kind),
         verifiedAt: now,
         correlation: {
@@ -1995,7 +1993,6 @@ function fakeAttachmentTransport(
   if (runtimeId === 'grok-acp' || runtimeId === 'claude-agent-acp') {
     return 'embedded-resource';
   }
-  if (runtimeId === 'cursor-agent-acp') return 'text-block';
   return 'managed-path';
 }
 

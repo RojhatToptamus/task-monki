@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -24,9 +25,7 @@ afterEach(async () => {
   await scenarioRegistry.dispose();
 });
 
-const describeMac = process.platform === 'darwin' ? describe : describe.skip;
-
-describeMac('TaskManagerService Design vertical slice', () => {
+describe('TaskManagerService Design vertical slice', () => {
   it('restarts with historical Design captures without losing revisions or Previewhost state', async () => {
     const scenario = await createTaskMonkiScenario({ designMode: true, previewEnabled: true });
     let detail = await scenario.service.createDesign({
@@ -61,7 +60,7 @@ describeMac('TaskManagerService Design vertical slice', () => {
       await fs.mkdir(neighbor, { recursive: true });
       await fs.writeFile(path.join(neighbor, 'keep.txt'), 'unrelated content');
       const runtime = createScriptedAgentRuntimeFixture(persistence);
-      reopened = new TaskManagerService(persistence.tasks, scenario.repositoryPath, new AppEventBus(), {
+      reopened = new TaskManagerService(persistence.tasks, scenario.repositoryPath, new AppEventBus(), { ...testServiceExecutables(),
         ...runtime.serviceOptions, worktreeRoot: scenario.worktreeRoot,
         previewEnabled: true, previewRoot: scenario.previewRoot
       });
@@ -230,8 +229,9 @@ readyPath: /ready
     let detail = await scenario.service.createDesign({ brief: 'Repair setup safely.', creationToken: 'repository-repair', runtimeId: 'codex',
       source: { kind: 'EXISTING_REPOSITORY', repositoryId: scenario.repositoryId, baseRef: base.refName, expectedBaseSha: base.sha } });
     const request = { taskId: detail.task.id, expected: { attemptId: null, resources: [] } };
-    const internals = scenario.service as unknown as { applications: { owner(): import('previewhost').PreviewRuntime } };
-    const reset = vi.spyOn(internals.applications.owner(), 'deleteData').mockRejectedValue(new Error('reset boundary reached'));
+    const internals = scenario.service as unknown as { applications: { host(directory: string): Promise<import('../preview/PreviewHost').PreviewHost> } };
+    const host = await internals.applications.host((await scenario.store.getCurrentWorktree(detail.task.id))!.worktreePath);
+    const reset = vi.spyOn(host, 'deleteData').mockRejectedValue(new Error('reset boundary reached'));
     await expect(scenario.service.deleteApplicationPreviewData(request)).rejects.toThrow('Stop and settle');
     await expect(scenario.service.stopApplicationPreview({ taskId: detail.task.id, expected: { active: null, candidate: null, latest: null } })).rejects.toThrow('Stop and settle');
     await scenario.service.cancelDesignTurn({ designId: detail.task.id, turnId: detail.turns[0]!.id });
@@ -350,7 +350,7 @@ readyPath: /ready
     await scenario.persistence.close();
     const persistence = await openTestPersistence(paths.profileRoot);
     const runtime = createScriptedAgentRuntimeFixture(persistence);
-    const restarted = new TaskManagerService(persistence.tasks, scenario.repositoryPath, new AppEventBus(), {
+    const restarted = new TaskManagerService(persistence.tasks, scenario.repositoryPath, new AppEventBus(), { ...testServiceExecutables(),
       ...runtime.serviceOptions,
       worktreeRoot: scenario.worktreeRoot,
       previewEnabled: true,
@@ -366,9 +366,6 @@ readyPath: /ready
         abortRun() {},
         async closeRun() {},
         async shutdown() {}
-      },
-      designCanvasFence: {
-        async begin() { return { async commit() {}, async rollback() {} }; }
       }
     });
     try {
@@ -409,7 +406,7 @@ readyPath: /ready
       }
     });
 
-    await scenario.service.updateAppSettings({ codexExternalTools: { webSearchMode: 'live' } });
+    await scenario.service.updateAppSettings({ runtimeOptions: { codex: { webSearch: 'live' } } });
     let detail = await scenario.service.createDesign({
       brief: 'Create a small product page.',
       creationToken: 'design-autonomous-policy-create',
@@ -458,7 +455,7 @@ readyPath: /ready
       expect(scenario.agent.startedTurns[index]?.settings?.networkAccess).toBe(networkAccess);
       const nextMode = (['disabled', 'cached', 'live'] as const)[index];
       if (nextMode) {
-        await scenario.service.updateAppSettings({ codexExternalTools: { webSearchMode: nextMode } });
+        await scenario.service.updateAppSettings({ runtimeOptions: { codex: { webSearch: nextMode } } });
       }
       await scenario.completeRun(runId);
       detail = await waitForDesign(scenario, detail.design.id, (candidate) =>
@@ -493,7 +490,7 @@ readyPath: /ready
       }
     });
     await scenario.service.updateAppSettings({
-      codexExternalTools: { webSearchMode: rejectedChoice ? 'live' : 'disabled' }
+      runtimeOptions: { codex: { webSearch: rejectedChoice ? 'live' : 'disabled' } }
     });
     await expect(scenario.service.createDesign({
       brief: 'Use the selected network policy.',
@@ -502,7 +499,7 @@ readyPath: /ready
     })).rejects.toThrow('does not support the selected Design network access');
     expect(await scenario.store.listDesigns()).toEqual([]);
     await scenario.service.updateAppSettings({
-      codexExternalTools: { webSearchMode: defaultChoice ? 'live' : 'disabled' }
+      runtimeOptions: { codex: { webSearch: defaultChoice ? 'live' : 'disabled' } }
     });
     const detail = await scenario.service.createDesign({
       brief: 'Use the provider default network policy.',
@@ -515,7 +512,7 @@ readyPath: /ready
       networkAccess: defaultChoice
     });
     await scenario.service.updateAppSettings({
-      codexExternalTools: { webSearchMode: rejectedChoice ? 'live' : 'disabled' }
+      runtimeOptions: { codex: { webSearch: rejectedChoice ? 'live' : 'disabled' } }
     });
     await expect(scenario.service.submitDesignTurn({
       designId: detail.design.id,
@@ -603,7 +600,8 @@ readyPath: /ready
     const firstProgress = await scenario.service.resolveDesignCanvasRoute({
       taskId: detail.design.id,
       generationId: detail.canvas.target!.generationId,
-      routeId: detail.canvas.target!.routeId
+      routeId: detail.canvas.target!.routeId,
+      revision: detail.canvas.target!.revision
     });
     expect(await requestResolvedRoute(firstProgress)).toContain('Ready design');
     expect(await requestResolvedRoute(firstProgress, '/styles.css')).toContain('royalblue');
@@ -623,7 +621,8 @@ readyPath: /ready
     const finalProgress = await scenario.service.resolveDesignCanvasRoute({
       taskId: detail.design.id,
       generationId: detail.canvas.target!.generationId,
-      routeId: detail.canvas.target!.routeId
+      routeId: detail.canvas.target!.routeId,
+      revision: detail.canvas.target!.revision
     });
     expect(finalProgress.generationId).not.toBe(firstProgress.generationId);
     expect(await requestResolvedRoute(finalProgress, '/styles.css')).toContain(
@@ -663,7 +662,8 @@ readyPath: /ready
     const scriptProgress = await scenario.service.resolveDesignCanvasRoute({
       taskId: detail.design.id,
       generationId: detail.canvas.target!.generationId,
-      routeId: detail.canvas.target!.routeId
+      routeId: detail.canvas.target!.routeId,
+      revision: detail.canvas.target!.revision
     });
     expect(await requestResolvedRoute(scriptProgress, '/app.js')).toContain('state = "refined"');
     expect(await requestActiveRoute(cssReady, '/app.js')).toContain('state = "ready"');

@@ -15,7 +15,6 @@ const TASK_RUNTIME_COLLECTIONS = [
   'agentServers',
   'agentSessions',
   'agentItems',
-  'agentGoalSnapshots',
   'agentPlanRevisions',
   'agentUsageSnapshots',
   'agentSettingsObservations',

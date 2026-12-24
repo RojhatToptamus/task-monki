@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
@@ -6,12 +6,15 @@ import {
   type AgentRuntimeState,
   type TaskManagerAppSettings
 } from '../../shared/agent';
+import { runtimeFact } from '../model/runtimeReadiness';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import {
   CODEX_RUNTIME_DESCRIPTOR,
   codexCapabilities
 } from '../../core/agent/codex/codexCapabilities';
-import { SettingsView, type SettingsViewProps } from './SettingsView';
+import { SettingsView, type AppearanceSettingsProps, type LocalSettingsProps } from './SettingsView';
+import type { ConnectionCatalog } from '../../shared/connectionCatalog';
+import { testHost } from '../../testSupport/hostTestKit';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 
 const softwareUpdateState: SoftwareUpdateState = {
@@ -27,7 +30,8 @@ const repositoryProps = {
   repositories: [],
   addingRepository: false,
   revealLabel: 'Reveal in Finder',
-  onAddRepository: async () => false,
+  onAddRepository: async () => undefined,
+  taskCounts: new Map<string, number>(),
   onRefreshRepository: async () => undefined,
   onReconnectRepository: async () => undefined,
   onDisconnectRepository: async () => undefined,
@@ -36,7 +40,7 @@ const repositoryProps = {
 
 function renderSettings({
   appSettings = DEFAULT_TASK_MANAGER_APP_SETTINGS,
-  onSetTheme = vi.fn(),
+  onSetAppearance = vi.fn(),
   onSetAppSettings = vi.fn(),
   onPreviewThemePreset = vi.fn(),
   updateState = softwareUpdateState,
@@ -44,49 +48,53 @@ function renderSettings({
   onDownloadSoftwareUpdate = vi.fn(async () => undefined),
   onInstallSoftwareUpdate = vi.fn(async () => undefined),
   models = [],
-  runtimes = []
+  runtimes = [],
+  host = testHost({})
 }: {
   appSettings?: TaskManagerAppSettings;
-  onSetTheme?: SettingsViewProps['onSetTheme'];
-  onSetAppSettings?: SettingsViewProps['onSetAppSettings'];
-  onPreviewThemePreset?: NonNullable<SettingsViewProps['onPreviewThemePreset']>;
+  onSetAppearance?: AppearanceSettingsProps['onChange'];
+  onSetAppSettings?: LocalSettingsProps['onSetAppSettings'];
+  onPreviewThemePreset?: NonNullable<AppearanceSettingsProps['onPreviewThemePreset']>;
   updateState?: SoftwareUpdateState;
-  onCheckForSoftwareUpdates?: SettingsViewProps['onCheckForSoftwareUpdates'];
-  onDownloadSoftwareUpdate?: SettingsViewProps['onDownloadSoftwareUpdate'];
-  onInstallSoftwareUpdate?: SettingsViewProps['onInstallSoftwareUpdate'];
+  onCheckForSoftwareUpdates?: LocalSettingsProps['onCheckForSoftwareUpdates'];
+  onDownloadSoftwareUpdate?: LocalSettingsProps['onDownloadSoftwareUpdate'];
+  onInstallSoftwareUpdate?: LocalSettingsProps['onInstallSoftwareUpdate'];
   models?: AgentModel[];
   runtimes?: AgentRuntimeState[];
+  host?: ReturnType<typeof testHost>;
 } = {}) {
   const settings = (runtimeStates = runtimes) => (
     <SettingsView
-      {...repositoryProps}
       initialSection="agents"
-      onSaveAgentProfile={async () => undefined}
-      onDeleteAgentProfile={async () => undefined}
-      theme={appSettings.theme}
-      onSetTheme={onSetTheme}
-      onPreviewThemePreset={onPreviewThemePreset}
-      appSettings={appSettings}
-      onSetAppSettings={onSetAppSettings}
-      softwareUpdateState={updateState}
-      onCheckForSoftwareUpdates={onCheckForSoftwareUpdates}
-      onDownloadSoftwareUpdate={onDownloadSoftwareUpdate}
-      onInstallSoftwareUpdate={onInstallSoftwareUpdate}
-      agentRuntimesLoading={false}
-      onRefreshExternalTools={async () => undefined}
-      onRefreshAgentRuntimes={async () => undefined}
-      onDiscoverAgentRuntimeModels={async () => undefined}
-      onTestExternalTool={async () => {
-        throw new Error('not called');
+      appearance={{ appearance: { theme: appSettings.theme, themePreset: appSettings.themePreset }, onChange: onSetAppearance, onPreviewThemePreset }}
+      local={{
+        host,
+        ...repositoryProps,
+        onSaveAgentProfile: async () => undefined,
+        onDeleteAgentProfile: async () => undefined,
+        onChooseSource: async () => undefined,
+        appSettings,
+        onSetAppSettings,
+        softwareUpdateState: updateState,
+        onCheckForSoftwareUpdates,
+        onDownloadSoftwareUpdate,
+        onInstallSoftwareUpdate,
+        agentRuntimesLoading: false,
+        onRefreshExternalTools: async () => undefined,
+        onRefreshAgentRuntimes: async () => undefined,
+        onDiscoverAgentRuntimeModels: async () => undefined,
+        onTestExternalTool: async () => {
+          throw new Error('not called');
+        },
+        models,
+        runtimes: runtimeStates
       }}
-      models={models}
-      runtimes={runtimeStates}
     />
   );
   const view = render(settings());
   return {
     rerenderRuntimes: (runtimeStates: AgentRuntimeState[]) => view.rerender(settings(runtimeStates)),
-    onSetTheme,
+    onSetAppearance,
     onSetAppSettings,
     onPreviewThemePreset,
     onCheckForSoftwareUpdates,
@@ -117,33 +125,6 @@ const readyCodexRuntime: AgentRuntimeState = {
   models: [previewModel],
   refreshedAt: '2026-08-31T00:00:00.000Z'
 };
-
-describe('Tool settings', () => {
-  it('shows pending Codex settings until the runtime clears the restart warning', () => {
-    const { rerenderRuntimes } = renderSettings({ runtimes: [readyCodexRuntime] });
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
-    const tools = screen.getByRole('region', { name: 'Tools' });
-    expect(within(tools).queryByRole('status')).toBeNull();
-
-    const message = 'Codex executable or tool settings changed and will apply after active runs finish or the app restarts.';
-    rerenderRuntimes([{
-      ...readyCodexRuntime,
-      preflight: {
-        ...readyCodexRuntime.preflight,
-        readiness: createRuntimeReadiness('READY', 'Ready', {
-          diagnostics: [{
-            code: 'RUNTIME_RESTART_REQUIRED', stage: 'CONFIGURATION',
-            severity: 'WARNING', message
-          }]
-        })
-      }
-    }]);
-    expect(within(tools).getByRole('status').textContent).toBe(message);
-
-    rerenderRuntimes([readyCodexRuntime]);
-    expect(within(tools).queryByRole('status')).toBeNull();
-  });
-});
 
 describe('Model settings', () => {
   it('stores the Preview agent runtime and model together', () => {
@@ -190,13 +171,12 @@ describe('Model settings', () => {
     const trigger = screen.getByRole('button', {
       name: 'Preview agent: removed-model via Codex'
     });
-    expect(trigger.getAttribute('aria-invalid')).toBe(catalog === 'AVAILABLE' ? 'true' : null);
-    expect(Boolean(screen.queryByText(
-      'The selected Preview agent or model is no longer available. Choose another selection.'
-    ))).toBe(catalog === 'AVAILABLE');
+    // The picker keeps its neutral rim; the model it no longer offers is said under it.
+    expect(trigger.getAttribute('aria-invalid')).toBeNull();
+    expect(Boolean(screen.queryByText('No longer available'))).toBe(catalog === 'AVAILABLE');
   });
 
-  it('shows the configured Preview agent readiness error before a missing model error', () => {
+  it('says an agent that cannot start once, above the pickers, with Go to Agents, before a missing model', () => {
     const authenticationDetail = 'Sign in to the configured agent, then try again.';
     renderSettings({
       appSettings: {
@@ -223,17 +203,13 @@ describe('Model settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
 
-    const previewSelector = screen.getByRole('button', {
-      name: 'Preview agent: saved-model via Codex'
-    });
-    const previewSetting = previewSelector.closest<HTMLElement>('.tm-model-default');
-    expect(previewSetting).not.toBeNull();
-    expect(within(previewSetting!).getByRole('status').textContent).toBe(authenticationDetail);
-    expect(
-      screen.queryByText(
-        'The selected Preview agent or model is no longer available. Choose another selection.'
-      )
-    ).toBeNull();
+    expect(screen.getByRole('button', { name: 'Preview agent: saved-model via Codex' }).getAttribute('aria-invalid')).toBeNull();
+    // Every role runs on Codex: one notice, in Task Monki's words, the runtime's own in no line of the page.
+    const notice = screen.getByRole('button', { name: 'Go to Agents' }).closest('.tm-error') as HTMLElement;
+    expect(notice.textContent).toBe(`${runtimeFact({ ...readyCodexRuntime, preflight: { ...readyCodexRuntime.preflight,
+      readiness: createRuntimeReadiness('AUTHENTICATION_REQUIRED', authenticationDetail) } }).text}Go to Agents`);
+    expect(screen.queryByText(authenticationDetail)).toBeNull();
+    expect(screen.queryByText('No longer available')).toBeNull();
   });
 
   it('keeps a missing saved Preview agent visible instead of showing another agent', () => {
@@ -253,12 +229,8 @@ describe('Model settings', () => {
     const trigger = screen.getByRole('button', {
       name: 'Preview agent: removed-model via removed-agent'
     });
-    expect(trigger.getAttribute('aria-invalid')).toBe('true');
-    expect(
-      screen.getByText(
-        'The selected Preview agent or model is no longer available. Choose another selection.'
-      )
-    ).not.toBeNull();
+    expect(trigger.getAttribute('aria-invalid')).toBeNull();
+    expect(screen.getByText('No longer available')).toBeTruthy();
   });
 });
 
@@ -303,7 +275,7 @@ describe('Update settings', () => {
 
 describe('Appearance settings', () => {
   it('selects palette and mode independently and previews the active roles', () => {
-    const { onSetTheme, onSetAppSettings } = renderSettings();
+    const { onSetAppearance } = renderSettings();
 
     fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
     expect(screen.getByRole('region', { name: 'Preview of Graphite, dark' })).toBeTruthy();
@@ -314,14 +286,14 @@ describe('Appearance settings', () => {
     expect(screen.getByRole('group', { name: 'Catalog' })).toBeTruthy();
     fireEvent.click(screen.getByRole('option', { name: 'Nocturne' }));
     // The theme changes in place, so no toast repeats it.
-    expect(onSetAppSettings).toHaveBeenCalledWith({ themePreset: 'nocturne' });
+    expect(onSetAppearance).toHaveBeenCalledWith({ themePreset: 'nocturne' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
-    expect(onSetTheme).toHaveBeenCalledWith('dark');
+    expect(onSetAppearance).toHaveBeenCalledWith({ theme: 'dark' });
   });
 
   it('previews keyboard navigation and restores the persisted theme on Escape', async () => {
-    const { onPreviewThemePreset, onSetAppSettings } = renderSettings();
+    const { onPreviewThemePreset, onSetAppearance } = renderSettings();
     fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
 
     const trigger = screen.getByRole('button', { name: /Graphite/u });
@@ -339,11 +311,11 @@ describe('Appearance settings', () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(onPreviewThemePreset).toHaveBeenLastCalledWith(null);
     expect(screen.getByRole('region', { name: 'Preview of Graphite, dark' })).toBeTruthy();
-    expect(onSetAppSettings).not.toHaveBeenCalled();
+    expect(onSetAppearance).not.toHaveBeenCalled();
   });
 
   it('commits the keyboard-previewed theme with Enter', async () => {
-    const { onPreviewThemePreset, onSetAppSettings } = renderSettings();
+    const { onPreviewThemePreset, onSetAppearance } = renderSettings();
     fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
 
     const trigger = screen.getByRole('button', { name: /Graphite/u });
@@ -356,8 +328,56 @@ describe('Appearance settings', () => {
     fireEvent.keyDown(umber, { key: 'Enter' });
 
     await waitFor(() => {
-      expect(onSetAppSettings).toHaveBeenCalledWith({ themePreset: 'umber' });
+      expect(onSetAppearance).toHaveBeenCalledWith({ themePreset: 'umber' });
     });
     expect(onPreviewThemePreset).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('Model defaults on active sources', () => {
+  it('groups each default\'s models by agent on its active source, and names no connection', async () => {
+    const place = { kind: 'THIS_COMPUTER' } as const;
+    const host = testHost({
+      listConnections: async () => [
+        { id: 'conn-chatgpt', kind: 'chatgpt-plan', runtimeId: 'codex', place, state: 'connected', runningTurns: 0, forgettable: false },
+        { id: 'system:codex', kind: 'system', runtimeId: 'codex', place, state: 'connected', runningTurns: 0, forgettable: false }
+      ],
+      getActiveConnections: async () => ({ codex: 'conn-chatgpt' }),
+      getConnectionCatalog: async (): Promise<ConnectionCatalog[]> => [
+        { connectionId: 'conn-chatgpt', runtimeId: 'codex', models: [{ ...previewModel, connectionId: 'conn-chatgpt' }], state: 'connected', startable: true },
+        { connectionId: 'system:codex', runtimeId: 'codex', models: [{ ...previewModel, connectionId: 'system:codex' }], state: 'connected', startable: true }
+      ]
+    });
+    const { onSetAppSettings } = renderSettings({
+      host, models: [previewModel], runtimes: [readyCodexRuntime],
+      appSettings: DEFAULT_TASK_MANAGER_APP_SETTINGS
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Models' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Prompt refinement: Preview model via Codex' }));
+    expect(document.querySelector('.tm-agent-console__menu:not([hidden]) .tm-agent-console__group-title')?.textContent).toBe('Codex');
+    fireEvent.click(screen.getByRole('option', { name: 'Preview model via Codex' }));
+    const change = vi.mocked(onSetAppSettings).mock.lastCall?.[0] as Record<string, unknown>;
+    expect(change).toMatchObject({ promptRefinementRuntimeId: 'codex' });
+    expect(Object.keys(change).some((key) => /ConnectionId$/u.test(key))).toBe(false);
+  });
+});
+
+describe('Settings › Agents and Models', () => {
+  it('lists Agents in Connections\' place, and a role whose agent is off says so with no fallback', async () => {
+    const openCode: AgentRuntimeState = { ...readyCodexRuntime, preflight: { ...readyCodexRuntime.preflight,
+      runtime: { ...readyCodexRuntime.preflight.runtime, id: 'opencode', displayName: 'OpenCode', ways: [{ kind: 'system', way: 'OWN_LOGIN' }], options: [] } }, models: [] };
+    renderSettings({ runtimes: [readyCodexRuntime, openCode], models: [previewModel],
+      appSettings: { ...DEFAULT_TASK_MANAGER_APP_SETTINGS, defaultRuntimeId: 'opencode', disabledRuntimeIds: ['opencode'] } });
+    expect(screen.getAllByRole('button').filter((button) => button.closest('nav')).map((button) => button.textContent)).toEqual(
+      ['Repositories', 'Agents', 'Models', 'Profiles', 'Secrets', 'Tools', 'Appearance', 'Updates']
+    );
+    expect(screen.getByRole('heading', { name: 'Agents', level: 2 })).toBeTruthy();
+    // Implementation keeps OpenCode, off, in the blocked ink; nothing falls back to Codex.
+    fireEvent.click(screen.getByRole('button', { name: 'Models' }));
+    const off = await screen.findAllByText('OpenCode is off');
+    // Each role that follows Implementation's agent holds too.
+    expect(off.map((line) => line.closest('.tm-settings__row')?.querySelector('.tm-settings__k')?.textContent)).toEqual(['Implementation', 'Prompt refinement', 'Preview agent', 'Ask']);
+    expect(off[0]!.className).toBe('tm-agent-console__selection-error');
+    expect(screen.queryByText(/Defaults for implementation/u)).toBeNull();
   });
 });

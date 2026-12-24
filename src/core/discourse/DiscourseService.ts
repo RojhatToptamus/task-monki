@@ -47,7 +47,8 @@ import type { AppEventBus } from '../runner/AppEventBus';
 import {
   AgentProfileCatalog,
   discourseModelMatches,
-  discourseRuntimeUnavailableReason
+  discourseRuntimeUnavailableReason,
+  type AgentProfileCatalogSettings
 } from './AgentProfileCatalog';
 import { DiscourseContextChangedError, type DiscourseContextSnapshotService } from './DiscourseContextSnapshotService';
 import type { DiscourseContextResolver } from './DiscourseContextResolver';
@@ -60,7 +61,7 @@ import {
   assembleDiscoursePrompt
 } from './DiscoursePromptBuilder';
 import {
-  assertDiscoursePolicyRoster,
+  assertDiscourseRoster,
   deriveDiscourseWaveAggregate
 } from './DiscourseState';
 import { discourseTimeExpired } from './DiscourseResponses';
@@ -69,6 +70,11 @@ import { assertModelSupportsAttachments } from '../agent/AgentAttachmentDelivery
 
 export interface DiscourseServiceOptions {
   getRuntimeCatalog(): Promise<AgentRuntimeCatalog> | AgentRuntimeCatalog;
+  /**
+   * Has a runtime list its models again. A runtime whose agent process was replaced lists only
+   * its default model until it does, so a saved model is judged against a discovered list.
+   */
+  discoverRuntimeModels?(runtimeId: string): Promise<unknown>;
   getAppSettings(): Promise<TaskManagerAppSettings> | TaskManagerAppSettings;
   now?: () => string;
   createId?: () => string;
@@ -119,17 +125,11 @@ export class DiscourseService {
   }
 
   async getMentionCatalog(): Promise<DiscourseMentionCatalogSnapshot> {
-    const [runtimeCatalog, settings, contextCatalog] = await Promise.all([
-      this.options.getRuntimeCatalog(),
-      this.options.getAppSettings(),
+    const [{ runtimeCatalog, settings }, contextCatalog] = await Promise.all([
+      this.agentCatalog(),
       this.context.catalogEntries()
     ]);
-    const agents = this.profiles.list(runtimeCatalog, {
-      defaultRuntimeId: settings.defaultRuntimeId,
-      defaultModel: settings.defaultModel,
-      defaultModelProvider: settings.defaultModelProvider,
-      defaultReasoningEffort: settings.defaultReasoningEffort
-    }).profiles;
+    const agents = this.profiles.list(runtimeCatalog, settings).profiles;
     return {
       agents,
       runtimeCatalog,
@@ -149,27 +149,14 @@ export class DiscourseService {
       requestFingerprint
     });
     if (replay) return replay;
-    const [runtimeCatalog, settings] = await Promise.all([
-      this.options.getRuntimeCatalog(),
-      this.options.getAppSettings()
-    ]);
-    const profileCatalog = this.profiles.list(runtimeCatalog, {
-      defaultRuntimeId: settings.defaultRuntimeId,
-      defaultModel: settings.defaultModel,
-      defaultModelProvider: settings.defaultModelProvider,
-      defaultReasoningEffort: settings.defaultReasoningEffort
-    });
+    const { runtimeCatalog, settings: catalogSettings } = await this.agentCatalog();
+    const profileCatalog = this.profiles.list(runtimeCatalog, catalogSettings);
     const now = this.now();
     const participants = selections.map((selection) => {
       const profileId = selection.agentProfileId;
       const entry = profileCatalog.profiles.find((candidate) => candidate.profile.id === profileId);
       if (!entry) throw new Error(`Unknown discourse agent profile: ${profileId}`);
-      const resolved = this.profiles.resolveSelection(runtimeCatalog, selection, {
-        defaultRuntimeId: settings.defaultRuntimeId,
-        defaultModel: settings.defaultModel,
-        defaultModelProvider: settings.defaultModelProvider,
-        defaultReasoningEffort: settings.defaultReasoningEffort
-      });
+      const resolved = this.profiles.resolveSelection(runtimeCatalog, selection, catalogSettings);
       const participantId = this.createId();
       const revisionId = this.createId();
       return {
@@ -307,16 +294,7 @@ export class DiscourseService {
     if (!this.options.runtime) throw new Error('Discourse agent execution is not configured.');
     const attachments = input.attachmentDraftId
       ? (await this.store.getAttachmentDraft(input.attachmentDraftId)).attachments : [];
-    const [runtimeCatalog, settings] = await Promise.all([
-      this.options.getRuntimeCatalog(),
-      this.options.getAppSettings()
-    ]);
-    const catalogSettings = {
-      defaultRuntimeId: settings.defaultRuntimeId,
-      defaultModel: settings.defaultModel,
-      defaultModelProvider: settings.defaultModelProvider,
-      defaultReasoningEffort: settings.defaultReasoningEffort
-    };
+    const { runtimeCatalog, settings: catalogSettings } = await this.agentCatalog();
     const profileCatalog = this.profiles.list(runtimeCatalog, catalogSettings);
     const entries = new Map<BuiltInAgentProfileId, AgentProfileCatalogEntry>();
     const resolvedSelections = new Map<
@@ -374,7 +352,7 @@ export class DiscourseService {
         assertParticipantRevisionAvailable(entry.profile.displayName, currentRevision, runtimeCatalog);
       }
     }
-    if (input.policy === 'CHAT' && profileIds.length === 2) {
+    if (profileIds.length === 2) {
       if (!input.replyToMessageId) throw new Error('Choose the answer or question for the peer to examine.');
       const [target] = await this.findMessages([input.replyToMessageId], input.conversationId);
       if (!target || target.status !== 'VISIBLE') throw new Error('Choose a current, visible answer or question.');
@@ -415,7 +393,7 @@ export class DiscourseService {
       resolvedSelections
     );
     const projectedAggregate = projectParticipantConfiguration(aggregate, configuration);
-    const assignments = assignmentsFromRoster(projectedAggregate, input.policy, profileIds);
+    const assignments = assignmentsFromRoster(projectedAggregate, profileIds);
     const accepted = await this.store.acceptAgentSend({
       conversationId: input.conversationId,
       body: input.body,
@@ -430,8 +408,6 @@ export class DiscourseService {
       participants: configuration.participants,
       participantRevisions: configuration.participantRevisions,
       expectedRevision: aggregate.conversation.recordRevision,
-      policy: input.policy,
-      policyVersion: 1,
       assignments,
       priorVisibleMessageIds,
       previewFingerprint: input.previewFingerprint,
@@ -468,8 +444,6 @@ export class DiscourseService {
       id: waveId,
       conversationId: accepted.conversationId,
       triggerMessageId: message.id,
-      policy: accepted.policy,
-      policyVersion: accepted.policyVersion ?? 1,
       assignments,
       sourceMessageIds: uniqueStrings([message.id, ...(message.replyToMessageId ? [message.replyToMessageId] : [])]),
       plannedContextRevisionId: contextRevision.id,
@@ -494,7 +468,6 @@ export class DiscourseService {
       accepted.visibleMessageIds,
       accepted.conversationId
     );
-    if (accepted.policy !== 'CHAT') throw new Error('This saved response uses a retired mode. Cancel it and send a new message in Chat.');
     const answerAssignments = assignments.length === 2 ? [assignments[1]!] : assignments;
     const jobs = answerAssignments.map((assignment): DiscourseAgentJobRecord => {
       const jobId = this.createId();
@@ -503,7 +476,6 @@ export class DiscourseService {
         conversationId: accepted.conversationId,
         waveId,
         assignment,
-        role: 'ANSWER',
         phase: 1,
         targetMessageIds: uniqueStrings([message.id, ...(message.replyToMessageId ? [message.replyToMessageId] : [])]),
         visibleMessageIds: [...accepted.visibleMessageIds],
@@ -715,12 +687,6 @@ export class DiscourseService {
         if (accepted.status !== 'PENDING' || waveTriggerIds.has(accepted.triggerMessageId)) {
           continue;
         }
-        if (accepted.policy !== 'CHAT') {
-          aggregate = await this.store.cancelAcceptedSend({ conversationId, acceptedSendId: accepted.id,
-            expectedConversationRevision: aggregate.conversation.recordRevision,
-            clientOperationId: `retired-mode:${accepted.id}` });
-          continue;
-        }
         const message = await this.findMessage(accepted.triggerMessageId, conversationId);
         try {
           await this.planAcceptedSend(aggregate, message, accepted);
@@ -902,21 +868,19 @@ export class DiscourseService {
     if (wave.status === 'SETTLED') {
       return (await this.activateNextWave(conversationId, `${clientOperationId}:next`)) ?? wave;
     }
-    if (wave.policy !== 'CHAT') return this.stopWaveUnlocked({ conversationId, waveId,
-      clientOperationId: `${clientOperationId}:retired-mode`, reason: 'This response used a retired conversation mode.' });
     if (discourseTimeExpired(wave, this.now())) return this.stopWaveUnlocked({ conversationId, waveId, clientOperationId: `${clientOperationId}:time-limit`, reason: 'Response reached its 20-minute limit.' });
     const jobs = aggregate.jobs.filter((job) => job.waveId === wave.id);
     const derived = deriveDiscourseWaveAggregate({ wave, jobs });
     if (derived.nextPhase !== 'ANSWER') return wave;
     const peer = jobs.find((job) => job.assignment.assignmentRole === 'REVIEWER');
-    if (peer?.result?.kind !== 'CONTRIBUTION' || peer.result.requestAuthorResponse !== true) return wave;
+    if (peer?.result?.requestAuthorResponse !== true) return wave;
     const snapshot = aggregate.contextSnapshots.find((candidate) => candidate.id === wave.contextSnapshotId);
     if (!snapshot || await runtime.contextSnapshots.freshness(snapshot) !== 'FRESH') {
       return this.settleWaveForChangedContext(conversationId, wave, clientOperationId);
     }
     const authorJob = this.createQueuedJob({
       conversationId, waveId, snapshotId: snapshot.id, assignment: wave.assignments[0]!,
-      role: 'ANSWER', phase: 2, targetMessageIds: [peer.result.outputMessageId, ...peer.targetMessageIds],
+      phase: 2, targetMessageIds: [peer.result.outputMessageId, ...peer.targetMessageIds],
       visibleMessageIds: uniqueStrings([...peer.visibleMessageIds, peer.result.outputMessageId]),
       createdAt: this.now()
     });
@@ -997,17 +961,6 @@ export class DiscourseService {
       const aggregate = await this.store.getConversation(conversationId);
       const wave = aggregate.waves.find((candidate) => candidate.status !== 'SETTLED');
       if (!wave) return undefined;
-      if (wave.policy !== 'CHAT') {
-        const stop = { conversationId, waveId: wave.id,
-          clientOperationId: `${clientOperationId}:retired:${wave.id}`,
-          reason: 'This response used a retired conversation mode.' };
-        const stopped = ['PLANNED', 'SNAPSHOTTING', 'QUEUED'].includes(wave.status)
-          ? await runtime.coordinator.cancelQueuedWave(stop)
-          : await runtime.coordinator.stopActiveWave(stop);
-        this.emit('discourse.wave.updated', conversationId, stopped);
-        if (stopped.status === 'SETTLED') continue;
-        return stopped;
-      }
       const jobs = aggregate.jobs.filter((job) => job.waveId === wave.id);
       const jobsWithoutRuntime = jobs.filter(
         (job) =>
@@ -1131,13 +1084,16 @@ export class DiscourseService {
   }): Promise<{ prompt: string; error?: never } | { prompt?: never; error: StructuredDiscourseError }> {
     const runtime = this.options.runtime;
     if (!runtime) throw new Error('Discourse agent execution is not configured.');
-    const runtimeCatalog = await this.options.getRuntimeCatalog();
+    const assignment = input.job.assignment;
+    let runtimeCatalog = await this.options.getRuntimeCatalog();
+    if (this.options.discoverRuntimeModels && !runtimeCatalog.models.some((model) =>
+      model.runtimeId === assignment.runtimeId && discourseModelMatches(model, assignment))) {
+      // A runtime that cannot list its models now leaves the catalog as it was.
+      await this.options.discoverRuntimeModels(assignment.runtimeId).catch(() => undefined);
+      runtimeCatalog = await this.options.getRuntimeCatalog();
+    }
     try {
-      assertParticipantRevisionAvailable(
-        input.job.assignment.displayNameSnapshot,
-        input.job.assignment,
-        runtimeCatalog
-      );
+      assertParticipantRevisionAvailable(assignment.displayNameSnapshot, assignment, runtimeCatalog);
     } catch (error) {
       return { error: {
         code: 'PROVIDER_UNAVAILABLE',
@@ -1245,7 +1201,6 @@ export class DiscourseService {
     waveId: string;
     snapshotId: string;
     assignment: AgentAssignmentSnapshot;
-    role: DiscourseAgentJobRecord['role'];
     phase: number;
     targetMessageIds: string[];
     visibleMessageIds: string[];
@@ -1257,7 +1212,6 @@ export class DiscourseService {
       conversationId: input.conversationId,
       waveId: input.waveId,
       assignment: input.assignment,
-      role: input.role,
       phase: input.phase,
       targetMessageIds: input.targetMessageIds,
       visibleMessageIds: input.visibleMessageIds,
@@ -1570,10 +1524,6 @@ export class DiscourseService {
     return this.store.saveDraft(input);
   }
 
-  getDraft(draftId: string): Promise<DiscourseDraftRecord | undefined> {
-    return this.store.getDraft(draftId);
-  }
-
   listDrafts(): Promise<DiscourseDraftRecord[]> {
     return this.store.listDrafts();
   }
@@ -1643,6 +1593,23 @@ export class DiscourseService {
     return stopped;
   }
 
+  /** The runtime catalog and the settings' defaults a conversation's agents resolve against. */
+  private async agentCatalog(): Promise<{ runtimeCatalog: AgentRuntimeCatalog; settings: AgentProfileCatalogSettings }> {
+    const [runtimeCatalog, settings] = await Promise.all([
+      this.options.getRuntimeCatalog(),
+      this.options.getAppSettings()
+    ]);
+    return {
+      runtimeCatalog,
+      settings: {
+        defaultRuntimeId: settings.defaultRuntimeId,
+        defaultModel: settings.defaultModel,
+        defaultModelProvider: settings.defaultModelProvider,
+        defaultReasoningEffort: settings.defaultReasoningEffort
+      }
+    };
+  }
+
   private withConversationMutation<T>(
     conversationId: string,
     operation: () => Promise<T>
@@ -1698,8 +1665,7 @@ function assignmentFromRevision(
     configuredRole: revision.configuredRole,
     roleContractVersion: revision.roleContractVersion,
     roleContractHash: revision.roleContractHash,
-    assignmentRole,
-    required: true
+    assignmentRole
   };
 }
 
@@ -1757,10 +1723,7 @@ function validateAgentSelections(
   if (ids.length !== input.length || ids.some((id) => !['builtin.lead', 'builtin.skeptic', 'builtin.verifier'].includes(id))) {
     throw new Error('Discourse participant roster is invalid.');
   }
-  assertDiscoursePolicyRoster(policy, ids.length);
-  if (policy !== 'CHAT' && policy !== 'NONE') {
-    throw new Error('Choose Notes or Chat for new messages.');
-  }
+  assertDiscourseRoster(policy, ids.length);
   return [...input];
 }
 
@@ -1924,7 +1887,6 @@ function participantRevisionFromSettings(input: {
 
 function assignmentsFromRoster(
   aggregate: DiscourseConversationAggregateRecord,
-  policy: Exclude<DiscourseDefaultPolicy, 'NONE'>,
   profileIds: readonly BuiltInAgentProfileId[]
 ): AgentAssignmentSnapshot[] {
   return profileIds.map((profileId) => {
@@ -1939,9 +1901,7 @@ function assignmentsFromRoster(
     if (!participant || !revision) {
       throw new Error(`Discourse participant revision is missing: ${profileId}`);
     }
-    const role = policy === 'CHAT' && profileIds.length === 2 && profileId === profileIds[1]
-      ? 'REVIEWER' as const : 'PRIMARY' as const;
-    return assignmentFromRevision(revision, role);
+    return assignmentFromRevision(revision, profileId === profileIds[1] ? 'REVIEWER' : 'PRIMARY');
   });
 }
 

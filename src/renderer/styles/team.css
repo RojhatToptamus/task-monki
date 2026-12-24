@@ -1,0 +1,781 @@
+/* A runner task's own parts of the task page: the composer's place for someone who does not
+   drive, its start, its requests and what was pointed at, and the team's sections in Settings. */
+
+/* What the page waits for before the runner's records are read. */
+.tm-detail__waiting {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-body);
+}
+
+/* Where the composer stands, for a teammate: who drives, then their steps, in the composer's own
+   frame at its toolbar height. */
+.tm-drivebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--field-edge);
+}
+
+.tm-drivebar__who {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--t-help);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Why the wheel did not move, and a right taken away, in their inks. */
+.tm-drivebar__who--error {
+  color: var(--blocked-ink);
+}
+
+.tm-drivebar__who--action {
+  color: var(--waiting-ink);
+}
+
+/* Why a step waits, beside the steps it holds. */
+.tm-drivebar__reason {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--t-help);
+  white-space: nowrap;
+}
+
+.tm-requests__label,
+.tm-pointed__label {
+  color: var(--muted);
+  font-size: var(--t-help);
+  font-weight: var(--w-medium);
+}
+
+/* The requests read on the conversation's column and scroll with the page. */
+.tm-requests-column {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+/* Why the driver cannot pass requests on, said once over them. */
+.tm-requests__reason {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-help);
+}
+
+.tm-requests__empty {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--muted);
+  font-size: var(--t-body);
+}
+
+.tm-pointed__group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tm-pointed__well {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--well);
+  color: var(--text-soft);
+  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tm-pointed__text {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-help);
+  overflow-wrap: anywhere;
+}
+
+.tm-pointed {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tm-agent-session__composer .tm-pointed {
+  padding: 0 8px 8px 12px;
+}
+
+.tm-pointed__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--h-compact);
+}
+
+.tm-pointed__row .tm-iconbtn {
+  width: var(--h-compact);
+  height: var(--h-compact);
+  border-radius: var(--r-xs);
+}
+
+.tm-pointed__toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: var(--h-compact);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.tm-pointed__toggle[aria-expanded='true'] .tm-disclosure__chevron {
+  transform: rotate(90deg);
+}
+
+/* The page and the element pointed at, in mono; the page gives way first. */
+.tm-pointed__toggle code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-pointed__toggle code:first-of-type:not(:last-of-type) {
+  flex: 0 1 auto;
+  max-width: 40%;
+}
+
+.tm-pointed__fact {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: var(--t-meta);
+  white-space: nowrap;
+}
+
+.tm-pointed__details {
+  display: grid;
+  gap: 12px;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.tm-requests {
+  display: grid;
+  min-width: 0;
+}
+
+.tm-requests__head {
+  display: flex;
+  align-items: center;
+  min-height: var(--h-compact);
+}
+
+.tm-requests__others {
+  margin: 0;
+  padding: 8px 0 0;
+  color: var(--muted);
+  font-size: var(--t-help);
+}
+
+/* A person's words in a Runner task, a request or a note: Review's thread row. Their mark, their name
+   and when, the state in ink at the head's end, then the words at the prose line and what goes with
+   them, on the words' column. */
+.tm-threads {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tm-thread {
+  display: grid;
+  grid-template-columns: var(--h-compact) minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 2px;
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.tm-thread + .tm-thread {
+  box-shadow: inset 0 1px 0 var(--hair);
+}
+
+.tm-thread > .tm-avatar {
+  grid-row: 1;
+  width: var(--h-compact);
+  height: var(--h-compact);
+}
+
+.tm-thread__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--h-compact);
+}
+
+.tm-thread__who {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: var(--w-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-thread__time {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--t-help);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tm-thread__state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--t-help);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+}
+
+.tm-thread__state[data-tone='action'] { color: var(--waiting-ink); }
+.tm-thread__state[data-tone='info'] { color: var(--accent-ink); }
+.tm-thread__state[data-tone='error'] { color: var(--blocked-ink); }
+.tm-thread__state[data-tone='success'] { color: var(--verified-ink); }
+.tm-thread__state[data-tone='quiet'] { color: var(--text-soft); font-weight: var(--w-regular); }
+
+/* The row's menu: a compact button at the head's end, shown on hover and focus, its place held at rest. */
+.tm-thread__menu {
+  flex: none;
+  display: inline-flex;
+}
+
+.tm-thread__state + .tm-thread__menu {
+  margin-left: 0;
+}
+
+.tm-thread__head > .tm-thread__menu:not(.tm-thread__state + .tm-thread__menu) {
+  margin-left: auto;
+}
+
+.tm-thread__menu .tm-action-menu__trigger {
+  width: var(--h-compact);
+  min-width: var(--h-compact);
+  height: var(--h-compact);
+  padding: 0;
+  border-radius: var(--r-xs);
+}
+
+.tm-thread:not(:hover, :focus-within) .tm-thread__menu .tm-action-menu__trigger:not([aria-expanded='true']) {
+  opacity: 0;
+}
+
+.tm-thread__body {
+  grid-column: 2;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tm-thread__text {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--text-soft);
+  line-height: var(--lh-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.tm-thread--muted .tm-thread__who,
+.tm-thread--muted .tm-thread__text {
+  color: var(--muted);
+}
+
+/* What the person pointed at in the preview: the crosshair, then the page and the element in mono. */
+.tm-thread__pointed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.tm-thread__pointed code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-thread__pointed code:first-of-type:not(:last-of-type) {
+  flex: 0 1 auto;
+  max-width: 40%;
+}
+
+/* A reply quoted under a 2px rule, its author above it. */
+.tm-thread__reply {
+  display: grid;
+  gap: 2px;
+  max-width: 72ch;
+  padding-left: 12px;
+  box-shadow: inset 2px 0 0 var(--edge-raised);
+}
+
+.tm-thread__reply-who {
+  color: var(--muted);
+  font-size: var(--t-help);
+  font-weight: var(--w-medium);
+}
+
+.tm-thread__reply p {
+  margin: 0;
+  color: var(--text-soft);
+  line-height: var(--lh-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The row's steps at its end, right-aligned; a link to another tab stands apart at their left. */
+.tm-thread__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tm-thread__actions > .tm-osection__link {
+  margin-right: auto;
+}
+
+/* A reply or a note being written: one field on the words' column, then its steps. */
+.tm-thread__note {
+  display: grid;
+  gap: 8px;
+}
+
+.tm-team-settings__form,
+.tm-team-settings__steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tm-team-settings__hub {
+  flex: none;
+  width: 200px;
+  min-width: 0;
+}
+
+/* The code the hub waits to approve: a value to compare and copy, so a well at the buttons' height
+   with its copy button inside, as the runner token's well has one (DESIGN.md 10). */
+.tm-team-settings__code {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: var(--h-control);
+  padding: 0 4px 0 12px;
+  border-radius: var(--r-sm);
+  background: var(--well);
+}
+
+/* One click selects it whole, for a copy by hand. */
+.tm-team-settings__user-code {
+  color: var(--text);
+  font: var(--w-medium) var(--t-body)/var(--lh-body) var(--font-mono);
+  user-select: all;
+}
+
+.tm-team-settings__copy {
+  width: var(--h-compact);
+  height: var(--h-compact);
+  border-radius: var(--r-xs);
+}
+
+/* The person's display name: their words, so the interface face. */
+.tm-team-settings__name {
+  width: 240px;
+  flex: none;
+  font-family: var(--font-ui);
+}
+
+.tm-team-settings__note {
+  margin: 0 0 0 2px;
+  color: var(--muted);
+  font-size: var(--t-help);
+  line-height: var(--lh-ui);
+}
+
+/* A team's tables keep their columns whatever their rows say. */
+.tm-team-table table {
+  table-layout: fixed;
+}
+
+.tm-team-table__role,
+.tm-team-table__access {
+  width: 96px;
+}
+
+.tm-team-table__state {
+  width: 240px;
+}
+
+.tm-team-table__signed-in {
+  width: 200px;
+}
+
+/* Decline and Join, side by side. */
+.tm-team-table__answer {
+  width: 172px;
+}
+
+.tm-team-table__actions {
+  width: 44px;
+}
+
+/* Usage's counts: right-aligned, in tabular figures, so their digits line up down the column. */
+.tm-team-table__count {
+  width: 112px;
+}
+
+/* Spent holds "$1,234.56 of $5,000". */
+.tm-team-table__spent {
+  width: 152px;
+}
+
+.tm-team-table .tm-team-table__number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A person, an invitation, a runner or a device in a two-line table row: what it is, and under
+   it what tells it apart; a person's mark spans both lines. A long name ends in an ellipsis; its
+   title holds the rest. */
+.tm-team-person {
+  display: grid;
+  grid-template-columns: var(--h-mark) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+}
+
+.tm-team-person--plain {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tm-team-person > .tm-avatar {
+  grid-row: span 2;
+}
+
+.tm-team-person > span:not(.tm-avatar) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-team-person__sub {
+  color: var(--muted);
+  font-size: var(--t-help);
+}
+
+/* An access, a runner's state or a time: one word or a few, in the row's soft ink. */
+.tm-team-word {
+  color: var(--text-soft);
+}
+
+/* What an owner or admin may act on, or what waits for the person's answer. */
+.tm-team-person__sub--waiting,
+.tm-team-word--waiting {
+  color: var(--waiting-ink);
+}
+
+/* A team's forms (Invite, Monthly limit): DESIGN.md 10, fields 16px apart, at a form's width. */
+.tm-team-form {
+  display: grid;
+  gap: 16px;
+  width: min(560px, calc(100vw - 32px));
+}
+
+.tm-team-form h3,
+.tm-team-form .tm-modal__actions {
+  margin: 0;
+}
+
+.tm-team-form .segmented {
+  align-self: start;
+}
+
+/* A runner's registration token and the command that uses it: payloads the person copies. */
+.tm-team-registration {
+  width: min(560px, calc(100vw - 32px));
+}
+
+/* A payload well with its quiet label, as the Designs export's destination has one. */
+.tm-team-registration__well {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 8px;
+  margin: 0 0 16px;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--well);
+}
+
+.tm-team-registration__well > span {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--t-group);
+  font-weight: var(--w-medium);
+}
+
+/* Its first line centred on the 24px copy button beside it; the command keeps its line breaks. */
+.tm-team-registration__well code {
+  padding: 3px 0;
+  color: var(--text-soft);
+  font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tm-team-registration__copy {
+  width: var(--h-compact);
+  height: var(--h-compact);
+  border-radius: var(--r-xs);
+}
+
+/*
+ * A repository's setup: a modal whose body scrolls between a fixed head and fixed actions,
+ * as Preview's dialogs do, since up to 50 variables may stand in it.
+ */
+.tm-modal__panel.tm-repository-setup {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.tm-repository-setup__head {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 24px 24px 16px;
+  font-size: var(--t-heading);
+  font-weight: var(--w-medium);
+}
+
+.tm-repository-setup__form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tm-repository-setup__body {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 16px;
+  min-height: 0;
+  padding: 0 24px 16px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.tm-repository-setup__actions.tm-modal__actions {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 16px 24px 24px;
+  border-top: 1px solid var(--hair);
+}
+
+/* The script and the variables are what the shell reads: the face of strings the person copies. */
+.tm-repository-setup__script,
+.tm-repository-setup .field > input.tm-repository-setup__mono {
+  font-family: var(--font-mono);
+  font-size: var(--t-help);
+}
+
+.tm-repository-setup__script {
+  min-height: calc(var(--h-control) * 4);
+  resize: vertical;
+}
+
+/* Name, value and Remove per row, as Preview's variables are. */
+.tm-repository-setup__variables {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tm-repository-setup__variable {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) var(--h-icon);
+  gap: 4px;
+  align-items: center;
+}
+
+.tm-repository-setup__variable .field > input {
+  height: var(--h-toolbar);
+}
+
+.tm-repository-setup__remove {
+  display: flex;
+  align-items: center;
+  height: var(--h-toolbar);
+}
+
+.tm-repository-setup__add {
+  margin-left: -8px;
+}
+
+.tm-repository-setup__quiet {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-help);
+}
+
+/* Read only: the script as a payload well, the variables as a key and value list. */
+.tm-repository-setup__section {
+  display: grid;
+  gap: 8px;
+}
+
+.tm-repository-setup__section h4 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-group);
+  font-weight: var(--w-medium);
+}
+
+.tm-repository-setup__well {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--well);
+  font-family: var(--font-mono);
+  font-size: var(--t-meta);
+  line-height: var(--lh-meta);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tm-repository-setup__facts {
+  margin: 0;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--edge-raised);
+}
+
+.tm-repository-setup__facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  align-items: center;
+  min-height: var(--h-row);
+  padding: 0 12px;
+  font-family: var(--font-mono);
+  font-size: var(--t-help);
+}
+
+.tm-repository-setup__facts > div + div {
+  border-top: 1px solid var(--hair);
+}
+
+.tm-repository-setup__facts dt {
+  color: var(--text-soft);
+}
+
+.tm-repository-setup__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Secrets: each name with when it was set and its actions, as a key and value list; a value never shows. */
+.tm-repository-setup__secrets {
+  padding: 0;
+  list-style: none;
+}
+
+.tm-repository-setup__secrets > li + li {
+  border-top: 1px solid var(--hair);
+}
+
+.tm-repository-setup__secret {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: var(--h-row);
+  padding: 0 4px 0 12px;
+}
+
+.tm-repository-setup__secret-name {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--t-help);
+  color: var(--text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-repository-setup__when {
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: var(--t-help);
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-repository-setup__secret-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* The name and its masked value, then Cancel and Save secret at the right. */
+.tm-repository-setup__entry {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+
+.tm-repository-setup__entry .tm-repository-setup__variable {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.tm-repository-setup__entry-value {
+  grid-column: 1 / -1;
+}
+
+.tm-repository-setup__entry-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.tm-repository-setup__variables > .tm-repository-setup__entry {
+  padding: 0;
+}

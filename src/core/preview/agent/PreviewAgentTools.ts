@@ -28,14 +28,35 @@ export function describePreviewState(snapshot: ApplicationPreviewSnapshot, propo
   return parts.join('; ');
 }
 
+/** A registered checkout as the agent reads it; `path` only where the transcript stays with the host's owner. */
+export interface PreviewRepositoryRow {
+  name: string;
+  branch?: string;
+  status: Repository['status'];
+  path: string;
+  /** The path preview.yaml uses for this checkout, relative to the task's registered repository. */
+  configurationPath?: string;
+}
+
+/**
+ * The checkouts the agent may name: every registered one, each with its folder and the path
+ * preview.yaml uses for it (`project`, the task's registered repository, from which folders outside
+ * the worktree resolve).
+ */
+export function previewRepositoryRows(repositories: readonly Repository[], project: Repository | undefined): PreviewRepositoryRow[] {
+  return repositories.map(({ name, path, branch, status }) => ({
+    name, path, branch, status,
+    // Portable: the path preview.yaml uses for this checkout, never one computed from the temporary worktree.
+    ...(project ? { configurationPath: relative(project.path, path) || '.' } : {})
+  }));
+}
+
 /** What the agent reads with inspect_preview status: runtime facts, never file contents or secret values. */
 export function previewStatusReport(input: {
   snapshot: ApplicationPreviewSnapshot;
   configurationFile?: string;
   proposal?: PreviewRecipeGenerationDraft;
-  repositories: Repository[];
-  /** The task's registered repository checkout, from which preview.yaml resolves folders outside the worktree. */
-  projectRepositoryPath?: string;
+  repositories: PreviewRepositoryRow[];
 }): string {
   const { snapshot } = input;
   const status = snapshot.status;
@@ -56,14 +77,7 @@ export function previewStatusReport(input: {
       : undefined
   }));
   const report = {
-    repositories: input.repositories.slice(0, 50).map(({ name, path, branch, status }) => ({
-      name,
-      path,
-      branch,
-      status,
-      // Portable: the path preview.yaml uses for this checkout, never one computed from the temporary worktree.
-      ...(input.projectRepositoryPath ? { configurationPath: relative(input.projectRepositoryPath, path) || '.' } : {})
-    })),
+    repositories: input.repositories.slice(0, 50),
     repositoryAccess: 'These are registered checkouts, not read grants. Ask which checkout to use, then request read-only access before inspecting it. Do not switch branches or create worktrees. In preview.yaml, use a checkout\'s configurationPath as its cwd: folders outside the worktree resolve from the task\'s registered repository.',
     repositoriesTruncated: input.repositories.length > 50 || undefined,
     configurationFile: input.configurationFile

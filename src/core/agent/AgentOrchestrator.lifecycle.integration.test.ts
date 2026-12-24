@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -30,7 +29,6 @@ import {
   type ForkAgentSession,
   type StartAgentTurn,
   type SteerAgentTurn,
-  type SyncAgentGoal,
   type ResolveAgentExecution,
   type ResolvedAgentExecution
 } from './AgentRuntimeAdapter';
@@ -49,14 +47,13 @@ import {
 } from './opencode/opencodeCapabilities';
 import { addTestRepository } from '../../testSupport/repositoryFixture';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { git } from '../git/gitCli';
 import type { ApplicationPersistence } from '../storage/sqlite/ApplicationPersistence';
 
 describe('AgentOrchestrator lifecycle and recovery', () => {
   it('drains accepted runtime events before shutting adapters down', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-runtime-shutdown-drain-')
-    );
+    const dir = await testDirectory('task-monki-runtime-shutdown-drain-');
     const store = await openOrchestratorTaskStore(path.join(dir, 'store'));
     const runtime = bindTaskRuntime(store);
     const adapter = new Phase4Adapter(runtime.task);
@@ -99,9 +96,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('keeps a prepared turn provably unsent when its local prompt cannot be read', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-runtime-prompt-read-failure-')
-    );
+    const dir = await testDirectory('task-monki-runtime-prompt-read-failure-');
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
     const runtime = bindTaskRuntime(store);
     const adapter = new Phase4Adapter(runtime.task);
@@ -184,9 +179,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('leaves synthetic server evidence unchanged when provider startup is disabled', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-disabled-runtime-loss-')
-    );
+    const dir = await testDirectory('task-monki-disabled-runtime-loss-');
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
     const runtime = bindTaskRuntime(store);
     const server = await runtime.store.createAgentServer({
@@ -217,7 +210,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('marks an idle on-demand runtime server lost without launching that runtime', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-idle-runtime-loss-'));
+    const dir = await testDirectory('task-monki-idle-runtime-loss-');
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
     const runtime = bindTaskRuntime(store);
     const staleServer = await runtime.store.createAgentServer({
@@ -256,9 +249,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('starts on-demand runtimes that own persisted Discourse and refinement work', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-owner-neutral-runtime-recovery-')
-    );
+    const dir = await testDirectory('task-monki-owner-neutral-runtime-recovery-');
     const workspace = path.join(dir, 'workspace');
     await fs.mkdir(workspace);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -273,7 +264,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     const refinementRuntime = new Phase4Adapter(runtime.task, {
       ...CODEX_RUNTIME_DESCRIPTOR,
       id: 'cursor-acp',
-      displayName: 'Cursor ACP',
+      displayName: 'Grok ACP',
       startupPolicy: 'ON_DEMAND'
     });
     const registry = new AgentRuntimeRegistry(
@@ -393,8 +384,54 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     });
   });
 
+  // No provider process is left to take an interrupt for such a turn, and its lease would keep the
+  // Discourse scheduler shut.
+  it('ends a conversation\'s turn whose process ended, at startup or by a stop, and settles its lease', async () => {
+    const dir = await testDirectory('task-monki-discourse-ended-turn-');
+    const workspace = path.join(dir, 'workspace');
+    await fs.mkdir(workspace);
+    const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
+    const runtime = bindTaskRuntime(store);
+    const codex = new Phase4Adapter(runtime.task);
+    const registry = new AgentRuntimeRegistry([codex], 'codex');
+    const before = new AgentOrchestrator(store, runtime.store, new AppEventBus(), registry);
+    const start = async (index: number) => {
+      const sessionId = `discourse-session-${index}`;
+      const executionContext = await codex.buildExecutionContext!({ sessionId, primaryCwd: workspace,
+        readRoots: [{ canonicalPath: workspace, kind: 'EMPTY_MANAGED' as const }],
+        modelSettings: { runtimeId: 'codex', model: 'test-model', sandbox: 'READ_ONLY', approvalPolicy: 'NEVER', networkAccess: false },
+        clientOperationId: `context:${sessionId}`, attachments: [] });
+      const prepared = await before.prepareTurn({ sessionId, runId: `discourse-run-${index}`,
+        owner: { kind: 'DISCOURSE', conversationId: `conversation-${index}`, stableParticipantId: 'participant-1' },
+        scope: { kind: 'DISCOURSE', conversationId: `conversation-${index}`, waveId: 'wave-1', jobId: 'job-1', contextSnapshotId: 'context-1', attemptId: 'attempt-1' },
+        runtimeId: 'codex', model: 'test-model', purpose: 'DISCOURSE_ANSWER', generationKey: `generation-${index}`, executionContext,
+        prompt: 'Answer.', priority: 'DISCOURSE_RESPONSE', clientOperationId: `prepare-${index}`, createdAt: '2026-07-13T00:00:00.000Z' });
+      await before.startPreparedTurnNow(prepared.queueEntry.id, `start-${index}`);
+      return prepared;
+    };
+    const cutOff = await start(1);
+    const stopped = await start(2);
+    const recoveryRequired = async (runId: string) => {
+      const run = (await runtime.store.getRun(runId))!;
+      await runtime.store.updateRun(runId, run.recordRevision, { status: 'RECOVERY_REQUIRED', recoveryState: 'REQUIRES_USER_ACTION' }, `recovery:${runId}`);
+    };
+    await recoveryRequired(cutOff.run.id);
+
+    const restarted = new AgentOrchestrator(store, runtime.store, new AppEventBus(), registry);
+    await restarted.initialize();
+    // At startup: the turn whose process ended is lost, in fixed words, and its lease settled.
+    await expect(runtime.store.getRun(cutOff.run.id)).resolves.toMatchObject({ status: 'LOST',
+      terminalReason: 'Task Monki restarted before this turn finished; its provider process ended with the earlier process.' });
+    const entryOf = async (runId: string) => (await runtime.store.snapshot()).queueEntries.find((entry) => entry.runId === runId)?.status;
+    expect(await entryOf(cutOff.run.id)).toBe('SETTLED');
+    // One found needing recovery later, its process gone: a stop ends it and settles its lease.
+    await recoveryRequired(stopped.run.id);
+    await expect(restarted.interruptTurn(stopped.run.id, 'Stopped by its owner.', 'stop-ended')).resolves.toMatchObject({ status: 'INTERRUPTED' });
+    expect(await entryOf(stopped.run.id)).toBe('SETTLED');
+  });
+
   it('rejects image delivery before creating a run when the selected model is text-only', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-text-model-'));
+    const dir = await testDirectory('task-monki-text-model-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -439,7 +476,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('uses the adapter-resolved provider identity before starting a turn', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-provider-normalize-'));
+    const dir = await testDirectory('task-monki-provider-normalize-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -476,7 +513,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('cancels a queued Task turn before provider submission and prevents a later send', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-cancel-unsent-turn-'));
+    const dir = await testDirectory('task-monki-cancel-unsent-turn-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -544,7 +581,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('does not report a successful stop while Task submission is awaiting acknowledgement', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-stop-sending-turn-'));
+    const dir = await testDirectory('task-monki-stop-sending-turn-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -609,8 +646,59 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     await expect(starting).resolves.toMatchObject({ status: 'RUNNING' });
   });
 
+  it('ends a Stop quietly when the turn finished while the Stop was on its way', async () => {
+    const dir = await testDirectory('task-monki-stop-finished-turn-');
+    const repositoryDir = path.join(dir, 'repository');
+    await fs.mkdir(repositoryDir);
+    const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
+    const runtime = bindTaskRuntime(store);
+    const adapter = new Phase4Adapter(runtime.task);
+    const orchestrator = new AgentOrchestrator(store, runtime.store, new AppEventBus(), adapter);
+    const task = await store.createTask({
+      title: 'Stop a finishing turn',
+      prompt: 'Finish just as the person presses Stop.',
+      repositoryId: (await addTestRepository(store, repositoryDir)).id,
+      agentSettings: { model: 'test-model', reasoningEffort: 'high' }
+    });
+    const { iteration, worktree } = await store.createIterationAndWorktree({
+      task,
+      branchName: 'codex/stop-finishing-turn',
+      worktreePath: repositoryDir,
+      baseSha: 'base'
+    });
+    const running = await orchestrator.startTurn({
+      task,
+      iteration,
+      worktree,
+      mode: 'IMPLEMENTATION',
+      prompt: task.prompt,
+      settings: task.agentSettings
+    });
+    // The provider ends the turn before the Stop reaches it, and the adapter then refuses to move
+    // the ended run to Stopping, as ACP's store does.
+    vi.spyOn(adapter, 'interruptTurn').mockImplementation(async () => {
+      await runtime.task.applyTaskRuntimeEvent(
+        createDomainEvent({
+          type: 'AGENT_RUN_COMPLETED',
+          taskId: running.taskId,
+          iterationId: running.iterationId,
+          runId: running.id,
+          worktreeId: running.worktreeId,
+          agentSessionId: running.sessionId,
+          source: 'provider',
+          payload: {}
+        }),
+        `test-finished:${running.id}`
+      );
+      throw new Error('Invalid agent runtime run transition: COMPLETED -> INTERRUPTING');
+    });
+
+    await expect(orchestrator.interruptRun(running.id)).resolves.toBeUndefined();
+    expect(await runtime.task.getRun(running.id)).toMatchObject({ status: 'COMPLETED' });
+  });
+
   it('preserves session lineage across steer, continue, and detached review', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-agent-lifecycle-'));
+    const dir = await testDirectory('task-monki-agent-lifecycle-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     await initializeRepository(repositoryDir);
@@ -678,7 +766,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('hands the reviewer the canonical checkout of a worktree reached through a symlink', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-review-symlink-'));
+    const dir = await testDirectory('task-monki-review-symlink-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     await initializeRepository(repositoryDir);
@@ -731,7 +819,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     { checkout: 'symlink', description: 'hands a checkout that is itself a symlink to the runtime as named, for its canonical-directory check to refuse' },
     { checkout: 'missing', description: 'fails clearly when the checkout is missing, before asking the runtime for a context' }
   ] as const)('$description', async ({ checkout }) => {
-    const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-review-checkout-')));
+    const dir = await fs.realpath(await testDirectory('task-monki-review-checkout-'));
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     await initializeRepository(repositoryDir);
@@ -777,7 +865,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('recreates a missing provider session and retries the same follow-up run', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-missing-session-'));
+    const dir = await testDirectory('task-monki-missing-session-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -861,7 +949,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
 
   it.each(['AMBIGUOUS', 'ACKNOWLEDGED'] as const)(
     'closes %s recovery without a provider turn ID only after explicit abandonment', async (delivery) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-agent-ambiguous-start-'));
+    const dir = await testDirectory('task-monki-agent-ambiguous-start-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -902,7 +990,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
 
     const runId = snapshot.runs[0]!.id;
     if (delivery === 'ACKNOWLEDGED') {
-      // Older clients could acknowledge thread warnings before turn/start.
+      // A delivery can read acknowledged although turn/start never was, as after a thread warning.
       const recovery = (await runtime.store.getRun(runId))!;
       await runtime.store.updateRun(runId, recovery.recordRevision, {
         delivery
@@ -920,9 +1008,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('preserves recovery established by a provider before startup rejects', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-provider-start-recovery-')
-    );
+    const dir = await testDirectory('task-monki-provider-start-recovery-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -1018,10 +1104,10 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     );
   });
 
-  it('links a winning startup failure artifact to its failed review projection', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-review-start-failure-')
-    );
+  // A launch error can quote a remote's credential: the run's reason, its event and its final
+  // artifact hold none.
+  it('links a winning startup failure artifact to its failed review projection, said without a credential it quotes', async () => {
+    const dir = await testDirectory('task-monki-review-start-failure-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     await initializeRepository(repositoryDir);
@@ -1050,7 +1136,9 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
       settings: task.agentSettings
     });
     await terminal(runtime.task, implementation, 'AGENT_RUN_COMPLETED');
-    adapter.readOnlyStartFailure = 'provider review failed to start';
+    const token = 'ghs_0123456789abcdefSECRET';
+    adapter.readOnlyStartFailure = `provider review failed to start: could not fetch https://x-access-token:${token}@github.com/acme/coupons.git`;
+    const said = 'provider review failed to start: could not fetch https://[REDACTED]@github.com/acme/coupons.git';
 
     await expect(
       orchestrator.startReview({
@@ -1067,14 +1155,14 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     const failedReview = snapshot.runs.find((run) => run.mode === 'REVIEW')!;
     expect(failedReview).toMatchObject({
       status: 'FAILED',
-      terminalReason: 'provider review failed to start'
+      terminalReason: said
     });
     expect(failedReview.finalArtifactId).toBeTruthy();
     expect(snapshot.tasks[0]?.projection.agentReview).toMatchObject({
       status: 'FAILED',
       runId: failedReview.id,
       finalArtifactId: failedReview.finalArtifactId,
-      summary: 'provider review failed to start'
+      summary: said
     });
     const failureEvent = snapshot.events.find(
       (event) => event.runId === failedReview.id && event.type === 'AGENT_RUN_FAILED'
@@ -1083,7 +1171,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
       (event) => event.runId === failedReview.id && event.type === 'ARTIFACT_CREATED'
     );
     expect(failureEvent?.payload).toMatchObject({
-      error: 'provider review failed to start'
+      error: said
     });
     expect(artifactEvent?.payload).toMatchObject({
       artifactId: failedReview.finalArtifactId,
@@ -1092,9 +1180,8 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     expect(snapshot.events.indexOf(failureEvent!)).toBeLessThan(
       snapshot.events.indexOf(artifactEvent!)
     );
-    await expect(runtime.store.readArtifact(failedReview.finalArtifactId!)).resolves.toContain(
-      'provider review failed to start'
-    );
+    await expect(runtime.store.readArtifact(failedReview.finalArtifactId!)).resolves.toContain(said);
+    expect(JSON.stringify(snapshot)).not.toContain(token);
     const runtimeSnapshot = await runtime.store.snapshot();
     expect(
       runtimeSnapshot.runs.find((run) => run.id === failedReview.id)
@@ -1109,9 +1196,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('keeps one terminal outcome per review and side question across restarts', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-read-only-terminal-restart-')
-    );
+    const dir = await testDirectory('task-monki-read-only-terminal-restart-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     await initializeRepository(repositoryDir);
@@ -1193,9 +1278,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('settles and releases a recovered review after provider termination is known', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-review-recovery-cleanup-')
-    );
+    const dir = await testDirectory('task-monki-review-recovery-cleanup-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     await initializeRepository(repositoryDir);
@@ -1318,9 +1401,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('does not finish review verification when interrupt settlement is ambiguous', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-review-ambiguous-stop-')
-    );
+    const dir = await testDirectory('task-monki-review-ambiguous-stop-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     await initializeRepository(repositoryDir);
@@ -1396,9 +1477,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('projects a preverified terminal review once across repeated restarts', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-review-preverified-recovery-')
-    );
+    const dir = await testDirectory('task-monki-review-preverified-recovery-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     await initializeRepository(repositoryDir);
@@ -1546,9 +1625,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('preserves the provider startup error when supplementary artifact creation fails', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-start-failure-artifact-')
-    );
+    const dir = await testDirectory('task-monki-start-failure-artifact-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -1612,7 +1689,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('refuses network-enabled turns when the browser development boundary disables them', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-network-boundary-'));
+    const dir = await testDirectory('task-monki-network-boundary-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -1809,7 +1886,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('rejects an unattested runtime before browser development can resolve provider state', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-runtime-boundary-'));
+    const dir = await testDirectory('task-monki-runtime-boundary-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -1858,7 +1935,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
   });
 
   it('rechecks provider-observed settings after creating a session and before turn/start', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-created-boundary-'));
+    const dir = await testDirectory('task-monki-created-boundary-');
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
     const runtime = bindTaskRuntime(store);
     const adapter = new Phase4Adapter(runtime.task);
@@ -1900,7 +1977,7 @@ const { task, iteration, worktree } = await createTaskContext(
   });
 
   it('rechecks recreated session observations before retrying turn/start', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-recreated-boundary-'));
+    const dir = await testDirectory('task-monki-recreated-boundary-');
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
     const runtime = bindTaskRuntime(store);
     const adapter = new Phase4Adapter(runtime.task);
@@ -1970,7 +2047,7 @@ const { task, iteration, worktree } = await createTaskContext(
   });
 
   it('stops the provider when recovery first observes unsafe browser-dev settings', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-recovery-boundary-'));
+    const dir = await testDirectory('task-monki-recovery-boundary-');
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
     const runtime = bindTaskRuntime(store);
     const safeSettings: AgentExecutionSettings = {
@@ -2019,7 +2096,7 @@ const { task, iteration, worktree } = await createTaskContext(
   });
 
   it('terminalizes unsafe persisted runs before browser-dev provider initialization', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-cold-boundary-'));
+    const dir = await testDirectory('task-monki-cold-boundary-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -2280,7 +2357,7 @@ const { task, iteration, worktree } = await createTaskContext(
   }, 20_000);
 
   it('rejects unexpected provider approval acceptance in browser-dev mode', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-browser-approval-'));
+    const dir = await testDirectory('task-monki-browser-approval-');
     const getInteractionRequest = vi.fn().mockResolvedValue({
       id: 'interaction-one',
       taskId: 'task-one',
@@ -2576,10 +2653,6 @@ class Phase4Adapter implements AgentRuntimeAdapter {
 
   forkSession(_input: ForkAgentSession): Promise<AgentSessionRecord> {
     return Promise.reject(new Error('Session fork is not exercised by this fake.'));
-  }
-
-  syncGoal(_input: SyncAgentGoal): ReturnType<NonNullable<AgentRuntimeAdapter['syncGoal']>> {
-    return Promise.reject(new Error('Goal sync is not exercised by this fake.'));
   }
 
   respondToInteraction(): Promise<void> {

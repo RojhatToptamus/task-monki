@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type {
   AgentSessionRecord,
   AgentUserInputDecision,
@@ -422,12 +423,8 @@ describe('Agent interaction policy', () => {
   it.runIf(process.platform !== 'win32')(
     'rejects a symlink alias even when it resolves to an allowed run attachment',
     async () => {
-      const delivery = await fs.mkdtemp(
-        path.join(os.tmpdir(), 'task-monki-policy-delivery-')
-      );
-      const aliases = await fs.mkdtemp(
-        path.join(os.tmpdir(), 'task-monki-policy-alias-')
-      );
+      const delivery = await testDirectory('task-monki-policy-delivery-');
+      const aliases = await testDirectory('task-monki-policy-alias-');
       const attachmentPath = path.join(delivery, 'attachment.txt');
       const aliasPath = path.join(aliases, 'retargetable.txt');
       await fs.writeFile(attachmentPath, 'untrusted input');
@@ -453,12 +450,8 @@ describe('Agent interaction policy', () => {
   it.runIf(process.platform !== 'win32')(
     'rejects a missing write target below a worktree symlink that escapes the worktree',
     async () => {
-      const worktree = await fs.mkdtemp(
-        path.join(os.tmpdir(), 'task-monki-policy-worktree-')
-      );
-      const outside = await fs.mkdtemp(
-        path.join(os.tmpdir(), 'task-monki-policy-outside-')
-      );
+      const worktree = await testDirectory('task-monki-policy-worktree-');
+      const outside = await testDirectory('task-monki-policy-outside-');
       await fs.symlink(outside, path.join(worktree, 'escape'), 'dir');
       const escapedTarget = path.join(worktree, 'escape', 'not-created-yet.txt');
 

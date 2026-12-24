@@ -47,6 +47,13 @@
   --h-bar: 40px;
   --h-head: 48px;
 
+  /* A person's message stands at most this wide. A skeleton's text bones come
+     in three lengths. */
+  --w-message: min(80%, 560px);
+  --w-bone-short: 6em;
+  --w-bone-medium: 14em;
+  --w-bone-long: 24em;
+
   /* Keyboard focus adds a halo to whatever rim a control has; it never replaces
      it. Inside a scrolling or clipped list the halo is drawn inward. */
   --focus-halo: 0 0 0 3px var(--focus-ring);
@@ -61,9 +68,19 @@
   /* Something moving on screen (a toggle's knob) eases both ways over this. */
   --motion-move: 200ms;
   --motion-toast: 240ms;
+  /* The pending delay: how long a wait goes unsaid, so a quick one shows nothing. Once shown, a
+     pending mark stays for the pending hold, so it never flashes (DESIGN.md 6.5). */
+  --motion-wait: 300ms;
+  --motion-hold: 500ms;
+  /* One pass of the live text sweep (.tm-shimmer). */
+  --motion-sweep: 1.2s;
+  /* One breath of a skeleton's bones (.tm-bone): slower than live work, so loading never reads as it. */
+  --motion-pulse: 2s;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* A sine in and out: a breath with no hold at either end (a skeleton's bones). */
+  --ease-breathe: cubic-bezier(0.37, 0, 0.63, 1);
 
   /* Layers. */
   --layer-base: 0;
@@ -133,20 +150,24 @@ body {
   height: 100%;
 }
 
+/* The one toast, at the window's bottom center; GlobalNotifier lifts it above
+   a composer or the Review foot under it. A replaced toast leaves from the
+   same cell the new one enters. */
 .tm-notifier {
   position: fixed;
   left: 50%;
-  bottom: 18px;
+  bottom: var(--tm-notifier-bottom, 24px);
   transform: translateX(-50%);
   z-index: var(--layer-toast);
   display: grid;
+  align-items: end;
   justify-items: center;
-  gap: 6px;
-  width: min(420px, calc(100vw - 28px));
+  width: min(420px, calc(100vw - 48px));
   pointer-events: none;
 }
 
 .tm-notifier__item {
+  grid-area: 1 / 1;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -161,17 +182,6 @@ body {
   font-weight: var(--w-medium);
   line-height: 1.35;
   pointer-events: auto;
-  animation: tm-toast-in var(--motion-toast) var(--ease-out);
-}
-
-/* A toast leaves faster than it arrived, before it is removed. */
-.tm-notifier__item[data-leaving] {
-  opacity: 0;
-  transform: translateY(4px);
-  pointer-events: none;
-  transition:
-    opacity var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
 }
 
 .tm-notifier__item strong {
@@ -201,41 +211,22 @@ body {
   background: transparent;
 }
 
-@keyframes tm-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-
-@keyframes tm-menu-out {
-  to {
-    opacity: 0;
-    transform: scale(0.98);
-  }
-}
-
-@keyframes tm-dialog-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-}
-
-@keyframes tm-scrim-in {
+/* A disclosure's content fades in as the person opens it (DESIGN.md §12),
+   never as it mounts open. */
+@keyframes tm-fade-in {
   from {
     opacity: 0;
   }
 }
 
-@keyframes tm-toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+/* A skeleton's bones fade to two thirds and back once per --motion-pulse. */
+@keyframes tm-bone-pulse {
+  50% {
+    opacity: 0.65;
   }
 }
 
-/* Live text: a soft highlight crosses the words once every 2.4s. */
+/* Live text: a soft highlight crosses the words once per --motion-sweep. */
 @keyframes tm-shimmer {
   from {
     background-position: 100% 0;
@@ -310,8 +301,9 @@ summary,
 }
 
 /* A disabled primary keeps its place but not its fill (DESIGN.md A.4), so it
-   matches the disabled half of a split send control beside it. */
-.app-shell :where(.primary-button):disabled {
+   matches the disabled half of a split send control beside it. One that must
+   still say why on hover and focus (New task waiting) is aria-disabled. */
+.app-shell :where(.primary-button):is(:disabled, [aria-disabled='true']) {
   background: var(--primary-disabled);
   box-shadow: inset 0 0 0 1px var(--field-edge);
   color: var(--text-disabled);
@@ -381,8 +373,8 @@ summary,
   outline: none;
 }
 
-/* Text entry is exempt from modality suppression: a caret with no visible host
-   is the most reported dark-theme complaint in the product. */
+/* Text entry is exempt from modality suppression: on a dark theme a caret alone
+   does not show which field holds it. */
 .app-shell :where(input:not([type='checkbox']):not([type='radio']), textarea:not(.tm-composer textarea), select):focus,
 .app-shell :where(
   .tm-listrail__search,

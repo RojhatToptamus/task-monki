@@ -7,9 +7,15 @@ delivery workflow. While a pull request is open, its step is the Overview's Now
 panel (`deliveryStep` in `src/renderer/ui/TaskDetail.tsx`), and the pull request
 itself is the first group of the record column (`PullRequestRecord`, driven by
 `buildPullRequestRecord` in `src/renderer/model/pullRequestRecord.ts`). Before a
-pull request exists, `PrStatusCard` offers to open one. Both read
-`buildPrStatusViewModel` and `buildPrStatusActionState` in
-`src/renderer/model/prStatus.ts`.
+pull request exists, `PrStatusCard` (`src/renderer/ui/PrStatusCard.tsx`) offers
+to open one. Both read `buildPrStatusViewModel` and `buildPrStatusActionState`
+in `src/renderer/model/prStatus.ts`. One set of handlers
+(`deliveryActions` in `src/renderer/ui/useTaskActions.tsx`) calls the task's
+host's operations. Every pull request description ends with "Created with Task
+Monki".
+
+This build has no link to GitHub yet, so only GitLab projects deliver. The rules
+for GitHub below hold wherever a GitHub token is lent.
 
 ## Product Contract
 
@@ -64,7 +70,7 @@ Push update          the worktree holds commits or changes the PR does not, or a
 Pull changes         the PR's branch moved beside the worktree's own commits, not on a fork or in an imported checkout
 Update with <base>   the platform holds the merge on a base that moved, not on a fork or in an imported checkout
 Fix checks           a check failed for the current head
-Re-run failed        beside Fix checks, when a failed check ran in the PR's own repository
+Re-run failed        beside Fix checks, when a failed check is a job the platform ran in the PR's own repository (GitHub names its workflow)
 Address comments     an unresolved thread or a review asking for changes was not sent
 Reply on GitHub      the agent answered sent discussions and nobody replied since
 Mark as ready        a current draft whose checks did not fail and whose base did not move
@@ -115,7 +121,12 @@ Actions run of the pull request's own repository, and on GitLab
 `projects/:id/jobs/:job/retry` for each failed job of the merge request's own
 project. Each run or job is asked on its own: one the platform refuses does not
 stop the rest, and the step fails only when none started. A check from a fork's
-run or another system is left to its platform.
+run or another system is left to its platform. On GitHub the run and the job,
+for a re-run and for a log alike, are those GitHub names for the head commit's
+own check runs (`GITHUB_ACTIONS_JOBS_QUERY`, read once per step), matched to a
+failed check by its address, never read from the address itself: a commit
+status, whose address whoever posts it chooses, names no job. A pull request
+with commits since its checks were read is refused: refresh, then try again.
 `PR_CHECKS_RERUN_REQUESTED` records what was asked, and PR Status reads the
 pull request again.
 
@@ -125,15 +136,17 @@ request had checks before, no checks for its head reads "Checks pending", with
 "Not reported yet" on the record's Checks row, never Ready to merge, until a
 reading taken a minute
 after the head's checks went missing still finds none
-(`checksMayNotHaveStarted`). PR Status refreshes only on request and after
-Task Monki's own steps, so that later reading is the person's Refresh; the
-reading after Re-run failed waits a few seconds for the checks to be listed
+(`checksMayNotHaveStarted`). PR Status reads the pull request when its task
+opens and its last reading is old (Refresh Flow), on request, and after Task
+Monki's own steps. It reads nothing on
+window focus and does not poll, so that later reading is the person's Refresh;
+the reading after Re-run failed waits a few seconds for the checks to be listed
 again.
 
 Mark as ready, Merge and the replies are the person's writes to the
 platform, each an explicit click:
 
-- Mark as ready runs `gh pr ready`, or on GitLab removes the title's draft
+- Mark as ready is GraphQL's `markPullRequestReadyForReview`, or on GitLab removes the title's draft
   marker.
 - Merge opens a dialog with the methods the repository allows (GitHub's
   `squashMergeAllowed` and its neighbours, GitLab's `squash_option`), the
@@ -141,8 +154,8 @@ platform, each an explicit click:
   repository that the platform does not delete itself (checked for the task's
   own branch, unchecked for a pull request someone else opened). It merges
   through `PUT .../pulls/N/merge` with `sha` set to the head the person saw, so
-  the platform refuses a pull request that moved; `gh pr merge` is not used,
-  since it also deletes and switches local branches. Task Monki observes the
+  the platform refuses a pull request that moved; no local branch moves,
+  and the worktree is Task Monki's to manage. Task Monki observes the
   worktree first and refuses while it holds changes the pull request does not
   (uncommitted, unpushed, diverged or conflicted); a commit that already is the
   pull request's head is not unpushed work, whatever the local branch tracks.
@@ -291,28 +304,20 @@ Only `CHECKS_PENDING` pulses in the PR status headline.
 
 ## App APIs Used
 
-In the desktop app, `window.taskManager` provides the same API contract as the
-browser dev server client. In browser/dev mode,
-`src/renderer/api/taskManagerClient.ts` calls these HTTP endpoints:
+The page calls these host operations through its host client, on the desktop
+over This computer's port and in development at `POST /api/ops/<name>`. Each runs
+the `TaskManagerService` method of the same name. The catalogue is
+`src/shared/host/operations/` (`delivery.ts`, `remoteWork.ts`, `runs.ts`,
+`tasks.ts`).
 
 ```text
-POST /api/github/pr/create                  -> TaskManagerService.createPullRequest(...)
-POST /api/github/refresh                    -> TaskManagerService.refreshGitHub(...)
-POST /api/remote/list                       -> TaskManagerService.listRemoteWork(...)
-POST /api/remote/pull-request/open          -> TaskManagerService.openPullRequest(...)
-POST /api/remote/pull-request/sync          -> TaskManagerService.syncPullRequest(...)
-POST /api/remote/pull-request/ready         -> TaskManagerService.markPullRequestReady(...)
-POST /api/remote/pull-request/rerun-checks  -> TaskManagerService.rerunPullRequestChecks(...)
-POST /api/remote/pull-request/resolve       -> TaskManagerService.resolvePullRequestDiscussion(...)
-POST /api/remote/pull-request/merge-options -> TaskManagerService.readPullRequestMergeOptions(...)
-POST /api/remote/pull-request/merge         -> TaskManagerService.mergePullRequest(...)
-POST /api/remote/pull-request/replies       -> TaskManagerService.replyToPullRequest(...)
-POST /api/remote/pull-request/check-logs    -> TaskManagerService.readPullRequestCheckLogs(...)
-POST /api/remote/pull-request/update        -> TaskManagerService.mergePullRequestUpdate(...)
-POST /api/git/delivery-commit               -> TaskManagerService.createDeliveryCommit(...)
-POST /api/tasks/transition                  -> TaskManagerService.transitionTask(...)
-POST /api/runs/continue                     -> investigation follow-up run
-POST /api/runs/start                        -> first turn on existing work, for Fix checks or a merge conflict
+createPullRequest            refreshGitHub               createDeliveryCommit
+listRemoteWork               openPullRequest             syncPullRequest
+markPullRequestReady         rerunPullRequestChecks      resolvePullRequestDiscussion
+readPullRequestMergeOptions  mergePullRequest            replyToPullRequest
+readPullRequestCheckLogs     mergePullRequestUpdate      transitionTask
+continueRun                  (investigation follow-up run)
+startRun                     (first turn on existing work, for Fix checks or a merge conflict)
 ```
 
 `TaskManagerService` serializes these task actions through `withTaskAction` so
@@ -320,33 +325,87 @@ two delivery mutations do not race for the same task.
 
 ## GitHub And Git Commands Used
 
-Task Monki uses the local `gh` CLI through one `GitHubCli`, which serves both
-`GitHubService` and `GitHubRemoteWork`, so a missing or signed-out `gh` reads
-the same on every call, preflight included ("GitHub CLI was not found.",
-"GitHub CLI is not signed in to github.com."). It does not call GitHub REST or
-GraphQL directly from app code. On gitlab.com, `GitLabService` does the same
-through `glab api` and GitLab's REST API; the card, records and rules below are
-shared, and Task Monki's own words become MR, `!N` and GitLab, in PR Status and
+Task Monki reaches GitHub only through its API, on every host: `GitHubService`
+and `GitHubRemoteWork` make each call through `GitHubApi` from the host's own
+process, with the token its place lent for that step of that call
+(`withGitHostLoan`), for the loan's repository alone, and to GitHub's API alone.
+No GitHub CLI runs, and no stored Git credential is used. Electron main holds the
+person's link and lends a token per operation (`DesktopGitHostLender`). Git takes the loan's
+token from descriptor 3, and pushes and fetches go to the repository's https
+address even where the checkout's remote is SSH, with or without a loan
+(`gitHostGitAddress`). A Git command holding a loan runs no repository hook and
+ignores the proxy, resolution, helper and transport a Git configuration names
+(`AGENT_RUNTIME_ARCHITECTURE.md`). A failed job's log is fetched from the address GitHub
+redirects to without the token, and only its end is kept. Marking a pull
+request ready, replying on and resolving a thread are GraphQL mutations by node
+id; the merge, the branch's deletion, review requests, comments and re-runs are
+REST calls. On gitlab.com, `GitLabService` and `GitLabRemoteWork` do the
+same through GitLab's REST API (`GitLabApi`), with the access token the
+person pasted into Settings › Repositories, which main lends per operation as
+it lends GitHub's; Git sends it as `oauth2`, over https, and no GitLab CLI
+runs. Self-managed GitLab is not supported. The card, records and rules below
+are shared, and Task Monki's own words become MR, `!N` and GitLab, in PR Status and
 in History alike. Push errors and check, branch and person names read as the
-platform wrote them. A task is delivered on the platform it was opened from;
-otherwise on the host of its recorded pull request, so a remote added later does
-not move it; otherwise on GitLab when the checkout's only platform remotes are
-on GitLab, and on GitHub in every other case (`deliveryFor` in
-`TaskManagerService`, `deliveryProvider` in the renderer). The checkout's GitHub
+platform wrote them. A task is delivered on the host its repository's record
+names: a Git host's repository on its own host; a folder added by
+hand on its remote on a host folders deliver to, GitLab, `origin` first
+(`folderRemote`); a Local only folder nowhere, which preflight records as
+`MISSING_REMOTE` with "This repository is Local only: it has no Git host to
+deliver to." (`deliveryFor` in `TaskManagerService`, `deliveryProvider` in the
+renderer, both from the record). Git's push and its recovery are the same on
+every host (`src/core/remote/BranchPublisher.ts`); what a host refuses to take
+is its adapter's `pushProtection`. The checkout's GitHub
 remote is `origin` when it is on GitHub, otherwise the first GitHub remote
 (`upstream` first), read with the same remote grammar as GitLab's; preflight
 records its canonical host and a URL without credentials.
 
-Official GitHub CLI docs checked for the command surfaces:
+GitHub's API surfaces used: `POST /repos/{owner}/{repo}/pulls` opens the draft;
+one GraphQL read gives a pull request with its checks (`PULL_REQUEST_STATUS_QUERY`),
+another the open pull requests of a branch (`OPEN_PULL_REQUESTS_QUERY`); review
+feedback reads `PullRequest.reviewThreads`, `latestReviews`,
+`latestOpinionatedReviews`, `reviewRequests` and `comments`
+(https://docs.github.com/en/graphql/reference/objects#pullrequest).
 
-- `gh pr create`: https://cli.github.com/manual/gh_pr_create
-- `gh pr list`: https://cli.github.com/manual/gh_pr_list
-- `gh pr view`: https://cli.github.com/manual/gh_pr_view
-- `gh pr checks`: https://cli.github.com/manual/gh_pr_checks
-- `gh auth status`: https://cli.github.com/manual/gh_auth_status
-- `gh api graphql`, for review feedback: `PullRequest.reviewThreads`,
-  `latestReviews`, `latestOpinionatedReviews`, `reviewRequests` and `comments`
-  (https://docs.github.com/en/graphql/reference/objects#pullrequest)
+### Conditions
+
+Where a step cannot reach a repository for a reason the person can act on,
+the host's adapter names a condition (`GitHostCondition`), said in fixed words
+with one action. GitLab's names only `NOT_CONNECTED` and `EXPIRED`, in its own
+name ("Connect GitLab to deliver."). The rest are GitHub's:
+
+| Condition | When | Words | Action |
+|---|---|---|---|
+| `NOT_CONNECTED` | No link in this place | "Connect GitHub to deliver." | Connect GitHub |
+| `EXPIRED` | GitHub refused the refresh, or a call answered 401; GitLab no longer takes the token | "Your GitLab token expired. Paste a new one." | Paste a token |
+| `NOT_COVERED` | No installation the person reaches is on the owner | "Not covered. Install Task Monki on <owner>." | Install on GitHub |
+| `NOT_SELECTED` | The owner's installation lacks the repository | "Add <repo> to Task Monki on GitHub." | Configure on GitHub |
+| `NO_PUSH` | The person may not push there | "You can't push to <repo>." | none |
+| `SSO_REQUIRED` | 403 with `X-GitHub-SSO` | "Authorize Task Monki for <org> single sign-on." | Authorize |
+| `PERMISSION_PENDING` | 403 with `X-Accepted-GitHub-Permissions` and "Resource not accessible by integration", not a rate limit | "<owner> needs to approve Task Monki's new permissions." | Review on GitHub |
+
+- `gitHostRefusalWords` is the one source of these words: the Settings card,
+  New task and delivery say an expired link in them, in its host's own way
+  back in.
+- A read whose loan main refused goes ahead without one (offline, a public
+  repository), carrying the refusal's condition: a call in it that needs a
+  token says that condition ("Your GitLab token expired. Paste a new one."),
+  or, with none named, "Connect GitLab to read <project>.", whatever it reads.
+- A delivery's preflight records `NOT_CONNECTED` in `GitHubRepositoryRecord.status`
+  when no loan holds the repository, on GitHub and GitLab alike, the one
+  condition a record holds; a refused loan stops the call before it records
+  anything.
+- A refused call carries its condition's words; a 401 keeps the code
+  `SIGNED_OUT`, and main hears it when the loan ends, though the call handled it: a
+  GitLab token expires once GitLab does not say whose it is. Git's refusal of a
+  loan's token counts only as Git's own `fatal: Authentication failed for
+  '<the loan's address>'` in the loaned command (`GitHostTokenRefusedError`).
+- Settings › Repositories lists the repositories, then a Hosts group with one
+  row per host, GitHub's and GitLab's (`GitHostRow`), and shows each
+  repository's condition on its host, read from main when the page opens and
+  when a link changes; nothing polls. `NOT_CONNECTED` and `EXPIRED` are the
+  host rows' to say.
+- `PROTECTED_PATH` belongs to one push and stays on the branch publication.
+- Being unreachable or rate-limited is not a condition.
 
 GitLab review feedback comes from `GET .../merge_requests/:iid/discussions`
 (pages of 100, up to five), `.../reviewers` and `.../approvals`
@@ -422,19 +481,8 @@ delivery action performs the same read-only check before local auto-commit,
 GitHub preflight, or push; it never retries from persisted intent alone.
 Unchanged ambiguous observations reuse the existing publication record.
 
-GitHub CLI commands used:
-
-```text
-gh --version
-gh auth status --hostname <host>
-gh pr list --state open --head <branch> --limit 10 --json <fields>
-gh pr create --draft --title <title> --body-file <file> --base <base> --head <branch>
-gh pr view <number|url|branch> --json <fields>
-gh pr checks <number|url|branch> --json <fields>
-```
-
-`gh pr checks` exit code `8` means checks are pending; the service accepts that
-exit code and still parses JSON.
+A GitHub repository's push and `ls-remote` go to `https://github.com/<owner>/<repo>.git`
+(or the loan's first address), never to an SSH remote.
 
 ## Delivery Creation Flow
 
@@ -450,7 +498,7 @@ GitHub delivery current for this task branch."
 TaskDetail.onCreateDraftPr
   -> CreateDraftPrModal
   -> runDeliveryAction(...)
-  -> taskManagerApi.createPullRequest({ taskId, title, baseBranch })
+  -> ops.createPullRequest({ taskId, title, baseBranch })
   -> TaskManagerService.createPullRequest(...)
   -> createPullRequestUnlocked(...)
 ```
@@ -474,17 +522,22 @@ Backend flow:
 10. Normalize the requested PR title, falling back to the task title.
 11. Write the PR body artifact.
 12. Record `PR_CREATE_REQUESTED`.
-13. `gh pr list` finds an existing open PR for the branch, or `gh pr create`
-    opens a new draft PR with the normalized title.
-14. `gh pr view` and `gh pr checks` normalize PR, CI, review, and merge
-    evidence.
+13. GitHub's open pull requests of the branch name an existing one, or
+    `POST .../pulls` opens a new draft PR with the normalized title.
+14. One GraphQL read of the pull request and its checks normalizes PR, CI,
+    review, and merge evidence.
 15. `SqliteTaskStore.recordPullRequestSync(...)` stores all evidence records.
 16. If GitHub reports an open PR, Task Monki transitions the task to
     `IN_REVIEW`.
 
-The edited title applies only when `gh pr create` creates a new PR. If `gh pr
-list` finds an existing open PR for the task branch, Task Monki reuses the
-observed PR and does not rename it.
+The whole flow runs in one loan for the delivery (`DELIVER`): its commits are
+authored and committed by the person the loan names, at their numbered GitHub
+noreply address, whatever their own Git configuration says. Without a
+link, nothing is committed, pushed or opened, and the step says "Connect
+GitHub to deliver."
+
+The edited title applies only when a new PR is opened. If an open PR exists
+for the task branch, Task Monki reuses the observed PR and does not rename it.
 
 `assertPublishReady` requires:
 
@@ -497,12 +550,44 @@ Dirty managed worktrees are allowed at the user action level because the backend
 creates a delivery commit. Conflicted, diverged, unavailable, and unknown states
 are blocked. Managed tasks also require a committed diff.
 
+### Workflow files (`PROTECTED_PATH`)
+
+The connected GitHub access has no `workflows` permission, so GitHub refuses its
+push of a change to `.github/workflows/`. `publishBranch`, the one push path,
+checks this first, before any network call, so
+nothing lands partly. Each delivery names the paths its host protects:
+GitHub `.github/workflows/`, GitLab none.
+
+- The check lists the paths the push changes, from the branch's head on the
+  remote by Task Monki's own records (its last push of the branch, or the
+  pull request's observed head), else from the task's recorded base. Refs in
+  the checkout are never read for this: an agent can move them. A rename
+  counts as both its paths. The Git LFS check reads the same list.
+- When the change since the task's recorded base touches a protected path, the
+  publication fails with "This change edits .github/workflows/deploy.yml. The
+  connected GitHub access cannot change workflow files. Remove that change, or
+  push it yourself." It names the first path and how many more.
+- When only a newer base that Task Monki merged (and recorded as the base)
+  brings the change, it fails with "The base
+  branch changed workflow files since this branch started. Update the branch on
+  GitHub, then deliver again." Once GitHub has updated the branch, the push
+  fails with "Remote branch has newer commits" until the worktree holds that
+  update; then it publishes.
+- The failure is stored as a `FAILED` branch publication with
+  `condition: 'PROTECTED_PATH'` and the words as its error, and shows as any
+  push failure does ("Last push failed: ..."). GitHub's own refusal of a
+  workflow change, should a push reach it, is recorded the same way. Records
+  without `condition` stay valid.
+
 ## Linked tasks
 
-A task opened from an issue passes the issue's repository explicitly (`gh ...
---repo host/owner/repo`) and, when it pushes through a fork, names the head as
-`owner:branch`. The PR body's Summary starts with `Closes #N`, or
-`Related to #N` when the person turned off "Add “Closes #N” to the description".
+A task opened from an issue names the issue's repository explicitly in its
+API calls, and delivers to that repository itself. A loan covers that one
+repository, so a checkout whose `origin` is a fork is refused before anything
+reaches the host, on GitHub and GitLab alike: "Task Monki delivers only to the
+repository itself, not to a fork. Push the branch to your fork yourself." The
+PR body's Summary starts with `Closes #N`, or `Related to #N` when the person
+turned off "Add “Closes #N” to the description".
 
 A task opened from a pull request never creates one. Its PR Status reads the
 linked pull request by number. Push update publishes local commits to the pull
@@ -513,6 +598,9 @@ no upstream change, hooks off. A fork pull request offers no Push update; while
 the worktree holds work the pull request does not, the card states "Task Monki
 does not push to forks". After a push, PR Status waits up to about six seconds
 for the platform to report the pushed head before it records the pull request.
+A read that fails after a push that landed does not fail Push update: the pull request on record stands, the read's failure is recorded
+on its own (`GITHUB_SYNC_FAILED`), and the card says the pull request was not
+read since the push.
 A push the lease refuses, like any push the remote refuses for commits the
 branch lacks, records "Remote branch has newer commits". While the pull request
 was last read before the refusal, those commits are unread: the step is
@@ -565,23 +653,44 @@ An explicit retry can create the PR without repeating that push.
 ```text
 TaskDetail.onRefresh
   -> runDeliveryAction(...)
-  -> taskManagerApi.refreshGitHub({ taskId })
+  -> ops.refreshGitHub({ taskId })
   -> TaskManagerService.refreshGitHub(...)
   -> GitHubService.viewPullRequest(...)
 ```
+
+A read of the task's own pull request holds no other step: the host asks
+GitHub outside the task's action lock, so Stop, an answer to the agent and a
+message never wait on it or are refused by it, and the page holds none of its
+steps for it. Only the record is ordered: a reading another step recorded while
+the read was under way is newer, and the read is dropped for it. A task opened
+from a pull request, or an imported checkout, reads its worktree with the pull
+request; that read holds the task's steps, as any delivery step does.
+
+As a task whose own pull request is not merged opens, its page takes the same
+read once, when Refresh could go and the last
+reading is at least five minutes old (`PULL_REQUEST_OPEN_READ_AGE_MS`). A page
+opened again sooner reads nothing and records nothing. The read is asked once
+the page has settled: a page closed or moved to another task before then asks
+nothing, and a read already asked runs to its end. The record's Refresh shows
+it as its own.
 
 Refresh requires a worktree and an already linked PR number or URL. It does not
 create a PR. It records fresh PR, CI, review, and merge evidence. Successful
 refresh does not show a transient success toast; the updated timestamp and
 evidence are the confirmation. On failure it records `GITHUB_SYNC_FAILED` and
-surfaces the error through the app shell.
+surfaces the error through the app shell. Each failed read since the last one
+that landed holds the next one longer: a minute after the first, doubling to at
+most four, to the whole minute (`pullRequestRefreshHold`, from the recorded
+failures). Core refuses Refresh, and a Push update that has nothing to push,
+until then without asking GitHub. The card disables Refresh
+with the same time ("Next read at 4:02 PM"). A read that lands ends the hold.
 
 An interrupted refresh leaves the last complete snapshot intact. Startup does
 not repeat the read-only request automatically; the user can run Refresh again.
 By contrast, startup does reconcile unfinished publication and PR creation:
 the remote branch ref is inspected for a recorded `PUSHING` attempt, and
-`gh pr list` may adopt an open PR after `PR_CREATE_REQUESTED`. Startup never
-pushes a branch or invokes `gh pr create`.
+the branch's open PR may be adopted after `PR_CREATE_REQUESTED`, both with the access a refresh borrows. Startup never
+pushes a branch or opens a pull request.
 
 ## Failing Check Investigation Flow
 
@@ -607,11 +716,11 @@ check's link.
 ```text
 TaskDetail.investigateFailingChecks
   -> runDeliveryAction(...)
-  -> taskManagerApi.readPullRequestCheckLogs({ taskId })
+  -> ops.readPullRequestCheckLogs({ taskId })
   -> buildFailingChecksInvestigationPrompt(view, provider, { entries, boundary })
-  -> taskManagerApi.continueRun({ taskId, runId, instruction })
+  -> ops.continueRun({ taskId, runId, instruction })
      or, before the first turn on existing work,
-     taskManagerApi.startRun({ taskId, instruction, mode: 'IMPLEMENTATION', settings })
+     ops.startRun({ taskId, instruction, mode: 'IMPLEMENTATION', settings })
 ```
 
 The prompt includes:
@@ -655,7 +764,7 @@ state == OPEN and not draft       -> OPEN_READY
 otherwise                         -> UNKNOWN
 ```
 
-CI detail mapping uses `gh pr checks --json` bucket first:
+CI detail mapping uses each check's bucket first, as GitHub's state maps it:
 
 ```text
 pass     -> passed
@@ -844,9 +953,10 @@ done`.
 12. GITHUB_CHANGES_REQUESTED
 13. GITHUB_REVIEW_WAITING
 14. READY_TO_MERGE
-15. DRAFT
-16. OPEN
-17. UNKNOWN
+15. MERGE_HELD
+16. DRAFT
+17. OPEN
+18. UNKNOWN
 ```
 
 Terminal PR states win over freshness, checks, review, and ready state.
@@ -1076,6 +1186,10 @@ Stale means at least one recorded CI, review, or merge head SHA does not match
 the current PR head SHA. The card does not render check details or failure
 investigation actions from stale check evidence.
 
+A pull request read older than Task Monki's own push of the worktree's head is
+stale too ("PR not read since the last push"), never `PR_NEWER_COMMITS`: the
+read is behind, not the worktree. Refresh ends it.
+
 ### CHECKS_FAILED
 
 ```text
@@ -1201,6 +1315,34 @@ Merge evidence matches the PR head
 ```
 
 Tone: `success`.
+
+The Merge step opens the merge dialog. On GitHub the dialog reads two things
+before it offers the merge:
+
+- the person's role on the repository, by their GitHub login;
+- the pull request's merge state at that moment.
+
+Merge is enabled only for `write`, `maintain` or `admin`, at the head the
+person saw, in `CLEAN`, `UNSTABLE` or `HAS_HOOKS`. Otherwise the dialog hides
+the methods, disables Merge and gives one fixed line with Open on GitHub. The
+line says that the account needs write access, that GitHub requires an
+approving review, that a reviewer requested changes, or that GitHub's rules
+for the base hold the merge. A merge GitHub still refuses (403, 405, 409) gets
+the same fixed words, never GitHub's text. Task Monki never bypasses a rule.
+
+### MERGE_HELD
+
+```text
+PR Status                         Jul 2, 10:56
+o GitHub's rules hold this merge
+#82 Refresh auth token
+[refresh]
+```
+
+Conditions: as READY_TO_MERGE, but GitHub's merge state is `BLOCKED` without
+a conflict. No evidence Task Monki reads explains it: the rule is one such as
+required conversation resolution, a merge queue or a rule on who may push.
+GitHub's own page says which. Tone: `action`. GitHub only.
 
 ### MERGED
 

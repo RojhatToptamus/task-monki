@@ -12,7 +12,6 @@ import {
   type DiscourseAcceptedSendRecord,
   type DiscourseAgentJobRecord,
   type DiscourseAgentSelectionInput,
-  type DiscourseConcernRecord,
   type DiscourseContextSelectionSnapshot,
   type DiscourseConversationAggregateRecord,
   type DiscourseConversationPage,
@@ -26,7 +25,6 @@ import {
   type DiscourseParticipantRecord,
   type DiscourseParticipantRevisionRecord,
   type DiscourseResponseWaveRecord,
-  type DiscourseSummaryRecord,
   type SaveDiscourseDraftRequest
 } from '../../../shared/discourse';
 import type {
@@ -59,6 +57,36 @@ const SHA256 = /^[a-f0-9]{64}$/u;
 const RECEIPT_DOMAIN = 'DISCOURSE';
 const CREATE_RECEIPT_DOMAIN = 'DISCOURSE_CREATE';
 const CREATE_RECEIPT_OWNER = 'APP';
+/**
+ * The changes kept free below `maxEventsPerConversation` for the work already started: more than a
+ * wave records to settle, whatever its mode, so a wave begun under the limit always ends.
+ */
+const SETTLING_EVENT_RESERVE = 1_000;
+
+/**
+ * Operations that carry on or end what a conversation already started (an agent's message, a wave's
+ * or job's progress and end, a cancelled send): never refused for the conversation's size, so a
+ * wave, and the startup recovery that settles one, cannot be stuck half done.
+ */
+const SETTLING_OPERATIONS = ['agent-message', 'wave-jobs', 'review-terminal', 'correction-terminal', 'wave-update', 'job-update', 'accepted-send-cancel'] as const;
+
+function settles(operationId: string): boolean {
+  return SETTLING_OPERATIONS.some((prefix) => operationId.startsWith(`${prefix}:`));
+}
+
+/**
+ * Every change a conversation records is one event. A change that starts something new (a message,
+ * a wave, a roster, its context, a rename) is refused once the conversation is within
+ * `SETTLING_EVENT_RESERVE` of `maxEventsPerConversation`; one that settles what was started, or a
+ * read mark, never is.
+ */
+function nextEventSequence(aggregate: { latestEventSequence: number }, growth: 'STARTS' | 'SETTLES'): void {
+  const limit = DISCOURSE_LIMITS.maxEventsPerConversation - SETTLING_EVENT_RESERVE;
+  if (growth === 'STARTS' && aggregate.latestEventSequence >= limit) {
+    throw new Error(`A conversation records at most ${DISCOURSE_LIMITS.maxEventsPerConversation.toLocaleString('en-US')} changes. Start a new conversation.`);
+  }
+  aggregate.latestEventSequence += 1;
+}
 
 export interface SqliteDiscourseStoreOptions {
   now?: () => string;
@@ -390,46 +418,6 @@ function loadConversation(reader: SqlReader, conversationId: string): LoadedConv
           finishedAt: record.finishedAt ?? null
         })
       ),
-      concerns: loadOrderedPayloads<DiscourseConcernRecord>(
-        reader,
-        `SELECT id, conversation_id AS conversationId,
-                aggregate_ordinal AS aggregateOrdinal, wave_id AS waveId,
-                review_job_id AS reviewJobId, severity,
-                record_revision AS recordRevision,
-                created_at AS createdAt, payload_json AS payloadJson
-           FROM discourse_concerns
-          WHERE conversation_id = ? ORDER BY aggregate_ordinal`,
-        [conversationId],
-        'concern',
-        (record) => ({
-          id: record.id,
-          conversationId: record.conversationId,
-          waveId: record.waveId,
-          reviewJobId: record.reviewJobId,
-          severity: record.severity,
-          recordRevision: record.recordRevision,
-          createdAt: record.createdAt
-        })
-      ),
-      summaries: loadPayloads<DiscourseSummaryRecord>(
-        reader,
-        `SELECT id, conversation_id AS conversationId, revision,
-                covered_ordinal_start AS coveredOrdinalStart,
-                covered_ordinal_end AS coveredOrdinalEnd,
-                created_at AS createdAt, payload_json AS payloadJson
-           FROM discourse_summaries
-          WHERE conversation_id = ? ORDER BY revision, id`,
-        [conversationId],
-        'summary',
-        (record) => ({
-          id: record.id,
-          conversationId: record.conversationId,
-          revision: record.revision,
-          coveredOrdinalStart: record.coveredOrdinalStart,
-          coveredOrdinalEnd: record.coveredOrdinalEnd,
-          createdAt: record.createdAt
-        })
-      ),
       // Drafts retain their existing independent list/get lifecycle. They are
       // linked for deletion, but are not part of conversation mutation state.
       drafts: [],
@@ -560,7 +548,7 @@ function validateLoaded(loaded: LoadedConversation, reader: SqlReader): void {
   validateTitle(conversation.title);
   if (
     !['OPEN', 'ARCHIVED'].includes(conversation.status) ||
-    !['CHAT', 'TEAM', 'PANEL', 'DIRECT', 'NONE'].includes(conversation.defaultPolicy) ||
+    !['CHAT', 'NONE'].includes(conversation.defaultPolicy) ||
     !Number.isSafeInteger(conversation.recordRevision) ||
     conversation.recordRevision < 1 ||
     !Number.isSafeInteger(conversation.latestOrdinal) ||
@@ -664,7 +652,6 @@ function validateLoaded(loaded: LoadedConversation, reader: SqlReader): void {
 
   assertUniqueRecordIds(aggregate.waves, 'wave');
   assertUniqueRecordIds(aggregate.jobs, 'job');
-  assertUniqueRecordIds(aggregate.concerns, 'concern');
   for (const wave of aggregate.waves) {
     assertDiscourseWaveRecord(wave);
     if (wave.conversationId !== conversation.id) {
@@ -672,8 +659,7 @@ function validateLoaded(loaded: LoadedConversation, reader: SqlReader): void {
     }
     deriveDiscourseWaveAggregate({
       wave,
-      jobs: aggregate.jobs.filter(({ waveId }) => waveId === wave.id),
-      concerns: aggregate.concerns.filter(({ waveId }) => waveId === wave.id)
+      jobs: aggregate.jobs.filter(({ waveId }) => waveId === wave.id)
     });
   }
   for (const job of aggregate.jobs) {
@@ -686,32 +672,6 @@ function validateLoaded(loaded: LoadedConversation, reader: SqlReader): void {
     }
     assertJobResultMessageLink(job, loaded);
   }
-  for (const concern of aggregate.concerns) validateConcern(concern, loaded);
-}
-
-function validateConcern(concern: DiscourseConcernRecord, loaded: LoadedConversation): void {
-  const review = loaded.aggregate.jobs.find(({ id }) => id === concern.reviewJobId);
-  const correction = concern.resolution
-    ? loaded.aggregate.jobs.find(({ id }) => id === concern.resolution!.correctionJobId)
-    : undefined;
-  if (
-    concern.conversationId !== loaded.aggregate.conversation.id ||
-    !review ||
-    review.role !== 'CRITIQUE' ||
-    review.waveId !== concern.waveId ||
-    review.assignment.participantRevisionId !== concern.reviewerParticipantRevisionId ||
-    !review.targetMessageIds.includes(concern.targetMessageId) ||
-    !concern.targetClaim.trim() ||
-    !concern.category.trim() ||
-    !concern.reason.trim() ||
-    !concern.evidence.trim() ||
-    !concern.suggestedResolution.trim() ||
-    concern.recordRevision < 1 ||
-    (concern.resolution && (!correction || correction.role !== 'CORRECT'))
-  ) {
-    throw new Error('concern record is invalid');
-  }
-  requireTimestamp(concern.createdAt);
 }
 
 interface MessageHeader {
@@ -881,8 +841,6 @@ export class SqliteDiscourseStore implements DiscourseStore {
         contextSnapshots: [],
         waves: [],
         jobs: [],
-        concerns: [],
-        summaries: [],
         drafts: [],
         latestEventSequence: 1
       };
@@ -1067,9 +1025,6 @@ export class SqliteDiscourseStore implements DiscourseStore {
     validateOperationId(input.clientMessageId);
     requireFingerprint(input.requestFingerprint, 'send request fingerprint');
     requireFingerprint(input.previewFingerprint, 'context preview fingerprint');
-    if (!['CHAT', 'DIRECT', 'PANEL', 'TEAM'].includes(input.policy)) {
-      throw new Error('Discourse accepted send policy or context preview is invalid.');
-    }
     return this.mutateConversation(
       input.conversationId,
       `agent-send:${input.clientMessageId}`,
@@ -1166,8 +1121,6 @@ export class SqliteDiscourseStore implements DiscourseStore {
           conversationId: input.conversationId,
           triggerMessageId: message.id,
           clientMessageId: input.clientMessageId,
-          policy: input.policy,
-          policyVersion: input.policyVersion ?? 1,
           assignments: clone(input.assignments),
           visibleMessageIds: [...input.priorVisibleMessageIds, message.id],
           previewFingerprint: input.previewFingerprint,
@@ -1543,7 +1496,7 @@ export class SqliteDiscourseStore implements DiscourseStore {
       loaded.aggregate.conversation = bumpConversation(loaded.aggregate.conversation, this.now(), {
         readOrdinal: input.readOrdinal
       });
-      loaded.aggregate.latestEventSequence += 1;
+      nextEventSequence(loaded.aggregate, 'SETTLES');
       persistAggregate(transaction, loaded.aggregate);
       writeReceipt(transaction, {
         domain: RECEIPT_DOMAIN,
@@ -1787,11 +1740,6 @@ export class SqliteDiscourseStore implements DiscourseStore {
     });
   }
 
-  getDraft(draftId: string): Promise<DiscourseDraftRecord | undefined> {
-    requireSafeId(draftId, 'draft id');
-    return this.read((reader) => clone(readDraft(reader, draftId)));
-  }
-
   listDrafts(): Promise<DiscourseDraftRecord[]> {
     return this.read((reader) => {
       const rows = reader.all<DraftRow>(
@@ -1904,8 +1852,7 @@ export class SqliteDiscourseStore implements DiscourseStore {
         if (
           input.jobs.length === 0 ||
           aggregate.jobs.filter(({ waveId }) => waveId === wave.id).length + input.jobs.length >
-            (wave.policy === 'CHAT' ? DISCOURSE_LIMITS.maxChatJobs : wave.policy === 'TEAM' && wave.policyVersion === 2
-              ? DISCOURSE_LIMITS.maxAdaptiveTeamJobs : DISCOURSE_LIMITS.maxTeamJobs)
+            DISCOURSE_LIMITS.maxChatJobs
         ) {
           throw new Error('Discourse downstream job plan exceeds its safety limit.');
         }
@@ -1916,129 +1863,6 @@ export class SqliteDiscourseStore implements DiscourseStore {
           result: clone(input.jobs),
           receipt: { jobIds: input.jobs.map(({ id }) => id) }
         };
-      }
-    );
-  }
-
-  completeReviewJob(input: {
-    conversationId: string;
-    job: DiscourseAgentJobRecord;
-    concerns: DiscourseConcernRecord[];
-    expectedRevision: number;
-    clientOperationId: string;
-  }): Promise<DiscourseAgentJobRecord> {
-    validateOperationId(input.clientOperationId);
-    const fingerprint = hashRequest(input);
-    return this.mutateConversation(
-      input.conversationId,
-      `review-terminal:${input.clientOperationId}`,
-      fingerprint,
-      (receipt, loaded) => clone(requireAggregateJob(loaded, requireReceiptId(receipt, 'jobId'))),
-      (loaded) => {
-        const existing = requireAggregateJob(loaded, input.job.id);
-        if (existing.recordRevision !== input.expectedRevision) {
-          throw new Error('Discourse review job changed before terminal ingestion.');
-        }
-        if (
-          existing.role !== 'CRITIQUE' ||
-          input.job.status !== 'COMPLETED' ||
-          input.job.result?.kind !== 'REVIEW' ||
-          input.job.recordRevision !== existing.recordRevision + 1
-        ) {
-          throw new Error('Discourse review terminal is invalid.');
-        }
-        assertDiscourseJobTransition(existing.status, input.job.status);
-        assertDiscourseJobRecord(input.job);
-        const expectedConcernIds = new Set(input.job.result.concernIds);
-        const suppliedConcernIds = new Set(input.concerns.map(({ id }) => id));
-        if (
-          expectedConcernIds.size !== suppliedConcernIds.size ||
-          [...expectedConcernIds].some((id) => !suppliedConcernIds.has(id))
-        ) {
-          throw new Error('Discourse review result concern ids do not match its concern records.');
-        }
-        const existingIds = new Set(loaded.aggregate.concerns.map(({ id }) => id));
-        for (const concern of input.concerns) {
-          if (
-            existingIds.has(concern.id) ||
-            concern.conversationId !== input.conversationId ||
-            concern.waveId !== existing.waveId ||
-            concern.reviewJobId !== existing.id ||
-            concern.reviewerParticipantRevisionId !== existing.assignment.participantRevisionId ||
-            !existing.targetMessageIds.includes(concern.targetMessageId) ||
-            concern.recordRevision !== 1
-          ) {
-            throw new Error('Discourse review concern ownership is invalid.');
-          }
-          requireTimestamp(concern.createdAt);
-          existingIds.add(concern.id);
-        }
-        replaceRecord(loaded.aggregate.jobs, clone(input.job), 'job');
-        loaded.aggregate.concerns.push(...clone(input.concerns));
-        return {
-          result: clone(input.job),
-          receipt: { jobId: input.job.id }
-        };
-      }
-    );
-  }
-
-  completeCorrectionJob(input: {
-    conversationId: string;
-    job: DiscourseAgentJobRecord;
-    concernIds: string[];
-    expectedRevision: number;
-    clientOperationId: string;
-  }): Promise<DiscourseAgentJobRecord> {
-    validateOperationId(input.clientOperationId);
-    const fingerprint = hashRequest(input);
-    return this.mutateConversation(
-      input.conversationId,
-      `correction-terminal:${input.clientOperationId}`,
-      fingerprint,
-      (receipt, loaded) => clone(requireAggregateJob(loaded, requireReceiptId(receipt, 'jobId'))),
-      (loaded) => {
-        const existing = requireAggregateJob(loaded, input.job.id);
-        if (existing.recordRevision !== input.expectedRevision) {
-          throw new Error('Discourse correction job changed before terminal ingestion.');
-        }
-        const result = input.job.result;
-        if (
-          existing.role !== 'CORRECT' ||
-          input.job.status !== 'COMPLETED' ||
-          result?.kind !== 'CORRECTION' ||
-          input.job.recordRevision !== existing.recordRevision + 1
-        ) {
-          throw new Error('Discourse correction terminal is invalid.');
-        }
-        assertDiscourseJobTransition(existing.status, input.job.status);
-        assertDiscourseJobRecord(input.job);
-        if (new Set(input.concernIds).size !== input.concernIds.length) {
-          throw new Error('Discourse correction concern ids must be unique.');
-        }
-        const ids = new Set(input.concernIds);
-        const concerns = loaded.aggregate.concerns
-          .filter(({ id }) => ids.has(id))
-          .map((concern): DiscourseConcernRecord => ({
-            ...concern,
-            recordRevision: concern.recordRevision + 1,
-            resolution: {
-              correctionJobId: input.job.id,
-              ...(result.outputMessageId ? { correctionMessageId: result.outputMessageId } : {}),
-              outcome: result.outcome
-            }
-          }));
-        if (
-          concerns.length !== ids.size ||
-          concerns.some((concern) =>
-            concern.conversationId !== input.conversationId || concern.waveId !== existing.waveId
-          )
-        ) {
-          throw new Error('Discourse correction references an unknown concern.');
-        }
-        replaceRecord(loaded.aggregate.jobs, clone(input.job), 'job');
-        for (const concern of concerns) replaceRecord(loaded.aggregate.concerns, concern, 'concern');
-        return { result: clone(input.job), receipt: { jobId: input.job.id } };
       }
     );
   }
@@ -2155,7 +1979,7 @@ export class SqliteDiscourseStore implements DiscourseStore {
         return clone(replay(receipt.result, loaded, transaction));
       }
 
-      loaded.aggregate.latestEventSequence += 1;
+      nextEventSequence(loaded.aggregate, settles(operationId) ? 'SETTLES' : 'STARTS');
       const mutation = apply(loaded, transaction);
       for (const message of mutation.messages ?? []) persistMessage(transaction, message);
       validateLoaded(loaded, transaction);
@@ -2433,52 +2257,6 @@ function persistAggregate(
       ]
     );
   }
-
-  for (const [aggregateOrdinal, concern] of aggregate.concerns.entries()) {
-    assertRecordOwner(transaction, 'discourse_concerns', concern.id, conversation.id);
-    transaction.run(
-      `INSERT INTO discourse_concerns (
-         id, conversation_id, aggregate_ordinal, wave_id, review_job_id, severity,
-         record_revision, created_at, payload_json
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         aggregate_ordinal = excluded.aggregate_ordinal,
-         severity = excluded.severity,
-         record_revision = excluded.record_revision,
-         payload_json = excluded.payload_json`,
-      [
-        concern.id,
-        concern.conversationId,
-        aggregateOrdinal,
-        concern.waveId,
-        concern.reviewJobId,
-        concern.severity,
-        concern.recordRevision,
-        concern.createdAt,
-        json(concern)
-      ]
-    );
-  }
-
-  for (const summary of aggregate.summaries) {
-    assertRecordOwner(transaction, 'discourse_summaries', summary.id, conversation.id);
-    transaction.run(
-      `INSERT INTO discourse_summaries (
-         id, conversation_id, revision, covered_ordinal_start,
-         covered_ordinal_end, created_at, payload_json
-       ) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO NOTHING`,
-      [
-        summary.id,
-        summary.conversationId,
-        summary.revision,
-        summary.coveredOrdinalStart,
-        summary.coveredOrdinalEnd,
-        summary.createdAt,
-        json(summary)
-      ]
-    );
-  }
 }
 
 function persistContextSnapshot(
@@ -2577,9 +2355,7 @@ type ConversationOwnedTable =
   | 'discourse_context_revisions'
   | 'discourse_context_snapshots'
   | 'discourse_waves'
-  | 'discourse_jobs'
-  | 'discourse_concerns'
-  | 'discourse_summaries';
+  | 'discourse_jobs';
 
 function assertRecordOwner(
   reader: SqlReader,
@@ -3008,7 +2784,7 @@ function validateDraftInput(input: SaveDiscourseDraftRequest): void {
 function normalizeDraftAgentSelections(
   selections: readonly DiscourseAgentSelectionInput[]
 ): DiscourseAgentSelectionInput[] {
-  if (selections.length > DISCOURSE_LIMITS.maxTeamParticipants) {
+  if (selections.length > DISCOURSE_LIMITS.maxParticipants) {
     throw new Error('Discourse draft has too many agent configurations.');
   }
   const seen = new Set<string>();
@@ -3284,8 +3060,6 @@ function assertWavePlan(input: CreateDiscourseWaveInput, loaded: LoadedConversat
       accepted.status !== 'PENDING' ||
       wave.clientOperationId !== `${accepted.clientMessageId}:wave` ||
       wave.requestFingerprint !== accepted.requestFingerprint ||
-      wave.policy !== accepted.policy ||
-      wave.policyVersion !== (accepted.policyVersion ?? 1) ||
       stableStringify(wave.assignments) !== stableStringify(accepted.assignments) ||
       wave.dispatchGate.previewFingerprint !== accepted.previewFingerprint
     )
@@ -3323,7 +3097,7 @@ function assertWavePlan(input: CreateDiscourseWaveInput, loaded: LoadedConversat
   }
   assertDiscourseWaveRecord(wave);
   assertUniqueRecordIds(jobs, 'job');
-  if (jobs.length > DISCOURSE_LIMITS.maxTeamJobs) {
+  if (jobs.length > DISCOURSE_LIMITS.maxChatJobs) {
     throw new Error('Discourse wave job plan exceeds its safety limit.');
   }
   const generationKeys = new Set<string>();
@@ -3343,7 +3117,7 @@ function assertWavePlan(input: CreateDiscourseWaveInput, loaded: LoadedConversat
     }
     if (
       job.sessionId || job.executionProfileHash || job.runId || job.startedAt || job.finishedAt ||
-      job.result || job.error || job.freshnessAtCompletion || job.promptArtifactId || job.outputArtifactId
+      job.result || job.error || job.freshnessAtCompletion || job.promptArtifactId || job.outputArtifactId || job.billing
     ) {
       throw new Error('A new discourse job cannot carry runtime or terminal evidence.');
     }
@@ -3432,8 +3206,6 @@ function assertImmutableWave(
     id: wave.id,
     conversationId: wave.conversationId,
     triggerMessageId: wave.triggerMessageId,
-    policy: wave.policy,
-    policyVersion: wave.policyVersion,
     assignments: wave.assignments,
     sourceMessageIds: wave.sourceMessageIds,
     plannedContextRevisionId: wave.plannedContextRevisionId,
@@ -3462,7 +3234,6 @@ function assertImmutableJob(
     conversationId: job.conversationId,
     waveId: job.waveId,
     assignment: job.assignment,
-    role: job.role,
     phase: job.phase,
     targetMessageIds: job.targetMessageIds,
     visibleMessageIds: job.visibleMessageIds,
@@ -3480,6 +3251,10 @@ function assertImmutableJob(
   assertOptionalLink(existing.promptArtifactId, next.promptArtifactId, 'job prompt artifact');
   assertOptionalLink(existing.outputArtifactId, next.outputArtifactId, 'job output artifact');
   assertOptionalLink(existing.startedAt, next.startedAt, 'job start timestamp');
+  // What a job's run was billed to is recorded once, with its run, and never changes.
+  if (existing.billing && stableStringify(existing.billing) !== stableStringify(next.billing)) {
+    throw new Error('Discourse job billing cannot be removed or changed once recorded.');
+  }
   if (next.contextSnapshotId) requireSafeId(next.contextSnapshotId, 'context snapshot id');
   if (next.sessionId) requireSafeId(next.sessionId, 'runtime session id');
   if (next.runId) requireSafeId(next.runId, 'runtime run id');
@@ -3502,14 +3277,7 @@ function assertJobResultMessageLink(
   loaded: LoadedConversation
 ): void {
   if (job.status !== 'COMPLETED' || !job.result) return;
-  const outputMessageId =
-    job.result.kind === 'CONTRIBUTION' ||
-    job.result.kind === 'REVIEW' ||
-    job.result.kind === 'CORRECTION'
-      ? job.result.outputMessageId
-      : undefined;
-  if (!outputMessageId) return;
-  const output = loaded.messages.get(outputMessageId);
+  const output = loaded.messages.get(job.result.outputMessageId);
   if (!output || output.jobId !== job.id || output.waveId !== job.waveId) {
     throw new Error('A discourse job result must reference its own durable output message.');
   }

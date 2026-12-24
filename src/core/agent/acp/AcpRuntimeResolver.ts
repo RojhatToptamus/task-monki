@@ -7,7 +7,9 @@ import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
 
 const MAX_VERSION_OUTPUT_BYTES = 64 * 1024;
 const MAX_PROBE_DIAGNOSTIC_BYTES = 8 * 1024;
+/** A probe's bound. */
 const ACP_DISCOVERY_PROBE_TIMEOUT_MS = 5_000;
+
 const PORTABLE_PROBE_ENVIRONMENT_KEYS = [
   'PATH',
   'HOME',
@@ -38,12 +40,23 @@ export interface ResolvedAcpRuntime {
   executable: string;
   version?: string;
   diagnostics: AgentRuntimeResolutionDiagnostics;
+  /**
+   * Arguments before the profile's own on every launch: a bundled runtime's loader and its
+   * entry, which the app's own binary runs as Node.
+   */
+  launchPrefixArgv?: readonly string[];
+  /** Set on every launch after the environment contract, such as `ELECTRON_RUN_AS_NODE` for that binary. */
+  launchEnvironment?: Readonly<Record<string, string>>;
+  /** The runtime shipped with the app, run where none is named. */
+  bundled?: true;
 }
 
 export interface ResolveAcpRuntimeOptions {
   executable?: string;
   environment?: NodeJS.ProcessEnv;
   cwd: string;
+  /** Tests shorten a probe's bound. */
+  probeTimeoutMs?: number;
 }
 
 export type AcpRuntimeResolutionErrorCode =
@@ -76,6 +89,7 @@ export async function resolveAcpRuntime(
   const probes: AcpRuntimeProbe[] = [];
   let foundExecutable = false;
   const probeEnvironment = portableProbeEnvironment(environment);
+  const timeoutMs = options.probeTimeoutMs ?? ACP_DISCOVERY_PROBE_TIMEOUT_MS;
 
   for (const candidate of candidates) {
     if (candidate.executable.includes('\0')) {
@@ -92,15 +106,10 @@ export async function resolveAcpRuntime(
       const { stdout, stderr } = await execFileOwnedPortable(
         candidate.executable,
         [...profile.versionArgv],
-        {
-          cwd: options.cwd,
-          // Discovery runs before provider identity is proven. Never expose
-          // provider credentials, configuration roots, or proxy credentials to
-          // an arbitrary candidate executable.
-          env: probeEnvironment,
-          timeout: ACP_DISCOVERY_PROBE_TIMEOUT_MS,
-          maxBuffer: MAX_VERSION_OUTPUT_BYTES
-        }
+        // Discovery runs before provider identity is proven. Never expose
+        // provider credentials, configuration roots, or proxy credentials to
+        // an arbitrary candidate executable.
+        { cwd: options.cwd, env: probeEnvironment, timeout: timeoutMs, maxBuffer: MAX_VERSION_OUTPUT_BYTES }
       );
       foundExecutable = true;
       version = firstLine(redactProbeOutput(profile, environment, stdout)) ??
@@ -129,7 +138,8 @@ export async function resolveAcpRuntime(
         profile,
         candidate.executable,
         probeEnvironment,
-        options.cwd
+        options.cwd,
+        timeoutMs
       );
       const probe: AcpRuntimeProbe = {
         executable,
@@ -173,15 +183,15 @@ async function proveLaunchContract(
   profile: AcpRuntimeProfile,
   executable: string,
   probeEnvironment: NodeJS.ProcessEnv,
-  cwd: string
+  cwd: string,
+  timeoutMs: number
 ): Promise<string> {
   const proof = profile.launchContractProbe;
-  const { stdout, stderr } = await execFileOwnedPortable(executable, [...proof.argv], {
-    cwd,
-    env: probeEnvironment,
-    timeout: ACP_DISCOVERY_PROBE_TIMEOUT_MS,
-    maxBuffer: MAX_VERSION_OUTPUT_BYTES
-  });
+  const { stdout, stderr } = await execFileOwnedPortable(
+    executable,
+    [...proof.argv],
+    { cwd, env: probeEnvironment, timeout: timeoutMs, maxBuffer: MAX_VERSION_OUTPUT_BYTES }
+  );
   const output = `${stdout}\n${stderr}`;
   const missing = proof.requiredOutput
     .filter(({ pattern }) => {

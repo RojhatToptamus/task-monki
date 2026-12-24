@@ -2,11 +2,19 @@ import type { Ref } from 'react';
 import type { DiscourseConversationSummary } from '../../shared/discourse';
 import { PanelIcon } from './AppNavigation';
 import { UiPlusIcon, UiSearchIcon } from './UiIcons';
+import { usePresence } from './presence';
+import { Pending } from './pending';
+import { ListRailRowsSkeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
+
+/** A row: where several hosts list their conversations, the host it lives on, and a runner's name. */
+export type DiscourseRailConversation = DiscourseConversationSummary & { hostId?: string; place?: string };
 
 interface DiscourseConversationRailProps {
   archived: boolean;
-  conversations: readonly DiscourseConversationSummary[];
+  conversations: readonly DiscourseRailConversation[];
+  /** The workspace is not read yet: the list's rows stand as bones; the workspace says it loads. */
+  loading?: boolean;
   modalOpen: boolean;
   newConversation: boolean;
   query: string;
@@ -18,13 +26,14 @@ interface DiscourseConversationRailProps {
   onClose(): void;
   onNewConversation(): void;
   onQueryChange(query: string): void;
-  onSelectConversation(conversationId: string): void;
+  onSelectConversation(conversationId: string, hostId?: string): void;
 }
 
 /** Conversation navigation owns only rail presentation and selection events. */
 export function DiscourseConversationRail({
   archived,
   conversations,
+  loading = false,
   modalOpen,
   newConversation,
   query,
@@ -38,10 +47,12 @@ export function DiscourseConversationRail({
   onQueryChange,
   onSelectConversation
 }: DiscourseConversationRailProps) {
+  const scrim = usePresence(modalOpen);
   return (
     <>
-      {modalOpen ? (
+      {scrim.mounted ? (
         <button
+          {...scrim.props}
           type="button"
           className="tm-discourse-drawer-scrim tm-discourse-drawer-scrim--rail"
           aria-label="Dismiss conversation list"
@@ -65,7 +76,7 @@ export function DiscourseConversationRail({
             <button
               type="button"
               className="tm-listrail__new"
-              disabled={sending}
+              disabled={sending || loading}
               onClick={onNewConversation}
             >
               <UiPlusIcon />
@@ -112,7 +123,8 @@ export function DiscourseConversationRail({
             Archive
           </button>
         </div>
-        <div className="tm-listrail__list">
+        <div className="tm-listrail__list" aria-busy={loading || undefined}>
+          {loading ? <Pending><ListRailRowsSkeleton /></Pending> : null}
           {newConversation && !archived ? (
             <div className="tm-listrail__item tm-listrail__item--active" aria-current="page">
               <span className="tm-listrail__item-title">New conversation</span>
@@ -129,7 +141,7 @@ export function DiscourseConversationRail({
               }`}
               title={conversation.title}
               aria-current={conversation.id === selectedConversationId ? 'page' : undefined}
-              onClick={() => onSelectConversation(conversation.id)}
+              onClick={() => onSelectConversation(conversation.id, conversation.hostId)}
             >
               <span className="tm-listrail__item-title">{conversation.title}</span>
               <span className="tm-listrail__item-meta">
@@ -144,15 +156,18 @@ export function DiscourseConversationRail({
                     {conversation.unreadCount}
                   </span>
                 ) : null}
+                {conversation.place ? (
+                  <span className="tm-listrail__item-place" title={conversation.place}>{conversation.place}</span>
+                ) : null}
                 <time dateTime={conversation.lastMessageAt ?? conversation.updatedAt}>
                   {formatCompactDate(conversation.lastMessageAt ?? conversation.updatedAt)}
                 </time>
               </span>
             </button>
           ))}
-          {conversations.length === 0 && !newConversation ? (
+          {conversations.length === 0 && !newConversation && !loading ? (
             <p className="tm-listrail__empty">
-              {query ? 'No conversations match' : archived ? 'Archive is empty' : 'No conversations yet'}
+              {query ? 'No conversations match' : archived ? 'Archive is empty' : 'No conversations'}
             </p>
           ) : null}
         </div>

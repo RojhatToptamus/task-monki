@@ -103,13 +103,16 @@ describe('buildPullRequestRecord', () => {
 });
 
 describe('rerunnableCheck', () => {
-  it('offers a re-run only for a job of the pull request\'s own repository', () => {
+  it('offers a re-run only for a job of the pull request\'s own repository that the platform says it ran', () => {
     const pullRequest = 'https://github.com/acme/widgets/pull/9';
-    expect(rerunnableCheck('https://github.com/acme/widgets/actions/runs/1/job/2', pullRequest)).toBe(true);
+    const job = 'https://github.com/acme/widgets/actions/runs/1/job/2';
+    expect(rerunnableCheck({ link: job, workflow: 'CI' }, pullRequest)).toBe(true);
+    // A commit status names any address its poster chooses: GitHub names no workflow for it.
+    expect(rerunnableCheck({ link: job, workflow: '' }, pullRequest)).toBe(false);
     // A fork's run, or a status from another system, is not this pull request's to start.
-    expect(rerunnableCheck('https://github.com/someone/widgets/actions/runs/1/job/2', pullRequest)).toBe(false);
-    expect(rerunnableCheck('https://ci.example.com/build/7', pullRequest)).toBe(false);
-    expect(rerunnableCheck('https://gitlab.com/group/sub/app/-/jobs/5', 'https://gitlab.com/group/sub/app/-/merge_requests/3')).toBe(true);
-    expect(rerunnableCheck('https://gitlab.com/group/other/-/jobs/5', 'https://gitlab.com/group/sub/app/-/merge_requests/3')).toBe(false);
+    expect(rerunnableCheck({ link: 'https://github.com/someone/widgets/actions/runs/1/job/2', workflow: 'CI' }, pullRequest)).toBe(false);
+    expect(rerunnableCheck({ link: 'https://ci.example.com/build/7', workflow: 'CI' }, pullRequest)).toBe(false);
+    expect(rerunnableCheck({ link: 'https://gitlab.com/group/sub/app/-/jobs/5', workflow: 'test' }, 'https://gitlab.com/group/sub/app/-/merge_requests/3')).toBe(true);
+    expect(rerunnableCheck({ link: 'https://gitlab.com/group/other/-/jobs/5', workflow: 'test' }, 'https://gitlab.com/group/sub/app/-/merge_requests/3')).toBe(false);
   });
 });

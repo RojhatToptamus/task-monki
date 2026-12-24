@@ -1,0 +1,39 @@
+import type { AgentRuntimeDescriptor, AgentWay } from '../../shared/agent';
+import type { ConnectionErrorCode } from '../../shared/connections';
+
+/** A connection's error, in fixed words. */
+export function connectionErrorWords(code: ConnectionErrorCode, runtimeName: string): string {
+  switch (code) {
+    case 'SIGN_IN_FAILED':
+      return 'Sign-in did not finish.';
+    case 'RUNTIME_UNAVAILABLE':
+      return `${runtimeName} could not start.`;
+    case 'KEY_REFUSED':
+      return 'The key was refused.';
+    case 'RUNTIME_TOO_NEW':
+      return `Your ${runtimeName} is newer than Task Monki supports.`;
+    case 'KEYCHAIN_UNAVAILABLE':
+      return 'This computer has no keychain to keep the key in.';
+  }
+}
+
+/** Nothing can run: no connection is connected, and no system login works. */
+export const NOTHING_CONNECTED_WORDS = 'Connect an AI account to start.';
+
+/**
+ * Why a turn on a connection that is not connected is refused, in fixed words over the agent's
+ * declaration: a plan signs in again, a key is added again, a refused key says so.
+ */
+export function refusedTurnWords(input: {
+  way: AgentWay['way'];
+  agent: string;
+  billing?: AgentRuntimeDescriptor['billing'];
+  errorCode?: ConnectionErrorCode;
+}): string {
+  if (input.errorCode === 'KEY_REFUSED') return 'The key was refused.';
+  switch (input.way) {
+    case 'OWN_LOGIN': return `Sign in with your own ${input.agent}, then retry.`;
+    case 'KEY': return `Add your ${input.billing?.provider ?? input.agent} key again, then retry.`;
+    case 'PLAN': return `Sign in to ${input.billing?.plan ?? input.agent} again, then retry.`;
+  }
+}

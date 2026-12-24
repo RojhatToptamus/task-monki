@@ -3,7 +3,6 @@ import { makeAgentItemRecord, makeRunRecord } from '../../testSupport/rendererRe
 import {
   TASK_STORE_SCHEMA_VERSION,
   type AgentRuntimeCatalog,
-  type AppUpdateEvent,
   type DesignListItem
 } from '../../shared/contracts';
 import { codexCapabilities } from '../../core/agent/codex/codexCapabilities';
@@ -41,63 +40,21 @@ describe('Design workspace view model', () => {
     expect(project.items[0].payload).toEqual({ text: 'Built the reading list.' });
   });
 
-  it('accepts only scoped external-link canvas requests', () => {
-    const event = canvasUpdateEvent({
-      reason: 'external-link-requested',
-      canvasEvent: {
-        type: 'external-link-requested',
-        designId: 'design-1',
-        pendingId: 'pending-1',
-        destinationHost: 'example.com'
-      }
-    });
-
-    expect(designCanvasClientEvent(event)).toEqual({
+  it('takes only well-formed canvas events, and never a load failure\'s own reason', () => {
+    const link = { type: 'external-link-requested', designId: 'design-1', pendingId: 'pending-1', destinationHost: 'example.com' };
+    expect(designCanvasClientEvent(link)).toEqual({
       kind: 'EXTERNAL_LINK_REQUESTED',
-      request: {
-        designId: 'design-1',
-        pendingId: 'pending-1',
-        destinationHost: 'example.com'
-      }
+      request: { designId: 'design-1', pendingId: 'pending-1', destinationHost: 'example.com' }
     });
-    expect(
-      designCanvasClientEvent({
-        ...event,
-        payload: {
-          reason: 'external-link-requested',
-          canvasEvent: {
-            type: 'external-link-requested',
-            designId: 'design-2',
-            pendingId: 'pending-1',
-            destinationHost: 'example.com'
-          }
-        }
-      })
-    ).toBeUndefined();
-  });
-
-  it('accepts a matching load failure without exposing its raw reason', () => {
-    const event = canvasUpdateEvent(
-      {
-        reason: 'load-failed',
-        canvasEvent: {
-          type: 'load-failed',
-          designId: 'design-1',
-          generationId: 'generation-1',
-          reason: 'private runtime detail'
-        }
-      },
-      'generation-1'
-    );
-
-    expect(designCanvasClientEvent(event)).toEqual({
-      kind: 'LOAD_FAILED',
-      designId: 'design-1',
-      generationId: 'generation-1'
-    });
-    expect(
-      designCanvasClientEvent({ ...event, previewGenerationId: 'generation-2' })
-    ).toBeUndefined();
+    for (const malformed of [
+      { ...link, pendingId: '' },
+      { ...link, destinationHost: 'x'.repeat(513) },
+      { ...link, designId: undefined },
+      { ...link, type: 'design.updated' },
+      'external-link-requested'
+    ]) expect(designCanvasClientEvent(malformed)).toBeUndefined();
+    expect(designCanvasClientEvent({ type: 'load-failed', designId: 'design-1', generationId: 'generation-1', reason: 'private runtime detail' }))
+      .toEqual({ kind: 'LOAD_FAILED', designId: 'design-1', generationId: 'generation-1' });
   });
 
   it('maps working, blocked, ready, and attention states to semantic tones', () => {
@@ -154,7 +111,7 @@ describe('Design workspace view model', () => {
         design: designListItem({ status: 'UPDATING' }),
         canvas: {
           state: 'READY',
-          target: { generationId: 'generation-1', routeId: 'route-1' }
+          target: { generationId: 'generation-1', routeId: 'route-1', revision: 'generation-1:published' }
         }
       }),
       desktopAvailable: true,
@@ -163,7 +120,7 @@ describe('Design workspace view model', () => {
 
     expect(presentation).toEqual({
       kind: 'NATIVE',
-      target: { generationId: 'generation-1', routeId: 'route-1' },
+      target: { generationId: 'generation-1', routeId: 'route-1', revision: 'generation-1:published' },
       progress: false
     });
   });
@@ -175,7 +132,7 @@ describe('Design workspace view model', () => {
           design: designListItem({ status: 'UPDATING' }),
           canvas: {
             state: 'PREVIEWING',
-            target: { generationId: 'candidate-1', routeId: 'route-1' }
+            target: { generationId: 'candidate-1', routeId: 'route-1', revision: 'candidate-1:candidate' }
           }
         }),
         desktopAvailable: true,
@@ -183,7 +140,7 @@ describe('Design workspace view model', () => {
       })
     ).toEqual({
       kind: 'NATIVE',
-      target: { generationId: 'candidate-1', routeId: 'route-1' },
+      target: { generationId: 'candidate-1', routeId: 'route-1', revision: 'candidate-1:candidate' },
       progress: true
     });
   });
@@ -192,7 +149,7 @@ describe('Design workspace view model', () => {
     const project = designProject({
       canvas: {
         state: 'READY',
-        target: { generationId: 'generation-1', routeId: 'route-1' }
+        target: { generationId: 'generation-1', routeId: 'route-1', revision: 'generation-1:published' }
       }
     });
 
@@ -349,18 +306,18 @@ describe('Design workspace view model', () => {
   it('keeps explicit model discovery available before capabilities are loaded', () => {
     const capabilities = {
       ...codexCapabilities(),
-      runtimeId: 'cursor-agent-acp',
+      runtimeId: 'grok-acp',
       modelCatalog: {
         ...codexCapabilities().modelCatalog,
         activation: 'EXPLICIT' as const
       },
       extensions: {}
     };
-    const runtime = runtimeState('cursor-agent-acp', capabilities);
+    const runtime = runtimeState('grok-acp', capabilities);
     runtime.models = [
       {
-        id: 'cursor-agent-acp:auto',
-        runtimeId: 'cursor-agent-acp',
+        id: 'grok-acp:auto',
+        runtimeId: 'grok-acp',
         model: 'auto',
         inputModalities: ['text']
       }
@@ -369,12 +326,12 @@ describe('Design workspace view model', () => {
     const catalog = {
       runtimes: [runtime],
       models: runtime.models,
-      defaultRuntimeId: 'cursor-agent-acp'
+      defaultRuntimeId: 'grok-acp'
     } as AgentRuntimeCatalog;
 
     expect(eligibleDesignRuntimeCatalog(catalog)).toMatchObject({
-      runtimes: [{ preflight: { runtime: { id: 'cursor-agent-acp' } } }],
-      models: [{ id: 'cursor-agent-acp:auto' }]
+      runtimes: [{ preflight: { runtime: { id: 'grok-acp' } } }],
+      models: [{ id: 'grok-acp:auto' }]
     });
     expect(designRuntimeUnavailableReason(runtime, runtime.models)).toBeUndefined();
   });
@@ -485,20 +442,6 @@ describe('Design workspace view model', () => {
   });
 });
 
-function canvasUpdateEvent(
-  payload: unknown,
-  previewGenerationId?: string
-): AppUpdateEvent {
-  return {
-    type: 'design.updated',
-    scope: { kind: 'DESIGN', designId: 'design-1' },
-    taskId: 'design-1',
-    previewGenerationId,
-    payload,
-    at: '2026-08-20T10:00:00.000Z'
-  };
-}
-
 function designListItem(overrides: Partial<DesignListItem> = {}): DesignListItem {
   return {
     id: 'design-1',
@@ -573,7 +516,8 @@ function runtimeState(
         displayName: runtimeId,
         kind: 'APP_SERVER',
         transport: 'STDIO',
-        lifecycleScope: 'APPLICATION'
+        lifecycleScope: 'APPLICATION',
+        ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
       },
       readiness: {
         status: 'READY',

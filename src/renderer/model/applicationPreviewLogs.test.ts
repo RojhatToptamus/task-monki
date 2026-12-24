@@ -3,7 +3,8 @@ import {
   appendApplicationLog,
   appendLogBuffer,
   splitApplicationLogs,
-  logSourceOrder
+  logSourceOrder,
+  markerText
 } from './applicationPreviewLogs';
 
 it('bounds the displayed log tail without breaking Unicode or inventing a source from printed labels', () => {
@@ -75,4 +76,9 @@ it('orders runnable log sources by dependencies with stable name ordering among 
       }
     })
   ).toEqual(['install', 'api', 'web', 'z']);
+});
+
+it('says a state change as words apart, as it is shown, searched and copied', () => {
+  expect(markerText({ id: 1, source: 'web', text: 'Application', marker: 'failed', detail: 'exited with code 1' })).toBe('Application failed, exited with code 1');
+  expect(markerText({ id: 2, source: 'web', text: 'web', marker: 'ready' })).toBe('web ready');
 });

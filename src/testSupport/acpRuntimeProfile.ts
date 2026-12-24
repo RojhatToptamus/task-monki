@@ -13,7 +13,8 @@ export const TEST_ACP_PROFILE: AcpRuntimeProfile = {
     kind: 'ACP_AGENT',
     transport: 'STDIO',
     lifecycleScope: 'APPLICATION',
-    startupPolicy: 'ON_DEMAND'
+    startupPolicy: 'ON_DEMAND',
+    ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
   },
   executableEnvironmentKey: 'TASK_MONKI_TEST_ACP_BIN',
   executableCandidates: ['test-acp'],

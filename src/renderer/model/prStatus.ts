@@ -9,9 +9,12 @@ import type {
   WorktreeRecord,
   Task
 } from '../../shared/contracts';
-import { baseMovedReason, getImplementationRetryReason, pullRequestRewrittenUnder, type RemoteProvider } from '../../shared/contracts';
+import {
+  baseMovedReason, getImplementationRetryReason, MERGE_HEAD_MOVED_LINE, mergeRoleLine, mergeRulesLine, pullRequestRewrittenUnder,
+  type GitHubRepositoryRole, type PullRequestMergeGate, type RemoteProvider
+} from '../../shared/contracts';
 import { deliveryNoun } from './deliveryWords';
-import { baseMovedLine, pluralize } from './formatting';
+import { baseMovedLine, clockOrDay, pluralize } from './formatting';
 import { pullRequestFeedbackLine, reviewWaitingLine } from './pullRequestFeedback';
 import { reviewTurn } from '../../shared/pullRequestFeedback';
 import { buildFailingChecksInvestigationPromptTemplate } from '../../shared/promptTemplates';
@@ -29,6 +32,7 @@ export type PrStatusKind =
   | 'GITHUB_REVIEW_WAITING'
   | 'GITHUB_CHANGES_REQUESTED'
   | 'READY_TO_MERGE'
+  | 'MERGE_HELD'
   | 'MERGED'
   | 'CLOSED_UNMERGED'
   | 'STALE'
@@ -134,9 +138,23 @@ export function deliveryEvidenceIdentity(
     : 'STALE';
 }
 
+/**
+ * How old the last reading of a pull request is before opening its task reads it again: a page
+ * opened again soon after asks GitHub nothing, and records nothing new.
+ */
+export const PULL_REQUEST_OPEN_READ_AGE_MS = 5 * 60_000;
+
+/** Whether opening a task reads its pull request again: never read, or read longer ago than the age. */
+export function pullRequestReadDueOnOpen(observedAt: string | undefined, now: number): boolean {
+  const read = observedAt ? Date.parse(observedAt) : Number.NaN;
+  return !Number.isFinite(read) || now - read >= PULL_REQUEST_OPEN_READ_AGE_MS;
+}
+
 export function buildPrStatusActionState(input: {
   view: PrStatusViewModel;
   deliveryBusy?: boolean;
+  /** Refresh holds after reads that failed (`pullRequestRefreshHold`), while this is ahead. */
+  refreshHeldUntil?: Date;
   pauseReason?: PrStatusActionPauseReason;
   implementationRetryReason?: string;
   hasInvestigationSource?: boolean;
@@ -161,12 +179,14 @@ export function buildPrStatusActionState(input: {
         : undefined);
   const investigateReason = mutationPauseReason ?? missingInvestigationSource;
   const syncReason = input.view.canSyncBranch ? mutationPauseReason ?? input.view.syncBranchDisabledReason : undefined;
+  const heldClock = input.refreshHeldUntil && clockOrDay(input.refreshHeldUntil.toISOString());
+  const refreshReason = busyReason ?? (heldClock ? `Next read at ${heldClock.text}` : undefined);
   return {
-    refreshDisabled: Boolean(input.deliveryBusy),
+    refreshDisabled: Boolean(refreshReason),
     createOrPushDisabled: Boolean(createOrPushReason),
     investigateDisabled: Boolean(investigateReason),
     syncDisabled: Boolean(syncReason),
-    refreshReason: busyReason,
+    refreshReason,
     createOrPushReason,
     investigateReason,
     syncReason,
@@ -253,6 +273,29 @@ function baseMoved(pullRequest: PullRequestSnapshotRecord, merge: MergeSnapshotR
   return reason ? { base: pullRequest.baseRefName, reason } : undefined;
 }
 
+/** Roles that may merge on GitHub, and merge states in which GitHub merges now. */
+const MERGING_ROLES: ReadonlySet<GitHubRepositoryRole> = new Set(['admin', 'maintain', 'write']);
+const MERGING_STATES: ReadonlySet<string> = new Set(['CLEAN', 'UNSTABLE', 'HAS_HOOKS']);
+
+/**
+ * Why GitHub would not merge the head the person saw, in one fixed line, or none when it would:
+ * the person may merge (`write` or more), the head GitHub read is the one they saw, and
+ * its merge state is one GitHub merges in. The role comes first, since nothing on the pull request
+ * changes it; then what the card names (a draft, a base that moved); then what branch rules hold.
+ */
+export function mergeHoldLine(gate: PullRequestMergeGate, seen: { headSha: string; base?: string }): string | undefined {
+  if (!MERGING_ROLES.has(gate.role)) return mergeRoleLine(gate.repository);
+  if (gate.headSha !== seen.headSha) return MERGE_HEAD_MOVED_LINE;
+  if (gate.isDraft) return `The ${deliveryNoun('GITHUB')} is a draft. Mark it as ready first.`;
+  const moved = baseMovedReason(gate);
+  if (moved) return baseMovedLine(moved, seen.base);
+  if (MERGING_STATES.has(gate.mergeStateStatus)) return undefined;
+  if (gate.mergeStateStatus === 'BLOCKED' && gate.reviewDecision === 'REVIEW_REQUIRED') return 'GitHub requires an approving review.';
+  if (gate.mergeStateStatus === 'BLOCKED' && gate.reviewDecision === 'CHANGES_REQUESTED') return 'A reviewer requested changes.';
+  if (gate.mergeStateStatus === 'UNKNOWN') return 'GitHub is still checking this merge. Try again shortly.';
+  return mergeRulesLine(seen.base);
+}
+
 /** The one fact a step turns on; the record beside it holds the rest. */
 function stepFact(view: PrStatusViewModel, failing: readonly GitHubCheckDetailRecord[]): string | undefined {
   switch (view.kind) {
@@ -270,6 +313,7 @@ function stepFact(view: PrStatusViewModel, failing: readonly GitHubCheckDetailRe
       // The title says what moved; a failed or unconfirmed push, a rewrite or a fork says more.
       return view.freshnessFact ?? view.guidanceLine;
     case 'READY_TO_MERGE':
+    case 'MERGE_HELD':
     case 'DRAFT':
     case 'OPEN':
       // What passed is the record's to say; open threads are what the step turns on.
@@ -491,13 +535,22 @@ function buildPrStatusCore(input: {
     };
   }
 
-  const ready = isReadyToMerge(pullRequest, ciRollup, reviewRollup, mergeSnapshot);
-  if (ready) {
+  const merge = mergeReadiness(pullRequest, ciRollup, reviewRollup, mergeSnapshot);
+  if (merge === 'READY') {
     return {
       ...baseStatus(pullRequest),
       kind: 'READY_TO_MERGE',
       headline: 'Ready to merge',
       tone: 'success'
+    };
+  }
+  // GitHub holds it for a rule Task Monki does not read: its own page says which.
+  if (merge === 'HELD' && provider === 'GITHUB') {
+    return {
+      ...baseStatus(pullRequest),
+      kind: 'MERGE_HELD',
+      headline: 'GitHub\'s rules hold this merge',
+      tone: 'action'
     };
   }
 
@@ -544,6 +597,23 @@ function checkEvidence(
     failingChecks: ciRollup.checkDetails.filter((check) => check.status === 'failed'),
     checkSummaryLine: formatCheckSummary(ciRollup)
   };
+}
+
+/**
+ * The desktop's reasons that name a step to take before opening a pull request, each with the
+ * fact it rests on. Where those steps are not offered (a runner task, whose runner keeps its
+ * own worktree in step), the fact is what to say instead.
+ */
+export function deliveryStepFacts(provider: RemoteProvider): ReadonlyMap<string, string> {
+  const noun = deliveryNoun(provider);
+  const beforeOpening = `before opening ${noun === 'MR' ? 'an' : 'a'} ${noun}.`;
+  return new Map([
+    [`Run implementation or make a task change ${beforeOpening}`, 'No changes to deliver'],
+    [`Resolve Git conflicts ${beforeOpening}`, 'The branch has Git conflicts'],
+    [`Sync the branch ${beforeOpening}`, 'The branch is out of sync'],
+    [`Git status must be available ${beforeOpening}`, 'Git status is unavailable'],
+    [`Refresh Git evidence ${beforeOpening}`, 'Git status not read yet']
+  ]);
 }
 
 function createDraftPrAvailability(
@@ -856,6 +926,11 @@ function deriveFreshness(input: {
         line: 'Local branch has newer commits'
       };
     }
+    // Our own push of this head is newer than the pull request read: the read is behind, not the
+    // worktree. Reading it again is the step.
+    if (Date.parse(pullRequest.observedAt) < Date.parse(branchPublication.updatedAt)) {
+      return { kind: 'STALE', line: `${noun} not read since the last push` };
+    }
     return {
       kind: 'PR_NEWER_COMMITS',
       line: `This worktree is behind the ${noun}`
@@ -905,8 +980,6 @@ function checksToStatus(
       return ciRollup.totalCount > 0
         ? { kind: 'NO_REQUIRED_CHECKS', headline: 'Checks skipped', tone: 'action' }
         : undefined;
-    case 'EXPECTED_NOT_REPORTED':
-      return { kind: 'CHECKS_PENDING', headline: 'Expected checks not reported', tone: 'action' };
     case 'STALE':
       return { kind: 'STALE', headline: 'Checks stale', tone: 'action' };
     default:
@@ -935,12 +1008,17 @@ function answeredReview(reviewRollup: ReviewRollupRecord): boolean {
     reviewTurn(reviewRollup.feedback!) === 'REVIEWERS';
 }
 
-function isReadyToMerge(
+/**
+ * Whether the current head's checks and reviews let it merge, and what the platform says then:
+ * it merges (`READY`), or GitHub holds it by its branch rules (`BLOCKED`, not a conflict) for a
+ * reason no other evidence states (`HELD`).
+ */
+function mergeReadiness(
   pullRequest: PullRequestSnapshotRecord,
   ciRollup?: CiRollupRecord,
   reviewRollup?: ReviewRollupRecord,
   mergeSnapshot?: MergeSnapshotRecord
-): boolean {
+): 'READY' | 'HELD' | undefined {
   if (
     pullRequest.status !== 'OPEN_READY' ||
     pullRequest.isDraft ||
@@ -949,14 +1027,17 @@ function isReadyToMerge(
     !mergeSnapshot ||
     !evidenceMatchesPullRequestHead(pullRequest, ciRollup, reviewRollup, mergeSnapshot)
   ) {
-    return false;
+    return undefined;
   }
   // A repository without CI reports no checks at all; the platform's own merge
   // state already holds back a pull request whose required checks have not run.
   const checksSatisfied = ciRollup.status === 'PASSING' || (ciRollup.status === 'NO_CHECKS' && !ciRollup.totalCount);
   const reviewSatisfied =
     ['APPROVED', 'SATISFIED', 'NOT_REQUESTED', 'NOT_APPLICABLE'].includes(reviewRollup.status);
-  return checksSatisfied && reviewSatisfied && mergeSnapshot?.status === 'MERGEABLE';
+  if (!checksSatisfied || !reviewSatisfied) return undefined;
+  if (mergeSnapshot.status === 'MERGEABLE') return 'READY';
+  const raw = mergeSnapshot.raw && typeof mergeSnapshot.raw === 'object' ? mergeSnapshot.raw as Record<string, unknown> : {};
+  return mergeSnapshot.status === 'NOT_MERGED' && raw.mergeStateStatus === 'BLOCKED' ? 'HELD' : undefined;
 }
 
 function evidenceMatchesPullRequestHead(
@@ -991,18 +1072,7 @@ function formatCheckSummary(ciRollup?: CiRollupRecord): string | undefined {
 
 /** When the pull request was last read: the time today, the day before that. */
 function formatRefreshLine(value?: string): string | undefined {
-  if (!value) {
-    return undefined;
-  }
-  const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp)) {
-    return undefined;
-  }
-  const read = new Date(timestamp);
-  const today = read.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(undefined, today
-    ? { hour: 'numeric', minute: '2-digit' }
-    : { month: 'short', day: 'numeric' }).format(read);
+  return value ? clockOrDay(value)?.text : undefined;
 }
 
 function countPart(count: number | undefined, label: string): string | undefined {

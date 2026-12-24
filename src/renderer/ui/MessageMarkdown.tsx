@@ -11,42 +11,42 @@ type MarkdownBlock =
 export const MessageMarkdown = memo(function MessageMarkdown({ text }: { text: string }) {
   return (
     <div className="tm-message-markdown">
-      {parseBlocks(text).map((block, index) => {
-        const key = `${block.kind}:${index}`;
-        switch (block.kind) {
-          case 'heading':
-            return block.level <= 2
-              ? <h3 key={key}>{renderInline(block.text)}</h3>
-              : <h4 key={key}>{renderInline(block.text)}</h4>;
-          case 'list': {
-            const Tag = block.ordered ? 'ol' : 'ul';
-            return <Tag key={key}>{block.items.map((item, itemIndex) => <li key={itemIndex}>{renderInline(item)}</li>)}</Tag>;
-          }
-          case 'quote':
-            return <blockquote key={key}>{renderInline(block.text)}</blockquote>;
-          case 'code':
-            return <pre key={key}><code>{block.text}</code></pre>;
-          case 'paragraph':
-            return <p key={key}>{renderInline(block.text)}</p>;
-          case 'table':
-            // A wide table scrolls inside its own frame rather than widening the message.
-            return (
-              <div key={key} className="tm-message-markdown__table">
-                <table>
-                  <thead><tr>{block.header.map((cell, cellIndex) => <th key={cellIndex}>{renderInline(cell)}</th>)}</tr></thead>
-                  <tbody>
-                    {block.rows.map((row, rowIndex) => (
-                      <tr key={rowIndex}>{block.header.map((_cell, cellIndex) => <td key={cellIndex}>{renderInline(row[cellIndex] ?? '')}</td>)}</tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            );
-        }
-      })}
+      {parseBlocks(text).map((block, index) => <Block key={`${block.kind}:${index}`} block={block} />)}
     </div>
   );
 });
+
+/** One block, rendered again only when it changed: while words stream in, the finished blocks above stay as they are. */
+const Block = memo(function Block({ block }: { block: MarkdownBlock }) {
+  switch (block.kind) {
+    case 'heading':
+      return block.level <= 2 ? <h3>{renderInline(block.text)}</h3> : <h4>{renderInline(block.text)}</h4>;
+    case 'list': {
+      const Tag = block.ordered ? 'ol' : 'ul';
+      return <Tag>{block.items.map((item, itemIndex) => <li key={itemIndex}>{renderInline(item)}</li>)}</Tag>;
+    }
+    case 'quote':
+      return <blockquote>{renderInline(block.text)}</blockquote>;
+    case 'code':
+      return <pre><code>{block.text}</code></pre>;
+    case 'paragraph':
+      return <p>{renderInline(block.text)}</p>;
+    case 'table':
+      // A wide table scrolls inside its own frame rather than widening the message.
+      return (
+        <div className="tm-message-markdown__table">
+          <table>
+            <thead><tr>{block.header.map((cell, cellIndex) => <th key={cellIndex}>{renderInline(cell)}</th>)}</tr></thead>
+            <tbody>
+              {block.rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>{block.header.map((_cell, cellIndex) => <td key={cellIndex}>{renderInline(row[cellIndex] ?? '')}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+  }
+}, (previous, next) => JSON.stringify(previous.block) === JSON.stringify(next.block));
 
 function parseBlocks(text: string): MarkdownBlock[] {
   const lines = text.replace(/\r\n?/gu, '\n').split('\n');

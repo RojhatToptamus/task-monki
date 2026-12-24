@@ -1,31 +1,39 @@
-import type { DiscourseDefaultPolicy } from '../../shared/discourse';
-import { DISCOURSE_RESPONSE_MODE_OPTIONS, discourseResponsePolicyLabel } from '../model/discourse';
-import { DiscourseChevronDownIcon, DiscourseModeIcon } from './DiscourseIcons';
+import { ChevronDown } from 'lucide-react';
+import type { AgentRuntimeDescriptor } from '../../shared/agent';
 import { ActionMenu } from './ActionMenu';
+import { ProviderMark } from './ProviderMark';
 
-export function DiscourseModeMenu({ value, disabled, onChange }: {
-  value: DiscourseDefaultPolicy;
+/**
+ * Who answers the next message, as a composer chip led by the agent's mark like every model chip:
+ * the conversation's agent (`CHAT`), or no agent (`NONE`), last. The agent's model is chosen in
+ * the conversation's settings.
+ */
+export function DiscourseModeMenu({ value, agent, disabled, onChange }: {
+  value: 'CHAT' | 'NONE';
+  /** The answering agent's runtime, which names it; absent where the host chooses it (a runner). */
+  agent?: Pick<AgentRuntimeDescriptor, 'displayName' | 'billing'>;
   disabled: boolean;
-  onChange(policy: DiscourseDefaultPolicy): void;
+  onChange(policy: 'CHAT' | 'NONE'): void;
 }) {
+  const name = agent?.displayName ?? 'Agent';
+  const summary = value === 'NONE' ? 'No agent' : name;
   return (
     <ActionMenu
-      className="tm-discourse-mode-menu"
+      className="tm-composer-chip"
       selection="single"
+      side="top"
       align="start"
       disabled={disabled}
-      label={`Conversation: ${discourseResponsePolicyLabel(value)}`}
+      label={`Answered by: ${summary}`}
       trigger={<>
-        <DiscourseModeIcon policy={value} />
-        <span>{discourseResponsePolicyLabel(value)}</span>
-        <DiscourseChevronDownIcon />
+        {value === 'NONE' ? null : <ProviderMark agent={agent} size={13} />}
+        <span>{summary}</span>
+        <ChevronDown size={13} aria-hidden="true" />
       </>}
-      items={DISCOURSE_RESPONSE_MODE_OPTIONS.map((option) => ({
-        label: option.label,
-        description: option.description,
-        pressed: value === option.policy,
-        onSelect: () => onChange(option.policy)
-      }))}
+      items={[
+        { id: 'CHAT', label: name, pressed: value === 'CHAT', onSelect: () => onChange('CHAT') },
+        { id: 'NONE', label: 'No agent', pressed: value === 'NONE', onSelect: () => onChange('NONE') }
+      ]}
     />
   );
 }

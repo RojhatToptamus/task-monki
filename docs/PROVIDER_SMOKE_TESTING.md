@@ -95,7 +95,7 @@ A qualification passes only when all these conditions are true:
 - The source repository remains clean.
 - The checked-out ref and `HEAD` remain unchanged.
 
-Codex, OpenCode, Cursor, and Claude use provider controls. These controls are
+Codex, OpenCode, and Claude use provider controls. These controls are
 not operating-system sandboxes. Grok uses a separate process with its native
 operating-system sandbox. A recorded Claude plan-mode test completed a Write
 tool call. Task Monki therefore treats the prompt and provider mode as guidance,

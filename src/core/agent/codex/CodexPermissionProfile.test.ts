@@ -2,12 +2,14 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import {
   assertCodexPermissionProfileEvidence,
   assertCodexReadOnlyScopeEvidence,
   codexPermissionProfileConfig,
   codexPermissionProfileId,
-  codexReadOnlyScopeProfile
+  codexReadOnlyScopeProfile,
+  codexRuntimeReadRoots
 } from './CodexPermissionProfile';
 
 const systemCryptoConfig = process.platform === 'darwin'
@@ -299,7 +301,7 @@ describe('Codex permission profile', () => {
 
 describe('Codex Discourse read-only permission scope', () => {
   it('hashes an order-independent bounded multi-root scope', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-scope-'));
+    const root = await testDirectory('task-monki-codex-scope-');
     const firstPath = path.join(root, 'first');
     const secondPath = path.join(root, 'second');
     const attachmentPath = path.join(root, 'attachment.txt');
@@ -345,7 +347,7 @@ describe('Codex Discourse read-only permission scope', () => {
   });
 
   it('grants a linked worktree\'s common Git directory read-only, and leaves a checkout\'s own .git alone', async () => {
-    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-git-scope-')));
+    const root = await fs.realpath(await testDirectory('task-monki-codex-git-scope-'));
     const worktree = path.join(root, 'worktree');
     const commonDir = path.join(root, 'repository', '.git');
     const ownGit = path.join(worktree, '.git');
@@ -357,7 +359,7 @@ describe('Codex Discourse read-only permission scope', () => {
     });
 
     const plain = await profile();
-    // Sessions created before Git metadata roots existed keep their attested hash.
+    // Without a Git metadata root the scope keeps its attested hash.
     expect((await profile([])).scopeHash).toBe(plain.scopeHash);
     // A main checkout's .git is already readable and is not a second, overlapping root.
     expect((await profile([ownGit])).scopeHash).toBe(plain.scopeHash);
@@ -371,7 +373,7 @@ describe('Codex Discourse read-only permission scope', () => {
   });
 
   it('rejects broad and overlapping roots and requires exact runtime evidence', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-scope-'));
+    const root = await testDirectory('task-monki-codex-scope-');
     const primaryPath = path.join(root, 'primary');
     const nestedPath = path.join(primaryPath, 'nested');
     await fs.mkdir(nestedPath, { recursive: true });
@@ -414,3 +416,32 @@ describe('Codex Discourse read-only permission scope', () => {
 function nativeAbsolute(...segments: string[]): string {
   return path.join(path.parse(process.cwd()).root, 'private', ...segments);
 }
+
+// Codex runs its own executable again inside its Linux sandbox, so a Codex installed below /opt
+// fails every command unless its folder is granted.
+describe('Codex runtime read roots', () => {
+  it("grants a native distribution's folder, never a root or home", () => {
+    expect(codexRuntimeReadRoots('/opt/codex/bin/codex')).toEqual(['/opt/codex']);
+    expect(codexRuntimeReadRoots('/opt/codex-app/codex')).toEqual(['/opt/codex-app']);
+    // Above `bin/` is home: only `bin/` itself. An executable directly in home or root: nothing.
+    expect(codexRuntimeReadRoots(path.join(os.homedir(), 'bin', 'codex')))
+      .toEqual([path.join(os.homedir(), 'bin')]);
+    expect(codexRuntimeReadRoots(path.join(os.homedir(), 'codex'))).toEqual([]);
+    expect(codexRuntimeReadRoots('/codex')).toEqual([]);
+  });
+
+  it("joins the read-only lane's scope and its hash", async () => {
+    const root = await fs.realpath(await testDirectory('task-monki-codex-runtime-roots-'));
+    const scope = { primaryCwd: root, readOnlyRoots: [] };
+    const without = await codexReadOnlyScopeProfile({ sessionId: 'session-runtime', scope });
+    const granted = await codexReadOnlyScopeProfile({
+      sessionId: 'session-runtime',
+      scope,
+      runtimeReadRoots: ['/opt/task-monki/codex']
+    });
+    expect(granted.scopeHash).not.toBe(without.scopeHash);
+    expect(granted.config.permissions).toMatchObject({
+      [granted.profileId]: { filesystem: { '/opt/task-monki/codex': 'read', [root]: 'read' } }
+    });
+  });
+});

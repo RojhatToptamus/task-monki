@@ -1,7 +1,6 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type {
   AgentRuntimeAdapter,
   StartAgentRuntimeTurn,
@@ -69,10 +68,6 @@ class DiscourseCapableRuntimeAdapter extends ScriptedAgentRuntimeAdapter {
 
   async forkSession(): Promise<never> {
     throw new Error('Discourse does not fork Task sessions.');
-  }
-
-  async syncGoal(): Promise<never> {
-    throw new Error('Discourse does not synchronize Task goals.');
   }
 
   async startRuntimeTurn(
@@ -174,7 +169,7 @@ class DiscourseCapableRuntimeAdapter extends ScriptedAgentRuntimeAdapter {
 
 describe('TaskManagerService discourse runtime composition', () => {
   it('recovers a clean shutdown latch on startup and latches before closing', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-lifecycle-'));
+    const root = await testDirectory('task-monki-lifecycle-');
     const persistence = await openTestPersistence(path.join(root, 'profile'));
     const taskStore = persistence.tasks;
     const runtimeStore = persistence.agentRuntime;
@@ -261,6 +256,84 @@ describe('TaskManagerService discourse runtime composition', () => {
       await send('Make a new check.', ['builtin.lead', 'builtin.skeptic'], answer.id);
       await finish(5, JSON.stringify({ message: 'The answer remains sound.', requestAuthorResponse: false }));
       expect(fixture.runtimeAdapter.runtimeStarts[4]!.run.sessionId).not.toBe(fixture.runtimeAdapter.runtimeStarts[2]!.run.sessionId);
+    } finally { await fixture.service.shutdown(); }
+  });
+
+  it('answers on a connected plan while the person\'s own login is signed out, and Disconnect stops that answer', async () => {
+    const fixture = await createFixture('connection-readiness', undefined, { connectionsRoot: true });
+    try {
+      // The person's own Codex is signed out: its runtime cannot start.
+      const ready = await fixture.runtimeAdapter.preflight();
+      vi.spyOn(fixture.runtimeAdapter, 'preflight').mockResolvedValue({
+        ...ready,
+        readiness: { ...ready.readiness, status: 'AUTHENTICATION_REQUIRED', canStart: false, summary: 'Sign in to Codex.', detail: 'Codex is not signed in.' }
+      });
+      // A ChatGPT plan is connected, and its own process lists its models.
+      const models = await fixture.runtimeAdapter.listModels();
+      fixture.runtimeAdapter.connections = {
+        readAccount: async () => ({ signedIn: true, account: { label: 'maya@example.com', plan: 'Plus' }, accountHash: 'hash-maya' }),
+        startSignIn: async () => { throw new Error('No sign-in here.'); },
+        listModels: async () => models,
+        signOut: async () => undefined,
+        stopConnection: async () => undefined,
+        ownInstall: async () => ({ found: true })
+      };
+      const chatgpt = (await fixture.service.listConnections()).find((connection) => connection.kind === 'chatgpt-plan')!;
+      const record = (await fixture.persistence.connections.get(chatgpt.id))!;
+      await fixture.persistence.connections.update(record.id, record.recordRevision, { state: 'connected', accountHash: 'hash-maya' });
+      await fixture.service.listConnections({ check: true });
+      await fixture.service.setActiveConnection({ runtimeId: 'codex', connectionId: chatgpt.id });
+
+      const { conversationId } = await sendChatMessage(fixture, 'Explain the tradeoff.');
+      await waitFor(() => fixture.runtimeAdapter.runtimeStarts.length === 1);
+      const run = fixture.runtimeAdapter.runtimeStarts[0]!.run;
+      expect(run.billing).toMatchObject({ connectionId: chatgpt.id, kind: 'chatgpt-plan', plan: 'Plus' });
+      await waitForActiveJob(fixture, conversationId, run.id);
+
+      // Disconnect stops the answer through its runtime turn; once the provider confirms, it signs out.
+      const disconnecting = fixture.service.disconnectConnection({ connectionId: chatgpt.id });
+      await waitFor(() => fixture.runtimeAdapter.interruptedRunIds.includes(run.id));
+      expect((await fixture.service.listConnections()).find((connection) => connection.id === chatgpt.id)?.state).toBe('revoked');
+      await fixture.runtimeAdapter.confirmInterrupted(run.id);
+      const disconnected = await disconnecting;
+      expect(disconnected.state).toBe('disconnected');
+      expect(['INTERRUPTED', 'FAILED']).toContain((await fixture.runtimeStore.getRun(run.id))?.status);
+    } finally { await fixture.service.shutdown(); }
+  }, 30_000);
+
+  it('starts a participant\'s fresh session when its connection\'s account changed, as a task turn does', async () => {
+    const fixture = await createFixture('account-change');
+    try {
+      // The person's own Codex login, signed in as one account.
+      const own = await fixture.persistence.connections.create({ id: 'system:codex', kind: 'system', runtimeId: 'codex', state: 'connected' });
+      const signedIn = await fixture.persistence.connections.update(own.id, own.recordRevision, { accountHash: 'hash-maya' });
+      const { conversationId } = await sendChatMessage(fixture, 'Explain the tradeoff.');
+      const finish = async (count: number, body: string) => {
+        await waitFor(() => fixture.runtimeAdapter.runtimeStarts.length === count);
+        const run = fixture.runtimeAdapter.runtimeStarts[count - 1]!.run;
+        await waitForActiveJob(fixture, conversationId, run.id);
+        await fixture.runtimeAdapter.complete(run.id, body);
+        await waitFor(async () => (await fixture.discourseStore.getConversation(conversationId)).waves.every((wave) => wave.status === 'SETTLED'));
+      };
+      const send = async (id: string) => {
+        const preview = await fixture.service.previewDiscourseContext({ conversationId, messageContext: [] });
+        await fixture.service.sendDiscourseMessage({ conversationId, body: id, context: [],
+          clientMessageId: id, policy: 'CHAT', agents: selections('builtin.lead'), previewFingerprint: preview.fingerprint });
+      };
+      await finish(1, 'Latency versus certainty.');
+      const first = fixture.runtimeAdapter.runtimeStarts[0]!.run;
+      expect((await fixture.runtimeStore.getSession(first.sessionId))?.accountHash).toBe('hash-maya');
+      // The login now reports another account: the participant's next answer starts a new session.
+      await fixture.persistence.connections.update(own.id, signedIn.recordRevision, { accountHash: 'hash-priya' });
+      await send('Explain latency.');
+      await finish(2, 'Here is the latency detail.');
+      const second = fixture.runtimeAdapter.runtimeStarts[1]!.run;
+      expect(second.sessionId).not.toBe(first.sessionId);
+      expect((await fixture.runtimeStore.getSession(second.sessionId))?.accountHash).toBe('hash-priya');
+      // The same account again: that session goes on.
+      await send('And certainty?');
+      await finish(3, 'Here is the certainty detail.');
+      expect(fixture.runtimeAdapter.runtimeStarts[2]!.run.sessionId).toBe(second.sessionId);
     } finally { await fixture.service.shutdown(); }
   });
 
@@ -632,8 +705,8 @@ describe('TaskManagerService discourse runtime composition', () => {
   });
 });
 
-async function createFixture(name: string, existingRoot?: string) {
-  const root = existingRoot ?? await fs.mkdtemp(path.join(os.tmpdir(), `task-monki-discourse-${name}-`));
+async function createFixture(name: string, existingRoot?: string, options: { connectionsRoot?: boolean } = {}) {
+  const root = existingRoot ?? await testDirectory(`task-monki-discourse-${name}-`);
   const persistence = await openTestPersistence(path.join(root, 'profile'));
   const taskStore = persistence.tasks;
   const runtimeStore = persistence.agentRuntime;
@@ -644,7 +717,8 @@ async function createFixture(name: string, existingRoot?: string) {
     ...taskManagerPersistenceOptions(persistence),
     agentRuntimeAdapters: [runtimeAdapter],
     discourseStore,
-    discourseWorkspaceRoot: path.join(root, 'discourse-workspaces')
+    discourseWorkspaceRoot: path.join(root, 'discourse-workspaces'),
+    ...(options.connectionsRoot ? { connections: { root: path.join(root, 'profile', 'connections') } } : {})
   });
   await service.init();
   return {

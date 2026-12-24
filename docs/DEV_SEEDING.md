@@ -28,11 +28,11 @@ events. It does not patch task projections by hand.
 ```sh
 npm run dev:seed
 source .local/task-monki-dev-seed/dev-api.env
-npm run dev:api
+npm run dev:host
 npm run dev:renderer
 ```
 
-The browser renderer uses the Vite same-origin `/api` proxy. `dev:api` writes a
+The browser renderer uses the Vite same-origin `/api` proxy. `dev:host` writes a
 short-lived private proxy token outside the repository, and Vite reads it on
 each request, so restart the API without copying credentials into the browser
 or an environment file. Use the printed `127.0.0.1` renderer URL; other origins
@@ -106,6 +106,3 @@ instead of manually constructing state in the app:
 3. Add or update `src/dev/seedData.integration.test.ts` to assert the resulting selector or
    view-model output.
 4. Regenerate with `npm run dev:seed` and test the UI against the new slug.
-
-`scripts/serve-readme-screenshot-data.mjs` is screenshot-only legacy fixture
-data. It is not the authoritative workflow seed path.

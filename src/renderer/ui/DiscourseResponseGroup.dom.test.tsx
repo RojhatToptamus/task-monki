@@ -1,17 +1,19 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { DiscourseConversationAggregateRecord, DiscourseResponseWaveRecord } from '../../shared/discourse';
 import { DiscourseResponseGroup } from './DiscourseResponseGroup';
-import { taskManagerApi } from '../api/taskManagerClient';
+import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 
-vi.mock('../api/taskManagerClient', () => ({ taskManagerApi: { readArtifact: vi.fn() } }));
+const hostOps = { readArtifact: vi.fn() };
+
+const render = renderWithHost(testHost(hostOps));
 
 describe('Discourse response lifecycle', () => {
   it('does not describe preserved completed answers as missing when an earlier discussion paused', () => {
-    const wave = { id: 'wave', policy: 'TEAM', status: 'SETTLED', outcome: 'PARTIAL', settlementReason: 'NEEDS_USER',
+    const wave = { id: 'wave', status: 'SETTLED', outcome: 'PARTIAL', settlementReason: 'STOPPED',
       dispatchGate: { status: 'READY' } } as DiscourseResponseWaveRecord;
-    const aggregate = { waves: [wave], concerns: [], jobs: [{ id: 'comparison', waveId: 'wave',
-      role: 'COMPARE', status: 'COMPLETED', assignment: { displayNameSnapshot: 'C' } }]
+    const aggregate = { waves: [wave], jobs: [{ id: 'peer', waveId: 'wave',
+      status: 'COMPLETED', assignment: { displayNameSnapshot: 'B', assignmentRole: 'REVIEWER' } }]
     } as unknown as DiscourseConversationAggregateRecord;
     render(<DiscourseResponseGroup wave={wave} aggregate={aggregate} streamDrafts={{}}
       onRetry={vi.fn()} onConfirm={vi.fn()} onStop={vi.fn()} />);
@@ -20,17 +22,17 @@ describe('Discourse response lifecycle', () => {
   });
 
   it('keeps a completed turn quiet rather than declaring the user decision resolved', () => {
-    const wave = { id: 'wave', policy: 'CHAT', status: 'SETTLED', outcome: 'COMPLETE',
+    const wave = { id: 'wave', status: 'SETTLED', outcome: 'COMPLETE',
       dispatchGate: { status: 'READY' } } as DiscourseResponseWaveRecord;
-    const aggregate = { waves: [wave], jobs: [], concerns: [] } as unknown as DiscourseConversationAggregateRecord;
+    const aggregate = { waves: [wave], jobs: [] } as unknown as DiscourseConversationAggregateRecord;
     const view = render(<DiscourseResponseGroup wave={wave} aggregate={aggregate} streamDrafts={{}}
       onRetry={vi.fn()} onConfirm={vi.fn()} onStop={vi.fn()} />);
     expect(view.container.textContent).toBe('');
   });
 
   it('keeps peer control fields private and leaves Stop to the composer', () => {
-    const wave = { id: 'wave', policy: 'CHAT', status: 'RUNNING', dispatchGate: { status: 'READY' } } as DiscourseResponseWaveRecord;
-    const aggregate = { waves: [wave], concerns: [], jobs: [{ id: 'peer', waveId: 'wave', role: 'ANSWER',
+    const wave = { id: 'wave', status: 'RUNNING', dispatchGate: { status: 'READY' } } as DiscourseResponseWaveRecord;
+    const aggregate = { waves: [wave], jobs: [{ id: 'peer', waveId: 'wave',
       status: 'RUNNING', assignment: { displayNameSnapshot: 'B', assignmentRole: 'REVIEWER' } }] } as unknown as DiscourseConversationAggregateRecord;
     const stop = vi.fn();
     render(<DiscourseResponseGroup wave={wave} aggregate={aggregate}
@@ -44,12 +46,12 @@ describe('Discourse response lifecycle', () => {
   });
 
   it('restores stopped partial output without presenting it as a completed answer', async () => {
-    vi.mocked(taskManagerApi.readArtifact).mockResolvedValue('First, make cancellation idempotent.');
-    const wave = { id: 'wave', policy: 'CHAT', status: 'SETTLED', outcome: 'CANCELED', settlementReason: 'STOPPED',
+    vi.mocked(hostOps.readArtifact).mockResolvedValue('First, make cancellation idempotent.');
+    const wave = { id: 'wave', status: 'SETTLED', outcome: 'CANCELED', settlementReason: 'STOPPED',
       dispatchGate: { status: 'READY' } } as DiscourseResponseWaveRecord;
-    const aggregate = { waves: [wave], concerns: [], jobs: [{ id: 'main', waveId: 'wave', role: 'ANSWER',
+    const aggregate = { waves: [wave], jobs: [{ id: 'main', waveId: 'wave',
       status: 'CANCELED', outputArtifactId: 'partial', assignment: { model: 'gpt-6-astra', assignmentRole: 'PRIMARY' } },
-      { id: 'unstarted', waveId: 'wave', role: 'ANSWER', status: 'CANCELED',
+      { id: 'unstarted', waveId: 'wave', status: 'CANCELED',
         assignment: { model: 'grok', assignmentRole: 'PRIMARY' } }] } as unknown as DiscourseConversationAggregateRecord;
     const retry = vi.fn();
     render(<DiscourseResponseGroup wave={wave} aggregate={aggregate} streamDrafts={{}} onRetry={retry} onConfirm={vi.fn()} onStop={vi.fn()} />);
@@ -57,13 +59,13 @@ describe('Discourse response lifecycle', () => {
     expect(screen.getByText(/not a completed answer/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ask again' }));
     expect(retry).toHaveBeenCalledWith('wave');
-    expect(taskManagerApi.readArtifact).toHaveBeenCalledWith({ artifactId: 'partial' });
+    expect(hostOps.readArtifact).toHaveBeenCalledWith({ artifactId: 'partial' });
   });
 
   it('requires explicit confirmation after context changes and keeps cancellation available', () => {
-    const wave = { id: 'wave', policy: 'CHAT', status: 'PLANNED',
+    const wave = { id: 'wave', status: 'PLANNED',
       dispatchGate: { status: 'RECONFIRMATION_REQUIRED' } } as DiscourseResponseWaveRecord;
-    const aggregate = { waves: [wave], concerns: [], jobs: [] } as unknown as DiscourseConversationAggregateRecord;
+    const aggregate = { waves: [wave], jobs: [] } as unknown as DiscourseConversationAggregateRecord;
     const confirm = vi.fn(), stop = vi.fn();
     render(<DiscourseResponseGroup wave={wave} aggregate={aggregate} streamDrafts={{}}
       onRetry={vi.fn()} onConfirm={confirm} onStop={stop} />);

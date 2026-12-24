@@ -5,11 +5,15 @@ import type {
   PullRequestReply,
   ReplyToPullRequestResult
 } from '../../shared/contracts';
+import { mergeHoldLine } from '../model/prStatus';
 import type { ReplyDraft } from '../model/pullRequestFeedback';
 import { REVIEW_OUTCOME_LABELS } from '../model/reviewRounds';
 import { useDialogFocusBoundary } from './dialogFocus';
+import { usePresenceProps } from './presence';
+import { Bone, Skeleton } from './Skeleton';
 import { AnswerQuote } from './ReviewRound';
 import { StatusGlyph } from './StatusBadge';
+import { ActionButton, ActionError, useAction } from './useAction';
 
 /** A method's segment and the verb its merge button says, in the platform's words. */
 const METHOD_WORDS: Record<'GitHub' | 'GitLab', Record<PullRequestMergeMethod, { segment: string; action: string }>> = {
@@ -34,6 +38,7 @@ export function MergePullRequestModal({
   platform,
   noun,
   headSha,
+  url,
   ownBranch,
   loadOptions,
   onSubmit,
@@ -44,6 +49,8 @@ export function MergePullRequestModal({
   /** "pull request" or "merge request". */
   noun: string;
   headSha: string;
+  /** The pull request's page, where the person goes when GitHub holds the merge. */
+  url?: string;
   /** Task Monki's own task branch: deleting it with the merge is the default. Someone else's branch is theirs to keep. */
   ownBranch: boolean;
   loadOptions(): Promise<PullRequestMergeOptions>;
@@ -54,9 +61,11 @@ export function MergePullRequestModal({
   const [options, setOptions] = useState<PullRequestMergeOptions>();
   const [method, setMethod] = useState<PullRequestMergeMethod>();
   const [deleteBranch, setDeleteBranch] = useState(ownBranch);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const merge = useAction();
+  const busy = Boolean(merge.running);
+  const [loadError, setLoadError] = useState<string>();
   const panelRef = useRef<HTMLFormElement>(null);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({ dialogRef: panelRef, fallbackReturnFocusRef, busy, onClose: onCancel });
   // Read once when the dialog opens; the merge itself is checked again by the platform.
   const load = useRef(loadOptions);
@@ -68,23 +77,19 @@ export function MergePullRequestModal({
         setOptions(loaded);
         setMethod(loaded.defaultMethod);
       },
-      (caught: unknown) => { if (!canceled) setError(caught instanceof Error ? caught.message : `Could not read how this ${noun} can merge.`); }
+      (caught: unknown) => { if (!canceled) setLoadError(caught instanceof Error ? caught.message : `Could not read how this ${noun} can merge.`); }
     );
     return () => { canceled = true; };
   }, [noun]);
+  // Until the platform answers, the dialog reads it: its branches wait as bones, and Merge waits (DESIGN.md 6.6).
+  const reading = !options && !loadError;
   const words = METHOD_WORDS[platform];
-  const offersDelete = Boolean(options?.canDeleteBranch && !options.deletesBranchOnMerge);
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  // GitHub's word on this person merging this head now: when it holds the merge, the reason replaces the choices.
+  const held = options?.gate ? mergeHoldLine(options.gate, { headSha, ...(options.base ? { base: options.base } : {}) }) : undefined;
+  const offersDelete = Boolean(!held && options?.canDeleteBranch && !options.deletesBranchOnMerge);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!method || busy) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await onSubmit(method, offersDelete && deleteBranch);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : `Could not merge the ${noun}.`);
-      setBusy(false);
-    }
+    if (method && !held) void merge.run(() => onSubmit(method, offersDelete && deleteBranch));
   };
   const moveMethod = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!options || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -97,17 +102,23 @@ export function MergePullRequestModal({
   };
 
   return (
-    <div className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="merge-pr-title">
+    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="merge-pr-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
-      <form ref={panelRef} className="tm-modal__panel tm-merge-modal" tabIndex={-1} onSubmit={(event) => void submit(event)}>
+      <form ref={panelRef} className="tm-modal__panel tm-merge-modal" tabIndex={-1} onSubmit={submit} aria-busy={reading || undefined}>
         <h3 id="merge-pr-title">Merge {noun}</h3>
         <p className="tm-merge-modal__branches">
+          {reading ? <Skeleton><Bone size="short" /><span aria-hidden="true">→</span><Bone size="short" /></Skeleton> : null}
           {options?.head ? <code>{options.head}</code> : null}
           {options?.head && options.base ? <span aria-hidden="true">→</span> : null}
           {options?.base ? <code>{options.base}</code> : null}
           <code className="tm-merge-modal__sha" title={headSha}>{headSha.slice(0, 7)}</code>
         </p>
-        {options && options.methods.length > 1 ? (
+        {held ? (
+          <p className="tm-merge-modal__held" role="status">
+            {held}{url ? <> <a href={url} target="_blank" rel="noreferrer">Open on {platform}</a></> : null}
+          </p>
+        ) : null}
+        {options && !held && options.methods.length > 1 ? (
           <div className="segmented tm-merge-modal__methods" role="group" aria-label="Merge method" onKeyDown={moveMethod}>
             {options.methods.map((candidate) => (
               <button key={candidate} type="button" className="segmented__btn" aria-pressed={method === candidate}
@@ -123,12 +134,12 @@ export function MergePullRequestModal({
             <span>Delete <code>{options.head}</code></span>
           </label>
         ) : null}
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
+        <ActionError error={merge.error} />
         <div className="tm-modal__actions">
           <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>Cancel</button>
-          <button type="submit" className="primary-button" disabled={busy || !method}>
-            {busy ? 'Merging…' : method ? words[method].action : 'Merge'}
-          </button>
+          <ActionButton action={merge} type="submit" className="primary-button" label={method ? words[method].action : 'Merge'} busyLabel="Merging…"
+            disabled={!method || Boolean(held)} />
         </div>
       </form>
     </div>
@@ -173,13 +184,25 @@ export function ReplyToReviewersModal({
     drafts.map((draft) => [draft.discussionId, { include: true, body: draft.body, resolve: false }])
   ));
   const [asked, setAsked] = useState<Set<string>>(() => new Set(reviewers));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const post = useAction();
+  const busy = Boolean(post.running);
   const [failed, setFailed] = useState<ReplyToPullRequestResult['failed']>([]);
   const [posted, setPosted] = useState<Set<string>>(() => new Set());
   // The drafts as the dialog opened: a reply that lands leaves the live drafts, and what became of it stays in view here.
   const [shown] = useState(drafts);
+  // A reply the person has not changed follows its draft: the change it says may be read after the dialog opened.
+  const [seeded, setSeeded] = useState(drafts);
+  if (drafts !== seeded) {
+    const before = new Map(seeded.map((draft) => [draft.discussionId, draft.body]));
+    const followed = drafts.filter((draft) => before.has(draft.discussionId) && draft.body !== before.get(draft.discussionId)
+      && replies[draft.discussionId]?.body === before.get(draft.discussionId));
+    setSeeded(drafts);
+    if (followed.length > 0) {
+      setReplies((current) => ({ ...current, ...Object.fromEntries(followed.map((draft) => [draft.discussionId, { ...current[draft.discussionId]!, body: draft.body }])) }));
+    }
+  }
   const panelRef = useRef<HTMLFormElement>(null);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({ dialogRef: panelRef, fallbackReturnFocusRef, busy, onClose: onCancel });
   const remaining = shown.filter((draft) => !posted.has(draft.discussionId));
   const chosen = remaining.filter((draft) => replies[draft.discussionId]?.include);
@@ -190,12 +213,10 @@ export function ReplyToReviewersModal({
   // Why posting waits, said once: a chosen reply with no words, or nothing chosen.
   const reason = done ? undefined : empty ? 'Write each reply first' : count === 0 && asked.size === 0 ? 'Choose a reply first' : undefined;
   const update = (id: string, change: Partial<ReplyState>) => setReplies((current) => ({ ...current, [id]: { ...current[id]!, ...change } }));
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || done || reason) return;
-    setBusy(true);
-    setError(undefined);
-    try {
+    if (done || reason) return;
+    void post.run(async () => {
       const result = await onSubmit(
         chosen.map((draft) => ({ discussionId: draft.discussionId, body: replies[draft.discussionId]!.body.trim(), resolve: replies[draft.discussionId]!.resolve })),
         [...asked]
@@ -210,19 +231,15 @@ export function ReplyToReviewersModal({
       setPosted((current) => new Set([...current, ...chosen.map((draft) => draft.discussionId).filter((id) => !refused.has(id))]));
       if (result.requested.length > 0) setAsked(new Set());
       setFailed(result.failed);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not post the replies.');
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   const label = count === 0 ? (asked.size > 0 ? 'Ask for review' : 'Post replies')
     : `Post ${count} ${count === 1 ? 'reply' : 'replies'}`;
 
   return (
-    <div className="tm-modal tm-modal--top" role="dialog" aria-modal="true" aria-labelledby="reply-pr-title">
+    <div {...presence} className="tm-modal tm-modal--top" role="dialog" aria-modal="true" aria-labelledby="reply-pr-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
-      <form ref={panelRef} className="tm-modal__panel tm-reply-modal" tabIndex={-1} onSubmit={(event) => void submit(event)}>
+      <form ref={panelRef} className="tm-modal__panel tm-reply-modal" tabIndex={-1} onSubmit={submit}>
         <h3 id="reply-pr-title">Reply on {platform}</h3>
         <div className="tm-reply-modal__list">
           {shown.map((draft) => {
@@ -289,14 +306,12 @@ export function ReplyToReviewersModal({
         {failed.filter((failure) => failure.reviewer).map((failure) => (
           <p key={failure.reviewer} className="form-error" role="alert">{failure.error}</p>
         ))}
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <ActionError error={post.error} />
         <div className="tm-modal__actions">
           <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>{posted.size > 0 ? 'Close' : 'Cancel'}</button>
           {done ? null : (
-            <button type="submit" className="primary-button" disabled={busy || Boolean(reason)}
-              aria-describedby={reason ? 'reply-pr-reason' : undefined}>
-              {busy ? 'Posting…' : label}
-            </button>
+            <ActionButton action={post} type="submit" className="primary-button" label={label} busyLabel="Posting…" disabled={Boolean(reason)}
+              aria-describedby={reason ? 'reply-pr-reason' : undefined} />
           )}
         </div>
         {reason ? <p id="reply-pr-reason" className="tm-slot__reason">{reason}</p> : null}

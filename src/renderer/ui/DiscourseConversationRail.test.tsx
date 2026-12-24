@@ -10,7 +10,7 @@ describe('DiscourseConversationRail', () => {
       id: 'conversation-1',
       title: 'Review provider routing',
       status: 'OPEN',
-      defaultPolicy: 'TEAM',
+      defaultPolicy: 'CHAT',
       participantIds: [],
       latestOrdinal: 4,
       readOrdinal: 2,

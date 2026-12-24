@@ -20,7 +20,6 @@ export interface DiscourseJobBudgetInput {
   exactTargets: DiscourseBudgetMeasure;
   contextReferences: DiscourseReferenceBudgetMeasure[];
   transcript: DiscourseBudgetMeasure & { messageCount: number };
-  summary: DiscourseBudgetMeasure;
   phaseVisibleOutputs: DiscourseBudgetMeasure;
   cumulativeWaveOutputBytes: number;
 }
@@ -34,7 +33,6 @@ export type DiscourseBudgetViolationCode =
   | 'TRANSCRIPT_MESSAGE_COUNT'
   | 'TRANSCRIPT_BYTES'
   | 'TRANSCRIPT_TOKENS'
-  | 'SUMMARY_BYTES'
   | 'WAVE_OUTPUT_BYTES'
   | 'PROMPT_TOKEN_BUDGET';
 
@@ -84,7 +82,6 @@ export function assessDiscourseJobBudget(
     input.humanMessage,
     input.exactTargets,
     input.transcript,
-    input.summary,
     input.phaseVisibleOutputs
   ];
   const inputBytes = sum(measures.map((measure) => measure.bytes)) + referenceBytes;
@@ -149,12 +146,6 @@ export function assessDiscourseJobBudget(
   );
   addViolation(
     violations,
-    'SUMMARY_BYTES',
-    input.summary.bytes,
-    DISCOURSE_LIMITS.maxSummaryBytes
-  );
-  addViolation(
-    violations,
     'WAVE_OUTPUT_BYTES',
     input.cumulativeWaveOutputBytes,
     DISCOURSE_LIMITS.maxWaveOutputBytes
@@ -192,7 +183,6 @@ function validateInput(input: DiscourseJobBudgetInput): void {
       input.exactTargets,
       ...input.contextReferences,
       input.transcript,
-      input.summary,
       input.phaseVisibleOutputs
     ].flatMap((measure) => [measure.bytes, measure.estimatedTokens])
   ];

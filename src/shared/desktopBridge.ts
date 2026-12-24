@@ -1,0 +1,50 @@
+import type { ClipboardAttachmentImage } from './attachments';
+import type { GitHostLinkStatus } from './gitHost';
+import type { HostStatus } from './host/desktopHost';
+
+/**
+ * This computer's GitLab link: main holds it and lends its token per operation to the host. The page
+ * starts and ends it here and never sees a token, except the one the person pastes, which goes
+ * straight to main.
+ */
+export interface GitLabLinkBridge {
+  status(): Promise<GitHostLinkStatus>;
+  /** Links with a pasted access token, which main checks once and keeps. */
+  connect(token: string): Promise<GitHostLinkStatus>;
+  disconnect(): Promise<GitHostLinkStatus>;
+  onStatus(listener: (status: GitHostLinkStatus) => void): () => void;
+}
+
+/**
+ * The desktop's bridge to main: This computer's host port and status, and the native actions
+ * that need the person's own machine. Every host operation travels on the port.
+ */
+export interface TaskMonkiDesktopBridge {
+  /**
+   * Asks main for a port to This computer's host. Once the host is ready, the port arrives as a window
+   * message carrying `request`, so the page takes only the port it asked for.
+   */
+  connectHost(request: number): Promise<HostStatus>;
+  onHostStatus(listener: (status: HostStatus) => void): () => void;
+  /** The stopped state's steps: Restart, and Show data folder for data it could not read. */
+  restartHost(): Promise<void>;
+  revealData(): Promise<void>;
+  native: {
+    chooseRepositoryFolder(): Promise<string | undefined>;
+    readClipboardImage(): Promise<ClipboardAttachmentImage | undefined>;
+  };
+  /**
+   * Connections' keys: pasted into main's own keychain through this bridge, never a host
+   * operation. Main keeps a key as `safeStorage` ciphertext and tells This computer's host, which
+   * checks it once and says so with `connection.updated`. Present where main keeps keys: a
+   * capability the page offers Add key by.
+   */
+  connectionKeys?: {
+    /** Whether this system keeps keys in an OS keychain; where it does not (Linux's `basic_text`), Add key is refused. */
+    available(): Promise<boolean>;
+    /** Keeps a key for a key connection, replacing any it had; resolves with its last four characters. */
+    save(input: { connectionId: string; key: string }): Promise<{ lastFour: string }>;
+  };
+  /** Present where main holds the link: a capability the page offers GitLab's row by. */
+  gitLab?: GitLabLinkBridge;
+}

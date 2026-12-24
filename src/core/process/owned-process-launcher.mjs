@@ -27,7 +27,8 @@ process.on('message', (message) => {
     !command.env ||
     typeof command.env !== 'object' ||
     (command.windowsVerbatimArguments !== undefined &&
-      command.windowsVerbatimArguments !== true)
+      command.windowsVerbatimArguments !== true) ||
+    (command.descriptor3 !== undefined && typeof command.descriptor3 !== 'string')
   ) {
     process.stderr.write('Owned process launcher received an invalid launch contract.\n');
     process.exit(2);
@@ -46,11 +47,18 @@ function launch(command) {
   target = spawn(command.executable, command.argv, {
     cwd: command.cwd,
     env: command.env,
-    stdio: ['pipe', 'pipe', 'pipe'],
+    // Descriptor 3, when the contract carries it, is a pipe written once and closed: a secret
+    // reaches the target there, never through its environment or command line.
+    stdio: command.descriptor3 === undefined ? ['pipe', 'pipe', 'pipe'] : ['pipe', 'pipe', 'pipe', 'pipe'],
     detached: process.platform !== 'win32',
     windowsHide: true,
     windowsVerbatimArguments: command.windowsVerbatimArguments === true
   });
+  if (command.descriptor3 !== undefined) {
+    // A target that never reads it closes the pipe on exit; that is no failure.
+    target.stdio[3].on('error', () => undefined);
+    target.stdio[3].end(command.descriptor3);
+  }
   process.stdin.pipe(target.stdin);
   target.stdout.pipe(process.stdout);
   target.stderr.pipe(process.stderr);

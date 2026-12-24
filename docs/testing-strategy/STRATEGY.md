@@ -18,7 +18,7 @@ projection, and post-run Git evidence.
 
 The provider boundary is a local deterministic Node child that speaks ACP v1.
 It is deliberately not a fake store adapter and deliberately not evidence that
-Grok, Claude, Cursor, Codex, OpenCode, or another live provider works.
+Grok, Claude, Codex, OpenCode, or another live provider works.
 
 The runner creates and owns:
 
@@ -182,9 +182,12 @@ service/UI shutdown, process joins, and root removal.
 High-volume provider output remains in bounded artifacts and is not itself a
 reason to rebuild client state. The renderer initially reads a compact board
 snapshot and reads the selected task's ownership graph only while its detail is
-open. `run.output` invalidations and activity from hidden tasks therefore do
-not request either read. Activity for the selected open task is coalesced to at
-most one detail refresh per second so live plan/tool progress remains visible.
+open. `run.output` events and activity from hidden tasks therefore do not
+request either read. Adapters flush streamed output about four times a second;
+clients receive the agent's message text with its `run.output` event, and the
+open task's running turn shows it until a read brings the stored item. Activity
+for the selected open task is coalesced to at most one detail refresh per second
+so live plan/tool progress remains visible.
 Terminal, interaction, task, Git, recovery-required, and ambiguous-mutation
 state invalidations refresh the board promptly and refresh matching open detail.
 App-scoped fallback polling refreshes both reads while detail is open. Preview

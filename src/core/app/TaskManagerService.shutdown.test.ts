@@ -1,3 +1,4 @@
+import { CODEX_RUNTIME_DESCRIPTOR } from '../agent/codex/codexCapabilities';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS } from '../../shared/contracts';
 import { TaskManagerService } from './TaskManagerService';
@@ -72,6 +73,9 @@ describe('TaskManagerService shutdown coordination', () => {
       'preview-started',
       'preview-finished'
     ]);
+    // Shut down twice, each owner goes once.
+    await service.shutdown();
+    expect(events.filter((event) => event === 'agent-started')).toHaveLength(1);
   });
 
   it('makes initialization single-flight and lets shutdown cancel later startup stages', async () => {
@@ -219,7 +223,7 @@ describe('TaskManagerService shutdown coordination', () => {
       store: { close(): Promise<void>; snapshot(): Promise<{ runs: [] }> };
       browserDevAgentBoundary: boolean;
       runtimeRegistry: {
-        require(runtimeId: string): { descriptor: { displayName: string }; shutdown(): Promise<void> };
+        require(runtimeId: string): { descriptor: typeof CODEX_RUNTIME_DESCRIPTOR; shutdown(): Promise<void> };
         initialize(runtimeIds: readonly string[]): Promise<[]>;
       };
       appSettings: typeof DEFAULT_TASK_MANAGER_APP_SETTINGS;
@@ -249,7 +253,7 @@ describe('TaskManagerService shutdown coordination', () => {
     internals.browserDevAgentBoundary = false;
     internals.runtimeRegistry = {
       require: () => ({
-        descriptor: { displayName: 'Codex' },
+        descriptor: CODEX_RUNTIME_DESCRIPTOR,
         shutdown: () => Promise.resolve()
       }),
       initialize: () => Promise.resolve([])
@@ -262,11 +266,7 @@ describe('TaskManagerService shutdown coordination', () => {
       async update() {
         return {
           ...structuredClone(DEFAULT_TASK_MANAGER_APP_SETTINGS),
-          codexExternalTools: {
-            webSearchMode: 'cached',
-            mcpServers: 'disabled',
-            apps: 'disabled'
-          }
+          runtimeOptions: { codex: { webSearch: 'cached' } }
         };
       }
     };
@@ -298,7 +298,7 @@ describe('TaskManagerService shutdown coordination', () => {
     internals.events = { emit() {} };
 
     const update = service.updateAppSettings({
-      codexExternalTools: { webSearchMode: 'cached' }
+      runtimeOptions: { codex: { webSearch: 'cached' } }
     });
     await Promise.race([
       settingsRestartStarted,
@@ -443,6 +443,7 @@ function initializeRuntimeLifecycle(service: TaskManagerService): void {
     },
     postRunEvidenceTasks: new Map<string, Promise<void>>(),
     promptRefiner: { beginShutdown: () => Promise.resolve() },
+    connections: { shutdown: () => Promise.resolve() },
     disposeAgentEventListener: () => undefined
   });
 }

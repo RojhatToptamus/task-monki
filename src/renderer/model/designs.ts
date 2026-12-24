@@ -1,7 +1,6 @@
 import type {
   AgentModel,
   AgentRuntimeState,
-  AppUpdateEvent,
   AgentRuntimeCatalog,
   DesignCanvasTarget,
   DesignConversationPage,
@@ -13,6 +12,7 @@ import type {
 import type { DesignCanvasBounds } from '../../shared/designCanvas';
 import { projectAgentExecutionSupport } from '../../shared/agentExecutionSupport';
 import { buildOverviewRunActivityRows, type OverviewActivityRow } from './overviewRunActivity';
+import { runtimeFact } from './runtimeReadiness';
 import { buildRunActivityProjection } from './runActivity';
 
 export type DesignProjectStatus = DesignStatus | 'RUNNING';
@@ -122,20 +122,20 @@ export function designProjectStatus(project: DesignProjectDetail): DesignProject
   return project.design.status;
 }
 
-export function sortedDesignProjects(
-  projects: readonly DesignProjectSummary[]
-): DesignProjectSummary[] {
+export function sortedDesignProjects<T extends DesignProjectSummary>(
+  projects: readonly T[]
+): T[] {
   return [...projects].sort(
     (left, right) =>
       right.updatedAt.localeCompare(left.updatedAt) || left.title.localeCompare(right.title)
   );
 }
 
-export function visibleDesignProjects(
-  projects: readonly DesignProjectSummary[],
+export function visibleDesignProjects<T extends DesignProjectSummary>(
+  projects: readonly T[],
   query: string,
   filter: DesignHistoryFilter
-): DesignProjectSummary[] {
+): T[] {
   const normalized = query.trim().toLocaleLowerCase();
   return sortedDesignProjects(projects).filter((project) => {
     const matchesQuery = !normalized || project.title.toLocaleLowerCase().includes(normalized);
@@ -218,51 +218,24 @@ export function designCanvasPresentation(input: {
   };
 }
 
-export function designCanvasClientEvent(
-  event: AppUpdateEvent
-): DesignCanvasClientEvent | undefined {
-  if (event.type !== 'design.updated' || event.scope.kind !== 'DESIGN') {
-    return undefined;
-  }
-  const payload = objectRecord(event.payload);
-  const canvasEvent = objectRecord(payload?.canvasEvent);
-  if (
-    !payload ||
-    !canvasEvent ||
-    payload.reason !== canvasEvent.type ||
-    canvasEvent.designId !== event.scope.designId ||
-    event.taskId !== event.scope.designId
-  ) {
-    return undefined;
-  }
-  if (canvasEvent.type === 'external-link-requested') {
-    const pendingId = boundedNonEmptyString(canvasEvent.pendingId, 128);
-    const destinationHost = boundedNonEmptyString(canvasEvent.destinationHost, 512);
+/**
+ * What the canvas asks of the page, from its own events, within bounds: a link to approve
+ * by the host it names, or a revision that did not load.
+ */
+export function designCanvasClientEvent(event: unknown): DesignCanvasClientEvent | undefined {
+  const value = objectRecord(event);
+  const designId = boundedNonEmptyString(value?.designId, 128);
+  if (!value || !designId) return undefined;
+  if (value.type === 'external-link-requested') {
+    const pendingId = boundedNonEmptyString(value.pendingId, 128);
+    const destinationHost = boundedNonEmptyString(value.destinationHost, 512);
     if (!pendingId || !destinationHost) return undefined;
-    return {
-      kind: 'EXTERNAL_LINK_REQUESTED',
-      request: {
-        designId: event.scope.designId,
-        pendingId,
-        destinationHost
-      }
-    };
+    return { kind: 'EXTERNAL_LINK_REQUESTED', request: { designId, pendingId, destinationHost } };
   }
-  if (canvasEvent.type === 'load-failed') {
-    const generationId = boundedNonEmptyString(canvasEvent.generationId, 128);
-    const failureReason = boundedNonEmptyString(canvasEvent.reason, 2_000);
-    if (
-      !generationId ||
-      !failureReason ||
-      event.previewGenerationId !== generationId
-    ) {
-      return undefined;
-    }
-    return {
-      kind: 'LOAD_FAILED',
-      designId: event.scope.designId,
-      generationId
-    };
+  if (value.type === 'load-failed') {
+    const generationId = boundedNonEmptyString(value.generationId, 128);
+    if (!generationId || !boundedNonEmptyString(value.reason, 2_000)) return undefined;
+    return { kind: 'LOAD_FAILED', designId, generationId };
   }
   return undefined;
 }
@@ -386,9 +359,8 @@ export function designRuntimeUnavailableReason(
   models: readonly AgentModel[]
 ): string | undefined {
   const runtimeId = runtime.preflight.runtime.id;
-  if (!runtime.preflight.readiness.canStart) {
-    return runtime.preflight.readiness.detail || runtime.preflight.readiness.summary;
-  }
+  // Why it cannot start, in Task Monki's few words, as every composer says it (DESIGN.md 5).
+  if (!runtime.preflight.readiness.canStart) return runtimeFact(runtime).text;
   if (
     runtime.preflight.capabilities.modelCatalog.activation === 'EXPLICIT' &&
     runtime.preflight.readiness.checks.modelCatalog !== 'AVAILABLE'

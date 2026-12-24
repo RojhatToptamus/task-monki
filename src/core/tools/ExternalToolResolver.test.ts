@@ -2,21 +2,18 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TASK_MONKI_CODEX_BIN_ENV } from '../agent/codex/CodexRuntimeResolver';
-import { writeOutputExecutable } from '../../testSupport/fakeExecutable';
+import { testDirectory } from '../../testSupport/testDirectory';
+import { writeNodeExecutable, writeOutputExecutable } from '../../testSupport/fakeExecutable';
 import { ExternalToolResolver, resolveConfiguredExecutable } from './ExternalToolResolver';
 import type { ExternalExecutablePathSettings } from '../../shared/agent';
 
 const autoSettings: ExternalExecutablePathSettings = {
-  gitExecutablePath: null,
-  codexExecutablePath: null,
-  ghExecutablePath: null,
-  glabExecutablePath: null
+  gitExecutablePath: null
 };
 
 describe('ExternalToolResolver', () => {
   it('auto-detects tools from PATH and reports live versions', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-tools-'));
+    const dir = await testDirectory('task-monki-tools-');
     const git = await writeOutputExecutable(dir, 'git', 'git version 9.9.9');
     const resolver = new ExternalToolResolver({
       cwd: dir,
@@ -38,7 +35,7 @@ describe('ExternalToolResolver', () => {
   });
 
   it('auto-detects tools without discarding the full process environment', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-tools-full-env-'));
+    const dir = await testDirectory('task-monki-tools-full-env-');
     const git = await writeOutputExecutable(dir, 'git', 'git version full-env');
     const resolver = new ExternalToolResolver({
       cwd: dir,
@@ -55,41 +52,41 @@ describe('ExternalToolResolver', () => {
   });
 
   it('uses explicit custom settings paths', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-tools-custom-'));
-    const codex = await writeOutputExecutable(dir, 'custom-codex', 'codex-cli 1.2.3');
+    const dir = await testDirectory('task-monki-tools-custom-');
+    const git = await writeOutputExecutable(dir, 'custom-git', 'git version 1.2.3');
     const resolver = new ExternalToolResolver({ cwd: dir, env: { PATH: '' } });
 
-    const result = await resolver.probe('codex', {
+    const result = await resolver.probe('git', {
       ...autoSettings,
-      codexExecutablePath: codex
+      gitExecutablePath: git
     });
 
     expect(result).toMatchObject({
-      tool: 'codex',
+      tool: 'git',
       source: 'settings',
-      configuredPath: codex,
-      executable: codex,
-      resolvedPath: codex,
+      configuredPath: git,
+      executable: git,
+      resolvedPath: git,
       status: 'ok',
-      version: 'codex-cli 1.2.3'
+      version: 'git version 1.2.3'
     });
   });
 
   it('prefers environment overrides over saved settings', () => {
     expect(
       resolveConfiguredExecutable({
-        tool: 'gh',
+        tool: 'git',
         settings: {
           ...autoSettings,
-          ghExecutablePath: '/settings/gh'
+          gitExecutablePath: '/settings/git'
         },
         env: {
-          TASK_MANAGER_GH_PATH: '/env/gh'
+          TASK_MANAGER_GIT_PATH: '/env/git'
         }
       })
     ).toEqual({
-      executable: '/env/gh',
-      configuredPath: '/env/gh',
+      executable: '/env/git',
+      configuredPath: '/env/git',
       source: 'env'
     });
   });
@@ -113,55 +110,41 @@ describe('ExternalToolResolver', () => {
     });
   });
 
-  it('uses TASK_MONKI_CODEX_BIN for Codex environment overrides', () => {
-    expect(
-      resolveConfiguredExecutable({
-        tool: 'codex',
-        settings: {
-          ...autoSettings,
-          codexExecutablePath: '/settings/codex'
-        },
-        env: {
-          [TASK_MONKI_CODEX_BIN_ENV]: '/env/codex'
-        }
-      })
-    ).toEqual({
-      executable: '/env/codex',
-      configuredPath: '/env/codex',
-      source: 'env'
-    });
-  });
-
   it('does not bypass environment overrides when testing Auto mode', () => {
     expect(
       resolveConfiguredExecutable({
-        tool: 'codex',
+        tool: 'git',
         settings: autoSettings,
         request: {
-          tool: 'codex',
+          tool: 'git',
           executablePath: null
         },
         env: {
-          [TASK_MONKI_CODEX_BIN_ENV]: '/env/codex'
+          TASK_MANAGER_GIT_PATH: '/env/git'
         }
       })
     ).toEqual({
-      executable: '/env/codex',
-      configuredPath: '/env/codex',
+      executable: '/env/git',
+      configuredPath: '/env/git',
       source: 'env'
     });
   });
 
-  it('reports probe errors without throwing', async () => {
+  it('tells an executable that is not there from one that fails, without throwing', async () => {
     const resolver = new ExternalToolResolver({ cwd: os.tmpdir(), env: { PATH: '' } });
+    const missing = await resolver.probe('git', { ...autoSettings, gitExecutablePath: '/missing/git' });
+    expect(missing.status).toBe('missing');
+    expect(missing.error).toBe('/missing/git was not found.');
 
-    const result = await resolver.probe('git', {
-      ...autoSettings,
-      gitExecutablePath: '/missing/git'
-    });
-
-    expect(result.status).toBe('error');
-    expect(result.error).toBe('/missing/git was not found.');
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-tool-'));
+    const failing = await writeNodeExecutable(folder, 'git', 'process.exit(3);\n');
+    try {
+      const failed = await resolver.probe('git', { ...autoSettings, gitExecutablePath: failing });
+      expect(failed.status).toBe('error');
+      expect(failed.version).toBeNull();
+    } finally {
+      await fs.rm(folder, { recursive: true, force: true });
+    }
   });
 });
 

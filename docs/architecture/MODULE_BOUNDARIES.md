@@ -10,10 +10,12 @@ Production dependencies point inward toward durable contracts and domain
 behavior:
 
 ```text
-Electron host ─┐
-Dev HTTP host ─┼─> Core ─> Shared contracts
-Renderer UI ───┴─> Renderer model ─> Shared contracts
-        └────────> Renderer API ───> Shared contracts
+Desktop host entry ─┬─> Host ─> Core ─> Shared contracts
+Dev launcher ───────┘
+Electron shell ───────────────────────> Shared contracts
+Renderer UI ─> Renderer model ────────> Shared contracts
+        └────> Renderer API ──────────> Shared contracts
+main.tsx ─> Renderer platform (api/platform) ─> Renderer API
 ```
 
 - `src/shared` contains durable contracts and cross-process value types. It
@@ -23,21 +25,85 @@ Renderer UI ───┴─> Renderer model ─> Shared contracts
   renderer or host modules.
 - `src/renderer/model` contains pure selectors, formatting, and view models. It
   cannot import React UI, renderer transport adapters, or core services.
-- `src/renderer/api` implements the browser transport. It cannot import UI or
-  view-model code.
+- `src/renderer/api` implements the host client: one call per catalogue
+  operation over This computer's port or the development host's HTTP route. It
+  cannot import UI or view-model code. `hostClient.ts` builds nothing at
+  import.
+- `src/renderer/api/platform` holds the platform object: `platform.ts`
+  is its type; `desktop.ts`, `web.ts` and `development.ts` build one each, and
+  `load.ts` picks one for the page and imports only that module. It holds what
+  differs between platforms: This computer's host and engine (`local`), the
+  machine's pickers and clipboard (`native`), the desktop's window and Design
+  canvas, saved views and appearance (`views`, `preferences`), and the task a
+  link names. It has no `kind`. The Team screens are not offered in this build.
+  These are the only files that read the desktop's window bridges (`taskMonkiDesktop`,
+  `designCanvas`, `taskManagerShell`): only their `DesktopWindow` type declares
+  them, so the global `Window` has none. `main.tsx` is the only file that builds a platform (test kits build
+  one for a test). This computer's saved views come with the board its
+  workspace reads; nothing reads them apart.
+- `src/shared/host/operations` is the operation catalogue: each
+  operation's kind, access class, input limit and parser, and the
+  `HostOperations` type every client and host is checked against. An operation's
+  `remote` part, `hubLink.ts`, `clientLink.ts` and `src/shared/collab` are what
+  the Team screens read.
 - `src/renderer/ui` owns React presentation and interactions. It may use the
-  renderer model and API, but it cannot bypass the Task Manager API to reach
-  core, Electron, or development hosts.
-- `src/electron` and `src/dev` are composition and trust-boundary hosts. They
-  may assemble core services while preserving their distinct IPC and HTTP
-  validation rules.
+  renderer model and API, and only the types of `src/renderer/api/platform`.
+  It reaches a host only through the client `HostContext` provides
+  (`useHost()`), never core, Electron, or a transport; `HostContext` has no
+  default, so a part rendered without a host fails at once. `App` is the only
+  root, on every platform: `main.tsx` mounts it with the platform inside
+  `AppProviders`. Every task opens in
+  `TaskPage` with `(hostId, taskId)`; its actions live beside it
+  (`useTaskActions`), bound to that host's client, and reach the app only
+  through `onEffect`. One function, `boardTasks`, builds the board.
+  Availability comes from a capability being present, host facts, the
+  person's rights and the task's state, never from which platform shows it.
+- `src/renderer/ui/local` is This computer's workspace (`LocalWorkspaceRoot`),
+  in its own chunk that `LocalWorkspaceLoader` loads only when the platform
+  has `local`: its board snapshot, settings,
+  runtimes and tools, software updates and first launch, repositories,
+  Designs, Previews and Discourse, and its engine's screen. It gives `App` its
+  parts (rail items, pages, settings sections, New task's This computer part,
+  dialogs), each against This computer's host, and the `LocalWorkspaceContext`
+  a task's page on This computer reads; the loader renders the frame in one
+  place, with stand-in parts while the chunk loads. The app's navigation is
+  one object for the page's life, and the frame builds what shows from where
+  the person is (the page, the rail's active item), so one change is one
+  render of the frame. The workspace closes a task of This computer's that
+  its board no longer lists, as each board arrives. The rest of `App` (the rail,
+  navigation, frame, lists, New task and the task page) never calls This
+  computer's host. While its engine is not ready, the engine's screen stands
+  in for This computer's parts only (its pages, a task's page on it, its
+  settings, Appearance and saved-view edits; its cards keep no menu or
+  answer).
+- `src/host` is the one host module. `createHost` is the only place that
+  builds `TaskManagerService`; it opens persistence, configures the owned
+  process launcher from explicit executables, and serves operations through
+  `HostDispatcher`. It can import `src/core` and `src/shared`, never Electron.
+  `src/host/desktop/main.ts` is This computer's host entry in Electron's utility
+  process; `src/dev` composes the same module.
+- `src/electron` is the shell: windows and renderer trust, dialogs, clipboard,
+  updates, the Design canvas view, the host supervisor
+  and the native services the host calls back into. It can import only
+  `src/electron` and `src/shared`; it reaches the host through main's own
+  MessagePort client.
+- `src/dev` is a launcher. It composes the host and keeps its own trust
+  boundary: the dev HTTP route's origin, token and request gates.
 - `src/testSupport` is test-only. Production modules must never import it.
 
 `npm run check:architecture` enforces these directions and rejects file-level
-cycles in hand-written production source. Generated Codex protocol bindings are
+cycles in hand-written production source. It also keeps the desktop's window
+bridges inside `src/renderer/api/platform/` (backing up the `DesktopWindow`
+type, which nothing outside the folder may import), and lets nothing but
+`main.tsx` and test kits import values from there, directly, through a
+re-export, or by a computed dynamic import. Generated Codex protocol bindings are
 excluded because their layout is owned by the pinned generator; the handwritten
 codec and adapter boundary remains checked. Provider implementations are also
 kept independent: Codex, ACP, and OpenCode adapters cannot import one another.
+The same holds for Git hosts: only `src/core/github` and `src/core/gitlab`
+name their provider, and the Git host layer in `src/core/githost` names none.
+The files outside them that import an adapter are listed in the script, each with
+its reason. The check also names a file in `src/core` that the app does not reach.
 
 ## Responsibility Map
 
@@ -49,14 +115,16 @@ kept independent: Codex, ACP, and OpenCode adapters cannot import one another.
 | Application persistence composition | `src/core/storage/sqlite/ApplicationPersistence.ts` | One profile lease, SQLite connection, managed-file owner, and backup/recovery boundary. |
 | Discourse runtime composition | `src/core/app/DiscourseRuntimeHost.ts` | Owns scheduler, recovery, scoped routing, and shutdown without moving durable conversation truth out of its store. |
 | Provider composition | `src/core/app/AgentRuntimeComposition.ts` | Wires built-in adapters and scoped routers; provider protocol behavior stays in each adapter. |
-| GitHub and GitLab work | `src/core/remote` (identity, objects-only fetch, delivery boundary), `src/core/github`, `src/core/gitlab` | Platforms own their records; reads and writes go through the signed-in `gh` or `glab`. Remote text is untrusted and reaches agents only as a quoted snapshot. |
+| GitHub and GitLab work | `src/core/remote` (identity, objects-only fetch, delivery boundary), `src/core/github`, `src/core/gitlab` | Platforms own their records; each is reached only through its API with a lent token (`GitHubApi`, `GitLabApi`). Remote text is untrusted and reaches agents only as a quoted snapshot. |
+| Git host credentials | `src/core/githost`, `src/core/git/gitHostCredentials.ts` | Every host gets a token only from a `GitHostLender`, for one operation (`GitHostOperation`), and releases it when that operation ends (`withGitHostLoan`, the only opener of a scope). This computer's lender asks Electron main, which holds the person's GitLab token (`src/host/desktop/desktopGitHostLender.ts`, `src/electron/gitLabLink.ts`). Git outside a loan has no credential. |
 | Application preview runtime | Previewhost, embedded by `src/core/preview/ApplicationPreviewService.ts` | Owns configuration validation, processes, routing, data, and secrets. Task Monki owns worktree selection and user consent. |
 | Cross-process contracts | `src/shared` | Treat stored and transport shapes as durable. |
 | Derived UI state | `src/renderer/model` | Pure and directly testable; never a second workflow source of truth. |
 | React composition and local interaction state | `src/renderer/ui` | Split by a meaningful user-facing feature or lifecycle owner, not by element count. |
 | Renderer styling | `src/renderer/styles.css`, `src/renderer/styles/*` | The root file defines the import order. Feature files preserve that cascade; move selectors with their responsive and accessibility rules intact. |
-| Electron IPC and window lifecycle | `src/electron` | Retain sender validation and bounded attachment handling. |
-| Browser development HTTP/SSE host | `src/dev` | Retain origin, token, request-size, timeout, and concurrency gates. |
+| Host composition and operation dispatch | `src/host` | The pipeline: look up, size, parse, authorize (`src/host/policy.ts`), admit by host state, run; bounded attachment handling; event projection per session. |
+| Electron shell, host supervision and native services | `src/electron` | Retain sender validation; hand a host port only to the trusted main frame. |
+| Browser development HTTP/SSE route | `src/dev` | Retain origin, token, request-size, timeout, and concurrency gates. |
 
 ## Test Placement
 

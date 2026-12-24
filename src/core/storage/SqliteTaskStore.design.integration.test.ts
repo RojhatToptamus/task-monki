@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type {
@@ -20,10 +18,10 @@ import { SqliteAgentRuntimeStore } from './SqliteAgentRuntimeStore';
 import type { TaskAgentRuntimeAccess } from '../agent/AgentRuntimeStore';
 import { toAgentAttachmentSelectionFromRecords } from '../agent/AgentAttachmentDelivery';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { ApplicationPersistence } from './sqlite/ApplicationPersistence';
 
 const COMMIT = 'a'.repeat(40);
-const EXECUTION_DIGEST = 'b'.repeat(64);
 const DESIGN_AGENT_SETTINGS = {
   runtimeId: 'codex',
   model: 'gpt-5.5',
@@ -54,7 +52,7 @@ function closeStore(store: SqliteTaskStore): Promise<void> {
 
 describe('SqliteTaskStore Design ownership', () => {
   it('creates an idempotent runtime-owned Design bundle and excludes it from boards', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-store-'));
+    const dir = await testDirectory('task-monki-design-store-');
     const store = await createStore(dir);
     const draft = await store.createAttachmentDraft();
     await store.stageTaskAttachment({
@@ -193,7 +191,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('persists provider-resolved Design settings without rewriting their policy', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-provider-store-'));
+    const dir = await testDirectory('task-monki-design-provider-store-');
     const store = await createStore(dir);
     const agentSettings: AgentExecutionSettings = {
       runtimeId: 'opencode',
@@ -232,7 +230,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('stores inline turns as an idempotent FIFO message queue', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-message-'));
+    const dir = await testDirectory('task-monki-design-message-');
     const store = await createStore(dir);
     const created = await store.createDesignBundle({
       request: {
@@ -310,7 +308,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('adopts post-create references, records exact turn selection, and keeps inactive history', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-references-'));
+    const dir = await testDirectory('task-monki-design-references-');
     const store = await createStore(dir);
     const created = await store.createDesignBundle({
       request: {
@@ -394,7 +392,7 @@ describe('SqliteTaskStore Design ownership', () => {
 
     const { iteration, worktree } = await store.createIterationAndWorktree({
       task: created.task,
-      branchName: 'task-monki/design-references',
+      branchName: 'task-monki/task-references',
       worktreePath: path.join(dir, 'worktree'),
       baseSha: COMMIT
     });
@@ -483,7 +481,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('adopts message files once and records exact references for consecutive queued turns', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-turn-files-'));
+    const dir = await testDirectory('task-monki-design-turn-files-');
     const store = await createStore(dir);
     const created = await store.createDesignBundle({
       request: {
@@ -570,7 +568,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('pages older conversation entries while retaining an old unsettled turn', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-paging-'));
+    const dir = await testDirectory('task-monki-design-paging-');
     const store = await createStore(dir);
     const created = await store.createDesignBundle({
       request: {
@@ -616,7 +614,7 @@ describe('SqliteTaskStore Design ownership', () => {
   }, 10_000);
 
   it('rolls back the complete Design bundle with its enclosing transaction', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-create-rollback-'));
+    const dir = await testDirectory('task-monki-design-create-rollback-');
     const store = await createStore(dir);
     const draft = await store.createAttachmentDraft();
     const attachment = await store.stageTaskAttachment({
@@ -654,7 +652,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('publishes a post-create attachment and reference in one transaction', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-reference-rollback-'));
+    const dir = await testDirectory('task-monki-design-reference-rollback-');
     const store = await createStore(dir);
     const created = await store.createDesignBundle({
       request: {
@@ -701,7 +699,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('rolls back an inline turn, attachment, and artifact in one transaction', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-turn-rollback-'));
+    const dir = await testDirectory('task-monki-design-turn-rollback-');
     const store = await createStore(dir);
     const created = await store.createDesignBundle({
       request: {
@@ -753,7 +751,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('rejects a persisted Design whose execution settings name another runtime', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-policy-'));
+    const dir = await testDirectory('task-monki-design-policy-');
     const store = await createStore(dir);
     const created = await store.createDesignBundle({
       request: {
@@ -787,7 +785,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('rejects a persisted Design with a broken seeded-turn lineage', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-lineage-'));
+    const dir = await testDirectory('task-monki-design-lineage-');
     const store = await createStore(dir);
     const created = await store.createDesignBundle({
       request: {
@@ -840,7 +838,7 @@ describe('SqliteTaskStore Design ownership', () => {
   });
 
   it('keeps DESIGN runs out of task phases and atomically settles Preview plus revision', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-cutover-'));
+    const dir = await testDirectory('task-monki-design-cutover-');
     let store = await createStore(dir);
     const attachmentDraft = await store.createAttachmentDraft();
     await store.stageTaskAttachment({
@@ -861,7 +859,7 @@ describe('SqliteTaskStore Design ownership', () => {
     });
     const { iteration, worktree } = await store.createIterationAndWorktree({
       task: created.task,
-      branchName: 'task-monki/design-cutover',
+      branchName: 'task-monki/task-cutover',
       worktreePath: path.join(dir, 'worktree'),
       baseSha: COMMIT
     });

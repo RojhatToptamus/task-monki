@@ -1,15 +1,29 @@
+import type { GitHostCondition } from '../../shared/gitHost';
 import type { RemoteWorkUnavailable, RemoteWorkUnavailableCode } from '../../shared/remoteWork';
+import { GitHostTokenRefusedError } from '../githost/GitHostLender';
 import { redactCredentialText } from '../agent/AgentCredentialRedaction';
 
-/** A remote read or write that failed for a reason the person can act on. Its message is safe to show. */
+/**
+ * A remote read or write that failed for a reason the person can act on. Its message is safe to show.
+ * `refused`: the host refused the call with this status, and its adapter read this condition in the answer.
+ */
 export class RemoteWorkError extends Error {
   readonly code: RemoteWorkUnavailableCode;
 
-  constructor(code: RemoteWorkUnavailableCode, message: string) {
+  constructor(code: RemoteWorkUnavailableCode, message: string, readonly refused?: { status: number; condition: GitHostCondition }) {
     super(message);
     this.name = 'RemoteWorkError';
     this.code = code;
   }
+}
+
+/**
+ * The refusal a failed Git host call names, if it names one: an API call's status and its adapter's
+ * condition, or Git's own refusal of a loan's token (`GitHostTokenRefusedError`). Only these typed
+ * errors say so; no message is read for it.
+ */
+export function gitHostRefusalOf(error: unknown): { status: number; condition: GitHostCondition } | undefined {
+  return error instanceof RemoteWorkError || error instanceof GitHostTokenRefusedError ? error.refused : undefined;
 }
 
 /** What a failed remote read or write tells the person, without credentials. */
@@ -25,7 +39,6 @@ export function remoteWorkUnavailable(error: unknown): RemoteWorkUnavailable {
 
 interface CliFailure {
   code?: number | string;
-  stdout?: string | Buffer;
   stderr?: string | Buffer;
   message?: string;
 }
@@ -44,21 +57,6 @@ export function safeCliMessage(error: unknown, fallback = 'The request failed.')
 export function cliExitCode(error: unknown): number | undefined {
   const code = (error && typeof error === 'object' ? (error as CliFailure).code : undefined);
   return typeof code === 'number' ? code : typeof code === 'string' && /^\d+$/u.test(code) ? Number(code) : undefined;
-}
-
-export function cliOutput(error: unknown): { stdout: string; stderr: string } {
-  const failure = (error && typeof error === 'object' ? error : {}) as CliFailure;
-  return { stdout: asText(failure.stdout), stderr: asText(failure.stderr) };
-}
-
-/** True when the executable itself could not be started. */
-export function isMissingExecutable(error: unknown): boolean {
-  return Boolean(error && typeof error === 'object' && (error as CliFailure).code === 'ENOENT');
-}
-
-/** True when the request never reached the host. */
-export function isNetworkFailure(text: string): boolean {
-  return /could not resolve host|dial tcp|connection refused|network is unreachable|timed? ?out|i\/o timeout|no such host|TLS handshake/iu.test(text);
 }
 
 function asText(value: string | Buffer | undefined): string {

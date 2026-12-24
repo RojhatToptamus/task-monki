@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { Repository, Task, WorktreeRecord } from '../../shared/contracts';
 import { parseGitWorktreeList, WorktreeService } from './WorktreeService';
 
@@ -62,7 +62,7 @@ describe('WorktreeService', () => {
   });
 
   it('creates and verifies an isolated worktree for a task branch', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-worktree-'));
+    const dir = await testDirectory('task-manager-worktree-');
     const repo = path.join(dir, 'repo');
     const worktreeRoot = path.join(dir, 'worktrees');
     await fs.mkdir(repo);
@@ -96,7 +96,7 @@ describe('WorktreeService', () => {
   }, 15_000);
 
   it('removes only the exact managed Design branch and worktree', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-shared-design-'));
+    const dir = await testDirectory('task-manager-shared-design-');
     const repo = path.join(dir, 'repo');
     const worktreeRoot = path.join(dir, 'worktrees');
     await fs.mkdir(repo);

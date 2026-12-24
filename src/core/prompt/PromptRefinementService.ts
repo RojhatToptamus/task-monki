@@ -88,9 +88,7 @@ export class PromptRefinementService {
     if (this.active.has(requestId)) {
       throw new Error('This prompt-refinement request is already running.');
     }
-    if (this.terminationFence) {
-      return unchangedFallback(input, userRequest, true);
-    }
+    if (this.terminationFence) return unchangedFallback(input, userRequest, true);
 
     const active: ActiveRefinement = { canceled: false };
     this.active.set(requestId, active);

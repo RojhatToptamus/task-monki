@@ -7,8 +7,6 @@ import type {
   AgentSessionControlSet,
   AgentSessionControlValue,
   AgentJsonValue,
-  AgentGoalSnapshotRecord,
-  AgentReviewTarget,
   AgentRunMode,
   AgentSessionRecord,
   AgentSessionSnapshot,
@@ -18,6 +16,7 @@ import type {
   InteractionRequestRecord
 } from '../../shared/agent';
 import type { AgentTurnAttachment } from './AgentAttachmentDelivery';
+import type { ConnectionAccount, ConnectionErrorCode, ConnectionKind, ConnectionSignInStep, OwnInstall } from '../../shared/connections';
 import type {
   AgentAttachmentSelection,
   AttachmentSubmissionRecord
@@ -59,7 +58,6 @@ export interface StartAgentTurn {
   session: AgentSessionRef;
   mode: AgentRunMode;
   prompt: string;
-  authoritativeGoal: string;
   instructionProfile?: AgentInstructionProfile;
   attachments?: AgentTurnAttachment[];
   settings?: AgentExecutionSettings;
@@ -87,12 +85,6 @@ export interface ForkAgentSession {
   localSessionId: string;
   settings: AgentExecutionSettings;
   attachments?: AgentTurnAttachment[];
-}
-
-export interface SyncAgentGoal {
-  session: AgentSessionRef;
-  authoritativeGoal: string;
-  force: boolean;
 }
 
 export interface AgentInteractionResponse {
@@ -166,7 +158,69 @@ export interface StartedAgentRuntimeTurn {
   attachmentSubmissions?: AttachmentSubmissionRecord[];
 }
 
+/**
+ * What an adapter needs to run one connection's provider process, from the core's connection
+ * service. One process per connection: its home has one refresher.
+ */
+export interface AgentConnectionLaunch {
+  connectionId: string;
+  kind: ConnectionKind;
+  /** The connection's own home (`CODEX_HOME` or `CLAUDE_CONFIG_DIR`); absent for a system connection. */
+  home?: string;
+  /** A key connection's key, read from main's keychain for each launch and never stored. */
+  readKey?: () => Promise<string>;
+}
+
+/** Finds a connection's launch by its id; undefined for one that does not exist or is not this runtime's. */
+export type AgentConnectionResolver = (connectionId: string) => Promise<AgentConnectionLaunch | undefined>;
+
+/** How a sign-in ended, as the runtime reports it. */
+export type AgentConnectionSignInResult =
+  | { ok: true; account?: ConnectionAccount; accountHash?: string }
+  | { ok: false; code: ConnectionErrorCode; detail?: string };
+
+/** One sign-in in progress: its steps, a pasted code where it takes one, and its end. */
+export interface AgentConnectionSignIn {
+  readonly id: string;
+  onStep(listener: (step: ConnectionSignInStep) => void): () => void;
+  /** Writes a pasted code to the sign-in, for a runtime that asks for one. */
+  submitCode?(code: string): Promise<void>;
+  /** Ends the sign-in and its process. */
+  cancel(): Promise<void>;
+  readonly done: Promise<AgentConnectionSignInResult>;
+}
+
+/** A runtime's sign-in, account reading and sign-out for its connections. */
+export interface AgentRuntimeConnectionSupport {
+  /** The connection's account as the runtime reports it now; `signedIn` false when it has none. */
+  readAccount(launch: AgentConnectionLaunch): Promise<{ signedIn: boolean; account?: ConnectionAccount; accountHash?: string }>;
+  /** Starts a plan sign-in. `DEVICE_CODE` where the runtime offers one. */
+  startSignIn(launch: AgentConnectionLaunch, method: 'BROWSER' | 'DEVICE_CODE'): Promise<AgentConnectionSignIn>;
+  /**
+   * The models this connection can run, from its own process. Model ids stay
+   * `<runtimeId>:<model>`; the registry names each by its connection too.
+   */
+  listModels(launch: AgentConnectionLaunch): Promise<AgentModel[]>;
+  /** Signs the connection out in its runtime. Never called for a system connection. */
+  signOut(launch: AgentConnectionLaunch): Promise<void>;
+  /**
+   * The person's own install that the system connection on This computer runs: whether its
+   * last start found it, and the version it runs or refused. Its connection's state says the rest.
+   */
+  ownInstall(): Promise<OwnInstall>;
+  /** Stops the connection's provider processes, as Disconnect needs once its turns stopped. */
+  stopConnection(connectionId: string): Promise<void>;
+  /**
+   * The connection's launch changed, as a replaced key does: its processes restart with it, each
+   * once its turns end, and no new turn runs on the old one meanwhile. Absent where a runtime reads
+   * the key again by itself.
+   */
+  refreshConnection?(connectionId: string): Promise<void>;
+}
+
 export interface AgentRuntimeAdapter {
+  /** Sign-in and account reading for this runtime's connections; absent where it has none. */
+  readonly connections?: AgentRuntimeConnectionSupport;
   readonly descriptor: AgentRuntimeDescriptor;
   initialize(): Promise<void>;
   preflight(): Promise<AgentPreflight>;
@@ -182,10 +236,17 @@ export interface AgentRuntimeAdapter {
     value: AgentSessionControlValue;
     revision: string;
   }): Promise<{ native: AgentJsonValue; controls: AgentSessionControlSet }>;
+  /**
+   * Its named executable and its declared options' values. A runtime at work applies
+   * them once its turns end where `restart` is false.
+   */
   configureRuntime?(input: {
     executable?: string;
+    options: Readonly<Record<string, string>>;
     restart: boolean;
   }): Promise<void>;
+  /** A Design's execution settings under its declared options' values. */
+  executionSettings?(options: Readonly<Record<string, string>>, settings: AgentExecutionSettings): AgentExecutionSettings;
   resolveExecution(input: ResolveAgentExecution): Promise<ResolvedAgentExecution>;
   /** Owner-neutral lifecycle used by workflows with an attested execution context. */
   buildExecutionContext?(
@@ -203,6 +264,11 @@ export interface AgentRuntimeAdapter {
   ): () => void;
   createSession(input: CreateAgentSession): Promise<AgentSessionRecord>;
   attachSession(ref: AgentSessionRef): Promise<AgentSessionRecord>;
+  /**
+   * Starts the session's provider process and loads the session ahead of a person's next turn,
+   * only where a process slot is free: it stops no other process. Whether it ran.
+   */
+  warmSession?(localSessionId: string): Promise<boolean>;
   /** Release runtime resources without deleting the provider-owned conversation. */
   releaseSession?(ref: AgentSessionRef): Promise<void>;
   readSession(ref: AgentSessionRef): Promise<AgentSessionSnapshot>;
@@ -210,7 +276,6 @@ export interface AgentRuntimeAdapter {
   steerTurn?(input: SteerAgentTurn): Promise<void>;
   interruptTurn?(input: InterruptAgentTurn): Promise<void>;
   forkSession?(input: ForkAgentSession): Promise<AgentSessionRecord>;
-  syncGoal?(input: SyncAgentGoal): Promise<AgentGoalSnapshotRecord>;
   respondToInteraction(input: AgentInteractionResponse): Promise<void>;
   /** Release runtime-owned processes/streams for a task after Task Monki proves no work is active. */
   releaseTask?(taskId: string): Promise<void>;

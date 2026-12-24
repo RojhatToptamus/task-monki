@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import { DesignProjectMenu, DesignReadyMenu } from './DesignActionsMenu';
 import { ActionMenu } from './ActionMenu';
-import { DiscourseModeMenu } from './DiscourseModeMenu';
 
 describe('Menu trigger dismissal', () => {
   it.each([
@@ -11,8 +10,7 @@ describe('Menu trigger dismissal', () => {
     ['Ready version options', () => <DesignReadyMenu ordinal={1} isCurrent={false} canRestore canDuplicate
       onRestore={vi.fn()} onDuplicate={vi.fn()} />],
     ['Conversation actions', () => <ActionMenu className="tm-action-menu" label="Conversation actions"
-      trigger="Options" items={[{ label: 'Archive', onSelect: vi.fn() }]} />],
-    ['Conversation mode', () => <DiscourseModeMenu value="CHAT" disabled={false} onChange={vi.fn()} />]
+      trigger="Options" items={[{ label: 'Archive', onSelect: vi.fn() }]} />]
   ] as const)('%s closes when its trigger is clicked from the focused menu', async (_name, content) => {
     render(content());
     const trigger = screen.getByRole('button');

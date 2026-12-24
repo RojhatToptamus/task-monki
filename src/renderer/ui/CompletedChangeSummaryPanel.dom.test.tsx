@@ -1,17 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render as renderUi, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ArtifactRecord, GitSnapshotRecord, RunRecord } from '../../shared/contracts';
+import type { ArtifactDescriptor, GitSnapshotRecord, RunRecord } from '../../shared/contracts';
 import { CompletedChangeSummaryPanel } from './CompletedChangeSummaryCard';
+import { HostContext } from './hostContext';
+import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 
-const api = vi.hoisted(() => ({
+const api = {
   readArtifact: vi.fn()
-}));
+};
 
-vi.mock('../api/taskManagerClient', () => ({
-  taskManagerApi: {
-    readArtifact: api.readArtifact
-  }
-}));
+const render = renderWithHost(testHost(api));
 
 describe('CompletedChangeSummaryPanel', () => {
   beforeEach(() => {
@@ -62,14 +60,29 @@ describe('CompletedChangeSummaryPanel', () => {
       artifacts={[artifactFixture()]} gitSnapshots={snapshots} onViewDiff={() => undefined} />;
     const { rerender } = render(panel([before, gitSnapshotFixture()]));
     await act(async () => undefined);
-    expect(screen.getByText('No file changes')).toBeDefined();
+    // Said of the turn: the worktree may hold earlier changes, which the task's Tree line counts.
+    expect(screen.getByText('No file changes this turn')).toBeDefined();
     expect(screen.queryByText('1 file changed')).toBeNull();
     expect(screen.queryByRole('button', { name: 'View diff' })).toBeNull();
 
     // A run that committed keeps its list, though it left no uncommitted changes either.
     rerender(panel([{ ...before, headSha: 'c'.repeat(40) }, gitSnapshotFixture()]));
     expect(await screen.findByText('1 file changed')).toBeDefined();
-    expect(screen.queryByText('No file changes')).toBeNull();
+    expect(screen.queryByText('No file changes this turn')).toBeNull();
+  });
+
+  it('says its runner is away instead of a failed read, and reads the diff once the runner is back', async () => {
+    api.readArtifact.mockResolvedValue(diffEvidence());
+    const runner = (online: boolean) => testHost(api, { facts: { kind: 'runner', hostId: 'host_1', name: 'linux-runner',
+      presence: online ? { state: 'ONLINE', lastSeenAt: null } : { state: 'OFFLINE', offline: 'STOPPED', lastSeenAt: '2026-07-07T10:00:00.000Z' } } });
+    const panel = <CompletedChangeSummaryPanel run={runFixture()} gitSnapshots={[gitSnapshotFixture()]} artifacts={[artifactFixture()]} onViewDiff={() => undefined} />;
+    const { rerender } = renderUi(<HostContext.Provider value={runner(false)}>{panel}</HostContext.Provider>);
+    await act(async () => undefined);
+    expect(screen.getByText('linux-runner is stopped')).toBeDefined();
+    expect(api.readArtifact).not.toHaveBeenCalled();
+
+    rerender(<HostContext.Provider value={runner(true)}>{panel}</HostContext.Provider>);
+    expect(await screen.findByText('Captured Git changes in 1 file')).toBeDefined();
   });
 
   it('does not convert an artifact read failure into an empty capture', async () => {
@@ -186,13 +199,12 @@ function gitSnapshotFixture(overrides: Partial<GitSnapshotRecord> = {}): GitSnap
   };
 }
 
-function artifactFixture(): ArtifactRecord {
+function artifactFixture(): ArtifactDescriptor {
   return {
     id: 'diff-1',
     taskId: 'task-1',
     runId: 'run-1',
     kind: 'diff',
-    path: '/tmp/diff-1.md',
     byteCount: 256,
     createdAt: '2026-07-07T10:10:00.000Z',
     updatedAt: '2026-07-07T10:10:00.000Z'

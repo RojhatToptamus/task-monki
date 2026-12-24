@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -54,7 +55,7 @@ describe('TaskManagerService provider-native session configuration', () => {
       }
     }));
     adapter.applySessionControl = applySessionControl;
-    const service = new TaskManagerService(store, directory, undefined, {
+    const service = new TaskManagerService(store, directory, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       agentRuntimeAdapters: [adapter]
     });
@@ -245,7 +246,7 @@ describe('TaskManagerService provider-native session configuration', () => {
     vi.spyOn(adapter, 'capabilities').mockResolvedValue(
       acpCapabilities(TEST_ACP_PROFILE)
     );
-    const browserService = new TaskManagerService(store, directory, undefined, {
+    const browserService = new TaskManagerService(store, directory, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       agentRuntimeAdapters: [adapter],
       allowAgentNetworkAccess: false

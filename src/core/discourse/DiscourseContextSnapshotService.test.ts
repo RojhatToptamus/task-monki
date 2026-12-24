@@ -137,7 +137,6 @@ function assignment(
     roleContractVersion: 1,
     roleContractHash: 'role-contract-hash',
     assignmentRole: 'PRIMARY',
-    required: true,
     ...overrides
   };
 }

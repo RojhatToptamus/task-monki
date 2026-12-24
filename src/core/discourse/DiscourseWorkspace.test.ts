@@ -1,12 +1,12 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { DiscourseWorkspace } from './DiscourseWorkspace';
 
 describe('DiscourseWorkspace', () => {
   it('creates one canonical empty workspace with no writable POSIX bits', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-discourse-workspace-'));
+    const root = await testDirectory('task-monki-discourse-workspace-');
     const workspace = new DiscourseWorkspace(path.join(root, 'managed'));
 
     const [first, second] = await Promise.all([
@@ -26,7 +26,7 @@ describe('DiscourseWorkspace', () => {
   });
 
   it('fails closed if data appears in the empty workspace', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-discourse-workspace-'));
+    const root = await testDirectory('task-monki-discourse-workspace-');
     const rootDirectory = path.join(root, 'managed');
     const first = new DiscourseWorkspace(rootDirectory);
     const workspacePath = await first.prepareEmptyReadOnlyWorkspace();
@@ -34,14 +34,19 @@ describe('DiscourseWorkspace', () => {
     await fs.writeFile(path.join(workspacePath, 'unexpected.txt'), 'secret', 'utf8');
     if (process.platform !== 'win32') await fs.chmod(workspacePath, 0o500);
 
-    await expect(
-      new DiscourseWorkspace(rootDirectory).prepareEmptyReadOnlyWorkspace()
-    ).rejects.toThrow('contains unexpected data');
+    try {
+      await expect(
+        new DiscourseWorkspace(rootDirectory).prepareEmptyReadOnlyWorkspace()
+      ).rejects.toThrow('contains unexpected data');
+    } finally {
+      // The file in it can be removed again, with the test's folder.
+      if (process.platform !== 'win32') await fs.chmod(workspacePath, 0o700);
+    }
   });
 
   it('rejects a symlink in place of the managed workspace', async () => {
     if (process.platform === 'win32') return;
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-discourse-workspace-'));
+    const root = await testDirectory('task-monki-discourse-workspace-');
     const rootDirectory = path.join(root, 'managed');
     const target = path.join(root, 'target');
     await fs.mkdir(rootDirectory, { recursive: true });

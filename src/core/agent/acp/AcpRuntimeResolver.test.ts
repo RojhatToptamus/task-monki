@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { writeNodeExecutable } from '../../../testSupport/fakeExecutable';
 import {
   CLAUDE_AGENT_ACP_PROFILE,
-  CURSOR_ACP_PROFILE,
   GROK_ACP_PROFILE,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
@@ -31,106 +30,45 @@ afterEach(async () => {
 });
 
 describe('ACP runtime resolution', () => {
-  it('rejects an unrelated candidate and tries the next Cursor candidate', async () => {
+  it('rejects an unrelated candidate and tries the next candidate', async () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-resolver-'));
     temporaryDirectories.push(directory);
     const unrelatedCandidate = await writeNodeExecutable(
       path.join(directory, 'generic'),
-      'cursor-agent-preview',
+      'grok-preview',
       [
         'if (process.argv.includes("--version")) { console.log("unrelated-agent 1.0.0"); process.exit(0); }',
         'console.log("Usage: agent do-something-else");'
       ].join('\n')
     );
-    const cursorAgent = await writeNodeExecutable(
-      path.join(directory, 'cursor'),
-      'cursor-agent',
+    const grok = await writeNodeExecutable(
+      path.join(directory, 'real'),
+      'grok',
       [
-        'if (process.argv.includes("--version")) { console.log("2026.06.19"); process.exit(0); }',
-        'if (process.argv.includes("help") && process.argv.includes("acp")) {',
-        '  console.error("Usage: cursor-agent acp [options]");',
+        'if (process.argv.includes("--version")) { console.log("2.0.9"); process.exit(0); }',
+        'if (process.argv.includes("--help") && process.argv.includes("stdio")) {',
+        '  console.error("Run the agent over stdio\\n\\nUsage: grok agent stdio [OPTIONS]");',
         '  process.exit(0);',
         '}',
         'process.exit(2);'
       ].join('\n')
     );
     const profile = {
-      ...CURSOR_ACP_PROFILE,
-      executableCandidates: [unrelatedCandidate, cursorAgent]
+      ...GROK_ACP_PROFILE,
+      executableCandidates: [unrelatedCandidate, grok]
     };
 
     const resolved = await resolveAcpRuntime(profile, { cwd: directory });
 
-    expect(resolved.executable).toBe(cursorAgent);
+    expect(resolved.executable).toBe(grok);
     expect(resolved.diagnostics.probes).toEqual([
       expect.objectContaining({
         executable: unrelatedCandidate,
         compatible: false,
         detail: expect.stringContaining('launch contract failed')
       }),
-      expect.objectContaining({ executable: cursorAgent, compatible: true })
+      expect.objectContaining({ executable: grok, compatible: true })
     ]);
-  });
-
-  it('accepts an explicitly selected generic alias only when it proves Cursor ACP identity', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-resolver-'));
-    temporaryDirectories.push(directory);
-    const genericAgent = await writeNodeExecutable(
-      directory,
-      'agent',
-      [
-        'if (process.argv.includes("--version")) { console.log("2026.06.19"); process.exit(0); }',
-        'if (process.argv.includes("help") && process.argv.includes("acp")) {',
-        '  console.log("Usage: agent acp [options]\\nStart the Cursor Agent as an ACP server");',
-        '  process.exit(0);',
-        '}',
-        'process.exit(2);'
-      ].join('\n')
-    );
-    const resolved = await resolveAcpRuntime(CURSOR_ACP_PROFILE, {
-      cwd: directory,
-      executable: genericAgent
-    });
-
-    expect(resolved.executable).toBe(genericAgent);
-    expect(resolved.diagnostics.probes[0]).toEqual(
-      expect.objectContaining({
-        compatible: true,
-        detail: expect.stringContaining('launch contract succeeded')
-      })
-    );
-  });
-
-  it('never executes a generic PATH agent during Cursor auto-discovery', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-resolver-'));
-    temporaryDirectories.push(directory);
-    await writeNodeExecutable(
-      directory,
-      'agent',
-      [
-        'console.error("generic PATH agent must not execute");',
-        'process.exit(99);'
-      ].join('\n')
-    );
-
-    const error = await resolveAcpRuntime(CURSOR_ACP_PROFILE, {
-      cwd: directory,
-      environment: { PATH: directory }
-    }).then(
-      () => undefined,
-      (cause: unknown) => cause
-    );
-
-    expect(error).toBeInstanceOf(AcpRuntimeResolutionError);
-    expect(error).toMatchObject({
-      code: 'ACP_RUNTIME_NOT_FOUND',
-      diagnostics: {
-        probes: [expect.objectContaining({ executable: 'cursor-agent' })]
-      }
-    });
-    expect(JSON.stringify((error as AcpRuntimeResolutionError).diagnostics)).not.toContain(
-      'generic PATH agent must not execute'
-    );
   });
 
   it.each(
@@ -146,12 +84,6 @@ describe('ACP runtime resolution', () => {
         profile: GROK_ACP_PROFILE,
         version: '0.2.101',
         help: 'Run the agent over stdio\n\nUsage: grok agent stdio [OPTIONS]'
-      },
-      {
-        label: 'Cursor Agent',
-        profile: CURSOR_ACP_PROFILE,
-        version: '2026.06.19',
-        help: 'Usage: cursor-agent acp [options]'
       },
       {
         label: 'Claude Agent ACP',

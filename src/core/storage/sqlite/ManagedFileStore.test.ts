@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import {
   inspectPrivateImmutableFile,
   ManagedFileIntegrityError,
@@ -99,7 +100,7 @@ describe('ManagedFileStore', () => {
   it.skipIf(process.platform === 'win32')(
     'rejects a managed file that was hard-linked outside its ownership root',
     async () => {
-      const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-managed-hardlink-'));
+      const root = await testDirectory('task-monki-managed-hardlink-');
       const store = new ManagedFileStore(root);
       const reference = await store.publish('task/artifacts/linked.log', Buffer.from('linked'));
       await fs.link(path.join(root, ...reference.storageKey.split('/')), path.join(root, 'outside-link'));

@@ -135,23 +135,7 @@ runtime artifact and ends that request; no repair call is made.
 
 The UI distinguishes changed context, interrupted delivery, stopping, failure,
 and time-limit exhaustion. Recovery actions prepare an explicit new question or
-use the existing safe context-confirmation path. They do not replay old modes.
-
-## History and storage compatibility
-
-Database migration 5 changes mutable conversation and app-setting mode defaults
-to Chat. It does not change messages, waves, jobs, model settings, or unsent
-drafts. Old draft modes map to Chat when shown in the composer; their text and
-saved selections remain recoverable.
-
-Earlier Direct, Panel, Team, and ABC records remain readable. Structured
-comparisons and responses have a read-only historical renderer. Old review
-notes remain available beside their original response. New sends reject retired
-modes. Startup cancels unplanned retired-mode intents and stops unfinished
-retired work without deleting its messages or inventing completion.
-
-Legacy result parsing remains only to reconcile output already delivered by an
-earlier runtime. No new old-mode prompt or downstream round is generated.
+use the existing safe context-confirmation path.
 
 ## Authority and access
 

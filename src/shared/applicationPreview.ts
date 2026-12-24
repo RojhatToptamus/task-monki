@@ -1,13 +1,8 @@
 import type {
   ConfigurationBindingChange,
-  ConfigurationBindingsInspection,
-  LogOptions,
-  LogResult,
   PreviewDescription,
-  PreviewRuntime,
   PreviewStatus,
-  SecretRequirement,
-  StopOptions
+  SecretRequirement
 } from 'previewhost';
 
 export interface PreviewConfigurationFile {
@@ -20,9 +15,15 @@ export interface PreviewSourceRequirement {
   directory: string;
   connected: boolean;
   missing?: boolean;
+  /** The folder, where links lead (or its nearest folder that exists), is outside the task's worktree. */
+  outsideWorktree?: true;
 }
+/**
+ * Whether a secret a run names can be bound there: `repository` where the task's repository record
+ * lends it when the run starts, so nothing waits on it here.
+ */
 export type PreviewSecretAvailability = SecretRequirement & {
-  availability: 'available' | 'missing' | 'locked' | 'new' | 'unavailable';
+  availability: 'available' | 'repository' | 'missing' | 'locked' | 'new' | 'unavailable';
 };
 export interface PreviewFolderImpact {
   job: string;
@@ -87,6 +88,12 @@ export interface ApplicationPreviewSnapshot {
   canRestore?: boolean;
   restoredRun?: boolean;
   configurationError?: string;
+  /**
+   * A runner's preview as its team reads it through the hub: a run the runner canceled
+   * because it could not approve it, and why. A runner that runs no preview for the task, or a task
+   * with no worktree there, answers `none`.
+   */
+  shared?: { none: boolean; stopped?: { attemptId: string; reason: string } };
 }
 export interface ApplicationPreviewInstance {
   taskId: string;
@@ -121,110 +128,4 @@ export interface PreviewProjectFact {
   label: 'Application' | 'Dependencies' | 'Environment' | 'Services';
   detail: string;
   source: string;
-}
-export interface ApplicationPreviewApi {
-  readApplicationPreviewFile(
-    input: ApplicationPreviewRequest & { draftId?: string }
-  ): Promise<{
-    original?: PreviewConfigurationFile;
-    file?: PreviewConfigurationFile;
-    files?: PreviewConfigurationFile[];
-    previous?: PreviewConfigurationFile;
-    reconciliation?: {
-      text: string;
-      changes: string[];
-      concealedKeys: string[];
-    };
-  }>;
-  saveApplicationPreviewFile(
-    input: ApplicationPreviewRequest & {
-      original?: PreviewConfigurationFile;
-      text: string;
-    }
-  ): Promise<ApplicationPreviewSnapshot>;
-  chooseApplicationPreviewFile(
-    input: ApplicationPreviewRequest & {
-      keep: PreviewConfigurationFile['name'];
-      files: PreviewConfigurationFile[];
-    }
-  ): Promise<ApplicationPreviewSnapshot>;
-  inspectApplicationPreviewSetup(input: ApplicationPreviewRequest): Promise<{
-    projectDirectory: string;
-    recommendations: ApplicationPreviewRecommendation[];
-    facts: PreviewProjectFact[];
-  }>;
-
-  listApplicationPreviews(): Promise<ApplicationPreviewInstance[]>;
-
-  connectApplicationPreviewSource(
-    input: ApplicationPreviewRequest & {
-      attemptId?: string;
-      service?: string;
-      directory: string;
-      expected: NonNullable<StopOptions['expected']>;
-    }
-  ): Promise<ApplicationPreviewSnapshot>;
-  getApplicationPreview(
-    input: ApplicationPreviewRequest
-  ): Promise<ApplicationPreviewSnapshot>;
-  startApplicationPreview(
-    input: ApplicationPreviewRequest
-  ): Promise<ApplicationPreviewSnapshot>;
-  startRetainedApplicationPreview(
-    input: ApplicationPreviewRequest
-  ): Promise<ApplicationPreviewSnapshot>;
-  approveApplicationPreview(
-    input: ApplicationPreviewAttemptRequest
-  ): Promise<void>;
-  stopApplicationPreview(
-    input: ApplicationPreviewRequest & {
-      expected: NonNullable<StopOptions['expected']>;
-    }
-  ): Promise<ApplicationPreviewSnapshot>;
-  cancelApplicationPreview(
-    input: ApplicationPreviewAttemptRequest
-  ): Promise<ApplicationPreviewSnapshot>;
-  openApplicationPreview(
-    input: ApplicationPreviewAttemptRequest & {
-      service?: string;
-      worktreeId?: string;
-    }
-  ): Promise<{ url: string; opened: boolean }>;
-  readApplicationPreviewLogs(
-    input: ApplicationPreviewAttemptRequest & LogOptions
-  ): Promise<LogResult>;
-  inspectApplicationPreviewConfiguration(
-    input: ApplicationPreviewConfigurationRequest
-  ): Promise<ConfigurationBindingsInspection>;
-
-  rerunApplicationPreviewJob(
-    input: ApplicationPreviewAttemptRequest & { job: string }
-  ): Promise<ApplicationPreviewSnapshot>;
-  deleteApplicationPreviewData(
-    input: ApplicationPreviewRequest & {
-      expected: {
-        attemptId: string | null;
-        resources: NonNullable<PreviewStatus['data']>['resources'];
-      };
-    }
-  ): Promise<ApplicationPreviewSnapshot>;
-}
-
-type Vault = PreviewRuntime['keystore'];
-/** Trusted desktop input only. No value-read endpoint, namespace selector, or event publication. */
-export interface PreviewSecretsApi {
-  has(input: { id: string }): Promise<boolean>;
-  status(): ReturnType<Vault['status']>;
-  list(input?: { query?: string; after?: string }): Promise<{
-    ids: string[];
-    next?: string;
-    usage: Record<string, string[]>;
-  }>;
-  unlock(input: Parameters<Vault['unlock']>[0]): ReturnType<Vault['unlock']>;
-  lock(): Promise<void>;
-  remember(): Promise<void>;
-  forget(): Promise<void>;
-  create(input: { id: string; value: string }): Promise<void>;
-  update(input: { id: string; value: string }): Promise<boolean>;
-  remove(input: { id: string }): Promise<void>;
 }

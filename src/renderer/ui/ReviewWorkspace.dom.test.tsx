@@ -1,18 +1,17 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_REVIEW_DRAFT, type ArtifactRecord, type TaskReviewDraft } from '../../shared/contracts';
+import { EMPTY_REVIEW_DRAFT, type ArtifactDescriptor, type TaskReviewDraft } from '../../shared/contracts';
 import type { DiscussionView } from '../model/pullRequestFeedback';
 import { planReviewRequest } from '../model/reviewFollowUp';
 import type { ReviewRoundView } from '../model/reviewRounds';
 import { lineAnchor, type ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
+import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 
-const api = vi.hoisted(() => ({ readArtifact: vi.fn(), readReviewChanges: vi.fn(), listTaskCommits: vi.fn(), readTaskCommitDiff: vi.fn() }));
-vi.mock('../api/taskManagerClient', () => ({ taskManagerApi: api }));
-
-function artifact(id = 'diff-1'): ArtifactRecord {
-  return { id, taskId: 'task-1', kind: 'diff', path: `/tmp/${id}.md`, byteCount: 256, createdAt: '2026-07-07T10:10:00.000Z', updatedAt: '2026-07-07T10:10:00.000Z' };
+const api = { readArtifact: vi.fn(), readReviewChanges: vi.fn(), listTaskCommits: vi.fn(), readTaskCommitDiff: vi.fn() };
+function artifact(id = 'diff-1'): ArtifactDescriptor {
+  return { id, taskId: 'task-1', kind: 'diff', byteCount: 256, createdAt: '2026-07-07T10:10:00.000Z', updatedAt: '2026-07-07T10:10:00.000Z' };
 }
 
 function section(label: string, body: string): string {
@@ -49,13 +48,15 @@ function Harness(overrides: Partial<ReviewWorkspaceProps> & { onSubmit?(draft: T
       onDraftChange={setDraft}
       plan={planReviewRequest(findings, draft, { runId: review?.runId, findingsSendable, asksForChanges: false }, overrides.discussions ?? [])}
       findingsSendable={findingsSendable}
-      requestChanges={{ busy: false, instruction: () => 'Address the review.', onSubmit: () => overrides.onSubmit?.(draft) }}
+      requestChanges={{ instruction: () => 'Address the review.', onSubmit: () => overrides.onSubmit?.(draft) }}
       {...overrides}
       review={review}
       findings={findings}
     />
   );
 }
+
+const render = renderWithHost(testHost(api));
 
 describe('ReviewWorkspace captured diff states', () => {
   beforeEach(() => {
@@ -633,6 +634,26 @@ describe('ReviewWorkspace pull request discussions', () => {
     expect(within(opened).queryByRole('button', { name: 'Add to request' })).toBeNull();
   });
 
+  // Catches a reply that takes its draft on first focus, and stays empty when the change since the review is
+  // read later.
+  it('lets an inline reply the person has not changed follow its draft', async () => {
+    api.readArtifact.mockResolvedValueOnce(diffFor('src/rateLimit.ts', 'const window = 60;'));
+    const answered = discussion('open', { sent: { at: '2026-07-07T10:00:00.000Z', outcome: 'FIXED', note: 'Returns seconds now.', answeredAt: '2026-07-07T10:20:00.000Z' } });
+    const drafts = (body: string) => new Map([['open', { discussionId: 'open', kind: 'THREAD' as const, author: 'alice', summary: 'Return seconds here.',
+      outcome: 'FIXED' as const, note: 'Returns seconds now.', body, resolvable: true }]]);
+    const harness = (body: string) => (
+      <Harness findings={[]} review={undefined} discussions={[answered]} discussionsOnLines answers={{ agent: 'Codex' }}
+        replyDrafts={drafts(body)} onReplyToDiscussion={vi.fn(async () => undefined)} onResolveDiscussion={vi.fn(async () => undefined)} />
+    );
+    const mounted = render(harness(''));
+    await screen.findAllByRole('article', { name: 'GitHub comment by alice' });
+    const input = screen.getByRole('textbox', { name: 'Reply to alice' }) as HTMLTextAreaElement;
+    fireEvent.focusIn(input);
+    expect(input.value).toBe('');
+    mounted.rerender(harness('Changed in 1a2b3c4.'));
+    expect(input.value).toBe('Changed in 1a2b3c4.');
+  });
+
   it('answers a thread where it is read: a reply starts from the change seen, quotes the agent for the person alone, and resolves only when asked', async () => {
     api.readArtifact.mockResolvedValueOnce(diffFor('src/rateLimit.ts', 'const window = 60;'));
     const onReplyToDiscussion = vi.fn(async () => undefined);
@@ -681,6 +702,55 @@ describe('ReviewWorkspace pull request discussions', () => {
     expect(check.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(check);
     await waitFor(() => expect(onResolveDiscussion).toHaveBeenCalledWith('suggest', true));
+  });
+
+  // Catches a reply, a resolved thread or a dismissed finding that looks enabled through an offline runner,
+  // then fails.
+  it('holds the person\'s decisions in place while they cannot reach the task\'s host, and sends none', async () => {
+    api.readArtifact.mockResolvedValueOnce(diffFor('src/rateLimit.ts', 'const window = 60;'));
+    const onReplyToDiscussion = vi.fn(async () => undefined);
+    const onResolveDiscussion = vi.fn(async () => undefined);
+    const onDismissFinding = vi.fn(async () => undefined);
+    const drafts = new Map([['open', { discussionId: 'open', kind: 'THREAD' as const, author: 'alice', summary: 'Return seconds here.',
+      outcome: 'FIXED' as const, body: 'Changed in 1a2b3c4.', resolvable: true }]]);
+    const onRun = vi.fn();
+    const shown = (bar: Partial<ReviewWorkspaceProps>) => <Harness review={undefined} discussions={[discussion('open')]} discussionsOnLines replyDrafts={drafts}
+      held="linux-runner is stopped" onReplyToDiscussion={onReplyToDiscussion} onResolveDiscussion={onResolveDiscussion} onDismissFinding={onDismissFinding} {...bar} />;
+    const { rerender } = render(shown({}));
+    const thread = (await screen.findByRole('article', { name: 'GitHub comment by alice' }));
+    const resolve = within(thread).getByRole('button', { name: 'Resolve thread' }) as HTMLButtonElement;
+    expect(resolve.disabled).toBe(true);
+    // The reason is said once, and every held control names it.
+    const reason = (control: HTMLElement) => document.getElementById(control.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(reason(resolve)).toBe('linux-runner is stopped');
+    expect(screen.getAllByText('linux-runner is stopped')).toHaveLength(1);
+    // The words can be written; they go once the host can take them.
+    const input = within(thread).getByRole('textbox', { name: 'Reply to alice' });
+    fireEvent.focusIn(input);
+    fireEvent.change(input, { target: { value: 'Seconds now.' } });
+    const post = within(thread).getByRole('button', { name: 'Reply' }) as HTMLButtonElement;
+    expect(post.disabled).toBe(true);
+    expect(reason(post)).toBe('linux-runner is stopped');
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    const dismissals = screen.getAllByRole('button', { name: 'Dismiss this finding' });
+    expect(dismissals.length).toBeGreaterThan(0);
+    for (const dismiss of dismissals) expect((dismiss as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => undefined);
+
+    // The bar may lead with the agent's request, or a review that can run again: the reason stays, and so does that step.
+    rerender(shown({ agentRequest: { label: 'Codex asked a question', action: 'Go to request', onOpen: vi.fn() } }));
+    expect(reason(within(await screen.findByRole('article', { name: 'GitHub comment by alice' })).getByRole('button', { name: 'Resolve thread' })))
+      .toBe('linux-runner is stopped');
+    rerender(shown({ review: { status: 'PASSED', reviewedAt: '2026-07-07T10:12:00.000Z', runId: 'review-1' },
+      runReview: { label: 'Run review again', disabledReason: 'linux-runner is stopped', state: { busy: false, pending: false }, onRun } }));
+    const again = await screen.findByRole('button', { name: 'Run review again' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(true);
+    expect(reason(again)).toBe('linux-runner is stopped');
+    fireEvent.click(again);
+    expect(onRun).not.toHaveBeenCalled();
+    expect(onReplyToDiscussion).not.toHaveBeenCalled();
+    expect(onResolveDiscussion).not.toHaveBeenCalled();
+    expect(onDismissFinding).not.toHaveBeenCalled();
   });
 
   it('keeps only what the person typed in a reply, so an answer posted elsewhere does not come back as theirs', async () => {

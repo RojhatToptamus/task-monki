@@ -190,7 +190,7 @@ function SubagentNode({
               <span className="provenance-badge">
                 Latest source: {humanizeEnum(latestObservation.source)}
               </span>
-              <RawProviderMessage reference={latestObservation.rawMessage} />
+              <RawProviderMessage taskId={latestObservation.taskId} reference={latestObservation.rawMessage} />
             </footer>
           ) : null}
         </div>

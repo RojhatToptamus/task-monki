@@ -12,7 +12,10 @@ import {
 } from '../../process/portableChildProcess';
 import { spawnOwnedPortable } from '../../process/ownedProcess';
 import type { AgentProviderRuntimeStore } from '../AgentRuntimeStore';
-import { sensitiveEnvironmentValues } from '../ProviderEnvironmentPolicy';
+import {
+  sensitiveEnvironmentValues,
+  type ProviderEnvironmentPolicy
+} from '../ProviderEnvironmentPolicy';
 import {
   ACP_CLIENT_CAPABILITIES,
   ACP_PROTOCOL_VERSION,
@@ -62,6 +65,44 @@ export interface AcpStdioSupervisorOptions {
   startupFailurePattern?: RegExp;
   /** Runs after the prior close is finalized and before a replacement is spawned. */
   beforeClientReplacementStart?(priorServerInstanceId: string): Promise<void>;
+  /**
+   * Called before each launch, so a connection's process reads its key again for every start
+   * and its contract applies. Its failure fails the start, and nothing is spawned.
+   */
+  prepareLaunch?(): Promise<AcpLaunchPreparation>;
+}
+
+/** What one launch of a provider process takes beyond the runtime's own launch. */
+export interface AcpLaunchPreparation {
+  /** The contract this launch is held to in place of the profile's. */
+  environmentPolicy?: ProviderEnvironmentPolicy;
+  /**
+   * Values Task Monki chose for this launch, set after the contract: a connection's folder or
+   * key. Never the host's own values.
+   */
+  launchEnvironment?: Readonly<Record<string, string>>;
+  /** Credentials of this launch that its diagnostics and journal redact. */
+  sensitiveValues?: readonly string[];
+}
+
+/**
+ * A provider process's environment: the host's, held to `policy`, then what the runtime's launch
+ * and this launch set over it.
+ */
+export function acpLaunchEnvironment(input: {
+  environment: NodeJS.ProcessEnv;
+  policy: ProviderEnvironmentPolicy;
+  runtime?: Pick<ResolvedAcpRuntime, 'launchEnvironment'>;
+  preparation?: AcpLaunchPreparation;
+}): NodeJS.ProcessEnv {
+  return {
+    ...sanitizeEnvironment(
+      input.environment,
+      input.policy.allowedKeys
+    ),
+    ...input.runtime?.launchEnvironment,
+    ...input.preparation?.launchEnvironment
+  };
 }
 
 export interface RunningAcpAgent {
@@ -69,13 +110,6 @@ export interface RunningAcpAgent {
   client: AcpRpcClient;
   initialize: AcpInitializeResponse;
   profileModelState?: AcpSessionModelState;
-}
-
-export function clientCapabilitiesForAcpProfile(profile: AcpRuntimeProfile) {
-  const extensionMeta = profile.parameterizedModelCatalog?.clientCapabilityMeta;
-  return extensionMeta
-    ? { ...ACP_CLIENT_CAPABILITIES, _meta: extensionMeta }
-    : ACP_CLIENT_CAPABILITIES;
 }
 
 export class AcpStdioSupervisor {
@@ -107,6 +141,8 @@ export class AcpStdioSupervisor {
     reason: string;
   };
   private shuttingDown = false;
+  /** The credentials the current launch was given (a connection's key), redacted with the host's. */
+  private launchSensitiveValues: string[] = [];
 
   constructor(
     private readonly store: AgentProviderRuntimeStore,
@@ -123,6 +159,14 @@ export class AcpStdioSupervisor {
 
   get negotiatedInitialize(): AcpInitializeResponse | undefined {
     return this.initializeResponse;
+  }
+
+  /** Whether its provider process runs, or is starting; one whose stop was never confirmed counts. */
+  get running(): boolean {
+    return Boolean(
+      this.startPromise ||
+        (this.child && this.child.exitCode === null && this.child.signalCode === null)
+    );
   }
 
   /**
@@ -271,12 +315,18 @@ export class AcpStdioSupervisor {
 
   private async startInternal(): Promise<RunningAcpAgent> {
     const profile = this.options.profile;
-    const argv = [...(this.options.launchArgv ?? profile.argv)];
+    const argv = [
+      ...(this.options.runtime.launchPrefixArgv ?? []),
+      ...(this.options.launchArgv ?? profile.argv)
+    ];
     const environment = this.options.environment ?? process.env;
-    const sensitiveValues = sensitiveEnvironmentValues(
-      profile.environmentPolicy,
-      environment
-    );
+    const preparation = await this.options.prepareLaunch?.();
+    const policy = preparation?.environmentPolicy ?? profile.environmentPolicy;
+    this.launchSensitiveValues = [...(preparation?.sensitiveValues ?? [])];
+    const sensitiveValues = [
+      ...sensitiveEnvironmentValues(policy, environment),
+      ...this.launchSensitiveValues
+    ];
     let server: AgentServerInstance | undefined;
     let child: ChildProcessWithoutNullStreams | undefined;
     let client: AcpRpcClient | undefined;
@@ -303,10 +353,16 @@ export class AcpStdioSupervisor {
         argv,
         {
           cwd: this.options.cwd,
-          env: sanitizeEnvironment(environment, profile.environmentPolicy.allowedKeys),
+          env: acpLaunchEnvironment({
+            environment,
+            policy,
+            runtime: this.options.runtime,
+            ...(preparation ? { preparation } : {})
+          }),
           stdio: ['pipe', 'pipe', 'pipe'],
           detached: process.platform !== 'win32',
-          windowsHide: true
+          windowsHide: true,
+          agent: true
         }
       ) as ChildProcessWithoutNullStreams;
       this.child = child;
@@ -387,7 +443,7 @@ export class AcpStdioSupervisor {
 
       const initialized = await client.request<unknown>('initialize', {
         protocolVersion: ACP_PROTOCOL_VERSION,
-        clientCapabilities: clientCapabilitiesForAcpProfile(profile),
+        clientCapabilities: ACP_CLIENT_CAPABILITIES,
         clientInfo: {
           name: 'task-monki',
           title: 'Task Monki',
@@ -463,6 +519,7 @@ export class AcpStdioSupervisor {
         startupFailure(cause, child ? this.redactedDiagnosticTail(child) : '')
       );
       const failure = new Error(message, { cause });
+      // No process took the launch's grant: it ends now.
       const cleanupFailures: unknown[] = [];
       let terminationUnconfirmed = false;
       client?.close(`ACP startup failed: ${message}`);
@@ -740,10 +797,10 @@ export class AcpStdioSupervisor {
 
   private redactDiagnostic(value: string): string {
     const environment = this.options.environment ?? process.env;
-    return redactProcessDiagnostic(
-      value,
-      sensitiveEnvironmentValues(this.options.profile.environmentPolicy, environment)
-    );
+    return redactProcessDiagnostic(value, [
+      ...sensitiveEnvironmentValues(this.options.profile.environmentPolicy, environment),
+      ...this.launchSensitiveValues
+    ]);
   }
 
   private redactedDiagnosticTail(child: ChildProcessWithoutNullStreams): string {

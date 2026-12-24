@@ -86,6 +86,9 @@ export default defineConfig(() => {
       // lifecycle behavior instead of saturating the host process table.
       minWorkers: 1,
       maxWorkers: 2,
+      // Tests use fake provider CLIs only; hide the machine's from every test.
+      globalSetup: ['src/testSupport/providerCliIsolation.globalSetup.ts', 'src/testSupport/previewHost.globalSetup.ts'],
+      setupFiles: ['src/testSupport/temporaryFolders.setup.ts', 'src/testSupport/providerCliIsolation.setup.ts'],
       include: [
         'src/**/*.{test,spec}.{ts,tsx}',
         'scripts/**/*.{test,spec}.mjs'

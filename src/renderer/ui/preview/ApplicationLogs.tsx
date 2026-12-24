@@ -20,7 +20,6 @@ import {
   Play,
   Search
 } from 'lucide-react';
-import { taskManagerApi as api } from '../../api/taskManagerClient';
 import {
   appendLogBuffer,
   failureWord,
@@ -36,6 +35,8 @@ import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { applicationAttempts, previewRunRows, runTime } from '../../model/applicationPreviewRuns';
 import { CopyGlyph, useCopied } from '../CopyIconButton';
 import { ApplicationLogStream } from './ApplicationLogStream';
+import { PreviewLogUnavailable } from '../../api/previewReads';
+import { usePreviewData } from './previewData';
 import { PanelResizeHandle } from '../PanelResizeHandle';
 import { Tooltip } from '../Tooltip';
 import { message } from './previewPresentation';
@@ -94,7 +95,7 @@ export function ApplicationLogs(props: {
     props.status?.latest?.id;
   const attempt = attempts.find((item) => item.id === id);
   if (!id || !attempt)
-    return <p className="tm-application-preview__empty">No runs yet.</p>;
+    return <p className="tm-application-preview__empty">No runs</p>;
   return <RunLogs key={id} {...props} attempt={attempt} attempts={attempts} runLabel={runLabel} />;
 }
 
@@ -126,8 +127,10 @@ function RunLogs({
     truncated: false
   });
   const [description, setDescription] = useState<PreviewDescription>();
-  const [error, setError] = useState<string>();
-  const [expired, setExpired] = useState(false);
+  // A failed read, and whether reading again can help.
+  const [error, setError] = useState<{ message: string; retry: boolean }>();
+  // Why the run's log is gone, said in place of it.
+  const [expired, setExpired] = useState<string>();
   const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState<string[]>(
     selection?.source ? [selection.source] : []
@@ -150,7 +153,11 @@ function RunLogs({
   const toolbarWidth = useSize(toolbar)?.width;
   const surfaceSize = useSize(surface);
   const height = useRemainingHeight(surface, active);
+  const data = usePreviewData();
   const activeRef = useRef(active);
+  // A run that ended holds all it will print: a source that answers with the whole log reads it once more, then stops.
+  const endedRef = useRef(false);
+  endedRef.current = !['starting', 'ready'].includes(attempt.state);
   const readNow = useRef<() => void>(() => undefined);
   const stateRef = useRef<Record<string, string>>({});
   const bufferRef = useRef(buffer);
@@ -215,38 +222,42 @@ function RunLogs({
   };
   useEffect(() => {
     let disposed = false;
-    void api
-      .inspectApplicationPreviewConfiguration({
+    if (!data.describeRun) return;
+    void data
+      .describeRun({
         taskId,
-        attemptId: attempt.id,
-        changes: []
+        attemptId: attempt.id
       })
       .then(
         (value) => {
-          if (!disposed) setDescription(value.description);
+          if (!disposed) setDescription(value);
         },
         () => undefined
       );
     return () => {
       disposed = true;
     };
-  }, [taskId, attempt.id]);
+  }, [taskId, attempt.id, data]);
   useEffect(() => {
     let disposed = false;
     let reading = false;
     let failed = false;
+    // An ended run read whole: there is nothing more to read.
+    let complete = false;
     let cursor: number | undefined;
-    let current: ApplicationLogBuffer = {
+    const empty: ApplicationLogBuffer = {
       text: '',
       offset: 0,
       truncated: false
     };
+    let current = empty;
     let timer: ReturnType<typeof setTimeout>;
     async function read() {
       if (
         disposed ||
         reading ||
         failed ||
+        complete ||
         !activeRef.current ||
         document.visibilityState !== 'visible'
       )
@@ -254,16 +265,18 @@ function RunLogs({
       clearTimeout(timer);
       reading = true;
       try {
-        const result = await api.readApplicationPreviewLogs({
+        const ended = endedRef.current;
+        const result = await data.readLogs({
           taskId,
           attemptId: attempt.id,
-          after: cursor,
+          ...(data.whole ? {} : { after: cursor }),
           maxBytes: 65_536
         });
         if (!disposed) {
           cursor = result.cursor;
-          current = appendLogBuffer(current, result.text, framedSourcesRef.current);
+          current = appendLogBuffer(data.whole ? empty : current, result.text, framedSourcesRef.current);
           current.truncated ||= result.truncated;
+          complete = Boolean(data.whole) && (ended || result.live === false);
           setBuffer(current);
           setError(undefined);
         }
@@ -271,18 +284,21 @@ function RunLogs({
         failed = true;
         if (!disposed) {
           const reason = message(cause);
-          if (
+          if (cause instanceof PreviewLogUnavailable) {
+            if (cause.reason === 'EXPIRED') setExpired(cause.message);
+            else setError({ message: cause.message, retry: false });
+          } else if (
             /ATTEMPT_EXPIRED|expired|no longer available|not available.*restart/i.test(
               reason
             )
           )
-            setExpired(true);
-          else setError(reason);
+            setExpired('Logs for this run expired when the runtime restarted.');
+          else setError({ message: reason, retry: true });
         }
       } finally {
         reading = false;
-        if (!disposed && !failed && activeRef.current)
-          timer = setTimeout(() => void read(), 750);
+        if (!disposed && !failed && !complete && activeRef.current)
+          timer = setTimeout(() => void read(), data.pollMs);
       }
     }
     const visible = () => {
@@ -290,7 +306,7 @@ function RunLogs({
       void read();
     };
     readNow.current = visible;
-    setExpired(false);
+    setExpired(undefined);
     setError(undefined);
     void read();
     document.addEventListener('visibilitychange', visible);
@@ -300,7 +316,7 @@ function RunLogs({
       readNow.current = () => undefined;
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [taskId, attempt.id, retry]);
+  }, [taskId, attempt.id, retry, data]);
   useEffect(() => {
     if (active) readNow.current();
   }, [active]);
@@ -455,7 +471,7 @@ function RunLogs({
   );
   const hasOutput = visible.some((line) => !line.marker);
   const surfaceEmpty = expired
-    ? 'Logs for this run expired when the runtime restarted.'
+    ? expired
     : hasOutput
       ? undefined
       : singleFailed
@@ -689,14 +705,20 @@ function RunLogs({
       </div>
       {error ? (
         <p role="alert" className="form-error tm-preview-logs__error">
-          {error}{' '}
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={() => setRetry((value) => value + 1)}
-          >
-            Reconnect logs
-          </button>
+          {error.message}
+          {error.retry ? (
+            <>
+              {' '}
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={!active}
+                onClick={() => setRetry((value) => value + 1)}
+              >
+                Reconnect logs
+              </button>
+            </>
+          ) : null}
         </p>
       ) : null}
       <div

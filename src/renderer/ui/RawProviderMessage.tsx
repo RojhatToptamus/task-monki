@@ -1,18 +1,22 @@
 import { useState } from 'react';
 import type { AgentProtocolMessageReference } from '../../shared/contracts';
-import { taskManagerApi } from '../api/taskManagerClient';
 import { DisclosureChevron } from './DisclosureChevron';
+import { useHost } from './hostContext';
 
 export function RawProviderMessage({
+  taskId,
   reference
 }: {
+  /** The task whose record names the message, which a runner checks before it reads it out. */
+  taskId: string | undefined;
   reference?: AgentProtocolMessageReference;
 }) {
+  const { ops } = useHost();
   const [raw, setRaw] = useState<string>();
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
 
-  if (!reference) {
+  if (!reference || !taskId) {
     return <span className="provenance-badge">Journaled provider response</span>;
   }
 
@@ -23,7 +27,7 @@ export function RawProviderMessage({
     setLoading(true);
     setError(undefined);
     try {
-      const record = await taskManagerApi.readProtocolMessage({ reference });
+      const record = await ops.readProtocolMessage({ taskId, reference });
       setRaw(prettyJson(record.raw));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not read provider event.');

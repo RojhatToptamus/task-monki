@@ -1,8 +1,10 @@
 import {
+  FOLDER_HOSTS,
   INVISIBLE_CHARACTERS,
   REMOTE_WORK_LIMITS,
   formatRemoteWorkNumber,
   parseRemoteWorkReference,
+  remoteProviderName,
   remoteWorkKey,
   taskRemoteSourceRef,
   remoteWorkNoun,
@@ -52,6 +54,11 @@ export class RemoteWorkService {
     return this.readers[provider];
   }
 
+  /** The ref `provider` keeps a pull request's head at. */
+  pullRequestHeadRef(provider: RemoteProvider, number: number): string {
+    return this.reader(provider).pullRequestHeadRef(number);
+  }
+
   async list(
     repository: Repository,
     input: ListRemoteWorkRequest,
@@ -59,22 +66,15 @@ export class RemoteWorkService {
   ): Promise<RemoteWorkListing> {
     const repositories = await listCheckoutRemoteRepositories(repository.path);
     if (repositories.length === 0) {
-      return { repositories, items: [], exact: false, unavailable: { code: 'NO_REMOTE', message: 'This checkout has no GitHub or GitLab remote.' } };
+      return { repositories, items: [], exact: false, unavailable: { code: 'NO_REMOTE', message: `This checkout has no ${[...FOLDER_HOSTS].map(remoteProviderName).join(' or ')} remote.` } };
     }
     let remote = repositories[0]!;
     try {
-      if (input.remote) remote = requireCheckoutRemote(repositories, input.remote);
+      remote = listingRemote(repositories, input);
       const query = input.query?.trim().slice(0, REMOTE_WORK_LIMITS.query) ?? '';
       const reference = query ? parseRemoteWorkReference(query) : undefined;
       if (reference) {
-        if (reference.repository) {
-          // `group/project#12` names no host: it means the checkout's own repository of that path.
-          const linked = /^https:\/\//iu.test(query);
-          remote = requireCheckoutRemote(repositories, linked ? reference.repository
-            : repositories.find((candidate) => candidate.path.toLowerCase() === reference.repository!.path.toLowerCase()) ?? reference.repository);
-        }
-        // On GitLab `#12` is an issue and `!12` a merge request; GitHub numbers both with `#`.
-        const kind = reference.kind ?? (remote.provider === 'GITLAB' && query.includes('#') ? 'ISSUE' : input.kind);
+        const kind = reference.kind ?? this.reader(remote.provider).referenceKind(query) ?? input.kind;
         const ref: RemoteWorkRef = { repository: remote, kind: input.kind, number: reference.number };
         if (kind !== input.kind) {
           throw new RemoteWorkError('WRONG_KIND',
@@ -82,8 +82,8 @@ export class RemoteWorkService {
         }
         const reader = this.reader(remote.provider);
         const item = input.kind === 'ISSUE'
-          ? (await reader.readIssue(ref, repository.path)).summary
-          : (await reader.readPullRequest(ref, repository.path)).summary;
+          ? (await reader.readIssue(ref)).summary
+          : (await reader.readPullRequest(ref)).summary;
         const items = await annotate([item], findTasks);
         // A link names one item, which the composer chooses: one no task holds is offered only while it
         // can start a task, as the list offers only open items.
@@ -92,7 +92,7 @@ export class RemoteWorkService {
         }
         return { repositories, remote, items, exact: true };
       }
-      const items = await this.reader(remote.provider).list(remote, input.kind, query || undefined, repository.path);
+      const items = await this.reader(remote.provider).list(remote, input.kind, query || undefined);
       return { repositories, remote, items: await annotate(items, findTasks), exact: false };
     } catch (error) {
       return { repositories, remote, items: [], exact: false, unavailable: remoteWorkUnavailable(error) };
@@ -103,7 +103,7 @@ export class RemoteWorkService {
   async captureIssue(repository: Repository, ref: RemoteWorkRef): Promise<CapturedRemoteWork> {
     if (ref.kind !== 'ISSUE') throw new RemoteWorkError('WRONG_KIND', 'Choose an issue.');
     const remote = requireCheckoutRemote(await listCheckoutRemoteRepositories(repository.path), ref.repository);
-    const { snapshot } = await this.reader(remote.provider).readIssue({ ...ref, repository: remote }, repository.path);
+    const { snapshot } = await this.reader(remote.provider).readIssue({ ...ref, repository: remote });
     if (snapshot.state !== 'OPEN') throw new RemoteWorkError('NOT_FOUND', closedItemMessage(remote.provider, 'ISSUE', ref.number, snapshot.state));
     return {
       source: {
@@ -128,7 +128,7 @@ export class RemoteWorkService {
   async fetchPullRequest(repository: Repository, ref: RemoteWorkRef): Promise<FetchedPullRequest> {
     if (ref.kind !== 'PULL_REQUEST') throw new RemoteWorkError('WRONG_KIND', 'Choose a pull request.');
     const remote = requireCheckoutRemote(await listCheckoutRemoteRepositories(repository.path), ref.repository);
-    const pullRequest = await this.reader(remote.provider).readPullRequest({ ...ref, repository: remote }, repository.path);
+    const pullRequest = await this.reader(remote.provider).readPullRequest({ ...ref, repository: remote });
     const noun = remoteWorkNoun(remote.provider, 'PULL_REQUEST');
     if (pullRequest.snapshot.state !== 'OPEN') {
       throw new RemoteWorkError('NOT_FOUND', `This ${noun} is ${pullRequest.snapshot.state === 'MERGED' ? 'merged' : 'closed'}.`);
@@ -163,7 +163,7 @@ export class RemoteWorkService {
   async refetchPullRequest(repository: Repository, source: TaskRemoteSource): Promise<{ pullRequest: RemotePullRequest; mergeBaseSha?: string }> {
     const remote = requireCheckoutRemote(await listCheckoutRemoteRepositories(repository.path), taskRemoteSourceRef(source).repository);
     const pullRequest = await this.reader(remote.provider).readPullRequest(
-      { repository: remote, kind: 'PULL_REQUEST', number: source.number }, repository.path);
+      { repository: remote, kind: 'PULL_REQUEST', number: source.number });
     // A deleted or renamed fork changes only the name shown: the head is read from
     // the pull request itself, and pushes go to its own branch under a lease.
     if (pullRequest.snapshot.state !== 'OPEN') return { pullRequest };
@@ -185,7 +185,7 @@ export class RemoteWorkService {
     if (![pullRequest.headRefName, pullRequest.baseRefName].every((name) => name.replace(INVISIBLE_CHARACTERS, '') === name)) {
       throw new RemoteWorkError('FAILED', `Task Monki cannot use this ${noun}: a branch name holds invisible characters.`);
     }
-    const head = pullRequestHeadRef(remote.provider, pullRequest.snapshot.number);
+    const head = this.pullRequestHeadRef(remote.provider, pullRequest.snapshot.number);
     await fetchRemoteObjects(repositoryPath, remote, pullRequest.baseIsMergeBase ? [head] : [head, `refs/heads/${pullRequest.baseRefName}`]);
     if (!await hasCommit(repositoryPath, pullRequest.headSha) || !await hasCommit(repositoryPath, pullRequest.baseSha)) {
       throw new RemoteWorkError('FAILED', `The ${noun} changed while it was being read. Try again.`);
@@ -218,6 +218,21 @@ function closedItemMessage(provider: RemoteProvider, kind: RemoteWorkKind, numbe
   return `${formatRemoteWorkNumber(provider, kind, number)} is ${state === 'MERGED' ? 'merged' : 'closed'}.`;
 }
 
-export function pullRequestHeadRef(provider: RemoteProvider, number: number): string {
-  return provider === 'GITLAB' ? `refs/merge-requests/${number}/head` : `refs/pull/${number}/head`;
+
+/**
+ * The remote a listing reads: the one its query names (`group/project#12` or a link), else the one
+ * it asks for, else the checkout's default. `group/project#12` names no host: it means the
+ * checkout's own repository of that path. Throws where the checkout has no such remote.
+ */
+export function listingRemote(
+  repositories: readonly RemoteRepositoryOption[],
+  input: Pick<ListRemoteWorkRequest, 'remote' | 'query'>
+): RemoteRepositoryOption {
+  const query = input.query?.trim().slice(0, REMOTE_WORK_LIMITS.query) ?? '';
+  const named = query ? parseRemoteWorkReference(query)?.repository : undefined;
+  if (named) {
+    return requireCheckoutRemote(repositories, /^https:\/\//iu.test(query) ? named
+      : repositories.find((candidate) => candidate.path.toLowerCase() === named.path.toLowerCase()) ?? named);
+  }
+  return input.remote ? requireCheckoutRemote(repositories, input.remote) : repositories[0]!;
 }

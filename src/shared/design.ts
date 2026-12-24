@@ -265,6 +265,12 @@ export interface DesignDraftRecord {
   updatedAt: string;
 }
 
+/**
+ * A saved draft as its saver reads it back through a hub: everything but the words, which
+ * they sent, so the answer stays small whatever the draft holds.
+ */
+export type DesignDraftSaved = Omit<DesignDraftRecord, 'body'>;
+
 export interface SaveDesignDraftRequest {
   designId: string;
   expectedRevision: number;
@@ -320,7 +326,18 @@ export type DesignStatus =
 export interface DesignCanvasTarget {
   generationId: string;
   routeId: string;
+  /** The canvas revision this target is (`designCanvasRevision`): which the canvas shows, and loads afresh when it changes. */
+  revision: string;
   revisionId?: string;
+}
+
+/**
+ * The canvas revision of a preview generation: the candidate the agent checks, then the
+ * same generation once published, are two revisions, since the published one is served by
+ * another attempt.
+ */
+export function designCanvasRevision(generationId: string, published: boolean): string {
+  return `${generationId}:${published ? 'published' : 'candidate'}`;
 }
 
 export interface DesignCanvasProjection {

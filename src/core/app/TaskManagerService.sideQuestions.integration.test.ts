@@ -8,6 +8,7 @@ import { readTaskUserContext } from '../prompt/TaskUserContext';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 
@@ -90,9 +91,9 @@ describe('TaskManagerService side questions', () => {
 
     // A snapshot reader leaves the live worktree to the implementation agent's follow-up work.
     await s.completeRun(implementation.id, 'Implemented the feature module.');
-    const followUp = await s.service.continueRun({
+    const followUp = await startedTurn(s.service, s.service.continueRun({
       taskId: task.id, runId: implementation.id, instruction: 'Also export a helper.'
-    });
+    }));
     expect(followUp.mode).toBe('FOLLOW_UP');
 
     await s.service.stopSideQuestion({ taskId: task.id, runId: question.runId! });
@@ -196,9 +197,9 @@ describe('TaskManagerService side questions', () => {
     const followUpPrompt = await s.runtimeStore.readArtifact(s.agent.startedRuntimeTurns.at(-1)!.run.promptArtifactId);
     expect(followUpPrompt).toContain('Question 1: Is the listener really leaked?');
     expect(followUpPrompt).toContain('Your answer 1: The listener is removed when the view closes.');
-    await expect(s.service.continueRun({
+    await expect(startedTurn(s.service, s.service.continueRun({
       taskId: task.id, runId: implementation.id, instruction: 'Fix the review findings.'
-    })).rejects.toThrow('Wait for the answer in Ask, or stop it, before starting follow-up work.');
+    }))).rejects.toThrow('Wait for the answer in Ask, or stop it, before starting follow-up work.');
     await s.service.stopSideQuestion({ taskId: task.id, runId: pending.runId! });
     await s.waitForSnapshot((state) => runOf(state, pending.runId)?.status === 'INTERRUPTED');
 
@@ -290,11 +291,11 @@ describe('TaskManagerService side questions', () => {
       reviews: { ...owner, pullRequestNumber: 82, headSha: 'head', status: 'PENDING' },
       merge: { ...owner, pullRequestNumber: 82, headSha: 'head', status: 'NOT_MERGED' },
       feedback: boundPullRequestFeedback({
-        provider: 'GITHUB', number: 82, capturedAt: '2026-10-23T10:00:00.000Z', viewer: 'rojhat', truncated: false,
+        provider: 'GITHUB', number: 82, capturedAt: '2026-10-23T10:00:00.000Z', viewer: 'octocat', truncated: false,
         reviewers: [{ name: 'alice', state: 'COMMENTED' }],
         discussions: [{
           id: 'PRRT_1', kind: 'THREAD', path: 'feature.ts', side: 'NEW', line: 1, resolvable: true, resolved: false, outdated: false,
-          comments: [{ author: 'alice', body: 'Why a constant?' }, { author: 'rojhat', body: 'It never changes.' }]
+          comments: [{ author: 'alice', body: 'Why a constant?' }, { author: 'octocat', body: 'It never changes.' }]
         }]
       })
     });
@@ -321,7 +322,7 @@ describe('TaskManagerService side questions', () => {
     const begin = thread.indexOf('----- BEGIN GITHUB DISCUSSION');
     expect(begin).toBeGreaterThan(-1);
     expect(thread.indexOf('Why a constant?')).toBeGreaterThan(begin);
-    expect(thread).toContain('Reply from @rojhat, the person asking:');
+    expect(thread).toContain('Reply from @octocat, the person asking:');
 
     // A subject that is no longer the task's is refused before anything is recorded.
     const refused = (subject: Parameters<typeof s.service.askSideQuestion>[0]['subject']) =>

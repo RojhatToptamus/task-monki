@@ -2,7 +2,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { Repository, WorktreeRecord } from '../../shared/contracts';
+import { git } from '../git/gitCli';
+import { GitIgnoreChecks } from '../git/gitIgnores';
 import {
   createNodeOpenTargetHost,
   OpenTargetService,
@@ -13,7 +16,7 @@ describe('OpenTargetService', () => {
   it.runIf(process.platform !== 'win32')(
     'refuses descriptor copy when the selected file is replaced by a symlink',
     async () => {
-      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-open-copy-'));
+      const directory = await testDirectory('task-monki-open-copy-');
       const worktree = path.join(directory, 'worktree');
       const outside = path.join(directory, 'outside.txt');
       const selected = path.join(worktree, 'selected.txt');
@@ -567,7 +570,7 @@ describe('OpenTargetService worktree file reads', () => {
     await expect(read(service, 'huge.txt')).resolves.toEqual({ status: 'TOO_LARGE' });
   });
 
-  it('refuses paths outside the worktree and worktrees of another task', async () => {
+  it('refuses paths outside the worktree and worktrees of another task, and reads nothing through a link out', async () => {
     const service = new OpenTargetService(new FakeOpenTargetHost(
       {
         '/repo': directory(),
@@ -580,7 +583,7 @@ describe('OpenTargetService worktree file reads', () => {
 
     await expect(read(service, '../outside.txt')).rejects.toThrow(/escapes/);
     await expect(read(service, '/etc/passwd')).rejects.toThrow(/Relative file path/);
-    await expect(read(service, 'link.ts')).rejects.toThrow(/escapes/);
+    await expect(read(service, 'link.ts')).resolves.toEqual({ status: 'NOT_FILE' });
     await expect(read(service, 'app.ts', 'task-2')).rejects.toThrow(/not recorded/);
     await expect(read(service, 'app.ts', '')).rejects.toThrow(/required/);
   });
@@ -617,12 +620,92 @@ describe('OpenTargetService worktree file reads', () => {
 
       try {
         await expect(readReal('bom.txt')).resolves.toMatchObject({ status: 'TEXT', text: '﻿first\r\nsecond\r\n' });
-        await expect(readReal('secret.txt')).rejects.toThrow(/escapes/);
+        await expect(readReal('secret.txt')).resolves.toEqual({ status: 'NOT_FILE' });
       } finally {
         await fs.rm(directoryPath, { recursive: true, force: true });
       }
     }
   );
+
+  // Anyone can commit a link: a missing file that reads as missing, beside an existing one that
+  // fails, would tell whether a path outside the worktree exists.
+  it.runIf(process.platform !== 'win32')(
+    'says the same of every link, file or folder, whether what it names outside the worktree is there or not',
+    async () => {
+      const directoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-worktree-read-'));
+      const worktreePath = path.join(directoryPath, 'worktree');
+      await fs.mkdir(path.join(worktreePath, 'src'), { recursive: true });
+      await fs.writeFile(path.join(worktreePath, 'src', 'app.ts'), 'inside\n');
+      await fs.mkdir(path.join(directoryPath, 'home', '.ssh'), { recursive: true });
+      await fs.writeFile(path.join(directoryPath, 'home', '.ssh', 'id_ed25519'), 'key');
+      await fs.symlink(path.join(directoryPath, 'home', '.ssh', 'id_ed25519'), path.join(worktreePath, 'present'));
+      await fs.symlink(path.join(directoryPath, 'home', '.ssh', 'id_rsa'), path.join(worktreePath, 'absent'));
+      await fs.symlink(path.join(directoryPath, 'home', '.ssh'), path.join(worktreePath, 'folder'));
+      await fs.symlink(path.join(directoryPath, 'home', '.gnupg'), path.join(worktreePath, 'gone'));
+      await fs.symlink(path.join(worktreePath, 'src'), path.join(worktreePath, 'inner'));
+      const service = new OpenTargetService(createNodeOpenTargetHost());
+      const readReal = (relativePath: string) => service.readWorktreeFile(
+        { taskId: 'task-1', worktreeId: 'worktree-1', relativePath },
+        testContext({ worktreePath })
+      );
+
+      try {
+        for (const relativePath of ['present', 'absent', 'folder/id_ed25519', 'folder/id_rsa', 'gone/key', 'inner/app.ts']) {
+          await expect(readReal(relativePath), relativePath).resolves.toEqual({ status: 'NOT_FILE' });
+        }
+        await expect(readReal('src/app.ts')).resolves.toMatchObject({ status: 'TEXT', text: 'inside\n' });
+        await expect(readReal('src/app.ts/more')).resolves.toEqual({ status: 'MISSING' });
+        await expect(readReal('nothing/here.ts')).resolves.toEqual({ status: 'MISSING' });
+      } finally {
+        await fs.rm(directoryPath, { recursive: true, force: true });
+      }
+    }
+  );
+
+  // The files Git ignores can hold secrets, as a local environment file does.
+  it('reads no file of Git\'s own and none Git ignores, whether it is there or not, but tracked and new files alike', async () => {
+    const directoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-worktree-read-'));
+    const repositoryPath = path.join(directoryPath, 'repository');
+    const worktreePath = path.join(directoryPath, 'worktree');
+    const commit = { env: { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' } };
+    try {
+      await fs.mkdir(path.join(repositoryPath, 'logs'), { recursive: true });
+      await git(repositoryPath, ['init', '--quiet']);
+      await fs.writeFile(path.join(repositoryPath, '.gitignore'), '.env*\nlogs/\n/:/\n');
+      await fs.writeFile(path.join(repositoryPath, 'logs', 'kept.log'), 'tracked\n');
+      await git(repositoryPath, ['add', '.gitignore']);
+      await git(repositoryPath, ['add', '--force', 'logs/kept.log']);
+      await git(repositoryPath, ['commit', '--quiet', '-m', 'Start'], commit);
+      await git(repositoryPath, ['worktree', 'add', '--quiet', '-b', 'task', worktreePath]);
+      await fs.writeFile(path.join(worktreePath, '.env.local'), 'TOKEN=secret\n');
+      await fs.writeFile(path.join(worktreePath, 'logs', 'run.log'), 'local\n');
+      await fs.writeFile(path.join(worktreePath, 'new.ts'), 'new\n');
+      // An ignored folder whose name Git's pathspec magic would read as "from the top".
+      await fs.mkdir(path.join(worktreePath, ':'));
+      await fs.writeFile(path.join(worktreePath, ':', 'plain'), 'ignored\n');
+      const ignoreChecks = new GitIgnoreChecks();
+      const service = new OpenTargetService(createNodeOpenTargetHost());
+      const readReal = (relativePath: string) => service.readWorktreeFile(
+        { taskId: 'task-1', worktreeId: 'worktree-1', relativePath },
+        testContext({ worktreePath, gitIgnores: (root, relative) => ignoreChecks.ignores(root, relative) })
+      );
+
+      // Asked together, as a review reads, each is judged on its own.
+      const refused = ['.git', '.GIT', '.Git/HEAD', 'src/.git/config', '.env.local', '.env.missing', 'logs/run.log', ':/plain'];
+      const reads = await Promise.all([...refused, 'logs/kept.log', 'new.ts'].map(readReal));
+      expect(reads.slice(0, refused.length)).toEqual(refused.map(() => ({ status: 'NOT_FILE' })));
+      expect(reads.slice(refused.length).map((read) => read.status)).toEqual(['TEXT', 'TEXT']);
+      // A path Git cannot judge, such as one through a link, counts as ignored; those asked with it are judged alone.
+      await fs.symlink('logs', path.join(worktreePath, 'linked'));
+      expect(await Promise.all(['linked/kept.log', 'new.ts', '.env.local'].map((relative) => ignoreChecks.ignores(worktreePath, relative))))
+        .toEqual([true, false, true]);
+      // A tracked file Git's rules would ignore is the change's, as is a new one Git would add.
+      await expect(readReal('logs/kept.log')).resolves.toMatchObject({ status: 'TEXT', text: 'tracked\n' });
+      await expect(readReal('new.ts')).resolves.toMatchObject({ status: 'TEXT', text: 'new\n' });
+    } finally {
+      await fs.rm(directoryPath, { recursive: true, force: true });
+    }
+  });
 });
 
 type FakeEntry =
@@ -641,7 +724,7 @@ class FakeOpenTargetHost implements OpenTargetHost {
 
   constructor(
     entries: Record<string, FakeEntry>,
-    private readonly options: {
+    options: {
       env?: NodeJS.ProcessEnv;
       platform?: NodeJS.Platform;
       realpaths?: Record<string, string>;
@@ -663,6 +746,14 @@ class FakeOpenTargetHost implements OpenTargetHost {
       isDirectory: entry.type === 'directory',
       size: entry.type === 'file' ? entry.content.byteLength : 0
     };
+  }
+
+  /** An entry whose real path is elsewhere is a link, whether or not what it names is there. */
+  async lstat(filePath: string) {
+    const name = normalize(filePath, this.platform);
+    const entry = this.entries[name];
+    if (this.realpaths[name] !== undefined) return { isSymbolicLink: true, isDirectory: false };
+    return entry ? { isSymbolicLink: false, isDirectory: entry.type === 'directory' } : null;
   }
 
   async realpath(filePath: string) {
@@ -698,13 +789,13 @@ class FakeOpenTargetHost implements OpenTargetHost {
 
 }
 
-function testContext(input: { repositoryPath?: string; worktreePath?: string } = {}) {
+function testContext(input: { repositoryPath?: string; worktreePath?: string; gitIgnores?: (worktreePath: string, relativePath: string) => Promise<boolean> } = {}) {
   const repositoryPath = input.repositoryPath ?? '/repo';
   const worktreePath = input.worktreePath ?? '/worktree';
   const worktree = testWorktree({ repositoryPath, worktreePath });
   const repository: Repository = {
     id: 'repository-1',
-    kind: 'USER_REGISTERED',
+    kind: 'FOLDER',
     name: 'repo',
     path: repositoryPath,
     status: 'AVAILABLE',
@@ -721,7 +812,8 @@ function testContext(input: { repositoryPath?: string; worktreePath?: string } =
     },
     async getPreviewSource(): Promise<string> {
       throw new Error('The preview source is unavailable.');
-    }
+    },
+    gitIgnores: input.gitIgnores ?? (async () => false)
   };
 }
 

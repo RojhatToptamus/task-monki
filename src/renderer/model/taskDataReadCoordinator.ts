@@ -1,27 +1,19 @@
-import type {
-  BoardSnapshot,
-  TaskDetailSnapshot
-} from '../../shared/contracts';
+import type { BoardSnapshot } from '../../shared/contracts';
 
 export interface TaskDataReadCoordinator {
   refreshBoard(): Promise<void>;
-  openTask(taskId: string): Promise<void>;
-  refreshSelectedTask(): Promise<void>;
-  closeTask(): void;
-  selectedTaskId(): string | undefined;
 }
 
+/**
+ * The board, read so that an older read never replaces a newer one. The open task's page reads
+ * its own task (`useHostTask`).
+ */
 export function createTaskDataReadCoordinator(input: {
   readBoard(): Promise<BoardSnapshot>;
-  readTaskDetail(taskId: string): Promise<TaskDetailSnapshot>;
   applyBoard(snapshot: BoardSnapshot): void;
-  applyTaskDetail(detail: TaskDetailSnapshot): void;
   reportBoardError(error: unknown): void;
-  reportTaskDetailError(taskId: string, error: unknown): void;
 }): TaskDataReadCoordinator {
   let boardGeneration = 0;
-  let detailGeneration = 0;
-  let activeTaskId: string | undefined;
 
   const refreshBoard = async () => {
     const generation = ++boardGeneration;
@@ -33,43 +25,5 @@ export function createTaskDataReadCoordinator(input: {
     }
   };
 
-  const readActiveTask = async (taskId: string, generation: number) => {
-    try {
-      const detail = await input.readTaskDetail(taskId);
-      if (
-        generation === detailGeneration &&
-        taskId === activeTaskId
-      ) {
-        input.applyTaskDetail(detail);
-      }
-    } catch (error) {
-      if (
-        generation === detailGeneration &&
-        taskId === activeTaskId
-      ) {
-        input.reportTaskDetailError(taskId, error);
-      }
-    }
-  };
-
-  return {
-    refreshBoard,
-    openTask(taskId) {
-      activeTaskId = taskId;
-      const generation = ++detailGeneration;
-      return readActiveTask(taskId, generation);
-    },
-    refreshSelectedTask() {
-      if (!activeTaskId) return Promise.resolve();
-      const generation = ++detailGeneration;
-      return readActiveTask(activeTaskId, generation);
-    },
-    closeTask() {
-      activeTaskId = undefined;
-      detailGeneration += 1;
-    },
-    selectedTaskId() {
-      return activeTaskId;
-    }
-  };
+  return { refreshBoard };
 }

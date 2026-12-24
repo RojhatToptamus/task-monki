@@ -12,12 +12,9 @@ import type {
   DiscourseResponseWaveRecord,
   DiscourseMessageFreshness,
   DiscourseDraftRecord,
-  DiscourseDraftTokenInput,
   DiscourseContextSelectionSnapshot,
   ConversationContextRevisionRecord,
   ContextSnapshotRecord,
-  DiscourseConcernRecord,
-  DiscourseAgentSelectionInput,
   DiscourseAcceptedSendRecord,
   AgentAssignmentSnapshot,
   SaveDiscourseDraftRequest
@@ -48,8 +45,6 @@ export interface AcceptAgentDiscourseSendInput extends AppendHumanDiscourseMessa
   participants: DiscourseParticipantRecord[];
   participantRevisions: DiscourseParticipantRevisionRecord[];
   expectedRevision: number;
-  policy: Exclude<DiscourseDefaultPolicy, 'NONE'>;
-  policyVersion?: number;
   assignments: AgentAssignmentSnapshot[];
   priorVisibleMessageIds: string[];
   previewFingerprint: string;
@@ -179,7 +174,6 @@ export interface DiscourseStore {
     clientOperationId: string;
   }): Promise<ConversationContextRevisionRecord>;
   saveDraft(input: SaveDiscourseDraftRequest): Promise<DiscourseDraftRecord>;
-  getDraft(draftId: string): Promise<DiscourseDraftRecord | undefined>;
   listDrafts(): Promise<DiscourseDraftRecord[]>;
   deleteDraft(input: { draftId: string; expectedRevision: number }): Promise<void>;
   createWave(input: CreateDiscourseWaveInput): Promise<{
@@ -193,20 +187,6 @@ export interface DiscourseStore {
     expectedConversationRevision: number;
     clientOperationId: string;
   }): Promise<DiscourseAgentJobRecord[]>;
-  completeReviewJob(input: {
-    conversationId: string;
-    job: DiscourseAgentJobRecord;
-    concerns: DiscourseConcernRecord[];
-    expectedRevision: number;
-    clientOperationId: string;
-  }): Promise<DiscourseAgentJobRecord>;
-  completeCorrectionJob(input: {
-    conversationId: string;
-    job: DiscourseAgentJobRecord;
-    concernIds: string[];
-    expectedRevision: number;
-    clientOperationId: string;
-  }): Promise<DiscourseAgentJobRecord>;
   updateWave(input: {
     conversationId: string;
     wave: DiscourseResponseWaveRecord;

@@ -1,23 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type {
-  BeginDesignCanvasCutoverInput,
-  DesignCanvasCutoverFence,
-  DesignCanvasCutoverLease,
+  DesignCanvasEvent,
+  DesignCanvasResolvedRoute,
   DesignCanvasRouteIdentity
-} from '../core/preview/DesignCanvasCutoverFence';
+} from '../shared/designCanvas';
 
-export type {
-  BeginDesignCanvasCutoverInput,
-  DesignCanvasCutoverFence,
-  DesignCanvasCutoverLease,
-  DesignCanvasRouteIdentity
-} from '../core/preview/DesignCanvasCutoverFence';
-
-export interface DesignCanvasResolvedRoute extends DesignCanvasRouteIdentity {
-  url: string;
-  origin: string;
-  allowedOrigins?: string[];
-  networkLease?: Pick<import('../core/design/DesignBrowserProxy').DesignBrowserLease, 'proxyUrl' | 'close'>;
+/** A route as the canvas holds it: its network lease released with `close` (through the host, by lease id). */
+export interface DesignCanvasHeldRoute extends Omit<DesignCanvasResolvedRoute, 'networkLease'> {
+  networkLease?: { proxyUrl: string; close(): Promise<void> };
 }
 
 export interface DesignCanvasBounds {
@@ -38,19 +28,13 @@ export interface DesignCanvasExternalApprovalInput {
   pendingId: string;
 }
 
-export type DesignCanvasHostEvent =
-  | {
-      type: 'external-link-requested';
-      designId: string;
-      pendingId: string;
-      destinationHost: string;
-    }
-  | {
-      type: 'load-failed';
-      designId: string;
-      generationId: string;
-      reason: string;
-    };
+export type DesignCanvasHostEvent = DesignCanvasEvent;
+
+/** A revision the canvas loads in place of the one it shows. */
+interface CanvasReload {
+  designId: string;
+  candidate: DesignCanvasShowInput;
+}
 
 interface CanvasRequestDetails {
   url: string;
@@ -164,7 +148,8 @@ export interface DesignCanvasRuntime {
 
 export interface DesignCanvasHostOptions {
   runtime: DesignCanvasRuntime;
-  resolveRoute(identity: DesignCanvasRouteIdentity): Promise<DesignCanvasResolvedRoute>;
+  /** The route of the revision a Design shows, from this computer's host. */
+  resolveRoute(identity: DesignCanvasRouteIdentity): Promise<DesignCanvasHeldRoute>;
   emit(event: DesignCanvasHostEvent): void;
   workerStopTimeoutMs?: number;
   workerPollIntervalMs?: number;
@@ -184,11 +169,11 @@ interface DesignCanvasSessionState {
   allowedOrigins: Set<string>;
   view?: CanvasView;
   attached: boolean;
-  active?: DesignCanvasResolvedRoute;
+  active?: DesignCanvasHeldRoute;
   lastOrigins?: string[];
   requestId: number;
   rendererEpoch: number;
-  fenceToken?: string;
+  reloadToken?: string;
   requestedShow?: DesignCanvasShowInput;
   pendingLinks: Map<string, PendingExternalLink>;
   downloadListener(event: { preventDefault(): void }): void;
@@ -204,10 +189,18 @@ const STORAGE_TYPES = [
   'cachestorage'
 ];
 
-export class DesignCanvasHost implements DesignCanvasCutoverFence {
+/**
+ * The isolated native canvas: one in-memory partition per Design, a plain viewer of the
+ * revision its host's route serves. A new revision is loaded afresh (`begin`, then `commit`): the
+ * network denied, the view destroyed, the last route's storage cleared and its workers stopped,
+ * then the new revision resolved through a lease bound to it and loaded.
+ */
+export class DesignCanvasHost {
   private readonly sessions = new Map<string, DesignCanvasSessionState>();
   private window?: CanvasWindow;
   private rendererEpoch = 0;
+  // Routes come from this computer's host; while it is not ready, a show waits for it.
+  private hostReady = true;
   private readonly onRendererReset = () => {
     this.rendererEpoch += 1;
     for (const state of this.sessions.values()) {
@@ -247,34 +240,30 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
     }
     await Promise.all(
       [...this.sessions.values()].map(async (state) => {
-        state.fenceToken = undefined;
+        state.reloadToken = undefined;
         this.deactivateCanvas(state, false, window);
         await state.session.closeAllConnections().catch(() => undefined);
       })
     );
   }
 
-  async begin(input: BeginDesignCanvasCutoverInput): Promise<DesignCanvasCutoverLease> {
+  private async begin(input: CanvasReload): Promise<{ commit(): Promise<void> }> {
     validateIdentity(input.candidate);
-    if (input.replaced) validateIdentity(input.replaced);
-    if (input.replaced && input.candidate.taskId !== input.replaced.taskId) {
-      throw new Error('Design canvas cutover routes must belong to the same task.');
-    }
     const state = this.requireSession(input.designId);
     const token = randomUUID();
-    state.fenceToken = token;
+    state.reloadToken = token;
     try {
       this.denyNetwork(state);
       this.retainLatestExternalApproval(state);
       await state.session.closeAllConnections();
       this.destroyView(state);
       for (const origin of state.lastOrigins ?? []) await this.clearOrigin(state, origin);
-      if (state.fenceToken !== token) {
-        throw new Error('Design canvas cutover was superseded.');
+      if (state.reloadToken !== token) {
+        throw new Error('Design canvas reload was superseded.');
       }
     } catch (error) {
-      if (state.fenceToken === token) {
-        state.fenceToken = undefined;
+      if (state.reloadToken === token) {
+        state.reloadToken = undefined;
       }
       this.options.emit({
         type: 'load-failed',
@@ -289,27 +278,12 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
       try {
         await this.activateRequestedRoute(state, input.candidate, token);
       } finally {
-        if (state.fenceToken === token) {
-          state.fenceToken = undefined;
+        if (state.reloadToken === token) {
+          state.reloadToken = undefined;
         }
       }
     };
-
-    const rollback = async () => {
-      try {
-        this.assertFence(state, token);
-        if (!input.replaced) {
-          state.active = undefined;
-          return;
-        }
-        await this.activateRequestedRoute(state, input.replaced, token);
-      } finally {
-        if (state.fenceToken === token) {
-          state.fenceToken = undefined;
-        }
-      }
-    };
-    return { commit, rollback };
+    return { commit };
   }
 
   async show(input: DesignCanvasShowInput): Promise<void> {
@@ -318,16 +292,12 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
     if (!this.acceptRequest(state, input.requestId)) return;
     this.deactivateOtherDesigns(input.designId);
     state.requestedShow = input;
-    if (state.fenceToken) {
+    if (state.reloadToken || !this.hostReady) {
       return;
     }
     if (!this.hasActiveView(state, input)) {
-      const lease = await this.begin({
-        designId: input.designId,
-        candidate: input,
-        replaced: state.active
-      });
-      await lease.commit();
+      const reload = await this.begin({ designId: input.designId, candidate: input });
+      await reload.commit();
       const latest = state.requestedShow;
       if (latest && !this.hasActiveView(state, latest)) {
         await this.show(latest);
@@ -358,7 +328,8 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
     ) {
       return;
     }
-    if (state.fenceToken) {
+    if (!this.hostReady) return;
+    if (state.reloadToken) {
       throw new Error('The preview is still loading. Try reloading after it finishes.');
     }
     if (!state.view || state.view.webContents.isDestroyed()) {
@@ -377,7 +348,7 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
       await state.session.closeAllConnections();
       for (const origin of state.lastOrigins ?? []) await this.clearOrigin(state, origin);
       state.active = undefined;
-      state.fenceToken = undefined;
+      state.reloadToken = undefined;
       state.pendingLinks.clear();
       this.releaseSessionHandlers(state);
       if (this.sessions.get(designId) === state) {
@@ -409,6 +380,35 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
       this.deactivateCanvas(state, true);
       void state.session.closeAllConnections();
     }
+  }
+
+  /**
+   * This computer's host stopped: its routes, their network leases and any reload under way went
+   * with it. Each canvas hides and its network is denied; what the page asked to show is kept.
+   */
+  hostStopped(): void {
+    this.hostReady = false;
+    for (const state of this.sessions.values()) {
+      state.reloadToken = undefined;
+      state.active = undefined;
+      state.mode = 'DENY_ALL';
+      state.allowedOrigins.clear();
+      this.destroyView(state);
+      void state.session.closeAllConnections();
+    }
+  }
+
+  /** This computer's host is ready again: each canvas the page still asks for is shown from it, afresh. */
+  async hostStarted(): Promise<void> {
+    this.hostReady = true;
+    await Promise.all([...this.sessions.values()].map(async (state) => {
+      const requested = state.requestedShow;
+      if (!requested || state.reloadToken) return;
+      // The latest request the page made for it, as a refresh during the restart may be newer.
+      await this.show({ ...requested, requestId: state.requestId }).catch((error: unknown) => {
+        this.options.emit({ type: 'load-failed', designId: state.designId, generationId: requested.generationId, reason: boundedError(error) });
+      });
+    }));
   }
 
   async shutdown(): Promise<void> {
@@ -458,12 +458,15 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
 
   private async activateRoute(
     state: DesignCanvasSessionState,
-    route: DesignCanvasResolvedRoute
+    route: DesignCanvasHeldRoute,
+    token: string
   ): Promise<void> {
     validateResolvedRoute(route);
     this.destroyView(state);
     await state.active?.networkLease?.close();
     if (route.networkLease) await state.session.setProxy({ proxyRules: route.networkLease.proxyUrl, proxyBypassRules: '<-loopback>' });
+    // A reload superseded while it waited, as when its host stopped, installs nothing.
+    this.assertReload(state, token);
     state.allowedOrigins = new Set((route.allowedOrigins ?? [route.origin]).flatMap((origin) => [...routeNetworkOrigins(origin)]));
     state.mode = 'ALLOW_ROUTES';
     state.active = route;
@@ -562,7 +565,7 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
   ): boolean {
     if (!isMainFrame || state.view !== view || state.mode !== 'ALLOW_ROUTES') return false;
     const parsed = parseUrl(candidate);
-    return Boolean(parsed && parsed.protocol === 'http:' && state.allowedOrigins.has(parsed.origin));
+    return Boolean(parsed && (parsed.protocol === 'http:' || parsed.protocol === 'https:') && state.allowedOrigins.has(parsed.origin));
   }
 
   private allowRequest(state: DesignCanvasSessionState, details: CanvasRequestDetails): boolean {
@@ -570,7 +573,7 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
     const frameRequest = details.resourceType === 'mainFrame' || details.resourceType === 'subFrame';
     const parsed = parseUrl(details.url);
     if (!parsed) return false;
-    if (parsed.protocol === 'http:' || parsed.protocol === 'ws:') {
+    if (['http:', 'ws:', 'https:', 'wss:'].includes(parsed.protocol)) {
       return state.allowedOrigins.has(parsed.origin);
     }
     if ((parsed.protocol === 'data:' || parsed.protocol === 'blob:') && !frameRequest) {
@@ -595,20 +598,22 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
 
   private async activateRequestedRoute(
     state: DesignCanvasSessionState,
-    identity: DesignCanvasRouteIdentity,
+    identity: DesignCanvasShowInput,
     token: string
   ): Promise<void> {
-    this.assertFence(state, token);
+    this.assertReload(state, token);
     if (!this.requestedShowFor(state, identity)) return;
-    const route = await this.options.resolveRoute(identity);
-    if (state.fenceToken !== token || !this.requestedShowFor(state, identity)) {
+    const route = await this.options.resolveRoute({
+      taskId: identity.taskId, generationId: identity.generationId, routeId: identity.routeId, revision: identity.revision
+    });
+    if (state.reloadToken !== token || !this.requestedShowFor(state, identity)) {
       await route.networkLease?.close();
-      this.assertFence(state, token);
+      this.assertReload(state, token);
       return;
     }
-    try { await this.activateRoute(state, route); }
+    try { await this.activateRoute(state, route, token); }
     catch (error) { await route.networkLease?.close(); throw error; }
-    this.assertFence(state, token);
+    this.assertReload(state, token);
     const requested = this.requestedShowFor(state, identity);
     if (!requested || !state.view || state.view.webContents.isDestroyed()) {
       this.denyNetwork(state);
@@ -621,13 +626,14 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
 
   private requestedShowFor(
     state: DesignCanvasSessionState,
-    identity: DesignCanvasRouteIdentity
+    identity: DesignCanvasShowInput
   ): DesignCanvasShowInput | undefined {
     const requested = state.requestedShow;
     return requested &&
       requested.taskId === identity.taskId &&
       requested.generationId === identity.generationId &&
-      requested.routeId === identity.routeId
+      requested.routeId === identity.routeId &&
+      requested.revision === identity.revision
       ? requested
       : undefined;
   }
@@ -641,7 +647,8 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
       !state.view.webContents.isDestroyed() &&
       state.active?.taskId === requested.taskId &&
       state.active.generationId === requested.generationId &&
-      state.active.routeId === requested.routeId
+      state.active.routeId === requested.routeId &&
+      state.active.revision === requested.revision
     );
   }
 
@@ -683,8 +690,8 @@ export class DesignCanvasHost implements DesignCanvasCutoverFence {
     if (latest) state.pendingLinks.set(latest[0], latest[1]);
   }
 
-  private assertFence(state: DesignCanvasSessionState, token: string): void {
-    if (state.fenceToken !== token) throw new Error('Design canvas cutover was superseded.');
+  private assertReload(state: DesignCanvasSessionState, token: string): void {
+    if (state.reloadToken !== token) throw new Error('Design canvas reload was superseded.');
   }
 
   private acceptRequest(state: DesignCanvasSessionState, requestId: number): boolean {
@@ -792,33 +799,34 @@ function normalizeBounds(
 }
 
 function validateIdentity(identity: DesignCanvasRouteIdentity): void {
-  for (const value of [identity.taskId, identity.generationId, identity.routeId]) {
+  for (const value of [identity.taskId, identity.generationId, identity.routeId, identity.revision]) {
     if (!value || value.length > 256 || value.includes('\0')) {
       throw new Error('Design canvas route identity is invalid.');
     }
   }
 }
 
-function validateResolvedRoute(route: DesignCanvasResolvedRoute): void {
+/** A route is plain http on loopback, reached through its network lease. */
+function validateResolvedRoute(route: DesignCanvasHeldRoute): void {
   validateIdentity(route);
   const parsed = parseUrl(route.url);
+  const loopback = Boolean(parsed && (parsed.hostname === '127.0.0.1' || parsed.hostname.endsWith('.localhost')));
   if (
     !parsed ||
-    parsed.protocol !== 'http:' ||
     parsed.origin !== route.origin ||
     parsed.username ||
     parsed.password ||
-    !(parsed.hostname === '127.0.0.1' || parsed.hostname.endsWith('.localhost'))
+    parsed.protocol !== 'http:' ||
+    !loopback
   ) {
     throw new Error('Resolved Design canvas route is unsafe.');
   }
 }
 
 function routeNetworkOrigins(origin: string): Set<string> {
-  const parsed = new URL(origin);
   const websocket = new URL(origin);
-  websocket.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
-  return new Set([parsed.origin, websocket.origin]);
+  websocket.protocol = 'ws:';
+  return new Set([origin, websocket.origin]);
 }
 
 function runningWorkerForOrigin(session: CanvasSession, origin: string): boolean {

@@ -1,3 +1,4 @@
+import { useHost } from '../hostContext';
 import {
   MoreHorizontal,
   KeyRound,
@@ -5,18 +6,22 @@ import {
   Search
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { PreviewSecretsApi } from '../../../shared/applicationPreview';
+import type { RendererOperations } from '../../../shared/host/operations';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { PreviewDialog, message } from './previewPresentation';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { SettingsPane } from '../SettingsPane';
 import { ActionMenu } from '../ActionMenu';
+import { Presence } from '../presence';
+import { ActionButton, ActionError, useAction } from '../useAction';
 
-type VaultStatus = Awaited<ReturnType<PreviewSecretsApi['status']>>;
-type SecretPage = Awaited<ReturnType<PreviewSecretsApi['list']>>;
+type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
+type SecretPage = Awaited<ReturnType<RendererOperations['listPreviewSecrets']>>;
 
 export function PreviewSecretsSettings() {
-  const api = window.previewSecrets;
+  const host = useHost();
+  // The keystore is This computer's alone: absent on the development host.
+  const api = host.previewSecrets ? host.ops : undefined;
   const [status, setStatus] = useState<VaultStatus>();
   const [page, setPage] = useState<SecretPage>({ ids: [], usage: {} });
   const [query, setQuery] = useState('');
@@ -27,8 +32,10 @@ export function PreviewSecretsSettings() {
   const after = cursors.at(-1);
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
+  // Why the storage could not be read; a step's own failure is the step's.
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const action = useAction<'lock' | 'remember' | 'forget' | 'delete'>();
+  const busy = Boolean(action.running);
   const [editing, setEditing] = useState<{ id: string; create: boolean }>();
   const [removing, setRemoving] = useState<string>();
   const [unlocking, setUnlocking] = useState(false);
@@ -39,10 +46,10 @@ export function PreviewSecretsSettings() {
     async function read() {
       if (!api) return;
       try {
-        const next = await api.status();
+        const next = await api.getPreviewSecretsStatus();
         const result =
           next.state === 'unlocked'
-            ? await api.list({ query: search, after })
+            ? await api.listPreviewSecrets({ query: search, after })
             : { ids: [], usage: {} };
         if (!disposed) {
           setStatus(next);
@@ -60,24 +67,18 @@ export function PreviewSecretsSettings() {
       disposed = true;
     };
   }, [api, search, after, refresh]);
-  async function run(action: () => Promise<unknown>) {
-    if (!api) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await action();
-      setRefresh((value) => value + 1);
-    } catch (cause) {
-      setError(message(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const run = (step: 'lock' | 'remember' | 'forget', work: () => Promise<unknown>) => action.run(async () => {
+    await work();
+    setRefresh((value) => value + 1);
+  }, step);
+  const closeRemoval = () => {
+    setRemoving(undefined);
+    action.clear();
+  };
   return (
     <SettingsPane
       id="secrets"
       title="Secrets"
-      detail="Encrypted values for application previews. Changes apply on the next start."
       action={
         status?.state === 'unlocked' ? (
           <div className="tm-application-preview__toolbar">
@@ -100,19 +101,19 @@ export function PreviewSecretsSettings() {
                 {
                   label: 'Lock storage',
                   disabled: busy,
-                  onSelect: () => void run(() => api!.lock())
+                  onSelect: () => void run('lock', () => api!.lockPreviewSecrets())
                 },
                 ...(status.canRemember
                   ? [
                       {
                         label: 'Remember unlock',
                         disabled: busy,
-                        onSelect: () => void run(() => api!.remember())
+                        onSelect: () => void run('remember', () => api!.rememberPreviewSecretsUnlock())
                       },
                       {
                         label: 'Forget automatic unlock',
                         disabled: busy,
-                        onSelect: () => void run(() => api!.forget())
+                        onSelect: () => void run('forget', () => api!.forgetPreviewSecretsUnlock())
                       }
                     ]
                   : [])
@@ -238,7 +239,7 @@ export function PreviewSecretsSettings() {
               ))
             ) : (
               <div className="tm-settings__empty">
-                {search ? 'No matching references.' : 'No secrets yet.'}
+                {search ? 'No matching secrets' : 'No secrets'}
               </div>
             )}
           </div>
@@ -269,6 +270,7 @@ export function PreviewSecretsSettings() {
           {status.warning}
         </p>
       ) : null}
+      {removing ? null : <ActionError error={action.error} />}
       {error && !unlocking && !editing && !removing ? (
         <p role="alert" className="tm-application-preview__error">
           {error}{' '}
@@ -281,41 +283,35 @@ export function PreviewSecretsSettings() {
           </button>
         </p>
       ) : null}
-      {(unlocking || editing) && api ? <PreviewSecretDialog
+      <Presence>{(unlocking || editing) && api ? <PreviewSecretDialog
         inPreview={false}
         fallbackReturnFocusRef={primaryAction}
         references={unlocking ? [] : editing?.create ? undefined : [editing!.id]}
         onClose={() => { setUnlocking(false); setEditing(undefined); }}
-        onSaved={async () => { setStatus(await api.status()); setUnlocking(false); setEditing(undefined); setRefresh(value => value + 1); }}
-      /> : null}
-      {removing && api ? (
+        onSaved={async () => { setStatus(await api.getPreviewSecretsStatus()); setUnlocking(false); setEditing(undefined); setRefresh(value => value + 1); }}
+      /> : null}</Presence>
+      <Presence>{removing && api ? (
         <PreviewDialog
           fallbackReturnFocusRef={primaryAction}
           size="compact"
           title="Delete secret?"
           busy={busy}
-          onClose={() => setRemoving(undefined)}
+          onClose={closeRemoval}
           footer={
             <>
               <button
                 className="outline-button"
                 disabled={busy}
-                onClick={() => setRemoving(undefined)}
+                onClick={closeRemoval}
               >
                 Cancel
               </button>
-              <button
-                className="danger-button"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await api.remove({ id: removing });
-                    setRemoving(undefined);
-                  })
-                }
-              >
-                Delete secret
-              </button>
+              <ActionButton action={action} step="delete" className="danger-button" label="Delete secret"
+                onRun={async () => {
+                  await api.removePreviewSecret({ id: removing });
+                  setRemoving(undefined);
+                  setRefresh((value) => value + 1);
+                }} />
             </>
           }
         >
@@ -324,13 +320,9 @@ export function PreviewSecretsSettings() {
             value before their next start. Running processes keep their existing
             environment.
           </p>
-          {error ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
+          <ActionError error={action.error} />
         </PreviewDialog>
-      ) : null}
+      ) : null}</Presence>
     </SettingsPane>
   );
 }

@@ -1,3 +1,4 @@
+import { HostError } from '../../shared/host/errors';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -30,7 +31,6 @@ import type { AppEventBus } from '../runner/AppEventBus';
 import { createDomainEvent } from '../storage/domainEvent';
 import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
 import {
-  taskGoal,
   buildAgentReviewPrompt,
   type PreviousReviewContext
 } from '../../shared/promptTemplates';
@@ -40,6 +40,7 @@ import {
   AgentRuntimeDeliveryError,
   type AgentRuntimeAdapter
 } from './AgentRuntimeAdapter';
+import { redactCredentialText } from './AgentCredentialRedaction';
 import { AgentRuntimeRegistry } from './AgentRuntimeRegistry';
 import {
   createRuntimeReadiness,
@@ -81,8 +82,11 @@ import {
 import { inspectGitWorkingTreeFingerprint } from '../git/GitSnapshotService';
 import { parseAgentReviewOutput, type AgentReviewOutput } from '../review/AgentReviewContract';
 import { clientToolSetForMode } from './clientTools/ClientToolSets';
+import { connectionRefusalMarker, connectionRefusalOf, ConnectionRefusedError, type AgentConnectionRefusalReason } from './AgentConnectionRefusal';
+import { storedConnectionId, systemConnectionId, type ConnectionBilling } from '../../shared/connections';
 
-const MAX_CONCURRENT_TURNS = 2;
+/** Agent turns a host runs at once, across its tasks. */
+export const MAX_CONCURRENT_TURNS = 2;
 /** The single item that carries a side question's answer. */
 const SIDE_ANSWER_ITEM_ID = 'task-monki:side-answer';
 const SIDE_ANSWER_FLUSH_MS = 300;
@@ -120,6 +124,35 @@ function isReadOnlyRuntimePurpose(
     purpose.startsWith('DISCOURSE_')
   );
 }
+
+/**
+ * Turns no task or conversation holds, which no screen offers to recover: a prompt refinement and a
+ * Preview recipe generation. Nothing waits for one an earlier process left unfinished.
+ */
+function isTransientRuntimeOwner(owner: import('../../shared/agentRuntime').AgentOwnerScope): boolean {
+  return owner.kind === 'PROMPT_REFINEMENT' || owner.kind === 'PREVIEW_RECIPE_GENERATION';
+}
+
+/**
+ * Turns that end with the process that ran them, whatever their provider says after a restart: the
+ * transient ones, and a conversation's agent turn, which is read-only, so nothing of the repository
+ * depends on its outcome. Its lease would otherwise hold the Discourse scheduler shut until someone
+ * settled a turn that no provider process can still run.
+ */
+function endsWithItsProcess(owner: import('../../shared/agentRuntime').AgentOwnerScope): boolean {
+  return isTransientRuntimeOwner(owner) || owner.kind === 'DISCOURSE';
+}
+
+/**
+ * Whether a run's provider process has ended: the server it ran on is recorded as ended. A run on
+ * no recorded server never reached a provider.
+ */
+function serverEnded(server: { status: string } | undefined): boolean {
+  return !server || ['EXITED', 'FAILED', 'LOST'].includes(server.status);
+}
+
+/** Why startup ended a transient turn an earlier process left unfinished. */
+export const ABANDONED_TRANSIENT_TURN_REASON = 'Task Monki restarted before this turn finished; its provider process ended with the earlier process.';
 
 /** A review and a question in Ask share the Task read-only turn projection on the shared runtime-turn lane. */
 function isTaskReadOnlyTurnPurpose(
@@ -248,6 +281,17 @@ function taskExecutionContext(input: {
     clientOperationId: input.operationId
   };
 }
+
+/** The host runs as many turns as it takes (`MAX_CONCURRENT_TURNS`); another waits for one to end. */
+export class TurnCapacityError extends Error {
+  override readonly name = 'TurnCapacityError';
+}
+
+/** Whether a run in `status` holds one of the host's turns (`MAX_CONCURRENT_TURNS`): one awaiting recovery holds none. */
+export function holdsTurn(status: RunRecord['status']): boolean {
+  return ACTIVE_RUN_STATUSES.includes(status);
+}
+
 export interface StartOrchestratedTurn {
   runId?: string;
   task: Task;
@@ -267,6 +311,53 @@ export interface StartOrchestratedTurn {
   createSessionId?: string;
   retryOfRunId?: string;
   continuedFromRunId?: string;
+  /** The turn starts a new provider session though the task has one open, whose connection or account it leaves. The old session stays. */
+  freshSession?: boolean;
+}
+
+/**
+ * Which connection a turn runs on, as the host's connections admit it: a missing, expired or
+ * refused connection refuses the turn in fixed words, and nothing falls back to another.
+ */
+export interface TurnConnectionGate {
+  /**
+   * The connection a turn runs on, as a session stores it (none for the person's own login): the
+   * one it names, `system:<runtime>` being the own login, else its provider's active source.
+   */
+  resolveConnectionId?(runtimeId: string, named: string | undefined): Promise<string | undefined>;
+  /**
+   * `release` ends the admission once the turn's run is recorded, or the turn did not start: a
+   * Disconnect waits for it, so it stops every turn on its connection.
+   */
+  admitTurn(input: { runtimeId: string; connectionId?: string; taskId?: string }): Promise<{
+    connectionId?: string;
+    accountHash?: string;
+    billing: ConnectionBilling;
+    release?(): void;
+  }>;
+  /** Whether a turn on `connectionId` leaves its session's connection or account. */
+  movesSession(session: { runtimeId: string; connectionId?: string; accountHash?: string }, connectionId: string | undefined): Promise<boolean>;
+  /** A provider refused the turn for its connection; the connection's new state and the turn's words. */
+  turnRefused(input: { runtimeId: string; connectionId?: string; reason: AgentConnectionRefusalReason; taskId?: string }): Promise<ConnectionRefusedError>;
+}
+
+/** Every turn runs on its runtime's system connection where a host keeps no connections. */
+const SYSTEM_CONNECTIONS: TurnConnectionGate = {
+  admitTurn: async ({ runtimeId, connectionId }) => {
+    if (connectionId && connectionId !== systemConnectionId(runtimeId)) {
+      throw new ConnectionRefusedError('Connect an AI account to start.', connectionId);
+    }
+    return { billing: { connectionId: systemConnectionId(runtimeId), kind: 'system' }, release: () => undefined };
+  },
+  movesSession: async (session, connectionId) => (session.connectionId ?? undefined) !== (connectionId ?? undefined),
+  turnRefused: async ({ runtimeId, connectionId }) =>
+    new ConnectionRefusedError('Sign in again, then retry.', connectionId ?? systemConnectionId(runtimeId))
+};
+
+/** A turn's settings naming its connection as a session stores it: none for the system connection. */
+function withConnection(settings: AgentExecutionSettings, connectionId: string | undefined): AgentExecutionSettings {
+  const { connectionId: _named, ...rest } = settings;
+  return connectionId ? { ...rest, connectionId } : rest;
 }
 
 function assertSessionPostcondition(
@@ -336,9 +427,14 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     (event: AgentRuntimeTurnEvent) => void
   >();
   private readonly disposeRuntimeTurnListeners: Array<() => void> = [];
+  /** Turns a provider refused for their connection after they started, while their refusal is recorded. */
+  private readonly refusingRuns = new Set<string>();
+  private refusalWork: Promise<void> = Promise.resolve();
   private runtimeTurnEventQueue: Promise<void> = Promise.resolve();
   /** Side questions this process started and has not settled; only their answers stream into items. */
   private readonly sideAnswerRuns = new Set<string>();
+  /** Why a read-only turn under way was stopped, when its stop said (`interruptRun`); gone once it ends. */
+  private readonly readOnlyStopReasons = new Map<string, string>();
   private readonly sideAnswerStreams = new Map<
     string,
     { text: string; flushedText: string; timer?: NodeJS.Timeout }
@@ -361,6 +457,8 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
        * run; resolves to what the review gate records with the outcome.
        */
       reviewWalkthrough?: (run: RunRecord, review: AgentReviewOutput) => Promise<ReviewWalkthroughState>;
+      /** Which connection each turn runs on; absent, every turn runs on its system connection. */
+      connections?: TurnConnectionGate;
     } = {}
   ) {
     this.runtimes =
@@ -381,6 +479,63 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         })
       );
     }
+    // A task turn its provider refused for its connection after it started says so on its end.
+    this.disposeRuntimeTurnListeners.push(events.on((event) => {
+      const reason = event.type === 'run.terminal' && event.runId ? connectionRefusalMarker(event.payload) : undefined;
+      if (!reason || !event.runId) return;
+      const runId = event.runId;
+      this.refusalWork = this.refusalWork
+        .then(() => this.endRefusedTurn(runId, reason))
+        .then(() => undefined, () => undefined);
+    }));
+  }
+
+  /**
+   * Records a refusal that came after the turn started, as a start-time one is: the
+   * connection turns `expired`, or `error` for a refused key, the task's queue is held, and the
+   * failed run ends in the connection's fixed words, its provider's own kept in its event. Nothing
+   * is retried on another connection. Undefined when the run is not a failed one, or is being recorded.
+   */
+  private async endRefusedTurn(runId: string, reason: AgentConnectionRefusalReason): Promise<string | undefined> {
+    if (this.refusingRuns.has(runId)) return undefined;
+    this.refusingRuns.add(runId);
+    try {
+      const run = await this.runtimeStore.getRun(runId);
+      if (!run || run.status !== 'FAILED') return undefined;
+      const session = await this.runtimeStore.getSession(run.sessionId);
+      if (!session) return undefined;
+      const refused = await this.connections.turnRefused({
+        runtimeId: session.runtimeId,
+        ...(session.connectionId ? { connectionId: session.connectionId } : {}),
+        reason,
+        ...(run.owner.kind === 'TASK' ? { taskId: run.owner.taskId } : {})
+      });
+      const latest = await this.runtimeStore.getRun(runId);
+      if (latest?.status === 'FAILED' && latest.terminalReason !== refused.message) {
+        await this.runtimeStore.updateRun(latest.id, latest.recordRevision, { terminalReason: refused.message }, `connection-refused:${latest.id}`)
+          .catch(() => undefined);
+        if (latest.owner.kind === 'TASK') {
+          this.events.emit({ type: 'run.state.updated', taskId: latest.owner.taskId, runId: latest.id, payload: { status: latest.status }, at: new Date().toISOString() });
+        }
+      }
+      return refused.message;
+    } finally {
+      this.refusingRuns.delete(runId);
+    }
+  }
+
+  private get connections(): TurnConnectionGate {
+    return this.options.connections ?? SYSTEM_CONNECTIONS;
+  }
+
+  /** A turn's connection, resolved once: the one it names, else its provider's active source. */
+  private async resolveConnection(runtimeId: string, named: string | undefined): Promise<string | undefined> {
+    const gate = this.connections;
+    return gate.resolveConnectionId ? gate.resolveConnectionId(runtimeId, named) : storedConnectionId(runtimeId, named);
+  }
+
+  connectionMovesSession(session: { runtimeId: string; connectionId?: string; accountHash?: string }, connectionId: string | undefined): Promise<boolean> {
+    return this.connections.movesSession(session, connectionId);
   }
 
   hasRuntime(runtimeId: string): boolean {
@@ -407,9 +562,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   }
 
   /**
-   * The execution context every read-only lane (agent review and Ask) runs in: the task checkout, or a read-only snapshot of it, as the only read
-   * root. Runtimes receive the checkout with its parent folders resolved; the session's
-   * Task context keeps the worktree path the task records, which the store requires.
+   * The execution context every read-only lane (agent review and Ask) runs in: the task checkout, or a
+   * read-only snapshot of it, as the only read root. Runtimes receive the checkout with its parent folders
+   * resolved; the session's Task context keeps the worktree path the task records, which the store requires.
    */
   private async buildReadOnlyCheckoutContext(
     runtimeId: string,
@@ -426,15 +581,35 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     });
   }
 
-  async prepareTurn(
-    input: PrepareAgentRuntimeTurnInput
-  ): Promise<PreparedAgentRuntimeTurn> {
+  async prepareTurn(input: PrepareAgentRuntimeTurnInput): Promise<PreparedAgentRuntimeTurn> {
     if (!this.hasRuntime(input.runtimeId)) {
       throw new Error(`Runtime ${input.runtimeId} is not configured for this workflow.`);
     }
     if (input.executionContext.modelSettings.runtimeId !== input.runtimeId) {
       throw new Error('Runtime turn settings do not match the selected runtime.');
     }
+    // The turn runs on the connection its settings name, as its caller chose it.
+    const named = input.executionContext.modelSettings.connectionId;
+    const admitted = await this.connections.admitTurn({
+      runtimeId: input.runtimeId,
+      ...(named ? { connectionId: named } : {}),
+      ...(input.owner.kind === 'TASK' ? { taskId: input.owner.taskId } : {})
+    });
+    try {
+      if ((admitted.connectionId ?? undefined) !== (named ?? undefined)) {
+        throw new Error('A turn names its connection as its session stores it.');
+      }
+      return await this.prepareAdmittedTurn(input, admitted);
+    } finally {
+      // Recorded, or refused: a Disconnect now finds the run, or nothing.
+      admitted.release?.();
+    }
+  }
+
+  private async prepareAdmittedTurn(
+    input: PrepareAgentRuntimeTurnInput,
+    admitted: Awaited<ReturnType<TurnConnectionGate['admitTurn']>>
+  ): Promise<PreparedAgentRuntimeTurn> {
     const promptArtifactId = `prompt-${input.runId}`;
     const outputArtifactId = `output-${input.runId}`;
     const diagnosticArtifactId = `diagnostic-${input.runId}`;
@@ -451,6 +626,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     if (existingSession &&
       accessEpoch.executionProfileHash !== existingSession.accessEpoch.executionProfileHash) {
       throw new Error('A continued turn must keep its session owner, settings, and access boundary.');
+    }
+    if (existingSession && (existingSession.connectionId ?? undefined) !== (admitted.connectionId ?? undefined)) {
+      throw new Error('A session keeps its connection to its end.');
     }
     return this.runtimeStore.prepareRuntimeTurn({
       session: existingSession && input.owner.kind === 'DISCOURSE' ? {
@@ -472,7 +650,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         status: 'NOT_MATERIALIZED',
         materialized: false,
         requestedSettings: input.executionContext.modelSettings,
-        ...(input.taskContext ? { taskContext: input.taskContext } : {})
+        ...(input.taskContext ? { taskContext: input.taskContext } : {}),
+        ...(admitted.connectionId ? { connectionId: admitted.connectionId } : {}),
+        ...(admitted.accountHash ? { accountHash: admitted.accountHash } : {})
       },
       run: {
         id: input.runId,
@@ -488,6 +668,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         outputArtifactId,
         diagnosticArtifactId,
         attachmentSelection: [...(input.attachmentSelection ?? [])],
+        billing: admitted.billing,
         ...(input.taskDetails ? { taskDetails: input.taskDetails } : {}),
         ...(input.taskReviewTarget
           ? { taskReviewTarget: input.taskReviewTarget }
@@ -646,7 +827,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       );
       void session;
       return run;
-    } catch (error) {
+    } catch (cause) {
       const latest = (await this.runtimeStore.getRun(run.id)) ?? run;
       if (
         latest.status === 'RUNNING' ||
@@ -655,8 +836,20 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       ) {
         return latest;
       }
+      // A provider that refused the connection took no turn: it ends in the connection's words.
+      const refusal = connectionRefusalOf(cause);
+      const error: unknown = refusal
+        ? await this.connections.turnRefused({
+            runtimeId: session.runtimeId,
+            ...(session.connectionId ? { connectionId: session.connectionId } : {}),
+            reason: refusal,
+            ...(run.owner.kind === 'TASK' ? { taskId: run.owner.taskId } : {})
+          })
+        : cause;
       const delivery =
-        error instanceof AgentRuntimeDeliveryError
+        refusal
+          ? 'NOT_DELIVERED'
+          : error instanceof AgentRuntimeDeliveryError
           ? error.delivery
           : 'AMBIGUOUS';
       const terminal = delivery === 'NOT_DELIVERED';
@@ -790,6 +983,28 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const session = await this.runtimeStore.getSession(run.sessionId);
     if (!session) throw new Error(`Agent runtime session not found: ${run.sessionId}`);
     if (run.status === 'RECOVERY_REQUIRED') {
+      // A conversation's turn whose provider process ended cannot still run: the stop ends it.
+      if (run.owner.kind === 'DISCOURSE' && serverEnded(run.serverInstanceId
+        ? (await this.taskRuntime.snapshot()).agentServers.find((candidate) => candidate.id === run!.serverInstanceId)
+        : undefined)) {
+        const endedAt = new Date().toISOString();
+        const ended = await this.runtimeStore.updateRun(
+          run.id,
+          run.recordRevision,
+          {
+            status: 'INTERRUPTED',
+            ...(run.delivery === 'NOT_DELIVERED' || run.delivery === 'NOT_SENT' ? { delivery: 'NOT_DELIVERED' as const } : { delivery: 'TERMINAL' as const }),
+            ...(run.interruptDelivery ? { interruptDelivery: 'TERMINAL' as const } : {}),
+            recoveryState: 'NONE',
+            terminalReason: reason,
+            lastEventAt: endedAt,
+            endedAt
+          },
+          `${clientOperationId}:runtime-ended-with-process`
+        );
+        await this.settleRuntimeQueueEntryForRun(ended.id, `${clientOperationId}:queue-ended-with-process`);
+        return ended;
+      }
       if (
         run.interruptDelivery === 'AMBIGUOUS' ||
         run.interruptDelivery === 'SENDING'
@@ -1097,10 +1312,16 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   }
 
   private async processRuntimeTurnEvent(event: AgentRuntimeTurnEvent): Promise<void> {
-    const verifiedEvent =
+    let verifiedEvent =
       event.type === 'TERMINAL' || event.type === 'RECOVERY_REQUIRED'
         ? await this.verifyReadOnlyRuntimeBoundary(event)
         : event;
+    // A review, Ask, refinement, Preview or Discourse turn its provider refused for its connection
+    // ends in the connection's words, which every workflow then records.
+    if (verifiedEvent.type === 'TERMINAL' && verifiedEvent.status === 'failed' && verifiedEvent.connectionRefusal) {
+      const words = await this.endRefusedTurn(verifiedEvent.runId, verifiedEvent.connectionRefusal).catch(() => undefined);
+      if (words) verifiedEvent = { ...verifiedEvent, error: words };
+    }
     await this.projectTaskReadOnlyRuntimeEvent(verifiedEvent);
     for (const listener of this.runtimeTurnListeners) {
       try {
@@ -1317,11 +1538,15 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       this.sideAnswerRuns.delete(run.id);
       await this.settleSideAnswer(run, output, event.status, streamedAnswer);
     }
+    // A turn stopped for a reason of its own ends saying it, not the provider's word for a stop.
+    const stopReason = this.readOnlyStopReasons.get(run.id);
+    this.readOnlyStopReasons.delete(run.id);
+    const reason = event.status === 'interrupted' && stopReason ? stopReason : event.error;
     const finalArtifact = await this.taskRuntime.writeFinalArtifact(
       run.taskId,
       run.id,
       output.trim() ||
-        event.error ||
+        reason ||
         (side ? 'The agent returned no answer.' : 'The review returned no final response.'),
       `shared-review-final:${run.id}`
     );
@@ -1375,8 +1600,8 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         source: 'provider',
         payload: {
           terminalStatus: event.status,
-          error: event.error,
-          terminalReason: event.error,
+          error: reason,
+          terminalReason: reason,
           finalArtifactId: finalArtifact.id,
           ...outcome
         },
@@ -1610,8 +1835,13 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       await this.store.reconcileRunAttachments();
       return;
     }
+    // Captured before this process starts any provider: what is unfinished now, an earlier one left.
+    const firstStart = !this.persistedServerOwnershipReconciled;
     await this.reconcilePersistedServerOwnership();
     const persisted = await this.runtimeStore.snapshot();
+    const abandonedTransientRunIds = firstStart
+      ? persisted.runs.filter((run) => endsWithItsProcess(run.owner) && !isTerminalRuntimeRun(run.status)).map((run) => run.id)
+      : [];
     const runtimeIdBySessionId = new Map(
       persisted.sessions.map((session) => [session.id, session.runtimeId])
     );
@@ -1658,6 +1888,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     await this.runtimeTurnEventQueue;
     await this.stopAbandonedPreviewRecipeGenerations();
     await this.runtimeTurnEventQueue;
+    await this.endAbandonedTransientTurns(abandonedTransientRunIds);
     await this.reconcileSettledReadOnlyTurns();
     if (this.options.allowNetworkAccess === false) {
       const requiredFailure = initializationFailures.find((failure) =>
@@ -1829,6 +2060,47 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
   }
 
+  /**
+   * Ends the turns that end with their process (`endsWithItsProcess`) an earlier process left needing
+   * recovery, so their queue entries settle and the scheduler, which stays shut while any entry is leased,
+   * opens (DiscourseRuntimeHost). No screen offers the action such a turn waits for, so one left alone would
+   * hold every later Ask, refinement and conversation turn off across every restart.
+   *
+   * Only a run that was unfinished before this process started any provider, and that is
+   * `RECOVERY_REQUIRED` once the runtimes reconciled what they own, is ended: its runtime declared
+   * its outcome unknowable, and its provider process cannot still run. Every provider is an owned
+   * child of its host, which the owner process ends with the host, and the server it ran on was the
+   * earlier process's, recorded lost above. A run whose server runs now, or which a runtime still
+   * holds in another state (one this process tried to stop and could not confirm), is left. Each is
+   * recorded lost with a fixed reason; `reconcileSettledReadOnlyTurns` then settles its entry and
+   * purges it as a finished one.
+   */
+  private async endAbandonedTransientTurns(runIds: readonly string[]): Promise<void> {
+    for (const runId of runIds) {
+      const run = await this.runtimeStore.getRun(runId);
+      if (run?.status !== 'RECOVERY_REQUIRED') continue;
+      const server = run.serverInstanceId
+        ? (await this.taskRuntime.snapshot()).agentServers.find((candidate) => candidate.id === run.serverInstanceId)
+        : undefined;
+      if (!serverEnded(server)) continue;
+      const endedAt = new Date().toISOString();
+      await this.runtimeStore.updateRun(
+        run.id,
+        run.recordRevision,
+        {
+          status: 'LOST',
+          // Whatever the provider took ended with its process.
+          ...(run.delivery === 'NOT_DELIVERED' ? {} : { delivery: 'TERMINAL' as const }),
+          recoveryState: 'NONE',
+          terminalReason: ABANDONED_TRANSIENT_TURN_REASON,
+          lastEventAt: endedAt,
+          endedAt
+        },
+        `startup-transient-ended:${run.id}`
+      );
+    }
+  }
+
   private async stopAbandonedPreviewRecipeGenerations(): Promise<void> {
     const snapshot = await this.runtimeStore.snapshot();
     const abandoned = snapshot.runs.filter(
@@ -1990,6 +2262,15 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   }
 
   private async startTurnSerially(input: StartOrchestratedTurn): Promise<RunRecord> {
+    const admissions: Array<() => void> = [];
+    try {
+      return await this.startAdmittedTurn(input, admissions);
+    } finally {
+      for (const release of admissions) release();
+    }
+  }
+
+  private async startAdmittedTurn(input: StartOrchestratedTurn, admissions: Array<() => void>): Promise<RunRecord> {
     this.assertProviderStartupAvailable();
     const taskAttachments = await this.store.getTurnAttachments({
       taskId: input.task.id,
@@ -2009,7 +2290,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         candidate.role === role
     );
     let session: AgentSessionRecord | undefined;
-    if (input.sessionId) {
+    if (input.freshSession) {
+      if (role !== 'PRIMARY') throw new Error('Only the task\'s own conversation starts a session on another connection.');
+    } else if (input.sessionId) {
       session = await this.requireSession(input.sessionId);
     } else if (role === 'PREVIEW') {
       // The Preview coordinator keys conversations by runtime and model and names the session.
@@ -2028,10 +2311,8 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       throw new Error('Selected agent session does not belong to this task iteration.');
     }
     if (session && session.worktreePath !== input.worktree.worktreePath) {
-      if (input.worktree.ownership !== 'EXTERNAL') {
-        throw new Error('Selected session checkout does not match this task.');
-      }
-      // A reconnect changes future execution, never a historical session's cwd.
+      if (input.worktree.ownership !== 'EXTERNAL') throw new Error('Selected session checkout does not match this task.');
+      // A reconnect changes future execution, never a historical session's cwd: the next turn starts a session.
       session = undefined;
     }
     const runtimeId =
@@ -2046,17 +2327,29 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       throw new Error('Selected agent session runtime does not match its task.');
     }
     const adapter = this.runtimes.require(runtimeId);
-    const settings = await this.validateSettings(
+    // The turn's connection: admitted before anything starts, and a session's own to its end.
+    const resolved = await this.resolveConnection(runtimeId, input.settings.connectionId);
+    const admitted = await this.connections.admitTurn({
+      runtimeId,
+      ...(resolved ? { connectionId: resolved } : {}),
+      taskId: input.task.id
+    });
+    admissions.push(() => admitted.release?.());
+    const settings = withConnection(await this.validateSettings(
       adapter,
-      { ...input.settings, runtimeId },
+      withConnection({ ...input.settings, runtimeId }, admitted.connectionId),
       taskAttachments,
       input.mode
-    );
+    ), admitted.connectionId);
+    // A turn on another connection or account than its session's starts a new session, as a handoff does.
+    const connectionMoved = Boolean(session && await this.connections.movesSession(session, admitted.connectionId));
+    if (connectionMoved) session = undefined;
     await this.assertCapacity();
 
     if (!session) {
       const sessionId = input.createSessionId ?? randomUUID();
-      const operationId = `task-session:${input.task.id}:${input.iteration.id}:${runtimeId}${input.worktree.ownership === 'EXTERNAL' || role === 'PREVIEW' ? `:${sessionId}` : ''}`;
+      // A session at a reconnected worktree or on another connection is another request than the iteration's first.
+      const operationId = `task-session:${input.task.id}:${input.iteration.id}:${runtimeId}${input.worktree.ownership === 'EXTERNAL' || role === 'PREVIEW' || input.freshSession || connectionMoved ? `:${sessionId}` : ''}`;
       session = await this.taskRuntime.createTaskSession({
         id: sessionId,
         taskId: input.task.id,
@@ -2074,7 +2367,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           allowDynamicTools: clientToolSetForMode(input.mode) !== undefined,
           readOnly: input.mode === 'PREVIEW'
         }),
-        operationId
+        operationId,
+        ...(admitted.connectionId ? { connectionId: admitted.connectionId } : {}),
+        ...(admitted.accountHash ? { accountHash: admitted.accountHash } : {})
       });
       await this.store.recordAgentSessionCreated(session);
     }
@@ -2126,8 +2421,11 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       instructionProfile: input.instructionProfile,
       clientToolGrants: clientToolGrantsForMode(input.mode),
       attachmentSelection: toAgentAttachmentSelectionFromRecords(taskAttachments),
+      billing: admitted.billing,
       operationId: `task-run:${runId}`
     });
+    // Recorded: a Disconnect now finds the run and stops it as Stop does.
+    admitted.release?.();
     await this.store.recordAgentRunStarted(run);
 
     let attachments: AgentTurnAttachment[] = [];
@@ -2174,11 +2472,17 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           settings,
           attachmentRecords: taskAttachments,
           attachments,
-          error
+          error,
+          billing: admitted.billing
         });
       }
-      await this.recordStartFailure(run, error);
-      throw error;
+      // A provider that refused the connection: the connection says so, and the turn ends in its words.
+      const refusal = connectionRefusalOf(error);
+      const failure = refusal
+        ? await this.connections.turnRefused({ runtimeId, ...(admitted.connectionId ? { connectionId: admitted.connectionId } : {}), reason: refusal, taskId: input.task.id })
+        : error;
+      await this.recordStartFailure(run, failure);
+      throw failure;
     }
   }
 
@@ -2201,6 +2505,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
     const reviewRuntimeId = input.settings.runtimeId ?? sourceSession?.runtimeId ?? input.task.runtimeId;
     const adapter = this.runtimes.require(reviewRuntimeId);
+    const reviewConnectionId = await this.resolveConnection(reviewRuntimeId, input.settings.connectionId);
     const reviewSupport = projectAgentExecutionSupport(
       await adapter.capabilities(),
       'REVIEW'
@@ -2209,11 +2514,11 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const selectedIds = input.sourceRun?.attachmentSelection.map((file) => file.attachmentId) ?? input.task.initialAttachmentIds;
     if (!selectedIds) throw new Error('Review attachment selection is missing.');
     const taskAttachments = (await this.store.getTaskAttachments(input.task.id)).filter((file) => selectedIds.includes(file.id));
-    const settings = await this.validateSettings(
+    const settings = withConnection(await this.validateSettings(
       adapter,
-      { ...input.settings, runtimeId: reviewRuntimeId },
+      withConnection({ ...input.settings, runtimeId: reviewRuntimeId }, reviewConnectionId),
       taskAttachments
-    );
+    ), reviewConnectionId);
     await this.assertCapacity();
     const preflightAttachments = toAgentTurnAttachments(
       await this.store.verifyTaskAttachments(input.task.id, selectedIds)
@@ -2326,7 +2631,11 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const adapter = this.runtimes.require(runtimeId);
     const support = projectAgentExecutionSupport(await adapter.capabilities(), 'SIDE_QUESTION');
     if (!support.supported) throw new Error(support.reason);
-    const settings = await this.validateSettings(adapter, { ...input.settings, runtimeId });
+    const connectionId = await this.resolveConnection(runtimeId, input.settings.connectionId);
+    const settings = withConnection(
+      await this.validateSettings(adapter, withConnection({ ...input.settings, runtimeId }, connectionId)),
+      connectionId
+    );
     await this.assertCapacity();
     const sessionId = input.sessionId;
     if (await this.runtimeStore.getSession(sessionId)) {
@@ -2480,7 +2789,20 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
   }
 
-  async interruptRun(runId: string): Promise<void> {
+  /**
+   * The session's provider process up and the session loaded, ahead of a person's next turn:
+   * only where its runtime warms sessions and has a process slot free. Whether it ran.
+   */
+  async warmSession(runtimeId: string, sessionId: string): Promise<boolean> {
+    const adapter = this.runtimes.require(runtimeId);
+    return adapter.warmSession ? adapter.warmSession(sessionId) : false;
+  }
+
+  /**
+   * `reason`: why a read-only turn is stopped, which its record then says once it ends, in place
+   * of the provider's word for a stop.
+   */
+  async interruptRun(runId: string, reason?: string): Promise<void> {
     this.assertProviderStartupAvailable();
     let run = await this.taskRuntime.getRun(runId);
     if (!run) {
@@ -2488,9 +2810,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
     const canonical = await this.runtimeStore.getRun(run.id);
     if (canonical && isTaskReadOnlyTurnPurpose(canonical.purpose)) {
+      if (reason && !isTerminalRuntimeRun(canonical.status)) this.readOnlyStopReasons.set(run.id, reason);
       const interrupted = await this.interruptTurn(
         run.id,
-        canonical.purpose === 'TASK_SIDE_QUESTION' ? 'The question was stopped.' : 'The review was canceled.',
+        reason ?? (canonical.purpose === 'TASK_SIDE_QUESTION' ? 'The question was stopped.' : 'The review was canceled.'),
         `cancel-shared-review:${run.id}`
       );
       if (interrupted.status === 'RECOVERY_REQUIRED') {
@@ -2574,8 +2897,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       if (isTerminalRuntimeRun(run.status)) return;
     }
     if (canonical?.delivery === 'SENDING' || !run.providerTurnId) {
-      throw new Error(
-        'This turn is being sent to the provider. Stop it after the provider acknowledges it.'
+      throw new HostError(
+        'BUSY',
+        'This turn is being sent to the provider. Stop it after the provider acknowledges it.',
+        true
       );
     }
     const session = await this.taskRuntime.getAgentSession(run.sessionId);
@@ -2595,7 +2920,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     ) {
       throw new Error('This provider session cannot interrupt the active turn.');
     }
-    await this.taskRuntime.applyTaskRuntimeEvent(
+    // A turn that ended while this Stop was on its way needs no stop and no error: the person wanted
+    // it to end, and it did. A run that changed otherwise, as to recovery, is stopped as it now is.
+    const stopping = await this.taskRuntime.applyTaskRuntimeEventIfRunStatus(
       createDomainEvent({
         type: 'CANCEL_REQUESTED',
         taskId: run.taskId,
@@ -2607,8 +2934,13 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         source: 'ui',
         payload: {}
       }),
+      ACTIVE_RUN_STATUSES,
       `cancel-requested:${run.id}`
     );
+    if (!stopping) {
+      const latest = await this.taskRuntime.getRun(run.id);
+      return latest && !isTerminalRuntimeRun(latest.status) ? this.interruptRun(runId, reason) : undefined;
+    }
     try {
       await adapter.interruptTurn({
         session: {
@@ -2620,7 +2952,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     } catch (error) {
       if (error instanceof AgentMutationAmbiguousError) {
         await this.recordAmbiguousMutation(run, error);
+        throw error;
       }
+      const latest = await this.taskRuntime.getRun(run.id);
+      if (latest && isTerminalRuntimeRun(latest.status)) return;
       throw error;
     }
   }
@@ -2664,43 +2999,12 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     );
   }
 
-  async syncGoal(
-    task: Task,
-    sessionId: string
-  ): Promise<import('../../shared/contracts').AgentGoalSnapshotRecord> {
-    this.assertProviderStartupAvailable();
-    const session = await this.requireSession(sessionId);
-    if (session.taskId !== task.id) {
-      throw new Error('Agent session does not belong to the selected task.');
-    }
-    if (session.runtimeId !== task.runtimeId) {
-      throw new Error('Agent session runtime does not match the selected task.');
-    }
-    const adapter = this.runtimes.require(session.runtimeId);
-    const capabilities = await adapter.capabilities();
-    if (this.options.allowNetworkAccess === false) {
-      assertBrowserDevRuntimeIsolation(adapter.descriptor, capabilities);
-    }
-    if (
-      !session.providerSessionId ||
-      !adapter.syncGoal
-    ) {
-      throw new Error('This provider session cannot synchronize goals.');
-    }
-    return adapter.syncGoal({
-      session: {
-        localSessionId: session.id,
-        providerSessionId: session.providerSessionId
-      },
-      authoritativeGoal: taskGoal(task),
-      force: true
-    });
-  }
-
   async shutdown(): Promise<void> {
     for (const dispose of this.disposeRuntimeTurnListeners.splice(0)) dispose();
+    await this.refusalWork;
     this.runtimeTurnListeners.clear();
     this.sideAnswerRuns.clear();
+    this.readOnlyStopReasons.clear();
     for (const runId of [...this.sideAnswerStreams.keys()]) this.takeSideAnswerStream(runId);
     await this.runtimeTurnEventQueue;
     await this.runtimes.shutdownAll();
@@ -2778,7 +3082,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       },
       mode: input.mode,
       prompt: input.prompt,
-      authoritativeGoal: taskGoal(input.task),
       instructionProfile: input.instructionProfile,
       attachments,
       settings
@@ -2827,6 +3130,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     attachmentRecords: readonly TaskAttachmentRecord[];
     attachments: AgentTurnAttachment[];
     error: AgentProviderSessionMissingError;
+    billing: ConnectionBilling;
   }): Promise<RunRecord> {
     const current = (await this.taskRuntime.getRun(input.sourceRun.id)) ?? input.sourceRun;
     if (
@@ -2870,7 +3174,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         allowDynamicTools: clientToolSetForMode(input.input.mode) !== undefined,
         readOnly: input.input.mode === 'PREVIEW'
       }),
-      operationId: replacementSessionOperation
+      operationId: replacementSessionOperation,
+      // The replacement keeps its session's connection and account.
+      ...(input.sourceSession.connectionId ? { connectionId: input.sourceSession.connectionId } : {}),
+      ...(input.sourceSession.accountHash ? { accountHash: input.sourceSession.accountHash } : {})
     });
     await this.store.recordAgentSessionCreated(replacementSession);
 
@@ -2892,6 +3199,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       attachmentSelection: toAgentAttachmentSelectionFromRecords(
         input.attachmentRecords
       ),
+      billing: input.billing,
       operationId: `replacement-run:${current.id}`
     });
     await this.store.recordAgentRunStarted(replacementRun);
@@ -3213,11 +3521,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
 
   private async assertCapacity(): Promise<void> {
     const snapshot = await this.taskRuntime.snapshot();
-    const activeRunCount = snapshot.runs.filter((run) =>
-      ACTIVE_RUN_STATUSES.includes(run.status)
-    ).length;
+    const activeRunCount = snapshot.runs.filter((run) => holdsTurn(run.status)).length;
     if (activeRunCount >= MAX_CONCURRENT_TURNS) {
-      throw new Error(
+      throw new TurnCapacityError(
         `Task Monki allows at most ${MAX_CONCURRENT_TURNS} active agent turns.`
       );
     }
@@ -3267,7 +3573,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     ) {
       return;
     }
-    const message = error instanceof Error ? error.message : String(error);
+    // The run's reason, its event and its final artifact hold one text, without a credential a
+    // launch error can quote.
+    const message = redactCredentialText(error instanceof Error ? error.message : String(error));
     const failureEvent = createDomainEvent({
       type: 'AGENT_RUN_FAILED',
       taskId: current.taskId,

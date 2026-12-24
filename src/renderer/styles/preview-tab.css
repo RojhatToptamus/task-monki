@@ -6,6 +6,8 @@
 .tm-preview-overview .tm-props__row { align-items: center; }
 .tm-preview-overview .tm-props__row > dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-preview-overview__more { margin: 0; color: var(--muted); font-size: var(--t-help); }
+/* A runner's app opens in this client's window: its steps stand where a local preview's addresses do. */
+.tm-preview-overview__steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 
 /* A serving address: the service name or its shortened host, then Open and Copy. */
 .tm-preview-address { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font: var(--t-meta)/1.4 var(--font-mono); }
@@ -27,6 +29,8 @@
 .tm-preview-statusrow__actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
 .tm-preview-statusrow__actions :is(.primary-button, .outline-button) { height: var(--h-toolbar); padding: 0 12px; }
 .tm-preview-statusrow__actions .tm-action-menu__trigger { width: var(--h-toolbar); }
+/* Why the steps wait, such as an offline runner: said once, before them. */
+.tm-preview-statusrow__held { margin-right: 4px; color: var(--muted); font-size: var(--t-meta); white-space: nowrap; }
 /* The tabs fill the bar, so the selected underline lies on the head's hairline. */
 .tm-preview-sections { height: var(--preview-sections); align-items: stretch; }
 .tm-preview-sections .tm-tab { height: auto; }
@@ -60,7 +64,7 @@
 .tm-application-preview__services :is(th, td):first-child { width: 26%; }
 .tm-application-preview__services :is(th, td):nth-child(2) { width: 16%; }
 .tm-application-preview__services :is(th, td):nth-child(3) { width: 22%; }
-.tm-application-preview__services :is(th, td):last-child { width: 64px; }
+.tm-application-preview__services :is(th, td):last-child { width: 64px; text-align: right; }
 .tm-modal__panel.tm-application-preview__dialog { display: flex; flex-direction: column; max-height: calc(100vh - 48px); overflow: hidden; padding: 0; }
 .tm-application-preview__dialog--compact { max-width: 440px; }
 .tm-application-preview__dialog { font-size: var(--t-body); }
@@ -159,7 +163,7 @@
 .tm-decision__kind { color: var(--text-soft); font-size: var(--t-help); font-weight: var(--w-medium); }
 .tm-decision__kind--error { color: var(--blocked-ink); }
 .tm-decision__kind--action { color: var(--waiting-ink); }
-.tm-decision__meta { min-width: 0; overflow: hidden; color: var(--muted); font: var(--t-meta)/1.3 var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.tm-decision__meta { min-width: 0; overflow: hidden; color: var(--muted); font-family: var(--font-ui); font-size: var(--t-meta); font-variant-numeric: tabular-nums; line-height: var(--lh-meta); text-overflow: ellipsis; white-space: nowrap; }
 .tm-decision__title { margin: 0; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: 1.35; }
 .tm-decision__summary { max-width: 78ch; margin: 0; color: var(--text-soft); font-size: var(--t-help); line-height: 1.5; }
 .tm-decision__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
@@ -200,7 +204,8 @@
 .tm-preview-run__when { color: var(--muted); font: var(--t-meta) var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tm-preview-run__outcome { min-width: 0; overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
 .tm-preview-run__cause { margin-left: 8px; color: var(--muted); }
-.tm-preview-run__end { display: flex; align-items: center; gap: 2px; }
+/* Its Logs ends on the services table's: that table's cell padding and its 1px ring. */
+.tm-preview-run__end { display: flex; align-items: center; gap: 2px; padding-right: 13px; }
 
 /* Configuration tab. */
 .tm-preview-row__expansion { grid-column: 1 / -1; min-width: 0; }

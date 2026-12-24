@@ -7,17 +7,17 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
+import { assertProviderRuntimes, pinnedProviderVersions } from './provider-runtimes-check.mjs';
 
 const execFileAsync = promisify(execFile);
 const gunzipAsync = promisify(gunzip);
 const require = createRequire(import.meta.url);
-const { isJitCode, releaseArchitectures } = require('./trusted-mac-sign.cjs');
+const { expectedEntitlementKeys, releaseArchitectures } = require('./trusted-mac-sign.cjs');
 const YAML = require('yaml');
 
 const AUTHORITY = 'Developer ID Application: rojhat toptamus (ZD35XP4V7D)';
 const TEAM_ID = 'ZD35XP4V7D';
 const DMG_IDENTIFIER = 'dev.taskmonki.desktop.dmg';
-const ALLOW_JIT = 'com.apple.security.cs.allow-jit';
 const MAX_BUFFER = 16 * 1024 * 1024;
 const MACH_O_MAGICS = new Set([
   0xfeedface,
@@ -212,7 +212,7 @@ async function verifyApplication(appPath, expected) {
         entitlementIndex++,
         architecture
       );
-      const expectedKeys = isJitCode(codeObject.path) ? [ALLOW_JIT] : [];
+      const expectedKeys = expectedEntitlementKeys(codeObject.path);
       const actualKeys = Object.keys(entitlements).sort();
       if (JSON.stringify(actualKeys) !== JSON.stringify(expectedKeys)) {
         const relativePath = path.relative(appPath, codeObject.path) || path.basename(appPath);
@@ -220,8 +220,9 @@ async function verifyApplication(appPath, expected) {
           `${relativePath} has unexpected entitlements: ${actualKeys.join(', ') || 'none'}.`
         );
       }
-      if (expectedKeys.length === 1 && entitlements[ALLOW_JIT] !== true) {
-        throw new Error(`${codeObject.path} does not enable its required JIT entitlement.`);
+      const disabled = expectedKeys.filter((key) => entitlements[key] !== true);
+      if (disabled.length > 0) {
+        throw new Error(`${codeObject.path} does not enable its required entitlements: ${disabled.join(', ')}.`);
       }
     }
   }
@@ -277,6 +278,11 @@ async function verifyRuntime(appPath, expectedElectronVersion, temporaryDirector
   }
 
   await verifyDesignBrowser(agentBrowser, chrome, temporaryDirectory);
+  // The bundled Codex and claude-agent-acp: present at the pinned versions, never run here.
+  await assertProviderRuntimes(resources, {
+    architecture: 'arm64',
+    pins: await pinnedProviderVersions(new URL('../package.json', import.meta.url))
+  });
 }
 
 async function verifyDesignBrowser(agentBrowser, chrome, temporaryDirectory) {

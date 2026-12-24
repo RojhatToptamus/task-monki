@@ -1,13 +1,13 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import { SqliteTaskStore } from '../SqliteTaskStore';
 import { AppDatabase } from './AppDatabase';
 import { ManagedFileStore } from './ManagedFileStore';
 
 async function createFixture(name: string) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), name));
+  const root = await testDirectory(name);
   const databasePath = path.join(root, 'task-monki.sqlite3');
   const managedFileRoot = path.join(root, 'managed-files');
   const database = await AppDatabase.open(databasePath);

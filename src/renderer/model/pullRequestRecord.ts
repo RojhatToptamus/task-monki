@@ -211,10 +211,15 @@ function formatDay(value: string | undefined): string | undefined {
     : undefined;
 }
 
-/** A check the platform can run again from here: a GitHub Actions job, or a GitLab job. */
-export function rerunnableCheck(link: string | undefined, pullRequestUrl: string | undefined): boolean {
-  const job = /^(https:\/\/[^/]+\/.+?)\/(?:actions\/runs\/\d+\/job\/\d+|-\/jobs\/\d+)(?:[/?#]|$)/u.exec(link ?? '');
+/**
+ * A check the platform can run again from here: a GitLab job, or a job of a GitHub Actions workflow
+ * run, as GitHub says (its `workflow`, which a commit status or another system's check never has),
+ * which Re-run failed finds again among the head's own runs by its address. Only a job of the
+ * pull request's own repository: one elsewhere is not its to re-run.
+ */
+export function rerunnableCheck(check: Pick<GitHubCheckDetailRecord, 'link' | 'workflow'>, pullRequestUrl: string | undefined): boolean {
+  const job = /^(https:\/\/[^/]+\/.+?)\/(?:actions\/runs\/\d+\/job\/\d+|-\/jobs\/\d+)(?:[/?#]|$)/u.exec(check.link ?? '');
   const repository = /^(https:\/\/[^/]+\/.+?)\/(?:pull\/\d+|-\/merge_requests\/\d+)(?:[/?#]|$)/u.exec(pullRequestUrl ?? '');
-  // Only a job of the pull request's own repository: one elsewhere is not its to re-run.
-  return Boolean(job && repository && job[1]!.toLowerCase() === repository[1]!.toLowerCase());
+  if (!job || !repository || job[1]!.toLowerCase() !== repository[1]!.toLowerCase()) return false;
+  return job[0].includes('/-/jobs/') || Boolean(check.workflow);
 }

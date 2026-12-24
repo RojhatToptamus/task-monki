@@ -5,6 +5,7 @@ function input(overrides: Partial<OverviewDecisionInput> = {}): OverviewDecision
   return {
     workflowPhase: 'REVIEW',
     interactionPending: false,
+    requestsWaiting: false,
     recoveryRequired: false,
     runInFlight: false,
     checkoutUnavailable: false,
@@ -19,6 +20,7 @@ describe('selectOverviewDecisionOwner', () => {
   it('gives the slot to the most urgent owner, in PRODUCT_WORKFLOW priority', () => {
     const everything = {
       interactionPending: true,
+      requestsWaiting: true,
       recoveryRequired: true,
       runInFlight: true,
       checkoutUnavailable: true,
@@ -31,6 +33,7 @@ describe('selectOverviewDecisionOwner', () => {
       'interactionPending',
       'checkoutUnavailable',
       'recoveryRequired',
+      'requestsWaiting',
       'runInFlight',
       'deliveryOpen',
       'finishRelevant',
@@ -45,6 +48,7 @@ describe('selectOverviewDecisionOwner', () => {
       'interaction',
       'checkout',
       'recovery',
+      'requests',
       'running',
       'delivery',
       'finish',
@@ -77,17 +81,19 @@ describe('selectOverviewDecisionOwner', () => {
       });
 
     // Finishing holds the panel: creating a PR is one of its actions, with no section beside it.
-    expect(place('finish')).toEqual({ section: false, createInNowPanel: true });
+    expect(place('finish')).toEqual({ section: false, createWithFinishing: true });
+    // A Runner task's requests hold it: finishing waits in its section below, Create draft PR with it.
+    expect(place('requests')).toEqual({ section: false, createWithFinishing: true });
     // Ready work with something to publish keeps PR Status as a section.
-    expect(place('setup')).toEqual({ section: true, createInNowPanel: false });
+    expect(place('setup')).toEqual({ section: true, createWithFinishing: false });
     // While running work, a request, recovery or the checkout holds the panel, nothing is ready to ship.
-    expect(place('running')).toEqual({ section: false, createInNowPanel: false });
-    expect(place('interaction')).toEqual({ section: false, createInNowPanel: false });
-    expect(place('checkout')).toEqual({ section: false, createInNowPanel: false });
-    expect(place('recovery')).toEqual({ section: false, createInNowPanel: false });
-    expect(place('closed')).toEqual({ section: false, createInNowPanel: false });
+    expect(place('running')).toEqual({ section: false, createWithFinishing: false });
+    expect(place('interaction')).toEqual({ section: false, createWithFinishing: false });
+    expect(place('checkout')).toEqual({ section: false, createWithFinishing: false });
+    expect(place('recovery')).toEqual({ section: false, createWithFinishing: false });
+    expect(place('closed')).toEqual({ section: false, createWithFinishing: false });
     // Once a PR exists, PR Status owns it: in the panel while open, else a section.
-    expect(place('delivery', { prKind: 'OPEN' })).toEqual({ section: false, createInNowPanel: false });
-    expect(place('finish', { prKind: 'MERGED' })).toEqual({ section: true, createInNowPanel: false });
+    expect(place('delivery', { prKind: 'OPEN' })).toEqual({ section: false, createWithFinishing: false });
+    expect(place('finish', { prKind: 'MERGED' })).toEqual({ section: true, createWithFinishing: false });
   });
 });

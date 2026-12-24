@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   createInitialProjection,
+  pullRequestRefreshHold,
   type BranchPublicationRecord,
   type CiRollupRecord,
   type GitSnapshotRecord,
   type MergeSnapshotRecord,
+  type PullRequestMergeGate,
   type PullRequestSnapshotRecord,
   type ReviewRollupRecord,
   type Task
@@ -15,10 +17,34 @@ import {
   buildPrStatusCreateOrPushTitle,
   buildPrStatusViewModel,
   checksMayNotHaveStarted,
+  mergeHoldLine,
   shouldShowPrStatusOnOverview
 } from './prStatus';
 
 const now = '2026-07-01T10:00:00.000Z';
+
+describe('Refresh after reads that failed', () => {
+  const failed = (receivedAt: string) => ({ type: 'GITHUB_SYNC_FAILED' as const, payload: { operation: 'pull-request-refresh', error: 'GitHub refused' }, receivedAt });
+
+  it('holds longer with each failure since the last read that landed, to a bound, and a read ends it', () => {
+    const lastRead = '2026-07-01T10:00:00.000Z';
+    expect(pullRequestRefreshHold([], lastRead)).toBeUndefined();
+    expect(pullRequestRefreshHold([failed('2026-07-01T10:00:20.000Z')], lastRead)?.toISOString()).toBe('2026-07-01T10:02:00.000Z');
+    const repeated = Array.from({ length: 22 }, (_, index) => failed(`2026-07-01T10:${String(index + 1).padStart(2, '0')}:00.000Z`));
+    // However often it failed, the wait is at most four minutes after the last failure.
+    expect(pullRequestRefreshHold(repeated, lastRead)?.toISOString()).toBe('2026-07-01T10:26:00.000Z');
+    // Failures before the last read that landed hold nothing.
+    expect(pullRequestRefreshHold(repeated, '2026-07-01T10:30:00.000Z')).toBeUndefined();
+  });
+
+  it('disables Refresh with when it reads next while held', () => {
+    const view = buildPrStatusViewModel({ task: taskFixture(), pullRequest: prFixture() });
+    const held = buildPrStatusActionState({ view, refreshHeldUntil: new Date() });
+    expect(held.refreshDisabled).toBe(true);
+    expect(held.refreshReason).toMatch(/^Next read at /u);
+    expect(buildPrStatusActionState({ view }).refreshDisabled).toBe(false);
+  });
+});
 
 describe('a GitLab merge request', () => {
   const mergeRequest = { url: 'https://gitlab.com/group/project/-/merge_requests/82' };
@@ -230,7 +256,7 @@ describe('buildPrStatusViewModel', () => {
         ...createInitialProjection(now),
         worktree: 'PRESENT',
         git: 'DIRTY',
-        implementationRetry: { runId: 'run-1', reason }
+        implementationRetry: { runId: 'run-1', reason, cause: 'NO_CHANGE' }
       }
     });
     const view = buildPrStatusViewModel({
@@ -365,12 +391,7 @@ describe('buildPrStatusViewModel', () => {
     expect(unknown).toMatchObject({ kind: 'UNKNOWN', headline: 'Checks identity unknown' });
   });
 
-  it('keeps not-reported, no-check, and unknown CI states distinct', () => {
-    const expected = buildPrStatusViewModel({
-      task: taskFixture(),
-      pullRequest: prFixture(),
-      ciRollup: ciFixture({ status: 'EXPECTED_NOT_REPORTED' })
-    });
+  it('keeps skipped, no-check, and unknown CI states distinct', () => {
     const none = buildPrStatusViewModel({
       task: taskFixture(),
       pullRequest: prFixture(),
@@ -387,7 +408,6 @@ describe('buildPrStatusViewModel', () => {
       ciRollup: ciFixture({ status: 'UNKNOWN' })
     });
 
-    expect(expected.headline).toBe('Expected checks not reported');
     expect(skipped.headline).toBe('Checks skipped');
     // No checks at all, or unknown checks, is evidence to state — not a headline
     // that outranks the pull request's own state (PR_STATUS_CARD_FLOW priority).
@@ -716,6 +736,17 @@ describe('buildPrStatusViewModel', () => {
           branchPublication: branchPublicationFixture({ headSha: 'local-head' })
         },
         expected: { kind: 'PR_NEWER_COMMITS', headline: 'PR has newer commits', tone: 'action' }
+      },
+      {
+        // Our push succeeded but the pull request was not read after it: the read is behind.
+        name: 'own push newer than the pull request read',
+        input: {
+          task: taskFixture(),
+          pullRequest: prFixture({ headRefOid: 'pr-head-before-push', observedAt: now }),
+          gitSnapshot: gitFixture({ headSha: 'local-head', status: 'CLEAN' }),
+          branchPublication: branchPublicationFixture({ headSha: 'local-head', updatedAt: '2026-07-01T10:05:00.000Z' })
+        },
+        expected: { kind: 'STALE', headline: 'Checks stale', tone: 'action', canRefresh: true }
       }
     ];
 
@@ -1394,3 +1425,31 @@ function mergeFixture(overrides: Partial<MergeSnapshotRecord> = {}): MergeSnapsh
     ...overrides
   };
 }
+
+describe('the merge dialog\'s word from GitHub', () => {
+  const gate = (change: Partial<PullRequestMergeGate> = {}): PullRequestMergeGate => ({
+    repository: { owner: 'acme', name: 'coupons' }, role: 'write', mergeStateStatus: 'CLEAN', mergeable: 'MERGEABLE', isDraft: false, headSha: 'a'.repeat(40), ...change
+  });
+  const seen = { headSha: 'a'.repeat(40), base: 'main' };
+
+  it('lets a person with write access or more merge the head they saw in a state GitHub merges in', () => {
+    for (const role of ['write', 'maintain', 'admin'] as const) {
+      for (const state of ['CLEAN', 'UNSTABLE', 'HAS_HOOKS']) expect(mergeHoldLine(gate({ role, mergeStateStatus: state }), seen)).toBeUndefined();
+    }
+  });
+
+  it('names GitHub\'s reason in fixed words, the person\'s role first, and never a merge state it does not know as mergeable', () => {
+    for (const role of ['triage', 'read', 'none'] as const) {
+      expect(mergeHoldLine(gate({ role }), seen)).toBe('Your GitHub account cannot merge into acme/coupons. It needs write access.');
+    }
+    expect(mergeHoldLine(gate({ headSha: 'b'.repeat(40) }), seen)).toBe('The pull request changed since Task Monki read it. Refresh, then merge.');
+    expect(mergeHoldLine(gate({ mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' }), seen)).toBe('GitHub requires an approving review.');
+    expect(mergeHoldLine(gate({ mergeStateStatus: 'BLOCKED', reviewDecision: 'CHANGES_REQUESTED' }), seen)).toBe('A reviewer requested changes.');
+    expect(mergeHoldLine(gate({ mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED' }), seen)).toBe('GitHub\'s rules for main hold this merge.');
+    expect(mergeHoldLine(gate({ mergeStateStatus: 'UNKNOWN' }), seen)).toBe('GitHub is still checking this merge. Try again shortly.');
+    expect(mergeHoldLine(gate({ mergeStateStatus: 'SOMETHING_NEW' }), seen)).toBe('GitHub\'s rules for main hold this merge.');
+    expect(mergeHoldLine(gate({ isDraft: true, mergeStateStatus: 'DRAFT' }), seen)).toBe('The PR is a draft. Mark it as ready first.');
+    expect(mergeHoldLine(gate({ mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' }), seen)).toBeTruthy();
+    expect(mergeHoldLine(gate({ mergeStateStatus: 'BEHIND' }), seen)).toBeTruthy();
+  });
+});

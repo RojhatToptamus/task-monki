@@ -1,6 +1,7 @@
 import { PREVIEW_AGENT_EXTENSION } from '../../../shared/agentExecutionSupport';
+import type { ConnectionKind } from '../../../shared/connections';
+import { claudeAccountOfStatus, grokAccountOfModels, type AcpConnectionAccount } from './AcpConnectionAccounts';
 import type {
-  AgentCapability,
   AgentDesignCapability,
   AgentModel,
   AgentRuntimeCapabilities,
@@ -49,12 +50,6 @@ export interface AcpRuntimeProfile {
    */
   sessionModelExtension?: AcpSessionModelExtensionContract;
   /**
-   * Provider-owned model catalog available before session creation. Stable ACP
-   * does not define this method, so both the request and initialize capability
-   * stay gated by an exact, versioned profile contract.
-   */
-  parameterizedModelCatalog?: AcpParameterizedModelCatalogContract;
-  /**
    * Stable ACP exposes model choices only after session creation. Profiles
    * with no pre-session catalog can discover those choices through one
    * temporary session that is closed before the catalog is published.
@@ -82,21 +77,8 @@ export interface AcpRuntimeProfile {
         launchArgv: readonly string[];
         startupFailurePattern: RegExp;
       };
-  /**
-   * Exact provider text that represents a failed turn despite an ACP
-   * `end_turn` response. This is profile-owned because ACP has no structured
-   * account or usage-limit terminal reason.
-   */
-  terminalFailureMessage?: {
-    exactText: string;
-    diagnostic: string;
-  };
   /** The provider may offer an exact option whose remembered scope it owns. */
   allowRememberedPermissions?: true;
-  /** Exact native ACP mapping enabled by a packaged content-use test. */
-  attachmentTextTransport?: 'embedded-resource' | 'text-block';
-  /** Why this profile has no qualified managed-attachment delivery. */
-  attachmentDeliveryUnavailableReason?: string;
   /** Image formats Task Monki can send when the ACP agent advertises image input. */
   imageMediaTypes?: readonly [string, ...string[]];
   /** Provider-local transport evidence for an ACP agent with a proven false image flag. */
@@ -105,7 +87,73 @@ export interface AcpRuntimeProfile {
   designDefaultReasoningEffort?: string;
   /** The qualified Design path needs ACP additional-directories access to the app-owned skill root. */
   designSkillAdditionalDirectoryRequired?: true;
+  /**
+   * How the connections its descriptor declares besides its own login run, each in a
+   * process of its own. `environmentPolicy`: what of the host's environment reaches such a
+   * process; `launch`: the provider's contract that sets the rest per way (its folder, its key)
+   * and says how a plan signs in and how its account is read.
+   */
+  connections?: {
+    environmentPolicy: ProviderEnvironmentPolicy;
+    launch: AcpConnectionLaunchContract;
+  };
 }
+
+/**
+ * A provider's connection launch, declared by its profile: the launch reads it and
+ * assumes no provider. A plan's process gets its folder; a key's gets its folder and its key.
+ */
+export interface AcpConnectionLaunchContract {
+  /**
+   * The variables that name the connection's own folder, where the CLI keeps its sign-in, sessions
+   * and settings, and finds no configuration of the person's own.
+   */
+  folderVariables: readonly [string, ...string[]];
+  /** The variable a key connection's key enters its process by, read again for every launch. */
+  keyVariable: string;
+  /** What a key connection's process gets beside its key. */
+  keyEnvironment?: Readonly<Record<string, string>>;
+  /** How a plan signs in. */
+  planSignIn: AcpPlanSignIn;
+  /**
+   * The CLI's commands, each run with the connection's launch: its arguments after the runtime's
+   * launch prefix (a bundled loader and entry), in place of the profile's ACP arguments.
+   */
+  commands: {
+    /** Reads the account; `account` reads its output. */
+    account: readonly string[];
+    /** Signs a plan out of its folder. */
+    signOut: readonly string[];
+  };
+  /**
+   * The account `commands.account` printed, and whether its process had the key variable set (the
+   * person's own login may run on a key in their environment); undefined for output not the CLI's.
+   */
+  account(output: { stdout: string; keyed: boolean }, kind: ConnectionKind): AcpConnectionAccount | undefined;
+  /**
+   * How an added key is checked: by the account command (`ACCOUNT_COMMAND`), or by its provider's
+   * model list (`modelList`, `GET` with the key as `Authorization: Bearer`), where a 401 or 403
+   * refuses it and any other failure leaves its first turn to prove it.
+   */
+  keyCheck: 'ACCOUNT_COMMAND' | { modelList: string };
+  /**
+   * Claude Code's own contract beside the shared one: its session pins in the settings tiers a
+   * repository cannot reach, which hold its endpoint and blank the credentials it must not take. The
+   * Claude profile's alone. Nothing else needs blanking: the environment policy is an allowlist.
+   */
+  claudeCode?: true;
+}
+
+/**
+ * How a plan signs in, run with the connection's launch over plain pipes: `ACP_TERMINAL_AUTH`, the
+ * CLI arguments the agent names for `methodId` in its `initialize` answer's terminal sign-in, taken
+ * only as Claude Code's `--cli auth login` with flags (`claudeSubscriptionSignInArgs`); or
+ * `DEVICE_CODE_COMMAND`, the CLI's own sign-in command, which prints an address and a code to enter
+ * there and exits 0 once signed in.
+ */
+export type AcpPlanSignIn =
+  | { kind: 'ACP_TERMINAL_AUTH'; methodId: string }
+  | { kind: 'DEVICE_CODE_COMMAND'; argv: readonly string[] };
 
 export interface AcpImageInputCompatibility {
   /** Formats proven to work through this provider despite its false capability flag. */
@@ -122,12 +170,6 @@ export interface AcpImageInputSupport {
 }
 
 export type AcpApprovalPolicy = 'on-request' | 'auto-accept-edits' | 'never';
-
-export interface AcpParameterizedModelCatalogContract {
-  contractId: string;
-  listModelsMethod: 'cursor/list_available_models';
-  clientCapabilityMeta: Readonly<{ parameterizedModelPicker: true }>;
-}
 
 export interface AcpSessionModelExtensionContract {
   contractId: string;
@@ -153,20 +195,20 @@ export const GROK_SESSION_MODEL_EXTENSION = {
   modelUpdateNotification: '_x.ai/models/update'
 } as const satisfies AcpSessionModelExtensionContract;
 
-/** Captured Cursor ACP parameterized-model-picker vendor contract. */
-export const CURSOR_PARAMETERIZED_MODEL_CATALOG = {
-  contractId: 'cursor-agent-acp/parameterized-model-picker@v1',
-  listModelsMethod: 'cursor/list_available_models',
-  clientCapabilityMeta: { parameterizedModelPicker: true }
-} as const satisfies AcpParameterizedModelCatalogContract;
+const OWN_LOGIN_ONLY: AgentRuntimeDescriptor['ways'] = [{ kind: 'system', way: 'OWN_LOGIN' }];
 
-const descriptor = (id: AgentRuntimeId, displayName: string): AgentRuntimeDescriptor => ({
+const descriptor = (
+  id: AgentRuntimeId,
+  displayName: string,
+  declared: Pick<AgentRuntimeDescriptor, 'billing' | 'ways'> = { ways: OWN_LOGIN_ONLY }
+): AgentRuntimeDescriptor => ({
   id,
   displayName,
   kind: 'ACP_AGENT',
   transport: 'STDIO',
   lifecycleScope: 'APPLICATION',
-  startupPolicy: 'ON_DEMAND'
+  startupPolicy: 'ON_DEMAND',
+  ...declared
 });
 
 const ACP_IMAGE_MEDIA_TYPES = [
@@ -180,8 +222,31 @@ const ACP_IMAGE_MEDIA_TYPES = [
  * session control; it does not erase each agent's own authentication, model
  * catalog, configuration selectors, or extensions.
  */
+/**
+ * Grok Build's connection launch: its own folder as `GROK_HOME`, where it keeps its sign-in
+ * (`auth.json`, never the Keychain), settings and sessions, and as `HOME`, since Grok Build reads
+ * the MCP servers of the person's other tools from `HOME`, which may carry their tokens. A plan
+ * signs in by device code (`grok login --device-auth`); `grok models` names the account on its
+ * first line. A key's check is xAI's model list.
+ */
+export const GROK_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
+  folderVariables: ['GROK_HOME', 'HOME'],
+  keyVariable: 'XAI_API_KEY',
+  planSignIn: { kind: 'DEVICE_CODE_COMMAND', argv: ['--no-auto-update', 'login', '--device-auth'] },
+  commands: { account: ['--no-auto-update', 'models'], signOut: ['--no-auto-update', 'logout'] },
+  account: grokAccountOfModels,
+  keyCheck: { modelList: 'https://api.x.ai/v1/models' }
+};
+
 export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('grok-acp', 'Grok Build'),
+  descriptor: descriptor('grok-acp', 'Grok', {
+    billing: { provider: 'xAI', plan: 'SuperGrok' },
+    ways: [
+      { kind: 'grok-plan', way: 'PLAN', signIn: ['DEVICE_CODE'] },
+      { kind: 'xai-key', way: 'KEY' },
+      { kind: 'system', way: 'OWN_LOGIN' }
+    ]
+  }),
   executableEnvironmentKey: 'TASK_MONKI_GROK_ACP_BIN',
   executableCandidates: ['grok'],
   argv: ['--no-auto-update', '--permission-mode', 'default', 'agent', 'stdio'],
@@ -241,7 +306,6 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
       /sandbox could not be applied|could not apply the ['"]read-only['"] sandbox profile|refusing to start without sandbox enforcement/iu
   },
   allowRememberedPermissions: true,
-  attachmentTextTransport: 'embedded-resource',
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
   imageInputCompatibility: {
     mediaTypes: ['image/png', 'image/jpeg']
@@ -262,60 +326,49 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
       ...NETWORK_SENSITIVE_ENVIRONMENT_KEYS
     ]
   },
-  sessionModelExtension: GROK_SESSION_MODEL_EXTENSION
-};
-
-export const CURSOR_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('cursor-agent-acp', 'Cursor Agent'),
-  executableEnvironmentKey: 'TASK_MONKI_CURSOR_AGENT_ACP_BIN',
-  // `agent` is a generic binary name used by unrelated products. It remains
-  // valid as an explicit user-selected executable after launch-contract
-  // attestation, but must never be executed during automatic PATH discovery.
-  executableCandidates: ['cursor-agent'],
-  argv: ['acp'],
-  versionArgv: ['--version'],
-  launchContractProbe: {
-    argv: ['help', 'acp'],
-    description: 'Cursor Agent ACP launch contract',
-    requiredOutput: [
-      {
-        pattern: /(?:Usage:\s+(?:cursor-agent|agent)\s+acp\b|Start the Cursor Agent as an ACP)/iu,
-        description: 'Cursor Agent ACP identity'
-      }
-    ]
-  },
-  defaultModelProvider: 'cursor',
-  defaultModel: 'default',
-  parameterizedModelCatalog: CURSOR_PARAMETERIZED_MODEL_CATALOG,
-  approvalPolicies: ['on-request', 'auto-accept-edits', 'never'],
-  readOnlyTurnPolicy: {
-    kind: 'SESSION_MODE',
-    modeId: 'ask',
-    policyId: 'cursor-agent-acp/ask-read-only@v1',
-    detail:
-      'Cursor Ask mode provides read-only code exploration. Task Monki also rejects every permission request and compares repository state after the turn.'
-  },
-  terminalFailureMessage: {
-    exactText: 'Upgrade your plan to continue',
-    diagnostic:
-      'Cursor Agent could not continue because the current account plan or usage allowance requires an upgrade.'
-  },
-  allowRememberedPermissions: true,
-  attachmentTextTransport: 'text-block',
-  imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
-  environmentPolicy: {
-    contractId: 'task-monki/cursor-agent-acp-environment@v1',
-    allowedKeys: [
-      'CURSOR_API_KEY',
-      ...USER_CONFIG_ENVIRONMENT_KEYS,
-      ...NETWORK_ENVIRONMENT_KEYS
-    ],
-    sensitiveKeys: ['CURSOR_API_KEY', ...NETWORK_SENSITIVE_ENVIRONMENT_KEYS]
+  sessionModelExtension: GROK_SESSION_MODEL_EXTENSION,
+  // A Grok plan or xAI key connection's process takes no xAI key, endpoint or Grok setting of the host's.
+  connections: {
+    launch: GROK_CONNECTION_LAUNCH,
+    environmentPolicy: {
+      contractId: 'task-monki/grok-acp-connection-environment@v1',
+      allowedKeys: [...NETWORK_ENVIRONMENT_KEYS],
+      sensitiveKeys: [...NETWORK_SENSITIVE_ENVIRONMENT_KEYS]
+    }
   }
 };
 
+/**
+ * Claude Code's connection launch (contract `task-monki/claude-agent-acp-environment@v3`): its
+ * own folder as `CLAUDE_CONFIG_DIR` with `HOME` left as the host's, so macOS keeps a plan's sign-in
+ * in the Keychain under that folder; for a key, exactly that key with the subprocess scrub on, so
+ * the agent's commands, hooks and MCP servers run without it (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`,
+ * Claude Code 2.1.328). A plan signs in by the terminal sign-in `claude-agent-acp` names; its CLI
+ * runs through the agent's `--cli`.
+ */
+export const CLAUDE_CODE_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
+  folderVariables: ['CLAUDE_CONFIG_DIR'],
+  keyVariable: 'ANTHROPIC_API_KEY',
+  keyEnvironment: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' },
+  planSignIn: { kind: 'ACP_TERMINAL_AUTH', methodId: 'claude-ai-login' },
+  commands: {
+    account: ['--cli', 'auth', 'status', '--json'],
+    signOut: ['--cli', 'auth', 'logout']
+  },
+  account: claudeAccountOfStatus,
+  keyCheck: 'ACCOUNT_COMMAND',
+  claudeCode: true
+};
+
 export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('claude-agent-acp', 'Claude Agent ACP'),
+  descriptor: descriptor('claude-agent-acp', 'Claude', {
+    billing: { provider: 'Anthropic', plan: 'Claude' },
+    ways: [
+      { kind: 'claude-plan', way: 'PLAN', signIn: ['BROWSER'] },
+      { kind: 'anthropic-key', way: 'KEY' },
+      { kind: 'system', way: 'OWN_LOGIN' }
+    ]
+  }),
   executableEnvironmentKey: 'TASK_MONKI_CLAUDE_AGENT_ACP_BIN',
   executableCandidates: ['claude-agent-acp'],
   argv: [],
@@ -343,12 +396,25 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
     detail:
       'Claude Agent ACP plan mode limits normal edits. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
   },
-  attachmentTextTransport: 'embedded-resource',
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
   discoverModelsFromSession: true,
   designSkillAdditionalDirectoryRequired: true,
+  // A Claude plan or Anthropic key connection's process takes none of the host's credentials,
+  // provider switches, endpoints or model variables: Task Monki sets its folder and its key
+  // (`acpConnectionLaunch`). The system connection keeps the allowlist below.
+  connections: {
+    launch: CLAUDE_CODE_CONNECTION_LAUNCH,
+    environmentPolicy: {
+      contractId: 'task-monki/claude-agent-acp-environment@v3',
+      allowedKeys: [
+        ...USER_CONFIG_ENVIRONMENT_KEYS,
+        ...NETWORK_ENVIRONMENT_KEYS
+      ],
+      sensitiveKeys: [...NETWORK_SENSITIVE_ENVIRONMENT_KEYS]
+    }
+  },
   environmentPolicy: {
-    contractId: 'task-monki/claude-agent-acp-environment@v1',
+    contractId: 'task-monki/claude-agent-acp-environment@v3',
     allowedKeys: [
       'ANTHROPIC_API_KEY',
       'ANTHROPIC_AUTH_TOKEN',
@@ -389,7 +455,6 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
 
 export const ACP_RUNTIME_PROFILES = [
   GROK_ACP_PROFILE,
-  CURSOR_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE
 ] as const;
 
@@ -401,9 +466,6 @@ export function acpCapabilities(
     platform?: NodeJS.Platform;
   }
 ): AgentRuntimeCapabilities {
-  const negotiationDetail = negotiated
-    ? 'Enabled only when advertised by the connected ACP agent.'
-    : 'Pending ACP initialize capability negotiation.';
   const approvalPolicies = profile.approvalPolicies ?? ['on-request'];
   const normalExecutionPresets = approvalPolicies.map((approvalPolicy) => {
     switch (approvalPolicy) {
@@ -494,16 +556,14 @@ export function acpCapabilities(
     readOnlyTurns: readOnlyCapability,
     modelCatalog: {
       maturity: 'inferred',
-      ...(profile.parameterizedModelCatalog || profile.discoverModelsFromSession
+      ...(profile.discoverModelsFromSession
         ? { activation: 'EXPLICIT' as const }
         : {}),
       detail: profile.sessionModelExtension
         ? `${profile.descriptor.displayName} session models use the explicit ${profile.sessionModelExtension.contractId} provider extension; stable ACP model-category config selectors remain a separate path.`
-        : profile.parameterizedModelCatalog
-          ? `Models are loaded on demand through the explicit ${profile.parameterizedModelCatalog.contractId} provider extension and revalidated by every new session.`
-          : profile.discoverModelsFromSession
-            ? 'Models are loaded on demand from the stable ACP model selector in a temporary provider session. The session is closed before the catalog is published.'
-            : 'ACP has no global model-list method; model-category config selectors are preserved after session setup.'
+        : profile.discoverModelsFromSession
+          ? 'Models are loaded on demand from the stable ACP model selector in a temporary provider session. The session is closed before the catalog is published.'
+          : 'ACP has no global model-list method; model-category config selectors are preserved after session setup.'
     },
     activeTurnSteering: {
       maturity: 'unsupported',
@@ -537,32 +597,15 @@ function acpAttachmentCapability(
   profile: AcpRuntimeProfile,
   prompt: { image?: boolean; embeddedContext?: boolean } | undefined
 ): AgentRuntimeCapabilities['attachmentDelivery'] {
-  if (!profile.attachmentTextTransport) {
-    return {
-      maturity: 'unsupported',
-      detail:
-        profile.attachmentDeliveryUnavailableReason ??
-        `${profile.descriptor.displayName} has no qualified managed-attachment transport.`
-    };
-  }
-  if (
-    profile.attachmentTextTransport === 'embedded-resource' &&
-    prompt &&
-    prompt.embeddedContext !== true
-  ) {
+  if (prompt && prompt.embeddedContext !== true) {
     return {
       maturity: 'unsupported',
       detail: `${profile.descriptor.displayName} did not negotiate ACP embedded context for text attachments.`
     };
   }
   return {
-    maturity: prompt || profile.attachmentTextTransport === 'text-block'
-      ? 'stable'
-      : 'inferred',
-    detail:
-      profile.attachmentTextTransport === 'embedded-resource'
-        ? 'Verified text files use native ACP embedded resources after capability negotiation.'
-        : 'Verified text files use bounded ACP text content blocks.'
+    maturity: prompt ? 'stable' : 'inferred',
+    detail: 'Verified text files use native ACP embedded resources after capability negotiation.'
   };
 }
 
@@ -653,25 +696,14 @@ export function defaultAcpModel(
     runtimeId: profile.descriptor.id,
     modelProvider: profile.defaultModelProvider,
     model: profile.defaultModel,
-    displayName: profile.parameterizedModelCatalog
-      ? 'Auto'
-      : `${profile.descriptor.displayName} default`,
-    description: profile.parameterizedModelCatalog
-      ? 'The provider selects a model automatically. Select Cursor to load its current model catalog.'
-      : 'The agent selects its configured default model. Native choices appear after session setup.',
+    displayName: `${profile.descriptor.displayName} default`,
+    description:
+      'The agent selects its configured default model. Native choices appear after session setup.',
     hidden: false,
     supportedReasoningEfforts: [],
     serviceTiers: [],
     inputModalities,
     isDefault: true,
-    native: {
-      source: profile.parameterizedModelCatalog?.contractId ?? 'profile-default'
-    }
+    native: { source: 'profile-default' }
   };
-}
-
-export function requireAcpRuntimeProfile(runtimeId: string): AcpRuntimeProfile {
-  const profile = ACP_RUNTIME_PROFILES.find((candidate) => candidate.descriptor.id === runtimeId);
-  if (!profile) throw new Error(`Unknown ACP runtime profile: ${runtimeId}`);
-  return profile;
 }

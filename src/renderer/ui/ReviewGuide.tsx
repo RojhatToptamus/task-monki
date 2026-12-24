@@ -6,6 +6,7 @@ import { GeneralBands } from './ReviewBands';
 import { GuideFileUnit, GuideStageSection, type GuideScope } from './ReviewGuideStage';
 import { GuideAttentionList, GuideByline, GuideInlines } from './ReviewGuideParts';
 import type { ReviewModel } from './useReviewModel';
+import { BusyButton } from './useAction';
 
 /**
  * The Guide: the walkthrough the review wrote, intent by intent, over the code
@@ -108,7 +109,7 @@ function GuideBeforeWalkthrough({ scope }: { scope: GuideScope }) {
               {reviewing?.activity ? <p className="tm-review-guide__activity" title={reviewing.activity}>{reviewing.activity}</p> : null}
               {reviewing?.onStop ? (
                 <div className="tm-review-guide__step">
-                  <button type="button" className="ghost-button button--sm" disabled={reviewing.stopping} onClick={reviewing.onStop}>Stop review</button>
+                  <button type="button" className="ghost-button button--sm" aria-busy={reviewing.stop.busy || undefined} onClick={reviewing.onStop}>Stop review</button>
                 </div>
               ) : null}
             </>
@@ -123,11 +124,10 @@ function GuideBeforeWalkthrough({ scope }: { scope: GuideScope }) {
               )}
               {run ? (
                 <div className="tm-review-guide__step">
-                  <button type="button" className="primary-button button--sm" disabled={Boolean(run.disabledReason) || run.busy}
-                    aria-describedby={run.disabledReason && !run.starting ? reasonId : undefined} onClick={run.onRun}>
-                    {run.starting ? 'Starting…' : run.label}
-                  </button>
-                  {run.disabledReason && !run.starting ? <span id={reasonId} className="tm-review-guide__reason">{run.disabledReason}</span> : null}
+                  <BusyButton className={model.runLeads || !model.footLeads ? 'primary-button button--sm' : 'outline-button button--sm'}
+                    state={run.state} label={run.label} busyLabel="Starting…" disabled={Boolean(run.disabledReason)}
+                    aria-describedby={run.disabledReason && !run.state.busy ? reasonId : undefined} onClick={run.onRun} />
+                  {run.disabledReason && !run.state.busy ? <span id={reasonId} className="tm-review-guide__reason">{run.disabledReason}</span> : null}
                 </div>
               ) : null}
             </>

@@ -1,5 +1,5 @@
 /* ======================================================================= */
-/* Task Monki Redesign — detail view                                        */
+/* Task detail view                                                        */
 /* ======================================================================= */
 
 .tm-detail {
@@ -227,7 +227,8 @@
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  height: 38px;
+  /* A tab bar under a head is a bar (DESIGN.md §3); a task's own nav, a head, sets its own. */
+  height: var(--h-bar);
   padding: 0 1px;
   margin: 0;
   border: 0;
@@ -395,11 +396,19 @@
   overflow-wrap: anywhere;
 }
 
-/* Provider text keeps its source in front of it. */
+/* Provider text keeps its source in front of it, as a teammate's request keeps its author. */
 .tm-slot__reported > span:first-child {
   margin-right: 6px;
   color: var(--muted);
   font-weight: var(--w-medium);
+}
+
+/* A request the panel quotes reads whole in Requests; here it stops after three lines. */
+.tm-slot__reported--clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .tm-slot__code {
@@ -436,7 +445,7 @@
 .tm-slot-more { display: inline-flex; }
 .tm-slot-more__trigger.tm-action-menu__trigger { width: var(--h-control); height: var(--h-control); padding: 0; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); }
 .tm-slot-more__trigger.tm-action-menu__trigger:hover,
-.tm-slot-more__trigger.tm-action-menu__trigger[data-state='open'] { background: var(--field-hover); color: var(--text); }
+.tm-slot-more__trigger.tm-action-menu__trigger[aria-expanded='true'] { background: var(--field-hover); color: var(--text); }
 
 .tm-slot__reason {
   max-width: 64ch;
@@ -1416,12 +1425,11 @@
 
 /* A modal is a sheet lifted over a dimmed app (DESIGN.md A.3): the surface
    plane with the floating edge and the modal shadow, never a brighter fill.
-   It scales in from 0.97 while the scrim fades. */
+   It enters and leaves with the modal motion (base-components.css). */
 .tm-modal__scrim {
   position: absolute;
   inset: 0;
   background: var(--scrim);
-  animation: tm-scrim-in var(--motion-standard) var(--ease-out);
 }
 
 .tm-modal__panel {
@@ -1433,7 +1441,17 @@
   background: var(--surface);
   padding: 24px;
   box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-modal);
-  animation: tm-dialog-in var(--motion-modal) var(--ease-out);
+}
+
+/* A question before something that cannot be undone. */
+.tm-confirm {
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+}
+
+.tm-confirm h2 {
+  margin: 0 0 8px;
+  font-size: var(--t-heading);
 }
 
 .tm-modal__panel h3 {
@@ -1720,9 +1738,12 @@
   font-size: var(--t-help);
 }
 
+/* What the draft opens from and who stands behind it: one row per fact, the labels in one column. */
 .tm-draftpr-modal__context {
   display: grid;
-  gap: 8px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 10px;
+  align-items: baseline;
   margin-top: 14px;
   padding: 12px;
   border: 0;
@@ -1731,10 +1752,7 @@
 }
 
 .tm-draftpr-modal__context div {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 10px;
-  align-items: baseline;
+  display: contents;
 }
 
 .tm-draftpr-modal__context span {
@@ -1748,6 +1766,11 @@
   color: var(--text);
   font: var(--w-medium) var(--t-help)/1.4 var(--font-mono);
   overflow-wrap: anywhere;
+}
+
+/* People are named in the interface's face; branches keep the code face. */
+.tm-draftpr-modal__context strong.tm-draftpr-modal__people {
+  font-family: var(--font-ui);
 }
 
 .tm-delete-modal .tm-modal__actions {
@@ -1817,13 +1840,14 @@
   font-family: var(--font-ui);
 }
 
+/* A well (DESIGN.md 10). */
 .tm-raw pre {
-  margin: 9px 0 0;
-  padding: 11px;
+  margin: 8px 0 0;
+  padding: 8px 12px;
   border-radius: var(--r-sm);
   background: var(--well);
   color: var(--text-soft);
-  font: var(--t-meta)/1.5 var(--font-mono);
+  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
   overflow: auto;
   white-space: pre-wrap;
 }
@@ -2300,8 +2324,8 @@
   font-size: var(--t-body);
 }
 
-/* Permanent fact → a plain muted caption, not a tinted full-width box
-   (DESIGN.md §9 ban on tinted boxes / audit §03 Debug). */
+/* A permanent fact is a plain muted caption, not a tinted full-width box
+   (DESIGN.md §9). */
 .tm-debug__notice {
   padding: 0 2px;
   font-size: var(--t-meta);
@@ -2874,6 +2898,13 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
 
 .tm-merge-modal__methods {
   margin-top: 4px;
+}
+
+/* GitHub holds the merge: its reason in place of the choices, and where to see it. */
+.tm-merge-modal__held {
+  margin: 4px 0 0;
+  color: var(--waiting-ink);
+  line-height: var(--lh-ui);
 }
 
 /* Replies: each discussion's answer, the person's to edit, keep or leave out. */

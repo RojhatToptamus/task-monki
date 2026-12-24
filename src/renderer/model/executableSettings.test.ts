@@ -8,16 +8,16 @@ import {
 
 describe('executable settings model', () => {
   it('builds Auto test requests without a custom executable override', () => {
-    expect(buildExecutableTestRequest('codex', 'auto', '/draft/codex')).toEqual({
-      tool: 'codex',
+    expect(buildExecutableTestRequest('git', 'auto', '/draft/git')).toEqual({
+      tool: 'git',
       executablePath: null
     });
   });
 
   it('builds Custom test requests from the trimmed draft path', () => {
-    expect(buildExecutableTestRequest('codex', 'custom', '  /draft/codex  ')).toEqual({
-      tool: 'codex',
-      executablePath: '/draft/codex'
+    expect(buildExecutableTestRequest('git', 'custom', '  /draft/git  ')).toEqual({
+      tool: 'git',
+      executablePath: '/draft/git'
     });
   });
 
@@ -60,8 +60,8 @@ function toolResult(
   overrides: Partial<ExternalToolProbeResult>
 ): ExternalToolProbeResult {
   return {
-    tool: 'codex',
-    label: 'Codex CLI',
+    tool: 'git',
+    label: 'Git',
     required: true,
     source: 'auto',
     configuredPath: null,

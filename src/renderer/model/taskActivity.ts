@@ -12,7 +12,8 @@ import {
   type ReviewStatus,
   type RunRecord,
   type Task,
-  type WorktreeStatus
+  type WorktreeStatus,
+  implementationRetryTitle
 } from '../../shared/contracts';
 import { hasUncommittedChanges, reviewedCodeText } from './reviewedCode';
 import { listNames, pluralize, shortSha } from './formatting';
@@ -41,6 +42,11 @@ export interface TaskActivityItem {
   id: string;
   at: string;
   actor: TaskActivityActor;
+  /**
+   * The person a 'User' entry was, when the host verified who acted, as a hub-signed command
+   * says: a Runner task's page names them where History says "User".
+   */
+  person?: { personId: string; displayName: string };
   title: string;
   tone: TaskActivityTone;
   category: TaskActivityCategory;
@@ -183,6 +189,7 @@ function isDuplicateOverviewActivity(a: TaskActivityItem, b: TaskActivityItem): 
   return (
     ['run', 'review'].includes(a.category) &&
     a.actor === b.actor &&
+    a.person?.personId === b.person?.personId &&
     a.title === b.title &&
     a.category === b.category &&
     a.tone === b.tone &&
@@ -204,9 +211,18 @@ function buildTaskActivityItems(
 ): BuiltTaskActivityItem[] {
   const runById = new Map((input.runs ?? []).map((run) => [run.id, run]));
   const terminalRunIds = terminalRunIdsFor(input.events, input.runs ?? []);
+  // A turn after a refused command continues unfinished work; one after a turn that changed nothing is a follow-up.
   const blockedImplementationRunIds = new Set(
     input.events
-      .filter((event) => event.type === 'IMPLEMENTATION_OUTCOME_BLOCKED' && event.runId)
+      .filter((event) => event.type === 'IMPLEMENTATION_OUTCOME_BLOCKED' && event.runId &&
+        stringField(objectPayload(event.payload), 'cause') === 'EXECUTION_REFUSED')
+      .map((event) => event.runId as string)
+  );
+  // Task Monki's Git outcome says whether each completed turn changed the worktree: History names the turn by it.
+  const unchangedRunIds = new Set(
+    input.events
+      .filter((event) => (event.type === 'IMPLEMENTATION_OUTCOME_READY' || event.type === 'IMPLEMENTATION_OUTCOME_BLOCKED') &&
+        event.runId && objectPayload(event.payload).turnChanged === false)
       .map((event) => event.runId as string)
   );
   const state: TaskActivityBuildState = { uncommittedBySnapshotId: new Map() };
@@ -225,6 +241,7 @@ function buildTaskActivityItems(
       runById,
       terminalRunIds,
       blockedImplementationRunIds,
+      unchangedRunIds,
       state,
       words
     );
@@ -246,14 +263,15 @@ function itemForEvent(
   runById: Map<string, RunRecord>,
   terminalRunIds: Set<string>,
   blockedImplementationRunIds: Set<string>,
+  unchangedRunIds: Set<string>,
   state: TaskActivityBuildState,
   words: PlatformWords
 ): TaskActivityCandidate | undefined {
   const payload = objectPayload(event.payload);
   const run = event.runId ? runById.get(event.runId) : undefined;
   const mode = (stringField(payload, 'mode') as AgentRunMode | undefined) ?? run?.mode;
-  // Preview has its own conversation; it is not implementation progress.
-  if (mode === 'PREVIEW') return undefined;
+  // Preview and side questions have conversations of their own; they are not the task's progress.
+  if (mode === 'PREVIEW' || mode === 'SIDE_QUESTION') return undefined;
   const recoveryContinuation = isRecoveryContinuation(
     run,
     runById,
@@ -283,13 +301,20 @@ function itemForEvent(
         fact(stringField(payload, 'error')),
         'error'
       );
+    case 'WORKTREE_SETUP_STARTED':
+      return item(event, 'workflow', 'Task Monki', 'Setup started', undefined, 'info', { replaceKey: `setup:${event.worktreeId}` });
+    case 'WORKTREE_SETUP_ENDED':
+      return setupEndedItem(event, payload);
+    case 'START_DROPPED':
+      return item(event, 'workflow', 'User', 'Start dropped', fact(stringField(payload, 'reason')), 'action');
     case 'AGENT_RUN_STARTED':
       if (event.runId && terminalRunIds.has(event.runId)) {
         return undefined;
       }
       return runStartedItem(event, mode, payload, recoveryContinuation, state);
     case 'AGENT_RUN_COMPLETED':
-      return runCompletedItem(event, run?.mode ?? mode, payload, recoveryContinuation);
+      return runCompletedItem(event, run?.mode ?? mode, payload, recoveryContinuation,
+        Boolean(event.runId && unchangedRunIds.has(event.runId)));
     case 'AGENT_RUN_FAILED':
       return runFailedItem(event, run?.mode ?? mode, payload, recoveryContinuation);
     case 'AGENT_RUN_INTERRUPTED':
@@ -299,7 +324,7 @@ function itemForEvent(
         event,
         'risk',
         'Task Monki',
-        'Implementation needs another pass',
+        implementationRetryTitle(stringField(payload, 'cause') === 'NO_CHANGE' ? 'NO_CHANGE' : 'EXECUTION_REFUSED'),
         fact(stringField(payload, 'reason')),
         'action'
       );
@@ -380,15 +405,6 @@ function itemForEvent(
         transitionBlockedEvidence(payload),
         'error'
       );
-    case 'AGENT_REVIEW_POLICY_VIOLATION':
-      return item(
-        event,
-        'risk',
-        'Task Monki',
-        'Review changed Git state',
-        fact('Its result was not accepted.'),
-        'error'
-      );
     case 'AGENT_RUNTIME_LOST':
       return item(
         event,
@@ -449,7 +465,8 @@ function runCompletedItem(
   event: DomainEvent,
   mode: AgentRunMode | undefined,
   payload: Record<string, unknown>,
-  recoveryContinuation: boolean
+  recoveryContinuation: boolean,
+  changedNothing: boolean
 ): TaskActivityCandidate {
   if (mode === 'REVIEW') {
     const reviewStatus = stringField(payload, 'agentReviewStatus');
@@ -469,7 +486,7 @@ function runCompletedItem(
           event,
           'review',
           'Reviewer',
-          'Review requested changes',
+          'Review: needs changes',
           undefined,
           'action'
         );
@@ -494,24 +511,18 @@ function runCompletedItem(
     }
   }
 
-  if (mode === 'FOLLOW_UP') {
-    return item(
-      event,
-      'run',
-      'Agent',
-      recoveryContinuation ? 'Continued work completed' : 'Follow-up implementation completed',
-      undefined,
-      'success'
-    );
-  }
-  if (mode === 'RETRY') {
-    return item(event, 'run', 'Agent', 'Retry completed', undefined, 'success');
+  // A turn is named by its outcome: one that changed no file says so, whatever it was asked.
+  const turn = mode === 'FOLLOW_UP'
+    ? recoveryContinuation ? 'Continued work' : 'Follow-up'
+    : mode === 'RETRY' ? 'Retry' : 'Implementation';
+  if (changedNothing) {
+    return item(event, 'run', 'Agent', `${turn} changed no files`, undefined, 'info');
   }
   return item(
     event,
     'run',
     'Agent',
-    'Implementation completed',
+    mode === 'FOLLOW_UP' && !recoveryContinuation ? 'Follow-up implementation completed' : `${turn} completed`,
     undefined,
     'success'
   );
@@ -1156,10 +1167,12 @@ function item(
   options: { replaceKey?: string } = {}
 ): TaskActivityCandidate {
   const payload = objectPayload(event.payload);
+  const person = actor === 'User' && event.actor?.kind === 'PERSON' ? event.actor : undefined;
   return {
     id: event.id,
     at: event.receivedAt,
     actor,
+    ...(person ? { person: { personId: person.personId, displayName: person.displayName } } : {}),
     title,
     tone,
     category,
@@ -1189,6 +1202,16 @@ function evidence(
  * The one concrete fact under a row: a reason, an error, a commit. What to do
  * about it is the Now panel's job, so History never carries advice.
  */
+/** How a worktree's setup ended: what printed, the person reads before the first turn. */
+function setupEndedItem(event: DomainEvent, payload: Record<string, unknown>): TaskActivityCandidate {
+  const status = stringField(payload, 'status');
+  const exitCode = typeof payload.exitCode === 'number' ? payload.exitCode : undefined;
+  const replaceKey = { replaceKey: `setup:${event.worktreeId}` };
+  if (status === 'SUCCEEDED') return item(event, 'workflow', 'Task Monki', 'Setup finished', undefined, 'success', replaceKey);
+  if (status === 'SKIPPED') return item(event, 'workflow', 'User', 'Started without setup', undefined, 'info', replaceKey);
+  return item(event, 'risk', 'Task Monki', 'Setup failed', fact(exitCode !== undefined ? `Exit code ${exitCode}` : undefined), 'error', replaceKey);
+}
+
 function fact(value: string | undefined): TaskActivityEvidence | undefined {
   const text = value?.trim();
   return text ? { summary: text } : undefined;

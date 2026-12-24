@@ -66,6 +66,7 @@ export function ReviewBands({ place, at, file, row, findings, discussions, comme
     at: state.answers?.answeredAt,
     accepted: band.accepted,
     ...(state.canDecideAnswers ? { onDecide: (kind) => actions.decideAnswer(band.item.number, kind) } : {}),
+    ...(state.held ? { held: state.held } : {}),
     ...(state.canComment ? { onRequestAgain: () => actions.requestAgain(band.item, again) } : {})
   };
   // One sent in an earlier request still says what the agent answered, for the person alone.
@@ -93,6 +94,7 @@ export function ReviewBands({ place, at, file, row, findings, discussions, comme
           onFocus={() => actions.focusFinding(finding.id)}
           onDismiss={state.canDismiss ? actions.dismissFinding : undefined}
           onRestore={state.canRestore ? actions.restoreFinding : undefined}
+          held={state.held}
           onAsk={state.canAskAboutFinding ? actions.askAboutFinding : undefined}
           onToggleInclude={state.findingsSendable ? actions.toggleIncluded : undefined}
         />
@@ -120,6 +122,7 @@ export function ReviewBands({ place, at, file, row, findings, discussions, comme
               onPost: (body, resolve) => actions.replyToDiscussion(discussion.id, body, resolve)
             } : undefined}
             onResolve={state.canResolve && discussion.resolvable ? (resolved) => actions.resolveDiscussion(discussion.id, resolved) : undefined}
+            held={state.held}
             onAsk={state.canAskAboutDiscussion ? () => actions.askAboutDiscussion(discussion.id) : undefined}
             // Only on its own lines is the diff shown the code the comment was written on.
             codeLines={place === 'line' && file ? (start, end) => sideLines(file, lines.side, start, end) : undefined}

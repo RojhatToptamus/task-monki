@@ -1,9 +1,9 @@
 import { PassThrough, Writable } from 'node:stream';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { openTestPersistence } from '../../../testSupport/persistenceFixture';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import {
   CodexAmbiguousMutationError,
   CodexRpcClient
@@ -12,7 +12,7 @@ import { CODEX_ATTACHMENT_PROMPT_MARKER } from './CodexAttachmentDelivery';
 
 describe('CodexRpcClient', () => {
   it('correlates responses and journals both directions', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-'));
+    const dir = await testDirectory('task-monki-rpc-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -41,7 +41,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('redacts exact credential values from journals and provider errors without altering wire data', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-redaction-'));
+    const dir = await testDirectory('task-monki-rpc-redaction-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -89,8 +89,39 @@ describe('CodexRpcClient', () => {
     client.close();
   });
 
+  // A connection's key is read after its App Server started, and again when it is replaced;
+  // its login request and anything Codex echoes back must not reach the journal.
+  it('redacts a value added after the connection started from later journal records', async () => {
+    const dir = await testDirectory('task-monki-rpc-added-secret-');
+    const store = await openRuntimeStore(dir);
+    const server = await store.createAgentServer({
+      runtimeId: 'codex',
+      runtimeKind: 'APP_SERVER',
+      transport: 'STDIO',
+      executable: 'codex',
+      argv: ['app-server', '--stdio']
+    });
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const client = new CodexRpcClient(input, output, store, server.id, 1_000);
+    const key = 'opaque-connection-value-5839';
+
+    client.addSensitiveValue(key);
+    const requestLine = readLine(input);
+    const login = client.request('account/login/start', { type: 'apiKey', apiKey: key });
+    const request = JSON.parse(await requestLine) as { id: number; params: { apiKey: string } };
+    expect(request.params.apiKey).toBe(key);
+    output.write(`${JSON.stringify({ id: request.id, result: { type: 'apiKey', note: `took ${key}` } })}\n`);
+
+    await expect(login).resolves.toMatchObject({ type: 'apiKey' });
+    const journal = await fs.readFile(server.protocolJournalPath, 'utf8');
+    expect(journal.trim().split('\n')).toHaveLength(2);
+    expect(journal).not.toContain(key);
+    client.close();
+  });
+
   it('removes managed attachment content from provider errors', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-error-attachment-'));
+    const dir = await testDirectory('task-monki-rpc-error-attachment-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -145,7 +176,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('keeps attachment input on the wire but removes its bytes and paths from the journal', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-attachment-'));
+    const dir = await testDirectory('task-monki-rpc-attachment-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -193,7 +224,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('removes free-form streaming payloads from the journal across credential boundaries', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-stream-redaction-'));
+    const dir = await testDirectory('task-monki-rpc-stream-redaction-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -255,7 +286,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('journals and reports malformed frames without retaining their original payload', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-malformed-redaction-'));
+    const dir = await testDirectory('task-monki-rpc-malformed-redaction-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -294,7 +325,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('surfaces notifications, server requests, and malformed messages separately', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-events-'));
+    const dir = await testDirectory('task-monki-rpc-events-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -342,7 +373,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('routes unknown server requests without accepting them as generated requests', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-unsupported-'));
+    const dir = await testDirectory('task-monki-rpc-unsupported-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -378,7 +409,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('knows which server requests still wait for their first response', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-open-requests-'));
+    const dir = await testDirectory('task-monki-rpc-open-requests-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -417,7 +448,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('persists a server-request response reference before writing it to stdio', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-response-'));
+    const dir = await testDirectory('task-monki-rpc-response-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -449,7 +480,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('does not write an outbound request before its journal append is durable', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-durable-send-'));
+    const dir = await testDirectory('task-monki-rpc-durable-send-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -491,7 +522,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('classifies a journaled response write failure as ambiguous delivery', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-response-write-'));
+    const dir = await testDirectory('task-monki-rpc-response-write-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -518,7 +549,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('redacts exact credentials from query write failures', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-write-redaction-'));
+    const dir = await testDirectory('task-monki-rpc-write-redaction-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -553,7 +584,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('settles a blocked response write when the client closes', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-blocked-write-'));
+    const dir = await testDirectory('task-monki-rpc-blocked-write-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -581,7 +612,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('marks timed-out mutations as ambiguous instead of inviting an automatic retry', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-mutation-'));
+    const dir = await testDirectory('task-monki-rpc-mutation-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -609,7 +640,7 @@ describe('CodexRpcClient', () => {
   });
 
   it('ignores late responses for requests that already timed out', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-rpc-late-response-'));
+    const dir = await testDirectory('task-monki-rpc-late-response-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
       runtimeId: 'codex',
@@ -640,6 +671,36 @@ describe('CodexRpcClient', () => {
 
     expect(protocolErrors).toEqual([]);
     client.close();
+  });
+
+  it('ignores a response already read when close() abandoned its request', async () => {
+    // Each inbound line waits for its journal write, so a response read just before an
+    // interruption's close() is handled after it.
+    let sequence = 0;
+    const store = {
+      appendProtocolMessage: async (serverInstanceId: string, direction: 'INBOUND' | 'OUTBOUND') => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { serverInstanceId, sequence: ++sequence, direction, recordedAt: new Date().toISOString() };
+      }
+    } as unknown as ConstructorParameters<typeof CodexRpcClient>[2];
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const client = new CodexRpcClient(input, output, store, 'server-1', 5_000);
+    const protocolErrors: string[] = [];
+    client.events.on('protocolError', (error) => protocolErrors.push(error.message));
+
+    const outbound = readLine(input);
+    const abandoned = client
+      .requestMutation('turn/interrupt', { threadId: 'thread-1', turnId: 'turn-1' })
+      .catch((error: Error) => error.message);
+    const request = JSON.parse(await outbound) as { id: number };
+    output.write(`${JSON.stringify({ id: request.id, result: {} })}\n`);
+    await new Promise((resolve) => setImmediate(resolve));
+    client.close('Turn turn-1 did not emit a terminal event after interruption.');
+    await client.drainInbound();
+
+    expect(await abandoned).toContain('did not emit a terminal event');
+    expect(protocolErrors).toEqual([]);
   });
 });
 

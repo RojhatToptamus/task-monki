@@ -1,113 +1,120 @@
 import { MoreHorizontal, Plus } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import type { Repository } from '../../shared/contracts';
-import { abbreviateHomePath, type RepositoryOption } from '../model/repositories';
+import type { GitLabLinkBridge } from '../api/platform/platform';
+import { abbreviateHomePath } from '../model/repositories';
+import { repositoryRows, rowOwnerNote, type RepositoryRow } from '../model/repositoryRows';
+import { GitHubRow, GitLabRow } from './GitHostRow';
 import { ActionMenu, type ActionMenuItem } from './ActionMenu';
-import { SettingsPane } from './SettingsPane';
-import { Chip } from './StatusBadge';
-import type { Tone } from '../model/viewTypes';
+import { SettingsDisclosureRow, SettingsPane, SettingsSubsection } from './SettingsPane';
 
 export interface RepositorySettingsActions {
   addingRepository: boolean;
   revealLabel: string;
-  onAddRepository(): Promise<boolean>;
+  /** Adds a folder the person chooses by hand; a failure says so itself. */
+  onAddRepository(): Promise<void>;
   onRefreshRepository(repositoryId: string): Promise<void>;
   onReconnectRepository(repositoryId: string): Promise<void>;
   onDisconnectRepository(repositoryId: string): Promise<void>;
   onRevealRepository(repositoryId: string): Promise<void>;
 }
 
-const STATUS: Record<Repository['status'], { label: string; tone: Tone }> = {
-  AVAILABLE: { label: 'Ready', tone: 'neutral' },
-  MISSING: { label: 'Missing', tone: 'error' },
-  INVALID: { label: 'Not a Git repository', tone: 'error' },
-  DISCONNECTED: { label: 'Disconnected', tone: 'neutral' }
+/** A record that needs saying in its row's state: a folder gone, not a repository, or disconnected. */
+const CONDITION: Partial<Record<Repository['status'], { label: string; tone?: 'blocked' }>> = {
+  MISSING: { label: 'Missing', tone: 'blocked' },
+  INVALID: { label: 'Not a Git repository', tone: 'blocked' },
+  DISCONNECTED: { label: 'Disconnected' }
 };
 
 /**
- * Repositories Task Monki can create tasks in. Lifecycle actions live in each
- * row's menu; New task remembers the repository used last, so nothing here
- * chooses a default.
+ * Settings › Repositories on this computer: each of the person's teams' sections, then the folders
+ * added by hand, one row each, which opens to its folder and tasks. Then the Git hosts, a row each.
+ * New task remembers the repository used last, so nothing here chooses a default.
  */
 export function RepositorySettings({
   repositories,
+  taskCounts,
+  gitLab,
+  teamSections,
   addingRepository,
-  revealLabel,
   onAddRepository,
-  onRefreshRepository,
-  onReconnectRepository,
-  onDisconnectRepository,
-  onRevealRepository
-}: RepositorySettingsActions & { repositories: RepositoryOption[] }) {
+  ...actions
+}: RepositorySettingsActions & {
+  /** This computer's records. */
+  repositories: readonly Repository[];
+  taskCounts: ReadonlyMap<string, number>;
+  gitLab?: GitLabLinkBridge;
+  /** Each team's section, above This computer's. */
+  teamSections?: ReactNode;
+}) {
+  // This computer's own; a team's are its section's.
+  const own = <RepositoryList rows={repositoryRows({ repositories })} taskCounts={taskCounts} {...actions} />;
+  const hosts = gitLab ? (
+    <SettingsSubsection title="Hosts">
+      <div className="tm-settings__list">
+        <GitHubRow />
+        <GitLabRow bridge={gitLab} />
+      </div>
+    </SettingsSubsection>
+  ) : null;
+  const addFolder = (
+    <button type="button" className="outline-button button--sm" disabled={addingRepository} onClick={() => void onAddRepository()}>
+      <Plus size={13} aria-hidden="true" />
+      Add folder
+    </button>
+  );
   return (
-    <SettingsPane
-      id="repositories"
-      title="Repositories"
-      action={
-        <button type="button" className="outline-button button--sm" disabled={addingRepository} onClick={() => void onAddRepository()}>
-          <Plus size={13} aria-hidden="true" />
-          Add repository
-        </button>
-      }
-    >
-      {repositories.length === 0 ? (
-        <p className="tm-settings__empty">Add a repository to create tasks in it.</p>
-      ) : (
-        <div className="tm-table">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Path</th>
-                <th scope="col">Status</th>
-                <th scope="col" className="tm-table__num">Tasks</th>
-                <th scope="col"><span className="tm-visually-hidden">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {repositories.map((repository) => {
-                const status = STATUS[repository.status];
-                const items: ActionMenuItem[] = [
-                  ...(repository.status !== 'AVAILABLE'
-                    ? [{ label: 'Reconnect…', onSelect: () => void onReconnectRepository(repository.id) }]
-                    : []),
-                  ...(repository.status !== 'DISCONNECTED'
-                    ? [{ label: 'Check again', onSelect: () => void onRefreshRepository(repository.id) }]
-                    : []),
-                  ...(repository.status === 'AVAILABLE'
-                    ? [{ label: revealLabel, onSelect: () => void onRevealRepository(repository.id) }]
-                    : []),
-                  ...(repository.status !== 'DISCONNECTED'
-                    ? [{ label: 'Disconnect', danger: true, separated: true, onSelect: () => void onDisconnectRepository(repository.id) }]
-                    : [])
-                ];
-                return (
-                  <tr key={repository.id}>
-                    <td className="tm-table__primary">{repository.name}</td>
-                    <td className="tm-table__mono tm-table__path" title={repository.path}>
-                      <span dir="ltr">{abbreviateHomePath(repository.path)}</span>
-                    </td>
-                    {/* Only a repository that needs something carries a chip. */}
-                    <td>{repository.status === 'AVAILABLE' ? <span className="tm-table__quiet">{status.label}</span> : <Chip tone={status.tone} label={status.label} />}</td>
-                    <td className="tm-table__num">{repository.taskCount}</td>
-                    <td className="tm-table__actions">
-                      {items.length ? (
-                        <ActionMenu
-                          className="tm-table__menu"
-                          label={`Actions for ${repository.name}`}
-                          tooltip="More actions"
-                          side="bottom"
-                          trigger={<MoreHorizontal size={16} aria-hidden="true" />}
-                          items={items}
-                        />
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <SettingsPane id="repositories" title="Repositories" action={addFolder}>
+      {teamSections ? <>{teamSections}<SettingsSubsection title="This computer">{own}</SettingsSubsection></> : own}
+      {hosts}
     </SettingsPane>
+  );
+}
+
+type RowActions = Omit<RepositorySettingsActions, 'addingRepository' | 'onAddRepository'>;
+
+/** Each row's menu: its folder's steps. */
+function rowActions(repository: Repository, actions: RowActions): ActionMenuItem[] {
+  const available = repository.status === 'AVAILABLE';
+  return [
+    ...(!available ? [{ label: 'Reconnect…', onSelect: () => void actions.onReconnectRepository(repository.id) }] : []),
+    ...(repository.status !== 'DISCONNECTED' ? [{ label: 'Check again', onSelect: () => void actions.onRefreshRepository(repository.id) }] : []),
+    ...(available ? [{ label: actions.revealLabel, onSelect: () => void actions.onRevealRepository(repository.id) }] : []),
+    ...(repository.status !== 'DISCONNECTED'
+      ? [{ label: 'Disconnect', danger: true, separated: true, onSelect: () => void actions.onDisconnectRepository(repository.id) }]
+      : [])
+  ];
+}
+
+/** This computer's repositories, a row each: whose it is at the right, and open, its folder, its tasks and its steps. */
+function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
+  rows: readonly RepositoryRow[];
+  taskCounts: ReadonlyMap<string, number>;
+}) {
+  const [open, setOpen] = useState<string>();
+  if (rows.length === 0) return <p className="tm-settings__empty">No repositories</p>;
+  return (
+    <div className="tm-settings__list">
+      {rows.map((row) => {
+        const { repository } = row.local!;
+        const tasks = taskCounts.get(repository.id) ?? 0;
+        const condition = CONDITION[repository.status];
+        return (
+          <SettingsDisclosureRow key={row.key} name={row.name} label={row.name} state={condition?.label ?? rowOwnerNote(row, { oneTeam: false }) ?? row.owner}
+            tone={condition?.tone} open={open === row.key} onToggle={() => setOpen((shown) => (shown === row.key ? undefined : row.key))}>
+            <div className="tm-settings__open-line">
+              <span className="tm-settings__path" dir="ltr" title={repository.path}>{abbreviateHomePath(repository.path)}</span>
+              <p className="tm-settings__line">
+                {tasks === 1 ? '1 task' : `${tasks} tasks`}
+              </p>
+              <div className="tm-settings__steps">
+                <ActionMenu className="tm-settings__more" label={`Actions for ${row.name}`} tooltip="More actions" side="bottom"
+                  trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={rowActions(repository, actions)} />
+              </div>
+            </div>
+          </SettingsDisclosureRow>
+        );
+      })}
+    </div>
   );
 }
