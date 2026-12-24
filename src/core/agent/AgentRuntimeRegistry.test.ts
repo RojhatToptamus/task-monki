@@ -5,6 +5,7 @@ import type {
   AgentRuntimeDescriptor
 } from '../../shared/agent';
 import type { AgentRuntimeAdapter } from './AgentRuntimeAdapter';
+import { AgentConnectionRefusedError } from './AgentConnectionRefusal';
 import { AgentRuntimeRegistry } from './AgentRuntimeRegistry';
 import { createRuntimeReadiness } from './AgentRuntimeReadiness';
 
@@ -329,7 +330,8 @@ describe('AgentRuntimeRegistry connection models', () => {
     const listModels = vi.fn()
       .mockResolvedValueOnce([model('codex')])
       .mockRejectedValueOnce(restarting)
-      .mockRejectedValueOnce(new Error('The connection\'s process could not start.'));
+      .mockRejectedValueOnce(new Error('The connection\'s process could not start.'))
+      .mockRejectedValueOnce(new AgentConnectionRefusedError('SIGN_IN'));
     const adapter = runtime('codex', {
       connections: { listModels, readAccount: vi.fn(), startSignIn: vi.fn(), signOut: vi.fn(), stopConnection: vi.fn(), ownInstall: vi.fn() }
     });
@@ -341,6 +343,9 @@ describe('AgentRuntimeRegistry connection models', () => {
     expect(registry.getConnectionCatalogs()).toEqual(kept);
     // Any other failure is the catalog's error, over the models kept.
     expect(await registry.readConnectionModels(adapter, launch)).toMatchObject({ error: 'The connection\'s process could not start.', models: kept[0]!.models });
+    // Refused for its sign-in, it has no models to offer.
+    await expect(registry.readConnectionModels(adapter, launch)).rejects.toBeInstanceOf(AgentConnectionRefusedError);
+    expect(registry.getConnectionCatalogs()).toEqual([]);
   });
 });
 

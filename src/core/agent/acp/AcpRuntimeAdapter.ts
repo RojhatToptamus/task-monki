@@ -117,10 +117,10 @@ import {
   type AcpRpcClient,
   type AcpRpcResult
 } from './AcpRpcClient';
-import { type AgentConnectionRefusalReason } from '../AgentConnectionRefusal';
+import { AgentConnectionRefusedError, type AgentConnectionRefusalReason } from '../AgentConnectionRefusal';
 import {
   acpPermissionKindForAgentAction,
-  acpTurnConnectionRefusal,
+  acpConnectionRefusal,
   acpThoughtLevelSelector,
   mapAcpPlanEntries,
   mapAcpStopReason,
@@ -1508,7 +1508,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       if (design) await this.releaseDesignToolGrantSafely(design.localSessionId);
       const error = mapMutationError('session/new', cause);
       this.setSessionFailurePreflight(error);
-      throw error;
+      throw this.sessionFailure(error);
     }
     let state: AcpNativeSessionState;
     try {
@@ -1775,7 +1775,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       if (design) await this.releaseDesignToolGrantSafely(design.localSessionId);
       const error = mapMutationError(method, cause);
       this.setSessionFailurePreflight(error);
-      throw error;
+      throw this.sessionFailure(error);
     } finally {
       // session/load streams historical session/update records before its
       // response. Drain already-enqueued updates while the replay guard is set
@@ -4738,8 +4738,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       'failed',
       `ACP read-only prompt failed: ${this.redactProviderText(errorMessage(cause))}`,
       undefined,
-      // A connection's turn Claude refused for its sign-in or key; never the system's.
-      acpTurnConnectionRefusal(cause, this.connectionWay())
+      this.connectionRefusal(cause)
     );
   }
 
@@ -5769,8 +5768,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     await this.revokeDesignToolGrantSafely(deliveredRun);
     const run = await this.taskRuntime.getRun(runId);
     if (!run || !PROMPT_OWNED_RUN_STATUSES.includes(run.status)) return;
-    // A connection's turn Claude refused for its sign-in or key; never the system's.
-    const connectionRefusal = acpTurnConnectionRefusal(cause, this.connectionWay());
+    const connectionRefusal = this.connectionRefusal(cause);
     let finalArtifactId: string | undefined;
     try {
       finalArtifactId = await this.persistPromptFailure(
@@ -7250,7 +7248,15 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const output = await runConnectionCommand(command, contract.commands.account);
     const read = contract.account({ stdout: output.stdout, keyed: Boolean(command.env[contract.keyVariable]) }, launch.kind);
     if (!read) throw new Error(`${this.descriptor.displayName} did not report its account.`);
+    if (read.signedIn && launch.kind === 'system') await this.leaveSignedOutProcess();
     return read;
+  }
+
+  /** The person signed in after their own login was refused: its process, started signed out, starts again. */
+  private async leaveSignedOutProcess(): Promise<void> {
+    if (this.preflightState.readiness.status !== 'AUTHENTICATION_REQUIRED' || (await this.hasUnsafeRuntimeWork())) return;
+    await this.resetRuntimeForConfiguration();
+    this.setDiscoveryPreflight(await this.ensureResolvedRuntime());
   }
 
   /** The profile's connection contract, which a runtime with connection support has. */
@@ -7260,10 +7266,14 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     return contract;
   }
 
-  /** How the lane's connection pays, PLAN or KEY, once its process was prepared; undefined for the system connection. */
-  private connectionWay(): 'PLAN' | 'KEY' | undefined {
-    const way = this.wayOf(this.connectionKind);
-    return way === 'PLAN' || way === 'KEY' ? way : undefined;
+  private connectionRefusal(cause: unknown): AgentConnectionRefusalReason | undefined {
+    return acpConnectionRefusal(cause, this.wayOf(this.connectionKind) === 'KEY');
+  }
+
+  /** What a session that did not open is thrown as: its connection's refusal where it is one, else its error. */
+  private sessionFailure(error: Error): Error {
+    const refusal = this.connectionRefusal(error);
+    return refusal ? new AgentConnectionRefusedError(refusal) : error;
   }
 
   /**

@@ -78,23 +78,18 @@ export function mapAcpStopReason(
 export const ACP_AUTH_REQUIRED_CODE = -32000;
 
 /**
- * Whether the agent refused a connection's turn for its sign-in or key. claude-agent-acp rejects the
- * prompt with ACP's `authRequired` error ("Authentication required", -32000) when Claude Code reports
- * `authentication_failed`, its "run /login" message for an expired or revoked sign-in, or a signed-out
- * result. A usage limit, a rate limit, a billing hold, an overload or an outage is an internal error with its
- * category, never this one, and leaves the connection connected. Another agent counts where it answers with
- * the same words. A key connection's refusal is its key's, a plan's its sign-in's; the system connection's is
- * the person's own, so it is none here.
+ * Whether the agent refused a turn, or the session it needs, for its connection's sign-in or key: ACP's
+ * `authRequired` error ("Authentication required", -32000), which claude-agent-acp answers a prompt with when
+ * Claude Code reports `authentication_failed`, its "run /login" message for an expired or revoked sign-in, or
+ * a signed-out result, and Grok a new session. A usage limit, a rate limit, a billing hold, an overload or an
+ * outage is an internal error with its category, never this one, and leaves the connection connected. A key
+ * connection's refusal is its key's, any other its sign-in's.
  */
-export function acpTurnConnectionRefusal(
-  cause: unknown,
-  connectionWay: 'PLAN' | 'KEY' | undefined
-): AgentConnectionRefusalReason | undefined {
-  if (connectionWay === undefined) return undefined;
+export function acpConnectionRefusal(cause: unknown, keyed: boolean): AgentConnectionRefusalReason | undefined {
   if (!(cause instanceof AcpRpcError) || cause.code !== ACP_AUTH_REQUIRED_CODE) return undefined;
-  // Other agents use -32000 for their own server errors: only ACP's own words count.
+  // Agents use -32000 for their own server errors too: only ACP's own words count.
   if (!/^Authentication required\b/u.test(cause.message)) return undefined;
-  return connectionWay === 'KEY' ? 'KEY' : 'SIGN_IN';
+  return keyed ? 'KEY' : 'SIGN_IN';
 }
 
 export function mapAcpPlanEntries(value: unknown): AgentPlanStep[] {

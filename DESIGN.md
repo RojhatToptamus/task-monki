@@ -1650,7 +1650,9 @@ toast, wherever the person is.
   chip is not marked red too (6.6).
 - **Whom a turn billed** is said where the account is chosen, in Settings ›
   Agents. New task with nothing to run says "Connect an AI account to start."
-  where Create task waits, and its primary is Go to Settings.
+  where Create task waits, and its primary is Go to Settings. A task whose turn
+  failed while its account is signed out offers Go to Settings in place of Retry
+  and Continue, which come back with the sign-in.
 
 **This computer while its engine is not ready.** Only this computer's
 parts say so, in place, under their own heads: its tasks' pages (with the

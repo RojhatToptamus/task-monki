@@ -9,6 +9,7 @@ import { makeAgentItemRecord, makeGitSnapshotRecord, makeRunRecord, makeTaskReco
 import type { GitHostLinksBridge } from '../api/platform/platform';
 import { GitHostLinksProvider } from './gitHostLinks';
 import { TaskDetail, type TaskDriveActions } from './TaskDetail';
+import { OpenConnectionsContext } from './useConnections';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import type { RendererOperations } from '../../shared/host/operations';
 import type { HostFacts } from '../api/hostClient';
@@ -287,6 +288,32 @@ describe('Overview decision slot', () => {
     const slot = screen.getByRole('region', { name: 'Current step' });
     expect(within(slot).getByRole('button', { name: 'Restore worktree' })).toBeTruthy();
     expect(within(slot).queryByRole('button', { name: 'Retry implementation' })).toBeNull();
+  });
+
+  it('offers the way to sign in, in place of a retry that cannot run, while the task\'s account is signed out', () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const props = managed('MISSING', 'REVIEW');
+    props.worktree = { ...props.worktree!, status: 'PRESENT' };
+    props.task = makeTaskRecord({ ...props.task, workflowPhase: 'IN_PROGRESS', currentRunId: 'run-1',
+      projection: { worktree: 'PRESENT', agentRun: 'FAILED' } });
+    props.run = makeRunRecord({ id: 'run-1', status: 'FAILED', terminalReason: 'Sign in to ChatGPT again, then retry.' });
+    props.runs = [props.run];
+    props.runtimeState = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Ready.'), capabilities: codexCapabilities() },
+      models: [], refreshedAt: TEST_NOW };
+    const plan = { id: 'conn-plan', kind: 'chatgpt-plan', runtimeId: 'codex', place: { kind: 'THIS_COMPUTER' }, state: 'expired', runningTurns: 0, forgettable: false } as const;
+    const openConnections = vi.fn();
+    const page = (state: 'expired' | 'connected') => <OpenConnectionsContext.Provider value={openConnections}>
+      <TaskDetail {...props} connections={[{ ...plan, state }]} activeConnections={{ codex: plan.id }} />
+    </OpenConnectionsContext.Provider>;
+    const { rerender } = render(page('expired'));
+    const slot = within(screen.getByRole('region', { name: 'Current step' }));
+    expect(slot.getByText('Sign in to ChatGPT again, then retry.', { exact: false })).toBeTruthy();
+    expect(slot.queryByRole('button', { name: 'Retry implementation' })).toBeNull();
+    fireEvent.click(slot.getByRole('button', { name: 'Go to Settings' }));
+    expect(openConnections).toHaveBeenCalledTimes(1);
+    rerender(page('connected'));
+    expect(slot.getByRole<HTMLButtonElement>('button', { name: 'Retry implementation' }).disabled).toBe(false);
+    expect(slot.queryByRole('button', { name: 'Go to Settings' })).toBeNull();
   });
 
   it('offers Create draft PR exactly once, with the finishing actions, before a pull request exists', () => {

@@ -10,6 +10,7 @@ import type { ConnectionCatalog } from '../../shared/connectionCatalog';
 
 /** A connection's models as the registry keeps them; its readiness is the connection's to say. */
 export type KeptConnectionModels = Omit<ConnectionCatalog, 'state' | 'startable' | 'unavailableReason'>;
+import { connectionRefusalOf } from './AgentConnectionRefusal';
 import type { AgentConnectionLaunch, AgentRuntimeAdapter } from './AgentRuntimeAdapter';
 import {
   appendRuntimeDiagnostic,
@@ -160,6 +161,11 @@ export class AgentRuntimeRegistry {
       // A process restarting once its turns end (Replace key) refuses for now: the models kept stay
       // as they were, with no error, to be read again once it has.
       if (cause instanceof Error && cause.name === 'TurnCapacityError') return 'BUSY';
+      // Refused for its sign-in or key, a connection has no models to offer until it is signed in again.
+      if (connectionRefusalOf(cause)) {
+        this.connectionCatalogs.delete(launch.connectionId);
+        throw cause;
+      }
       catalog = {
         ...(previous ?? { connectionId: launch.connectionId, runtimeId, models: [] }),
         error: cause instanceof Error ? cause.message : String(cause)
