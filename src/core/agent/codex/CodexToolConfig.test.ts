@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type {
-  CodexAppsMode,
-  CodexExternalToolSettings,
-  CodexMcpServersMode,
-  CodexWebSearchMode
-} from '../../../shared/agent';
+import type { CodexExternalToolSettings } from './CodexToolConfig';
 import {
   codexExternalToolConfigOverrides,
   parseDisabledCodexMcpServerConfigOverrides,
@@ -15,9 +10,9 @@ import {
   resolveCodexExternalToolConfigOverrides
 } from './CodexToolConfig';
 
-const WEB_SEARCH_MODES: CodexWebSearchMode[] = ['disabled', 'cached', 'live'];
-const MCP_SERVER_MODES: CodexMcpServersMode[] = ['disabled', 'all'];
-const APP_MODES: CodexAppsMode[] = ['disabled', 'enabled'];
+const WEB_SEARCH_MODES: CodexExternalToolSettings['webSearchMode'][] = ['disabled', 'cached', 'live'];
+const MCP_SERVER_MODES: CodexExternalToolSettings['mcpServers'][] = ['disabled', 'all'];
+const APP_MODES: CodexExternalToolSettings['apps'][] = ['disabled', 'enabled'];
 const SAMPLE_MCP_DISABLE_OVERRIDE =
   'mcp_servers.docs={enabled=false, command="docs-mcp", args=["--stdio"]}';
 

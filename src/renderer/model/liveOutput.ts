@@ -1,0 +1,63 @@
+import type { AgentItemRecord, AppUpdateEvent, RunOutputPayload, RunRecord } from '../../shared/contracts';
+import { AGENT_RUNTIME_LIMITS } from '../../shared/agentRuntime';
+import { agentMessageText, isActiveRunStatus, type LiveMessage } from './agentSession';
+
+/**
+ * The agent's words the open task's turns streamed (`run.output`) that no read holds yet, by run in
+ * the order their words began, so a running turn shows output as it arrives (DESIGN.md 6.6).
+ * Telemetry: nothing decides on it, and a read that brings the stored item replaces it.
+ */
+export type LiveOutput = ReadonlyMap<string, readonly LiveMessage[]>;
+
+export const NO_LIVE_OUTPUT: LiveOutput = new Map();
+
+/** What a read holds of the task's turns. */
+type ReadTurns = { runs: readonly RunRecord[]; agentItems: readonly AgentItemRecord[] };
+
+/** As much text a run holds live as a stored item's payload may carry; the oldest words leave first. */
+const MAX_LIVE_CHARS_PER_RUN = AGENT_RUNTIME_LIMITS.maxTelemetryPayloadBytes;
+
+/** Adds an event's message words; anything else, a finished run's or a finished item's, leaves the output as it is. */
+export function withLiveOutput(live: LiveOutput, event: AppUpdateEvent, read: ReadTurns | undefined): LiveOutput {
+  const payload = event.payload as Partial<RunOutputPayload> | null;
+  const runId = event.runId;
+  if (event.type !== 'run.output' || !runId || payload?.kind !== 'MESSAGE' || typeof payload.itemId !== 'string' || !payload.text) return live;
+  const { itemId, text } = payload;
+  const run = read?.runs.find((candidate) => candidate.id === runId);
+  if (run && !isActiveRunStatus(run.status)) return live;
+  const stored = storedItem(read, runId, itemId);
+  if (stored?.status === 'COMPLETED') return live;
+  const messages = live.get(runId) ?? [];
+  const index = messages.findIndex((message) => message.itemId === itemId);
+  const next = index < 0
+    ? [...messages, { itemId, text, at: event.at, after: agentMessageText(stored).length }]
+    : messages.map((message, at) => (at === index ? { ...message, text: message.text + text } : message));
+  return new Map(live).set(runId, bounded(next));
+}
+
+/** What stays live after a read: words of runs still under way whose stored item has not changed since. */
+export function liveAfterRead(live: LiveOutput, read: ReadTurns): LiveOutput {
+  if (live.size === 0) return live;
+  const next = new Map<string, readonly LiveMessage[]>();
+  for (const [runId, messages] of live) {
+    const run = read.runs.find((candidate) => candidate.id === runId);
+    if (run && !isActiveRunStatus(run.status)) continue;
+    const kept = messages.filter((message) => {
+      const stored = storedItem(read, runId, message.itemId);
+      return stored?.status !== 'COMPLETED' && agentMessageText(stored).length === message.after;
+    });
+    if (kept.length) next.set(runId, kept);
+  }
+  return next;
+}
+
+function storedItem(read: ReadTurns | undefined, runId: string, itemId: string): AgentItemRecord | undefined {
+  return read?.agentItems.find((item) => item.runId === runId && item.providerItemId === itemId);
+}
+
+function bounded(messages: LiveMessage[]): LiveMessage[] {
+  let excess = messages.reduce((total, message) => total + message.text.length, 0) - MAX_LIVE_CHARS_PER_RUN;
+  const kept = [...messages];
+  while (excess > 0 && kept.length > 1) excess -= kept.shift()!.text.length;
+  return excess > 0 ? [{ ...kept[0]!, text: kept[0]!.text.slice(excess) }] : kept;
+}

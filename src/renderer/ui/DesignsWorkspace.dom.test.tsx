@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type {
@@ -6,6 +6,7 @@ import type {
   AgentRuntimeState,
   AppUpdateEvent,
   DesignDraftRecord,
+  ExternalToolId,
   ExternalToolStatusReport,
   InteractionRequestRecord,
   DesignListItem
@@ -15,8 +16,7 @@ import { createInitialProjection, DEFAULT_TASK_MANAGER_APP_SETTINGS, TASK_STORE_
 import { codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import type { DesignProjectDetail } from '../model/designs';
 import { DesignsWorkspace, type DesignsWorkspaceProps } from './DesignsWorkspace';
-import { App } from './App';
-import { taskManagerApi } from '../api/taskManagerClient';
+import { localTestPlatform, mockOperations, renderApp, renderWithHost, testHost } from '../../testSupport/hostTestKit';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -31,6 +31,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const host = testHost(mockOperations());
+
+/** This computer's tools as its host reports them once read: each found and working. */
+function toolStatus(refreshedAt: string): ExternalToolStatusReport {
+  const probe = (tool: ExternalToolId) => ({
+    tool, label: tool, required: tool === 'git', source: 'auto' as const, configuredPath: null, executable: tool,
+    resolvedPath: `/usr/bin/${tool}`, status: 'ok' as const, version: null, error: null
+  });
+  return { tools: { git: probe('git') }, refreshedAt };
+}
+const render = renderWithHost(host);
+
 describe('mounted Design workspace', () => {
   it('restores the saved draft before opening the composer when a background update overtakes selection', async () => {
     onTestFinished(() => { vi.restoreAllMocks(); });
@@ -41,29 +53,25 @@ describe('mounted Design workspace', () => {
     };
     let resolveDraft!: (draft: DesignDraftRecord) => void;
     const draftRead = new Promise<DesignDraftRecord>((resolve) => { resolveDraft = resolve; });
-    let update!: (event: AppUpdateEvent) => void;
-    vi.spyOn(taskManagerApi, 'onUpdate').mockImplementation((listener) => {
-      update = listener;
-      return () => undefined;
-    });
-    vi.spyOn(taskManagerApi, 'getBoardSnapshot').mockResolvedValue({
+    const update = (event: AppUpdateEvent) => host.emit(event);
+    vi.spyOn(host.ops, 'getBoardSnapshot').mockResolvedValue({
       schemaVersion: TASK_STORE_SCHEMA_VERSION, repositories: [], boards: [], tasks: [], interactionRequests: []
     });
-    vi.spyOn(taskManagerApi, 'getAppSettings').mockResolvedValue(DEFAULT_TASK_MANAGER_APP_SETTINGS);
-    vi.spyOn(taskManagerApi, 'getExternalToolStatus').mockResolvedValue({
-      tools: {} as ExternalToolStatusReport['tools'], refreshedAt: saved.updatedAt
-    });
-    vi.spyOn(taskManagerApi, 'getAgentRuntimeCatalog').mockResolvedValue({
+    vi.spyOn(host.ops, 'getAppSettings').mockResolvedValue(DEFAULT_TASK_MANAGER_APP_SETTINGS);
+    vi.spyOn(host.ops, 'getExternalToolStatus').mockResolvedValue(toolStatus(saved.updatedAt));
+    vi.spyOn(host.ops, 'getAgentRuntimeCatalog').mockResolvedValue({
       defaultRuntimeId: 'codex', runtimes: [designRuntime], models: [designModel], refreshedAt: saved.updatedAt
     });
-    vi.spyOn(taskManagerApi, 'listDiscourseConversations').mockResolvedValue({ conversations: [] });
-    vi.spyOn(taskManagerApi, 'listDesigns').mockResolvedValue([project.design]);
-    const getDesign = vi.spyOn(taskManagerApi, 'getDesign').mockResolvedValue(project);
-    vi.spyOn(taskManagerApi, 'getDesignDraft').mockReturnValue(draftRead);
-    const saveDraft = vi.spyOn(taskManagerApi, 'saveDesignDraft').mockImplementation(async (input) => ({
+    vi.spyOn(host.ops, 'listDiscourseConversations').mockResolvedValue({ conversations: [] });
+    vi.spyOn(host.ops, 'listDesigns').mockResolvedValue([project.design]);
+    const getDesign = vi.spyOn(host.ops, 'getDesign').mockResolvedValue(project);
+    vi.spyOn(host.ops, 'getDesignDraft').mockReturnValue(draftRead);
+    const saveDraft = vi.spyOn(host.ops, 'saveDesignDraft').mockImplementation(async (input) => ({
       ...saved, ...input, recordRevision: input.expectedRevision + 1
     }));
-    const view = render(<App />);
+    const view = renderApp(localTestPlatform(host));
+    // This computer's workspace has loaded, and read its Designs.
+    await waitFor(() => expect(host.ops.listDesigns).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Designs' }));
     await waitFor(() => expect(getDesign).toHaveBeenCalledOnce());
     act(() => update({
@@ -97,7 +105,7 @@ describe('mounted Design workspace', () => {
     const project = designProject({
       design: designListItem({ status: 'NEEDS_ATTENTION' }),
       task: { ...designProject().task, workflowPhase: 'IN_PROGRESS', projection: createInitialProjection(at) },
-      repository: { ...designProject().repository, kind: 'USER_REGISTERED', name: 'storefront' },
+      repository: { ...designProject().repository, kind: 'FOLDER', name: 'storefront' },
       currentWorktree: worktree,
       repositorySetup: { blocker: 'Save a preview.yaml configuration before starting Design.' },
       revisions: [],
@@ -111,36 +119,35 @@ describe('mounted Design workspace', () => {
       }
     });
     project.turns = project.conversation.map((entry) => entry.turn);
-    let update!: (event: AppUpdateEvent) => void;
-    vi.spyOn(taskManagerApi, 'onUpdate').mockImplementation((listener) => {
-      update = listener;
-      return () => undefined;
-    });
-    vi.spyOn(taskManagerApi, 'getBoardSnapshot').mockResolvedValue({
+    const update = (event: AppUpdateEvent) => host.emit(event);
+    vi.spyOn(host.ops, 'getBoardSnapshot').mockResolvedValue({
       schemaVersion: TASK_STORE_SCHEMA_VERSION, repositories: [], boards: [], tasks: [], interactionRequests: []
     });
-    vi.spyOn(taskManagerApi, 'getAppSettings').mockResolvedValue(DEFAULT_TASK_MANAGER_APP_SETTINGS);
-    vi.spyOn(taskManagerApi, 'getExternalToolStatus').mockResolvedValue({ tools: {} as ExternalToolStatusReport['tools'], refreshedAt: at });
-    vi.spyOn(taskManagerApi, 'getAgentRuntimeCatalog').mockResolvedValue({
+    vi.spyOn(host.ops, 'getAppSettings').mockResolvedValue(DEFAULT_TASK_MANAGER_APP_SETTINGS);
+    vi.spyOn(host.ops, 'getExternalToolStatus').mockResolvedValue(toolStatus(at));
+    vi.spyOn(host.ops, 'getAgentRuntimeCatalog').mockResolvedValue({
       defaultRuntimeId: 'codex', runtimes: [designRuntime], models: [designModel], refreshedAt: at
     });
-    vi.spyOn(taskManagerApi, 'listDiscourseConversations').mockResolvedValue({ conversations: [] });
-    vi.spyOn(taskManagerApi, 'listDesigns').mockResolvedValue([project.design]);
-    const getDesign = vi.spyOn(taskManagerApi, 'getDesign').mockResolvedValue(project);
-    vi.spyOn(taskManagerApi, 'getDesignDraft').mockResolvedValue(null);
-    vi.spyOn(taskManagerApi, 'getApplicationPreview').mockResolvedValue({ name: 'storefront', projectDirectory: worktree.worktreePath, hasConfigurationFile: false });
-    vi.spyOn(taskManagerApi, 'inspectApplicationPreviewSetup').mockResolvedValue({ projectDirectory: worktree.worktreePath, recommendations: [], facts: [] } as never);
-    vi.spyOn(taskManagerApi, 'readApplicationPreviewFile').mockResolvedValue({} as never);
-    const send = vi.spyOn(taskManagerApi, 'sendPreviewAgentMessage').mockImplementation(async (input) => ({ ...message, id: input.id, text: input.text }));
-    const accept = vi.spyOn(taskManagerApi, 'acceptPreviewRecipeDraft').mockResolvedValue({ recipePath: 'preview.yaml' });
-    vi.spyOn(taskManagerApi, 'validatePreviewRecipeDraft').mockResolvedValue({ status: 'VALID' });
-    const start = vi.spyOn(taskManagerApi, 'startApplicationPreview');
-    const approve = vi.spyOn(taskManagerApi, 'approveApplicationPreview');
+    vi.spyOn(host.ops, 'listDiscourseConversations').mockResolvedValue({ conversations: [] });
+    vi.spyOn(host.ops, 'listDesigns').mockResolvedValue([project.design]);
+    const getDesign = vi.spyOn(host.ops, 'getDesign').mockResolvedValue(project);
+    vi.spyOn(host.ops, 'getDesignDraft').mockResolvedValue(null);
+    vi.spyOn(host.ops, 'getApplicationPreview').mockResolvedValue({ name: 'storefront', projectDirectory: worktree.worktreePath, hasConfigurationFile: false });
+    vi.spyOn(host.ops, 'inspectApplicationPreviewSetup').mockResolvedValue({ projectDirectory: worktree.worktreePath, recommendations: [], facts: [] } as never);
+    vi.spyOn(host.ops, 'readApplicationPreviewFile').mockResolvedValue({} as never);
+    const send = vi.spyOn(host.ops, 'sendPreviewAgentMessage').mockImplementation(async (input) => ({ ...message, id: input.id, text: input.text }));
+    const accept = vi.spyOn(host.ops, 'acceptPreviewRecipeDraft').mockResolvedValue({ recipePath: 'preview.yaml' });
+    vi.spyOn(host.ops, 'validatePreviewRecipeDraft').mockResolvedValue({ status: 'VALID' });
+    const proposals = vi.spyOn(host.ops, 'getPreviewRecipeGeneration').mockResolvedValue({ taskId: 'design-1', status: 'EMPTY' });
+    const start = vi.spyOn(host.ops, 'startApplicationPreview');
+    const approve = vi.spyOn(host.ops, 'approveApplicationPreview');
 
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, width: 1_440, height: 900, top: 0, left: 0, right: 1_440, bottom: 900, toJSON: () => ({})
     });
-    const view = render(<App />);
+    const view = renderApp(localTestPlatform(host));
+    // This computer's workspace has loaded, and read its Designs.
+    await waitFor(() => expect(host.ops.listDesigns).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Designs' }));
     const setup = await screen.findByRole('region', { name: 'Preview configuration' });
     // The Design's own Preview conversation is shown beside its setup, apart from the Design chat.
@@ -148,15 +155,14 @@ describe('mounted Design workspace', () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'design-1', settings: expect.objectContaining({ runtimeId: 'codex' }) })));
     expect((await within(setup).findByRole('complementary', { name: 'Preview agent conversation' })).textContent).toContain('Which backend does this app need?');
 
-    // A proposal for this Design opens for review; saving writes it and never starts or approves the application.
-    act(() => update({
-      type: 'preview.recipe-generation.updated', scope: { kind: 'TASK' }, taskId: 'design-1', at,
-      payload: { taskId: 'design-1', status: 'READY', draft: {
-        id: 'draft-1', taskId: 'design-1', fileName: 'preview.yaml', replacesExistingFile: false,
-        yaml: 'name: storefront\ntype: static\ndirectory: .\n', generatedAt: at, validation: { status: 'VALID' },
-        report: { summary: 'Serve the storefront.', notes: [] }
-      } }
-    } as AppUpdateEvent));
+    // A proposal for this Design opens for review once the host says it changed: the page reads it
+    // from the host. Saving writes it and never starts or approves the application.
+    proposals.mockResolvedValue({ taskId: 'design-1', status: 'READY', draft: {
+      id: 'draft-1', taskId: 'design-1', fileName: 'preview.yaml', replacesExistingFile: false,
+      yaml: 'name: storefront\ntype: static\ndirectory: .\n', generatedAt: at, validation: { status: 'VALID' },
+      report: { summary: 'Serve the storefront.', notes: [] }
+    } });
+    act(() => update({ type: 'preview.recipe-generation.updated', scope: { kind: 'TASK', taskId: 'design-1' }, taskId: 'design-1', at, payload: null } as AppUpdateEvent));
     expect(await within(setup).findByText('Proposal ready')).toBeTruthy();
     const reads = getDesign.mock.calls.length;
     fireEvent.click(within(setup).getByRole('button', { name: 'Save' }));
@@ -196,7 +202,7 @@ describe('mounted Design workspace', () => {
     });
     const view = render(<DesignsWorkspace {...props} />);
 
-    expect(screen.getByText('Loading Design')).toBeTruthy();
+    expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain('Loading');
     expect(screen.queryByRole('heading', { name: 'New Design' })).toBeNull();
 
     view.rerender(<DesignsWorkspace {...props} loading={false} />);
@@ -280,8 +286,8 @@ describe('mounted Design workspace', () => {
     );
   });
 
-  it('sends the selected repository base and preserves the brief after a stale-base rejection', async () => {
-    const repository = { ...designProject().repository, kind: 'USER_REGISTERED' as const,
+  it('starts a Design from the chosen repository\'s current branch and keeps the brief after a stale-base rejection', async () => {
+    const repository = { ...designProject().repository, kind: 'FOLDER' as const,
       name: 'Shop', path: '/projects/shop', status: 'AVAILABLE' as const };
     const onCreateDesign = vi.fn(async () => { throw Object.assign(new Error('The selected base changed.'), { status: 409, code: 'BASE_CHANGED' }); });
     const onInspectRepository = vi.fn(async () => ({ repository, bases: [
@@ -290,22 +296,20 @@ describe('mounted Design workspace', () => {
     ] }));
     render(<DesignsWorkspace {...workspaceProps({ designs: [], selectedDesignId: undefined,
       project: undefined, repositories: [repository], onCreateDesign, onInspectRepository })} />);
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Blank' }), { key: 'ArrowRight' });
-    expect(screen.getByRole('button', { name: 'Existing repository' }).getAttribute('aria-pressed')).toBe('true');
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Existing repository' }));
-    expect((screen.getByRole('combobox', { name: 'Base branch' }) as HTMLSelectElement).disabled).toBe(true);
-    const repositoryTrigger = screen.getByRole('button', { name: 'Design repository: Select a repository' });
-    fireEvent.click(repositoryTrigger);
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Design repository options' })).getByRole('button', { name: `Shop, ${repository.path}` }));
-    expect(document.activeElement).toBe(repositoryTrigger);
-    await waitFor(() => expect((screen.getByRole('combobox', { name: 'Base branch' }) as HTMLSelectElement).disabled).toBe(false));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Base branch' }), { target: { value: 'refs/heads/catalog' } });
+    // Blank first; the repositories after it, in the composer's repository chip.
+    const repositoryChip = screen.getByRole('button', { name: 'Repository: Blank' });
+    fireEvent.keyDown(repositoryChip, { key: 'ArrowDown' });
+    expect((await screen.findAllByRole('menuitemradio')).map((item) => item.textContent)).toEqual(['Blank', 'Shop']);
+    fireEvent.keyDown(screen.getByRole('menuitemradio', { name: 'Shop' }), { key: 'Enter' });
+    await waitFor(() => expect(onInspectRepository).toHaveBeenCalledWith(repository.id));
+    expect(await screen.findByRole('button', { name: 'Repository: Shop' })).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'Brief' }), { target: { value: 'Refine the product cards.' } });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Create Design' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Create Design' }));
     expect(await screen.findByText('The selected base changed.')).toBeTruthy();
     expect(onCreateDesign).toHaveBeenCalledWith(expect.objectContaining({
       brief: 'Refine the product cards.', source: { kind: 'EXISTING_REPOSITORY',
-        repositoryId: repository.id, baseRef: 'refs/heads/catalog', expectedBaseSha: 'b'.repeat(40) }
+        repositoryId: repository.id, baseRef: 'refs/heads/main', expectedBaseSha: 'a'.repeat(40) }
     }));
     expect((screen.getByRole('textbox', { name: 'Brief' }) as HTMLTextAreaElement).value).toBe('Refine the product cards.');
   });
@@ -561,7 +565,7 @@ describe('mounted Design workspace', () => {
       async () => attachmentDraft('retry-reference-draft')
     );
     const onCreateDesign = vi
-      .fn<DesignsWorkspaceProps['onCreateDesign']>()
+      .fn<NonNullable<DesignsWorkspaceProps['onCreateDesign']>>()
       .mockRejectedValueOnce(new Error('Connection lost.'))
       .mockResolvedValueOnce(undefined);
     render(
@@ -585,7 +589,7 @@ describe('mounted Design workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create Design' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Connection lost.');
 
-    expect(screen.getByRole('textbox', { name: 'Brief' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('textbox', { name: 'Brief' })).toHaveProperty('readOnly', true);
     expect(screen.getByRole('button', { name: /Model: Luna via Codex/ })).toHaveProperty(
       'disabled',
       true
@@ -612,7 +616,7 @@ describe('mounted Design workspace', () => {
       code: 'TASK_CREATION_INVALID_REQUEST'
     });
     const onCreateDesign = vi
-      .fn<DesignsWorkspaceProps['onCreateDesign']>()
+      .fn<NonNullable<DesignsWorkspaceProps['onCreateDesign']>>()
       .mockRejectedValueOnce(invalidRequest)
       .mockResolvedValueOnce(undefined);
     const onDiscardAttachmentDraft = vi.fn(async () => undefined);
@@ -1188,7 +1192,7 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    const queue = screen.getByRole('list', { name: 'Pending instructions' });
+    const queue = screen.getByRole('list', { name: 'Pending messages' });
     expect(within(queue).getByText('Add another theme.')).toBeTruthy();
     expect(screen.getAllByText('Add another theme.')).toHaveLength(1);
     expect(screen.queryByText('Queued')).toBeNull();
@@ -1217,11 +1221,11 @@ describe('mounted Design workspace', () => {
     const composer = screen.getByRole('textbox', { name: 'Refine this Design' });
     fireEvent.change(composer, { target: { value: 'Keep this unsent draft.' } });
     onStopTurn.mockRejectedValueOnce(new Error('Could not cancel the queued message.'));
-    fireEvent.click(within(queue).getByRole('button', { name: 'Remove instruction 1' }));
+    fireEvent.click(within(queue).getByRole('button', { name: 'Remove message 1' }));
     await screen.findByRole('alert');
     expect((composer as HTMLTextAreaElement).value).toBe('Keep this unsent draft.');
     expect(within(queue).getByText('Add another theme.')).toBeTruthy();
-    fireEvent.click(within(queue).getByRole('button', { name: 'Remove instruction 1' }));
+    fireEvent.click(within(queue).getByRole('button', { name: 'Remove message 1' }));
     await waitFor(() => expect(document.activeElement).toBe(composer));
     expect(onStopTurn).toHaveBeenLastCalledWith('design-1', 'turn-2');
     view.rerender(<DesignsWorkspace {...workspaceProps({
@@ -1234,7 +1238,7 @@ describe('mounted Design workspace', () => {
       },
       onStopTurn
     })} />);
-    expect(screen.queryByRole('list', { name: 'Pending instructions' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Pending messages' })).toBeNull();
     expect(screen.queryByText('Add another theme.')).toBeNull();
     expect(screen.getByText('Updating the page.')).toBeTruthy();
     expect((composer as HTMLTextAreaElement).value).toBe('Keep this unsent draft.');
@@ -1371,12 +1375,12 @@ describe('mounted Design workspace', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
+    // The field gives the words up at once; the control holds until the saved draft is cleared.
+    expect((screen.getByRole('textbox', { name: 'Refine this Design' }) as HTMLTextAreaElement).value).toBe('');
     await waitFor(() => expect(onDeleteDraft).toHaveBeenCalledWith('design-1', 2));
-    expect(
-      (screen.getByRole('button', { name: 'Sending…' }) as HTMLButtonElement).disabled
-    ).toBe(true);
+    expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBe('true');
     finishDelete?.();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sending…' })).toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBeNull());
   });
 
   it('loads an earlier transcript page on demand', async () => {
@@ -1425,7 +1429,7 @@ describe('mounted Design workspace', () => {
 
     expect(screen.getAllByText('Needs input').length).toBeGreaterThan(0);
     const composer = screen.getByRole('textbox', { name: 'Refine this Design' });
-    expect(composer).toHaveProperty('readOnly', true);
+    expect(composer).toHaveProperty('readOnly', false);
     expect(composer).toHaveProperty('value', 'Preserve this draft.');
     fireEvent.keyDown(composer, { key: 'Enter', ctrlKey: true });
     expect(onSubmitRefinement).not.toHaveBeenCalled();
@@ -1501,7 +1505,7 @@ describe('mounted Design workspace', () => {
               repositoryId: 'repository-1',
               ownership: 'MANAGED' as const,
               worktreePath: '/tmp/design-worktree',
-              branchName: 'task-monki/design-1',
+              branchName: 'task-monki/task-1',
               baseSha: 'a'.repeat(40),
               status: 'PRESENT',
               createdAt: '2026-08-20T10:00:00.000Z',
@@ -1598,7 +1602,7 @@ describe('mounted Design workspace', () => {
 
   it('keeps a repository copy usable while its own Preview approval is pending', () => {
     render(<DesignsWorkspace {...workspaceProps({ project: designProject({
-      repository: { id: 'repository-1', kind: 'USER_REGISTERED' } as DesignProjectDetail['repository'],
+      repository: { id: 'repository-1', kind: 'FOLDER' } as DesignProjectDetail['repository'],
       design: designListItem({ status: 'NEEDS_ATTENTION' }),
       conversation: [], turns: [], revisions: [],
       canvas: { state: 'EMPTY', detail: 'Review and approve the Preview configuration.' },
@@ -1624,6 +1628,20 @@ describe('mounted Design workspace', () => {
     expect(screen.queryByLabelText('Quiet portfolio preview')).toBeNull();
   });
 
+  // A team's repository (`GIT_HOST`) is not a Design's own repository, so its Design has Preview setup too.
+  it.each(['FOLDER', 'GIT_HOST'] as const)('offers Preview setup on a Design in a %s repository', (kind) => {
+    // Wide enough for the canvas beside the conversation.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 1_440, height: 900, top: 0, left: 0, right: 1_440, bottom: 900, toJSON: () => ({})
+    });
+    onTestFinished(() => { vi.restoreAllMocks(); });
+    render(<DesignsWorkspace {...workspaceProps({ onUpdateProject: vi.fn(), project: designProject({
+      repository: { ...designProject().repository, kind }, repositorySetup: {}
+    }) })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview setup' }));
+    expect(screen.getByRole('region', { name: 'Preview configuration' })).toBeTruthy();
+  });
+
   it('reports only the selected stored canvas target and finite host bounds', () => {
     const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 12,
@@ -1646,7 +1664,7 @@ describe('mounted Design workspace', () => {
       onUpdateProject: vi.fn(),
       project: designProject({
         task: { ...designProject().task, projection: createInitialProjection('2026-08-20T10:00:00.000Z') },
-        repository: { ...designProject().repository, kind: 'USER_REGISTERED' },
+        repository: { ...designProject().repository, kind: 'FOLDER' },
         repositorySetup: {}
       })
     });
@@ -1661,6 +1679,7 @@ describe('mounted Design workspace', () => {
       taskId: 'design-1',
       generationId: 'generation-1',
       routeId: 'route-1',
+      revision: 'generation-1:published',
       requestId: expect.any(Number),
       bounds: { x: 12, y: 24, width: 1_200, height: 720 }
     });
@@ -1813,7 +1832,7 @@ describe('mounted Design workspace', () => {
     expect(onShowCanvas).toHaveBeenCalled();
   });
 
-  it.each(['DESIGN_MANAGED', 'USER_REGISTERED'] as const)('preserves the native preview for %s while follow-ups queue, stop, or finish without a replacement', (kind) => {
+  it.each(['DESIGN_MANAGED', 'FOLDER'] as const)('preserves the native preview for %s while follow-ups queue, stop, or finish without a replacement', (kind) => {
     const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, width: 800, height: 600, top: 0, left: 0,
       right: 800, bottom: 600, toJSON: () => ({})
@@ -1912,7 +1931,7 @@ describe('mounted Design workspace', () => {
     ));
   });
 
-  it('previews an earlier version before it offers an explicit restore', async () => {
+  it('previews an earlier revision before it offers an explicit restore', async () => {
     const revisions: DesignProjectDetail['revisions'] = [
       {
         id: 'revision-1',
@@ -1947,6 +1966,7 @@ describe('mounted Design workspace', () => {
         target: {
           generationId: 'generation-2',
           routeId: 'route-2',
+          revision: 'generation-2:published',
           revisionId: 'revision-2'
         }
       }
@@ -1978,6 +1998,7 @@ describe('mounted Design workspace', () => {
               target: {
                 generationId: 'generation-1',
                 routeId: 'route-1',
+                revision: 'generation-1:published',
                 revisionId: 'revision-1'
               }
             }
@@ -2002,10 +2023,10 @@ describe('mounted Design workspace', () => {
     );
     view.rerender(<DesignsWorkspace {...workspaceProps({ project: {
       ...currentProject,
-      repository: { ...currentProject.repository, kind: 'USER_REGISTERED' },
+      repository: { ...currentProject.repository, kind: 'FOLDER' },
       revisions: revisions.map((revision) => ({ ...revision, target: { routeId: 'shop', entryPath: revision.ordinal === 1 ? '/old' : '/new' } })),
       actions: { ...currentProject.actions, canRestore: false },
-      canvas: { state: 'READY', target: { generationId: 'generation-1', routeId: 'shop', revisionId: 'revision-1' } }
+      canvas: { state: 'READY', target: { generationId: 'generation-1', routeId: 'shop', revision: 'generation-1:published', revisionId: 'revision-1' } }
     } })} />);
     expect(screen.queryByRole('button', { name: 'Restore version 1 as a new version' })).toBeNull();
     expect(screen.getByText('shop/old')).toBeTruthy();
@@ -2044,7 +2065,7 @@ describe('mounted Design workspace', () => {
       }],
       canvas: {
         state: 'PREVIEWING',
-        target: { generationId: 'candidate-1', routeId: 'route-1' }
+        target: { generationId: 'candidate-1', routeId: 'route-1', revision: 'candidate-1:candidate' }
       },
       actions: {
         ...designProject().actions,
@@ -2199,7 +2220,7 @@ function designProject(
     items: [],
     canvas: {
       state: 'READY',
-      target: { generationId: 'generation-1', routeId: 'route-1' }
+      target: { generationId: 'generation-1', routeId: 'route-1', revision: 'generation-1:published' }
     },
     actions: {
       canRefine: true,
@@ -2389,7 +2410,8 @@ const designRuntime = {
       displayName: 'Codex',
       kind: 'APP_SERVER',
       transport: 'STDIO',
-      lifecycleScope: 'APPLICATION'
+      lifecycleScope: 'APPLICATION',
+      ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
     },
     readiness: {
       status: 'READY',

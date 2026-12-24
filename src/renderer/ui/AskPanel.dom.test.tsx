@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
-import { codexCapabilities } from '../../core/agent/codex/codexCapabilities';
+import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../../core/agent/codex/codexCapabilities';
+import type { ConnectionSummary } from '../../shared/connections';
 import type { AgentModel, AgentRuntimeState, AskSubject, TaskInstruction } from '../../shared/contracts';
 import { makeAgentItemRecord, makeRunRecord } from '../../testSupport/rendererRecords';
 import type { AgentConversationRecords } from '../model/agentRecords';
@@ -35,7 +36,7 @@ const models: AgentModel[] = [
 function runtime(readiness = createRuntimeReadiness('READY', 'Codex is ready.', { checks: { modelCatalog: 'AVAILABLE' } })): AgentRuntimeState {
   return {
     preflight: {
-      runtime: { id: 'codex', displayName: 'Codex', kind: 'APP_SERVER', transport: 'STDIO', lifecycleScope: 'APPLICATION' },
+      runtime: CODEX_RUNTIME_DESCRIPTOR,
       readiness,
       capabilities: codexCapabilities()
     },
@@ -126,7 +127,8 @@ describe('AskPanel', () => {
     expect(onUse).toHaveBeenCalledWith('From a side question, “Why a Map for buckets?”:\n\nBuckets are per process.');
   });
 
-  it('takes one question at a time and can stop the one being answered', async () => {
+  // Catches a field that refuses typing while an answer streams: only sending waits for it.
+  it('takes one question at a time, keeps taking typing, and can stop the one being answered', async () => {
     const side = conversation({
       ...EMPTY,
       runs: [makeRunRecord({ id: 'side-1', mode: 'SIDE_QUESTION', status: 'RUNNING', sessionId: 'session-q1', providerTurnId: 'turn-1' } as never)],
@@ -134,7 +136,12 @@ describe('AskPanel', () => {
     });
     render(<Harness conversation={side} />);
 
-    expect(screen.getByRole('textbox', { name: 'Ask about the work' })).toHaveProperty('disabled', true);
+    const field = screen.getByRole('textbox', { name: 'Ask about the work' });
+    expect(field).toHaveProperty('disabled', false);
+    fireEvent.change(field, { target: { value: 'And the rounding?' } });
+    expect(field).toHaveProperty('value', 'And the rounding?');
+    fireEvent.keyDown(field, { key: 'Enter', metaKey: true });
+    expect(side.ask).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop' })); });
     expect(side.stop).toHaveBeenCalledWith('side-1');
   });
@@ -142,7 +149,53 @@ describe('AskPanel', () => {
   it('says why the chosen runtime cannot answer before anything is written', () => {
     render(<Harness conversation={conversation()} runtimes={[runtime(createRuntimeReadiness('AUTHENTICATION_REQUIRED', 'Codex is not signed in.'))]} />);
 
-    expect(screen.getByRole('textbox', { name: 'Ask about the work' })).toHaveProperty('disabled', true);
-    expect(screen.getByText('Codex is not signed in.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty('disabled', true);
+    expect(screen.getByText('Codex is signed out')).toBeDefined();
+  });
+});
+
+describe('AskPanel on This computer\'s connections', () => {
+  it('offers the task session\'s connection alone, and asks on it', async () => {
+    const place = { kind: 'THIS_COMPUTER' } as const;
+    const connections: ConnectionSummary[] = [
+      { id: 'conn-chatgpt', kind: 'chatgpt-plan', runtimeId: 'codex', place, state: 'connected', runningTurns: 0, forgettable: false },
+      { id: 'system:codex', kind: 'system', runtimeId: 'codex', place, state: 'connected', runningTurns: 0, forgettable: false }
+    ];
+    const side = conversation();
+    render(
+      <AskPanel conversation={side} connections={connections}
+        defaultModel={{ runtimeId: 'codex', model: 'gpt-6.1-sol', modelProvider: 'openai', connectionId: 'conn-chatgpt' }}
+        models={[...models, { ...models[0]!, connectionId: 'conn-chatgpt' } as AgentModel]} runtimes={[runtime()]} threadId="thread-1"
+        implementationActive={false} draft="Why a Map?" onDraftChange={() => undefined} onSubjectChange={() => undefined}
+        subjectNames={{ findings: new Map(), discussions: new Map() }} answerAction={{ label: 'Use in follow-up', onUse: () => undefined }}
+        onClose={() => undefined} docked />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ask model: GPT-6.1-Sol via Codex' }));
+    // The session's plan's model alone, not the person's own login's.
+    expect(screen.getAllByRole('option', { name: /^GPT-6\.1-Sol via Codex/u })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('option', { name: 'GPT-6.1-Sol via Codex' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })); });
+    expect(side.ask).toHaveBeenCalledWith(expect.objectContaining({
+      model: { runtimeId: 'codex', model: 'gpt-6.1-sol', modelProvider: 'openai', reasoningEffort: 'medium', connectionId: 'conn-chatgpt' }
+    }));
+  });
+
+  it('asks on a connected plan while the person\'s own login is signed out', async () => {
+    const place = { kind: 'THIS_COMPUTER' } as const;
+    const side = conversation();
+    render(
+      <AskPanel conversation={side}
+        connections={[{ id: 'conn-chatgpt', kind: 'chatgpt-plan', runtimeId: 'codex', place, state: 'connected', runningTurns: 0, forgettable: false }]}
+        catalogs={[{ connectionId: 'conn-chatgpt', runtimeId: 'codex', models: [{ ...models[0]!, connectionId: 'conn-chatgpt' }], state: 'connected', startable: true }]}
+        defaultModel={{ runtimeId: 'codex', model: 'gpt-6.1-sol', modelProvider: 'openai', connectionId: 'conn-chatgpt' }}
+        models={[{ ...models[0]!, connectionId: 'conn-chatgpt' } as AgentModel]}
+        runtimes={[runtime(createRuntimeReadiness('AUTHENTICATION_REQUIRED', 'Sign in to Codex before starting a task.'))]}
+        threadId="thread-1" implementationActive={false} draft="Why a Map?" onDraftChange={() => undefined} onSubjectChange={() => undefined}
+        subjectNames={{ findings: new Map(), discussions: new Map() }} answerAction={{ label: 'Use in follow-up', onUse: () => undefined }}
+        onClose={() => undefined} docked />
+    );
+    expect(screen.queryByText('Sign in to Codex before starting a task.')).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })); });
+    expect(side.ask).toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import type {
   InteractionRequestRecord,
   RunRecord
 } from '../../shared/contracts';
+import { buildOverviewRunActivityRows, overviewActivitySummary } from './overviewRunActivity';
 import { buildRunActivityProjection } from './runActivity';
 
 describe('run activity projection', () => {
@@ -12,17 +13,17 @@ describe('run activity projection', () => {
     const firstTwo = [
       readItem(
         'read-a',
-        '/Users/rojhat/project/src/a.ts',
+        '/Users/dev/project/src/a.ts',
         '2026-07-07T10:01:00.000Z',
         'run-1',
-        '/Users/rojhat/project'
+        '/Users/dev/project'
       ),
       readItem(
         'read-b',
-        '/Users/rojhat/project/src/b.ts',
+        '/Users/dev/project/src/b.ts',
         '2026-07-07T10:02:00.000Z',
         'run-1',
-        '/Users/rojhat/project'
+        '/Users/dev/project'
       )
     ];
     const projection = buildRunActivityProjection({ run, items: firstTwo });
@@ -32,10 +33,10 @@ describe('run activity projection', () => {
         ...firstTwo,
         readItem(
           'read-c',
-          '/Users/rojhat/project/src/c.ts',
+          '/Users/dev/project/src/c.ts',
           '2026-07-07T10:03:00.000Z',
           'run-1',
-          '/Users/rojhat/project'
+          '/Users/dev/project'
         )
       ]
     });
@@ -114,7 +115,7 @@ describe('run activity projection', () => {
         commandItem({
           id: 'verify',
           payload: {
-            command: "/bin/zsh -lc 'npm test -- --runInBand /Users/rojhat/project/src/renderer/model/runActivity.ts'",
+            command: "/bin/zsh -lc 'npm test -- --runInBand /Users/dev/project/src/renderer/model/runActivity.ts'",
             commandActions: [{ type: 'unknown' }],
             exitCode: 0,
             durationMs: 12_000,
@@ -134,9 +135,21 @@ describe('run activity projection', () => {
       }
     ]);
     expect(projection.rows[0].detail).not.toContain('/bin/zsh');
-    expect(projection.rows[0].detail).not.toContain('/Users/rojhat/project');
+    expect(projection.rows[0].detail).not.toContain('/Users/dev/project');
     expect(projection.rows[0].detail).not.toContain('secret output');
     expect(projection.rows[0].execution?.output).toBe('secret output\nsecond line');
+  });
+
+  it('says a command the agent named no line for once, running or failed', () => {
+    const summaries = (['IN_PROGRESS', 'FAILED'] as const).map((status) => {
+      const projection = buildRunActivityProjection({
+        run: runFixture(),
+        items: [commandItem({ id: `bare-${status}`, status, payload: { commandActions: [{ type: 'unknown' }] } })]
+      });
+      return buildOverviewRunActivityRows(projection.rows).map(overviewActivitySummary);
+    });
+
+    expect(summaries).toEqual([['Running command'], ['Command failed']]);
   });
 
   it('maps file changes to write, edit, and patch rows', () => {

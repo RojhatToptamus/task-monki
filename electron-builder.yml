@@ -9,6 +9,7 @@ directories:
 files:
   - dist-electron/core/**
   - dist-electron/electron/**
+  - dist-electron/host/**
   - dist-electron/shared/**
   - dist-renderer/**
   - package.json
@@ -20,6 +21,9 @@ extraResources:
     to: client-tool-mcp-server.mjs
   - from: src/core/process/owned-process-launcher.mjs
     to: owned-process-launcher.mjs
+  # Runs the bundled claude-agent-acp on the app's own binary as Node.
+  - from: src/core/agent/acp/claude-agent-acp-loader.mjs
+    to: claude-agent-acp-loader.mjs
   - from: LICENSE
     to: legal/LICENSE
   - from: THIRD_PARTY_NOTICES.md
@@ -67,6 +71,10 @@ mac:
   extraResources:
     - from: .local/design-browser-runtime/${arch}
       to: design-browser-runtime
+    # Codex and claude-agent-acp with its Claude Code, from
+    # scripts/prepare-provider-runtimes.mjs, outside the asar archive.
+    - from: .local/provider-runtimes/${arch}
+      to: provider-runtimes
   extendInfo:
     NSBluetoothAlwaysUsageDescription: Task Monki does not use Bluetooth access.
     NSBluetoothPeripheralUsageDescription: Task Monki does not use Bluetooth access.

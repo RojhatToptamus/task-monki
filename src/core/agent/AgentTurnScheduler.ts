@@ -9,9 +9,7 @@ import type { AgentRuntimeStore } from './AgentRuntimeStore';
 
 const PRIORITY_RANK: Record<AgentSchedulerPriority, number> = {
   TASK_FOREGROUND: 0,
-  DISCOURSE_RESPONSE: 1,
-  DISCOURSE_TARGETED: 2,
-  DISCOURSE_BACKGROUND: 3
+  DISCOURSE_RESPONSE: 1
 };
 
 /**

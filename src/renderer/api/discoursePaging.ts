@@ -1,4 +1,4 @@
-import type { TaskManagerApi } from '../../shared/contracts';
+import type { RendererOperations } from '../../shared/host/operations';
 import {
   DISCOURSE_LIMITS,
   type DiscourseConversationStatus,
@@ -7,7 +7,7 @@ import {
 
 /** Load the renderer's bounded summary snapshot without silently dropping later pages. */
 export async function listDiscourseConversationSnapshot(
-  api: Pick<TaskManagerApi, 'listDiscourseConversations'>,
+  api: Pick<RendererOperations, 'listDiscourseConversations'>,
   status?: DiscourseConversationStatus
 ): Promise<DiscourseConversationSummary[]> {
   const conversations: DiscourseConversationSummary[] = [];

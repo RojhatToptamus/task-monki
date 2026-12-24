@@ -145,3 +145,20 @@ it('names the exit code it saw and quotes the error line instead of the runtime 
   const timeout = await diagnosis('Readiness probe timed out after 30000 ms.', 'TIMEOUT');
   expect(timeout?.title).toBe('Application did not become ready in time');
 });
+
+it('quotes an application\'s own lines without the runtime\'s label for it, as Logs shows them', async () => {
+  const exited = await diagnosis('Native command exited (1)', 'START_FAILED', '[app] connecting\n[app] Error: connect ECONNREFUSED db:5432\n');
+  expect(exited?.excerpt).toBe('Error: connect ECONNREFUSED db:5432');
+});
+
+it('quotes no line the runtime cut, which may have lost the name of what it holds', async () => {
+  const runtime = {
+    logs: async () => ({ text: 'SSWORD=hunter2 failed to load\nretrying\n', cursor: 0, truncated: true }),
+    describe: async () => ({ spec: { name: 'app', type: 'command', cwd: '/project', command: ['node', 'server.js'], readyPath: '/', timeoutMs: 1000 } })
+  } as unknown as PreviewRuntime;
+  const status = {
+    name: 'app', busy: false,
+    latest: { id: 'failed', type: 'command', state: 'failed', startedAt: '2026-10-08T12:00:00Z', sources: [], error: { code: 'START_FAILED', message: 'Native command exited (1)' } }
+  } as PreviewStatus;
+  expect((await diagnosePreviewFailure(runtime, 'app', status))?.excerpt).toBe('retrying');
+});

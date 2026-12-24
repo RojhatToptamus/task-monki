@@ -31,8 +31,7 @@ describe('buildDesktopCliPath', () => {
 
     const entries = buildDesktopCliPath({
       platform: 'darwin',
-      homeDir,
-      existingPath: ['/usr/bin', path.join(homeDir, '.local', 'bin')].join(path.delimiter)
+      environment: { HOME: homeDir, PATH: ['/usr/bin', path.join(homeDir, '.local', 'bin')].join(path.delimiter) }
     }).split(path.delimiter);
 
     expect(entries).toEqual([
@@ -55,10 +54,29 @@ describe('buildDesktopCliPath', () => {
     expect(
       buildDesktopCliPath({
         platform: 'linux',
-        homeDir: '/home/example',
-        existingPath
+        environment: { HOME: '/home/example', PATH: existingPath }
       })
     ).toBe(['/usr/local/bin', '/usr/bin', '/bin', '/custom/bin'].join(path.delimiter));
+  });
+
+  // Electron's home path is the account's, whatever HOME says. Taken from it, the CLI folders would
+  // let a launch with a scratch HOME and a PATH of stand-ins run the account's own provider CLIs
+  // from its ~/.local/bin.
+  it('takes the user\'s CLI folders from the HOME it was given, and keeps the PATH it was given', async () => {
+    const scratch = await temporaryHome();
+    const standIns = path.join(scratch, 'stand-ins');
+    const account = os.userInfo().homedir;
+
+    const entries = buildDesktopCliPath({
+      platform: 'darwin',
+      environment: { HOME: scratch, PATH: [standIns, '/usr/bin'].join(path.delimiter) }
+    }).split(path.delimiter);
+
+    expect(entries.slice(0, 2)).toEqual([path.join(scratch, '.local', 'bin'), path.join(scratch, '.opencode', 'bin')]);
+    expect(entries).toContain(standIns);
+    expect(entries.filter((entry) => entry === account || entry.startsWith(`${account}${path.sep}`))).toEqual([]);
+    // Without a HOME, no one's.
+    expect(buildDesktopCliPath({ platform: 'darwin', environment: { PATH: standIns } }).split(path.delimiter)[0]).toBe('/opt/homebrew/bin');
   });
 });
 

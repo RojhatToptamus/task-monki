@@ -21,11 +21,14 @@ import { MessageMarkdown } from './MessageMarkdown';
  * Tool calls and reasoning between two messages. One step reads as itself; a
  * run of steps collapses to what it did, and stays open while it is live.
  * Only the last live group's running words shimmer; anything after it, such
- * as the conversation's working line, carries the motion instead.
+ * as the conversation's working line, carries the motion instead. A `still`
+ * group is live as last read, not known to be running: it stays as it is,
+ * without motion.
  */
-export function ActivitySteps({ steps, live = false }: { steps: SessionStep[]; live?: boolean }) {
+export function ActivitySteps({ steps, live = false, still = false }: { steps: SessionStep[]; live?: boolean; still?: boolean }) {
   const [userOpen, setUserOpen] = useState<boolean>();
-  if (steps.length === 1) return <div className="tm-steps"><Step step={steps[0]!} live={live} /></div>;
+  const moving = live && !still;
+  if (steps.length === 1) return <div className="tm-steps"><Step step={steps[0]!} live={moving} /></div>;
   const failed = steps.filter((step) => step.kind === 'tool' && step.row.status === 'failed' && step.row.tone === 'error').length;
   const active = steps.some((step) => step.kind === 'reasoning' ? step.active : step.row.status === 'active');
   const open = userOpen ?? (live || active);
@@ -33,11 +36,11 @@ export function ActivitySteps({ steps, live = false }: { steps: SessionStep[]; l
     <Collapsible.Trigger className="tm-step__row tm-step__trigger tm-steps__summary" data-disclosure="">
       <span className="tm-step__icon" aria-hidden="true"><DisclosureChevron /></span>
       {/* Open, the running step's words are live; collapsed, the group's are. */}
-      <span className={`tm-step__label${live && active && !open ? ' tm-shimmer' : ''}`}>{stepsSummary(steps)}</span>
+      <span className={`tm-step__label${moving && active && !open ? ' tm-shimmer' : ''}`}>{stepsSummary(steps)}</span>
       {failed ? <span className="tm-step__failed">{failed} failed</span> : null}
     </Collapsible.Trigger>
     <Collapsible.Content className="tm-steps__list">
-      {steps.map((step) => <Step key={step.key} step={step} live={live} />)}
+      {steps.map((step) => <Step key={step.key} step={step} live={moving} />)}
     </Collapsible.Content>
   </Collapsible.Root>;
 }

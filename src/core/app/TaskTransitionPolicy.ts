@@ -46,6 +46,8 @@ export interface TaskTransitionEvidence {
   mergeStatus?: Task['projection']['merge'];
   mergeHeadSha?: string;
   mergePullRequestNumber?: number;
+  /** For an archived task, the phase it was archived from (`phaseArchivedFrom`). */
+  archivedFrom?: Task['workflowPhase'];
 }
 
 export function taskDeletionBlocker(
@@ -78,6 +80,11 @@ export function transitionBlocker(
   toPhase: Task['workflowPhase'],
   evidence: TaskTransitionEvidence
 ): string | undefined {
+  // Reopen undoes Archive: out of the archive a task goes back to the phase it left, under that
+  // phase's own guard below.
+  if (task.workflowPhase === 'ARCHIVED' && toPhase !== 'ARCHIVED' && toPhase !== evidence.archivedFrom) {
+    return 'An archived task reopens only to the phase it was archived from.';
+  }
   if (toPhase === 'IN_PROGRESS') {
     return evidence.hasWorktree
       ? undefined
@@ -189,7 +196,7 @@ function activeTaskOperationBlocker(task: Task): string | undefined {
     return 'Stop or let the active agent run finish before changing this task.';
   }
   if (
-    ['REQUESTED', 'STARTING', 'RUNNING', 'CANCEL_REQUESTED'].includes(
+    ['REQUESTED', 'STARTING', 'CANCEL_REQUESTED'].includes(
       task.projection.requestedAction
     )
   ) {

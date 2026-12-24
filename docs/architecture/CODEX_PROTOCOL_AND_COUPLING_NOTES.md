@@ -32,13 +32,30 @@ policy.
 
 ## Runtime probing
 
-Task Monki probes candidate Codex executables in this order:
+Task Monki runs one App Server per connection and probes candidate Codex
+executables in this order, for every connection:
 
-1. explicit app configuration;
+1. explicit app configuration (Settings › Agents);
 2. `TASK_MONKI_CODEX_BIN`;
-3. all `codex` entries discovered on `PATH`;
-4. known bundled locations such as Codex Desktop and the OpenAI Codex VS Code
-   extension.
+3. the Codex the app bundles (0.141.0, the bindings' version).
+
+When 1 or 2 names a Codex, nothing else is probed: only the named Codex
+runs, and one that is missing or incompatible fails rather than falling back to
+one found. A connection Task Monki signs in never discovers a Codex. Only the
+system connection ("Your Codex login"), which writes the person's own
+`~/.codex`, goes on to the person's own runtime where it is found: every `codex`
+on `PATH` in `PATH` order, then known locations such as Codex Desktop and the
+OpenAI Codex VS Code extension. The first compatible one runs: it is the Codex
+the person's terminal runs, which keeps their home, so none after it is probed.
+A Codex found through a link, such as the standalone installer's
+`~/.local/bin/codex`, is launched by its real path: Codex's filesystem sandbox
+helper runs the path Codex was started by under `sandbox-exec`, which refuses
+the link (`execvp() ... Operation not permitted`, Codex 0.160.0).
+A provider-inert profile (a deterministic development seed) probes none at all.
+
+A Codex newer than the bindings runs when the methods Task Monki calls work. It
+is refused only for a method it lacks; where it is newer than the bindings, that
+refusal is `RUNTIME_TOO_NEW`.
 
 The probe records `--version`, detects the supported stdio App Server launch
 form from `codex app-server --help`, starts the candidate with a temporary
@@ -46,16 +63,20 @@ form from `codex app-server --help`, starts the candidate with a temporary
 `CODEX_HOME` is admitted by the explicit
 `task-monki/codex-environment@v1` contract rather than the portable child
 environment, so other runtimes cannot inherit Codex state.
-The required-method probe includes `collaborationMode/list`. Task Monki uses
-that capability to gate the experimental `turn/start.collaborationMode`
-extension needed for native mid-turn user input. The stable `0.141.0` generated
-`TurnStartParams` does not declare that field, so the adapter narrows the local
-extension at the request boundary instead of editing generated bindings. A
-runtime without the collaboration-mode method is incompatible rather than
-silently falling back to prose questions.
-Automatic discovery picks a compatible runtime instead of failing on an older
-incompatible candidate that appears earlier on `PATH`. Explicit configuration is
-treated as intentional and must be compatible.
+The required-method probe asks only for the methods the adapter calls. It also
+asks `collaborationMode/list`, as a capability gate, not a requirement: the
+adapter sends the experimental `turn/start.collaborationMode` extension, needed
+for native mid-turn user input and for the Design and Preview instruction
+profiles, only to a Codex whose probe answered it. Without it an implementation
+turn runs without native mid-turn questions, and a Design or Preview run is
+refused (fail closed). Codex 0.141.0, 0.160.0 and 0.171.0 all answer it and
+take the field under `experimentalApi`; the stable generated schema of each
+leaves both out. The stable `0.141.0` generated `TurnStartParams` does not
+declare that field, so the adapter narrows the local extension at the request
+boundary instead of editing generated bindings.
+Automatic discovery skips an incompatible candidate that appears earlier on
+`PATH` instead of failing on it. Explicit configuration is treated as
+intentional and must be compatible.
 Resolution diagnostics are persisted with the selected App Server instance so
 provider debug surfaces can show the selected executable, candidate versions,
 rejected candidates, missing methods, and probe failures without presenting them
@@ -108,7 +129,6 @@ replace local evidence.
 Examples:
 
 - provider plan;
-- provider goal mirror;
 - model and reasoning settings observed by Codex;
 - token usage;
 - subagent hierarchy;
@@ -116,6 +136,13 @@ Examples:
 
 These should remain labeled as provider-reported or debug-level information
 when shown near workflow decisions.
+
+A provider never starts a turn Task Monki did not ask for. Task Monki
+does not use Codex thread goals: an idle thread with an active goal starts
+Codex's own turn and steers a queued `turn/start` into it. Every
+`thread/start` and `thread/resume` sets `features.goals` to false in the
+thread's config, and the adapter ignores `thread/goal/updated` and
+`thread/goal/cleared`.
 
 ## Runtime edge cases
 

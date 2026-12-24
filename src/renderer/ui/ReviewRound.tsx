@@ -1,4 +1,4 @@
-import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { Undo2 } from 'lucide-react';
 import {
   remoteProviderName,
@@ -12,7 +12,9 @@ import { findingLevel } from '../model/findings';
 import { REVIEW_OUTCOME_LABELS, requestItemLocation, requestItemText } from '../model/reviewRounds';
 import { Message, MessageContent, MessageMeta, MessageTime } from './Message';
 import { BAND } from './reviewPlace';
+import { ActionError, useAction } from './useAction';
 import { AgentMark } from './UiIcons';
+import type { ReviewHold } from '../model/reviewRounds';
 
 /** A request sent from the Review tab, as it reads in the conversation: item by item, then the note. */
 export function ReviewRequestCard({ request, time }: { request: ReviewRequestRecord; time: string }) {
@@ -99,6 +101,8 @@ export interface ItemAnswer {
   onDecide?(kind: ReviewRequestItemDecisionKind): Promise<void>;
   /** Puts the item in the person's request again, in their own words. */
   onRequestAgain?(): void;
+  /** Why the decision waits, such as the task's runner being offline: it keeps its place, held. */
+  held?: ReviewHold;
 }
 
 /** An item's state on its band's head: the agent's answer under its mark, or Accepted once the person settled it. */
@@ -124,24 +128,17 @@ export function AnswerQuote({ agent, at, note }: Pick<ItemAnswer, 'agent' | 'at'
 }
 
 /**
- * The person's decision on an answer: pending on its own control until it lands; the shell reports a failure.
+ * The person's decision on an answer: pressed on its own control until it lands, and why it failed under it.
  * The control goes with the decision, as the item folds or opens, so the item's band takes the keys first.
  */
 function useAnswerDecision(answer: ItemAnswer) {
-  const [pending, setPending] = useState(false);
-  const decide = async (kind: ReviewRequestItemDecisionKind, event: ReactMouseEvent<HTMLElement>) => {
-    if (!answer.onDecide || pending) return;
+  const decision = useAction<ReviewRequestItemDecisionKind>();
+  const decide = (kind: ReviewRequestItemDecisionKind, event: ReactMouseEvent<HTMLElement>) => {
+    if (!answer.onDecide || answer.held) return;
     event.currentTarget.closest<HTMLElement>(BAND)?.focus({ preventScroll: true });
-    setPending(true);
-    try {
-      await answer.onDecide(kind);
-    } catch {
-      // The choice stays for another try.
-    } finally {
-      setPending(false);
-    }
+    void decision.run(() => answer.onDecide!(kind), kind);
   };
-  return { pending, decide };
+  return { decision, decide };
 }
 
 /**
@@ -151,7 +148,7 @@ function useAnswerDecision(answer: ItemAnswer) {
  * item again.
  */
 export function RequestItemAnswer({ answer }: { answer: ItemAnswer }) {
-  const { pending, decide } = useAnswerDecision(answer);
+  const { decision, decide } = useAnswerDecision(answer);
   const choices = answer.accepted ? Boolean(answer.onDecide) : Boolean(answer.onDecide || answer.onRequestAgain);
   if (!answer.note && !choices) return null;
   return (
@@ -162,7 +159,8 @@ export function RequestItemAnswer({ answer }: { answer: ItemAnswer }) {
           {answer.accepted ? <ReopenAnswer answer={answer} /> : (
             <>
               {answer.onDecide ? (
-                <button type="button" className="ghost-button button--sm" disabled={pending} onClick={(event) => void decide('ACCEPT', event)}>Accept answer</button>
+                <button type="button" className="ghost-button button--sm" disabled={!decision.state('ACCEPT').busy && Boolean(answer.held)}
+                  aria-busy={decision.state('ACCEPT').busy || undefined} aria-describedby={answer.held?.id} onClick={(event) => decide('ACCEPT', event)}>Accept answer</button>
               ) : null}
               {answer.onRequestAgain ? (
                 <button type="button" className="ghost-button button--sm" onClick={answer.onRequestAgain}>Add to request</button>
@@ -171,17 +169,22 @@ export function RequestItemAnswer({ answer }: { answer: ItemAnswer }) {
           )}
         </div>
       ) : null}
+      <ActionError error={decision.error} />
     </div>
   );
 }
 
 /** A settled item's way back, at the end of its row, where Restore sits on a dismissed finding. */
 export function ReopenAnswer({ answer }: { answer: ItemAnswer }) {
-  const { pending, decide } = useAnswerDecision(answer);
+  const { decision, decide } = useAnswerDecision(answer);
   if (!answer.onDecide) return null;
   return (
-    <button type="button" className="ghost-button tm-review-thread__undo" disabled={pending} onClick={(event) => void decide('REOPEN', event)}>
-      <Undo2 size={13} aria-hidden="true" />Reopen
-    </button>
+    <>
+      <button type="button" className="ghost-button tm-review-thread__undo" disabled={!decision.state('REOPEN').busy && Boolean(answer.held)}
+        aria-busy={decision.state('REOPEN').busy || undefined} aria-describedby={answer.held?.id} onClick={(event) => decide('REOPEN', event)}>
+        <Undo2 size={13} aria-hidden="true" />Reopen
+      </button>
+      <ActionError error={decision.error} />
+    </>
   );
 }

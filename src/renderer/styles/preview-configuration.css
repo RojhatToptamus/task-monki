@@ -80,7 +80,7 @@ code.tm-preview-entry__name { flex: 0 1 auto; font-size: var(--t-help); }
 .tm-preview-entry-editor__menu .tm-action-menu__trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-preview-entry-editor__menu .tm-action-menu__trigger svg { flex: 0 0 auto; color: var(--muted); }
 .tm-preview-entry-editor__menu .tm-action-menu__trigger:not(:disabled):hover,
-.tm-preview-entry-editor__menu .tm-action-menu__trigger[data-state='open'] { background: var(--field-hover); color: var(--text); }
+.tm-preview-entry-editor__menu .tm-action-menu__trigger[aria-expanded='true'] { background: var(--field-hover); color: var(--text); }
 .tm-preview-entry-editor__menu .tm-action-menu__trigger:disabled { background: var(--field-disabled); color: var(--text-disabled); }
 .tm-preview-entry-editor__none { color: var(--placeholder); font-family: var(--font-ui); }
 

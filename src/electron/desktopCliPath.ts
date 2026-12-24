@@ -3,16 +3,24 @@ import path from 'node:path';
 
 export interface DesktopCliPathInput {
   platform: NodeJS.Platform;
-  existingPath?: string;
-  homeDir?: string;
-  localAppData?: string;
+  /** The environment the app was given: its PATH, its HOME and LOCALAPPDATA. */
+  environment: NodeJS.ProcessEnv;
 }
 
+/**
+ * The PATH the desktop app and every program it runs use. An app the person opens from Finder or
+ * the Dock is given launchd's minimal PATH, so the folders their CLIs usually live in are added
+ * ahead of it: the user's own, then the system's common ones. The user's are those of the HOME
+ * the app was given, which every program it runs sees too, never another home's: a launch given
+ * its own HOME and PATH (a check's, a scratch profile's) reaches no other home's CLIs.
+ */
 export function buildDesktopCliPath(input: DesktopCliPathInput): string {
-  const existingEntries = splitPath(input.existingPath);
-  const commonEntries = commonCliDirectories(input.platform, input.localAppData);
-  const userEntries = input.homeDir
-    ? userCliDirectories(input.platform, input.homeDir)
+  const { environment } = input;
+  const existingEntries = splitPath(environment.PATH);
+  const commonEntries = commonCliDirectories(input.platform, environment.LOCALAPPDATA);
+  const homeDir = environment.HOME?.trim();
+  const userEntries = homeDir
+    ? userCliDirectories(input.platform, homeDir)
     : [];
 
   return [...new Set([...userEntries, ...commonEntries, ...existingEntries])].join(

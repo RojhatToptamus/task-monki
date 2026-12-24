@@ -1,5 +1,9 @@
 import type { Task } from '../../shared/contracts';
-import type { RemoteProvider } from '../../shared/remoteWork';
+
+/** GitHub takes a description of at most 65,536 characters; this one stays well within it. */
+const BODY_LIMIT = 60_000;
+/** Every description Task Monki writes ends with this line. */
+const CREATED_WITH = 'Created with Task Monki';
 
 /** The description of a task's new draft pull or merge request, for people: the request, the evidence, the agent's summary. */
 export function buildPullRequestBody(input: {
@@ -8,12 +12,9 @@ export function buildPullRequestBody(input: {
   agentSummary?: string;
   /** A closing or plain reference to the issue the task was opened from. */
   issueLine?: string;
-  /** The platform that receives the body. */
-  provider: RemoteProvider;
 }): string {
-  const gitLab = input.provider === 'GITLAB';
   const request = input.task.prompt.trim().slice(0, 1200);
-  return [
+  const body = [
     `## Summary`,
     '',
     ...(input.issueLine ? [input.issueLine, ''] : []),
@@ -25,12 +26,8 @@ export function buildPullRequestBody(input: {
     '## Agent summary',
     '',
     input.agentSummary?.trim().slice(0, 8000) || 'No agent final summary captured.',
-    '',
-    '## Delivery note',
-    '',
-    gitLab
-      ? 'Created by Task Monki as a draft MR. Merge remains a human/GitLab decision.'
-      : 'Created by Task Monki as a draft PR. Merge remains a human/GitHub decision.',
     ''
   ].join('\n');
+  // The last line on every host, however long the rest.
+  return `${body.length > BODY_LIMIT ? `${body.slice(0, BODY_LIMIT)}\n` : body}\n${CREATED_WITH}\n`;
 }

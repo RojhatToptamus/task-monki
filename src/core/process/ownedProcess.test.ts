@@ -4,10 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
-import {
-  execFileOwnedPortable,
-  resolveOwnedProcessLauncherPath
-} from './ownedProcess';
+import { execFileOwnedPortable, resolveOwnedProcessLauncherPath } from './ownedProcess';
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 

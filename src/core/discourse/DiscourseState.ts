@@ -1,12 +1,9 @@
-import { isEligibleDiscourseConcern } from '../../shared/discourse';
-import { isAdaptiveTeam } from './DiscourseResponses';
 import type {
   ContextSnapshotRecord,
   ContextSnapshotStatus,
   DiscourseAgentJobRecord,
-  DiscourseConcernRecord,
+  DiscourseDefaultPolicy,
   DiscourseDeliveryStatus,
-  DiscourseJobResult,
   DiscourseJobStatus,
   DiscourseMessageRecord,
   DiscourseResponseWaveRecord,
@@ -242,66 +239,11 @@ export function assertDiscourseJobRecord(record: DiscourseAgentJobRecord): void 
     if (record.error) {
       throw new Error('A completed discourse job cannot carry a terminal error.');
     }
-    if (record.role === 'COMPACT_HISTORY') {
-      if (record.freshnessAtCompletion) {
-        throw new Error('A history compaction job cannot carry repository freshness evidence.');
-      }
-    } else if (!record.freshnessAtCompletion) {
+    if (!record.freshnessAtCompletion) {
       throw new Error('A completed discourse job requires explicit context freshness evidence.');
     }
-    assertResultMatchesRole(record.role, record.result);
-    if (
-      record.result.kind === 'CONTRIBUTION' &&
-      !record.result.outputMessageId.trim()
-    ) {
-      throw new Error('A contribution result requires a nonblank output message id.');
-    }
-    if (
-      record.result.kind === 'REVIEW' &&
-      !record.result.requiredAccessAvailable &&
-      record.result.outcome !== 'ABSTAINED'
-    ) {
-      throw new Error('A reviewer without required access must abstain.');
-    }
-    if (record.result.kind === 'REVIEW') {
-      if (
-        !record.result.reviewedScope.trim() ||
-        !record.targetMessageIds.includes(record.result.reviewedScope)
-      ) {
-        throw new Error('A review result must identify its exact target message.');
-      }
-      if (new Set(record.result.concernIds).size !== record.result.concernIds.length) {
-        throw new Error('A review result cannot repeat concern ids.');
-      }
-      if (record.result.limitations.some((limitation) => !limitation.trim())) {
-        throw new Error('Review limitations cannot be blank.');
-      }
-      if (record.result.outcome === 'CONCERNS' && record.result.concernIds.length === 0) {
-        throw new Error('A concerns review result requires at least one concern id.');
-      }
-      if (record.result.outcome !== 'CONCERNS' && record.result.concernIds.length > 0) {
-        throw new Error('Only a concerns review result may reference concerns.');
-      }
-      if (record.result.outcome === 'ABSTAINED' && record.result.limitations.length === 0) {
-        throw new Error('An abstained review result requires an explicit limitation.');
-      }
-    }
-    if (record.result.kind === 'CORRECTION') {
-      if (record.result.limitations.some((limitation) => !limitation.trim())) {
-        throw new Error('Correction limitations cannot be blank.');
-      }
-      if (
-        record.result.outcome !== 'ABSTAINED' &&
-        !record.result.outputMessageId?.trim()
-      ) {
-        throw new Error('A non-abstained correction requires an output message id.');
-      }
-      if (
-        record.result.outcome === 'ABSTAINED' &&
-        record.result.limitations.length === 0
-      ) {
-        throw new Error('An abstained correction requires an explicit limitation.');
-      }
+    if (!record.result.outputMessageId.trim()) {
+      throw new Error('A discourse result requires a nonblank output message id.');
     }
     return;
   }
@@ -335,7 +277,6 @@ export interface DiscourseWaveAggregate {
 export interface DeriveDiscourseWaveAggregateInput {
   wave: DiscourseResponseWaveRecord;
   jobs: readonly DiscourseAgentJobRecord[];
-  concerns?: readonly DiscourseConcernRecord[];
   contextChangedBeforeStart?: boolean;
 }
 
@@ -352,7 +293,7 @@ export function deriveDiscourseWaveAggregate(
   if (wave.dispatchGate.status === 'RECONFIRMATION_REQUIRED') {
     return { status: 'PLANNED' };
   }
-  const jobKeys = new Set<string>();
+  const participants = new Set<string>();
   for (const job of jobs) {
     if (job.waveId !== wave.id || job.conversationId !== wave.conversationId) {
       throw new Error('A discourse wave cannot aggregate jobs owned by another wave.');
@@ -365,19 +306,17 @@ export function deriveDiscourseWaveAggregate(
     if (!plannedAssignment || JSON.stringify(plannedAssignment) !== JSON.stringify(job.assignment)) {
       throw new Error('A discourse job must use an immutable assignment from its wave.');
     }
-    assertJobMatchesPolicy(wave, job);
-    const jobKey = `${job.assignment.stableParticipantId}:${job.role}${isAdaptiveTeam(wave) ? `:${job.phase}` : ''}`;
-    if (jobKeys.has(jobKey)) {
-      throw new Error('A discourse wave cannot create duplicate jobs for one assignment and role.');
+    assertJobMatchesAssignment(wave, job);
+    if (participants.has(job.assignment.stableParticipantId)) {
+      throw new Error('A discourse wave cannot create duplicate jobs for one assignment.');
     }
-    jobKeys.add(jobKey);
+    participants.add(job.assignment.stableParticipantId);
     assertDiscourseJobRecord(job);
-    if (wave.policy === 'CHAT' && job.status === 'COMPLETED' && job.assignment.assignmentRole === 'REVIEWER' &&
-        (job.result?.kind !== 'CONTRIBUTION' || typeof job.result.requestAuthorResponse !== 'boolean')) {
+    if (job.status === 'COMPLETED' && job.assignment.assignmentRole === 'REVIEWER' &&
+        typeof job.result?.requestAuthorResponse !== 'boolean') {
       throw new Error('A completed peer message requires its author-response decision.');
     }
   }
-  assertConcernReferences(input);
 
   if (wave.status === 'SETTLED') {
     assertDiscourseWaveRecord(wave);
@@ -427,29 +366,13 @@ export function deriveDiscourseWaveAggregate(
       : settled('FAILED', 'FAILED');
   }
 
-  switch (wave.policy) {
-    case 'CHAT': {
-      if (jobs.some((job) => jobContextChanged(job))) return settled('STALE', 'CONTEXT_CHANGED');
-      if (jobs.some((job) => job.status !== 'COMPLETED')) return settled(hasUsableContribution(jobs) ? 'PARTIAL' : 'NO_RESPONSE', 'FAILED');
-      const peer = jobs.find((job) => job.assignment.assignmentRole === 'REVIEWER');
-      if (peer?.result?.kind === 'CONTRIBUTION' && peer.result.requestAuthorResponse === true &&
-          !jobs.some((job) => job.assignment.assignmentRole === 'PRIMARY')) {
-        return { status: 'RUNNING', nextPhase: 'ANSWER' };
-      }
-      return settled('COMPLETE', 'COMPLETED');
-    }
-    case 'TEAM':
-      // Retired conversations keep completed output; never schedule another old stage.
-      if (jobs.some((job) => jobContextChanged(job))) return settled('STALE', 'CONTEXT_CHANGED');
-      return settled(hasUsableContribution(jobs) ? 'PARTIAL' : 'CANCELED', 'STOPPED');
-    case 'PANEL':
-      return derivePanelSettlement(input);
-    case 'DIRECT':
-    case 'TARGETED_REVIEW':
-    case 'TARGETED_REPLY':
-    case 'SYNTHESIS':
-      return deriveSinglePhaseSettlement(input);
+  if (jobs.some((job) => jobContextChanged(job))) return settled('STALE', 'CONTEXT_CHANGED');
+  if (jobs.some((job) => job.status !== 'COMPLETED')) return settled(hasUsableContribution(jobs) ? 'PARTIAL' : 'NO_RESPONSE', 'FAILED');
+  const peer = jobs.find((job) => job.assignment.assignmentRole === 'REVIEWER');
+  if (peer?.result?.requestAuthorResponse === true && !jobs.some((job) => job.assignment.assignmentRole === 'PRIMARY')) {
+    return { status: 'RUNNING', nextPhase: 'ANSWER' };
   }
+  return settled('COMPLETE', 'COMPLETED');
 }
 
 export function resolveDiscourseIdempotency(input: {
@@ -514,206 +437,35 @@ export function assertDiscourseMessageAppend(input: {
   }
 }
 
-function derivePanelSettlement(input: DeriveDiscourseWaveAggregateInput): DiscourseWaveAggregate {
-  const requiredAssignments = input.wave.assignments;
-  const required = requiredAssignments.flatMap((assignment) => {
-    const matching = input.jobs.find(
-      (job) =>
-        job.role === 'ANSWER' &&
-        job.assignment.stableParticipantId === assignment.stableParticipantId
-    );
-    return matching ? [matching] : [];
-  });
-  if (required.length < requiredAssignments.length) {
-    return { status: 'RUNNING', nextPhase: 'ANSWER' };
-  }
-  const contributions = required.filter((job) => hasUsableContribution([job]));
-  if (contributions.length === 0) {
-    return required.some((job) => job.status === 'CONTEXT_STALE')
-      ? settled('STALE', 'CONTEXT_CHANGED')
-      : settled('NO_RESPONSE', 'FAILED');
-  }
-  const complete =
-    contributions.length === required.length &&
-    required.every((job) => !jobContextChanged(job));
-  return complete ? settled('COMPLETE', 'COMPLETED') : settled('PARTIAL', 'FAILED');
-}
-
-function deriveSinglePhaseSettlement(
-  input: DeriveDiscourseWaveAggregateInput
-): DiscourseWaveAggregate {
-  const assignment = input.wave.assignments[0]!;
-  const required = input.jobs.filter(
-    (job) => job.assignment.stableParticipantId === assignment.stableParticipantId
-  );
-  if (required.length === 0) {
-    return {
-      status: 'RUNNING',
-      nextPhase: input.wave.policy === 'SYNTHESIS' ? 'SYNTHESIZE' : 'ANSWER'
-    };
-  }
-  const completed = required.filter((job) => hasUsableResult(job));
-  if (completed.some((job) => jobContextChanged(job))) {
-    return settled('STALE', 'CONTEXT_CHANGED');
-  }
-  if (
-    completed.some(
-      (job) => job.result?.kind === 'REVIEW' && job.result.outcome === 'ABSTAINED'
-    )
-  ) {
-    return settled('PARTIAL', 'COMPLETED');
-  }
-  if (completed.length === required.length && required.length > 0) {
-    return settled('COMPLETE', 'COMPLETED');
-  }
-  if (completed.length > 0) {
-    return settled('PARTIAL', 'FAILED');
-  }
-  return required.some((job) => job.status === 'CONTEXT_STALE')
-    ? settled('STALE', 'CONTEXT_CHANGED')
-    : settled('NO_RESPONSE', 'FAILED');
-}
-
 function hasUsableContribution(jobs: readonly DiscourseAgentJobRecord[]): boolean {
-  return jobs.some(
-    (job) =>
-      job.status === 'COMPLETED' &&
-      ((job.result?.kind === 'CONTRIBUTION' && Boolean(job.result.outputMessageId)) ||
-        (job.result?.kind === 'CORRECTION' && Boolean(job.result.outputMessageId)))
-  );
-}
-
-function hasUsableResult(job: DiscourseAgentJobRecord): boolean {
-  if (job.status !== 'COMPLETED' || !job.result) return false;
-  if (job.result.kind === 'REVIEW') {
-    return job.result.outcome === 'ABSTAINED' || job.result.requiredAccessAvailable;
-  }
-  if (job.result.kind === 'COMPACTION') return true;
-  return Boolean(job.result.outputMessageId);
+  return jobs.some((job) => job.status === 'COMPLETED' && Boolean(job.result?.outputMessageId));
 }
 
 function jobContextChanged(job: DiscourseAgentJobRecord): boolean {
   return job.freshnessAtCompletion === 'CHANGED_DURING_JOB';
 }
 
-function assertConcernReferences(input: DeriveDiscourseWaveAggregateInput): void {
-  const concerns = input.concerns ?? [];
-  const byId = new Map<string, DiscourseConcernRecord>();
-  for (const concern of concerns) {
-    if (byId.has(concern.id)) {
-      throw new Error(`Duplicate discourse concern id: ${concern.id}`);
-    }
-    if (
-      concern.waveId !== input.wave.id ||
-      concern.conversationId !== input.wave.conversationId
-    ) {
-      throw new Error('A discourse wave cannot aggregate concerns owned by another wave.');
-    }
-    byId.set(concern.id, concern);
-  }
-  const referenced = new Set<string>();
-  for (const job of input.jobs) {
-    if (job.result?.kind !== 'REVIEW') continue;
-    for (const concernId of job.result.concernIds) {
-      const concern = byId.get(concernId);
-      if (
-        !concern ||
-        concern.reviewJobId !== job.id ||
-        concern.reviewerParticipantRevisionId !== job.assignment.participantRevisionId ||
-        !job.targetMessageIds.includes(concern.targetMessageId)
-      ) {
-        throw new Error(`Review job ${job.id} references an unknown discourse concern.`);
-      }
-      referenced.add(concernId);
-    }
-  }
-  if (concerns.some((concern) => !referenced.has(concern.id))) {
-    throw new Error('Every discourse concern must be referenced by its review result.');
-  }
-}
-
-export function assertDiscoursePolicyRoster(
-  policy: DiscourseResponseWaveRecord['policy'] | 'NONE',
-  participantCount: number
-): void {
-  const valid =
-    (policy === 'NONE' && participantCount === 0) ||
-    (policy === 'CHAT' && participantCount >= 1 && participantCount <= 2) ||
-    (policy === 'DIRECT' && participantCount === 1) ||
-    (policy === 'PANEL' && participantCount >= 2 && participantCount <= 3) ||
-    (policy === 'TEAM' && participantCount === 3) ||
-    (['TARGETED_REVIEW', 'TARGETED_REPLY', 'SYNTHESIS'].includes(policy) &&
-      participantCount === 1);
-  if (!valid) throw new Error(`Discourse ${policy.toLowerCase()} roster is incomplete.`);
+/** Chat asks one agent, or a peer whose answer returns to the author. */
+export function assertDiscourseRoster(policy: DiscourseDefaultPolicy, participantCount: number): void {
+  const valid = policy === 'NONE' ? participantCount === 0 : participantCount >= 1 && participantCount <= 2;
+  if (!valid) throw new Error('The Discourse roster is incomplete.');
 }
 
 function assertWaveAssignments(wave: DiscourseResponseWaveRecord): void {
-  const keys = new Set<string>();
-  for (const assignment of wave.assignments) {
-    if (keys.has(assignment.stableParticipantId)) {
-      throw new Error('A discourse wave cannot assign the same participant twice.');
-    }
-    keys.add(assignment.stableParticipantId);
+  const [author, peer] = wave.assignments;
+  assertDiscourseRoster('CHAT', wave.assignments.length);
+  if (author!.assignmentRole !== 'PRIMARY' || (peer && peer.assignmentRole !== 'REVIEWER')) {
+    throw new Error('Chat requires one author and at most one peer.');
   }
-  if (wave.assignments.some((assignment) => !assignment.required)) {
-    throw new Error('Optional discourse assignments are not supported in v1.');
-  }
-  const required = wave.assignments;
-  assertDiscoursePolicyRoster(wave.policy, required.length);
-  if (wave.policy === 'CHAT') {
-    if (required[0]?.assignmentRole !== 'PRIMARY' || (required.length === 2 && required[1]?.assignmentRole !== 'REVIEWER')) {
-      throw new Error('Chat requires one author and at most one peer.');
-    }
-  } else if (wave.policy === 'TEAM') {
-    if (isAdaptiveTeam(wave)) {
-      if (required.filter((assignment) => assignment.assignmentRole === 'AUTHOR').length !== 2 ||
-        required.filter((assignment) => assignment.assignmentRole === 'COMPARATOR').length !== 1) {
-        throw new Error('Adaptive Team requires two equal authors and one comparator.');
-      }
-      return;
-    }
-    const primaries = required.filter((assignment) => assignment.assignmentRole === 'PRIMARY');
-    const reviewers = required.filter((assignment) => assignment.assignmentRole === 'REVIEWER');
-    if (primaries.length !== 1 || reviewers.length !== 2 || wave.assignments.length !== 3) {
-      throw new Error('A v1 Team wave requires one primary and two required reviewers.');
-    }
-  } else if (wave.policy === 'PANEL') {
-    if (
-      required.some((assignment) => assignment.assignmentRole !== 'PANELIST')
-    ) {
-      throw new Error('A Panel wave requires required panelists.');
-    }
+  if (author!.stableParticipantId === peer?.stableParticipantId) {
+    throw new Error('A discourse wave cannot assign the same participant twice.');
   }
 }
 
-function assertJobMatchesPolicy(
-  wave: DiscourseResponseWaveRecord,
-  job: DiscourseAgentJobRecord
-): void {
-  const role = job.assignment.assignmentRole;
-  if (isAdaptiveTeam(wave)) {
-    if ((role === 'AUTHOR' && ['ANSWER', 'RESPOND'].includes(job.role)) ||
-      (role === 'COMPARATOR' && job.role === 'COMPARE')) return;
-    throw new Error('Adaptive Team job does not match its assignment.');
-  }
-  const valid =
-    (wave.policy === 'CHAT' && job.role === 'ANSWER' &&
-      ((role === 'REVIEWER' && job.phase === 1) || (role === 'PRIMARY' && job.phase === (wave.assignments.length === 2 ? 2 : 1)))) ||
-    (wave.policy === 'TEAM' &&
-      ((role === 'PRIMARY' && (job.role === 'ANSWER' || job.role === 'CORRECT')) ||
-        (role === 'REVIEWER' && job.role === 'CRITIQUE'))) ||
-    (wave.policy === 'PANEL' && role === 'PANELIST' && job.role === 'ANSWER') ||
-    (wave.policy === 'DIRECT' && role === 'PRIMARY' && job.role === 'ANSWER') ||
-    (wave.policy === 'TARGETED_REVIEW' && role === 'REVIEWER' && job.role === 'CRITIQUE') ||
-    (wave.policy === 'TARGETED_REPLY' &&
-      role === 'RESPONDENT' &&
-      job.role === 'TARGETED_REPLY') ||
-    (wave.policy === 'SYNTHESIS' &&
-      role === 'SYNTHESIZER' &&
-      job.role === 'SYNTHESIZE');
-  if (!valid) {
-    throw new Error('Discourse job role is incompatible with its wave policy assignment.');
-  }
+/** The peer works first, and the author answers after it. */
+function assertJobMatchesAssignment(wave: DiscourseResponseWaveRecord, job: DiscourseAgentJobRecord): void {
+  const phase = job.assignment.assignmentRole === 'PRIMARY' && wave.assignments.length === 2 ? 2 : 1;
+  if (job.phase !== phase) throw new Error('A discourse job does not match its place in the response.');
 }
 
 function assertWaveSettlementPair(
@@ -722,7 +474,7 @@ function assertWaveSettlementPair(
 ): void {
   const allowed: Readonly<Record<DiscourseWaveOutcome, readonly DiscourseWaveSettlementReason[]>> = {
     COMPLETE: ['COMPLETED'],
-    PARTIAL: ['COMPLETED', 'FAILED', 'STOPPED', 'SUPERSEDED', 'NEEDS_EVIDENCE', 'NEEDS_USER', 'OPEN_DISAGREEMENT', 'TURN_LIMIT', 'TIME_LIMIT', 'NO_NEW_BASIS'],
+    PARTIAL: ['FAILED', 'STOPPED', 'SUPERSEDED', 'TIME_LIMIT'],
     NO_RESPONSE: ['FAILED'],
     CANCELED: ['USER_CANCELED', 'STOPPED', 'SUPERSEDED'],
     STALE: ['CONTEXT_CHANGED'],
@@ -738,27 +490,6 @@ function settled(
   settlementReason: DiscourseWaveSettlementReason
 ): DiscourseWaveAggregate {
   return { status: 'SETTLED', outcome, settlementReason };
-}
-
-function assertResultMatchesRole(
-  role: DiscourseAgentJobRecord['role'],
-  result: DiscourseJobResult
-): void {
-  const expected =
-    role === 'CRITIQUE'
-      ? 'REVIEW'
-      : role === 'CORRECT'
-        ? 'CORRECTION'
-        : role === 'COMPACT_HISTORY'
-          ? 'COMPACTION'
-          : 'CONTRIBUTION';
-  if (result.kind !== expected) {
-    throw new Error(`Discourse ${role} jobs require a ${expected} result.`);
-  }
-  if ((role === 'COMPARE' || role === 'RESPOND') && (result.kind !== 'CONTRIBUTION' ||
-    result.team?.kind !== (role === 'COMPARE' ? 'COMPARISON' : 'RESPONSE'))) {
-    throw new Error('Adaptive Team jobs require their parsed structured result.');
-  }
 }
 
 function assertTransition<T extends string>(

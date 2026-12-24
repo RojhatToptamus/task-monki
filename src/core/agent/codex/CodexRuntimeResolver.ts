@@ -18,9 +18,14 @@ import {
   parseCodexVersionOutput
 } from './CodexRuntimeVersion';
 import { CODEX_ENVIRONMENT_POLICY } from './CodexEnvironmentPolicy';
+import { CODEX_PROTOCOL_RUNTIME_VERSION } from './protocol/metadata';
 
 export const TASK_MONKI_CODEX_BIN_ENV = 'TASK_MONKI_CODEX_BIN';
 
+/**
+ * The App Server methods every connection's turns call, which the probe requires. It asks
+ * for nothing else: a Codex that answers these runs, whatever its version.
+ */
 export const TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS = [
   'account/read',
   'model/list',
@@ -28,14 +33,15 @@ export const TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS = [
   'thread/resume',
   'thread/fork',
   'thread/read',
-  'thread/goal/get',
-  'thread/goal/set',
-  'collaborationMode/list',
   'turn/start',
   'turn/steer',
-  'turn/interrupt',
-  'review/start'
+  'turn/interrupt'
 ] as const;
+
+/** The words a Codex newer than the bindings is refused in, where it lacks a method Task Monki calls. */
+export function codexTooNewMessage(version: string): string {
+  return `Codex ${version} is newer than Task Monki supports (${CODEX_PROTOCOL_RUNTIME_VERSION}).`;
+}
 
 export type TaskMonkiCodexAppServerMethod =
   (typeof TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS)[number];
@@ -43,6 +49,7 @@ export type TaskMonkiCodexAppServerMethod =
 export type CodexRuntimeCandidateSource =
   | 'config'
   | 'environment'
+  | 'bundled'
   | 'path'
   | 'codex-app-bundle'
   | 'vscode-extension-bundle';
@@ -63,6 +70,11 @@ export interface CodexAppServerLaunch {
 export interface CodexAppServerCompatibility {
   launch: CodexAppServerLaunch;
   requiredMethods: TaskMonkiCodexAppServerMethod[];
+  /**
+   * Whether the experimental API answers `collaborationMode/list`: the gate for sending the
+   * experimental `turn/start.collaborationMode` extension. False where it could not be shown.
+   */
+  collaborationModes: boolean;
 }
 
 export interface ResolvedCodexRuntime {
@@ -79,14 +91,36 @@ export interface CodexRuntimeProbeResult {
   version?: string;
   launch?: CodexAppServerLaunch;
   missingMethods?: TaskMonkiCodexAppServerMethod[];
+  /** It lacks a method Task Monki calls, and its version is newer than the bindings'. */
+  tooNew?: true;
+  /** Its App Server answers `collaborationMode/list` (see `CodexAppServerCompatibility`). */
+  collaborationModes?: boolean;
   detail: string;
 }
 
 export interface CodexRuntimeResolverOptions {
+  /** A path named in Settings › Agents: the only Codex probed when set. */
   executable?: string;
   cwd: string;
   environment?: NodeJS.ProcessEnv;
   requestTimeoutMs?: number;
+  /**
+   * Whether the person's own Codex is looked for on PATH, in Codex.app and in editor
+   * extensions: only for a runtime's system connection, which writes their home.
+   * Defaults to true.
+   */
+  discover?: boolean;
+  /**
+   * The Codex the app ships: what a connection Task Monki signs in runs when no path or
+   * `TASK_MONKI_CODEX_BIN` names one. Not used where `discover` is on.
+   */
+  bundledExecutable?: string;
+  /**
+   * Folders of Task Monki's own install, such as its `node_modules` and its packaged resources.
+   * Discovery never takes a Codex inside one, nor the bundled executable, by real path: the
+   * person's own Codex is never Task Monki's copy.
+   */
+  ownInstallRoots?: readonly string[];
   pathEntries?: string[];
   appBundleCandidates?: string[];
   extensionRoots?: string[];
@@ -103,9 +137,22 @@ interface JsonRpcResponse {
 }
 
 export class CodexRuntimeResolutionError extends Error {
+  /**
+   * Why no Codex runs, as a connection says it: `RUNTIME_TOO_NEW` when the person's own
+   * Codex, the first found, lacks a method Task Monki calls and is newer than the bindings; else
+   * `RUNTIME_UNAVAILABLE`.
+   */
+  readonly code: 'RUNTIME_TOO_NEW' | 'RUNTIME_UNAVAILABLE';
+  /** The person's own Codex's version: the first whose version was read, in discovery order. None where no Codex was found. */
+  readonly foundVersion: string | undefined;
+
   constructor(readonly diagnostics: CodexRuntimeProbeResult[]) {
-    super(formatResolutionError(diagnostics));
+    const own = diagnostics.find((result) => result.version);
+    const tooNew = own?.tooNew ? own.version : undefined;
+    super(tooNew ? codexTooNewMessage(tooNew) : formatResolutionError(diagnostics));
     this.name = 'CodexRuntimeResolutionError';
+    this.code = tooNew ? 'RUNTIME_TOO_NEW' : 'RUNTIME_UNAVAILABLE';
+    this.foundVersion = own?.version;
   }
 }
 
@@ -117,32 +164,28 @@ export async function resolveCodexRuntime(
     throw new CodexRuntimeResolutionError([]);
   }
 
+  // The first compatible Codex in discovery order runs: a named one, else the `codex` the person's
+  // terminal runs (PATH in order), then Codex.app, then editor extensions. It keeps their home, so
+  // none after it is probed; an incompatible one before it is skipped. A Codex newer than
+  // the bindings runs where the methods Task Monki calls work.
   const diagnostics: CodexRuntimeProbeResult[] = [];
   for (const candidate of candidates) {
-    diagnostics.push(await probeCodexRuntime(candidate, options));
+    const result = await probeCodexRuntime(candidate, options);
+    diagnostics.push(result);
+    if (!result.compatible || !result.version || !result.launch) continue;
+    return {
+      executable: candidate.executable,
+      source: candidate.source,
+      version: result.version,
+      compatibility: {
+        launch: result.launch,
+        requiredMethods: [...TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS],
+        collaborationModes: result.collaborationModes === true
+      },
+      diagnostics
+    };
   }
-
-  const explicitRequested = candidates.some((candidate) => candidate.explicit);
-  const compatible = diagnostics.filter((result) => result.compatible);
-  const selectable = explicitRequested
-    ? compatible.filter((result) => result.candidate.explicit)
-    : compatible;
-  const selected = explicitRequested ? selectable[0] : newestCompatible(selectable);
-
-  if (!selected?.version || !selected.launch) {
-    throw new CodexRuntimeResolutionError(diagnostics);
-  }
-
-  return {
-    executable: selected.candidate.executable,
-    source: selected.candidate.source,
-    version: selected.version,
-    compatibility: {
-      launch: selected.launch,
-      requiredMethods: [...TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS]
-    },
-    diagnostics
-  };
+  throw new CodexRuntimeResolutionError(diagnostics);
 }
 
 export async function discoverCodexRuntimeCandidates(
@@ -171,34 +214,78 @@ export async function discoverCodexRuntimeCandidates(
       return;
     }
     seen.add(key);
-    candidates.push({ executable: resolved, source, explicit, detail });
+    // A link is launched by its target, its real path: Codex's filesystem sandbox helper runs the
+    // path Codex was started by under `sandbox-exec`, which refuses a link such as the standalone
+    // installer's `~/.local/bin/codex` (`execvp() ... Operation not permitted`, Codex 0.160.0), so a
+    // Codex started through one fails its first sandboxed read.
+    const link = (await fs.lstat(resolved).catch(() => undefined))?.isSymbolicLink();
+    candidates.push({ executable: link ? key : resolved, source, explicit, detail });
   };
 
   await add(options.executable, 'config', true);
   await add(environment[TASK_MONKI_CODEX_BIN_ENV], 'environment', true, TASK_MONKI_CODEX_BIN_ENV);
+  // A named Codex is the only one discovered and probed: none found on PATH, in an app bundle or
+  // in an editor extension runs, not even for diagnostics.
+  if (options.executable?.trim() || environment[TASK_MONKI_CODEX_BIN_ENV]?.trim()) return candidates;
+  // A connection Task Monki signs in runs the bundled Codex; only the system connection runs the
+  // person's own, where one is found.
+  if (options.discover === false) {
+    await add(options.bundledExecutable, 'bundled', false);
+    return candidates;
+  }
 
+  const ownInstall = await ownInstallPaths(options);
+  const discovered = async (executable: string, source: CodexRuntimeCandidateSource) => {
+    if (!(await isOwnInstall(executable, ownInstall))) await add(executable, source, false);
+  };
   for (const candidate of await pathCodexCandidates(options.pathEntries, environment)) {
-    await add(candidate, 'path', false);
+    await discovered(candidate, 'path');
   }
 
   for (const candidate of options.appBundleCandidates ?? defaultCodexAppBundleCandidates()) {
-    await add(candidate, 'codex-app-bundle', false);
+    await discovered(candidate, 'codex-app-bundle');
   }
 
   for (const candidate of await extensionCodexCandidates(
     options.extensionRoots ?? defaultExtensionRoots()
   )) {
-    await add(candidate, 'vscode-extension-bundle', false);
+    await discovered(candidate, 'vscode-extension-bundle');
   }
 
   return candidates;
+}
+
+/** Task Monki's own install, by real path: its folders and its bundled Codex. */
+async function ownInstallPaths(
+  options: Pick<CodexRuntimeResolverOptions, 'ownInstallRoots' | 'bundledExecutable'>
+): Promise<{ roots: string[]; executables: Set<string> }> {
+  const roots = await Promise.all(
+    (options.ownInstallRoots ?? []).filter((root) => root.trim()).map(candidateKey)
+  );
+  const executables = new Set(
+    options.bundledExecutable?.trim() ? [await candidateKey(options.bundledExecutable)] : []
+  );
+  return { roots, executables };
+}
+
+/** Whether a found Codex is Task Monki's own copy: a shim that resolves into it counts too. */
+async function isOwnInstall(
+  executable: string,
+  own: { roots: readonly string[]; executables: ReadonlySet<string> }
+): Promise<boolean> {
+  const real = await candidateKey(executable);
+  if (own.executables.has(real)) return true;
+  return own.roots.some((root) => {
+    const relative = path.relative(root, real);
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  });
 }
 
 export async function probeCodexRuntime(
   candidate: CodexRuntimeCandidate,
   options: Pick<CodexRuntimeResolverOptions, 'cwd' | 'environment' | 'requestTimeoutMs'>
 ): Promise<CodexRuntimeProbeResult> {
-  let version: string | undefined;
+  let version: string;
   try {
     version = await probeCodexVersion(candidate.executable, options.cwd, options.environment);
   } catch (error) {
@@ -235,17 +322,21 @@ export async function probeCodexRuntime(
         compatible: true,
         version,
         launch,
+        collaborationModes: capabilityResult.collaborationModes,
         detail: `Compatible Codex App Server via ${launch.form}.`
       };
     }
     lastDetail = capabilityResult.detail;
     if (capabilityResult.missingMethods?.length) {
+      // A Codex newer than the bindings that dropped a method Task Monki calls is too new for it.
+      const tooNew = compareCodexVersions(version, CODEX_PROTOCOL_RUNTIME_VERSION) > 0;
       return {
         candidate,
         compatible: false,
         version,
         launch,
         missingMethods: capabilityResult.missingMethods,
+        ...(tooNew ? { tooNew: true as const } : {}),
         detail: `Codex App Server is missing required methods: ${capabilityResult.missingMethods.join(', ')}.`
       };
     }
@@ -336,7 +427,7 @@ async function probeJsonRpcCapabilities(
   launch: CodexAppServerLaunch,
   options: Pick<CodexRuntimeResolverOptions, 'environment' | 'requestTimeoutMs'>
 ): Promise<
-  | { ok: true }
+  | { ok: true; collaborationModes: boolean }
   | {
       ok: false;
       detail: string;
@@ -448,6 +539,12 @@ async function probeJsonRpcCapabilities(
 
     const missingMethods: TaskMonkiCodexAppServerMethod[] = [];
     let permissionProfileProblem: string | undefined;
+    // Not required: the gate for the experimental `turn/start.collaborationMode`. Any error, a
+    // method not found or an experimental API it does not grant, shows none (fail closed).
+    const collaborationModes = request('collaborationMode/list', {}).then(
+      (response) => !response.error,
+      () => false
+    );
     await Promise.all(
       TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS.map(async (method) => {
         const response = await request(
@@ -483,7 +580,7 @@ async function probeJsonRpcCapabilities(
         incompatible: true
       };
     }
-    return { ok: true };
+    return { ok: true, collaborationModes: await collaborationModes };
   } catch (error) {
     return {
       ok: false,
@@ -508,7 +605,14 @@ async function probeJsonRpcCapabilities(
     } catch (cause) {
       cleanupFailure = cause;
     }
-    await fs.rm(codexHome, { recursive: true, force: true });
+    // On Windows taskkill only starts ending the launcher's children, and one may still hold
+    // this directory as its working directory after cmd.exe exits; removal retries meanwhile.
+    await fs.rm(codexHome, {
+      recursive: true,
+      force: true,
+      maxRetries: process.platform === 'win32' ? 10 : 0,
+      retryDelay: 100
+    });
     if (cleanupFailure) throw cleanupFailure;
   }
 }
@@ -544,15 +648,7 @@ function capabilityProbeParams(
     case 'thread/resume':
     case 'thread/read':
     case 'thread/fork':
-    case 'thread/goal/get':
       return { threadId: '__task_monki_capability_probe_missing_thread__' };
-    case 'thread/goal/set':
-      return {
-        threadId: '__task_monki_capability_probe_missing_thread__',
-        objective: 'Task Monki App Server compatibility probe'
-      };
-    case 'collaborationMode/list':
-      return {};
     case 'turn/start':
       return {
         threadId: '__task_monki_capability_probe_missing_thread__',
@@ -565,11 +661,6 @@ function capabilityProbeParams(
       };
     case 'turn/interrupt':
       return { threadId: '__task_monki_capability_probe_missing_thread__' };
-    case 'review/start':
-      return {
-        threadId: '__task_monki_capability_probe_missing_thread__',
-        delivery: 'inline'
-      };
   }
 }
 
@@ -762,15 +853,6 @@ async function canAccess(candidate: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function newestCompatible(results: CodexRuntimeProbeResult[]): CodexRuntimeProbeResult | undefined {
-  return [...results].sort((left, right) => {
-    if (!left.version || !right.version) {
-      return 0;
-    }
-    return compareCodexVersions(right.version, left.version);
-  })[0];
 }
 
 function formatResolutionError(diagnostics: CodexRuntimeProbeResult[]): string {

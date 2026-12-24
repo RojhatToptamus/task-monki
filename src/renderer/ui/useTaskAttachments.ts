@@ -31,19 +31,32 @@ import {
   prepareImageAttachment
 } from '../model/taskAttachmentDraft';
 
-export interface UseTaskAttachmentsOptions {
-  enabled: boolean;
+/** Where a composer's files are staged. */
+export interface AttachmentStaging {
+  onStageBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
+  onDiscard(draftId: string): Promise<void>;
+}
+
+interface AttachmentOptionsBase {
   blocked: boolean;
   model?: AgentModel;
   validateModel?: boolean;
-  onStageBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
-  onDiscard(draftId: string): Promise<void>;
   onReadClipboardImage?(): Promise<ClipboardAttachmentImage | undefined>;
   initialDraft?: AttachmentDraftSnapshot;
   onReadDraftAttachment?(attachmentId: string): Promise<AttachmentContent>;
   preserveDraftOnClose?: boolean;
   onPersistDraft?(draftId: string | undefined): Promise<void>;
 }
+
+/**
+ * A composer that takes files has where to stage them; one that takes none (a runner task's)
+ * has nowhere, and takes no file.
+ */
+export type UseTaskAttachmentsOptions = AttachmentOptionsBase &
+  ((AttachmentStaging & { enabled: boolean }) | { enabled: false; onStageBatch?: undefined; onDiscard?: undefined });
+
+/** A composer's files as its page gives them, with where they are staged. */
+export type AttachmentComposerOptions = Omit<AttachmentOptionsBase, 'blocked' | 'preserveDraftOnClose'> & AttachmentStaging & { enabled: boolean };
 
 export interface TaskAttachmentController {
   items: AttachmentComposerItem[];
@@ -60,6 +73,8 @@ export interface TaskAttachmentController {
   draftError?: string;
   flushDraft(): Promise<string | undefined>;
   interactionBlocked: boolean;
+  /** Removing a file waits only on the draft itself, never on adding being off. */
+  removeBlocked: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   closedRef: MutableRefObject<boolean>;
   selectFiles(event: ChangeEvent<HTMLInputElement>): void;
@@ -133,7 +148,7 @@ export function useTaskAttachments(
     );
     knownDraftIdsRef.current = new Set(retainedDraftId ? [retainedDraftId] : []);
     await Promise.all(
-      discardIds.map((draftId) => discardRef.current(draftId).catch(() => undefined))
+      discardIds.map((draftId) => discardRef.current?.(draftId).catch(() => undefined))
     );
   }, []);
 
@@ -210,35 +225,44 @@ export function useTaskAttachments(
     durableRevisionRef.current = restoredRevision;
     setDraftRestoreFailed(false);
     setIsRestoringDraft(true);
-    void Promise.all(
-      draft.attachments.map(async (record) => {
-        const content = await options.onReadDraftAttachment!(record.id);
-        if (
-          content.attachmentId !== record.id ||
-          content.displayName !== record.displayName ||
-          content.kind !== record.kind ||
-          content.mediaType !== record.mediaType ||
-          content.byteCount !== record.byteCount ||
-          content.bytes.byteLength !== record.byteCount
-        ) {
-          throw new Error('Saved draft attachment metadata changed.');
-        }
-        const file = new File([content.bytes], content.displayName, {
-          type: content.mediaType
-        });
-        return {
-          clientId: nextClientId(sequenceRef),
-          clientToken: record.clientToken ?? createAttachmentClientToken(),
-          file,
-          kind: record.kind,
-          status: 'ready' as const,
-          previewUrl:
-            record.kind === 'image' && typeof URL.createObjectURL === 'function'
-              ? URL.createObjectURL(file)
-              : undefined
-        };
-      })
-    )
+    const restoreOne = async (record: (typeof draft.attachments)[number]): Promise<AttachmentComposerItem> => {
+      const content = await options.onReadDraftAttachment!(record.id);
+      if (
+        content.attachmentId !== record.id ||
+        content.displayName !== record.displayName ||
+        content.kind !== record.kind ||
+        content.mediaType !== record.mediaType ||
+        content.byteCount !== record.byteCount ||
+        content.bytes.byteLength !== record.byteCount
+      ) {
+        throw new Error('Saved draft attachment metadata changed.');
+      }
+      const file = new File([content.bytes], content.displayName, {
+        type: content.mediaType
+      });
+      return {
+        clientId: nextClientId(sequenceRef),
+        clientToken: record.clientToken ?? createAttachmentClientToken(),
+        file,
+        kind: record.kind,
+        status: 'ready' as const,
+        previewUrl:
+          record.kind === 'image' && typeof URL.createObjectURL === 'function'
+            ? URL.createObjectURL(file)
+            : undefined
+      };
+    };
+    // One at a time: the host reads at most two attachments at once and refuses more.
+    void (async () => {
+      const restored: AttachmentComposerItem[] = [];
+      try {
+        for (const record of draft.attachments) restored.push(await restoreOne(record));
+      } catch (error) {
+        for (const item of restored) releasePreview(item);
+        throw error;
+      }
+      return restored;
+    })()
       .then((restored) => {
         if (closedRef.current) {
           for (const item of restored) releasePreview(item);
@@ -323,7 +347,8 @@ export function useTaskAttachments(
     [addFiles, options.enabled, options.onReadClipboardImage]
   );
 
-  const interactionBlocked = options.blocked || !options.enabled || isRestoringDraft;
+  const removeBlocked = Boolean(options.blocked) || isRestoringDraft;
+  const interactionBlocked = removeBlocked || !options.enabled;
   const dragEnter = useCallback((event: DragEvent<HTMLElement>) => {
     if (!dragContainsFiles(event)) return;
     event.preventDefault();
@@ -395,6 +420,8 @@ export function useTaskAttachments(
           bytes: await file.arrayBuffer()
         });
       }
+      // Files are only taken where they can be staged.
+      if (!options.onStageBatch) throw new Error('Files are not taken here.');
       const draft = await options.onStageBatch({ attachments });
       draftIdRef.current = draft.id;
       knownDraftIdsRef.current.add(draft.id);
@@ -448,7 +475,7 @@ export function useTaskAttachments(
     const currentDraftId = draftIdRef.current;
     if (currentDraftId && currentDraftId !== durableDraftIdRef.current) {
       knownDraftIdsRef.current.delete(currentDraftId);
-      await discardRef.current(currentDraftId).catch(() => undefined);
+      await discardRef.current?.(currentDraftId).catch(() => undefined);
     }
     draftIdRef.current = durableDraftIdRef.current;
     preparedRevisionRef.current = durableRevisionRef.current;
@@ -474,7 +501,7 @@ export function useTaskAttachments(
         setOverflowError(undefined);
         setDraftError(undefined);
       }
-      if (!selection) await Promise.all(obsoleteDraftIds.map((draftId) => discardRef.current(draftId).catch(() => undefined)));
+      if (!selection) await Promise.all(obsoleteDraftIds.map((draftId) => discardRef.current?.(draftId).catch(() => undefined)));
     });
     persistTail.current = operation;
     return selection ? operation.then(async () => { await flushDraft(); }) : operation;
@@ -496,6 +523,7 @@ export function useTaskAttachments(
     draftError,
     flushDraft,
     interactionBlocked,
+    removeBlocked,
     inputRef,
     closedRef,
     selectFiles,

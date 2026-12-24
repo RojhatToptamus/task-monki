@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import type {
   AgentExecutionContext,
   AgentOwnerScope,
@@ -178,12 +178,12 @@ describe('Agent runtime persistence across restarts and transactions', () => {
       'shared-event:start'
     );
     const event = createDomainEvent({
-      type: 'PROCESS_STARTED',
+      type: 'AGENT_ACTIVITY_RECEIVED',
       taskId: taskOwner.taskId,
       iterationId: session.taskContext!.iterationId,
       runId: run.id,
-      source: 'process',
-      payload: {}
+      source: 'provider',
+      payload: { eventType: 'turn/started' }
     });
     let rejectProjection = true;
     const runtime = fixture.store.taskAgentRuntimeAccess(async (projected) => {
@@ -405,7 +405,7 @@ interface RuntimeFixture {
 }
 
 async function createFixture(): Promise<RuntimeFixture> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-sqlite-runtime-'));
+  const root = await testDirectory('task-monki-sqlite-runtime-');
   let database = await AppDatabase.open(path.join(root, 'task-monki.sqlite'));
   const managedFiles = new ManagedFileStore(path.join(root, 'managed-files'));
   let store = new SqliteAgentRuntimeStore(
@@ -543,7 +543,7 @@ async function seedTask(database: AppDatabase, taskId: string): Promise<void> {
       `INSERT INTO repositories (
          id, kind, name, path, status, remotes_json, payload_json,
          record_revision, created_at, updated_at
-       ) VALUES (?, 'USER_REGISTERED', 'Repository', '/tmp/repository', 'READY', '[]', '{}', 1, ?, ?)`,
+       ) VALUES (?, 'FOLDER', 'Repository', '/tmp/repository', 'READY', '[]', '{}', 1, ?, ?)`,
       ['repository-shared-event', now, now]
     );
     transaction.run(

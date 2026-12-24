@@ -1,5 +1,6 @@
 import http from 'node:http';
 import net from 'node:net';
+import type { Duplex } from 'node:stream';
 
 export interface DesignBrowserLease {
   origin: string;
@@ -92,9 +93,10 @@ export async function openDesignBrowserProxy(input: {
   server.maxConnections = 64;
   server.on('connection', track);
   server.on('connect', (_request, socket) =>
-    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+    takeOver(socket).end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
   );
   server.on('upgrade', (request, socket, head) => {
+    takeOver(socket);
     const selected = destination(request);
     void input.isCurrent().then(
       (current) => {
@@ -157,6 +159,17 @@ export async function openDesignBrowserProxy(input: {
       );
     }
   };
+}
+
+/**
+ * A CONNECT's or an upgrade's connection, which the server hands over without the error handling of
+ * an ordinary request: the browser resetting it (as it gives up on a page, while the lease is
+ * checked or after a refusal) would otherwise raise an error nothing hears, which ends the process.
+ * From here on a failure ends this connection alone; the handler's own listeners still hear it.
+ */
+function takeOver<T extends Duplex>(socket: T): T {
+  socket.on('error', () => socket.destroy());
+  return socket;
 }
 
 function localOrigin(value: string): URL {

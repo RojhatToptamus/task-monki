@@ -1,13 +1,11 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { writeNodeExecutable } from '../../../testSupport/fakeExecutable';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import { resolveOpenCodeRuntime } from './OpenCodeRuntimeResolver';
 
 describe('OpenCodeRuntimeResolver', () => {
   it('accepts the discovered OpenCode serve contract without a version allowlist', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-opencode-resolver-'));
+    const directory = await testDirectory('task-monki-opencode-resolver-');
     const executable = await writeNodeExecutable(
       directory,
       'opencode',

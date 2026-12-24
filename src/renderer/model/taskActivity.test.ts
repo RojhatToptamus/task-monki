@@ -201,7 +201,7 @@ describe('task activity model', () => {
 
     expect(view.items.map((item) => item.title)).toEqual([
       'Implementation completed',
-      'Implementation needs another pass'
+      'Needs retry'
     ]);
     // History states the observed reason; what to do about it is the Now panel's job.
     expect(view.items[1].evidence).toEqual({
@@ -331,10 +331,25 @@ describe('task activity model', () => {
 
     // A reviewer asked, not the platform: the platform is the actor, the reviewer is named.
     expect(view.items.map((item) => `${item.actor}: ${item.title}`)).toEqual([
-      'Reviewer: Review requested changes',
+      'Reviewer: Review: needs changes',
       'GitHub: alice requested changes'
     ]);
     expect(view.items[0].evidence).toBeUndefined();
+  });
+
+  it('leaves a side question out of History, so its answer never reads as implementation', () => {
+    const view = buildOverviewTaskActivityViewModel({
+      provider: 'GITHUB',
+      task: taskFixture(),
+      runs: [run({ id: 'ask-run', mode: 'SIDE_QUESTION' })],
+      events: [
+        event('AGENT_RUN_STARTED', { mode: 'SIDE_QUESTION' }, { runId: 'ask-run' }),
+        event('AGENT_RUN_COMPLETED', {}, { runId: 'ask-run' })
+      ],
+      limit: 10
+    });
+
+    expect(view.items).toEqual([]);
   });
 
   it('names the uncommitted changes a running review reads with its commit', () => {
@@ -571,7 +586,7 @@ describe('task activity model', () => {
       events: [
         event(
           'IMPLEMENTATION_OUTCOME_BLOCKED',
-          { reason: 'No Git change.' },
+          { reason: 'No Git change.', cause: 'EXECUTION_REFUSED' },
           { runId: 'blocked-source' }
         ),
         event('AGENT_RUN_STARTED', { mode: 'FOLLOW_UP' }, { runId: 'continuation-run' })
@@ -580,8 +595,32 @@ describe('task activity model', () => {
     });
 
     expect(view.items.map((item) => item.title)).toEqual([
-      'Implementation needs another pass',
+      'Needs retry',
       'Continuing unfinished work'
+    ]);
+  });
+
+  // A turn is named by Task Monki's Git outcome, not by its mode alone.
+  it('names a completed turn that changed no file by that outcome', () => {
+    const view = buildOverviewTaskActivityViewModel({
+      provider: 'GITHUB',
+      task: taskFixture(),
+      runs: [
+        run({ id: 'edit', mode: 'FOLLOW_UP', status: 'COMPLETED' }),
+        run({ id: 'question', mode: 'FOLLOW_UP', status: 'COMPLETED' })
+      ],
+      events: [
+        event('AGENT_RUN_COMPLETED', {}, { runId: 'edit' }),
+        event('IMPLEMENTATION_OUTCOME_READY', { turnChanged: true }, { runId: 'edit' }),
+        event('AGENT_RUN_COMPLETED', {}, { runId: 'question' }),
+        event('IMPLEMENTATION_OUTCOME_READY', { turnChanged: false }, { runId: 'question' })
+      ],
+      limit: 10
+    });
+
+    expect(view.items.map((item) => item.title)).toEqual([
+      'Follow-up implementation completed',
+      'Follow-up changed no files'
     ]);
   });
 
@@ -704,6 +743,21 @@ describe('task activity model', () => {
     expect(view.items).toMatchObject([
       { actor: 'Git', title: 'Update with main requested', evidence: { summary: 'main at aaaaaaa' } },
       { actor: 'Git', title: 'Pull changes requested', evidence: { summary: 'feature at bbbbbbb' } }
+    ]);
+  });
+
+  it('keeps who a person\'s step was, as the host verified it, so a Runner task names them, never a claimed name', () => {
+    const dana = { kind: 'PERSON' as const, personId: 'usr_dana', displayName: 'Dana Reyes', verifiedBy: 'HUB_TOKEN' as const };
+    const ledger = buildTaskActivityLedger({ provider: 'GITHUB', task: taskFixture(), events: [
+      { ...event('TRANSITION_COMPLETED', { toPhase: 'REVIEW' }), actor: dana },
+      // A step a host recorded, or one made before anyone signed in, names no person.
+      { ...event('TRANSITION_COMPLETED', { toPhase: 'DONE' }), actor: { kind: 'HOST' as const, hostId: 'host_1' } },
+      event('TRANSITION_COMPLETED', { toPhase: 'ARCHIVED' })
+    ] });
+    expect(ledger.map(({ actor, person, title }) => ({ actor, person, title }))).toEqual([
+      { actor: 'User', person: { personId: 'usr_dana', displayName: 'Dana Reyes' }, title: 'Moved to review' },
+      { actor: 'User', person: undefined, title: 'Task marked done' },
+      { actor: 'User', person: undefined, title: 'Task archived' }
     ]);
   });
 });

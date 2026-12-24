@@ -39,6 +39,16 @@ describe('boundCheckLog', () => {
     const huge = boundCheckLog(`${'noise\n'.repeat(400_000)}##[error]The end failed.\nPost job cleanup.`);
     expect(huge.text.split('\n').slice(-1)).toEqual(['Error: The end failed.']);
     expect(huge.truncated).toBe(true);
+    // A log read only to its end begins inside a line, which goes, and earlier lines were left out.
+    expect(boundCheckLog('ise line\nRun npm test\n##[error]It failed.', undefined, true)).toEqual({ text: 'Run npm test\nError: It failed.', truncated: true });
+  });
+
+  // A job can print any number of GitLab section markers and leave them open.
+  it('reads a log of section markers left open in linear time, and still drops whole markers', () => {
+    expect(boundCheckLog('section_start:1700000000:build[collapsed=true]\rBuilding\nsection_end:1700000001:build\rdone').text).toBe('Building\ndone');
+    const started = performance.now();
+    boundCheckLog('section_start:1:a['.repeat(60_000));
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });
 

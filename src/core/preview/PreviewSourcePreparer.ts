@@ -381,6 +381,9 @@ async function exportExactCommitBlobs(input: {
     // The blob reader may be paused with unread output; close it before awaiting child close.
     child.stdout.destroy();
     await Promise.allSettled([exit, stderr]);
+    // Cancellation kills Git, so a read can fail on the ended output before the next
+    // cancellation check runs; report the cancellation that caused it.
+    throwIfAborted(input.signal);
     throw error;
   } finally {
     input.signal?.removeEventListener('abort', abort);

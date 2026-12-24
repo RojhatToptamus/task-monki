@@ -1,20 +1,23 @@
 import { isActiveRunStatus } from '../../model/agentSession';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreHorizontal } from 'lucide-react';
+import { Crosshair, MoreHorizontal } from 'lucide-react';
+import type { PreviewButtons } from '../../model/teamPreview';
 import type { AttemptSummary } from 'previewhost';
-import type { ApplicationPreviewSnapshot, PreviewConfigurationFile } from '../../../shared/applicationPreview';
+import type { PreviewConfigurationFile } from '../../../shared/applicationPreview';
+import type { TaskPreviewState } from '../../../shared/collab/domain';
 import type { WorktreeRecord } from '../../../shared/contracts';
-import { taskManagerApi as api } from '../../api/taskManagerClient';
+import type { PreviewReading } from '../../api/previewReads';
 import {
   previewBlockerCount,
   previewStatusRow,
+  sharedPreviewRow,
   type PreviewPrimaryAction,
   type PreviewSecondaryAction,
   type PreviewWorktreeAvailability
 } from '../../model/applicationPreviewPanel';
 import { applicationPreviewStatus } from '../../model/applicationPreviewStatus';
-import { previewAddress, previewRunRows, primaryService, type PreviewAddress } from '../../model/applicationPreviewRuns';
+import { latestRunMeta, previewAddress, previewRunRows, primaryService, type PreviewAddress } from '../../model/applicationPreviewRuns';
 import { DRAFT_REQUEST, investigationRequest } from '../../model/previewAgentRequests';
 import { initialPreviewAgentSelection, previewAgentUnavailableReason, type PreviewAgentSelection } from '../../model/previewAgentSelection';
 import { previewConfigurationChanges, type PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
@@ -27,6 +30,7 @@ import { ApplicationConfiguration, type ConfigurationView, type PreviewEditorDra
 import { ApplicationLogs } from './ApplicationLogs';
 import { PreviewAgentPanel } from './PreviewAgentPanel';
 import { FloatingSidePanel } from '../TaskSidePanel';
+import { Presence } from '../presence';
 import { OverviewSection } from '../TaskOverview';
 import { AgentMark } from '../UiIcons';
 import type { PreviewAgentConversation, PreviewAgentHost, PreviewProposalActions } from './PreviewAgentProps';
@@ -35,13 +39,25 @@ import { PreviewDiagnosisBlock, PreviewProjectFacts, PreviewRequirementsBlock, P
 import { openPreviewAddress, PreviewAddressActions } from './PreviewAddress';
 import { expected, message, PreviewDialog } from './previewPresentation';
 import { useNotify } from '../NotifyContext';
+import { usePreviewData } from './previewData';
+import { useHost } from '../hostContext';
+import { serves } from '../../api/hostClient';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
 
-function useApplicationPreview(taskId: string, enabled: boolean) {
-  const [snapshot, setSnapshot] = useState<ApplicationPreviewSnapshot>();
+/**
+ * The task's preview, read from its source while the panel shows: one read at a time, again
+ * after the source's wait, at once when the page comes back into view, when a run's log says it
+ * ended, or when `heard` (what the hub's directory last heard of it) changes.
+ */
+function usePreviewReading(taskId: string, enabled: boolean, heard?: TaskPreviewState) {
+  const source = usePreviewData();
+  const [reading, setReading] = useState<PreviewReading>();
   const [error, setError] = useState<string>();
   const readNow = useRef<() => void>(() => undefined);
+  // A run that starts moves on without the hub hearing of each step: it is read sooner.
+  const startingRef = useRef(false);
+  startingRef.current = heard === 'STARTING' || Boolean(reading?.snapshot?.status?.candidate);
   useEffect(() => {
     if (!enabled) return;
     let disposed = false;
@@ -57,16 +73,16 @@ function useApplicationPreview(taskId: string, enabled: boolean) {
       clearTimeout(timer);
       reading = true;
       try {
-        const value = await api.getApplicationPreview({ taskId });
+        const value = await source.read(taskId);
         if (!disposed) {
-          setSnapshot(value);
+          setReading(value);
           setError(undefined);
         }
       } catch (cause) {
         if (!disposed) setError(message(cause));
       }
       reading = false;
-      if (!disposed) timer = setTimeout(() => void read(), refreshPending ? 0 : 1000);
+      if (!disposed) timer = setTimeout(() => void read(), refreshPending ? 0 : source.statusPollMs(startingRef.current));
       refreshPending = false;
     }
     const visible = () => {
@@ -74,16 +90,18 @@ function useApplicationPreview(taskId: string, enabled: boolean) {
       if (document.visibilityState === 'visible') void read();
     };
     readNow.current = () => void read();
+    const stopEnded = source.onRunEnded?.(() => void read());
     void read();
     document.addEventListener('visibilitychange', visible);
     return () => {
       disposed = true;
       readNow.current = () => undefined;
+      stopEnded?.();
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [taskId, enabled]);
-  return { snapshot, error, refresh: () => readNow.current() };
+  }, [taskId, enabled, source, heard]);
+  return { reading, snapshot: reading?.snapshot ?? undefined, error, refresh: () => readNow.current() };
 }
 
 export function worktreeAvailability(worktree: WorktreeRecord | undefined, pending: boolean): PreviewWorktreeAvailability {
@@ -98,11 +116,24 @@ export function worktreeAvailability(worktree: WorktreeRecord | undefined, pendi
  * The Overview's Preview section: the state and since when, then the serving addresses. Without a
  * serving run, the line says how the last run ended. The section link opens the Preview tab.
  */
-export function ApplicationPreviewOverview({ taskId, onOpen }: { taskId: string; onOpen(): void }) {
-  const { snapshot, error } = useApplicationPreview(taskId, true);
+export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: previewWindow }: {
+  taskId: string;
+  onOpen(): void;
+  /** A runner task's: read while its runner answers and has a preview set up. */
+  runner?: { online: boolean; away?: string; state: TaskPreviewState };
+  /** A runner task's app opens in this client's preview window, and Point points at it there, in place of its addresses. */
+  window?: PreviewButtons & { onOpen(): void; onPoint(): void };
+}) {
+  const { ops } = useHost();
+  const reasonId = useId();
+  const { snapshot, error } = usePreviewReading(taskId, runner ? runner.online && runner.state !== 'UNAVAILABLE' : true, runner?.state);
   const notify = useNotify();
   if (!snapshot?.status && !error) return null;
+  // A runner's preview read before it went away, or before its setup went, is not where it stands now.
+  if (runner && (!runner.online || runner.state === 'UNAVAILABLE')) return null;
   const status = snapshot?.status;
+  // A runner's preview is Ready, and serving since, only once its hub serves it: the card and its window button read one state.
+  const reachable = !runner || runner.state === 'SERVING';
   const serving = status?.active;
   const services = serving
     ? Object.keys(serving.services ?? {}).flatMap((id) => {
@@ -113,17 +144,31 @@ export function ApplicationPreviewOverview({ taskId, onOpen }: { taskId: string;
   // A single application needs no name beside its address; named services are rows.
   const application = serving && !Object.keys(serving.services ?? {}).length ? previewAddress(status) : undefined;
   const last = previewRunRows(status, !!snapshot?.restoredRun)[0];
-  const servingSince = serving ? previewRunRows(status, false).find((run) => run.attempt.id === serving.id)?.time : undefined;
+  const servingSince = serving && reachable ? previewRunRows(status, false).find((run) => run.attempt.id === serving.id)?.time : undefined;
   const line = error
     ? error
     : serving
       ? servingSince ? `Since ${servingSince}` : undefined
       : last
         ? last.cause ? `Last run ${last.time}, ${last.cause}` : `Last run ${last.time}`
-        : 'No runs yet';
+        : 'No runs';
   const open = (address: PreviewAddress) => {
-    if (serving) void openPreviewAddress(taskId, serving.id, address).catch((cause) => notify(message(cause), 'error'));
+    if (serving) void openPreviewAddress(ops, taskId, serving.id, address).catch((cause) => notify(message(cause), 'error'));
   };
+  // A runner's app opens in this client's window, as on its Preview tab; why it cannot is said beside it.
+  const windowReason = previewWindow?.disabled ? previewWindow.reason : undefined;
+  const windowSteps = previewWindow && serving ? (
+    <div className="tm-preview-overview__steps">
+      {previewWindow.point ? (
+        <button type="button" className="outline-button button--sm" disabled={previewWindow.point.disabled} onClick={previewWindow.onPoint}>
+          <Crosshair size={13} aria-hidden="true" />Point
+        </button>
+      ) : null}
+      <button type="button" className="outline-button button--sm" disabled={previewWindow.disabled}
+        aria-describedby={windowReason ? reasonId : undefined} onClick={previewWindow.onOpen}>Open app</button>
+      {windowReason ? <span id={reasonId} className="tm-preview-overview__line">{windowReason}</span> : null}
+    </div>
+  ) : null;
   return (
       <OverviewSection
         title="Preview"
@@ -132,10 +177,10 @@ export function ApplicationPreviewOverview({ taskId, onOpen }: { taskId: string;
         aside={<button type="button" className="tm-osection__link" onClick={onOpen}>Open preview</button>}
       >
         <p className="tm-preview-overview__state">
-          <span>{error ? 'Unavailable' : applicationPreviewStatus(status, !!snapshot?.approval).label}</span>
+          <span>{error ? 'Unavailable' : applicationPreviewStatus(status, !!snapshot?.approval, reachable).label}</span>
           {line ? <span className="tm-preview-overview__line">{line}</span> : null}
         </p>
-        {application ? (
+        {previewWindow ? windowSteps : application ? (
           <PreviewAddressActions name="Application" address={application} onOpen={open} />
         ) : services.length ? (
           <dl className="tm-props">
@@ -147,7 +192,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen }: { taskId: string;
             ))}
           </dl>
         ) : null}
-        {services.length > 3 ? <p className="tm-preview-overview__more">{services.length - 3} more in Preview</p> : null}
+        {!previewWindow && services.length > 3 ? <p className="tm-preview-overview__more">{services.length - 3} more in Preview</p> : null}
       </OverviewSection>
   );
 }
@@ -166,10 +211,29 @@ export function ApplicationPreviewPanel({
   onPrepareWorktree,
   onReconnectCheckout,
   onModalOpenChange,
-  agentHost
+  agentHost,
+  controls = true,
+  runner,
+  onOpenApp,
+  window: previewWindow
 }: {
   taskId: string;
   projectName?: string;
+  /**
+   * The person runs the preview: its configuration, start, stop and approval where its host lets
+   * them approve, and its agent, as This computer's owner and a runner task's driver do.
+   * Otherwise it is read, not run, here.
+   */
+  controls?: boolean;
+  /** A runner task's: whether the runner answers now, and what the hub last heard the preview doing. */
+  runner?: { online: boolean; away?: string; state: TaskPreviewState };
+  /** Opens the serving app where this client opens it: a runner's through the hub's window. */
+  onOpenApp?(): void;
+  /**
+   * A runner task's preview window in this client: Point, and for those
+   * who do not run the preview, Open app too, with why it waits when the state does not say it.
+   */
+  window?: PreviewButtons & { onOpen(): void; onPoint(): void };
   /** The task worktree: the folder commands run in, and the state that decides whether Preview can run at all. */
   worktree?: WorktreeRecord;
   worktreePending?: boolean;
@@ -185,13 +249,24 @@ export function ApplicationPreviewPanel({
   /** Where the task page shows the Preview agent: its side sheet, open state and focus. */
   agentHost?: PreviewAgentHost;
 }) {
-  const availability = worktreeAvailability(worktree, worktreePending);
+  const { ops, facts, previewSecrets } = useHost();
+  // The host opens the serving app's addresses on this machine only where it is This computer.
+  const opensAddresses = serves(facts, 'openApplicationPreview');
+  // The task's worktree decides whether the preview can run at all.
+  const availability: PreviewWorktreeAvailability = controls ? worktreeAvailability(worktree, worktreePending) : { state: 'available' };
   const notify = useNotify();
-  const { snapshot, error: readError, refresh } = useApplicationPreview(taskId, !!worktree);
+  const { reading, snapshot, error: readError, refresh } = usePreviewReading(taskId, (runner ? runner.online : true) && (!controls || !!worktree), runner?.state);
   const projectDirectory = snapshot?.projectDirectory ?? worktree?.worktreePath;
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const [section, setSection] = useState<Section>('Activity');
+  // Opened from Activity, Logs takes the focus with it, so it never stays on a hidden button.
+  const focusLogs = useRef(false);
+  useEffect(() => {
+    if (!focusLogs.current || section !== 'Logs') return;
+    focusLogs.current = false;
+    document.getElementById('preview-tab-Logs')?.focus();
+  }, [section]);
   const [view, setView] = useState<ConfigurationView>('Configuration');
   const [draft, setDraft] = useState<PreviewEditorDraft>();
   const [previous, setPrevious] = useState<PreviewConfigurationFile>();
@@ -213,7 +288,20 @@ export function ApplicationPreviewPanel({
   const agentOpen = host.open;
   const [agentSelection, setAgentSelection] = useState<PreviewAgentSelection>();
   const [agentDraft, setAgentDraft] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
+  // A step the person may take keeps its place while its host is away, and waits: why is said once beside the steps (DESIGN.md §6.1).
+  const held = runner && !runner.online ? runner.away : undefined;
+  const heldId = useId();
+  const heldBy = held ? heldId : undefined;
+  const windowReasonId = useId();
+  const pointButton = previewWindow?.point ? (
+    <button type="button" className="outline-button" disabled={previewWindow.point.disabled} onClick={previewWindow.onPoint}>
+      <Crosshair size={16} aria-hidden="true" />Point
+    </button>
+  ) : null;
+  // A menu says a disabled item's reason inline, in the item (DESIGN.md §10).
+  const heldItems = (items: ActionMenuItem[]) => (held ? items.map((item) => (item.disabled ? { ...item, disabledReason: held } : item)) : items);
+  const busy = running || Boolean(held);
   const [actionError, setActionError] = useState<{ message: string; state: string }>();
   const [dismissed, setDismissed] = useState<string>();
   const [logSelection, setLogSelection] = useState<{ attemptId: string; source?: string; failure?: boolean }>();
@@ -225,7 +313,7 @@ export function ApplicationPreviewPanel({
   const proposal = proposals?.state?.draft;
   const selection = agent ? agentSelection ?? initialPreviewAgentSelection(agent.runs, agent.defaults) : undefined;
   const agentDisabledReason = agent && selection
-    ? agent.disabledReason ?? previewAgentUnavailableReason(selection, agent.runtimes)
+    ? agent.disabledReason ?? (agent.hostChooses ? undefined : previewAgentUnavailableReason(selection, agent.runtimes))
     : 'The Preview agent is not available here.';
   const questionPending = agent?.interactions.find((item) => item.status === 'PENDING');
   const status = snapshot?.status;
@@ -243,7 +331,15 @@ export function ApplicationPreviewPanel({
   const waitingForAgent = !!draft?.draftId && agentWorking;
   const editable = (!serving || !snapshot?.designAttempts?.includes(serving.id)) && !waitingForAgent;
   const available = availability.state === 'available';
-  const row = previewStatusRow({
+  // A run the runner canceled because it could not approve it: why is everyone's to read, its driver's first.
+  const stoppedLatest = reading?.stopped && reading.stopped.attemptId === latest?.id ? reading.stopped : undefined;
+  // A reader opens the preview while it starts or serves, or points while its window is open; with
+  // nothing to open, the tab offers nothing. Why it waits is said unless the status chip says it.
+  const chipShown = Boolean(controls || status || review || stoppedLatest);
+  const readerWindow = !controls && previewWindow && (runner?.state === 'STARTING' || runner?.state === 'SERVING' || previewWindow.point) ? previewWindow : undefined;
+  const windowReason = previewWindow?.reason && (previewWindow.reason !== previewWindow.stateReason || !chipShown) ? previewWindow.reason : undefined;
+  const row = !controls ? sharedPreviewRow(status, Boolean(review), Boolean(stoppedLatest)) : previewStatusRow({
+    stopped: Boolean(stoppedLatest),
     snapshot,
     unavailable: !!readError,
     worktree: availability,
@@ -275,7 +371,7 @@ export function ApplicationPreviewPanel({
   }
 
   async function run(action: () => Promise<unknown>) {
-    setBusy(true);
+    setRunning(true);
     setError(undefined);
     try {
       await action();
@@ -283,11 +379,11 @@ export function ApplicationPreviewPanel({
     } catch (cause) {
       setError(message(cause));
     } finally {
-      setBusy(false);
+      setRunning(false);
     }
   }
   async function loadFile(nextView: ConfigurationView = 'Configuration', createWhenMissing = false) {
-    const value = await api.readApplicationPreviewFile({ taskId });
+    const value = await ops.readApplicationPreviewFile({ taskId });
     setDraft(value.file ? { original: value.file, text: value.file.text } : createWhenMissing ? { text: STATIC_DRAFT } : undefined);
     setPrevious(value.previous);
     setReconciliation(value.reconciliation);
@@ -299,7 +395,7 @@ export function ApplicationPreviewPanel({
   useEffect(() => {
     if (!proposal || proposal.id === loadedProposal.current) return;
     let disposed = false;
-    void api.readApplicationPreviewFile({ taskId, draftId: proposal.id }).then(
+    void ops.readApplicationPreviewFile({ taskId, draftId: proposal.id }).then(
       (value) => {
         if (disposed) return;
         loadedProposal.current = proposal.id;
@@ -321,7 +417,7 @@ export function ApplicationPreviewPanel({
     const id = snapshot?.restartReview?.id;
     if (!id || restartChanges?.id === id) return;
     let disposed = false;
-    void api.readApplicationPreviewFile({ taskId }).then(
+    void ops.readApplicationPreviewFile({ taskId }).then(
       (value) => {
         if (disposed) return;
         setRestartChanges({ id, changes: value.previous && value.file ? previewConfigurationChanges(value.previous.text, value.file.text) : undefined });
@@ -338,7 +434,7 @@ export function ApplicationPreviewPanel({
   /** Sends one message to the Preview agent from outside its panel and shows the conversation. */
   async function requestAgent(text: string) {
     if (!agent || !selection) return;
-    const value = await api.readApplicationPreviewFile({ taskId });
+    const value = await ops.readApplicationPreviewFile({ taskId });
     if (value.files) {
       setConflicts(value.files);
       setSection('Configuration');
@@ -356,24 +452,28 @@ export function ApplicationPreviewPanel({
       const validation = await proposals.validate(taskId, draft.draftId, draft.text);
       if (validation.status !== 'VALID') throw new Error(validation.issues.map((issue) => issue.message).join('\n'));
       await proposals.accept(taskId, draft.draftId, draft.text);
-    } else await api.saveApplicationPreviewFile({ taskId, original: draft.original, text: draft.text });
-    const saved = await api.readApplicationPreviewFile({ taskId });
+    } else await ops.saveApplicationPreviewFile({ taskId, original: draft.original, text: draft.text });
+    const saved = await ops.readApplicationPreviewFile({ taskId });
     setDraft(saved.file ? { original: saved.file, text: saved.file.text } : undefined);
     setPrevious(saved.previous);
     // Starting shows its own outcome; a plain save changes nothing else on screen.
     if (!startAfter) notify(`${saved.file?.name ?? 'preview.yaml'} saved`, 'success');
     if (startAfter) {
       setSection('Activity');
-      await api.startApplicationPreview({ taskId });
+      await ops.startApplicationPreview({ taskId });
     }
     root.current?.querySelector<HTMLButtonElement>('[data-preview-primary]')?.focus();
   }
   async function cancel() {
-    if (reviewId) await api.cancelApplicationPreview({ taskId, attemptId: reviewId });
-    else if (status?.candidate) await api.cancelApplicationPreview({ taskId, attemptId: status.candidate.id });
+    if (reviewId) await ops.cancelApplicationPreview({ taskId, attemptId: reviewId });
+    else if (status?.candidate) await ops.cancelApplicationPreview({ taskId, attemptId: status.candidate.id });
   }
   const openAddress = (address: PreviewAddress) => {
-    if (serving) void run(() => openPreviewAddress(taskId, serving.id, address));
+    if (serving) void run(() => openPreviewAddress(ops, taskId, serving.id, address));
+  };
+  /** The worktree steps are the checkout's owner's; without one, the block says why and offers none. */
+  const worktreeSteps: Partial<Record<PreviewPrimaryAction, unknown>> = {
+    'restore-worktree': onRestoreWorktree, 'prepare-worktree': onPrepareWorktree, 'reconnect-checkout': onReconnectCheckout
   };
   // The status row names the primary service; it opens at its routed host name, which is the
   // origin the app allows (its numeric address would fail CORS).
@@ -382,10 +482,11 @@ export function ApplicationPreviewPanel({
   /** Starting is followed in Activity, where its approval and outcome appear. */
   const start = () => {
     setSection('Activity');
-    return run(() => api.startApplicationPreview({ taskId }));
+    return run(() => ops.startApplicationPreview({ taskId }));
   };
-  const stop = () => run(() => api.stopApplicationPreview({ taskId, expected: expected(status) }));
+  const stop = () => run(() => ops.stopApplicationPreview({ taskId, expected: expected(status) }));
   function showLogs(attemptId: string, source?: string, failure = false) {
+    focusLogs.current = true;
     setLogSelection({ attemptId, source, failure });
     setSection('Logs');
   }
@@ -432,7 +533,7 @@ export function ApplicationPreviewPanel({
       case 'cleanup':
         return void stop();
       case 'secrets':
-        return setSecretReferences(requirements?.secrets.map((item) => item.id) ?? []);
+        return previewSecrets ? setSecretReferences(requirements?.secrets.map((item) => item.id) ?? []) : showAttention();
       case 'source':
         return setSection('Activity');
       case 'readiness':
@@ -454,17 +555,17 @@ export function ApplicationPreviewPanel({
     write: () => void run(() => loadFile('YAML', true)),
     'start-retained': () => {
       setSection('Activity');
-      void run(() => api.startRetainedApplicationPreview({ taskId }));
+      void run(() => ops.startRetainedApplicationPreview({ taskId }));
     },
     'save-and-review': () => void run(() => save(true)),
     approve: () => {
       setSection('Activity');
       void run(async () => {
-        await api.approveApplicationPreview({ taskId, attemptId: reviewId! });
+        await ops.approveApplicationPreview({ taskId, attemptId: reviewId! });
         root.current?.querySelector<HTMLElement>('[role="status"]')?.focus();
       });
     },
-    open: () => void run(() => openPreviewAddress(taskId, serving!.id, primaryAddress)),
+    open: () => (onOpenApp ? onOpenApp() : void run(() => openPreviewAddress(ops, taskId, serving!.id, primaryAddress))),
     start: () => void start(),
     cancel: () => void run(cancel),
     stop: () => void stop(),
@@ -494,7 +595,8 @@ export function ApplicationPreviewPanel({
         ...(snapshot && !snapshot.hasConfigurationFile && !writeVisible
           ? [{ label: 'Write preview.yaml', disabled: busy || !editable, onSelect: () => void run(() => loadFile('YAML', true)) }]
           : []),
-        ...(requirements?.secrets.length
+        // The keystore is This computer's: a runner binds no secret.
+        ...(requirements?.secrets.length && previewSecrets
           ? [{ label: 'Manage required secrets', disabled: busy, onSelect: () => setSecretReferences(requirements.secrets.map((secret) => secret.id)) }]
           : []),
         ...(latest
@@ -504,7 +606,7 @@ export function ApplicationPreviewPanel({
                 label: `Run ${job} again`,
                 disabled: busy || !!serving || !!status?.candidate || !!status?.busy,
                 disabledReason: 'Stop the preview before rerunning a step. It can change retained data.',
-                onSelect: () => void run(() => api.rerunApplicationPreviewJob({ taskId, attemptId: latest.id, job }))
+                onSelect: () => void run(() => ops.rerunApplicationPreviewJob({ taskId, attemptId: latest.id, job }))
               }))
           : []),
         // The file can change on disk after it was loaded; edits are reverted from the status row instead.
@@ -516,7 +618,7 @@ export function ApplicationPreviewPanel({
                 disabled: busy,
                 onSelect: () =>
                   void run(async () => {
-                    const value = await api.readApplicationPreviewFile({ taskId });
+                    const value = await ops.readApplicationPreviewFile({ taskId });
                     if (!value.previous) throw new Error('The original file is no longer available.');
                     setDraft({ original: value.file, text: value.previous.text });
                     setAsRun(undefined);
@@ -534,7 +636,7 @@ export function ApplicationPreviewPanel({
                 disabled: busy,
                 onSelect: () =>
                   void run(async () => {
-                    const setup = await api.inspectApplicationPreviewSetup({ taskId });
+                    const setup = await ops.inspectApplicationPreviewSetup({ taskId });
                     const choice = setup.recommendations[0];
                     if (!choice) throw new Error('No folder with an index.html and no package manifest was found. Describe the services instead.');
                     setDraft({ text: `name: application\ntype: static\ndirectory: ${JSON.stringify(choice.directory)}\n` });
@@ -551,7 +653,14 @@ export function ApplicationPreviewPanel({
       ];
   const needsRequirements = blockers > 0 && (!serving || !!review || snapshot?.configurationChanged);
   const empty = !!snapshot && available && !snapshot.hasConfigurationFile && !latest && !draft && !asRun;
-  const tabs: Section[] = snapshot?.hasConfigurationFile || latest || draft || asRun ? ['Activity', ...(available ? ['Configuration' as const] : []), 'Logs'] : [];
+  const tabs: Section[] = !controls ? ['Activity', 'Logs']
+    : snapshot?.hasConfigurationFile || latest || draft || asRun ? ['Activity', ...(available ? ['Configuration' as const] : []), 'Logs'] : [];
+  // What a runner task's preview waits on, said in place of its runs: nothing read yet, none set up.
+  const readWaits = controls ? undefined
+    : reading === undefined ? (runner?.online && !readError ? 'Reading the preview…' : undefined)
+    : reading.snapshot === null ? 'No preview set up'
+    : !reading.snapshot.hasConfigurationFile && !status ? 'No preview.yaml in this worktree'
+    : undefined;
   const showConfiguration = (nextView?: ConfigurationView) => {
     setAsRun(undefined);
     setSection('Configuration');
@@ -582,10 +691,17 @@ export function ApplicationPreviewPanel({
   const agentPanel = !agentConversation ? null
     : agentHost ? (agentHost.slot ? createPortal(agentConversation, agentHost.slot) : null)
     : <FloatingSidePanel>{agentConversation}</FloatingSidePanel>;
-  const latestTime = latest?.startedAt ? previewRunRows(status, false).find((run) => run.attempt.id === latest.id)?.time : undefined;
-  const latestMeta = `${serving && latest?.id !== serving.id ? 'update' : 'this run'}${latestTime ? `, ${latestTime}` : ''}`;
+  const latestMeta = latestRunMeta(status);
+  const notApproved = stoppedLatest ? (
+    <DecisionBlock kind="Not approved" meta={latestMeta} tone="error" summary="The runner could not approve this run, so it stopped it."
+      details={<ul className="tm-preview-facts"><li><span className="tm-preview-facts__key">Reason</span><span>{stoppedLatest.reason}</span></li></ul>} />
+  ) : null;
   // What holds the preview, decided in Activity only: Configuration and Logs are never pushed down.
-  const attentionBlock = availability.state !== 'available' ? (
+  const attentionBlock = !controls ? (
+    diagnosis ? (
+      <PreviewDiagnosisBlock diagnosis={diagnosis} meta={latestMeta} onOpenLogs={() => showLogs(diagnosis.attemptId, diagnosis.service, true)} />
+    ) : notApproved
+  ) : availability.state !== 'available' ? (
     <PreviewWorktreeBlock worktree={worktree} availability={availability} />
   ) : (needsRequirements || secretReferences) && requirements ? (
     <PreviewRequirementsBlock
@@ -593,6 +709,7 @@ export function ApplicationPreviewPanel({
       requirements={requirements}
       status={status}
       busy={busy}
+      {...(heldBy ? { heldBy } : {})}
       run={run}
       onEditFile={() => void run(() => loadFile())}
       secretReferences={secretReferences}
@@ -605,15 +722,18 @@ export function ApplicationPreviewPanel({
       restart={!!snapshot?.restartReview}
       projectDirectory={projectDirectory}
       busy={busy}
+      {...(heldBy ? { heldBy } : {})}
       changes={restartChanges?.id === snapshot?.restartReview?.id ? restartChanges?.changes : undefined}
       onViewChanges={() => void run(() => loadFile('Changes'))}
     />
+  ) : notApproved ? (
+    notApproved
   ) : snapshot?.configurationError ? (
     <DecisionBlock
       kind="Configuration needs attention"
       tone="error"
       summary={snapshot.configurationError}
-      actions={<button className="outline-button" onClick={() => void run(() => loadFile('YAML'))}>Review configuration</button>}
+      actions={<button className="outline-button" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('YAML'))}>Review configuration</button>}
     />
   ) : diagnosis && !dirty ? (
     <PreviewDiagnosisBlock
@@ -625,12 +745,13 @@ export function ApplicationPreviewPanel({
           : { label: diagnosis.actionLabel, disabled: busy, onSelect: recommended }
       }
       secondary={diagnosisInvestigates ? undefined : investigateItem}
-      more={[
+      more={heldItems([
         ...(onTaskAgent && diagnosis.action !== 'task-agent' ? [{ label: 'Send to task agent', disabled: busy, onSelect: handoff }] : []),
-        { label: 'Edit configuration', onSelect: () => void run(() => loadFile()) },
+        { label: 'Edit configuration', disabled: busy, onSelect: () => void run(() => loadFile()) },
         { label: 'Open in Logs', onSelect: () => showLogs(diagnosis.attemptId, diagnosis.service, true) },
         ...(serving ? [{ label: 'Dismiss', onSelect: () => setDismissed(diagnosis.attemptId) }] : [])
-      ]}
+      ])}
+      {...(heldBy ? { heldBy } : {})}
       onOpenLogs={() => showLogs(diagnosis.attemptId, diagnosis.service, true)}
     />
   ) : snapshot && !snapshot.hasConfigurationFile && latest && !dirty ? (
@@ -655,14 +776,15 @@ export function ApplicationPreviewPanel({
       summary="preview.yaml differs from the running configuration. Applying it restarts the app."
       actions={
         <>
-          <button className="outline-button" disabled={busy || !editable} onClick={() => void start()}>Restart with changes</button>
-          <button className="ghost-button" onClick={() => void run(() => loadFile('Changes'))}>View changes</button>
+          <button className="outline-button" disabled={busy || !editable} aria-describedby={heldBy} onClick={() => void start()}>Restart with changes</button>
+          <button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={() => void run(() => loadFile('Changes'))}>View changes</button>
         </>
       }
     />
   ) : null;
   const attention = attentionBlock ? <div className="tm-preview-attention" data-preview-attention tabIndex={-1}>{attentionBlock}</div> : null;
-  const primaryDisabled = !!row.primary && (row.primary.disabled || (row.primary.action === 'save-and-review' && !editable));
+  const primaryStep = row.primary && (!Object.hasOwn(worktreeSteps, row.primary.action) || worktreeSteps[row.primary.action]) ? row.primary : undefined;
+  const primaryDisabled = !!primaryStep && (primaryStep.disabled || Boolean(held) || (primaryStep.action === 'save-and-review' && !editable));
   const workspace = (
     <section
       ref={root}
@@ -679,7 +801,7 @@ export function ApplicationPreviewPanel({
           return;
         event.preventDefault();
         void run(async () => {
-          await api.cancelApplicationPreview({ taskId, attemptId: reviewId });
+          await ops.cancelApplicationPreview({ taskId, attemptId: reviewId });
           root.current?.querySelector<HTMLButtonElement>('[data-preview-primary]')?.focus();
         });
       }}
@@ -689,18 +811,21 @@ export function ApplicationPreviewPanel({
           <div className="tm-preview-statusrow">
             <div className="tm-preview-statusline">
               <strong title={projectName ?? 'Application'}>{projectName ?? 'Application'}</strong>
-              <span role="status" tabIndex={-1}>
-                <Chip tone={row.chip.tone} label={row.chip.label} />
-              </span>
-              {row.url && serving && primaryAddress ? (
+              {chipShown ? (
+                <span role="status" tabIndex={-1}>
+                  <Chip tone={row.chip.tone} label={row.chip.label} />
+                </span>
+              ) : null}
+              {controls && opensAddresses && row.url && serving && primaryAddress ? (
                 <span className="tm-application-preview__url">
                   <PreviewAddressActions name={primary ?? 'the application'} address={primaryAddress} label={primary} onOpen={openAddress} />
                 </span>
               ) : null}
             </div>
-            <div className="tm-preview-statusrow__actions">
+            {controls ? <div className="tm-preview-statusrow__actions">
+              {held ? <span id={heldId} className="tm-preview-statusrow__held">{held}</span> : null}
               {row.secondary.map((item) => (
-                <button key={item.action} className={item.action === 'discard' || item.action === 'revert' ? 'ghost-button' : 'outline-button'} disabled={busy || (item.action === 'save' && !editable) || (item.action === 'draft' && agentWorking)} onClick={actions[item.action]}>
+                <button key={item.action} className={item.action === 'discard' || item.action === 'revert' ? 'ghost-button' : 'outline-button'} aria-describedby={heldBy} disabled={busy || (item.action === 'save' && !editable) || (item.action === 'draft' && agentWorking)} onClick={actions[item.action]}>
                   {item.label}
                 </button>
               ))}
@@ -709,15 +834,17 @@ export function ApplicationPreviewPanel({
                   {row.reason}
                 </button>
               ) : null}
-              {row.primary ? (
+              {pointButton}
+              {primaryStep ? (
                 <button
                   data-preview-primary
                   className="primary-button"
                   disabled={primaryDisabled}
-                  title={waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : row.primary.disabledReason}
-                  onClick={actions[row.primary.action]}
+                  title={waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryStep.disabledReason}
+                  aria-describedby={heldBy}
+                  onClick={actions[primaryStep.action]}
                 >
-                  {row.primary.label}
+                  {primaryStep.label}
                 </button>
               ) : null}
               {agent && !agentHost ? (
@@ -727,8 +854,15 @@ export function ApplicationPreviewPanel({
                   Preview agent
                 </button>
               ) : null}
-              {menu.length ? <ActionMenu label="More preview actions" tooltip="More actions" trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={menu} /> : null}
-            </div>
+              {menu.length ? <ActionMenu label="More preview actions" tooltip="More actions" trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={heldItems(menu)} /> : null}
+            </div> : readerWindow ? <div className="tm-preview-statusrow__actions">
+              {/* Someone who does not run the preview opens it, and points at it, as its driver does. */}
+              {held ? <span id={heldId} className="tm-preview-statusrow__held">{held}</span>
+                : windowReason ? <span id={windowReasonId} className="tm-preview-statusrow__held">{windowReason}</span> : null}
+              {pointButton}
+              <button type="button" className="primary-button" disabled={readerWindow.disabled}
+                aria-describedby={held ? heldId : windowReason ? windowReasonId : undefined} onClick={readerWindow.onOpen}>Open app</button>
+            </div> : null}
           </div>
           {tabs.length ? (
             <nav className="tm-tabs tm-preview-sections" role="tablist" aria-label="Preview sections">
@@ -749,8 +883,8 @@ export function ApplicationPreviewPanel({
           ) : null}
         </header>
         <div className="tm-preview-body">
-          {readError || error ? <p role="alert" className="form-error">{error ?? readError}</p> : null}
-          {empty ? (
+          {(readError && (controls || runner?.online)) || error ? <p role="alert" className="form-error">{error ?? readError}</p> : null}
+          {controls && empty ? (
             <PreviewProjectFacts
               taskId={taskId}
               lead={
@@ -763,23 +897,27 @@ export function ApplicationPreviewPanel({
           {tabs.length ? (
             <>
               <div role="tabpanel" id="preview-panel-Activity" aria-labelledby="preview-tab-Activity" hidden={section !== 'Activity'}>
+                {readWaits ? <p className="tm-application-preview__empty" role="status">{readWaits}</p> : null}
                 {attention}
-                <ApplicationActivity
+                {readWaits ? null : <ApplicationActivity
                   status={status}
                   restoredRun={snapshot?.restoredRun}
+                  addresses={controls && opensAddresses}
                   onLogs={showLogs}
-                  onOpenAddress={openAddress}
+                  {...(controls && opensAddresses ? { onOpenAddress: openAddress } : {})}
                   onConfigureLogs={agent ? (services) => {
                     setAgentDraft((current) => `${current ? `${current}\n\n` : ''}I need logs for ${services.join(', ')} inside Preview. Inspect their current external connections and project startup requirements. Propose managed services in preview.yaml so Preview captures their output. Explain folder access, dependencies, secrets and any port conflicts. Do not stop existing processes or save or run changes without my review.`);
                     openAgent(true);
                   } : undefined}
-                  onAsRun={(attempt) => {
-                    setAsRun(attempt);
-                    setSection('Configuration');
-                  }}
-                />
+                  {...(controls ? {
+                    onAsRun: (attempt: AttemptSummary) => {
+                      setAsRun(attempt);
+                      setSection('Configuration');
+                    }
+                  } : {})}
+                />}
               </div>
-              {available ? (
+              {tabs.includes('Configuration') ? (
                 <div role="tabpanel" id="preview-panel-Configuration" aria-labelledby="preview-tab-Configuration" hidden={section !== 'Configuration'}>
                   {asRun ? (
                     <PreviewAttemptConfiguration
@@ -804,7 +942,7 @@ export function ApplicationPreviewPanel({
                             className="outline-button"
                             onClick={() =>
                               void run(async () => {
-                                await api.chooseApplicationPreviewFile({ taskId, keep: file.name, files: conflicts });
+                                await ops.chooseApplicationPreviewFile({ taskId, keep: file.name, files: conflicts });
                                 await loadFile();
                               })
                             }
@@ -855,7 +993,7 @@ export function ApplicationPreviewPanel({
                   status={status}
                   selection={logSelection}
                   onSelect={setLogSelection}
-                  active={section === 'Logs'}
+                  active={section === 'Logs' && (controls || Boolean(runner?.online))}
                   onTaskAgent={onTaskAgent ? sendToTaskAgent : undefined}
                 />
               </div>
@@ -865,8 +1003,8 @@ export function ApplicationPreviewPanel({
           )}
         </div>
       </div>
-      {agentPanel}
-      {confirmData && status?.data ? (
+      <Presence>{agentPanel}</Presence>
+      <Presence>{confirmData && status?.data ? (
         <PreviewDialog
           title="Delete retained data?"
           busy={busy}
@@ -880,7 +1018,7 @@ export function ApplicationPreviewPanel({
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    await api.deleteApplicationPreviewData({ taskId, expected: { attemptId: status.latest?.id ?? null, resources: status.data!.resources } });
+                    await ops.deleteApplicationPreviewData({ taskId, expected: { attemptId: status.latest?.id ?? null, resources: status.data!.resources } });
                     setConfirmData(false);
                   })
                 }
@@ -893,7 +1031,7 @@ export function ApplicationPreviewPanel({
           <p>This deletes {status.data.resources.map((resource) => resource.name).join(', ')} for this worktree.</p>
           {error ? <p className="form-error">{error}</p> : null}
         </PreviewDialog>
-      ) : null}
+      ) : null}</Presence>
     </section>
   );
   return workspace;

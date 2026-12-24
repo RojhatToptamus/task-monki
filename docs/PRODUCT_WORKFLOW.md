@@ -32,17 +32,19 @@ task and evidence record, while repository-dependent actions stay unavailable
 until the same repository ID is reconnected to a valid path.
 
 On first launch, when no repository has been configured, the main workflow area
-shows setup instead of an empty board. Adding a repository completes only the
-repository step. The setup surface puts the default model above the tool checks
-that it controls. It stays open until the user explicitly finishes setup before
-entering the board and creating tasks. A user can enter Designs without a source
-repository because standalone Designs use Task Monki-managed storage. Finishing
-setup re-checks required Git and the
-selected default agent runtime before the completion flag is saved; GitHub CLI
-remains optional because it only affects PR delivery. A passively discovered
-on-demand runtime is startable but is not labeled Ready until its runtime-owned
-live check succeeds. Authentication, account incompatibility, and protocol
-failure remain distinct states with explicit next actions.
+shows setup instead of an empty board. Setup is one list of what this computer
+needs (the repository, the default model with its agent's state under it, and
+Git) and Finish setup, with
+why it waits said beside it. It stays open until the user explicitly finishes
+setup before entering the board and creating tasks; meanwhile New task waits in
+its place and says so. A user can enter Designs without a source repository
+because standalone Designs use Task Monki-managed storage. Finishing setup
+re-checks required Git and the selected default agent runtime before the
+completion flag is saved. GitLab's link is not part of setup: Settings ›
+Repositories connects it, and the steps that need it say when it is missing. A passively discovered on-demand runtime is startable but is not
+labeled Ready until its runtime-owned live check succeeds. Authentication,
+account incompatibility, and protocol failure remain distinct states, each
+said under the model in its own words.
 
 New tasks default to the repository used for the last created or imported
 task (`selectedRepositoryId` in app settings). The composer selects a
@@ -60,6 +62,17 @@ discarded. A
 successful Create clears the preserved text draft. The Profile dropdown inside
 the task and Design composers selects reusable instructions at creation. Existing
 tasks and Designs keep their saved instructions when the library changes.
+
+New Task first asks which repository, from the folders that the person added.
+Any folder that is a Git checkout can be added, whatever its remote. The chosen
+repository stays chosen. With nothing to list, New Task says why, with Go to
+Settings, which opens Settings › Repositories.
+
+Settings › Repositories holds the GitHub and GitLab rows and one table of the
+folders. A folder whose remote is on gitlab.com delivers there through the
+person's GitLab link. This build has no link to GitHub yet: its row says so, and
+a folder from GitHub is Local only, so its tasks run, review and preview as any
+other but do not deliver.
 
 Refine is a reversible proposal, not an automatic append or overwrite. One
 short-lived read-only agent run receives the current title and description.
@@ -100,7 +113,8 @@ Preview agent, which can draft `preview.yaml` for review. Configuration
 and approval open there when required; Preview setup remains available from the
 canvas toolbar. The conversation panel contains chat.
 The agent can diagnose startup failures after these prerequisites are met.
-Application execution and browser inspection currently require macOS.
+Application execution and browser inspection require macOS.
+
 
 The normal Design conversation edits the application's components, routes,
 styles, and tests. References remain attachments; repository Designs do not
@@ -155,8 +169,8 @@ Unavailable runtimes remain visible with their reason instead of falling back.
 See `docs/workflows/GENERAL_AGENT_DISCOURSE_LIFECYCLE.md` for response policies,
 waiting, review/correction, stale context, cancellation, recovery, and limits.
 
-Provider catalogs keep their native scope. Cursor model discovery begins only
-after the user selects Cursor and its current ACP process has no cached catalog.
+Provider catalogs keep their native scope. Claude model discovery begins only
+after the user selects Claude and its current ACP process has no cached catalog.
 Loading, failure, and retry remain inside the selector. The adapter reuses the
 catalog for that process and invalidates it when the executable configuration,
 process identity, or observed authentication state changes.
@@ -219,7 +233,8 @@ The task request appears before execution details. Its description defines the
 planned scope. Captured changes show the files and diff that Task Monki observed after a run. These
 observations do not prove that every requested behavior works.
 
-Agent commands and test results remain provider reports. GitHub checks identify
+Agent commands and test results remain provider reports: telemetry, never
+Task Monki's own evidence. GitHub checks identify
 their recorded PR and head. Preview readiness does not imply passing tests.
 Local completion shows the human decision separately from completion through
 the task's GitHub policy.
@@ -248,10 +263,11 @@ item, which is chosen. Only github.com and gitlab.com are supported. Lists are
 read when the source opens and as the person searches; Task Monki does not poll
 or keep a copy.
 
-Reads go through the platform's CLI (`gh`, `glab`) with its signed-in account.
-A missing CLI, a signed-out CLI, an item in another repository, a pull request
+Reads go through the host's API with a token that the person's link lends for each
+read. GitLab's is the access token that the person pasted.
+A link not connected or expired, an item in another repository, a pull request
 chosen as an issue, and an unreachable host each show their reason in the list
-with Retry where retrying can help. Task Monki stores no platform token.
+with Retry where retrying can help. Task Monki keeps only the GitLab token, in the OS keychain.
 
 An issue starts new work. Task Monki reads the issue again when the task is
 created and keeps its title, body, labels and ten most recent comments as an
@@ -311,6 +327,32 @@ and skip LFS downloads. A push that did not land, proved by the branch still at
 the leased head, is a failed push that is safe to retry; any other uncertain
 result follows the existing AMBIGUOUS rules.
 
+**What a push publishes.**
+
+- **The commit.** Every push publishes the commit Task Monki read, never what
+  the worktree has out at that moment. That commit:
+  - goes to the task's own branch, which must still point at it;
+  - for a task's own branch, must build on the task's base;
+  - travels without tags.
+- **The branch.** Task Monki commits only on the task's branch.
+- **The repository.** A managed task's branch goes only to the repository it
+  first delivered to:
+  - from that repository's own Git directory;
+  - through a remote with that one push destination, by the repository's own
+    address (an SSH alias is refused);
+  - to the address Task Monki verified, not the remote read again;
+  - its pull request is opened and found in that repository by name.
+- **Hooks.**
+  - Task Monki's commits and merges run the repository's hooks.
+  - A push to GitHub or GitLab holds the person's token, so it runs no
+    repository hook: a hook could read the token.
+- **Git LFS.** A push made without the repository's hooks (every GitHub push)
+  is refused when the change holds Git LFS files, since LFS uploads them from
+  a hook.
+- **Workflow files.** On GitHub, a push that changes a path under
+  `.github/workflows/` is refused before it is sent (see PR Status
+  Card Flow, Workflow files).
+
 ## Import existing work
 
 The task composer can attach an existing primary checkout or registered linked
@@ -346,8 +388,7 @@ Investigate checks supply that instruction through the same first-run path.
 Later unsuccessful runs still require retry or continuation before review.
 The first instruction is recorded as that turn's message: retry, follow-ups and
 Fork alternative read it once from the task's instructions and never nest an
-earlier prompt. Recording it does not rewrite the source task description or
-provider-native goal.
+earlier prompt. Recording it does not rewrite the source task description.
 
 A new PR requires a separate target branch. A `HEAD` or commit comparison can
 remain unchanged. An existing PR keeps its target branch.
@@ -416,7 +457,7 @@ GitHub review decisions, merge outcomes, blocked transitions, stale agent
 review state, and recovery risks.
 
 No-op refreshes, repeated unchanged evidence captures, provider protocol
-details, raw item traffic, goal/plan/usage telemetry, PR body artifact creation,
+details, raw item traffic, plan and usage telemetry, PR body artifact creation,
 and healthy verification pings belong in Debug or supporting evidence surfaces,
 not in Activity Timeline.
 
@@ -442,6 +483,15 @@ across surfaces.
 - Review
   - Implementation-side work completed successfully and is ready for
     inspection, review gate, acceptance, commit, or PR creation.
+  - A completed turn enters Review only when Task Monki's own Git evidence
+    shows a change against the base. A worktree with no change stays In
+    Progress with the agent's last message, whatever the agent reported.
+  - The provider's completion does not move the task. The turn stays In
+    Progress, its Result showing "Capturing Git changes…", until Task Monki
+    records its Git outcome from the post-run snapshot: Review, or blocked
+    with its cause. A failed capture leaves the turn In Progress with
+    its changes unknown; Move to review captures again and decides, as does
+    the next evidence refresh and the next start.
 - In Review
   - A PR or external review process exists.
 - Done
@@ -454,8 +504,7 @@ should explain what action is needed to recover.
 
 ```mermaid
 flowchart LR
-  Ready["Ready"] --> Prepare["Prepare worktree"]
-  Prepare --> Start["Start implementation"]
+  Ready["Ready"] --> Start["Start implementation"]
   Start --> Progress["In Progress"]
   Progress --> Terminal{"Run outcome?"}
   Terminal -->|Completed and locally ready| Review["Review phase"]
@@ -525,14 +574,25 @@ opens from Side question on the Agent tab.
 
 Ready:
 
-- Prepare worktree opens local branch selection. Detached HEAD is also available
-  when it is the current checkout state. Inspection does not fetch or change files.
+- Start implementation prepares the worktree on the default base (the current
+  branch) and starts the first turn in one press. If that base moved, the base dialog opens instead. While the task's agent
+  cannot start, Start is held and says why.
+- Choose base… in the task menu opens the base dialog before the worktree exists:
+  local branch selection, and detached HEAD when it is the current checkout
+  state. Inspection does not fetch or change files.
 - Uncommitted source-checkout changes stay excluded. The dialog warns about this
   without inspecting, saving, or transferring dirty state.
 - Core resolves the selected branch again before creation. A moved or deleted
-  branch requires another selection and confirmation. An existing iteration
-  keeps its recorded base. Recovery does not select a new base.
-- Start implementation once the worktree exists.
+  branch requires another selection and confirmation. Recovery does not select
+  a new base.
+- Before the agent's first turn, Change base… in the task menu opens the same
+  base dialog. Choosing another base prepares the worktree again: core removes
+  the worktree and its task branch, both still at the old base, and starts a
+  new iteration from the chosen one. Uncommitted files or a commit on the branch
+  refuse it; nothing is discarded. A side question, review
+  or preview is not a turn. Once any agent turn ran, the iteration keeps its
+  recorded base: archive the task and create it again
+  (`worktreeBaseChangeBlocker`).
 
 In Progress:
 
@@ -546,6 +606,10 @@ In Progress:
 - Dispatch one queued instruction after successful completion and local evidence
   capture. Stop, failure, recovery, restart, or an ownership change holds pending
   instructions. Held instructions require an explicit Continue action.
+- A follow-up, a retry or a sent queued message answers once the host holds it
+  (`SENDING`). Its turn then starts as the message's own work: the working line
+  says **Starting…**, and the next message waits until the turn is there. A
+  start that fails marks the message failed, with Edit and Send.
 - Persist drafts per task. Clear matching draft text only when its instruction is
   accepted; keep text when sending fails.
 - A native structured question from Codex, OpenCode, or an ACP form puts the exact active run
@@ -577,7 +641,10 @@ In Progress:
 - A provider may finish its turn after the user declines an execution request.
   If Task Monki then observes the same Git HEAD and dirty fingerprint as before
   that run, keep the task in progress and make Retry implementation primary,
-  with Continue work and Fork alternative also available. The provider turn
+  with Continue work and Fork alternative also available.
+- A completed turn that left no change against the base keeps a healthy
+  session, so the composer's first mode is a plain Send, for a question or
+  more work, with Retry implementation available. The provider turn
   remains completed telemetry, but the implementation is not review-ready.
   Persist this as a run-scoped implementation retry requirement; ordinary Git,
   GitHub, or workflow updates do not clear it. Starting replacement
@@ -689,6 +756,16 @@ Archive is a non-destructive workflow transition to `ARCHIVED`. It removes the t
 from active workflow handling but keeps Task Monki records, evidence, worktree
 records, artifacts, provider session references, and source/alternative links.
 Archive is blocked while a task-owned run or provider request is active.
+Nothing of an archived task keeps running: its preview stops with its data
+kept, and its agent's sessions are released.
+Archive asks for no confirmation: its toast offers Undo, and an archived task's
+menu offers Reopen in Archive's place. Both send `reopenTask`: the host returns the task to the phase it was archived
+from, the last `TRANSITION_COMPLETED` into `ARCHIVED`, under that phase's own
+guard. A transition out of the archive to any other phase is refused.
+Creating a task's iteration requests nothing of the provider, whether it
+prepares the worktree, prepares it again, or opens a pull request: such a task
+can be archived before its first turn, also when the preparation failed or was
+interrupted.
 
 Delete is permanent and applies only to the selected task. It deletes the
 selected task record and Task Monki-owned records scoped to that task: task
@@ -809,7 +886,7 @@ still offer Create draft PR when the task branch remains publishable. Merged PRs
 do not offer Create draft PR or Push update.
 
 GitHub checks are normalized into passed, failed, pending, skipped, and
-canceled buckets from `gh pr checks`. Canceled checks are distinct from
+canceled buckets from GitHub's check states. Canceled checks are distinct from
 failures, but they still block ready-to-merge status until GitHub reports merge
 readiness. Ready to merge requires explicit current PR, check, review, and
 merge evidence for the same PR head; absent check or review evidence must not

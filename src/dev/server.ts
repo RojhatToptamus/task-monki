@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { TaskManagerService } from '../core/app/TaskManagerService';
-import { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
+import { createHost, type Host } from '../host/composeHost';
+import { nodeHostExecutables } from '../host/nodeExecutables';
 import {
   createDevApiTokenLease,
   DEFAULT_DEV_API_PORT,
@@ -45,22 +45,16 @@ const security = {
 
 let devServer: DevHttpServer | undefined;
 let tokenLease: DevApiTokenLease | undefined;
-let persistence: ApplicationPersistence | undefined;
-let service: TaskManagerService | undefined;
+let host: Host | undefined;
 const lifecycle = new DevProcessLifecycle();
 
 async function start(): Promise<void> {
-  persistence = await ApplicationPersistence.open({
+  host = await createHost({
     profileRoot,
-    appVersion: process.env.npm_package_version ?? 'development'
-  });
-  service = new TaskManagerService(
-    persistence.tasks,
+    appVersion: process.env.npm_package_version ?? 'development',
     defaultRepositoryPath,
-    undefined,
-    {
-      appSettingsStore: persistence.settings,
-      previewEnabled: true,
+    executables: nodeHostExecutables(process.cwd()),
+    service: ({ persistence }) => ({
       // A same-user provider process can read ordinary filesystem secrets. Keep
       // the browser-only HTTP development surface unreachable from agent commands
       // by requiring non-escalatable, network-disabled turns. Startup also makes
@@ -69,9 +63,6 @@ async function start(): Promise<void> {
       // Electron uses guarded IPC and does not enable this restriction.
       allowAgentNetworkAccess: false,
       agentProviderStartupDisabledReason,
-      agentRuntimeStore: persistence.agentRuntime,
-      taskRuntimeAccess: persistence.taskRuntime,
-      discourseStore: persistence.discourse,
       discourseWorkspaceRoot,
       reviewSnapshotRoot: path.join(profileRoot, 'review-snapshots'),
       designSkillRoot: path.join(process.cwd(), 'resources', 'design-skills'),
@@ -92,26 +83,19 @@ async function start(): Promise<void> {
               abortRun() {},
               async closeRun() {},
               async shutdown() {}
-            },
-            designCanvasFence: {
-              async begin() {
-                return {
-                  async commit() {},
-                  async rollback() {}
-                };
-              }
             }
           }
         : {}),
-      previewRoot,
-    }
-  );
-  await service.init();
+      previewEnabled: true,
+      previewRoot
+    })
+  });
+  await host.init();
   if (lifecycle.isStopping) {
     return;
   }
   devServer = createDevHttpServer({
-    service,
+    host,
     security,
     chooseRepositoryFolder
   });
@@ -146,14 +130,9 @@ async function cleanupResources(): Promise<void> {
   devServer = undefined;
   tokenLease = undefined;
   const cleanupErrors: unknown[] = [];
-  const activeService = service;
-  const activePersistence = persistence;
-  service = undefined;
-  persistence = undefined;
-  const serviceCleanup = attemptCleanup(
-    () => activeService?.shutdown(),
-    cleanupErrors
-  );
+  const activeHost = host;
+  host = undefined;
+  const hostCleanup = attemptCleanup(() => activeHost?.shutdown(), cleanupErrors);
 
   await attemptCleanup(() => activeTokenLease?.dispose(), cleanupErrors);
   if (activeServer) {
@@ -161,8 +140,7 @@ async function cleanupResources(): Promise<void> {
     await attemptCleanup(() => closeServer(activeServer.server), cleanupErrors);
     await attemptCleanup(() => activeServer.dispose(), cleanupErrors);
   }
-  await serviceCleanup;
-  await attemptCleanup(() => activePersistence?.close(), cleanupErrors);
+  await hostCleanup;
 
   if (cleanupErrors.length > 0) {
     throw cleanupErrors[0];

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  codexTurnConnectionRefusal,
   mapModel,
   mapThreadStatus,
   settingsFromThreadResponse,
@@ -7,8 +8,35 @@ import {
   toSandboxMode,
   toSandboxPolicy
 } from './CodexEventMapper';
+import type { CodexErrorInfo } from './protocol/generated/v2/CodexErrorInfo';
+import type { TurnError } from './protocol/generated/v2/TurnError';
 
 describe('Codex event mapping', () => {
+  // A turn Codex ends for its connection's sign-in or key turns the connection expired or refused;
+  // a limit or an outage must not, or a working connection would ask to sign in again.
+  it('tells a refused connection from other turn failures', () => {
+    const error = (codexErrorInfo: CodexErrorInfo | null): TurnError =>
+      ({ message: 'failed', codexErrorInfo, additionalDetails: null });
+
+    expect(codexTurnConnectionRefusal(error('unauthorized'), 'chatgpt-plan')).toBe('SIGN_IN');
+    expect(codexTurnConnectionRefusal(error('unauthorized'), 'openai-key')).toBe('KEY');
+    expect(codexTurnConnectionRefusal(error({ httpConnectionFailed: { httpStatusCode: 401 } }))).toBe('SIGN_IN');
+    expect(
+      codexTurnConnectionRefusal(error({ responseStreamConnectionFailed: { httpStatusCode: 401 } }), 'openai-key')
+    ).toBe('KEY');
+    for (const other of [
+      'usageLimitExceeded',
+      'serverOverloaded',
+      'other',
+      { httpConnectionFailed: { httpStatusCode: 403 } },
+      { responseStreamDisconnected: { httpStatusCode: null } },
+      null
+    ] as const) {
+      expect(codexTurnConnectionRefusal(error(other), 'chatgpt-plan')).toBeUndefined();
+    }
+    expect(codexTurnConnectionRefusal(null, 'chatgpt-plan')).toBeUndefined();
+  });
+
   it('uses live Codex model image capabilities for Design availability', () => {
     const model = {
       id: 'gpt-5.6-luna',

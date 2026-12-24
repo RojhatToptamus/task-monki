@@ -10,7 +10,7 @@ import { SqliteTaskStore } from '../SqliteTaskStore';
 import {
   APP_DATABASE_APPLICATION_ID,
   APP_DATABASE_SCHEMA_VERSION
-} from './DatabaseMigrations';
+} from './DatabaseSchema';
 import { AppDatabase } from './AppDatabase';
 import {
   BackupRestoreError,
@@ -74,7 +74,6 @@ describe('BackupRestoreService', () => {
     expect(backup.manifest).toMatchObject({
       format: 'TASK_MONKI_COMPLETE_BACKUP',
       formatVersion: 1,
-      purpose: 'MANUAL',
       appVersion: 'test-version',
       database: {
         applicationId: APP_DATABASE_APPLICATION_ID,
@@ -256,13 +255,12 @@ describe('BackupRestoreService', () => {
     await fs.mkdir(journalRoot, { recursive: true, mode: 0o700 });
     await fs.writeFile(
       path.join(journalRoot, `${serverId}.ndjson`),
-      '{"event":"pre-upgrade"}\n',
+      '{"event":"before-backup"}\n',
       { mode: 0o600 }
     );
 
-    const backup = await service.createBackup('PRE_UPGRADE');
+    const backup = await service.createBackup();
 
-    expect(backup.manifest.purpose).toBe('PRE_UPGRADE');
     expect(backup.manifest.protocolJournals).toEqual([
       expect.objectContaining({ serverInstanceId: serverId })
     ]);
@@ -385,7 +383,7 @@ describe('BackupRestoreService', () => {
 
     await expect(Promise.all([deletion, backup])).resolves.toEqual([
       undefined,
-      expect.objectContaining({ manifest: expect.objectContaining({ purpose: 'MANUAL' }) })
+      expect.objectContaining({ backupDirectory: expect.any(String) })
     ]);
     await taskStore.close();
   });
@@ -499,34 +497,34 @@ describe('BackupRestoreService', () => {
     ).resolves.toBeDefined();
   });
 
-  it('rejects a valid newer-schema backup before staging or replacing live storage', async () => {
+  it('rejects a valid backup of another schema before staging or replacing live storage', async () => {
     const backup = await service.createBackup();
     await closeDatabase();
     const liveDatabasePath = path.join(storageRoot, 'task-monki.sqlite3');
     const liveDatabaseBefore = await fs.readFile(liveDatabasePath);
     const backupDatabasePath = path.join(backup.backupDirectory, 'task-monki.sqlite3');
-    const newerSchemaVersion = APP_DATABASE_SCHEMA_VERSION + 1;
+    const otherSchemaVersion = APP_DATABASE_SCHEMA_VERSION + 1;
 
     if (process.platform !== 'win32') await fs.chmod(backupDatabasePath, 0o600);
-    const newerDatabase = new DatabaseSync(backupDatabasePath);
+    const otherDatabase = new DatabaseSync(backupDatabasePath);
     try {
-      newerDatabase.exec(`PRAGMA user_version = ${newerSchemaVersion}`);
+      otherDatabase.exec(`PRAGMA user_version = ${otherSchemaVersion}`);
     } finally {
-      newerDatabase.close();
+      otherDatabase.close();
     }
     await expect(
       AppDatabase.verifyFile(backupDatabasePath, {
         expectedApplicationId: APP_DATABASE_APPLICATION_ID,
-        expectedSchemaVersion: newerSchemaVersion
+        expectedSchemaVersion: otherSchemaVersion
       })
-    ).resolves.toMatchObject({ schemaVersion: newerSchemaVersion });
+    ).resolves.toMatchObject({ schemaVersion: otherSchemaVersion });
 
     const databaseBytes = await fs.readFile(backupDatabasePath);
     const manifestPath = path.join(backup.backupDirectory, 'manifest.json');
     const manifest = JSON.parse(
       await fs.readFile(manifestPath, 'utf8')
     ) as typeof backup.manifest;
-    manifest.database.schemaVersion = newerSchemaVersion;
+    manifest.database.schemaVersion = otherSchemaVersion;
     manifest.database.byteCount = databaseBytes.byteLength;
     manifest.database.sha256 = createHash('sha256').update(databaseBytes).digest('hex');
     if (process.platform !== 'win32') await fs.chmod(manifestPath, 0o600);
@@ -544,12 +542,12 @@ describe('BackupRestoreService', () => {
       .verifyBackup(backup.manifest.backupId)
       .catch((error: unknown) => error);
     expect(verificationError).toMatchObject({ code: 'BACKUP_INVALID' });
-    expect((verificationError as Error).message).toContain('newer than supported');
+    expect((verificationError as Error).message).toContain('Another version of Task Monki made this backup');
     const entriesBeforeRestore = await fs.readdir(temporaryRoot);
 
     await expect(recovery.restoreBackup(backup.manifest.backupId)).rejects.toMatchObject({
       code: 'BACKUP_INVALID',
-      message: expect.stringContaining('newer than supported')
+      message: expect.stringContaining('Another version of Task Monki made this backup')
     });
 
     await expect(fs.readFile(liveDatabasePath)).resolves.toEqual(liveDatabaseBefore);

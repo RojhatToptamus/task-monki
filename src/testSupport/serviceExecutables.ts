@@ -1,0 +1,31 @@
+import path from 'node:path';
+import { resolveClientToolMcpServerPath } from '../core/agent/clientTools/ClientToolBridge';
+import type { PreviewHostLaunch } from '../core/preview/PreviewHost';
+
+/** Where `previewHost.globalSetup.ts` names the run's build of the preview host's entry point. */
+export const TEST_PREVIEW_HOST_ENV = 'TASK_MONKI_TEST_PREVIEW_HOST';
+
+/** The run's build of the preview host's entry point. */
+export function testPreviewHostModule(): string {
+  const module = process.env[TEST_PREVIEW_HOST_ENV];
+  if (!module) throw new Error(`${TEST_PREVIEW_HOST_ENV} is unset: the preview host is built by src/testSupport/previewHost.globalSetup.ts.`);
+  return module;
+}
+
+/** The preview host a test starts. */
+export function testPreviewHostLaunch(): PreviewHostLaunch {
+  return {
+    executable: process.execPath,
+    module: testPreviewHostModule(),
+    supervisor: path.join(path.dirname(require.resolve('previewhost')), 'supervisor.js')
+  };
+}
+
+/** The programs a test's service runs its owned children with: this Node and the checkout's own. */
+export function testServiceExecutables() {
+  return {
+    previewHost: testPreviewHostLaunch(),
+    clientToolMcpExecutablePath: process.execPath,
+    clientToolMcpServerPath: resolveClientToolMcpServerPath({ isPackaged: false, resourcesPath: '', appPath: process.cwd() })
+  };
+}

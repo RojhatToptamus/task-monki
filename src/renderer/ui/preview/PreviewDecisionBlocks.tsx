@@ -3,14 +3,15 @@ import { ChevronDown } from 'lucide-react';
 import type { PreviewStatus } from 'previewhost';
 import type { ApplicationPreviewSnapshot, PreviewDiagnosis, PreviewProjectFact } from '../../../shared/applicationPreview';
 import type { WorktreeRecord } from '../../../shared/contracts';
-import { taskManagerApi as api } from '../../api/taskManagerClient';
-import { previewFolderUsage, type PreviewWorktreeAvailability } from '../../model/applicationPreviewPanel';
+import { previewFolderUsage, previewSecretsToResolve, type PreviewWorktreeAvailability } from '../../model/applicationPreviewPanel';
 import type { PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { DecisionBlock } from '../DecisionBlock';
 import { basename, CopyPath, DisclosureSummary, expected, GroupLabel, message, parentPath, PreviewRunReview, Row, shortenPath } from './previewPresentation';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { useNotify } from '../NotifyContext';
+import { useHost } from '../hostContext';
+import { serves } from '../../api/hostClient';
 
 /** The worktree is gone, broken or not yet created: the block carries the consent the restore needs. The primary is in the status row. */
 export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: WorktreeRecord; availability: Exclude<PreviewWorktreeAvailability, { state: 'available' }> }) {
@@ -51,11 +52,13 @@ export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: Wo
 }
 
 /** Only what blocks a start, each as one row with its own control. */
-export function PreviewRequirementsBlock({ taskId, requirements, status, busy, run, onEditFile, secretReferences, onSecretReferences, refresh }: {
+export function PreviewRequirementsBlock({ taskId, requirements, status, busy, heldBy, run, onEditFile, secretReferences, onSecretReferences, refresh }: {
   taskId: string;
   requirements: NonNullable<ApplicationPreviewSnapshot['requirements']>;
   status?: PreviewStatus;
   busy: boolean;
+  /** The element that says why the panel's steps wait, such as an offline runner. */
+  heldBy?: string;
   run(action: () => Promise<unknown>): Promise<void>;
   onEditFile(): void;
   /** References the secret form is open for; an empty list opens the storage unlock. */
@@ -63,6 +66,10 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, r
   onSecretReferences(references: string[] | undefined): void;
   refresh(): void;
 }) {
+  const { ops, native, facts, previewSecrets } = useHost();
+  // A folder of the person's own machine, and the keystore, are This computer's: elsewhere
+  // a requirement is said, and resolved where the host is.
+  const connectsFolders = serves(facts, 'connectApplicationPreviewSource');
   const notify = useNotify();
   const [chosenFolders, setChosenFolders] = useState<Record<string, string>>({});
   const [allSecrets, setAllSecrets] = useState(false);
@@ -79,7 +86,8 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, r
   }
   const spec = requirements.description?.spec;
   const typeOf = (service: string) => (spec?.type === 'environment' ? spec.services[service]?.type : spec?.type);
-  const unavailable = requirements.secrets.filter((secret) => secret.availability !== 'available');
+  // A secret the task's repository record lends at the start holds nothing up.
+  const unavailable = previewSecretsToResolve(requirements.secrets);
   const storage = requirements.storage;
   const storageNeeded = (!!storage && storage.state !== 'unlocked') || unavailable.some((secret) => secret.availability !== 'missing');
   const storageFor = [
@@ -138,17 +146,20 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, r
               return (
                 <Row
                   key={key}
-                  name={<code>{basename(directory)}</code>}
-                  title={directory}
-                  detail={<span className="tm-preview-path" title={directory}>{missing ? 'Not found in ' : ''}{shortenPath(parentPath(directory))}</span>}
+                  // Where folders are not connected here, the row names the folder as the file does: its host keeps where it is.
+                  name={<code>{connectsFolders ? basename(directory) : source.declaration}</code>}
+                  {...(connectsFolders ? { title: directory } : {})}
+                  detail={connectsFolders
+                    ? <span className="tm-preview-path" title={directory}>{missing ? 'Not found in ' : ''}{shortenPath(parentPath(directory))}</span>
+                    : missing ? 'Not found' : undefined}
                   end={
-                    missing ? (
+                    !connectsFolders ? undefined : missing ? (
                       <button
                         className="outline-button tm-preview-row-button"
                         disabled={busy}
                         onClick={() =>
                           void run(async () => {
-                            const selected = await api.chooseRepositoryFolder();
+                            const selected = await native.chooseRepositoryFolder();
                             if (selected) setChosenFolders((value) => ({ ...value, [key]: selected }));
                           })
                         }
@@ -160,7 +171,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, r
                         className="outline-button tm-preview-row-button"
                         disabled={busy}
                         onClick={() =>
-                          void run(() => api.connectApplicationPreviewSource({ taskId, service: source.service, directory, expected: expected(status) }))
+                          void run(() => ops.connectApplicationPreviewSource({ taskId, service: source.service, directory, expected: expected(status) }))
                         }
                       >
                         Connect
@@ -173,14 +184,17 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, r
               );
             })}
           </div>
-          {offersConnect ? <p className="tm-preview-help">Connected folders stay writable by preview commands until Task Monki quits.</p> : null}
+          {offersConnect && connectsFolders ? <p className="tm-preview-help">Connected folders stay writable by preview commands until Task Monki quits.</p> : null}
+          {!connectsFolders && [...folders.values()].some(({ source }) => source.outsideWorktree) ? (
+            <p className="tm-preview-help">{facts.name} runs no preview from a folder outside the task’s worktree.</p>
+          ) : null}
         </div>
       ) : null}
       {storageNeeded || missingSecrets.length ? (
         <div className="tm-preview-requirement-group">
           <div className="tm-preview-group-head">
             <GroupLabel>Secrets</GroupLabel>
-            {missingSecrets.length >= 2 && !storageNeeded ? (
+            {missingSecrets.length >= 2 && !storageNeeded && previewSecrets ? (
               <button
                 className="ghost-button tm-preview-row-button"
                 aria-expanded={sequence}
@@ -200,12 +214,12 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, r
                 className="tm-preview-row--line"
                 name="Secret storage"
                 expansion={secretReferences?.length === 0 ? secretForm : undefined}
-                detail={<span title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storage?.state === 'new' ? 'Not set up on this Mac' : 'Locked'}{storageNeeds ? `, needed for ${storageNeeds}` : ''}</span>}
-                end={
+                detail={<span title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storage?.state === 'new' ? `Not set up on ${previewSecrets ? 'this computer' : facts.name}` : 'Locked'}{storageNeeds ? `, needed for ${storageNeeds}` : ''}</span>}
+                end={previewSecrets ? (
                   <button className="outline-button tm-preview-row-button" onClick={() => onSecretReferences([])}>
                     {storage?.state === 'new' ? 'Set up storage' : 'Unlock storage'}
                   </button>
-                }
+                ) : undefined}
               />
             ) : null}
             {shownSecrets.map((secret) => (
@@ -214,11 +228,12 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, r
                 className="tm-preview-row--line"
                 name={<code title={secret.id}>{secret.id}</code>}
                 detail={<span className="tm-preview-row__muted" title={recipients(secret)}>{recipients(secret)}</span>}
-                end={<button className="outline-button tm-preview-row-button" aria-label={`Add value for ${secret.id}`} aria-expanded={openSecret === secret.id} onClick={() => onSecretReferences([secret.id])}>Add</button>}
+                end={previewSecrets ? <button className="outline-button tm-preview-row-button" aria-label={`Add value for ${secret.id}`} aria-expanded={openSecret === secret.id} onClick={() => onSecretReferences([secret.id])}>Add</button> : undefined}
                 expansion={openSecret === secret.id && inlineSecret ? secretForm : undefined}
               />
             ))}
           </div>
+          {!previewSecrets && missingSecrets.length ? <p className="tm-preview-help">An owner or admin adds missing secrets in Settings, in the repository’s setup.</p> : null}
           {shownSecrets.length < missingSecrets.length ? (
             <button className="ghost-button tm-preview-more" onClick={() => setAllSecrets(true)}>Show {missingSecrets.length - shownSecrets.length} more</button>
           ) : null}
@@ -230,7 +245,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, r
           <GroupLabel>Connections</GroupLabel>
           <div className="tm-preview-rows">
             {requirements.connections.map((service) => (
-              <Row key={service} name={service} detail="Needs the address of the running service" end={<button className="outline-button tm-preview-row-button" onClick={onEditFile}>Set address</button>} />
+              <Row key={service} name={service} detail="Needs the address of the running service" end={<button className="outline-button tm-preview-row-button" disabled={busy} aria-describedby={heldBy} onClick={onEditFile}>Set address</button>} />
             ))}
           </div>
         </div>
@@ -256,11 +271,13 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, r
 }
 
 /** The one explicit approval, bound to this attempt: what runs, where, and what a restart rewrites while something is live. */
-export function PreviewRunApprovalBlock({ review, restart, projectDirectory, busy, changes, onViewChanges }: {
+export function PreviewRunApprovalBlock({ review, restart, projectDirectory, busy, heldBy, changes, onViewChanges }: {
   review: NonNullable<ApplicationPreviewSnapshot['approval'] | ApplicationPreviewSnapshot['restartReview']>;
   restart: boolean;
   projectDirectory?: string;
   busy: boolean;
+  /** The element that says why the panel's steps wait, such as an offline runner. */
+  heldBy?: string;
   /** Service-level changes since the serving run started; absent when the texts cannot be compared. */
   changes?: PreviewConfigurationChange[];
   onViewChanges(): void;
@@ -272,7 +289,7 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
       kind={restart ? 'Restart review' : 'Approve this run'}
       tone="action"
       summary={restart ? 'Approving stops the serving app until the new version is ready.' : undefined}
-      actions={restart && !changes ? <button className="ghost-button" disabled={busy} onClick={onViewChanges}>View changes</button> : undefined}
+      actions={restart && !changes ? <button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View changes</button> : undefined}
     >
       {restart && changes ? (
         <>
@@ -280,10 +297,10 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
           <div className="tm-preview-rows">
             {changes.length ? (
               changes.map((change, i) => (
-                <Row key={i} name={change.service} detail={change.change} end={change.concealed ? 'value concealed' : <button className="ghost-button" onClick={onViewChanges}>View</button>} />
+                <Row key={i} name={change.service} detail={change.change} end={change.concealed ? 'value concealed' : <button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
               ))
             ) : (
-              <Row name="preview.yaml" detail="Runs the same configuration; only comments or formatting differ." end={<button className="ghost-button" onClick={onViewChanges}>View</button>} />
+              <Row name="preview.yaml" detail="Runs the same configuration; only comments or formatting differ." end={<button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
             )}
           </div>
         </>
@@ -313,12 +330,15 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
 }
 
 /** What failed, from the evidence, with the recommended next step first. */
-export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, more, onOpenLogs }: {
-  diagnosis: PreviewDiagnosis;
+export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, more, heldBy, onOpenLogs }: {
+  diagnosis: Omit<PreviewDiagnosis, 'command'>;
   meta: string;
-  primary: { label: string; onSelect(): void; disabled?: boolean; disabledReason?: string };
+  /** The element that says why the panel's steps wait, such as an offline runner. */
+  heldBy?: string;
+  /** The recovery, where the reader may recover the preview; other readers only read why. */
+  primary?: { label: string; onSelect(): void; disabled?: boolean; disabledReason?: string };
   secondary?: { label: string; onSelect(): void; disabled?: boolean; disabledReason?: string };
-  more: ActionMenuItem[];
+  more?: ActionMenuItem[];
   onOpenLogs(): void;
 }) {
   return (
@@ -328,13 +348,13 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
       tone="error"
       title={diagnosis.title}
       summary={diagnosis.summary}
-      actions={
+      actions={primary ? (
         <>
-          <button className="outline-button" disabled={primary.disabled} title={primary.disabledReason} onClick={primary.onSelect}>{primary.label}</button>
-          {secondary ? <button className="ghost-button" disabled={secondary.disabled} title={secondary.disabledReason} onClick={secondary.onSelect}>{secondary.label}</button> : null}
-          <ActionMenu label="More recovery actions" trigger={<>More<ChevronDown size={13} aria-hidden="true" /></>} items={more} />
+          <button className="outline-button" disabled={primary.disabled} title={primary.disabledReason} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button>
+          {secondary ? <button className="ghost-button" disabled={secondary.disabled} title={secondary.disabledReason} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button> : null}
+          {more?.length ? <ActionMenu label="More recovery actions" trigger={<>More<ChevronDown size={13} aria-hidden="true" /></>} items={more} /> : null}
         </>
-      }
+      ) : undefined}
       details={
         <ul className="tm-preview-facts">
           <li><span className="tm-preview-facts__key">Observed</span><span>{diagnosis.observed}</span></li>
@@ -359,11 +379,12 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
 
 /** What the project files say, before anything runs. */
 export function PreviewProjectFacts({ taskId, lead }: { taskId: string; lead: ReactNode }) {
+  const { ops } = useHost();
   const [facts, setFacts] = useState<PreviewProjectFact[]>();
   const [error, setError] = useState<string>();
   useEffect(() => {
     let disposed = false;
-    api.inspectApplicationPreviewSetup({ taskId }).then(
+    ops.inspectApplicationPreviewSetup({ taskId }).then(
       (setup) => {
         if (!disposed) setFacts(setup.facts);
       },

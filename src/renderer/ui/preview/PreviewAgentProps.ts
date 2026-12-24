@@ -15,7 +15,6 @@ import type { PreviewAgentDefaults } from '../../model/previewAgentSelection';
 /** The proposal the Preview agent left for review: validate, save, or discard it. */
 export interface PreviewProposalActions {
   state?: PreviewRecipeGenerationSnapshot;
-  get(taskId: string): Promise<PreviewRecipeGenerationSnapshot>;
   validate(taskId: string, draftId: string, yaml: string): Promise<PreviewRecipeValidation>;
   accept(taskId: string, draftId: string, yaml: string): Promise<AcceptPreviewRecipeDraftResult>;
   discard(taskId: string): Promise<PreviewRecipeGenerationSnapshot>;
@@ -28,6 +27,11 @@ export interface PreviewAgentConversation extends AgentConversationRecords {
   defaults: PreviewAgentDefaults;
   /** Why no message can be sent, such as an unavailable configured runtime. */
   disabledReason?: string;
+  /**
+   * The host runs the agent on the runtime and model its operator chose, as a runner does:
+   * the conversation offers no choice, and the host says when it cannot run one.
+   */
+  hostChooses?: true;
   onDiscoverModels?(runtimeId: string): Promise<void>;
   /** Sends now or queues behind the active turn; the same id resends a held message. */
   send(text: string, id: string, settings?: AgentExecutionSettings): Promise<void>;

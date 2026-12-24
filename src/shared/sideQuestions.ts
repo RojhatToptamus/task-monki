@@ -1,6 +1,9 @@
 import { isDetachedRunMode } from './agent';
 import type { RunRecord, TaskInstruction } from './contracts';
 
+/** A task keeps at most this many messages, its questions included. */
+export const TASK_MESSAGE_HISTORY_LIMIT = 1_000;
+
 /** The SIDE question that a SIDE_QUESTION run answers. */
 export function sideQuestionForRun(
   instructions: readonly TaskInstruction[],

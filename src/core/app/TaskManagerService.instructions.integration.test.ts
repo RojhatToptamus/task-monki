@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +8,7 @@ import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { AgentMutationAmbiguousError } from '../agent/AgentRuntimeAdapter';
 import { TaskManagerService } from './TaskManagerService';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(() => scenarios.dispose());
@@ -51,7 +53,7 @@ describe('Task instructions', () => {
     expect((await s.store.prepareRunAttachments(s.run.id, s.task.id))).toEqual([]);
     expect((await s.service.queueTaskInstruction(request)).id).toBe(queued.id);
     await s.service.cancelRun({ runId: s.run.id });
-    const next = await s.service.sendTaskInstruction({ taskId: s.task.id, id: queued.id, runId: s.run.id });
+    const next = await startedTurn(s.service, s.service.sendTaskInstruction({ taskId: s.task.id, id: queued.id, runId: s.run.id }));
     expect(next.attachmentSelection.map((file) => file.attachmentId)).toEqual(queued.attachmentIds);
     expect(s.agent.startedTurns.at(-1)?.attachments).toEqual([expect.objectContaining({ displayName: 'queued-context.txt' })]);
   }, 25_000);
@@ -95,7 +97,7 @@ describe('Task instructions', () => {
       await interrupt(input);
     });
     await s.service.cancelRun({ runId: s.run.id });
-    const followUp = await s.service.sendTaskInstruction({ taskId: s.task.id, id: first.id, runId: s.run.id });
+    const followUp = await startedTurn(s.service, s.service.sendTaskInstruction({ taskId: s.task.id, id: first.id, runId: s.run.id }));
     expect(followUp.mode).toBe('FOLLOW_UP');
     await s.completeRun(followUp.id);
     const detail = await s.store.getTaskDetail(s.task.id);
@@ -124,8 +126,10 @@ describe('Task instructions', () => {
     s.agent.ambiguousStart = true;
     const input = { taskId: s.task.id, runId: s.run.id, clientMessageId: randomUUID(), instruction: 'Continue with this exact instruction.' };
     await s.service.saveTaskAgentDraft({ taskId: s.task.id, text: input.instruction });
-    await expect(s.service.continueRun(input)).rejects.toThrow('lost the start response');
-    const admitted = await s.service.continueRun(input);
+    const receipt = await s.service.continueRun(input);
+    await expect(startedTurn(s.service, receipt)).rejects.toThrow('lost the start response');
+    expect(await s.service.continueRun(input)).toEqual(receipt);
+    const admitted = (await s.store.getRun(receipt.runId))!;
     expect(admitted.status).toBe('RECOVERY_REQUIRED');
     expect(s.agent.startedTurns).toHaveLength(2);
     const detail = await s.store.getTaskDetail(s.task.id);
@@ -146,20 +150,74 @@ describe('Task instructions', () => {
     vi.spyOn(s.agent, 'resolveExecution').mockImplementationOnce(resolve)
       .mockRejectedValueOnce(new Error('Model catalog temporarily unavailable.'));
 
-    await expect(s.service.continueRun(input)).rejects.toThrow('temporarily unavailable');
+    await expect(startedTurn(s.service, s.service.continueRun(input))).rejects.toThrow('temporarily unavailable');
     const failed = (await s.store.getTaskDetail(s.task.id)).taskInstructions[0]!;
     expect(failed.status).toBe('FAILED');
     expect(await s.store.getRun(failed.runId!)).toBeUndefined();
     expect((await s.store.getTaskDetail(s.task.id)).task.agentDraft).toBe(input.instruction);
     expect(s.agent.startedTurns).toHaveLength(1);
 
-    const retried = await s.service.continueRun(input);
+    const retried = await startedTurn(s.service, s.service.continueRun(input));
     expect(retried.id).toBe(failed.runId);
     expect(retried.attachmentSelection.map((file) => file.attachmentId)).toEqual(failed.attachmentIds);
     expect(new TextDecoder().decode((await s.service.readTaskAttachment({ attachmentId: failed.attachmentIds![0]! })).bytes)).toBe('Keep these bytes.');
-    expect((await s.service.continueRun(input)).id).toBe(retried.id);
+    expect((await startedTurn(s.service, s.service.continueRun(input))).id).toBe(retried.id);
     expect(s.agent.startedTurns).toHaveLength(2);
     expect((await s.store.getTaskDetail(s.task.id)).task.agentDraft).toBe('');
+  }, 25_000);
+
+  // The sender does not wait on Git and the provider with the composer locked.
+  it('answers a follow-up once the host holds it; the next message waits for its start, and a failed start lands on the message for Retry', async () => {
+    const s = await running();
+    await s.completeRun(s.run.id);
+    let release!: () => void;
+    const held = new Promise<void>((done) => { release = done; });
+    vi.spyOn(s.agent, 'resolveExecution').mockImplementationOnce(async () => { await held; throw new Error('Model catalog temporarily unavailable.'); });
+    const message = async (id: string) => (await s.store.getTaskDetail(s.task.id)).taskInstructions.find((item) => item.id === id);
+
+    const first = { taskId: s.task.id, runId: s.run.id, clientMessageId: randomUUID(), instruction: 'Round the total.' };
+    const receipt = await s.service.continueRun(first);
+    expect(receipt).toEqual({ taskId: s.task.id, runId: (await message(first.clientMessageId))!.runId });
+    expect(await message(first.clientMessageId)).toMatchObject({ status: 'SENDING' });
+    expect(await s.store.getRun(receipt.runId)).toBeUndefined();
+    // Another message sent while the turn starts waits for it rather than being refused.
+    const second = { taskId: s.task.id, runId: s.run.id, clientMessageId: randomUUID(), instruction: 'Then round the tax.' };
+    const waiting = s.service.continueRun(second);
+    release();
+    await expect(startedTurn(s.service, receipt)).rejects.toThrow('temporarily unavailable');
+    expect(await message(first.clientMessageId)).toMatchObject({ status: 'FAILED', detail: 'Model catalog temporarily unavailable.' });
+    const next = await startedTurn(s.service, waiting);
+    await s.completeRun(next.id);
+    // Retry sends the failed message again, under the run reserved for it.
+    const retried = await startedTurn(s.service, s.service.sendTaskInstruction({ taskId: s.task.id, id: first.clientMessageId, runId: next.id }));
+    expect(retried.id).toBe(receipt.runId);
+    expect(await message(first.clientMessageId)).toMatchObject({ status: 'SUBMITTED' });
+  }, 25_000);
+
+  // The person's next message pays no cold start, and no session loads twice in one process.
+  it('warms the agent only while no turn runs, and holds a message sent during the warm-up until it ends', async () => {
+    const s = await running();
+    let release!: () => void;
+    const held = new Promise<void>((done) => { release = done; });
+    const warmSession = vi.fn(async () => { await held; return true; });
+    Object.assign(s.agent, { warmSession });
+
+    await s.service.warmTask({ taskId: s.task.id });
+    expect(warmSession).not.toHaveBeenCalled();
+
+    await s.completeRun(s.run.id);
+    const warming = s.service.warmTask({ taskId: s.task.id });
+    await vi.waitFor(() => expect(warmSession).toHaveBeenCalledWith(s.run.sessionId));
+    let answered = false;
+    const sent = s.service.continueRun({ taskId: s.task.id, runId: s.run.id, clientMessageId: randomUUID(), instruction: 'Round the total.' })
+      .then((receipt) => { answered = true; return receipt; });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(answered).toBe(false);
+    release();
+    await warming;
+    const turn = await startedTurn(s.service, sent);
+    expect(turn.sessionId).toBe(s.run.sessionId);
+    expect(warmSession).toHaveBeenCalledTimes(1);
   }, 25_000);
 
   it('rejects a combined prompt and message file selection before adopting the message', async () => {
@@ -216,12 +274,12 @@ describe('Task instructions', () => {
       instruction: 'Continue with the attached file.', attachmentDraftId: failedFiles.id };
     const resolve = s.agent.resolveExecution.bind(s.agent);
     vi.spyOn(s.agent, 'resolveExecution').mockImplementationOnce(resolve).mockRejectedValueOnce(new Error('Temporary model failure'));
-    await expect(s.service.continueRun(failedInput)).rejects.toThrow('Temporary model failure');
+    await expect(startedTurn(s.service, s.service.continueRun(failedInput))).rejects.toThrow('Temporary model failure');
     await s.service.shutdown();
     await s.persistence.close();
     const persistence = await openTestPersistence(s.persistence.paths.profileRoot);
     const fixture = createScriptedAgentRuntimeFixture(persistence);
-    const restarted = new TaskManagerService(persistence.tasks, s.repositoryPath, undefined, { worktreeRoot: s.worktreeRoot, ...fixture.serviceOptions });
+    const restarted = new TaskManagerService(persistence.tasks, s.repositoryPath, undefined, { ...testServiceExecutables(), worktreeRoot: s.worktreeRoot, ...fixture.serviceOptions });
     try {
       await restarted.init();
       const detail = await restarted.getTaskDetail(s.task.id);
@@ -234,11 +292,11 @@ describe('Task instructions', () => {
       const failed = detail.taskInstructions.find((item) => item.id === failedInput.clientMessageId)!;
       expect(failed.status).toBe('FAILED');
       await restarted.editTaskInstruction({ taskId: s.task.id, id: failed.id, instruction: 'Read the retained file and continue.' });
-      const resumed = await restarted.sendTaskInstruction({ taskId: s.task.id, id: failed.id, runId: s.run.id });
+      const resumed = await startedTurn(restarted, restarted.sendTaskInstruction({ taskId: s.task.id, id: failed.id, runId: s.run.id }));
       expect(resumed.id).toBe(failed.runId);
       expect(fixture.adapter.startedTurns).toHaveLength(1);
       expect(fixture.adapter.startedTurns[0]?.attachments).toEqual([expect.objectContaining({ displayName: 'retry.txt' })]);
-      expect((await restarted.sendTaskInstruction({ taskId: s.task.id, id: failed.id, runId: s.run.id })).id).toBe(resumed.id);
+      expect((await startedTurn(restarted, restarted.sendTaskInstruction({ taskId: s.task.id, id: failed.id, runId: s.run.id }))).id).toBe(resumed.id);
       expect(fixture.adapter.startedTurns).toHaveLength(1);
       expect((await restarted.getTaskDetail(s.task.id)).taskInstructions.find((item) => item.id === queued.id)?.status).toBe('HELD');
     } finally { await restarted.shutdown(); await persistence.close(); }

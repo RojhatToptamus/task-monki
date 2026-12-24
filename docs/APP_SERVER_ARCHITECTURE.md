@@ -212,6 +212,14 @@ unrelated developer tools keep working. This avoids macOS `xcrun` cache
 failures and out-of-sandbox Git metadata access without adding writable roots.
 Full access instead selects Codex's documented `:danger-full-access` built-in;
 Task Monki does not label a worktree-scoped custom profile as unrestricted.
+Every turn's shell, Full access included, gets the agent's Git, gh and glab settings
+in `shell_environment_policy.set` (see the runtime architecture's agent
+environment). Codex 0.141 builds the shell's environment from `inherit`, then
+`exclude`, then `set`, then `include_only`. So `set` outlasts the person's
+`inherit` and `exclude`, and `ignore_default_excludes = false`, which drops
+every `GIT_CONFIG_KEY_n`. A Full access turn sets the entries one by one,
+keeps the rest of the person's own shell policy, and clears its
+`include_only`, which would drop them.
 Multi-agent V1/V2 and memories are disabled in both configurations. Runtime
 discovery proves the custom-profile surface with a disposable ephemeral thread
 before selecting a Codex binary.
@@ -252,7 +260,12 @@ but starts with a new, attested profile for that turn's selected files and netwo
 Task Monki creates a new local primary session for the forked thread. The old
 local session keeps its immutable provider thread identity. Both sessions stay
 in the same Task conversation lineage.
-If the permission scope is unchanged, it resumes the current thread as usual.
+If the permission scope is unchanged and the thread is loaded on the current App
+Server instance, the next turn sends `turn/start` alone. The adapter
+records which App Server instance attached each thread. A thread is not loaded
+when that instance is gone or replaced, when Codex reports it closed or not
+loaded, or when a fork unsubscribed it. Such a thread is resumed with
+`thread/resume` first.
 
 Full access remains available with or without attachments. It requires the
 runtime to attest the exact `:danger-full-access` profile and sole Task Monki
@@ -344,7 +357,7 @@ independently cancels and joins generation work, watches, sockets, and cleanup.
 Preview events never update `Task.workflowPhase` or the agent projection.
 
 The Codex process is also launched behind the application-wide IPC owner
-boundary. If the Electron process is killed before graceful shutdown runs, the
+boundary. If the host process is killed before graceful shutdown runs, the
 owner stops the exact Codex process group. On the next start, the adapter still
 reconciles durable session, turn, interaction, and run evidence; it does not
 infer a provider result from process disappearance or resend ambiguous input.
@@ -356,7 +369,9 @@ integration. A local CSP permits only packaged renderer assets and the exact
 development WebSocket origin when applicable. Typed IPC rejects messages that
 do not originate from the expected main frame, and the main process blocks
 renderer navigation, popup creation, permission requests, and unexpected
-external targets.
+external targets. The renderer reaches the host through a MessagePort that
+main hands only to that trusted main frame; the page accepts a port only from
+its own window.
 
 The browser development host is a distinct loopback boundary. Its API requires
 a short-lived private token transferred to Vite through a one-use local lease,
@@ -369,8 +384,8 @@ process.
 
 ### Renderer reads and invalidations
 
-The Electron IPC and browser HTTP transports expose the same client read
-boundaries:
+The desktop MessagePort and browser HTTP transports expose the same client
+read boundaries:
 
 - a compact board snapshot containing task-card and actionable Inbox data;
 - a selected-task detail snapshot containing that task's ownership graph plus
@@ -431,20 +446,19 @@ and development hosts receive the same SQLite-backed `AppSettingsStore` from
 - selected repository ID for the new-task default;
 - automatic installation of a downloaded desktop update on normal quit;
 - Codex external tool modes for web search, MCP servers, and apps;
-- external executable path preferences for Git, Codex CLI, and GitHub CLI;
+- the external executable path preference for Git;
   other registered runtimes use PATH or their documented environment override;
 - the persisted high loopback port used by the local preview gateway.
 
-Empty executable paths mean Auto-detect. The main process resolves and probes
+Empty executable paths mean Auto-detect. The host resolves and probes
 executables live; resolved paths and detected versions are not persisted. Git
-and at least one ready agent runtime are required, while GitHub CLI is optional.
-The executable environment variables
-`TASK_MANAGER_GIT_PATH`, `TASK_MONKI_CODEX_BIN`, and `TASK_MANAGER_GH_PATH`
-act as debug overrides ahead of saved settings.
+and at least one ready agent runtime are required.
+The executable environment variables `TASK_MANAGER_GIT_PATH` and
+`TASK_MONKI_CODEX_BIN` act as debug overrides ahead of saved settings.
 
 Repository records and boards belong to `SqliteTaskStore`, not app settings.
-All structured stores share one versioned application database. Startup applies
-forward SQLite migrations, then validates stored records before current-state
+All structured stores share one versioned application database. Startup
+validates stored records before current-state
 reconciliation such as resolving an interrupted provider turn. See
 `docs/architecture/PERSISTENCE_ARCHITECTURE.md` for the storage boundary.
 
@@ -460,23 +474,41 @@ They must not fall back to an unrelated `codex` earlier on `PATH`.
 
 ## Runtime resolution
 
-Task Monki resolves a Codex executable before launching the long-lived App
-Server. Resolution checks explicit configuration first, then the
-`TASK_MONKI_CODEX_BIN` environment override, then every `codex` found on `PATH`,
-then known bundled runtimes such as Codex Desktop and the OpenAI Codex VS Code
-extension.
+Task Monki resolves a Codex executable before launching a long-lived App
+Server, one per connection: the system connection's ("Your Codex
+login", the person's own `~/.codex`) and one in each connection Task Monki
+signs in, with `CODEX_HOME` in that connection's own home. The order is the
+same for every connection: a path named in Settings › Agents, then
+`TASK_MONKI_CODEX_BIN`, then the Codex the app bundles. When a path or the
+variable names a Codex, that is the only one probed: nothing on `PATH`
+or in a bundle runs, not even for its version, and a named one that is missing
+or incompatible fails instead of falling back. A connection Task Monki signs in
+never discovers one: without a named or bundled Codex it has none. Only the
+system connection, which writes the person's own home, goes on to the
+person's own runtime where it is found: every `codex` on `PATH`, then known
+bundled runtimes such as Codex Desktop and the OpenAI Codex VS Code extension.
+
+Task Monki's bindings are generated from Codex 0.141.0. A Codex runs when it
+passes the probe, whatever its version. One newer than the bindings that lacks a
+method the adapter calls is refused with `RUNTIME_TOO_NEW` ("Your Codex is newer
+than Task Monki supports."), which leaves "Your Codex login" in `error` while a
+ChatGPT connection runs on the bundled Codex. Regenerating the bindings is a
+change of its own.
 
 Automatic discovery does not fail on the first stale binary. Each candidate is
 probed with `--version`, `codex app-server --help`, an isolated temporary
-`CODEX_HOME` and working directory, `initialize`, and the JSON-RPC methods Task Monki needs.
-The probe does not load project instructions or grant access to a user repository. The
-newest compatible automatically discovered runtime is selected. An explicit
-configured runtime is treated as intentional and must itself be compatible.
+`CODEX_HOME` and working directory, `initialize`, and only the JSON-RPC methods
+the adapter calls, plus `collaborationMode/list` as the gate for the
+experimental `turn/start.collaborationMode` extension. The probe does not load
+project instructions or grant access to a user repository. The first compatible
+automatically discovered runtime, in discovery order, is selected; none after it
+is probed. An explicit configured runtime is treated as intentional and must
+itself be compatible.
 `CODEX_HOME` belongs to the versioned Codex child-environment contract; it is
 not part of Task Monki's portable process base and is never forwarded to
 OpenCode or ACP children.
-The selected runtime, all candidate versions, rejected candidates, missing
-capabilities, and probe failures are persisted on the App Server instance and
+The selected runtime, every probed candidate's version, rejected candidates,
+missing capabilities, and probe failures are persisted on the App Server instance and
 shown only in provider diagnostics/debug surfaces.
 
 The default transport is the documented local stdio App Server transport. Task
@@ -492,12 +524,15 @@ Codex protocol detail:
   is required for typed mid-turn questions. Task Monki's runtime capability
   catalog continues to report user-input requests as experimental; enabling
   the protocol family does not make unknown experimental requests supported.
-- Runtime compatibility also requires `collaborationMode/list`. Implementation,
-  follow-up, and retry turns select Codex's interactive `plan` collaboration
-  preset because that is the native surface that exposes
-  `request_user_input`, while explicit developer instructions keep the turn in
-  implementation mode with normal file and command work. Shared read-only turns
-  use the ordinary turn protocol without interactive implementation controls.
+- Implementation, follow-up, and retry turns select Codex's interactive `plan`
+  collaboration preset on `turn/start` (0.141.0's protocol) because that is
+  the native surface that exposes `request_user_input`, while explicit
+  developer instructions keep the turn in implementation mode with normal file
+  and command work. The field goes only to a Codex whose probe answered
+  `collaborationMode/list`; elsewhere these turns run without native mid-turn
+  questions, and a Design or Preview run, whose profile instructions travel in
+  the field, is refused. Shared read-only turns use the ordinary turn protocol
+  without interactive implementation controls.
 - `turn/start` has a first-class `effort` field.
 - `thread/start`, `thread/resume`, and `thread/fork` do not; they must pass
   `model_reasoning_effort` through the request `config` object.
@@ -523,8 +558,9 @@ Codex protocol detail:
   no provider notification has failed to materialize since the empty-thread
   attestation and submission boundary. Timeout, transport ambiguity, or failed
   evidence materialization retain it. Provider reads never downgrade a durable
-  materialization fence merely because a transient response has no turns. The
-  normal resume-and-attest path is required for every later turn.
+  materialization fence merely because a transient response has no turns. A
+  later turn on a thread that is not loaded takes the normal
+  resume-and-attest path.
 - Shared read-only sessions carry their selected reasoning effort in the same
   thread and turn settings as other ordinary Codex turns.
 - Prompt refinement requests `ephemeral: true`. The adapter checks the returned
@@ -626,15 +662,15 @@ reconciled even when their owning server record already reached `EXITED`,
 `FAILED`, or `LOST`; a terminal process record never makes active ownership
 safe by itself.
 
-An active Codex goal may start a continuation turn when `thread/resume`
-reattaches an interrupted rollout. During startup reconciliation, Task Monki
-therefore gives the exact recovery run temporary ownership of that session,
-adopts a unique provider-reported live continuation, and records the run as
-recovered and running. It does not close the old turn and offer a retry while
-that continuation exists. The correlation is process-local and remains scoped
-to the unresolved recovery until a continuation arrives or provider goal
-evidence becomes terminal; persisted provider turn identity remains the
-durable owner after adoption.
+Task Monki sets no Codex thread goal. Codex's goal extension starts a
+turn of its own whenever a thread with an active goal goes idle, and a
+`turn/start` sent meanwhile is steered into that turn: its own turn id never
+starts. So every `thread/start` and `thread/resume`, follow-up or recovery,
+turns `features.goals` off in the thread's config. Codex then neither offers
+the model its goal tools nor continues a goal that the thread already has, so every
+turn on a Task Monki thread is one Task Monki started. Recovery finalizes a run
+whose turn ended from the resume snapshot, and adopts the thread's one running
+turn as its run's.
 
 ## Verification
 

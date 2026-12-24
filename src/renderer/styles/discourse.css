@@ -28,12 +28,6 @@
   display: none;
 }
 
-.tm-discourse--loading {
-  grid-template-columns: minmax(0, 1fr);
-  place-items: center;
-  pointer-events: none;
-}
-
 .tm-discourse--failed {
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
@@ -144,6 +138,38 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Where a new conversation lives: New task's place control, then the runner, on the head's own track. */
+.tm-discourse-header__place {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tm-discourse-header__runner {
+  min-width: 0;
+  max-width: 200px;
+  height: var(--h-toolbar);
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 0 28px 0 12px;
+  background-color: var(--field);
+  box-shadow: inset 0 0 0 1px var(--field-edge);
+  color: var(--text);
+  font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui);
+  text-overflow: ellipsis;
+}
+
+.tm-discourse-header__runner:not(:disabled):not(:focus):hover {
+  background-color: var(--field-hover);
+}
+
+.tm-discourse-header__runner:disabled {
+  background-color: var(--field-disabled);
+  color: var(--text-disabled);
 }
 
 .tm-iconbtn.tm-discourse-rail-toggle {
@@ -261,11 +287,6 @@
   font-size: var(--t-heading);
 }
 
-/* Loading is a still, muted line: the shimmer is kept for live work. */
-.tm-discourse-empty--loading h2 {
-  color: var(--muted);
-}
-
 .tm-discourse-empty p {
   max-width: 420px;
   margin: 0;
@@ -342,12 +363,6 @@
   color: var(--waiting-ink);
   font-size: var(--t-help);
   line-height: var(--lh-ui);
-}
-
-.tm-discourse-message__updated-note {
-  margin: 4px 0 8px;
-  color: var(--muted);
-  font-size: var(--t-meta);
 }
 
 .tm-discourse-reply-reference {
@@ -477,102 +492,6 @@
 
 .app-shell[data-input-modality='keyboard'] .tm-discourse-new-responses:focus {
   box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop), var(--focus-halo);
-}
-
-.tm-discourse-response__concerns {
-  border-top: 1px solid var(--hair);
-}
-
-.tm-discourse-response__concerns details {
-  padding: 0 12px;
-}
-
-.tm-discourse-response__concerns details + details {
-  border-top: 1px solid var(--hair);
-}
-
-.tm-discourse-response__concerns summary {
-  display: grid;
-  grid-template-columns: 13px auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  list-style: none;
-  color: var(--text-soft);
-  font-size: var(--t-meta);
-}
-
-.tm-discourse-response__concerns summary::-webkit-details-marker {
-  display: none;
-}
-
-.tm-discourse-response__chevron {
-  color: var(--muted);
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.tm-discourse-response__concerns details[open] .tm-discourse-response__chevron {
-  transform: rotate(90deg);
-}
-
-.tm-discourse-response__concerns summary > span {
-  color: var(--waiting-ink);
-  font-size: var(--t-group);
-  font-weight: var(--w-medium);
-}
-
-.tm-discourse-response__concerns p {
-  display: grid;
-  grid-template-columns: minmax(84px, 0.28fr) minmax(0, 1fr);
-  gap: 8px;
-  margin: 8px 0 4px;
-  color: var(--text-soft);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
-.tm-discourse-response__concerns p strong {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-}
-
-/* Comparison explanations are prose, not the legacy review label/value grid. */
-.tm-discourse-team__details > summary {
-  display: flex;
-  align-items: center;
-  width: fit-content;
-  min-height: var(--h-compact);
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: var(--t-help);
-}
-
-.tm-discourse-team__details > summary:hover {
-  color: var(--text-soft);
-}
-
-.tm-discourse-team .tm-message-markdown p {
-  display: block;
-  font-size: inherit;
-  line-height: inherit;
-}
-
-.tm-discourse-team .tm-discourse-response__concerns summary {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  font-size: var(--t-label);
-  min-height: 36px;
-}
-
-.tm-discourse-team .tm-discourse-response__concerns details {
-  padding-bottom: 8px;
-}
-
-@media (max-width: 620px) {
-  .tm-discourse-response__concerns p {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
 }
 
 .tm-discourse-composer-wrap {
@@ -969,10 +888,6 @@
   background-color: var(--hover);
 }
 
-.tm-discourse-mode-menu__trigger { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: var(--h-toolbar); padding: 0 8px; color: var(--text-soft); font-size: var(--t-help); }
-/* The chevron stays still while open, like the ActionMenu chips beside it. */
-.tm-discourse-mode-menu__trigger > svg:last-child { width: 13px; }
-
 .tm-discourse-composer__requirement {
   display: flex;
   align-items: center;
@@ -1021,7 +936,6 @@
   width: 100%;
   height: 100%;
   background: var(--scrim);
-  animation: tm-scrim-in var(--motion-standard) var(--ease-out) both;
 }
 
 .tm-discourse-drawer-scrim--rail {
@@ -1068,13 +982,6 @@
   color: var(--faint);
   font-size: var(--t-meta);
   font-variant-numeric: tabular-nums;
-}
-
-.tm-discourse-inspector__empty {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
 }
 
 .tm-discourse-context-list {
@@ -1175,7 +1082,6 @@
   box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop);
   /* It grows from its trigger at the composer's right, as a menu does. */
   transform-origin: bottom right;
-  animation: tm-menu-in var(--motion-standard) var(--ease-out);
 }
 
 .tm-discourse-preview__head {
@@ -1190,18 +1096,6 @@
 .tm-discourse-preview__exclusions { margin-top: 12px; color: var(--muted); font-size: var(--t-meta); }
 .tm-discourse-preview__exclusions ul { margin: 8px 0 0; padding-left: 16px; line-height: var(--lh-meta); }
 .tm-discourse-preview__exclusions li + li { margin-top: 4px; }
-.tm-discourse-confirm h2 { margin: 0; font-size: var(--t-heading); }
-.tm-discourse-confirm > p { margin: 4px 0 0; color: var(--muted); font-size: var(--t-meta); line-height: var(--lh-meta); }
-
-.tm-discourse-confirm {
-  width: min(440px, calc(100vw - 32px));
-  padding: 24px;
-}
-
-.tm-discourse-confirm .tm-modal__actions {
-  margin-top: 20px;
-}
-
 .tm-discourse.tm-discourse--compact {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1298,13 +1192,8 @@
   .tm-discourse-message,
   .tm-discourse-message footer,
   .tm-discourse-rail,
-  .tm-discourse-inspector,
-  .tm-discourse-drawer-scrim {
+  .tm-discourse-inspector {
     transition: none;
-    animation: none;
-  }
-
-  .tm-discourse-context-popover {
     animation: none;
   }
 }
@@ -1355,6 +1244,6 @@
 .tm-discourse-peer-request p { white-space: pre-wrap; }
 
 .tm-discourse-message--user > article { display: flex; flex-direction: column; align-items: flex-end; }
-.tm-discourse-message--user .tm-message-content { max-width: min(80%, 560px); }
+.tm-discourse-message--user .tm-message-content { max-width: var(--w-message); }
 .tm-discourse-message--user .task-attachments { justify-content: flex-end; }
 .tm-discourse-message article > .task-attachments { margin-top: 8px; }

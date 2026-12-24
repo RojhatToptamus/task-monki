@@ -1,17 +1,17 @@
 import { ExternalLink } from 'lucide-react';
-import { taskManagerApi as api } from '../../api/taskManagerClient';
 import type { PreviewAddress } from '../../model/applicationPreviewRuns';
 import { CopyIconButton } from '../CopyIconButton';
 import { Tooltip } from '../Tooltip';
 import { useNotify } from '../NotifyContext';
+import type { RendererOperations } from '../../../shared/host/operations';
 
 /**
  * Opens a serving address through the runtime, which checks it is this preview's own address.
  * A service opens at its routed host name. The browser development host has no desktop shell,
  * so it opens the checked URL itself.
  */
-export async function openPreviewAddress(taskId: string, attemptId: string, address?: PreviewAddress): Promise<void> {
-  const result = await api.openApplicationPreview({ taskId, attemptId, service: address?.service });
+export async function openPreviewAddress(ops: RendererOperations, taskId: string, attemptId: string, address?: PreviewAddress): Promise<void> {
+  const result = await ops.openApplicationPreview({ taskId, attemptId, service: address?.service });
   if (!result.opened) window.open(result.url, '_blank', 'noopener,noreferrer');
 }
 

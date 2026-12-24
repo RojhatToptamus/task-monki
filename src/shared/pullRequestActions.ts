@@ -8,7 +8,7 @@ import { INVISIBLE_CHARACTERS } from './remoteWork';
  */
 
 /** How a pull or merge request lands on its base. */
-const PULL_REQUEST_MERGE_METHODS = ['SQUASH', 'MERGE', 'REBASE'] as const;
+export const PULL_REQUEST_MERGE_METHODS = ['SQUASH', 'MERGE', 'REBASE'] as const;
 export type PullRequestMergeMethod = (typeof PULL_REQUEST_MERGE_METHODS)[number];
 
 /** What the platform lets this pull request do when it merges. */
@@ -24,7 +24,42 @@ export interface PullRequestMergeOptions {
   /** The branch that merges, and the base it merges into. */
   head?: string;
   base?: string;
+  /** GitHub's word on whether the person may merge it now; GitLab gives none. */
+  gate?: PullRequestMergeGate;
 }
+
+/** A person's role on a GitHub repository, as GitHub names its base roles. */
+export const GITHUB_REPOSITORY_ROLES = ['admin', 'maintain', 'write', 'triage', 'read', 'none'] as const;
+export type GitHubRepositoryRole = (typeof GITHUB_REPOSITORY_ROLES)[number];
+
+/**
+ * What GitHub says of a merge at the moment the dialog reads it: the person's role on the
+ * repository, read by their GitHub login with the installation's grant, never their own token, and
+ * the pull request's merge state at the head GitHub holds then. GitHub has no field for whether a
+ * person may merge: the role says who, the merge state says whether its rules let it now.
+ */
+export interface PullRequestMergeGate {
+  repository: { owner: string; name: string };
+  role: GitHubRepositoryRole;
+  /** GitHub's `mergeStateStatus` and `mergeable`, as it names them. */
+  mergeStateStatus: string;
+  mergeable: string;
+  /** GitHub's `reviewDecision`; none where the repository requires no review. */
+  reviewDecision?: string;
+  isDraft: boolean;
+  headSha: string;
+}
+
+/** The words for a merge GitHub holds, before it is asked or after it refused; never GitHub's own text. */
+export function mergeRoleLine(repository: { owner: string; name: string }): string {
+  return `Your GitHub account cannot merge into ${repository.owner}/${repository.name}. It needs write access.`;
+}
+
+export function mergeRulesLine(base: string | undefined): string {
+  return base ? `GitHub's rules for ${base} hold this merge.` : 'GitHub\'s rules hold this merge.';
+}
+
+export const MERGE_HEAD_MOVED_LINE = 'The pull request changed since Task Monki read it. Refresh, then merge.';
 
 export interface ReadPullRequestMergeOptionsRequest {
   taskId: string;
@@ -43,8 +78,8 @@ export interface MarkPullRequestReadyRequest {
   taskId: string;
 }
 
-const PULL_REQUEST_REPLY_BODY_LIMIT = 4_000;
-const PULL_REQUEST_REPLIES_LIMIT = 50;
+export const PULL_REQUEST_REPLY_BODY_LIMIT = 4_000;
+export const PULL_REQUEST_REPLIES_LIMIT = 50;
 
 /** One answer to a discussion, posted as the signed-in person. */
 export interface PullRequestReply {
@@ -200,9 +235,10 @@ export function gitLabMergeReason(detailedMergeStatus: unknown): GitLabMergeReas
 }
 
 // Terminal colour and cursor sequences, GitLab's collapsible section markers,
-// and the timestamp GitHub Actions puts before every line.
+// and the timestamp GitHub Actions puts before every line. A marker's options are
+// bounded, so a log of markers left open reads in linear time.
 const ANSI_SEQUENCE = /\u001B\[[0-9;?]*[ -/]*[@-~]|\u001B\][^\u0007\u001B]*(?:\u0007|\u001B\\)/gu;
-const GITLAB_SECTION = /section_(?:start|end):\d+:[A-Za-z0-9_.-]+(?:\[[^\]]*\])?\r?/gu;
+const GITLAB_SECTION = /section_(?:start|end):\d+:[A-Za-z0-9_.-]+(?:\[[^\]\r\n]{0,256}\])?\r?/gu;
 const ACTIONS_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?/u;
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu;
 
@@ -213,11 +249,13 @@ const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu;
  * `redact` cleans the kept lines before the last cut, which can fall inside a
  * long line.
  */
-export function boundCheckLog(raw: string, redact: (text: string) => string = (text) => text): { text: string; truncated: boolean } {
-  // Only the end is shown, so only the end is cleaned: a job's full log can run to megabytes.
-  let truncated = raw.length > RAW_TAIL_CHARS;
-  const start = raw.length - RAW_TAIL_CHARS;
-  const tail = truncated ? raw.slice(raw.indexOf('\n', start) >= 0 ? raw.indexOf('\n', start) + 1 : start) : raw;
+export function boundCheckLog(raw: string, redact: (text: string) => string = (text) => text, cut = false): { text: string; truncated: boolean } {
+  // Only the end is shown, so only the end is cleaned: a job's full log can run to megabytes. A log
+  // cut to its end, here or as it was read (`cut`), begins inside a line, which goes.
+  const start = Math.max(0, raw.length - RAW_TAIL_CHARS);
+  let truncated = cut || start > 0;
+  const newline = raw.indexOf('\n', start);
+  const tail = truncated ? raw.slice(newline >= 0 ? newline + 1 : start) : raw;
   const marked = tail
     .replace(ANSI_SEQUENCE, '')
     .replace(GITLAB_SECTION, '')
@@ -244,7 +282,7 @@ export function boundCheckLog(raw: string, redact: (text: string) => string = (t
 }
 
 // Far more than the lines kept, so a cut here never reaches what is shown.
-const RAW_TAIL_CHARS = 1_000_000;
+export const RAW_TAIL_CHARS = 1_000_000;
 
 /** GitHub Actions' workflow commands, in the words its log viewer shows; only its own error marks are errors. */
 function actionsLine(line: string): Array<{ text: string; error?: boolean }> {

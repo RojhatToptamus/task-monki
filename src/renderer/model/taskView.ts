@@ -1,4 +1,5 @@
 import { effectiveReviewGateStatus, openReviewFindings } from '../../shared/agentReviewFindings';
+import { GUARDED_TRANSITION_REASON, currentImplementationRetry, implementationRetryTitle } from '../../shared/contracts';
 import { deliveryProvider } from './deliveryWords';
 import type {
   AgentReviewFinding,
@@ -140,9 +141,11 @@ export function describeTaskClosure(
     return { label: evidence?.label ?? 'Done', detail: evidence?.detail, ...(at ? { at } : {}) };
   }
   const reason = (closing?.payload as Record<string, unknown> | null)?.reason;
+  // A transition the person asked for without a reason records only that its guard passed.
+  const said = typeof reason === 'string' && reason.trim() && reason !== GUARDED_TRANSITION_REASON;
   return {
     label: humanizeEnum(task.workflowPhase),
-    ...(typeof reason === 'string' && reason.trim() ? { detail: asSentence(reason) } : {}),
+    ...(said ? { detail: asSentence(reason) } : {}),
     ...(at ? { at } : {})
   };
 }
@@ -161,7 +164,7 @@ export function describeRunFailureBanner(
   if (isImplementationOutcomeBlocked(task)) {
     return {
       status: 'NEEDS_RETRY',
-      title: 'Needs retry',
+      title: implementationRetryTitle(currentImplementationRetry(task)?.cause),
       ...(getImplementationRetryReason(task) ? { detail: getImplementationRetryReason(task) } : {})
     };
   }
@@ -586,6 +589,20 @@ export function shouldShowInboxRepository(
 }
 
 export type NavView = 'inbox' | 'board' | 'active' | 'review' | 'done' | 'settings';
+/** The pages of This computer's own workspace, beside the lists and Settings. */
+export type LocalView = 'discourse' | 'designs' | 'previews';
+export type AppView = NavView | LocalView;
+
+const APP_VIEWS: readonly AppView[] = ['inbox', 'board', 'active', 'review', 'done', 'settings', 'discourse', 'designs', 'previews'];
+
+/** A view an address names, where it is one of the app's. */
+export function appViewOf(value: string | undefined): AppView | undefined {
+  return APP_VIEWS.find((view) => view === value);
+}
+
+export function isLocalView(view: AppView): view is LocalView {
+  return view === 'discourse' || view === 'designs' || view === 'previews';
+}
 /** The Tasks page's built-in views: the board and three filtered lists. Saved views are boards. */
 export type TasksView = 'board' | 'active' | 'review' | 'done';
 

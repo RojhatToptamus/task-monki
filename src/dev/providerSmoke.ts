@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import type { TaskManagerService } from '../core/app/TaskManagerService';
+import { createHost } from '../host/composeHost';
+import { nodeHostExecutables } from '../host/nodeExecutables';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,9 +34,8 @@ import type {
 } from '../shared/attachments';
 import { projectAgentExecutionSupport } from '../shared/agentExecutionSupport';
 import { toAgentAttachmentSelectionFromRecords } from '../core/agent/AgentAttachmentDelivery';
-import { TaskManagerService } from '../core/app/TaskManagerService';
 import { git } from '../core/git/gitCli';
-import { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
+import type { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
 
 const REPORT_SCHEMA_VERSION = 'task-monki/provider-smoke@v4' as const;
 const SMOKE_SENTINEL = 'TASK_MONKI_PROVIDER_SMOKE_OK';
@@ -455,30 +457,20 @@ export async function runProviderSmoke(
   if (dependencies.createService) {
     service = dependencies.createService({ repositoryPath, stateRoot });
   } else {
-    ownedPersistence = await ApplicationPersistence.open({
+    const host = await createHost({
       profileRoot: path.join(stateRoot, 'profile'),
-      appVersion: REPORT_SCHEMA_VERSION
+      appVersion: REPORT_SCHEMA_VERSION,
+      defaultRepositoryPath: repositoryPath,
+      executables: nodeHostExecutables(process.cwd()),
+      service: () => ({
+        worktreeRoot: path.join(stateRoot, 'worktrees'),
+        agentCwd: repositoryPath,
+        discourseWorkspaceRoot: path.join(stateRoot, 'discourse-workspaces')
+      })
     });
+    ownedPersistence = host.persistence;
     runtimeStore = ownedPersistence.agentRuntime;
-    try {
-      service = new TaskManagerService(
-        ownedPersistence.tasks,
-        repositoryPath,
-        undefined,
-        {
-          worktreeRoot: path.join(stateRoot, 'worktrees'),
-          agentCwd: repositoryPath,
-          appSettingsStore: ownedPersistence.settings,
-          agentRuntimeStore: ownedPersistence.agentRuntime,
-          taskRuntimeAccess: ownedPersistence.taskRuntime,
-          discourseStore: ownedPersistence.discourse,
-          discourseWorkspaceRoot: path.join(stateRoot, 'discourse-workspaces')
-        }
-      );
-    } catch (error) {
-      await ownedPersistence.close();
-      throw error;
-    }
+    service = host.service;
   }
   const pollIntervalMs = dependencies.pollIntervalMs ?? POLL_INTERVAL_MS;
   const cancelTimeoutMs = dependencies.cancelTimeoutMs ?? CANCEL_TIMEOUT_MS;
@@ -1249,9 +1241,7 @@ function expectedAttachmentSubmissions(
     ? 'provider-turn'
     : target.runtimeId === 'opencode'
       ? 'provider-message'
-      : ['grok-acp', 'cursor-agent-acp', 'claude-agent-acp'].includes(
-            target.runtimeId
-          )
+      : ['grok-acp', 'claude-agent-acp'].includes(target.runtimeId)
         ? 'client-request'
         : undefined;
   if (!correlationKind) return undefined;
@@ -1267,9 +1257,7 @@ function expectedAttachmentSubmissions(
           ? 'native-file'
           : ['grok-acp', 'claude-agent-acp'].includes(target.runtimeId)
             ? 'embedded-resource'
-            : target.runtimeId === 'cursor-agent-acp'
-              ? 'text-block'
-              : 'managed-path'
+            : 'managed-path'
   }));
 }
 

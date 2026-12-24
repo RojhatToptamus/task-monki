@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { AgentExecutionSettings, AgentModel } from '../../shared/agent';
 import type { AgentTurnAttachment } from '../agent/AgentAttachmentDelivery';
 import {
@@ -14,7 +14,7 @@ import {
 
 describe('PromptRefinementService', () => {
   it('accepts a concise rewrite without forcing repository inspection or headings', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     let capturedInstruction = '';
     const service = new PromptRefinementService(async ({ instruction }) => {
       capturedInstruction = instruction;
@@ -45,7 +45,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('accepts one fenced JSON result when a provider adds surrounding progress text', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const payload = refinementJson({
       titleSuggestion: 'Clarify the status change',
       prompt: 'Set the status to:\n```\nready\n```',
@@ -68,7 +68,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('accepts one final JSON result after a bounded progress message', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const payload = refinementJson({
       titleSuggestion: 'Clarify the status change',
       prompt: 'Set the status to ready.',
@@ -91,7 +91,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('rejects more than one fenced JSON result', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const payload = refinementJson({
       titleSuggestion: 'Clarify the status change',
       prompt: 'Set the status to ready.',
@@ -110,7 +110,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('rejects a fenced result followed by another raw JSON result', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const payload = refinementJson({
       titleSuggestion: 'Clarify the status change',
       prompt: 'Set the status to ready.',
@@ -129,7 +129,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('accepts only repository facts backed by inspected files', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     await fs.mkdir(path.join(repositoryPath, 'src'));
     await fs.writeFile(path.join(repositoryPath, 'src', 'StatusBadge.tsx'), 'export {}\n');
     const service = new PromptRefinementService(async () =>
@@ -151,7 +151,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('keeps the original request unchanged when model evidence is ungrounded', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const service = new PromptRefinementService(async () =>
       completedRun(refinementJson({
         titleSuggestion: 'Invented context',
@@ -174,7 +174,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('sends relevant images natively only to an image-capable refinement model', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const attachment = await createAttachment(repositoryPath, 'screenshot.png', 'image');
     let capturedAttachments: readonly AgentTurnAttachment[] = [];
     const service = new PromptRefinementService(async (request) => {
@@ -207,7 +207,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('accepts ordinal references when several attachments have the same display name', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const first = await createAttachment(
       repositoryPath,
       'image.png',
@@ -247,7 +247,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('keeps provider attachment transport out of the refinement prompt', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const attachment = await createAttachment(repositoryPath, 'screenshot.png', 'image');
     let capturedInstruction = '';
     const service = new PromptRefinementService(async (request) => {
@@ -281,7 +281,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('keeps ephemeral attachment paths out of accepted prompts', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const attachment = await createAttachment(repositoryPath, 'requirements.txt', 'text');
     const service = new PromptRefinementService(async () =>
       completedRun(refinementJson({
@@ -290,7 +290,7 @@ describe('PromptRefinementService', () => {
         repositoryInspection: 'none',
         attachmentIdsInspected: [attachment.attachmentId],
         attachmentIdsReferenced: [attachment.attachmentId]
-      }), [submission(attachment, 'text-block')])
+      }), [submission(attachment, 'embedded-resource')])
     );
 
     const refined = await service.refine(refinementInput({
@@ -304,7 +304,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('keeps ephemeral attachment paths out of accepted titles', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     const attachment = await createAttachment(repositoryPath, 'requirements.txt', 'text');
     const service = new PromptRefinementService(async () =>
       completedRun(refinementJson({
@@ -313,7 +313,7 @@ describe('PromptRefinementService', () => {
         repositoryInspection: 'none',
         attachmentIdsInspected: [attachment.attachmentId],
         attachmentIdsReferenced: [attachment.attachmentId]
-      }), [submission(attachment, 'text-block')])
+      }), [submission(attachment, 'embedded-resource')])
     );
 
     const refined = await service.refine(refinementInput({
@@ -327,7 +327,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('cancels an obsolete refinement run', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     let rejectRun: (cause: unknown) => void = () => undefined;
     let signalStarted: () => void = () => undefined;
     const started = new Promise<void>((resolve) => {
@@ -362,7 +362,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('cancels a run whose process handle arrives after the cancel request', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     let releaseRunner: (run: PromptRefinementRun) => void = () => undefined;
     let signalRunnerStarted: () => void = () => undefined;
     const runnerStarted = new Promise<void>((resolve) => {
@@ -429,7 +429,7 @@ describe('PromptRefinementService', () => {
   });
 
   it('fails closed after process termination becomes unconfirmed', async () => {
-    const repositoryPath = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-refine-'));
+    const repositoryPath = await testDirectory('task-monki-refine-');
     let launches = 0;
     const service = new PromptRefinementService(async () => {
       launches += 1;

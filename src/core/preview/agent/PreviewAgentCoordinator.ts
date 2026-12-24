@@ -25,7 +25,8 @@ import type { AppEventBus } from '../../runner/AppEventBus';
 import type { SqliteTaskStore } from '../../storage/SqliteTaskStore';
 import type { ApplicationPreviewService } from '../ApplicationPreviewService';
 import type { PreviewRecipeGenerationService } from '../generation/PreviewRecipeGenerationService';
-import { describePreviewState, EXPIRED_LOGS_REPORT, PREVIEW_LOG_READ_BYTES, previewLogsReport, previewStatusReport, proposalReport } from './PreviewAgentTools';
+import { TASK_MESSAGE_HISTORY_LIMIT } from '../../../shared/sideQuestions';
+import { describePreviewState, EXPIRED_LOGS_REPORT, PREVIEW_LOG_READ_BYTES, previewLogsReport, previewRepositoryRows, previewStatusReport, proposalReport } from './PreviewAgentTools';
 import {
   INSPECT_PREVIEW_TOOL_DEFINITION,
   PROPOSE_PREVIEW_CONFIGURATION_TOOL_DEFINITION,
@@ -44,7 +45,7 @@ export interface PreviewAgentCoordinatorOptions {
   agents: Pick<AgentOrchestrator, 'startTurn' | 'interruptRun' | 'assertPreviewRepositoryUnchanged'>;
   runtimes: Pick<AgentRuntimeRegistry, 'require'>;
   events: Pick<AppEventBus, 'emit'>;
-  applications: Pick<ApplicationPreviewService, 'read' | 'readFile' | 'owner' | 'name'>;
+  applications: Pick<ApplicationPreviewService, 'read' | 'readFile' | 'host' | 'name'>;
   proposals: PreviewRecipeGenerationService;
   /** The task, iteration and verified worktree a Preview conversation runs against. */
   requireContext(taskId: string): Promise<PreviewAgentContext>;
@@ -71,7 +72,10 @@ const HELD_FOR_WORKTREE_WRITER = 'The task agent is working in the worktree. Sen
 export class PreviewAgentCoordinator {
   constructor(private readonly options: PreviewAgentCoordinatorOptions) {}
 
-  /** Sends a message now, queues it behind the active turn, or sends an earlier queued one on request. */
+  /**
+   * Sends a message now, queues it behind the active turn, or sends an earlier queued one on
+   * request.
+   */
   async send(input: SendPreviewAgentMessageRequest): Promise<TaskInstruction> {
     if (!UUID.test(input.id)) throw new Error('A valid message ID is required.');
     const text = messageText(input.text);
@@ -167,13 +171,17 @@ export class PreviewAgentCoordinator {
           if (request.what === 'status') {
             const file = await this.options.applications.readFile(context.worktree);
             const { repositories } = await this.options.store.getBoardSnapshot();
-            const projectRepositoryPath = repositories.find((repository) => repository.id === context.task.repositoryId)?.path;
-            return { text: previewStatusReport({ snapshot, repositories, projectRepositoryPath, configurationFile: file.file?.name, proposal: this.options.proposals.get(context.task.id).draft }) };
+            const project = repositories.find((repository) => repository.id === context.task.repositoryId);
+            return {
+              text: previewStatusReport({
+                snapshot, configurationFile: file.file?.name, proposal: this.options.proposals.get(context.task.id).draft,
+                repositories: previewRepositoryRows(repositories, project)
+              })
+            };
           }
           const attempt = snapshot.status?.candidate ?? snapshot.status?.latest ?? snapshot.status?.active;
           if (!attempt) return { text: 'There are no runs yet, so there are no logs. Read the configuration and project files instead.' };
-          const logs = await this.options.applications
-            .owner()
+          const logs = await (await this.options.applications.host())
             .logs(this.options.applications.name(context.worktree), attempt.id, { source: request.source, maxBytes: PREVIEW_LOG_READ_BYTES })
             .catch((error: unknown) => {
               // Run logs live only as long as the runtime that captured them; the state and configuration remain.
@@ -258,7 +266,9 @@ export class PreviewAgentCoordinator {
     }
   }
 
-  private async enqueue(id: string, text: string, existing: TaskInstruction | undefined, active: RunRecord): Promise<TaskInstruction> {
+  private async enqueue(
+    id: string, text: string, existing: TaskInstruction | undefined, active: RunRecord
+  ): Promise<TaskInstruction> {
     return this.update(active.taskId, (records) => {
       if (existing) {
         const current = records.find((item) => item.id === existing.id)!;
@@ -356,7 +366,7 @@ function append(
   }
 ): TaskInstruction {
   if (records.some((item) => item.id === input.id)) throw new Error('Message already exists.');
-  if (records.length >= 1000) throw new Error('This task has reached its message history limit. Start a new task.');
+  if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) throw new Error('This task has reached its message history limit. Start a new task.');
   const at = now();
   const record: TaskInstruction = {
     id: input.id,

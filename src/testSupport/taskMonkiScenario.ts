@@ -1,4 +1,6 @@
+import { codexExecutionSettings } from '../core/agent/codex/CodexToolConfig';
 import fs from 'node:fs/promises';
+import { testServiceExecutables } from './serviceExecutables';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -24,6 +26,7 @@ import {
   AgentRuntimeDeliveryError
 } from '../core/agent/AgentRuntimeAdapter';
 import { createRuntimeReadiness } from '../core/agent/AgentRuntimeReadiness';
+import { AgentConnectionRefusedError } from '../core/agent/AgentConnectionRefusal';
 import type {
   AgentRuntimeAdapter,
   AgentReconciliationResult,
@@ -56,17 +59,22 @@ import type { PreviewRecipeGenerationService } from '../core/preview/generation/
 import type { AgentRuntimeTurnEvent } from '../core/agent/AgentRuntimeCoordinator';
 import type { AgentExecutionContext } from '../shared/agentRuntime';
 import { openTestPersistence } from './persistenceFixture';
+import { desktopAccess, lendingService, type DesktopGitHostMain } from './desktopGitHub';
 
 export interface ScenarioOptions {
   name?: string;
-  ghPath?: string;
-  glabPath?: string;
   previewEnabled?: boolean;
   previewRecipeGenerator?: PreviewRecipeGenerationService;
   designMode?: boolean;
   allowCandidateDesignModels?: boolean;
   /** `false` applies the browser development server's agent boundary. */
   allowAgentNetworkAccess?: boolean;
+  /** The host's own log. */
+  log?: (message: string) => void;
+  /** This computer's connections: managed connections' homes below the scenario's root. */
+  connections?: { keys?: import('../core/connections/ConnectionService').ConnectionKeyAccess; openSignInPage?: (url: string) => Promise<void> };
+  /** This computer's Git host links in Electron main (`serveDesktopGitHub`, `serveDesktopGitLab`): the service borrows from them as the desktop host does. */
+  gitHosts?: DesktopGitHostMain;
 }
 
 interface CreateScenarioTaskInput {
@@ -93,6 +101,8 @@ export interface TaskMonkiScenario {
   dispose(): Promise<void>;
   createTask(input?: CreateScenarioTaskInput): Promise<Task>;
   commitFile(relativePath: string, content: string, message?: string): Promise<string>;
+  /** Leaves a change in the task's worktree, as an agent's edit does; a turn without one has nothing to review. */
+  editWorktree(taskId: string, relativePath?: string): Promise<void>;
   completeRun(runId: string, finalMessage?: string): Promise<RunRecord>;
   transitionRun(
     runId: string,
@@ -113,11 +123,12 @@ export interface ScriptedAgentRuntimeFixture {
   adapter: ScriptedAgentRuntimeAdapter;
   runtimeStore: SqliteAgentRuntimeStore;
   taskRuntime: TaskAgentRuntimeAccess;
-  serviceOptions: {
+  serviceOptions: ReturnType<typeof testServiceExecutables> & {
     agentRuntimeAdapters: readonly AgentRuntimeAdapter[];
     agentRuntimeStore: SqliteAgentRuntimeStore;
     taskRuntimeAccess: TaskAgentRuntimeAccess;
     appSettingsStore: ApplicationPersistence['settings'];
+    connectionStore: ApplicationPersistence['connections'];
   };
   createSession(input: {
     task: Task;
@@ -178,7 +189,9 @@ export function createScriptedAgentRuntimeFixture(
       agentRuntimeAdapters: [adapter],
       agentRuntimeStore: runtimeStore,
       taskRuntimeAccess: taskRuntime,
-      appSettingsStore: persistence.settings
+      appSettingsStore: persistence.settings,
+      connectionStore: persistence.connections,
+      ...testServiceExecutables()
     },
     async createSession(input) {
       const id = randomUUID();
@@ -322,26 +335,18 @@ export async function createTaskMonkiScenario(
   const { adapter: agent, taskRuntime } = scriptedRuntime;
   const events = new AppEventBus();
   let service: TaskManagerService | undefined;
+  const gitHostAccess = options.gitHosts ? desktopAccess(options.gitHosts, () => service!) : undefined;
   let repository: Awaited<ReturnType<TaskManagerService['addRepository']>> | undefined;
   try {
-    // Unrelated scenarios must not probe the host's installed/authenticated gh.
-    // Keep this as an initial setting so GitHub scenarios can reconfigure it.
-    if (!options.ghPath || !options.glabPath) {
-      await persistence.settings.update({
-        externalExecutables: {
-          ...(!options.ghPath ? { ghExecutablePath: path.join(rootDir, 'unconfigured-gh') } : {}),
-          ...(!options.glabPath ? { glabExecutablePath: path.join(rootDir, 'unconfigured-glab') } : {})
-        }
-      });
-    }
     service = new TaskManagerService(store, repositoryPath, events, {
+      ...(gitHostAccess ? { gitHostAccess } : {}),
       worktreeRoot,
-      ghPath: options.ghPath,
-      glabPath: options.glabPath,
       ...scriptedRuntime.serviceOptions,
       previewRecipeGenerator: options.previewRecipeGenerator,
       previewEnabled: options.previewEnabled,
       previewRoot,
+      ...(options.log ? { log: options.log } : {}),
+      ...(options.connections ? { connections: { root: path.join(rootDir, 'profile', 'connections'), ...options.connections } } : {}),
       allowCandidateDesignModels: options.allowCandidateDesignModels,
       ...(options.allowAgentNetworkAccess === undefined ? {} : { allowAgentNetworkAccess: options.allowAgentNetworkAccess }),
       ...(options.designMode
@@ -365,14 +370,6 @@ export async function createTaskMonkiScenario(
               abortRun() {},
               async closeRun() {},
               async shutdown() {}
-            },
-            designCanvasFence: {
-              async begin() {
-                return {
-                  async commit() {},
-                  async rollback() {}
-                };
-              }
             }
           }
         : {})
@@ -391,6 +388,8 @@ export async function createTaskMonkiScenario(
     );
   }
   let disposeWork: Promise<void> | undefined;
+  // As This computer's dispatcher runs it, borrowing GitHub access for each call that reaches GitHub.
+  const served = gitHostAccess ? lendingService(service, gitHostAccess) : service;
 
   return {
     rootDir,
@@ -404,14 +403,14 @@ export async function createTaskMonkiScenario(
     taskRuntime,
     events,
     agent,
-    service,
+    service: served,
     createSession: scriptedRuntime.createSession,
     dispose() {
       disposeWork ??= disposeScenario(service, persistence, rootDir);
       return disposeWork;
     },
     createTask(input = {}) {
-      return service.createTask({
+      return served.createTask({
         title: input.title ?? 'Scenario task',
         prompt: input.prompt ?? 'Exercise the task workflow.',
         repositoryId: repository.id,
@@ -428,6 +427,11 @@ export async function createTaskMonkiScenario(
       await git(repositoryPath, ['add', relativePath]);
       await git(repositoryPath, ['commit', '-m', message]);
       return (await git(repositoryPath, ['rev-parse', 'HEAD'])).trim();
+    },
+    async editWorktree(taskId, relativePath = 'implemented.txt') {
+      const worktree = await store.getCurrentWorktree(taskId);
+      if (!worktree) throw new Error('The scenario task has no worktree to edit.');
+      await fs.writeFile(path.join(worktree.worktreePath, relativePath), `${randomUUID()}\n`, 'utf8');
     },
     async completeRun(runId, finalMessage = 'Scenario run completed.') {
       const run = await requireRun(taskRuntime, runId);
@@ -564,6 +568,9 @@ export function commandLine(...argv: string[]): string {
 
 export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
   readonly descriptor = CODEX_RUNTIME_DESCRIPTOR;
+  readonly executionSettings = codexExecutionSettings;
+  /** A scenario's stand-in sign-in for its connections; none unless a test sets one. */
+  connections?: import('../core/agent/AgentRuntimeAdapter').AgentRuntimeConnectionSupport;
   readonly startedTurns: StartAgentTurn[] = [];
   readonly startedReviews: unknown[] = [];
   readonly startedRuntimeTurns: Array<
@@ -571,12 +578,18 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
   > = [];
   readonly steeredTurns: SteerAgentTurn[] = [];
   ambiguousStart = false;
+  /** The runtime's own login, as its readiness says it. */
+  ownLogin: 'READY' | 'AUTHENTICATION_REQUIRED' = 'READY';
+  /** The provider refuses the next turn for its connection's sign-in or key. */
+  refuseNextTurn?: 'SIGN_IN' | 'KEY';
   ambiguousInterrupt = false;
   ambiguousRuntimeInterrupt = false;
   nextRuntimeTurnResult?: {
     output: string;
     status?: 'completed' | 'failed';
     error?: string;
+    /** The provider refused the turn for its connection after it started. */
+    connectionRefusal?: 'SIGN_IN' | 'KEY';
   };
   beforeNextRuntimeTurnTerminal?: () => Promise<void>;
   private runtimeServer?: Promise<string>;
@@ -600,7 +613,9 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
   preflight(): Promise<AgentPreflight> {
     return Promise.resolve({
       runtime: this.descriptor,
-      readiness: createRuntimeReadiness('READY', 'Scenario runtime is ready.'),
+      readiness: this.ownLogin === 'READY'
+        ? createRuntimeReadiness('READY', 'Scenario runtime is ready.')
+        : createRuntimeReadiness('AUTHENTICATION_REQUIRED', 'Scenario runtime is signed out.'),
       capabilities: codexCapabilities(),
     });
   }
@@ -722,6 +737,11 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
 
   async startTurn(input: StartAgentTurn): Promise<AgentTurn> {
     this.startedTurns.push(input);
+    if (this.refuseNextTurn) {
+      const reason = this.refuseNextTurn;
+      this.refuseNextTurn = undefined;
+      throw new AgentConnectionRefusedError(reason);
+    }
     if (this.ambiguousStart) {
       throw new AgentMutationAmbiguousError(
         'turn/start',
@@ -902,7 +922,7 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
   private async completeRuntimeTurn(
     runId: string,
     providerTurnId: string,
-    result: { output: string; status?: 'completed' | 'failed'; error?: string },
+    result: { output: string; status?: 'completed' | 'failed'; error?: string; connectionRefusal?: 'SIGN_IN' | 'KEY' },
     forcedStatus?: 'interrupted',
     beforeTerminal?: () => Promise<void>
   ): Promise<void> {
@@ -959,6 +979,7 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
       providerTurnId,
       status,
       ...(result.error ? { error: result.error } : {}),
+      ...(result.connectionRefusal && status === 'failed' ? { connectionRefusal: result.connectionRefusal } : {}),
       completedAt
     };
     this.emitRuntimeTurnEvent(event);
@@ -986,9 +1007,7 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
       },
       `scenario-run-starting:${localRunId}`
     );
-    await appendRunEvent(this.runtime, run, 'PROCESS_STARTED', {
-      pid: 10_000 + this.turnCounter
-    });
+    await appendRunEvent(this.runtime, run, 'AGENT_ACTIVITY_RECEIVED', { eventType: 'turn/started' });
     return { localRunId, providerTurnId };
   }
 }
@@ -1024,7 +1043,7 @@ async function transitionScriptedRun(
 
   const type =
     status === 'RUNNING'
-      ? 'PROCESS_STARTED'
+      ? 'AGENT_ACTIVITY_RECEIVED'
       : status === 'COMPLETED'
         ? 'AGENT_RUN_COMPLETED'
         : status === 'FAILED'
@@ -1047,9 +1066,9 @@ async function transitionScriptedRun(
     worktreeId: run.worktreeId,
     agentSessionId: run.sessionId,
     serverInstanceId: run.serverInstanceId,
-    source: type === 'PROCESS_STARTED' ? 'process' : 'provider',
+    source: 'provider',
     payload: {
-      ...(type === 'PROCESS_STARTED' ? { pid: 10_000 } : {}),
+      ...(type === 'AGENT_ACTIVITY_RECEIVED' ? { eventType: 'turn/started' } : {}),
       ...(update.finalArtifactId ? { finalArtifactId: update.finalArtifactId } : {}),
       ...(update.terminalReason
         ? type === 'AGENT_RUN_FAILED'
@@ -1087,7 +1106,7 @@ async function appendRunEvent(
   run: RunRecord,
   type: Extract<
     DomainEvent['type'],
-    'PROCESS_STARTED' | 'AGENT_RUN_COMPLETED' | 'AGENT_RUN_INTERRUPTED'
+    'AGENT_ACTIVITY_RECEIVED' | 'AGENT_RUN_COMPLETED' | 'AGENT_RUN_INTERRUPTED'
   >,
   payload: Record<string, unknown>
 ): Promise<void> {
@@ -1099,7 +1118,7 @@ async function appendRunEvent(
     worktreeId: run.worktreeId,
     agentSessionId: run.sessionId,
     serverInstanceId: run.serverInstanceId,
-    source: type === 'PROCESS_STARTED' ? 'process' : 'provider',
+    source: 'provider',
     payload
   });
   await runtime.applyTaskRuntimeEvent(

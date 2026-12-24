@@ -1,17 +1,9 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { WorktreeRecord } from '../../shared/contracts';
-import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
-import { GitLabCli } from './GitLabCli';
+import { gitHostRefusalWords } from '../../shared/gitHost';
+import { withLentCredential } from '../../testSupport/gitHostLoan';
+import { GitLabApi, gitLabLoanCredential } from './GitLabApi';
 import { GitLabService, parseMergeRequest } from './GitLabService';
-
-const cleanups: Array<() => Promise<void>> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0)) await cleanup();
-});
 
 const worktree: WorktreeRecord = {
   id: 'worktree-1', taskId: 'task-1', iterationId: 'iteration-1', repositoryId: 'repository-1', ownership: 'MANAGED',
@@ -73,22 +65,16 @@ describe('parseMergeRequest', () => {
 });
 
 describe('GitLabService merge', () => {
-  it('tells an account GitLab does not let merge from a sign-in it no longer accepts, though GitLab answers 401 to both', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-glab-merge-'));
-    cleanups.push(() => fs.rm(directory, { recursive: true, force: true }));
-    const merge = async (signedIn: boolean) => new GitLabService(new GitLabCli(await fakeGlab(directory, signedIn)))
-      .mergePullRequest({ ...worktree, worktreePath: directory }, { number: 7, url: mergeRequest.web_url }, { method: 'MERGE', expectedHeadSha: head });
+  it('tells an account GitLab does not let merge from a token it no longer accepts, though GitLab answers 401 to both', async () => {
+    // GitLab answers 401 to every request but, for a token it still takes, the account's own.
+    const gitLab = (signedIn: boolean): typeof fetch => async (url) => (signedIn && String(url).endsWith('/user')
+      ? new Response('{"id":42,"username":"lab-tester"}', { status: 200 })
+      : new Response('{"message":"401 Unauthorized"}', { status: 401 }));
+    const credential = gitLabLoanCredential({ token: `glpat-${'a'.repeat(20)}`, repository: { owner: 'group', name: 'app' }, urls: ['https://gitlab.com/group/app.git'] });
+    const merge = (signedIn: boolean) => withLentCredential(credential, () => new GitLabService(new GitLabApi({ fetch: gitLab(signedIn) }))
+      .mergePullRequest(worktree, { number: 7, url: 'https://gitlab.com/group/app/-/merge_requests/7' }, { method: 'MERGE', expectedHeadSha: head }));
     await expect(merge(true)).rejects.toThrow('The signed-in GitLab account cannot merge this merge request.');
-    await expect(merge(false)).rejects.toThrow('GitLab CLI is not signed in to gitlab.com.');
+    // An expired token, in the words the card and New task say it.
+    await expect(merge(false)).rejects.toThrow(gitHostRefusalWords({ condition: 'EXPIRED' }, { provider: 'GITLAB' }));
   });
 });
-
-/** A glab that GitLab answers 401 for every request but the signed-in account's own. */
-function fakeGlab(directory: string, signedIn: boolean): Promise<string> {
-  return writeNodeExecutable(path.join(directory, signedIn ? 'signed-in' : 'signed-out'), 'glab', `
-if (${JSON.stringify(signedIn)} && process.argv[3] === 'user') { process.stdout.write('{"username":"lab-tester"}'); process.exit(0); }
-process.stdout.write('{"message":"401 Unauthorized"}');
-process.stderr.write('glab: 401 Unauthorized (HTTP 401)\\n');
-process.exit(1);
-`);
-}

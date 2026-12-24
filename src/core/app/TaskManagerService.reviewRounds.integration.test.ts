@@ -6,6 +6,7 @@ import { acceptedRequestItems, type ReviewRequestRecord, type TaskSnapshot } fro
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 
@@ -66,12 +67,12 @@ describe('TaskManagerService review rounds', () => {
         { number: 2, kind: 'COMMENT', path: 'feature.ts', side: 'NEW', line: 1, text: 'Should this be a named handler?' }
       ]
     };
-    await expect(s.service.continueRun({
+    await expect(startedTurn(s.service, s.service.continueRun({
       taskId: task.id, runId: implementation.id, instruction: 'Address the review.', reviewRequest: { ...request, items: [] }
-    })).rejects.toThrow('The review request is not valid.');
-    const followUp = await s.service.continueRun({
+    }))).rejects.toThrow('The review request is not valid.');
+    const followUp = await startedTurn(s.service, s.service.continueRun({
       taskId: task.id, runId: implementation.id, clientMessageId: randomUUID(), instruction: 'Address the review.', reviewRequest: request
-    });
+    }));
     const sent = (await s.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.runId === followUp.id);
     expect(sent?.reviewRequest).toEqual(request);
 
@@ -93,7 +94,7 @@ describe('TaskManagerService review rounds', () => {
       .toMatchObject({ requestAnswered: { awaitingDecision: true } });
 
     // The person's reply starts a turn, so the answer no longer waits on them.
-    const reply = await s.service.continueRun({ taskId: task.id, runId: followUp.id, instruction: 'Call it onX.' });
+    const reply = await startedTurn(s.service, s.service.continueRun({ taskId: task.id, runId: followUp.id, instruction: 'Call it onX.' }));
     expect(reviewOf(await s.store.snapshot(), task.id)?.requestAnswer).toBeUndefined();
     await s.completeRun(reply.id, 'Named it onX.');
 
@@ -146,13 +147,13 @@ describe('TaskManagerService review rounds', () => {
       Boolean(state.runs.find((run) => run.id === reviewed.id)?.afterGitSnapshotId));
 
     const send = async (from: string, comment: string) => {
-      const run = await s.service.continueRun({
+      const run = await startedTurn(s.service, s.service.continueRun({
         taskId: task.id, runId: from, clientMessageId: randomUUID(), instruction: 'Address the review.',
         reviewRequest: { reviewRunId: reviewed.id, items: [
           { number: 1, kind: 'FINDING', findingId: 'leak', severity: 'MAJOR', title: 'Listener leaks', path: 'feature.ts', line: 1 },
           { number: 2, kind: 'COMMENT', path: 'feature.ts', side: 'NEW', line: 1, text: comment }
         ] }
-      });
+      }));
       return { run, message: (await s.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.runId === run.id)! };
     };
     const answer = async (runId: string) => {

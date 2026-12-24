@@ -1,6 +1,6 @@
 /** Shared preference inputs used by app settings and the Discourse domain. */
-// Older values remain readable in saved conversations and drafts. New sends use CHAT or NONE.
-export type DiscourseDefaultPolicy = 'CHAT' | 'NONE' | 'TEAM' | 'PANEL' | 'DIRECT';
+/** What a message asks of its agents: an answer, or none. */
+export type DiscourseDefaultPolicy = 'CHAT' | 'NONE';
 
 export type BuiltInAgentProfileId = 'builtin.lead' | 'builtin.skeptic' | 'builtin.verifier';
 

@@ -145,7 +145,7 @@ describe('NewTaskPanel', () => {
         repositories={[
           {
             id: 'repository-1',
-            kind: 'USER_REGISTERED',
+            kind: 'FOLDER',
             name: 'project',
             path: '/tmp/project',
             status: 'AVAILABLE',
@@ -159,18 +159,19 @@ describe('NewTaskPanel', () => {
           {
             preflight: {
               runtime: {
-                id: 'cursor-agent-acp',
-                displayName: 'Cursor Agent',
+                id: 'grok-acp',
+                displayName: 'Grok',
                 kind: 'ACP_AGENT',
                 transport: 'STDIO',
-                lifecycleScope: 'APPLICATION'
+                lifecycleScope: 'APPLICATION',
+                ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
               },
               readiness: createRuntimeReadiness('FAILED', 'Model discovery failed.', {
                 checks: { modelCatalog: 'FAILED' }
               }),
               capabilities: {
                 ...capabilities,
-                runtimeId: 'cursor-agent-acp',
+                runtimeId: 'grok-acp',
                 modelCatalog: {
                   ...capabilities.modelCatalog,
                   activation: 'EXPLICIT'
@@ -241,7 +242,7 @@ describe('NewTaskPanel', () => {
     const defaultRepositories: Repository[] = [
       {
         id: 'repository-1',
-        kind: 'USER_REGISTERED',
+        kind: 'FOLDER',
         name: 'project',
         path: '/tmp/project',
         status: 'AVAILABLE',
@@ -251,13 +252,11 @@ describe('NewTaskPanel', () => {
       }
     ];
     const renderPanel = ({
-      attachmentsEnabled = true,
       defaultPresetId = capabilities.executionPolicy.defaultPresetId,
       repositoryId = 'repository-1',
       repositories = defaultRepositories,
       initialTextDraft
     }: {
-      attachmentsEnabled?: boolean;
       defaultPresetId?: string;
       repositoryId?: string;
       repositories?: Repository[];
@@ -312,7 +311,8 @@ describe('NewTaskPanel', () => {
                   displayName: 'OpenCode',
                   kind: 'HTTP_AGENT',
                   transport: 'HTTP_SSE',
-                  lifecycleScope: 'SESSION'
+                  lifecycleScope: 'SESSION',
+                  ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
                 },
                 readiness: createRuntimeReadiness('READY', 'OpenCode is ready.'),
                 capabilities: { ...codexCapabilities(), runtimeId: 'opencode' }
@@ -321,7 +321,6 @@ describe('NewTaskPanel', () => {
               refreshedAt: '2026-07-10T00:00:00.000Z'
             }
           ]}
-          attachmentsEnabled={attachmentsEnabled}
           onCreate={async () => undefined}
           onRefinePrompt={async () => ({
             titleSuggestion: 'Task',
@@ -346,10 +345,12 @@ describe('NewTaskPanel', () => {
     const html = renderPanel();
 
     expect(discoverAgentRuntimeModels).not.toHaveBeenCalled();
-    expect(html).toContain('aria-label="New task"');
+    // With no choice in its head, the dialog is named by its visible title.
+    expect(html).toContain('aria-labelledby="new-task-heading"');
+    expect(html).toContain('<strong id="new-task-heading">New task</strong>');
     expect(html).toContain('aria-label="Access: Auto review"');
     expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain('aria-label="Task repository: project, /tmp/project"');
+    expect(html).toContain('aria-label="Repository: project, /tmp/project"');
     expect(html).toContain('<strong>project</strong>');
     expect(html).toContain('title="/tmp/project"');
     expect(html).not.toContain('aria-label="Search repositories"');
@@ -399,7 +400,7 @@ describe('NewTaskPanel', () => {
       repositories: [
         {
           id: 'repository-disconnected',
-          kind: 'USER_REGISTERED',
+          kind: 'FOLDER',
           name: 'old-project',
           path: '/tmp/old-project',
           status: 'DISCONNECTED',
@@ -409,7 +410,7 @@ describe('NewTaskPanel', () => {
         },
         {
           id: 'repository-available',
-          kind: 'USER_REGISTERED',
+          kind: 'FOLDER',
           name: 'available-project',
           path: '/tmp/available-project',
           status: 'AVAILABLE',
@@ -420,13 +421,10 @@ describe('NewTaskPanel', () => {
       ]
     });
     expect(fallbackHtml).toContain(
-      'aria-label="Task repository: available-project, /tmp/available-project"'
+      'aria-label="Repository: available-project, /tmp/available-project"'
     );
     expect(fallbackHtml).toContain('aria-label="Create task in available-project"');
     expect(fallbackHtml).not.toContain('Create task in old-project');
-
-    const gatedHtml = renderPanel({ attachmentsEnabled: false });
-    expect(gatedHtml).toContain('Files are unavailable in this build');
   });
 });
 

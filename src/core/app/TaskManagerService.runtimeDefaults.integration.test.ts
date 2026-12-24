@@ -1,7 +1,7 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
+import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { addTestRepository } from '../../testSupport/repositoryFixture';
 import type { AgentModel, AgentRuntimeCapabilities } from '../../shared/contracts';
 import {
@@ -47,9 +47,7 @@ describe('TaskManagerService runtime execution defaults', () => {
   ])(
     'persists the $runtimeId adapter default when the API omits security settings',
     async ({ runtimeId, descriptor, capabilities, expected }) => {
-      const dir = await fs.mkdtemp(
-        path.join(os.tmpdir(), 'task-monki-runtime-defaults-')
-      );
+      const dir = await testDirectory('task-monki-runtime-defaults-');
       const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
       const adapter = scriptedRuntime.adapter;
       Object.defineProperty(adapter, 'descriptor', { value: descriptor });
@@ -57,7 +55,7 @@ describe('TaskManagerService runtime execution defaults', () => {
         capabilities as AgentRuntimeCapabilities
       );
       const resolveExecution = vi.spyOn(adapter, 'resolveExecution');
-      const service = new TaskManagerService(store, dir, undefined, {
+      const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
         ...scriptedRuntime.serviceOptions,
         agentRuntimeAdapters: [adapter]
       });
@@ -78,15 +76,13 @@ describe('TaskManagerService runtime execution defaults', () => {
   );
 
   it('registers all built-in runtime profiles without starting them in inert mode', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-runtime-composition-')
-    );
+    const dir = await testDirectory('task-monki-runtime-composition-');
     const persistence = await openTestPersistence(path.join(dir, 'profile'));
     const service = new TaskManagerService(
       persistence.tasks,
       dir,
       undefined,
-      {
+      { ...testServiceExecutables(),
         agentProviderStartupDisabledReason: 'inert test',
         appSettingsStore: persistence.settings,
         agentRuntimeStore: persistence.agentRuntime,
@@ -100,7 +96,6 @@ describe('TaskManagerService runtime execution defaults', () => {
       'codex',
       'opencode',
       'grok-acp',
-      'cursor-agent-acp',
       'claude-agent-acp'
     ]);
     expect(
@@ -110,9 +105,7 @@ describe('TaskManagerService runtime execution defaults', () => {
   });
 
   it('applies persisted and updated executable settings through the owning runtime', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-runtime-executable-settings-')
-    );
+    const dir = await testDirectory('task-monki-runtime-executable-settings-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const adapter = scriptedRuntime.adapter;
     Object.defineProperty(adapter, 'descriptor', {
@@ -136,15 +129,15 @@ describe('TaskManagerService runtime execution defaults', () => {
     vi.spyOn(cursorAdapter, 'capabilities').mockResolvedValue(
       acpCapabilities(TEST_ACP_PROFILE)
     );
-    const configureCursor = vi.fn(async () => undefined);
+    const configureGrok = vi.fn(async () => undefined);
     Object.defineProperty(cursorAdapter, 'configureRuntime', {
-      value: configureCursor
+      value: configureGrok
     });
     const settingsStore = new MemoryAppSettingsStore({
       defaultRuntimeId: 'opencode',
       runtimeExecutablePaths: { opencode: '/opt/agents/opencode' }
     });
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       agentRuntimeAdapters: [adapter, cursorAdapter],
       appSettingsStore: settingsStore,
@@ -154,19 +147,21 @@ describe('TaskManagerService runtime execution defaults', () => {
     await service.init();
     expect(configureRuntime).toHaveBeenCalledWith({
       executable: '/opt/agents/opencode',
+      options: {},
       restart: false
     });
     configureRuntime.mockClear();
-    configureCursor.mockClear();
+    configureGrok.mockClear();
 
     await service.updateAppSettings({
       runtimeExecutablePaths: { opencode: '/usr/local/bin/opencode' }
     });
     expect(configureRuntime).toHaveBeenCalledWith({
       executable: '/usr/local/bin/opencode',
+      options: {},
       restart: true
     });
-    expect(configureCursor).not.toHaveBeenCalled();
+    expect(configureGrok).not.toHaveBeenCalled();
     expect((await settingsStore.get()).runtimeExecutablePaths).toEqual({
       opencode: '/usr/local/bin/opencode'
     });
@@ -175,18 +170,11 @@ describe('TaskManagerService runtime execution defaults', () => {
         runtimeExecutablePaths: { 'unknown-runtime': '/tmp/not-a-runtime' }
       })
     ).rejects.toThrow('unknown-runtime');
-    await expect(
-      service.updateAppSettings({
-        runtimeExecutablePaths: { codex: '/tmp/not-the-codex-source-of-truth' }
-      })
-    ).rejects.toThrow('does not use a provider runtime executable path');
     await service.shutdown();
   });
 
   it('keeps an explicit startup executable override ahead of saved runtime settings', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-runtime-executable-override-')
-    );
+    const dir = await testDirectory('task-monki-runtime-executable-override-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const adapter = scriptedRuntime.adapter;
     Object.defineProperty(adapter, 'descriptor', {
@@ -195,7 +183,7 @@ describe('TaskManagerService runtime execution defaults', () => {
     vi.spyOn(adapter, 'capabilities').mockResolvedValue(opencodeCapabilities());
     const configureRuntime = vi.fn(async () => undefined);
     Object.defineProperty(adapter, 'configureRuntime', { value: configureRuntime });
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       agentRuntimeAdapters: [adapter],
       openCodePath: '/debug/overrides/opencode',
@@ -209,15 +197,14 @@ describe('TaskManagerService runtime execution defaults', () => {
     await service.init();
     expect(configureRuntime).toHaveBeenCalledWith({
       executable: '/debug/overrides/opencode',
+      options: {},
       restart: false
     });
     await service.shutdown();
   });
 
   it('rejects an unsafe runtime before task creation can probe it in browser development', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-browser-runtime-create-')
-    );
+    const dir = await testDirectory('task-monki-browser-runtime-create-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const adapter = scriptedRuntime.adapter;
     Object.defineProperty(adapter, 'descriptor', {
@@ -225,7 +212,7 @@ describe('TaskManagerService runtime execution defaults', () => {
     });
     vi.spyOn(adapter, 'capabilities').mockResolvedValue(opencodeCapabilities());
     const resolveExecution = vi.spyOn(adapter, 'resolveExecution');
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       agentRuntimeAdapters: [adapter],
       allowAgentNetworkAccess: false
@@ -261,9 +248,9 @@ describe('TaskManagerService runtime execution defaults', () => {
       previewAgent: { supported: false, reason: expect.stringContaining('Use the Electron app for the Preview agent') }
     }
   ])('defaults Codex tasks to a preset the $surface surface can start', async ({ allowAgentNetworkAccess, presetId, expected, previewAgent }) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-surface-default-'));
+    const dir = await testDirectory('task-monki-surface-default-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       ...(allowAgentNetworkAccess === undefined ? {} : { allowAgentNetworkAccess })
     });
@@ -284,9 +271,7 @@ describe('TaskManagerService runtime execution defaults', () => {
   });
 
   it('persists but does not apply unsafe runtime executable changes in browser development', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-browser-runtime-settings-')
-    );
+    const dir = await testDirectory('task-monki-browser-runtime-settings-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const adapter = scriptedRuntime.adapter;
     Object.defineProperty(adapter, 'descriptor', {
@@ -298,7 +283,7 @@ describe('TaskManagerService runtime execution defaults', () => {
     const settingsStore = new MemoryAppSettingsStore({
       defaultRuntimeId: 'opencode'
     });
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions,
       agentRuntimeAdapters: [adapter],
       appSettingsStore: settingsStore,
@@ -317,11 +302,9 @@ describe('TaskManagerService runtime execution defaults', () => {
   });
 
   it('rejects contradictory runtime identities at the service boundary', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-runtime-identity-conflict-')
-    );
+    const dir = await testDirectory('task-monki-runtime-identity-conflict-');
     const { store, ...scriptedRuntime } = await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
-    const service = new TaskManagerService(store, dir, undefined, {
+    const service = new TaskManagerService(store, dir, undefined, { ...testServiceExecutables(),
       ...scriptedRuntime.serviceOptions
     });
 

@@ -1,11 +1,11 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { CreateBoardRequest } from '../../shared/contracts';
 import { addTestRepository } from '../../testSupport/repositoryFixture';
 import { SqliteTaskStore } from './SqliteTaskStore';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { ApplicationPersistence } from './sqlite/ApplicationPersistence';
 
 const persistenceByTaskStore = new WeakMap<SqliteTaskStore, ApplicationPersistence>();
@@ -24,7 +24,7 @@ function closeStore(store: SqliteTaskStore): Promise<void> {
 
 describe('SqliteTaskStore boards', () => {
   it('persists saved filters without storing task membership', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-boards-'));
+    const dir = await testDirectory('task-monki-boards-');
     const store = await createStore(dir);
     const repository = await addTestRepository(store, path.join(dir, 'repository'));
     const task = await store.createTask({
@@ -37,13 +37,16 @@ describe('SqliteTaskStore boards', () => {
       name: ' Review work ',
       color: 'BLUE',
       repositoryIds: [repository.id],
-      workflowPhases: ['REVIEW', 'IN_REVIEW']
+      workflowPhases: ['REVIEW', 'IN_REVIEW'],
+      locations: ['RUNNER', 'LOCAL', 'RUNNER']
     });
     expect(board).toMatchObject({
       name: 'Review work',
       color: 'BLUE',
       repositoryIds: [repository.id],
-      workflowPhases: ['REVIEW', 'IN_REVIEW']
+      workflowPhases: ['REVIEW', 'IN_REVIEW'],
+      // Each location once, in the app's order.
+      locations: ['LOCAL', 'RUNNER']
     });
     expect(task).not.toHaveProperty('boardId');
     expect(task).not.toHaveProperty('boardIds');
@@ -53,9 +56,10 @@ describe('SqliteTaskStore boards', () => {
       name: 'Ready work',
       color: 'ROSE',
       repositoryIds: [],
-      workflowPhases: ['READY']
+      workflowPhases: ['READY'],
+      locations: ['RUNNER']
     });
-    expect(updated).toMatchObject({ name: 'Ready work', color: 'ROSE', repositoryIds: [] });
+    expect(updated).toMatchObject({ name: 'Ready work', color: 'ROSE', repositoryIds: [], locations: ['RUNNER'] });
     await closeStore(store);
 
     const reloaded = await createStore(dir);
@@ -68,28 +72,55 @@ describe('SqliteTaskStore boards', () => {
   });
 
   it('rejects filters that reference an unknown repository', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-board-invalid-'));
+    const dir = await testDirectory('task-monki-board-invalid-');
     const store = await createStore(dir);
     await expect(
       store.createBoard({
         name: 'Unknown repository',
         color: 'NEUTRAL',
         repositoryIds: ['missing'],
-        workflowPhases: []
+        workflowPhases: [],
+        locations: []
       })
     ).rejects.toThrow('unknown repository');
   });
 
+  it('refuses a saved view whose locations are missing or not a location', async () => {
+    const dir = await testDirectory('task-monki-board-location-');
+    const store = await createStore(dir);
+    const base = { name: 'Runner work', color: 'NEUTRAL' as const, repositoryIds: [], workflowPhases: [] };
+    // A request without locations, and one naming an unknown place.
+    await expect(store.createBoard(base as unknown as CreateBoardRequest)).rejects.toThrow('Board filter is invalid.');
+    await expect(store.createBoard({ ...base, locations: ['CLOUD'] } as unknown as CreateBoardRequest)).rejects.toThrow('Board filter is invalid.');
+    // Named repositories are this computer's, so a view of them can never hold Runner tasks alone.
+    const repository = await addTestRepository(store, path.join(dir, 'repository'));
+    await expect(store.createBoard({ ...base, repositoryIds: [repository.id], locations: ['RUNNER'] })).rejects.toThrow('holds no runner tasks');
+    expect((await store.snapshot()).boards).toEqual([]);
+    await closeStore(store);
+  });
+
   it('rejects saved-view colors outside the fixed palette', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-board-color-'));
+    const dir = await testDirectory('task-monki-board-color-');
     const store = await createStore(dir);
     const invalidInput = {
       name: 'Invalid color',
       color: 'ORANGE',
       repositoryIds: [],
-      workflowPhases: []
+      workflowPhases: [],
+      locations: []
     } as unknown as CreateBoardRequest;
 
     await expect(store.createBoard(invalidInput)).rejects.toThrow('Board filter is invalid.');
+  });
+
+  it.each(['["CLOUD"]', '["RUNNER","RUNNER"]', '["RUNNER","LOCAL"]'])('refuses stored locations the store would not have written: %s', async (stored) => {
+    const dir = await testDirectory('task-monki-board-order-');
+    const store = await createStore(dir);
+    await store.createBoard({ name: 'Both', color: 'GREEN', repositoryIds: [], workflowPhases: [], locations: ['LOCAL', 'RUNNER'] });
+    await closeStore(store);
+    const tampered = new DatabaseSync(path.join(dir, 'storage', 'task-monki.sqlite3'));
+    tampered.exec(`UPDATE boards SET payload_json = json_set(payload_json, '$.locations', json('${stored}'));`);
+    tampered.close();
+    await expect(createStore(dir).then((reopened) => reopened.snapshot())).rejects.toThrow('boards contains an invalid record');
   });
 });

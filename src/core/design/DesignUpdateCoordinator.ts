@@ -17,10 +17,10 @@ import {
   buildDesignTurnPrompt,
   buildInitialDesignPrompt
 } from '../../shared/promptTemplates';
+import { isWorkRepository } from '../../shared/contracts';
 import { AgentOrchestrator } from '../agent/AgentOrchestrator';
 import type { DesignPreviewContext } from './DesignPreviewService';
 import type { DesignPreviewService } from './DesignPreviewService';
-import type { DesignCanvasCutoverFence } from '../preview/DesignCanvasCutoverFence';
 import { AppEventBus } from '../runner/AppEventBus';
 import { SqliteTaskStore } from '../storage/SqliteTaskStore';
 import {
@@ -62,7 +62,6 @@ export interface DesignUpdateCoordinatorOptions {
   previews: Pick<DesignPreviewService, 'prepareManagedDesignExactCommit' | 'executeManagedDesignCandidate' | 'cutoverManagedDesignCandidate' | 'stopManagedDesignCandidate' | 'abortManagedDesignCandidateStartups' | 'openManagedDesignBrowserLease' | 'publishManagedDesignCandidateCanvas' | 'restartManagedDesign' | 'requireLiveDesignCandidate'>;
   source: DesignSourceService;
   browser: DesignBrowserOwner;
-  fence: DesignCanvasCutoverFence;
   events: AppEventBus;
   resolveExecutionSettings(task: Task): Promise<AgentExecutionSettings>;
   refreshGitEvidence(designId: string): Promise<GitSnapshotRecord>;
@@ -287,7 +286,8 @@ export class DesignUpdateCoordinator {
           .filter((turn) => turn.outcome === undefined && turn.finalOpenedCandidate)
           .map((turn) =>
             this.options.previews.stopManagedDesignCandidate(
-              turn.finalOpenedCandidate!.previewGenerationId
+              turn.finalOpenedCandidate!.previewGenerationId,
+              'Task Monki is shutting down.'
             )
           )
       );
@@ -406,8 +406,7 @@ export class DesignUpdateCoordinator {
     await this.options.previews.cutoverManagedDesignCandidate({
       generationId: generation.id,
       designId: action.designId,
-      settlement: { kind: 'RESTORE', actionId: action.id },
-      fence: this.options.fence
+      settlement: { kind: 'RESTORE', actionId: action.id }
     });
     this.emitUpdated(action.designId, {
       reason: 'ready-state-restored',
@@ -435,7 +434,7 @@ export class DesignUpdateCoordinator {
     const targetDetail = await this.options.store.getDesignDetail(
       action.targetDesignId
     );
-    if (targetDetail.repository.kind === 'USER_REGISTERED') {
+    if (isWorkRepository(targetDetail.repository)) {
       const observed = await this.options.refreshGitEvidence(action.targetDesignId);
       await this.options.store.acceptDesignWorkspaceSnapshot(action.targetDesignId, observed.id);
       await this.options.store.completeRepositoryDesignDuplicate(action.id);
@@ -452,8 +451,7 @@ export class DesignUpdateCoordinator {
     await this.options.previews.cutoverManagedDesignCandidate({
       generationId: generation.id,
       designId: action.targetDesignId,
-      settlement: { kind: 'DUPLICATE', actionId: action.id },
-      fence: this.options.fence
+      settlement: { kind: 'DUPLICATE', actionId: action.id }
     });
     this.emitUpdated(action.designId, {
       reason: 'design-duplicated',
@@ -510,7 +508,7 @@ export class DesignUpdateCoordinator {
       } as DesignSourceAction);
     } catch (error) {
       await this.options.previews
-        .stopManagedDesignCandidate(generation.id)
+        .stopManagedDesignCandidate(generation.id, `its source action was not recorded: ${errorText(error)}`)
         .catch(() => undefined);
       throw error;
     }
@@ -790,7 +788,7 @@ export class DesignUpdateCoordinator {
     if (opened.source.candidateCommitSha !== commitSha) {
       throw new Error('The final source does not match the final verified candidate.');
     }
-    if (detail.repository.kind === 'USER_REGISTERED') {
+    if (isWorkRepository(detail.repository)) {
       const observed = await this.options.refreshGitEvidence(run.taskId);
       if (observed.headSha !== commitSha || observed.branch !== context.worktree.branchName ||
           observed.stagedCount || observed.unstagedCount || observed.untrackedCount ||
@@ -817,8 +815,7 @@ export class DesignUpdateCoordinator {
     await this.options.previews.cutoverManagedDesignCandidate({
       generationId: generation.id,
       designId: run.taskId,
-      settlement: { kind: 'AGENT_TURN', turnId: turn.id, runId: run.id },
-      fence: this.options.fence
+      settlement: { kind: 'AGENT_TURN', turnId: turn.id, runId: run.id }
     });
   }
 
@@ -867,7 +864,7 @@ export class DesignUpdateCoordinator {
       throw new RecoverableCheckpointWriteError('INDEX_REPAIRED', error);
     }
     const observed = await this.options.refreshGitEvidence(ownership.designId);
-    if (ownership.repository.kind === 'USER_REGISTERED' && observed.headSha === published.candidateCommitSha &&
+    if (isWorkRepository(ownership.repository) && observed.headSha === published.candidateCommitSha &&
         !observed.stagedCount && !observed.unstagedCount && !observed.untrackedCount && !observed.conflictedCount && !observed.operationInProgress) {
       await this.options.store.acceptDesignWorkspaceSnapshot(ownership.designId, observed.id);
     }
@@ -936,7 +933,7 @@ export class DesignUpdateCoordinator {
       try {
         await this.requireActiveDesignRun(run.id);
       } catch (error) {
-        await this.options.previews.stopManagedDesignCandidate(prepared.generation.id);
+        await this.options.previews.stopManagedDesignCandidate(prepared.generation.id, errorText(error));
         throw error;
       }
       generation = await this.options.previews.executeManagedDesignCandidate(prepared, {
@@ -984,7 +981,7 @@ export class DesignUpdateCoordinator {
       }
       if (generation.id !== turn.finalOpenedCandidate?.previewGenerationId) {
         try {
-          await this.options.previews.stopManagedDesignCandidate(generation.id);
+          await this.options.previews.stopManagedDesignCandidate(generation.id, `its opening failed: ${errorText(error)}`);
         } catch (cleanupError) {
           failures.push(cleanupError);
         }
@@ -1057,7 +1054,7 @@ export class DesignUpdateCoordinator {
       turn.finalOpenedCandidate.previewGenerationId
     );
     if (generation?.routingState === 'CANDIDATE') {
-      await this.options.previews.stopManagedDesignCandidate(generation.id);
+      await this.options.previews.stopManagedDesignCandidate(generation.id, 'a new candidate replaces it.');
     }
   }
 
@@ -1111,15 +1108,14 @@ export class DesignUpdateCoordinator {
     await this.options.previews.restartManagedDesign({
       context: { ...context, task: { ...context.task, designPreviewTarget: revision.target ?? context.task.designPreviewTarget } },
       commitSha: revision.commitSha,
-      designRevisionId: revision.id,
-      fence: this.options.fence
+      designRevisionId: revision.id
     });
   }
 
   private async acceptRunObservation(run: RunRecord): Promise<void> {
     const state = await this.options.store.snapshot();
     const task = state.tasks.find((item) => item.id === run.taskId);
-    if (state.repositories.find((item) => item.id === task?.repositoryId)?.kind !== 'USER_REGISTERED') return;
+    if (!isWorkRepository(state.repositories.find((item) => item.id === task?.repositoryId))) return;
     const before = state.gitSnapshots.find((item) => item.id === run.beforeGitSnapshotId);
     const after = state.gitSnapshots.find((item) => item.id === run.afterGitSnapshotId);
     if (after && before && after.headSha === before.headSha && after.branch === before.branch &&
@@ -1398,4 +1394,8 @@ function boundedReason(error: unknown, fallback: string): string {
         ? error.message
         : fallback;
   return message.length <= 1_000 ? message : `${message.slice(0, 997)}...`;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

@@ -11,6 +11,8 @@ import { AnswerState, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { AgentMark } from './UiIcons';
 import { useClampOverflow } from './useClampOverflow';
+import { ActionButton, ActionError, useAction } from './useAction';
+import type { ReviewHold } from '../model/reviewRounds';
 
 /** Replies shown before the rest fold behind a count. */
 const REPLIES_SHOWN = 3;
@@ -41,7 +43,7 @@ interface DiscussionReply {
  * the person alone above the reply row. A resolved thread, or a remark that asks
  * for nothing, folds to one line that opens it.
  */
-export function ReviewDiscussionThread({ discussion, answer, location, about, folded: foldedByDefault, focused, inRequest, onFocus, onToggleInclude, onAsk, reply, onResolve, codeLines }: {
+export function ReviewDiscussionThread({ discussion, answer, location, about, folded: foldedByDefault, focused, inRequest, onFocus, onToggleInclude, onAsk, reply, onResolve, codeLines, held }: {
   discussion: DiscussionView;
   /** The agent's answer to it, while nothing was said on it since. */
   answer?: ItemAnswer;
@@ -63,6 +65,8 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
   onResolve?(resolved: boolean): Promise<void>;
   /** The code on the thread's side between two lines, when the diff shows them: what a suggestion replaces. */
   codeLines?(start: number, end: number): string[] | undefined;
+  /** Why replying and resolving wait, such as the task's runner being offline: they keep their place, held. */
+  held?: ReviewHold;
 }) {
   const [opened, setOpened] = useState(false);
   const [repliesOpen, setRepliesOpen] = useState(false);
@@ -70,22 +74,15 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
   const rootRef = useRef<HTMLElement>(null);
   // A control that goes away when pressed hands the keys to the thread, where N and R work.
   const keepKeys = () => rootRef.current?.focus({ preventScroll: true });
-  const [resolving, setResolving] = useState(false);
-  const [resolveError, setResolveError] = useState<string>();
-  const resolve = async (resolved: boolean) => {
-    if (!onResolve || resolving) return;
-    setResolving(true);
-    setResolveError(undefined);
-    try {
-      await onResolve(resolved);
-      // The check folds away with the thread.
-      keepKeys();
-    } catch (caught) {
-      setResolveError(caught instanceof Error ? caught.message : `Could not ${resolved ? 'resolve' : 'reopen'} the thread.`);
-    } finally {
-      setResolving(false);
-    }
-  };
+  const resolution = useAction();
+  // A reply that landed while resolving it did not: said where resolving's failure is.
+  const [warning, setWarning] = useState<string>();
+  const resolve = (resolved: boolean) => void resolution.run(async () => {
+    setWarning(undefined);
+    await onResolve?.(resolved);
+    // The check folds away with the thread.
+    keepKeys();
+  });
   const platform = remoteProviderName(discussion.provider);
   const author = discussionAuthor(discussion) ?? 'Unknown';
   const state = discussionStateWord(discussion);
@@ -166,8 +163,10 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
                   className="tm-iconbtn tm-review__mini tm-review-thread__resolve-toggle"
                   aria-label="Resolve thread"
                   aria-pressed={discussion.resolved}
-                  disabled={resolving}
-                  onClick={() => void resolve(!discussion.resolved)}
+                  disabled={!resolution.running && Boolean(held)}
+                  aria-busy={resolution.state().busy || undefined}
+                  aria-describedby={held?.id}
+                  onClick={() => resolve(!discussion.resolved)}
                 >
                   <CircleCheck size={13} aria-hidden="true" />
                 </button>
@@ -209,11 +208,12 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
         </div>
       ) : null}
       {answered ? <RequestItemAnswer answer={answered} /> : null}
-      {resolveError ? <p className="form-error tm-review-thread__error" role="alert">{resolveError}</p> : null}
+      <ActionError error={resolution.error} className="tm-review-thread__error" />
+      {warning ? <p className="form-error tm-review-thread__error" role="alert">{warning}</p> : null}
       {/* Answering is the conversation's last row, as on the platform. */}
       {reply && !discussion.resolved ? (
         <ReplyComposer reply={reply} author={author} platform={platform} resolvable={discussion.resolvable && !discussion.resolved}
-          onWarning={setResolveError} />
+          onWarning={setWarning} held={held} />
       ) : null}
     </article>
   );
@@ -227,13 +227,15 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
  * person's choice beside Reply, unchecked until they check it. Nothing posts
  * until they post it.
  */
-function ReplyComposer({ reply, author, platform, resolvable, onWarning }: {
+function ReplyComposer({ reply, author, platform, resolvable, onWarning, held }: {
   reply: DiscussionReply;
   author: string;
   platform: string;
   resolvable: boolean;
   /** The reply landed but something after it did not, such as resolving. */
   onWarning(message: string): void;
+  /** Why posting waits: the words can be written, and go once it does not. */
+  held?: ReviewHold;
 }) {
   const inputId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -242,8 +244,16 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning }: {
   const [focused, setFocused] = useState(false);
   // The drafted fact starts the reply once, the first time the person opens it.
   const [started, setStarted] = useState(Boolean(reply.text));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  // The draft the field was seeded with, while the person has not changed it. A reply that follows its
+  // draft takes a later one: the change it says may be read after the field opened.
+  const [seededWith, setSeededWith] = useState<string>();
+  const draftBody = reply.draft?.body ?? '';
+  if (seededWith !== undefined && seededWith !== draftBody && text === seededWith) {
+    setSeededWith(draftBody);
+    setText(draftBody);
+  }
+  const posting = useAction();
+  const busy = Boolean(posting.running);
   const open = focused || busy || Boolean(text);
   const write = (value: string) => {
     setText(value);
@@ -254,30 +264,23 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning }: {
   const cancel = () => {
     write('');
     setResolve(false);
-    setError(undefined);
+    posting.clear();
     leave();
   };
   const post = async (event?: FormEvent) => {
     event?.preventDefault();
-    if (busy || !text.trim()) return;
-    setBusy(true);
-    setError(undefined);
-    try {
+    if (busy || held || !text.trim()) return;
+    const posted = await posting.run(async () => {
       const warning = await reply.onPost(text.trim(), resolvable && resolve);
       write('');
       setResolve(false);
-      // Posted, the row folds back to its field, wherever the keys were: a control disabled while posting
-      // drops its focus without a blur.
+      // Posted, the row folds back to its field, wherever the keys were.
       setFocused(false);
       leave();
       if (warning) onWarning(warning);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : `Could not post the reply on ${platform}.`);
-      // The words stay for another try, with the caret in them.
-      formRef.current?.querySelector('textarea')?.focus();
-    } finally {
-      setBusy(false);
-    }
+    });
+    // The words stay for another try, with the caret in them.
+    if (!posted) formRef.current?.querySelector('textarea')?.focus();
   };
   return (
     <form
@@ -289,7 +292,10 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning }: {
         if (started) return;
         setStarted(true);
         // The drafted fact is only in the field: what is kept for the task is what the person typed.
-        if (!text && reply.draft?.body) setText(reply.draft.body);
+        if (!text) {
+          setSeededWith(draftBody);
+          setText(draftBody);
+        }
       }}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}
     >
@@ -325,11 +331,12 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning }: {
           <span className="tm-review-comment-composer__spacer" />
           <button type="button" className="ghost-button button--sm" disabled={busy} onClick={cancel}>Cancel</button>
           <Tooltip label={`Reply on ${platform}`} shortcut={SUBMIT_SHORTCUT}>
-            <button type="submit" className="primary-button button--sm" disabled={busy || !text.trim()}>{busy ? 'Posting…' : 'Reply'}</button>
+            <ActionButton action={posting} type="submit" className="primary-button button--sm" label="Reply" busyLabel="Posting…"
+              disabled={Boolean(held) || !text.trim()} aria-describedby={held?.id} />
           </Tooltip>
         </div>
       ) : null}
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <ActionError error={posting.error} />
     </form>
   );
 }

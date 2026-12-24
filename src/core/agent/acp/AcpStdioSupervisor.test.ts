@@ -10,13 +10,9 @@ import { SqliteAgentRuntimeStore } from '../../storage/SqliteAgentRuntimeStore';
 import type { ApplicationPersistence } from '../../storage/sqlite/ApplicationPersistence';
 import {
   AcpStdioSupervisor,
-  clientCapabilitiesForAcpProfile,
   type AcpStdioSupervisorOptions
 } from './AcpStdioSupervisor';
 import {
-  CLAUDE_AGENT_ACP_PROFILE,
-  CURSOR_ACP_PROFILE,
-  GROK_ACP_PROFILE,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
 import { TEST_ACP_PROFILE } from '../../../testSupport/acpRuntimeProfile';
@@ -42,25 +38,6 @@ afterEach(async () => {
 });
 
 describe('AcpStdioSupervisor', () => {
-  it('advertises the parameterized model picker only to Cursor', () => {
-    expect(clientCapabilitiesForAcpProfile(CURSOR_ACP_PROFILE)).toEqual({
-      fs: { readTextFile: false, writeTextFile: false },
-      terminal: false,
-      elicitation: { form: {} },
-      session: { configOptions: { boolean: {} } },
-      _meta: { parameterizedModelPicker: true }
-    });
-    expect(clientCapabilitiesForAcpProfile(GROK_ACP_PROFILE)).not.toHaveProperty(
-      '_meta'
-    );
-    expect(
-      clientCapabilitiesForAcpProfile(CLAUDE_AGENT_ACP_PROFILE)
-    ).not.toHaveProperty('_meta');
-    expect(clientCapabilitiesForAcpProfile(TEST_ACP_PROFILE)).not.toHaveProperty(
-      '_meta'
-    );
-  });
-
   it('negotiates stable v1 with boolean config support and no client fs or terminal tools', async () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-supervisor-'));
     temporaryDirectories.push(directory);
@@ -852,7 +829,7 @@ function fakeAcpChild(options: {
     stdin: PassThrough;
     stdout: PassThrough;
     stderr: PassThrough;
-    pid: number;
+    pid: number | undefined;
     exitCode: number | null;
     signalCode: NodeJS.Signals | null;
     kill: ReturnType<typeof vi.fn>;
@@ -860,7 +837,10 @@ function fakeAcpChild(options: {
   child.stdin = new PassThrough();
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
-  child.pid = 42_424;
+  // No pid: a made-up one would send Windows taskkill.exe /t /f at whatever real process
+  // holds it, and tie these timing bounds to taskkill's start-up. Termination falls back to
+  // the fake's own kill on every platform, as it already does on POSIX.
+  child.pid = undefined;
   child.exitCode = null;
   child.signalCode = null;
   child.kill = vi.fn((signal: NodeJS.Signals = 'SIGTERM') => {

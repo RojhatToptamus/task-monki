@@ -53,13 +53,55 @@ describe('Explicit worktree base selection', () => {
     expect(refreshed.sha).toBe(movedSha);
     const prepared = await scenario.service.prepareWorktree(createInput(task.id, refreshed));
     if (prepared.outcome !== 'PREPARED') throw new Error('Expected a prepared worktree.');
+    // The same base again is the worktree it has; a base read before it moved, or one gone, is read again.
+    await expect(scenario.service.prepareWorktree(createInput(task.id, refreshed))).resolves.toMatchObject({
+      outcome: 'BASE_ALREADY_BOUND', worktree: { id: prepared.worktree.id, baseSha: movedSha }
+    });
     for (const base of [selected, { ...selected, refName: 'refs/heads/other' }]) {
-      await expect(scenario.service.prepareWorktree(createInput(task.id, base))).resolves.toMatchObject({
-        outcome: 'BASE_ALREADY_BOUND', worktree: { id: prepared.worktree.id, baseSha: movedSha }
-      });
+      await expect(scenario.service.prepareWorktree(createInput(task.id, base))).resolves.toMatchObject({ outcome: 'BASE_CHANGED' });
     }
     expect((await scenario.store.snapshot()).iterations).toHaveLength(1);
   }, 20_000);
+
+  it('prepares the worktree again from another base before the agent\'s first turn, and never after it', async () => {
+    const scenario = await scenarios.create();
+    const task = await scenario.createTask();
+    const sourceBranch = (await git(scenario.repositoryPath, ['branch', '--show-current'])).trim();
+    await git(scenario.repositoryPath, ['checkout', '-b', 'release']);
+    const releaseSha = await scenario.commitFile('release.txt', 'release\n');
+    await git(scenario.repositoryPath, ['checkout', sourceBranch]);
+    const first = await scenario.service.inspectWorktreePreparation({ taskId: task.id });
+    if (first.mode !== 'CREATE') throw new Error('Expected base selection.');
+    const prepared = await scenario.service.prepareWorktree(createInput(task.id, first.bases.find((base) => base.current)!));
+    if (prepared.outcome !== 'PREPARED') throw new Error('Expected a prepared worktree.');
+
+    // Prepared and never run, it offers the bases again.
+    const again = await scenario.service.inspectWorktreePreparation({ taskId: task.id });
+    if (again.mode !== 'CREATE') throw new Error('Expected base selection before the first turn.');
+    // A person's change in it is never discarded.
+    await fs.writeFile(path.join(prepared.worktree.worktreePath, 'mine.txt'), 'kept\n');
+    const release = again.bases.find((base) => base.refName === 'refs/heads/release')!;
+    await expect(scenario.service.prepareWorktree(createInput(task.id, release))).rejects.toThrow('uncommitted or untracked');
+    await expect(fs.readFile(path.join(prepared.worktree.worktreePath, 'mine.txt'), 'utf8')).resolves.toBe('kept\n');
+    await fs.rm(path.join(prepared.worktree.worktreePath, 'mine.txt'));
+
+    const rebased = await scenario.service.prepareWorktree(createInput(task.id, release));
+    if (rebased.outcome !== 'PREPARED') throw new Error('Expected the worktree prepared again.');
+    expect(rebased.worktree).toMatchObject({ baseRef: 'release', baseSha: releaseSha, worktreePath: prepared.worktree.worktreePath });
+    expect(rebased.worktree.iterationId).not.toBe(prepared.worktree.iterationId);
+    await expect(fs.readFile(path.join(rebased.worktree.worktreePath, 'release.txt'), 'utf8')).resolves.toBe('release\n');
+    const detail = await scenario.service.getTaskDetail(task.id);
+    expect(detail.worktrees.find((worktree) => worktree.id === prepared.worktree.id)?.status).toBe('REMOVED');
+
+    // After a turn, the base stays: archive and create the task again instead.
+    const run = await scenario.service.startRun({ taskId: task.id });
+    await scenario.completeRun(run.id, 'Done.');
+    expect(await scenario.service.inspectWorktreePreparation({ taskId: task.id })).toMatchObject({ mode: 'RECOVER' });
+    const main = again.bases.find((base) => base.refName === `refs/heads/${sourceBranch}`)!;
+    await expect(scenario.service.prepareWorktree(createInput(task.id, main))).resolves.toMatchObject({
+      outcome: 'BASE_ALREADY_BOUND', worktree: { id: rebased.worktree.id, baseSha: releaseSha }
+    });
+  }, 30_000);
 
   it('offers detached HEAD explicitly and rejects deleted branches and arbitrary Git revisions', async () => {
     const scenario = await scenarios.create();

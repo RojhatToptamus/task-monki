@@ -9,10 +9,13 @@ import type { ReviewRequestPlan } from '../model/reviewFollowUp';
 import { DisclosureChevron } from './DisclosureChevron';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
+import { Presence, usePresenceProps } from './presence';
+import { ActionError, type ActionState } from './useAction';
 
 export interface ReviewRequestAction {
   disabledReason?: string;
-  busy: boolean;
+  /** Sending, and why it last failed. */
+  state?: ActionState;
   onSubmit(): void;
   /** The exact text the implementation agent will receive. */
   instruction(): string;
@@ -21,6 +24,8 @@ export interface ReviewRequestAction {
 export interface ReviewFinishAction {
   label: string;
   disabledReason?: string;
+  /** Under way, and why it last failed. */
+  state?: ActionState;
   onRun(): void;
 }
 
@@ -32,6 +37,8 @@ export interface ReviewOutcomeProps {
   request?: ReviewRequestAction;
   /** With nothing to send, the step that finishes the task: the Overview's next action. */
   finish?: ReviewFinishAction;
+  /** Whether the foot's step is the tab's primary; an out-of-date review's run leads until a request is written. */
+  leads: boolean;
   sheetOpen: boolean;
   onSheetOpenChange(open: boolean): void;
   onIncludeFinding(findingId: string, included: boolean): void;
@@ -88,7 +95,8 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
         <button
           type="button"
           className="primary-button"
-          disabled={Boolean(request.disabledReason) || request.busy}
+          disabled={Boolean(request.disabledReason) && !request.state?.busy}
+          aria-busy={request.state?.busy || undefined}
           aria-describedby={request.disabledReason ? reasonId : undefined}
           onClick={request.onSubmit}
         >
@@ -101,8 +109,9 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
       {finish.disabledReason ? <span id={reasonId} className="tm-review__request-reason">{finish.disabledReason}</span> : null}
       <button
         type="button"
-        className="primary-button"
-        disabled={Boolean(finish.disabledReason)}
+        className={props.leads ? 'primary-button' : 'outline-button'}
+        disabled={Boolean(finish.disabledReason) && !finish.state?.busy}
+        aria-busy={finish.state?.busy || undefined}
         aria-describedby={finish.disabledReason ? reasonId : undefined}
         onClick={finish.onRun}
       >
@@ -113,6 +122,8 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
 
   return (
     <div className="tm-review__foot">
+      {/* The foot's step says why it failed above it, until it runs again. */}
+      <ActionError error={(queued ? request?.state : finish?.state)?.error} className="tm-review__foot-error" />
       <div className="tm-review__request">
         <label className="tm-review__note">
           <span className="tm-visually-hidden">A note for the agent</span>
@@ -123,7 +134,7 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
             placeholder="Add a note"
             onChange={(event) => props.onNoteChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && queued && request && !request.disabledReason && !request.busy) {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && queued && request && !request.disabledReason) {
                 event.preventDefault();
                 request.onSubmit();
               }
@@ -146,7 +157,7 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
         ) : null}
         {primary}
       </div>
-      {props.sheetOpen ? <ReviewRequestSheet {...props} id={sheetId} reasonId={reasonId} summaryRef={summaryRef} /> : null}
+      <Presence>{props.sheetOpen ? <ReviewRequestSheet {...props} id={sheetId} reasonId={reasonId} summaryRef={summaryRef} /> : null}</Presence>
     </div>
   );
 }
@@ -185,9 +196,10 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
     };
   }, [onSheetOpenChange, summaryRef]);
 
+  const presence = usePresenceProps();
   let position = 0;
   return (
-    <div ref={sheetRef} id={props.id} className="tm-review-sheet" role="dialog" aria-label={verb}>
+    <div ref={sheetRef} id={props.id} {...presence} className="tm-review-sheet" role="dialog" aria-label={verb}>
       <div className="tm-review-sheet__head">
         <h2>{verb}</h2>
         <button type="button" className="tm-iconbtn" aria-label="Close" onClick={() => onSheetOpenChange(false)}><X size={13} aria-hidden="true" /></button>
@@ -297,7 +309,8 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
           <button
             type="button"
             className="primary-button button--sm"
-            disabled={Boolean(request.disabledReason) || request.busy || !plan.queued}
+            disabled={!request.state?.busy && (Boolean(request.disabledReason) || !plan.queued)}
+            aria-busy={request.state?.busy || undefined}
             aria-describedby={request.disabledReason && plan.queued ? props.reasonId : undefined}
             onClick={request.onSubmit}
           >

@@ -139,7 +139,7 @@ describe('selectNextAction', () => {
     const model = selectNextAction(
       baseInput({
         implementationRunStatus: 'COMPLETED',
-        implementationRetryRequired: true,
+        implementationRetryCause: 'EXECUTION_REFUSED',
         awaitingMoveToReview: false,
         hasReviewSource: false
       })
@@ -147,6 +147,17 @@ describe('selectNextAction', () => {
 
     expect(model.primary).toBeUndefined();
     expect(model.title).toBe('Needs retry');
+  });
+
+  it('names a turn that changed nothing apart from a refused one, and offers Review only once its outcome is captured', () => {
+    expect(selectNextAction(baseInput({
+      implementationRunStatus: 'COMPLETED', implementationRetryCause: 'NO_CHANGE', awaitingMoveToReview: false, hasReviewSource: false
+    })).title).toBe('No files changed');
+    const pending = selectNextAction(baseInput({
+      implementationRunStatus: 'COMPLETED', awaitingMoveToReview: true, outcomePending: true, hasReviewSource: false
+    }));
+    expect(pending).toMatchObject({ title: 'Capturing Git changes', secondaries: [] });
+    expect(pending.primary).toBeUndefined();
   });
 
   it('does not offer review from an older completed run while the current run is interrupting', () => {

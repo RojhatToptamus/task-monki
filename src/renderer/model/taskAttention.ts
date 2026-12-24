@@ -1,9 +1,12 @@
 import {
   effectiveReviewGateStatus,
+  currentImplementationRetry,
   getImplementationRetryReason,
+  implementationRetryTitle,
   type BoardTaskSummary,
   type Task
 } from '../../shared/contracts';
+import { taskWait } from '../../shared/taskWait';
 import { isImplementationOutcomeBlocked } from './nextAction';
 import { hasPullRequest, isClosedPhase, isMerged } from './taskPhase';
 import { baseMovedLine } from './formatting';
@@ -15,7 +18,8 @@ export type TaskAttentionSource = Task | BoardTaskSummary;
 export type TaskAttentionTone = 'warning' | 'error' | 'info';
 
 /** What the user is asked for, so a surface can mark it with one glyph. */
-export type TaskAttentionKind = 'approval' | 'question' | 'retry' | 'failure' | 'checkout' | 'git' | 'review' | 'delivery' | 'finish';
+/** `request`: a teammate's request waiting on a Runner task's driver, distinct from the agent's own question. */
+export type TaskAttentionKind = 'approval' | 'question' | 'request' | 'retry' | 'failure' | 'checkout' | 'git' | 'review' | 'delivery' | 'finish';
 
 export interface TaskAttentionDescriptor {
   label: string;
@@ -50,10 +54,11 @@ export function describeTaskAttention(
   if (isClosedPhase(task.workflowPhase)) {
     return undefined;
   }
-  switch (task.projection.agentRun) {
-    case 'AWAITING_APPROVAL':
+  // The turn's wait, by the rule a runner's directory reads too.
+  switch (taskWait(task.projection)) {
+    case 'NEEDS_APPROVAL':
       return { label: 'Needs approval', kind: 'approval', tone: 'warning' };
-    case 'AWAITING_USER_INPUT':
+    case 'NEEDS_INPUT':
       return { label: 'Needs input', kind: 'question', tone: 'warning' };
   }
   // Retry and Continue run in the checkout, so a broken one comes first.
@@ -63,7 +68,7 @@ export function describeTaskAttention(
   }
   if (isImplementationOutcomeBlocked(task)) {
     return {
-      label: 'Needs retry',
+      label: implementationRetryTitle(currentImplementationRetry(task)?.cause),
       kind: 'retry',
       detail: getImplementationRetryReason(task),
       tone: 'warning'

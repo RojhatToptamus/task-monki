@@ -18,7 +18,8 @@ export const OPENCODE_RUNTIME_DESCRIPTOR: AgentRuntimeDescriptor = {
   kind: 'HTTP_AGENT',
   transport: 'HTTP_SSE',
   lifecycleScope: 'SESSION',
-  startupPolicy: 'EAGER'
+  startupPolicy: 'EAGER',
+  ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
 };
 
 export function opencodeCapabilities(input: {

@@ -98,7 +98,8 @@ describe('describeTaskAttention', () => {
           ciChecks: 'FAILING',
           implementationRetry: {
             runId: 'run-1',
-            reason: 'The declined execution produced no Git change.'
+            reason: 'The declined execution produced no Git change.',
+            cause: 'EXECUTION_REFUSED'
           }
         }
       })

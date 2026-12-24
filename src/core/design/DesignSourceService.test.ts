@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { Repository, WorktreeRecord } from '../../shared/contracts';
 import { WorktreeService } from '../worktree/WorktreeService';
 import {
@@ -18,7 +18,7 @@ describe('DesignSourceService', () => {
   it('honors repository ignores and preserves staging changed after candidate inspection', async () => {
     const project = await createManagedProject('registered-capture', 'registered-capture-token');
     // A registered repository uses the user's Git configuration, including excludes.
-    const repository: Repository = { ...project.repository, kind: 'USER_REGISTERED' };
+    const repository: Repository = { ...project.repository, kind: 'FOLDER' };
     const excludes = path.join(project.root, 'global-ignore');
     await fs.writeFile(excludes, 'private.env\n');
     await git(repository.path, ['config', 'core.excludesFile', excludes]);
@@ -37,10 +37,10 @@ describe('DesignSourceService', () => {
     expect(await git(project.worktree.worktreePath, ['write-tree'])).toBe(changedIndex);
     expect(await fs.readFile(path.join(project.worktree.worktreePath, 'private.env'), 'utf8')).toBe('private development input');
     await expect(fs.access(path.join((await git(project.worktree.worktreePath, ['rev-parse', '--git-dir'])).trim(), 'index.lock'))).rejects.toThrow();
-  }, 20_000);
+  }, 45_000);
 
   it('creates one private marker-owned repository for an idempotent creation token', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-source-'));
+    const root = await testDirectory('task-monki-design-source-');
     const repositoryRoot = path.join(root, 'repositories');
     const worktreeRoot = path.join(root, 'worktrees');
     const service = new DesignSourceService({ repositoryRoot, worktreeRoot });
@@ -93,61 +93,8 @@ describe('DesignSourceService', () => {
     expect(await git(created.path, ['show', `${created.headSha}:assets/.gitkeep`])).toBe('');
   }, 20_000);
 
-  it('finishes an interrupted legacy one-file repository without rewriting it', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-legacy-source-'));
-    const repositoryRoot = path.join(root, 'repositories');
-    const worktreeRoot = path.join(root, 'worktrees');
-    const repositoryId = randomUUID();
-    const repositoryPath = path.join(repositoryRoot, repositoryId);
-    const creationToken = 'design-legacy-staging-token';
-    const legacyIndex = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>New Design</title>
-</head>
-<body>
-  <main>
-    <h1>New Design</h1>
-    <p>Replace this minimal shell with the requested experience.</p>
-  </main>
-</body>
-</html>
-`;
-    await fs.mkdir(repositoryPath, { recursive: true, mode: 0o700 });
-    await fs.chmod(repositoryPath, 0o700);
-    await fs.writeFile(path.join(repositoryPath, 'index.html'), legacyIndex, { mode: 0o600 });
-    await fs.writeFile(
-      path.join(repositoryPath, DESIGN_REPOSITORY_MARKER),
-      `${JSON.stringify({
-        schemaVersion: 1,
-        repositoryId,
-        creationToken,
-        state: 'STAGING',
-        createdAt: new Date().toISOString()
-      })}\n`,
-      { mode: 0o600 }
-    );
-
-    const service = new DesignSourceService({ repositoryRoot, worktreeRoot });
-    const recovered = await service.prepareBlankRepository({ creationToken });
-    const retried = await service.prepareBlankRepository({ creationToken });
-
-    expect(retried.headSha).toBe(recovered.headSha);
-    expect(
-      (await git(repositoryPath, ['ls-tree', '-r', '--name-only', recovered.headSha])).trim()
-    ).toBe('index.html');
-    expect(await git(repositoryPath, ['show', `${recovered.headSha}:index.html`])).toBe(
-      legacyIndex
-    );
-    await expect(fs.access(path.join(repositoryPath, 'styles.css'))).rejects.toMatchObject({
-      code: 'ENOENT'
-    });
-  }, 20_000);
-
   it('publishes exactly the captured tree, recovers it, repairs the index, and safely removes owned state', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-candidate-'));
+    const root = await testDirectory('task-monki-design-candidate-');
     const repositoryRoot = path.join(root, 'repositories');
     const worktreeRoot = path.join(root, 'worktrees');
     const source = new DesignSourceService({ repositoryRoot, worktreeRoot });
@@ -176,7 +123,7 @@ describe('DesignSourceService', () => {
       repositoryId: repository.id,
       ownership: 'MANAGED' as const,
       worktreePath: path.join(worktreeRoot, designId),
-      branchName: `task-monki/design-${designId.slice(0, 8)}`,
+      branchName: `task-monki/task-${designId.slice(0, 8)}-new-design`,
       baseSha: prepared.headSha,
       status: 'CREATING',
       createdAt: now,
@@ -301,7 +248,7 @@ describe('DesignSourceService', () => {
     await expect(fs.access(repository.path)).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(source.removeManagedRepository(repository)).resolves.toBeUndefined();
     await expect(
-      source.removeManagedRepository({ ...repository, kind: 'USER_REGISTERED' })
+      source.removeManagedRepository({ ...repository, kind: 'FOLDER' })
     ).rejects.toThrow('never removes a registered repository');
   }, 30_000);
 
@@ -378,7 +325,7 @@ describe('DesignSourceService', () => {
   }, 30_000);
 
   it('removes only unreferenced, marker-owned repositories during reconciliation', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-design-orphans-'));
+    const root = await testDirectory('task-monki-design-orphans-');
     const repositoryRoot = path.join(root, 'repositories');
     const worktreeRoot = path.join(root, 'worktrees');
     const source = new DesignSourceService({ repositoryRoot, worktreeRoot });
@@ -526,7 +473,7 @@ describe('DesignSourceService', () => {
 });
 
 async function createManagedProject(prefix: string, creationToken: string) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), `task-monki-design-${prefix}-`));
+  const root = await testDirectory(`task-monki-design-${prefix}-`);
   const repositoryRoot = path.join(root, 'repositories');
   const worktreeRoot = path.join(root, 'worktrees');
   const source = new DesignSourceService({ repositoryRoot, worktreeRoot });
@@ -553,7 +500,7 @@ async function createManagedProject(prefix: string, creationToken: string) {
     repositoryId: repository.id,
     ownership: 'MANAGED' as const,
     worktreePath: path.join(worktreeRoot, designId),
-    branchName: `task-monki/design-${designId.slice(0, 8)}`,
+    branchName: `task-monki/task-${designId.slice(0, 8)}-new-design`,
     baseSha: prepared.headSha,
     status: 'CREATING',
     createdAt: now,

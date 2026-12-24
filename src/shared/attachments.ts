@@ -171,7 +171,6 @@ export type AttachmentTransport =
   | 'native-image'
   | 'native-file'
   | 'embedded-resource'
-  | 'text-block'
   | 'managed-path';
 
 /** Small provider admission identity. ACP has no provider turn acknowledgement. */

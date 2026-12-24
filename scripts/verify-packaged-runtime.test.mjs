@@ -65,6 +65,7 @@ describe('packaged runtime selection', () => {
       assertPackagedApplicationEntries([
         '/dist-electron/electron/main.js',
         '/dist-electron/electron/preload.js',
+        '/dist-electron/host/desktop/main.js',
         '/dist-electron/core/app/TaskManagerService.js',
         '/dist-electron/shared/contracts.js',
         '/dist-renderer/index.html',
@@ -76,6 +77,7 @@ describe('packaged runtime selection', () => {
   it.each([
     ['Electron main entry point', '/dist-electron/electron/main.js'],
     ['Electron preload entry point', '/dist-electron/electron/preload.js'],
+    ["This computer's host entry point", '/dist-electron/host/desktop/main.js'],
     ['core application entry point', '/dist-electron/core/app/TaskManagerService.js'],
     ['shared contracts', '/dist-electron/shared/contracts.js'],
     ['renderer entry point', '/dist-renderer/index.html'],
@@ -84,6 +86,7 @@ describe('packaged runtime selection', () => {
     const entries = [
       '/dist-electron/electron/main.js',
       '/dist-electron/electron/preload.js',
+      '/dist-electron/host/desktop/main.js',
       '/dist-electron/core/app/TaskManagerService.js',
       '/dist-electron/shared/contracts.js',
       '/dist-renderer/index.html',
@@ -104,6 +107,7 @@ describe('packaged runtime selection', () => {
       assertPackagedApplicationEntries([
         '/dist-electron/electron/main.js',
         '/dist-electron/electron/preload.js',
+        '/dist-electron/host/desktop/main.js',
         '/dist-electron/core/app/TaskManagerService.js',
         '/dist-electron/shared/contracts.js',
         '/dist-renderer/index.html',

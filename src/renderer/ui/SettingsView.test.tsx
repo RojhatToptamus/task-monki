@@ -10,41 +10,9 @@ import {
   CODEX_RUNTIME_DESCRIPTOR,
   codexCapabilities
 } from '../../core/agent/codex/codexCapabilities';
-import {
-  SettingsView,
-  describeExternalToolAvailability,
-  selectSettingsModels
-} from './SettingsView';
-import { AgentModelSetting } from './AgentModelSelector';
+import { selectSettingsModels } from './SettingsView';
+import { AgentModelSelector } from './AgentModelSelector';
 import { runtimeExecutionUnavailableReason } from '../model/runtimeReadiness';
-import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
-
-const softwareUpdateState: SoftwareUpdateState = {
-  status: 'unavailable',
-  currentVersion: '',
-  availableVersion: null,
-  lastCheckedAt: null,
-  progress: null,
-  errorMessage: null
-};
-
-const repositoryProps = {
-  repositories: [],
-  addingRepository: false,
-  revealLabel: 'Reveal in Finder',
-  onAddRepository: async () => false,
-  onRefreshRepository: async () => undefined,
-  onReconnectRepository: async () => undefined,
-  onDisconnectRepository: async () => undefined,
-  onRevealRepository: async () => undefined
-};
-
-const softwareUpdateProps = {
-  softwareUpdateState,
-  onCheckForSoftwareUpdates: async () => undefined,
-  onDownloadSoftwareUpdate: async () => undefined,
-  onInstallSoftwareUpdate: async () => undefined
-};
 
 const codexModel: AgentModel = {
   id: 'codex:test-model',
@@ -77,7 +45,8 @@ const runtimes: AgentRuntimeState[] = [
         displayName: 'OpenCode',
         kind: 'HTTP_AGENT',
         transport: 'HTTP_SSE',
-        lifecycleScope: 'SESSION'
+        lifecycleScope: 'SESSION',
+        ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
       },
       readiness: createRuntimeReadiness('DISABLED', 'Disabled'),
       capabilities: { ...codexCapabilities(), runtimeId: 'opencode' }
@@ -88,56 +57,9 @@ const runtimes: AgentRuntimeState[] = [
 ];
 
 describe('SettingsView', () => {
-  it('shows every agent with its independent enabled state', () => {
-    const discoverAgentRuntimeModels = vi.fn(async () => undefined);
-    const html = renderToStaticMarkup(
-      <SettingsView
-        onSaveAgentProfile={async () => undefined}
-        onDeleteAgentProfile={async () => undefined}
-        {...softwareUpdateProps}
-        {...repositoryProps}
-        initialSection="agents"
-        theme="device"
-        onSetTheme={() => undefined}
-        appSettings={{
-          ...DEFAULT_TASK_MANAGER_APP_SETTINGS,
-          disabledRuntimeIds: ['opencode']
-        }}
-        onSetAppSettings={() => undefined}
-        agentRuntimesLoading={false}
-        onRefreshExternalTools={async () => {
-          throw new Error('not called during render');
-        }}
-        onRefreshAgentRuntimes={async () => undefined}
-        onDiscoverAgentRuntimeModels={discoverAgentRuntimeModels}
-        onTestExternalTool={async () => {
-          throw new Error('not called during render');
-        }}
-        models={[codexModel]}
-        runtimes={runtimes}
-      />
-    );
-
-    expect(html).toContain('<nav class="tm-settings__nav" aria-label="Settings">');
-    expect(html).toContain('aria-current="page">Agents</button>');
-    expect(html).toContain('aria-labelledby="settings-heading-agents"');
-    expect(html).toContain('>Agents<');
-    expect(html).toContain('>Models<');
-    expect(html).toContain('>Tools<');
-    expect(html).toContain('>Appearance<');
-    expect(html).toContain('aria-label="Codex enabled"');
-    expect(html).toMatch(/aria-checked="true" aria-label="Codex enabled"/u);
-    expect(html).toContain('Used by Implementation.');
-    expect(html).toMatch(/aria-label="Codex enabled"[^>]*disabled=""/u);
-    expect(html).toContain('aria-label="OpenCode enabled"');
-    expect(html).toMatch(/aria-checked="false" aria-label="OpenCode enabled"/u);
-    expect(html).not.toContain('Repository');
-    expect(discoverAgentRuntimeModels).not.toHaveBeenCalled();
-  });
-
   it('offers effort only when the selected model reports effort choices', () => {
     const withoutEffort = renderToStaticMarkup(
-      <AgentModelSetting
+      <AgentModelSelector showRuntimeLabel={false}
         label="Implementation"
         runtimeId="codex"
         modelId="codex:no-effort"
@@ -156,7 +78,7 @@ describe('SettingsView', () => {
       />
     );
     const withEffort = renderToStaticMarkup(
-      <AgentModelSetting
+      <AgentModelSelector showRuntimeLabel={false}
         label="Implementation"
         runtimeId="codex"
         modelId={codexModel.id}
@@ -174,7 +96,7 @@ describe('SettingsView', () => {
     expect(withEffort).toContain('aria-label="X-high reasoning"');
 
     const providerDefault = renderToStaticMarkup(
-      <AgentModelSetting
+      <AgentModelSelector showRuntimeLabel={false}
         label="Implementation"
         runtimeId="codex"
         modelId="codex:no-effort-default"
@@ -198,16 +120,16 @@ describe('SettingsView', () => {
   it('offers explicit model loading without starting discovery during render', () => {
     const discoverModels = vi.fn(async () => undefined);
     const html = renderToStaticMarkup(
-      <AgentModelSetting
+      <AgentModelSelector showRuntimeLabel={false}
         label="Implementation"
-        runtimeId="cursor-agent-acp"
-        modelId="cursor-agent-acp:cursor/default"
+        runtimeId="grok-acp"
+        modelId="grok-acp:xai/default"
         models={[
           {
             ...codexModel,
-            id: 'cursor-agent-acp:cursor/default',
-            runtimeId: 'cursor-agent-acp',
-            modelProvider: 'cursor',
+            id: 'grok-acp:xai/default',
+            runtimeId: 'grok-acp',
+            modelProvider: 'xai',
             model: 'default',
             displayName: 'Auto',
             supportedReasoningEfforts: [],
@@ -218,16 +140,17 @@ describe('SettingsView', () => {
           {
             preflight: {
               runtime: {
-                id: 'cursor-agent-acp',
-                displayName: 'Cursor Agent',
+                id: 'grok-acp',
+                displayName: 'Grok',
                 kind: 'ACP_AGENT',
                 transport: 'STDIO',
-                lifecycleScope: 'APPLICATION'
+                lifecycleScope: 'APPLICATION',
+                ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
               },
-              readiness: createRuntimeReadiness('DISCOVERED', 'Cursor is available.'),
+              readiness: createRuntimeReadiness('DISCOVERED', 'Grok is available.'),
               capabilities: {
                 ...codexCapabilities(),
-                runtimeId: 'cursor-agent-acp',
+                runtimeId: 'grok-acp',
                 modelCatalog: {
                   maturity: 'experimental',
                   activation: 'EXPLICIT'
@@ -249,7 +172,7 @@ describe('SettingsView', () => {
 
   it('does not offer a model for an unavailable purpose runtime', () => {
     const html = renderToStaticMarkup(
-      <AgentModelSetting
+      <AgentModelSelector showRuntimeLabel={false}
         label="Preview agent"
         runtimeId="codex"
         modelId={codexModel.id}
@@ -283,7 +206,8 @@ describe('SettingsView', () => {
           displayName: 'Provider runtime',
           kind: 'HTTP_AGENT',
           transport: 'HTTP_SSE',
-          lifecycleScope: 'APPLICATION'
+          lifecycleScope: 'APPLICATION',
+          ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
         },
         readiness: createRuntimeReadiness('READY', 'Ready'),
         capabilities: {
@@ -479,7 +403,8 @@ describe('SettingsView', () => {
           displayName: 'Alternate',
           kind: 'HTTP_AGENT',
           transport: 'HTTP_SSE',
-          lifecycleScope: 'APPLICATION'
+          lifecycleScope: 'APPLICATION',
+          ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
         },
         readiness: createRuntimeReadiness('READY', 'Ready'),
         capabilities: {
@@ -517,7 +442,8 @@ describe('SettingsView', () => {
           displayName: 'Provider runtime',
           kind: 'HTTP_AGENT',
           transport: 'HTTP_SSE',
-          lifecycleScope: 'APPLICATION'
+          lifecycleScope: 'APPLICATION',
+          ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
         },
         readiness: createRuntimeReadiness('READY', 'Ready'),
         capabilities: {
@@ -550,7 +476,7 @@ describe('SettingsView', () => {
     };
 
     const html = renderToStaticMarkup(
-      <AgentModelSetting
+      <AgentModelSelector showRuntimeLabel={false}
         label="Preview agent"
         runtimeId="codex"
         modelId={codexModel.id}
@@ -569,43 +495,4 @@ describe('SettingsView', () => {
     );
   });
 
-  it('renders intentional agent catalog loading and empty states', () => {
-    const renderCatalogState = (agentRuntimesLoading: boolean) =>
-      renderToStaticMarkup(
-        <SettingsView
-          onSaveAgentProfile={async () => undefined}
-          onDeleteAgentProfile={async () => undefined}
-          {...softwareUpdateProps}
-          {...repositoryProps}
-          initialSection="agents"
-          theme="device"
-          onSetTheme={() => undefined}
-          appSettings={DEFAULT_TASK_MANAGER_APP_SETTINGS}
-          onSetAppSettings={() => undefined}
-          agentRuntimesLoading={agentRuntimesLoading}
-          onRefreshExternalTools={async () => undefined}
-          onRefreshAgentRuntimes={async () => undefined}
-          onDiscoverAgentRuntimeModels={async () => undefined}
-          onTestExternalTool={async () => {
-            throw new Error('not called during render');
-          }}
-          models={[]}
-          runtimes={[]}
-        />
-      );
-
-    const loading = renderCatalogState(true);
-    const empty = renderCatalogState(false);
-    expect(loading).toContain('role="status"');
-    expect(loading).toContain('Checking agents…');
-    expect(empty).toContain('No agent runtimes found.');
-    expect(empty).not.toContain('role="status"');
-  });
-
-  it('keeps unchecked tool status neutral', () => {
-    expect(describeExternalToolAvailability(undefined)).toEqual({
-      tone: 'muted',
-      label: 'Not checked'
-    });
-  });
 });

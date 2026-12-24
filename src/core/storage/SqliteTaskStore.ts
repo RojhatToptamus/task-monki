@@ -8,7 +8,6 @@ import path from 'node:path';
 import type {
   TaskInstruction,
   AgentExecutionSettings,
-  AgentGoalSnapshotRecord,
   AgentItemRecord,
   AgentProtocolMessageReference,
   AgentRunMode,
@@ -17,7 +16,6 @@ import type {
   ArtifactKind,
   ArtifactRecord,
   Board,
-  BoardColor,
   BoardSnapshot,
   BoardDeliveryFacts,
   BoardTaskSummary,
@@ -62,10 +60,9 @@ import type {
   TaskIteration,
   TaskSnapshot,
   UpdateBoardRequest,
-  WorkflowPhase,
   WorktreeRecord
 } from '../../shared/contracts';
-import { DESIGN_LIMITS, validateDesignPreviewTarget } from '../../shared/design';
+import { DESIGN_LIMITS, designCanvasRevision, validateDesignPreviewTarget } from '../../shared/design';
 import { startsFromExistingWork } from '../../shared/promptTemplates';
 import {
   PULL_REQUEST_FEEDBACK_LIMITS,
@@ -86,7 +83,6 @@ import {
 } from '../../shared/remoteWork';
 import { REVIEW_WALKTHROUGH_MAX_BYTES } from '../../shared/reviewWalkthrough';
 import {
-  BOARD_COLORS,
   REVIEW_FINDING_DECISION_LIMIT,
   REVIEW_REQUEST_ITEM_DECISION_LIMIT,
   TASK_STORE_SCHEMA_VERSION,
@@ -109,8 +105,10 @@ import {
   verifiedChecksMatchMergeHead,
   type ReviewFindingDecision,
   type ReviewRequestItemDecision,
-  type TaskReviewDraft
+  type TaskReviewDraft,
+  isWorkRepository
 } from '../../shared/contracts';
+import { parseViewFilter } from '../../shared/personPreferences';
 import {
   enforcePosixMode,
   isOwnedByCurrentUser,
@@ -363,50 +361,23 @@ const ARTIFACT_BYTE_LIMITS: Readonly<Record<ArtifactKind, number>> = {
 const UUID_FILE_SEGMENT =
   '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_FILE_SEGMENT_PATTERN = new RegExp(`^${UUID_FILE_SEGMENT}$`, 'u');
-const WORKFLOW_PHASES = new Set<WorkflowPhase>([
-  'BACKLOG',
-  'READY',
-  'IN_PROGRESS',
-  'REVIEW',
-  'IN_REVIEW',
-  'DONE',
-  'BLOCKED',
-  'CANCELED',
-  'ARCHIVED'
-]);
-const BOARD_COLOR_VALUES = new Set<string>(BOARD_COLORS);
 
 function validateBoardInput(
   input: CreateBoardRequest,
   repositories: readonly Repository[]
-): Pick<Board, 'name' | 'color' | 'repositoryIds' | 'workflowPhases'> {
-  if (
-    typeof input.name !== 'string' ||
-    typeof input.color !== 'string' ||
-    !BOARD_COLOR_VALUES.has(input.color) ||
-    !Array.isArray(input.repositoryIds) ||
-    !input.repositoryIds.every((value) => typeof value === 'string') ||
-    !Array.isArray(input.workflowPhases) ||
-    !input.workflowPhases.every((value) => typeof value === 'string')
-  ) {
-    throw new Error('Board filter is invalid.');
-  }
-  const name = input.name.trim();
-  if (!name) throw new Error('Board name is required.');
+): Pick<Board, 'name' | 'color' | 'repositoryIds' | 'workflowPhases' | 'locations'> {
+  // The one check of a view's filter, which a signed-in person's views pass too.
+  const { name, color, repositoryIds, workflowPhases, locations } = input;
+  const view = parseViewFilter({ name, color, repositoryIds, workflowPhases, locations });
   const knownRepositoryIds = new Set(
     repositories
-      .filter((repository) => repository.kind === 'USER_REGISTERED')
+      .filter((repository) => isWorkRepository(repository))
       .map((repository) => repository.id)
   );
-  const repositoryIds = uniqueIds(input.repositoryIds);
-  if (repositoryIds.some((repositoryId) => !knownRepositoryIds.has(repositoryId))) {
+  if (view.repositoryIds.some((repositoryId) => !knownRepositoryIds.has(repositoryId))) {
     throw new Error('Board references an unknown repository.');
   }
-  const workflowPhases = uniqueIds(input.workflowPhases) as WorkflowPhase[];
-  if (workflowPhases.some((phase) => !WORKFLOW_PHASES.has(phase))) {
-    throw new Error('Board contains an invalid workflow phase.');
-  }
-  return { name, color: input.color as BoardColor, repositoryIds, workflowPhases };
+  return view;
 }
 
 function normalizeCreateTaskCompletionPolicy(
@@ -935,7 +906,7 @@ export class SqliteTaskStore {
     return clone({
       schemaVersion: state.schemaVersion,
       repositories: state.repositories.filter(
-        (repository) => repository.kind === 'USER_REGISTERED'
+        (repository) => isWorkRepository(repository)
       ),
       boards: state.boards,
       tasks: state.tasks
@@ -1103,9 +1074,6 @@ export class SqliteTaskStore {
 
     const runs = state.runs.filter((record) => record.taskId === taskId);
     const agentItems = state.agentItems.filter((record) => record.taskId === taskId);
-    const agentGoalSnapshots = state.agentGoalSnapshots.filter(
-      (record) => record.taskId === taskId
-    );
     const agentPlanRevisions = state.agentPlanRevisions.filter(
       (record) => record.taskId === taskId
     );
@@ -1133,7 +1101,6 @@ export class SqliteTaskStore {
       addServerReference(run.providerTerminalRawMessage);
     }
     for (const item of agentItems) addServerReference(item.rawMessage);
-    for (const goal of agentGoalSnapshots) addServerReference(goal.rawMessage);
     for (const plan of agentPlanRevisions) addServerReference(plan.rawMessage);
     for (const usage of agentUsageSnapshots) addServerReference(usage.rawMessage);
     for (const settings of agentSettingsObservations) {
@@ -1174,7 +1141,6 @@ export class SqliteTaskStore {
       agentServers: state.agentServers.filter((server) => serverIds.has(server.id)),
       agentSessions: taskRecords(state.agentSessions),
       agentItems,
-      agentGoalSnapshots,
       agentPlanRevisions,
       agentUsageSnapshots,
       agentSettingsObservations,
@@ -1217,7 +1183,7 @@ export class SqliteTaskStore {
       const now = new Date().toISOString();
       const repository: Repository = {
         id: randomUUID(),
-        kind: 'USER_REGISTERED',
+        kind: 'FOLDER',
         name: path.basename(repositoryPath) || repositoryPath,
         path: repositoryPath,
         status: 'AVAILABLE',
@@ -2069,7 +2035,7 @@ export class SqliteTaskStore {
         : undefined;
       let repository: Repository;
       if (input.request.source?.kind === 'EXISTING_REPOSITORY') {
-        if (!existingRepository || existingRepository.kind !== 'USER_REGISTERED' ||
+        if (!existingRepository || !isWorkRepository(existingRepository) ||
             existingRepository.status !== 'AVAILABLE' || existingRepository.id !== input.repository.id) {
           throw new Error('Select an available registered repository.');
         }
@@ -2223,7 +2189,7 @@ export class SqliteTaskStore {
         throw new Error('The copied Design workspace is not prepared.');
       }
       const task = this.requireDesign(action.targetDesignId);
-      if (this.state.repositories.find((item) => item.id === task.repositoryId)?.kind !== 'USER_REGISTERED') {
+      if (!isWorkRepository(this.state.repositories.find((item) => item.id === task.repositoryId))) {
         throw new Error('Only a repository Design can complete without a copied Ready revision.');
       }
       this.state = { ...this.state, designSourceActions: this.state.designSourceActions.filter((item) => item.id !== actionId) };
@@ -2245,7 +2211,7 @@ export class SqliteTaskStore {
       await this.init();
       validateDesignSourceActionRequest(input);
       const design = this.requireDesign(input.designId);
-      if (this.state.repositories.find((item) => item.id === design.repositoryId)?.kind === 'USER_REGISTERED') {
+      if (isWorkRepository(this.state.repositories.find((item) => item.id === design.repositoryId))) {
         throw new Error('Use Duplicate from here to continue from a repository Design version.');
       }
       const sourceRevision = this.requireDesignRevision(
@@ -3555,9 +3521,6 @@ export class SqliteTaskStore {
           !runIds.has(item.runId) &&
           !sessionIds.has(item.sessionId)
       ),
-      agentGoalSnapshots: this.state.agentGoalSnapshots.filter(
-        (goal) => goal.taskId !== taskId && !sessionIds.has(goal.sessionId)
-      ),
       agentPlanRevisions: this.state.agentPlanRevisions.filter(
         (plan) =>
           plan.taskId !== taskId &&
@@ -3712,7 +3675,7 @@ export class SqliteTaskStore {
     if (!repository) {
       throw new Error('Repository not found.');
     }
-    if (repository.kind !== 'USER_REGISTERED') {
+    if (!isWorkRepository(repository)) {
       throw new Error('Normal task creation requires a registered repository.');
     }
     if (repository.status !== 'AVAILABLE') {
@@ -4128,17 +4091,6 @@ export class SqliteTaskStore {
       );
     }
     return existing;
-  }
-
-  async getLatestAgentGoalSnapshot(
-    sessionId: string
-  ): Promise<AgentGoalSnapshotRecord | undefined> {
-    await this.init();
-    return clone(
-      this.state.agentGoalSnapshots
-        .filter((record) => record.sessionId === sessionId)
-        .sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0]
-    );
   }
 
   /**
@@ -4954,6 +4906,17 @@ export class SqliteTaskStore {
     return this.serializeMutation(() => this.recordPullRequestSyncInternal(input));
   }
 
+  /**
+   * A reading taken while `after` was the task's newest one (its id), recorded only while it still
+   * is: a reading another step recorded meanwhile is newer, and this one is dropped (undefined).
+   */
+  async recordPullRequestReading(input: PrSyncInput, after: string): Promise<PullRequestSnapshotRecord | undefined> {
+    return this.serializeMutation(async () => {
+      if ((await this.getLatestPullRequest(input.pullRequest.taskId))?.id !== after) return undefined;
+      return this.recordPullRequestSyncInternal(input);
+    });
+  }
+
   private async recordPullRequestSyncInternal(
     input: PrSyncInput
   ): Promise<PullRequestSnapshotRecord> {
@@ -5411,9 +5374,6 @@ function withTaskRuntimeProjection(
     taskIds.has(session.taskId)
   );
   const agentItems = runtime.agentItems.filter((item) => taskIds.has(item.taskId));
-  const agentGoalSnapshots = runtime.agentGoalSnapshots.filter((goal) =>
-    taskIds.has(goal.taskId)
-  );
   const agentPlanRevisions = runtime.agentPlanRevisions.filter((plan) =>
     taskIds.has(plan.taskId)
   );
@@ -5472,7 +5432,6 @@ function withTaskRuntimeProjection(
     agentServers: runtime.agentServers,
     agentSessions,
     agentItems,
-    agentGoalSnapshots,
     agentPlanRevisions,
     agentUsageSnapshots,
     agentSettingsObservations,
@@ -5690,7 +5649,6 @@ function withEmptyTaskRuntimeProjection(state: PersistedTaskState): StoreState {
     agentServers: [],
     agentSessions: [],
     agentItems: [],
-    agentGoalSnapshots: [],
     agentPlanRevisions: [],
     agentUsageSnapshots: [],
     agentSettingsObservations: [],
@@ -6271,9 +6229,6 @@ function validatePersistedRuntimeIdentity(state: StoreState): void {
       );
     }
   }
-  for (const record of state.agentGoalSnapshots) {
-    assertRuntimeOwnedAgentRecord(state, record, 'Persisted agent goal snapshot');
-  }
   for (const record of state.agentPlanRevisions) {
     assertRuntimeOwnedAgentRecord(
       state,
@@ -6441,7 +6396,12 @@ function validatePersistedBoards(state: StoreState): void {
       if (typeof board.createdAt !== 'string' || typeof board.updatedAt !== 'string') {
         throw new Error('invalid board timestamps');
       }
-      validateBoardInput(board, state.repositories);
+      const valid = validateBoardInput(board, state.repositories);
+      // What the store writes: each location once, in the app's order.
+      if (valid.locations.length !== board.locations.length) throw new Error('invalid board locations');
+      if (valid.locations.some((location, index) => board.locations[index] !== location)) {
+        throw new Error('invalid board locations');
+      }
       boardIds.add(board.id);
     } catch {
       throw new Error(
@@ -6460,7 +6420,7 @@ function validatePersistedRepositoryReferences(state: StoreState): void {
       repositoryIds.has(repository.id) ||
       typeof repository.path !== 'string' ||
       !repository.path ||
-      !['USER_REGISTERED', 'DESIGN_MANAGED'].includes(repository.kind) ||
+      !['FOLDER', 'DESIGN_MANAGED'].includes(repository.kind) ||
       !['AVAILABLE', 'MISSING', 'INVALID', 'DISCONNECTED'].includes(repository.status)
     ) {
       throw new Error(
@@ -6540,7 +6500,7 @@ function validatePersistedDesignRelationships(state: StoreState): void {
       }
     }
     if (task.designPreviewTarget !== undefined) {
-      if (task.kind !== 'DESIGN' || repository?.kind !== 'USER_REGISTERED') invalidPersistedRelationship('Design application target');
+      if (task.kind !== 'DESIGN' || !isWorkRepository(repository)) invalidPersistedRelationship('Design application target');
       validateDesignPreviewTarget(task.designPreviewTarget);
     }
     if (task.acceptedWorkspaceSnapshotId !== undefined) {
@@ -6550,11 +6510,11 @@ function validatePersistedDesignRelationships(state: StoreState): void {
         invalidPersistedRelationship('accepted Design workspace observation');
       }
     }
-    if (task.kind === 'DESIGN' && repository?.kind === 'USER_REGISTERED' &&
+    if (task.kind === 'DESIGN' && isWorkRepository(repository) &&
         state.worktrees.some((item) => item.taskId === task.id && item.ownership !== 'MANAGED')) {
       invalidPersistedRelationship('Design managed worktree');
     }
-    if (task.kind === 'NORMAL' && repository?.kind !== 'USER_REGISTERED') {
+    if (task.kind === 'NORMAL' && !isWorkRepository(repository)) {
       invalidPersistedRelationship('normal task repository ownership');
     }
   }
@@ -7112,19 +7072,6 @@ function validatePersistedAttachments(state: StoreState): void {
   }
 }
 
-function utf8SafePrefixLength(buffer: Buffer, endOfFile: boolean): number {
-  if (endOfFile || buffer.length === 0) return buffer.length;
-  let start = buffer.length - 1;
-  while (start > 0 && (buffer[start] & 0xc0) === 0x80) start -= 1;
-  const lead = buffer[start];
-  const expected =
-    (lead & 0x80) === 0 ? 1 :
-    (lead & 0xe0) === 0xc0 ? 2 :
-    (lead & 0xf0) === 0xe0 ? 3 :
-    (lead & 0xf8) === 0xf0 ? 4 : 1;
-  return buffer.length - start < expected ? start : buffer.length;
-}
-
 function removeTaskLink(task: Task, deletedTaskId: string, now: string): Task {
   const forkedAlternativeTaskIds = task.forkedAlternativeTaskIds.filter(
     (alternativeTaskId) => alternativeTaskId !== deletedTaskId
@@ -7229,7 +7176,7 @@ function projectDesignListItem(state: StoreState, task: Task): DesignListItem {
         : (currentTurn?.runId && !currentTurn.outcome) || activeRun
           ? latestRevision ? 'UPDATING' : 'STARTING'
           : (currentTurn && !currentTurn.runId && !currentTurn.outcome &&
-              state.repositories.find((repository) => repository.id === task.repositoryId)?.kind === 'USER_REGISTERED') ||
+              isWorkRepository(state.repositories.find((repository) => repository.id === task.repositoryId))) ||
         currentTurn?.outcome === 'FAILED' ||
         currentTurn?.outcome === 'NEEDS_ATTENTION' ||
         (currentTurn?.outcome === 'CANCELED' && !latestRevision) ||
@@ -7400,6 +7347,7 @@ async function readDesignRevisionRequest(
     : undefined;
 }
 
+/** A conversation page's cursor: the page before it ends just before the turn of `order`. */
 function encodeDesignConversationCursor(order: number): string {
   return Buffer.from(`order:${order}`, 'utf8').toString('base64url');
 }
@@ -7484,6 +7432,7 @@ function projectDesignCanvas(
       target: {
         generationId: currentPreview.id,
         routeId: route.id,
+        revision: designCanvasRevision(currentPreview.id, true),
         revisionId:
           currentPreview.source.type === 'EXACT_COMMIT'
             ? currentPreview.source.designRevisionId
@@ -7542,7 +7491,7 @@ function selectDesignCandidateCanvasTarget(
     }
     const route = generation.routes.find((candidate) => candidate.state === 'ATTACHED' &&
       (!opened.target || candidate.id === opened.target.routeId));
-    if (route) return { generationId: generation.id, routeId: route.id };
+    if (route) return { generationId: generation.id, routeId: route.id, revision: designCanvasRevision(generation.id, false) };
   }
   return undefined;
 }

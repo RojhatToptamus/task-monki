@@ -1,6 +1,17 @@
+import type { PreviewStatus } from 'previewhost';
 import type { ApplicationPreviewSnapshot } from '../../shared/applicationPreview';
+import type { PreviewApproval } from '../../shared/collab/domain';
 import type { Tone } from './viewTypes';
 import { applicationPreviewStatus } from './applicationPreviewStatus';
+
+/**
+ * Whether the person runs the task's preview: its host's owner does; a runner task's driver
+ * does where the runner lets drivers start previews, and while that is not known (a runner the hub
+ * has not heard from), so the steps keep their place and wait rather than come and go.
+ */
+export function runsPreview(person: { owner: boolean; driving: boolean }, previewApproval: PreviewApproval | undefined): boolean {
+  return person.owner || (person.driving && previewApproval !== 'NONE');
+}
 
 /** The one thing the primary button does in a given state. */
 export type PreviewPrimaryAction =
@@ -50,7 +61,22 @@ export interface PreviewStatusRowInput {
   proposal: boolean;
   blockers: number;
   busy: boolean;
+  /** The runner canceled the latest run because it could not approve it. */
+  stopped?: boolean;
 }
+
+/**
+ * A preview the person reads but does not run, as the panel states it: its runs' word,
+ * that a run waits for its driver's approval, or that the runner canceled one it could not
+ * approve. Its steps are whoever runs it, so there are none here.
+ */
+export function sharedPreviewRow(status: PreviewStatus | undefined, approvalPending: boolean, stopped: boolean): PreviewStatusRowView {
+  const presentation = applicationPreviewStatus(status, approvalPending);
+  return { chip: stopped && !approvalPending ? STARTUP_FAILED : { label: presentation.label, tone: presentation.tone }, secondary: [] };
+}
+
+/** A run the runner canceled because it could not approve it reads as a failed start. */
+const STARTUP_FAILED = { label: 'Startup failed', tone: 'error' } as const;
 
 /** Derives the status row from the runtime snapshot and the editing state: one primary per state. */
 export function previewStatusRow(input: PreviewStatusRowInput): PreviewStatusRowView {
@@ -68,7 +94,7 @@ export function previewStatusRow(input: PreviewStatusRowInput): PreviewStatusRow
   const latest = status?.candidate ?? status?.latest;
   const review = snapshot.approval ?? snapshot.restartReview;
   const presentation = applicationPreviewStatus(status, !!review);
-  const chip = { label: presentation.label, tone: presentation.tone };
+  const chip = input.stopped && !review ? STARTUP_FAILED : { label: presentation.label, tone: presentation.tone };
   const url = serving ? status?.url : undefined;
   const cancel = { action: 'cancel' as const, label: 'Cancel' };
   if (input.dirty)
@@ -158,19 +184,28 @@ const resolveFirst = (count: number) => `${count} to resolve`;
 const resolveTitle = (count: number) =>
   `Resolve ${count === 1 ? 'this requirement' : `${count} requirements`} before starting.`;
 
-/** Requirements that block a start, counted the way the block lists them: one row per folder, one storage row, one row per missing value. */
+/**
+ * Requirements that block a start, counted the way the block lists them: one row per folder, one
+ * storage row, one row per missing value. A secret the task's repository record lends at the start
+ * (`repository`) blocks nothing here.
+ */
 export function previewBlockerCount(requirements: ApplicationPreviewSnapshot['requirements']): number {
   if (!requirements) return 0;
   const folders = new Set(
     requirements.sources.filter((source) => !source.connected).map((source) => `${source.declaration}\0${source.directory}`)
   );
-  const unavailable = requirements.secrets.filter((secret) => secret.availability !== 'available');
+  const unavailable = previewSecretsToResolve(requirements.secrets);
   const storageNeeded =
     (!!requirements.storage && requirements.storage.state !== 'unlocked') ||
     unavailable.some((secret) => secret.availability !== 'missing');
   const missingSecrets = unavailable.filter((secret) => secret.availability === 'missing').length;
   const prerequisites = requirements.description?.prerequisites?.filter((item) => item.status === 'missing').length ?? 0;
   return folders.size + (storageNeeded ? 1 : 0) + missingSecrets + requirements.connections.length + prerequisites;
+}
+
+/** The secrets a run names that something must resolve before it starts: neither bound already nor lent by the repository's record. */
+export function previewSecretsToResolve<T extends { availability: string }>(secrets: readonly T[]): T[] {
+  return secrets.filter((secret) => secret.availability !== 'available' && secret.availability !== 'repository');
 }
 
 /**

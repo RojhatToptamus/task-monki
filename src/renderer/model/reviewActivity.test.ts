@@ -78,7 +78,7 @@ describe('review activity model', () => {
               {
                 type: 'read',
                 command: "sed -n '1,80p' src/renderer/ui/TaskDetail.tsx",
-                path: '/Users/rojhat/project/src/renderer/ui/TaskDetail.tsx'
+                path: '/Users/dev/project/src/renderer/ui/TaskDetail.tsx'
               }
             ]
           },
@@ -100,7 +100,7 @@ describe('review activity model', () => {
     });
 
     expect(view).toEqual({ label: 'Searching review in src/renderer.' });
-    expect(JSON.stringify(view)).not.toContain('/Users/rojhat/project');
+    expect(JSON.stringify(view)).not.toContain('/Users/dev/project');
   });
 
   it('maps structured review file and verification activity without raw shell wrappers', () => {

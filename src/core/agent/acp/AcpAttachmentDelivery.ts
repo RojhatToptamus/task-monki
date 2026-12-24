@@ -29,22 +29,6 @@ export interface PreparedAcpAttachmentDelivery {
   submissionCandidates: AttachmentSubmissionCandidate[];
 }
 
-export function assertAcpAttachmentKindsMapped(
-  profile: AcpRuntimeProfile,
-  attachments: readonly Pick<AgentTurnAttachment, 'kind'>[]
-): void {
-  if (
-    attachments.some((attachment) => attachment.kind === 'text') &&
-    !profile.attachmentTextTransport
-  ) {
-    throw new AgentAttachmentDeliveryError(
-      'INVALID_ATTACHMENT_DELIVERY',
-      profile.attachmentDeliveryUnavailableReason ??
-        `${profile.descriptor.displayName} has no qualified text attachment transport.`
-    );
-  }
-}
-
 export function assertAcpAttachmentsSupported(input: {
   profile: AcpRuntimeProfile;
   initialize?: AcpInitializeResponse;
@@ -56,11 +40,9 @@ export function assertAcpAttachmentsSupported(input: {
   >[];
 }): void {
   if (input.attachments.length === 0) return;
-  assertAcpAttachmentKindsMapped(input.profile, input.attachments);
   const textSelected = input.attachments.some((attachment) => attachment.kind === 'text');
   if (
     textSelected &&
-    input.profile.attachmentTextTransport === 'embedded-resource' &&
     input.initialize?.agentCapabilities.promptCapabilities?.embeddedContext !== true
   ) {
     throw new AgentAttachmentDeliveryError(
@@ -167,33 +149,17 @@ function mapAttachment(
   }
   const uri = `task-monki-attachment:${attachment.attachmentId}`;
   const text = content.toString('utf8');
-  if (profile.attachmentTextTransport === 'embedded-resource') {
-    return {
-      block: {
-        type: 'resource',
-        resource: {
-          uri,
-          mimeType: attachment.mediaType,
-          text: markedAttachmentText(attachment.displayName, text)
-        }
-      },
-      transport: 'embedded-resource'
-    };
-  }
-  if (profile.attachmentTextTransport === 'text-block') {
-    return {
-      block: {
-        type: 'text',
+  return {
+    block: {
+      type: 'resource',
+      resource: {
+        uri,
+        mimeType: attachment.mediaType,
         text: markedAttachmentText(attachment.displayName, text)
-      },
-      transport: 'text-block'
-    };
-  }
-  throw new AgentAttachmentDeliveryError(
-    'INVALID_ATTACHMENT_DELIVERY',
-    profile.attachmentDeliveryUnavailableReason ??
-      `${profile.descriptor.displayName} has no qualified text attachment transport.`
-  );
+      }
+    },
+    transport: 'embedded-resource'
+  };
 }
 
 function markedAttachmentText(displayName: string, text: string): string {

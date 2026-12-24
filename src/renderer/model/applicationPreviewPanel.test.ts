@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { AttemptSummary } from 'previewhost';
 import type { ApplicationPreviewSnapshot } from '../../shared/applicationPreview';
-import { previewBlockerCount, previewStatusRow, type PreviewStatusRowInput } from './applicationPreviewPanel';
+import { previewBlockerCount, previewStatusRow, runsPreview, type PreviewStatusRowInput } from './applicationPreviewPanel';
 
 const attempt = (state: AttemptSummary['state'], id = 'run'): AttemptSummary => ({
   id, type: 'environment', state, startedAt: '2026-10-09T12:00:00Z', sources: []
@@ -91,4 +91,24 @@ it('counts one blocker per folder, one for storage, and one per missing value', 
     ]
   })).toBe(4);
   expect(previewBlockerCount(undefined)).toBe(0);
+});
+
+it('counts no blocker for a secret the repository\'s record lends when the run starts', () => {
+  const secrets = [
+    { id: 'NPM_TOKEN', selected: false, bindings: [{ key: 'NPM_TOKEN' }], availability: 'repository' as const },
+    { id: 'token', selected: false, bindings: [{ key: 'TOKEN' }], availability: 'missing' as const }
+  ];
+  expect(previewBlockerCount({ secrets, connections: [], sources: [] })).toBe(1);
+});
+
+// While a runner is away, or not heard from yet, its driver's steps wait in place rather than vanish and
+// come back (DESIGN.md "keeps its place and says why").
+it('gives the preview\'s steps to the host\'s owner, and to a runner task\'s driver unless the runner lets drivers start none', () => {
+  const driver = { owner: false, driving: true };
+  expect(runsPreview({ owner: true, driving: false }, 'DRIVER')).toBe(true);
+  expect(runsPreview(driver, 'OPERATOR')).toBe(true);
+  expect(runsPreview(driver, 'DRIVER')).toBe(true);
+  expect(runsPreview(driver, undefined)).toBe(true);
+  expect(runsPreview(driver, 'NONE')).toBe(false);
+  expect(runsPreview({ owner: false, driving: false }, 'DRIVER')).toBe(false);
 });

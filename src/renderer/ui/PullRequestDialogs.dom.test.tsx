@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ReplyToReviewersModal } from './PullRequestDialogs';
+import type { PullRequestMergeOptions } from '../../shared/pullRequestActions';
+import { MergePullRequestModal, ReplyToReviewersModal } from './PullRequestDialogs';
 
 describe('ReplyToReviewersModal', () => {
   it('keeps a reply that landed in view when only resolving its thread failed, and never posts it again', async () => {
@@ -23,6 +24,23 @@ describe('ReplyToReviewersModal', () => {
     expect(within(dialog).queryByRole('button', { name: /^Post/ })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeDefined();
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches a dialog that takes its drafts as it opens, so a fact read later (the change since the review)
+  // never reaches a reply.
+  it('lets a reply the person has not changed follow its draft, and keeps one they wrote', () => {
+    const draft = (id: string, author: string, body: string) => ({ discussionId: id, kind: 'THREAD' as const, author, summary: 'Fix it.',
+      location: 'save.js:2', outcome: 'FIXED' as const, body, resolvable: true });
+    const modal = (current: ReturnType<typeof draft>[]) => (
+      <ReplyToReviewersModal platform="GitHub" agent="Codex" drafts={current} reviewers={[]} onSubmit={vi.fn()} onCancel={vi.fn()} fallbackReturnFocusRef={{ current: null }} />
+    );
+    const mounted = render(modal([draft('PRRT_1', 'alice', ''), draft('PRRT_2', 'bob', '')]));
+    const dialog = screen.getByRole('dialog', { name: 'Reply on GitHub' });
+    const reply = (author: string) => within(dialog).getByRole('textbox', { name: `Reply to @${author}` }) as HTMLTextAreaElement;
+    fireEvent.change(reply('bob'), { target: { value: 'Renamed it.' } });
+    mounted.rerender(modal([draft('PRRT_1', 'alice', 'Changed in 1a2b3c4.'), draft('PRRT_2', 'bob', 'Changed in 1a2b3c4.')]));
+    expect(reply('alice').value).toBe('Changed in 1a2b3c4.');
+    expect(reply('bob').value).toBe('Renamed it.');
   });
 
   it('says why posting waits beside a disabled Post', () => {
@@ -79,5 +97,23 @@ describe('ReplyToReviewersModal', () => {
     expect(within(dialog).queryByRole('textbox', { name: 'Reply to @alice' })).toBeNull();
     expect(within(dialog).getByRole('textbox', { name: 'Reply to @bob' })).toBeDefined();
     expect(onCancel).not.toHaveBeenCalled();
+  });
+});
+
+describe('MergePullRequestModal', () => {
+  // Catches a dialog that waits on the platform with Merge disabled and nothing saying it is reading.
+  it('says it is loading while it reads how the pull request can merge, then offers the merge', async () => {
+    let answer!: (options: PullRequestMergeOptions) => void;
+    const loadOptions = vi.fn(() => new Promise<PullRequestMergeOptions>((resolve) => { answer = resolve; }));
+    render(<MergePullRequestModal platform="GitHub" noun="pull request" headSha={'a'.repeat(40)} ownBranch loadOptions={loadOptions}
+      onSubmit={vi.fn()} onCancel={vi.fn()} fallbackReturnFocusRef={{ current: null }} />);
+    const dialog = screen.getByRole('dialog', { name: 'Merge pull request' });
+    expect(dialog.querySelector('form')?.getAttribute('aria-busy')).toBe('true');
+    expect(within(dialog).getByRole('status').textContent).toBe('Loading');
+    expect((within(dialog).getByRole('button', { name: 'Merge' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => answer({ methods: ['SQUASH'], defaultMethod: 'SQUASH', deletesBranchOnMerge: false, canDeleteBranch: true, head: 'task-monki/x', base: 'main' }));
+    expect(dialog.querySelector('form')?.getAttribute('aria-busy')).toBeNull();
+    expect(within(dialog).queryByText('Loading')).toBeNull();
+    expect((within(dialog).getByRole('button', { name: 'Squash and merge' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

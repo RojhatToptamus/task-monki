@@ -1,7 +1,6 @@
 const WORD_OVERRIDES = new Map<string, string>([
   ['api', 'API'],
   ['ci', 'CI'],
-  ['gh', 'GitHub'],
   ['id', 'ID'],
   ['json', 'JSON'],
   ['mcp', 'MCP'],
@@ -54,6 +53,28 @@ export function pluralize(count: number, word: string): string {
   return `${count} ${plural(count, word)}`;
 }
 
+/**
+ * A moment as a line says it: its time today, its day before that ("Oct 28"), and which of the
+ * two, for the words around it ("at 14:02", "on Oct 28"). Undefined for no time.
+ */
+export function clockOrDay(value: string, now = new Date()): { text: string; today: boolean } | undefined {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return undefined;
+  const today = date.toDateString() === now.toDateString();
+  return {
+    text: new Intl.DateTimeFormat(undefined, today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' }).format(date),
+    today
+  };
+}
+
+/**
+ * A device sign-in's code in groups of four, as people read and compare it: ABCD-EFGH. The hub
+ * takes it with or without the dash.
+ */
+export function groupedCode(code: string): string {
+  return code.replace(/[^0-9A-Za-z]/gu, '').toUpperCase().match(/.{1,4}/gu)?.join('-') ?? '';
+}
+
 /** A commit hash shortened the way Git shows it. */
 export function shortSha(sha: string | undefined): string | undefined {
   return sha ? sha.slice(0, 7) : undefined;
@@ -97,11 +118,20 @@ export function formatCommentLocation(
 }
 
 /**
- * A person's initials for their avatar, from a name or an account: "Rojhat
- * Toptamus" and "RojhatToptamus" read RT, "github-actions[bot]" GA, "octocat" O.
+ * A person as the app names them: their name, or, where they set none and the hub names them by
+ * their address, the part before the @. The whole address stays for where it is the subject.
+ */
+export function personName(name: string): string {
+  const trimmed = name.trim();
+  return /^[^@\s]+@[^@\s]+$/u.test(trimmed) ? trimmed.slice(0, trimmed.indexOf('@')) : name;
+}
+
+/**
+ * A person's initials for their avatar, from a name, an account or an address: "Dana Kim",
+ * "DanaKim" and "dana.kim@acme" read DK, "github-actions[bot]" GA, "octocat" O.
  */
 export function personInitials(name: string | undefined): string {
-  const words = (name ?? '')
+  const words = personName(name ?? '')
     .replace(/\[bot\]$/iu, '')
     .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
     .split(/[\s._-]+/u)

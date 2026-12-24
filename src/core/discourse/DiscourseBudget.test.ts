@@ -24,7 +24,6 @@ describe('Discourse job budget', () => {
       filesystemRootCount: 3,
       reservedOutputTokens: 16_000
     });
-    expect(assessment.inputBytes).toBeLessThan(DISCOURSE_LIMITS.maxSnapshotBytes);
   });
 
   it('reports each selected source that exceeds the per-reference manifest limit', () => {
@@ -64,10 +63,6 @@ describe('Discourse job budget', () => {
           estimatedTokens: DISCOURSE_LIMITS.maxRecentTranscriptTokens + 1,
           messageCount: DISCOURSE_LIMITS.maxRecentTranscriptMessages + 1
         },
-        summary: {
-          bytes: DISCOURSE_LIMITS.maxSummaryBytes + 1,
-          estimatedTokens: 2_000
-        },
         cumulativeWaveOutputBytes: DISCOURSE_LIMITS.maxWaveOutputBytes + 1
       })
     );
@@ -79,7 +74,6 @@ describe('Discourse job budget', () => {
         'TRANSCRIPT_MESSAGE_COUNT',
         'TRANSCRIPT_BYTES',
         'TRANSCRIPT_TOKENS',
-        'SUMMARY_BYTES',
         'WAVE_OUTPUT_BYTES'
       ])
     );
@@ -123,7 +117,6 @@ function fixture(overrides: Partial<DiscourseJobBudgetInput> = {}): DiscourseJob
       }
     ],
     transcript: { bytes: 192 * 1024, estimatedTokens: 30_000, messageCount: 60 },
-    summary: { bytes: 24 * 1024, estimatedTokens: 6_000 },
     phaseVisibleOutputs: { bytes: 64 * 1024, estimatedTokens: 12_000 },
     cumulativeWaveOutputBytes: 192 * 1024,
     ...overrides

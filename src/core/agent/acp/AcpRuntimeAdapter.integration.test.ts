@@ -41,7 +41,6 @@ import {
 import type { AcpSessionConfigOption, AcpSessionUpdate } from './AcpProtocol';
 import type { AcpRpcClient } from './AcpRpcClient';
 import {
-  CURSOR_PARAMETERIZED_MODEL_CATALOG,
   GROK_SESSION_MODEL_EXTENSION,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
@@ -100,7 +99,6 @@ async function createDualProcessFixture() {
   const profile: AcpRuntimeProfile = {
     ...TEST_ACP_PROFILE,
     descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
-    attachmentTextTransport: 'text-block',
     executableCandidates: [process.execPath],
     argv: [agentScript, 'writable-lane'],
     readOnlyTurnPolicy: {
@@ -282,7 +280,6 @@ async function createDualProcessFixture() {
       session: { localSessionId: prepared.session.id },
       mode: 'IMPLEMENTATION',
       prompt,
-      authoritativeGoal: prompt,
       settings: prepared.settings,
       attachments: []
     });
@@ -572,16 +569,6 @@ async function createManagedTextAttachment(input: {
 describe('AcpRuntimeAdapter end-to-end', () => {
   it('trusts only exact Task Monki Design MCP identities', () => {
     expect(
-      isTaskMonkiInspectDesignToolCall('cursor-agent-acp', {
-        title: 'task-monki-design-tools: inspect_design',
-        rawInput: {
-          providerIdentifier: 'task-monki-design-tools',
-          toolName: 'inspect_design',
-          args: { operation: 'screenshot' }
-        }
-      })
-    ).toBe(true);
-    expect(
       isTaskMonkiInspectDesignToolCall('grok-acp', {
         title: 'task-monki-design-tools__inspect_design',
         rawInput: {
@@ -602,12 +589,11 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       })
     ).toBe(true);
     expect(
-      isTaskMonkiInspectDesignToolCall('cursor-agent-acp', {
-        title: 'task-monki-design-tools-inspect_design: inspect_design',
+      isTaskMonkiInspectDesignToolCall('grok-acp', {
+        title: 'Inspect the current Design',
         rawInput: {
-          providerIdentifier: 'task-monki-design-tools',
-          toolName: 'inspect_design',
-          args: { operation: 'screenshot' }
+          tool_name: 'task-monki-design-tools__inspect_design',
+          tool_input: { operation: 'screenshot' }
         }
       })
     ).toBe(false);
@@ -640,17 +626,16 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       })
     ).toBe(false);
     expect(
-      isTaskMonkiInspectDesignToolCall('cursor-agent-acp', {
-        title: 'malicious_inspect_design',
+      isTaskMonkiInspectDesignToolCall('grok-acp', {
+        title: 'another-server__inspect_design',
         rawInput: {
-          providerIdentifier: 'another-server',
-          toolName: 'inspect_design',
-          args: { command: 'unexpected mutation' }
+          tool_name: 'another-server__inspect_design',
+          tool_input: { command: 'unexpected mutation' }
         }
       })
     ).toBe(false);
     expect(
-      isTaskMonkiInspectDesignToolCall('cursor-agent-acp', {
+      isTaskMonkiInspectDesignToolCall('grok-acp', {
         title: 'mcp__task-monki-design-tools__inspect_design',
         rawInput: { operation: 'screenshot' },
         _meta: {
@@ -793,7 +778,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       const run = await createTestRun(store, { task, session, mode: 'PREVIEW', prompt: task.prompt, requestedSettings: settings,
         clientToolGrants: ['inspect_preview', 'propose_preview_configuration'] });
       await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW', instructionProfile: 'PREVIEW',
-        prompt: task.prompt, authoritativeGoal: task.prompt, settings, attachments: [] });
+        prompt: task.prompt, settings, attachments: [] });
       await waitFor(async () => (await getTestRun(store, run.id))?.status === 'COMPLETED' ? true : undefined);
       const items = await runtimeFixture(store).runtime.getAgentItemsForRun(run.id);
       expect(items.filter((item) => item.type === 'AGENT_MESSAGE').map(itemPayloadText)).toEqual(['Read-only answer.']);
@@ -812,8 +797,8 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     const messageLog = path.join(directory, 'messages.jsonl');
     const agentScript = path.join(directory, 'agent.cjs');
     await fs.writeFile(agentScript, previewPermissionAgentSource(messageLog, backendFile, path.join(worktreePath, 'preview.yaml')));
-    // Cursor's packaged MCP identity is how the adapter recognizes Task Monki's own tool.
-    const runtimeId = 'cursor-agent-acp';
+    // Grok's MCP tool name is how the adapter recognizes Task Monki's own tool.
+    const runtimeId = 'grok-acp';
     const profile: AcpRuntimeProfile = {
       ...TEST_ACP_PROFILE,
       descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
@@ -842,6 +827,11 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     const responses = async () => (await readProtocolMessagesFromLog(messageLog))
       .filter((message) => typeof message.id === 'string' && message.id.endsWith('-permission') && 'result' in message)
       .map((message) => [message.id, (message.result as { outcome: unknown }).outcome]);
+    /** The provider's log once it holds the answer to `providerRequestId`: the adapter sends it before the provider reads it. */
+    const answered = (providerRequestId: string) => waitFor(async () => {
+      const logged = await responses();
+      return logged.at(-1)?.[0] === providerRequestId ? logged : undefined;
+    });
     try {
       await adapter.initialize();
       const repository = await addTestRepository(store, worktreePath);
@@ -855,11 +845,11 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       const run = await createTestRun(store, { task, session, mode: 'PREVIEW', prompt: task.prompt, requestedSettings: settings,
         clientToolGrants: ['inspect_preview', 'propose_preview_configuration'] });
       await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW', instructionProfile: 'PREVIEW',
-        prompt: task.prompt, authoritativeGoal: task.prompt, settings, attachments: [] });
+        prompt: task.prompt, settings, attachments: [] });
 
       // Task Monki's own tool is accepted through the exact one-time choice, without a person.
       const read = await pending('read-permission');
-      expect(await responses()).toEqual([['tool-permission', { outcome: 'selected', optionId: 'allow-once' }]]);
+      expect(await answered('tool-permission')).toEqual([['tool-permission', { outcome: 'selected', optionId: 'allow-once' }]]);
       expect((await store.snapshot()).interactionRequests.some((item) => item.providerRequestId === 'tool-permission')).toBe(false);
 
       // A read outside the worktree is explicit read-only consent for the exact file.
@@ -871,7 +861,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       const readRequest = read.request as import('../../../shared/agent').AgentPermissionApprovalRequest;
       await interactions.respond({ taskId: task.id, runId: run.id, interactionRequestId: read.id,
         decision: { interactionType: 'PERMISSION_APPROVAL', action: 'GRANT_TURN', permissions: readRequest.permissions } });
-      expect((await responses()).at(-1)).toEqual(['read-permission', { outcome: 'selected', optionId: 'allow-once' }]);
+      expect((await answered('read-permission')).at(-1)).toEqual(['read-permission', { outcome: 'selected', optionId: 'allow-once' }]);
 
       // A file write stays rejected whatever the provider offers.
       const edit = await pending('edit-permission');
@@ -880,7 +870,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         decision: { interactionType: 'COMMAND_APPROVAL', action: 'ACCEPT', providerOptionId: 'allow-once' } })).rejects.toThrow();
       await interactions.respond({ taskId: task.id, runId: run.id, interactionRequestId: edit.id,
         decision: { interactionType: 'COMMAND_APPROVAL', action: 'DECLINE', providerOptionId: 'reject-once' } });
-      expect((await responses()).at(-1)).toEqual(['edit-permission', { outcome: 'selected', optionId: 'reject-once' }]);
+      expect((await answered('edit-permission')).at(-1)).toEqual(['edit-permission', { outcome: 'selected', optionId: 'reject-once' }]);
       await waitFor(async () => (await getTestRun(store, run.id))?.status === 'COMPLETED' ? true : undefined);
     } finally { await adapter.shutdown(); }
   }, 15_000);
@@ -905,8 +895,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         policyId: 'test-acp/ask-read-only@v1',
         detail: 'Test Ask mode denies repository mutation.'
       },
-      attachmentTextTransport: 'text-block',
-      executableCandidates: [process.execPath],
+        executableCandidates: [process.execPath],
       argv: [agentScript]
     };
     const store = await createTestStore(path.join(directory, 'store'));
@@ -1040,7 +1029,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       expect(completed.attachmentSubmissions).toEqual([
         expect.objectContaining({
           attachmentId: attachment.attachmentId,
-          transport: 'text-block',
+          transport: 'embedded-resource',
           correlation: {
             kind: 'client-request',
             id: completed.providerTurnId?.split(':').at(-1)
@@ -1411,7 +1400,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
           session: { localSessionId: prepared.session.id },
           mode: 'IMPLEMENTATION',
           prompt: prepared.task.prompt,
-          authoritativeGoal: prepared.task.prompt,
           settings: prepared.settings,
           attachments: []
         })
@@ -1543,8 +1531,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     const profile: AcpRuntimeProfile = {
       ...TEST_ACP_PROFILE,
       descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
-      attachmentTextTransport: 'text-block',
-      executableCandidates: [process.execPath],
+        executableCandidates: [process.execPath],
       argv: [agentScript]
     };
     const store = await createTestStore(path.join(directory, 'store'));
@@ -1615,7 +1602,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id },
         mode: 'IMPLEMENTATION',
         prompt: task.prompt,
-        authoritativeGoal: task.prompt,
         settings,
         attachments: [attachment]
       });
@@ -1626,7 +1612,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       expect(completedFirst.attachmentSubmissions).toEqual([
         expect.objectContaining({
           attachmentId: attachment.attachmentId,
-          transport: 'text-block',
+          transport: 'embedded-resource',
           correlation: {
             kind: 'client-request',
             id: completedFirst.providerTurnId?.split(':').at(-1)
@@ -1652,7 +1638,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id },
         mode: 'FOLLOW_UP',
         prompt: 'Continue without a reference.',
-        authoritativeGoal: task.prompt,
         settings,
         attachments: []
       });
@@ -1737,7 +1722,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       mode: 0o600
       }
     );
-    const runtimeId = 'cursor-agent-acp';
+    const runtimeId = 'grok-acp';
     const profile: AcpRuntimeProfile = {
       ...TEST_ACP_PROFILE,
       descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
@@ -1845,7 +1830,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         mode: 'DESIGN',
         instructionProfile: 'DESIGN',
         prompt: task.prompt,
-        authoritativeGoal: task.prompt,
         settings,
         attachments: []
       };
@@ -1879,11 +1863,10 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         type: 'MCP_TOOL_CALL',
         status: 'COMPLETED',
         payload: {
-          title: 'task-monki-design-tools: inspect_design',
+          title: 'task-monki-design-tools__inspect_design',
           rawInput: {
-            providerIdentifier: 'task-monki-design-tools',
-            toolName: 'inspect_design',
-            args: { operation: 'screenshot' }
+            tool_name: 'task-monki-design-tools__inspect_design',
+            tool_input: { operation: 'screenshot' }
           }
         }
       });
@@ -2007,7 +1990,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         mode: 'DESIGN',
         instructionProfile: 'DESIGN',
         prompt: 'Refine the page.',
-        authoritativeGoal: task.prompt,
         settings,
         attachments: []
       });
@@ -2188,7 +2170,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
               session: { localSessionId: session.id },
               mode: 'IMPLEMENTATION',
               prompt: task.prompt,
-              authoritativeGoal: task.prompt,
               settings,
               attachments: []
             })
@@ -2250,7 +2231,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     }
   });
 
-  it('discovers stable ACP session models once and closes the temporary session', async () => {
+  it('discovers stable ACP session models and each model\'s efforts once, and closes the temporary session', async () => {
     const directory = await fs.mkdtemp(
       path.join(os.tmpdir(), 'task-monki-generic-acp-model-')
     );
@@ -2304,19 +2285,32 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     try {
       await adapter.initialize();
       await Promise.all([adapter.discoverModels(), adapter.discoverModels()]);
+      // Each model offers the efforts its provider offers it, the sentinel "default" left to the picker.
       await expect(adapter.listModels()).resolves.toEqual([
-        expect.objectContaining({ model: 'default', isDefault: true }),
+        expect.objectContaining({
+          model: 'default',
+          isDefault: true,
+          supportedReasoningEfforts: ['low', 'medium', 'high'],
+          defaultReasoningEffort: undefined
+        }),
         expect.objectContaining({
           model: 'haiku',
           modelProvider: 'test-provider',
+          supportedReasoningEfforts: ['low'],
+          defaultReasoningEffort: 'low',
           designSupport: expect.objectContaining({ maturity: 'stable' }),
           native: expect.objectContaining({ source: 'provider-session-model-catalog' })
         }),
         expect.objectContaining({
           model: 'sonnet',
+          supportedReasoningEfforts: ['low', 'medium', 'high'],
+          defaultReasoningEffort: 'medium',
           designSupport: expect.objectContaining({ maturity: 'stable' })
         })
       ]);
+      await expect(
+        adapter.resolveExecution({ settings: { ...settings, reasoningEffort: 'high' }, attachments: [] })
+      ).rejects.toThrow('model haiku does not advertise reasoning effort high');
       await expect(
         adapter.resolveExecution({ settings, attachments: [] })
       ).resolves.toMatchObject({
@@ -2338,307 +2332,10 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         .map((line) => JSON.parse(line) as { method?: string })
         .map((message) => message.method);
       expect(methods.filter((method) => method === 'session/new')).toHaveLength(1);
+      expect(methods.filter((method) => method === 'session/set_config_option')).toHaveLength(2);
       expect(methods.filter((method) => method === 'session/close')).toHaveLength(1);
       const internals = adapter as unknown as { nativeSessions: Map<string, unknown> };
       expect(internals.nativeSessions.size).toBe(0);
-    } finally {
-      await adapter.shutdown();
-    }
-  });
-
-  it('discovers the Cursor catalog only on demand and caches it for the ACP process', async () => {
-    const directory = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-cursor-model-catalog-')
-    );
-    temporaryDirectories.push(directory);
-    const agentScript = path.join(directory, 'cursor-agent.cjs');
-    const messageLog = path.join(directory, 'messages.ndjson');
-    const generationFile = path.join(directory, 'generation.txt');
-    const discoveryFailureFile = path.join(directory, 'discovery-failed-once');
-    const authenticationFailureFile = path.join(directory, 'authentication-failure');
-    await fs.writeFile(
-      agentScript,
-      cursorParameterizedModelAgentSource(
-        messageLog,
-        generationFile,
-        discoveryFailureFile,
-        authenticationFailureFile
-      ),
-      { mode: 0o600 }
-    );
-    const runtimeId = 'test-cursor-model-catalog';
-    const profile: AcpRuntimeProfile = {
-      ...TEST_ACP_PROFILE,
-      descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
-      defaultModelProvider: 'cursor',
-      defaultModel: 'default',
-      parameterizedModelCatalog: CURSOR_PARAMETERIZED_MODEL_CATALOG,
-      executableCandidates: [process.execPath],
-      argv: [agentScript]
-    };
-    const store = await createTestStore(path.join(directory, 'store'));
-    const adapter = createTestAdapter(store, new AppEventBus(), profile, {
-      cwd: directory,
-      requestTimeoutMs: 2_000,
-      runtimeResolver: async () => ({
-        executable: process.execPath,
-        version: process.version,
-        diagnostics: {
-          selectedExecutable: process.execPath,
-          selectedSource: 'test',
-          selectedVersion: process.version,
-          selectedLaunchArgv: [agentScript],
-          requiredCapabilities: ['ACP protocolVersion=1'],
-          probes: []
-        }
-      })
-    });
-
-    try {
-      await adapter.initialize();
-      await expect(adapter.listModels()).resolves.toEqual([
-        expect.objectContaining({ model: 'default', displayName: 'Auto' })
-      ]);
-      expect((await store.snapshot()).agentServers).toEqual([]);
-      await expect(fs.readFile(messageLog, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-
-      await expect(
-        Promise.all([adapter.discoverModels(), adapter.discoverModels()])
-      ).rejects.toThrow('has no models');
-      await expect(adapter.preflight()).resolves.toMatchObject({
-        readiness: {
-          status: 'FAILED',
-          checks: { modelCatalog: 'FAILED' },
-          nextAction: { kind: 'RETRY', label: 'Retry model discovery' }
-        }
-      });
-      expect(
-        (await readCursorAgentMessages(messageLog)).filter(
-          (message) => message.method === 'cursor/list_available_models'
-        )
-      ).toHaveLength(1);
-
-      await adapter.discoverModels();
-      await expect(adapter.listModels()).resolves.toEqual([
-        expect.objectContaining({ model: 'default', displayName: 'Auto', isDefault: true }),
-        expect.objectContaining({
-          model: 'grok-4.5',
-          displayName: 'Cursor Grok 4.5',
-          isDefault: false,
-          supportedReasoningEfforts: ['low', 'medium', 'high'],
-          defaultReasoningEffort: 'medium',
-          native: expect.objectContaining({
-            source: 'provider-parameterized-model-catalog',
-            reasoningConfigId: 'effort'
-          })
-        })
-      ]);
-      let messages = await readCursorAgentMessages(messageLog);
-      expect(messages.map((message) => message.method)).toEqual([
-        'initialize',
-        'cursor/list_available_models',
-        'cursor/list_available_models'
-      ]);
-      expect(messages[0]?.params).toMatchObject({
-        clientCapabilities: {
-          _meta: { parameterizedModelPicker: true }
-        }
-      });
-
-      await adapter.discoverModels();
-      expect(
-        (await readCursorAgentMessages(messageLog)).filter(
-          (message) => message.method === 'cursor/list_available_models'
-        )
-      ).toHaveLength(2);
-
-      const settings = {
-        runtimeId,
-        model: 'default',
-        modelProvider: 'cursor',
-        sandbox: 'DANGER_FULL_ACCESS' as const,
-        networkAccess: true,
-        approvalPolicy: 'on-request',
-        approvalsReviewer: 'user' as const
-      };
-      const worktreePath = path.join(directory, 'authentication-worktree');
-      await fs.mkdir(worktreePath);
-      const task = await store.createTask({
-        title: 'Observe Cursor authentication failure',
-        prompt: 'Do not start a prompt.',
-        repositoryId: (await addTestRepository(store, directory)).id,
-        runtimeId,
-        agentSettings: settings
-      });
-      const { iteration, worktree } = await store.createIterationAndWorktree({
-        task,
-        branchName: 'codex/cursor-authentication-failure',
-        worktreePath,
-        baseSha: 'base'
-      });
-      const session = await createTestAgentSession(store, {
-        task,
-        iteration,
-        worktree,
-        runtimeId,
-        requestedSettings: settings
-      });
-      await fs.writeFile(authenticationFailureFile, 'fail');
-      await expect(
-        adapter.createSession({
-          runtimeId,
-          localSessionId: session.id,
-          taskId: task.id,
-          iterationId: iteration.id,
-          worktreeId: worktree.id,
-          worktreePath,
-          settings
-        })
-      ).rejects.toThrow('Authentication required');
-      await expect(adapter.listModels()).resolves.toEqual([
-        expect.objectContaining({ model: 'default' })
-      ]);
-      await expect(adapter.preflight()).resolves.toMatchObject({
-        readiness: { status: 'AUTHENTICATION_REQUIRED' }
-      });
-      await fs.rm(authenticationFailureFile);
-      await adapter.discoverModels();
-      expect(
-        (await readCursorAgentMessages(messageLog)).filter(
-          (message) => message.method === 'cursor/list_available_models'
-        )
-      ).toHaveLength(3);
-
-      await adapter.configureRuntime({ restart: true });
-      await expect(adapter.listModels()).resolves.toEqual([
-        expect.objectContaining({ model: 'default' })
-      ]);
-      await adapter.discoverModels();
-      messages = await readCursorAgentMessages(messageLog);
-      expect(
-        messages.filter((message) => message.method === 'cursor/list_available_models')
-      ).toHaveLength(4);
-      expect(new Set(messages.map((message) => message.generation))).toEqual(new Set([1, 2]));
-
-      await adapter.shutdown();
-      await expect(adapter.listModels()).resolves.toEqual([
-        expect.objectContaining({ model: 'default' })
-      ]);
-      await adapter.discoverModels();
-      messages = await readCursorAgentMessages(messageLog);
-      expect(
-        messages.filter((message) => message.method === 'cursor/list_available_models')
-      ).toHaveLength(5);
-      expect(new Set(messages.map((message) => message.generation))).toEqual(
-        new Set([1, 2, 3])
-      );
-    } finally {
-      await adapter.shutdown();
-    }
-  });
-
-  it('applies a selected Cursor model before its catalog-derived reasoning value', async () => {
-    const directory = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-cursor-model-selection-')
-    );
-    temporaryDirectories.push(directory);
-    const agentScript = path.join(directory, 'cursor-agent.cjs');
-    const messageLog = path.join(directory, 'messages.ndjson');
-    const generationFile = path.join(directory, 'generation.txt');
-    await fs.writeFile(
-      agentScript,
-      cursorParameterizedModelAgentSource(messageLog, generationFile),
-      { mode: 0o600 }
-    );
-    const runtimeId = 'test-cursor-model-selection';
-    const profile: AcpRuntimeProfile = {
-      ...TEST_ACP_PROFILE,
-      descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
-      defaultModelProvider: 'cursor',
-      defaultModel: 'default',
-      parameterizedModelCatalog: CURSOR_PARAMETERIZED_MODEL_CATALOG,
-      executableCandidates: [process.execPath],
-      argv: [agentScript]
-    };
-    const store = await createTestStore(path.join(directory, 'store'));
-    const adapter = createTestAdapter(store, new AppEventBus(), profile, {
-      cwd: directory,
-      requestTimeoutMs: 2_000,
-      runtimeResolver: async () => ({
-        executable: process.execPath,
-        version: process.version,
-        diagnostics: {
-          selectedExecutable: process.execPath,
-          selectedSource: 'test',
-          selectedVersion: process.version,
-          selectedLaunchArgv: [agentScript],
-          requiredCapabilities: ['ACP protocolVersion=1'],
-          probes: []
-        }
-      })
-    });
-    const settings = {
-      runtimeId,
-      model: 'grok-4.5',
-      modelProvider: 'cursor',
-      reasoningEffort: 'low',
-      sandbox: 'DANGER_FULL_ACCESS' as const,
-      networkAccess: true,
-      approvalPolicy: 'on-request',
-      approvalsReviewer: 'user' as const
-    };
-    const task = await store.createTask({
-      title: 'Select a Cursor model',
-      prompt: 'Use the requested model.',
-      repositoryId: (await addTestRepository(store, directory)).id,
-      runtimeId,
-      agentSettings: settings
-    });
-    const { iteration, worktree } = await store.createIterationAndWorktree({
-      task,
-      branchName: 'codex/cursor-model-selection',
-      worktreePath: directory,
-      baseSha: 'base'
-    });
-    const session = await createTestAgentSession(store, {
-      task,
-      iteration,
-      worktree,
-      runtimeId,
-      requestedSettings: settings
-    });
-
-    try {
-      await adapter.discoverModels();
-      await expect(
-        adapter.resolveExecution({ settings, attachments: [] })
-      ).resolves.toMatchObject({
-        settings: { model: 'grok-4.5', reasoningEffort: 'low' },
-        model: { model: 'grok-4.5' }
-      });
-      await expect(
-        adapter.createSession({
-          runtimeId,
-          localSessionId: session.id,
-          taskId: task.id,
-          iterationId: iteration.id,
-          worktreeId: worktree.id,
-          worktreePath: worktree.worktreePath,
-          settings
-        })
-      ).resolves.toMatchObject({
-        observedSettings: {
-          model: 'grok-4.5',
-          reasoningEffort: 'low'
-        }
-      });
-      const configRequests = (await readCursorAgentMessages(messageLog)).filter(
-        (message) => message.method === 'session/set_config_option'
-      );
-      expect(configRequests.map((message) => message.params)).toEqual([
-        expect.objectContaining({ configId: 'model', value: 'grok-4.5' }),
-        expect.objectContaining({ configId: 'effort', value: 'low' })
-      ]);
     } finally {
       await adapter.shutdown();
     }
@@ -3003,7 +2700,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id },
         mode: 'IMPLEMENTATION',
         prompt: task.prompt,
-        authoritativeGoal: task.prompt,
         settings,
         attachments: []
       });
@@ -3089,11 +2785,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       defaultModelProvider: 'xai',
       defaultModel: 'grok-build',
       sessionModelExtension: GROK_SESSION_MODEL_EXTENSION,
-      terminalFailureMessage: {
-        exactText: 'Upgrade your plan to continue',
-        diagnostic:
-          'Cursor Agent could not continue because the current account plan or usage allowance requires an upgrade.'
-      },
       executableCandidates: [process.execPath],
       argv: [agentScript],
       environmentPolicy: {
@@ -3165,19 +2856,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
 
     try {
       await adapter.configureRuntime({ executable: process.execPath, restart: false });
-      await expect(
-        adapter.resolveExecution({
-          settings,
-          attachments: [
-            {
-              kind: 'text',
-              mediaType: 'text/plain',
-              byteCount: 1,
-              sha256: '0'.repeat(64)
-            }
-          ]
-        })
-      ).rejects.toThrow('has no qualified text attachment transport');
       expect(resolutionCalls).toBe(0);
       await adapter.initialize();
       expect(await adapter.preflight()).toMatchObject({
@@ -3264,52 +2942,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       ).toEqual([]);
       expect(resolutionCalls).toBe(1);
       expect(resolvedExecutableOverrides).toEqual([process.execPath]);
-      const attachmentRun = await createTestRun(store, {
-        task,
-        session: localSession,
-        mode: 'IMPLEMENTATION',
-        prompt: 'Must reject before provider session creation.',
-        requestedSettings: settings,
-        attachmentSelection: [
-          {
-            attachmentId: 'attachment-unsupported',
-            ordinal: 0,
-            kind: 'text',
-            mediaType: 'text/plain',
-            byteCount: 1,
-            sha256: '0'.repeat(64)
-          }
-        ]
-      });
-      await expect(
-        adapter.startTurn({
-          localRunId: attachmentRun.id,
-          session: { localSessionId: localSession.id },
-          mode: 'IMPLEMENTATION',
-          prompt: 'Must reject before provider session creation.',
-          authoritativeGoal: task.prompt,
-          settings,
-          attachments: [
-            {
-              attachmentId: 'attachment-unsupported',
-              ordinal: 0,
-              displayName: 'unsupported.txt',
-              kind: 'text',
-              mediaType: 'text/plain',
-              byteCount: 1,
-              sha256: '0'.repeat(64),
-              path: path.join(directory, 'not-read.txt'),
-              verifiedAt: new Date().toISOString()
-            }
-          ]
-        })
-      ).rejects.toThrow('has no qualified text attachment transport');
-      expect((await getTestAgentSession(store, localSession.id))?.providerSessionId).toBeUndefined();
-      expect((await store.snapshot()).agentServers).toHaveLength(1);
-      await updateTestRun(store, attachmentRun.id, {
-        status: 'FAILED',
-        endedAt: new Date().toISOString()
-      });
       const sessionRuntime = runtimeFixture(store).runtime;
       const originalSessionUpdate = sessionRuntime.updateAgentSession.bind(sessionRuntime);
       let failProviderOwnershipPersistence = true;
@@ -3386,7 +3018,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
           session: { localSessionId: session.id },
           mode: 'FOLLOW_UP',
           prompt: 'Do not submit without a native reasoning selector.',
-          authoritativeGoal: task.prompt,
           settings: { ...settings, reasoningEffort: 'low' },
           attachments: []
         })
@@ -3539,7 +3170,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'FOLLOW_UP',
         prompt: 'unsafe permission identifiers',
-        authoritativeGoal: task.prompt,
         settings: turnSettings
       });
       await waitFor(async () =>
@@ -3577,7 +3207,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'FOLLOW_UP',
         prompt: 'delayed terminal',
-        authoritativeGoal: task.prompt,
         settings
       });
       await waitFor(async () => {
@@ -3602,7 +3231,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'IMPLEMENTATION',
         prompt: task.prompt,
-        authoritativeGoal: task.prompt,
         settings
       });
       expect(turn.providerTurnId).toContain(':');
@@ -3766,7 +3394,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
           session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
           mode: 'FOLLOW_UP',
           prompt: 'high volume stream',
-          authoritativeGoal: task.prompt,
           settings
         });
         await waitFor(async () => {
@@ -3849,6 +3476,33 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         )
       ).toHaveLength(512);
 
+      // A message past a stored payload's limit keeps its newest words when its turn ends, as its
+      // live words do.
+      const largeRun = await createTestRun(store, {
+        task,
+        session: (await getTestAgentSession(store, session.id))!,
+        mode: 'FOLLOW_UP',
+        prompt: 'message past the payload limit',
+        requestedSettings: settings
+      });
+      await adapter.startTurn({
+        localRunId: largeRun.id,
+        session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
+        mode: 'FOLLOW_UP',
+        prompt: 'message past the payload limit',
+        settings
+      });
+      const largeCompleted = await waitFor(async () => {
+        const current = await getTestRun(store, largeRun.id);
+        return current?.status === 'COMPLETED' ? current : undefined;
+      }, 30_000);
+      const largeText = itemPayloadText(
+        await getTestAgentItemByProviderId(store, largeRun.id, 'agent_message_chunk:message-large')
+      );
+      expect(largeText.length).toBeGreaterThan(200 * 1024);
+      expect(largeText.endsWith('0039' + 'x'.repeat(8188))).toBe(true);
+      expect(largeCompleted.finalMessage).toBe(largeText);
+
       const persistenceRun = await createTestRun(store, {
         task,
         session: (await getTestAgentSession(store, session.id))!,
@@ -3861,7 +3515,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'FOLLOW_UP',
         prompt: 'persistence failure after permission delivery',
-        authoritativeGoal: task.prompt,
         settings
       });
       const persistenceInteraction = await waitFor(async () =>
@@ -3927,7 +3580,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'FOLLOW_UP',
         prompt: 'definitive failure',
-        authoritativeGoal: task.prompt,
         settings
       });
       await waitFor(async () => {
@@ -3985,7 +3637,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'FOLLOW_UP',
         prompt: 'token limit terminal',
-        authoritativeGoal: task.prompt,
         settings
       });
       const tokenLimited = await waitFor(async () => {
@@ -4002,36 +3653,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         'Failure: The ACP agent reached its token limit before completing the turn.'
       );
 
-      const planLimitedRun = await createTestRun(store, {
-        task,
-        session: (await getTestAgentSession(store, session.id))!,
-        mode: 'FOLLOW_UP',
-        prompt: 'plan limit terminal',
-        requestedSettings: settings
-      });
-      await adapter.startTurn({
-        localRunId: planLimitedRun.id,
-        session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
-        mode: 'FOLLOW_UP',
-        prompt: 'plan limit terminal',
-        authoritativeGoal: task.prompt,
-        settings
-      });
-      const planLimited = await waitFor(async () => {
-        const current = await getTestRun(store, planLimitedRun.id);
-        return current?.status === 'FAILED' ? current : undefined;
-      });
-      expect(planLimited.finalMessage).toBe('Upgrade your plan to continue');
-      expect(planLimited.terminalReason).toBe(
-        'Cursor Agent could not continue because the current account plan or usage allowance requires an upgrade.'
-      );
-      const planLimitArtifact = (await store.snapshot()).artifacts.find(
-        (artifact) => artifact.id === planLimited.finalArtifactId
-      );
-      expect(await fs.readFile(planLimitArtifact!.path, 'utf8')).toContain(
-        'Failure: Cursor Agent could not continue because the current account plan or usage allowance requires an upgrade.'
-      );
-
       const malformedRun = await createTestRun(store, {
         task,
         session: (await getTestAgentSession(store, session.id))!,
@@ -4044,7 +3665,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'FOLLOW_UP',
         prompt: 'malformed terminal response',
-        authoritativeGoal: task.prompt,
         settings
       });
       await waitFor(async () => {
@@ -4072,7 +3692,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'FOLLOW_UP',
         prompt: 'hang for interrupt',
-        authoritativeGoal: task.prompt,
         settings
       });
       expect(interruptedTurn.providerTurnId).toBeDefined();
@@ -4131,7 +3750,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'FOLLOW_UP',
         prompt: 'replacement after ambiguous cancel',
-        authoritativeGoal: task.prompt,
         settings
       });
       expect(replacementTurn.providerTurnId).not.toContain(quarantinedServerId!);
@@ -4245,7 +3863,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
         mode: 'FOLLOW_UP',
         prompt: 'ambiguous disconnect',
-        authoritativeGoal: task.prompt,
         settings
       });
       const recovery = await waitFor(async () => {
@@ -5269,6 +4886,62 @@ describe('AcpRuntimeAdapter interaction materialization', () => {
     }
   );
 
+  it('grants no permission once a Stop is sent, even under Full access', async () => {
+    const harness = await createPermissionHarness({
+      runtimeId: 'test-acp-stopping-permission',
+      approvalPolicy: 'never'
+    });
+    const { adapter, client, directory, run, server, store } = harness;
+    try {
+      await runtimeFixture(store).runtime.updateRun(
+        run.id,
+        { status: 'INTERRUPTING' },
+        `test-stop-sent:${run.id}`
+      );
+      const requestId = 'edit-after-stop';
+      const request = {
+        jsonrpc: '2.0' as const,
+        id: requestId,
+        method: 'session/request_permission',
+        params: {
+          sessionId: 'permission-materialization-session',
+          toolCall: {
+            toolCallId: `${requestId}-tool`,
+            title: 'Edit a file',
+            kind: 'edit',
+            locations: [{ path: path.join(directory, 'src', 'safe.ts') }]
+          },
+          options: [
+            { optionId: `${requestId}-once`, name: 'Allow once', kind: 'allow_once' },
+            { optionId: `${requestId}-reject`, name: 'Reject', kind: 'reject_once' }
+          ]
+        }
+      };
+      client.events.emit(
+        'request',
+        request,
+        await appendTestProtocolMessage(store, server.id, 'INBOUND', JSON.stringify(request))
+      );
+      const response = await waitFor(async () =>
+        (await readProtocolMessages(server.protocolJournalPath)).find(
+          (message) => message.id === requestId && 'result' in message
+        )
+      );
+      expect(response).toEqual({
+        jsonrpc: '2.0',
+        id: requestId,
+        result: { outcome: { outcome: 'cancelled' } }
+      });
+      expect(
+        (await store.snapshot()).interactionRequests.some(
+          (interaction) => interaction.providerRequestId === requestId
+        )
+      ).toBe(false);
+    } finally {
+      await adapter.shutdown();
+    }
+  });
+
   it('requires an explicit exact choice when Full access receives only a remembered grant', async () => {
     const harness = await createPermissionHarness({
       runtimeId: 'test-acp-full-access-remembered-only',
@@ -5481,7 +5154,6 @@ describe('AcpRuntimeAdapter interaction materialization', () => {
           session: { localSessionId: session.id },
           mode: 'IMPLEMENTATION',
           prompt: task.prompt,
-          authoritativeGoal: task.prompt,
           settings,
           attachments: []
         });
@@ -5694,7 +5366,6 @@ describe('AcpRuntimeAdapter terminal persistence', () => {
         session: { localSessionId: session.id },
         mode: 'IMPLEMENTATION',
         prompt: task.prompt,
-        authoritativeGoal: task.prompt,
         settings,
         attachments: []
       });
@@ -5817,6 +5488,14 @@ describe('AcpRuntimeAdapter stream safety', () => {
       expect(durable).not.toContain(secret.slice(14));
       expect(journal).toContain('[REDACTED PROVIDER STREAM CONTENT]');
       expect(JSON.stringify(harness.observedEvents)).not.toContain(secret);
+      // The words shown as they stream pass redaction first: neither half of the secret goes out live.
+      const live = harness.observedEvents.filter((event) => event.type === 'run.output')
+        .map((event) => (event.payload as { text: string }).text);
+      expect(live.join('')).toBe('before [REDACTED] after');
+      for (const text of live) {
+        expect(text).not.toContain(secret.slice(0, 14));
+        expect(text).not.toContain(secret.slice(14));
+      }
     } finally {
       await harness.adapter.shutdown();
     }
@@ -5854,7 +5533,7 @@ describe('AcpRuntimeAdapter stream safety', () => {
         (candidate) => candidate.id === harness.run.outputArtifactId
       );
 
-      expect(completed.finalMessage).toBe('one [REDACTED]\ntwo');
+      expect(completed.finalMessage).toBe('two');
       expect(
         itemPayloadText(
           messages.find(
@@ -5896,6 +5575,57 @@ describe('AcpRuntimeAdapter stream safety', () => {
       expect(
         items.find((item) => item.type === 'AGENT_MESSAGE')?.payload
       ).toMatchObject({ text: 'Final answer.' });
+    } finally {
+      await harness.adapter.shutdown();
+    }
+  });
+
+  it('sends streamed words to the page within the flush interval, as message or other output under the stored item\'s id', async () => {
+    const harness = await createStreamSafetyHarness('paced-stream');
+    try {
+      await harness.start();
+      await waitFor(async () => (await getTestRun(harness.store, harness.run.id))?.status === 'COMPLETED' || undefined);
+      const stored = (await harness.store.snapshot()).agentItems.find(
+        (item) => item.runId === harness.run.id && item.type === 'AGENT_MESSAGE'
+      );
+
+      // The words before the pause reach the page before the words after it: the flush does not wait a second.
+      expect(harness.observedEvents.filter((event) => event.type === 'run.output' && event.runId === harness.run.id).map((event) => event.payload)).toEqual([
+        { kind: 'OTHER', itemId: 'agent_thought_chunk:paced', text: 'Thinking.' },
+        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: 'Hello' },
+        { kind: 'MESSAGE', itemId: 'agent_message_chunk:paced', text: ' world.' }
+      ]);
+      expect(stored).toMatchObject({ providerItemId: 'agent_message_chunk:paced', payload: { text: 'Hello world.' } });
+    } finally {
+      await harness.adapter.shutdown();
+    }
+  });
+
+  it('records the closing message as the final message when the agent narrates in several messages and ends with a blank one', async () => {
+    const harness = await createStreamSafetyHarness('closing-message');
+    try {
+      await harness.start();
+      const completed = await waitFor(async () => {
+        const run = await getTestRun(harness.store, harness.run.id);
+        return run?.status === 'COMPLETED' ? run : undefined;
+      });
+      const snapshot = await harness.store.snapshot();
+      const messages = snapshot.agentItems
+        .filter((item) => item.runId === harness.run.id && item.type === 'AGENT_MESSAGE')
+        .map(itemPayloadText);
+      const finalArtifact = snapshot.artifacts.find(
+        (candidate) => candidate.id === completed.finalArtifactId
+      );
+      const finalArtifactText = finalArtifact ? await fs.readFile(finalArtifact.path, 'utf8') : '';
+
+      expect(completed.finalMessage).toBe('Themes are done: Light, Dark and System.');
+      expect(finalArtifactText).toContain('Themes are done: Light, Dark and System.');
+      expect(finalArtifactText).not.toContain('Now the stylesheet.');
+      expect(messages.filter((text) => text.trim())).toEqual([
+        'Now the stylesheet.',
+        'Now the switcher.',
+        'Themes are done: Light, Dark and System.'
+      ]);
     } finally {
       await harness.adapter.shutdown();
     }
@@ -6132,7 +5862,6 @@ async function createPermissionHarness(input: {
       session: { localSessionId: session.id },
       mode: 'IMPLEMENTATION',
       prompt: task.prompt,
-      authoritativeGoal: task.prompt,
       settings,
       attachments: []
     });
@@ -6153,20 +5882,6 @@ function itemPayloadText(item: { payload: unknown } | undefined): string {
   return typeof text === 'string' ? text : '';
 }
 
-interface CursorAgentMessage {
-  generation: number;
-  method: string;
-  params?: Record<string, unknown>;
-}
-
-async function readCursorAgentMessages(messageLog: string): Promise<CursorAgentMessage[]> {
-  return (await fs.readFile(messageLog, 'utf8'))
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as CursorAgentMessage);
-}
-
 function sessionModelDiscoveryAgentSource(messageLog: string): string {
   return `
 const fs = require('node:fs');
@@ -6177,6 +5892,31 @@ const record = (message) => fs.appendFileSync(
   ${JSON.stringify(messageLog)},
   JSON.stringify({ method: message.method, params: message.params }) + '\\n'
 );
+// Each model offers its own efforts once selected, as Claude's do, the first with its "default" sentinel.
+const EFFORTS = {
+  default: { current: 'default', values: ['default', 'low', 'medium', 'high'] },
+  haiku: { current: 'low', values: ['low'] },
+  sonnet: { current: 'medium', values: ['low', 'medium', 'high'] }
+};
+const configOptions = (model) => [{
+  id: 'model',
+  name: 'Model',
+  category: 'model',
+  type: 'select',
+  currentValue: model,
+  options: [
+    { value: 'default', name: 'Default' },
+    { value: 'haiku', name: 'Haiku' },
+    { value: 'sonnet', name: 'Sonnet' }
+  ]
+}, {
+  id: 'effort',
+  name: 'Effort',
+  category: 'thought_level',
+  type: 'select',
+  currentValue: EFFORTS[model].current,
+  options: EFFORTS[model].values.map((value) => ({ value, name: value }))
+}];
 input.on('line', (line) => {
   const message = JSON.parse(line);
   record(message);
@@ -6194,130 +5934,16 @@ input.on('line', (line) => {
   if (message.method === 'session/new') {
     send({ jsonrpc: '2.0', id: message.id, result: {
       sessionId: 'model-discovery-session',
-      configOptions: [{
-        id: 'model',
-        name: 'Model',
-        category: 'model',
-        type: 'select',
-        currentValue: 'default',
-        options: [
-          { value: 'default', name: 'Default' },
-          { value: 'haiku', name: 'Haiku' },
-          { value: 'sonnet', name: 'Sonnet' }
-        ]
-      }]
+      configOptions: configOptions('default')
     }});
+    return;
+  }
+  if (message.method === 'session/set_config_option' && message.params.configId === 'model') {
+    send({ jsonrpc: '2.0', id: message.id, result: { configOptions: configOptions(message.params.value) } });
     return;
   }
   if (message.method === 'session/close') {
     send({ jsonrpc: '2.0', id: message.id, result: {} });
-    return;
-  }
-  send({ jsonrpc: '2.0', id: message.id, result: {} });
-});
-`;
-}
-
-function cursorParameterizedModelAgentSource(
-  messageLog: string,
-  generationFile: string,
-  discoveryFailureFile?: string,
-  authenticationFailureFile?: string
-): string {
-  return `
-const fs = require('node:fs');
-const readline = require('node:readline');
-let generation = 1;
-try { generation = Number(fs.readFileSync(${JSON.stringify(generationFile)}, 'utf8')) + 1; }
-catch (error) { if (error.code !== 'ENOENT') throw error; }
-fs.writeFileSync(${JSON.stringify(generationFile)}, String(generation));
-const input = readline.createInterface({ input: process.stdin });
-const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
-const record = (message) => fs.appendFileSync(
-  ${JSON.stringify(messageLog)},
-  JSON.stringify({ generation, method: message.method, params: message.params }) + '\\n'
-);
-const modelOptions = [
-  { value: 'default', name: 'Auto' },
-  { value: 'grok-4.5', name: 'Cursor Grok 4.5' }
-];
-const modelSelector = (currentValue) => ({
-  id: 'model',
-  name: 'Model',
-  category: 'model',
-  type: 'select',
-  currentValue,
-  options: modelOptions
-});
-const effortSelector = (currentValue = 'medium') => ({
-  id: 'effort',
-  name: 'Reasoning effort',
-  category: 'thought_level',
-  type: 'select',
-  currentValue,
-  options: [
-    { value: 'low', name: 'Low' },
-    { value: 'medium', name: 'Medium' },
-    { value: 'high', name: 'High' }
-  ]
-});
-let selectedModel = 'default';
-input.on('line', (line) => {
-  const message = JSON.parse(line);
-  record(message);
-  if (message.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: {} },
-      agentInfo: { name: 'cursor-parameterized-model-agent', version: '1.0.0' }
-    }});
-    return;
-  }
-  if (message.method === 'cursor/list_available_models') {
-    ${discoveryFailureFile ? `
-    if (!fs.existsSync(${JSON.stringify(discoveryFailureFile)})) {
-      fs.writeFileSync(${JSON.stringify(discoveryFailureFile)}, 'failed');
-      send({ jsonrpc: '2.0', id: message.id, result: { models: [] } });
-      return;
-    }` : ''}
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      models: [
-        { value: 'default', name: 'Auto', configOptions: [] },
-        {
-          value: 'grok-4.5',
-          name: 'Cursor Grok 4.5',
-          configOptions: [effortSelector()]
-        }
-      ]
-    }});
-    return;
-  }
-  if (message.method === 'session/new') {
-    ${authenticationFailureFile ? `
-    if (fs.existsSync(${JSON.stringify(authenticationFailureFile)})) {
-      send({ jsonrpc: '2.0', id: message.id, error: {
-        code: -32001,
-        message: 'Authentication required'
-      }});
-      return;
-    }` : ''}
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      sessionId: 'cursor-session-' + generation,
-      configOptions: [modelSelector(selectedModel)]
-    }});
-    return;
-  }
-  if (message.method === 'session/set_config_option') {
-    if (message.params.configId === 'model') selectedModel = message.params.value;
-    const configOptions = selectedModel === 'grok-4.5'
-      ? [
-          modelSelector(selectedModel),
-          effortSelector(message.params.configId === 'effort' ? message.params.value : 'medium')
-        ]
-      : [modelSelector(selectedModel)];
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      configOptions
-    }});
     return;
   }
   send({ jsonrpc: '2.0', id: message.id, result: {} });
@@ -6401,7 +6027,6 @@ async function createStreamSafetyHarness(scenario: string, secret = 'test-stream
       session: { localSessionId: session.id },
       mode: 'IMPLEMENTATION',
       prompt: scenario,
-      authoritativeGoal: task.prompt,
       settings,
       attachments: []
     });
@@ -6423,7 +6048,7 @@ input.on('line', (line) => {
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: {
       protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: {} },
+      agentCapabilities: { promptCapabilities: { embeddedContext: true } },
       agentInfo: { name: 'invalid-grok-catalog', version: '1.0.0' },
       ${initializeMeta ? `_meta: ${JSON.stringify(initializeMeta)}` : ''}
     }});
@@ -6449,7 +6074,7 @@ input.on('line', (line) => {
   });
   const response = JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {
     protocolVersion: 1,
-    agentCapabilities: { promptCapabilities: {} },
+    agentCapabilities: { promptCapabilities: { embeddedContext: true } },
     agentInfo: { name: 'startup-buffer-agent', version: '1.0.0' },
     _meta: {
       modelState: {
@@ -6479,7 +6104,7 @@ input.on('line', (line) => {
   if (message.method === 'initialize') {
     const response = { jsonrpc: '2.0', id: message.id, result: {
       protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: {} },
+      agentCapabilities: { promptCapabilities: { embeddedContext: true } },
       agentInfo: { name: 'grok-model-update', version: '1.0.0' },
       _meta: {
         modelState: {
@@ -6512,7 +6137,7 @@ input.on('line', (line) => {
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: {
       protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: {} },
+      agentCapabilities: { promptCapabilities: { embeddedContext: true } },
       agentInfo: { name: 'terminal-persistence-agent', version: '1.0.0' }
     }});
     return;
@@ -6551,7 +6176,7 @@ input.on('line', (line) => {
     send({ jsonrpc: '2.0', id: message.id, result: {
       protocolVersion: 1,
       agentCapabilities: {
-        promptCapabilities: {},
+        promptCapabilities: { embeddedContext: true },
         ${resumeMethod === 'resume'
           ? `sessionCapabilities: { resume: {}${advertiseAdditionalDirectories ? ', additionalDirectories: {}' : ''} }`
           : 'loadSession: true'}
@@ -6582,13 +6207,12 @@ input.on('line', (line) => {
       update: {
         sessionUpdate: 'tool_call',
         toolCallId: 'inspect-design-1',
-        title: 'task-monki-design-tools: inspect_design',
+        title: 'task-monki-design-tools__inspect_design',
         kind: 'other',
         status: 'pending',
         rawInput: {
-          providerIdentifier: 'task-monki-design-tools',
-          toolName: 'inspect_design',
-          args: { operation: 'screenshot' }
+          tool_name: 'task-monki-design-tools__inspect_design',
+          tool_input: { operation: 'screenshot' }
         }
       }
     }});
@@ -6596,7 +6220,7 @@ input.on('line', (line) => {
       sessionId: activePrompt.params.sessionId,
       toolCall: {
         toolCallId: 'inspect-design-1',
-        title: 'task-monki-design-tools-inspect_design: inspect_design',
+        title: 'Use inspect_design',
         kind: 'other',
         status: 'pending'
       },
@@ -6618,13 +6242,12 @@ input.on('line', (line) => {
       update: {
         sessionUpdate: 'tool_call',
         toolCallId: 'inspect-design-1',
-        title: 'task-monki-design-tools: inspect_design',
+        title: 'task-monki-design-tools__inspect_design',
         kind: 'other',
         status: 'completed',
         rawInput: {
-          providerIdentifier: 'task-monki-design-tools',
-          toolName: 'inspect_design',
-          args: { operation: 'screenshot' }
+          tool_name: 'task-monki-design-tools__inspect_design',
+          tool_input: { operation: 'screenshot' }
         }
       }
     }});
@@ -6659,7 +6282,7 @@ input.on('line', (line) => {
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: {
       protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: {}, sessionCapabilities: { close: {} } },
+      agentCapabilities: { promptCapabilities: { embeddedContext: true }, sessionCapabilities: { close: {} } },
       agentInfo: { name: 'read-only-runtime-agent', version: '1.0.0' }
     }});
     return;
@@ -6737,10 +6360,14 @@ let sessionId;
 const ask = (id, toolCall) => send({ jsonrpc: '2.0', id, method: 'session/request_permission', params: { sessionId, toolCall, options } });
 input.on('line', (line) => {
   const message = JSON.parse(line);
-  fs.appendFileSync(${JSON.stringify(messageLog)}, JSON.stringify(message) + '\\n');
+  const logged = JSON.stringify(message) + '\\n';
+  // A permission's answer reaches the log a moment after the adapter sent it, as a busy provider reads its
+  // input: the test waits for each answer rather than reading the log the moment its response resolves.
+  if (typeof message.id === 'string' && message.id.endsWith('-permission')) setTimeout(() => fs.appendFileSync(${JSON.stringify(messageLog)}, logged), 100);
+  else fs.appendFileSync(${JSON.stringify(messageLog)}, logged);
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: {
-      protocolVersion: 1, agentCapabilities: { promptCapabilities: {} },
+      protocolVersion: 1, agentCapabilities: { promptCapabilities: { embeddedContext: true } },
       agentInfo: { name: 'preview-permission-agent', version: '1.0.0' }
     }});
     return;
@@ -6753,12 +6380,12 @@ input.on('line', (line) => {
   if (message.method === 'session/prompt') {
     promptId = message.id;
     sessionId = message.params.sessionId;
-    const rawInput = { providerIdentifier: 'task-monki-preview-tools', toolName: 'inspect_preview', args: { what: 'status' } };
+    const rawInput = { tool_name: 'task-monki-preview-tools__inspect_preview', tool_input: { what: 'status' } };
     send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: {
-      sessionUpdate: 'tool_call', toolCallId: 'preview-tool-1', title: 'task-monki-preview-tools: inspect_preview',
+      sessionUpdate: 'tool_call', toolCallId: 'preview-tool-1', title: 'task-monki-preview-tools__inspect_preview',
       kind: 'other', status: 'pending', rawInput
     } } });
-    ask('tool-permission', { toolCallId: 'preview-tool-1', title: 'task-monki-preview-tools-inspect_preview: inspect_preview', kind: 'other', status: 'pending' });
+    ask('tool-permission', { toolCallId: 'preview-tool-1', title: 'Use inspect_preview', kind: 'other', status: 'pending' });
     return;
   }
   if (message.id === 'tool-permission' && message.result) {
@@ -6788,7 +6415,7 @@ input.on('line', (line) => {
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: {
       protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: {} },
+      agentCapabilities: { promptCapabilities: { embeddedContext: true } },
       agentInfo: { name: 'permission-materialization-agent', version: '1.0.0' }
     }});
     return;
@@ -6816,7 +6443,7 @@ input.on('line', (line) => {
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: {
       protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: {} },
+      agentCapabilities: { promptCapabilities: { embeddedContext: true } },
       agentInfo: { name: 'stream-safety-agent', version: '1.0.0' }
     }});
     return;
@@ -6850,6 +6477,15 @@ input.on('line', (line) => {
     send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
     return;
   }
+  if (prompt.includes('closing-message')) {
+    stream('Now the stylesheet.', 'narration-1');
+    stream('Now the switcher.', 'narration-2');
+    stream('Themes are done: ', 'closing');
+    stream('Light, Dark and System.', 'closing');
+    stream('\\n\\n', 'trailing-blank');
+    send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
+    return;
+  }
   if (prompt.includes('message-type-transition')) {
     const messageId = 'shared-message';
     send({ jsonrpc: '2.0', method: 'session/update', params: {
@@ -6869,6 +6505,18 @@ input.on('line', (line) => {
       }
     }});
     send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
+    return;
+  }
+  if (prompt.includes('paced-stream')) {
+    send({ jsonrpc: '2.0', method: 'session/update', params: {
+      sessionId: 'stream-safety-session',
+      update: { sessionUpdate: 'agent_thought_chunk', messageId: 'paced', content: { type: 'text', text: 'Thinking.' } }
+    }});
+    stream('Hello', 'paced');
+    setTimeout(() => {
+      stream(' world.', 'paced');
+      send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
+    }, 900);
     return;
   }
   if (prompt.includes('split-credential')) {
@@ -6907,7 +6555,7 @@ input.on('line', (line) => {
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: {
       protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: {} },
+      agentCapabilities: { promptCapabilities: { embeddedContext: true } },
       agentInfo: { name: 'replacement-fence-agent', version: '1.0.0' }
     }});
     return;
@@ -6950,7 +6598,7 @@ input.on('line', (line) => {
     send({ jsonrpc: '2.0', id: message.id, result: {
       protocolVersion: 1,
       agentCapabilities: {
-        promptCapabilities: {},
+        promptCapabilities: { embeddedContext: true },
         sessionCapabilities: { resume: {}, close: {} }
       },
       agentInfo: { name: 'fake-acp', version: '1.0.0' },
@@ -6961,7 +6609,7 @@ input.on('line', (line) => {
             {
               modelId: 'grok-composer-2.5-fast',
               name: 'Composer 2.5',
-              description: 'Cursor latest coding model'
+              description: 'Latest coding model'
             },
             {
               modelId: 'grok-build',
@@ -6990,7 +6638,7 @@ input.on('line', (line) => {
           {
             modelId: 'grok-composer-2.5-fast',
             name: 'Composer 2.5',
-            description: 'Cursor latest coding model'
+            description: 'Latest coding model'
           },
           {
             modelId: 'grok-build',
@@ -7111,15 +6759,17 @@ input.on('line', (line) => {
       send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'max_tokens' } });
       return;
     }
-    if (JSON.stringify(message.params.prompt).includes('plan limit terminal')) {
-      send({ jsonrpc: '2.0', method: 'session/update', params: {
-        sessionId: 'provider-session-1',
-        update: {
-          sessionUpdate: 'agent_message_chunk',
-          messageId: 'message-plan-limit',
-          content: { type: 'text', text: 'Upgrade your plan to continue' }
-        }
-      }});
+    if (JSON.stringify(message.params.prompt).includes('message past the payload limit')) {
+      for (let index = 0; index < 40; index += 1) {
+        send({ jsonrpc: '2.0', method: 'session/update', params: {
+          sessionId: 'provider-session-1',
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            messageId: 'message-large',
+            content: { type: 'text', text: String(index).padStart(4, '0') + 'x'.repeat(8188) }
+          }
+        }});
+      }
       send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
       return;
     }

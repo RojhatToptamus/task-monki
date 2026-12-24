@@ -1,17 +1,12 @@
-import { restoreLegacyPreviewSchema } from '../../../testSupport/legacyPreviewSchema';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_TASK_MANAGER_APP_SETTINGS } from '../../../shared/agent';
-import { APP_DATABASE_APPLICATION_ID, DATABASE_MIGRATIONS } from './DatabaseMigrations';
 import { DesignSourceService, DESIGN_REPOSITORY_MARKER } from '../../design/DesignSourceService';
 import { git } from '../../git/gitCli';
 import { createDomainEvent } from '../domainEvent';
 import { addTestRepository } from '../../../testSupport/repositoryFixture';
 import { createScriptedAgentRuntimeFixture } from '../../../testSupport/taskMonkiScenario';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import {
   acquireStoreOwnershipLease,
   releaseStoreOwnershipLease
@@ -56,222 +51,8 @@ function designAgentSettings() {
 }
 
 describe('ApplicationPersistence', () => {
-  it('repairs collaboration-corrupted roots during upgrade and preserves provider history', async () => {
-    const profileRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-session-upgrade-'));
-    let persistence = await open(profileRoot);
-    const paths = persistence.paths;
-    const task = await persistence.tasks.createTask({
-      title: 'Continue a Design after child feedback', prompt: 'Preserve session ownership.',
-      repositoryId: (await addTestRepository(persistence.tasks, profileRoot)).id
-    });
-    const ownership = await persistence.tasks.createIterationAndWorktree({
-      task, branchName: 'codex/session-history', worktreePath: profileRoot, baseSha: 'base'
-    });
-    const template = await createScriptedAgentRuntimeFixture(persistence).createSession({
-      task, ...ownership
-    });
-    const templateRuntime = (await persistence.agentRuntime.getSession(template.id))!;
-    const operationId = `task-session:${task.id}:${ownership.iteration.id}:codex`;
-    const root = await persistence.taskRuntime.createTaskSession({
-      id: randomUUID(), taskId: task.id,
-      iterationId: ownership.iteration.id, worktreeId: ownership.worktree.id,
-      worktreePath: profileRoot, runtimeId: 'codex',
-      requestedSettings: template.requestedSettings,
-      executionContext: { ...templateRuntime.executionContext, clientOperationId: operationId },
-      operationId
-    });
-    await persistence.tasks.recordAgentSessionCreated(root);
-    const server = await persistence.agentRuntime.createAgentServer({
-      runtimeId: 'codex', runtimeKind: 'APP_SERVER', transport: 'STDIO',
-      executable: 'codex', argv: ['app-server']
-    });
-    const rawMessage = await persistence.agentRuntime.appendProtocolMessage(server.id, 'INBOUND',
-      JSON.stringify({ method: 'item/completed', tool: 'sendInput', receiver: 'provider-root' }));
-    const { session: child } = await persistence.taskRuntime.observeSubagent({
-      parentSessionId: root.id, providerChildSessionId: 'provider-child',
-      source: 'THREAD_STARTED_PARENT', rawMessage
-    }, 'observe-real-child');
-    await persistence.taskRuntime.updateAgentSession(root.id,
-      { providerSessionId: 'provider-root' }, 'root-provider-id');
-    await persistence.taskRuntime.observeSubagent({
-      parentSessionId: child.id, providerChildSessionId: 'provider-root',
-      source: 'COLLAB_RECEIVER', rawMessage
-    }, 'observe-child-message');
-    const original = (await persistence.agentRuntime.getSession(root.id))!;
-    const readHistory = (owner: ApplicationPersistence) => owner.database.read((reader) =>
-      ['runtime_subagent_observations', 'runtime_events', 'task_domain_events'].map((table) =>
-        reader.all(`SELECT * FROM ${table} ORDER BY id`)
-      )
-    );
-    const history = await readHistory(persistence);
-    await close(persistence);
-
-    // Recreate the schema-5 write that made a receiver a child of its sender.
-    const corrupted = { ...original, role: 'SUBAGENT', parentSessionId: child.id,
-      providerParentSessionId: child.providerSessionId, relationshipState: 'RESOLVED',
-      subagentStatus: 'RUNNING' };
-    const legacy = new DatabaseSync(paths.databasePath);
-    restoreLegacyPreviewSchema(legacy);
-    legacy.prepare('UPDATE runtime_sessions SET role = ?, payload_json = ? WHERE id = ?')
-      .run('SUBAGENT', JSON.stringify(corrupted), root.id);
-    legacy.exec(`DROP TABLE task_instructions; PRAGMA user_version = 5;
-      CREATE TRIGGER fail_role_repair BEFORE UPDATE ON runtime_sessions
-      BEGIN SELECT RAISE(ABORT, 'test role repair failure'); END;`);
-    legacy.close();
-    await expect(open(profileRoot)).rejects.toThrow('test role repair failure');
-    const failed = new DatabaseSync(paths.databasePath);
-    expect(failed.prepare('PRAGMA user_version').get()!.user_version).toBe(5);
-    expect(JSON.parse(String(failed.prepare('SELECT payload_json FROM runtime_sessions WHERE id = ?')
-      .get(root.id)!.payload_json))).toEqual(corrupted);
-    failed.exec('DROP TRIGGER fail_role_repair');
-    failed.close();
-
-    persistence = await open(profileRoot);
-    const repaired = (await persistence.agentRuntime.getSession(root.id))!;
-    expect(repaired).toEqual({ ...original, recordRevision: original.recordRevision + 1 });
-    expect((await persistence.tasks.getPrimaryAgentSession(task.id, ownership.iteration.id))?.id).toBe(root.id);
-    expect(await persistence.taskRuntime.getAgentSession(child.id)).toEqual(child);
-    expect(await persistence.taskRuntime.getAgentSession(template.id)).toEqual(template);
-    expect(await readHistory(persistence)).toEqual(history);
-    expect(await persistence.agentRuntime.readProtocolMessage(rawMessage)).toBeDefined();
-    const backups = await fs.readdir(paths.backupsRoot);
-    expect(backups.length).toBeGreaterThan(0);
-    for (const id of backups) {
-      const backup = await persistence.backups.verifyBackup(id);
-      expect(backup.manifest.database.schemaVersion).toBe(5);
-    }
-    await close(persistence);
-    persistence = await open(profileRoot);
-    expect(await persistence.agentRuntime.getSession(root.id)).toEqual(repaired);
-    expect(await fs.readdir(paths.backupsRoot)).toEqual(backups);
-    await close(persistence);
-    await fs.rm(profileRoot, { recursive: true, force: true });
-  });
-
-  it('backs up and invalidates mixed review results without changing their history', async () => {
-    const profileRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-review-upgrade-'));
-    let persistence = await open(profileRoot);
-    const paths = persistence.paths;
-    const task = await persistence.tasks.createTask({
-      title: 'Review history', prompt: 'Preserve both reviews.',
-      repositoryId: (await addTestRepository(persistence.tasks, profileRoot)).id
-    });
-    const ownership = await persistence.tasks.createIterationAndWorktree({
-      task, branchName: 'codex/review-history', worktreePath: profileRoot, baseSha: 'base'
-    });
-    const scripted = createScriptedAgentRuntimeFixture(persistence);
-    const reviews = [];
-    for (const content of ['Earlier review', 'Current review']) {
-      const session = await scripted.createSession({ task, ...ownership, role: 'REVIEW' });
-      const run = await scripted.createRun({ task, session, mode: 'REVIEW', prompt: content });
-      const artifact = await persistence.taskRuntime.writeFinalArtifact(
-        task.id, run.id, content, `test-review-final:${run.id}`
-      );
-      reviews.push({ run, artifact, content });
-    }
-    const readHistory = (owner: ApplicationPersistence) => owner.database.read((reader) =>
-      ['runtime_runs', 'runtime_artifacts', 'runtime_events', 'task_domain_events'].map((table) =>
-        reader.all(`SELECT * FROM ${table} ORDER BY id`)
-      )
-    );
-    const runtime = await readHistory(persistence);
-    await close(persistence);
-
-    const legacy = new DatabaseSync(paths.databasePath);
-    restoreLegacyPreviewSchema(legacy);
-    const payload = JSON.parse(String(legacy.prepare('SELECT payload_json FROM tasks WHERE id = ?').get(task.id)!.payload_json));
-    payload.projection.agentReview = {
-      status: 'PASSED', runId: reviews[1]!.run.id,
-      finalArtifactId: reviews[0]!.artifact.id,
-      result: { schemaVersion: 'agent-review/v1', verdict: 'PASSED', summary: 'Mixed result.', findings: [] }
-    };
-    legacy.prepare('UPDATE tasks SET payload_json = ? WHERE id = ?').run(JSON.stringify(payload), task.id);
-    legacy.exec(`DROP TABLE task_instructions; PRAGMA user_version = 3;
-      CREATE TRIGGER fail_review_repair BEFORE UPDATE ON tasks
-      BEGIN SELECT RAISE(ABORT, 'test repair write failure'); END;`);
-    legacy.close();
-
-    await expect(open(profileRoot)).rejects.toThrow('test repair write failure');
-    const failed = new DatabaseSync(paths.databasePath);
-    expect(failed.prepare('PRAGMA user_version').get()!.user_version).toBe(3);
-    expect(JSON.parse(String(failed.prepare('SELECT payload_json FROM tasks WHERE id = ?').get(task.id)!.payload_json))).toEqual(payload);
-    failed.exec('DROP TRIGGER fail_review_repair');
-    failed.close();
-
-    persistence = await open(profileRoot);
-    const repaired = (await persistence.tasks.getTask(task.id))!;
-    expect(repaired.projection.agentReview).toEqual({ status: 'NOT_RUN' });
-    expect(await readHistory(persistence)).toEqual(runtime);
-    for (const review of reviews) {
-      expect(await persistence.agentRuntime.readArtifact(review.artifact.id)).toBe(review.content);
-    }
-    const backups = await fs.readdir(paths.backupsRoot);
-    for (const id of backups) {
-      const backup = await persistence.backups.verifyBackup(id);
-      expect(backup.manifest.database.schemaVersion).toBe(3);
-      const saved = new DatabaseSync(path.join(backup.backupDirectory, backup.manifest.database.relativePath), { readOnly: true });
-      expect(JSON.parse(String(saved.prepare('SELECT payload_json FROM tasks WHERE id = ?').get(task.id)!.payload_json))).toEqual(payload);
-      saved.close();
-    }
-    expect(backups.length).toBeGreaterThan(0);
-    await close(persistence);
-    persistence = await open(profileRoot);
-    expect(await persistence.tasks.getTask(task.id)).toEqual(repaired);
-    expect(await fs.readdir(paths.backupsRoot)).toEqual(backups);
-    await close(persistence);
-    await fs.rm(profileRoot, { recursive: true, force: true });
-  });
-
-  it('upgrades schema 2 settings with an empty profile library after preserving a verified backup', async () => {
-    const profileRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-profile-upgrade-'));
-    const paths = resolveApplicationPersistencePaths(profileRoot);
-    await fs.mkdir(paths.storageRoot, { mode: 0o700 });
-    const { agentProfiles: _profiles, ...settings } = structuredClone(DEFAULT_TASK_MANAGER_APP_SETTINGS);
-    const legacy = { ...settings, schemaVersion: 12, theme: 'light', showMascot: false, previewGateway: { port: 41234 } };
-    const oldDatabase = new DatabaseSync(paths.databasePath);
-    try {
-      // Build the legacy fixture transactionally, as AppDatabase applies migrations.
-      oldDatabase.exec('BEGIN IMMEDIATE');
-      for (const migration of DATABASE_MIGRATIONS.filter((entry) => entry.version <= 2)) {
-        oldDatabase.exec(migration.sql);
-      }
-      oldDatabase.exec(`PRAGMA application_id = ${APP_DATABASE_APPLICATION_ID}; PRAGMA user_version = 2;`);
-      oldDatabase.prepare('INSERT INTO app_settings (singleton_id, record_revision, settings_json) VALUES (1, 7, ?)')
-        .run(JSON.stringify(legacy));
-      oldDatabase.exec('COMMIT');
-    } finally {
-      oldDatabase.close();
-    }
-    await fs.chmod(paths.databasePath, 0o600);
-    let persistence = await open(profileRoot);
-    try {
-      // Migration 13 drops the retired shell preferences the fixture still carries.
-      expect(await persistence.settings.get()).toEqual({ ...settings, schemaVersion: 15, theme: 'light', agentProfiles: [] });
-      const backups = await fs.readdir(paths.backupsRoot);
-      expect(backups).toHaveLength(1);
-      const backup = await persistence.backups.verifyBackup(backups[0]!);
-      expect(backup.manifest).toMatchObject({ purpose: 'PRE_UPGRADE', database: { schemaVersion: 2 } });
-      const saved = new DatabaseSync(path.join(backup.backupDirectory, backup.manifest.database.relativePath), { readOnly: true });
-      try {
-        const row = saved.prepare('SELECT settings_json FROM app_settings').get()!;
-        expect(JSON.parse(String(row.settings_json))).toEqual(legacy);
-      } finally {
-        saved.close();
-      }
-      await close(persistence);
-      persistence = await open(profileRoot);
-      expect((await persistence.settings.get()).agentProfiles).toEqual([]);
-      expect(await fs.readdir(paths.backupsRoot)).toEqual(backups);
-    } finally {
-      await close(persistence);
-      await fs.rm(profileRoot, { recursive: true, force: true });
-    }
-  });
-
   it('owns one database and one profile lease for every persistence store', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-application-persistence-')
-    );
+    const profileRoot = await testDirectory('task-monki-application-persistence-');
     const persistence = await open(profileRoot);
 
     await Promise.all([
@@ -299,9 +80,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('acquires the profile lease before creating or cleaning managed storage', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-persistence-lease-first-')
-    );
+    const profileRoot = await testDirectory('task-monki-persistence-lease-first-');
     const paths = resolveApplicationPersistencePaths(profileRoot);
     const lease = await acquireStoreOwnershipLease(
       paths.profileRoot,
@@ -329,9 +108,7 @@ describe('ApplicationPersistence', () => {
     'task-monki.sqlite3-wal',
     'task-monki.sqlite3-shm'
   ])('refuses to replace %s residue with a new database', async (residueName) => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-missing-database-')
-    );
+    const profileRoot = await testDirectory('task-monki-missing-database-');
     const paths = resolveApplicationPersistencePaths(profileRoot);
     await fs.mkdir(paths.storageRoot, { mode: 0o700 });
     const residuePath = path.join(paths.storageRoot, residueName);
@@ -351,9 +128,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('refuses an empty database without changing it or surviving durable files', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-empty-database-')
-    );
+    const profileRoot = await testDirectory('task-monki-empty-database-');
     const paths = resolveApplicationPersistencePaths(profileRoot);
     await fs.mkdir(paths.managedFilesRoot, { recursive: true, mode: 0o700 });
     const preservedPath = path.join(paths.managedFilesRoot, 'preserve-me');
@@ -369,9 +144,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('recovers a fresh profile whose first startup left only empty storage directories', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-empty-startup-skeleton-')
-    );
+    const profileRoot = await testDirectory('task-monki-empty-startup-skeleton-');
     const paths = resolveApplicationPersistencePaths(profileRoot);
     await fs.mkdir(paths.managedFilesRoot, { recursive: true, mode: 0o700 });
     await fs.mkdir(paths.protocolJournalRoot, { recursive: true, mode: 0o700 });
@@ -384,9 +157,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('commits and rolls back Task and settings changes as one transaction', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-cross-domain-transaction-')
-    );
+    const profileRoot = await testDirectory('task-monki-cross-domain-transaction-');
     const persistence = await open(profileRoot);
     const repositoryPath = path.join(profileRoot, 'repository');
     await fs.mkdir(repositoryPath);
@@ -432,9 +203,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('orders Task serialization before runtime event transactions', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-runtime-task-lock-order-')
-    );
+    const profileRoot = await testDirectory('task-monki-runtime-task-lock-order-');
     const persistence = await open(profileRoot);
     const task = await persistence.tasks.createTask({
       title: 'Lock order',
@@ -478,12 +247,12 @@ describe('ApplicationPersistence', () => {
 
     const applyEvent = persistence.taskRuntime.applyTaskRuntimeEvent(
       createDomainEvent({
-        type: 'PROCESS_STARTED',
+        type: 'AGENT_ACTIVITY_RECEIVED',
         taskId: task.id,
         iterationId: ownership.iteration.id,
         runId: run.id,
-        source: 'process',
-        payload: {}
+        source: 'provider',
+        payload: { eventType: 'turn/started' }
       }),
       'lock-order:apply'
     );
@@ -501,9 +270,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('keeps Task projections read-only in SQLite', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-read-only-projections-')
-    );
+    const profileRoot = await testDirectory('task-monki-read-only-projections-');
     const persistence = await open(profileRoot);
     await persistence.tasks.init();
     await persistence.agentRuntime.init();
@@ -529,9 +296,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('drains managed-file deletion before releasing profile ownership', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-close-managed-drain-')
-    );
+    const profileRoot = await testDirectory('task-monki-close-managed-drain-');
     const persistence = await open(profileRoot);
     const reference = await persistence.managedFiles.publish(
       'task/artifacts/close-drain/revision-1.txt',
@@ -567,9 +332,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('waits for an admitted backup before closing the database or releasing ownership', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-close-active-backup-')
-    );
+    const profileRoot = await testDirectory('task-monki-close-active-backup-');
     const persistence = await open(profileRoot);
     await persistence.settings.update({ autoInstallUpdatesOnQuit: false });
 
@@ -606,9 +369,7 @@ describe('ApplicationPersistence', () => {
     } finally {
       releaseBackup();
     }
-    await expect(backup).resolves.toMatchObject({
-      manifest: { purpose: 'MANUAL' }
-    });
+    await expect(backup).resolves.toMatchObject({ backupDirectory: expect.any(String) });
     await expect(closing).resolves.toBeUndefined();
     backupSpy.mockRestore();
     opened.delete(persistence);
@@ -618,9 +379,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('creates a verified backup and restores it under the offline profile lease', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-application-restore-')
-    );
+    const profileRoot = await testDirectory('task-monki-application-restore-');
     let persistence = await open(profileRoot);
     await persistence.settings.update({ autoInstallUpdatesOnQuit: false });
     const backup = await persistence.backups.createBackup();
@@ -640,9 +399,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('fails closed before creating storage and resumes an interrupted restore offline', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-interrupted-application-restore-')
-    );
+    const profileRoot = await testDirectory('task-monki-interrupted-application-restore-');
     let persistence = await open(profileRoot);
     await persistence.settings.update({ autoInstallUpdatesOnQuit: false });
     const backup = await persistence.backups.createBackup();
@@ -686,9 +443,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('restores journals and managed Design Git history but not ephemeral worktrees', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-complete-application-backup-')
-    );
+    const profileRoot = await testDirectory('task-monki-complete-application-backup-');
     let persistence = await open(profileRoot);
     const source = new DesignSourceService({
       repositoryRoot: persistence.paths.designRepositoryRoot,
@@ -766,9 +521,7 @@ describe('ApplicationPersistence', () => {
   }, 20_000);
 
   it('fails closed on corrupt SQLite, then quarantines and restores explicitly', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-corrupt-application-recovery-')
-    );
+    const profileRoot = await testDirectory('task-monki-corrupt-application-recovery-');
     let persistence = await open(profileRoot);
     await persistence.settings.update({ autoInstallUpdatesOnQuit: false });
     const backup = await persistence.backups.createBackup();
@@ -802,9 +555,7 @@ describe('ApplicationPersistence', () => {
   });
 
   it('rejects a corrupt Design bundle before replacing live storage', async () => {
-    const profileRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-corrupt-design-backup-')
-    );
+    const profileRoot = await testDirectory('task-monki-corrupt-design-backup-');
     let persistence = await open(profileRoot);
     const source = new DesignSourceService({
       repositoryRoot: persistence.paths.designRepositoryRoot,

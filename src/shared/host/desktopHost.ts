@@ -1,0 +1,106 @@
+/** This computer's host id, wherever the page or the canvas names a host. */
+export const LOCAL_HOST_ID = 'local';
+
+/**
+ * This computer's host in Electron's utility process and main: what main tells it at its start,
+ * from `app` and the process main runs as. Paths that only Electron knows come from here; the host
+ * resolves the rest from them.
+ */
+export interface DesktopHostConfiguration {
+  userDataDir: string;
+  appVersion: string;
+  isPackaged: boolean;
+  appPath: string;
+  resourcesPath: string;
+  /** Main's own binary, which runs every owned child as Node (`ELECTRON_RUN_AS_NODE=1`), never the helper. */
+  mainExecutable: string;
+  defaultRepositoryPath: string;
+  providerRuntimeCwd: string;
+  /** The development seed's profile: providers stay off. */
+  agentsDisabledReason?: string;
+  /** Design's canvas exists where main can show it: macOS. */
+  designCanvas: boolean;
+  /** GitLab's API, which the host calls with what main lends: gitlab.com's, or a stand-in's in development. */
+  gitLabApiUrl: string;
+}
+
+/**
+ * What the host asks main to lend for one Git host operation: a token for that operation on
+ * one repository of one host, which main holds the person's link for. A typed message of its own,
+ * as keys' are, so no other message carries a token.
+ */
+export interface GitHostLendRequest {
+  provider: import('../remoteWork').RemoteProvider;
+  repository: { owner: string; name: string };
+  operation: import('../gitHost').GitHostOperation;
+}
+
+/** A loan: the token, where Git may send it, and who commits under it. */
+export interface GitHostLoan {
+  token: string;
+  urls: string[];
+  identity: import('../taskCommits').GitIdentity;
+  /** The account the link signed in as, whose role on a repository the merge dialog reads. */
+  login?: string;
+}
+
+/** Why main lent nothing: a condition the person acts on, or the host could not be reached to refresh. */
+export type GitHostLoanRefusal = 'NOT_CONNECTED' | 'EXPIRED' | 'UNAVAILABLE';
+
+/** Calls the host makes to main for what only the operating system's shell can do. */
+export type NativeCall =
+  | { method: 'openPath'; args: [path: string] }
+  | { method: 'revealPath'; args: [path: string] }
+  | { method: 'openExternal'; args: [url: string] };
+
+/**
+ * What the host asks of main's keychain for a connection's key: the key, for one launch of
+ * its process; its last four characters, for the page; or its deletion, on Disconnect. A typed
+ * message of its own, not a native call, so no other call carries a key.
+ */
+export type ConnectionKeyRequest = 'READ' | 'LAST_FOUR' | 'DELETE';
+
+/** Why main refused a key request, in fixed words on each side: never a key or any part of one. */
+export type ConnectionKeyErrorCode = 'NO_KEY' | 'KEYCHAIN_UNAVAILABLE' | 'UNREADABLE' | 'INVALID';
+
+export type MainToHostMessage =
+  /** With main's shell port. */
+  | { type: 'configure'; configuration: DesktopHostConfiguration }
+  /** With a renderer's port. */
+  | { type: 'connect' }
+  | { type: 'native-result'; id: number; ok: true; value: unknown }
+  | { type: 'native-result'; id: number; ok: false; message: string }
+  /** `key` answers READ, `lastFour` answers LAST_FOUR (absent where none is kept); DELETE answers neither. */
+  | { type: 'connection-key-result'; id: number; ok: true; key?: string; lastFour?: string }
+  | { type: 'connection-key-result'; id: number; ok: false; code: ConnectionKeyErrorCode }
+  /** The person added a key through the desktop's bridge, which main now keeps: the host checks it once. */
+  | { type: 'connection-key-added'; connectionId: string }
+  | { type: 'git-host-loan'; id: number; ok: true; loan: GitHostLoan }
+  | { type: 'git-host-loan'; id: number; ok: false; refusal: GitHostLoanRefusal }
+  | { type: 'shutdown' };
+
+/**
+ * Why a host could not start. A profile in use, newer than this app or damaged is never restarted
+ * by main, nor is any other failure before the host was ready: the window offers the step
+ * that helps (Restart, Check for updates, Show data folder), and quitting is the system's.
+ */
+export type HostFailureReason = 'PROFILE_LOCKED' | 'PROFILE_OTHER_VERSION' | 'PROFILE_CORRUPT' | 'STARTUP';
+
+export type HostToMainMessage =
+  | { type: 'ready' }
+  | { type: 'failed'; reason: HostFailureReason; message: string }
+  | ({ type: 'native-call'; id: number } & NativeCall)
+  | { type: 'connection-key'; id: number; connectionId: string; request: ConnectionKeyRequest }
+  | ({ type: 'git-host-lend'; id: number } & GitHostLendRequest)
+  /**
+   * The host refused a token main lent (401): main drops GitHub's, and the next loan refreshes the
+   * sign-in; a GitLab token GitLab no longer takes expires.
+   */
+  | { type: 'git-host-refused'; provider: import('../remoteWork').RemoteProvider };
+
+/** What the window shows of This computer's host while it is not simply ready. */
+export type HostStatus =
+  | { state: 'starting' }
+  | { state: 'ready' }
+  | { state: 'restarting'; details: string }
+  | { state: 'stopped'; reason: HostFailureReason | 'CRASHED'; message: string; details: string };

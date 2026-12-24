@@ -62,7 +62,8 @@ export class DiscourseContextSnapshotService {
     private readonly workspace: DiscourseWorkspace,
     private readonly buildExecutionContext: BuildDiscourseExecutionContext,
     private readonly store: Pick<DiscourseStore, 'verifyAttachments'>,
-    private readonly now: () => string = () => new Date().toISOString()
+    /** The connection a runtime's agents run on; none, its system connection. */
+    private readonly connectionFor?: (runtimeId: string) => Promise<string | undefined>
   ) {}
 
   async prepare(input: {
@@ -107,7 +108,7 @@ export class DiscourseContextSnapshotService {
         accessMode: reference.accessMode,
         ...(reference.repositoryId ? { repositoryId: reference.repositoryId } : {}),
         ...(resolvedReference?.generation ? { generation: resolvedReference.generation } : {}),
-        inspectedAt: this.now(),
+        inspectedAt: new Date().toISOString(),
         exclusionReasons: [...reference.exclusionReasons],
         ...(resolvedReference?.recordedContext ? { recordedContext: resolvedReference.recordedContext } : {}),
         ...(reference.readScope ? { readScope: reference.readScope } : {})
@@ -138,7 +139,7 @@ export class DiscourseContextSnapshotService {
           attachments,
           clientOperationId: input.clientOperationId
         });
-    const createdAt = this.now();
+    const createdAt = new Date().toISOString();
     let snapshot: ContextSnapshotRecord = unavailable
       ? {
           id: input.snapshotId,
@@ -326,6 +327,7 @@ export class DiscourseContextSnapshotService {
     readRoots: AgentAttestedReadRoot[];
     modelSettings: AgentExecutionSettings;
   }> {
+    const connectionId = await this.connectionFor?.(assignment.runtimeId);
     const primaryCwd = filesystemRoots[0] ?? await this.workspace.prepareEmptyReadOnlyWorkspace();
     const readRoots: AgentAttestedReadRoot[] = filesystemRoots.length > 0
       ? filesystemRoots.map((canonicalPath) => ({
@@ -336,7 +338,7 @@ export class DiscourseContextSnapshotService {
     return {
       primaryCwd,
       readRoots,
-      modelSettings: discourseExecutionSettings(assignment)
+      modelSettings: { ...discourseExecutionSettings(assignment), ...(connectionId ? { connectionId } : {}) }
     };
   }
 }
@@ -407,8 +409,7 @@ function frozenContextBudget(
 ): ContextSnapshotRecord['budget'] {
   const measures = [
     ...assembly.budgetSections.contextReferences,
-    assembly.budgetSections.transcript,
-    assembly.budgetSections.summary
+    assembly.budgetSections.transcript
   ];
   return {
     inputBytes: measures.reduce((total, current) => total + current.bytes, 0),

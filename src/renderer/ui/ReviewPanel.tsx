@@ -37,7 +37,8 @@ export function ReviewPanel({
   onStopReview,
   showVerdict = true,
   reviewerName = 'Reviewer',
-  onOpenReview
+  onOpenReview,
+  away
 }: {
   reviewGate: AgentReviewGateProjection;
   reviewRun?: RunRecord;
@@ -52,13 +53,19 @@ export function ReviewPanel({
   reviewOutputLoading?: boolean;
   reviewOutputError?: string;
   onLoadReviewOutput?(): void;
-  onStopReview(reviewRunId: string): void;
+  /** The driver stops a running review; a teammate reads it. */
+  onStopReview?(reviewRunId: string): void;
   /** False when the Now panel already states this verdict as the task's step. */
   showVerdict?: boolean;
   /** The reviewing runtime's name, so its summary is never read as Task Monki's verdict. */
   reviewerName?: string;
   /** Opens the Review tab, where the findings sit on the code. */
   onOpenReview?(): void;
+  /**
+   * Said in place of a running review's live state while its runner is away: the review is
+   * as last read, with no motion, time or Stop.
+   */
+  away?: string;
 }) {
   const effectiveStatus = reviewPending ? 'RUNNING' : reviewGate.status;
   const ui = reviewGateUi(effectiveStatus);
@@ -91,14 +98,15 @@ export function ReviewPanel({
       {reviewIsRunning ? (
         <div className="tm-reviewcard__head tm-reviewcard__head--run">
           <RunHeader
-            running
+            running={!away}
             tone="info"
             operationName="Agent review"
             scope={code ? reviewedCodeText(code) : undefined}
             startedAt={reviewRun?.startedAt}
-            onStop={() => reviewRun && onStopReview(reviewRun.id)}
+            onStop={onStopReview ? () => reviewRun && onStopReview(reviewRun.id) : undefined}
             stopDisabled={!canStopReview || actionBusy || !reviewRun}
             stopTitle={stopReviewDisabledTitle()}
+            {...(away ? { trailingLabel: away } : {})}
           />
         </div>
       ) : (

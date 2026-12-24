@@ -3,6 +3,7 @@ import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import path from 'node:path';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(() => scenarios.dispose());
@@ -37,6 +38,7 @@ describe('Task agent profiles', () => {
     expect(prompt).not.toContain('Updated library instructions.');
     expect(prompt).not.toContain('Caller-supplied false instructions.');
     expect(scenario.agent.startedTurns[0]?.prompt).toBe(prompt);
+    await scenario.editWorktree(task.id);
     await scenario.completeRun(run.id, 'Profile claims tests passed.');
 
     const review = await scenario.service.startReview({ taskId: task.id, runId: run.id });
@@ -66,11 +68,11 @@ describe('Task agent profiles', () => {
         creationToken: '96781b23-04a0-4880-a5ac-b2af95a13a34'
       })
     ).rejects.toThrow('no longer in the library');
-    const followUp = await scenario.service.continueRun({
+    const followUp = await startedTurn(scenario.service, scenario.service.continueRun({
       taskId: task.id,
       runId: run.id,
       instruction: 'Check cancellation too.'
-    });
+    }));
     const followUpPrompt = await scenario.runtimeStore.readArtifact(followUp.promptArtifactId);
     expect(followUpPrompt).toContain(original.instructions);
     expect(followUpPrompt).toContain('Check cancellation too.');

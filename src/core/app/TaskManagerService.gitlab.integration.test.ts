@@ -4,7 +4,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parsePullRequestFeedback, type RemoteWorkRef } from '../../shared/contracts';
 import { git } from '../git/gitCli';
-import { createFakeGitLab, type FakeGitLab } from '../../testSupport/fakeGitLab';
+import { serveDesktopGitLab, type DesktopGitLab, type FakeGitLab } from '../../testSupport/fakeGitLab';
+import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
 
@@ -39,7 +40,10 @@ describe('TaskManagerService GitLab work', () => {
     const main = (await git(scenario.repositoryPath, ['rev-parse', 'main'])).trim();
     const ref: RemoteWorkRef = { repository: project, kind: 'PULL_REQUEST', number: 5 };
 
+    // A GitHub remote ahead of it is neither read nor offered.
+    await git(scenario.repositoryPath, ['remote', 'add', 'upstream', 'https://github.com/acme/widgets.git']);
     const listing = await scenario.service.listRemoteWork({ repositoryId: scenario.repositoryId, kind: 'PULL_REQUEST' });
+    expect(listing.repositories.map((remote) => remote.path)).toEqual(['group/sub/widgets']);
     expect(listing.items.map((item) => [item.ref.number, item.crossRepository])).toEqual([[5, true]]);
     const task = await scenario.service.openPullRequest({ repositoryId: scenario.repositoryId, pullRequest: ref });
 
@@ -140,7 +144,7 @@ describe('TaskManagerService GitLab work', () => {
 
     // A failed job is retried where it ran.
     expect(await scenario.service.rerunPullRequestChecks({ taskId: task.id })).toEqual({ started: 1 });
-    expect((await gitlab.calls()).some((call) => call.args.some((arg) => arg.endsWith('/jobs/41/retry')))).toBe(true);
+    expect((await gitlab.calls()).some((call) => call.method === 'POST' && call.endpoint.endsWith('/jobs/41/retry'))).toBe(true);
 
     // GitLab marks a draft by its title, so ready is the title without the marker.
     await scenario.service.markPullRequestReady({ taskId: task.id });
@@ -199,33 +203,151 @@ describe('TaskManagerService GitLab work', () => {
     expect(prompt).toContain('@reporter at 2026-10-02T10:00:00Z:\nStill happens.');
     expect(prompt).not.toContain('changed the description');
     await fs.writeFile(path.join(worktree.worktreePath, 'fix.txt'), 'fixed\n');
+    // GitHub's workflow folder is an ordinary path on GitLab: the change is delivered with it.
+    await fs.mkdir(path.join(worktree.worktreePath, '.github', 'workflows'), { recursive: true });
+    await fs.writeFile(path.join(worktree.worktreePath, '.github', 'workflows', 'ci.yml'), 'on: push\n');
     await scenario.completeRun(run.id, 'Fixed the crash.');
 
     const created = await scenario.service.createPullRequest({ taskId: task.id, title: 'Fix crash on save', closeIssue: true });
     expect(created).toMatchObject({ number: 1, status: 'OPEN_DRAFT', url: 'https://gitlab.com/group/sub/widgets/-/merge_requests/1' });
-    const call = (await gitlab.calls()).find((candidate) => candidate.args.includes('POST'))!;
-    expect(call.args).toEqual(expect.arrayContaining(['--raw-field', 'title=Draft: Fix crash on save', '--raw-field', `source_branch=${worktree.branchName}`]));
-    expect(call.stdin).toMatch(/^## Summary\n\nCloses #3\n\n## Local evidence\n/u);
-    expect(call.stdin).toContain('Created by Task Monki as a draft MR. Merge remains a human/GitLab decision.');
+    const call = (await gitlab.calls()).find((candidate) => candidate.method === 'POST')!;
+    expect(call.body).toMatchObject({ title: 'Draft: Fix crash on save', source_branch: worktree.branchName });
+    expect(call.body.description).toMatch(/^## Summary\n\nCloses #3\n\n## Local evidence\n/u);
+    expect(call.body.description).toMatch(/\nCreated with Task Monki\n$/u);
     expect(await gitlab.refSha('group/sub/widgets', `refs/heads/${worktree.branchName}`))
       .toBe((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim());
   }, 60_000);
+
+  // Git's credential helpers are cleared, so the push has no credential but the loan's; over SSH it
+  // would use the person's keys, and their Git configuration would name the commit.
+  it('delivers from an SSH checkout over https with the token main lends, as the person the link names, author and committer', async () => {
+    const { scenario, gitlab, desk, ssh } = await gitlabScenario('task-monki-gitlab-delivery');
+    await git(scenario.repositoryPath, ['config', 'user.name', 'Private Name']);
+    await git(scenario.repositoryPath, ['config', 'user.email', 'private@example.invalid']);
+    const { task, worktree } = await finishedTask(scenario);
+
+    const created = await scenario.service.createPullRequest({ taskId: task.id, title: 'Fix it' });
+
+    expect(created).toMatchObject({ number: 1, status: 'OPEN_DRAFT' });
+    const people = await git(gitlab.barePath('group/sub/widgets'), ['log', '-1', '--format=%an <%ae>|%cn <%ce>', `refs/heads/${worktree.branchName}`]);
+    expect(people.trim()).toBe('Lab Tester <42-lab-tester@users.noreply.gitlab.com>|Lab Tester <42-lab-tester@users.noreply.gitlab.com>');
+    const pushes = gitlab.gitRequests().filter((request) => request.service === 'git-receive-pack' && request.status === 200);
+    expect(pushes.length).toBeGreaterThan(0);
+    expect(pushes.every((request) => request.username === 'oauth2' && request.token === gitlab.token)).toBe(true);
+    expect(desk.main.lent.filter((request) => request.operation === 'DELIVER').map(({ provider, repository }) => ({ provider, repository })))
+      .toContainEqual({ provider: 'GITLAB', repository: { owner: 'group/sub', name: 'widgets' } });
+    expect(await ssh.used()).toBe(false);
+  }, 60_000);
+
+  // A folder delivers on the host folders deliver to, whichever remote is `origin`: one that is
+  // GitHub's is not this folder's host, and nothing borrows a credential for it or pushes to it.
+  it('delivers a folder whose origin is GitHub and whose other remote is GitLab on GitLab', async () => {
+    const { scenario, gitlab, desk } = await gitlabScenario('task-monki-gitlab-two-remotes');
+    await git(scenario.repositoryPath, ['remote', 'rename', 'origin', 'lab']);
+    await git(scenario.repositoryPath, ['remote', 'add', 'origin', 'https://github.com/acme/widgets.git']);
+    const { task, worktree } = await finishedTask(scenario);
+
+    const created = await scenario.service.createPullRequest({ taskId: task.id, title: 'Fix it' });
+
+    expect(created).toMatchObject({ number: 1, status: 'OPEN_DRAFT', url: 'https://gitlab.com/group/sub/widgets/-/merge_requests/1' });
+    expect(await gitlab.refSha('group/sub/widgets', `refs/heads/${worktree.branchName}`))
+      .toBe((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim());
+    expect(new Set(desk.main.lent.map((request) => request.provider))).toEqual(new Set(['GITLAB']));
+    // Git recorded no push to the GitHub remote: it has no remote-tracking ref.
+    expect(await git(scenario.repositoryPath, ['for-each-ref', 'refs/remotes/origin'])).toBe('');
+  }, 60_000);
+
+  it('delivers nothing without a GitLab link: no commit, no push, no merge request, and the words name the step', async () => {
+    const { scenario, gitlab, desk } = await gitlabScenario('task-monki-gitlab-no-link');
+    const { task, worktree } = await finishedTask(scenario);
+    desk.main.connected = false;
+    const headBefore = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
+
+    await expect(scenario.service.createPullRequest({ taskId: task.id })).rejects.toThrow('Connect GitLab to deliver.');
+
+    expect((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim()).toBe(headBefore);
+    expect(await gitlab.refSha('group/sub/widgets', `refs/heads/${worktree.branchName}`)).toBeUndefined();
+    expect(gitlab.gitRequests().filter((request) => request.service === 'git-receive-pack')).toEqual([]);
+    expect((await gitlab.calls()).filter((call) => call.method !== 'GET')).toEqual([]);
+  }, 60_000);
+
+  // The loan covers the issue's project alone, so a push to the person's fork would have no
+  // credential and fail after a commit and a lookup.
+  it('refuses to deliver an issue task through a fork, in plain words, before anything reaches GitLab', async () => {
+    const { scenario, gitlab } = await gitlabScenario('task-monki-gitlab-fork-delivery');
+    await gitlab.fork('group/sub/widgets', 'contributor/widgets');
+    await git(scenario.repositoryPath, ['remote', 'rename', 'origin', 'upstream']);
+    await git(scenario.repositoryPath, ['remote', 'add', 'origin', gitlab.remoteUrl('contributor/widgets')]);
+    await gitlab.setItem({ project: 'group/sub/widgets', iid: 3, kind: 'ISSUE', title: 'Crash on save' });
+    const task = await scenario.service.createTask({
+      title: '', prompt: '', repositoryId: scenario.repositoryId, issue: { repository: project, kind: 'ISSUE', number: 3 },
+      creationToken: 'gitlab-fork-delivery-0001', agentSettings: { model: 'scenario-model', reasoningEffort: 'low' }
+    });
+    const worktree = await prepareTestWorktree(scenario.service, task.id);
+    const run = await scenario.service.startRun({ taskId: task.id });
+    await fs.writeFile(path.join(worktree.worktreePath, 'fix.txt'), 'fixed\n');
+    await scenario.completeRun(run.id, 'Fixed it.');
+    const headBefore = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
+    const callsBefore = (await gitlab.calls()).length;
+    const gitBefore = gitlab.gitRequests().length;
+
+    await expect(scenario.service.createPullRequest({ taskId: task.id })).rejects
+      .toThrow('Task Monki delivers only to the repository itself, not to a fork. Push the branch to your fork yourself.');
+
+    expect((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim()).toBe(headBefore);
+    expect((await gitlab.calls()).length).toBe(callsBefore);
+    expect(gitlab.gitRequests().length).toBe(gitBefore);
+  }, 60_000);
+
+  it('tells main when GitLab refuses the token it lent, so the link can expire', async () => {
+    const { scenario, gitlab, desk } = await gitlabScenario('task-monki-gitlab-refused');
+    gitlab.revoke(gitlab.token);
+
+    const listing = await scenario.service.listRemoteWork({ repositoryId: scenario.repositoryId, kind: 'ISSUE' });
+
+    expect(listing.unavailable).toMatchObject({ code: 'SIGNED_OUT' });
+    expect(desk.main.refusals).toBe(1);
+  }, 60_000);
 });
 
-async function gitlabScenario(name: string): Promise<{ scenario: TaskMonkiScenario; gitlab: FakeGitLab; root: string }> {
+async function finishedTask(scenario: TaskMonkiScenario) {
+  const task = await scenario.createTask();
+  const worktree = await prepareTestWorktree(scenario.service, task.id);
+  const run = await scenario.service.startRun({ taskId: task.id });
+  await fs.writeFile(path.join(worktree.worktreePath, 'fix.txt'), 'fixed\n');
+  await scenario.completeRun(run.id, 'Fixed it.');
+  return { task, worktree };
+}
+
+/**
+ * A checkout of group/sub/widgets cloned over SSH on This computer, which reaches GitLab through
+ * the person's token in main: every call borrows it for its operation, as the desktop host's do.
+ * An SSH connection would fail, and is recorded.
+ */
+async function gitlabScenario(name: string): Promise<{
+  scenario: TaskMonkiScenario; gitlab: FakeGitLab; desk: DesktopGitLab; root: string; ssh: { used(): Promise<boolean> }
+}> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-fake-gitlab-'));
-  const gitlab = await createFakeGitLab(root);
-  const previous = process.env.GIT_SSH_COMMAND;
-  process.env.GIT_SSH_COMMAND = gitlab.sshCommand;
+  const desk = await serveDesktopGitLab(root, setEnvironment);
   cleanups.push(async () => {
-    if (previous === undefined) delete process.env.GIT_SSH_COMMAND;
-    else process.env.GIT_SSH_COMMAND = previous;
+    await desk.close();
     await fs.rm(root, { recursive: true, force: true });
   });
-  const scenario = await scenarios.create({ name, glabPath: gitlab.glabPath });
-  await gitlab.publish('group/sub/widgets', scenario.repositoryPath);
-  await git(scenario.repositoryPath, ['remote', 'add', 'origin', gitlab.remoteUrl('group/sub/widgets')]);
-  return { scenario, gitlab, root };
+  const marker = path.join(root, 'ssh-used');
+  setEnvironment('GIT_SSH_COMMAND', await writeNodeExecutable(path.join(root, 'bin'), 'ssh', `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'used');\nprocess.exit(255);\n`));
+  const scenario = await scenarios.create({ name, gitHosts: desk.main });
+  await desk.gitlab.publish('group/sub/widgets', scenario.repositoryPath);
+  await git(scenario.repositoryPath, ['remote', 'add', 'origin', desk.gitlab.remoteUrl('group/sub/widgets')]);
+  return { scenario, gitlab: desk.gitlab, desk, root, ssh: { used: () => fs.access(marker).then(() => true, () => false) } };
+}
+
+function setEnvironment(name: string, value: string): void {
+  const previous = process.env[name];
+  process.env[name] = value;
+  cleanups.push(async () => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
 }
 
 async function commit(repositoryPath: string, file: string, content: string, message: string): Promise<string> {

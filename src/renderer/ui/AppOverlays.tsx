@@ -1,5 +1,5 @@
 import { FolderGit2 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   BOARD_COLORS,
   type Board,
@@ -10,6 +10,7 @@ import {
   type Repository,
   type RepositoryImpact,
   type Task,
+  type TaskLocationValue,
   type WorkflowPhase,
   type WorktreePreparationCreateInspection,
   type WorktreePreparationRecoveryInspection,
@@ -21,15 +22,26 @@ import { ImpactList } from './ImpactList';
 import { RepositoryPicker } from './RepositoryPicker';
 import { StatusGlyph } from './StatusBadge';
 import { useDialogFocusBoundary } from './dialogFocus';
+import { usePresence, usePresenceProps } from './presence';
 import { DisclosureChevron } from './DisclosureChevron';
+import { usePending } from './pending';
+import { StackedLabel } from './StackedLabel';
+import { ActionButton, ActionError, useAction } from './useAction';
 
 export type NotificationTone = 'info' | 'success' | 'error';
+
+/** The one step a toast offers on the outcome it reports, such as Undo on "Task archived.". */
+export interface NotificationAction {
+  label: string;
+  onSelect(): void;
+}
 
 export interface AppNotification {
   id: string;
   tone: NotificationTone;
   message: string;
-  /** Fading out ahead of removal. */
+  action?: NotificationAction;
+  /** Replaced or expired: it stays on screen until its exit ends. */
   leaving?: boolean;
 }
 
@@ -54,9 +66,15 @@ const BOARD_COLOR_LABELS: Record<BoardColor, string> = {
   VIOLET: 'Marker 6'
 };
 
+const LOCATION_OPTIONS: ReadonlyArray<{ value: TaskLocationValue; label: string }> = [
+  { value: 'LOCAL', label: 'This computer' },
+  { value: 'RUNNER', label: 'Runner' }
+];
+
 export function BoardEditorModal({
   board,
   repositories,
+  offersLocations = false,
   onCancel,
   onSave,
   onDelete,
@@ -64,6 +82,8 @@ export function BoardEditorModal({
 }: {
   board?: Board;
   repositories: RepositoryOption[];
+  /** The team is signed in, so the list holds runner tasks too and a view may choose its locations. */
+  offersLocations?: boolean;
   onCancel(): void;
   onSave(input: CreateBoardRequest): Promise<void>;
   onDelete(boardId: string): Promise<void>;
@@ -71,15 +91,27 @@ export function BoardEditorModal({
 }) {
   const [name, setName] = useState(board?.name ?? '');
   const [color, setColor] = useState<BoardColor>(board?.color ?? 'NEUTRAL');
-  const [repositoryIds, setRepositoryIds] = useState<string[]>(board?.repositoryIds ?? []);
+  // A signed-in person's view may name another computer's repositories: the filter
+  // offers This computer's, and keeps the others as they are.
+  const [elsewhere] = useState(() => board?.repositoryIds.filter((id) => !repositories.some((repository) => repository.id === id)) ?? []);
+  const [repositoryIds, setRepositoryIds] = useState<string[]>(() => board?.repositoryIds.filter((id) => !elsewhere.includes(id)) ?? []);
   const [workflowPhases, setWorkflowPhases] = useState<WorkflowPhase[]>(
     board?.workflowPhases ?? []
   );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [locations, setLocations] = useState<TaskLocationValue[]>(board?.locations ?? []);
+  const showLocations = offersLocations || locations.length > 0;
+  // This computer's repositories hold no runner task: a view of runner tasks alone names none, and
+  // where there is none of This computer's to name (the browser), the filter is not offered.
+  const runnersOnly = locations.length === 1 && locations[0] === 'RUNNER';
+  const offersRepositories = !runnersOnly && repositories.length > 0;
+  const toggleLocation = (location: TaskLocationValue) => setLocations((current) =>
+    current.includes(location) ? current.filter((candidate) => candidate !== location) : [...current, location]);
+  const action = useAction<'save' | 'delete'>();
+  const busy = Boolean(action.running);
   const panelRef = useRef<HTMLFormElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef: panelRef,
     initialFocusRef: nameInputRef,
@@ -95,35 +127,16 @@ export function BoardEditorModal({
         : [...current, workflowPhase]
     );
   };
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!name.trim()) {
-      setError('Enter a name for this saved view.');
-      return;
-    }
-    setBusy(true);
-    setError(undefined);
-    try {
-      await onSave({ name, color, repositoryIds, workflowPhases });
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save this view.');
-      setBusy(false);
-    }
-  };
-  const remove = async () => {
-    if (!board) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await onDelete(board.id);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not delete this view.');
-      setBusy(false);
-    }
+    void action.run(async () => {
+      if (!name.trim()) throw new Error('Enter a name for this saved view.');
+      await onSave({ name, color, repositoryIds: runnersOnly ? [] : [...repositoryIds, ...elsewhere], workflowPhases, locations });
+    }, 'save');
   };
 
   return (
-    <div className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="board-editor-title">
+    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="board-editor-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
       <form
         ref={panelRef}
@@ -173,7 +186,30 @@ export function BoardEditorModal({
           </div>
         </fieldset>
 
-        <fieldset className="tm-board-editor__filter">
+        {showLocations ? (
+          <fieldset className="tm-board-editor__filter">
+            <legend>Locations</legend>
+            <div className="tm-board-editor__filter-head">
+              <small>{locations.length === 0 ? 'Both locations' : `${locations.length} selected`}</small>
+              {locations.length > 0 ? (
+                <button type="button" disabled={busy} onClick={() => setLocations([])}>
+                  Use both
+                </button>
+              ) : null}
+            </div>
+            <div className="tm-board-editor__options">
+              {LOCATION_OPTIONS.map((option) => (
+                <label key={option.value} className="tm-board-editor__option">
+                  <input type="checkbox" checked={locations.includes(option.value)} disabled={busy}
+                    onChange={() => toggleLocation(option.value)} />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
+
+        {offersRepositories ? <fieldset className="tm-board-editor__filter">
           <legend>Repositories</legend>
           <div className="tm-board-editor__filter-head">
             <small>
@@ -192,7 +228,7 @@ export function BoardEditorModal({
             ariaLabel="Saved-view repositories"
             onChange={setRepositoryIds}
           />
-        </fieldset>
+        </fieldset> : null}
 
         <fieldset className="tm-board-editor__filter">
           <legend>Workflow phases</legend>
@@ -221,52 +257,99 @@ export function BoardEditorModal({
           </div>
         </fieldset>
 
-        {error ? <div className="tm-error tm-board-editor__error">{error}</div> : null}
+        <ActionError error={action.error} className="tm-board-editor__error" />
         <div className="tm-modal__actions tm-board-editor__actions">
           {board ? (
-            <button
-              type="button"
-              className="danger-button"
-              disabled={busy}
-              onClick={() => void remove()}
-            >
-              Delete view
-            </button>
+            <ActionButton action={action} step="delete" className="danger-button" label="Delete view" disabled={busy}
+              onRun={() => onDelete(board.id)} />
           ) : null}
           <span className="tm-board-editor__actions-spacer" />
           <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="primary-button" disabled={busy}>
-            {busy ? 'Saving…' : 'Save view'}
-          </button>
+          <ActionButton action={action} step="save" type="submit" className="primary-button" label="Save view" busyLabel="Saving…" disabled={busy} />
         </div>
       </form>
     </div>
   );
 }
 
-export function GlobalNotifier({ notifications }: { notifications: AppNotification[] }) {
+/** What sits at a sheet's foot, which a toast is lifted above: a composer, the Review foot. */
+const SHEET_FEET = '.tm-composer, .tm-review__foot';
+/** The toast's place at rest above the window's bottom edge. */
+const TOAST_INSET = 24;
+const TOAST_GAP = 8;
+
+/**
+ * The one toast, at the window's bottom center, lifted above a control at the foot beneath it so it
+ * never covers one (DESIGN.md 6.5). A new toast replaces the one shown, which leaves as it enters.
+ */
+export function GlobalNotifier({ notifications, onAction, onHold }: {
+  notifications: AppNotification[];
+  onAction(id: string): void;
+  /** Whether the pointer or the focus is on the toast, which then stands until it is let go. */
+  onHold(id: string, held: boolean): void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = notifications.filter((notification) => !notification.leaving).at(-1);
+  // Measured once as each toast enters: where it would stand, and the top of any foot under it.
+  useLayoutEffect(() => {
+    const notifier = ref.current;
+    const toast = notifier?.lastElementChild;
+    if (!notifier || !shown || !toast) return;
+    const width = toast.getBoundingClientRect().width;
+    const left = (window.innerWidth - width) / 2;
+    const tops = [...document.querySelectorAll(SHEET_FEET)].map((foot) => foot.getBoundingClientRect())
+      .filter((rect) => rect.height > 0 && rect.right > left && rect.left < left + width && rect.bottom > window.innerHeight - TOAST_INSET - TOAST_GAP)
+      .map((rect) => rect.top);
+    const bottom = tops.length ? Math.max(TOAST_INSET, window.innerHeight - Math.min(...tops) + TOAST_GAP) : TOAST_INSET;
+    notifier.style.setProperty('--tm-notifier-bottom', `${bottom}px`);
+  }, [shown?.id]);
   return (
-    <div className="tm-notifier" aria-live="polite" aria-atomic="false">
+    <div ref={ref} className="tm-notifier" aria-live="polite" aria-atomic="false">
       {notifications.map((notification) => (
-        <div
-          className={`tm-notifier__item tm-notifier__item--${notification.tone}`}
-          key={notification.id}
-          data-leaving={notification.leaving ? '' : undefined}
-        >
-          <StatusGlyph
-            kind={
-              notification.tone === 'success'
-                ? 'verified'
-                : notification.tone === 'error'
-                  ? 'blocked'
-                  : 'idle'
-            }
-          />
-          <strong>{notification.message}</strong>
-        </div>
+        <Toast key={notification.id} notification={notification} onAction={onAction} onHold={onHold} />
       ))}
+    </div>
+  );
+}
+
+function Toast({ notification, onAction, onHold }: {
+  notification: AppNotification;
+  onAction(id: string): void;
+  onHold(id: string, held: boolean): void;
+}) {
+  const presence = usePresence(!notification.leaving);
+  const held = useRef({ pointer: false, focus: false });
+  const hold = (part: 'pointer' | 'focus', value: boolean) => {
+    held.current = { ...held.current, [part]: value };
+    onHold(notification.id, held.current.pointer || held.current.focus);
+  };
+  if (!presence.mounted) return null;
+  return (
+    <div
+      className={`tm-notifier__item tm-notifier__item--${notification.tone}`}
+      {...presence.props}
+      onPointerEnter={() => hold('pointer', true)}
+      onPointerLeave={() => hold('pointer', false)}
+      onFocus={() => hold('focus', true)}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) hold('focus', false); }}
+    >
+      <StatusGlyph
+        kind={
+          notification.tone === 'success'
+            ? 'verified'
+            : notification.tone === 'error'
+              ? 'blocked'
+              : 'idle'
+        }
+      />
+      <strong>{notification.message}</strong>
+      {notification.action ? (
+        <button type="button" className="ghost-button button--sm" onClick={() => onAction(notification.id)}>
+          {notification.action.label}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -284,11 +367,11 @@ export function DesignExternalLinkModal({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const submittingRef = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const open = useAction();
+  const busy = Boolean(open.running);
   const [expired, setExpired] = useState(false);
-  const [error, setError] = useState<string>();
 
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef: panelRef,
     initialFocusRef: cancelRef,
@@ -298,30 +381,20 @@ export function DesignExternalLinkModal({
   });
 
   const confirm = async () => {
-    if (submittingRef.current || expired) return;
-    submittingRef.current = true;
-    setBusy(true);
-    setError(undefined);
-    try {
-      const opened = await onConfirm();
-      if (opened) {
-        onCancel();
-      } else {
-        submittingRef.current = false;
-        setBusy(false);
-        setExpired(true);
-        setError('This link request expired. Close this dialog and select the link again.');
-      }
-    } catch {
-      submittingRef.current = false;
-      setBusy(false);
-      setError('Task Monki could not open this site. Try again or cancel.');
+    const opened = await onConfirm().catch(() => {
+      throw new Error('Task Monki could not open this site. Try again or cancel.');
+    });
+    if (opened) {
+      onCancel();
+      return;
     }
+    setExpired(true);
+    throw new Error('This link request expired. Close this dialog and select the link again.');
   };
 
   return (
     <div
-      className="tm-modal"
+      {...presence} className="tm-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="design-external-link-title"
@@ -342,11 +415,7 @@ export function DesignExternalLinkModal({
           <strong>{destinationHost}</strong>
         </div>
         <p>Only open destinations that you trust.</p>
-        {error ? (
-          <p className="tm-error tm-modal__error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <ActionError error={open.error} className="tm-modal__error" />
         <div className="tm-modal__actions">
           <button
             ref={cancelRef}
@@ -357,14 +426,8 @@ export function DesignExternalLinkModal({
           >
             {expired ? 'Close' : 'Cancel'}
           </button>
-          <button
-            type="button"
-            className="primary-button"
-            disabled={busy || expired}
-            onClick={() => void confirm()}
-          >
-            {busy ? 'Opening…' : 'Open site'}
-          </button>
+          <ActionButton action={open} className="primary-button" label="Open site" busyLabel="Opening…" disabled={busy || expired}
+            onRun={confirm} />
         </div>
       </div>
     </div>
@@ -399,6 +462,7 @@ export function PrepareWorktreeModal({
   const selectedBase = inspection.bases.find(
     (candidate) => candidate.refName === selectedBaseRef
   );
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef: panelRef,
     initialFocusRef: selectRef,
@@ -407,6 +471,7 @@ export function PrepareWorktreeModal({
     busy,
     onClose: onCancel
   });
+  const pending = usePending(busy);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!busy && selectedBase) {
@@ -416,7 +481,7 @@ export function PrepareWorktreeModal({
 
   return (
     <div
-      className="tm-modal"
+      {...presence} className="tm-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="prepare-worktree-title"
@@ -473,8 +538,8 @@ export function PrepareWorktreeModal({
           <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="primary-button" disabled={busy || !selectedBase}>
-            {busy ? 'Preparing…' : 'Prepare worktree'}
+          <button type="submit" className="primary-button" disabled={!busy && !selectedBase} aria-busy={busy || undefined}>
+            <StackedLabel shown={pending ? 'Preparing…' : 'Prepare worktree'} labels={['Prepare worktree', 'Preparing…']} centred />
           </button>
         </div>
       </form>
@@ -518,6 +583,9 @@ export function RecoverWorktreeModal({
   const confirmRef = useRef<HTMLButtonElement>(null);
   const retry = inspection.worktree.status === 'ERROR';
   const title = retry ? 'Retry worktree setup' : 'Restore worktree';
+  const busyTitle = retry ? 'Retrying…' : 'Restoring…';
+  const pending = usePending(busy);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef: panelRef,
     initialFocusRef: confirmRef,
@@ -528,7 +596,7 @@ export function RecoverWorktreeModal({
   });
 
   return (
-    <div className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="recover-worktree-title">
+    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="recover-worktree-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
       <form
         ref={panelRef}
@@ -580,8 +648,8 @@ export function RecoverWorktreeModal({
           <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>
             Cancel
           </button>
-          <button ref={confirmRef} type="submit" className="primary-button" disabled={busy}>
-            {busy ? (retry ? 'Retrying…' : 'Restoring…') : title}
+          <button ref={confirmRef} type="submit" className="primary-button" aria-busy={busy || undefined}>
+            <StackedLabel shown={pending ? busyTitle : title} labels={[title, busyTitle]} centred />
           </button>
         </div>
       </form>
@@ -602,9 +670,11 @@ export function RepositoryDisconnectModal({
   onConfirm(): Promise<void>;
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
-  const [busy, setBusy] = useState(false);
+  const disconnect = useAction();
+  const busy = Boolean(disconnect.running);
   const panelRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef: panelRef,
     initialFocusRef: cancelRef,
@@ -612,18 +682,9 @@ export function RepositoryDisconnectModal({
     busy,
     onClose: onCancel
   });
-  const submit = async () => {
-    if (impact.blockingReason) return;
-    setBusy(true);
-    try {
-      await onConfirm();
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <div
-      className="tm-modal"
+      {...presence} className="tm-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="disconnect-repository-title"
@@ -653,7 +714,7 @@ export function RepositoryDisconnectModal({
             }
           ]}
         />
-        {impact.blockingReason ? <div className="tm-error">{impact.blockingReason}</div> : null}
+        {impact.blockingReason ? <div className="tm-error">{impact.blockingReason}</div> : <ActionError error={disconnect.error} />}
         <div className="tm-modal__actions">
           <button
             ref={cancelRef}
@@ -664,14 +725,8 @@ export function RepositoryDisconnectModal({
           >
             Cancel
           </button>
-          <button
-            type="button"
-            className="danger-button"
-            disabled={busy || Boolean(impact.blockingReason)}
-            onClick={() => void submit()}
-          >
-            {busy ? 'Disconnecting…' : 'Disconnect repository'}
-          </button>
+          <ActionButton action={disconnect} className="danger-button" label="Disconnect repository" busyLabel="Disconnecting…"
+            disabled={Boolean(impact.blockingReason)} onRun={onConfirm} />
         </div>
       </div>
     </div>
@@ -694,12 +749,14 @@ export function DeleteTaskModal({
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
   const [removeWorktree, setRemoveWorktree] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const deletion = useAction();
+  const busy = Boolean(deletion.running);
   const panelRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const worktreeRemoval = describeWorktreeRemoval(worktree, gitSnapshot);
   const canRemoveWorktree = worktreeRemoval.status === 'available';
 
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef: panelRef,
     initialFocusRef: cancelRef,
@@ -710,7 +767,6 @@ export function DeleteTaskModal({
 
   useEffect(() => {
     setRemoveWorktree(false);
-    setBusy(false);
   }, [task.id]);
 
   useEffect(() => {
@@ -719,15 +775,8 @@ export function DeleteTaskModal({
     }
   }, [canRemoveWorktree]);
 
-  const submit = () => {
-    setBusy(true);
-    void onConfirm(removeWorktree).catch(() => {
-      setBusy(false);
-    });
-  };
-
   return (
-    <div className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-task-title">
+    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-task-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
       <div ref={panelRef} className="tm-modal__panel tm-delete-modal" tabIndex={-1}>
         <h3 id="delete-task-title">Delete task #{formatShortId(task.id)}</h3>
@@ -776,6 +825,7 @@ export function DeleteTaskModal({
           </span>
         </label>
 
+        <ActionError error={deletion.error} />
         <div className="tm-modal__actions">
           <button
             ref={cancelRef}
@@ -786,9 +836,8 @@ export function DeleteTaskModal({
           >
             Cancel
           </button>
-          <button type="button" className="danger-button" disabled={busy} onClick={submit}>
-            {busy ? 'Deleting…' : 'Delete task'}
-          </button>
+          <ActionButton action={deletion} className="danger-button" label="Delete task" busyLabel="Deleting…"
+            onRun={() => onConfirm(removeWorktree)} />
         </div>
       </div>
     </div>

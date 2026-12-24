@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TaskCommit, TaskCommitDiffResult, TaskCommitsResult } from '../../shared/contracts';
-import { taskManagerApi } from '../api/taskManagerClient';
 import { inspectGitDiffEvidence, type DiffFile } from '../model/diffEvidence';
+import { useReviewData } from './reviewData';
 
 const NO_COMMITS: { commits: readonly TaskCommit[]; total: number } = { commits: [], total: 0 };
 
@@ -12,15 +12,16 @@ const NO_COMMITS: { commits: readonly TaskCommit[]; total: number } = { commits:
  */
 export function useTaskCommits(taskId: string, gitSnapshotId: string | undefined): { commits: readonly TaskCommit[]; total: number } {
   const [result, setResult] = useState<TaskCommitsResult>();
+  const { listTaskCommits } = useReviewData();
   useEffect(() => {
     if (!gitSnapshotId) return;
     let canceled = false;
-    void taskManagerApi.listTaskCommits({ taskId, gitSnapshotId }).then(
+    void listTaskCommits({ taskId, gitSnapshotId }).then(
       (value) => { if (!canceled) setResult(value); },
       () => { if (!canceled) setResult({ status: 'UNAVAILABLE' }); }
     );
     return () => { canceled = true; };
-  }, [gitSnapshotId, taskId]);
+  }, [gitSnapshotId, taskId, listTaskCommits]);
   return gitSnapshotId && result?.status === 'READY' ? result : NO_COMMITS;
 }
 
@@ -41,10 +42,11 @@ export function useCommitChange(taskId: string, gitSnapshotId: string | undefine
   const [result, setResult] = useState<{ sha: string; value: TaskCommitDiffResult }>();
   // The commit whose change was read whole: a new capture reads it again only if it could not be read.
   const read = useRef<string>(undefined);
+  const { readTaskCommitDiff } = useReviewData();
   useEffect(() => {
     if (!gitSnapshotId || !sha || read.current === `${taskId}:${sha}`) return;
     let canceled = false;
-    void taskManagerApi.readTaskCommitDiff({ taskId, gitSnapshotId, sha }).then(
+    void readTaskCommitDiff({ taskId, gitSnapshotId, sha }).then(
       (value) => {
         if (canceled) return;
         setResult({ sha, value });
@@ -53,7 +55,7 @@ export function useCommitChange(taskId: string, gitSnapshotId: string | undefine
       () => { if (!canceled) setResult({ sha, value: { status: 'UNAVAILABLE', reason: 'UNREADABLE' } }); }
     );
     return () => { canceled = true; };
-  }, [gitSnapshotId, sha, taskId]);
+  }, [gitSnapshotId, sha, taskId, readTaskCommitDiff]);
   return useMemo(() => {
     if (!result) return undefined;
     const { value } = result;

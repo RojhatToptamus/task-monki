@@ -1,32 +1,38 @@
 import { useState, type ComponentProps } from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import { EMPTY_REVIEW_DRAFT, REVIEW_REQUEST_ITEM_LIMIT, type AgentModel, type AgentRuntimeState } from '../../shared/contracts';
 import type { PullRequestCheckLog } from '../../shared/pullRequestActions';
 import { makeAgentItemRecord, makeGitSnapshotRecord, makeRunRecord, makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
-import { taskManagerApi } from '../api/taskManagerClient';
-import { TaskDetail } from './TaskDetail';
+import { TaskDetail, type TaskDriveActions } from './TaskDetail';
+import { renderWithHost, runnerFacts, testHost } from '../../testSupport/hostTestKit';
+import type { RendererOperations } from '../../shared/host/operations';
+import type { HostFacts } from '../api/hostClient';
 
-vi.mock('../api/taskManagerClient', () => ({
-  taskManagerApi: { getApplicationPreview: vi.fn(async () => ({ name: 'fixture', hasConfigurationFile: true })), readArtifact: vi.fn(async () => 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n'), readReviewChanges: vi.fn(async () => ({ status: 'UNAVAILABLE', reason: 'NOT_RECORDED' })), listTaskCommits: vi.fn(async () => ({ status: 'UNAVAILABLE' })) }
-}));
+const hostOps = { getApplicationPreview: vi.fn(async () => ({ name: 'fixture', hasConfigurationFile: true })), readArtifact: vi.fn(async () => 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n'), readReviewChanges: vi.fn(async () => ({ status: 'UNAVAILABLE', reason: 'NOT_RECORDED' })), listTaskCommits: vi.fn(async () => ({ status: 'UNAVAILABLE' })) } as unknown as RendererOperations;
 
-function detailProps(): ComponentProps<typeof TaskDetail> {
+function detailProps(): ComponentProps<typeof TaskDetail> & {
+  attachmentOptions: NonNullable<ComponentProps<typeof TaskDetail>['attachmentOptions']>;
+  drive: TaskDriveActions;
+} {
   return {
+    drive: { onStart: vi.fn(), onCancel: vi.fn(), onSteer: vi.fn(), onContinue: vi.fn(), onSendReviewRequest: vi.fn(), onRetry: vi.fn(), onRespondToInteraction: vi.fn(), onQueueInstruction: vi.fn(), onEditInstruction: vi.fn(), onSendInstruction: vi.fn(), onReview: vi.fn(), onTransition: vi.fn(), onReopen: vi.fn(), onCreatePullRequest: vi.fn(), onRefreshGitHub: vi.fn() },
     attachmentOptions: { enabled: true, onStageBatch: vi.fn(), onDiscard: vi.fn() },
-    agentInstructions: [], agentDraft: '', onPrepareTaskAgent: vi.fn(), onSavePrompt: vi.fn(), onReadAttachment: vi.fn(), onAgentDraftChange: vi.fn(), onFlushAgentDraft: vi.fn(), reviewDraft: EMPTY_REVIEW_DRAFT, onReviewDraftChange: vi.fn(), onQueueInstruction: vi.fn(), onEditInstruction: vi.fn(), onSendInstruction: vi.fn(),
+    agentInstructions: [], agentDraft: '', onPrepareTaskAgent: vi.fn(), onSavePrompt: vi.fn(), onReadAttachment: vi.fn(), onAgentDraftChange: vi.fn(), onFlushAgentDraft: vi.fn(), reviewDraft: EMPTY_REVIEW_DRAFT, onReviewDraftChange: vi.fn(),
     task: makeTaskRecord({ workflowPhase: 'IN_PROGRESS', currentWorktreeId: 'worktree-1', currentIterationId: 'iteration-1', projection: { worktree: 'PRESENT', git: 'DIRTY' } }),
-    repository: { id: 'repository-1', kind: 'USER_REGISTERED', name: 'Project', path: '/tmp/project', status: 'AVAILABLE', remotes: [], createdAt: TEST_NOW, updatedAt: TEST_NOW },
+    repository: { id: 'repository-1', kind: 'FOLDER', name: 'Project', path: '/tmp/project', status: 'AVAILABLE', remotes: [], createdAt: TEST_NOW, updatedAt: TEST_NOW },
     worktree: { id: 'worktree-1', taskId: 'task-1', repositoryId: 'repository-1', iterationId: 'iteration-1', ownership: 'EXTERNAL', worktreePath: '/tmp/project', branchName: 'feature', baseRef: 'main', baseSha: 'abc123', status: 'PRESENT', createdAt: TEST_NOW, updatedAt: TEST_NOW },
     gitSnapshot: makeGitSnapshotRecord({ status: 'DIRTY', untrackedCount: 1 }),
-    gitSnapshots: [], events: [], runs: [], sessions: [], items: [], goalSnapshots: [], planRevisions: [], usageSnapshots: [], settingsObservations: [], subagentObservations: [], artifacts: [], attachments: [], interactions: [],
-    onPrepareWorktree: vi.fn(), onRestoreWorktree: vi.fn(), onStart: vi.fn(), onCancel: vi.fn(), onSteer: vi.fn(), onContinue: vi.fn(), onSendReviewRequest: vi.fn(), onRetry: vi.fn(), onReview: vi.fn(), onSyncAgentGoal: vi.fn(), onUpdateAgentNativeSession: vi.fn(), onRespondToInteraction: vi.fn(), onCreateDeliveryCommit: vi.fn(), onCreatePullRequest: vi.fn(), onRefreshGitHub: vi.fn(), onTransition: vi.fn(), onArchive: vi.fn(), onRequestDelete: vi.fn(), onModalOpenChange: vi.fn(),
+    gitSnapshots: [], events: [], runs: [], sessions: [], items: [], planRevisions: [], usageSnapshots: [], settingsObservations: [], subagentObservations: [], artifacts: [], attachments: [], interactions: [],
+    onPrepareWorktree: vi.fn(), onRestoreWorktree: vi.fn(), onUpdateAgentNativeSession: vi.fn(), onCreateDeliveryCommit: vi.fn(), onArchive: vi.fn(), onRequestDelete: vi.fn(), onModalOpenChange: vi.fn(),
     onListExistingWorktrees: vi.fn(async () => []), onReconnectWorktree: vi.fn(), onUpdateWorktreeComparison: vi.fn(), onRefreshEvidence: vi.fn(),
     onSyncPullRequest: vi.fn(), onMarkPullRequestReady: vi.fn(), onReadPullRequestMergeOptions: vi.fn(), onMergePullRequest: vi.fn(), onReplyToPullRequest: vi.fn(), onResolvePullRequestDiscussion: vi.fn(), onRerunPullRequestChecks: vi.fn(), onReadPullRequestCheckLogs: vi.fn(async () => []), onMergePullRequestUpdate: vi.fn()
   };
 }
+
+const render = renderWithHost(testHost(hostOps));
 
 describe('imported task actions', () => {
   it('keeps the detached Preview conversation out of implementation activity', () => {
@@ -53,7 +59,7 @@ describe('imported task actions', () => {
     props.run = makeRunRecord({ id: 'run-1', status: 'COMPLETED', afterGitSnapshotId: captured.id });
     props.runs = [props.run];
     props.gitSnapshots = [captured];
-    props.artifacts = [{ id: 'diff-captured', taskId: 'task-1', kind: 'diff', path: '/tmp/captured.diff', byteCount: 120, createdAt: TEST_NOW, updatedAt: TEST_NOW }];
+    props.artifacts = [{ id: 'diff-captured', taskId: 'task-1', kind: 'diff', byteCount: 120, createdAt: TEST_NOW, updatedAt: TEST_NOW }];
     const view = render(<TaskDetail {...props} />);
     fireEvent.click(await screen.findByText('1 file changed'));
     fireEvent.click(screen.getByRole('button', { name: 'View diff' }));
@@ -83,7 +89,7 @@ describe('imported task actions', () => {
     fireEvent.click(start);
     fireEvent.change(screen.getByRole('textbox', { name: 'What should the agent do?' }), { target: { value: 'Fix the imported validation bug.' } });
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Start implementation' }));
-    await waitFor(() => expect(props.onStart).toHaveBeenCalledWith(
+    await waitFor(() => expect(props.drive.onStart).toHaveBeenCalledWith(
       'task-1',
       'Fix the imported validation bug.',
       props.task!.agentSettings,
@@ -91,9 +97,41 @@ describe('imported task actions', () => {
     ));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Run agent review' }));
-    await waitFor(() => expect(props.onReview).toHaveBeenCalledWith(undefined));
-    expect(props.onTransition).not.toHaveBeenCalled();
+    await waitFor(() => expect(props.drive.onReview).toHaveBeenCalledWith(undefined));
+    expect(props.drive.onTransition).not.toHaveBeenCalled();
     expect(props.onPrepareWorktree).not.toHaveBeenCalled();
+  });
+
+  it('starts a task on a connected ChatGPT plan while the person\'s own Codex login is signed out', () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const place = { kind: 'THIS_COMPUTER' } as const;
+    // Codex's own readiness is the person's own login's: signed out.
+    const signedOut: AgentRuntimeState = {
+      preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, capabilities: codexCapabilities(),
+        readiness: createRuntimeReadiness('AUTHENTICATION_REQUIRED', 'Sign in to Codex before starting a task.', { checks: { authentication: 'REQUIRED' } }) },
+      models: [], refreshedAt: TEST_NOW
+    };
+    const onConnections = (connectionId?: string) => {
+      const props = detailProps();
+      props.task = makeTaskRecord({ ...props.task, agentSettings: { ...props.task!.agentSettings, ...(connectionId ? { connectionId } : {}) } });
+      props.runtimeState = signedOut;
+      props.connections = [
+        { id: 'conn-chatgpt', kind: 'chatgpt-plan', runtimeId: 'codex', place, state: 'connected', runningTurns: 0, forgettable: false },
+        { id: 'system:codex', kind: 'system', runtimeId: 'codex', place, state: 'expired', runningTurns: 0, forgettable: false }
+      ];
+      props.connectionCatalogs = [
+        { connectionId: 'conn-chatgpt', runtimeId: 'codex', models: [], state: 'connected', startable: true },
+        { connectionId: 'system:codex', runtimeId: 'codex', models: [], state: 'expired', startable: false, unavailableReason: 'Sign in to Codex before starting a task.' }
+      ];
+      return props;
+    };
+    const view = render(<TaskDetail {...onConnections('conn-chatgpt')} />);
+    expect((screen.getByRole('button', { name: 'Start implementation' }) as HTMLButtonElement).disabled).toBe(false);
+    view.unmount();
+    // Named nowhere, the task runs on the person's own login, which waits for its sign-in.
+    render(<TaskDetail {...onConnections()} />);
+    expect((screen.getByRole('button', { name: 'Start implementation' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByText('Sign in to Codex before starting a task.').length).toBeGreaterThan(0);
   });
 
   it('changes the comparison beside the diff, retains failed input, and restores focus on cancellation', async () => {
@@ -130,7 +168,7 @@ describe('imported task actions', () => {
     props.worktree = { ...props.worktree!, baseRef: 'HEAD' };
     props.task = makeTaskRecord({ ...props.task, projection: { worktree: 'PRESENT', git: 'CLEAN' } });
     props.gitSnapshot = makeGitSnapshotRecord({ status: 'CLEAN', baseRef: 'HEAD', commitsAheadOfBase: 0, committedDiffFileCount: 0 });
-    props.onCreatePullRequest = vi.fn().mockRejectedValueOnce(new Error('Target branch was not found.')).mockResolvedValue(undefined);
+    props.drive.onCreatePullRequest = vi.fn().mockRejectedValueOnce(new Error('Target branch was not found.')).mockResolvedValue(undefined);
     render(<TaskDetail {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Create draft PR' }));
     const dialog = screen.getByRole('dialog', { name: 'Create draft PR' });
@@ -145,7 +183,7 @@ describe('imported task actions', () => {
     fireEvent.change(target, { target: { value: 'release/next' } });
     fireEvent.click(submit);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(props.onCreatePullRequest).toHaveBeenLastCalledWith('task-1', props.task!.title, 'release/next', undefined);
+    expect(props.drive.onCreatePullRequest).toHaveBeenLastCalledWith('task-1', props.task!.title, 'release/next', undefined);
     expect(props.onUpdateWorktreeComparison).not.toHaveBeenCalled();
   });
 
@@ -181,8 +219,8 @@ describe('imported task actions', () => {
     expect(screen.queryAllByRole('button', { name: 'Request changes' }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
     expect(screen.getByRole('article', { name: 'Major finding: Invalid input accepted' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Dismiss this finding' })).toBeNull();
-    expect(props.onStart).not.toHaveBeenCalled();
-    expect(props.onContinue).not.toHaveBeenCalled();
+    expect(props.drive.onStart).not.toHaveBeenCalled();
+    expect(props.drive.onContinue).not.toHaveBeenCalled();
   });
 
   it('starts a detached review without a source run and routes findings to the first coding instruction', async () => {
@@ -191,7 +229,7 @@ describe('imported task actions', () => {
     props.task!.workflowPhase = 'REVIEW';
     const mounted = render(<TaskDetail {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Run agent review' }));
-    await waitFor(() => expect(props.onReview).toHaveBeenCalledWith(undefined));
+    await waitFor(() => expect(props.drive.onReview).toHaveBeenCalledWith(undefined));
     mounted.unmount();
     props.task = makeTaskRecord({ ...props.task, projection: { ...props.task!.projection, agentReview: {
       status: 'NEEDS_CHANGES', runId: 'review-1', result: { schemaVersion: 'agent-review/v1', verdict: 'NEEDS_CHANGES', summary: 'Fix validation.', findings: [{ id: 'finding-1', severity: 'MAJOR', title: 'Invalid input accepted', explanation: 'Reject an invalid value.', path: 'src/input.ts', line: 1 }] }
@@ -202,13 +240,13 @@ describe('imported task actions', () => {
     expect(await screen.findByRole('tab', { name: 'Review', selected: true })).toBeDefined();
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Request changes' })).getByRole('button', { name: 'Request changes' }));
     // The first turn carries the request item by item, so its answers read as a round.
-    await waitFor(() => expect(props.onStart).toHaveBeenCalledWith(
+    await waitFor(() => expect(props.drive.onStart).toHaveBeenCalledWith(
       'task-1',
       expect.stringContaining('Invalid input accepted'),
       props.task!.agentSettings,
       expect.objectContaining({ reviewRunId: 'review-1', items: [expect.objectContaining({ number: 1, kind: 'FINDING', findingId: 'finding-1' })] })
     ));
-    expect(props.onContinue).not.toHaveBeenCalled();
+    expect(props.drive.onContinue).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Commit' })).toBeNull();
   });
 });
@@ -259,10 +297,11 @@ describe('Overview decision slot', () => {
     render(<TaskDetail {...props} />);
     const slot = screen.getByRole('region', { name: 'Current step' });
     expect(screen.getAllByRole('button', { name: 'Create draft PR' })).toHaveLength(1);
-    const labels = within(slot).getAllByRole('button').map((button) => button.textContent);
-    // A way forward comes before marking done despite open evidence, the override.
-    expect(labels.indexOf('Create draft PR')).toBeGreaterThan(-1);
-    expect(labels.indexOf('Create draft PR')).toBeLessThan(labels.indexOf('Mark done anyway'));
+    // A way forward stands in the panel; marking done despite open evidence, the override, waits under More.
+    expect(within(slot).getByRole('button', { name: 'Create draft PR' })).toBeTruthy();
+    expect(within(slot).queryByRole('button', { name: 'Mark done anyway' })).toBeNull();
+    fireEvent.keyDown(within(slot).getByRole('button', { name: 'More actions' }), { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Mark done anyway' })).toBeTruthy();
   });
 
   it('keeps Create draft PR in PR Status while another step holds the Now panel', () => {
@@ -287,7 +326,7 @@ describe('Overview decision slot', () => {
     props.task = makeTaskRecord({ ...props.task, workflowPhase: 'READY', projection: { worktree: 'PRESENT', git: 'COMMITTED_UNPUSHED' } });
     props.gitSnapshot = makeGitSnapshotRecord({ status: 'COMMITTED_UNPUSHED', commitsAheadOfBase: 1, committedDiffFileCount: 1 });
     let finishRefresh!: () => void;
-    props.onRefreshGitHub = vi.fn(() => new Promise<void>((resolve) => { finishRefresh = resolve; }));
+    props.drive.onRefreshGitHub = vi.fn(() => new Promise<void>((resolve) => { finishRefresh = resolve; }));
     render(<TaskDetail {...props} />);
     const card = screen.getByRole('region', { name: 'Pull request' });
     const create = within(card).getByRole('button', { name: 'Create draft PR' }) as HTMLButtonElement;
@@ -298,9 +337,9 @@ describe('Overview decision slot', () => {
     const reason = document.getElementById(create.getAttribute('aria-describedby')!)?.textContent;
     expect(reason).toBeTruthy();
     expect(within(card).getAllByText(reason!)).toHaveLength(1);
-    // The disabled Refresh points at the same reason rather than stating it again.
-    expect(within(card).getByRole('button', { name: 'Refresh pull request' }).getAttribute('aria-describedby'))
-      .toBe(create.getAttribute('aria-describedby'));
+    // The pressed Refresh is the one that runs: it holds its press and states no reason of its own.
+    const refresh = within(card).getByRole('button', { name: 'Refresh pull request' }) as HTMLButtonElement;
+    expect([refresh.disabled, refresh.getAttribute('aria-busy'), refresh.getAttribute('aria-describedby')]).toEqual([false, 'true', null]);
 
     await act(async () => finishRefresh());
     expect(create.disabled).toBe(false);
@@ -317,14 +356,111 @@ describe('Overview decision slot', () => {
     render(<TaskDetail {...props} />);
     const slot = screen.getByRole('region', { name: 'Current step' });
     // Done is the remaining step, but marking it despite open evidence is the
-    // owner's override: offered, never promoted to the recommended action.
-    expect(within(slot).getByRole('button', { name: 'Mark done anyway' }).className).not.toContain('primary-button');
+    // owner's override: offered under More, never promoted to the recommended action.
+    expect(within(slot).queryByRole('button', { name: 'Mark done anyway' })).toBeNull();
+    fireEvent.keyDown(within(slot).getByRole('button', { name: 'More actions' }), { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Mark done anyway' })).toBeTruthy();
     expect(within(slot).queryByRole('button', { name: 'Run agent review' })).toBeNull();
   });
 });
 
+// Catches an Overview Start that ignores the new worktree's setup, which the Agent tab's waits for, or that
+// opens the Agent tab before the start, so a refusal shows nowhere.
+describe('Start implementation on the Overview', () => {
+  function ready() {
+    const props = detailProps();
+    props.worktree = { ...props.worktree!, ownership: 'MANAGED', status: 'PRESENT' };
+    props.task = makeTaskRecord({ ...props.task, workflowPhase: 'READY', prompt: 'Add pagination.', projection: { worktree: 'PRESENT' } });
+    return props;
+  }
+  const start = () => within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Start implementation' }) as HTMLButtonElement;
+
+  it('waits for the new worktree\'s setup, as the Agent tab does', () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const props = ready();
+    props.worktree = { ...props.worktree!, setup: { environment: {}, status: 'RUNNING' } };
+    render(<TaskDetail {...props} />);
+    expect(start().disabled).toBe(true);
+    expect(screen.getAllByText('Setup is running.').length).toBeGreaterThan(0);
+  });
+
+  it('stays on the Overview and says why when the host refuses the start', async () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const props = ready();
+    props.drive.onStart = vi.fn(async () => { throw new Error('The runner did not start the agent.'); });
+    render(<TaskDetail {...props} />);
+    fireEvent.click(start());
+    expect(await screen.findByText('The runner did not start the agent.')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('the same page on each host', () => {
+  /** A completed first turn whose work is committed, before a pull request exists. */
+  function delivered() {
+    const props = detailProps();
+    props.worktree = { ...props.worktree!, ownership: 'MANAGED', status: 'PRESENT' };
+    props.gitSnapshot = makeGitSnapshotRecord({ status: 'COMMITTED_UNPUSHED', commitsAheadOfBase: 1, committedDiffFileCount: 1 });
+    props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', currentRunId: 'run-1',
+      projection: { worktree: 'PRESENT', git: 'COMMITTED_UNPUSHED', agentRun: 'COMPLETED' } });
+    props.run = makeRunRecord({ id: 'run-1', status: 'COMPLETED' });
+    props.runs = [props.run];
+    return props;
+  }
+  const menuItems = async () => {
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Task options for/u }), { key: 'ArrowDown' });
+    return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+  };
+
+  it('titles a draft pull request first on every host, and offers This computer\'s owner the checkout\'s own steps', async () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const local = delivered();
+    const inspectOpenTarget = vi.fn(async () => { throw new Error('No apps here.'); });
+    const mac = renderWithHost(testHost({ ...hostOps, inspectOpenTarget }))(<TaskDetail {...local} />);
+    expect(await menuItems()).toEqual(expect.arrayContaining(['Debug']));
+    // The checkout is This computer's: the menu asks which apps open it.
+    expect(inspectOpenTarget).toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    fireEvent.click(within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Create draft PR' }));
+    expect(await screen.findByRole('dialog', { name: 'Create draft PR' })).toBeTruthy();
+    expect(local.drive.onCreatePullRequest).not.toHaveBeenCalled();
+    mac.unmount();
+
+    const shared = delivered();
+    const person = (personId: string, displayName: string) => ({ kind: 'PERSON' as const, personId, displayName, verifiedBy: 'HUB_TOKEN' as const });
+    shared.deliveryRequesters = { requestedBy: person('usr_dana', 'Dana Reyes'), requestAuthors: [person('usr_lee', 'lee@example.invalid')] };
+    const openOnRunner = vi.fn(async () => { throw new Error('No apps here.'); });
+    renderWithHost(testHost({ ...hostOps, inspectOpenTarget: openOnRunner }, { facts: runnerFacts() }))(<TaskDetail {...shared} />);
+    // Debug reads a runner task's provider messages too; its checkout is the runner's, which opens in no app here.
+    expect(await menuItems()).toEqual(expect.arrayContaining(['Debug']));
+    expect(openOnRunner).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    // Who stands behind a runner's pull request is said where it goes out, not in the step that opens it.
+    const step = within(screen.getByRole('region', { name: 'Current step' }));
+    expect(step.queryByText(/Requested by|Authorized by/u)).toBeNull();
+    fireEvent.click(step.getByRole('button', { name: 'Create draft PR' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create draft PR' });
+    const fact = (label: string) => within(dialog).getByText(label).nextElementSibling?.textContent;
+    expect([fact('Requested by'), fact('Changes asked for by'), fact('Authorized by')]).toEqual(['Dana Reyes', 'lee', 'You']);
+    expect(shared.drive.onCreatePullRequest).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create draft PR' }));
+    await waitFor(() => expect(shared.drive.onCreatePullRequest).toHaveBeenCalledWith('task-1', expect.any(String), undefined, undefined));
+  });
+
+  it('gives a local task the older turns its pages hold, as a runner task has them', async () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const props = delivered();
+    const onLoad = vi.fn();
+    props.earlier = { loading: false, onLoad };
+    props.initialTab = 'agent';
+    render(<TaskDetail {...props} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Load earlier messages' }));
+    expect(onLoad).toHaveBeenCalledOnce();
+  });
+});
+
 describe('Pull request feedback', () => {
-  function feedbackDetail(threads: number, configure?: (props: ReturnType<typeof detailProps>) => void) {
+  function feedbackDetail(threads: number, configure?: (props: ReturnType<typeof detailProps>) => void, facts?: HostFacts) {
     HTMLElement.prototype.scrollTo = vi.fn();
     HTMLElement.prototype.scrollIntoView = vi.fn();
     const props = detailProps();
@@ -356,9 +492,17 @@ describe('Pull request feedback', () => {
       return <TaskDetail {...props} reviewDraft={draft} onReviewDraftChange={setDraft} />;
     }
     configure?.(props);
-    render(<Stateful />);
+    if (facts) renderWithHost(testHost(hostOps, { facts }))(<Stateful />);
+    else render(<Stateful />);
     return props;
   }
+
+  it('reads a runner task\'s pull request feedback through its host, as This computer\'s', async () => {
+    const props = feedbackDetail(1, undefined, runnerFacts());
+    expect(await screen.findByRole('region', { name: 'Current step' })).toBeDefined();
+    await waitFor(() => expect(props.onReadArtifact).toHaveBeenCalledWith('00000000-0000-4000-8000-0000000000fb'));
+    expect(await screen.findByRole('list', { name: 'Comments' })).toBeDefined();
+  });
 
   it('offers to address what reviewers left unresolved, and shows the request before anything is sent', async () => {
     const props = feedbackDetail(1);
@@ -374,9 +518,9 @@ describe('Pull request feedback', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Address comments' });
     expect(within(within(sheet).getByRole('region', { name: 'From GitHub' })).getByText('Handle a null layout.')).toBeDefined();
     // Nothing went to the agent: sending is the sheet's own step.
-    expect(props.onSendReviewRequest).not.toHaveBeenCalled();
+    expect(props.drive.onSendReviewRequest).not.toHaveBeenCalled();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Address comments' }));
-    await waitFor(() => expect(props.onSendReviewRequest).toHaveBeenCalledWith(
+    await waitFor(() => expect(props.drive.onSendReviewRequest).toHaveBeenCalledWith(
       'run-1',
       expect.stringContaining('----- BEGIN GITHUB REVIEW 00000000 -----'),
       expect.objectContaining({ items: [expect.objectContaining({ kind: 'DISCUSSION', discussionId: 'PRRT_1', author: 'alice' })] })
@@ -464,10 +608,17 @@ describe('Pull request feedback', () => {
     expect((screen.getByRole('textbox', { name: 'Reply to bob' }) as HTMLTextAreaElement).value).toBe('Typed for bob.');
   });
 
+  // Catches a dialog that takes its drafts as it opens, so alice's reply stays empty once the changes since
+  // the review are read.
   it('starts a reply from the head only for a thread whose file changed since the review the agent\'s Fixed followed', async () => {
-    const readChanges = vi.mocked(taskManagerApi.readReviewChanges);
-    readChanges.mockImplementation(async () => ({ status: 'READY', reviewRunId: 'review-1', tree: 'tree-1',
-      diff: 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n' }));
+    const readChanges = vi.mocked(hostOps.readReviewChanges);
+    let changesRead!: () => void;
+    const read = new Promise<void>((resolve) => { changesRead = resolve; });
+    readChanges.mockImplementation(async () => {
+      await read;
+      return { status: 'READY', reviewRunId: 'review-1', tree: 'tree-1',
+        diff: 'diff --git a/output.txt b/output.txt\n--- a/output.txt\n+++ b/output.txt\n@@ -1 +1 @@\n-old\n+new\n' };
+    });
     try {
       feedbackDetail(2, (configured) => {
         configured.onReadArtifact = vi.fn(async () => JSON.stringify({
@@ -493,10 +644,14 @@ describe('Pull request feedback', () => {
         } })];
       });
 
+      // The dialog opens while the changes since the review are still being read.
+      await waitFor(() => expect(readChanges).toHaveBeenCalled());
       fireEvent.click(await screen.findByRole('button', { name: 'Reply on GitHub' }));
       const dialog = await screen.findByRole('dialog', { name: 'Reply on GitHub' });
-      await waitFor(() => expect((within(dialog).getByRole('textbox', { name: 'Reply to @alice' }) as HTMLTextAreaElement).value)
-        .toBe('Changed in fffffff.'));
+      const alice = within(dialog).getByRole('textbox', { name: 'Reply to @alice' }) as HTMLTextAreaElement;
+      expect(alice.value).toBe('');
+      changesRead();
+      await waitFor(() => expect(alice.value).toBe('Changed in fffffff.'));
       // bob's file did not change since the review, so his reply is the person's to write; the agent's word is only quoted.
       expect((within(dialog).getByRole('textbox', { name: 'Reply to @bob' }) as HTMLTextAreaElement).value).toBe('');
       expect(within(dialog).getByText('Renamed it.')).toBeDefined();
@@ -514,7 +669,7 @@ describe('Pull request feedback', () => {
     expect((send as HTMLButtonElement).disabled).toBe(true);
     expect(document.getElementById(send.getAttribute('aria-describedby')!)?.textContent).toBe(`${REVIEW_REQUEST_ITEM_LIMIT + 1} items, ${REVIEW_REQUEST_ITEM_LIMIT} at most`);
     fireEvent.click(send);
-    expect(props.onSendReviewRequest).not.toHaveBeenCalled();
+    expect(props.drive.onSendReviewRequest).not.toHaveBeenCalled();
   });
 });
 
@@ -619,7 +774,7 @@ describe('Pull request steps', () => {
       .mockResolvedValueOnce({ ...update, conflicts: [] })
       .mockResolvedValueOnce({ ...update, conflicts: ['src/save.ts'] });
     const followUp = vi.fn(async () => undefined);
-    render(<TaskDetail {...props} onMergePullRequestUpdate={merge} onContinue={followUp} />);
+    render(<TaskDetail {...props} onMergePullRequestUpdate={merge} drive={{ ...props.drive!, onContinue: followUp }} />);
     const slot = screen.getByRole('region', { name: 'Current step' });
     const updateWithMain = within(slot).getByRole('button', { name: 'Update with main' }) as HTMLButtonElement;
 
@@ -634,6 +789,26 @@ describe('Pull request steps', () => {
     await waitFor(() => expect(followUp).toHaveBeenCalledTimes(1));
     expect(followUp).toHaveBeenCalledWith('run-1', expect.stringContaining('- `src/save.ts`'));
     expect(followUp).toHaveBeenCalledWith('run-1', expect.stringContaining('Do not run Git commands that change the repository'));
+  });
+
+  // Catches a pressed step that loses its press (disabled while it runs), runs twice, or says its failure nowhere or twice.
+  it('holds the pressed step while it runs, runs it once, and says its failure once under the step', async () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const props = movedBaseProps();
+    let refuse!: (reason: Error) => void;
+    const merge = vi.fn(() => new Promise<never>((_resolve, reject) => { refuse = reject; }));
+    render(<TaskDetail {...props} onMergePullRequestUpdate={merge} />);
+    const slot = screen.getByRole('region', { name: 'Current step' });
+    const updateWithMain = within(slot).getByRole('button', { name: 'Update with main' }) as HTMLButtonElement;
+    fireEvent.click(updateWithMain);
+    fireEvent.click(updateWithMain);
+    expect(merge).toHaveBeenCalledTimes(1);
+    expect([updateWithMain.disabled, updateWithMain.getAttribute('aria-busy')]).toEqual([false, 'true']);
+
+    await act(async () => refuse(new Error('main moved again.')));
+    expect(within(slot).getByRole('alert').textContent).toBe('main moved again.');
+    expect(screen.getAllByText('main moved again.')).toHaveLength(1);
+    expect(updateWithMain.getAttribute('aria-busy')).toBeNull();
   });
 
   it('names a merge the agent resolved as the work Push update finishes, not as conflicts', () => {
@@ -763,7 +938,7 @@ describe('Agent pre-run setup', () => {
     expect((editor as HTMLTextAreaElement).value).toContain(props.task!.prompt);
     // The handoff only drafts the prompt; starting stays the person's step.
     expect(screen.getByRole('button', { name: 'Start implementation' })).toBeTruthy();
-    expect(props.onStart).not.toHaveBeenCalled();
+    expect(props.drive.onStart).not.toHaveBeenCalled();
     expect(props.onAgentDraftChange).not.toHaveBeenCalled();
   });
 
@@ -782,7 +957,7 @@ describe('Agent pre-run setup', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
     const editor = screen.getByRole('textbox', { name: 'Task prompt' });
     fireEvent.change(editor, { target: { value: 'Use the revised request.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare worktree' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start implementation' }));
     await screen.findByText('Storage unavailable');
     expect(editor).toHaveProperty('value', 'Use the revised request.');
     expect(props.onPrepareWorktree).not.toHaveBeenCalled();
@@ -815,13 +990,43 @@ describe('Agent pre-run setup', () => {
     render(<TaskDetail {...props} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
     await screen.findByRole('button', { name: 'reference.png' });
-    expect(screen.getByRole('button', { name: 'Prepare worktree' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Start implementation' })).toHaveProperty('disabled', true);
     fireEvent.click(screen.getByRole('button', { name: 'Model: Test model via Codex' }));
     fireEvent.click(screen.getByRole('option', { name: 'Image model via Codex' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare worktree' })).toHaveProperty('disabled', false));
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare worktree' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start implementation' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: 'Start implementation' }));
     await waitFor(() => expect(props.onSavePrompt).toHaveBeenCalledWith('Describe the reference.', false, { attachmentDraftId: 'image-draft' }));
     expect(props.attachmentOptions.onStageBatch).not.toHaveBeenCalled();
+  });
+
+  it('restores a draft with more attachments than the host reads at once, one at a time', async () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const props = detailProps();
+    props.task = makeTaskRecord({ prompt: 'Read the notes.', workflowPhase: 'READY' });
+    props.worktree = undefined;
+    Object.assign(props, readyRuntime());
+    const names = ['one.txt', 'two.txt', 'three.txt'];
+    let reading = 0;
+    // As the host's attachment gate does: a third read while two are in flight is refused.
+    const onReadDraftAttachment = vi.fn(async (attachmentId: string) => {
+      if (reading >= 2) throw new Error('Too many attachment operations are in progress.');
+      reading += 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      reading -= 1;
+      return { attachmentId, displayName: attachmentId, kind: 'text' as const, mediaType: 'text/plain', byteCount: 1, bytes: new Uint8Array([65]).buffer };
+    });
+    props.attachmentOptions = {
+      ...props.attachmentOptions,
+      initialDraft: { id: 'notes-draft', createdAt: TEST_NOW, updatedAt: TEST_NOW,
+        attachments: names.map((name, ordinal) => ({ id: name, draftId: 'notes-draft', ordinal, displayName: name,
+          kind: 'text' as const, mediaType: 'text/plain', byteCount: 1, sha256: 'a'.repeat(64), createdAt: TEST_NOW })) },
+      onReadDraftAttachment
+    };
+    render(<TaskDetail {...props} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
+    for (const name of names) await screen.findByRole('button', { name });
+    expect(onReadDraftAttachment).toHaveBeenCalledTimes(3);
   });
 
   function readyRuntime(): { models: AgentModel[]; runtimes: AgentRuntimeState[] } {
@@ -851,7 +1056,7 @@ describe('Agent pre-run setup', () => {
     };
   }
 
-  it('shows the request and one prepare action before the first run', () => {
+  it('shows the request and one Start before the first run, which prepares the worktree and starts the turn in one press', async () => {
     HTMLElement.prototype.scrollTo = vi.fn();
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     const props = detailProps();
@@ -866,13 +1071,15 @@ describe('Agent pre-run setup', () => {
     const titlebar = document.body.appendChild(document.createElement('div'));
     render(<TaskDetail {...props} titlebarSlot={titlebar} />);
     // The Overview's decision slot holds the one setup step, above the request.
-    expect(screen.getAllByRole('button', { name: 'Prepare worktree' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Start implementation' })).toHaveLength(1);
     expect(screen.getByRole('heading', { name: 'Request' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare worktree' }));
-    expect(props.onPrepareWorktree).toHaveBeenCalledWith('task-1');
+    vi.mocked(props.onPrepareWorktree!).mockResolvedValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Start implementation' }));
+    expect(props.onPrepareWorktree).toHaveBeenCalledWith('task-1', { ask: false });
+    await waitFor(() => expect(props.drive!.onStart).toHaveBeenCalledWith('task-1', undefined, expect.anything(), undefined));
     // The Agent tab's pre-run setup offers the same single step with its settings.
     fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
-    expect(screen.getAllByRole('button', { name: 'Prepare worktree' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Start implementation' })).toHaveLength(1);
     expect(within(titlebar).getByRole('heading', { name: 'Test task' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Start this task' })).toBeTruthy();
     expect(screen.getByText('Add a multiply helper and cover it with tests.')).toBeTruthy();
@@ -894,7 +1101,7 @@ describe('Agent pre-run setup', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Agent' }));
     expect(screen.getByRole('button', { name: 'Access: Custom' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Start implementation' }));
-    await waitFor(() => expect(props.onStart).toHaveBeenCalledWith('task-1', undefined, props.task!.agentSettings, undefined));
+    await waitFor(() => expect(props.drive.onStart).toHaveBeenCalledWith('task-1', undefined, props.task!.agentSettings, undefined));
   });
 
   it('starts a task opened from an issue from the Agent tab with no request of the person\'s own', async () => {
@@ -913,7 +1120,7 @@ describe('Agent pre-run setup', () => {
     const start = screen.getByRole('button', { name: 'Start implementation' }) as HTMLButtonElement;
     expect(start.disabled).toBe(false);
     fireEvent.click(start);
-    await waitFor(() => expect(props.onStart).toHaveBeenCalled());
+    await waitFor(() => expect(props.drive.onStart).toHaveBeenCalled());
   });
 
   it('starts implementation with the execution settings reviewed on the Agent tab', async () => {
@@ -927,7 +1134,7 @@ describe('Agent pre-run setup', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: /^Access: / }), { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Network access' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start implementation' }));
-    await waitFor(() => expect(props.onStart).toHaveBeenCalledWith('task-1', undefined, {
+    await waitFor(() => expect(props.drive.onStart).toHaveBeenCalledWith('task-1', undefined, {
       networkAccess: true
     }, undefined));
     expect(screen.queryByRole('button', { name: 'Prepare worktree' })).toBeNull();
@@ -983,7 +1190,7 @@ describe('Task title placement', () => {
 
     // Imported work before any run: reviewing it is reachable from the Agent tab's title row.
     fireEvent.click(within(slot).getByRole('button', { name: 'Run agent review' }));
-    await waitFor(() => expect(props.onReview).toHaveBeenCalledWith(undefined));
+    await waitFor(() => expect(props.drive.onReview).toHaveBeenCalledWith(undefined));
 
     // The Review bar offers its own review step, so the title row does not repeat it.
     selectTab('Review');
@@ -1062,5 +1269,216 @@ describe('Task sections keyboard navigation', () => {
 
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Review', selected: true })));
+  });
+});
+
+describe('a person\'s turns on a runner task', () => {
+  const person = (personId: string, displayName: string) => ({ kind: 'PERSON' as const, personId, displayName, verifiedBy: 'HUB_TOKEN' as const });
+  const maya = person('usr_maya', 'Maya Chen');
+  const ali = person('usr_ali', 'Ali Kaya');
+  const started = (runId: string, starter: typeof maya) => ({
+    id: `${runId}-started`, type: 'AGENT_RUN_STARTED' as const, taskId: 'task-1', runId, actor: starter, source: 'provider' as const,
+    sourceEventId: `${runId}-source`, occurredAt: TEST_NOW, receivedAt: TEST_NOW, payload: { mode: 'IMPLEMENTATION' }
+  });
+  /** The hub's side of the page for `personId`, who drives or not. */
+  function team(personId: string, driving: boolean): NonNullable<ComponentProps<typeof TaskDetail>['team']> {
+    return {
+      taskId: 'task-1', removed: false, personId, reconnecting: false, driving, requestsAsked: 0, readDirectory: async () => undefined,
+      entry: {
+        taskId: 'task-1', kind: 'TASK', organizationId: 'org_acme', title: 'Round the coupon', workflowPhase: 'IN_PROGRESS', createdBy: maya, driver: driving ? ali : maya,
+        leaseVersion: 2, receivedSequence: 0, requests: { waiting: 0, toCheck: 0 }, preview: { state: 'UNAVAILABLE' }, attention: null, deletion: null,
+        host: { hostId: 'linux-runner', name: 'linux-runner', state: 'ONLINE', lastSeenAt: null }
+      },
+      canEditQueued: (instruction) => instruction.author?.personId === personId,
+      canSendQueued: (instruction) => !instruction.author || instruction.author.personId === personId,
+      queuedBy: (instruction) => (instruction.author && instruction.author.personId !== personId ? instruction.author.displayName : undefined),
+      kept: { messages: [], changes: {}, onDismiss: vi.fn() },
+      composer: { draft: '', sending: false, onDraftChange: vi.fn(), onSend: vi.fn() },
+      preview: { window: { status: 'closed' }, points: true, onOpen: vi.fn(), onPoint: vi.fn(), onDismissPointed: vi.fn() }
+    } as NonNullable<ComponentProps<typeof TaskDetail>['team']>;
+  }
+  /** A runner task Maya ran a turn on, unshared, as `personId` reads it on its Agent tab. */
+  function mayasTurn(personId: string, driving: boolean, status: 'COMPLETED' | 'RUNNING' = 'COMPLETED') {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const props = detailProps();
+    props.initialTab = 'agent';
+    props.worktree = { ...props.worktree!, ownership: 'MANAGED' };
+    const run = makeRunRecord({
+      id: 'run-maya', sessionId: 'session-maya', status, providerTurnId: 'turn-maya', ...(status === 'COMPLETED' ? { endedAt: TEST_NOW } : {}), promptArtifactId: ''
+    });
+    props.task = makeTaskRecord({ ...props.task, currentRunId: run.id, currentAgentSessionId: run.sessionId });
+    props.run = run;
+    props.runs = [run];
+    props.events = [started(run.id, maya)];
+    props.summaryRunIds = personId === maya.personId ? [] : [run.id];
+    props.sharing = { shared: false, onChange: vi.fn(async () => undefined) };
+    props.team = team(personId, driving);
+    if (!driving) delete (props as Partial<typeof props>).drive;
+    return props;
+  }
+  const runner = renderWithHost(testHost(hostOps, { facts: runnerFacts() }));
+  const moreActions = () => screen.getByRole('button', { name: 'More session actions' });
+
+  // Catches another person's unshared turn that shows its messages and steps, and a driver who is not told
+  // their next message starts over without that conversation.
+  it('shows another person\'s unshared turn as one row, and says the driver\'s next message starts a new session until they send', () => {
+    const props = mayasTurn(ali.personId, true);
+    props.agentInstructions = [];
+    const page = runner(<TaskDetail {...props} />);
+    const row = screen.getByRole('group', { name: 'Turn by Maya Chen' });
+    expect(row.textContent).toContain('Maya Chen');
+    expect(within(row).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.getByText('Your next message starts a new session with the task, your message and what Task Monki observed.')).toBeTruthy();
+    page.unmount();
+
+    // Once Ali's own turn runs, the session is his: nothing more to say.
+    const sent = mayasTurn(ali.personId, true);
+    const alis = makeRunRecord({ id: 'run-ali', sessionId: 'session-ali', status: 'COMPLETED', endedAt: TEST_NOW, startedAt: '2026-11-02T10:05:00.000Z' });
+    sent.task = makeTaskRecord({ ...sent.task, currentRunId: alis.id, currentAgentSessionId: alis.sessionId });
+    sent.run = alis;
+    sent.runs = [...sent.runs, alis];
+    sent.events = [...sent.events, started(alis.id, ali)];
+    runner(<TaskDetail {...sent} />);
+    expect(screen.queryByText(/starts a new session/u)).toBeNull();
+  });
+
+  // Catches a head rendered by one path before the detail arrives and another after it, which closes the
+  // menu a person opened while the task loads.
+  it('keeps the task menu open as a shared task\'s detail arrives', async () => {
+    const read = mayasTurn(ali.personId, true);
+    read.initialTab = 'overview';
+    read.task = makeTaskRecord({ ...read.task, title: 'Round the coupon' });
+    const loading = { ...read, task: undefined, run: undefined, runs: [], events: [] };
+    const page = runner(<TaskDetail {...loading} />);
+    const trigger = screen.getByRole('button', { name: 'Task options for Round the coupon' });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const menu = await screen.findByRole('menu', { name: 'Task options for Round the coupon' });
+    page.rerender(<TaskDetail {...read} />);
+    expect(screen.getByRole('menu', { name: 'Task options for Round the coupon' })).toBe(menu);
+  });
+
+  // Catches the setting offered where no one shares (This computer), to someone with no conversation on the
+  // task, or anywhere but under the conversation's More.
+  it('offers sharing their conversation to the driver and to someone with turns on a Runner task, never on This computer', async () => {
+    const driving = mayasTurn(ali.personId, true);
+    const page = runner(<TaskDetail {...driving} />);
+    fireEvent.keyDown(moreActions(), { key: 'ArrowDown' });
+    const item = await screen.findByRole('menuitemcheckbox', { name: 'Share my conversation' });
+    expect(item.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(item);
+    await waitFor(() => expect(driving.sharing!.onChange).toHaveBeenCalledWith(true));
+    page.unmount();
+
+    // Maya, who no longer drives, keeps her setting beside the bar that says who does.
+    const hers = runner(<TaskDetail {...mayasTurn(maya.personId, false)} />);
+    fireEvent.keyDown(moreActions(), { key: 'ArrowDown' });
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Share my conversation' })).toBeTruthy();
+    hers.unmount();
+    // Sam reads it and started no turn there: nothing to share.
+    const sams = runner(<TaskDetail {...mayasTurn('usr_sam', false)} />);
+    expect(screen.queryByRole('button', { name: 'More session actions' })).toBeNull();
+    sams.unmount();
+
+    // This computer's owner shares with no one, whatever the page is given.
+    const local = mayasTurn(ali.personId, true);
+    delete (local as Partial<typeof local>).team;
+    render(<TaskDetail {...local} />);
+    const menu = screen.queryByRole('button', { name: 'More session actions' });
+    if (menu) fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Share my conversation' })).toBeNull();
+  });
+
+  // Catches a driver who adds to another person's running turn, sends their held message as their own, or
+  // cannot remove it.
+  it('offers the driver Stop, then Queue once they write, on another person\'s running turn, and only removing their held message', async () => {
+    const props = mayasTurn(ali.personId, true, 'RUNNING');
+    props.runtimeState = {
+      preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'), capabilities: codexCapabilities() },
+      models: [], refreshedAt: TEST_NOW
+    };
+    props.agentInstructions = [{
+      id: 'held-maya', taskId: 'task-1', iterationId: 'iteration-1', worktreeId: 'worktree-1', sourceRunId: 'run-maya', sessionId: 'session-maya', order: 1,
+      text: '', attachmentIds: [], mode: 'QUEUE', status: 'HELD', author: maya, createdAt: TEST_NOW, updatedAt: TEST_NOW
+    }];
+    const view = runner(<TaskDetail {...props} />);
+    // One control: Stop while nothing is written, Queue once there is something to queue.
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Queue' })).toBeNull();
+    view.rerender(<TaskDetail {...props} agentDraft="Round half up." />);
+    expect(screen.getByRole('button', { name: 'Queue' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Message delivery' })).toBeNull();
+    const queue = screen.getByRole('list', { name: 'Pending messages' });
+    expect(within(queue).getByText('Message from Maya Chen')).toBeTruthy();
+    expect(within(queue).queryByRole('button', { name: /Continue message|Edit message/u })).toBeNull();
+    fireEvent.click(within(queue).getByRole('button', { name: 'Remove message 1' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Remove the message from Maya Chen?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove message' }));
+    await waitFor(() => expect(props.drive.onEditInstruction).toHaveBeenCalledWith('held-maya', undefined, { expected: '' }));
+  });
+});
+
+describe('Run review on the Overview', () => {
+  // Catches a press of Run review whose start the host has not answered after the starting wait,
+  // which then read as a refusal ("Another task action is in progress.") beside its own control.
+  it('stays pending on its own control while its start is in flight, with no reason beside it', async () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    vi.useFakeTimers();
+    try {
+      const props = detailProps();
+      props.worktree = { ...props.worktree!, ownership: 'MANAGED' };
+      props.task = makeTaskRecord({ ...props.task, workflowPhase: 'REVIEW', currentRunId: 'run-1', projection: { worktree: 'PRESENT', git: 'DIRTY', agentRun: 'COMPLETED' } });
+      props.run = makeRunRecord({ id: 'run-1', status: 'COMPLETED' });
+      props.runs = [props.run];
+      props.drive.onReview = vi.fn(() => new Promise<void>(() => undefined));
+      render(<TaskDetail {...props} />);
+      const runReview = () => within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Run agent review' });
+      fireEvent.click(runReview());
+      expect(props.drive.onReview).toHaveBeenCalledOnce();
+      // The host has not recorded the review when the starting wait ends.
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(runReview().getAttribute('aria-busy')).toBe('true');
+      // The guard holds the other steps; the pending control beside them says why.
+      expect((screen.getByRole('button', { name: 'Commit' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByText('Another task action is in progress.')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('PR Status as a task opens', () => {
+  // Catches a task page that shows a pull request as last read until the person presses Refresh, a
+  // read on open that holds the task's other steps, and one that reads again on every open.
+  it('reads a pull request last read long ago once as its task opens, holding no other step', async () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const props = movedBaseProps() as ReturnType<typeof detailProps>;
+    props.drive.onRefreshGitHub = vi.fn(() => new Promise<void>(() => undefined));
+    const view = render(<TaskDetail {...props} />);
+    await waitFor(() => expect(props.drive.onRefreshGitHub).toHaveBeenCalledWith('task-1'));
+    // The record's Refresh shows the read as its own; the step the pull request needs stays open.
+    expect(screen.getByRole('button', { name: 'Refresh pull request' }).getAttribute('aria-busy')).toBe('true');
+    expect((within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Update with main' }) as HTMLButtonElement).disabled).toBe(false);
+    view.rerender(<TaskDetail {...props} events={[]} />);
+    await act(async () => undefined);
+    expect(props.drive.onRefreshGitHub).toHaveBeenCalledOnce();
+  });
+
+  it('reads nothing as a task opens whose pull request was read moments ago, or is merged', async () => {
+    HTMLElement.prototype.scrollTo = vi.fn();
+    const recent = movedBaseProps() as ReturnType<typeof detailProps>;
+    recent.pullRequest = { ...recent.pullRequest!, observedAt: new Date().toISOString() };
+    const first = render(<TaskDetail {...recent} />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(recent.drive.onRefreshGitHub).not.toHaveBeenCalled();
+    first.unmount();
+    const merged = movedBaseProps() as ReturnType<typeof detailProps>;
+    merged.pullRequest = { ...merged.pullRequest!, status: 'MERGED', state: 'MERGED' };
+    merged.task = makeTaskRecord({ ...merged.task, workflowPhase: 'DONE', projection: { ...merged.task!.projection, githubPullRequest: 'MERGED', merge: 'MERGED' } });
+    render(<TaskDetail {...merged} />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(merged.drive.onRefreshGitHub).not.toHaveBeenCalled();
   });
 });

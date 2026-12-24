@@ -1,6 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type {
-  AgentGoalSnapshotRecord,
   AgentRuntimeState,
   AgentServerInstance,
   AgentSessionRecord,
@@ -10,11 +9,9 @@ import type {
   Task,
   UpdateAgentNativeSessionRequest
 } from '../../shared/contracts';
-import { taskGoal } from '../../shared/promptTemplates';
 import {
   PROVIDER_SETTING_FIELDS
 } from '../model/providerSettings';
-import { shouldShowProviderGoalDiagnostics } from '../model/debugDiagnostics';
 import {
   selectNativeSessionControls,
   type NativeSessionControls
@@ -22,35 +19,34 @@ import {
 import { RawProviderMessage } from './RawProviderMessage';
 import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
+import { useAction } from './useAction';
 
 interface ProviderOverviewPanelProps {
   task: Task;
   run?: RunRecord;
   session?: AgentSessionRecord;
-  goalSnapshots: AgentGoalSnapshotRecord[];
   usageSnapshots: AgentUsageSnapshotRecord[];
   settingsObservations: AgentSettingsObservationRecord[];
   runtimeState?: AgentRuntimeState;
   server?: AgentServerInstance;
-  onSyncGoal(taskId: string, sessionId: string): Promise<void>;
-  onUpdateNativeSession(input: UpdateAgentNativeSessionRequest): Promise<void>;
+  /** Present where the person may take the step: This computer's owner, a runner task's driver. */
+  onUpdateNativeSession?(input: UpdateAgentNativeSessionRequest): Promise<void>;
+  /** Why the steps wait: the task's runner is away. */
+  held?: string;
 }
 
 export function ProviderOverviewPanel({
   task,
   run,
   session,
-  goalSnapshots,
   usageSnapshots,
   settingsObservations,
   runtimeState,
   server,
-  onSyncGoal,
-  onUpdateNativeSession
+  onUpdateNativeSession,
+  held
 }: ProviderOverviewPanelProps) {
-  const [syncing, setSyncing] = useState(false);
   const runtime = runtimeState?.preflight.runtime;
-  const goal = latestForSession(goalSnapshots, session?.id);
   const usage = latestForSession(usageSnapshots, session?.id);
   const observations = useMemo(
     () =>
@@ -62,9 +58,6 @@ export function ProviderOverviewPanel({
   const runtimeResolution = server?.runtimeResolution;
   const rejectedRuntimeProbes =
     runtimeResolution?.probes.filter((probe) => !probe.compatible) ?? [];
-  const showGoalDiagnostics = shouldShowProviderGoalDiagnostics(goal, Boolean(session));
-  // The goal Task Monki syncs: the request, or for a task opened from an issue or pull request with none, the item it names.
-  const expectedGoal = taskGoal(task);
   const nativeSessionControls = useMemo(
     () => selectNativeSessionControls(runtimeState?.sessionControls, session?.id),
     [runtimeState?.sessionControls, session?.id]
@@ -75,21 +68,8 @@ export function ProviderOverviewPanel({
       run ||
       session ||
       usage ||
-      observations.length > 0 ||
-      showGoalDiagnostics
+      observations.length > 0
   );
-
-  const sync = async () => {
-    if (!session) {
-      return;
-    }
-    setSyncing(true);
-    try {
-      await onSyncGoal(task.id, session.id);
-    } finally {
-      setSyncing(false);
-    }
-  };
 
   if (!hasProviderSignal) {
     return null;
@@ -237,51 +217,6 @@ export function ProviderOverviewPanel({
         ) : null}
       </div>
 
-      {showGoalDiagnostics ? (
-        <div className="provider-section">
-          <div className="provider-section__heading">
-            <h4>Provider goal</h4>
-            {session ? (
-              <button
-                type="button"
-                className="outline-button button--sm"
-                disabled={syncing || !session.materialized}
-                onClick={() => void sync()}
-              >
-                {syncing ? 'Syncing…' : 'Resync provider goal'}
-              </button>
-            ) : null}
-          </div>
-          <dl className="provider-kv">
-            <dt>Sync state</dt>
-            <dd className="provider-kv__text">
-              <span>{goal ? humanizeEnum(goal.syncState) : '—'}</span>
-              <small>{goal?.source ? humanizeEnum(goal.source) : '—'}</small>
-            </dd>
-            <dt>Expected goal</dt>
-            <dd>
-              <span className="provider-kv__text">{expectedGoal}</span>
-              <small>Authoritative task goal</small>
-            </dd>
-            <dt>Provider goal</dt>
-            <dd>
-              <span className="provider-kv__text">{goal?.providerObjective ?? '—'}</span>
-              <small>
-                {goal?.providerObjective === expectedGoal
-                  ? 'Matches the Task Monki goal'
-                  : 'Differs from the Task Monki goal'}
-              </small>
-            </dd>
-            <dt>Provider status</dt>
-            <dd className="provider-kv__text">
-              <span>{goal?.providerStatus ?? '—'}</span>
-            </dd>
-          </dl>
-          {goal?.detail ? <p className="provider-warning">{goal.detail}</p> : null}
-          {goal ? <RawProviderMessage reference={goal.rawMessage} /> : null}
-        </div>
-      ) : null}
-
       <div className="provider-section">
         <h4>Current settings</h4>
         <div className="settings-table">
@@ -301,7 +236,7 @@ export function ProviderOverviewPanel({
             );
           })}
         </div>
-        {nativeSessionControls && session && runtime ? (
+        {nativeSessionControls && session && runtime && onUpdateNativeSession && !held ? (
           <NativeSessionControlsPanel
             taskId={task.id}
             session={session}
@@ -336,7 +271,7 @@ export function ProviderOverviewPanel({
                 value={usage.modelContextWindow}
               />
             </div>
-            <RawProviderMessage reference={usage.rawMessage} />
+            <RawProviderMessage taskId={task.id} reference={usage.rawMessage} />
           </>
         ) : (
           <p className="muted">No provider usage notification observed.</p>
@@ -359,23 +294,10 @@ function NativeSessionControlsPanel({
   controls: NativeSessionControls;
   onUpdate(input: UpdateAgentNativeSessionRequest): Promise<void>;
 }) {
-  const [updating, setUpdating] = useState<string>();
-  const [error, setError] = useState<string>();
+  const update = useAction();
   const configurable = ['IDLE', 'NOT_LOADED'].includes(session.status);
   const hasControls = controls.controls.length > 0;
   if (!hasControls) return null;
-
-  const update = async (key: string, input: UpdateAgentNativeSessionRequest) => {
-    setUpdating(key);
-    setError(undefined);
-    try {
-      await onUpdate(input);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setUpdating(undefined);
-    }
-  };
 
   return (
     <div className="provider-native-controls">
@@ -389,9 +311,9 @@ function NativeSessionControlsPanel({
             <strong>{control.label}</strong>
             <select
               value={String(control.value)}
-              disabled={!configurable || !control.mutable || Boolean(updating)}
+              disabled={!configurable || !control.mutable || Boolean(update.running)}
               onChange={(event) =>
-                void update(control.id, {
+                void update.run(() => onUpdate({
                   taskId,
                   sessionId: session.id,
                   runtimeId,
@@ -401,7 +323,7 @@ function NativeSessionControlsPanel({
                       ? event.target.value === 'true'
                       : event.target.value,
                   revision: controls.revision
-                })
+                }))
               }
             >
               {control.kind === 'BOOLEAN' ? (
@@ -420,8 +342,8 @@ function NativeSessionControlsPanel({
           </label>
         ))}
       </div>
-      {updating ? <p className="muted">Updating provider session…</p> : null}
-      {error ? <p className="provider-warning">{error}</p> : null}
+      {update.state().pending ? <p className="muted">Updating provider session…</p> : null}
+      {update.error ? <p className="provider-warning">{update.error.message}</p> : null}
     </div>
   );
 }

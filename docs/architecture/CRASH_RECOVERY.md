@@ -44,13 +44,36 @@ external state in this order:
 3. Interrupted branch publication is compared with the exact remote branch ref.
    Interrupted PR creation performs a read-only lookup for the task branch.
 4. Enabled provider adapters reconcile persisted servers, sessions, runs, and
-   interactions.
+   interactions. A refinement, a Preview recipe generation or a conversation's
+   agent turn (Discourse) that an earlier process left unfinished, and that is
+   `RECOVERY_REQUIRED` once its runtime has reconciled, is then recorded lost
+   with a fixed reason and its queue entry settled. Its records are purged once
+   its session is released: no screen offers to recover one, and its provider
+   process is an owned child that ended with that process. Its leased entry would
+   otherwise keep the agent scheduler shut after every restart, refusing every
+   Ask, refinement and conversation turn. One a runtime still holds in another
+   state, or whose server runs now, is left to that runtime. A conversation's
+   turn so ended finishes its job and settles its wave in fixed words, and a stop
+   of one whose provider process is gone ends it the same way.
+   Connections do not gate recovery: every runtime with unfinished runs starts,
+   whatever its connections' states, and each adapter starts the process of each
+   connection that has one (its home, or a key it borrows from main for that
+   launch). Connections' records are read before any turn. One left `revoked` by
+   a stop during Disconnect stays `revoked`, admitting no turn; once the service
+   is ready its Disconnect finishes (its key deleted, its turns stopped, its plan
+   signed out, its process stopped) before it is `disconnected`. A sign-in in
+   progress belongs to its process: it is not recovered, and its connection is
+   where it was before. Each runtime's own login is checked once as the app
+   starts (the first page counts as the page opening), so a computer with none
+   says so; nothing polls.
 5. Normal post-run and workflow evidence repair continues through the existing
-   service paths.
+   service paths. Every completed current implementation turn whose Git
+   outcome was not recorded, its task still In Progress and not blocked, gets
+   its post-run snapshot (again, if it is missing) and its outcome.
 6. Side question snapshots left by an earlier process are removed: write
-   permission is restored, the worktree registration is removed, and Git prunes
-   only when a registration survives. Shutdown runs the same sweep. A side
-   question that read the live worktree and is left `RECOVERY_REQUIRED` keeps
+   permission is restored, the worktree registration is removed from the
+   repository, and Git prunes only when a registration survives. Shutdown runs
+   the same sweep. A side question that read the live worktree and is left `RECOVERY_REQUIRED` keeps
    holding other agent work until the person stops it.
 
 Failures are isolated to the affected task or runtime. One unavailable
@@ -104,9 +127,29 @@ Task deletion stops only Task Monki-owned resources and cannot remove an externa
 Persisted ownership remains recoverable for `QUEUED`, `STARTING`, `RUNNING`,
 `AWAITING_APPROVAL`, `AWAITING_USER_INPUT`, `INTERRUPTING`, and
 `RECOVERY_REQUIRED` runs, including when an earlier server record is already
-terminal. Each adapter reconciles the provider it owns and applies its existing
-no-resend rules. A prompt, approval, answer, interrupt, review request, or other
-ambiguous mutation is never replayed automatically.
+terminal. The agent scheduler, shut as Task Monki stops, opens at startup only
+once no queue entry is leased: a turn a person can recover (a task's, a side
+question's) keeps it shut until they do, and a transient one is ended at
+startup (step 4). Each adapter reconciles the provider it owns and applies its
+existing no-resend rules. A prompt, approval, answer, interrupt, review request, or other
+ambiguous mutation is never replayed automatically. A request the person can
+answer commits with the task's record of its wait, so a crash cannot leave
+one without the other.
+
+A turn whose connection Task Monki signs in is missing, expired or refused is
+refused before its run exists, and one its provider refuses for the connection's
+sign-in or key is `FAILED` as not delivered, in the connection's fixed words;
+either holds the task's queued messages and is never retried on another
+connection. Disconnect closes the connection's admission at once and deletes a
+key connection's key, stops every turn on it as its owner's Stop does (a
+task's as the task's Stop, a refinement's by its cancel, a Discourse or Preview
+recipe turn by its runtime turn's interruption; one admitted but not yet
+recorded once it is), asks a turn still running again, stays `revoked` until
+they have ended, then signs out and stops the connection's process, asking
+again while it refuses. A Disconnect that fails stays `revoked` with its reason,
+and Disconnect again finishes it. An account reading that lands after a
+Disconnect began is dropped. Shutdown ends a sign-in in progress with its
+process.
 
 Terminal reconciliation preserves the recorded run completion time. The time
 of event receipt does not replace that historical value, and later updates to a
@@ -121,9 +164,10 @@ Graceful runtime shutdown first removes adapter event producers. It then drains
 events that Task Monki already accepted before it stops the adapters. Store
 shutdown cannot race a previously accepted provider terminal event.
 
-Discourse deletion releases each loaded provider session before it writes the
-conversation tombstone or purges runtime evidence. If release is not confirmed,
-deletion stops and keeps the records for an explicit retry.
+Discourse deletion checks the conversation's revision first, then
+releases each loaded provider session before it writes the conversation
+tombstone or purges runtime evidence. If release is not confirmed, deletion
+stops and keeps the records for an explicit retry.
 
 Long-lived provider processes, external-tool and provider probes, mutating or
 remote-inspection Git commands, GitHub commands, and Docker/Compose CLI
@@ -164,6 +208,11 @@ Publish branch and Create draft PR. The explicit action pushes only after that
 observation proves the ref is absent; it adopts the attempted SHA when already
 present and otherwise remains blocked without mutating local Git or the remote.
 An unchanged ambiguous observation reuses its existing record.
+
+Startup reads the remote ref and searches the Git host with a token that
+Electron main lends from the person's link. Without a link the read finds no
+credential and the record stays `AMBIGUOUS` (or the search records its failure)
+until the next explicit action.
 
 Before creating a pull request, Task Monki records the request. Startup only
 searches for an existing open PR on the task branch. It adopts a match and
@@ -221,6 +270,50 @@ tip; after an interruption, the next Push update adopts it.
 GitHub refresh is read-only and has no durable in-progress state. If it is
 interrupted, the last complete snapshot remains current until the user retries
 Refresh; startup does not manufacture or repeat a refresh.
+
+## The Host Process
+
+On the desktop, the profile, `TaskManagerService` and every owned child belong
+to This computer's host, an Electron utility process
+(`src/host/desktop/main.ts`). Electron main holds no database and runs no provider; its
+`HostSupervisor` starts the host, hands each renderer load a MessagePort, and
+decides what happens when the host ends:
+
+- A host that fails before it is ready is classified and never restarted:
+  `PROFILE_LOCKED` (another live owner holds the profile lease),
+  `PROFILE_OTHER_VERSION` (another version of the app wrote the database), `PROFILE_CORRUPT`, or
+  `STARTUP`. The host reports the class, and its exit code (64 to 67) carries
+  it when the message is lost. Only This computer's parts show it,
+  under their own heads: the state's title, the last 4 KB of the host's
+  output behind Details, and the one step that helps: Restart, Check for
+  updates when another version saved the data, or Show data folder when the data
+  cannot be read, which main reveals in the system's file browser. Quitting
+  is the system's.
+- A host that ends while ready is restarted after 1, 5 and 15 seconds. A
+  fourth crash within five minutes stops it, shown as above. The new host runs
+  the startup order above; no call is replayed. A call in flight when the host
+  died fails with `HOST_OFFLINE`. The page takes only the port it asked for
+  while that host is current, and reads everything again when the new port is
+  welcomed, as it does after a launch whose calls failed.
+- The Design canvas hides while no host is ready. Its routes and their
+  network leases belonged to the host that stopped; none is released on the
+  next host. Once a host is ready, the canvas the page still asks for is
+  resolved and shown from it afresh. A cutover never waits on the canvas: the
+  host switches its route and the canvas reloads the new revision.
+- The host polls its parent every second and shuts down when main is gone; on
+  macOS the utility process also dies with main. A later launch reclaims the
+  dead process's profile lease.
+- Quit reads `autoInstallUpdatesOnQuit` through main's client, waiting at most
+  5 seconds; if the host cannot answer, a downloaded update waits for a later
+  quit. Main then asks the host to
+  stop: it refuses new calls with `HOST_STOPPING`, closes the Design canvas
+  routes main holds, shuts the service down and closes persistence. Main kills
+  the host if it has not exited within 60 seconds.
+
+Before the host is ready it serves no caller, main's own operations included:
+nothing in startup recovery calls back into main. Owned children of a host
+that died are stopped by their launchers, and previews by the supervisor's
+parent-death handling, as for a crashed app before.
 
 ## Shutdown And Limits
 

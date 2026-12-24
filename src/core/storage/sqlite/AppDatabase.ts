@@ -24,10 +24,9 @@ import {
 } from '../StoreOwnershipLease';
 import {
   APP_DATABASE_APPLICATION_ID,
-  APP_DATABASE_SCHEMA_VERSION,
-  DATABASE_MIGRATIONS,
-  validateDatabaseMigrations
-} from './DatabaseMigrations';
+  APP_DATABASE_SCHEMA_SQL,
+  APP_DATABASE_SCHEMA_VERSION
+} from './DatabaseSchema';
 import {
   DatabaseIdentityError,
   DatabaseIntegrityError,
@@ -69,12 +68,6 @@ export interface OpenAppDatabaseOptions {
    * lease so ownership remains stable while the storage directory is swapped.
    */
   ownershipLeasePath?: string;
-  /** Must publish and verify a complete restorable backup before a file-backed schema upgrade. */
-  beforeSchemaUpgrade?: (context: {
-    database: AppDatabase;
-    currentVersion: number;
-    targetVersion: number;
-  }) => Promise<void>;
 }
 
 export interface VerifyDatabaseOptions {
@@ -228,8 +221,7 @@ export class AppDatabase implements SqlReader {
     private readonly database: DatabaseSync,
     private readonly leaseRoot?: string,
     private readonly leasePath?: string,
-    private readonly lease?: StoreOwnershipLease,
-    private readonly beforeSchemaUpgrade?: OpenAppDatabaseOptions['beforeSchemaUpgrade']
+    private readonly lease?: StoreOwnershipLease
   ) {}
 
   static async open(
@@ -240,7 +232,7 @@ export class AppDatabase implements SqlReader {
       const database = openConnection(databasePath, false);
       const owner = new AppDatabase(databasePath, database);
       owner.configureWritableConnection(false);
-      await owner.applyMigrations();
+      owner.applySchema();
       return owner;
     }
 
@@ -274,17 +266,16 @@ export class AppDatabase implements SqlReader {
         database,
         leaseRoot,
         leasePath,
-        lease,
-        options.beforeSchemaUpgrade
+        lease
       );
       owner.configureWritableConnection(true);
-      await owner.applyMigrations();
+      owner.applySchema();
       return owner;
     } catch (error) {
       try {
         database?.close();
       } catch {
-        // Preserve the open/migration error. The process has no usable connection.
+        // Preserve the first error. The process has no usable connection.
       }
       if (lease) {
         try {
@@ -703,68 +694,48 @@ export class AppDatabase implements SqlReader {
     }
   }
 
-  private async applyMigrations(): Promise<void> {
-    validateDatabaseMigrations();
-    const currentApplicationId = this.readPragmaInteger('application_id');
-    const currentVersion = this.readPragmaInteger('user_version');
-    if (currentApplicationId !== 0 && currentApplicationId !== APP_DATABASE_APPLICATION_ID) {
+  /** Creates the schema in a new file, and refuses a file that holds any other. */
+  private applySchema(): void {
+    const applicationId = this.readPragmaInteger('application_id');
+    const version = this.readPragmaInteger('user_version');
+    if (applicationId !== 0 && applicationId !== APP_DATABASE_APPLICATION_ID) {
       throw new DatabaseIdentityError(
-        `SQLite file belongs to application id ${currentApplicationId}, not Task Monki.`
+        `SQLite file belongs to application id ${applicationId}, not Task Monki.`
       );
     }
-    if (currentVersion > APP_DATABASE_SCHEMA_VERSION) {
-      throw new DatabaseVersionError(currentVersion, APP_DATABASE_SCHEMA_VERSION);
-    }
-    if (currentVersion > 0 && currentApplicationId !== APP_DATABASE_APPLICATION_ID) {
+    if (version !== 0 && applicationId !== APP_DATABASE_APPLICATION_ID) {
       throw new DatabaseIdentityError('Versioned database is missing the Task Monki application id.');
     }
-    if (currentVersion === 0 && currentApplicationId === 0 && this.hasApplicationTables()) {
+    if (version === APP_DATABASE_SCHEMA_VERSION) return;
+    if (version !== 0) throw new DatabaseVersionError(version, APP_DATABASE_SCHEMA_VERSION);
+    if (this.hasApplicationTables()) {
       throw new DatabaseIdentityError('Refusing to initialize a non-empty unidentified SQLite database.');
     }
 
-    if (currentVersion > 0 && currentVersion < APP_DATABASE_SCHEMA_VERSION) {
-      if (this.databasePath !== ':memory:') {
-        if (!this.beforeSchemaUpgrade) {
-          throw new Error(
-            `Database schema ${currentVersion} must be backed up before upgrading to ${APP_DATABASE_SCHEMA_VERSION}.`
+    let began = false;
+    try {
+      this.database.exec('BEGIN IMMEDIATE');
+      began = true;
+      this.database.exec(APP_DATABASE_SCHEMA_SQL);
+      this.checkIntegrity('quick');
+      this.database.exec(`PRAGMA application_id = ${APP_DATABASE_APPLICATION_ID}`);
+      this.database.exec(`PRAGMA user_version = ${APP_DATABASE_SCHEMA_VERSION}`);
+      this.database.exec('COMMIT');
+    } catch (error) {
+      if (began) {
+        try {
+          this.database.exec('ROLLBACK');
+        } catch (rollbackError) {
+          throw new AggregateError(
+            [
+              translateSqliteError(error, 'Creating the database schema'),
+              translateSqliteError(rollbackError, 'Rolling back the database schema')
+            ],
+            'The database schema could not be created or rolled back cleanly.'
           );
         }
-        await this.beforeSchemaUpgrade({
-          database: this,
-          currentVersion,
-          targetVersion: APP_DATABASE_SCHEMA_VERSION
-        });
       }
-    }
-
-    for (const migration of DATABASE_MIGRATIONS) {
-      if (migration.version <= currentVersion) continue;
-      let began = false;
-      try {
-        this.database.exec('BEGIN IMMEDIATE');
-        began = true;
-        this.database.exec(migration.sql);
-        this.checkIntegrity('quick');
-        this.database.exec(`PRAGMA application_id = ${APP_DATABASE_APPLICATION_ID}`);
-        this.database.exec(`PRAGMA user_version = ${migration.version}`);
-        this.database.exec('COMMIT');
-        began = false;
-      } catch (error) {
-        if (began) {
-          try {
-            this.database.exec('ROLLBACK');
-          } catch (rollbackError) {
-            throw new AggregateError(
-              [
-                translateSqliteError(error, `Applying database migration ${migration.version}`),
-                translateSqliteError(rollbackError, 'Rolling back database migration')
-              ],
-              `Database migration ${migration.version} failed and could not roll back cleanly.`
-            );
-          }
-        }
-        throw translateSqliteError(error, `Applying database migration ${migration.version}`);
-      }
+      throw translateSqliteError(error, 'Creating the database schema');
     }
   }
 

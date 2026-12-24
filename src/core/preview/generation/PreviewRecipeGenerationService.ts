@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import path from 'node:path';
 import { isAlias, isScalar, parseDocument, visit } from 'yaml';
 import { parsePreviewSpec, type PreviewSpec } from 'previewhost';
 import type {
@@ -15,6 +14,7 @@ import {
   type PreviewFrameworkCapabilities
 } from './PreviewFrameworkCapabilities';
 import { configurationFormatReason } from '../ApplicationPreviewConfiguration';
+import { ContainedFileError, readContainedFile } from '../containedFile';
 import { readPreviewRecipeFile, writeReviewedPreviewRecipe, type PreviewRecipeFile } from './PreviewRecipeFile';
 
 export const PREVIEW_RECIPE_PATH = 'preview.yaml';
@@ -150,11 +150,10 @@ export class PreviewRecipeGenerationService {
 
 /** Framework facts come from the root manifest and lockfile only; the agent reads the rest itself. */
 async function readPreviewFrameworkCapabilities(worktreePath: string): Promise<PreviewFrameworkCapabilities> {
-  const manifestPath = path.join(worktreePath, 'package.json');
-  const stat = await fs.lstat(manifestPath).catch(() => undefined);
-  const manifest = stat?.isFile() && stat.size <= MAX_PACKAGE_MANIFEST_BYTES
-    ? await fs.readFile(manifestPath, 'utf8').catch(() => undefined)
-    : undefined;
+  const manifest = await readContainedFile(worktreePath, 'package.json', MAX_PACKAGE_MANIFEST_BYTES).catch((error: unknown) => {
+    if (error instanceof ContainedFileError) return undefined;
+    throw error;
+  });
   return analyzePreviewFrameworkCapabilities(
     manifest === undefined ? [] : [{ path: 'package.json', content: manifest }],
     await inspectPreviewFrameworkRepositoryFacts(worktreePath)
@@ -384,7 +383,7 @@ function looksLikeSecret(value: string): boolean {
   return (
     /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/.test(value) ||
     /\bAKIA[0-9A-Z]{16}\b/.test(value) ||
-    /\bgh[opusr]_[A-Za-z0-9]{30,}\b/.test(value) ||
+    /\bgh[opusr]_[A-Za-z0-9_.-]{30,}\b/.test(value) ||
     /\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}\b/.test(value) ||
     /\b(?:password|passwd|token|secret|api[_-]?key|private[_-]?key|credentials?)\s*[:=]\s*["'][^"'`\r\n]{8,}["']/i.test(value) ||
     /\b(?:postgres(?:ql)?|redis|mysql|mongodb(?:\+srv)?):\/\/[^:\s/@]+:[^@\s/]+@/i.test(value)

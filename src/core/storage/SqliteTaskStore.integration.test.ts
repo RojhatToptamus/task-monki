@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -24,11 +23,8 @@ import type { TaskAgentRuntimeAccess } from '../agent/AgentRuntimeStore';
 import { createDomainEvent } from './domainEvent';
 import { addTestRepository } from '../../testSupport/repositoryFixture';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { ApplicationPersistence } from './sqlite/ApplicationPersistence';
-
-const TEST_PREVIEW_RECIPE_DIGEST = 'a'.repeat(64);
-const TEST_PREVIEW_EXECUTION_DIGEST = 'b'.repeat(64);
-const TEST_PREVIEW_HEAD_SHA = 'c'.repeat(40);
 
 const persistenceByTaskStore = new WeakMap<SqliteTaskStore, ApplicationPersistence>();
 
@@ -50,7 +46,7 @@ function closeStore(store: SqliteTaskStore): Promise<void> {
 
 describe('SqliteTaskStore', () => {
   it('reopens a task after persisting a multiline command failure', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-command-failure-'));
+    const dir = await testDirectory('task-monki-command-failure-');
     const store = await createStore(dir);
     const repository = await addTestRepository(store, dir);
     const task = await store.createTask({
@@ -74,7 +70,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('drains an admitted mutation before terminal close and rejects late work', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-close-'));
+    const dir = await testDirectory('task-manager-store-close-');
     const store = await createStore(dir);
     const repository = await addTestRepository(store, dir);
     const creation = store.createTask({
@@ -104,7 +100,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('derives compact board and task-owned detail reads from published state', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-client-reads-'));
+    const dir = await testDirectory('task-manager-client-reads-');
     const store = await createStore(dir);
     const repository = await addTestRepository(store, dir);
     const consumer = await store.createTask({
@@ -302,7 +298,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('keeps provider runtime records out of the durable Task store', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-runtime-boundary-'));
+    const dir = await testDirectory('task-manager-runtime-boundary-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Keep runtime state separate',
@@ -390,7 +386,6 @@ describe('SqliteTaskStore', () => {
       'agentSessions',
       'runs',
       'agentItems',
-      'agentGoalSnapshots',
       'agentPlanRevisions',
       'agentUsageSnapshots',
       'agentSettingsObservations',
@@ -420,7 +415,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('switches the current primary session together with its replacement run', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-primary-session-'));
+    const dir = await testDirectory('task-manager-primary-session-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Replace the primary session',
@@ -476,7 +471,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('does not report failure after task deletion is durably published', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-delete-cleanup-'));
+    const dir = await testDirectory('task-manager-delete-cleanup-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Durable deletion',
@@ -554,7 +549,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('fails closed when durable evidence is missing', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-artifact-missing-'));
+    const dir = await testDirectory('task-manager-artifact-missing-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Require durable evidence',
@@ -573,7 +568,7 @@ describe('SqliteTaskStore', () => {
   it.runIf(process.platform !== 'win32')(
     'rejects live access after artifact permissions become unsafe',
     async () => {
-      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-artifact-mode-'));
+      const dir = await testDirectory('task-manager-artifact-mode-');
       const store = await createStore(dir);
       const task = await store.createTask({
         title: 'Protect live artifacts',
@@ -602,7 +597,7 @@ describe('SqliteTaskStore', () => {
   );
 
   it('retains a visible truncation marker when an artifact reaches its budget', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-artifact-budget-'));
+    const dir = await testDirectory('task-manager-artifact-budget-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Bound retained evidence',
@@ -622,7 +617,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('validates optional task completion policy input', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-policy-input-'));
+    const dir = await testDirectory('task-manager-store-policy-input-');
     const store = await createStore(dir);
 
     const manual = await store.createTask({
@@ -644,7 +639,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('links forked alternative tasks to their source task and run', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-fork-'));
+    const dir = await testDirectory('task-manager-store-fork-');
     const store = await createStore(dir);
 
     const task = await store.createTask({
@@ -698,7 +693,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('moves only the linked task to merged completion policy when PR evidence is recorded', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-pr-policy-'));
+    const dir = await testDirectory('task-manager-store-pr-policy-');
     const store = await createStore(dir);
 
     const linkedTask = await store.createTask({
@@ -729,7 +724,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('keeps pull request feedback as the task\'s artifact, reused while unchanged and kept when a read fails', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-pr-feedback-'));
+    const dir = await testDirectory('task-manager-store-pr-feedback-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Feedback', prompt: 'Read the review.', repositoryId: (await addTestRepository(store, dir)).id
@@ -776,7 +771,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('finds the task that delivered a pull request, so the pull request is never opened as a second task', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-delivered-pr-'));
+    const dir = await testDirectory('task-manager-store-delivered-pr-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Deliver', prompt: 'Open a pull request.', repositoryId: (await addTestRepository(store, dir)).id
@@ -808,7 +803,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('records in-progress branch publication as a request, not a failure', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-branch-pushing-'));
+    const dir = await testDirectory('task-manager-store-branch-pushing-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Publish branch',
@@ -844,7 +839,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('does not downgrade stricter or manual completion policies when PR evidence refreshes', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-pr-policy-preserve-'));
+    const dir = await testDirectory('task-manager-store-pr-policy-preserve-');
     const store = await createStore(dir);
 
     const verifiedTask = await store.createTask({
@@ -899,7 +894,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('auto-completes only when merged PR evidence satisfies the task completion policy', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-pr-auto-done-'));
+    const dir = await testDirectory('task-manager-store-pr-auto-done-');
     const store = await createStore(dir);
 
     const mergedTask = await store.createTask({
@@ -1092,7 +1087,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('does not auto-complete a merged task whose implementation failed', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-pr-retry-'));
+    const dir = await testDirectory('task-manager-store-pr-retry-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Retry before review',
@@ -1144,7 +1139,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('keeps a merged task open while its worktree holds fixes the pull request does not', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-pr-unshipped-'));
+    const dir = await testDirectory('task-manager-store-pr-unshipped-');
     const store = await createStore(dir);
     const task = await store.createTask({
       title: 'Fix the failing check',
@@ -1169,6 +1164,17 @@ describe('SqliteTaskStore', () => {
       source: 'provider',
       payload: { terminalReason: 'completed' }
     }));
+    // Task Monki's Git outcome, not the provider's completion, moves the turn to Review.
+    await store.appendEvent(createDomainEvent({
+      type: 'IMPLEMENTATION_OUTCOME_READY',
+      taskId: task.id,
+      iterationId: iteration.id,
+      runId: run.id,
+      worktreeId: worktree.id,
+      agentSessionId: session.id,
+      source: 'git',
+      payload: { turnChanged: true }
+    }));
     const observe = (status: GitSnapshotRecord['status']) => store.recordGitSnapshot({
       taskId: task.id, iterationId: iteration.id, worktreeId: worktree.id, worktreePath: worktree.worktreePath,
       repoRoot: dir, gitCommonDir: path.join(dir, '.git'), headSha: 'head', branch: worktree.branchName, baseSha: 'base',
@@ -1189,7 +1195,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('tells the board of a merge in progress in the task\'s own worktree, which Push update finishes, until it is committed', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-board-merge-'));
+    const dir = await testDirectory('task-manager-store-board-merge-');
     const store = await createStore(dir);
     const repositoryId = (await addTestRepository(store, dir)).id;
     const task = await store.createTask({ title: 'Update with main', prompt: 'Bring main in.', repositoryId });
@@ -1237,7 +1243,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('deletes only the selected task records and repairs fork links', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-delete-'));
+    const dir = await testDirectory('task-manager-store-delete-');
     const store = await createStore(dir);
 
     const sourceTask = await store.createTask({
@@ -1424,7 +1430,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('does not delete fork alternatives when deleting their source task', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-store-delete-source-'));
+    const dir = await testDirectory('task-manager-store-delete-source-');
     const store = await createStore(dir);
 
     const sourceTask = await store.createTask({
@@ -1474,7 +1480,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('preserves structured terminal review status when reloading', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-review-status-'));
+    const dir = await testDirectory('task-manager-review-status-');
     const store = await createStore(dir);
 
     const task = await store.createTask({
@@ -1564,7 +1570,7 @@ describe('SqliteTaskStore', () => {
     ['source run', 'sourceRunId'],
     ['final artifact', 'finalArtifactId']
   ] as const)('rejects an agent review whose %s belongs to another task', async (_label, field) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-review-ownership-'));
+    const dir = await testDirectory('task-manager-review-ownership-');
     const store = await createStore(dir);
 
     const createReview = async (title: string) => {
@@ -1645,7 +1651,7 @@ describe('SqliteTaskStore', () => {
   });
 
   it('keeps detached review runs inside the review workflow phase', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-review-store-'));
+    const dir = await testDirectory('task-manager-review-store-');
     const store = await createStore(dir);
 
     const task = await store.createTask({
@@ -1700,7 +1706,7 @@ describe('SqliteTaskStore', () => {
 });
 
 async function createRunFixture(suffix: string) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), `task-manager-${suffix}-`));
+  const dir = await testDirectory(`task-manager-${suffix}-`);
   const store = await createStore(dir);
   const task = await store.createTask({
     title: 'Durable run fixture',

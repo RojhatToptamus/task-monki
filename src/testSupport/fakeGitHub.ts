@@ -1,7 +1,12 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import { git } from '../core/git/gitCli';
-import { writeFakeSsh, writeNodeExecutable } from './fakeExecutable';
+import { writeFakeSsh } from './fakeExecutable';
 
 /** An issue or pull request the fake platform serves. */
 export interface FakeGitHubItem {
@@ -24,21 +29,32 @@ export interface FakeGitHubItem {
   baseRefOid?: string;
   headRepository?: string;
   isCrossRepository?: boolean;
-  /** GitHub's review decision and merge state for `gh pr view`. */
+  /** GitHub's review decision and merge state. */
   reviewDecision?: string;
   mergeStateStatus?: string;
   /** Review feedback the GraphQL API reports. */
   reviewThreads?: FakeGitHubReviewThread[];
   reviews?: Array<{ id: string; author: string; state: 'CHANGES_REQUESTED' | 'APPROVED' | 'COMMENTED' | 'DISMISSED'; body?: string; submittedAt: string }>;
   reviewRequests?: string[];
-  /** Check rows `gh pr checks` reports for the pull request's head. */
-  checks?: Array<{ name: string; bucket: 'pass' | 'fail' | 'pending' | 'skipping' | 'cancel'; state?: string; workflow?: string; link?: string }>;
+  /**
+   * The pull request head's checks, which GitHub's API reports in GitHub's rollup as check runs, or
+   * as commit statuses (`status`), in the shape GitHub returns. A check run whose link names an
+   * Actions job is that job, in that run.
+   */
+  checks?: Array<{ name: string; bucket: 'pass' | 'fail' | 'pending' | 'skipping' | 'cancel'; state?: string; workflow?: string; link?: string; status?: true }>;
   /** GitHub Actions job logs by job id. */
   jobLogs?: Record<string, string>;
-  /** How the pull request was merged, when the fake merged it. */
+  /** The App a person's token opened it through: GitHub shows it "via" the App. */
+  via?: string;
+  /** How the pull request was merged, when the fake merged it, and by whom. */
   mergedWith?: string;
+  mergedBy?: string;
+  /** Workflow runs whose failed jobs were asked to run again, by run id. */
+  reruns?: number[];
   /** GitHub's reason for refusing a merge, such as a required check that has not run. */
   mergeRefusal?: string;
+  /** Each person's role on the pull request's repository by login; anyone not named has `write`. */
+  roles?: Record<string, string>;
 }
 
 export interface FakeGitHubReviewThread {
@@ -53,203 +69,211 @@ export interface FakeGitHubReviewThread {
   comments: Array<{ id?: string; author: string; body: string; createdAt: string; minimized?: boolean }>;
 }
 
-interface FakeGitHubState {
-  viewer: string;
-  signedIn: boolean;
-  items: FakeGitHubItem[];
+/**
+ * An invented app's permissions (Actions for a failed job's log and running it again); a person's token holds them within their own access.
+ */
+export const FAKE_GITHUB_APP = {
+  slug: 'example-delivery',
+  permissions: { contents: 'write', issues: 'read', pull_requests: 'write', checks: 'read', statuses: 'read', actions: 'write', metadata: 'read' }
+} as const;
+
+/**
+ * A token as GitHub issues it. An installation's has been `ghs_<app id>_<JWT>` since GitHub's 2026
+ * rollout: about 520 characters, with base64url's dashes and underscores and the JWT's dots. Other
+ * kinds are their prefix and 36 letters and digits.
+ */
+export function fakeGitHubToken(prefix: string): string {
+  const part = (bytes: number) => randomBytes(bytes).toString('base64url');
+  return prefix === 'ghs' ? `ghs_1234567_eyJ${part(48)}.${part(240)}.${part(86)}` : `${prefix}_${part(27).replace(/[-_]/gu, 'x')}`;
 }
 
-export interface FakeGitHubCall {
-  args: string[];
-  stdin: string;
+export type FakeGitHubPermission = keyof typeof FAKE_GITHUB_APP.permissions;
+export type FakeGitHubLevel = 'read' | 'write';
+
+/**
+ * A token the fake platform issued: an installation's, limited to repositories and permissions, or
+ * a person's user-to-server token, which holds the App's permissions within what that person may do
+ * in the installation's repositories.
+ */
+export interface FakeGitHubToken {
+  token: string;
+  kind: 'INSTALLATION' | 'MEMBER';
+  /** An installation token's repositories, `owner/repo`. */
+  repositories?: string[];
+  permissions?: Partial<Record<FakeGitHubPermission, FakeGitHubLevel>>;
+  /** A `MEMBER` token's user. */
+  user?: string;
+  revoked?: boolean;
+}
+
+export interface FakeGitHubUser {
+  id: number;
+  name?: string;
+  /** What the person may do in each repository, `owner/repo`. */
+  access: Record<string, FakeGitHubLevel>;
+}
+
+export interface FakeGitHubInstallation {
+  id: number;
+  repositories: string[];
+  account?: { id: number; login: string; type: 'User' | 'Organization' };
+}
+
+export interface FakeGitHubState {
+  viewer: string;
+  items: FakeGitHubItem[];
+  tokens?: FakeGitHubToken[];
+  users?: Record<string, FakeGitHubUser>;
+  /** The App's installation, the account it is on, and the repositories it reaches, `owner/repo`. */
+  installation?: FakeGitHubInstallation;
+  /** GitHub's id of each hosted repository, `owner/repo`. */
+  repositoryIds?: Record<string, number>;
+  /** GitHub fails this many GraphQL queries whose text holds `match`, with its own error. */
+  failingQueries?: { match: string; count: number };
+}
+
+/** A request the fake's API answered. */
+export interface FakeGitHubApiRequest {
+  method: string;
+  path: string;
+  body?: Record<string, unknown>;
+  status: number;
+  /** The bearer token the request carried. */
+  token?: string;
+}
+
+export interface FakeGitHubApi {
+  apiUrl: string;
+  requests(): FakeGitHubApiRequest[];
+  close(): Promise<void>;
+}
+
+/** A request to the fake's Git server: which repository and service, the token it carried, and the answer. */
+export interface FakeGitRequest {
+  repository: string;
+  service: 'git-upload-pack' | 'git-receive-pack';
+  token?: string;
+  status: number;
+}
+
+export interface FakeGitServer {
+  /** The repository's address on this server, as a remote names it. */
+  url(owner: string, repo: string): string;
+  /**
+   * Git configuration a client needs to reach it (a TLS server answers as `github.com`): put it in
+   * the configuration Git reads, such as the file `GIT_CONFIG_GLOBAL` names.
+   */
+  gitConfig: Array<[string, string]>;
+  /** The TLS server's certificate (PEM), for a trust store. */
+  certificate?: string;
+  requests(): FakeGitRequest[];
+  close(): Promise<void>;
 }
 
 /**
- * A local stand-in for github.com: bare repositories reached through
- * `ssh://git@github.com/<owner>/<repo>.git` by an ssh shim, and a `gh` that
- * answers from fixture state. Real Git fetches, pushes and refs run against it.
+ * Whether `token` may use `permission` at `level` on `repository`, as GitHub decides. Kept as
+ * source, so the API server and the Git server decide alike.
  */
-export interface FakeGitHub {
-  ghPath: string;
-  /** Set as `GIT_SSH_COMMAND` while the fake serves Git traffic. */
-  sshCommand: string;
-  remoteUrl(owner: string, repo: string): string;
-  barePath(owner: string, repo: string): string;
-  /** Creates the repository on the fake platform from a local repository's `main`. */
-  publish(owner: string, repo: string, sourceRepository: string): Promise<void>;
-  /** Points a ref of the hosted repository at a commit of a local repository. */
-  pushRef(owner: string, repo: string, sourceRepository: string, sha: string, ref: string): Promise<void>;
-  refSha(owner: string, repo: string, ref: string): Promise<string | undefined>;
-  setItem(item: FakeGitHubItem): Promise<void>;
-  /** The item as the fake holds it now, after any writes `gh` made. */
-  item(owner: string, repo: string, number: number): Promise<FakeGitHubItem | undefined>;
-  setSignedIn(signedIn: boolean): Promise<void>;
-  calls(): Promise<FakeGitHubCall[]>;
-}
+const ACCESS_SOURCE = `function access(state, token, repository, permission, level) {
+  if (!token || token.revoked) return false;
+  const repo = String(repository).toLowerCase();
+  const holds = (granted) => granted === 'write' || (granted === 'read' && level === 'read');
+  const listed = (list) => (list || []).some((candidate) => String(candidate).toLowerCase() === repo);
+  if (token.kind === 'INSTALLATION') return listed(token.repositories) && holds((token.permissions || {})[permission]);
+  const user = (state.users || {})[token.user];
+  const own = user ? Object.entries(user.access || {}).find(([name]) => name.toLowerCase() === repo) : undefined;
+  const app = ${JSON.stringify(FAKE_GITHUB_APP.permissions)}[permission];
+  const installed = Boolean(state.installation) && listed(state.installation.repositories);
+  return installed && holds(app) && Boolean(own) && holds(own[1]);
+}`;
+const fakeGitHubAccess = new Function(`${ACCESS_SOURCE}\nreturn access;`)() as (
+  state: FakeGitHubState, token: FakeGitHubToken | undefined, repository: string, permission: FakeGitHubPermission, level: FakeGitHubLevel
+) => boolean;
 
-export async function createFakeGitHub(rootDir: string): Promise<FakeGitHub> {
-  const hostRoot = path.join(rootDir, 'fake-github');
-  const binDir = path.join(rootDir, 'fake-github-bin');
-  const statePath = path.join(rootDir, 'fake-github-state.json');
-  const logPath = path.join(rootDir, 'fake-github-calls.ndjson');
-  await fs.mkdir(hostRoot, { recursive: true });
-  const state: FakeGitHubState = { viewer: 'octo-tester', signedIn: true, items: [] };
-  await writeState();
-  const sshCommand = await writeFakeSsh(binDir, hostRoot);
-  const ghPath = await writeNodeExecutable(binDir, 'gh', fakeGhScript(statePath, logPath, hostRoot));
-
-  async function writeState(): Promise<void> {
-    await fs.writeFile(statePath, JSON.stringify(state), 'utf8');
-  }
-
-  const barePath = (owner: string, repo: string) => path.join(hostRoot, owner, `${repo}.git`);
-  return {
-    ghPath,
-    sshCommand,
-    remoteUrl: (owner, repo) => `ssh://git@github.com/${owner}/${repo}.git`,
-    barePath,
-    async publish(owner, repo, sourceRepository) {
-      await fs.mkdir(path.dirname(barePath(owner, repo)), { recursive: true });
-      await git(rootDir, ['init', '--bare', '-b', 'main', barePath(owner, repo)]);
-      await git(sourceRepository, ['push', barePath(owner, repo), 'main:refs/heads/main']);
-    },
-    async pushRef(owner, repo, sourceRepository, sha, ref) {
-      await git(sourceRepository, ['push', '--force', barePath(owner, repo), `${sha}:${ref}`]);
-    },
-    async refSha(owner, repo, ref) {
-      return git(barePath(owner, repo), ['rev-parse', '--verify', '--quiet', ref]).then((value) => value.trim(), () => undefined);
-    },
-    async setItem(item) {
-      Object.assign(state, JSON.parse(await fs.readFile(statePath, 'utf8')) as FakeGitHubState);
-      state.items = [...state.items.filter((candidate) =>
-        !(candidate.owner === item.owner && candidate.repo === item.repo && candidate.number === item.number)), item];
-      await writeState();
-    },
-    async item(owner, repo, number) {
-      const current = JSON.parse(await fs.readFile(statePath, 'utf8')) as FakeGitHubState;
-      return current.items.find((candidate) => candidate.owner === owner && candidate.repo === repo && candidate.number === number);
-    },
-    async setSignedIn(signedIn) {
-      state.signedIn = signedIn;
-      await writeState();
-    },
-    async calls() {
-      const text = await fs.readFile(logPath, 'utf8').catch(() => '');
-      return text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as FakeGitHubCall);
-    }
-  };
-}
-
-function fakeGhScript(statePath: string, logPath: string, hostRoot: string): string {
-  return `
-const fs = require('node:fs');
-const path = require('node:path');
-const { execFileSync } = require('node:child_process');
-const args = process.argv.slice(2);
-let stdin = '';
-try { if (args.includes('-') || args.some((arg) => arg.endsWith('=@-'))) stdin = fs.readFileSync(0, 'utf8'); } catch {}
-fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ args, stdin }) + '\\n');
-const state = JSON.parse(fs.readFileSync(${JSON.stringify(statePath)}, 'utf8'));
-const fields = {};
-for (let index = 0; index < args.length; index += 1) {
-  if ((args[index] === '-f' || args[index] === '-F') && args[index + 1]) {
-    const value = args[index + 1];
-    const split = value.indexOf('=');
-    fields[value.slice(0, split)] = value.slice(split + 1);
-  }
-}
-const option = (name) => { const at = args.indexOf(name); return at >= 0 ? args[at + 1] : undefined; };
-const save = () => fs.writeFileSync(${JSON.stringify(statePath)}, JSON.stringify(state));
-const restFail = (status, message) => { process.stdout.write(JSON.stringify({ message })); process.stderr.write('gh: ' + message + ' (HTTP ' + status + ')\\n'); process.exit(1); };
-const out = (value) => { process.stdout.write(JSON.stringify(value) + '\\n'); process.exit(0); };
-const fail = (value, code = 1) => { process.stdout.write(JSON.stringify(value)); process.stderr.write('gh: ' + (value.errors?.[0]?.message ?? 'failed') + '\\n'); process.exit(code); };
-if (args[0] === '--version') { console.log('gh version 2.81.0 (fake)'); process.exit(0); }
-if (!state.signedIn) { process.stderr.write('To get started with GitHub CLI, please run:  gh auth login\\n'); process.exit(4); }
-if (args[0] === 'auth' && args[1] === 'status') process.exit(0);
-const repoOf = (item) => item.owner + '/' + item.repo;
-const bare = (owner, repo) => path.join(${JSON.stringify(hostRoot)}, owner, repo + '.git');
-const revParse = (gitDir, ref) => { try { return execFileSync('git', ['--git-dir', gitDir, 'rev-parse', '--verify', '--quiet', ref], { encoding: 'utf8' }).trim(); } catch { return undefined; } };
+/**
+ * Pull requests as the fake serves them, kept as source beside the access rule: where each head is
+ * now, the fields GitHub's pull request reports, the checks in GitHub's rollup, and the review
+ * feedback GraphQL reports.
+ */
+const PULLS_SOURCE = `const repoOf = (item) => item.owner + '/' + item.repo;
+const itemUrl = (item) => 'https://github.com/' + repoOf(item) + '/' + (item.kind === 'ISSUE' ? 'issues' : 'pull') + '/' + item.number;
 // As on GitHub, a same-repository pull request follows its branch, and refs/pull/N/head follows the head.
 // A merged or closed one keeps reporting the head it ended at.
-for (const item of state.items) {
-  if (item.kind !== 'PULL_REQUEST') continue;
-  const gitDir = bare(item.owner, item.repo);
-  if ((item.state ?? 'OPEN') !== 'OPEN') {
-    item.headRefOid = revParse(gitDir, 'refs/pull/' + item.number + '/head') ?? item.headRefOid;
-    item.baseRefOid = revParse(gitDir, 'refs/heads/' + (item.baseRefName ?? 'main')) ?? item.baseRefOid;
-    continue;
-  }
-  const branchHead = !item.isCrossRepository && item.headRefName ? revParse(gitDir, 'refs/heads/' + item.headRefName) : undefined;
-  if (branchHead) {
-    item.headRefOid = branchHead;
-    execFileSync('git', ['--git-dir', gitDir, 'update-ref', 'refs/pull/' + item.number + '/head', branchHead]);
-  } else {
-    item.headRefOid = revParse(gitDir, 'refs/pull/' + item.number + '/head') ?? item.headRefOid;
-  }
-  item.baseRefOid = revParse(gitDir, 'refs/heads/' + (item.baseRefName ?? 'main')) ?? item.baseRefOid;
-}
-const url = (item) => 'https://github.com/' + repoOf(item) + '/' + (item.kind === 'ISSUE' ? 'issues' : 'pull') + '/' + item.number;
-const node = (item) => ({
-  __typename: item.kind === 'ISSUE' ? 'Issue' : 'PullRequest',
-  number: item.number, title: item.title, url: url(item), body: item.body ?? '',
-  state: item.state === 'MERGED' ? 'MERGED' : item.state ?? 'OPEN', merged: item.state === 'MERGED',
-  updatedAt: item.updatedAt ?? '2026-10-01T00:00:00Z', author: { login: item.author ?? 'someone' },
-  labels: { nodes: (item.labels ?? []).map((name) => ({ name })) },
-  comments: { totalCount: (item.comments ?? []).length, nodes: (item.comments ?? []).map((comment) => ({ author: { login: comment.author }, body: comment.body, createdAt: comment.createdAt })) },
-  isDraft: Boolean(item.isDraft), headRefName: item.headRefName, headRefOid: item.headRefOid,
-  baseRefName: item.baseRefName, baseRefOid: item.baseRefOid, isCrossRepository: Boolean(item.isCrossRepository),
-  headRepository: item.headRepository ? { nameWithOwner: item.headRepository } : null,
-  repository: { nameWithOwner: repoOf(item) }
-});
-if (args[0] === 'api' && args[1] === 'graphql') {
-  const query = fields.query ?? '';
-  const threadOf = (id) => {
-    for (const item of state.items) {
-      const thread = (item.reviewThreads ?? []).find((candidate) => candidate.id === id);
-      if (thread) return thread;
+function followHeads(state, hostRoot, execFileSync, path) {
+  const revParse = (gitDir, ref) => { try { return execFileSync('git', ['--git-dir', gitDir, 'rev-parse', '--verify', '--quiet', ref], { encoding: 'utf8' }).trim(); } catch { return undefined; } };
+  for (const item of state.items) {
+    if (item.kind !== 'PULL_REQUEST') continue;
+    const gitDir = path.join(hostRoot, item.owner, item.repo + '.git');
+    if ((item.state ?? 'OPEN') !== 'OPEN') {
+      item.headRefOid = revParse(gitDir, 'refs/pull/' + item.number + '/head') ?? item.headRefOid;
+      item.baseRefOid = revParse(gitDir, 'refs/heads/' + (item.baseRefName ?? 'main')) ?? item.baseRefOid;
+      continue;
     }
-    fail({ data: null, errors: [{ type: 'NOT_FOUND', message: "Could not resolve to a node with the global id of '" + id + "'." }] });
+    const branchHead = !item.isCrossRepository && item.headRefName ? revParse(gitDir, 'refs/heads/' + item.headRefName) : undefined;
+    if (branchHead) {
+      item.headRefOid = branchHead;
+      execFileSync('git', ['--git-dir', gitDir, 'update-ref', 'refs/pull/' + item.number + '/head', branchHead]);
+    } else {
+      item.headRefOid = revParse(gitDir, 'refs/pull/' + item.number + '/head') ?? item.headRefOid;
+    }
+    item.baseRefOid = revParse(gitDir, 'refs/heads/' + (item.baseRefName ?? 'main')) ?? item.baseRefOid;
+  }
+}
+// A check in GitHub's rollup, as GraphQL returns it: its status is where the run is, its conclusion how it ended.
+// A commit status has a state, and the address its poster gave.
+function checkRun(check) {
+  const ended = check.bucket !== 'pending';
+  if (check.status) {
+    return {
+      __typename: 'StatusContext', context: check.name, state: { pass: 'SUCCESS', fail: 'FAILURE', pending: 'PENDING' }[check.bucket] ?? 'ERROR',
+      targetUrl: check.link ?? '', description: '', startedAt: '2026-10-02T00:00:00Z', createdAt: '2026-10-02T00:00:00Z'
+    };
+  }
+  return {
+    __typename: 'CheckRun', name: check.name, workflowName: check.workflow ?? '', detailsUrl: check.link ?? '',
+    status: ended ? 'COMPLETED' : 'IN_PROGRESS',
+    conclusion: { pass: 'SUCCESS', fail: 'FAILURE', skipping: 'SKIPPED', cancel: 'CANCELLED' }[check.bucket] ?? null,
+    startedAt: '2026-10-02T00:00:00Z', completedAt: ended ? '2026-10-02T00:01:00Z' : '0001-01-01T00:00:00Z'
   };
-  if (query.includes('addPullRequestReviewThreadReply')) {
-    const thread = threadOf(fields.threadId);
-    const body = fields.body === '@-' ? stdin : fields.body;
-    thread.comments.push({ author: state.viewer, body, createdAt: new Date().toISOString() });
-    save();
-    out({ data: { addPullRequestReviewThreadReply: { comment: { id: 'PRRC_' + thread.comments.length } } } });
+}
+// The head commit's check suites with GitHub's own ids: an Actions job's check run in its run's suite,
+// another system's in a suite of no run. A commit status is in none.
+function checkSuites(item) {
+  const suites = [];
+  for (const [index, check] of (item.checks ?? []).entries()) {
+    if (check.status) continue;
+    const job = /\\/actions\\/runs\\/(\\d+)\\/job\\/(\\d+)/.exec(check.link ?? '');
+    const run = job ? Number(job[1]) : null;
+    let suite = run === null ? undefined : suites.find((candidate) => candidate.workflowRun?.databaseId === run);
+    if (!suite) {
+      suite = { workflowRun: run === null ? null : { databaseId: run }, checkRuns: { nodes: [] } };
+      suites.push(suite);
+    }
+    suite.checkRuns.nodes.push({ databaseId: job ? Number(job[2]) : 900000 + index, detailsUrl: check.link ?? '' });
   }
-  if (query.includes('unresolveReviewThread')) {
-    const thread = threadOf(fields.threadId);
-    thread.resolved = false;
-    save();
-    out({ data: { unresolveReviewThread: { thread: { id: thread.id, isResolved: false } } } });
-  }
-  if (query.includes('resolveReviewThread')) {
-    const thread = threadOf(fields.threadId);
-    thread.resolved = true;
-    save();
-    out({ data: { resolveReviewThread: { thread: { id: thread.id, isResolved: true } } } });
-  }
-  if (query.includes('squashMergeAllowed')) {
-    const item = state.items.find((candidate) => candidate.kind === 'PULL_REQUEST' && candidate.owner === fields.owner &&
-      candidate.repo === fields.name && candidate.number === Number(fields.number));
-    // Every method is allowed, merge commits by default.
-    const settings = { mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true, deleteBranchOnMerge: false, viewerDefaultMergeMethod: 'MERGE' };
-    out({ data: { repository: { ...settings, defaultBranchRef: { name: 'main' }, pullRequest: item
-      ? { headRefName: item.headRefName, baseRefName: item.baseRefName ?? 'main', isCrossRepository: Boolean(item.isCrossRepository) } : null } } });
-  }
-  if (query.includes('reviewThreads')) {
-    const item = state.items.find((candidate) => candidate.kind === 'PULL_REQUEST' && candidate.owner === fields.owner &&
-      candidate.repo === fields.name && candidate.number === Number(fields.number));
-    if (!item) fail({ data: { viewer: { login: state.viewer }, repository: { pullRequest: null } }, errors: [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'], message: 'Could not resolve to a PullRequest.' }] });
+  return { data: { repository: { pullRequest: { commits: { nodes: [{ commit: { oid: item.headRefOid, checkSuites: { nodes: suites } } }] } } } } };
+}
+function prView(item) {
+  return {
+    number: item.number, url: itemUrl(item), state: item.state ?? 'OPEN', isDraft: Boolean(item.isDraft),
+    mergedAt: item.state === 'MERGED' ? '2026-10-02T00:00:00Z' : null, reviewDecision: item.reviewDecision ?? '', statusCheckRollup: (item.checks ?? []).map(checkRun),
+    headRefOid: item.headRefOid, headRefName: item.headRefName, baseRefName: item.baseRefName,
+    mergeable: 'MERGEABLE', mergeStateStatus: item.mergeStateStatus ?? (item.isDraft ? 'DRAFT' : 'CLEAN'), title: item.title,
+    headRepository: { name: (item.headRepository ?? repoOf(item)).split('/')[1] },
+    headRepositoryOwner: { login: (item.headRepository ?? repoOf(item)).split('/')[0] },
+    isCrossRepository: Boolean(item.isCrossRepository)
+  };
+}
+function prFeedback(state, item, after) {
     const comment = (thread, value, index) => ({ id: value.id ?? thread.id + '-' + index, body: value.body, createdAt: value.createdAt,
-      url: url(item) + '#discussion_r' + (1000 + index), isMinimized: Boolean(value.minimized), author: { login: value.author } });
+      url: itemUrl(item) + '#discussion_r' + (1000 + index), isMinimized: Boolean(value.minimized), author: { login: value.author } });
     const reviews = (item.reviews ?? []).map((review) => ({ id: review.id, state: review.state, body: review.body ?? '', submittedAt: review.submittedAt,
-      url: url(item) + '#pullrequestreview-' + review.id, author: { login: review.author } }));
+      url: itemUrl(item) + '#pullrequestreview-' + review.id, author: { login: review.author } }));
     // As on GitHub: a hundred threads a page, the next one after the cursor.
     const threads = item.reviewThreads ?? [];
-    const start = fields.after ? Number(fields.after) : 0;
+    const start = after ? Number(after) : 0;
     const shown = threads.slice(start, start + 100);
-    out({ data: { viewer: { login: state.viewer }, repository: { pullRequest: {
+    return { data: { viewer: { login: state.viewer }, repository: { pullRequest: {
       headRefOid: item.headRefOid,
       reviewThreads: { totalCount: threads.length, pageInfo: { hasNextPage: start + shown.length < threads.length, endCursor: String(start + shown.length) }, nodes: shown.map((thread) => ({
         id: thread.id, isResolved: Boolean(thread.resolved), isOutdated: Boolean(thread.outdated), path: thread.path,
@@ -264,126 +288,637 @@ if (args[0] === 'api' && args[1] === 'graphql') {
       latestOpinionatedReviews: { nodes: reviews.filter((review) => review.state !== 'COMMENTED') },
       reviewRequests: { nodes: (item.reviewRequests ?? []).map((login) => ({ requestedReviewer: { __typename: 'User', login } })) },
       comments: { totalCount: (item.comments ?? []).length, nodes: (item.comments ?? []).map((value, index) => ({ id: 'IC_' + item.number + '_' + index,
-        body: value.body, createdAt: value.createdAt, url: url(item) + '#issuecomment-' + index, isMinimized: false, author: { __typename: 'User', login: value.author } })) }
-    } } } });
+        body: value.body, createdAt: value.createdAt, url: itemUrl(item) + '#issuecomment-' + index, isMinimized: false, author: { __typename: 'User', login: value.author } })) }
+    } } } };
+}`;
+const fakePulls = new Function(`${PULLS_SOURCE}\nreturn { repoOf, itemUrl, followHeads, checkRun, checkSuites, prView, prFeedback };`)() as {
+  repoOf(item: FakeGitHubItem): string;
+  itemUrl(item: FakeGitHubItem): string;
+  followHeads(state: FakeGitHubState, hostRoot: string, run: typeof execFileSync, paths: typeof path): void;
+  checkRun(check: NonNullable<FakeGitHubItem['checks']>[number]): Record<string, unknown>;
+  checkSuites(item: FakeGitHubItem): { data: unknown };
+  prView(item: FakeGitHubItem): Record<string, unknown>;
+  prFeedback(state: FakeGitHubState, item: FakeGitHubItem, after: string | undefined): { data: unknown };
+};
+
+/**
+ * A local stand-in for github.com: bare repositories reached through
+ * `ssh://git@github.com/<owner>/<repo>.git` by an ssh shim or over Git's smart HTTP
+ * (`serveGit`), and GitHub's API (`serveApi`), answering from fixture state. Real Git
+ * fetches, pushes and refs run against it.
+ */
+export interface FakeGitHub {
+  /** Set as `GIT_SSH_COMMAND` while the fake serves Git traffic. */
+  sshCommand: string;
+  remoteUrl(owner: string, repo: string): string;
+  barePath(owner: string, repo: string): string;
+  /** Creates the repository on the fake platform from a local repository's `main`. */
+  publish(owner: string, repo: string, sourceRepository: string): Promise<void>;
+  /** Points a ref of the hosted repository at a commit of a local repository. */
+  pushRef(owner: string, repo: string, sourceRepository: string, sha: string, ref: string): Promise<void>;
+  refSha(owner: string, repo: string, ref: string): Promise<string | undefined>;
+  /** The repository's id on the stand-in, as GitHub names a repository; undefined for one it does not hold. */
+  repositoryId(owner: string, repo: string): Promise<number | undefined>;
+  setItem(item: FakeGitHubItem): Promise<void>;
+  /** The item as the fake holds it now, after any writes through its API. */
+  item(owner: string, repo: string, number: number): Promise<FakeGitHubItem | undefined>;
+  setInstallation(installation: NonNullable<FakeGitHubState['installation']>): Promise<void>;
+  setUser(login: string, user: FakeGitHubUser): Promise<void>;
+  /** An installation token for these repositories and permissions, valid until revoked. */
+  issueInstallationToken(input: { repositories: string[]; permissions: FakeGitHubToken['permissions'] }): Promise<string>;
+  /** A person's user-to-server token. */
+  issueMemberToken(login: string): Promise<string>;
+  revokeToken(token: string): Promise<void>;
+  token(token: string): Promise<FakeGitHubToken | undefined>;
+  /**
+   * Serves the hosted repositories over Git's smart HTTP on loopback, as github.com does: every
+   * request needs a token that may read the repository, and a push one that may write it.
+   * `holdPush` runs before each push is served, for looking at the machine while one is under way.
+   */
+  serveGit(options?: FakeGitServeOptions): Promise<FakeGitServer>;
+  /** The next `count` GraphQL queries whose text holds `match` fail as GitHub's do when it breaks while answering. */
+  failQueries(match: string, count: number): Promise<void>;
+  /** GitHub's API: the pull request calls Task Monki makes. */
+  serveApi(): Promise<FakeGitHubApi>;
+}
+
+export interface FakeGitServeOptions {
+  holdPush?: () => Promise<void>;
+  /** Repositories, as `owner/name`, that anyone may read without a token, as GitHub's public ones. */
+  publicRepositories?: readonly string[];
+  /**
+   * Serves over TLS as `github.com` on its own port (`https://github.com:<port>/<owner>/<repo>.git`),
+   * with a certificate of its own that `gitConfig` trusts and a resolve entry that sends Git there,
+   * so remotes read as GitHub's.
+   */
+  tls?: boolean;
+  /**
+   * The port to listen on. 443 serves `https://github.com/<owner>/<repo>.git` itself, for a machine
+   * whose hosts file sends github.com to loopback and whose trust store holds the certificate
+   * (`certificate`).
+   */
+  port?: number;
+}
+
+export async function createFakeGitHub(rootDir: string): Promise<FakeGitHub> {
+  const hostRoot = path.join(rootDir, 'fake-github');
+  const binDir = path.join(rootDir, 'fake-github-bin');
+  const statePath = path.join(rootDir, 'fake-github-state.json');
+  await fs.mkdir(hostRoot, { recursive: true });
+  const state: FakeGitHubState = { viewer: 'octo-tester', items: [] };
+  await writeState();
+  const sshCommand = await writeFakeSsh(binDir, hostRoot);
+
+  // The API server's requests and the changes made here take turns: each reads the state and
+  // writes it whole, so one at a time loses none.
+  const lock = new StateLock();
+
+  async function writeState(): Promise<void> {
+    await writeStateFile(statePath, state);
   }
-  if (query.includes('viewer')) out({ data: { viewer: { login: state.viewer } } });
+  /** Changes the state as it is on disk now: the API server writes it too. */
+  function update(change: (current: FakeGitHubState) => void): Promise<void> {
+    return lock.run(async () => {
+      Object.assign(state, JSON.parse(await fs.readFile(statePath, 'utf8')) as FakeGitHubState);
+      change(state);
+      await writeState();
+    });
+  }
+  async function issue(token: Omit<FakeGitHubToken, 'token'>): Promise<string> {
+    const value = fakeGitHubToken(token.kind === 'INSTALLATION' ? 'ghs' : 'ghu');
+    await update((current) => { current.tokens = [...(current.tokens ?? []), { ...token, token: value }]; });
+    return value;
+  }
+
+  const barePath = (owner: string, repo: string) => path.join(hostRoot, owner, `${repo}.git`);
+  return {
+    sshCommand,
+    remoteUrl: (owner, repo) => `ssh://git@github.com/${owner}/${repo}.git`,
+    barePath,
+    async publish(owner, repo, sourceRepository) {
+      await update((current) => {
+        const ids = current.repositoryIds ?? {};
+        ids[`${owner}/${repo}`] ??= 1000 + Object.keys(ids).length;
+        current.repositoryIds = ids;
+      });
+      await fs.mkdir(path.dirname(barePath(owner, repo)), { recursive: true });
+      await git(rootDir, ['init', '--bare', '-b', 'main', barePath(owner, repo)]);
+      await git(sourceRepository, ['push', barePath(owner, repo), 'main:refs/heads/main']);
+    },
+    async pushRef(owner, repo, sourceRepository, sha, ref) {
+      await git(sourceRepository, ['push', '--force', barePath(owner, repo), `${sha}:${ref}`]);
+    },
+    async repositoryId(owner, repo) {
+      return (JSON.parse(await fs.readFile(statePath, 'utf8')) as FakeGitHubState).repositoryIds?.[`${owner}/${repo}`];
+    },
+    async refSha(owner, repo, ref) {
+      return git(barePath(owner, repo), ['rev-parse', '--verify', '--quiet', ref]).then((value) => value.trim(), () => undefined);
+    },
+    setItem: (item) => update((current) => {
+      current.items = [...current.items.filter((candidate) =>
+        !(candidate.owner === item.owner && candidate.repo === item.repo && candidate.number === item.number)), item];
+    }),
+    async item(owner, repo, number) {
+      const current = JSON.parse(await fs.readFile(statePath, 'utf8')) as FakeGitHubState;
+      return current.items.find((candidate) => candidate.owner === owner && candidate.repo === repo && candidate.number === number);
+    },
+    setInstallation: (installation) => update((current) => { current.installation = installation; }),
+    setUser: (login, user) => update((current) => { current.users = { ...current.users, [login]: user }; }),
+    issueInstallationToken: ({ repositories, permissions }) => issue({ kind: 'INSTALLATION', repositories, permissions: permissions ?? {} }),
+    issueMemberToken: (login) => issue({ kind: 'MEMBER', user: login }),
+    revokeToken: (token) => update((current) => {
+      for (const candidate of current.tokens ?? []) if (candidate.token === token) candidate.revoked = true;
+    }),
+    async token(token) {
+      const current = JSON.parse(await fs.readFile(statePath, 'utf8')) as FakeGitHubState;
+      return current.tokens?.find((candidate) => candidate.token === token);
+    },
+    serveGit: (options = {}) => serveGit(hostRoot, statePath, options, rootDir),
+    failQueries: (match, count) => update((current) => { current.failingQueries = { match, count }; }),
+    serveApi: () => serveApi(statePath, hostRoot, lock)
+  };
+}
+
+/** Writes the state whole, so a reader (its servers, a test) never reads it half written. */
+async function writeStateFile(statePath: string, state: FakeGitHubState): Promise<void> {
+  const temporary = `${statePath}.${randomBytes(6).toString('hex')}`;
+  await fs.writeFile(temporary, JSON.stringify(state), 'utf8');
+  await fs.rename(temporary, statePath);
+}
+
+/** One at a time: whatever runs in it reads the fake's state and writes it whole. */
+class StateLock {
+  private tail: Promise<unknown> = Promise.resolve();
+
+  run<T>(work: () => Promise<T>): Promise<T> {
+    const turn = this.tail.then(work, work);
+    this.tail = turn.catch(() => undefined);
+    return turn;
+  }
+}
+
+async function serveApi(statePath: string, hostRoot: string, lock: StateLock): Promise<FakeGitHubApi> {
+  const requests: FakeGitHubApiRequest[] = [];
+  const read = () => JSON.parse(readFileSync(statePath, 'utf8')) as FakeGitHubState;
+  const save = (state: FakeGitHubState) => writeStateFile(statePath, state);
+  // One request at a time, and none while the fake is changed from outside: each reads the state,
+  // changes it and writes it whole, so two at once would lose one's change.
+  const server = http.createServer((request, response) => {
+    void lock.run(() => handle(request, response)).catch((error: unknown) => {
+      if (!response.headersSent) response.writeHead(500, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ message: error instanceof Error ? error.message : String(error) }));
+    });
+  });
+  async function handle(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
+    const url = new URL(request.url ?? '/', 'http://fake-github.invalid');
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    const text = Buffer.concat(chunks).toString('utf8');
+    const body = !text ? {} : (request.headers['content-type'] ?? '').includes('json')
+      ? JSON.parse(text) as Record<string, unknown> : Object.fromEntries(new URLSearchParams(text));
+    const sent = /^(?:Bearer|token)\s+(\S+)$/iu.exec(request.headers.authorization ?? '')?.[1];
+    const record: FakeGitHubApiRequest = { method: request.method ?? 'GET', path: url.pathname + url.search, ...(text ? { body } : {}), status: 0, ...(sent ? { token: sent } : {}) };
+    requests.push(record);
+    const answer = (status: number, value?: unknown, headers: http.OutgoingHttpHeaders = {}) => {
+      record.status = status;
+      response.writeHead(status, { ...(value === undefined ? {} : { 'content-type': 'application/json' }), ...headers });
+      response.end(value === undefined ? undefined : JSON.stringify(value));
+    };
+    const state = read();
+    const bearer = /^(?:Bearer|token)\s+(\S+)$/iu.exec(request.headers.authorization ?? '')?.[1];
+    const tokenOf = () => state.tokens?.find((candidate) => candidate.token === bearer && !candidate.revoked);
+    const route = `${request.method} ${url.pathname}`;
+    // The pull request calls Task Monki makes, with the token it was lent.
+    if (route === 'POST /api/graphql' || /^POST \/api\/repos\/[^/]+\/[^/]+\/pulls$/u.test(route)) {
+      const token = tokenOf();
+      if (!token) return answer(401, { message: 'Bad credentials' });
+      fakePulls.followHeads(state, hostRoot, execFileSync, path);
+      await save(state);
+      if (route === 'POST /api/graphql') {
+        const failing = state.failingQueries;
+        if (failing && failing.count > 0 && String(body.query ?? '').includes(failing.match)) {
+          failing.count -= 1;
+          await save(state);
+          return answer(200, { data: null, errors: [{ message: 'Something went wrong while executing your query.' }] });
+        }
+        const value = graphql(state, token, String(body.query ?? ''), (body.variables ?? {}) as Record<string, unknown>);
+        // A mutation changed the state.
+        await save(state);
+        return answer(200, value);
+      }
+      const [, , , owner, repo] = url.pathname.split('/') as [string, string, string, string, string];
+      if (!fakeGitHubAccess(state, token, `${owner}/${repo}`, 'pull_requests', 'write')) return answer(403, { message: 'Resource not accessible by integration' });
+      const head = String(body.head ?? '');
+      const branch = head.includes(':') ? head.split(':')[1]! : head;
+      const headOwner = head.includes(':') ? head.split(':')[0]! : owner;
+      const headSha = (() => {
+        try {
+          return execFileSync('git', ['--git-dir', path.join(hostRoot, headOwner, `${repo}.git`), 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { encoding: 'utf8' }).trim();
+        } catch {
+          return undefined;
+        }
+      })();
+      if (!headSha) return answer(422, { message: 'Validation Failed', errors: [{ field: 'head', code: 'invalid' }] });
+      const number = Math.max(0, ...state.items.filter((item) => item.owner === owner && item.repo === repo).map((item) => item.number)) + 1;
+      const item: FakeGitHubItem = {
+        owner, repo, number, kind: 'PULL_REQUEST', title: String(body.title ?? ''), body: String(body.body ?? ''), isDraft: body.draft === true,
+        headRefName: branch, headRefOid: headSha, baseRefName: String(body.base ?? 'main'), headRepository: `${headOwner}/${repo}`, isCrossRepository: headOwner !== owner,
+        // Opened by whoever the token is: a person through the App, or the App itself.
+        author: token.kind === 'MEMBER' ? token.user! : `app/${FAKE_GITHUB_APP.slug}`, ...(token.kind === 'MEMBER' ? { via: FAKE_GITHUB_APP.slug } : {})
+      };
+      state.items.push(item);
+      await save(state);
+      return answer(201, { number, html_url: fakePulls.itemUrl(item), draft: item.isDraft, head: { ref: branch, sha: headSha }, base: { ref: item.baseRefName } });
+    }
+    // The steps on a pull request, and the reads of a failed job's log.
+    const repoRoute = /^(GET|PUT|POST|DELETE) \/api\/repos\/([^/]+)\/([^/]+)\/(.+)$/u.exec(route);
+    if (repoRoute && repoRoute[4] !== 'pulls') {
+      const token = tokenOf();
+      if (!token) return answer(401, { message: 'Bad credentials' });
+      const [, method, owner, repo, rest] = repoRoute as unknown as [string, string, string, string, string];
+      const permission: FakeGitHubPermission = /^actions\//u.test(rest) ? 'actions'
+        : /requested_reviewers|^issues\/|^collaborators\//u.test(rest) ? 'pull_requests' : 'contents';
+      if (!fakeGitHubAccess(state, token, `${owner}/${repo}`, permission, method === 'GET' ? 'read' : 'write')) {
+        return answer(403, { message: 'Resource not accessible by integration' });
+      }
+      fakePulls.followHeads(state, hostRoot, execFileSync, path);
+      const pull = /^(?:pulls|issues)\/(\d+)\/(merge|requested_reviewers|comments)$/u.exec(rest);
+      const item = pull && state.items.find((candidate) => candidate.kind === 'PULL_REQUEST' && candidate.owner === owner && candidate.repo === repo && candidate.number === Number(pull[1]));
+      if (pull && !item) return answer(404, { message: 'Not Found' });
+      const actor = token.kind === 'MEMBER' ? token.user! : `app/${FAKE_GITHUB_APP.slug}`;
+      // A person who may not push may not merge.
+      if (item && pull![2] === 'merge' && method === 'PUT' && ['read', 'triage', 'none'].includes(item.roles?.[actor] ?? 'write')) {
+        return answer(403, { message: 'Must have push access to this repository.' });
+      }
+      if (item && pull![2] === 'merge' && method === 'PUT') {
+        if ((item.state ?? 'OPEN') !== 'OPEN') return answer(405, { message: 'Pull Request is not mergeable' });
+        if (item.isDraft) return answer(405, { message: 'Pull Request is still a draft' });
+        if (item.mergeRefusal) return answer(405, { message: item.mergeRefusal });
+        if (body.sha !== item.headRefOid) return answer(409, { message: 'Head branch was modified. Review and try the merge again.' });
+        item.state = 'MERGED';
+        item.mergedWith = String(body.merge_method ?? 'merge');
+        item.mergedBy = actor;
+        await save(state);
+        return answer(200, { sha: item.headRefOid, merged: true, message: 'Pull Request successfully merged' });
+      }
+      if (item && pull![2] === 'requested_reviewers' && method === 'POST') {
+        item.reviewRequests = [...new Set([...(item.reviewRequests ?? []), ...((body.reviewers as string[] | undefined) ?? [])])];
+        await save(state);
+        return answer(201, { number: item.number });
+      }
+      if (item && pull![2] === 'comments' && method === 'POST') {
+        item.comments = [...(item.comments ?? []), { author: actor, body: String(body.body ?? ''), createdAt: new Date().toISOString() }];
+        await save(state);
+        return answer(201, { id: item.comments.length });
+      }
+      // A person's role on the repository, as the pull requests there name it.
+      const collaborator = /^collaborators\/([^/]+)\/permission$/u.exec(rest);
+      if (collaborator && method === 'GET') {
+        const login = decodeURIComponent(collaborator[1]!);
+        const named = state.items.find((candidate) => candidate.owner === owner && candidate.repo === repo && candidate.roles?.[login] !== undefined);
+        const role = named?.roles?.[login] ?? 'write';
+        const permission = role === 'maintain' ? 'write' : role === 'triage' ? 'read' : role;
+        return answer(200, { permission, role_name: role, user: { login } });
+      }
+      const ref = /^git\/refs\/heads\/(.+)$/u.exec(rest);
+      if (ref && method === 'DELETE') {
+        const gitDir = path.join(hostRoot, owner, `${repo}.git`);
+        try {
+          execFileSync('git', ['--git-dir', gitDir, 'update-ref', '-d', `refs/heads/${decodeURIComponent(ref[1]!)}`], { stdio: 'ignore' });
+        } catch {
+          return answer(422, { message: 'Reference does not exist' });
+        }
+        return answer(204);
+      }
+      const rerun = /^actions\/runs\/(\d+)\/rerun-failed-jobs$/u.exec(rest);
+      if (rerun && method === 'POST') {
+        const item = state.items.find((candidate) => candidate.owner === owner && candidate.repo === repo && (candidate.checks ?? []).some((check) => check.link?.includes(`/actions/runs/${rerun[1]}/`)));
+        if (item) item.reruns = [...(item.reruns ?? []), Number(rerun[1])];
+        await save(state);
+        return answer(201);
+      }
+      // As GitHub: a job's log is a redirect to a short-lived address that takes no token.
+      const job = /^actions\/jobs\/(\d+)\/logs$/u.exec(rest);
+      if (job && method === 'GET') {
+        const log = state.items.find((candidate) => candidate.owner === owner && candidate.repo === repo && candidate.jobLogs?.[job[1]!] !== undefined);
+        if (!log) return answer(404, { message: 'Not Found' });
+        const port = (server.address() as { port: number }).port;
+        return answer(302, undefined, { location: `http://127.0.0.1:${port}/logs/${owner}/${repo}/${job[1]}?sig=fake` });
+      }
+      return answer(404, { message: 'Not Found' });
+    }
+    const download = /^GET \/logs\/([^/]+)\/([^/]+)\/(\d+)$/u.exec(route);
+    if (download) {
+      const log = state.items.find((candidate) => candidate.owner === download[1] && candidate.repo === download[2] && candidate.jobLogs?.[download[3]!] !== undefined);
+      if (!log) return answer(404, { message: 'Not Found' });
+      record.status = 200;
+      response.writeHead(200, { 'content-type': 'text/plain' });
+      response.end(log.jobLogs![download[3]!]);
+      return;
+    }
+    return answer(404, { message: 'Not Found' });
+  }
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  return {
+    apiUrl: `http://127.0.0.1:${port}/api`,
+    requests: () => requests.map((request) => ({ ...request })),
+    close: () => new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    })
+  };
+}
+
+/**
+ * GitHub's refusal of a whole read one of whose parts the token may not read: a field needs its
+ * type's permission. Undefined when the token may read all of it.
+ */
+function unreadable(state: FakeGitHubState, token: FakeGitHubToken, repository: string, query: string): unknown {
+  const permission = /\bissues\(|\.\.\. on Issue\b/u.test(query) ? 'issues' : 'pull_requests';
+  return !fakeGitHubAccess(state, token, repository, permission, 'read') ? { data: null, errors: [{ type: 'FORBIDDEN', path: [permission], message: 'Resource not accessible by integration' }] } : undefined;
+}
+
+/**
+ * The GraphQL reads Task Monki makes, as GitHub answers them: a pull request and its checks, the
+ * open pull requests of a branch, and a pull request's review feedback. A token that may not read
+ * the repository's pull requests is refused as GitHub refuses it.
+ */
+function graphql(state: FakeGitHubState, token: FakeGitHubToken, query: string, variables: Record<string, unknown>): unknown {
+  if (/^\s*mutation/u.test(query)) return graphqlMutation(state, token, query, variables);
+  const searched = typeof variables.q === 'string' ? /\brepo:(\S+)/u.exec(variables.q)?.[1] : undefined;
+  const named = searched ?? `${String(variables.owner ?? '')}/${String(variables.name ?? '')}`;
+  if (state.repositoryIds?.[named]) {
+    const refused = unreadable(state, token, named, query);
+    if (refused) return refused;
+  }
+  const work = remoteWork(state, token, query, variables);
+  if (work) return work;
+  const owner = String(variables.owner ?? '');
+  const name = String(variables.name ?? '');
+  if (!state.repositoryIds?.[`${owner}/${name}`]) {
+    return { data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'], message: `Could not resolve to a Repository with the name '${owner}/${name}'.` }] };
+  }
+  if (!fakeGitHubAccess(state, token, `${owner}/${name}`, 'pull_requests', 'read')) {
+    return { data: { repository: null }, errors: [{ type: 'FORBIDDEN', path: ['repository'], message: 'Resource not accessible by integration' }] };
+  }
+  const pulls = state.items.filter((item) => item.kind === 'PULL_REQUEST' && item.owner.toLowerCase() === owner.toLowerCase() && item.repo.toLowerCase() === name.toLowerCase());
+  const node = (item: FakeGitHubItem) => {
+    const { statusCheckRollup: _rollup, ...view } = fakePulls.prView(item);
+    // Checks as GraphQL nests them: the head commit's rollup, its check runs in their suites.
+    const contexts = (item.checks ?? []).map((check) => {
+      const { workflowName, ...run } = fakePulls.checkRun(check);
+      return check.status ? run : { ...run, checkSuite: { workflowRun: { event: 'pull_request', workflow: { name: workflowName } } } };
+    });
+    return { ...view, commits: { nodes: [{ commit: { statusCheckRollup: contexts.length ? { contexts: { nodes: contexts } } : null } }] } };
+  };
+  if (/pullRequest\(number: \$number\) \{ id \}/u.test(query)) {
+    const item = pulls.find((candidate) => candidate.number === Number(variables.number));
+    return { data: { repository: { pullRequest: item ? { id: `PR_${item.owner}_${item.repo}_${item.number}` } : null } } };
+  }
+  if (query.includes('checkSuites')) {
+    const item = pulls.find((candidate) => candidate.number === Number(variables.number));
+    if (!item) return { data: { repository: { pullRequest: null } }, errors: [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'], message: 'Could not resolve to a PullRequest.' }] };
+    return fakePulls.checkSuites(item);
+  }
+  if (query.includes('squashMergeAllowed')) {
+    const item = pulls.find((candidate) => candidate.number === Number(variables.number));
+    // Every method is allowed, merge commits by default.
+    return { data: { repository: {
+      mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true, deleteBranchOnMerge: false, viewerDefaultMergeMethod: 'MERGE',
+      defaultBranchRef: { name: 'main' },
+      pullRequest: item ? {
+        headRefName: item.headRefName, baseRefName: item.baseRefName ?? 'main', isCrossRepository: Boolean(item.isCrossRepository),
+        headRefOid: item.headRefOid, isDraft: Boolean(item.isDraft), mergeable: 'MERGEABLE',
+        mergeStateStatus: item.mergeStateStatus ?? (item.isDraft ? 'DRAFT' : 'CLEAN'), reviewDecision: item.reviewDecision ?? null
+      } : null
+    } } };
+  }
+  if (query.includes('reviewThreads')) {
+    const item = pulls.find((candidate) => candidate.number === Number(variables.number));
+    if (!item) return { data: { viewer: { login: state.viewer }, repository: { pullRequest: null } }, errors: [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'], message: 'Could not resolve to a PullRequest.' }] };
+    return fakePulls.prFeedback(state, item, typeof variables.after === 'string' ? variables.after : undefined);
+  }
+  if (query.includes('query OpenPullRequests')) {
+    return { data: { repository: { pullRequests: { nodes: pulls.filter((item) => (item.state ?? 'OPEN') === 'OPEN' && item.headRefName === variables.head).slice(0, 10).map(node) } } } };
+  }
+  if (query.includes('query PullRequestStatus')) {
+    const item = pulls.find((candidate) => candidate.number === Number(variables.number));
+    if (!item) return { data: { repository: { pullRequest: null } }, errors: [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'], message: 'Could not resolve to a PullRequest.' }] };
+    return { data: { repository: { pullRequest: node(item) } } };
+  }
+  return { errors: [{ message: 'The fake does not answer this query.' }] };
+}
+
+/**
+ * What Task Monki reads of a repository's issues and pull requests: a search, one item, or a page
+ * of open ones, as GitHub's API answers them, each needing its kind's permission. Undefined for any
+ * other query.
+ */
+function remoteWork(state: FakeGitHubState, token: FakeGitHubToken, query: string, variables: Record<string, unknown>): unknown {
+  const listing = /\b(issues|pullRequests)\(first:/u.exec(query);
+  if (!query.includes('search(') && !query.includes('issueOrPullRequest') && !listing) return undefined;
+  const forbidden = { data: null, errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' }] };
+  const permission = (kind: FakeGitHubItem['kind']) => (kind === 'ISSUE' ? 'issues' : 'pull_requests');
+  const node = (item: FakeGitHubItem) => ({
+    __typename: item.kind === 'ISSUE' ? 'Issue' : 'PullRequest',
+    number: item.number, title: item.title, url: `https://github.com/${item.owner}/${item.repo}/${item.kind === 'ISSUE' ? 'issues' : 'pull'}/${item.number}`,
+    body: item.body ?? '', state: item.state === 'MERGED' ? 'MERGED' : item.state ?? 'OPEN', merged: item.state === 'MERGED',
+    updatedAt: item.updatedAt ?? '2026-10-01T00:00:00Z', author: { login: item.author ?? 'someone' },
+    labels: { nodes: (item.labels ?? []).map((name) => ({ name })) },
+    comments: { totalCount: (item.comments ?? []).length, nodes: (item.comments ?? []).map((comment) => ({ author: { login: comment.author }, body: comment.body, createdAt: comment.createdAt })) },
+    isDraft: Boolean(item.isDraft), headRefName: item.headRefName, headRefOid: item.headRefOid,
+    baseRefName: item.baseRefName, baseRefOid: item.baseRefOid, isCrossRepository: Boolean(item.isCrossRepository),
+    headRepository: item.headRepository ? { nameWithOwner: item.headRepository } : null,
+    repository: { nameWithOwner: `${item.owner}/${item.repo}` },
+    reviewDecision: item.reviewDecision ?? null, commits: { nodes: [{ commit: { statusCheckRollup: null } }] }
+  });
+  const open = (item: FakeGitHubItem) => (item.state ?? 'OPEN') === 'OPEN';
   if (query.includes('search(')) {
-    const kind = fields.q.includes('is:pr') ? 'PULL_REQUEST' : 'ISSUE';
-    const repo = /repo:(\\S+)/.exec(fields.q)[1];
-    const words = fields.q.replace(/\\S+:\\S+/g, '').trim().toLowerCase();
-    out({ data: { search: { nodes: state.items.filter((item) => item.kind === kind && repoOf(item) === repo &&
-      (item.state ?? 'OPEN') === 'OPEN' && item.title.toLowerCase().includes(words)).map(node) } } });
+    const q = String(variables.q ?? '');
+    const kind = q.includes('is:pr') ? 'PULL_REQUEST' : 'ISSUE';
+    const repository = /repo:(\S+)/u.exec(q)?.[1] ?? '';
+    if (!fakeGitHubAccess(state, token, repository, permission(kind), 'read')) return forbidden;
+    const words = q.replace(/\S+:\S+/gu, '').trim().toLowerCase();
+    return { data: { search: { nodes: state.items.filter((item) => item.kind === kind && `${item.owner}/${item.repo}`.toLowerCase() === repository.toLowerCase()
+      && open(item) && item.title.toLowerCase().includes(words)).map(node) } } };
   }
-  const repoItems = state.items.filter((item) => item.owner.toLowerCase() === (fields.owner ?? '').toLowerCase() &&
-    item.repo.toLowerCase() === (fields.name ?? '').toLowerCase());
-  if (!fs.existsSync(path.join(${JSON.stringify(hostRoot)}, fields.owner ?? '', (fields.name ?? '') + '.git'))) {
-    fail({ data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'], message: "Could not resolve to a Repository with the name '" + fields.owner + '/' + fields.name + "'." }] });
+  const owner = String(variables.owner ?? '');
+  const name = String(variables.name ?? '');
+  const kind = listing ? (listing[1] === 'issues' ? 'ISSUE' : 'PULL_REQUEST') : query.includes('... on Issue') ? 'ISSUE' : 'PULL_REQUEST';
+  if (!state.repositoryIds?.[`${owner}/${name}`]) {
+    return { data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'], message: `Could not resolve to a Repository with the name '${owner}/${name}'.` }] };
   }
-  if (query.includes('issueOrPullRequest')) {
-    const item = repoItems.find((candidate) => candidate.number === Number(fields.number));
-    if (!item) fail({ data: { repository: { issueOrPullRequest: null } }, errors: [{ type: 'NOT_FOUND', path: ['repository', 'issueOrPullRequest'], message: 'Could not resolve to an issue or pull request.' }] });
-    out({ data: { repository: { issueOrPullRequest: node(item) } } });
+  if (!fakeGitHubAccess(state, token, `${owner}/${name}`, permission(kind), 'read')) return forbidden;
+  const items = state.items.filter((item) => item.owner.toLowerCase() === owner.toLowerCase() && item.repo.toLowerCase() === name.toLowerCase());
+  if (listing) return { data: { repository: { [listing[1]!]: { nodes: items.filter((item) => item.kind === kind && open(item)).map(node) } } } };
+  const item = items.find((candidate) => candidate.number === Number(variables.number));
+  if (!item) return { data: { repository: { issueOrPullRequest: null } }, errors: [{ type: 'NOT_FOUND', path: ['repository', 'issueOrPullRequest'], message: 'Could not resolve to an issue or pull request.' }] };
+  return { data: { repository: { issueOrPullRequest: node(item) } } };
+}
+
+/**
+ * The mutations Task Monki makes on what GitHub names by node id: marking a pull request ready,
+ * replying on a review thread, resolving or reopening one. The node's repository decides the
+ * access, as on GitHub.
+ */
+function graphqlMutation(state: FakeGitHubState, token: FakeGitHubToken, query: string, variables: Record<string, unknown>): unknown {
+  const actor = token.kind === 'MEMBER' ? token.user! : `app/${FAKE_GITHUB_APP.slug}`;
+  const notFound = (id: unknown) => ({ data: null, errors: [{ type: 'NOT_FOUND', path: ['node'], message: `Could not resolve to a node with the global id of '${String(id)}'.` }] });
+  const allowed = (item: FakeGitHubItem) => fakeGitHubAccess(state, token, `${item.owner}/${item.repo}`, 'pull_requests', 'write');
+  const forbidden = { data: null, errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' }] };
+  if (query.includes('markPullRequestReadyForReview')) {
+    const item = state.items.find((candidate) => `PR_${candidate.owner}_${candidate.repo}_${candidate.number}` === variables.pullRequestId);
+    if (!item) return notFound(variables.pullRequestId);
+    if (!allowed(item)) return forbidden;
+    item.isDraft = false;
+    return { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } };
   }
-  const kind = query.includes('pullRequests(') ? 'PULL_REQUEST' : 'ISSUE';
-  const connection = kind === 'ISSUE' ? 'issues' : 'pullRequests';
-  out({ data: { repository: { [connection]: { nodes: repoItems.filter((item) => item.kind === kind && (item.state ?? 'OPEN') === 'OPEN').map(node) } } } });
-}
-const repoArg = option('--repo');
-const pulls = state.items.filter((item) => item.kind === 'PULL_REQUEST' && (!repoArg || repoArg.endsWith('/' + repoOf(item))));
-const view = (item) => ({
-  number: item.number, url: url(item), state: item.state ?? 'OPEN', isDraft: Boolean(item.isDraft),
-  mergedAt: item.state === 'MERGED' ? '2026-10-02T00:00:00Z' : null, reviewDecision: item.reviewDecision ?? '', statusCheckRollup: [],
-  headRefOid: item.headRefOid, headRefName: item.headRefName, baseRefName: item.baseRefName,
-  mergeable: 'MERGEABLE', mergeStateStatus: item.mergeStateStatus ?? (item.isDraft ? 'DRAFT' : 'CLEAN'), title: item.title,
-  headRepository: { name: (item.headRepository ?? repoOf(item)).split('/')[1] },
-  headRepositoryOwner: { login: (item.headRepository ?? repoOf(item)).split('/')[0] },
-  isCrossRepository: Boolean(item.isCrossRepository)
-});
-if (args[0] === 'api') {
-  const endpoint = args.find((arg) => /^repos\\//.test(arg)) ?? '';
-  const method = option('--method') ?? 'GET';
-  const rest = /^repos\\/([^/]+)\\/([^/]+)\\/(.*)$/.exec(endpoint);
-  if (!rest) { process.stderr.write('fake gh: unexpected api ' + args.join(' ') + '\\n'); process.exit(1); }
-  const [, owner, repo, route] = rest;
-  const pull = /^pulls\\/(\\d+)\\/(merge|requested_reviewers)$/.exec(route);
-  const item = pull && state.items.find((candidate) => candidate.kind === 'PULL_REQUEST' && candidate.owner === owner && candidate.repo === repo && candidate.number === Number(pull[1]));
-  if (pull && !item) restFail(404, 'Not Found');
-  if (pull && pull[2] === 'merge' && method === 'PUT') {
-    if ((item.state ?? 'OPEN') !== 'OPEN') restFail(405, 'Pull Request is not mergeable');
-    if (item.isDraft) restFail(405, 'Pull Request is still a draft');
-    if (item.mergeRefusal) restFail(405, item.mergeRefusal);
-    if (fields.sha !== item.headRefOid) restFail(409, 'Head branch was modified. Review and try the merge again.');
-    item.state = 'MERGED';
-    item.mergedWith = fields.merge_method;
-    save();
-    out({ sha: item.headRefOid, merged: true, message: 'Pull Request successfully merged' });
+  for (const item of state.items) {
+    const thread = (item.reviewThreads ?? []).find((candidate) => candidate.id === variables.threadId);
+    if (!thread) continue;
+    if (!allowed(item)) return forbidden;
+    if (query.includes('addPullRequestReviewThreadReply')) {
+      thread.comments.push({ author: actor, body: String(variables.body ?? ''), createdAt: new Date().toISOString() });
+      return { data: { addPullRequestReviewThreadReply: { comment: { id: `PRRC_${thread.comments.length}` } } } };
+    }
+    thread.resolved = !query.includes('unresolveReviewThread');
+    return { data: { [thread.resolved ? 'resolveReviewThread' : 'unresolveReviewThread']: { thread: { id: thread.id, isResolved: thread.resolved } } } };
   }
-  if (pull && pull[2] === 'requested_reviewers' && method === 'POST') {
-    const asked = args.filter((arg) => arg.startsWith('reviewers[]=')).map((arg) => arg.slice('reviewers[]='.length));
-    item.reviewRequests = [...new Set([...(item.reviewRequests ?? []), ...asked])];
-    save();
-    out({ number: item.number });
+  return notFound(variables.threadId ?? variables.pullRequestId);
+}
+
+/** Git's smart HTTP over the hosted repositories, through `git http-backend`, with GitHub's token rules. */
+async function serveGit(hostRoot: string, statePath: string, options: FakeGitServeOptions, rootDir: string): Promise<FakeGitServer> {
+  const requests: FakeGitRequest[] = [];
+  const listener = (request: http.IncomingMessage, response: http.ServerResponse) => {
+    void handle(request, response).catch((error: unknown) => {
+      if (!response.headersSent) response.writeHead(500);
+      response.end(error instanceof Error ? error.message : String(error));
+    });
+  };
+  const certificate = options.tls ? await hostCertificate(rootDir, 'github.com') : undefined;
+  const server = certificate ? https.createServer({ key: certificate.key, cert: certificate.cert }, listener) : http.createServer(listener);
+  async function handle(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
+    const url = new URL(request.url ?? '/', 'http://fake-github.invalid');
+    const match = /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/u.exec(url.pathname);
+    const service = match?.[3] === 'info/refs' ? url.searchParams.get('service') : match?.[3];
+    if (!match || (service !== 'git-upload-pack' && service !== 'git-receive-pack')) {
+      response.writeHead(404).end('Not Found');
+      return;
+    }
+    const [, owner, repo, route] = match as unknown as [string, string, string, string];
+    const repository = `${owner}/${repo}`;
+    const token = basicCredentials(request.headers.authorization)?.password;
+    const record: FakeGitRequest = { repository, service, ...(token ? { token } : {}), status: 0 };
+    requests.push(record);
+    const answer = (status: number, text: string, headers: http.OutgoingHttpHeaders = {}) => {
+      record.status = status;
+      response.writeHead(status, headers).end(text);
+    };
+    if (!token && service === 'git-upload-pack' && options.publicRepositories?.includes(repository)) {
+      // A public repository is read without a token, as on GitHub.
+      record.status = await runGitBackend(request, response, hostRoot, `/${owner}/${repo}.git/${route}`, url.search.slice(1));
+      return;
+    }
+    if (!token) return answer(401, 'Authentication required', { 'WWW-Authenticate': 'Basic realm="GitHub"' });
+    const state = JSON.parse(readFileSync(statePath, 'utf8')) as FakeGitHubState;
+    const grant = state.tokens?.find((candidate) => candidate.token === token);
+    if (!grant || grant.revoked) return answer(401, 'Bad credentials', { 'WWW-Authenticate': 'Basic realm="GitHub"' });
+    if (!fakeGitHubAccess(state, grant, repository, 'contents', service === 'git-receive-pack' ? 'write' : 'read')) {
+      return answer(403, `Permission to ${repository}.git denied.`);
+    }
+    const gitDir = path.join(hostRoot, owner, `${repo}.git`);
+    if (!(await fs.stat(gitDir).catch(() => undefined))?.isDirectory()) return answer(404, 'Repository not found.');
+    if (service === 'git-receive-pack' && route !== 'info/refs') await options.holdPush?.();
+    record.status = await runGitBackend(request, response, hostRoot, `/${owner}/${repo}.git/${route}`, url.search.slice(1));
   }
-  const ref = /^git\\/refs\\/heads\\/(.+)$/.exec(route);
-  if (ref && method === 'DELETE') {
-    const gitDir = bare(owner, repo);
-    if (!revParse(gitDir, 'refs/heads/' + decodeURIComponent(ref[1]))) restFail(422, 'Reference does not exist');
-    execFileSync('git', ['--git-dir', gitDir, 'update-ref', '-d', 'refs/heads/' + decodeURIComponent(ref[1])]);
-    process.exit(0);
+  await new Promise<void>((resolve) => server.listen(options.port ?? 0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  const standard = Boolean(certificate) && port === 443;
+  return {
+    url: (owner, repo) => standard ? `https://github.com/${owner}/${repo}.git`
+      : certificate ? `https://github.com:${port}/${owner}/${repo}.git` : `http://127.0.0.1:${port}/${owner}/${repo}.git`,
+    gitConfig: certificate && !standard ? [['http.curloptResolve', `github.com:${port}:127.0.0.1`], ['http.sslCAInfo', certificate.path]] : [],
+    ...(certificate ? { certificate: certificate.cert.toString('utf8') } : {}),
+    requests: () => requests.map((request) => ({ ...request })),
+    close: () => new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    })
+  };
+}
+
+/** A certificate for `host` (`github.com`, `gitlab.com`) of a fake's own, made once with the machine's openssl. */
+export async function hostCertificate(rootDir: string, host: string): Promise<{ key: Buffer; cert: Buffer; path: string }> {
+  const directory = path.join(rootDir, `fake-${host}-tls`);
+  const keyPath = path.join(directory, 'key.pem');
+  const certPath = path.join(directory, 'cert.pem');
+  if (!(await fs.stat(certPath).catch(() => undefined))) {
+    await fs.mkdir(directory, { recursive: true });
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyPath, '-out', certPath, '-days', '2',
+      '-subj', `/CN=${host}`, '-addext', `subjectAltName=DNS:${host}`], { stdio: 'ignore' });
   }
-  // As on GitHub: re-running a run's failed jobs answers 201 with no body.
-  if (/^actions\\/runs\\/\\d+\\/rerun-failed-jobs$/.test(route) && method === 'POST') process.exit(0);
-  const job = /^actions\\/jobs\\/(\\d+)\\/logs$/.exec(route);
-  if (job) {
-    const log = state.items.map((candidate) => candidate.jobLogs?.[job[1]]).find((value) => value !== undefined);
-    if (log === undefined) restFail(404, 'Not Found');
-    process.stdout.write(log);
-    process.exit(0);
-  }
-  process.stderr.write('fake gh: unexpected api ' + args.join(' ') + '\\n');
-  process.exit(1);
+  return { key: await fs.readFile(keyPath), cert: await fs.readFile(certPath), path: certPath };
 }
-if (args[0] === 'pr' && (args[1] === 'ready' || args[1] === 'comment')) {
-  const item = pulls.find((candidate) => url(candidate) === args[2]);
-  if (!item) { process.stderr.write('no pull requests found\\n'); process.exit(1); }
-  if (args[1] === 'ready') item.isDraft = false;
-  else item.comments = [...(item.comments ?? []), { author: state.viewer, body: stdin, createdAt: new Date().toISOString() }];
-  save();
-  process.exit(0);
+
+/** One request through `git http-backend` (CGI); resolves with the status it answered. */
+export function runGitBackend(request: http.IncomingMessage, response: http.ServerResponse, root: string, pathInfo: string, query: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const header = (name: string) => request.headers[name] as string | undefined;
+    const backend = spawn('git', ['http-backend'], {
+      env: {
+        PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? root,
+        GIT_PROJECT_ROOT: root, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: pathInfo, QUERY_STRING: query,
+        REQUEST_METHOD: request.method ?? 'GET', REMOTE_USER: 'fake-github', REMOTE_ADDR: '127.0.0.1',
+        CONTENT_TYPE: header('content-type') ?? '',
+        ...(header('content-length') ? { CONTENT_LENGTH: header('content-length') } : {}),
+        ...(header('content-encoding') ? { HTTP_CONTENT_ENCODING: header('content-encoding') } : {}),
+        ...(header('git-protocol') ? { HTTP_GIT_PROTOCOL: header('git-protocol') } : {}),
+        // The hosted repositories may be another user's.
+        GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.receivepack', GIT_CONFIG_VALUE_0: 'true',
+        GIT_CONFIG_KEY_1: 'safe.directory', GIT_CONFIG_VALUE_1: '*'
+      },
+      stdio: ['pipe', 'pipe', 'inherit']
+    });
+    request.pipe(backend.stdin);
+    let head = Buffer.alloc(0);
+    let status = 200;
+    let started = false;
+    backend.stdout.on('data', (chunk: Buffer) => {
+      if (started) {
+        response.write(chunk);
+        return;
+      }
+      head = Buffer.concat([head, chunk]);
+      const end = head.indexOf('\r\n\r\n');
+      if (end < 0) return;
+      const headers: Record<string, string> = {};
+      for (const line of head.subarray(0, end).toString('latin1').split('\r\n')) {
+        const split = line.indexOf(':');
+        const name = line.slice(0, split).trim();
+        const value = line.slice(split + 1).trim();
+        if (name.toLowerCase() === 'status') status = Number.parseInt(value, 10);
+        else headers[name] = value;
+      }
+      response.writeHead(status, headers);
+      started = true;
+      response.write(head.subarray(end + 4));
+    });
+    backend.once('error', reject);
+    backend.once('close', () => {
+      if (!started) response.writeHead(502);
+      response.end();
+      resolve(started ? status : 502);
+    });
+  });
 }
-if (args[0] === 'pr' && args[1] === 'checks') {
-  const selector = args[2];
-  const item = pulls.find((candidate) => String(candidate.number) === selector || url(candidate) === selector || candidate.headRefName === selector);
-  console.log(JSON.stringify((item?.checks ?? []).map((check) => ({ state: check.bucket === 'pass' ? 'SUCCESS' : check.bucket === 'fail' ? 'FAILURE' : 'PENDING', ...check }))));
-  process.exit(check_exit(item));
-}
-function check_exit(item) { return (item?.checks ?? []).some((check) => check.bucket === 'pending') ? 8 : 0; }
-if (args[0] === 'pr' && args[1] === 'view') {
-  const selector = args[2];
-  const item = pulls.find((candidate) => String(candidate.number) === selector || url(candidate) === selector || candidate.headRefName === selector);
-  if (!item) { process.stderr.write('no pull requests found\\n'); process.exit(1); }
-  out(view(item));
-}
-if (args[0] === 'pr' && args[1] === 'list') {
-  const head = option('--head');
-  out(pulls.filter((item) => (item.state ?? 'OPEN') === 'OPEN' && item.headRefName === head).map(view));
-}
-if (args[0] === 'pr' && args[1] === 'create') {
-  const [owner, repo] = repoArg.split('/').slice(-2);
-  const head = option('--head');
-  const branch = head.includes(':') ? head.split(':')[1] : head;
-  const headOwner = head.includes(':') ? head.split(':')[0] : owner;
-  const headSha = execFileSync('git', ['--git-dir', path.join(${JSON.stringify(hostRoot)}, headOwner, repo + '.git'), 'rev-parse', 'refs/heads/' + branch], { encoding: 'utf8' }).trim();
-  const number = Math.max(0, ...state.items.filter((item) => item.owner === owner && item.repo === repo).map((item) => item.number)) + 1;
-  const item = { owner, repo, number, kind: 'PULL_REQUEST', title: option('--title'), body: stdin, isDraft: args.includes('--draft'),
-    headRefName: branch, headRefOid: headSha, baseRefName: option('--base'), headRepository: headOwner + '/' + repo, isCrossRepository: headOwner !== owner };
-  state.items.push(item);
-  fs.writeFileSync(${JSON.stringify(statePath)}, JSON.stringify(state));
-  console.log(url(item));
-  process.exit(0);
-}
-process.stderr.write('fake gh: unexpected invocation ' + args.join(' ') + '\\n');
-process.exit(1);
-`;
+
+/** The user name and password of a Basic authorization: where Git sends a token. */
+export function basicCredentials(authorization: string | undefined): { username: string; password: string } | undefined {
+  const encoded = /^Basic\s+(\S+)$/iu.exec(authorization ?? '')?.[1];
+  if (!encoded) return undefined;
+  const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+  const split = decoded.indexOf(':');
+  return split >= 0 && decoded.slice(split + 1) ? { username: decoded.slice(0, split), password: decoded.slice(split + 1) } : undefined;
 }

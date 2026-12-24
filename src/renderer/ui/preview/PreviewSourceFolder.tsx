@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import type { OpenTargetRef } from '../../../shared/contracts';
-import { taskManagerApi } from '../../api/taskManagerClient';
 import { repositoryName } from '../../model/repositories';
 import { ActionMenu } from '../ActionMenu';
 import { useOpenTargetMenuItems } from '../OpenTargetMenu';
+import { useHost } from '../hostContext';
 
 /** Open a run's source folder on the desktop, or pick the app from the shared open-target menu. */
 export function SourceFolderActions({ source, target }: { source: string; target: OpenTargetRef }) {
+  const { ops } = useHost();
   const name = repositoryName(source);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string>();
@@ -19,7 +20,7 @@ export function SourceFolderActions({ source, target }: { source: string; target
     setOpening(true);
     setError(undefined);
     try {
-      const result = await taskManagerApi.executeOpenTargetAction({ target, action: 'open', appId: 'default' });
+      const result = await ops.executeOpenTargetAction({ target, action: 'open', appId: 'default' });
       if (!result.ok) throw new Error(result.message ?? 'Could not open folder.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not open folder.');

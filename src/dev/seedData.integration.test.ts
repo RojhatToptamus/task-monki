@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { testServiceExecutables } from '../testSupport/serviceExecutables';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -202,7 +203,7 @@ describe('Task Monki development seed data', () => {
     expect(missing.projection.worktree).toBe('MISSING');
   });
 
-  it('materializes discourse running, partial, review, correction, queue, stale, and recovery states', async () => {
+  it('materializes discourse running, peer check, queue, stale, and recovery states', async () => {
     const persistence = await openSeedPersistence(manifest.profileRoot);
     const store = persistence.discourse;
     const discourse = async (slug: string) => {
@@ -210,31 +211,18 @@ describe('Task Monki development seed data', () => {
       return store.getConversation(scenario.conversationId!);
     };
     try {
-      await expect(discourse('discourse-team-running')).resolves.toMatchObject({
-        waves: [{ policy: 'TEAM', status: 'RUNNING' }],
-        jobs: [{ role: 'ANSWER', status: 'RUNNING' }]
+      await expect(discourse('discourse-answer-running')).resolves.toMatchObject({
+        waves: [{ status: 'RUNNING' }],
+        jobs: [{ status: 'RUNNING' }]
       });
-      await expect(discourse('discourse-abc-ready')).resolves.toMatchObject({
-        waves: [{ policy: 'TEAM', policyVersion: 2, status: 'SETTLED', outcome: 'COMPLETE' }],
-        jobs: [{ role: 'ANSWER' }, { role: 'ANSWER' }, { role: 'COMPARE', result: { team: { next: 'READY' } } }]
+      await expect(discourse('discourse-peer-complete')).resolves.toMatchObject({
+        waves: [{ outcome: 'COMPLETE' }, { outcome: 'COMPLETE' }],
+        jobs: [{ status: 'COMPLETED' }, { result: { requestAuthorResponse: true } }, { phase: 2, status: 'COMPLETED' }]
       });
-      await expect(discourse('discourse-abc-waiting')).resolves.toMatchObject({ waves: [{ settlementReason: 'NEEDS_USER' }] });
-      await expect(discourse('discourse-abc-responding')).resolves.toMatchObject({
-        jobs: [{ role: 'ANSWER' }, { role: 'ANSWER' }, { role: 'COMPARE' }, { role: 'RESPOND', status: 'COMPLETED' }, { role: 'RESPOND', status: 'RUNNING' }]
+      await expect(discourse('discourse-peer-partial')).resolves.toMatchObject({
+        waves: [{ outcome: 'COMPLETE' }, { outcome: 'PARTIAL' }],
+        jobs: [{ status: 'COMPLETED' }, { status: 'COMPLETED' }, { status: 'FAILED' }]
       });
-      await expect(discourse('discourse-abc-stale')).resolves.toMatchObject({ waves: [{ outcome: 'STALE' }] });
-      await expect(discourse('discourse-panel-partial')).resolves.toMatchObject({
-        waves: [{ policy: 'PANEL', status: 'SETTLED', outcome: 'PARTIAL' }]
-      });
-      const silent = await discourse('discourse-review-silent');
-      expect(silent.jobs.filter((job) => job.role === 'CRITIQUE')).toMatchObject([
-        { result: { outcome: 'NO_CONCERN_FOUND' } },
-        { result: { outcome: 'NO_CONCERN_FOUND' } }
-      ]);
-      const corrected = await discourse('discourse-author-correction');
-      expect(corrected.concerns).toMatchObject([{
-        resolution: { outcome: 'REVISED', correctionMessageId: expect.any(String) }
-      }]);
       await expect(discourse('discourse-followup-queued')).resolves.toMatchObject({
         waves: [{ status: 'RUNNING' }, { status: 'PLANNED' }]
       });
@@ -277,11 +265,12 @@ describe('Task Monki development seed data', () => {
       allowedActions: ['DECLINE', 'CANCEL'],
       policyWarnings: ['The command working directory is outside the task worktree.']
     });
+    // The request is recorded once as the task's wait, by the runtime store.
     expect(
-      snapshot.events.some(
+      snapshot.events.filter(
         (event) => event.taskId === approvalTask.id && event.type === 'AGENT_INTERACTION_REQUESTED'
       )
-    ).toBe(true);
+    ).toHaveLength(1);
     const userInputTask = taskForScenario(
       manifest,
       snapshot,
@@ -474,7 +463,7 @@ describe('Task Monki development seed data', () => {
     const runtimeStore = persistence.agentRuntime;
     const taskRuntime = persistence.taskRuntime;
     const before = await store.snapshot();
-    const beforeDiscourse = await persistence.discourse.getConversation('seed-discourse-abc-responding');
+    const beforeDiscourse = await persistence.discourse.getConversation('seed-discourse-peer-complete');
     const initialize = vi.fn(async () => undefined);
     const adapter = {
       descriptor: CODEX_RUNTIME_DESCRIPTOR,
@@ -484,7 +473,7 @@ describe('Task Monki development seed data', () => {
     } as unknown as AgentRuntimeAdapter;
     const disabledReason =
       'Codex is disabled while deterministic development seed scenarios are loaded.';
-    const service = new TaskManagerService(store, manifest.repositoryPath, undefined, {
+    const service = new TaskManagerService(store, manifest.repositoryPath, undefined, { ...testServiceExecutables(),
       appSettingsStore: persistence.settings,
       agentRuntimeAdapters: [adapter],
       agentRuntimeStore: runtimeStore,
@@ -499,7 +488,7 @@ describe('Task Monki development seed data', () => {
     await service.init();
     try {
       const after = await store.snapshot();
-      expect(await persistence.discourse.getConversation('seed-discourse-abc-responding')).toEqual(beforeDiscourse);
+      expect(await persistence.discourse.getConversation('seed-discourse-peer-complete')).toEqual(beforeDiscourse);
       expect(initialize).not.toHaveBeenCalled();
       await expect(service.getAgentRuntimeCatalog()).resolves.toMatchObject({
         runtimes: [

@@ -50,7 +50,10 @@ describe('ProcessSupervisor', () => {
       'token=oauth-value Bearer abc.def-123 password=hunter2 ' +
         'OPENAI_API_KEY=openai-value "refresh_token":"refresh-value" ' +
         'sk-ant-abcdefghijklmnop postgres://user:secret@localhost/db ' +
-        'opaque=abcdefgh pin=q',
+        'opaque=abcdefgh pin=q ' +
+        // A GitHub installation token as issued since 2026, its signature ending on dashes.
+        'fetch ghs_1234567_eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJnaXRodWIifQ.c2lnbmF0dXJl-- failed ' +
+        'remote: glpat-abcdefghijklmnopqrst github_pat_11ABCDEFGHIJKLMNOPQRSTUV glagent-abcdefghijklmnopqrst',
       ['oauth-value', 'abcd', 'abcdefgh', 'q']
     );
 
@@ -61,6 +64,8 @@ describe('ProcessSupervisor', () => {
     expect(diagnostic).not.toContain('refresh-value');
     expect(diagnostic).not.toContain('sk-ant-abcdefghijklmnop');
     expect(diagnostic).not.toContain('user:secret@');
+    expect(diagnostic).toContain('fetch [REDACTED] failed');
+    expect(diagnostic).toContain('remote: [REDACTED] [REDACTED] [REDACTED]');
     expect(diagnostic).not.toContain('[REDACTED]ef');
     expect(diagnostic).toContain('pin=[REDACTED]');
     expect(diagnostic).toContain('"refresh_token":"[REDACTED]"');

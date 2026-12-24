@@ -122,10 +122,10 @@ The patch introduces review-flow regressions that can bypass the review gate.
 
 Full review comments:
 
-- [P2] Pause source-run controls while reviews run — /Users/rojhat/Documents/task-manager/src/renderer/ui/AgentControlPanel.tsx:44-45
+- [P2] Pause source-run controls while reviews run — /Users/dev/projects/task-manager/src/renderer/ui/AgentControlPanel.tsx:44-45
   The selected run remains the completed implementation run while a detached review is running.
 
-- [P3] Allow change requests from unstructured reviews — /Users/rojhat/Documents/task-manager/src/renderer/ui/taskView.ts:96-99
+- [P3] Allow change requests from unstructured reviews — /Users/dev/projects/task-manager/src/renderer/ui/taskView.ts:96-99
   The predicate hides Request changes even though the drawer can build a follow-up from raw output.
 `);
 

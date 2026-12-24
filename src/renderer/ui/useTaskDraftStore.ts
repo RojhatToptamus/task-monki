@@ -1,17 +1,118 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const KEPT_TASKS = 40;
+/** A write refused as the host being away, while the page still shows it here, is tried again this soon. */
+const AWAY_RETRY_MS = 5_000;
+
+interface PendingWrite<T> {
+  value: T;
+  work?: Promise<void>;
+  error?: string;
+  /** A write that waits for the person to pause (`delayMs`). */
+  timer?: ReturnType<typeof setTimeout>;
+  /** The draft is wanted now: what changed while a write was in flight is written right after it. */
+  now?: boolean;
+  /** Its value is not written yet: it waits while the host is away (`held`), and goes when it is back. */
+  unsaved?: boolean;
+}
+
+export interface TaskDraftStoreOptions<T> {
+  /** A write starts once the person has paused this long. */
+  delayMs?: number;
+  /** The host is away: writes wait, unsaid, until it is back. */
+  held?: boolean;
+  /** Whether a failed write found the host away, so the draft waits rather than failing. */
+  waits?(caught: unknown): boolean;
+  /** Whether a failed write was refused for good (the task is gone, or not the person's to write): its kept draft goes. */
+  refused?(caught: unknown): boolean;
+  /** One task's draft kept by the session beyond this store, until its host takes it. */
+  kept?: KeptDraft<T>;
+}
+
+/**
+ * The draft the session keeps for one task, its own page's alone, until its host takes it: one
+ * waiting for its host when the person opens another task is shown again, and written, when that
+ * task opens again.
+ */
+export interface KeptDraft<T> {
+  taskId: string;
+  value(): T | undefined;
+  keep(value: T): void;
+  /** `value` was written: the kept draft goes, if it is still that one. */
+  written(value: T): void;
+  drop(): void;
+}
 
 /**
  * A per-task draft kept in memory and saved through `write`, one write at a time
- * per task: an edit made while a write is in flight is saved right after it, so
- * the last edit always lands. A failed save is reported per task and the draft
- * stays in memory. Only the most recent tasks are kept. `write` must be stable.
+ * per task, so the last edit always lands. A failed save is reported per task and
+ * the draft stays in memory. Only the most recent tasks are kept. `write` must be
+ * stable. With `delayMs`, a write starts once the person has paused that long, and
+ * an edit made while a write is in flight waits for the next pause; a flushed
+ * draft, or one the store leaves as it goes, is written at once. A host reached
+ * through a hub is written per pause, not per keystroke. Without, an edit
+ * made while a write is in flight is saved right after it. While the host is away
+ * (`held`, or a write it `waits` on), the draft stays as the person wrote it and
+ * nothing is said; it is written once the host is back, or tried again shortly when
+ * the page still shows the host here. With `kept`, its task's draft not yet
+ * written outlives the store, for the session.
  */
-export function useTaskDraftStore<T>(write: (taskId: string, value: T) => Promise<void>) {
-  const [values, setValues] = useState<Record<string, T>>({});
+export function useTaskDraftStore<T>(write: (taskId: string, value: T) => Promise<void>, options: TaskDraftStoreOptions<T> = {}) {
+  const { delayMs = 0, held = false, waits, refused, kept: keptDraft } = options;
+  const [initial] = useState(() => {
+    const value = keptDraft?.value();
+    return keptDraft && value !== undefined ? { taskId: keptDraft.taskId, value } : undefined;
+  });
+  const [values, setValues] = useState<Record<string, T>>(() => (initial ? { [initial.taskId]: initial.value } : {}));
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
-  const writes = useRef(new Map<string, { value: T; work?: Promise<void>; error?: string }>());
+  // The draft the session kept unwritten for this store's task is its to write, from its first render.
+  const [writes] = useState(() => ({ current: new Map<string, PendingWrite<T>>(initial ? [[initial.taskId, { value: initial.value, unsaved: true }]] : []) }));
+  const kept = useRef(keptDraft);
+  kept.current = keptDraft;
+  const refusedOf = useRef(refused);
+  refusedOf.current = refused;
+  const gone = useRef(false);
+  const away = useRef(held);
+  away.current = held;
+  const waitsOn = useRef(waits);
+  waitsOn.current = waits;
+
+  const start = useCallback((taskId: string, entry: PendingWrite<T>) => {
+    clearTimeout(entry.timer);
+    entry.timer = undefined;
+    if (entry.work || away.current) return;
+    entry.work = (async () => {
+      let saved: T;
+      do {
+        saved = entry.value;
+        await write(taskId, saved);
+      } while (saved !== entry.value && (delayMs <= 0 || entry.now || gone.current));
+      entry.now = false;
+      entry.unsaved = saved !== entry.value;
+      if (entry.unsaved) entry.timer = setTimeout(() => start(taskId, entry), delayMs);
+      else if (kept.current?.taskId === taskId) kept.current.written(saved);
+      setErrors((current) => ({ ...current, [taskId]: undefined }));
+    })().catch((caught: unknown) => {
+      entry.now = false;
+      // A host that went away has nothing to say about the draft: it waits for the host's return, or
+      // is tried again shortly when the page has not yet seen it go.
+      if (away.current || waitsOn.current?.(caught)) {
+        if (!away.current && !gone.current) entry.timer = setTimeout(() => start(taskId, entry), AWAY_RETRY_MS);
+        return;
+      }
+      if (kept.current?.taskId === taskId && refusedOf.current?.(caught)) kept.current.drop();
+      entry.error = `Draft could not be saved: ${caught instanceof Error ? caught.message : String(caught)}`;
+      setErrors((current) => ({ ...current, [taskId]: entry.error }));
+      throw caught;
+    }).finally(() => {
+      entry.work = undefined;
+      for (const [id, previous] of writes.current) {
+        if (writes.current.size <= KEPT_TASKS) break;
+        if (id !== taskId && !previous.work && !previous.timer && !previous.error && !previous.unsaved) writes.current.delete(id);
+      }
+    });
+    void entry.work.catch(() => undefined);
+  }, [write, delayMs]);
 
   const save = useCallback((taskId: string, value: T) => {
     setValues((current) => {
@@ -21,35 +122,44 @@ export function useTaskDraftStore<T>(write: (taskId: string, value: T) => Promis
     const entry = writes.current.get(taskId) ?? { value };
     entry.value = value;
     entry.error = undefined;
+    entry.unsaved = true;
     writes.current.set(taskId, entry);
-    if (entry.work) return;
-    entry.work = (async () => {
-      let saved: T;
-      do {
-        saved = entry.value;
-        await write(taskId, saved);
-      } while (saved !== entry.value);
-      setErrors((current) => ({ ...current, [taskId]: undefined }));
-    })().catch((caught: unknown) => {
-      entry.error = `Draft could not be saved: ${caught instanceof Error ? caught.message : String(caught)}`;
-      setErrors((current) => ({ ...current, [taskId]: entry.error }));
-      throw caught;
-    }).finally(() => {
-      entry.work = undefined;
-      for (const [id, previous] of writes.current) {
-        if (writes.current.size <= KEPT_TASKS) break;
-        if (id !== taskId && !previous.work && !previous.error) writes.current.delete(id);
-      }
-    });
-    void entry.work.catch(() => undefined);
-  }, [write]);
+    if (kept.current?.taskId === taskId) kept.current.keep(value);
+    if (entry.work || away.current) return;
+    if (delayMs <= 0) {
+      start(taskId, entry);
+      return;
+    }
+    clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => start(taskId, entry), delayMs);
+  }, [start, delayMs]);
 
-  /** Waits for the task's pending save; rejects when the last save failed. */
+  /** Writes the task's draft now and waits for it; rejects when the last save failed. While the host is away it waits, and this ends at once. */
   const flush = useCallback(async (taskId: string) => {
     const pending = writes.current.get(taskId);
-    await pending?.work;
+    if (pending && !away.current && (pending.timer || pending.work)) {
+      pending.now = true;
+      start(taskId, pending);
+      await pending.work;
+    }
     if (pending?.error) throw new Error(pending.error);
-  }, []);
+  }, [start]);
+
+  // The host is back: what waited for it is written.
+  useEffect(() => {
+    if (held) return;
+    for (const [taskId, entry] of writes.current) if (entry.unsaved && !entry.work) start(taskId, entry);
+  }, [held, start]);
+
+  // A write waiting for a pause starts when the store goes, and one in flight writes what changed
+  // meanwhile, so the last edit still lands.
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      for (const [taskId, entry] of writes.current) if (entry.timer) start(taskId, entry);
+    };
+  }, [start]);
 
   return { values, errors, save, flush };
 }

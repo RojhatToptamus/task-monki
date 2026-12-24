@@ -37,7 +37,11 @@ export interface DiscourseRuntimeHostOptions {
   workspaceRoot?: string;
   providerStartupDisabledReason?: string;
   getRuntimeCatalog(): Promise<AgentRuntimeCatalog>;
+  /** Has a runtime list its models again before a saved model is judged unavailable. */
+  discoverRuntimeModels?(runtimeId: string): Promise<unknown>;
   getAppSettings(): TaskManagerAppSettings;
+  /** The connection a runtime's agents run on; none, its system connection. */
+  connectionFor?: (runtimeId: string) => Promise<string | undefined>;
   logger?: Pick<Console, 'error'>;
 }
 
@@ -53,6 +57,7 @@ export class DiscourseRuntimeHost {
   private readonly waveDeadlineTimers = new Map<string, NodeJS.Timeout>();
   private readonly disposeRuntimeTurnEvents?: () => void;
   private schedulerWork?: Promise<void>;
+  private schedulerAskedAgain = false;
   private schedulerRetryTimer?: NodeJS.Timeout;
   private schedulerRetryAttempt = 0;
   private runtimeTurnEventTail: Promise<void> = Promise.resolve();
@@ -74,7 +79,8 @@ export class DiscourseRuntimeHost {
       async (input) => {
         return options.agents.buildExecutionContext(input.runtimeId, input);
       },
-      options.discourseStore
+      options.discourseStore,
+      options.connectionFor
     );
     this.service = new DiscourseService(
       options.discourseStore,
@@ -82,6 +88,7 @@ export class DiscourseRuntimeHost {
       options.events,
       {
         getRuntimeCatalog: options.getRuntimeCatalog,
+        ...(options.discoverRuntimeModels ? { discoverRuntimeModels: options.discoverRuntimeModels } : {}),
         getAppSettings: () => structuredClone(options.getAppSettings()),
         runtime: {
           coordinator: this.coordinator,
@@ -164,15 +171,23 @@ export class DiscourseRuntimeHost {
   private notifySchedulerWorkAvailable(): void {
     if (
       this.options.runtimeOperations.isClosing ||
-      this.options.providerStartupDisabledReason ||
-      this.schedulerWork
+      this.options.providerStartupDisabledReason
     ) {
+      return;
+    }
+    // Asked while a pass runs: another follows it, so nothing that changed meanwhile waits unseen.
+    if (this.schedulerWork) {
+      this.schedulerAskedAgain = true;
       return;
     }
     const work = this.options.runtimeOperations
       .runOperation(() => this.pumpScheduler())
       .finally(() => {
         if (this.schedulerWork === work) this.schedulerWork = undefined;
+        if (this.schedulerAskedAgain) {
+          this.schedulerAskedAgain = false;
+          this.notifySchedulerWorkAvailable();
+        }
       });
     this.schedulerWork = work;
     void work.then(
@@ -412,7 +427,7 @@ export class DiscourseRuntimeHost {
       : (run.contextFreshnessAtCompletion ?? 'UNKNOWN');
     const operationId = `discourse-terminal:${event.runId}:${event.providerTurnId}`;
     if (event.status === 'completed' && body.trim()) {
-      await this.coordinator.ingestSuccessfulTerminal({
+      await this.coordinator.ingestContribution({
         runId: event.runId,
         providerTurnId: event.providerTurnId,
         body,

@@ -13,7 +13,6 @@ import {
 } from './AcpAttachmentDelivery';
 import {
   CLAUDE_AGENT_ACP_PROFILE,
-  CURSOR_ACP_PROFILE,
   GROK_ACP_PROFILE
 } from './AcpRuntimeProfiles';
 
@@ -91,30 +90,6 @@ describe('ACP attachment delivery', () => {
     ]);
   });
 
-  it('maps Cursor text to a marked block and removes it from echoed payloads', async () => {
-    const attachment = await managedAttachment('context.txt', 'do not retain this');
-    const result = await prepareAcpAttachmentDelivery({
-      profile: CURSOR_ACP_PROFILE,
-      initialize: initialize({}),
-      model: model(['text']),
-      prompt: 'Read this.',
-      attachments: [attachment]
-    });
-    const block = result.prompt[1] as { type: 'text'; text: string };
-    expect(block.text).toContain('[TASK_MONKI_ATTACHMENT_BEGIN]');
-    expect(block.text).toContain('do not retain this');
-    expect(result.submissionCandidates[0]?.transport).toBe('text-block');
-
-    const sanitized = sanitizeAcpAttachmentContent({
-      method: 'session/update',
-      params: { update: { content: block } }
-    });
-    expect(JSON.stringify(sanitized)).not.toContain('do not retain this');
-    expect(JSON.stringify(sanitized)).toContain(
-      '[REDACTED TASK MONKI ATTACHMENT CONTENT]'
-    );
-  });
-
   it('maps a qualified image to native base64 and sanitizes structured echoes', async () => {
     const attachment = await managedAttachment(
       'screen.png',
@@ -122,16 +97,16 @@ describe('ACP attachment delivery', () => {
       'image',
       'image/png'
     );
-    const cursorModel: AgentModel = {
+    const claudeModel: AgentModel = {
       ...model(['text', 'image']),
-      model: 'composer-2.5',
-      displayName: 'Composer 2.5'
+      model: 'sonnet',
+      displayName: 'Sonnet'
     };
     const result = await prepareAcpAttachmentDelivery({
-      profile: CURSOR_ACP_PROFILE,
+      profile: CLAUDE_AGENT_ACP_PROFILE,
       initialize: initialize({ image: true }),
-      runtimeVersion: '2026.08.25-3e8eec8',
-      model: cursorModel,
+      runtimeVersion: '0.70.0',
+      model: claudeModel,
       prompt: 'Inspect this.',
       attachments: [attachment]
     });
@@ -153,10 +128,10 @@ describe('ACP attachment delivery', () => {
     );
     await expect(
       prepareAcpAttachmentDelivery({
-        profile: CURSOR_ACP_PROFILE,
+        profile: CLAUDE_AGENT_ACP_PROFILE,
         initialize: initialize({ image: true }),
         runtimeVersion: 'a-newer-version',
-        model: cursorModel,
+        model: claudeModel,
         prompt: 'Inspect this.',
         attachments: [webp]
       })
@@ -319,9 +294,9 @@ function initialize(
 
 function model(inputModalities: string[]): AgentModel {
   return {
-    id: 'cursor-agent-acp:cursor/model-1',
-    runtimeId: 'cursor-agent-acp',
-    modelProvider: 'cursor',
+    id: 'claude-agent-acp:claude/model-1',
+    runtimeId: 'claude-agent-acp',
+    modelProvider: 'claude',
     model: 'model-1',
     displayName: 'Model 1',
     hidden: false,

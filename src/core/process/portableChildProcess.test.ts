@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
 import {
   execFilePortable,
@@ -87,7 +87,7 @@ describe('prepareProcessCommand', () => {
   });
 
   it('adds a second escaping pass only for batch launchers that forward through %*', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task monki cmd shim '));
+    const directory = await testDirectory('task monki cmd shim ');
     const executable = path.join(directory, 'forwarding.cmd');
     await fs.writeFile(executable, '@echo off\r\nnode tool.cjs %*\r\n', 'utf8');
 
@@ -103,7 +103,7 @@ describe('prepareProcessCommand', () => {
   });
 
   it('closes stdin for complete noninteractive exec commands', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task monki exec eof '));
+    const directory = await testDirectory('task monki exec eof ');
     const executable = await writeNodeExecutable(
       directory,
       'wait-for-eof',
@@ -125,7 +125,7 @@ describe('prepareProcessCommand', () => {
   });
 
   it('delivers exact stdin before closing complete commands', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task monki exec stdin '));
+    const directory = await testDirectory('task monki exec stdin ');
     const executable = await writeNodeExecutable(
       directory,
       'read-stdin',
@@ -223,7 +223,7 @@ describe('prepareProcessCommand', () => {
   it.runIf(process.platform === 'win32')(
     'executes generated Windows cmd launchers through execFilePortable',
     async () => {
-      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task monki cmd exec '));
+      const directory = await testDirectory('task monki cmd exec ');
       const executable = await writeEchoExecutable(directory);
 
       const { stdout } = await execFilePortable(executable, ['--version', 'space arg'], {
@@ -240,7 +240,7 @@ describe('prepareProcessCommand', () => {
   it.runIf(process.platform === 'win32')(
     'preserves cmd metacharacters with a deliberately minimal child environment',
     async () => {
-      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task monki cmd minimal '));
+      const directory = await testDirectory('task monki cmd minimal ');
       const executable = await writeEchoExecutable(directory);
       const args = [
         'space arg',
@@ -266,7 +266,7 @@ describe('prepareProcessCommand', () => {
   it.runIf(process.platform === 'win32')(
     'passes the trusted command processor through the child environment',
     async () => {
-      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task monki cmd env '));
+      const directory = await testDirectory('task monki cmd env ');
       const executable = await writeNodeExecutable(
         directory,
         'fake-codex-env',
@@ -291,7 +291,7 @@ describe('prepareProcessCommand', () => {
   it.runIf(process.platform === 'win32')(
     'executes generated Windows cmd launchers through spawnPortable',
     async () => {
-      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task monki cmd spawn '));
+      const directory = await testDirectory('task monki cmd spawn ');
       const executable = await writeEchoExecutable(directory);
       const child = spawnPortable(executable, ['app-server', '--stdio'], {
         cwd: directory,

@@ -202,7 +202,7 @@ export function ApplicationLogStream({
             data-log-source={line.source}
           >
             {line.marker ? (
-              <Marker line={line} parts={highlight(line, [line.text, ' ', markerWord(line.marker), line.detail ?? ''])} />
+              <Marker line={line} parts={highlight(line, [line.text, ' ', markerWord(line.marker), line.detail ? `, ${line.detail}` : ''])} />
             ) : (
               <>
                 {lanes ? (

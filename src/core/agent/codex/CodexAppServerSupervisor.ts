@@ -4,8 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import type {
   AgentRuntimeResolutionDiagnostics,
-  AgentServerInstance,
-  CodexExternalToolSettings
+  AgentServerInstance
 } from '../../../shared/agent';
 import { sanitizeEnvironment } from '../../process/ProcessSupervisor';
 import { resolveAgentGitExecutablePath } from '../../git/AgentGitMetadata';
@@ -18,6 +17,7 @@ import { spawnOwnedPortable } from '../../process/ownedProcess';
 import type { AgentProviderRuntimeStore } from '../AgentRuntimeStore';
 import { CodexRpcClient } from './CodexRpcClient';
 import {
+  CodexRuntimeResolutionError,
   resolveCodexRuntime,
   type CodexAppServerLaunch,
   type CodexRuntimeProbeResult,
@@ -26,7 +26,8 @@ import {
 import {
   codexExternalToolConfigOverrides,
   normalizeCodexExternalToolSettings,
-  resolveCodexExternalToolConfigOverrides
+  resolveCodexExternalToolConfigOverrides,
+  type CodexExternalToolSettings
 } from './CodexToolConfig';
 import { CODEX_ENVIRONMENT_POLICY } from './CodexEnvironmentPolicy';
 import { CODEX_PROTOCOL_RUNTIME_VERSION, CODEX_PROTOCOL_SCHEMA_HASH } from './protocol/metadata';
@@ -68,6 +69,23 @@ export interface CodexAppServerSupervisorOptions {
   environment?: NodeJS.ProcessEnv;
   toolSettings?: CodexExternalToolSettings;
   failClosedMcpDiscovery?: boolean;
+  /** Whether the person's own Codex is looked for: only for the system connection. */
+  discover?: boolean;
+  /** The Codex the app ships, which a connection Task Monki signs in runs. */
+  bundledExecutable?: string;
+  /** Task Monki's own install folders, where discovery never takes a Codex from. */
+  ownInstallRoots?: readonly string[];
+  /**
+   * Where a connection's Codex keeps its sign-in: `file` in its `CODEX_HOME`, or
+   * `ephemeral` for a key given at each start. Absent for the system connection, whose Codex
+   * keeps the person's own setting.
+   */
+  credentialsStore?: 'file' | 'ephemeral';
+  /**
+   * A key connection's key, read at each start and given to Codex in memory only
+   * (`account/login/start` with `apiKey`). Never on argv, in the environment or in a journal.
+   */
+  readApiKey?: () => Promise<string>;
   runtimeResolver?: typeof resolveCodexRuntime;
   argvResolver?: typeof resolveCodexAppServerArgv;
   spawnProcess?: typeof spawnOwnedPortable;
@@ -148,6 +166,12 @@ export class CodexAppServerSupervisor {
   private shuttingDown = false;
   private lifecycleFailure?: Error;
   private runtimeDiagnostics: CodexRuntimeProbeResult[] = [];
+  private found?: { version?: string };
+  /** Whether the running App Server's Codex showed collaboration modes in its probe. */
+  private runningCollaborationModes = false;
+  /** A key read for a start: redacted from every diagnostic and journal of this supervisor. */
+  private readonly secretValues: string[] = [];
+  private apiKeyLoginFailureReason?: string;
 
   constructor(
     private readonly store: AgentProviderRuntimeStore,
@@ -168,6 +192,27 @@ export class CodexAppServerSupervisor {
 
   get lastRuntimeDiagnostics(): readonly CodexRuntimeProbeResult[] {
     return this.runtimeDiagnostics;
+  }
+
+  /**
+   * The Codex the last start found: the version it runs, or the version it refused; none
+   * where it found no Codex. Undefined before a start has resolved one.
+   */
+  get foundRuntime(): { version?: string } | undefined {
+    return this.found && { ...this.found };
+  }
+
+  /**
+   * Whether the running App Server takes the experimental `turn/start.collaborationMode`: its
+   * probe found `collaborationMode/list`. False until a start is ready (fail closed).
+   */
+  get collaborationModes(): boolean {
+    return this.runningCollaborationModes;
+  }
+
+  /** Why the last start could not give Codex its connection's key; its App Server runs unsigned. */
+  get apiKeyLoginFailure(): string | undefined {
+    return this.apiKeyLoginFailureReason;
   }
 
   setExecutable(executable: string | undefined): void {
@@ -393,27 +438,25 @@ export class CodexAppServerSupervisor {
     let client: CodexRpcClient | undefined;
     try {
       this.assertStartupActive();
-      const runtime = await (this.options.runtimeResolver ?? resolveCodexRuntime)({
-        executable: this.options.executable,
-        cwd: this.options.cwd,
-        environment: this.options.environment,
-        requestTimeoutMs: this.options.requestTimeoutMs
-      });
+      const runtime = await this.resolveRuntime();
       this.assertStartupActive();
       const executable = runtime.executable;
       const runtimeVersion = runtime.version;
-      this.runtimeDiagnostics = runtime.diagnostics.map((probe) => ({
-        ...probe,
-        detail: probe.detail ? this.redactDiagnostic(probe.detail) : probe.detail
-      }));
-      const argv = await (this.options.argvResolver ?? resolveCodexAppServerArgv)({
-        executable,
-        cwd: this.options.cwd,
-        environment: this.options.environment,
-        toolSettings: this.options.toolSettings,
-        failClosedMcpDiscovery: this.options.failClosedMcpDiscovery,
-        launch: runtime.compatibility.launch
-      });
+      const argv = [
+        ...(await (this.options.argvResolver ?? resolveCodexAppServerArgv)({
+          executable,
+          cwd: this.options.cwd,
+          environment: this.options.environment,
+          toolSettings: this.options.toolSettings,
+          failClosedMcpDiscovery: this.options.failClosedMcpDiscovery,
+          launch: runtime.compatibility.launch
+        })),
+        ...(this.options.credentialsStore
+          ? ['-c', `cli_auth_credentials_store="${this.options.credentialsStore}"`]
+          : [])
+      ];
+      this.assertStartupActive();
+      const apiKey = await this.readApiKeyForStart();
       this.assertStartupActive();
 
       server = await this.store.createAgentServer({
@@ -432,26 +475,19 @@ export class CodexAppServerSupervisor {
       this.server = server;
       this.assertStartupActive();
 
-      const environment = sanitizeEnvironment(
-        this.options.environment ?? process.env,
-        CODEX_ENVIRONMENT_POLICY.allowedKeys
-      );
+      const environment = sanitizeEnvironment(this.options.environment ?? process.env, CODEX_ENVIRONMENT_POLICY.allowedKeys);
       // Select concrete Git before Codex adds its bundled tool directories to PATH.
       // Overriding PATH in thread config would discard those runtime helpers.
       const gitDirectory = path.dirname(await resolveAgentGitExecutablePath());
       // Native distributions can supply sibling companion tools without adding
       // them to the child PATH. Keep those helpers available in the sandbox.
-      const companionDirectory = path.join(path.dirname(executable), 'codex-path');
-      const hasCompanionDirectory = await fs.stat(companionDirectory).then(
-        (stat) => stat.isDirectory(),
-        () => false
-      );
+      const companionDirectory = await codexCompanionDirectory(executable);
       environment.PATH = [
         gitDirectory,
-        ...(hasCompanionDirectory ? [companionDirectory] : []),
+        ...(companionDirectory ? [companionDirectory] : []),
         ...(environment.PATH ?? '').split(path.delimiter).filter(
           (candidate) => candidate && path.resolve(candidate) !== gitDirectory &&
-            (!hasCompanionDirectory || path.resolve(candidate) !== companionDirectory)
+            path.resolve(candidate) !== companionDirectory
         )
       ].join(path.delimiter);
       this.assertStartupActive();
@@ -459,7 +495,8 @@ export class CodexAppServerSupervisor {
         cwd: this.options.cwd,
         env: environment,
         stdio: ['pipe', 'pipe', 'pipe'],
-        detached: process.platform !== 'win32'
+        detached: process.platform !== 'win32',
+        agent: true
       }) as ChildProcessWithoutNullStreams;
       this.child = child;
       this.diagnosticTails.set(child, '');
@@ -501,7 +538,7 @@ export class CodexAppServerSupervisor {
         this.store,
         server.id,
         this.options.requestTimeoutMs,
-        codexSensitiveEnvironmentValues(this.options.environment ?? process.env)
+        this.sensitiveValues()
       );
       this.client = client;
       client.events.on('protocolError', (error) => {
@@ -531,6 +568,10 @@ export class CodexAppServerSupervisor {
       this.assertStartupActive();
       await client.notify('initialized', {});
       this.assertStartupActive();
+      if (apiKey !== undefined) {
+        await this.loginWithApiKey(client, apiKey);
+        this.assertStartupActive();
+      }
 
       const ready = await this.store.updateAgentServer(server.id, {
         status: 'READY',
@@ -539,11 +580,14 @@ export class CodexAppServerSupervisor {
       });
       this.assertStartupActive();
       this.server = ready;
+      this.runningCollaborationModes = runtime.compatibility.collaborationModes;
       this.events.emit('ready', ready);
       return client;
     } catch (cause) {
+      this.runningCollaborationModes = false;
       const message = this.redactDiagnostic(errorMessage(cause), child);
-      const failure = new Error(message, { cause });
+      // A refusal keeps its type and code, so a connection and readiness say why no Codex runs.
+      const failure = cause instanceof CodexRuntimeResolutionError ? cause : new Error(message, { cause });
       const cleanupFailures: unknown[] = [];
       client?.close(message);
       if (this.client === client) this.client = undefined;
@@ -605,6 +649,104 @@ export class CodexAppServerSupervisor {
       }
       throw failure;
     }
+  }
+
+  /**
+   * Finds the Codex this start runs, and records what it found. A refusal is thrown as the
+   * resolver's own error, its probes redacted as every diagnostic is: its code says why no Codex
+   * runs, and its type tells readiness whether one was found.
+   */
+  private async resolveRuntime(): Promise<ResolvedCodexRuntime> {
+    const redact = (probes: readonly CodexRuntimeProbeResult[]) => probes.map((probe) => ({
+      ...probe,
+      detail: probe.detail ? this.redactDiagnostic(probe.detail) : probe.detail
+    }));
+    let runtime: ResolvedCodexRuntime;
+    try {
+      runtime = await (this.options.runtimeResolver ?? resolveCodexRuntime)({
+        executable: this.options.executable,
+        cwd: this.options.cwd,
+        environment: this.options.environment,
+        requestTimeoutMs: this.options.requestTimeoutMs,
+        ...(this.options.discover === false ? { discover: false } : {}),
+        ...(this.options.bundledExecutable
+          ? { bundledExecutable: this.options.bundledExecutable }
+          : {}),
+        ...(this.options.ownInstallRoots
+          ? { ownInstallRoots: this.options.ownInstallRoots }
+          : {})
+      });
+    } catch (cause) {
+      if (!(cause instanceof CodexRuntimeResolutionError)) throw cause;
+      this.runtimeDiagnostics = redact(cause.diagnostics);
+      this.found = cause.foundVersion ? { version: cause.foundVersion } : {};
+      throw new CodexRuntimeResolutionError(this.runtimeDiagnostics);
+    }
+    this.runtimeDiagnostics = redact(runtime.diagnostics);
+    this.found = { version: runtime.version };
+    return runtime;
+  }
+
+  /**
+   * Reads a key connection's key for this start. A key that cannot be read leaves the App
+   * Server unsigned rather than unstarted: it still serves the connection's recovery, and a
+   * turn on it is refused by Codex.
+   */
+  private async readApiKeyForStart(): Promise<string | undefined> {
+    this.apiKeyLoginFailureReason = undefined;
+    if (!this.options.readApiKey) return undefined;
+    try {
+      const key = await this.options.readApiKey();
+      if (!key) {
+        this.apiKeyLoginFailureReason = 'The connection has no key.';
+        return undefined;
+      }
+      this.addSecret(key);
+      return key;
+    } catch {
+      // The reason may carry the key's surroundings; it is never repeated.
+      this.apiKeyLoginFailureReason = 'The connection\'s key could not be read.';
+      return undefined;
+    }
+  }
+
+  /**
+   * Gives the running App Server its connection's key again, read now: a replaced key
+   * takes effect without a restart. Nothing runs where this supervisor has no key to give.
+   */
+  async loginWithCurrentApiKey(): Promise<void> {
+    const client = this.client;
+    if (!client || !this.options.readApiKey) return;
+    const apiKey = await this.readApiKeyForStart();
+    if (apiKey === undefined) return;
+    client.addSensitiveValue(apiKey);
+    await this.loginWithApiKey(client, apiKey);
+  }
+
+  /** Gives Codex the key in memory (`cli_auth_credentials_store=ephemeral`): no auth.json. */
+  private async loginWithApiKey(client: CodexRpcClient, apiKey: string): Promise<void> {
+    try {
+      await client.request('account/login/start', { type: 'apiKey', apiKey });
+    } catch (cause) {
+      this.apiKeyLoginFailureReason = this.redactDiagnostic(
+        `Codex did not take the connection's key: ${errorMessage(cause)}`
+      );
+    }
+  }
+
+  /** A secret read for a start, which no diagnostic or journal may hold. */
+  private addSecret(value: string): void {
+    if (!value || this.secretValues.includes(value)) return;
+    this.secretValues.push(value);
+    this.secretValues.sort((left, right) => right.length - left.length);
+    this.client?.addSensitiveValue(value);
+  }
+
+  private sensitiveValues(): string[] {
+    return [
+      ...this.secretValues,
+      ...codexSensitiveEnvironmentValues(this.options.environment ?? process.env)
+    ].sort((left, right) => right.length - left.length);
   }
 
   private async failProtocol(
@@ -802,13 +944,28 @@ export class CodexAppServerSupervisor {
     _child?: ChildProcessWithoutNullStreams
   ): string {
     let redacted = redactCredentialText(value);
-    for (const sensitive of codexSensitiveEnvironmentValues(
-      this.options.environment ?? process.env
-    )) {
+    for (const sensitive of this.sensitiveValues()) {
       redacted = redacted.split(sensitive).join(REDACTED_CREDENTIAL);
     }
     return redacted;
   }
+}
+
+/**
+ * Codex's companion tools (`rg` and the like): `codex-path` beside the `bin/` folder of a native
+ * distribution (`vendor/<target>/{bin/codex,codex-path}`), else beside the executable itself. None
+ * where neither is a folder.
+ */
+export async function codexCompanionDirectory(executable: string): Promise<string | undefined> {
+  const binary = path.dirname(executable);
+  const candidates = [
+    ...(path.basename(binary) === 'bin' ? [path.join(path.dirname(binary), 'codex-path')] : []),
+    path.join(binary, 'codex-path')
+  ];
+  for (const candidate of candidates) {
+    if (await fs.stat(candidate).then((stat) => stat.isDirectory(), () => false)) return candidate;
+  }
+  return undefined;
 }
 
 function isTerminalServerStatus(status: AgentServerInstance['status']): boolean {

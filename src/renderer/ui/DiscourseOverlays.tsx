@@ -6,6 +6,7 @@ import {
   DiscourseTaskIcon
 } from './DiscourseIcons';
 import { useDialogFocusBoundary } from './dialogFocus';
+import { usePresenceProps } from './presence';
 import { DisclosureChevron } from './DisclosureChevron';
 import { FactLine } from './FactLine';
 import { Tooltip } from './Tooltip';
@@ -46,6 +47,7 @@ export function ContextPreview({
 }) {
   const dialogRef = useRef<HTMLElement>(null);
   const returnFocusOnCloseRef = useRef(true);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef,
     busy: false,
@@ -68,7 +70,7 @@ export function ContextPreview({
     <aside
       ref={dialogRef}
       tabIndex={-1}
-      className="tm-discourse-context-popover"
+      {...presence} className="tm-discourse-context-popover"
       role="dialog"
       aria-modal="false"
       aria-labelledby="discourse-preview-title"
@@ -134,36 +136,6 @@ export function InspectorSection({
       <h3>{title}{count !== undefined ? <span>{count}</span> : null}</h3>
       {children}
     </section>
-  );
-}
-
-export function ConfirmDialog({
-  title,
-  body,
-  confirmLabel,
-  onCancel,
-  onConfirm
-}: {
-  title: string;
-  body: string;
-  confirmLabel: string;
-  onCancel(): void;
-  onConfirm(): void;
-}) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocusBoundary({ dialogRef, busy: false, onClose: onCancel });
-  return (
-    <div ref={dialogRef} tabIndex={-1} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="discourse-confirm-title">
-      <div className="tm-modal__scrim" onClick={onCancel} />
-      <div className="tm-modal__panel tm-discourse-confirm">
-        <h2 id="discourse-confirm-title">{title}</h2>
-        <p>{body}</p>
-        <div className="tm-modal__actions">
-          <button type="button" className="outline-button" onClick={onCancel}>Cancel</button>
-          <button type="button" className="danger-button" onClick={onConfirm}>{confirmLabel}</button>
-        </div>
-      </div>
-    </div>
   );
 }
 

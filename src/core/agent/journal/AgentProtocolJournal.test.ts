@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import type { AgentProtocolMessageReference } from '../../../shared/agent';
 import {
   AgentProtocolJournal,
@@ -344,9 +344,7 @@ function tinyLimits(
 }
 
 async function temporaryDirectory(): Promise<string> {
-  const directory = await fs.mkdtemp(
-    path.join(os.tmpdir(), 'task-monki-protocol-journal-')
-  );
+  const directory = await testDirectory('task-monki-protocol-journal-');
   await fs.chmod(directory, 0o700);
   return directory;
 }

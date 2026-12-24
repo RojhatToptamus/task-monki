@@ -3,7 +3,7 @@
 Date: 2026-08-30
 
 This document describes Task Monki's current local persistence boundary. It is
-the source of truth for storage ownership, transactions, schema upgrades,
+the source of truth for storage ownership, transactions, the schema,
 backups, restore, and corruption handling. Product-specific recovery after the
 store opens remains documented in `CRASH_RECOVERY.md`.
 
@@ -14,11 +14,16 @@ over one `AppDatabase` connection and one `ManagedFileStore`. A profile-level
 lease prevents two application or recovery owners from mutating the same
 profile.
 
+The process that holds the lease is the host (`createHost`): This computer's
+utility process on the desktop, and the dev host in development. Electron main never opens the profile. A host refused
+because another live process holds the lease fails as `PROFILE_LOCKED` and is
+not restarted; the lease of a host that died is reclaimed by the next one.
+
 | Data | Authoritative owner | Physical representation |
 | --- | --- | --- |
 | Tasks, boards, repositories, workflow, worktree records, local evidence, Design metadata, task agent drafts and authored instructions | Task Monki domain stores | Normalized SQLite tables |
 | Provider servers, sessions, runs, items, interactions, queues, usage, telemetry, operation receipts, and recovery records | The Task Monki runtime store owns its records. Providers remain authoritative for external runtime state. | Normalized SQLite tables |
-| Discourse conversations, participants, messages, context, waves, jobs, concerns, summaries, drafts, and tombstones | Task Monki Discourse store | Normalized SQLite tables |
+| Discourse conversations, participants, messages, context, waves, jobs, drafts, and tombstones | Task Monki Discourse store | Normalized SQLite tables |
 | Application settings | Task Monki settings store | One revisioned SQLite record |
 | Attachment and artifact bytes | SQLite owns identity, reachability, size, digest, and media metadata. `ManagedFileStore` owns byte publication and verification. | Immutable files below `storage/files` |
 | Application previews and secrets | Previewhost owns runtime records, retained data, and encrypted secret storage. | Profile-local `preview-runtime` directory, outside Task Monki's SQLite backup |
@@ -52,9 +57,8 @@ Discourse, Preview, artifacts, and attachments remain main-process data.
 
 ### Task agent instructions
 
-`Task.agentDraft` owns the persisted composer draft. Migration 8 adds
-`task_instructions` for authored instruction text and admission receipts. It
-does not copy runtime turn status or provider messages. Each instruction belongs
+`Task.agentDraft` owns the persisted composer draft. `task_instructions` holds
+authored instruction text and admission receipts. It does not copy runtime turn status or provider messages. Each instruction belongs
 to one task, iteration, worktree, source run, and session. The client message ID
 prevents repeat submission of an accepted instruction.
 
@@ -71,6 +75,12 @@ transaction.
 
 ## Profile Layout
 
+The desktop app keeps all of its data in one folder of its own, `Task Monki Data`
+in the system's folder for application data. Electron main sets it before anything
+reads it, so the database, settings, managed files, keys and links share it.
+`--user-data-dir` names another folder. Versions up to 0.5.0 keep their data in
+the folder `Task Monki`. This app neither reads nor changes that folder.
+
 For a profile root, current application-owned paths are:
 
 ```text
@@ -85,6 +95,9 @@ For a profile root, current application-owned paths are:
   backups/
     backup-<timestamp>-<id>/
   review-snapshots/
+  connections/
+    <connectionId>/
+  connection-keys.json
 ```
 
 `design-worktrees` are derived data.
@@ -97,6 +110,15 @@ identities and outcomes where required.
 
 `review-snapshots` is derived data: backups leave it out, and a review whose
 tree is missing compares the changed files instead of the exact code.
+
+`connections/<connectionId>/` is each connection's own home, mode
+0700: the runtime's `CODEX_HOME` or `CLAUDE_CONFIG_DIR`, which holds a plan's
+sign-in and the connection's sessions, and never a key. The runtime owns it;
+Task Monki creates it, keeps it on Disconnect, and removes it on Forget.
+Profile backups leave it out, as they leave out everything outside `storage`.
+`connection-keys.json` (0600) is Electron main's: each key connection's key as
+`safeStorage` ciphertext with its last four characters. The host borrows a key for one launch and never stores it.
+The file is not application persistence, and a restore does not touch it.
 
 During restore, the staging or live root can contain
 `.task-monki-restore-intent.json`. This temporary marker remains until restore
@@ -149,7 +171,7 @@ reconciliation:
 3. `ManagedFileStore` initializes its root. It removes stale publication
    temporary files.
 4. `AppDatabase` opens SQLite. It verifies the application id and schema
-   version. Then it applies migrations and runs SQLite integrity checks.
+   version, or creates the schema in a new file. Then it runs SQLite integrity checks.
 5. The runtime store loads and verifies its records and artifacts. It retries
    garbage collection and reconciles retained protocol journals. The settings
    store initializes. The Discourse store verifies database access.
@@ -179,32 +201,15 @@ live `storage` directory and performs no automatic salvage or replacement.
 These core recovery operations have no end-user interface. Startup does not
 restore or quarantine data automatically.
 
-## Schema Upgrades
-
-SQLite migration 4 invalidates review projections that combine one review run
-with another run's final artifact. It resets only those review gates to
-`NOT_RUN`. Users must run a new review. Historical runs,
-events, and artifact bytes remain unchanged. The normal verified backup and
-migration transaction protect the upgrade.
+## Schema
 
 Diagnostic messages can contain whitespace and line breaks from command output.
 Validation checks their string type. Identifier validation remains strict.
 
-SQLite migration 3 adds an empty custom agent profile library to settings schema
-12 and advances the settings payload to schema 13. Existing preferences remain
-unchanged. Tasks and Designs retain their creation-time profile selection in their existing
-task payloads. They need no additional table or column.
+Tasks and Designs keep their creation-time agent profile in their task payloads.
+It needs no table or column of its own.
 
-Migration 10 transfers application runtime ownership to Previewhost. It removes
-the unused gateway-port preference and advances settings to schema 14 while
-preserving other preferences. It retains Design source history and refuses to
-discard unresolved process ownership. The pre-upgrade backup preserves the
-previous records.
-
-SQLite migration 13 removes the `sidebarCollapsed` and `showMascot`
-preferences and advances settings to schema 15.
-
-Task store schema 31 carries `Task.remoteSource` and the `remote-source`
+Task payloads carry `Task.remoteSource` and the `remote-source`
 artifact kind: the captured issue or pull request text as immutable JSON (title,
 body, labels, ten most recent comments, each bounded), owned by the task and
 deleted with it. One task holds each issue or pull request: opening one again
@@ -215,8 +220,8 @@ opened pull request's branch records `previousRemoteSha`, the head its lease
 names. Platform text is stored trimmed, and HTML comments outside code, which
 the platforms hide from readers, are left out of captured text. A task source, pull request,
 check, review or merge observation is validated as it is written, so a value the
-store could not load fails that action instead of startup. Schema 31 also
-carries pull request feedback: each review observation may keep a `feedback`
+store could not load fails that action instead of startup. They also
+carry pull request feedback: each review observation may keep a `feedback`
 summary (artifact id, digest, unresolved and discussion counts, reviewers with
 an optional `bot` mark, the reading account as `viewer`, and the platform times
 of the person's latest comment and anyone else's, `lastViewerCommentAt` and
@@ -228,19 +233,20 @@ missing or another task's. A review request may hold `DISCUSSION` items and a
 review draft `includedDiscussionIds`. A request sent before the task's first
 turn, and the instruction that starts the first coding turn on an imported
 checkout or an opened pull request, are stored as that turn's `FOLLOW_UP`
-instruction. Schema 31 also records the person's writes to a pull request:
+instruction. Task events record the person's writes to a pull request:
 `PR_MERGE_REQUESTED` (number, head, method, whether the branch is deleted)
 before a merge, `PR_REPLIES_POSTED` (number, counts posted, resolved and
 reopened, reviewers asked again, and the ids of the discussions answered) after
 replies, a resolve or a reopen land, and `PR_CHECKS_RERUN_REQUESTED` after the
-platform accepts running failed checks again. It adds `BRANCH_UPDATE_REQUESTED`
+platform accepts running failed checks again. `BRANCH_UPDATE_REQUESTED`
 (`from`, `ref` and `sha`, with the base branch's tip as `baseRef` and `baseSha`
-for Pull changes when it was read), recorded before Task Monki merges a pull
-request's newer commits or its moved base into the worktree. Settings schema 15
-also records the `glab` path, `externalExecutables.glabExecutablePath`.
+for Pull changes when it was read) is recorded before Task Monki merges a pull
+request's newer commits or its moved base into the worktree. The person's
+GitLab link is not in the database: Electron main keeps it in a file of its own
+beside connections' keys (`gitlab-link.json`, 0600), its secret as `safeStorage`
+ciphertext.
 
-SQLite migration 14 (`review-walkthroughs`) is a version fence with no table
-change. Task payloads keep the walkthrough each review writes with its
+Task payloads keep the walkthrough each review writes with its
 findings: the review gate's `walkthrough` is `STORED` (the review run and its
 artifact) or `UNAVAILABLE` with a reason. The `review-walkthrough` artifact
 belongs to the review run and holds the walkthrough as Task Monki checked it
@@ -256,21 +262,19 @@ request and the item's number), and the review gate keeps them in order as
 `requestItemDecisions`, at most 200 per review, cleared when a new review starts.
 `REVIEW_REQUEST_ANSWERED` names the request and the items the agent left to the
 person, which the gate's `requestAnswer` keeps (`instructionId`,
-`decisionItems`), so accepting each of their answers ends the wait; a reply
-recorded before migration 14 keeps only whether it waits. Startup refuses a
+`decisionItems`), so accepting each of their answers ends the wait. Startup refuses a
 decision whose review is not the gate's, or whose request is not one of the
 task's messages sent after that review holding that item. The tree a review
 reads is pinned under its run before the run starts and recorded with its
 start, and an Ask `subject` may also be a walkthrough section (`STAGE`), a
 changed file (`FILE`) or a pull request discussion (`THREAD`).
 
-SQLite migrations 11 (`review-finding-decisions`) and 12 (`side-questions`) are
-version fences with no table change. Task store schema 29 adds review finding
-decisions (`AgentReviewGateProjection.findingDecisions`): a dismissal with its
-reason and optional note, or a restore. Schema 30 adds the `SIDE` message role with `threadId`, `snapshotTakenAt`,
+Task payloads also hold review finding decisions
+(`AgentReviewGateProjection.findingDecisions`): a dismissal with its reason and
+optional note, or a restore. They hold the `SIDE` message role with `threadId`, `snapshotTakenAt`,
 `snapshotOmittedFileCount` and an optional Ask `subject` (a finding or lines),
 the `SIDE_QUESTION` run mode, the `SIDE` session role, and the
-`WORKTREE_SNAPSHOT` read-root kind. It also carries review rounds: a follow-up
+`WORKTREE_SNAPSHOT` read-root kind. They also carry review rounds: a follow-up
 message's `reviewRequest`, the `REVIEW_REQUEST_ANSWERED` event and the review
 gate's `requestAnswer`, the `REVIEW_SNAPSHOT_RECORDED` event and the gate's
 `reviewedTreeSha` (the tree lives in `<profile>/review-snapshots`, a private
@@ -280,8 +284,7 @@ review result's `resolvedFindings` and findings'
 it is owned by `ReadOnlySnapshotService` and swept at startup.
 
 `WorktreeRecord.ownership` distinguishes Task Monki-managed worktrees from
-external checkouts. SQLite migration 2 assigns `MANAGED` to existing records;
-new imports store `EXTERNAL` in the same payload. No separate import table exists.
+external checkouts: an import stores `EXTERNAL` in the same payload. No separate import table exists.
 Import commits the task, iteration, worktree, initial Git evidence, and events
 through one existing Task-store transaction. Failed admission leaves no partial
 task graph. Serialized admission resolves duplicate imports, including archived tasks.
@@ -289,29 +292,30 @@ Comparison and reconnect changes use the same transaction boundary for current
 worktree, iteration, and evidence updates. Historical observation and run paths remain unchanged.
 
 SQLite `PRAGMA application_id` identifies a Task Monki database and
-`PRAGMA user_version` identifies its schema. `DatabaseMigrations.ts` contains a
-contiguous, forward-only migration sequence starting at version 1. Each pending
-migration uses one immediate transaction. It runs an integrity check before it
-advances `user_version`. Task Monki rejects a newer version, a conflicting
-application id, or unidentified application tables.
+`PRAGMA user_version` identifies its schema. `DatabaseSchema.ts` holds one
+complete schema, number 1. A new file gets it in one immediate transaction, with
+an integrity check before the version is written. No step changes an existing
+schema: Task Monki refuses a file with another number, a conflicting application
+id, or unidentified application tables, and leaves it unchanged.
 
-A file-backed upgrade from an existing SQLite schema must first create and
-verify a `PRE_UPGRADE` backup. A migration error rolls back the transaction.
-The backup remains available for explicit recovery. New profiles apply the full
-migration sequence. Future changes add new SQLite migrations.
+A saved view keeps the task locations it shows (`Board.locations`) in its payload
+only; repositories and phases keep their join tables. `board:create` and
+`board:update` require the field, and startup refuses a stored view that names an
+unknown location.
 
-Migration 8 preserves an existing task instruction table in pre-release profiles.
-Migration 9 backfills missing initial attachment selections without replacing
-explicit selections or changing message files. Both pre-release schema-7 layouts
-and schema 8 upgrade through the same sequence. Task snapshots use schema 28
-for repository Designs and authored agent instructions together.
-
-Migration 6 repairs primary Codex sessions that collaboration messages
-incorrectly classified as children. The original session-creation event,
-creation identity, and attested execution context must prove root ownership.
-The migration clears the incorrect parent links. It preserves provider
-observations and protocol history; those observations do not define session roles.
-Sessions without this evidence remain unchanged.
+`provider_connections` has one row per connection: its kind, runtime, state
+(`connecting` is never stored: it belongs to the sign-in's process), the account
+hash and plan label that the runtime reported at sign-in, and the code of its last
+error. A row holds no secret, no key and no account name; the account's name is
+read from the runtime and kept in memory. The table's checks refuse an error
+without its code. `provider_active_sources` holds the active source of each
+runtime: a connection, or `system:<runtime>`. With none, a turn runs on its
+runtime's system connection. `runtime_sessions.connection_id` and `account_hash`
+and `runtime_runs.connection_id` stand beside their payloads, which hold the same
+values: a session's connection and the account it started with, fixed for its
+life, and a run's billing (its connection, kind and plan at its start), so
+"Billed to" survives a later sign-out. A Discourse job records its run's billing
+as it is linked to its run, once, in its payload.
 
 ## Backup And Restore
 
@@ -331,10 +335,6 @@ after verification. It contains:
   excluding transient linked-worktree HEAD aliases. Pending Design commits
   remain reachable through their branches and stored source checkpoints.
 
-After an upgrade, normal Design recovery repairs interrupted source publication
-and recreates stopped Preview candidates. A completed run can replace its
-Preview candidate only for the exact source it had already verified.
-
 Before capture, runtime journal writers flush queued entries. The service hashes
 each segment before and after the copy. A concurrent append stops the staged
 backup. A retry starts from a new snapshot. Managed-file deletion is blocked
@@ -348,7 +348,7 @@ Restore first verifies the complete backup. It constructs a new private
 managed Design repositories. It runs `fsck` on each repository. It creates an
 empty Design worktree directory.
 
-Verification rejects a backup with a newer database schema before restore
+Verification rejects a backup with another database schema before restore
 staging or any live-storage change.
 
 Restore publishes and synchronizes its intent in the staged root before it
@@ -392,14 +392,14 @@ gate is a verified workload, not a storage limit or a pagination claim.
   or provider-derived copy of an authoritative SQLite record.
 - Store bounded, queryable identity and lifecycle records in SQLite. Store large
   immutable bytes as managed files and keep Git source in Git.
-- Add a SQLite migration for every future stored-shape change.
-- Never rewrite a migration that has shipped.
+- A change of the stored shape changes `APP_DATABASE_SCHEMA_VERSION`. That change
+  also decides what happens to a file with the earlier number. Today it is refused.
 - Keep file publication outside and reference changes inside the smallest
   transaction that prevents partial user-visible state.
 - Test transaction rollback, process interruption, and corrupt or missing
   managed bytes.
-- Test payload and index disagreement, upgrade backups, and concurrent backup
-  activity.
+- Test payload and index disagreement, the refusal of another schema, and
+  concurrent backup activity.
 - Test restore verification, activation errors, and external-operation
   reconciliation.
 

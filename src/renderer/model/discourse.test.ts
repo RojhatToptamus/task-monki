@@ -13,7 +13,6 @@ import {
   codexCapabilities
 } from '../../core/agent/codex/codexCapabilities';
 import {
-  DISCOURSE_RESPONSE_MODE_OPTIONS,
   composerTokensFromDraft,
   canDeleteAbandonedDiscourseShell,
   currentPinnedContext,
@@ -27,8 +26,6 @@ import {
   discourseMentionCandidates,
   discoursePendingSendFingerprint,
   discourseResponseReadiness,
-  discourseComposerPolicy,
-  discourseResponsePolicyLabel,
   discourseWorkspaceLayout,
   discourseTerminalJobDetail,
   draftTokensFromComposer,
@@ -65,12 +62,6 @@ describe('discourse renderer model', () => {
       compact: false,
       collapseHistoryForInspector: false
     });
-  });
-
-  it('offers only Notes and Chat while loading earlier modes as Chat', () => {
-    expect(DISCOURSE_RESPONSE_MODE_OPTIONS.map(({ policy }) => policy)).toEqual(['NONE', 'CHAT']);
-    expect(discourseResponsePolicyLabel('NONE')).toBe('Notes');
-    expect(discourseComposerPolicy('TEAM')).toBe('CHAT');
   });
 
   it('keeps destructive conversation actions unavailable until runtime work settles', () => {
@@ -116,8 +107,6 @@ describe('discourse renderer model', () => {
     expect(retainedDiscourseComposerTokensAfterSend('NONE', tokens, 'builtin.lead')).toEqual([]);
   });
 
-
-
   it.each([
     [{ policy: 'CHAT', selectedAgentCount: 0, selectedAgentsReady: true, configuredAgentsReady: true }, false],
     [{ policy: 'CHAT', selectedAgentCount: 1, selectedAgentsReady: true, configuredAgentsReady: true }, true],
@@ -138,7 +127,7 @@ describe('discourse renderer model', () => {
         supersededConversationIds: ['conversation-a'],
         createRequest: {
           title: 'Replacement B',
-          defaultPolicy: 'DIRECT',
+          defaultPolicy: 'CHAT',
           agents: [{ agentProfileId: 'builtin.lead', runtimeId: 'codex', modelId: 'model-b' }]
         }
       },
@@ -150,7 +139,7 @@ describe('discourse renderer model', () => {
 
     expect(requests).toEqual([{
       title: 'Replacement B',
-      defaultPolicy: 'DIRECT',
+      defaultPolicy: 'CHAT',
       agents: [{ agentProfileId: 'builtin.lead', runtimeId: 'codex', modelId: 'model-b' }],
       clientOperationId: 'create-b'
     }]);
@@ -234,6 +223,17 @@ describe('discourse renderer model', () => {
     ]);
   });
 
+  it('lists a runner\'s catalog by name alone: neither its folders nor the model it chooses reach the picker', () => {
+    const candidates = discourseMentionCandidates(catalog(), [], { details: false });
+    expect(candidates.map((candidate) => [candidate.kind, candidate.description])).toEqual([
+      ['AGENT', ['Lead']],
+      ['TASK', ['#task-1', 'task-monki', 'in progress']],
+      ['REPOSITORY', ['1 task', 'read-only files']]
+    ]);
+    const searched = candidates.flatMap((candidate) => [...candidate.description, ...candidate.searchAliases]).join('\n');
+    expect(searched).not.toMatch(/src\/task-monki|gpt-test/);
+  });
+
   it('round-trips authoritative structured draft tokens without parsing labels', () => {
     const draft = [{
       id: 'token-1',
@@ -304,7 +304,7 @@ describe('discourse renderer model', () => {
       body: 'Review the migration.',
       sourceMessageIds: ['message-1'],
       context: [{ entityKind: 'REPOSITORY' as const, entityId: 'repository-1' }],
-      policy: 'DIRECT' as const,
+      policy: 'CHAT' as const,
       agents: [{
         agentProfileId: 'builtin.lead' as const,
         runtimeId: 'codex',
@@ -348,44 +348,28 @@ describe('discourse renderer model', () => {
     expect(shouldShowNewResponses({ wasNearBottom: true, previousLatestOrdinal: 3, nextLatestOrdinal: 4 })).toBe(false);
   });
 
-  it('keeps settled Team receipts visible after later completed answer waves', () => {
-    const team = responseWave('team-1', 'TEAM', 'SETTLED', 'COMPLETE');
-    const direct = responseWave('direct-2', 'DIRECT', 'SETTLED', 'COMPLETE');
-    const panel = responseWave('panel-3', 'PANEL', 'SETTLED', 'COMPLETE');
-    expect(visibleDiscourseResponseWaves({ waves: [team, direct, panel] }).map(({ id }) => id))
-      .toEqual(['team-1']);
-
-    const current = responseWave('direct-4', 'DIRECT', 'RUNNING');
-    const queued = responseWave('panel-5', 'PANEL', 'PLANNED');
-    expect(visibleDiscourseResponseWaves({ waves: [team, direct, panel, current, queued] }).map(({ id }) => id))
-      .toEqual(['team-1', 'direct-4']);
-  });
-
-  it('anchors a historical Team receipt to its own latest response, not a later answer', () => {
-    const team = responseWave('team-1', 'TEAM', 'SETTLED', 'COMPLETE');
-    team.triggerMessageId = 'prompt-team';
-    const direct = responseWave('direct-2', 'DIRECT', 'SETTLED', 'COMPLETE');
-    direct.triggerMessageId = 'prompt-direct';
+  it('anchors an incomplete response to its own latest message, not a later answer', () => {
+    const partial = responseWave('partial-1', 'SETTLED', 'PARTIAL');
+    partial.triggerMessageId = 'question-1';
+    const complete = responseWave('complete-2', 'SETTLED', 'COMPLETE');
+    complete.triggerMessageId = 'question-2';
     const messages = [
-      discourseMessage('prompt-team', 1),
-      discourseMessage('team-answer', 2, 'team-1'),
-      discourseMessage('team-correction', 3, 'team-1'),
-      discourseMessage('prompt-direct', 4),
-      discourseMessage('direct-answer', 5, 'direct-2')
+      discourseMessage('question-1', 1),
+      discourseMessage('peer-check', 2, 'partial-1'),
+      discourseMessage('question-2', 3),
+      discourseMessage('answer-2', 4, 'complete-2')
     ];
 
-    expect(visibleDiscourseResponseWavePlacements({ waves: [team, direct] }, messages))
-      .toEqual([{ wave: team, afterMessageId: 'team-correction' }]);
-    expect(visibleDiscourseResponseWavePlacements(
-      { waves: [team, direct] },
-      messages.slice(3)
-    )).toEqual([]);
+    expect(visibleDiscourseResponseWavePlacements({ waves: [partial, complete] }, messages))
+      .toEqual([{ wave: partial, afterMessageId: 'peer-check' }]);
+    expect(visibleDiscourseResponseWavePlacements({ waves: [partial, complete] }, messages.slice(2)))
+      .toEqual([]);
   });
 
   it('keeps an unanchored active response visible while historical receipts stay paged', () => {
-    const active = responseWave('direct-active', 'DIRECT', 'RECOVERY_REQUIRED');
+    const active = responseWave('active', 'RECOVERY_REQUIRED');
     active.triggerMessageId = 'prompt-outside-page';
-    const historical = responseWave('team-history', 'TEAM', 'SETTLED', 'COMPLETE');
+    const historical = responseWave('history', 'SETTLED', 'PARTIAL');
     historical.triggerMessageId = 'older-prompt';
 
     expect(visibleDiscourseResponseWavePlacements(
@@ -395,18 +379,15 @@ describe('discourse renderer model', () => {
   });
 
   it('keeps incomplete terminal receipts visible without adding a completed status card', () => {
-    const failed = responseWave('failed-1', 'DIRECT', 'SETTLED', 'FAILED');
-    const complete = responseWave('complete-2', 'DIRECT', 'SETTLED', 'COMPLETE');
+    const failed = responseWave('failed-1', 'SETTLED', 'FAILED');
+    const complete = responseWave('complete-2', 'SETTLED', 'COMPLETE');
     expect(visibleDiscourseResponseWaves({ waves: [failed, complete] }).map(({ id }) => id))
       .toEqual(['failed-1']);
   });
 
-
-
-
   it('keeps provider diagnostics out of the normal conversation receipt', () => {
     const failed = {
-      ...agentJob('FAILED', 'ANSWER'),
+      ...agentJob('FAILED'),
       error: {
         code: 'PROVIDER_UNAVAILABLE',
         message: 'Model provider codex not found: upstream-internal-id',
@@ -423,19 +404,14 @@ describe('discourse renderer model', () => {
     expect(detail).not.toContain('codex');
     expect(detail).not.toContain('rawProviderResponse');
   });
-
-
-
-
 });
 
 function responseWave(
   id: string,
-  policy: 'DIRECT' | 'PANEL' | 'TEAM',
   status: DiscourseResponseWaveRecord['status'],
   outcome?: DiscourseResponseWaveRecord['outcome']
 ): DiscourseResponseWaveRecord {
-  return { id, policy, status, outcome } as DiscourseResponseWaveRecord;
+  return { id, status, outcome } as DiscourseResponseWaveRecord;
 }
 
 function discourseMessage(
@@ -447,12 +423,10 @@ function discourseMessage(
 }
 
 function agentJob(
-  status: DiscourseAgentJobRecord['status'],
-  role: DiscourseAgentJobRecord['role']
+  status: DiscourseAgentJobRecord['status']
 ): DiscourseAgentJobRecord {
   return {
     id: `job-${status}`,
-    role,
     status,
     assignment: { displayNameSnapshot: 'Verifier' }
   } as DiscourseAgentJobRecord;

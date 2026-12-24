@@ -36,7 +36,7 @@ export const markerWord = (state: string) =>
   state === 'succeeded' ? 'done' : state === 'skipped' ? 'not started' : state;
 /** Plain-text form of a marker for copying. */
 export const markerText = (line: ApplicationLogLine) =>
-  `${line.text} ${markerWord(line.marker ?? '')}${line.detail ?? ''}`;
+  `${line.text} ${markerWord(line.marker ?? '')}${line.detail ? `, ${line.detail}` : ''}`;
 /** The text a person sees on a row, marker or output. Search and copy both use it. */
 export const logLineText = (line: ApplicationLogLine) =>
   line.marker ? markerText(line) : line.text;

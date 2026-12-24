@@ -27,7 +27,7 @@ import {
   type ManagedFileReference
 } from './ManagedFileStore';
 import { AppDatabase } from './AppDatabase';
-import { APP_DATABASE_SCHEMA_VERSION } from './DatabaseMigrations';
+import { APP_DATABASE_SCHEMA_VERSION } from './DatabaseSchema';
 
 const BACKUP_FORMAT = 'TASK_MONKI_COMPLETE_BACKUP';
 const BACKUP_FORMAT_VERSION = 1;
@@ -80,13 +80,11 @@ export interface BackupRecoveryServiceOptions {
   createId?: () => string;
 }
 
-export type BackupPurpose = 'MANUAL' | 'PRE_UPGRADE';
 
 export interface BackupManifest {
   format: typeof BACKUP_FORMAT;
   formatVersion: typeof BACKUP_FORMAT_VERSION;
   backupId: string;
-  purpose: BackupPurpose;
   createdAt: string;
   appVersion: string;
   database: {
@@ -210,7 +208,7 @@ export class BackupRestoreService {
     }
   }
 
-  createBackup(purpose: BackupPurpose = 'MANUAL'): Promise<VerifiedBackup> {
+  createBackup(): Promise<VerifiedBackup> {
     return this.enqueue(async () => {
       const { database, managedFiles } = this.requireLiveResources();
       await ensurePrivateDirectory(this.backupsRoot);
@@ -266,7 +264,6 @@ export class BackupRestoreService {
           format: BACKUP_FORMAT,
           formatVersion: BACKUP_FORMAT_VERSION,
           backupId,
-          purpose,
           createdAt,
           appVersion: this.appVersion,
           database: {
@@ -1484,7 +1481,6 @@ function parseManifest(
     value.format !== BACKUP_FORMAT ||
     value.formatVersion !== BACKUP_FORMAT_VERSION ||
     value.backupId !== backupId ||
-    (value.purpose !== 'MANUAL' && value.purpose !== 'PRE_UPGRADE') ||
     !isCanonicalTimestamp(value.createdAt) ||
     typeof value.appVersion !== 'string' ||
     value.appVersion.length === 0 ||
@@ -1506,10 +1502,10 @@ function parseManifest(
   ) {
     invalidManifest();
   }
-  if ((value.database.schemaVersion as number) > APP_DATABASE_SCHEMA_VERSION) {
+  if (value.database.schemaVersion !== APP_DATABASE_SCHEMA_VERSION) {
     throw new BackupRestoreError(
       'BACKUP_INVALID',
-      `Backup database schema version ${String(value.database.schemaVersion)} is newer than supported version ${APP_DATABASE_SCHEMA_VERSION}.`
+      `Another version of Task Monki made this backup: its database schema is ${String(value.database.schemaVersion)}, and this version reads ${APP_DATABASE_SCHEMA_VERSION}.`
     );
   }
   const managedFiles = normalizeReferences(value.managedFiles);
@@ -1519,7 +1515,6 @@ function parseManifest(
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION,
     backupId,
-    purpose: value.purpose as BackupPurpose,
     createdAt: value.createdAt as string,
     appVersion: value.appVersion as string,
     database: {

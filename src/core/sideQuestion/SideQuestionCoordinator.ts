@@ -23,7 +23,7 @@ import {
   buildSideQuestionPrompt,
   type SideQuestionPromptContext
 } from '../../shared/promptTemplates';
-import { sideQuestionForRun } from '../../shared/sideQuestions';
+import { sideQuestionForRun, TASK_MESSAGE_HISTORY_LIMIT } from '../../shared/sideQuestions';
 import { UNTRACKED_SNAPSHOT_MAX_FILE_BYTES, UNTRACKED_SNAPSHOT_MAX_TOTAL_BYTES } from '../git/ReadOnlySnapshotService';
 import type { AgentOrchestrator } from '../agent/AgentOrchestrator';
 import { ACTIVE_AGENT_RUN_STATUSES, isActiveWorktreeWriter } from '../app/TaskTransitionPolicy';
@@ -58,7 +58,6 @@ export interface SideQuestionCoordinatorOptions {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const INSTRUCTION_HISTORY_LIMIT = 1_000;
 const OMISSION_REASONS: Record<ReadOnlySnapshotOmissionReason, string> = {
   LARGER_THAN_FILE_LIMIT: `larger than ${UNTRACKED_SNAPSHOT_MAX_FILE_BYTES / 1024 / 1024} MiB`,
   TOTAL_LIMIT_REACHED: `the ${UNTRACKED_SNAPSHOT_MAX_TOTAL_BYTES / 1024 / 1024} MiB snapshot limit was reached`,
@@ -139,7 +138,7 @@ export class SideQuestionCoordinator {
           });
         }
         if (records.some((item) => item.id === messageId)) throw new Error('Message already exists.');
-        if (records.length >= INSTRUCTION_HISTORY_LIMIT) {
+        if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) {
           throw new Error('This task has reached its message history limit. Start a new task.');
         }
         const at = now();
@@ -536,7 +535,8 @@ function modelChoice(value: unknown): SideQuestionModelChoice | undefined {
     runtimeId: field('runtimeId', true)!,
     model: field('model', false),
     modelProvider: field('modelProvider', false),
-    reasoningEffort: field('reasoningEffort', false)
+    reasoningEffort: field('reasoningEffort', false),
+    connectionId: field('connectionId', false)
   };
 }
 

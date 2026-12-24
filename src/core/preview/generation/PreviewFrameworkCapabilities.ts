@@ -1,6 +1,6 @@
-import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { openContainedFile } from '../containedFile';
 
 export const PREVIEW_FRAMEWORK_CAPABILITIES_VERSION =
   'task-monki-preview-framework-capabilities/v2' as const;
@@ -149,7 +149,7 @@ export async function inspectPreviewFrameworkRepositoryFacts(
     rootLockfiles,
     npmPackageLock:
       packageLockState === 'REGULAR'
-        ? await readNpmPackageLockFact(path.join(root, 'package-lock.json'))
+        ? await readNpmPackageLockFact(root)
         : {
             status: packageLockState === 'MISSING' ? 'MISSING' : 'UNSAFE',
             path: 'package-lock.json'
@@ -523,16 +523,17 @@ async function inspectRootFile(
   }
 }
 
-async function readNpmPackageLockFact(filePath: string): Promise<PreviewNpmPackageLockFact> {
-  let handle: Awaited<ReturnType<typeof fs.open>>;
+/** The root lockfile, opened only as a regular file inside the repository (`openContainedFile`). */
+async function readNpmPackageLockFact(root: string): Promise<PreviewNpmPackageLockFact> {
+  let handle: Awaited<ReturnType<typeof openContainedFile>>;
   try {
-    handle = await fs.open(filePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    handle = await openContainedFile(root, 'package-lock.json');
   } catch {
     return { status: 'UNSAFE', path: 'package-lock.json' };
   }
+  if (!handle) return { status: 'UNSAFE', path: 'package-lock.json' };
   try {
     const before = await handle.stat();
-    if (!before.isFile()) return { status: 'UNSAFE', path: 'package-lock.json' };
     if (before.size > MAX_PACKAGE_LOCK_BYTES) {
       return { status: 'OVERSIZED', path: 'package-lock.json' };
     }

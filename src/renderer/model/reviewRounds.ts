@@ -129,6 +129,12 @@ export interface BandAnswer {
   accepted: boolean;
 }
 
+/** Why the person's decisions on the Review tab wait, and the element that says so, which each held control names. */
+export interface ReviewHold {
+  reason: string;
+  id: string;
+}
+
 /**
  * The current round's answered items by what they are about. The person's own
  * comments left the draft when the request went, so each comes back as the

@@ -1,14 +1,16 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { PULL_REQUEST_FEEDBACK_LIMITS, type Task, type WorktreeRecord } from '../../shared/contracts';
-import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
+import { deliverFoldersToGitHub } from '../../testSupport/desktopGitHub';
 import { createFakeGitHub } from '../../testSupport/fakeGitHub';
-import { GitHubCli } from './GitHubCli';
-import { gitHubMergeFailure } from './GitHubPullRequestActions';
+import { configureGitHubApi } from './GitHubApi';
+import { lentGitHubCredential, withLentCredential } from '../../testSupport/gitHostLoan';
+import { testDirectory } from '../../testSupport/testDirectory';
+import { publishBranch } from '../remote/BranchPublisher';
+
 import {
   GitHubService,
   detectGitHubRemote,
@@ -18,6 +20,12 @@ import {
 
 const execFileAsync = promisify(execFile);
 const now = '2026-06-20T10:00:00.000Z';
+afterAll(deliverFoldersToGitHub());
+const cleanups: Array<() => Promise<unknown>> = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+  configureGitHubApi('https://api.github.com');
+});
 
 describe('GitHub remote detection', () => {
   // The remote grammar itself is covered beside parseRemoteRepositoryUrl; these are the remotes delivery picks.
@@ -36,53 +44,30 @@ describe('GitHub remote detection', () => {
     expect(await detectGitHubRemote(repo)).toMatchObject({ remoteName: 'origin', owner: 'acme', repo: 'widgets' });
   });
 
-  it('records the remote preflight checked without its credentials', async () => {
-    const { root, repo } = await checkout({ origin: 'https://x-access-token:ghp_secret@github.com/acme/widgets.git' });
-    const github = await createFakeGitHub(root);
-    const record = await new GitHubService(new GitHubCli(github.ghPath)).preflight(taskFixture(repo), worktreeFixture(repo));
+  it('records the remote preflight checked without its credentials, and with no loan, that GitHub is not connected', async () => {
+    const { repo } = await checkout({ origin: 'https://x-access-token:ghp_secret@github.com/acme/widgets.git' });
+    const service = new GitHubService();
+    const credential = lentGitHubCredential({ token: `ghu_${'d'.repeat(36)}`, repository: { owner: 'acme', name: 'widgets' }, urls: ['https://github.com/acme/widgets.git'] });
+    const record = await withLentCredential(credential, () => service.preflight(taskFixture(repo), worktreeFixture(repo)));
     expect(record).toMatchObject({
       status: 'READY', remoteName: 'origin', remoteUrl: 'https://github.com/acme/widgets.git', host: 'github.com', owner: 'acme', repo: 'widgets'
     });
     expect(JSON.stringify(record)).not.toContain('ghp_secret');
+    expect(await service.preflight(taskFixture(repo), worktreeFixture(repo))).toMatchObject({ status: 'NOT_CONNECTED', error: 'Connect GitHub to deliver.' });
   });
 });
 
-describe('GitHub CLI failures', () => {
-  it('reads a missing or signed-out gh the same way on every call', async () => {
-    const { root, repo } = await checkout({ origin: 'https://github.com/acme/widgets.git' });
-    const github = await createFakeGitHub(root);
-    const cli = new GitHubCli(path.join(root, 'missing-gh'));
-    const service = new GitHubService(cli);
-    const address = { number: 9, url: 'https://github.com/acme/widgets/pull/9' };
-    const merge = { method: 'MERGE' as const, expectedHeadSha: 'a'.repeat(40) };
-
-    expect(await service.preflight(taskFixture(repo), worktreeFixture(repo))).toMatchObject({ status: 'GH_MISSING', error: 'GitHub CLI was not found.' });
-    await expect(service.mergePullRequest(worktreeFixture(repo), address, merge)).rejects.toThrow('GitHub CLI was not found.');
-
-    // Every later call runs the executable settings resolved last.
-    cli.setExecutable(github.ghPath);
-    await github.setSignedIn(false);
-    expect(await service.preflight(taskFixture(repo), worktreeFixture(repo)))
-      .toMatchObject({ status: 'AUTH_REQUIRED', error: 'GitHub CLI is not signed in to github.com.' });
-    await expect(service.readMergeOptions(worktreeFixture(repo), address)).rejects.toThrow('GitHub CLI is not signed in to github.com.');
-    await expect(service.mergePullRequest(worktreeFixture(repo), address, merge)).rejects.toThrow('GitHub CLI is not signed in to github.com.');
-    await github.setSignedIn(true);
-    expect(await service.preflight(taskFixture(repo), worktreeFixture(repo))).toMatchObject({ status: 'READY' });
-  }, 15_000);
-
-  it('names GitHub\'s whole reason for refusing a merge', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-merge-refused-'));
-    const github = await createFakeGitHub(dir);
+describe('GitHub refusals', () => {
+  it('says why GitHub refused a merge in fixed words by its answer, never GitHub\'s own text', async () => {
+    const dir = await testDirectory('task-manager-merge-refused-');
+    const { github, lent } = await apiGitHub(dir);
+    const merge = (input: { expectedHeadSha?: string; base?: string } = {}) => lent(() => new GitHubService().mergePullRequest(worktreeFixture(dir),
+      { number: 9, url: 'https://github.com/acme/widgets/pull/9' }, { method: 'MERGE', expectedHeadSha: 'a'.repeat(40), ...input }));
     await github.setItem({
       owner: 'acme', repo: 'widgets', number: 9, kind: 'PULL_REQUEST', title: 'Save layouts', headRefName: 'feature',
-      mergeRefusal: 'Required status check "build" is expected.'
+      mergeRefusal: 'Required status check "build" is expected. <script>'
     });
-    // gh prints the response on stdout and its own line on stderr; the quoted check name survives both.
-    await expect(new GitHubService(new GitHubCli(github.ghPath)).mergePullRequest(worktreeFixture(dir),
-      { number: 9, url: 'https://github.com/acme/widgets/pull/9' }, { method: 'MERGE', expectedHeadSha: 'a'.repeat(40) }))
-      .rejects.toMatchObject({ message: 'GitHub refused the merge: Required status check "build" is expected.' });
-    // Without the response, gh's own line still names the reason.
-    expect(gitHubMergeFailure('gh: Pull Request is not mergeable (HTTP 405)')).toBe('GitHub refused the merge: Pull Request is not mergeable.');
+    await expect(merge({ base: 'main' })).rejects.toMatchObject({ message: 'GitHub\'s rules for main hold this merge.' });
   });
 });
 
@@ -202,16 +187,18 @@ describe('GitHub PR rollups', () => {
     expect(parsed.reviews).not.toHaveProperty('reviewDecision');
   });
 
-  it('rolls failing checks up as failing for the current head', () => {
+  it('rolls GitHub\'s own rollup up by each check\'s outcome when no checks are listed', () => {
     const rollup = parseCiRollup(
-      [{ name: 'test', conclusion: 'FAILURE' }],
+      [
+        { __typename: 'CheckRun', name: 'verify', status: 'COMPLETED', conclusion: 'FAILURE', workflowName: 'Application checks' },
+        { __typename: 'CheckRun', name: 'lint', status: 'IN_PROGRESS', conclusion: null },
+        { __typename: 'StatusContext', context: 'ci/deploy', state: 'SUCCESS' }
+      ],
       worktreeFixture('/tmp/repo'),
       1,
       'abc'
     );
-    expect(rollup.status).toBe('FAILING');
-    expect(rollup.failingCount).toBe(1);
-    expect(rollup.canceledCount).toBe(0);
+    expect(rollup).toMatchObject({ status: 'FAILING', totalCount: 3, failingCount: 1, pendingCount: 1, passingCount: 1, canceledCount: 0 });
     expect(rollup.checkDetails).toEqual([]);
   });
 
@@ -251,8 +238,8 @@ describe('GitHub PR rollups', () => {
 
 describe('GitHubService pull request feedback', () => {
   it('reads review threads past the first page, so a new open thread is never dropped', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-pr-threads-'));
-    const github = await createFakeGitHub(dir);
+    const dir = await testDirectory('task-manager-pr-threads-');
+    const { github, api, lent } = await apiGitHub(dir);
     // GitHub lists threads oldest first: the open one is the newest, on the second page.
     const reviewThreads = Array.from({ length: 130 }, (_, index) => ({
       id: `PRRT_${index}`, path: 'save.js', line: 1, resolved: index < 129,
@@ -260,260 +247,204 @@ describe('GitHubService pull request feedback', () => {
     }));
     await github.setItem({ owner: 'acme', repo: 'widgets', number: 9, kind: 'PULL_REQUEST', title: 'Save layouts', reviewThreads });
 
-    const feedback = await new GitHubService(new GitHubCli(github.ghPath)).readPullRequestFeedback(dir, 'https://github.com/acme/widgets/pull/9');
+    const feedback = await lent(() => new GitHubService().readPullRequestFeedback('https://github.com/acme/widgets/pull/9'));
     expect(feedback?.discussions.find((discussion) => discussion.id === 'PRRT_129')).toMatchObject({ resolved: false });
     // Past the bound, the oldest resolved threads are what is left out, and the reading says so.
     expect(feedback?.discussions).toHaveLength(PULL_REQUEST_FEEDBACK_LIMITS.discussions);
     expect(feedback?.discussions.some((discussion) => discussion.id === 'PRRT_0')).toBe(false);
     expect(feedback?.truncated).toBe(true);
-    expect((await github.calls()).filter((call) => call.args.includes('after=100'))).toHaveLength(1);
-    // A gh installed as a Windows batch shim runs through cmd.exe, which ends an argument at a line break.
-    const queries = (await github.calls()).flatMap((call) => call.args.filter((arg) => arg.startsWith('query=')));
-    expect(queries.length).toBeGreaterThan(1);
-    expect(queries.filter((arg) => /[\r\n]/.test(arg))).toEqual([]);
+    const pages = api.requests().filter((request) => (request.body?.variables as { after?: unknown } | undefined)?.after !== undefined);
+    expect(pages).toHaveLength(1);
   });
 });
 
 describe('GitHubService pull request creation', () => {
-  it('uses the requested title when creating a new draft PR', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-pr-title-'));
-    const logPath = path.join(dir, 'gh.log');
-    const ghPath = await writeFakePullRequestGh(logPath, {
-      listRows: [],
-      viewTitle: 'Custom PR title'
-    });
-    const service = new GitHubService(new GitHubCli(ghPath));
+  /** A checkout of acme/widgets on the fake, the task branch pushed there. */
+  async function pushedBranch(dir: string) {
+    const { github, api, lent } = await apiGitHub(dir);
+    const { repo } = await checkout({ origin: 'https://github.com/acme/widgets.git' });
+    await git(repo, ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '--allow-empty', '-q', '-m', 'Start']);
+    await github.pushRef('acme', 'widgets', repo, (await git(repo, ['rev-parse', 'HEAD'])).trim(), 'refs/heads/codex/task-test');
+    return { github, api, lent, worktree: worktreeFixture(repo) };
+  }
 
-    const sync = await service.createOrFindDraftPullRequest({
-      worktree: worktreeFixture(dir),
-      baseRef: 'main',
-      body: '## Summary\n\nPrivate draft body.\n',
-      title: 'Custom PR title'
-    });
+  it('opens a draft with the requested title and the description, and reuses an open one without creating or retitling it', async () => {
+    const dir = await testDirectory('task-manager-pr-title-');
+    const { api, lent, worktree } = await pushedBranch(dir);
+    const service = new GitHubService();
 
-    expect(sync.pullRequest.title).toBe('Custom PR title');
-    const createInvocation = (await readGhInvocations(logPath)).find(
-      (args) => args[0] === 'pr' && args[1] === 'create'
-    );
-    expect(createInvocation).toEqual(
-      expect.arrayContaining(['--title', 'Custom PR title', '--body-file', '-'])
-    );
-    await expect(fs.readFile(`${logPath}.body`, 'utf8')).resolves.toBe(
-      '## Summary\n\nPrivate draft body.\n'
-    );
-  });
+    const sync = await lent(() => service.createOrFindDraftPullRequest({ worktree, baseRef: 'main', body: '## Summary\n\nPrivate draft body.\n', title: 'Custom PR title' }));
+    expect(sync.pullRequest).toMatchObject({ title: 'Custom PR title', status: 'OPEN_DRAFT' });
+    const creates = () => api.requests().filter((request) => request.method === 'POST' && request.path === '/api/repos/acme/widgets/pulls');
+    expect(creates().map((request) => request.body)).toEqual([expect.objectContaining({ title: 'Custom PR title', body: '## Summary\n\nPrivate draft body.\n', draft: true })]);
 
-  it('reuses an existing open PR without creating or retitling it', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-pr-existing-'));
-    const logPath = path.join(dir, 'gh.log');
-    const ghPath = await writeFakePullRequestGh(logPath, {
-      listRows: [
-        {
-          number: 14,
-          url: 'https://github.com/example/repo/pull/14',
-          state: 'OPEN',
-          isDraft: true,
-          headRefName: 'codex/task-test',
-          headRefOid: 'abc',
-          baseRefName: 'main',
-          title: 'Existing PR title',
-          reviewDecision: 'REVIEW_REQUIRED',
-          statusCheckRollup: []
-        }
-      ],
-      viewTitle: 'Existing PR title'
-    });
-    const service = new GitHubService(new GitHubCli(ghPath));
-
-    const sync = await service.createOrFindDraftPullRequest({
-      worktree: worktreeFixture(dir),
-      baseRef: 'main',
-      body: 'unused because the PR exists',
-      title: 'Edited title'
-    });
-
-    expect(sync.pullRequest.title).toBe('Existing PR title');
-    const invocations = await readGhInvocations(logPath);
-    expect(invocations.some((args) => args[0] === 'pr' && args[1] === 'create')).toBe(false);
+    const again = await lent(() => service.createOrFindDraftPullRequest({ worktree, baseRef: 'main', body: 'unused', title: 'Edited title' }));
+    expect(again.pullRequest).toMatchObject({ number: sync.pullRequest.number, title: 'Custom PR title' });
+    expect(creates()).toHaveLength(1);
   });
 });
 
-describe('GitHubService branch publication', { timeout: 15_000 }, () => {
-  it('pushes a committed task branch to a local bare remote', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-publish-'));
+describe('GitHubService workflow refusal', { timeout: 15_000 }, () => {
+  /** A task branch off a pushed `main`, and a way to commit files on whichever branch is out. */
+  async function workflowRepo() {
+    const dir = await testDirectory('task-manager-workflows-');
     const remote = path.join(dir, 'remote.git');
     const repo = path.join(dir, 'repo');
     await git(dir, ['init', '--bare', remote]);
     await fs.mkdir(repo);
-    await git(repo, ['init']);
+    await git(repo, ['init', '--initial-branch=main']);
     await git(repo, ['config', 'user.email', 'test@example.com']);
     await git(repo, ['config', 'user.name', 'Test User']);
     await git(repo, ['remote', 'add', 'origin', remote]);
-    await fs.writeFile(path.join(repo, 'README.md'), '# Repo\n', 'utf8');
-    await git(repo, ['add', 'README.md']);
-    await git(repo, ['commit', '-m', 'init']);
+    const commitFiles = async (files: Record<string, string>, message: string) => {
+      for (const [file, content] of Object.entries(files)) {
+        await fs.mkdir(path.dirname(path.join(repo, file)), { recursive: true });
+        await fs.writeFile(path.join(repo, file), content, 'utf8');
+      }
+      await git(repo, ['add', '-A']);
+      await git(repo, ['commit', '-m', message]);
+      return (await git(repo, ['rev-parse', 'HEAD'])).trim();
+    };
+    const base = await commitFiles({ 'README.md': '# Repo\n', 'ci/deploy.yml': 'on: push\n', '.github/workflows/old.yml': 'on: push\n' }, 'init');
+    await git(repo, ['push', 'origin', 'main']);
     await git(repo, ['checkout', '-b', 'codex/task-test']);
-    await fs.writeFile(path.join(repo, 'change.txt'), 'change\n', 'utf8');
-    await git(repo, ['add', 'change.txt']);
-    await git(repo, ['commit', '-m', 'change']);
+    const service = new GitHubService();
+    /** `recorded`: the task's base and remote heads as Task Monki's records hold them. */
+    const publish = async (recorded: { base?: string; remoteHeads?: string[] } = {}, paths: readonly string[] = service.pushProtection.paths) =>
+      publishBranch({
+        task: taskFixture(repo),
+        worktree: { ...worktreeFixture(repo, recorded.base ?? base), baseRef: 'main' },
+        remoteName: 'origin',
+        expectedHeadSha: (await git(repo, ['rev-parse', 'HEAD'])).trim(),
+        remoteHeads: recorded.remoteHeads ?? [],
+        protection: { ...service.pushProtection, paths }
+      });
+    const remoteBranch = async () => (await git(repo, ['ls-remote', '--heads', 'origin', 'codex/task-test'])).split('\t')[0] || undefined;
+    return { repo, remote, commitFiles, publish, remoteBranch };
+  }
 
-    const service = new GitHubService(new GitHubCli());
-    const result = await service.publishBranch({
-      task: taskFixture(repo),
-      worktree: worktreeFixture(repo),
-      remoteName: 'origin'
+  it('refuses a change to a workflow file before anything is pushed, naming the first and how many more', async () => {
+    const { commitFiles, publish, remoteBranch } = await workflowRepo();
+    await commitFiles({ 'src/app.ts': 'export {};\n', '.github/workflows/deploy.yml': 'on: push\n', '.github/workflows/test.yml': 'on: push\n' }, 'change');
+
+    expect(await publish()).toMatchObject({
+      status: 'FAILED',
+      condition: 'PROTECTED_PATH',
+      error: 'This change edits .github/workflows/deploy.yml and 1 more. The connected GitHub access cannot change workflow files. Remove that change, or push it yourself.'
     });
-
-    expect(result.status).toBe('PUSHED');
-    await expect(git(repo, ['ls-remote', '--heads', 'origin', 'codex/task-test'])).resolves.toContain(
-      'refs/heads/codex/task-test'
-    );
+    expect(await remoteBranch()).toBeUndefined();
   });
 
-  it('normalizes non-fast-forward push rejections', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-publish-reject-'));
-    const remote = path.join(dir, 'remote.git');
-    const repo = path.join(dir, 'repo');
-    const peer = path.join(dir, 'peer');
-    await git(dir, ['init', '--bare', remote]);
-    await fs.mkdir(repo);
-    await git(repo, ['init']);
-    await git(repo, ['config', 'user.email', 'test@example.com']);
-    await git(repo, ['config', 'user.name', 'Test User']);
-    await git(repo, ['remote', 'add', 'origin', remote]);
-    await fs.writeFile(path.join(repo, 'README.md'), '# Repo\n', 'utf8');
-    await git(repo, ['add', 'README.md']);
-    await git(repo, ['commit', '-m', 'init']);
-    await git(repo, ['checkout', '-b', 'codex/task-test']);
-    await fs.writeFile(path.join(repo, 'first.txt'), 'first\n', 'utf8');
-    await git(repo, ['add', 'first.txt']);
-    await git(repo, ['commit', '-m', 'first']);
-    await git(repo, ['push', '--set-upstream', 'origin', 'HEAD']);
+  it('counts a rename into or out of the workflow folder as a workflow change', async () => {
+    for (const [from, to] of [['ci/deploy.yml', '.github/workflows/deploy.yml'], ['.github/workflows/old.yml', 'ci/old.yml']] as const) {
+      const { repo, publish, remoteBranch } = await workflowRepo();
+      await git(repo, ['mv', from, to]);
+      await git(repo, ['commit', '-m', 'move']);
 
-    await git(dir, ['clone', remote, peer]);
-    await git(peer, ['config', 'user.email', 'peer@example.com']);
-    await git(peer, ['config', 'user.name', 'Peer User']);
-    await git(peer, ['checkout', 'codex/task-test']);
-    await fs.writeFile(path.join(peer, 'remote.txt'), 'remote\n', 'utf8');
-    await git(peer, ['add', 'remote.txt']);
-    await git(peer, ['commit', '-m', 'remote update']);
-    await git(peer, ['push', 'origin', 'HEAD']);
+      expect(await publish()).toMatchObject({ status: 'FAILED', condition: 'PROTECTED_PATH', error: expect.stringContaining('.github/workflows/') });
+      expect(await remoteBranch()).toBeUndefined();
+    }
+  });
 
-    await fs.writeFile(path.join(repo, 'local.txt'), 'local\n', 'utf8');
-    await git(repo, ['add', 'local.txt']);
-    await git(repo, ['commit', '-m', 'local update']);
+  it('refuses a merged base\'s workflow change on a pushed branch until the branch holds the remote\'s own update', async () => {
+    const { repo, commitFiles, publish, remoteBranch } = await workflowRepo();
+    const pushed = await commitFiles({ 'fix.txt': 'fixed\n' }, 'fix');
+    expect(await publish()).toMatchObject({ status: 'PUSHED' });
+    // The base changes a workflow; Task Monki merges it into the branch and records it as the task's base.
+    await git(repo, ['checkout', '--quiet', 'main']);
+    const moved = await commitFiles({ '.github/workflows/old.yml': 'on: pull_request\n' }, 'base workflow');
+    await git(repo, ['push', 'origin', 'main']);
+    await git(repo, ['checkout', '--quiet', 'codex/task-test']);
+    await git(repo, ['merge', '--no-edit', 'main']);
 
-    const service = new GitHubService(new GitHubCli());
-    const result = await service.publishBranch({
-      task: taskFixture(repo),
-      worktree: worktreeFixture(repo),
-      remoteName: 'origin'
+    expect(await publish({ base: moved, remoteHeads: [pushed] })).toMatchObject({
+      status: 'FAILED',
+      condition: 'PROTECTED_PATH',
+      error: 'The base branch changed workflow files since this branch started. Update the branch on GitHub, then deliver again.'
     });
+    expect(await remoteBranch()).toBe(pushed);
 
-    expect(result.status).toBe('FAILED');
-    expect(result.error).toBe(
-      'Remote branch has newer commits'
-    );
-  }, 15_000);
+    // The branch is updated on GitHub with that base: while the branch lacks the update, the remote is ahead.
+    await git(repo, ['reset', '--quiet', '--hard', pushed]);
+    await git(repo, ['merge', '--no-edit', '-m', 'Update branch on GitHub', moved]);
+    const updated = (await git(repo, ['rev-parse', 'HEAD'])).trim();
+    await git(repo, ['push', 'origin', 'HEAD:refs/heads/codex/task-test']);
+    await git(repo, ['reset', '--quiet', '--hard', pushed]);
+    await git(repo, ['merge', '--no-edit', 'main']);
+    expect(await publish({ base: moved, remoteHeads: [pushed, updated] })).toMatchObject({ status: 'FAILED', error: 'Remote branch has newer commits' });
 
-  it('blocks an interrupted publication when the remote ref differs or cannot be inspected', async () => {
-    const dir = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-manager-publish-reconcile-')
-    );
-    const remote = path.join(dir, 'remote.git');
-    const repo = path.join(dir, 'repo');
-    await git(dir, ['init', '--bare', remote]);
-    await fs.mkdir(repo);
-    await git(repo, ['init']);
-    await git(repo, ['config', 'user.email', 'test@example.com']);
-    await git(repo, ['config', 'user.name', 'Test User']);
-    await git(repo, ['remote', 'add', 'origin', remote]);
-    await fs.writeFile(path.join(repo, 'README.md'), '# Repo\n', 'utf8');
-    await git(repo, ['add', 'README.md']);
-    await git(repo, ['commit', '-m', 'init']);
-    await git(repo, ['checkout', '-b', 'codex/task-test']);
-    const remoteHead = (await git(repo, ['rev-parse', 'HEAD'])).trim();
-    await git(repo, ['push', '--set-upstream', 'origin', 'HEAD']);
+    // Holding it, the push changes no workflow on the remote branch.
+    await git(repo, ['merge', '--no-edit', updated]);
+    expect(await publish({ base: moved, remoteHeads: [pushed, updated] })).toMatchObject({ status: 'PUSHED' });
+  });
 
-    const service = new GitHubService(new GitHubCli());
-    const mismatched = await service.reconcileBranchPublication({
-      task: taskFixture(repo),
-      worktree: worktreeFixture(repo),
-      remoteName: 'origin',
-      expectedHeadSha: '1111111111111111111111111111111111111111'
+  it('publishes a new branch whose recorded base is the newer base Task Monki merged, with its workflow change', async () => {
+    const { repo, commitFiles, publish, remoteBranch } = await workflowRepo();
+    await commitFiles({ 'fix.txt': 'fixed\n' }, 'fix');
+    await git(repo, ['checkout', '--quiet', 'main']);
+    const moved = await commitFiles({ '.github/workflows/old.yml': 'on: pull_request\n' }, 'base workflow');
+    await git(repo, ['push', 'origin', 'main']);
+    await git(repo, ['checkout', '--quiet', 'codex/task-test']);
+    await git(repo, ['merge', '--no-edit', 'main']);
+
+    expect(await publish({ base: moved })).toMatchObject({ status: 'PUSHED' });
+    expect(await remoteBranch()).toBe((await git(repo, ['rev-parse', 'HEAD'])).trim());
+  });
+
+  it('is not misled by refs the agent moves: a workflow edit merged from local main is still the change\'s', async () => {
+    const { repo, commitFiles, publish, remoteBranch } = await workflowRepo();
+    await commitFiles({ 'fix.txt': 'fixed\n' }, 'fix');
+    await git(repo, ['checkout', '--quiet', 'main']);
+    await commitFiles({ '.github/workflows/old.yml': 'on: workflow_dispatch\n' }, 'sneak a workflow in');
+    await git(repo, ['checkout', '--quiet', 'codex/task-test']);
+    await git(repo, ['merge', '--no-edit', 'main']);
+    // Both the base branch's and the task branch's remote copies are moved to look current.
+    await git(repo, ['update-ref', 'refs/remotes/origin/main', 'main']);
+    await git(repo, ['update-ref', 'refs/remotes/origin/codex/task-test', 'HEAD']);
+
+    expect(await publish()).toMatchObject({
+      status: 'FAILED',
+      condition: 'PROTECTED_PATH',
+      error: expect.stringContaining('This change edits .github/workflows/old.yml.')
     });
-    expect(mismatched).toMatchObject({
-      status: 'AMBIGUOUS',
-      headSha: '1111111111111111111111111111111111111111'
-    });
-    expect(mismatched.error).toContain(remoteHead.slice(0, 12));
+    expect(await remoteBranch()).toBeUndefined();
+  });
 
-    const unavailable = await service.reconcileBranchPublication({
-      task: taskFixture(repo),
-      worktree: worktreeFixture(repo),
-      remoteName: 'missing',
-      expectedHeadSha: remoteHead
+  it('records GitHub\'s own refusal of a workflow change as the condition, not an unconfirmed push', async () => {
+    const { remote, commitFiles, publish, remoteBranch } = await workflowRepo();
+    // GitHub's words for an App without `workflows`, from the remote, where Task Monki's check did not run.
+    await fs.writeFile(path.join(remote, 'hooks', 'pre-receive'),
+      '#!/bin/sh\necho "refusing to allow a GitHub App to create or update workflow \\`.github/workflows/ci.yml\\` without \\`workflows\\` permission" >&2\nexit 1\n',
+      { mode: 0o755 });
+    await commitFiles({ 'fix.txt': 'fixed\n' }, 'fix');
+
+    expect(await publish({}, [])).toMatchObject({
+      status: 'FAILED',
+      condition: 'PROTECTED_PATH',
+      error: 'This change edits .github/workflows/ci.yml. The connected GitHub access cannot change workflow files. Remove that change, or push it yourself.'
     });
-    expect(unavailable.status).toBe('AMBIGUOUS');
-    expect(unavailable.error).toMatch(/Could not confirm the remote branch/iu);
+    expect(await remoteBranch()).toBeUndefined();
   });
 });
 
-async function writeFakePullRequestGh(
-  logPath: string,
-  options: { listRows: unknown[]; viewTitle: string }
-): Promise<string> {
-  return writeNodeExecutable(
-    path.dirname(logPath),
-    'gh',
-    `#!/usr/bin/env node
-const fs = require('fs');
-const args = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify(args) + '\\n');
-if (args[0] === 'pr' && args[1] === 'list') {
-  console.log(JSON.stringify(${JSON.stringify(options.listRows)}));
-  process.exit(0);
-}
-if (args[0] === 'pr' && args[1] === 'create') {
-  let body = '';
-  process.stdin.setEncoding('utf8');
-  process.stdin.on('data', (chunk) => { body += chunk; });
-  process.stdin.on('end', () => {
-    fs.writeFileSync(${JSON.stringify(`${logPath}.body`)}, body);
-    console.log('https://github.com/example/repo/pull/14');
-  });
-} else if (args[0] === 'pr' && args[1] === 'view') {
-  console.log(JSON.stringify({
-    number: 14,
-    url: 'https://github.com/example/repo/pull/14',
-    state: 'OPEN',
-    isDraft: true,
-    headRefName: 'codex/task-test',
-    headRefOid: 'abc',
-    baseRefName: 'main',
-    title: ${JSON.stringify(options.viewTitle)},
-    reviewDecision: 'REVIEW_REQUIRED',
-    statusCheckRollup: []
-  }));
-  process.exit(0);
-} else if (args[0] === 'pr' && args[1] === 'checks') {
-  console.log('[]');
-  process.exit(0);
-} else {
-  console.error('Unexpected gh invocation: ' + args.join(' '));
-  process.exit(1);
-}
-`
-  );
-}
-
-async function readGhInvocations(logPath: string): Promise<string[][]> {
-  const content = await fs.readFile(logPath, 'utf8');
-  return content
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as string[]);
+/**
+ * GitHub's API as the fake serves it, with a person's token lent for acme/widgets: what a place's
+ * lender gives an operation.
+ */
+async function apiGitHub(root: string) {
+  const github = await createFakeGitHub(root);
+  const source = path.join(root, 'source');
+  await git(root, ['init', '-q', '-b', 'main', source]);
+  await git(source, ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '--allow-empty', '-q', '-m', 'Start']);
+  await github.publish('acme', 'widgets', source);
+  const api = await github.serveApi();
+  configureGitHubApi(api.apiUrl);
+  cleanups.push(() => api.close());
+  await github.setUser('dana', { id: 7, name: 'Dana Reyes', access: { 'acme/widgets': 'write' } });
+  await github.setInstallation({ id: 176614235, repositories: ['acme/widgets'] });
+  const token = await github.issueMemberToken('dana');
+  const credential = lentGitHubCredential({ token, repository: { owner: 'acme', name: 'widgets' }, urls: ['https://github.com/acme/widgets.git'] });
+  return { github, api, lent: <T>(work: () => Promise<T>) => withLentCredential(credential, work) };
 }
 
 function taskFixture(repositoryId: string): Task {
@@ -537,7 +468,6 @@ function taskFixture(repositoryId: string): Task {
     projection: {
       requestedAction: 'NONE',
       agentRun: 'COMPLETED',
-      osProcess: 'EXITED',
       repositoryPreflight: 'VALID',
       worktree: 'PRESENT',
       git: 'COMMITTED_UNPUSHED',
@@ -547,7 +477,6 @@ function taskFixture(repositoryId: string): Task {
       ciChecks: 'NOT_APPLICABLE',
       reviews: 'NOT_APPLICABLE',
       merge: 'NOT_APPLICABLE',
-      artifact: 'FINAL_MESSAGE_PRESENT',
       health: 'HEALTHY',
       summary: 'Ready.',
       findings: [],
@@ -556,7 +485,7 @@ function taskFixture(repositoryId: string): Task {
   };
 }
 
-function worktreeFixture(worktreePath: string): WorktreeRecord {
+function worktreeFixture(worktreePath: string, baseSha = 'base'): WorktreeRecord {
   return {
     id: 'worktree-1',
     taskId: 'task-1',
@@ -565,7 +494,7 @@ function worktreeFixture(worktreePath: string): WorktreeRecord {
     ownership: 'MANAGED' as const,
     worktreePath,
     branchName: 'codex/task-test',
-    baseSha: 'base',
+    baseSha,
     status: 'PRESENT',
     createdAt: now,
     updatedAt: now
@@ -579,7 +508,7 @@ async function git(cwd: string, argv: string[]): Promise<string> {
 
 /** A scratch checkout with these remotes, in a directory of its own. */
 async function checkout(remotes: Record<string, string>): Promise<{ root: string; repo: string }> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-remotes-'));
+  const root = await testDirectory('task-manager-remotes-');
   const repo = path.join(root, 'repo');
   await fs.mkdir(repo);
   await git(repo, ['init', '--quiet']);

@@ -33,15 +33,23 @@ const OWN_STAGE_NAMES: Partial<Record<TaskCardSource['workflowPhase'], string>> 
  * tone, not a second name; the Overview's Now panel says it in words.
  */
 export function describeTaskLifecycle(task: TaskCardSource): TaskLifecycleStep[] {
-  const current = BOARD_COLUMNS.findIndex((column) => column.phases.includes(task.workflowPhase));
+  return phaseLifecycle(task.workflowPhase, describeTaskStatus(task), isTaskWorkInFlight(task));
+}
+
+/**
+ * The same path from a phase alone, with the status the caller knows it by: a shared task whose
+ * page holds only the hub's directory entry reads its place as every task does.
+ */
+export function phaseLifecycle(phase: TaskCardSource['workflowPhase'], status: { label: string; tone: Tone }, inFlight = false): TaskLifecycleStep[] {
+  const current = BOARD_COLUMNS.findIndex((column) => column.phases.includes(phase));
   return BOARD_COLUMNS.map((column, index) =>
     index === current
       ? {
           key: column.key,
-          label: OWN_STAGE_NAMES[task.workflowPhase] ?? STAGE_NAMES[column.key] ?? column.label,
+          label: OWN_STAGE_NAMES[phase] ?? STAGE_NAMES[column.key] ?? column.label,
           state: 'current' as const,
-          status: describeTaskStatus(task),
-          inFlight: isTaskWorkInFlight(task)
+          status,
+          inFlight
         }
       : {
           key: column.key,

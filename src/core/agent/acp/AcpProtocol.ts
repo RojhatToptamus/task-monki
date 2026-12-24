@@ -61,6 +61,16 @@ export const ACP_CLIENT_CAPABILITIES = {
   session: { configOptions: { boolean: {} } }
 } as const satisfies AcpClientCapabilities;
 
+/**
+ * The payload a connection's sign-in starts its agent with: the same capabilities, with
+ * `_meta["terminal-auth"]`, so an agent that has terminal sign-in methods names the command of
+ * each. ACP terminals stay off: Task Monki runs that command itself, over plain pipes.
+ */
+export const ACP_TERMINAL_AUTH_CLIENT_CAPABILITIES = {
+  ...ACP_CLIENT_CAPABILITIES,
+  _meta: { 'terminal-auth': true }
+} as const;
+
 export interface AcpPromptCapabilities {
   image?: boolean;
   audio?: boolean;
@@ -281,17 +291,6 @@ export interface AcpSessionModelState {
   currentModelId: string;
   availableModels: AcpSessionModel[];
   _meta?: Record<string, unknown> | null;
-}
-
-/** Captured response model for Cursor's parameterized model-picker extension. */
-export interface AcpParameterizedModel {
-  value: string;
-  name: string;
-  configOptions?: AcpSessionConfigOption[];
-}
-
-export interface AcpParameterizedModelCatalog {
-  models: AcpParameterizedModel[];
 }
 
 export interface AcpSessionConfigSelectOption {
@@ -542,42 +541,6 @@ export function parseSessionModelUpdateExtension(value: unknown): AcpSessionMode
     throw new Error('ACP provider extension model update has no model state.');
   }
   return parsed;
-}
-
-/** Parses Cursor's profile-gated `cursor/list_available_models` response. */
-export function parseParameterizedModelCatalog(
-  value: unknown
-): AcpParameterizedModelCatalog {
-  const response = requireRecord(value, 'ACP parameterized model catalog');
-  if (!Array.isArray(response.models) || response.models.length === 0) {
-    throw new Error('ACP parameterized model catalog has no models.');
-  }
-  const modelIds = new Set<string>();
-  const models = response.models.map((candidate) => {
-    const model = requireRecord(candidate, 'ACP parameterized model');
-    if (
-      typeof model.value !== 'string' ||
-      !model.value.trim() ||
-      typeof model.name !== 'string' ||
-      !model.name.trim()
-    ) {
-      throw new Error('ACP parameterized model is invalid.');
-    }
-    if (modelIds.has(model.value)) {
-      throw new Error('ACP parameterized model catalog has duplicate model IDs.');
-    }
-    modelIds.add(model.value);
-
-    if (!Object.prototype.hasOwnProperty.call(model, 'configOptions')) {
-      return { value: model.value, name: model.name };
-    }
-    const configOptions = parseConfigOptions(model.configOptions);
-    if (configOptions === null) {
-      throw new Error('ACP parameterized model configOptions must be an array.');
-    }
-    return { value: model.value, name: model.name, configOptions };
-  });
-  return { models };
 }
 
 export function parsePromptResponse(value: unknown): AcpPromptResponse {

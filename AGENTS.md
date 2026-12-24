@@ -6,8 +6,8 @@ This file is the first stop for AI agents working in this repository.
 
 Task Monki is a local task board for running AI coding work in isolated Git
 worktrees. It delegates implementation to first-class agent runtimes while Task
-Monki keeps independent evidence for Git, tests, GitHub delivery, workflow
-state, and local acceptance.
+Monki keeps independent evidence for Git, GitHub delivery and its checks,
+workflow state, and local acceptance.
 
 ## Read Before Editing
 
@@ -24,8 +24,8 @@ state, and local acceptance.
   - Required reading before changing startup, shutdown, external reconciliation,
     delivery recovery, or owned-process behavior.
 - `docs/architecture/PERSISTENCE_ARCHITECTURE.md`
-  - Required reading before changing SQLite storage, managed files, schema
-    migrations, backup, restore, quarantine, or persistence startup.
+  - Required reading before changing SQLite storage, managed files, the
+    schema, backup, restore, quarantine, or persistence startup.
 - `DESIGN.md`
   - Frontend and design guidance for coherent Task Monki UI changes.
 - `docs/workflows/AGENT_REVIEW_WORKFLOW_LIFECYCLE.md`
@@ -41,12 +41,13 @@ state, and local acceptance.
 ## Core Invariants
 
 - Task Monki is authoritative for tasks, workflow phase, worktrees, Git state,
-  test state, GitHub delivery state, and acceptance.
+  GitHub delivery state and its checks, and acceptance.
 - Each agent runtime is authoritative only for its own processes, sessions,
   turns, items, approvals, plans, settings, models, and usage events.
 - Provider output is telemetry, not verified evidence.
-- Local Git/test/GitHub checks must be observed by Task Monki before they affect
-  workflow or delivery decisions.
+- Only the checks Task Monki observes itself (Git, GitHub delivery and its
+  checks) affect workflow or delivery decisions. Test results an agent reports
+  are telemetry (`docs/PRODUCT_WORKFLOW.md`, UI priority).
 - An agent review is a detached quality gate inside the Review phase.
 - Requesting review changes starts follow-up implementation work and belongs in
   In Progress until that work finishes.
@@ -56,18 +57,47 @@ state, and local acceptance.
 ## Common Commands
 
 ```sh
-npm run typecheck
-npm run check:architecture
-npm run test:agent-workflow
-npm test
-npm run test:renderer:dom
-npm run build
-npm run check:codex-protocol
-git diff --check
+npm run gate -- --changed
+npm run gate
+npm run gate -- --exclusive -- <command>
 ```
 
-Run targeted tests while iterating, then run the full relevant set before
-finishing changes that touch storage, workflow, protocol, or renderer behavior.
+`scripts/gate.mjs` defines the local gate. CI runs the same checks on macOS,
+Linux, and Windows in the background, and only a release waits for it. If CI
+fails after a merge, repair it before the next change.
+
+- By default, run the tests that cover the change, then `npm run gate -- --changed`
+  before you open a pull request. It runs Vitest's related
+  tests for each suite and the checks whose inputs changed since the merge base
+  with `origin/main`. If it cannot tell what a change reaches, it runs the full
+  gate and says why.
+- Run the full `npm run gate` once, on the final commit, only where a change
+  reaches widely shared code (storage, the host layer, shared contracts, the
+  build), and once before a release. It runs every check, lists every failure
+  with its log under `.local/gate/`, and writes `.local/gate/report.json`.
+- Exercise the real app by hand only for a change to what a person sees or does.
+- Run every other heavy check, such as a provider smoke test, through
+  `npm run gate -- --exclusive -- <command>`. Do not run a full `npm test`
+  directly. A machine-wide lock lets only one of these run at a time, because
+  two suites on one disk push tests past their time limits.
+- A failed gate is not rerun to get green. Find the cause, fix it, then run the
+  gate again on the fix. A run marked `INVALID` (the machine slept) judged
+  nothing: run it again.
+- Copy the summary's `Skipped in …` lines into the pull request's testing
+  section: a test file whose every test skipped checked nothing here.
+- Each test file works in its own temporary folder and fails if it leaves
+  anything there. Make test folders with `testDirectory()` from
+  `src/testSupport/testDirectory.ts`.
+
+Single commands, for a targeted look while you work:
+
+```sh
+npm run typecheck
+npm run check:architecture
+npx vitest run <file>
+npm run test:renderer:dom -- <file>
+npm run check:codex-protocol
+```
 
 ## Executed Workflow And Seeded UI Testing
 
@@ -78,15 +108,13 @@ finishing changes that touch storage, workflow, protocol, or renderer behavior.
   `npm run dev:seed` and use the generated
   `.local/task-monki-dev-seed/manifest.json`.
 - Start local development from the generated environment:
-  `source .local/task-monki-dev-seed/dev-api.env`, then `npm run dev:api` and
+  `source .local/task-monki-dev-seed/dev-api.env`, then `npm run dev:host` and
   `npm run dev:renderer`.
 - Use stable scenario slugs such as `[seed:delivery-checks-failed]` instead of
   guessing app state or manually clicking through setup.
 - If an important state is missing, extend `src/dev/seedData.ts` and
   `src/dev/seedData.integration.test.ts`; do not rely on stale static fixtures or
   hand-edited store JSON.
-- `scripts/serve-readme-screenshot-data.mjs` is screenshot-only legacy data and
-  is not authoritative for workflow testing.
 - Seeded states serve automated checks and states a real run cannot reach in
   reasonable time. Visual and interaction verification of UI work happens on
   real data (`DESIGN.md` §15).
@@ -122,9 +150,17 @@ finishing changes that touch storage, workflow, protocol, or renderer behavior.
 - `src/renderer/model`
   - Pure renderer selectors, derived UI state, formatting helpers, and
     testable view-model logic.
+- `src/renderer/api/platform`
+  - The platform object: what differs between the desktop, the
+    browser and development. The only code that reads the desktop's window
+    bridges; UI and models import only its types. It has no `kind`.
 - `src/renderer/ui`
   - Presentation components and user interactions. Avoid putting workflow
-    truth here.
+    truth here. `App` is the only root on every platform; offer a feature by
+    a capability, host facts, rights and state, never by platform.
+- `src/renderer/ui/local`
+  - This computer's workspace, mounted only where the platform has This
+    computer. Nothing else in `App` calls This computer's host.
 - `src/shared`
   - Contracts and types shared by core and renderer. Changes here can affect
     stored data and IPC/API compatibility.
@@ -184,8 +220,8 @@ boundaries.
 
 Pass `DESIGN.md` §15, the quality gate, before calling UI work done. Verify in
 the desktop app built from this branch, with a fresh `--user-data-dir`, on a
-disposable testing repository with real tasks and real agent runs; never against
-the installed app's profile, and never by running agents in this repository.
+disposable testing repository with real tasks and real agent runs. Never use your
+own profile, and never run agents in this repository.
 Exercise every affected state, both modes, the minimum and a wide window, at
 the app's default 125% zoom, and measure computed sizes with
 `tools/design-audit.js`. Passing tests

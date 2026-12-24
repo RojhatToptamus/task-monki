@@ -15,7 +15,8 @@ describe('browser development runtime isolation', () => {
     displayName: 'Test Runtime',
     kind: 'ACP_AGENT',
     transport: 'STDIO',
-    lifecycleScope: 'APPLICATION'
+    lifecycleScope: 'APPLICATION',
+    ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
   };
 
   it('requires a stable runtime attestation instead of inferring safety from settings', () => {

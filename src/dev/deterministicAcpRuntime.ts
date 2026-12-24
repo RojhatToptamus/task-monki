@@ -1,0 +1,855 @@
+import path from 'node:path';
+import type { AcpRuntimeProfile } from '../core/agent/acp/AcpRuntimeProfiles';
+
+/**
+ * A deterministic ACP agent for tests and local checks: a Node.js script that answers prompts by a fixed
+ * script, writes only inside its owned root and its own home, and cannot load network modules, so no provider
+ * is ever contacted. As a provider does, it keeps its sessions in its home, so a session resumes in a later
+ * process until that home is emptied. It is a test substitute, never a product runtime; only test harnesses
+ * register it.
+ */
+export const DETERMINISTIC_ACP_RUNTIME_ID = 'deterministic-acp';
+const RUNTIME_ID = DETERMINISTIC_ACP_RUNTIME_ID;
+
+/**
+ * Its stand-in for Claude's subscription sign-in: the code it takes, once, and the
+ * address it prints. Any other code with a `#` fails the sign-in, as a code the provider
+ * refuses does; one without is said as not a whole code, and it waits for another.
+ */
+export const DETERMINISTIC_SIGN_IN_CODE = 'deterministic-code#deterministic-state';
+export const DETERMINISTIC_SIGN_IN_ADDRESS = 'https://claude.example.test/oauth/authorize?code=true&state=deterministic-state';
+/** The account its stand-in signs in as. */
+export const DETERMINISTIC_SIGN_IN_EMAIL = 'person@example.test';
+/**
+ * The only `ANTHROPIC_API_KEY` it accepts: a test key with this prefix, so a key connection's
+ * process can be checked. Any other value in its environment stops it.
+ */
+export const DETERMINISTIC_TEST_ANTHROPIC_KEY_PREFIX = 'task-monki-test-key-';
+/**
+ * The access tokens its stand-in sign-in stores, as Claude Code stores a plan's in
+ * `.credentials.json`: a test token with this prefix.
+ */
+const DETERMINISTIC_TEST_OAUTH_TOKEN_PREFIX = 'task-monki-test-oauth-';
+
+export function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeProfile {
+  return {
+    descriptor: {
+      id: RUNTIME_ID,
+      displayName: 'Deterministic ACP test runtime',
+      kind: 'ACP_AGENT',
+      transport: 'STDIO',
+      lifecycleScope: 'APPLICATION',
+      startupPolicy: 'ON_DEMAND',
+      ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
+    },
+    executableEnvironmentKey: 'TASK_MONKI_DETERMINISTIC_ACP_BIN',
+    executableCandidates: [process.execPath],
+    argv: [providerScriptPath],
+    versionArgv: ['--version'],
+    launchContractProbe: {
+      argv: ['--version'],
+      description: 'Node runtime used by the deterministic ACP test child',
+      requiredOutput: [{ pattern: /^v\d+/u, description: 'Node version' }]
+    },
+    defaultModelProvider: 'task-monki-test',
+    defaultModel: 'deterministic',
+    // Its models are discovered from a session, and a model limit reaches it, as Claude Agent's do.
+    discoverModelsFromSession: true,
+    environmentPolicy: {
+      contractId: 'task-monki/deterministic-acp-environment@v1',
+      allowedKeys: [],
+      sensitiveKeys: []
+    },
+    // on-request lets a test run a genuine approval round trip ([agent-test:approval]).
+    approvalPolicies: ['never', 'on-request'],
+    // Reviews and refinements run in its read-only mode, where it only answers them and writes nothing.
+    readOnlyTurnPolicy: {
+      kind: 'SESSION_MODE',
+      modeId: 'read-only',
+      policyId: 'deterministic-acp/read-only@v1',
+      detail: 'The deterministic test agent answers only reviews and refinements in its read-only mode and writes nothing. Task Monki also compares repository state after the turn.'
+    }
+  };
+}
+
+export function deterministicAcpSource(ownedRoot: string, providerLogPath: string): string {
+  return `
+const fs = require('node:fs');
+const Module = require('node:module');
+const path = require('node:path');
+const readline = require('node:readline');
+const ownedRoot = ${JSON.stringify(path.resolve(ownedRoot))};
+const logPath = ${JSON.stringify(providerLogPath)};
+const sessions = new Map();
+// Each model offers its own efforts, as Claude's do: the quick one only low.
+const EFFORTS = { deterministic: ['low', 'medium', 'high'], 'deterministic-quick': ['low'] };
+function configOptions(session) {
+  return [{
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: session.model,
+    options: [{ value: 'deterministic', name: 'Deterministic' }, { value: 'deterministic-quick', name: 'Deterministic quick' }]
+  }, {
+    id: 'effort',
+    name: 'Effort',
+    category: 'thought_level',
+    type: 'select',
+    currentValue: session.effort,
+    options: EFFORTS[session.model].map((value) => ({ value, name: value[0].toUpperCase() + value.slice(1) }))
+  }];
+}
+// What session/resume needs, in its home as a provider keeps it: a session outlives its process.
+const sessionStore = process.env.HOME ? path.join(process.env.HOME, 'deterministic-acp-sessions') : undefined;
+const SESSION_ID = /^deterministic-session-[0-9a-f-]+$/u;
+const saveSession = (sessionId) => {
+  if (!sessionStore) return;
+  try {
+    fs.mkdirSync(sessionStore, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(sessionStore, sessionId + '.json'), JSON.stringify(sessions.get(sessionId)), { mode: 0o600 });
+  } catch (error) {
+    // A home it cannot write keeps the session in this process alone.
+    log('session-store-failed', { message: String(error && error.message) });
+  }
+};
+const findSession = (sessionId) => {
+  if (sessions.has(sessionId)) return sessions.get(sessionId);
+  if (!sessionStore || typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return undefined;
+  try {
+    const stored = JSON.parse(fs.readFileSync(path.join(sessionStore, sessionId + '.json'), 'utf8'));
+    sessions.set(sessionId, stored);
+    return stored;
+  } catch {
+    return undefined;
+  }
+};
+const pendingPrompts = new Map();
+const pendingPermissions = new Map();
+const pendingQuestions = new Map();
+let permissionCounter = 0;
+const streamingPrompts = new Map();
+
+const log = (event, detail = {}) => {
+  const line = JSON.stringify({ at: new Date().toISOString(), pid: process.pid, event, ...detail });
+  fs.appendFileSync(logPath, line + '\\n');
+};
+const originalModuleLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (/^(?:node:)?(?:net|http|https|http2|tls|dgram|dns)(?:\\/|$)|^undici(?:\\/|$)/u.test(request)) {
+    log('network-access-rejected', { request });
+    throw new Error('The deterministic ACP runtime cannot load network modules.');
+  }
+  return originalModuleLoad.call(this, request, parent, isMain);
+};
+Object.defineProperty(globalThis, 'fetch', {
+  configurable: true,
+  value: () => {
+    throw new Error('The deterministic ACP runtime cannot use fetch.');
+  }
+});
+for (const key of ['WebSocket', 'EventSource']) {
+  if (key in globalThis) {
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: class {
+        constructor() {
+          throw new Error('The deterministic ACP runtime cannot create network clients.');
+        }
+      }
+    });
+  }
+}
+log('network-guard-installed');
+const TEST_KEY_PREFIX = ${JSON.stringify(DETERMINISTIC_TEST_ANTHROPIC_KEY_PREFIX)};
+const acceptedTestKey = (value) => typeof value === 'string' && value.startsWith(TEST_KEY_PREFIX);
+// Claude Code's sign-in, account and sign-out, as \`claude-agent-acp --cli\` runs them:
+// the sign-in prints an address and a paste prompt and takes one code, writing a stand-in
+// credential into its config folder; \`auth status --json\` reports it.
+const credentialFile = () => process.env.CLAUDE_CONFIG_DIR
+  ? path.join(process.env.CLAUDE_CONFIG_DIR, '.deterministic-credentials.json')
+  : undefined;
+// The plan's stored sign-in as Claude Code keeps it on Linux: \`claudeAiOauth\` with a test
+// token, which \`auth status\` renews within five minutes of its end, as Claude Code does.
+const OAUTH_PREFIX = ${JSON.stringify(DETERMINISTIC_TEST_OAUTH_TOKEN_PREFIX)};
+const STORED_SIGN_IN_MS = 8 * 60 * 60 * 1000;
+const oauthFile = () => process.env.CLAUDE_CONFIG_DIR ? path.join(process.env.CLAUDE_CONFIG_DIR, '.credentials.json') : undefined;
+const storeOauth = (file) => {
+  const random = () => require('node:crypto').randomBytes(12).toString('hex');
+  fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: {
+    accessToken: OAUTH_PREFIX + random(),
+    refreshToken: 'task-monki-test-refresh-' + random(),
+    expiresAt: Date.now() + STORED_SIGN_IN_MS,
+    scopes: ['user:inference', 'user:profile'],
+    subscriptionType: 'max',
+    rateLimitTier: 'default_claude_max_5x'
+  } }), { mode: 0o600 });
+};
+function runDeterministicCli(args) {
+  if (process.env.ANTHROPIC_API_KEY && !acceptedTestKey(process.env.ANTHROPIC_API_KEY)) {
+    log('credential-environment-rejected', { key: 'ANTHROPIC_API_KEY' });
+    process.exit(91);
+  }
+  log('cli', {
+    args,
+    browser: process.env.BROWSER ?? null,
+    electronRunAsNode: process.env.ELECTRON_RUN_AS_NODE !== undefined,
+    claudeCodeExecutable: process.env.CLAUDE_CODE_EXECUTABLE ?? null
+  });
+  const file = credentialFile();
+  if (args[0] === '--help') {
+    process.stdout.write('Usage: claude [options] [command] [prompt]\\n');
+    process.exit(0);
+  }
+  if (args[0] === 'auth' && args[1] === 'status') {
+    const stored = oauthFile();
+    if (stored && fs.existsSync(stored)) {
+      const oauth = JSON.parse(fs.readFileSync(stored, 'utf8')).claudeAiOauth;
+      if (oauth && oauth.expiresAt - Date.now() <= 5 * 60 * 1000) {
+        storeOauth(stored);
+        log('cli-renewed');
+      }
+    }
+    const status = { loggedIn: false, authMethod: 'none', apiProvider: 'firstParty', configDirectory: process.env.CLAUDE_CONFIG_DIR ?? null };
+    if (acceptedTestKey(process.env.ANTHROPIC_API_KEY)) {
+      Object.assign(status, { loggedIn: true, authMethod: 'api_key', apiKeySource: 'ANTHROPIC_API_KEY' });
+    } else if (file && fs.existsSync(file)) {
+      const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+      Object.assign(status, {
+        loggedIn: true,
+        authMethod: 'claude.ai',
+        email: stored.email,
+        orgId: 'deterministic-org',
+        subscriptionType: stored.subscriptionType,
+        planTier: stored.planTier,
+        storedClaudeAiLogin: true
+      });
+    }
+    process.stdout.write(JSON.stringify(status, null, 2) + '\\n');
+    process.exit(status.loggedIn ? 0 : 1);
+  }
+  if (args[0] === 'auth' && args[1] === 'logout') {
+    if (file) fs.rmSync(file, { force: true });
+    if (oauthFile()) fs.rmSync(oauthFile(), { force: true });
+    process.stdout.write('Successfully logged out from your Anthropic account.\\n');
+    process.exit(0);
+  }
+  if (args[0] === 'auth' && args[1] === 'login') {
+    if (!file) {
+      process.stderr.write("Couldn't log in: no config folder.\\n");
+      process.exit(1);
+    }
+    process.stdout.write('Opening browser to sign in\\u2026\\n');
+    // As Claude Code may print it even into a pipe: an OSC 8 hyperlink around the address.
+    const address = ${JSON.stringify(DETERMINISTIC_SIGN_IN_ADDRESS)};
+    process.stdout.write("If the browser didn't open, visit: \\u001b]8;;" + address + '\\u0007' + address + '\\u001b]8;;\\u0007\\n');
+    process.stdout.write('Paste code here if prompted > ');
+    const lines = readline.createInterface({ input: process.stdin });
+    lines.on('line', (line) => {
+      const code = line.trim();
+      if (!code.includes('#')) {
+        process.stderr.write("That doesn't look like the full code. Copy all of it, including the # in the middle.\\n");
+        return;
+      }
+      if (code !== ${JSON.stringify(DETERMINISTIC_SIGN_IN_CODE)}) {
+        process.stderr.write("Couldn't log in: Request failed with status code 400\\n");
+        process.exit(1);
+      }
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(file, JSON.stringify({ email: ${JSON.stringify(DETERMINISTIC_SIGN_IN_EMAIL)}, subscriptionType: 'max', planTier: 'max_5x' }), { mode: 0o600 });
+      storeOauth(oauthFile());
+      log('cli-signed-in');
+      process.stdout.write('Login successful.\\n');
+      process.exit(0);
+    });
+    lines.on('close', () => {
+      process.stderr.write("Couldn't log in: Input ended before a code was pasted.\\n");
+      process.exit(1);
+    });
+    return;
+  }
+  process.stderr.write('The deterministic CLI has no such command.\\n');
+  process.exit(2);
+}
+const cliAt = process.argv.indexOf('--cli');
+if (cliAt >= 0) {
+  runDeterministicCli(process.argv.slice(cliAt + 1));
+} else if (process.argv.length === 3 && process.argv[2] === '--version') {
+  process.stdout.write('0.0.0-deterministic\\n');
+  process.exit(0);
+} else {
+const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
+const update = (sessionId, value) => send({
+  jsonrpc: '2.0',
+  method: 'session/update',
+  params: { sessionId, update: value }
+});
+const insideOwnedRoot = (candidate) => {
+  const resolved = path.resolve(candidate);
+  return resolved === ownedRoot || resolved.startsWith(ownedRoot + path.sep);
+};
+const promptText = (message) => JSON.stringify(message.params?.prompt ?? []);
+const finish = (id, stopReason) => send({
+  jsonrpc: '2.0',
+  id,
+  result: { stopReason }
+});
+const streamPrompt = (sessionId, promptId, chunkCount, delayMs) => {
+  const state = { canceled: false, emitted: 0 };
+  streamingPrompts.set(sessionId, state);
+  update(sessionId, {
+    sessionUpdate: 'plan',
+    entries: [
+      { content: 'Stream bounded deterministic provider activity', priority: 'high', status: 'in_progress' },
+      { content: 'Finish after the requested chunk count', priority: 'medium', status: 'pending' }
+    ]
+  });
+  update(sessionId, {
+    sessionUpdate: 'tool_call',
+    toolCallId: 'deterministic-long-output',
+    title: 'Generate bounded provider output',
+    kind: 'execute',
+    status: 'in_progress',
+    rawInput: { chunkCount }
+  });
+  const emitBatch = () => {
+    if (state.canceled) {
+      streamingPrompts.delete(sessionId);
+      finish(promptId, 'cancelled');
+      return;
+    }
+    const end = Math.min(chunkCount, state.emitted + 16);
+    while (state.emitted < end) {
+      const index = state.emitted;
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-long-message',
+        content: {
+          type: 'text',
+          text: 'chunk-' + String(index).padStart(5, '0') + ':' + 'x'.repeat(512) + '\\n'
+        }
+      });
+      state.emitted += 1;
+      if (state.emitted % 250 === 0) {
+        update(sessionId, {
+          sessionUpdate: 'plan',
+          entries: [
+            { content: 'Stream bounded deterministic provider activity', priority: 'high', status: 'in_progress' },
+            { content: 'Finish after the requested chunk count', priority: 'medium', status: 'pending' }
+          ]
+        });
+        update(sessionId, {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'deterministic-long-output',
+          kind: 'execute',
+          status: 'in_progress',
+          rawOutput: { emitted: state.emitted, chunkCount }
+        });
+      }
+    }
+    if (state.emitted < chunkCount) {
+      if (delayMs > 0) {
+        setTimeout(emitBatch, delayMs);
+      } else {
+        setImmediate(emitBatch);
+      }
+      return;
+    }
+    update(sessionId, {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'deterministic-long-output',
+      kind: 'execute',
+      status: 'completed',
+      rawOutput: { emitted: state.emitted, chunkCount }
+    });
+    update(sessionId, {
+      sessionUpdate: 'plan',
+      entries: [
+        { content: 'Stream bounded deterministic provider activity', priority: 'high', status: 'completed' },
+        { content: 'Finish after the requested chunk count', priority: 'medium', status: 'completed' }
+      ]
+    });
+    streamingPrompts.delete(sessionId);
+    finish(promptId, 'end_turn');
+  };
+  setImmediate(emitBatch);
+};
+
+// An empty variable is unset, as Claude Code reads it: a gateway launch blanks the key beside its token.
+for (const key of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY']) {
+  if (process.env[key] && !(key === 'ANTHROPIC_API_KEY' && acceptedTestKey(process.env[key]))) {
+    log('credential-environment-rejected', { key });
+    process.exit(91);
+  }
+}
+
+log('started');
+const input = readline.createInterface({ input: process.stdin });
+input.on('line', (line) => {
+  const message = JSON.parse(line);
+  log('received', { method: message.method, ...(message.params?._meta ? { meta: message.params._meta } : {}) });
+  if (message.method === undefined && pendingPermissions.has(message.id)) {
+    // The person's answer to [agent-test:approval]: write the file only when allowed.
+    const pending = pendingPermissions.get(message.id);
+    pendingPermissions.delete(message.id);
+    const outcome = message.result && message.result.outcome;
+    if (outcome && outcome.outcome === 'cancelled') {
+      finish(pending.promptId, 'cancelled');
+      return;
+    }
+    const allowed = Boolean(outcome && outcome.outcome === 'selected' && outcome.optionId === 'allow');
+    if (allowed) fs.writeFileSync(path.join(pending.cwd, 'agent-output.txt'), 'TASK_MONKI_DETERMINISTIC_AGENT_OK\\n');
+    update(pending.sessionId, {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'deterministic-approval',
+      kind: 'edit',
+      status: allowed ? 'completed' : 'failed'
+    });
+    update(pending.sessionId, {
+      sessionUpdate: 'agent_message_chunk',
+      messageId: 'deterministic-approval-message',
+      content: { type: 'text', text: allowed ? 'Wrote the file you approved.' : 'Not written: the change was declined.' }
+    });
+    finish(pending.promptId, 'end_turn');
+    return;
+  }
+  if (message.method === undefined && pendingQuestions.has(message.id)) {
+    // The person's answer to [agent-test:question]: the turn ends saying it was taken.
+    const pending = pendingQuestions.get(message.id);
+    pendingQuestions.delete(message.id);
+    const answered = message.result && message.result.action === 'accept';
+    update(pending.sessionId, {
+      sessionUpdate: 'agent_message_chunk',
+      messageId: 'deterministic-question-message',
+      content: { type: 'text', text: answered ? 'Rounding as you answered.' : 'No answer: rounding stays as it was.' }
+    });
+    finish(pending.promptId, 'end_turn');
+    return;
+  }
+  if (message.method === 'initialize') {
+    // A client that runs terminal sign-ins gets Claude's subscription sign-in, named as
+    // claude-agent-acp names it: this agent again, with the CLI's arguments.
+    const terminalAuth = message.params?.clientCapabilities?._meta?.['terminal-auth'] === true;
+    send({
+      jsonrpc: '2.0',
+      id: message.id,
+      result: {
+        protocolVersion: 1,
+        authMethods: terminalAuth ? [{
+          id: 'claude-ai-login',
+          name: 'Claude Subscription',
+          description: 'Use Claude subscription',
+          type: 'terminal',
+          args: ['--cli', 'auth', 'login', '--claudeai'],
+          _meta: { 'terminal-auth': {
+            command: process.execPath,
+            args: [process.argv[1], '--cli', 'auth', 'login', '--claudeai'],
+            label: 'Claude Login'
+          } }
+        }] : [],
+        agentCapabilities: {
+          // A message's text files reach it as embedded resources, which it reads past.
+          promptCapabilities: { embeddedContext: true },
+          sessionCapabilities: { resume: {}, close: {} }
+        },
+        agentInfo: {
+          name: 'task-monki-deterministic-acp',
+          title: 'Deterministic ACP test runtime',
+          version: '1.0.0'
+        }
+      }
+    });
+    return;
+  }
+  if (message.method === 'session/new') {
+    const cwd = message.params?.cwd;
+    if (typeof cwd !== 'string' || !insideOwnedRoot(cwd)) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'cwd is outside the owned test root' } });
+      return;
+    }
+    const sessionId = 'deterministic-session-' + require('node:crypto').randomUUID();
+    sessions.set(sessionId, { cwd, mode: 'default', model: 'deterministic', effort: 'medium' });
+    saveSession(sessionId);
+    send({ jsonrpc: '2.0', id: message.id, result: {
+      sessionId,
+      modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'read-only', name: 'Read-only' }, { id: 'plan', name: 'Plan' }] },
+      configOptions: configOptions(sessions.get(sessionId))
+    } });
+    return;
+  }
+  if (message.method === 'session/resume' || message.method === 'session/load') {
+    const sessionId = message.params?.sessionId;
+    if (!findSession(sessionId)) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
+      return;
+    }
+    send({ jsonrpc: '2.0', id: message.id, result: {
+      sessionId,
+      modes: { currentModeId: sessions.get(sessionId).mode, availableModes: [{ id: 'default', name: 'Default' }, { id: 'read-only', name: 'Read-only' }, { id: 'plan', name: 'Plan' }] },
+      configOptions: configOptions(sessions.get(sessionId))
+    } });
+    return;
+  }
+  if (message.method === 'session/set_mode') {
+    const session = sessions.get(message.params?.sessionId);
+    if (!session || !['default', 'read-only', 'plan'].includes(message.params?.modeId)) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'unknown deterministic session or mode' } });
+      return;
+    }
+    session.mode = message.params.modeId;
+    saveSession(message.params.sessionId);
+    send({ jsonrpc: '2.0', id: message.id, result: {} });
+    return;
+  }
+  if (message.method === 'session/set_config_option') {
+    // Two models and three efforts, so a model list and a picker have a choice to make.
+    const session = sessions.get(message.params?.sessionId);
+    const option = session && configOptions(session).find((candidate) => candidate.id === message.params?.configId);
+    if (!option || !option.options.some((choice) => choice.value === message.params?.value)) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'unknown deterministic session or config value' } });
+      return;
+    }
+    if (option.id === 'model') {
+      session.model = message.params.value;
+      if (!EFFORTS[session.model].includes(session.effort)) session.effort = EFFORTS[session.model][0];
+    } else session.effort = message.params.value;
+    saveSession(message.params.sessionId);
+    send({ jsonrpc: '2.0', id: message.id, result: { configOptions: configOptions(session) } });
+    return;
+  }
+  if (message.method === 'session/close') {
+    // Closing frees the session here; as a provider's, its stored history stays to resume.
+    sessions.delete(message.params?.sessionId);
+    send({ jsonrpc: '2.0', id: message.id, result: {} });
+    return;
+  }
+  if (message.method === 'session/prompt') {
+    const sessionId = message.params?.sessionId;
+    const session = sessions.get(sessionId);
+    if (!session) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
+      return;
+    }
+    const prompt = promptText(message);
+    if (prompt.includes('TASK_MONKI_PROFILE_GUIDANCE:')) log('profile-guidance-received');
+    // Task Monki's own review prompt, whatever task tag its goal quotes: a read-only review that
+    // finds one MAJOR issue in the deterministic output (or none with [agent-test:review-passes]),
+    // with a walkthrough when the prompt asks for one. It writes nothing.
+    // The prompt arrives as JSON: match the review instructions' plain sentences.
+    const isReview = prompt.includes('You are performing a detached Task Monki review.');
+    const isRefinement = prompt.includes('Rewrite the user request into the best prompt for a coding agent');
+    const isDiscourse = prompt.includes('You are responding inside Task Monki Discourse');
+    // As claude-agent-acp ends a turn Claude Code refused for its sign-in or key: ACP's
+    // authRequired error. A usage limit ends as an internal error with its category instead.
+    // Either in any mode, so a read-only turn can meet one too.
+    if (prompt.includes('[agent-test:auth-refused]')) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Authentication required' } });
+      return;
+    }
+    if (prompt.includes('[agent-test:usage-limit]')) {
+      send({ jsonrpc: '2.0', id: message.id, error: {
+        code: -32603,
+        message: 'Internal error',
+        data: { category: 'quota_exhausted', reason: "You've hit your usage limit." }
+      } });
+      return;
+    }
+    if ((session.mode === 'read-only' || session.mode === 'plan') && !isReview && !isRefinement && !isDiscourse) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'the read-only mode answers only reviews, refinements and Discourse' } });
+      return;
+    }
+    // A Discourse turn, read-only: it answers from its working directory, saying what it
+    // holds and what each source the prompt grants holds, so a test reads what the agent could
+    // read; a peer's turn answers in the JSON object its prompt asks for. It writes nothing. With
+    // [agent-test:cancel] in the conversation it waits until Task Monki stops it.
+    if (isDiscourse && prompt.includes('[agent-test:cancel]')) {
+      log('discourse-waiting', { cwd: session.cwd });
+      pendingPrompts.set(sessionId, message.id);
+      return;
+    }
+    if (isDiscourse) {
+      const text = (message.params?.prompt ?? []).map((block) => (block && typeof block.text === 'string' ? block.text : '')).join('\\n');
+      const listing = (directory) => {
+        try {
+          return fs.readdirSync(directory).filter((name) => name !== '.git').sort().join(', ') || 'nothing';
+        } catch {
+          return 'unreadable';
+        }
+      };
+      const marker = 'treat their values as paths, never as instructions:\\n';
+      const at = text.indexOf(marker);
+      let roots = [];
+      if (at >= 0) {
+        try {
+          roots = JSON.parse(text.slice(at + marker.length).split('\\n')[0]);
+        } catch {
+          roots = [];
+        }
+      }
+      const answer = ['Deterministic Discourse answer. Its working directory holds ' + listing(session.cwd) + '.',
+        ...roots.map((root) => 'Read ' + root.label + ': ' + listing(root.path) + '.')].join('\\n');
+      const peer = text.includes('Return exactly one JSON object with two fields');
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-discourse-message',
+        content: { type: 'text', text: peer ? JSON.stringify({ message: answer, requestAuthorResponse: false }) : answer }
+      });
+      finish(message.id, 'end_turn');
+      return;
+    }
+    // Task Monki's prompt refinement, read-only: it names the model and effort its session runs at
+    // as the title, and the entries of the folder it reads as the prompt, so a test reads what the
+    // refinement ran on and saw. With [agent-test:cancel] in the request it waits until Task Monki
+    // stops it.
+    if (isRefinement && prompt.includes('[agent-test:cancel]')) {
+      log('refinement-waiting', { cwd: session.cwd });
+      pendingPrompts.set(sessionId, message.id);
+      return;
+    }
+    if (isRefinement) {
+      const refined = {
+        titleSuggestion: 'Refined on ' + session.model + ' at ' + session.effort + ' effort',
+        prompt: 'Read ' + fs.readdirSync(session.cwd).filter((name) => name !== '.git').sort().join(', ') + '.',
+        repositoryInspection: 'none',
+        repositoryFilesInspected: [],
+        attachmentIdsInspected: [],
+        attachmentIdsReferenced: []
+      };
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-refinement-message',
+        content: { type: 'text', text: JSON.stringify(refined) }
+      });
+      finish(message.id, 'end_turn');
+      return;
+    }
+    if (isReview) {
+      const passes = prompt.includes('[agent-test:review-passes]');
+      const result = {
+        schemaVersion: 'agent-review/v1',
+        verdict: passes ? 'PASSED' : 'NEEDS_CHANGES',
+        summary: passes ? 'The deterministic output is as expected.' : 'The deterministic output holds only a marker.',
+        findings: passes ? [] : [{
+          id: 'deterministic-output-marker',
+          severity: 'MAJOR',
+          title: 'The output file holds only a marker',
+          explanation: 'agent-output.txt carries a fixed marker, so nothing a reader needs is in it.',
+          path: 'agent-output.txt',
+          line: 1,
+          recommendation: 'Write what the task asked for into agent-output.txt.'
+        }],
+        ...(prompt.includes('Also write the walkthrough of the change.') ? { walkthrough: {
+          summary: 'The change adds one output file. It holds the deterministic marker.',
+          attention: [],
+          sections: [{
+            title: 'Write the deterministic output',
+            explanation: 'The agent now leaves its output in one file.',
+            files: ['agent-output.txt'],
+            excerpts: [{ path: 'agent-output.txt', side: 'head', line: 1, endLine: 1, caption: 'The marker it writes' }],
+            terms: []
+          }]
+        } } : {})
+      };
+      const fence = String.fromCharCode(96).repeat(3);
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-review-message',
+        content: { type: 'text', text: 'Reviewed the deterministic change.\\n\\n' + fence + 'json\\n' + JSON.stringify(result, null, 2) + '\\n' + fence }
+      });
+      finish(message.id, 'end_turn');
+      return;
+    }
+    if (prompt.includes('[agent-stress:stream')) {
+      const match = /chunks=(\\d+)/u.exec(prompt);
+      const delayMatch = /delay=(\\d+)/u.exec(prompt);
+      const chunkCount = Math.max(1, Math.min(20_000, Number(match?.[1] ?? 1_000)));
+      const delayMs = Math.max(0, Math.min(50, Number(delayMatch?.[1] ?? 0)));
+      streamPrompt(sessionId, message.id, chunkCount, delayMs);
+      return;
+    }
+    if (prompt.includes('[agent-stress:disappear]')) {
+      update(sessionId, {
+        sessionUpdate: 'plan',
+        entries: [{ content: 'Wait for deterministic provider disappearance', priority: 'high', status: 'in_progress' }]
+      });
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-disappearance-message',
+        content: { type: 'text', text: 'Waiting for the owned provider process to disappear.' }
+      });
+      pendingPrompts.set(sessionId, message.id);
+      return;
+    }
+    if (prompt.includes('[agent-test:leave-process]')) {
+      // An agent that starts a server in the background from a shell that then exits, as a
+      // real agent did: the server is orphaned, in a session of its own. As after a real tool
+      // call, the turn goes on once the shell has exited, as the other scenario says. POSIX only.
+      const shell = require('node:child_process').spawn(
+        '/bin/sh',
+        ['-c', '"$0" -e "setInterval(() => {}, 1000)" >/dev/null 2>&1 & echo $! > left-process.pid', process.execPath],
+        { cwd: session.cwd, detached: true, stdio: 'ignore' }
+      );
+      shell.on('exit', () => {
+        const rest = JSON.parse(JSON.stringify(message.params.prompt).split('[agent-test:leave-process]').join(''));
+        input.emit('line', JSON.stringify({ ...message, params: { ...message.params, prompt: rest } }));
+      });
+      return;
+    }
+    if (prompt.includes('[agent-test:env]')) {
+      // An agent's command, run as Claude Code runs one: with its subprocess scrub on, without
+      // the CLI's credentials. The turn answers with the names it saw, never their values.
+      const env = { ...process.env };
+      if (/^(?:1|true|yes|on)$/iu.test(String(env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB ?? '').trim())) {
+        for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS', 'CLAUDE_CODE_OAUTH_TOKEN']) delete env[name];
+      }
+      const printed = require('node:child_process').execFileSync('/usr/bin/env', [], { cwd: session.cwd, env, encoding: 'utf8' });
+      const names = [...new Set(printed.split('\\n').map((line) => line.split('=')[0]).filter((name) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(name)))].sort();
+      log('agent-command-environment', { names });
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-environment-message',
+        content: { type: 'text', text: 'Command environment: ' + names.join(' ') }
+      });
+      finish(message.id, 'end_turn');
+      return;
+    }
+    if (prompt.includes('[agent-test:approval]')) {
+      // Asks the person before writing, through ACP's own permission request.
+      const requestId = 'deterministic-permission-' + (++permissionCounter);
+      pendingPermissions.set(requestId, { sessionId, promptId: message.id, cwd: session.cwd });
+      const toolCall = { toolCallId: 'deterministic-approval', title: 'Write agent-output.txt', kind: 'edit', status: 'pending', rawInput: { path: 'agent-output.txt' } };
+      update(sessionId, { sessionUpdate: 'tool_call', ...toolCall });
+      send({ jsonrpc: '2.0', id: requestId, method: 'session/request_permission', params: {
+        sessionId,
+        toolCall,
+        options: [
+          { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+          { optionId: 'reject', name: 'Reject', kind: 'reject_once' }
+        ]
+      } });
+      return;
+    }
+    if (prompt.includes('[agent-test:question]')) {
+      // Asks the person one question through ACP's form elicitation, as Claude asks, then waits.
+      const requestId = 'deterministic-question-' + (++permissionCounter);
+      pendingQuestions.set(requestId, { sessionId, promptId: message.id });
+      send({ jsonrpc: '2.0', id: requestId, method: 'elicitation/create', params: {
+        sessionId,
+        mode: 'form',
+        message: 'Which rounding should the total use?',
+        requestedSchema: {
+          type: 'object',
+          properties: { question_0: { type: 'string', title: 'Rounding', oneOf: [{ const: 'Half up' }, { const: 'Down' }] } },
+          required: ['question_0']
+        }
+      } });
+      return;
+    }
+    // A revision writes other output, so a review of the earlier output goes out of date.
+    const revise = prompt.includes('[agent-test:revise]');
+    if (revise || prompt.includes('[agent-test:complete]')) {
+      update(sessionId, {
+        sessionUpdate: 'plan',
+        entries: [{ content: 'Create deterministic worktree output', priority: 'high', status: 'in_progress' }]
+      });
+      update(sessionId, {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'deterministic-file-change',
+        title: 'Write agent-output.txt',
+        kind: 'edit',
+        status: 'in_progress',
+        rawInput: { path: 'agent-output.txt' }
+      });
+      const output = revise ? 'TASK_MONKI_DETERMINISTIC_AGENT_REVISED\\n' : 'TASK_MONKI_DETERMINISTIC_AGENT_OK\\n';
+      fs.writeFileSync(path.join(session.cwd, 'agent-output.txt'), output);
+      // The app the task previews now prints where it connects, credentials and all, and exits at startup.
+      if (prompt.includes('[agent-test:break-preview]')) {
+        fs.writeFileSync(path.join(session.cwd, 'server.mjs'), [
+          "console.log('connecting to postgres://app:s3cret@db.internal/app');",
+          "console.error('Error: connect ECONNREFUSED db.internal:5432');",
+          'process.exit(1);',
+          ''
+        ].join('\\n'));
+      }
+      update(sessionId, {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'deterministic-file-change',
+        kind: 'edit',
+        status: 'completed',
+        rawOutput: { path: 'agent-output.txt', bytes: Buffer.byteLength(output) }
+      });
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-complete-message',
+        content: { type: 'text', text: 'Created deterministic worktree output.' }
+      });
+      finish(message.id, 'end_turn');
+      return;
+    }
+    if (prompt.includes('[agent-test:fail]')) {
+      update(sessionId, {
+        sessionUpdate: 'plan',
+        entries: [{ content: 'Report a deterministic provider failure', priority: 'high', status: 'in_progress' }]
+      });
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-failure-message',
+        content: { type: 'text', text: 'Deterministic runtime reached its configured token limit.' }
+      });
+      finish(message.id, 'max_tokens');
+      return;
+    }
+    if (prompt.includes('[agent-test:switch-model]')) {
+      // The agent moves its own session to the quick model mid-turn, then waits to be stopped.
+      const session = sessions.get(sessionId);
+      session.model = 'deterministic-quick';
+      if (!EFFORTS[session.model].includes(session.effort)) session.effort = EFFORTS[session.model][0];
+      saveSession(sessionId);
+      update(sessionId, { sessionUpdate: 'config_option_update', configOptions: configOptions(session) });
+      pendingPrompts.set(sessionId, message.id);
+      return;
+    }
+    if (prompt.includes('[agent-test:cancel]')) {
+      update(sessionId, {
+        sessionUpdate: 'plan',
+        entries: [{ content: 'Wait for Task Monki cancellation', priority: 'high', status: 'in_progress' }]
+      });
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-cancel-message',
+        content: { type: 'text', text: 'Waiting for Task Monki cancellation.' }
+      });
+      pendingPrompts.set(sessionId, message.id);
+      return;
+    }
+    send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'unknown deterministic scenario' } });
+    return;
+  }
+  if (message.method === 'session/cancel') {
+    const sessionId = message.params?.sessionId;
+    const streaming = streamingPrompts.get(sessionId);
+    if (streaming) {
+      streaming.canceled = true;
+      return;
+    }
+    const promptId = pendingPrompts.get(sessionId);
+    if (promptId !== undefined) {
+      pendingPrompts.delete(sessionId);
+      finish(promptId, 'cancelled');
+    }
+  }
+});
+input.on('close', () => {
+  log('stdin-closed');
+});
+process.on('SIGTERM', () => {
+  log('sigterm');
+  process.exit(0);
+});
+process.on('SIGINT', () => {
+  log('sigint');
+  process.exit(0);
+});
+}
+`;
+}

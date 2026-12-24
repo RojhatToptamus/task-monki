@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import type { AgentModel, TaskAttachmentRecord } from '../../shared/contracts';
+import { useRef } from 'react';
+import { isWorkRepository, type AgentModel, type TaskAttachmentRecord } from '../../shared/contracts';
 import {
   ATTACHMENT_FILE_INPUT_ACCEPT,
   type AttachmentDraftSnapshot,
@@ -16,6 +16,7 @@ import { useDialogFocusBoundary } from './dialogFocus';
 import { UiCloseIcon, UiFileIcon } from './UiIcons';
 import { Tooltip } from './Tooltip';
 import { useTaskAttachments } from './useTaskAttachments';
+import { ActionButton, ActionError, useAction } from './useAction';
 
 export function DesignFilesDrawer({
   project,
@@ -51,9 +52,10 @@ export function DesignFilesDrawer({
       model.runtimeId === project.task.runtimeId &&
       model.model === project.task.agentSettings?.model
   );
-  const [submitting, setSubmitting] = useState(false);
-  const [referenceActionId, setReferenceActionId] = useState<string>();
-  const [error, setError] = useState<string>();
+  // Adding references, and a step on one reference: each says why it failed where it was taken.
+  const add = useAction();
+  const submitting = Boolean(add.running);
+  const referenceStep = useAction();
   const attachments = useTaskAttachments({
     enabled: true,
     blocked: submitting,
@@ -85,15 +87,13 @@ export function DesignFilesDrawer({
   useDialogFocusBoundary({
     dialogRef,
     initialFocusRef: chooseFilesRef,
-    busy: submitting || Boolean(referenceActionId),
+    busy: submitting || Boolean(referenceStep.running),
     trapFocus: false,
     onClose
   });
 
   const addReferences = async () => {
-    if (submitting || attachments.activeItems.length === 0) return;
-    setSubmitting(true);
-    setError(undefined);
+    if (attachments.activeItems.length === 0) return;
     try {
       const draftId = await attachments.prepareForCreate();
       if (!draftId) return;
@@ -101,26 +101,7 @@ export function DesignFilesDrawer({
       await attachments.finishAdoption();
     } catch (caught) {
       await attachments.markCreateFailed(true);
-      setError(caught instanceof Error ? caught.message : 'Could not add the references.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const runReferenceAction = async (
-    referenceId: string,
-    action: () => Promise<void>,
-    fallback: string
-  ) => {
-    if (referenceActionId) return;
-    setReferenceActionId(referenceId);
-    setError(undefined);
-    try {
-      await action();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : fallback);
-    } finally {
-      setReferenceActionId(undefined);
+      throw caught;
     }
   };
 
@@ -200,20 +181,10 @@ export function DesignFilesDrawer({
             </p>
           ) : null}
           {attachments.activeItems.length > 0 ? (
-            <button
-              type="button"
-              className="primary-button tm-design-reference-add__submit"
-              disabled={
-                submitting ||
-                attachments.busy ||
-                attachments.hasErrors ||
-                Boolean(attachments.modelError)
-              }
-              onClick={() => void addReferences()}
-            >
-              {submitting ? 'Adding…' : 'Add references'}
-            </button>
+            <ActionButton action={add} className="primary-button tm-design-reference-add__submit" label="Add references" busyLabel="Adding…"
+              disabled={attachments.busy || attachments.hasErrors || Boolean(attachments.modelError)} onRun={addReferences} />
           ) : null}
+          <ActionError error={add.error} className="tm-design-files__error" />
         </section>
 
         <section className="tm-design-files__section" aria-labelledby="design-active-references-title">
@@ -244,8 +215,10 @@ export function DesignFilesDrawer({
                   attachment={attachmentForReference(project, reference.attachmentId)}
                   assetPath={reference.projectAssetPath}
                   selected={selectedReferenceIds.includes(reference.id)}
-                  busy={referenceActionId === reference.id}
-                  importDisabled={assetImportBlocked || project.repository.kind === 'USER_REGISTERED'}
+                  held={Boolean(referenceStep.running)}
+                  importing={referenceStep.state(`import:${reference.id}`).busy}
+                  removing={referenceStep.state(`remove:${reference.id}`).busy}
+                  importDisabled={assetImportBlocked || isWorkRepository(project.repository)}
                   onSelectedChange={(selected) =>
                     onSelectionChange(
                       selected
@@ -253,20 +226,8 @@ export function DesignFilesDrawer({
                         : selectedReferenceIds.filter((id) => id !== reference.id)
                     )
                   }
-                  onImport={() =>
-                    runReferenceAction(
-                      reference.id,
-                      () => onImportReferenceAsset(reference.id),
-                      'Could not import the project asset.'
-                    )
-                  }
-                  onRemove={() =>
-                    runReferenceAction(
-                      reference.id,
-                      () => onRemoveReference(reference.id),
-                      'Could not remove the reference.'
-                    )
-                  }
+                  onImport={() => void referenceStep.run(() => onImportReferenceAsset(reference.id), `import:${reference.id}`)}
+                  onRemove={() => void referenceStep.run(() => onRemoveReference(reference.id), `remove:${reference.id}`)}
                 />
               ))}
             </ul>
@@ -320,7 +281,7 @@ export function DesignFilesDrawer({
             <p className="tm-design-files__note">Only the first 500 files are shown.</p>
           ) : null}
         </details>
-        {error ? <p className="tm-design-files__error" role="alert">{error}</p> : null}
+        <ActionError error={referenceStep.error} className="tm-design-files__error" />
       </div>
     </aside>
   );
@@ -330,7 +291,9 @@ function DesignReferenceRow({
   attachment,
   assetPath,
   selected,
-  busy,
+  held,
+  importing,
+  removing,
   importDisabled,
   onSelectedChange,
   onImport,
@@ -339,7 +302,10 @@ function DesignReferenceRow({
   attachment: TaskAttachmentRecord;
   assetPath?: string;
   selected: boolean;
-  busy: boolean;
+  /** A reference's step runs; the one pressed holds its press. */
+  held: boolean;
+  importing: boolean;
+  removing: boolean;
   importDisabled: boolean;
   onSelectedChange(selected: boolean): void;
   onImport(): void;
@@ -351,7 +317,7 @@ function DesignReferenceRow({
         <input
           type="checkbox"
           checked={selected}
-          disabled={busy}
+          disabled={importing || removing}
           onChange={(event) => onSelectedChange(event.target.checked)}
         />
         <span className="tm-design-reference-row__preview" aria-hidden="true">
@@ -368,7 +334,8 @@ function DesignReferenceRow({
         {!assetPath && !importDisabled ? (
           <button
             type="button"
-            disabled={busy}
+            disabled={held && !importing}
+            aria-busy={importing || undefined}
             title="Copy into the project so the Design agent can edit it."
             onClick={onImport}
           >
@@ -377,7 +344,7 @@ function DesignReferenceRow({
         ) : assetPath ? (
           <span>In project</span>
         ) : null}
-        <button type="button" disabled={busy} onClick={onRemove}>
+        <button type="button" disabled={held && !removing} aria-busy={removing || undefined} onClick={onRemove}>
           Remove
         </button>
       </div>

@@ -3,24 +3,20 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  createPreviewRuntime,
   parsePreviewSpec,
   PreviewError,
   type AuthorizationRequest,
   type PreviewSpec,
-  type PreviewRuntime,
   type PreviewStatus,
   type PreviewDescription,
-  type SecretRequirement,
-  type RuntimeOptions
+  type ConfigurationBindingChange,
+  type SecretRequirement
 } from 'previewhost';
 import type {
   ApplicationPreviewSnapshot,
   PreviewConfigurationFile,
   PreviewRequirements,
-  ApplicationPreviewApi,
-  ApplicationPreviewRecommendation,
-  PreviewSecretsApi
+  ApplicationPreviewRecommendation
 } from '../../shared/applicationPreview';
 import type { WorktreeRecord } from '../../shared/contracts';
 import { canonicalProspectivePath } from './PreviewPaths';
@@ -38,7 +34,9 @@ import {
 import { diagnosePreviewFailure } from './ApplicationPreviewDiagnosis';
 import { validatePreviewRecipeDraft } from './generation/PreviewRecipeGenerationService';
 import { readPreviewProjectFacts } from './PreviewProjectFacts';
+import { startPreviewHost, type PreviewHost, type PreviewHostLaunch } from './PreviewHost';
 import type { PreviewUrlHost } from '../design/DesignPreviewRoute';
+import type { HostOperations, PreviewSecretsMethods } from '../../shared/host/operations';
 
 interface Approval {
   attemptId: string;
@@ -50,6 +48,10 @@ interface SubmittedConfiguration {
   file: PreviewConfigurationFile;
   spec: PreviewSpec;
 }
+/** A preview's turn on its worktree's source root, as `withRoot` gives it to the work it runs. */
+interface RootTurn {
+  readonly name: string;
+}
 interface RestartReview extends SubmittedConfiguration {
   id: string;
   description: PreviewDescription;
@@ -60,9 +62,11 @@ interface RestartReview extends SubmittedConfiguration {
   approved: boolean;
 }
 
-/** Task Monki owns consent and worktree selection; Previewhost owns every application resource. */
+/** Task Monki owns consent and worktree selection; Previewhost owns every application resource, in the preview host. */
 export class ApplicationPreviewService {
-  private runtime?: PreviewRuntime;
+  private started = false;
+  /** The preview host, opened at the start and again at the next call once it ended. */
+  private opening?: Promise<PreviewHost>;
   private readonly submitted = new Map<string, SubmittedConfiguration>();
   private readonly restartReviews = new Map<string, RestartReview>();
   private readonly sourceLocations = new Map<
@@ -76,47 +80,69 @@ export class ApplicationPreviewService {
    * every read.
    */
   private readonly diagnoses = new Map<string, { key: string; diagnosis: Awaited<ReturnType<typeof diagnosePreviewFailure>> }>();
+  /**
+   * Per preview, the last work that relies on its worktree being one of Previewhost's source roots:
+   * a start, a retained start, a step run again, a restart's approval, or a read's passing grant
+   * (`inspecting`). Each waits for the one before, so a read never releases a root a start just
+   * took. A read waits here only when the root is not held, or a grant is in flight (`granting`).
+   */
+  private readonly rootWork = new Map<string, Promise<unknown>>();
+  /** Per preview, the turn whose work runs now (`withRoot`): a read given that very turn runs in it. */
+  private readonly turns = new Map<string, RootTurn>();
+  /**
+   * Previews whose worktree a read allowed for its inspection alone, from before it asks
+   * Previewhost until it has released it: the only roots a read takes back.
+   */
+  private readonly granting = new Set<string>();
   constructor(
     private readonly options: {
       root: string;
-      supervisor?: RuntimeOptions['supervisor'];
+      /** How the preview host's process starts. */
+      launch: PreviewHostLaunch;
       openHost?: PreviewUrlHost;
-      dockerSocket?: string;
       repositoryPath?(worktree: WorktreeRecord): Promise<string>;
       previewTitle?(name: string): Promise<string>;
       authorizeDesign?: (spec: PreviewSpec) => Promise<boolean>;
       onApproval?(name: string): Promise<void>;
+      /** An approved attempt is serving or has ended; Previewhost itself announces neither. */
+      onSettled?(name: string): Promise<void>;
     }
   ) {}
 
   async init(): Promise<void> {
-    const sources = path.join(this.options.root, 'sources');
-    await fs.mkdir(sources, { recursive: true, mode: 0o700 });
-    this.runtime = await createPreviewRuntime({
-      allowedRoots: [sources],
-      stateDirectory: path.join(this.options.root, 'state'),
-      dataDirectory: path.join(this.options.root, 'data'),
-      keystoreDirectory: path.join(this.options.root, 'secrets'),
-      dockerSocket: this.options.dockerSocket,
-      supervisor: this.options.supervisor,
-      authorize: (request) => this.authorize(request)
-    });
+    this.started = true;
+    await this.host();
   }
 
-  owner(): PreviewRuntime {
-    if (!this.runtime)
-      throw new Error('Application previews are not initialized.');
-    return this.runtime;
+  /** The preview host, opened if it is not. */
+  host(): Promise<PreviewHost> {
+    if (!this.started) throw new Error('Application previews are not initialized.');
+    if (!this.opening) {
+      const opening = startPreviewHost({
+        root: this.options.root,
+        launch: this.options.launch,
+        authorize: (host, request) => this.authorize(host, request)
+      });
+      this.opening = opening;
+      // A host that failed to open, or ended, leaves its place to the next call.
+      const forget = () => { if (this.opening === opening) this.opening = undefined; };
+      opening.then((host) => host.ended.then(forget), forget);
+    }
+    return this.opening;
   }
 
-  private async authorize(request: AuthorizationRequest): Promise<boolean> {
+  /** Every preview of the host, or none where it is not open. */
+  async list(): Promise<PreviewStatus[]> {
+    return (await this.opening?.catch(() => undefined))?.list() ?? [];
+  }
+
+  private async authorize(host: PreviewHost, request: AuthorizationRequest): Promise<boolean> {
     // These calls are reachable only through verified worktree selection or explicit trusted controls below.
     if (request.operation !== 'start' && request.operation !== 'replace')
       return true;
     if (await this.options.authorizeDesign?.(request.spec))
       return !request.signal.aborted;
-    const runtime = this.owner();
-    const status = await runtime.get(request.spec.name);
+    const status = await host.get(request.spec.name);
     const attemptId = status.candidate?.id;
     if (!attemptId || request.signal.aborted) return false;
     const restart = this.restartReviews.get(request.spec.name);
@@ -124,12 +150,8 @@ export class ApplicationPreviewService {
       // Consume even on mismatch. A changed candidate always gets ordinary approval.
       this.restartReviews.delete(request.spec.name);
       if (isDeepStrictEqual(request.spec, parsePreviewSpec(restart.spec))) {
-        const setup = await runtime.prepareSecretSetup(
-          request.spec,
-          request.signal
-        );
-        await setup.approve?.(request.signal);
-        return !request.signal.aborted;
+        await host.approveSecretSetup(request.spec, request.signal);
+        return this.approved(host, request.spec.name, attemptId, request.signal);
       }
     }
     let cancel!: () => void;
@@ -159,40 +181,148 @@ export class ApplicationPreviewService {
       throw error;
     }
     if (!approved || request.signal.aborted) return false;
-    const setup = await runtime.prepareSecretSetup(
-      request.spec,
-      request.signal
-    );
-    await setup.approve?.(request.signal);
-    return !request.signal.aborted;
+    await host.approveSecretSetup(request.spec, request.signal);
+    return this.approved(host, request.spec.name, attemptId, request.signal);
+  }
+
+  private approved(host: PreviewHost, name: string, attemptId: string, signal: AbortSignal): boolean {
+    if (signal.aborted) return false;
+    // Settles when the attempt is ready or ends; a closing owner rejects it, which is no news.
+    void host.wait(name, attemptId).then(() => this.options.onSettled?.(name)).catch(() => undefined);
+    return true;
   }
 
   name(worktree: Pick<WorktreeRecord, 'id'>): string {
     return `tm-${worktree.id}`;
   }
 
-  async allowWorktree(worktree: WorktreeRecord): Promise<void> {
-    await this.owner().allowSources(
+  /**
+   * Lets Previewhost run the worktree's sources: a start, a step run again and a retained start do,
+   * in their turn (`withRoot`), never a read. Previewhost keeps at most 32 such roots until a
+   * worktree retires.
+   */
+  private async allowWorktree(worktree: WorktreeRecord): Promise<void> {
+    await (await this.host()).allowSources(
       [worktree.worktreePath],
       new AbortController().signal
     );
+  }
+
+  /** Whether the preview host runs sources from the worktree's canonical `root` now. */
+  private async holdsRoot(worktree: WorktreeRecord, root: string): Promise<boolean> {
+    return (await (await this.host()).sourceRoots()).some((allowed) => within(allowed, root));
+  }
+
+  /** Whether the worktree is one of Previewhost's source roots now. */
+  private async allowed(worktree: WorktreeRecord): Promise<boolean> {
+    return this.holdsRoot(worktree, await canonicalProspectivePath(worktree.worktreePath));
+  }
+
+  /**
+   * Runs `work` after the preview's earlier work on its worktree's source root has settled
+   * (`rootWork`). `work` is given its turn: a read it makes says so, and does not wait for the
+   * turn it is in.
+   */
+  private async withRoot<T>(worktree: WorktreeRecord, work: (turn: RootTurn) => Promise<T>): Promise<T> {
+    const name = this.name(worktree);
+    const held: RootTurn = { name };
+    const run = async () => {
+      this.turns.set(name, held);
+      try {
+        return await work(held);
+      } finally {
+        if (this.turns.get(name) === held) this.turns.delete(name);
+      }
+    };
+    const turn = (this.rootWork.get(name) ?? Promise.resolve()).then(run, run);
+    const settled = turn.then(() => undefined, () => undefined);
+    this.rootWork.set(name, settled);
+    try {
+      return await turn;
+    } finally {
+      if (this.rootWork.get(name) === settled) this.rootWork.delete(name);
+    }
+  }
+
+  /**
+   * Runs an inspection, which Previewhost checks against the host only for a worktree among its
+   * source roots. Before a start allowed the worktree, a read allows it for the inspection alone
+   * and releases it, in its turn (or in the `turn` its caller holds), so Previewhost is left as it
+   * was. Undefined when Previewhost has no room for the root now (32 at most), or could not
+   * release it: nothing is inspected this time.
+   */
+  private async inspecting<T>(worktree: WorktreeRecord, inspect: () => Promise<T>, turn?: RootTurn): Promise<T | undefined> {
+    const name = this.name(worktree);
+    const root = await canonicalProspectivePath(worktree.worktreePath);
+    // Read together, at once: a root Previewhost holds while no read's grant is in flight is a
+    // start's, or a connection's, which no read takes back; a read uses it without waiting, even
+    // while a start or a restart holds the turn. One held during a grant is that read's to release.
+    if (!this.granting.has(name) && await this.holdsRoot(worktree, root)) return inspect();
+    const grant = async () => {
+      if (await this.allowed(worktree)) return inspect();
+      const busy = (error: unknown) => error instanceof PreviewError && error.code === 'BUSY';
+      this.granting.add(name);
+      try {
+        try {
+          await this.allowWorktree(worktree);
+        } catch (error) {
+          if (busy(error)) return undefined;
+          throw error;
+        }
+        let inspected: T | undefined;
+        try {
+          inspected = await inspect();
+        } finally {
+          try {
+            await (await this.host()).releaseSources([await canonicalProspectivePath(worktree.worktreePath)]);
+          } catch (error) {
+            if (!busy(error)) throw error;
+            inspected = undefined;
+          }
+        }
+        return inspected;
+      } finally {
+        this.granting.delete(name);
+      }
+    };
+    return turn !== undefined && this.turns.get(name) === turn ? grant() : this.withRoot(worktree, grant);
+  }
+
+  /**
+   * A run's configuration and what Previewhost finds when it checks it against this host. Without
+   * room for the worktree as a root, the configuration still reads, with the check's refusal.
+   */
+  async inspectConfiguration(worktree: WorktreeRecord, attemptId: string, changes: ConfigurationBindingChange[]) {
+    const host = await this.host();
+    const inspect = () => host.configureBindings(this.name(worktree), attemptId, changes, { operation: 'inspect' });
+    return (await this.inspecting(worktree, inspect)) ?? inspect();
   }
 
   hasPendingApproval(name: string): boolean {
     return this.approvals.has(name) || this.restartReviews.has(name);
   }
 
-  async read(worktree: WorktreeRecord): Promise<ApplicationPreviewSnapshot> {
-    const name = this.name(worktree);
-    let status: PreviewStatus | undefined;
+  private async status(host: PreviewHost, name: string): Promise<PreviewStatus | undefined> {
     try {
-      status = await this.owner().get(name);
+      return await host.get(name);
     } catch (error) {
       if (!(error instanceof PreviewError && error.code === 'NOT_FOUND'))
         throw error;
+      return undefined;
     }
+  }
+
+  read(worktree: WorktreeRecord): Promise<ApplicationPreviewSnapshot> {
+    return this.snapshot(worktree);
+  }
+
+  /** The worktree's preview, read by work in the worktree's `turn` where it holds one (`withRoot`). */
+  private async snapshot(worktree: WorktreeRecord, turn?: RootTurn): Promise<ApplicationPreviewSnapshot> {
+    const name = this.name(worktree);
+    const host = await this.host();
+    const status = await this.status(host, name);
     const alive = new Set(
-      (await this.owner().list())
+      (await host.list())
         .flatMap((item) => [
           item.active?.id,
           item.latest?.id,
@@ -210,33 +340,24 @@ export class ApplicationPreviewService {
     let requirements: PreviewRequirements | undefined;
     let configurationError: string | undefined;
     try {
-      hasConfigurationFile = (
-        await Promise.all(
-          ['preview.yaml', 'preview.yml'].map((fileName) =>
-            fs.lstat(path.join(worktree.worktreePath, fileName)).then(
-              () => true,
-              () => false
-            )
-          )
-        )
-      ).some(Boolean);
+      hasConfigurationFile = await configurationFilePresent(worktree.worktreePath);
       file = await readPreviewRecipeFile(worktree.worktreePath);
       if (file) {
         const resolved = await this.resolve(worktree, file);
         requirements = {
           sources: resolved.sources,
           connections: missingConnections(resolved.spec),
-          secrets: await this.availability(secretReferences(resolved.spec))
+          secrets: await this.availability(host, secretReferences(resolved.spec))
         };
         const databases = managedDatabases(resolved.spec);
         if (databases.length)
           requirements.storage = {
             services: databases,
-            state: (await this.owner().keystore.status()).state
+            state: (await host.keystore.status()).state
           };
         if (resolved.sources.every((source) => source.connected)) {
-          await this.allowWorktree(worktree);
-          requirements.description = await this.owner().inspect(resolved.spec);
+          const description = await this.inspecting(worktree, () => host.inspect(resolved.spec), turn);
+          if (description) requirements.description = description;
         }
       }
     } catch (error) {
@@ -252,15 +373,15 @@ export class ApplicationPreviewService {
       requirements = {
         sources: [],
         connections: [],
-        secrets: await this.availability(secretReferences(reviewedSpec)),
+        secrets: await this.availability(host, secretReferences(reviewedSpec)),
         description:
           restart?.description ??
-          (await this.owner().describe(name, approval!.attemptId)),
+          (await host.describe(name, approval!.attemptId)),
         ...(databases.length
           ? {
               storage: {
                 services: databases,
-                state: (await this.owner().keystore.status()).state
+                state: (await host.keystore.status()).state
               }
             }
           : {})
@@ -269,7 +390,7 @@ export class ApplicationPreviewService {
     const latest = status?.candidate ?? status?.latest;
     const diagnosis =
       latest?.state === 'failed'
-        ? await this.diagnose(name, status!, requirements?.description)
+        ? await this.diagnose(host, name, status!, requirements?.description)
         : undefined;
     if (!diagnosis) this.diagnoses.delete(name);
     return {
@@ -300,12 +421,12 @@ export class ApplicationPreviewService {
         ? {
             approval: {
               attemptId: approval.attemptId,
-              description: await this.owner().describe(
+              description: await host.describe(
                 name,
                 approval.attemptId
               ),
-              secrets: await this.secretAvailability(name, approval.attemptId),
-              affected: await this.liveFolderJobs(approval.spec, name)
+              secrets: await this.secretAvailability(host, worktree, approval.attemptId),
+              affected: await this.liveFolderJobs(host, approval.spec, name)
             }
           }
         : {})
@@ -320,7 +441,7 @@ export class ApplicationPreviewService {
       file,
       worktree.worktreePath,
       (await this.options.repositoryPath?.(worktree)) ?? worktree.worktreePath,
-      this.owner().sourceRoots(),
+      await (await this.host()).sourceRoots(),
       this.sourceLocations.get(worktree.repositoryId) ?? new Map()
     );
     resolved.spec.name = this.name(worktree);
@@ -329,7 +450,8 @@ export class ApplicationPreviewService {
 
   async readFile(worktree: WorktreeRecord) {
     const name = this.name(worktree);
-    const status = await this.owner()
+    const host = await this.host();
+    const status = await host
       .get(name)
       .catch((error) => {
         if (error instanceof PreviewError && error.code === 'NOT_FOUND')
@@ -345,7 +467,7 @@ export class ApplicationPreviewService {
       files.length === 1 && retained && !this.submitted.has(retained.id)
         ? reconcileRetainedConfiguration(
             files[0]!,
-            await this.owner().describe(name, retained.id)
+            await host.describe(name, retained.id)
           )
         : undefined;
     return files.length > 1
@@ -387,27 +509,44 @@ export class ApplicationPreviewService {
     return this.read(worktree);
   }
 
-  async start(worktree: WorktreeRecord): Promise<ApplicationPreviewSnapshot> {
-    const runtime = this.owner();
+  /** Starts the worktree's preview from its file. */
+  start(worktree: WorktreeRecord): Promise<ApplicationPreviewSnapshot> {
+    return this.withRoot(worktree, (turn) => this.startInTurn(worktree, turn));
+  }
+
+  private async startInTurn(worktree: WorktreeRecord, turn: RootTurn): Promise<ApplicationPreviewSnapshot> {
     const name = this.name(worktree);
     if (this.restartReviews.has(name))
       throw new Error('Finish or cancel the open restart review first.');
     await this.allowWorktree(worktree);
-    const current = await this.read(worktree);
+    const current = await this.snapshot(worktree, turn);
     const file = await readPreviewRecipeFile(worktree.worktreePath);
     if (!file)
       throw new Error(
         'No preview.yaml found. Draft a configuration with the Preview agent.'
       );
-    const { spec, sources } = await this.resolve(worktree, file);
+    const { sources, spec } = await this.resolve(worktree, file);
     if (sources.some((source) => !source.connected))
       throw new Error('Connect the listed source folders before starting.');
     if (missingConnections(spec).length)
       throw new Error(
         `Connect these services in Configuration: ${missingConnections(spec).join(', ')}.`
       );
+    return this.startSpec(worktree, turn, spec, file, current);
+  }
+
+  /** Starts `spec`, or opens a restart's review where a serving run's folders would be rewritten. */
+  private async startSpec(
+    worktree: WorktreeRecord,
+    turn: RootTurn,
+    spec: PreviewSpec,
+    file: PreviewConfigurationFile,
+    current: ApplicationPreviewSnapshot
+  ): Promise<ApplicationPreviewSnapshot> {
+    const runtime = await this.host();
+    const name = this.name(worktree);
     const description = await runtime.inspect(spec);
-    const affected = await this.liveFolderJobs(spec, name);
+    const affected = await this.liveFolderJobs(runtime, spec, name);
     if (current.status?.active && affected.length) {
       this.restartReviews.set(name, {
         id: randomUUID(),
@@ -418,7 +557,7 @@ export class ApplicationPreviewService {
         affected,
         approved: false
       });
-      return this.read(worktree);
+      return this.snapshot(worktree, turn);
     }
     const options = {
       sourceFile: path.join(worktree.worktreePath, file.name),
@@ -429,11 +568,10 @@ export class ApplicationPreviewService {
       : await runtime.start(spec, options);
     const id = started.candidate?.id ?? started.latest?.id;
     if (id) this.submitted.set(id, { file, spec: structuredClone(spec) });
-    return this.read(worktree);
+    return this.snapshot(worktree, turn);
   }
 
-  private async liveFolderJobs(spec: PreviewSpec, name: string) {
-    const runtime = this.owner();
+  private async liveFolderJobs(runtime: PreviewHost, spec: PreviewSpec, name: string) {
     const affected: RestartReview['affected'] = [];
     if (spec.type === 'environment') {
       const live = (await runtime.list()).filter((preview) => preview.active);
@@ -464,11 +602,11 @@ export class ApplicationPreviewService {
     return affected;
   }
 
-  private async diagnose(name: string, status: PreviewStatus, description?: PreviewDescription) {
+  private async diagnose(host: PreviewHost, name: string, status: PreviewStatus, description?: PreviewDescription) {
     const key = [status.latest?.id, status.latest?.state, status.active?.id, status.url].join('\0');
     const cached = this.diagnoses.get(name);
     if (cached?.key === key) return cached.diagnosis;
-    const diagnosis = await diagnosePreviewFailure(this.owner(), name, status, description);
+    const diagnosis = await diagnosePreviewFailure(host, name, status, description);
     this.diagnoses.set(name, { key, diagnosis });
     return diagnosis;
   }
@@ -478,52 +616,62 @@ export class ApplicationPreviewService {
    * caller does not own, such as a saved Design capture under the same runtime name.
    */
   async startRetained(worktree: WorktreeRecord, assertStartable: (attemptId: string) => Promise<void>) {
-    if (await readPreviewRecipeFile(worktree.worktreePath))
-      throw new Error('preview.yaml exists. Start from the current file.');
-    await this.allowWorktree(worktree);
-    const current = await this.read(worktree);
-    const latest = current.status?.latest;
-    if (!latest)
-      throw new Error('There is no previous configuration to start.');
-    await assertStartable(latest.id);
-    await this.owner().startAgain(current.name, latest.id);
+    await this.withRoot(worktree, async () => {
+      if (await readPreviewRecipeFile(worktree.worktreePath))
+        throw new Error('preview.yaml exists. Start from the current file.');
+      await this.allowWorktree(worktree);
+      const host = await this.host();
+      const latest = (await this.status(host, this.name(worktree)))?.latest;
+      if (!latest)
+        throw new Error('There is no previous configuration to start.');
+      await assertStartable(latest.id);
+      await host.startAgain(this.name(worktree), latest.id);
+    });
+    return this.read(worktree);
+  }
+
+  /** Runs a step of the preview's latest run again, which a stopped preview's worktree needs as a source root. */
+  async rerunJob(worktree: WorktreeRecord, attemptId: string, job: string) {
+    await this.withRoot(worktree, async () => {
+      await this.allowWorktree(worktree);
+      const host = await this.host();
+      await host.rerunJob(this.name(worktree), attemptId, job);
+    });
     return this.read(worktree);
   }
 
   async cancel(worktree: WorktreeRecord, id: string) {
     const name = this.name(worktree);
     const restart = this.restartReviews.get(name);
-    if (restart?.id === id && !restart.approved)
-      this.restartReviews.delete(name);
-    else await this.owner().cancel(name, id);
+    if (restart?.id === id && !restart.approved) this.restartReviews.delete(name);
+    else await (await this.host()).cancel(name, id);
     return this.read(worktree);
   }
 
   private async secretAvailability(
-    name: string,
+    host: PreviewHost,
+    worktree: WorktreeRecord,
     attemptId: string
   ): Promise<NonNullable<ApplicationPreviewSnapshot['approval']>['secrets']> {
     return this.availability(
-      (await this.owner().describe(name, attemptId)).secrets ?? []
+      host,
+      (await host.describe(this.name(worktree), attemptId)).secrets ?? []
     );
   }
 
+  /** Whether each secret a run names can be bound: the keystore holds it and is unlocked. */
   private async availability(
+    host: PreviewHost,
     requirements: SecretRequirement[]
   ): Promise<NonNullable<ApplicationPreviewSnapshot['approval']>['secrets']> {
     if (!requirements.length) return [];
-    const vault = this.owner().keystore;
+    const vault = host.keystore;
     try {
       const status = await vault.status();
       return await Promise.all(
         requirements.map(async (requirement) => ({
           ...requirement,
-          availability:
-            status.state !== 'unlocked'
-              ? status.state
-              : (await vault.has('user', requirement.id))
-                ? ('available' as const)
-                : ('missing' as const)
+          availability: status.state !== 'unlocked' ? status.state : (await vault.has('user', requirement.id)) ? 'available' : 'missing'
         }))
       );
     } catch {
@@ -585,10 +733,10 @@ export class ApplicationPreviewService {
   async connectSource(
     worktree: WorktreeRecord,
     input: Parameters<
-      ApplicationPreviewApi['connectApplicationPreviewSource']
+      HostOperations['connectApplicationPreviewSource']
     >[0]
   ) {
-    const runtime = this.owner();
+    const runtime = await this.host();
     if (!path.isAbsolute(input.directory))
       throw new Error('Choose an absolute source folder.');
     const directory = await fs.realpath(input.directory);
@@ -629,59 +777,15 @@ export class ApplicationPreviewService {
     const name = this.name(worktree);
     const restart = this.restartReviews.get(name);
     if (restart?.id === attemptId && !restart.approved) {
-      const resolved = await this.resolve(worktree, restart.file);
-      if (
-        resolved.sources.some((source) => !source.connected) ||
-        !isDeepStrictEqual(
-          parsePreviewSpec(resolved.spec),
-          parsePreviewSpec(restart.spec)
-        )
-      ) {
-        this.restartReviews.delete(name);
-        throw new Error(
-          'A source folder changed since this review. Review its connection and start again. The running preview has not been stopped.'
-        );
-      }
-      const secrets = await this.availability(secretReferences(restart.spec));
-      if (secrets.some((secret) => secret.availability !== 'available'))
-        throw new Error(
-          'Resolve the required secrets before approving this restart.'
-        );
-      await this.assertDatabaseStorageReady(restart.spec);
-      restart.approved = true;
-      let stopped = false;
-      try {
-        const status = await this.owner().stop(name, {
-          expected: restart.expected
-        });
-        stopped = true;
-        const started = await this.owner().start(
-          structuredClone(restart.spec),
-          {
-            sourceFile: path.join(worktree.worktreePath, restart.file.name),
-            expected: expected(status)
-          }
-        );
-        const id = started.candidate?.id ?? started.latest?.id;
-        if (id)
-          this.submitted.set(id, { file: restart.file, spec: restart.spec });
-      } catch (error) {
-        this.restartReviews.delete(name);
-        const detail =
-          error instanceof Error ? error.message : 'Unknown runtime error.';
-        throw new Error(
-          stopped
-            ? `The previous preview stopped, but its replacement could not start. ${detail} Resolve the reported requirement, then choose Start preview.`
-            : `Preview could not stop for this restart. ${detail} Review its current status before retrying.`,
-          { cause: error }
-        );
-      }
+      // The restart starts its replacement from the worktree's source root, in its turn.
+      await this.withRoot(worktree, () => this.approveRestart(worktree, restart));
       return;
     }
     const approval = this.approvals.get(name);
     if (!approval || approval.attemptId !== attemptId)
       throw new Error('This approval is no longer current.');
-    const status = await this.owner().get(name);
+    const host = await this.host();
+    const status = await host.get(name);
     const attempt = [status.candidate, status.latest].find(
       (value) => value?.id === attemptId
     );
@@ -691,10 +795,7 @@ export class ApplicationPreviewService {
           'A source folder changed since this review. Cancel this attempt, reconnect the folder, and start again.'
         );
     }
-    const secrets = await this.secretAvailability(
-      this.name(worktree),
-      attemptId
-    );
+    const secrets = await this.secretAvailability(host, worktree, attemptId);
     const blocked = secrets.filter(
       (secret) => secret.availability !== 'available'
     );
@@ -704,14 +805,73 @@ export class ApplicationPreviewService {
       );
     if (this.approvals.get(this.name(worktree)) !== approval)
       throw new Error('This approval is no longer current.');
-    await this.assertDatabaseStorageReady(approval.spec);
+    await this.assertDatabaseStorageReady(host, approval.spec);
     approval.approve();
   }
 
-  private async assertDatabaseStorageReady(spec: PreviewSpec): Promise<void> {
+  /** Approves a restart's review: stops what serves and starts the reviewed configuration in its place. */
+  private async approveRestart(worktree: WorktreeRecord, restart: RestartReview): Promise<void> {
+    const name = this.name(worktree);
+    // Another approval or a cancel may have settled the review while this waited for its turn.
+    if (this.restartReviews.get(name) !== restart || restart.approved)
+      throw new Error('This approval is no longer current.');
+    const resolved = await this.resolve(worktree, restart.file);
+    if (
+      resolved.sources.some((source) => !source.connected) ||
+      !isDeepStrictEqual(
+        parsePreviewSpec(resolved.spec),
+        parsePreviewSpec(restart.spec)
+      )
+    ) {
+      this.restartReviews.delete(name);
+      throw new Error(
+        'A source folder changed since this review. Review its connection and start again. The running preview has not been stopped.'
+      );
+    }
+    const host = await this.host();
+    const secrets = await this.availability(host, secretReferences(restart.spec));
+    if (secrets.some((secret) => secret.availability !== 'available'))
+      throw new Error(
+        'Resolve the required secrets before approving this restart.'
+      );
+    await this.assertDatabaseStorageReady(host, restart.spec);
+    // A cancel answered while this checked stands: nothing awaits between this and the approval.
+    if (this.restartReviews.get(name) !== restart)
+      throw new Error('This approval is no longer current.');
+    restart.approved = true;
+    let stopped = false;
+    try {
+      const status = await host.stop(name, {
+        expected: restart.expected
+      });
+      stopped = true;
+      const started = await host.start(
+        structuredClone(restart.spec),
+        {
+          sourceFile: path.join(worktree.worktreePath, restart.file.name),
+          expected: expected(status)
+        }
+      );
+      const id = started.candidate?.id ?? started.latest?.id;
+      if (id)
+        this.submitted.set(id, { file: restart.file, spec: restart.spec });
+    } catch (error) {
+      this.restartReviews.delete(name);
+      const detail =
+        error instanceof Error ? error.message : 'Unknown runtime error.';
+      throw new Error(
+        stopped
+          ? `The previous preview stopped, but its replacement could not start. ${detail} Resolve the reported requirement, then choose Start preview.`
+          : `Preview could not stop for this restart. ${detail} Review its current status before retrying.`,
+        { cause: error }
+      );
+    }
+  }
+
+  private async assertDatabaseStorageReady(host: PreviewHost, spec: PreviewSpec): Promise<void> {
     if (
       managedDatabases(spec).length &&
-      (await this.owner().keystore.status()).state !== 'unlocked'
+      (await host.keystore.status()).state !== 'unlocked'
     )
       throw new Error(
         'Unlock secret storage before approving database startup.'
@@ -719,7 +879,7 @@ export class ApplicationPreviewService {
   }
 
   async open(worktree: WorktreeRecord, attemptId: string, service?: string) {
-    const status = await this.owner().get(this.name(worktree));
+    const status = await (await this.host()).get(this.name(worktree));
     if (status.active?.id !== attemptId || !status.url)
       throw new Error('Only the currently serving application can be opened.');
     const url = service
@@ -746,37 +906,44 @@ export class ApplicationPreviewService {
     return { url, opened: !!this.options.openHost };
   }
 
+  /** The worktree's task is archived: its preview stops, its data kept for a reopened task. */
+  async stopForArchive(worktree: WorktreeRecord): Promise<void> {
+    const host = await this.host();
+    if (await this.status(host, this.name(worktree))) await host.stop(this.name(worktree));
+  }
+
   async retireWorktree(worktree: WorktreeRecord): Promise<void> {
+    const host = await this.host();
     const { status, name } = await this.read(worktree);
     if (!status) {
-      this.owner().releaseSources([
+      await host.releaseSources([
         await canonicalProspectivePath(worktree.worktreePath)
       ]);
       return;
     }
-    const stopped = await this.owner().stop(name);
+    const stopped = await host.stop(name);
     if (stopped.data)
       throw new Error(
         'Delete this worktree’s retained data in Preview before deleting its task.'
       );
-    this.owner().releaseSources([
+    await host.releaseSources([
       await canonicalProspectivePath(worktree.worktreePath)
     ]);
-    await this.owner().remove(name, stopped.latest?.id ?? null);
+    await host.remove(name, stopped.latest?.id ?? null);
   }
 
   async close(): Promise<void> {
     this.restartReviews.clear();
     this.submitted.clear();
     this.sourceLocations.clear();
-    await this.runtime?.close();
+    await this.opening?.then((host) => host.close(), () => undefined);
   }
 
-  readonly secrets: PreviewSecretsApi = {
-    has: ({ id }) => this.owner().keystore.has('user', id),
-    status: () => this.owner().keystore.status(),
+  readonly secrets: PreviewSecretsMethods = {
+    has: async ({ id }) => (await this.host()).keystore.has('user', id),
+    status: async () => (await this.host()).keystore.status(),
     list: async (input) => {
-      const runtime = this.owner();
+      const runtime = await this.host();
       const page = await runtime.keystore.list(input);
       const usage: Record<string, string[]> = {};
       for (const status of await runtime.list()) {
@@ -798,23 +965,34 @@ export class ApplicationPreviewService {
       }
       return { ...page, usage };
     },
-    unlock: (input) => this.owner().keystore.unlock(input),
-    lock: async () => {
-      this.owner().keystore.lock();
-    },
-    remember: () => this.owner().keystore.remember(),
-    forget: () => this.owner().keystore.forget(),
+    unlock: async (input) => (await this.host()).keystore.unlock(input),
+    lock: async () => (await this.host()).keystore.lock(),
+    remember: async () => (await this.host()).keystore.remember(),
+    forget: async () => (await this.host()).keystore.forget(),
     create: async ({ id, value }) => {
-      if (!(await this.owner().keystore.add('user', id, value)))
+      if (!(await (await this.host()).keystore.add('user', id, value)))
         throw new Error(
           'This secret reference already exists. Use Edit to replace its value.'
         );
     },
-    update: ({ id, value }) => this.owner().keystore.update('user', id, value),
+    update: async ({ id, value }) => (await this.host()).keystore.update('user', id, value),
     remove: async ({ id }) => {
-      await this.owner().keystore.remove('user', id);
+      await (await this.host()).keystore.remove('user', id);
     }
   };
+}
+
+/** Whether the worktree has a preview.yaml (or preview.yml), read or not. */
+async function configurationFilePresent(worktreePath: string): Promise<boolean> {
+  const found = await Promise.all(
+    ['preview.yaml', 'preview.yml'].map((fileName) =>
+      fs.lstat(path.join(worktreePath, fileName)).then(
+        () => true,
+        () => false
+      )
+    )
+  );
+  return found.some(Boolean);
 }
 
 function expected(status?: PreviewStatus) {

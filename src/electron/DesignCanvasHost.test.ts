@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { designCanvasRevision } from '../shared/design';
+import type { DesignCanvasRouteIdentity } from '../shared/designCanvas';
 import {
   DesignCanvasHost,
   normalizeDesignCanvasBounds,
+  type DesignCanvasBounds,
+  type DesignCanvasHeldRoute,
   type DesignCanvasHostEvent,
-  type DesignCanvasResolvedRoute,
-  type DesignCanvasRouteIdentity,
-  type DesignCanvasRuntime
+  type DesignCanvasRuntime,
+  type DesignCanvasShowInput
 } from './DesignCanvasHost';
 
 describe('DesignCanvasHost', () => {
@@ -49,32 +52,96 @@ describe('DesignCanvasHost', () => {
     expect(fixture.views.at(-1)?.visible).toBe(true);
   });
 
-  it('does not reload a retiring view while a cutover owns the canvas', async () => {
-    const fixture = createFixture();
+  it('does not reload a retiring view while a new revision loads', async () => {
+    const held = holdRevision(identity('generation-1', true).revision);
+    const fixture = createFixture({}, held.resolve);
     fixture.host.attachWindow(fixture.window);
     await showFirst(fixture);
-    const lease = await fixture.host.begin({
-      designId: 'design-1', candidate: identity('generation-2'), replaced: identity('generation-1')
-    });
+    const retiring = fixture.views[0];
+    const reloading = fixture.host.show(
+      showRequest({ requestId: 2, target: identity('generation-1', true) })
+    );
+    await vi.waitFor(() => expect(fixture.routeRequests).toHaveLength(2));
+
     await expect(fixture.host.refresh({
-      designId: 'design-1', generationId: 'generation-1', requestId: 2
+      designId: 'design-1', generationId: 'generation-1', requestId: 3
     })).rejects.toThrow('still loading');
-    await lease.rollback();
+    expect(retiring.webContents.loaded).toEqual([route('generation-1').url]);
+
+    held.release();
+    await reloading;
+    expect(fixture.views.at(-1)?.webContents.loaded).toEqual([route('generation-1', true).url]);
     expect(fixture.views.at(-1)?.visible).toBe(true);
+  });
+
+  it('hides the canvas while its host restarts, asks the new host nothing until it is ready, then shows it afresh', async () => {
+    const leases: string[] = [];
+    let answered = 0;
+    const published = identity('generation-1', true);
+    const held = holdRevision(published.revision, async (input) => {
+      answered += 1;
+      const lease = `lease-${answered}`;
+      return { ...resolvedRoute(input), networkLease: { proxyUrl: 'http://127.0.0.1:9', close: async () => { leases.push(lease); } } };
+    });
+    const fixture = createFixture({}, held.resolve);
+    fixture.host.attachWindow(fixture.window);
+    await showFirst(fixture);
+    // The host's route moved to the published revision; the host stops while the canvas reloads it.
+    const reloading = fixture.host.show(showRequest({ requestId: 2, target: published }))
+      .catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fixture.routeRequests).toHaveLength(2));
+
+    fixture.host.hostStopped();
+    expect(fixture.views.every((view) => view.webContents.closed)).toBe(true);
+    expect(fixture.session.request(route('generation-1').url, 'mainFrame')).toBe(false);
+    // While the next host starts, the page's requests wait: nothing is resolved before recovery.
+    await fixture.host.show(showRequest({
+      requestId: 3, target: published, bounds: { x: 0, y: 0, width: 120, height: 100 }
+    }));
+    await fixture.host.refresh({ designId: 'design-1', generationId: 'generation-1', requestId: 4 });
+    // The stopped host's answer comes late: the reload it belonged to installs nothing.
+    held.release();
+    expect(await reloading).toBeInstanceOf(Error);
+    expect(fixture.routeRequests).toHaveLength(2);
+    expect(fixture.views).toHaveLength(1);
+
+    const releasedBeforeRestart = [...leases];
+    await fixture.host.hostStarted();
+    expect(fixture.routeRequests).toHaveLength(3);
+    // The stopped host's lease is not released again; the dead reload no longer holds the canvas.
+    expect(leases).toEqual(releasedBeforeRestart);
+    expect(fixture.views.at(-1)?.webContents.loaded).toEqual([route('generation-1', true).url]);
+    expect(fixture.views.at(-1)?.visible).toBe(true);
+    expect(fixture.views.at(-1)?.bounds?.width).toBe(240);
+  });
+
+  it('installs nothing from a reload whose host stopped while it waited, and releases its lease', async () => {
+    const closed: string[] = [];
+    const fixture = createFixture({}, async (input) => ({
+      ...resolvedRoute(input),
+      networkLease: { proxyUrl: 'http://127.0.0.1:9', close: async () => { closed.push(input.generationId); } }
+    }));
+    fixture.host.attachWindow(fixture.window);
+    let proxied!: () => void;
+    vi.spyOn(fixture.session, 'setProxy').mockImplementationOnce(() => new Promise<void>((resolve) => { proxied = resolve; }));
+    const showing = showFirst(fixture).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(proxied).toBeTypeOf('function'));
+
+    fixture.host.hostStopped();
+    proxied();
+    expect(await showing).toBeInstanceOf(Error);
+    expect(fixture.views).toEqual([]);
+    expect(fixture.session.request(route('generation-1').url, 'mainFrame')).toBe(false);
+    expect(closed).toEqual(['generation-1']);
   });
 
   it('loads only a resolved route in a hardened in-memory view', async () => {
     const fixture = createFixture();
     fixture.host.attachWindow(fixture.window);
 
-    await fixture.host.show({
-      designId: 'design-1',
-      taskId: 'design-1',
-      generationId: 'generation-1',
-      routeId: 'app',
-      requestId: 1,
-      bounds: { x: 10, y: 20, width: 200, height: 100 }
-    });
+    await fixture.host.show(showRequest({
+      requestId: 1, bounds: { x: 10, y: 20, width: 200, height: 100 }
+    }));
 
     expect(fixture.partitions).toHaveLength(1);
     expect(fixture.partitions[0]).not.toContain('persist:');
@@ -114,11 +181,12 @@ describe('DesignCanvasHost', () => {
   it('opens the selected application path through its generation lease and clears every declared origin on replacement', async () => {
     const api = 'http://api.design-1.preview.localhost:4000';
     const close = vi.fn(async () => undefined);
-    const fixture = createFixture({}, async (input) => ({ ...resolvedRoute(input),
+    const held = holdRevision(identity('generation-2').revision, async (input) => ({ ...resolvedRoute(input),
       url: `${resolvedRoute(input).origin}/products?view=grid`,
       allowedOrigins: [resolvedRoute(input).origin, api],
       networkLease: { proxyUrl: 'http://127.0.0.1:45000', close }
     }));
+    const fixture = createFixture({}, held.resolve);
     const proxy = vi.spyOn(fixture.session, 'setProxy');
     fixture.host.attachWindow(fixture.window);
     await showFirst(fixture);
@@ -127,23 +195,32 @@ describe('DesignCanvasHost', () => {
     expect(fixture.session.request(`${api}/products`, 'xhr', 1)).toBe(true);
     expect(fixture.session.request(api.replace('http:', 'ws:') + '/events', 'webSocket', 1)).toBe(true);
     expect(fixture.session.request('http://other.localhost:4000/products', 'xhr', 1)).toBe(false);
-    await fixture.host.begin({ designId: 'design-1', candidate: identity('generation-2'), replaced: identity('generation-1') });
+
+    const replacing = fixture.host.show(showRequest({ requestId: 2, target: identity('generation-2') }));
+    await vi.waitFor(() => expect(fixture.routeRequests).toHaveLength(2));
     expect(close).toHaveBeenCalledOnce();
     expect(fixture.session.clearedStorage.map((entry) => entry.origin)).toEqual([route('generation-1').origin, api]);
     expect(fixture.session.request(`${api}/products`, 'xhr', 1)).toBe(false);
+
+    held.release();
+    await replacing;
+    expect(fixture.views).toHaveLength(2);
+    expect(fixture.views[1].webContents.loaded).toEqual([`${route('generation-2').origin}/products?view=grid`]);
   });
 
-  it('denies the old route and does not load an unselected replacement', async () => {
-    const fixture = createFixture();
+  it('denies the old route, waits for its workers and does not load a replacement the page no longer shows', async () => {
+    const fixture = createFixture({ workerStopTimeoutMs: 1_000, workerPollIntervalMs: 1 });
     fixture.host.attachWindow(fixture.window);
     await showFirst(fixture);
     const oldView = fixture.views[0];
+    fixture.session.workers = { 1: { scope: `${route('generation-1').origin}/worker/` } };
+    let workersStopped!: () => void;
+    vi.spyOn(fixture.runtime, 'wait').mockImplementationOnce(() => new Promise<void>((resolve) => {
+      workersStopped = () => { fixture.session.workers = {}; resolve(); };
+    }));
 
-    const lease = await fixture.host.begin({
-      designId: 'design-1',
-      candidate: identity('generation-2'),
-      replaced: identity('generation-1')
-    });
+    const replacing = fixture.host.show(showRequest({ requestId: 2, target: identity('generation-2') }));
+    await vi.waitFor(() => expect(workersStopped).toBeTypeOf('function'));
 
     expect(oldView.webContents.closed).toBe(true);
     expect(fixture.session.request(route('generation-1').url, 'mainFrame', oldView.webContents.id)).toBe(false);
@@ -162,64 +239,57 @@ describe('DesignCanvasHost', () => {
       }
     ]);
     expect(fixture.session.cacheClears).toBe(1);
+    // The replacement is not asked of the host while the old route's workers run.
+    expect(fixture.routeRequests).toHaveLength(1);
 
-    await lease.commit();
+    fixture.host.hide({ designId: 'design-1', requestId: 3 });
+    workersStopped();
+    await replacing;
     expect(fixture.views).toHaveLength(1);
+    expect(fixture.routeRequests).toHaveLength(1);
     expect(fixture.session.request(route('generation-2').url, 'mainFrame', oldView.webContents.id)).toBe(false);
   });
 
-  it('does not create a first ready canvas for a background Design', async () => {
-    const fixture = createFixture();
+  it('does not create a first canvas for a Design the page moved away from while it loaded', async () => {
+    const closed: string[] = [];
+    const held = holdRevision(identity('generation-1').revision, leased(closed));
+    const fixture = createFixture({}, held.resolve);
     fixture.host.attachWindow(fixture.window);
-    const lease = await fixture.host.begin({
-      designId: 'design-1',
-      candidate: identity('generation-1')
-    });
+    const first = showFirst(fixture);
+    await vi.waitFor(() => expect(fixture.routeRequests).toHaveLength(1));
 
-    await lease.commit();
+    const second = designTwo();
+    await fixture.host.show(showRequest({ designId: 'design-2', target: second, requestId: 1 }));
+    held.release();
+    await first;
 
-    expect(fixture.views).toHaveLength(0);
-    expect(fixture.window.added).toHaveLength(0);
+    // Only the selected Design has a view: none was made in the background Design's partition.
+    expect(fixture.viewOptions.every((options) => options.session !== fixture.session)).toBe(true);
+    expect(fixture.views.map((view) => view.webContents.loaded)).toEqual([[resolvedRoute(second).url]]);
+    expect(fixture.window.added).toEqual([fixture.views[0]]);
     expect(fixture.session.request(route('generation-1').url, 'mainFrame', 1)).toBe(false);
+    expect(closed).toEqual([identity('generation-1').revision]);
   });
 
-  it('attaches a first ready canvas when its bounds arrive during cutover', async () => {
-    const fixture = createFixture();
+  it('attaches a first canvas when its bounds arrive while it loads', async () => {
+    const held = holdRevision(identity('generation-1').revision);
+    const fixture = createFixture({}, held.resolve);
     fixture.host.attachWindow(fixture.window);
-    const lease = await fixture.host.begin({
-      designId: 'design-1',
-      candidate: identity('generation-1')
-    });
+    const first = fixture.host.show(showRequest({
+      requestId: 1, bounds: { x: 0, y: 0, width: 50, height: 50 }
+    }));
+    await vi.waitFor(() => expect(fixture.routeRequests).toHaveLength(1));
 
-    await fixture.host.show({
-      designId: 'design-1', ...identity('generation-1'), requestId: 1,
-      bounds: { x: 10, y: 20, width: 100, height: 80 }
-    });
+    await fixture.host.show(showRequest({
+      requestId: 2, bounds: { x: 10, y: 20, width: 100, height: 80 }
+    }));
     expect(fixture.views).toHaveLength(0);
-    await lease.commit();
+    held.release();
+    await first;
 
     expect(fixture.views[0].webContents.loaded).toEqual([route('generation-1').url]);
     expect(fixture.views[0].bounds).toEqual({ x: 20, y: 40, width: 200, height: 160 });
     expect(fixture.window.added).toEqual([fixture.views[0]]);
-  });
-
-  it('restores the recorded old route after a failed durable settlement', async () => {
-    const fixture = createFixture();
-    fixture.host.attachWindow(fixture.window);
-    await showFirst(fixture);
-
-    const lease = await fixture.host.begin({
-      designId: 'design-1',
-      candidate: identity('generation-2'),
-      replaced: identity('generation-1')
-    });
-    await lease.rollback();
-
-    expect(fixture.views.at(-1)?.webContents.loaded).toEqual([route('generation-1').url]);
-    expect(fixture.views.at(-1)?.bounds).toEqual({ x: 0, y: 0, width: 200, height: 200 });
-    expect(fixture.window.added.at(-1)).toBe(fixture.views.at(-1));
-    expect(fixture.session.request('https://example.com/candidate.js', 'script', 1)).toBe(false);
-    expect(fixture.session.request(route('generation-1').url, 'mainFrame', fixture.views.at(-1)?.webContents.id)).toBe(true);
   });
 
   it('stays denied when service-worker cleanup cannot finish', async () => {
@@ -231,11 +301,7 @@ describe('DesignCanvasHost', () => {
     };
 
     await expect(
-      fixture.host.begin({
-        designId: 'design-1',
-        candidate: identity('generation-2'),
-        replaced: identity('generation-1')
-      })
+      fixture.host.show(showRequest({ requestId: 2, target: identity('generation-2') }))
     ).rejects.toThrow('service-worker cleanup timed out');
     expect(fixture.session.request(route('generation-1').url, 'mainFrame', 1)).toBe(false);
     expect(fixture.views[0].webContents.closed).toBe(true);
@@ -245,96 +311,142 @@ describe('DesignCanvasHost', () => {
         generationId: 'generation-2'
       })
     );
+    // Nothing of the new revision is resolved or loaded while the old route's workers run.
+    expect(fixture.routeRequests).toHaveLength(1);
+    expect(fixture.views).toHaveLength(1);
 
     fixture.session.workers = {};
-    const retry = await fixture.host.begin({
-      designId: 'design-1',
-      candidate: identity('generation-2'),
-      replaced: identity('generation-1')
-    });
-    await retry.rollback();
-    expect(fixture.views.at(-1)?.webContents.loaded).toEqual([route('generation-1').url]);
+    await fixture.host.show(showRequest({ requestId: 3, target: identity('generation-2') }));
+    expect(fixture.views.at(-1)?.webContents.loaded).toEqual([route('generation-2').url]);
   });
 
-  it('applies the latest renderer bounds after a core cutover fence commits', async () => {
-    const fixture = createFixture();
+  it('applies the latest renderer bounds after a reload', async () => {
+    const held = holdRevision(identity('generation-2').revision);
+    const fixture = createFixture({}, held.resolve);
     fixture.host.attachWindow(fixture.window);
     await showFirst(fixture);
-    const lease = await fixture.host.begin({
-      designId: 'design-1',
-      candidate: identity('generation-2'),
-      replaced: identity('generation-1')
-    });
+    const reloading = fixture.host.show(showRequest({
+      requestId: 2, target: identity('generation-2'), bounds: { x: 5, y: 10, width: 80, height: 60 }
+    }));
+    await vi.waitFor(() => expect(fixture.routeRequests).toHaveLength(2));
 
-    await fixture.host.show({
-      designId: 'design-1', ...identity('generation-2'), requestId: 2,
-      bounds: { x: 10, y: 20, width: 100, height: 80 }
-    });
+    await fixture.host.show(showRequest({
+      requestId: 3, target: identity('generation-2'), bounds: { x: 10, y: 20, width: 100, height: 80 }
+    }));
 
     expect(fixture.views).toHaveLength(1);
     expect(fixture.session.request(route('generation-1').url, 'mainFrame', 1)).toBe(false);
-    await lease.commit();
+    held.release();
+    await reloading;
+    expect(fixture.views).toHaveLength(2);
     expect(fixture.views.at(-1)?.webContents.loaded).toEqual([route('generation-2').url]);
     expect(fixture.views.at(-1)?.bounds).toEqual({ x: 20, y: 40, width: 200, height: 160 });
     expect(fixture.window.added.at(-1)).toBe(fixture.views.at(-1));
   });
 
-  it('re-resolves one candidate identity when it becomes the stable Ready route', async () => {
-    let ready = false;
+  it('reloads afresh when the same generation and route move from the candidate to the published revision', async () => {
+    const candidate = 'http://candidate-design.localhost:4000';
+    const ready = 'http://ready-design.localhost:4000';
     const fixture = createFixture({}, async (input) => {
-      const origin = ready
-        ? 'http://ready-design.localhost:4000'
-        : 'http://candidate-design.localhost:4000';
-      return { ...input, url: `${origin}/`, origin };
+      const origin = input.revision === designCanvasRevision('generation-2', true) ? ready : candidate;
+      return { ...resolvedRoute(input), url: `${origin}/`, origin };
     });
     fixture.host.attachWindow(fixture.window);
-    await fixture.host.show({
-      designId: 'design-1',
-      ...identity('generation-2'),
-      requestId: 1,
-      bounds: { x: 0, y: 0, width: 100, height: 100 }
-    });
-    expect(fixture.views[0]?.webContents.loaded).toEqual([
-      'http://candidate-design.localhost:4000/'
-    ]);
-
-    const lease = await fixture.host.begin({
-      designId: 'design-1',
-      candidate: identity('generation-2'),
-      replaced: identity('generation-1')
-    });
-    ready = true;
-    await lease.commit();
-
-    expect(fixture.views.at(-1)?.webContents.loaded).toEqual([
-      'http://ready-design.localhost:4000/'
-    ]);
-    expect(fixture.session.clearedStorage).toContainEqual(
-      expect.objectContaining({ origin: 'http://candidate-design.localhost:4000' })
+    await fixture.host.show(showRequest({ requestId: 1, target: identity('generation-2') }));
+    const candidateView = fixture.views[0];
+    expect(candidateView.webContents.loaded).toEqual([`${candidate}/`]);
+    candidateView.webContents.openWindow?.({ url: 'https://old.example.com/docs' });
+    candidateView.webContents.openWindow?.({ url: 'https://example.com/docs' });
+    const [older, latest] = fixture.events.flatMap((event) =>
+      event.type === 'external-link-requested' ? [event.pendingId] : []
     );
+
+    await fixture.host.show(showRequest({ requestId: 2, target: identity('generation-2', true) }));
+
+    expect(candidateView.webContents.closed).toBe(true);
+    expect(fixture.window.removed).toContain(candidateView);
+    expect(fixture.session.clearedStorage).toContainEqual(
+      expect.objectContaining({ origin: candidate })
+    );
+    expect(fixture.routeRequests.at(-1)).toEqual(identity('generation-2', true));
+    expect(fixture.views).toHaveLength(2);
+    expect(fixture.views[1].webContents.loaded).toEqual([`${ready}/`]);
+    expect(fixture.views[1].visible).toBe(true);
+    expect(fixture.session.request(`${candidate}/app.js`, 'script', fixture.views[1].webContents.id)).toBe(false);
+    expect(fixture.session.request(`${ready}/app.js`, 'script', fixture.views[1].webContents.id)).toBe(true);
+    // Only the newest link the Design asked to open survives the reload.
+    await expect(fixture.host.approveExternal({ designId: 'design-1', pendingId: older })).resolves.toBe(false);
+    await expect(fixture.host.approveExternal({ designId: 'design-1', pendingId: latest })).resolves.toBe(true);
+    expect(fixture.externalUrls).toEqual(['https://example.com/docs']);
+  });
+
+  it('loads only the newest revision the page asks for while a reload waits, releasing the superseded lease', async () => {
+    const closed: string[] = [];
+    const held = holdRevision(identity('generation-2').revision, leased(closed));
+    const fixture = createFixture({}, held.resolve);
+    fixture.host.attachWindow(fixture.window);
+    await showFirst(fixture);
+    const reloading = fixture.host.show(showRequest({ requestId: 2, target: identity('generation-2') }));
+    await vi.waitFor(() => expect(fixture.routeRequests).toHaveLength(2));
+
+    await fixture.host.show(showRequest({
+      requestId: 3, target: identity('generation-2', true), bounds: { x: 10, y: 20, width: 100, height: 80 }
+    }));
+    held.release();
+    await reloading;
+
+    expect(fixture.views.map((view) => view.webContents.loaded)).toEqual([
+      [route('generation-1').url],
+      [route('generation-2', true).url]
+    ]);
+    expect(closed).toContain(identity('generation-2').revision);
+    expect(fixture.routeRequests.map((request) => request.revision)).toEqual([
+      identity('generation-1').revision,
+      identity('generation-2').revision,
+      identity('generation-2', true).revision
+    ]);
+    expect(fixture.views[1].visible).toBe(true);
+    expect(fixture.views[1].bounds).toEqual({ x: 20, y: 40, width: 200, height: 160 });
   });
 
   it('does not attach a queued canvas after a newer renderer hide request', async () => {
-    const fixture = createFixture();
+    const closed: string[] = [];
+    const held = holdRevision(identity('generation-2').revision, leased(closed));
+    const fixture = createFixture({}, held.resolve);
     fixture.host.attachWindow(fixture.window);
     await showFirst(fixture);
-    const lease = await fixture.host.begin({
-      designId: 'design-1',
-      candidate: identity('generation-2'),
-      replaced: identity('generation-1')
-    });
+    const reloading = fixture.host.show(showRequest({ requestId: 2, target: identity('generation-2') }));
+    await vi.waitFor(() => expect(fixture.routeRequests).toHaveLength(2));
 
-    await fixture.host.show({
-      designId: 'design-1', ...identity('generation-2'), requestId: 2,
-      bounds: { x: 10, y: 20, width: 100, height: 80 }
-    });
-    fixture.host.hide({ designId: 'design-1', requestId: 3 });
-    await lease.commit();
+    await fixture.host.show(showRequest({
+      requestId: 3, target: identity('generation-2'), bounds: { x: 10, y: 20, width: 100, height: 80 }
+    }));
+    fixture.host.hide({ designId: 'design-1', requestId: 4 });
+    held.release();
+    await reloading;
 
     expect(fixture.views).toHaveLength(1);
     expect(fixture.views[0].webContents.closed).toBe(true);
     expect(fixture.session.request(route('generation-2').url, 'mainFrame', 1)).toBe(false);
     expect(fixture.window.added).toHaveLength(1);
+    expect(closed).toContain(identity('generation-2').revision);
+  });
+
+  // The canvas takes no address but a loopback one from this computer's host.
+  it.each<[string, (input: DesignCanvasRouteIdentity) => DesignCanvasHeldRoute]>([
+    ['another machine over https', (input) => ({ ...resolvedRoute(input), url: 'https://preview.example.com/', origin: 'https://preview.example.com' })],
+    ['another machine over http', (input) => ({ ...resolvedRoute(input), url: 'http://preview.example.com/', origin: 'http://preview.example.com' })],
+    ['loopback over https', (input) => ({ ...resolvedRoute(input), url: 'https://app.preview.localhost/', origin: 'https://app.preview.localhost' })],
+    ['credentials', (input) => ({ ...resolvedRoute(input), url: 'http://person:secret@127.0.0.1:4000/', origin: 'http://127.0.0.1:4000' })]
+  ])('refuses a route on %s and releases its lease', async (_case, answer) => {
+    const close = vi.fn(async () => undefined);
+    const fixture = createFixture({}, async (input) => ({ ...answer(input), networkLease: { proxyUrl: 'http://127.0.0.1:9', close } }));
+    fixture.host.attachWindow(fixture.window);
+
+    await expect(fixture.host.show(showRequest({ requestId: 1 }))).rejects.toThrow('unsafe');
+
+    expect(fixture.views).toEqual([]);
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('destroys and denies the previous Design when another Design is shown', async () => {
@@ -342,12 +454,12 @@ describe('DesignCanvasHost', () => {
     fixture.host.attachWindow(fixture.window);
     await showFirst(fixture);
     const firstView = fixture.views[0];
-    const second = { taskId: 'design-2', generationId: 'generation-2', routeId: 'app' };
+    const second = designTwo();
 
-    await fixture.host.show({
-      designId: 'design-2', ...second, requestId: 2,
+    await fixture.host.show(showRequest({
+      designId: 'design-2', target: second, requestId: 2,
       bounds: { x: 10, y: 20, width: 100, height: 80 }
-    });
+    }));
 
     expect(firstView.webContents.closed).toBe(true);
     expect(firstView.visible).toBe(false);
@@ -362,14 +474,12 @@ describe('DesignCanvasHost', () => {
     const fixture = createFixture();
     fixture.host.attachWindow(fixture.window);
 
-    const firstShow = fixture.host.show({
-      designId: 'design-1', ...identity('generation-1'), requestId: 1,
-      bounds: { x: 5, y: 10, width: 80, height: 60 }
-    });
-    await fixture.host.show({
-      designId: 'design-1', ...identity('generation-1'), requestId: 2,
-      bounds: { x: 10, y: 20, width: 100, height: 80 }
-    });
+    const firstShow = fixture.host.show(showRequest({
+      requestId: 1, bounds: { x: 5, y: 10, width: 80, height: 60 }
+    }));
+    await fixture.host.show(showRequest({
+      requestId: 2, bounds: { x: 10, y: 20, width: 100, height: 80 }
+    }));
     await firstShow;
 
     expect(fixture.views).toHaveLength(1);
@@ -381,15 +491,13 @@ describe('DesignCanvasHost', () => {
     const fixture = createFixture();
     fixture.host.attachWindow(fixture.window);
 
-    const oldRendererShow = fixture.host.show({
-      designId: 'design-1', ...identity('generation-1'), requestId: 1,
-      bounds: { x: 5, y: 10, width: 80, height: 60 }
-    });
+    const oldRendererShow = fixture.host.show(showRequest({
+      requestId: 1, bounds: { x: 5, y: 10, width: 80, height: 60 }
+    }));
     fixture.window.listeners.get('did-start-navigation')?.();
-    await fixture.host.show({
-      designId: 'design-1', ...identity('generation-1'), requestId: 1,
-      bounds: { x: 10, y: 20, width: 100, height: 80 }
-    });
+    await fixture.host.show(showRequest({
+      requestId: 1, bounds: { x: 10, y: 20, width: 100, height: 80 }
+    }));
     await oldRendererShow;
 
     expect(fixture.views).toHaveLength(1);
@@ -468,17 +576,15 @@ describe('DesignCanvasHost', () => {
     await showFirst(fixture);
     const view = fixture.views[0];
 
-    await fixture.host.show({
-      designId: 'design-1', taskId: 'design-1', generationId: 'generation-1', routeId: 'app',
+    await fixture.host.show(showRequest({
       requestId: 2, bounds: { x: Number.NaN, y: 0, width: 10, height: 10 }
-    });
+    }));
     expect(view.visible).toBe(false);
     expect(view.webContents.closed).toBe(true);
     expect(fixture.session.request(route('generation-1').url, 'mainFrame', view.webContents.id)).toBe(false);
-    await fixture.host.show({
-      designId: 'design-1', taskId: 'design-1', generationId: 'generation-1', routeId: 'app',
+    await fixture.host.show(showRequest({
       requestId: 1, bounds: { x: 0, y: 0, width: 50, height: 50 }
-    });
+    }));
     expect(view.visible).toBe(false);
 
     fixture.window.close();
@@ -488,18 +594,12 @@ describe('DesignCanvasHost', () => {
   it('accepts a fresh request sequence after a window is reopened', async () => {
     const fixture = createFixture();
     fixture.host.attachWindow(fixture.window);
-    await fixture.host.show({
-      designId: 'design-1', ...identity('generation-1'), requestId: 20,
-      bounds: { x: 0, y: 0, width: 100, height: 100 }
-    });
+    await fixture.host.show(showRequest({ requestId: 20 }));
     fixture.window.close();
 
     const reopened = new FakeWindow();
     fixture.host.attachWindow(reopened);
-    await fixture.host.show({
-      designId: 'design-1', ...identity('generation-1'), requestId: 0,
-      bounds: { x: 0, y: 0, width: 100, height: 100 }
-    });
+    await fixture.host.show(showRequest({ requestId: 0 }));
 
     expect(fixture.views.at(-1)?.webContents.loaded).toEqual([route('generation-1').url]);
     expect(reopened.added).toEqual([fixture.views.at(-1)]);
@@ -586,41 +686,90 @@ describe('normalizeDesignCanvasBounds', () => {
   });
 });
 
-function identity(generationId: string) {
-  return { taskId: 'design-1', generationId, routeId: 'app' };
+type RouteAnswer = (input: DesignCanvasRouteIdentity) => Promise<DesignCanvasHeldRoute>;
+
+/** The canvas revision of a generation: its candidate, or the same generation once published. */
+function identity(generationId: string, published = false): DesignCanvasRouteIdentity {
+  return {
+    taskId: 'design-1',
+    generationId,
+    routeId: 'app',
+    revision: designCanvasRevision(generationId, published)
+  };
 }
 
-function route(generationId: string): DesignCanvasResolvedRoute {
-  return resolvedRoute(identity(generationId));
+function designTwo(): DesignCanvasRouteIdentity {
+  return {
+    taskId: 'design-2',
+    generationId: 'generation-2',
+    routeId: 'app',
+    revision: designCanvasRevision('generation-2', false)
+  };
 }
 
-function resolvedRoute(identity: {
-  taskId: string;
-  generationId: string;
-  routeId: string;
-}): DesignCanvasResolvedRoute {
-  const origin = `http://${identity.routeId}.${identity.taskId}.preview.localhost:4000`;
-  return { ...identity, url: `${origin}/`, origin };
+function route(generationId: string, published = false): DesignCanvasHeldRoute {
+  return resolvedRoute(identity(generationId, published));
+}
+
+/** This computer's route for a revision; each revision has its own address to tell loads apart. */
+function resolvedRoute(input: DesignCanvasRouteIdentity): DesignCanvasHeldRoute {
+  const origin = `http://${input.routeId}.${input.taskId}.preview.localhost:4000`;
+  return {
+    taskId: input.taskId,
+    generationId: input.generationId,
+    routeId: input.routeId,
+    revision: input.revision,
+    url: `${origin}/?revision=${input.revision}`,
+    origin
+  };
+}
+
+function leased(closed: string[]): RouteAnswer {
+  return async (input) => ({
+    ...resolvedRoute(input),
+    networkLease: { proxyUrl: 'http://127.0.0.1:9', close: async () => { closed.push(input.revision); } }
+  });
+}
+
+/** A host whose answer for one revision waits until the test releases it, as a slow host's would. */
+function holdRevision(revision: string, answer: RouteAnswer = async (input) => resolvedRoute(input)) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  const resolve: RouteAnswer = async (input) => {
+    if (input.revision === revision) await released;
+    return answer(input);
+  };
+  return { resolve, release: () => release() };
+}
+
+function showRequest(input: {
+  requestId: number;
+  target?: DesignCanvasRouteIdentity;
+  bounds?: DesignCanvasBounds;
+  designId?: string;
+}): DesignCanvasShowInput {
+  return {
+    designId: input.designId ?? 'design-1',
+    ...(input.target ?? identity('generation-1')),
+    requestId: input.requestId,
+    bounds: input.bounds ?? { x: 0, y: 0, width: 100, height: 100 }
+  };
 }
 
 async function showFirst(fixture: ReturnType<typeof createFixture>): Promise<void> {
-  await fixture.host.show({
-    designId: 'design-1', ...identity('generation-1'), requestId: 1,
-    bounds: { x: 0, y: 0, width: 100, height: 100 }
-  });
+  await fixture.host.show(showRequest({ requestId: 1 }));
 }
 
 function createFixture(
   timing: { workerStopTimeoutMs?: number; workerPollIntervalMs?: number } = {},
-  resolveRoute: (
-    identity: DesignCanvasRouteIdentity
-  ) => Promise<DesignCanvasResolvedRoute> = async (input) => resolvedRoute(input)
+  resolveRoute: RouteAnswer = async (input) => resolvedRoute(input)
 ) {
   const partitions: string[] = [];
   const viewOptions: Array<Record<string, unknown>> = [];
   const views: FakeView[] = [];
   const events: DesignCanvasHostEvent[] = [];
   const externalUrls: string[] = [];
+  const routeRequests: DesignCanvasRouteIdentity[] = [];
   const session = new FakeSession();
   const sessions = [session];
   const window = new FakeWindow();
@@ -645,12 +794,15 @@ function createFixture(
   };
   const host = new DesignCanvasHost({
     runtime,
-    resolveRoute,
+    resolveRoute: (input) => {
+      routeRequests.push(input);
+      return resolveRoute(input);
+    },
     emit(event) { events.push(event); },
     ...timing
   });
   return {
-    host, runtime, session, sessions, window, partitions, viewOptions, views, events, externalUrls
+    host, runtime, session, sessions, window, partitions, viewOptions, views, events, externalUrls, routeRequests
   };
 }
 

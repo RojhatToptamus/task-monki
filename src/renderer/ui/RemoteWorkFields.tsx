@@ -21,7 +21,7 @@ import { formatShortAge } from '../model/timeAgo';
  * searched on the platform, that also takes a pasted link or number.
  */
 export function RemoteWorkFields({
-  kind, provider: checkoutProvider, listing, loading, error, selected, locked, query, onQuery, onSelect, onRemote, onRetry, repositoryName
+  kind, provider: checkoutProvider, listing, loading, error, problemId, selected, locked, query, onQuery, onSelect, onRemote, onRetry, repositoryName
 }: {
   kind: RemoteWorkKind;
   /** The checkout's platform, which names things while the list loads. */
@@ -30,13 +30,16 @@ export function RemoteWorkFields({
   loading: boolean;
   /** The request itself failed; a platform problem arrives as `listing.unavailable`. */
   error?: string;
+  /** The id of where the list says why it holds nothing, for the control it also holds to name. */
+  problemId?: string;
   selected?: RemoteWorkSummary;
   locked: boolean;
   query: string;
   onQuery(value: string): void;
   onSelect(item: RemoteWorkSummary | undefined): void;
   onRemote(remote: RemoteRepositoryRef): void;
-  onRetry(): void;
+  /** Reads the list again; none where nothing can read it now, such as a runner that is away. */
+  onRetry?(): void;
   repositoryName?: string;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
@@ -49,10 +52,9 @@ export function RemoteWorkFields({
   const code = error ? 'FAILED' : listing?.unavailable?.code;
   // A query names another item or repository: searching again is the way out.
   const queryProblem = code === 'OTHER_REPOSITORY' || code === 'WRONG_KIND' || code === 'NOT_FOUND';
-  const retryable = Boolean(problem) && !queryProblem && code !== 'NO_REMOTE';
+  const retryable = Boolean(problem && onRetry) && !queryProblem && code !== 'NO_REMOTE';
   // A problem no search can fix holds the field; a failed request may be the query's own, so the field stays open.
-  const searchCannotHelp = code === 'NO_REMOTE' || code === 'CLI_MISSING' || code === 'SIGNED_OUT';
-  const signIn = code === 'SIGNED_OUT' ? `${provider === 'GITLAB' ? 'glab' : 'gh'} auth login` : undefined;
+  const searchCannotHelp = code === 'NO_REMOTE' || code === 'SIGNED_OUT';
   // Picking another item swaps the existing task for the search, which takes the focus once it is back.
   useEffect(() => {
     if (selected?.existingTaskId) existingButtonRef.current?.focus();
@@ -156,8 +158,8 @@ export function RemoteWorkFields({
             </span>
           </button>;
         })}
-        {problem ? <div className="tm-error remote-work__problem" role="alert">
-          <span>{problem}{signIn ? <> Run <code>{signIn}</code>.</> : null}</span>
+        {problem ? <div id={problemId} className="tm-error remote-work__problem" role="alert">
+          <span>{problem}</span>
           {retryable ? <button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button> : null}
         </div>
           : loading && items.length === 0 ? <p className="import-work__empty" role="status">Loading {label.toLowerCase()}s…</p>

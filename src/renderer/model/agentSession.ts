@@ -1,4 +1,5 @@
-import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord, type AgentReviewGateProjection, type ReviewRequestRecord, type ReviewResponseAnswer, type RunRecord, type TaskInstruction, type InteractionRequestRecord } from '../../shared/contracts';
+import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord, type AgentReviewGateProjection, type ReviewRequestRecord, type ReviewResponseAnswer, type RunRecord, type Task, type TaskInstruction, type InteractionRequestRecord, type DomainEvent } from '../../shared/contracts';
+import { openSessionPerson, startersOf } from '../../shared/turnOwners';
 import { buildRunActivityProjection } from './runActivity';
 import { buildOverviewRunActivityRows, type OverviewActivityRow } from './overviewRunActivity';
 import { pluralize } from './formatting';
@@ -9,17 +10,32 @@ export type SessionStep =
 
 export type SessionEntry =
   /** An agent message replying to a review request carries its answers, taken out of its text. */
-  | { key: string; at: string; kind: 'message'; author: 'You' | 'Agent'; text: string; status?: string; answers?: ReviewResponseAnswer[] }
+  | {
+    key: string; at: string; kind: 'message'; author: 'You' | 'Agent'; text: string; status?: string; answers?: ReviewResponseAnswer[];
+    /** The verified person whose words a message is, when not this profile's own user (a teammate's request, a driver through the hub). */
+    from?: string;
+  }
   | { key: string; at: string; kind: 'steps'; steps: SessionStep[] }
   | { key: string; at: string; kind: 'interaction'; interaction: InteractionRequestRecord }
   | { key: string; at: string; kind: 'plan'; plan: AgentPlanRevisionRecord };
+
+/** Words of one provider item streamed since the last read (`liveOutput`). */
+export interface LiveMessage {
+  /** The provider item the words belong to: its stored item's `providerItemId`. */
+  itemId: string;
+  text: string;
+  at: string;
+  /** How much text the stored item held when these words began; a read of it with other text replaces them. */
+  after: number;
+}
 
 export type SessionTurnState = 'active' | 'completed' | 'stopped' | 'failed' | 'interrupted';
 
 export type SessionTurnOpener =
   /** A follow-up sent from the Review tab carries its request item by item. */
-  | { kind: 'prompt'; key: string; text: string; at: string; reviewRequest?: ReviewRequestRecord }
-  | { kind: 'marker'; key: string; label: string; at: string };
+  | { kind: 'prompt'; key: string; text: string; at: string; reviewRequest?: ReviewRequestRecord; from?: string }
+  /** A turn asked for without words: retried or continued, by `from` where a person did it elsewhere. */
+  | { kind: 'marker'; key: string; label: string; at: string; from?: string };
 
 export interface SessionTurn {
   key: string;
@@ -29,6 +45,11 @@ export interface SessionTurn {
   state: SessionTurnState;
   durationMs?: number;
   answer?: string;
+  /**
+   * Another person's unshared turn, read as one row: who started it, as its start names
+   * them; its row says when, how it ended and its changes, and nothing it said.
+   */
+  summary?: { from?: string };
 }
 
 const ACTIVE_RUN_STATUSES = new Set<RunRecord['status']>(['QUEUED', 'STARTING', 'RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT', 'INTERRUPTING']);
@@ -44,22 +65,39 @@ export function isActiveRunStatus(status: RunRecord['status']): boolean {
  */
 export function sessionTurn(run: RunRecord, items: AgentItemRecord[], instructions: TaskInstruction[], options: {
   prompt?: string;
+  /** Who wrote `prompt`, where that is another person: a shared task's creator. */
+  promptFrom?: string;
   /** The issue a task without a request of its own was opened from; its first turn starts from it. */
   openedFrom?: string;
   cwd?: string; plans?: AgentPlanRevisionRecord[]; interactions?: InteractionRequestRecord[];
+  /** The person who asked for this turn, as its start names them (`runStarters`). */
+  startedBy?: string;
+  /** The turn is read as one row (`TaskDetailPage.summaryRunIds`). */
+  summary?: boolean;
+  /** The agent's words streamed since the last read (`liveOutput`). */
+  live?: readonly LiveMessage[];
 } = {}): SessionTurn {
+  if (options.summary) {
+    const state = turnState(run);
+    const end = run.endedAt ?? (state === 'active' ? undefined : run.lastEventAt);
+    return { key: run.id, run, entries: [], state, durationMs: end ? workedMs(run.startedAt, Date.parse(end)) : undefined,
+      summary: options.startedBy ? { from: options.startedBy } : {} };
+  }
   const runInstructions = instructions.filter((item) => item.runId === run.id);
   const authored = runInstructions.find((item) => item.mode !== 'STEER');
   const opener: SessionTurnOpener | undefined = authored
-    ? { kind: 'prompt', key: authored.id, text: authored.text, at: run.startedAt, ...(authored.reviewRequest ? { reviewRequest: authored.reviewRequest } : {}) }
+    ? {
+      kind: 'prompt', key: authored.id, text: authored.text, at: run.startedAt,
+      ...(authored.reviewRequest ? { reviewRequest: authored.reviewRequest } : {}), ...(authored.author ? { from: authored.author.displayName } : {})
+    }
     : options.openedFrom && !options.prompt?.trim() ? { kind: 'marker', key: `${run.id}:marker`, label: options.openedFrom, at: run.startedAt }
-    : options.prompt !== undefined ? { kind: 'prompt', key: `${run.id}:prompt`, text: options.prompt, at: run.startedAt }
-    : run.mode === 'RETRY' ? { kind: 'marker', key: `${run.id}:marker`, label: 'Retried', at: run.startedAt }
-    : run.mode === 'FOLLOW_UP' ? { kind: 'marker', key: `${run.id}:marker`, label: 'Continued', at: run.startedAt }
+    : options.prompt !== undefined ? { kind: 'prompt', key: `${run.id}:prompt`, text: options.prompt, at: run.startedAt, ...(options.promptFrom ? { from: options.promptFrom } : {}) }
+    : run.mode === 'RETRY' ? { kind: 'marker', key: `${run.id}:marker`, label: 'Retried', at: run.startedAt, ...(options.startedBy ? { from: options.startedBy } : {}) }
+    : run.mode === 'FOLLOW_UP' ? { kind: 'marker', key: `${run.id}:marker`, label: 'Continued', at: run.startedAt, ...(options.startedBy ? { from: options.startedBy } : {}) }
     : undefined;
   // A review is a detached gate; its findings belong to the review surface.
   const steps = run.mode === 'REVIEW' ? []
-    : sessionEntries(run, items, runInstructions.filter((item) => item.mode === 'STEER'), options.cwd, options.plans, options.interactions);
+    : sessionEntries(run, items, runInstructions.filter((item) => item.mode === 'STEER'), options.cwd, options.plans, options.interactions, options.live);
   const entries = authored?.reviewRequest ? withReviewAnswers(steps, authored.reviewRequest) : steps;
   const state = turnState(run);
   const end = run.endedAt ?? (state === 'active' ? undefined : run.lastEventAt);
@@ -112,13 +150,23 @@ function withReviewAnswers(entries: SessionEntry[], request: ReviewRequestRecord
   });
 }
 
-export function sessionEntries(run: RunRecord, items: AgentItemRecord[], steers: TaskInstruction[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = []): SessionEntry[] {
+/** An agent message item's text; empty for any other item. */
+export function agentMessageText(item: AgentItemRecord | undefined): string {
+  const text = item?.type === 'AGENT_MESSAGE' ? (item.payload as { text?: unknown } | null)?.text : undefined;
+  return typeof text === 'string' ? text : '';
+}
+
+/**
+ * A run's entries in the order observed. Words streamed since the last read (`streamed`) continue the
+ * stored message they belong to, or stand after everything else until it is stored.
+ */
+export function sessionEntries(run: RunRecord, items: AgentItemRecord[], steers: TaskInstruction[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = []): SessionEntry[] {
   const questions = interactions.filter((interaction) => interaction.runId === run.id && interaction.type === 'USER_INPUT');
   const questionItemIds = new Set(questions.flatMap((interaction) => interaction.providerItemId ? [interaction.providerItemId] : []));
   const runItems = items.filter((item) => item.runId === run.id && !questionItemIds.has(item.providerItemId));
   const live = isActiveRunStatus(run.status);
   const entries: Array<SessionEntry | SessionStep> = steers.map((item) => ({
-    key: item.id, at: item.createdAt, kind: 'message', author: 'You', text: item.text,
+    key: item.id, at: item.createdAt, kind: 'message', author: 'You', text: item.text, ...(item.author ? { from: item.author.displayName } : {}),
     status: ({ SENDING: 'Sending now…', SUBMITTED: undefined, FAILED: 'Not delivered', UNCERTAIN: 'Delivery uncertain', QUEUED: 'Queued', HELD: 'Held' } as const)[item.status]
   }));
   for (const interaction of questions) {
@@ -134,9 +182,9 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], steers:
         active: live && item.status !== 'COMPLETED', seconds: reasoningSeconds(item) });
     }
     if (item.type !== 'AGENT_MESSAGE') continue;
-    const payload = item.payload as { text?: unknown } | null;
-    if (typeof payload?.text !== 'string' || !payload.text.trim()) continue;
-    entries.push({ key: item.id, at: item.createdAt, kind: 'message', author: 'Agent', text: payload.text });
+    const text = agentMessageText(item) + (streamed.find((message) => message.itemId === item.providerItemId)?.text ?? '');
+    if (!text.trim()) continue;
+    entries.push({ key: item.id, at: item.createdAt, kind: 'message', author: 'Agent', text });
   }
   // Providers may project the entire streamed response as the final message.
   // Keep a distinct final answer, but do not repeat messages already displayed.
@@ -172,6 +220,10 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], steers:
     const previous = grouped.at(-1);
     if (previous?.kind === 'steps') previous.steps.push(entry);
     else grouped.push({ key: `steps:${entry.key}`, at: entry.at, kind: 'steps', steps: [entry] });
+  }
+  for (const message of streamed) {
+    if (runItems.some((item) => item.type === 'AGENT_MESSAGE' && item.providerItemId === message.itemId)) continue;
+    grouped.push({ key: `live:${message.itemId}`, at: message.at, kind: 'message', author: 'Agent', text: message.text });
   }
   return grouped;
 }
@@ -323,12 +375,15 @@ export function reviewTurnOutcome(
   }
 }
 
-/** A terminal run marks where a stale active step ended without changing provider steps. */
-export function planMarker(run: RunRecord, plan: AgentPlanRevisionRecord): { index: number; kind: 'failed' | 'stopped' | 'unfinished' } | undefined {
-  if (isActiveRunStatus(run.status)) return undefined;
+/**
+ * A run that failed or was stopped marks the step it ended on, without changing provider steps; a
+ * completed run's plan carries no verdict of its own.
+ */
+export function planMarker(run: RunRecord, plan: AgentPlanRevisionRecord): { index: number; kind: 'failed' | 'stopped' } | undefined {
+  if (isActiveRunStatus(run.status) || run.status === 'COMPLETED') return undefined;
   const index = plan.steps.findIndex((step) => step.status === 'IN_PROGRESS');
   if (index < 0) return undefined;
-  return { index, kind: run.status === 'COMPLETED' ? 'unfinished' : run.status === 'INTERRUPTED' ? 'stopped' : 'failed' };
+  return { index, kind: run.status === 'INTERRUPTED' ? 'stopped' : 'failed' };
 }
 
 export function formatElapsed(ms: number): string {
@@ -352,4 +407,34 @@ function reasoningSeconds(item: AgentItemRecord): number | undefined {
   const start = Date.parse(item.providerStartedAt ?? item.createdAt);
   const end = Date.parse(item.providerCompletedAt ?? (item.status === 'COMPLETED' ? item.updatedAt : ''));
   return Number.isFinite(start) && Number.isFinite(end) && end >= start ? Math.round((end - start) / 1000) : undefined;
+}
+
+/**
+ * Who asked for each turn, by run: the person a turn's start names, where they asked for it
+ * through a hub. A turn the runner's own desktop started names no one.
+ */
+export function runStarters(events: readonly Pick<DomainEvent, 'type' | 'runId' | 'actor'>[]): ReadonlyMap<string, string> {
+  return new Map([...startersOf(events)].map(([runId, person]) => [runId, person.displayName]));
+}
+
+/**
+ * What a runner task's conversation is to `personId`: whether they started a turn there;
+ * whether their next message starts a new session, the open one being another person's or no
+ * one's; and whether the turn under way is another person's, which they stop or queue a message
+ * behind and never add to. On This computer no turn names a person, and there is no `personId`.
+ */
+export function conversationOwnership(input: {
+  task: Pick<Task, 'currentAgentSessionId'>;
+  runs: readonly RunRecord[];
+  events: readonly Pick<DomainEvent, 'type' | 'runId' | 'actor'>[];
+  run?: Pick<RunRecord, 'id' | 'status'>;
+  personId: string;
+}): { ownsTurns: boolean; startsSession: boolean; othersTurn: boolean } {
+  const starters = startersOf(input.events);
+  const runner = input.run && isActiveRunStatus(input.run.status) ? starters.get(input.run.id)?.personId : undefined;
+  return {
+    ownsTurns: [...starters.values()].some((person) => person.personId === input.personId),
+    startsSession: Boolean(input.task.currentAgentSessionId) && openSessionPerson(input.task, input.runs, starters) !== input.personId,
+    othersTurn: runner !== undefined && runner !== input.personId
+  };
 }

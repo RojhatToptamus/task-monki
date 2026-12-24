@@ -2,6 +2,11 @@ import type { AppUpdateEvent } from '../../shared/contracts';
 
 export interface UpdateRefreshScheduler {
   request(): void;
+  /**
+   * Reads now and resolves when a read that started after this call ends: a read an event already
+   * scheduled runs at once and serves both, so a step and its own events read once, not twice.
+   */
+  now(): Promise<void>;
   cancelPending(): void;
   dispose(): void;
 }
@@ -40,7 +45,6 @@ export function taskDataRefreshPlan(
     return { board: false, detail: 'NONE' };
   }
   if (
-    event.type === 'agent.goal.updated' ||
     event.type === 'run.diagnostic' ||
     event.type === 'prompt.refined'
   ) {
@@ -105,6 +109,8 @@ export function createUpdateRefreshScheduler({
   let pending = false;
   let timer: unknown;
   let inFlight: Promise<void> | undefined;
+  // Callers of now() waiting for the next read to start and end.
+  let waiting: Array<() => void> = [];
 
   const schedule = () => {
     if (disposed || timer || inFlight) {
@@ -119,6 +125,8 @@ export function createUpdateRefreshScheduler({
       return;
     }
     pending = false;
+    const served = waiting;
+    waiting = [];
     const current = refresh();
     inFlight = current;
     void current
@@ -127,13 +135,15 @@ export function createUpdateRefreshScheduler({
         if (inFlight === current) {
           inFlight = undefined;
         }
-        if (pending) {
-          schedule();
-        }
+        for (const resolve of served) resolve();
+        if (pending && waiting.length) run();
+        else if (pending) schedule();
       });
   };
 
   const cancelPending = () => {
+    // A caller of now() still gets its read.
+    if (waiting.length) return;
     pending = false;
     if (timer) {
       clearTimer(timer);
@@ -149,10 +159,23 @@ export function createUpdateRefreshScheduler({
       pending = true;
       schedule();
     },
+    now() {
+      if (disposed) return Promise.resolve();
+      pending = true;
+      const done = new Promise<void>((resolve) => waiting.push(resolve));
+      if (timer) {
+        clearTimer(timer);
+        timer = undefined;
+      }
+      if (!inFlight) run();
+      return done;
+    },
     cancelPending,
     dispose() {
       disposed = true;
       cancelPending();
+      for (const resolve of waiting) resolve();
+      waiting = [];
     }
   };
 }

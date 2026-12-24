@@ -12,8 +12,7 @@ import type {
   DiscourseContextSelection,
   DiscourseMentionCatalogSnapshot,
   DiscourseMessageRecord,
-  DiscourseResponseWaveRecord,
-  DiscourseWavePolicy
+  DiscourseResponseWaveRecord
 } from '../../shared/discourse';
 import type { AgentRuntimeCatalog } from '../../shared/agent';
 import { projectAgentExecutionSupport } from '../../shared/agentExecutionSupport';
@@ -26,12 +25,6 @@ import { repositoryDisplayPath } from './repositories';
 export interface DiscourseResponseReadiness {
   ready: boolean;
   requirement: string;
-}
-
-export interface DiscourseResponseModeOption {
-  policy: DiscourseDefaultPolicy;
-  label: string;
-  description: string;
 }
 
 export interface DiscourseWorkspaceLayout {
@@ -47,17 +40,6 @@ export function discourseWorkspaceLayout(width: number): DiscourseWorkspaceLayou
     compact: width < COMPACT_DISCOURSE_WORKSPACE_WIDTH,
     collapseHistoryForInspector: width < DOCKED_DISCOURSE_INSPECTOR_WIDTH
   };
-}
-
-/** Stable composer copy shared by the mode menu and conversation inspector. */
-export const DISCOURSE_RESPONSE_MODE_OPTIONS: readonly DiscourseResponseModeOption[] = [
-  { policy: 'NONE', label: 'Notes', description: 'Write without agents.' },
-  { policy: 'CHAT', label: 'Chat', description: 'Talk with an agent.' }
-];
-
-/** Older modes are historical data, not choices for the next message. */
-export function discourseComposerPolicy(policy: DiscourseDefaultPolicy): 'CHAT' | 'NONE' {
-  return policy === 'NONE' ? 'NONE' : 'CHAT';
 }
 
 /** Archive and delete require the durable conversation runtime to be settled. */
@@ -80,22 +62,6 @@ export function retainedDiscourseComposerTokensAfterSend(
   return policy === 'NONE' ? [] : tokens.filter((token) => token.kind === 'AGENT' && token.entityId === mainProfileId).slice(0, 1);
 }
 
-export function discourseResponsePolicyLabel(
-  policy: DiscourseDefaultPolicy | DiscourseWavePolicy
-): string {
-  switch (policy) {
-    case 'NONE': return 'Notes';
-    case 'CHAT': return 'Chat';
-    case 'DIRECT': return 'Direct';
-    case 'PANEL': return 'Panel';
-    case 'TEAM': return 'Team';
-    case 'TARGETED_REVIEW': return 'Review';
-    case 'TARGETED_REPLY': return 'Reply';
-    case 'SYNTHESIS': return 'Synthesis';
-  }
-}
-
-
 /**
  * Keeps policy cardinality, availability, and runtime configuration in one
  * renderer-owned projection so every composer state applies the same response
@@ -117,9 +83,14 @@ export function discourseResponseReadiness(input: {
   return { ready: requirement.length === 0, requirement };
 }
 
+/**
+ * The catalog as the composer's mentions list it. Without `details` (a runner's) each entry
+ * is its name and kind: no repository's path, and no model, which the runner chooses.
+ */
 export function discourseMentionCandidates(
   catalog: DiscourseMentionCatalogSnapshot,
-  recent: readonly DiscourseDraftToken[] = []
+  recent: readonly DiscourseDraftToken[] = [],
+  { details = true }: { details?: boolean } = {}
 ): DiscourseMentionCandidate[] {
   const recentOrder = new Map(
     recent.map((token, index) => [`${token.kind}:${token.entityId}`, recent.length - index])
@@ -130,13 +101,13 @@ export function discourseMentionCandidates(
       id: entry.profile.id,
       label: entry.profile.displayName,
       description: entry.availability === 'AVAILABLE'
-        ? [roleLabel(entry.profile.roleTemplate), entry.resolvedSettings?.model ?? 'No model']
+        ? [roleLabel(entry.profile.roleTemplate), ...(details ? [entry.resolvedSettings?.model ?? 'No model'] : [])]
         : [entry.unavailableReason ?? 'Agent unavailable'],
-      searchAliases: [
+      searchAliases: details ? [
         entry.profile.roleTemplate,
         entry.resolvedSettings?.runtimeId ?? '',
         entry.resolvedSettings?.model ?? ''
-      ],
+      ] : [entry.profile.roleTemplate],
       available: entry.availability === 'AVAILABLE',
       recentOrdinal: recentOrder.get(`AGENT:${entry.profile.id}`)
     })),
@@ -153,8 +124,13 @@ export function discourseMentionCandidates(
       kind: 'REPOSITORY',
       id: repository.id,
       label: repository.displayName,
-      description: [repositoryDisplayPath(repository.displayPath), `${repository.taskCount} task${repository.taskCount === 1 ? '' : 's'}`, accessLabel(repository.accessMode)],
-      searchAliases: [repository.id, repository.displayPath],
+      description: [
+        // A runner's crosses its hub with no path.
+        ...(details && repository.displayPath ? [repositoryDisplayPath(repository.displayPath)] : []),
+        `${repository.taskCount} task${repository.taskCount === 1 ? '' : 's'}`,
+        accessLabel(repository.accessMode)
+      ],
+      searchAliases: details && repository.displayPath ? [repository.id, repository.displayPath] : [repository.id],
       available: repository.availability === 'AVAILABLE',
       recentOrdinal: recentOrder.get(`REPOSITORY:${repository.id}`)
     }))
@@ -403,10 +379,10 @@ export function findReplyTarget(
     : undefined;
 }
 
-export function visibleConversationSummaries(
-  conversations: readonly DiscourseConversationSummary[],
+export function visibleConversationSummaries<T extends DiscourseConversationSummary>(
+  conversations: readonly T[],
   query: string
-): DiscourseConversationSummary[] {
+): T[] {
   const normalized = normalize(query);
   return conversations.filter((conversation) =>
     !normalized || normalize(conversation.title).includes(normalized)
@@ -459,9 +435,9 @@ export function messageAuthorLabel(message: DiscourseMessageRecord): string {
 }
 
 /**
- * A normal completed answer is already durable as a transcript message. Team
- * review results and incomplete outcomes are not, so keep their receipts in
- * view even after a later answer wave settles. Only the first non-settled wave
+ * A completed answer is already durable as a transcript message. An
+ * incomplete outcome is not, so keep its receipt in view even after a later
+ * answer wave settles. Only the first non-settled wave
  * is shown because later waves are represented by its queued-follow-up count.
  */
 export function visibleDiscourseResponseWaves(
@@ -470,7 +446,7 @@ export function visibleDiscourseResponseWaves(
   const currentWave = aggregate.waves.find((wave) => wave.status !== 'SETTLED');
   return aggregate.waves.filter((wave) =>
     wave.id === currentWave?.id ||
-    (wave.status === 'SETTLED' && (wave.outcome !== 'COMPLETE' || (wave.policy === 'TEAM' && wave.policyVersion !== 2)))
+    (wave.status === 'SETTLED' && wave.outcome !== 'COMPLETE')
   );
 }
 
@@ -492,15 +468,7 @@ export function visibleDiscourseResponseWavePlacements(
   aggregate: Pick<DiscourseConversationAggregateRecord, 'waves'>,
   messages: readonly DiscourseMessageRecord[]
 ): DiscourseResponseWavePlacement[] {
-  // A checkpoint's continuation owns the next action. Its earlier comparison
-  // remains in the transcript, but must not keep asking an answered question.
-  const continuedWaveIds = new Set(aggregate.waves
-    .filter((wave) => wave.policy === 'TEAM' && wave.policyVersion === 2)
-    .flatMap((wave) => wave.sourceMessageIds.filter((id) => id !== wave.triggerMessageId))
-    .map((id) => messages.find((message) => message.id === id)?.waveId)
-    .filter((id) => id !== undefined));
   return visibleDiscourseResponseWaves(aggregate).flatMap((wave) => {
-    if (wave.status === 'SETTLED' && continuedWaveIds.has(wave.id)) return [];
     const waveMessage = messages.reduce<DiscourseMessageRecord | undefined>(
       (latest, message) =>
         message.waveId === wave.id && (!latest || message.ordinal > latest.ordinal)
@@ -526,15 +494,10 @@ export function discourseTerminalJobDetail(
     job.status === 'FAILED' || job.status === 'CANCELED' || job.status === 'CONTEXT_STALE'
   );
   if (!terminal) return undefined;
-  const work = terminal.role === 'CRITIQUE'
-    ? 'review'
-    : terminal.role === 'CORRECT'
-      ? 'correction'
-      : 'response';
   switch (terminal.status) {
-    case 'FAILED': return `${terminal.assignment.displayNameSnapshot}'s ${work} failed.`;
-    case 'CANCELED': return `${terminal.assignment.displayNameSnapshot}'s ${work} was canceled.`;
-    case 'CONTEXT_STALE': return `${terminal.assignment.displayNameSnapshot}'s ${work} used changed context and was not accepted.`;
+    case 'FAILED': return `${terminal.assignment.displayNameSnapshot}'s response failed.`;
+    case 'CANCELED': return `${terminal.assignment.displayNameSnapshot}'s response was canceled.`;
+    case 'CONTEXT_STALE': return `${terminal.assignment.displayNameSnapshot}'s response used changed context and was not accepted.`;
     default: return undefined;
   }
 }

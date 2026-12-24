@@ -53,6 +53,7 @@ function boardFixture(overrides: Partial<Board> = {}): Board {
     color: 'NEUTRAL',
     repositoryIds: [],
     workflowPhases: [],
+    locations: [],
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides

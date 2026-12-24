@@ -1,10 +1,9 @@
-import { restoreLegacyPreviewSchema } from '../../../testSupport/legacyPreviewSchema';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { AppSettingsStore } from '../../settings/AppSettingsStore';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../../testSupport/testDirectory';
+import { DISCOURSE_LIMITS } from '../../../shared/discourse';
 import type {
   AgentAssignmentSnapshot,
   ContextSnapshotRecord,
@@ -19,6 +18,45 @@ import { ManagedFileStore } from './ManagedFileStore';
 import { SqliteTaskAttachmentStore } from './SqliteTaskAttachmentStore';
 
 describe('SqliteDiscourseStore', () => {
+  // Unbounded, a conversation's changes and their receipts would grow without end. Bounded on every
+  // write, a wave that reaches the limit could never settle, and startup's recovery could not write
+  // its end.
+  it('refuses new work near maxEventsPerConversation and still settles the wave already started', async () => {
+    const fixture = await createFixture();
+    await createConversation(fixture.store);
+    const trigger = await fixture.store.appendHumanMessage({ conversationId: 'conversation-1', body: 'Plan a response.', clientMessageId: 'trigger-1' });
+    const before = await fixture.store.getConversation('conversation-1');
+    const assignment = assignmentFromRevision(before.participantRevisions[0]!);
+    const wave = answerWave(trigger.id, trigger.contextRevisionId!, assignment);
+    await fixture.store.createWave({ conversationId: 'conversation-1', expectedConversationRevision: before.conversation.recordRevision,
+      wave, jobs: [answerJob(trigger.id, assignment)], contextSnapshot: contextSnapshot(wave, trigger.ordinal), clientOperationId: wave.clientOperationId });
+    await fixture.store.close();
+    await fixture.database.close();
+    const edited = new DatabaseSync(fixture.databasePath);
+    edited.prepare('UPDATE discourse_conversations SET latest_event_sequence = ? WHERE id = ?').run(DISCOURSE_LIMITS.maxEventsPerConversation - 1, 'conversation-1');
+    edited.close();
+    const database = await AppDatabase.open(fixture.databasePath, { acquireLease: false });
+    const store = new SqliteDiscourseStore(database, new ManagedFileStore(path.join(path.dirname(fixture.databasePath), 'files')));
+    await store.init();
+
+    // Nothing new starts: a message, a rename.
+    await expect(store.appendHumanMessage({ conversationId: 'conversation-1', body: 'One more', clientMessageId: 'message-over' }))
+      .rejects.toThrow('records at most 100,000 changes');
+    await expect(store.renameConversation({ conversationId: 'conversation-1', title: 'Renamed',
+      expectedRevision: (await store.getConversation('conversation-1')).conversation.recordRevision, clientOperationId: 'rename-over' }))
+      .rejects.toThrow('records at most');
+    // What was started still ends, past the limit, and a read mark is kept.
+    const stored = (await store.getConversation('conversation-1')).waves[0]!;
+    await expect(store.updateWave({ conversationId: 'conversation-1', wave: { ...stored, recordRevision: stored.recordRevision + 1 },
+      expectedRevision: stored.recordRevision, clientOperationId: 'wave-past-limit' })).resolves.toMatchObject({ id: wave.id });
+    await expect(store.setConversationReadOrdinal({ conversationId: 'conversation-1', readOrdinal: trigger.ordinal,
+      expectedRevision: (await store.getConversation('conversation-1')).conversation.recordRevision, clientOperationId: 'read-past-limit' }))
+      .resolves.toMatchObject({ readOrdinal: trigger.ordinal });
+    expect((await store.getConversation('conversation-1')).conversation.title).not.toBe('Renamed');
+    await store.close();
+    await database.close();
+  });
+
   it('adopts message files atomically, survives restart, and deletes only the requested conversation files', async () => {
     const fixture = await createFixture();
     const managed = new ManagedFileStore(path.join(path.dirname(fixture.databasePath), 'files'));
@@ -73,52 +111,6 @@ describe('SqliteDiscourseStore', () => {
     await reopened.close();
     await database.close();
   });
-  it('upgrades conversation defaults without changing history, models, or an unsent draft', async () => {
-    const fixture = await createFixture();
-    const conversation = await createConversation(fixture.store);
-    const message = await fixture.store.appendHumanMessage({ conversationId: conversation.id,
-      body: 'Keep this question and its exact source.', clientMessageId: 'before-upgrade' });
-    const before = await fixture.store.getConversation(conversation.id);
-    const assignment = assignmentFromRevision(before.participantRevisions[0]!);
-    const wave = directWave(message.id, message.contextRevisionId!, assignment);
-    const job = directJob(message.id, assignment);
-    await fixture.store.createWave({ conversationId: conversation.id, expectedConversationRevision: before.conversation.recordRevision,
-      wave, jobs: [job], contextSnapshot: contextSnapshot(wave, message.ordinal), clientOperationId: wave.clientOperationId });
-    const draft = await fixture.store.saveDraft({ conversationId: conversation.id, policy: 'TEAM', body: 'My unfinished thought',
-      agentSelections: [{ agentProfileId: 'builtin.verifier', runtimeId: 'codex', modelId: 'unavailable-saved-model', reasoningEffort: 'high' }], tokens: [] });
-    const settings = new AppSettingsStore(fixture.database);
-    const saved = await settings.update({ discourseDefaults: { policy: 'TEAM', responderProfileIds: ['builtin.verifier'],
-      agents: draft.agentSelections } });
-    const history = await fixture.store.getConversation(conversation.id);
-    await fixture.store.close();
-    await fixture.database.close();
-    const previous = new DatabaseSync(fixture.databasePath);
-    restoreLegacyPreviewSchema(previous);
-    previous.exec('DROP TABLE task_instructions; PRAGMA user_version = 4');
-    previous.close();
-    const backupPath = `${fixture.databasePath}.before-chat`;
-    const upgraded = await AppDatabase.open(fixture.databasePath, { acquireLease: false,
-      beforeSchemaUpgrade: async ({ database }) => {
-        await database.backup(backupPath);
-        const backup = new DatabaseSync(backupPath, { readOnly: true });
-        expect(backup.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 4 });
-        expect(backup.prepare('SELECT COUNT(*) AS count FROM discourse_messages').get()).toMatchObject({ count: 1 });
-        backup.close();
-      } });
-    const store = new SqliteDiscourseStore(upgraded, new ManagedFileStore(path.join(path.dirname(fixture.databasePath), 'files')));
-    await store.init();
-    const after = await store.getConversation(conversation.id);
-    expect(after.conversation.defaultPolicy).toBe('CHAT');
-    expect(after.waves).toEqual(history.waves);
-    expect(after.jobs).toEqual(history.jobs);
-    expect(after.participantRevisions).toEqual(history.participantRevisions);
-    expect((await store.listMessages({ conversationId: conversation.id })).messages).toEqual([message]);
-    expect(await store.getDraft(draft.id)).toEqual(draft);
-    expect((await new AppSettingsStore(upgraded).get()).discourseDefaults).toEqual({ ...saved.discourseDefaults, policy: 'CHAT' });
-    await store.close();
-    await upgraded.close();
-  });
-
   it('reopens normalized conversation, message, and draft records', async () => {
     const fixture = await createFixture();
     const conversation = await createConversation(fixture.store);
@@ -136,7 +128,7 @@ describe('SqliteDiscourseStore', () => {
     const draft = await fixture.store.saveDraft({
       conversationId: conversation.id,
       body: 'Continue later',
-      policy: 'DIRECT',
+      policy: 'CHAT',
       tokens: []
     });
     await fixture.store.close();
@@ -155,7 +147,7 @@ describe('SqliteDiscourseStore', () => {
     await expect(reopened.listMessages({ conversationId: conversation.id })).resolves.toEqual({
       messages: [message]
     });
-    await expect(reopened.getDraft(draft.id)).resolves.toEqual(draft);
+    await expect(reopened.listDrafts()).resolves.toEqual([draft]);
     await reopened.close();
     await reopenedDatabase.close();
   });
@@ -264,13 +256,13 @@ describe('SqliteDiscourseStore', () => {
     await createConversation(fixture.store);
     const trigger = await fixture.store.appendHumanMessage({
       conversationId: 'conversation-1',
-      body: 'Plan a direct response.',
+      body: 'Plan a response.',
       clientMessageId: 'trigger-1'
     });
     const before = await fixture.store.getConversation('conversation-1');
     const assignment = assignmentFromRevision(before.participantRevisions[0]!);
-    const wave = directWave(trigger.id, trigger.contextRevisionId!, assignment);
-    const job = directJob(trigger.id, assignment);
+    const wave = answerWave(trigger.id, trigger.contextRevisionId!, assignment);
+    const job = answerJob(trigger.id, assignment);
     const snapshot = contextSnapshot(wave, trigger.ordinal);
 
     const planned = await fixture.store.createWave({
@@ -314,12 +306,12 @@ describe('SqliteDiscourseStore', () => {
     second.revision.stableParticipantId = second.participant.id;
     second.revision.agentProfileId = second.participant.agentProfileId;
     second.revision.displayNameSnapshot = 'Skeptic';
-    second.revision.configuredRole = 'SKEPTIC';
+    second.revision.configuredRole = 'GENERAL';
 
     await fixture.store.createConversation({
       id: 'conversation-1',
-      title: 'Ordered panel',
-      defaultPolicy: 'PANEL',
+      title: 'Ordered conversation',
+      defaultPolicy: 'CHAT',
       participants: [first.participant, second.participant],
       participantRevisions: [first.revision, second.revision],
       requestFingerprint: 'f'.repeat(64),
@@ -338,16 +330,14 @@ describe('SqliteDiscourseStore', () => {
         )!
       )
     );
-    assignments.forEach((assignment) => {
-      assignment.assignmentRole = 'PANELIST';
-    });
-    const wave = directWave(trigger.id, trigger.contextRevisionId!, assignments[0]!);
-    wave.policy = 'PANEL';
+    assignments[1]!.assignmentRole = 'REVIEWER';
+    const wave = answerWave(trigger.id, trigger.contextRevisionId!, assignments[0]!);
     wave.assignments = assignments;
-    const firstJob = directJob(trigger.id, assignments[0]!);
+    const firstJob = answerJob(trigger.id, assignments[1]!);
     firstJob.id = 'job-z';
-    const secondJob = directJob(trigger.id, assignments[1]!);
+    const secondJob = answerJob(trigger.id, assignments[0]!);
     secondJob.id = 'job-a';
+    secondJob.phase = 2;
     secondJob.attemptId = 'attempt-2';
     secondJob.generationKey = 'generation-2';
     await fixture.store.createWave({
@@ -447,11 +437,11 @@ describe('SqliteDiscourseStore', () => {
     second.revision.stableParticipantId = second.participant.id;
     second.revision.agentProfileId = second.participant.agentProfileId;
     second.revision.displayNameSnapshot = 'Skeptic';
-    second.revision.configuredRole = 'SKEPTIC';
+    second.revision.configuredRole = 'GENERAL';
     await fixture.store.createConversation({
       id: 'conversation-1',
-      title: 'Ordered panel',
-      defaultPolicy: 'PANEL',
+      title: 'Ordered conversation',
+      defaultPolicy: 'CHAT',
       participants: [first.participant, second.participant],
       participantRevisions: [first.revision, second.revision],
       requestFingerprint: 'f'.repeat(64),
@@ -543,7 +533,7 @@ async function createFixture(): Promise<{
   database: AppDatabase;
   store: SqliteDiscourseStore;
 }> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-sqlite-discourse-'));
+  const root = await testDirectory('task-monki-sqlite-discourse-');
   const databasePath = path.join(root, 'task-monki.sqlite');
   const database = await AppDatabase.open(databasePath, { acquireLease: false });
   let tick = 0;
@@ -557,13 +547,15 @@ async function createFixture(): Promise<{
 async function createConversation(
   store: SqliteDiscourseStore,
   conversationId = 'conversation-1',
-  operationId = 'create-1'
+  operationId = 'create-1',
+  ownerPersonId?: string
 ) {
   const seed = participantSeed(conversationId);
   return store.createConversation({
+    ...(ownerPersonId ? { ownerPersonId } : {}),
     id: conversationId,
     title: 'Architecture review',
-    defaultPolicy: 'TEAM',
+    defaultPolicy: 'CHAT',
     participants: [seed.participant],
     participantRevisions: [seed.revision],
     requestFingerprint: 'f'.repeat(64),
@@ -595,7 +587,7 @@ function participantSeed(conversationId: string): {
       runtimeId: 'codex',
       model: 'gpt-test',
       modelProvider: 'openai',
-      configuredRole: 'LEAD',
+      configuredRole: 'GENERAL',
       roleContractVersion: 1,
       roleContractHash: 'a'.repeat(64),
       revision: 1,
@@ -619,12 +611,11 @@ function assignmentFromRevision(
     configuredRole: revision.configuredRole,
     roleContractVersion: revision.roleContractVersion,
     roleContractHash: revision.roleContractHash,
-    assignmentRole: 'PRIMARY',
-    required: true
+    assignmentRole: 'PRIMARY'
   };
 }
 
-function directWave(
+function answerWave(
   triggerMessageId: string,
   contextRevisionId: string,
   assignment: AgentAssignmentSnapshot
@@ -633,8 +624,6 @@ function directWave(
     id: 'wave-1',
     conversationId: 'conversation-1',
     triggerMessageId,
-    policy: 'DIRECT',
-    policyVersion: 1,
     assignments: [assignment],
     sourceMessageIds: [triggerMessageId],
     plannedContextRevisionId: contextRevisionId,
@@ -654,7 +643,7 @@ function directWave(
   };
 }
 
-function directJob(
+function answerJob(
   triggerMessageId: string,
   assignment: AgentAssignmentSnapshot
 ): DiscourseAgentJobRecord {
@@ -663,7 +652,6 @@ function directJob(
     conversationId: 'conversation-1',
     waveId: 'wave-1',
     assignment,
-    role: 'ANSWER',
     phase: 1,
     targetMessageIds: [],
     visibleMessageIds: [triggerMessageId],

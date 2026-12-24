@@ -1,20 +1,21 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import type { RunRecord, StartRunRequest } from '../../shared/contracts';
+import { git } from '../git/gitCli';
 import {
   TaskMonkiScenarioRegistry,
   type TaskMonkiScenario
 } from '../../testSupport/taskMonkiScenario';
-import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
+import { serveCannedGitHub, type DesktopGitHostMain } from '../../testSupport/desktopGitHub';
+import { startedTurn } from '../../testSupport/startedTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 const createTaskMonkiScenario = scenarios.create.bind(scenarios);
+const closers: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
   await scenarios.dispose();
+  for (const close of closers.splice(0)) await close();
 });
 
 describe('TaskManagerService review and PR action coordination', () => {
@@ -72,6 +73,7 @@ describe('TaskManagerService review and PR action coordination', () => {
     });
     await prepareTestWorktree(scenario.service, task.id);
     const run = await scenario.service.startRun({ taskId: task.id });
+    await scenario.editWorktree(task.id);
     await scenario.completeRun(run.id, 'Implementation finished.');
     // An open pull request moves the task to In review, which is still the Review lane.
     await scenario.store.transitionTask(task.id, 'IN_REVIEW', 'A matching open pull request.');
@@ -116,6 +118,7 @@ describe('TaskManagerService review and PR action coordination', () => {
       });
       await prepareTestWorktree(scenario.service, task.id);
       const implementation = await scenario.service.startRun({ taskId: task.id });
+      await scenario.editWorktree(task.id);
       await scenario.completeRun(implementation.id, 'Implementation finished.');
 
       const historicalReview = await scenario.service.startReview({
@@ -156,17 +159,20 @@ describe('TaskManagerService review and PR action coordination', () => {
   );
 
   it('makes review and PR actions deterministic around a running review', async () => {
-    const ghPath = await writeFakeGh();
-    const scenario = await createScenarioWithCompletedRun(
-      'task-monki-review-pr-actions',
-      ghPath
-    );
+    // GitHub reports the pull request's new head after a moment.
+    const github = await serveCannedGitHub({
+      repository: { owner: 'example', name: 'repo' },
+      delayMs: 150,
+      pulls: () => [{
+        number: 82, url: 'https://github.com/example/repo/pull/82', state: 'OPEN', isDraft: false, headRefName: 'codex/review-pr-actions',
+        headRefOid: 'fresh-head', baseRefName: 'main', title: 'Review and PR action task', reviewDecision: 'REVIEW_REQUIRED'
+      }]
+    });
+    closers.push(github.close);
+    const scenario = await createScenarioWithCompletedRun('task-monki-review-pr-actions', github.main);
     await recordPullRequestForRun(scenario.serviceHarness, scenario.taskId, scenario.run);
 
     const refreshBeforeReview = scenario.service.refreshGitHub({ taskId: scenario.taskId });
-    await expect(
-      scenario.service.startReview({ taskId: scenario.taskId, runId: scenario.run.id })
-    ).rejects.toThrow('Refresh is already running for this task.');
     await expect(refreshBeforeReview).resolves.toMatchObject({
       number: 82,
       headRefOid: 'fresh-head',
@@ -201,11 +207,11 @@ describe('TaskManagerService review and PR action coordination', () => {
       scenario.service.startRun({ taskId: scenario.taskId })
     ).rejects.toThrow('Wait for the agent review to finish before starting agent work.');
     await expect(
-      scenario.service.continueRun({
+      startedTurn(scenario.service, scenario.service.continueRun({
         taskId: scenario.taskId,
         runId: scenario.run.id,
         instruction: 'Fix the failing checks.'
-      })
+      }))
     ).rejects.toThrow('Wait for the agent review to finish before starting follow-up work.');
     await expect(
       scenario.service.createDeliveryCommit({ taskId: scenario.taskId })
@@ -235,22 +241,61 @@ describe('TaskManagerService review and PR action coordination', () => {
   }, 15_000);
 });
 
+describe('a read of the task\'s own pull request', () => {
+  // Catches a pull request read that holds the task's action lock while GitHub answers, so Stop and
+  // an answer to the agent are refused ("Refresh is already running for this task."), and a read
+  // that lands after a newer one replaces it.
+  it('never holds Stop or an answer to the agent, and gives way to a reading recorded meanwhile', async () => {
+    const github = await serveCannedGitHub({
+      repository: { owner: 'example', name: 'repo' },
+      delayMs: 400,
+      pulls: () => [{
+        number: 82, url: 'https://github.com/example/repo/pull/82', state: 'OPEN', isDraft: false, headRefName: 'codex/review-pr-actions',
+        headRefOid: 'fresh-head', baseRefName: 'main', title: 'Review and PR action task', reviewDecision: 'REVIEW_REQUIRED'
+      }]
+    });
+    closers.push(github.close);
+    const scenario = await createScenarioWithCompletedRun('task-monki-pr-read-holds-nothing', github.main);
+    await recordPullRequestForRun(scenario.serviceHarness, scenario.taskId, scenario.run);
+    const turn = await startedTurn(scenario.service, scenario.service.continueRun({
+      taskId: scenario.taskId, runId: scenario.run.id, instruction: 'Keep going.'
+    }));
+    const agents = (scenario.service as unknown as { agents: { respondToInteraction(input: unknown): Promise<unknown> } }).agents;
+    const answer = vi.spyOn(agents, 'respondToInteraction').mockResolvedValue({});
+
+    const reading = scenario.service.refreshGitHub({ taskId: scenario.taskId });
+    await vi.waitFor(() => expect(github.asked.length).toBeGreaterThan(0));
+    await expect(scenario.service.respondToInteraction({
+      taskId: scenario.taskId, runId: turn.id, interactionRequestId: 'interaction-1', decision: { action: 'ACCEPT' }
+    } as never)).resolves.toBeDefined();
+    expect(answer).toHaveBeenCalledOnce();
+    await expect(scenario.service.cancelRun({ runId: turn.id })).resolves.toBeUndefined();
+    // Another step records a reading while this one waits on GitHub: that one is newer and stays.
+    await recordPullRequestForRun(scenario.serviceHarness, scenario.taskId, scenario.run);
+    const newer = await scenario.serviceHarness.store.getLatestPullRequest(scenario.taskId);
+    await expect(reading).resolves.toMatchObject({ id: newer!.id, headRefOid: 'old-head' });
+    expect((await scenario.serviceHarness.store.getLatestPullRequest(scenario.taskId))?.id).toBe(newer!.id);
+  }, 15_000);
+});
+
 async function createScenarioWithCompletedRun(
   name: string,
-  ghPath?: string
+  gitHub?: DesktopGitHostMain
 ): Promise<{
   serviceHarness: TaskMonkiScenario;
   service: TaskMonkiScenario['service'];
   taskId: string;
   run: RunRecord;
 }> {
-  const serviceHarness = await createTaskMonkiScenario({ name, ghPath });
+  const serviceHarness = await createTaskMonkiScenario({ name, ...(gitHub ? { gitHosts: gitHub } : {}) });
+  await git(serviceHarness.repositoryPath, ['remote', 'add', 'origin', 'https://github.com/example/repo.git']);
   const task = await serviceHarness.createTask({
     title: 'Review and PR action task',
     prompt: 'Exercise review and PR action coordination.'
   });
   await prepareTestWorktree(serviceHarness.service, task.id);
   const run = await serviceHarness.service.startRun({ taskId: task.id });
+  await serviceHarness.editWorktree(task.id);
   await serviceHarness.completeRun(run.id, 'Implementation finished.');
   return {
     serviceHarness,
@@ -313,38 +358,4 @@ async function recordPullRequestForRun(
       status: 'NOT_MERGED'
     }
   });
-}
-
-async function writeFakeGh(): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-fake-gh-'));
-  return writeNodeExecutable(
-    dir,
-    'gh',
-    `#!/usr/bin/env node
-const args = process.argv.slice(2);
-if (args[0] === 'pr' && args[1] === 'view') {
-  setTimeout(() => {
-    console.log(JSON.stringify({
-      number: 82,
-      url: 'https://github.com/example/repo/pull/82',
-      state: 'OPEN',
-      isDraft: false,
-      headRefName: 'codex/review-pr-actions',
-      headRefOid: 'fresh-head',
-      baseRefName: 'main',
-      title: 'Review and PR action task',
-      reviewDecision: 'REVIEW_REQUIRED',
-      statusCheckRollup: []
-    }));
-    process.exit(0);
-  }, 150);
-} else if (args[0] === 'pr' && args[1] === 'checks') {
-  console.log('[]');
-  process.exit(0);
-} else {
-  console.error('Unexpected gh invocation: ' + args.join(' '));
-  process.exit(1);
-}
-`
-  );
 }

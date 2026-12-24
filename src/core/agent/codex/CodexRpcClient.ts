@@ -22,6 +22,11 @@ import type { ServerNotification } from './protocol/generated/ServerNotification
 import type { ServerRequest } from './protocol/generated/ServerRequest';
 import type { GetAccountParams } from './protocol/generated/v2/GetAccountParams';
 import type { GetAccountResponse } from './protocol/generated/v2/GetAccountResponse';
+import type { LoginAccountParams } from './protocol/generated/v2/LoginAccountParams';
+import type { LoginAccountResponse } from './protocol/generated/v2/LoginAccountResponse';
+import type { CancelLoginAccountParams } from './protocol/generated/v2/CancelLoginAccountParams';
+import type { CancelLoginAccountResponse } from './protocol/generated/v2/CancelLoginAccountResponse';
+import type { LogoutAccountResponse } from './protocol/generated/v2/LogoutAccountResponse';
 import type { ModelListParams } from './protocol/generated/v2/ModelListParams';
 import type { ModelListResponse } from './protocol/generated/v2/ModelListResponse';
 import type { ModelProviderCapabilitiesReadParams } from './protocol/generated/v2/ModelProviderCapabilitiesReadParams';
@@ -34,10 +39,6 @@ import type { ThreadDeleteParams } from './protocol/generated/v2/ThreadDeletePar
 import type { ThreadDeleteResponse } from './protocol/generated/v2/ThreadDeleteResponse';
 import type { ThreadForkParams } from './protocol/generated/v2/ThreadForkParams';
 import type { ThreadForkResponse } from './protocol/generated/v2/ThreadForkResponse';
-import type { ThreadGoalGetParams } from './protocol/generated/v2/ThreadGoalGetParams';
-import type { ThreadGoalGetResponse } from './protocol/generated/v2/ThreadGoalGetResponse';
-import type { ThreadGoalSetParams } from './protocol/generated/v2/ThreadGoalSetParams';
-import type { ThreadGoalSetResponse } from './protocol/generated/v2/ThreadGoalSetResponse';
 import type { ThreadResumeParams } from './protocol/generated/v2/ThreadResumeParams';
 import type { ThreadResumeResponse } from './protocol/generated/v2/ThreadResumeResponse';
 import type { ThreadStartParams } from './protocol/generated/v2/ThreadStartParams';
@@ -53,10 +54,18 @@ import type { TurnSteerResponse } from './protocol/generated/v2/TurnSteerRespons
 import type { ReviewStartParams } from './protocol/generated/v2/ReviewStartParams';
 import type { ReviewStartResponse } from './protocol/generated/v2/ReviewStartResponse';
 import { CodexProtocolSanitizer } from './CodexProtocolSanitizer';
+import type { ConfigReadParams } from './protocol/generated/v2/ConfigReadParams';
+import type { ConfigReadResponse } from './protocol/generated/v2/ConfigReadResponse';
 
 interface CodexMethodMap {
   initialize: { params: InitializeParams; result: InitializeResponse };
   'account/read': { params: GetAccountParams; result: GetAccountResponse };
+  /** The effective config as the App Server reads it from its own home and `cwd`'s project. */
+  'config/read': { params: ConfigReadParams; result: ConfigReadResponse };
+  /** A connection's sign-in. An `apiKey` login's key is one of the client's sensitive values. */
+  'account/login/start': { params: LoginAccountParams; result: LoginAccountResponse };
+  'account/login/cancel': { params: CancelLoginAccountParams; result: CancelLoginAccountResponse };
+  'account/logout': { params: undefined; result: LogoutAccountResponse };
   'model/list': { params: ModelListParams; result: ModelListResponse };
   'modelProvider/capabilities/read': {
     params: ModelProviderCapabilitiesReadParams;
@@ -64,8 +73,6 @@ interface CodexMethodMap {
   };
   'thread/start': { params: ThreadStartParams; result: ThreadStartResponse };
   'thread/fork': { params: ThreadForkParams; result: ThreadForkResponse };
-  'thread/goal/get': { params: ThreadGoalGetParams; result: ThreadGoalGetResponse };
-  'thread/goal/set': { params: ThreadGoalSetParams; result: ThreadGoalSetResponse };
   'thread/resume': { params: ThreadResumeParams; result: ThreadResumeResponse };
   'thread/read': { params: ThreadReadParams; result: ThreadReadResponse };
   'thread/list': { params: ThreadListParams; result: ThreadListResponse };
@@ -135,6 +142,8 @@ export class CodexRpcClient {
   private inboundQueue: Promise<void> = Promise.resolve();
   private nextRequestId = 1;
   private closed = false;
+  /** Exact values no journal record, error or diagnostic of this connection may hold. */
+  private readonly sensitiveValues: string[];
 
   constructor(
     private readonly input: Writable,
@@ -142,9 +151,10 @@ export class CodexRpcClient {
     private readonly store: AgentProviderRuntimeStore,
     readonly serverInstanceId: string,
     private readonly requestTimeoutMs = 30_000,
-    private readonly sensitiveValues: readonly string[] = [],
+    sensitiveValues: readonly string[] = [],
     private readonly protocolSanitizer = new CodexProtocolSanitizer()
   ) {
+    this.sensitiveValues = [...sensitiveValues].sort((left, right) => right.length - left.length);
     this.closedSignal = new Promise((resolve) => {
       this.resolveClosedSignal = resolve;
     });
@@ -246,6 +256,21 @@ export class CodexRpcClient {
     await this.write({ id, error }, undefined, 'server-request/error-response');
   }
 
+  /**
+   * Adds a value read after this connection started, such as a connection's key, to those
+   * no journal record holds. Add it before the request that carries it.
+   */
+  addSensitiveValue(value: string): void {
+    if (!value || this.sensitiveValues.includes(value)) return;
+    this.sensitiveValues.push(value);
+    this.sensitiveValues.sort((left, right) => right.length - left.length);
+  }
+
+  /** Settles with the reason once this connection closes. */
+  whenClosed(): Promise<Error> {
+    return this.closedSignal;
+  }
+
   /** Whether a server request received on this connection still waits for its first response. */
   awaitsResponse(id: RequestId): boolean {
     return this.openServerRequests.has(id);
@@ -269,8 +294,10 @@ export class CodexRpcClient {
     this.reader.close();
     this.resolveClosedSignal(new Error(reason));
     this.input.destroy();
-    for (const request of this.pending.values()) {
+    for (const [id, request] of this.pending) {
       clearTimeout(request.timer);
+      // A response already read waits in the inbound queue; like a timed-out one, it is not a violation.
+      this.trackExpiredRequest(id);
       request.reject(
         request.mutation
           ? new CodexAmbiguousMutationError(

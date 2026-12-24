@@ -20,7 +20,8 @@ describe('DiscourseAgentSettings', () => {
           displayName: 'Blocked provider',
           kind: 'ACP_AGENT',
           transport: 'STDIO',
-          lifecycleScope: 'APPLICATION'
+          lifecycleScope: 'APPLICATION',
+          ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
         },
         readiness: createRuntimeReadiness('READY', 'Ready'),
         capabilities: {

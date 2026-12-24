@@ -33,10 +33,10 @@ describe('AppSettingsStore', () => {
       autoInstallUpdatesOnQuit: true,
       firstLaunchSetupCompleted: false,
       externalExecutables: {
-        gitExecutablePath: null,
-        codexExecutablePath: null,
-        ghExecutablePath: null
-      }
+        gitExecutablePath: null
+      },
+      runtimeExecutablePaths: {},
+      runtimeOptions: {}
     });
     const stored = await database.read((reader) =>
       reader.get<{ record_revision: number; settings_json: string }>(
@@ -174,35 +174,20 @@ describe('AppSettingsStore', () => {
 
   it('merges nested patches without resetting sibling settings', async () => {
     const store = new MemoryAppSettingsStore({
-      codexExternalTools: {
-        webSearchMode: 'cached',
-        mcpServers: 'all',
-        apps: 'disabled'
-      },
+      runtimeOptions: { codex: { webSearch: 'cached', mcpServers: 'on' }, gone: { kept: 'yes' } },
       externalExecutables: {
-        gitExecutablePath: '/usr/bin/git',
-        codexExecutablePath: '/opt/bin/codex',
-        ghExecutablePath: null,
-        glabExecutablePath: null
+        gitExecutablePath: '/usr/bin/git'
       }
     });
 
     const settings = await store.update({
-      codexExternalTools: { apps: 'enabled' },
-      externalExecutables: { ghExecutablePath: '/usr/bin/gh' }
+      runtimeOptions: { codex: { apps: 'on' } }
     });
 
-    expect(settings.codexExternalTools).toEqual({
-      webSearchMode: 'cached',
-      mcpServers: 'all',
-      apps: 'enabled'
-    });
-    expect(settings.externalExecutables).toEqual({
-      gitExecutablePath: '/usr/bin/git',
-      codexExecutablePath: '/opt/bin/codex',
-      ghExecutablePath: '/usr/bin/gh',
-      glabExecutablePath: null
-    });
+    // One agent's options merge over those it has; another agent's, one with no adapter here included, stay.
+    expect(settings.runtimeOptions).toEqual({ codex: { webSearch: 'cached', mcpServers: 'on', apps: 'on' }, gone: { kept: 'yes' } });
+    expect(settings.externalExecutables).toEqual({ gitExecutablePath: '/usr/bin/git' });
+    await expect(store.update({ runtimeOptions: { codex: { apps: '' } } })).rejects.toThrow('Agent options must be text values');
   });
 
   it('stores the dedicated Preview recipe generation selection', async () => {
@@ -230,7 +215,7 @@ describe('AppSettingsStore', () => {
     expect(settings.selectedRepositoryId).toBe('repository-1');
   });
 
-  it.each([3, 9, 10])('rejects unsupported settings schema %s', (schemaVersion) => {
+  it.each([0, 2, 15])('rejects unsupported settings schema %s', (schemaVersion) => {
     expect(() => normalizeAppSettings({ schemaVersion })).toThrow(
       `Unsupported Task Monki app settings schema ${schemaVersion}`
     );
@@ -267,26 +252,19 @@ describe('AppSettingsStore', () => {
   it('normalizes empty executable path updates as auto-detect', async () => {
     const store = new MemoryAppSettingsStore({
       externalExecutables: {
-        gitExecutablePath: '/usr/bin/git',
-        codexExecutablePath: '/opt/bin/codex',
-        ghExecutablePath: '/usr/bin/gh',
-        glabExecutablePath: null
+        gitExecutablePath: '/usr/bin/git'
       }
     });
 
     await expect(
       store.update({
         externalExecutables: {
-          gitExecutablePath: '',
-          codexExecutablePath: '  ',
-          ghExecutablePath: null
+          gitExecutablePath: ''
         }
       })
     ).resolves.toMatchObject({
       externalExecutables: {
-        gitExecutablePath: null,
-        codexExecutablePath: null,
-        ghExecutablePath: null
+        gitExecutablePath: null
       }
     });
   });
@@ -305,10 +283,4 @@ async function createDatabase(): Promise<{ database: AppDatabase; databasePath: 
 async function closeDatabase(database: AppDatabase): Promise<void> {
   await database.close();
   databases.splice(databases.indexOf(database), 1);
-}
-
-function currentSettings(
-  overrides: Partial<typeof DEFAULT_TASK_MANAGER_APP_SETTINGS> = {}
-) {
-  return { ...structuredClone(DEFAULT_TASK_MANAGER_APP_SETTINGS), ...overrides };
 }

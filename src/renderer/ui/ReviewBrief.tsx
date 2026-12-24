@@ -22,6 +22,8 @@ export interface ReviewBriefContent {
     onShowItem?(item: ReviewRequestItem): void;
     /** Present when an answer waits on the person's decision. */
     onReply?(): void;
+    /** Who sent the request, when it was not the person reading. */
+    by?: string;
   };
 }
 
@@ -70,7 +72,7 @@ export function ReviewBrief({ content, folded, onFoldedChange }: {
           {round ? (
             <div className="tm-review-brief__block tm-review-brief__round">
               <h3 className="tm-review-brief__label">
-                Answers to your request
+                {round.by ? `Answers to the request by ${round.by}` : 'Answers to your request'}
                 {round.onReply ? <button type="button" className="ghost-button button--sm" onClick={round.onReply}>Reply</button> : null}
               </h3>
               <ReviewAnswers request={round.request} answers={round.answers} accepted={round.accepted} onShowItem={round.onShowItem} />

@@ -1,8 +1,9 @@
-import type { TaskManagerApi, WorktreeRecord } from '../shared/contracts';
+import type { WorktreeRecord } from '../shared/contracts';
+import type { HostOperations } from '../shared/host/operations';
 
 /** Choose the fixture checkout's current commit through the same API as the UI. */
 export async function prepareTestWorktree(
-  service: Pick<TaskManagerApi, 'inspectWorktreePreparation' | 'prepareWorktree'>,
+  service: Pick<HostOperations, 'inspectWorktreePreparation' | 'prepareWorktree'>,
   taskId: string
 ): Promise<WorktreeRecord> {
   const inspection = await service.inspectWorktreePreparation({ taskId });

@@ -5,7 +5,6 @@ import {
   type SaveAgentProfileRequest
 } from '../../shared/agentProfiles';
 import type {
-  CodexExternalToolSettings,
   ExternalExecutablePathSettings,
   TaskManagerAppSettings,
   TaskManagerThemePreference,
@@ -250,9 +249,9 @@ export function normalizeAppSettings(value: unknown): TaskManagerAppSettings {
     sideQuestionRuntimeId: record.sideQuestionRuntimeId,
     sideQuestionModelProvider: record.sideQuestionModelProvider,
     sideQuestionReasoningEffort: record.sideQuestionReasoningEffort,
-    codexExternalTools: { ...record.codexExternalTools },
     externalExecutables: { ...record.externalExecutables },
     runtimeExecutablePaths: { ...record.runtimeExecutablePaths },
+    runtimeOptions: structuredClone(record.runtimeOptions),
     selectedRepositoryId: record.selectedRepositoryId
   };
 }
@@ -340,15 +339,6 @@ export function mergeAppSettings(
   for (const key of ['sideQuestionModel', 'sideQuestionRuntimeId', 'sideQuestionModelProvider', 'sideQuestionReasoningEffort'] as const) {
     if (key in input) patch[key] = normalizeOptionalString(input[key]);
   }
-  if (input.codexExternalTools !== undefined) {
-    if (!isRecord(input.codexExternalTools)) {
-      throw new Error('codexExternalTools must be an object.');
-    }
-    patch.codexExternalTools = normalizeCodexExternalTools({
-      ...current.codexExternalTools,
-      ...input.codexExternalTools
-    });
-  }
   if (input.externalExecutables !== undefined) {
     if (!isRecord(input.externalExecutables)) {
       throw new Error('externalExecutables must be an object.');
@@ -366,6 +356,18 @@ export function mergeAppSettings(
       ...current.runtimeExecutablePaths,
       ...input.runtimeExecutablePaths
     });
+  }
+  if (input.runtimeOptions !== undefined) {
+    if (!isRecord(input.runtimeOptions)) {
+      throw new Error('runtimeOptions must be an object.');
+    }
+    const merged: Record<string, unknown> = { ...current.runtimeOptions };
+    for (const [runtimeId, options] of Object.entries(input.runtimeOptions)) {
+      if (!isRecord(options)) throw new Error('An agent\'s options must be an object.');
+      merged[runtimeId] = { ...current.runtimeOptions[runtimeId], ...options };
+    }
+    if (!isRuntimeOptions(merged)) throw new Error('Agent options must be text values by agent and option.');
+    patch.runtimeOptions = merged;
   }
   if ('selectedRepositoryId' in input) {
     patch.selectedRepositoryId = normalizeOptionalString(input.selectedRepositoryId) ?? null;
@@ -390,33 +392,12 @@ function normalizeThemePreset(value: unknown): TaskManagerThemePreset {
   return value;
 }
 
-function normalizeCodexExternalTools(value: unknown): CodexExternalToolSettings {
-  if (!isRecord(value)) {
-    throw new Error('Codex external tool settings are invalid.');
-  }
-  if (
-    !['disabled', 'cached', 'live'].includes(String(value.webSearchMode)) ||
-    !['disabled', 'all'].includes(String(value.mcpServers)) ||
-    !['disabled', 'enabled'].includes(String(value.apps))
-  ) {
-    throw new Error('Codex external tool settings are invalid.');
-  }
-  return {
-    webSearchMode: value.webSearchMode as CodexExternalToolSettings['webSearchMode'],
-    mcpServers: value.mcpServers as CodexExternalToolSettings['mcpServers'],
-    apps: value.apps as CodexExternalToolSettings['apps']
-  };
-}
-
 function normalizeExternalExecutables(value: unknown): ExternalExecutablePathSettings {
   if (!isRecord(value)) {
     throw new Error('External executable settings are invalid.');
   }
   return {
-    gitExecutablePath: normalizeExecutablePath(value.gitExecutablePath),
-    codexExecutablePath: normalizeExecutablePath(value.codexExecutablePath),
-    ghExecutablePath: normalizeExecutablePath(value.ghExecutablePath),
-    glabExecutablePath: normalizeExecutablePath(value.glabExecutablePath)
+    gitExecutablePath: normalizeExecutablePath(value.gitExecutablePath)
   };
 }
 
@@ -465,7 +446,7 @@ function requireString(value: unknown, name: string): string {
 function validateDiscourseDefaults(value: unknown): void {
   const profiles = ['builtin.lead', 'builtin.skeptic', 'builtin.verifier'];
   if (!isRecord(value) || Object.keys(value).some((key) => !['policy', 'agents', 'responderProfileIds'].includes(key)) ||
-      !['NONE', 'CHAT', 'DIRECT', 'PANEL', 'TEAM'].includes(String(value.policy)) ||
+      !['NONE', 'CHAT'].includes(String(value.policy)) ||
       !Array.isArray(value.agents) || value.agents.length > 3 ||
       !Array.isArray(value.responderProfileIds) || value.responderProfileIds.length > 3 ||
       new Set(value.responderProfileIds).size !== value.responderProfileIds.length ||
@@ -514,9 +495,9 @@ function isCurrentAppSettingsRecord(
     'sideQuestionRuntimeId',
     'sideQuestionModelProvider',
     'sideQuestionReasoningEffort',
-    'codexExternalTools',
     'externalExecutables',
     'runtimeExecutablePaths',
+    'runtimeOptions',
     'selectedRepositoryId'
   ]);
   const optionalStrings = [
@@ -538,7 +519,6 @@ function isCurrentAppSettingsRecord(
     record.sideQuestionModelProvider,
     record.sideQuestionReasoningEffort
   ];
-  const tools = record.codexExternalTools;
   const executables = record.externalExecutables;
   const runtimeExecutablePaths = record.runtimeExecutablePaths;
   return (
@@ -553,24 +533,24 @@ function isCurrentAppSettingsRecord(
     new Set(record.disabledRuntimeIds).size === record.disabledRuntimeIds.length &&
     isCanonicalRequiredString(record.defaultRuntimeId) &&
     optionalStrings.every(isCanonicalOptionalString) &&
-    isRecord(tools) &&
-    Object.keys(tools).length === 3 &&
-    ['disabled', 'cached', 'live'].includes(String(tools.webSearchMode)) &&
-    ['disabled', 'all'].includes(String(tools.mcpServers)) &&
-    ['disabled', 'enabled'].includes(String(tools.apps)) &&
     isRecord(executables) &&
-    Object.keys(executables).length === 4 &&
+    Object.keys(executables).length === 1 &&
     isCanonicalNullableString(executables.gitExecutablePath) &&
-    isCanonicalNullableString(executables.codexExecutablePath) &&
-    isCanonicalNullableString(executables.ghExecutablePath) &&
-    isCanonicalNullableString(executables.glabExecutablePath) &&
     isRecord(runtimeExecutablePaths) &&
     Object.entries(runtimeExecutablePaths).every(
       ([runtimeId, executable]) =>
         isCanonicalRequiredString(runtimeId) && isCanonicalNullableString(executable)
     ) &&
+    isRuntimeOptions(record.runtimeOptions) &&
     isCanonicalNullableString(record.selectedRepositoryId)
   );
+}
+
+/** Options by agent, each a text value by option id; what an agent declares is checked as it is set. */
+function isRuntimeOptions(value: unknown): value is TaskManagerAppSettings['runtimeOptions'] {
+  return isRecord(value) && Object.entries(value).every(([runtimeId, options]) =>
+    isCanonicalRequiredString(runtimeId) && isRecord(options) &&
+    Object.entries(options).every(([id, option]) => isCanonicalRequiredString(id) && isCanonicalRequiredString(option)));
 }
 
 function isCanonicalRequiredString(value: unknown): boolean {

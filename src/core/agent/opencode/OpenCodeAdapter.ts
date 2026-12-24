@@ -16,6 +16,7 @@ import type {
   InteractionRequestRecord,
   RunRecord
 } from '../../../shared/contracts';
+import { newestTextPayload } from '../storedMessagePayload';
 import { AGENT_RUNTIME_LIMITS } from '../../../shared/agentRuntime';
 import type { AppEventBus } from '../../runner/AppEventBus';
 import { createDomainEvent } from '../../storage/domainEvent';
@@ -74,6 +75,7 @@ import {
   warningDiagnostic
 } from '../AgentRuntimeReadiness';
 import { agentServersRequiringLossRecovery } from '../AgentRuntimeRecovery';
+import { LiveRunOutput } from '../runOutput';
 import {
   buildInteractionPolicy,
   interactionTerminalStatus
@@ -167,7 +169,9 @@ const TERMINAL_RUN_STATES: RunRecord['status'][] = [
   'LOST'
 ];
 const RECOVERY_DELAYS_MS = [500, 1_000, 2_000, 5_000];
-const STREAM_OUTPUT_FLUSH_MS = 1_000;
+/** Streamed text reaches the page about four times a second; a failed append backs off from a second. */
+const STREAM_OUTPUT_FLUSH_MS = 250;
+const STREAM_OUTPUT_RETRY_MS = 1_000;
 const STREAM_OUTPUT_FLUSH_BYTES = 64 * 1024;
 const STREAM_OUTPUT_MAX_BUFFER_BYTES = 512 * 1024;
 const STREAM_OUTPUT_MAX_FAILURES = 2;
@@ -213,10 +217,13 @@ interface TrackedAssistantUsage {
 interface OpenCodeRunStreamBuffer {
   runId: string;
   sessionId: string;
+  /** The turn its words are shown for as they pass redaction. */
+  run: Pick<RunRecord, 'taskId' | 'iterationId' | 'id' | 'worktreeId'>;
   parts: Map<string, BufferedOpenCodeStreamPart>;
-  output: Array<{ source: string; chunks: string[]; evidence: string[] }>;
+  /** By `source`, the part's type, and the part the text belongs to. */
+  output: Array<{ source: string; partId: string; chunks: string[]; evidence: string[] }>;
   outputBytes: number;
-  credentialCarry?: { source: string; text: string; evidence: string[] };
+  credentialCarry?: { source: string; partId: string; text: string; evidence: string[] };
   failureCount: number;
   timer?: NodeJS.Timeout;
   flushing?: Promise<void>;
@@ -310,7 +317,8 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
   private readonly acceptedInboundGeneration =
     new AsyncLocalStorage<OpenCodeInboundGeneration>();
   private readonly streamBuffers = new Map<string, OpenCodeRunStreamBuffer>();
-  private readonly recoveryAttempts = new Map<string, number>();
+  /** Each session's recovery of the run a runtime loss left, and the attempts made at it. */
+  private readonly recoveryAttempts = new Map<string, { runId: string; count: number }>();
   private readonly recoveryTimers = new Map<string, NodeJS.Timeout>();
   private readonly idleEvictionTimers = new Map<string, NodeJS.Timeout>();
   private readonly interruptDeadlines = new Map<string, OpenCodeInterruptDeadline>();
@@ -348,12 +356,16 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     OpenCodeClientToolRegistration
   >();
 
+  /** The turns' streamed words as they pass redaction. */
+  private readonly liveOutput: LiveRunOutput;
+
   constructor(
     private readonly taskRuntime: TaskAgentRuntimeAccess,
     private readonly providerRuntime: AgentRuntimeStore,
     private readonly appEvents: AppEventBus,
     private readonly options: OpenCodeAdapterOptions
   ) {
+    this.liveOutput = new LiveRunOutput(appEvents);
     this.configuredExecutable = normalizeExecutableOverride(options.executable);
     this.sensitiveValues = openCodeSensitiveEnvironmentValues(
       options.environment ?? process.env
@@ -2116,6 +2128,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
 
   async shutdown(): Promise<void> {
     this.shuttingDown = true;
+    this.liveOutput.close();
     for (const deadline of this.interruptDeadlines.values()) {
       if (deadline.timer) clearTimeout(deadline.timer);
     }
@@ -2715,9 +2728,9 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
             'OpenCode session runtime exited unexpectedly.',
             sessionId
           );
-          if (await this.taskRuntime.getAgentSession(sessionId)) {
-            this.scheduleSessionRecovery(sessionId);
-          }
+          // Recovery is for the run this loss left on its server; any other run is its own start's.
+          const lostRun = await this.getCurrentRunForSession(sessionId);
+          if (lostRun?.serverInstanceId === serverId) this.scheduleSessionRecovery(lostRun);
         });
         completed = true;
       } catch (cause) {
@@ -4179,6 +4192,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     const buffer = this.streamBuffers.get(run.id) ?? {
       runId: run.id,
       sessionId: session.id,
+      run,
       parts: new Map<string, BufferedOpenCodeStreamPart>(),
       output: [],
       outputBytes: 0,
@@ -4204,7 +4218,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
       eventCount: (previousBuffered?.eventCount ?? 0) + 1
     });
     if (delta) {
-      this.bufferStreamOutput(buffer, part.type, delta, raw);
+      this.bufferStreamOutput(buffer, part.type, part.id, delta, raw);
       if (this.bufferedStreamOutputBytes(buffer) > STREAM_OUTPUT_MAX_BUFFER_BYTES) {
         const terminal = streamPartIsTerminal(part, status);
         await this.flushBufferedStreamOutput(run.id, terminal);
@@ -4875,7 +4889,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
       for (const part of message.parts) {
         const type = message.info.role === 'user' ? 'USER_MESSAGE' : mapOpenCodePartType(part);
         const partStatus = terminal ? terminalPartStatus(part) : mapOpenCodePartStatus(part);
-        const payload = this.redactProviderValue(part);
+        const payload = this.boundedItemPayload(part);
         const providerStartedAt = providerTimestamp(part.state?.time?.start);
         const providerCompletedAt = providerTimestamp(
           part.state?.time?.end ?? (terminal ? message.info.time?.completed : undefined)
@@ -4946,12 +4960,6 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     }, protocolOperationId('usage/recovered', raw, run.id, assistant.info.id));
     this.rememberAssistantUsageTotal(run.id, total);
     this.replaceAssistantUsageForRun(session.id, run.id, assistants);
-  }
-
-  private reconcileSession(
-    sessionId: string
-  ): Promise<'none' | 'reconciled' | 'recovery-required'> {
-    return this.enqueueSessionOperation(sessionId, () => this.reconcileSessionOwned(sessionId));
   }
 
   private async reconcileSessionOwned(
@@ -5385,17 +5393,31 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     }
   }
 
-  private scheduleSessionRecovery(sessionId: string): void {
+  /**
+   * Retries the recovery of the run a runtime loss left on its server (`run`), and that run alone:
+   * `reconcileRun` reads it again, and a run since closed needs nothing. A run started after the loss
+   * belongs to its own start, which recovery must not settle. A later loss's run replaces it.
+   */
+  private scheduleSessionRecovery(run: RunRecord): void {
+    const sessionId = run.sessionId;
+    const previous = this.recoveryAttempts.get(sessionId);
+    if (previous && previous.runId !== run.id) {
+      clearTimeout(this.recoveryTimers.get(sessionId));
+      this.recoveryTimers.delete(sessionId);
+      this.recoveryAttempts.delete(sessionId);
+    }
     if (this.shuttingDown || this.recoveryTimers.has(sessionId)) return;
-    const attempt = this.recoveryAttempts.get(sessionId) ?? 0;
+    const attempt = previous?.runId === run.id ? previous.count : 0;
     if (attempt >= RECOVERY_DELAYS_MS.length) {
+      this.recoveryAttempts.delete(sessionId);
       void this.enqueueInbound(sessionId, async () => {
         if ((this.reconciliationCounts.get(sessionId) ?? 0) > 0) return;
-        const run = await this.getCurrentRunForSession(sessionId);
-        if (run) {
-          await this.recordRunActivity(run, 'runtime/recovery-exhausted', {
+        const current = await this.getCurrentRunForSession(sessionId);
+        if (current && current.id !== run.id) return;
+        if (current) {
+          await this.recordRunActivity(current, 'runtime/recovery-exhausted', {
             attempts: RECOVERY_DELAYS_MS.length,
-            recoveryState: run.recoveryState
+            recoveryState: current.recoveryState
           });
         }
         await this.closeSessionRuntime(sessionId, false);
@@ -5404,15 +5426,15 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     }
     const timer = setTimeout(() => {
       this.recoveryTimers.delete(sessionId);
-      this.recoveryAttempts.set(sessionId, attempt + 1);
-      void this.reconcileSession(sessionId)
+      this.recoveryAttempts.set(sessionId, { runId: run.id, count: attempt + 1 });
+      void this.reconcileRun(run)
         .then((result) => {
           if (result === 'recovery-required') {
             throw new Error('OpenCode session still requires runtime recovery.');
           }
-          this.recoveryAttempts.delete(sessionId);
+          if (this.recoveryAttempts.get(sessionId)?.runId === run.id) this.recoveryAttempts.delete(sessionId);
         })
-        .catch(() => this.scheduleSessionRecovery(sessionId));
+        .catch(() => this.scheduleSessionRecovery(run));
     }, RECOVERY_DELAYS_MS[attempt]);
     timer.unref();
     this.recoveryTimers.set(sessionId, timer);
@@ -5751,19 +5773,18 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
 
   private async persistRunOutputGroups(
     run: RunRecord,
-    groups: ReadonlyArray<{
-      source: string;
-      chunks: readonly string[];
-      evidence: readonly string[];
-    }>
-  ): Promise<Array<{ source: string; text: string }>> {
-    const safeGroups = groups.map(({ source, chunks, evidence }) => ({
+    groups: OpenCodeRunStreamBuffer['output']
+  ): Promise<void> {
+    const safeGroups = groups.map(({ source, partId, chunks, evidence }) => ({
       source: this.redactProviderText(source),
+      partId,
       text: this.redactProviderText(chunks.join('')),
       evidence
     }));
     const artifactText = safeGroups
-      .map(({ source, text }) => `\n[${source}]\n${text}`)
+      .map(({ source, text }, index) =>
+        safeGroups[index - 1]?.source === source ? text : `\n[${source}]\n${text}`
+      )
       .join('');
     if (artifactText) {
       await this.taskRuntime.appendArtifact(
@@ -5776,12 +5797,13 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
         )
       );
     }
-    return safeGroups.map(({ source, text }) => ({ source, text }));
   }
 
   private scheduleBufferedStreamOutputFlush(buffer: OpenCodeRunStreamBuffer): void {
     if (buffer.timer || buffer.outputBytes === 0 || this.shuttingDown) return;
-    const delay = STREAM_OUTPUT_FLUSH_MS * 2 ** buffer.failureCount;
+    const delay = buffer.failureCount
+      ? STREAM_OUTPUT_RETRY_MS * 2 ** buffer.failureCount
+      : STREAM_OUTPUT_FLUSH_MS;
     const timer = setTimeout(() => {
       if (buffer.timer === timer) buffer.timer = undefined;
       void this.enqueueInbound(buffer.sessionId, () =>
@@ -5799,6 +5821,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     const buffer = this.streamBuffers.get(runId);
     if (!buffer) return;
     if (releaseCredentialCarry) this.redactStreamCredentialCarry(buffer);
+    this.liveOutput.flush(runId);
     if (buffer.flushing) {
       await buffer.flushing;
       if (
@@ -5834,9 +5857,8 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
       this.discardStreamBuffer(runId);
       return;
     }
-    let safeOutput: Array<{ source: string; text: string }>;
     try {
-      safeOutput = await this.persistRunOutputGroups(run, output);
+      await this.persistRunOutputGroups(run, output);
     } catch (cause) {
       buffer.output = [...output, ...buffer.output];
       buffer.outputBytes += outputBytes;
@@ -5864,65 +5886,53 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     } else {
       this.scheduleBufferedStreamOutputFlush(buffer);
     }
-    for (const { source, text } of safeOutput) {
-      this.appEvents.emit({
-        type: 'run.output',
-        taskId: run.taskId,
-        iterationId: run.iterationId,
-        runId: run.id,
-        worktreeId: run.worktreeId,
-        payload: { source, text },
-        at: new Date().toISOString()
-      });
-    }
   }
 
   private bufferStreamOutput(
     buffer: OpenCodeRunStreamBuffer,
     source: string,
+    partId: string,
     text: string,
     raw: AgentProtocolMessageReference
   ): void {
-    if (buffer.credentialCarry && buffer.credentialCarry.source !== source) {
+    if (buffer.credentialCarry && buffer.credentialCarry.partId !== partId) {
       this.redactStreamCredentialCarry(buffer);
     }
     const evidence = uniqueStrings([
-      ...(buffer.credentialCarry?.source === source
-        ? buffer.credentialCarry.evidence
-        : []),
+      ...(buffer.credentialCarry?.evidence ?? []),
       protocolReferenceIdentity(raw)
     ]);
-    const combined = (
-      buffer.credentialCarry?.source === source
-        ? buffer.credentialCarry.text
-        : ''
-    ) + text;
+    const combined = (buffer.credentialCarry?.text ?? '') + text;
     const safe = this.redactProviderText(combined);
     const carryLength = credentialPrefixCarryLength(safe, this.sensitiveValues);
     this.appendBufferedStreamOutput(
       buffer,
       source,
+      partId,
       safe.slice(0, safe.length - carryLength),
       evidence
     );
     buffer.credentialCarry = carryLength > 0
-      ? { source, text: safe.slice(-carryLength), evidence }
+      ? { source, partId, text: safe.slice(-carryLength), evidence }
       : undefined;
   }
 
   private appendBufferedStreamOutput(
     buffer: OpenCodeRunStreamBuffer,
     source: string,
+    partId: string,
     text: string,
     evidence: readonly string[]
   ): void {
     if (!text) return;
+    // Shown as it passes redaction; the output artifact keeps it in batches.
+    this.liveOutput.add(buffer.run, { kind: source === 'text' ? 'MESSAGE' : 'OTHER', itemId: partId, text });
     const previous = buffer.output.at(-1);
-    if (previous?.source === source) {
+    if (previous?.partId === partId) {
       previous.chunks.push(text);
       previous.evidence = uniqueStrings([...previous.evidence, ...evidence]);
     } else {
-      buffer.output.push({ source, chunks: [text], evidence: [...evidence] });
+      buffer.output.push({ source, partId, chunks: [text], evidence: [...evidence] });
     }
     buffer.outputBytes += Buffer.byteLength(text);
   }
@@ -5932,6 +5942,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     this.appendBufferedStreamOutput(
       buffer,
       buffer.credentialCarry.source,
+      buffer.credentialCarry.partId,
       REDACTED_CREDENTIAL,
       buffer.credentialCarry.evidence
     );
@@ -6151,7 +6162,8 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
   }
 
   private boundedItemPayload(part: OpenCodePart): AgentJsonValue {
-    const payload = this.redactProviderValue(part) as AgentJsonValue;
+    const redacted = this.redactProviderValue(part);
+    const payload = (typeof redacted.text === 'string' ? newestTextPayload({ ...redacted, text: redacted.text }) : redacted) as AgentJsonValue;
     const encoded = JSON.stringify(payload);
     if (
       encoded !== undefined &&

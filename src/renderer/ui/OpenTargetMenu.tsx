@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { OpenTargetInspection, OpenTargetRef } from '../../shared/contracts';
-import { taskManagerApi } from '../api/taskManagerClient';
 import { buildOpenTargetMenuModel, type OpenTargetMenuItem } from '../model/openTargetMenu';
 import { ActionContextMenu, type ActionMenuItem } from './ActionMenu';
+import { useHost } from './hostContext';
+import type { RendererOperations } from '../../shared/host/operations';
 
 /**
  * The open-target actions as menu items: Open, an Open with submenu, then Copy path and
@@ -15,12 +16,13 @@ export function useOpenTargetMenuItems(
   active: boolean,
   onError?: (message: string) => void
 ): ActionMenuItem[] {
+  const { ops } = useHost();
   const targetKey = target ? JSON.stringify(target) : '';
   const [state, setState] = useState<{ key: string; inspection?: OpenTargetInspection; error?: string }>({ key: '' });
   useEffect(() => {
     if (!active || !target) return;
     let canceled = false;
-    void taskManagerApi.inspectOpenTarget({ target }).then(
+    void ops.inspectOpenTarget({ target }).then(
       (inspection) => { if (!canceled) setState({ key: targetKey, inspection }); },
       (cause: unknown) => { if (!canceled) setState({ key: targetKey, error: openTargetErrorMessage(cause, 'The path could not be inspected.') }); }
     );
@@ -30,7 +32,7 @@ export function useOpenTargetMenuItems(
   if (!target) return [];
 
   const run = (item: OpenTargetMenuItem) => () => {
-    void executeOpenTargetAction(target, item).catch((cause: unknown) =>
+    void executeOpenTargetAction(ops, target, item).catch((cause: unknown) =>
       onError?.(openTargetErrorMessage(cause, 'The action failed.')));
   };
   const inspection = state.key === targetKey ? state.inspection : undefined;
@@ -70,8 +72,8 @@ export function OpenTargetContextMenu({ target, position, onClose, onError }: {
   return <ActionContextMenu label="Open target" position={position} items={items} onClose={onClose} />;
 }
 
-async function executeOpenTargetAction(target: OpenTargetRef, item: OpenTargetMenuItem): Promise<void> {
-  const result = await taskManagerApi.executeOpenTargetAction({ target, action: item.action, appId: item.appId });
+async function executeOpenTargetAction(ops: RendererOperations, target: OpenTargetRef, item: OpenTargetMenuItem): Promise<void> {
+  const result = await ops.executeOpenTargetAction({ target, action: item.action, appId: item.appId });
   if (!result.ok) throw new Error(result.message ?? 'The action failed.');
   if (result.clipboardText !== undefined) await writeClipboard(result.clipboardText);
 }

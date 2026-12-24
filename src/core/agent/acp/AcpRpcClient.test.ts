@@ -2,7 +2,7 @@ import { PassThrough, Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import type { AgentProtocolMessageReference } from '../../../shared/agent';
 import { ACP_MAX_FRAME_BYTES } from './AcpProtocol';
-import { AcpAmbiguousMutationError, AcpRpcClient } from './AcpRpcClient';
+import { AcpAmbiguousMutationError, AcpRpcClient, AcpRpcError } from './AcpRpcClient';
 
 describe('AcpRpcClient', () => {
   it('uses newline-delimited JSON-RPC 2.0 and journals both directions', async () => {
@@ -181,6 +181,24 @@ describe('AcpRpcClient', () => {
     ]);
     expect(malformedFrames.join('\n')).not.toContain(opaque.slice(0, 7));
     expect(malformedFrames.join('\n')).not.toContain(opaque.slice(7));
+  });
+
+  // A provider can fail with a generic JSON-RPC message ("Internal error") and say why only in the
+  // error's data.
+  it('names the provider\'s reason from an error\'s data, without the credentials it holds', async () => {
+    const key = 'sk-ant-test-1234567890';
+    const harness = rpcHarness(1_000, [key]);
+    const request = harness.client.request('session/new', {});
+    const outbound = JSON.parse(await harness.outbound.next()) as { id: number };
+    harness.agentOutput.write(`${JSON.stringify({
+      jsonrpc: '2.0', id: outbound.id,
+      error: { code: -32603, message: 'Internal error', data: { details: `Authentication failed for ${key}.\nPlease check your API credentials.` } }
+    })}\n`);
+
+    const error = await request.then(() => undefined, (caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AcpRpcError);
+    expect((error as AcpRpcError).message).toBe('Internal error: Authentication failed for [REDACTED]. Please check your API credentials.');
+    expect(JSON.stringify((error as AcpRpcError).data)).not.toContain(key);
   });
 
   it('structurally masks free-form session updates while preserving decoded stream events', async () => {

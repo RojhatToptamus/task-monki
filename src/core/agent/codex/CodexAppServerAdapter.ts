@@ -1,6 +1,7 @@
+import { newestTextPayload } from '../storedMessagePayload';
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,7 +15,6 @@ import type {
   AgentPreflight,
   AgentRuntimeDiagnostic,
   AgentRuntimeCapabilities,
-  AgentGoalSnapshotRecord,
   AgentSessionRecord,
   AgentSessionSnapshot,
   AgentSubagentStatus,
@@ -34,9 +34,14 @@ import type { AppEventBus } from '../../runner/AppEventBus';
 import { createDomainEvent } from '../../storage/domainEvent';
 import type { SqliteTaskStore } from '../../storage/SqliteTaskStore';
 import { AgentRuntimeDeliveryError } from '../AgentRuntimeAdapter';
+import { LiveRunOutput } from '../runOutput';
 import type {
+  AgentConnectionLaunch,
+  AgentConnectionResolver,
+  AgentConnectionSignIn,
   AgentInteractionResponse,
   AgentRuntimeAdapter,
+  AgentRuntimeConnectionSupport,
   AgentReconciliationResult,
   AgentSessionRef,
   AgentTurn,
@@ -44,7 +49,6 @@ import type {
   ForkAgentSession,
   InterruptAgentTurn,
   StartAgentTurn,
-  SyncAgentGoal,
   SteerAgentTurn,
   ResolveAgentExecution,
   ResolvedAgentExecution,
@@ -101,6 +105,7 @@ import {
   codexPermissionProfileId,
   codexReadOnlyScopeProfile,
   codexReadOnlyScopeProfileId,
+  codexRuntimeReadRoots,
   type CodexPermissionProfileEvidence
 } from './CodexPermissionProfile';
 import {
@@ -114,17 +119,18 @@ import {
   CodexRpcError,
   type CodexRpcClient
 } from './CodexRpcClient';
-import type {
-  AgentProtocolMessageReference,
-  CodexExternalToolSettings
-} from '../../../shared/agent';
+import type { AgentProtocolMessageReference } from '../../../shared/agent';
 import { isImplementationRunMode } from '../../../shared/agent';
 import type { UnsupportedCodexServerRequest } from './protocol/CodexProtocolCodec';
 import {
+  codexExecutionSettings,
+  codexToolSettingsOf,
   listDisabledCodexMcpServerThreadConfig,
-  normalizeCodexExternalToolSettings
+  normalizeCodexExternalToolSettings,
+  type CodexExternalToolSettings
 } from './CodexToolConfig';
 import { resolveAgentGitMetadata } from '../../git/AgentGitMetadata';
+import { agentGitEnvironment } from '../../git/gitHostCredentials';
 import type { ServerNotification } from './protocol/generated/ServerNotification';
 import type { ItemGuardianApprovalReviewStartedNotification } from './protocol/generated/v2/ItemGuardianApprovalReviewStartedNotification';
 import type { ServerRequest } from './protocol/generated/ServerRequest';
@@ -135,7 +141,6 @@ import type { ThreadItem } from './protocol/generated/v2/ThreadItem';
 import type { Thread } from './protocol/generated/v2/Thread';
 import type { ThreadListResponse } from './protocol/generated/v2/ThreadListResponse';
 import type { ThreadSourceKind } from './protocol/generated/v2/ThreadSourceKind';
-import type { ThreadGoal } from './protocol/generated/v2/ThreadGoal';
 import type { ThreadSettings } from './protocol/generated/v2/ThreadSettings';
 import type { ThreadStatus } from './protocol/generated/v2/ThreadStatus';
 import type { ThreadTokenUsage } from './protocol/generated/v2/ThreadTokenUsage';
@@ -152,10 +157,10 @@ import type { JsonValue } from './protocol/generated/serde_json/JsonValue';
 import type { DynamicToolSpec } from './protocol/generated/v2/DynamicToolSpec';
 import type { DynamicToolCallResponse } from './protocol/generated/v2/DynamicToolCallResponse';
 import {
+  codexTurnConnectionRefusal,
   describeAccount,
   formatFinalArtifact,
   mapCompletedItemStatus,
-  mapGoalFields,
   mapItemType,
   mapModel,
   mapPlanSteps,
@@ -175,7 +180,6 @@ import {
   interactionTerminalStatus
 } from '../AgentInteractionPolicy';
 import {
-  taskGoal,
   buildDesignAgentDeveloperInstructions,
   PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS
 } from '../../../shared/promptTemplates';
@@ -202,6 +206,16 @@ import {
   PREVIEW_CLIENT_TOOLS
 } from '../clientTools/ClientToolSets';
 import { clientToolActivityLabel } from '../../../shared/clientTools';
+import {
+  effectiveConnectionId,
+  systemConnectionId,
+  type OwnInstall
+} from '../../../shared/connections';
+import {
+  CodexConnectionSignIn,
+  codexConnectionAccount,
+  type CodexConnectionAccount
+} from './CodexConnectionSignIn';
 const ACTIVE_RUN_STATES: RunRecord['status'][] = [
   'QUEUED',
   'STARTING',
@@ -229,11 +243,12 @@ function isTerminalRunStatus(status: RunRecord['status']): boolean {
 
 const RUNTIME_CONFIG_PENDING_RESTART_WARNING =
   'Codex executable or tool settings changed and will apply after active runs finish or the app restarts.';
-const STREAM_OUTPUT_FLUSH_MS = 1_000;
+/** Streamed text reaches the page about four times a second; a failed append backs off from a second. */
+const STREAM_OUTPUT_FLUSH_MS = 250;
+const STREAM_OUTPUT_RETRY_MS = 1_000;
 const STREAM_OUTPUT_FLUSH_BYTES = 64 * 1024;
 const STREAM_OUTPUT_MAX_BUFFER_BYTES = 8 * 1024 * 1024;
 const STREAM_OUTPUT_MAX_FAILURES = 2;
-const RECOVERY_CONTINUATION_WAIT_MS = 1_000;
 /** Runs one app-owned tool for an admitted Codex dynamic tool call. */
 export type CodexClientToolHandler = (input: {
   runId: string;
@@ -241,10 +256,22 @@ export type CodexClientToolHandler = (input: {
   arguments: unknown;
 }) => Promise<ClientToolResult>;
 
+/** Streamed text of one provider item, by the notification that carried it. */
+interface CodexOutputSource {
+  method: string;
+  itemId?: string;
+}
+
+function sameOutputSource(left: CodexOutputSource, right: CodexOutputSource): boolean {
+  return left.method === right.method && left.itemId === right.itemId;
+}
+
 interface CodexRunOutputBuffer {
-  groups: Array<{ source: string; chunks: string[] }>;
+  /** The turn its words are shown for as they pass redaction. */
+  run: Pick<RunRecord, 'taskId' | 'iterationId' | 'id' | 'worktreeId'>;
+  groups: Array<CodexOutputSource & { chunks: string[] }>;
   byteCount: number;
-  credentialCarry?: { source: string; text: string };
+  credentialCarry?: CodexOutputSource & { text: string };
   failureCount: number;
   timer?: NodeJS.Timeout;
   flushing?: Promise<void>;
@@ -258,13 +285,41 @@ class BrowserDevBoundaryViolationError extends Error {
 }
 
 export interface CodexAppServerAdapterOptions
-  extends Omit<CodexAppServerSupervisorOptions, 'appVersion'> {
+  extends Omit<
+    CodexAppServerSupervisorOptions,
+    'appVersion' | 'discover' | 'credentialsStore' | 'readApiKey'
+  > {
   appVersion?: string;
   restartDelaysMs?: number[];
   interruptRequestTimeoutMs?: number;
   interruptCompletionTimeoutMs?: number;
   enforceBrowserDevBoundary?: boolean;
   designSkillRoot?: string;
+  /**
+   * Finds a connection's launch by its id. A session or turn on a connection Task Monki
+   * signs in runs on that connection's own App Server; without a resolver, only the system
+   * connection runs.
+   */
+  connectionResolver?: AgentConnectionResolver;
+}
+
+/** A turn or session names a connection that is not one of Codex's. */
+export const CODEX_UNKNOWN_CONNECTION_MESSAGE = 'Codex has no such connection.';
+/** A turn names another connection than its session's: that starts a new session. */
+export const CODEX_CONNECTION_MISMATCH_MESSAGE =
+  "A turn on another connection than its session's starts a new session.";
+
+class CodexUnknownConnectionError extends Error {
+  constructor() {
+    super(CODEX_UNKNOWN_CONNECTION_MESSAGE);
+    this.name = 'CodexUnknownConnectionError';
+  }
+}
+
+/** A connection's lane, as the runtime's own adapter makes it. */
+interface CodexConnectionLane {
+  parent: CodexAppServerAdapter;
+  connection: AgentConnectionLaunch;
 }
 
 type CodexTaskDomainStore = Pick<
@@ -289,6 +344,7 @@ interface InboundNotificationRecoveryTarget {
 }
 
 type CodexThreadMutationResponse = ThreadStartResponse | ThreadResumeResponse;
+type CodexResumedThread = CodexThreadMutationResponse & { taskMonkiProfileOperation: 'RESUME' };
 
 interface CodexThreadTransportInput {
   operation: 'thread/start' | 'thread/resume';
@@ -345,8 +401,36 @@ class CodexProviderMutationDeliveryError extends Error {
   }
 }
 
+/**
+ * The Codex runtime. One App Server per connection: this adapter serves the system
+ * connection, the person's own Codex and `CODEX_HOME`, and keeps a lane, an adapter of its own,
+ * for each connection Task Monki signs in, which runs the bundled Codex in that connection's
+ * home. Each lane owns its connection's sessions, runs and App Server instances.
+ */
 export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   readonly descriptor = CODEX_RUNTIME_DESCRIPTOR;
+  readonly executionSettings = codexExecutionSettings;
+  readonly connections: AgentRuntimeConnectionSupport = {
+    readAccount: (launch) => this.runtimeRoot().readConnectionAccount(launch),
+    startSignIn: (launch, method) => this.runtimeRoot().startConnectionSignIn(launch, method),
+    listModels: (launch) => this.runtimeRoot().listConnectionModels(launch),
+    signOut: (launch) => this.runtimeRoot().signOutConnection(launch),
+    stopConnection: (connectionId) => this.runtimeRoot().stopConnection(connectionId),
+    ownInstall: () => this.runtimeRoot().readOwnInstall()
+  };
+  /** The connection this adapter's App Server serves. */
+  private readonly connectionId: string;
+  /** A lane's connection; absent on the runtime's own adapter, the system connection's. */
+  private readonly connectionLaunch?: AgentConnectionLaunch;
+  private readonly parentLane?: CodexAppServerAdapter;
+  /** The runtime's own adapter's lanes, one per connection it signs in. */
+  private readonly connectionLanes = new Map<string, CodexAppServerAdapter>();
+  /** The runtime's own folder for read-only turns' HOME (`isolatedHomeDirectory`), until its shutdown. */
+  private isolatedHome?: string;
+  /** A lane its connection's stop or the runtime's shutdown ended; it starts nothing again. */
+  private retired = false;
+  private adapterOptions: CodexAppServerAdapterOptions;
+  private activeSignIn?: CodexConnectionSignIn;
   private supervisor: CodexAppServerSupervisor;
   private readonly supervisorOptions: CodexAppServerSupervisorOptions;
   private readonly restartDelaysMs: number[];
@@ -393,9 +477,14 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     string,
     UnmaterializedThreadAttestation
   >();
+  /**
+   * Each session's thread and permission profile, and the App Server instance the thread is
+   * loaded on once Task Monki attached it there. A follow-up on that instance with the same
+   * profile sends `turn/start` alone: `thread/resume` on a live thread is never needed.
+   */
   private readonly activePermissionProfiles = new Map<
     string,
-    { providerSessionId: string; profileId: string }
+    { providerSessionId: string; profileId: string; loadedOn?: string }
   >();
   private initialized = false;
   private shuttingDown = false;
@@ -420,13 +509,18 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   private clientToolHandler?: CodexClientToolHandler;
   private readonly activeClientToolCalls = new Map<string, string>();
 
+  /** The turns' streamed words as they pass redaction. */
+  private readonly liveOutput: LiveRunOutput;
+
   constructor(
     private readonly taskStore: CodexTaskDomainStore,
     private readonly taskRuntime: TaskAgentRuntimeAccess,
     private readonly runtimeStore: AgentRuntimeStore,
     private readonly appEvents: AppEventBus,
-    options: CodexAppServerAdapterOptions
+    options: CodexAppServerAdapterOptions,
+    lane?: CodexConnectionLane
   ) {
+    this.liveOutput = new LiveRunOutput(appEvents);
     const {
       restartDelaysMs,
       interruptRequestTimeoutMs,
@@ -434,23 +528,188 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       enforceBrowserDevBoundary,
       designSkillRoot,
       appVersion,
+      connectionResolver: _connectionResolver,
       ...supervisorOptions
     } = options;
+    this.adapterOptions = { ...options };
+    this.connectionLaunch = lane?.connection;
+    this.parentLane = lane?.parent;
+    this.connectionId = lane?.connection.connectionId ?? systemConnectionId(CODEX_RUNTIME_DESCRIPTOR.id);
     this.restartDelaysMs = restartDelaysMs ?? [500, 1_000, 2_000];
     this.interruptRequestTimeoutMs = interruptRequestTimeoutMs ?? 5_000;
     this.interruptCompletionTimeoutMs = interruptCompletionTimeoutMs ?? 15_000;
     this.enforceBrowserDevBoundary = enforceBrowserDevBoundary === true;
     this.providerRuntime = runtimeStore;
     this.designSkillRoot = designSkillRoot;
-    this.sensitiveValues = codexSensitiveEnvironmentValues(
-      options.environment ?? process.env
-    );
+    const connection = lane?.connection;
+    // A connection's Codex runs in its own home and reads none of the person's ~/.codex.
+    const environment = connection?.home
+      ? { ...(options.environment ?? process.env), CODEX_HOME: connection.home }
+      : options.environment;
+    this.sensitiveValues = codexSensitiveEnvironmentValues(environment ?? process.env);
     this.externalToolSettings = normalizeCodexExternalToolSettings(options.toolSettings);
+    const readKey = connection?.kind === 'openai-key' ? connection.readKey : undefined;
     this.supervisorOptions = {
       ...supervisorOptions,
-      appVersion: appVersion ?? '0.1.0'
+      ...(environment ? { environment } : {}),
+      appVersion: appVersion ?? '0.1.0',
+      ...(connection
+        ? {
+            // Only the system connection runs the person's own Codex where it is found.
+            discover: false,
+            credentialsStore:
+              connection.kind === 'openai-key' ? 'ephemeral' as const : 'file' as const,
+            ...(readKey
+              ? {
+                  readApiKey: async () => {
+                    const key = await readKey();
+                    this.rememberSecret(key);
+                    return key;
+                  }
+                }
+              : {})
+          }
+        : {})
     };
     this.supervisor = this.createSupervisor();
+  }
+
+  /** A new lane serves on the runtime's records, Design skills, tools and turn events; it starts nothing. */
+  private adoptLane(lane: CodexAppServerAdapter): void {
+    // The runtime initialized and recovered its records; a lane serves its connection.
+    lane.initialized = true;
+    lane.designSkillPack = this.designSkillPack;
+    lane.designSkillFailure = this.designSkillFailure;
+    lane.designSkillLoadAttempted = true;
+    if (this.clientToolHandler) lane.setClientToolHandler(this.clientToolHandler);
+    lane.onRuntimeTurnEvent((event) => this.emitRuntimeTurnEvent(event));
+  }
+
+  /** The runtime's own adapter, which keeps every connection's lane. */
+  private runtimeRoot(): CodexAppServerAdapter {
+    return this.parentLane ?? this;
+  }
+
+  /**
+   * The empty HOME a read-only turn's commands get: a folder the runtime made for itself with
+   * `mkdtemp`, its own and 0700, removed at its shutdown: never a fixed path in a shared `/tmp`,
+   * which another user could make first and fill.
+   */
+  private isolatedHomeDirectory(): string {
+    const root = this.runtimeRoot();
+    root.isolatedHome ??= mkdtempSync(path.join(os.tmpdir(), 'task-monki-isolated-home-'));
+    return root.isolatedHome;
+  }
+
+  /** A secret read at run time, such as a connection's key, which no record may hold. */
+  private rememberSecret(value: string): void {
+    if (!value || this.sensitiveValues.includes(value)) return;
+    this.sensitiveValues.push(value);
+    this.sensitiveValues.sort((left, right) => right.length - left.length);
+  }
+
+  /**
+   * The connection a stored session runs on: its record's, else the one its settings
+   * name, else its parent's for a session Codex spawned; else the system connection. Undefined
+   * for a session that is not stored.
+   */
+  private async sessionConnectionId(sessionId: string): Promise<string | undefined> {
+    let id: string | undefined = sessionId;
+    for (let depth = 0; id !== undefined && depth < 16; depth += 1) {
+      const record: AgentRuntimeSessionRecord | undefined = await this.runtimeStore.getSession(id);
+      if (!record) {
+        if (depth === 0) return undefined;
+        break;
+      }
+      const named = record.connectionId ?? record.requestedSettings?.connectionId;
+      if (named !== undefined) return effectiveConnectionId(this.descriptor.id, named);
+      id = record.parentSessionId;
+    }
+    return systemConnectionId(this.descriptor.id);
+  }
+
+  /**
+   * What serves a stored session: its connection's lane. A turn that names another connection than
+   * its session's is refused, as that starts a new session.
+   */
+  private async laneForSession(
+    sessionId: string,
+    settings?: AgentExecutionSettings
+  ): Promise<CodexAppServerAdapter> {
+    const connectionId = await this.sessionConnectionId(sessionId);
+    if (connectionId === undefined) return this;
+    if (
+      settings?.connectionId !== undefined &&
+      effectiveConnectionId(this.descriptor.id, settings.connectionId) !== connectionId
+    ) {
+      throw new Error(CODEX_CONNECTION_MISMATCH_MESSAGE);
+    }
+    return this.laneForConnectionId(connectionId);
+  }
+
+  /** Whether this adapter owns a stored session's records: its connection's. */
+  private async ownsSession(sessionId: string): Promise<boolean> {
+    const connectionId = await this.sessionConnectionId(sessionId);
+    return connectionId === undefined ? this.parentLane === undefined : connectionId === this.connectionId;
+  }
+
+  /** What serves a connection, found through the composition's resolver (`laneForLaunch`). */
+  private async laneForConnectionId(connectionId: string): Promise<CodexAppServerAdapter> {
+    if (connectionId === this.connectionId) return this;
+    const root = this.runtimeRoot();
+    if (root !== this) return root.laneForConnectionId(connectionId);
+    const existing = this.connectionLanes.get(connectionId);
+    if (existing) return existing;
+    const launch = await this.adapterOptions.connectionResolver?.(connectionId);
+    if (!launch || launch.connectionId !== connectionId) {
+      throw new CodexUnknownConnectionError();
+    }
+    return this.laneForLaunch(launch);
+  }
+
+  /**
+   * What serves a connection Task Monki signs in, made on first use. Making it starts nothing: its
+   * App Server starts on demand, or for recovery.
+   */
+  private async laneForLaunch(launch: AgentConnectionLaunch): Promise<CodexAppServerAdapter> {
+    const root = this.runtimeRoot();
+    if (root !== this) return root.laneForLaunch(launch);
+    if (launch.kind === 'system' || launch.connectionId === this.connectionId) return this;
+    if (!this.descriptor.ways.some((way) => way.kind === launch.kind)) {
+      throw new CodexUnknownConnectionError();
+    }
+    if (!launch.home) {
+      // Codex keeps a connection's threads in its home, a key connection's too.
+      throw new Error('A Codex connection needs a home of its own.');
+    }
+    await this.prepareDesignSkillPack();
+    if (this.shuttingDown) {
+      throw new Error('Codex is shutting down.');
+    }
+    const existing = this.connectionLanes.get(launch.connectionId);
+    if (existing) return existing;
+    const lane = new CodexAppServerAdapter(
+      this.taskStore,
+      this.taskRuntime,
+      this.runtimeStore,
+      this.appEvents,
+      {
+        ...this.adapterOptions,
+        executable: this.supervisorOptions.executable,
+        toolSettings: this.externalToolSettings
+      },
+      { connection: { ...launch }, parent: this }
+    );
+    this.adoptLane(lane);
+    this.connectionLanes.set(launch.connectionId, lane);
+    return lane;
+  }
+
+  /** A session's settings as its lane runs them: naming its connection where it has one. */
+  private withLaneConnection(settings: AgentExecutionSettings): AgentExecutionSettings {
+    return this.connectionId !== systemConnectionId(this.descriptor.id) && settings.connectionId === undefined
+      ? { ...settings, connectionId: this.connectionId }
+      : settings;
   }
 
   private createSupervisor(): CodexAppServerSupervisor {
@@ -613,9 +872,12 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       ...this.preflightState,
       capabilities: this.runtimeCapabilities()
     };
+    for (const lane of this.connectionLanes.values()) lane.setClientToolHandler(handler);
   }
 
   async initialize(): Promise<void> {
+    // A lane serves its connection on demand; the runtime's own adapter recovers its records.
+    if (this.parentLane) return;
     if (this.initialized) {
       if (this.shuttingDown) {
         throw new Error(
@@ -628,6 +890,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     await this.prepareDesignSkillPack();
     this.initialized = true;
     await this.recoverPersistedRuntimeLosses();
+    // Every connection with unfinished runs is recovered on its own App Server, whatever its
+    // sign-in state, before the system connection's Codex, which may not be found.
+    await this.reconcileConnectionLanes(true);
     await this.ensureClient();
     await this.refreshPreflight();
     await this.reconcileRuns(true);
@@ -665,6 +930,10 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   async buildExecutionContext(
     input: BuildAgentRuntimeExecutionContextInput
   ): Promise<AgentExecutionContext> {
+    const lane = await this.laneForConnectionId(
+      effectiveConnectionId(this.descriptor.id, input.modelSettings.connectionId)
+    );
+    if (lane !== this) return lane.buildExecutionContext(input);
     const primaryCwd = path.resolve(input.primaryCwd);
     await this.ensureClient();
     const attachments = await verifyAgentTurnAttachments(input.attachments ?? []);
@@ -684,6 +953,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       },
       attachmentPaths: grantAttachments.map((attachment) => attachment.path),
       gitMetadataRoots: await this.readOnlyGitMetadataRoots(readRoots),
+      runtimeReadRoots: await this.runtimeReadRoots(),
       reasoningEffort: input.modelSettings.reasoningEffort
     });
     const context: AgentExecutionContext = {
@@ -776,9 +1046,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         cwd: input.cwd,
         approvalPolicy: input.approvalPolicy,
         approvalsReviewer: input.approvalsReviewer,
-        // Task Monki answers native server requests; asynchronous message questions
-        // have no request ID to acknowledge and cannot use that delivery contract.
-        config: { ...input.config, 'features.send_message_to_user_async': false }
+        config: { ...input.config, ...CODEX_THREAD_CONFIG }
       };
       const response: CodexThreadMutationResponse = input.operation === 'thread/resume'
         ? await client.requestMutation(
@@ -887,6 +1155,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async startRuntimeTurn(input: StartAgentRuntimeTurn): Promise<StartedAgentRuntimeTurn> {
+    const lane = await this.laneForSession(input.session.id);
+    if (lane !== this) return lane.startRuntimeTurn(input);
     assertReadOnlyExecutionContext(input.executionContext);
     if (
       !isSharedReadOnlyRuntimePurpose(input.run.purpose) ||
@@ -917,6 +1187,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           },
           attachmentPaths: attachmentDelivery.exactGrantPaths,
           gitMetadataRoots: await this.readOnlyGitMetadataRoots(input.executionContext.readRoots),
+          runtimeReadRoots: await this.runtimeReadRoots(),
           reasoningEffort: input.executionContext.modelSettings.reasoningEffort
         });
         if (profile.scopeHash !== input.executionContext.permissionProfileHash) {
@@ -954,7 +1225,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           ...profile.config,
           ...readOnlyMcpConfig,
           // Git inside the sandbox must not read the person's global configuration.
-          ...codexGitSubprocessConfig({ worktreePath: input.executionContext.primaryCwd, isolateHome: true })
+          ...codexGitSubprocessConfig({ worktreePath: input.executionContext.primaryCwd, isolatedHome: this.isolatedHomeDirectory() })
         },
         dynamicTools: [],
         validateResponse: (response) => {
@@ -1017,7 +1288,18 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       // persists its acknowledgement so the stop cannot be overwritten as
       // RUNNING.
       await this.drainInbound();
-      const latest = await this.runtimeStore.getRun(input.run.id);
+      let latest = await this.runtimeStore.getRun(input.run.id);
+      if (
+        latest?.providerTurnId &&
+        isReadOnlyViolationSource(latest.providerTerminalSource) &&
+        latest.status === 'INTERRUPTING'
+      ) {
+        // Codex accepted the interruption. As after acknowledgement, its
+        // terminal notification or the interrupt deadline settles the run;
+        // stopping App Server first would end every turn it serves.
+        await this.waitForRuntimeInterruptDeadline(latest.id, latest.providerTurnId);
+        latest = await this.runtimeStore.getRun(input.run.id);
+      }
       if (
         latest &&
         isReadOnlyViolationSource(latest.providerTerminalSource) &&
@@ -1082,6 +1364,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     session: AgentRuntimeSessionRecord;
     run: AgentRuntimeRunRecord;
   }): Promise<void> {
+    const lane = await this.laneForSession(input.session.id);
+    if (lane !== this) return lane.interruptRuntimeTurn(input);
     if (
       !isSharedReadOnlyRuntimePurpose(input.run.purpose) ||
       agentOwnerScopeKey(input.run.owner) !== agentOwnerScopeKey(input.session.owner) ||
@@ -1121,6 +1405,10 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async resolveExecution(input: ResolveAgentExecution): Promise<ResolvedAgentExecution> {
+    const lane = await this.laneForConnectionId(
+      effectiveConnectionId(this.descriptor.id, input.settings.connectionId)
+    );
+    if (lane !== this) return lane.resolveExecution(input);
     const requestedModel = input.settings.model;
     const explicitModel = Boolean(requestedModel && requestedModel !== 'default');
     let models = await this.listModels();
@@ -1169,6 +1457,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async createSession(input: CreateAgentSession): Promise<AgentSessionRecord> {
+    const lane = await this.laneForSession(input.localSessionId, input.settings);
+    if (lane !== this) return lane.createSession(input);
+    input = { ...input, settings: this.withLaneConnection(input.settings) };
     const session = await this.requireSession(input.localSessionId);
     if (session.providerSessionId) {
       if (
@@ -1242,7 +1533,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     const response = opened.response;
     this.activePermissionProfiles.set(session.id, {
       providerSessionId: response.thread.id,
-      profileId: expectedProfileId
+      profileId: expectedProfileId,
+      loadedOn: opened.serverInstanceId
     });
     const observedSettings = await this.prepareObservedSettings(
       settingsFromThreadResponse(response),
@@ -1283,6 +1575,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async attachSession(ref: AgentSessionRef): Promise<AgentSessionRecord> {
+    const lane = await this.laneForSession(ref.localSessionId);
+    if (lane !== this) return lane.attachSession(ref);
     const session = await this.requireSession(ref.localSessionId);
     const providerSessionId = ref.providerSessionId ?? session.providerSessionId;
     if (!providerSessionId) {
@@ -1327,6 +1621,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async readSession(ref: AgentSessionRef): Promise<AgentSessionSnapshot> {
+    const lane = await this.laneForSession(ref.localSessionId);
+    if (lane !== this) return lane.readSession(ref);
     const session = await this.requireSession(ref.localSessionId);
     const providerSessionId = ref.providerSessionId ?? session.providerSessionId;
     const snapshot = await this.taskRuntime.snapshot();
@@ -1389,10 +1685,14 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async startTurn(input: StartAgentTurn): Promise<AgentTurn> {
+    const lane = await this.laneForSession(input.session.localSessionId, input.settings);
+    if (lane !== this) return lane.startTurn(input);
     const attachments = input.attachments ?? [];
     let session = await this.requireSession(input.session.localSessionId);
-    const settings = input.settings ?? session.requestedSettings;
+    const settings = this.withLaneConnection(input.settings ?? session.requestedSettings);
     if (attachments.length > 0 || input.mode === 'DESIGN') {
+      // A connection's lane reads its catalog on its first turn, which may follow a restart.
+      if (this.models.length === 0) await this.refreshModels();
       const selectedModel =
         this.models.find((candidate) => candidate.model === settings.model) ??
         this.models.find((candidate) => candidate.id === settings.model) ??
@@ -1447,38 +1747,43 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (session.materialized) {
       client = await this.ensureClient();
       const server = this.supervisor.currentServer;
-      if (!server || client.serverInstanceId !== server.id || !session.providerSessionId) {
+      const loadedThreadId = session.providerSessionId;
+      if (!server || client.serverInstanceId !== server.id || !loadedThreadId) {
         throw new Error('Codex App Server is not ready to resume a turn.');
       }
+      // A follow-up never resumes a thread this App Server has loaded.
       const profileResponse = await this.resumeSessionWithProfile(
         session,
-        session.providerSessionId,
+        loadedThreadId,
         settings,
-        verifiedAttachments
+        verifiedAttachments,
+        { whenNotLoaded: true }
       );
       if (this.boundClient !== client || this.supervisor.currentServer?.id !== server.id) {
         throw new Error(
           'Codex App Server changed after attesting the resumed thread; retry the turn on the current server.'
         );
       }
-      const observedSettings = await this.prepareObservedSettings(
-        settingsFromThreadResponse(profileResponse),
-        'Turn permission profile observed settings'
-      );
-      session = await this.persistAgentSession(session.id, {
-        providerSessionId: profileResponse.thread.id,
-        providerSessionTreeId: profileResponse.thread.sessionId,
-        requestedSettings: settings,
-        observedSettings,
-        lastAttachedAt: new Date().toISOString()
-      });
-      await this.recordSettingsObservation(
-        session,
-        'THREAD_RESUME_RESPONSE',
-        observedSettings,
-        input.localRunId
-      );
-      providerThreadId = profileResponse.thread.id;
+      if (profileResponse) {
+        const observedSettings = await this.prepareObservedSettings(
+          settingsFromThreadResponse(profileResponse),
+          'Turn permission profile observed settings'
+        );
+        session = await this.persistAgentSession(session.id, {
+          providerSessionId: profileResponse.thread.id,
+          providerSessionTreeId: profileResponse.thread.sessionId,
+          requestedSettings: settings,
+          observedSettings,
+          lastAttachedAt: new Date().toISOString()
+        });
+        await this.recordSettingsObservation(
+          session,
+          'THREAD_RESUME_RESPONSE',
+          observedSettings,
+          input.localRunId
+        );
+      }
+      providerThreadId = profileResponse?.thread.id ?? loadedThreadId;
       serverInstanceId = server.id;
     } else {
       const prepared = await this.prepareUnmaterializedThreadForTurn(
@@ -1546,11 +1851,15 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     let response: TurnStartResponse;
     try {
-      const collaboration = await this.codexInteractiveCollaborationModeForSession(
-        session,
-        input,
-        settings
-      );
+      let collaboration = await this.codexCollaborationModeForSession(session, input, settings);
+      // Sent only to a Codex whose probe found collaboration modes (fail closed). Without them an
+      // implementation run goes on without native mid-turn questions, and a Design or Preview run,
+      // whose instructions travel in it, is refused.
+      if (collaboration && !this.supervisor.collaborationModes) {
+        const profile = input.instructionProfile ? clientToolSetForMode(input.instructionProfile) : undefined;
+        if (profile) throw new Error(`This Codex cannot run ${profile.label} sessions: it has no collaboration modes.`);
+        collaboration = undefined;
+      }
       response = await this.startCodexProviderTurn({
         client,
         localRunId: input.localRunId,
@@ -1657,22 +1966,12 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       }
       throw postAcknowledgementPersistenceError('turn/start', response.turn.id);
     }
-    void this.syncGoalIfNeeded(session.id, input.authoritativeGoal).catch((error) => {
-      this.preflightState = appendRuntimeDiagnostic(
-        this.preflightState,
-        warningDiagnostic(
-          'GOAL_SYNC_FAILED',
-          'HEALTH',
-          'Goal synchronization failed.',
-          error instanceof Error ? error.message : String(error)
-        )
-      );
-      this.emitProviderUpdate();
-    });
     return { localRunId: input.localRunId, providerTurnId: response.turn.id };
   }
 
   async steerTurn(input: SteerAgentTurn): Promise<void> {
+    const lane = await this.laneForSession(input.session.localSessionId);
+    if (lane !== this) return lane.steerTurn(input);
     const session = await this.requireSession(input.session.localSessionId);
     if (!session.providerSessionId) {
       throw new Error('Cannot steer a session without a provider thread id.');
@@ -1702,6 +2001,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async interruptTurn(input: InterruptAgentTurn): Promise<void> {
+    const lane = await this.laneForSession(input.session.localSessionId);
+    if (lane !== this) return lane.interruptTurn(input);
     const session = await this.requireSession(input.session.localSessionId);
     if (!session.providerSessionId) {
       throw new Error('Cannot interrupt a session without a provider thread id.');
@@ -1756,18 +2057,37 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
               this.armInterruptDeadline(activeTurnId);
               return;
             }
-            throw retryMapped;
+            await this.recordInterruptRefusal(activeTurnId, retryMapped);
+            return;
           }
           this.armInterruptDeadline(activeTurnId);
           return;
         }
       }
-      throw mapped;
+      await this.recordInterruptRefusal(input.providerTurnId, mapped);
+      return;
     }
     this.armInterruptDeadline(input.providerTurnId);
   }
 
+  /**
+   * A stop Codex refused. The run already shows Stopping (CANCEL_REQUESTED), and the person asked
+   * for it to end, so the same deadline as an unconfirmed stop ends it: Codex is stopped if the
+   * turn has not ended by then. Without it the run would stay Stopping with no end.
+   */
+  private async recordInterruptRefusal(providerTurnId: string, refusal: Error): Promise<void> {
+    const run = await this.taskRuntime.getRunByProviderTurnId(this.descriptor.id, providerTurnId);
+    if (run && ACTIVE_RUN_STATES.includes(run.status)) {
+      await this.recordRunActivity(run, 'turn/interrupt/refused', { providerTurnId, reason: refusal.message });
+    }
+    this.armInterruptDeadline(providerTurnId);
+  }
+
   async forkSession(input: ForkAgentSession): Promise<AgentSessionRecord> {
+    // A fork is made by its source's App Server, so it runs on its source's connection.
+    const lane = await this.laneForSession(input.sourceSession.localSessionId, input.settings);
+    if (lane !== this) return lane.forkSession(input);
+    input = { ...input, settings: this.withLaneConnection(input.settings) };
     const source = await this.requireSession(input.sourceSession.localSessionId);
     const target = await this.requireSession(input.localSessionId);
     const client = await this.ensureClient();
@@ -1799,7 +2119,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         cwd: target.worktreePath,
         approvalPolicy: toApprovalPolicy(input.settings),
         approvalsReviewer: toApprovalsReviewer(input.settings),
-        config,
+        config: { ...config, ...CODEX_THREAD_CONFIG },
         ephemeral: false
       }, dynamicTools));
     } catch (error) {
@@ -1822,10 +2142,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           2_000
         )
         .catch(() => undefined);
+      const sourceProfile = this.activePermissionProfiles.get(source.id);
+      if (sourceProfile) this.activePermissionProfiles.set(source.id, { ...sourceProfile, loadedOn: undefined });
     }
     this.activePermissionProfiles.set(target.id, {
       providerSessionId: response.thread.id,
-      profileId: expectedProfileId
+      profileId: expectedProfileId,
+      loadedOn: client.serverInstanceId
     });
     const observedSettings = await this.prepareObservedSettings(
       settingsFromThreadResponse(response),
@@ -1859,6 +2182,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async releaseSession(ref: AgentSessionRef): Promise<void> {
+    const lane = await this.laneForSession(ref.localSessionId);
+    if (lane !== this) return lane.releaseSession(ref);
     await this.drainInbound();
     const runtimeSession = await this.runtimeStore.getSession(ref.localSessionId);
     if (
@@ -1943,14 +2268,21 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       (session) => session.runtimeId === this.descriptor.id && session.taskId === taskId
     );
     for (const session of sessions) {
-      await this.releaseSession({
-        localSessionId: session.id,
-        providerSessionId: session.providerSessionId
-      });
+      try {
+        await this.releaseSession({
+          localSessionId: session.id,
+          providerSessionId: session.providerSessionId
+        });
+      } catch (error) {
+        // A connection that no longer exists has no process holding its sessions.
+        if (!(error instanceof CodexUnknownConnectionError)) throw error;
+      }
     }
   }
 
   async deleteDesignTaskThreads(taskId: string): Promise<void> {
+    const root = this.runtimeRoot();
+    if (root !== this) return root.deleteDesignTaskThreads(taskId);
     const snapshot = await this.taskRuntime.snapshot();
     const task = await this.taskStore.getTask(taskId);
     if (task?.kind !== 'DESIGN') {
@@ -1966,6 +2298,27 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     ) {
       throw new Error('Stop the active Design Run before deleting its Codex threads.');
     }
+    // Each connection's threads live in its own home, and its own App Server deletes them.
+    const byConnection = new Map<string, AgentSessionRecord[]>();
+    for (const session of sessions) {
+      const connectionId = (await this.sessionConnectionId(session.id)) ?? this.connectionId;
+      byConnection.set(connectionId, [...(byConnection.get(connectionId) ?? []), session]);
+    }
+    for (const [connectionId, laneSessions] of byConnection) {
+      let lane: CodexAppServerAdapter;
+      try {
+        lane = await this.laneForConnectionId(connectionId);
+      } catch (error) {
+        // A forgotten connection's home, and its threads, are gone.
+        if (error instanceof CodexUnknownConnectionError) continue;
+        throw error;
+      }
+      await lane.deleteDesignThreads(laneSessions);
+    }
+  }
+
+  /** Deletes one connection's Design threads of a task, children first. */
+  private async deleteDesignThreads(sessions: readonly AgentSessionRecord[]): Promise<void> {
     const treeIds = new Set(
       sessions.flatMap((session) =>
         session.providerSessionTreeId ? [session.providerSessionTreeId] : []
@@ -1977,7 +2330,12 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       )
     );
     if (treeIds.size === 0 && explicitIds.size === 0) {
-      await this.releaseTask(taskId);
+      for (const session of sessions) {
+        await this.releaseSession({
+          localSessionId: session.id,
+          providerSessionId: session.providerSessionId
+        });
+      }
       return;
     }
     const ownedWorktreePaths = new Set(
@@ -2042,61 +2400,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return this.deleteDesignTaskThreads(taskId);
   }
 
-  async syncGoal(input: SyncAgentGoal): Promise<AgentGoalSnapshotRecord> {
-    const session = await this.requireSession(input.session.localSessionId);
-    const providerSessionId =
-      input.session.providerSessionId ?? session.providerSessionId;
-    if (!providerSessionId || !session.materialized) {
-      throw new Error('The provider thread must be materialized before goal sync.');
-    }
-    const latest = await this.taskRuntime.getLatestAgentGoalSnapshot(session.id);
-    const taskGoalHash = hashGoal(input.authoritativeGoal);
-    if (
-      !input.force &&
-      latest?.lastSynchronizedTaskGoalHash === taskGoalHash &&
-      latest.syncState !== 'SYNC_FAILED' &&
-      latest.syncState !== 'UNKNOWN'
-    ) {
-      return latest;
-    }
-    const client = await this.ensureClient();
-    try {
-      const response = await client.requestMutation('thread/goal/set', {
-        threadId: providerSessionId,
-        objective: input.authoritativeGoal
-      });
-      const stored = await this.recordGoalSnapshot({
-        session,
-        authoritativeGoal: input.authoritativeGoal,
-        goal: response.goal,
-        source: 'TASK_MONKI_SYNC'
-      });
-      this.emitGoalUpdate(stored);
-      return stored;
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      const stored = await this.persistGoalSnapshot({
-        taskId: session.taskId,
-        iterationId: session.iterationId,
-        sessionId: session.id,
-        runtimeId: session.runtimeId,
-        taskGoalHash,
-        lastSynchronizedTaskGoalHash: latest?.lastSynchronizedTaskGoalHash,
-        providerObjective: latest?.providerObjective,
-        providerStatus: latest?.providerStatus,
-        tokenBudget: latest?.tokenBudget,
-        tokensUsed: latest?.tokensUsed,
-        timeUsedSeconds: latest?.timeUsedSeconds,
-        syncState: 'SYNC_FAILED',
-        source: 'SYNC_ERROR',
-        detail
-      });
-      this.emitGoalUpdate(stored);
-      return stored;
-    }
-  }
-
   async respondToInteraction(input: AgentInteractionResponse): Promise<void> {
+    const lane = await this.laneForSession(input.interaction.sessionId);
+    if (lane !== this) return lane.respondToInteraction(input);
     const { interaction, decision } = input;
     const client = this.supervisor.currentClient;
     const server = this.supervisor.currentServer;
@@ -2135,7 +2441,67 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async reconcile(): Promise<AgentReconciliationResult> {
-    return this.reconcileRuns(false);
+    if (this.parentLane) return this.reconcileRuns(false);
+    const lanes = await this.reconcileConnectionLanes(false);
+    const own = await this.reconcileRuns(false);
+    return {
+      reconciledSessionIds: [...lanes.reconciledSessionIds, ...own.reconciledSessionIds],
+      recoveryRequiredSessionIds: [
+        ...lanes.recoveryRequiredSessionIds,
+        ...own.recoveryRequiredSessionIds
+      ]
+    };
+  }
+
+  /**
+   * Recovers the unfinished runs of each connection Task Monki signs in on that connection's
+   * own App Server, whatever its sign-in state: Codex reads a thread back without an
+   * account. A connection whose Codex cannot start, or that no longer exists, keeps its runs
+   * for the next recovery.
+   */
+  private async reconcileConnectionLanes(
+    includePersistedQueuedRuns: boolean
+  ): Promise<AgentReconciliationResult> {
+    const result: AgentReconciliationResult = {
+      reconciledSessionIds: [],
+      recoveryRequiredSessionIds: []
+    };
+    const runs = await this.taskRuntime.getRunsRequiringRecovery({
+      includeQueued: includePersistedQueuedRuns,
+      runtimeId: this.descriptor.id
+    });
+    // Each connection that holds an unfinished run.
+    const connectionIds = new Set<string>();
+    for (const run of runs) {
+      const connectionId = await this.sessionConnectionId(run.sessionId);
+      if (connectionId !== undefined && connectionId !== this.connectionId) connectionIds.add(connectionId);
+    }
+    for (const connectionId of connectionIds) {
+      try {
+        const lane = await this.laneForConnectionId(connectionId);
+        const recovered = await lane.reconcileRuns(includePersistedQueuedRuns);
+        result.reconciledSessionIds.push(...recovered.reconciledSessionIds);
+        result.recoveryRequiredSessionIds.push(...recovered.recoveryRequiredSessionIds);
+      } catch (error) {
+        // One warning says it, however many connections or attempts failed.
+        if (
+          !this.preflightState.readiness.diagnostics.some(
+            (diagnostic) => diagnostic.code === 'CONNECTION_RECOVERY_FAILED'
+          )
+        ) {
+          this.preflightState = appendRuntimeDiagnostic(
+            this.preflightState,
+            warningDiagnostic(
+              'CONNECTION_RECOVERY_FAILED',
+              'HEALTH',
+              'A connection\'s Codex runs could not be recovered yet.',
+              errorMessage(error)
+            )
+          );
+        }
+      }
+    }
+    return result;
   }
 
   private async adoptRecoveredProviderTurn(
@@ -2166,35 +2532,20 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return (await this.taskRuntime.getRun(recovered.id)) ?? recovered;
   }
 
-  private async waitForRecoveredProviderTurn(
-    runId: string,
-    previousProviderTurnId: string
-  ): Promise<RunRecord | undefined> {
-    const deadline = Date.now() + RECOVERY_CONTINUATION_WAIT_MS;
-    do {
-      const current = await this.taskRuntime.getRun(runId);
-      if (
-        current?.providerTurnId &&
-        current.providerTurnId !== previousProviderTurnId &&
-        (current.status === 'RUNNING' || isTerminalRunStatus(current.status))
-      ) {
-        return current;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    } while (Date.now() < deadline);
-    return undefined;
-  }
-
   private async reconcileRuns(
     includePersistedQueuedRuns: boolean,
     targetRunIds?: ReadonlySet<string>
   ): Promise<AgentReconciliationResult> {
-    const runs = (
-      await this.taskRuntime.getRunsRequiringRecovery({
-        includeQueued: includePersistedQueuedRuns,
-        runtimeId: this.descriptor.id
-      })
-    ).filter((run) => !targetRunIds || targetRunIds.has(run.id));
+    const runs: RunRecord[] = [];
+    for (const run of await this.taskRuntime.getRunsRequiringRecovery({
+      includeQueued: includePersistedQueuedRuns,
+      runtimeId: this.descriptor.id
+    })) {
+      // Each connection's runs are recovered on its own App Server.
+      if ((!targetRunIds || targetRunIds.has(run.id)) && (await this.ownsSession(run.sessionId))) {
+        runs.push(run);
+      }
+    }
     const reconciledSessionIds = new Set<string>();
     const recoveryRequiredSessionIds = new Set<string>();
     if (runs.length === 0) {
@@ -2222,7 +2573,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
       const finishReconciliation = this.beginRunReconciliation(run.id);
       this.recoveryRunBySession.set(session.id, run.id);
-      let retainRecoveryClaim = false;
       try {
         const attachments = toAgentTurnAttachments(
           await this.taskStore.prepareRunAttachments(run.id, run.taskId)
@@ -2302,45 +2652,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
             client.serverInstanceId
           );
         } else {
-          const goalResponse = await client.request('thread/goal/get', {
-            threadId: session.providerSessionId
-          });
-          if (goalResponse.goal?.status === 'active') {
-            reconciledRun = await this.waitForRecoveredProviderTurn(
-              run.id,
-              run.providerTurnId
-            );
-            if (!reconciledRun) {
-              const current = await client.request('thread/read', {
-                threadId: session.providerSessionId,
-                includeTurns: true
-              });
-              const continuedTurns = current.thread.turns.filter(
-                (turn) =>
-                  turn.id !== run.providerTurnId &&
-                  mapTurnStatus(turn.status) === 'RUNNING'
-              );
-              if (continuedTurns.length === 1) {
-                reconciledRun = await this.adoptRecoveredProviderTurn(
-                  session,
-                  run.id,
-                  continuedTurns[0]!.id,
-                  client.serverInstanceId
-                );
-              }
-            }
-            if (!reconciledRun) {
-              retainRecoveryClaim = true;
-              reconciledRun = await this.recordReconciliation(
-                run,
-                'RECOVERY_REQUIRED',
-                'REQUIRES_USER_ACTION',
-                false
-              );
-            }
-          } else {
-            reconciledRun = await this.finalizeRecoveredTurn(run, providerTurn);
-          }
+          reconciledRun = await this.finalizeRecoveredTurn(run, providerTurn);
         }
         if (
           reconciledRun &&
@@ -2363,10 +2675,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         );
         recoveryRequiredSessionIds.add(run.sessionId);
       } finally {
-        if (
-          !retainRecoveryClaim &&
-          this.recoveryRunBySession.get(session.id) === run.id
-        ) {
+        if (this.recoveryRunBySession.get(session.id) === run.id) {
           this.recoveryRunBySession.delete(session.id);
         }
         finishReconciliation();
@@ -2380,6 +2689,63 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async shutdown(): Promise<void> {
+    if (this.parentLane) {
+      this.liveOutput.close();
+      await this.activeSignIn?.cancel();
+      return this.shutdownOwnServer();
+    }
+    // The runtime's shutdown is every connection's: each lane's App Server stops with it.
+    this.shuttingDown = true;
+    let laneFailure: unknown;
+    try {
+      await this.retireConnectionLanes([...this.connectionLanes.keys()]);
+    } catch (cause) {
+      laneFailure = cause;
+    }
+    try {
+      await this.shutdownOwnServer();
+    } catch (cause) {
+      if (laneFailure) {
+        throw new AggregateError([laneFailure, cause], 'Codex shutdown was incomplete.');
+      }
+      throw cause;
+    }
+    if (this.isolatedHome) {
+      rmSync(this.isolatedHome, { recursive: true, force: true });
+      this.isolatedHome = undefined;
+    }
+    if (laneFailure) throw laneFailure;
+  }
+
+  /**
+   * Stops connections' lanes and forgets them, so the next use makes a fresh lane from the
+   * connection's current launch. A lane whose stop is not confirmed is kept, its App Server
+   * still known as live.
+   */
+  private async retireConnectionLanes(connectionIds: readonly string[]): Promise<void> {
+    const failures: unknown[] = [];
+    await Promise.all(
+      connectionIds.map(async (connectionId) => {
+        const lane = this.connectionLanes.get(connectionId);
+        if (!lane) return;
+        try {
+          await lane.shutdown();
+          lane.retired = true;
+          if (this.connectionLanes.get(connectionId) === lane) {
+            this.connectionLanes.delete(connectionId);
+          }
+        } catch (cause) {
+          failures.push(cause);
+        }
+      })
+    );
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) {
+      throw new AggregateError(failures, 'Codex connections did not all stop.');
+    }
+  }
+
+  private async shutdownOwnServer(): Promise<void> {
     this.shuttingDown = true;
     if (this.restartTimer) {
       clearTimeout(this.restartTimer);
@@ -2469,17 +2835,26 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
   }
 
-  async updateRuntimeConfig(input: {
-    executable?: string;
-    toolSettings: CodexExternalToolSettings;
-    restart: boolean;
-  }): Promise<void> {
-    this.externalToolSettings = normalizeCodexExternalToolSettings(input.toolSettings);
+  async configureRuntime(input: { executable?: string; options: Readonly<Record<string, string>>; restart: boolean }): Promise<void> {
+    const toolSettings = codexToolSettingsOf(input.options);
+    if (!this.parentLane) {
+      // A path named in Settings › Agents runs for every connection. Lanes made from now
+      // on take it; a restart stops the lanes, and each starts again on demand.
+      this.adapterOptions = { ...this.adapterOptions, executable: input.executable, toolSettings };
+      if (input.restart) {
+        await this.retireConnectionLanes([...this.connectionLanes.keys()]);
+      } else {
+        for (const lane of this.connectionLanes.values()) {
+          await lane.configureRuntime(input);
+        }
+      }
+    }
+    this.externalToolSettings = toolSettings;
     this.supervisorOptions.executable = input.executable;
-    this.supervisorOptions.toolSettings = this.externalToolSettings;
+    this.supervisorOptions.toolSettings = toolSettings;
     if (!this.initialized) {
       this.supervisor.setExecutable(input.executable);
-      this.supervisor.setToolSettings(this.externalToolSettings);
+      this.supervisor.setToolSettings(toolSettings);
       return;
     }
     if (!input.restart) {
@@ -2495,7 +2870,11 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       this.emitProviderUpdate();
       return;
     }
+    await this.restartOnRuntimeConfig();
+  }
 
+  /** Restarts the App Server on the executable and tool settings configured last. */
+  private async restartOnRuntimeConfig(): Promise<void> {
     await this.shutdown();
     this.runtimeConfigRestartPending = false;
     this.inboundMaterializationRecoveryFailure = undefined;
@@ -2521,7 +2900,10 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   async applyPendingRuntimeConfigIfIdle(): Promise<boolean> {
-    if (!this.runtimeConfigRestartPending) {
+    const pendingLanes = [...this.connectionLanes.entries()]
+      .filter(([, lane]) => lane.runtimeConfigRestartPending)
+      .map(([connectionId]) => connectionId);
+    if (!this.runtimeConfigRestartPending && pendingLanes.length === 0) {
       return false;
     }
     const snapshot = await this.taskRuntime.snapshot();
@@ -2533,12 +2915,116 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     ) {
       return false;
     }
-    await this.updateRuntimeConfig({
-      executable: this.supervisorOptions.executable,
-      toolSettings: this.externalToolSettings,
-      restart: true
-    });
+    if (!this.runtimeConfigRestartPending) {
+      await this.retireConnectionLanes(pendingLanes);
+      return true;
+    }
+    await this.retireConnectionLanes([...this.connectionLanes.keys()]);
+    await this.restartOnRuntimeConfig();
     return true;
+  }
+
+  /**
+   * A connection's account as its own App Server reports it. A key connection gives its
+   * App Server the key read now, so a replaced key is the one checked.
+   */
+  private async readConnectionAccount(
+    launch: AgentConnectionLaunch
+  ): Promise<CodexConnectionAccount> {
+    const lane = await this.laneForLaunch(launch);
+    await lane.ensureClient();
+    await lane.supervisor.loginWithCurrentApiKey();
+    const account = await lane.readOwnAccount();
+    const keyFailure = lane.supervisor.apiKeyLoginFailure;
+    if (!account.signedIn && keyFailure) {
+      // A key that could not be given to Codex is the reason, not a missing sign-in.
+      throw new Error(keyFailure);
+    }
+    return account;
+  }
+
+  private async readOwnAccount(): Promise<CodexConnectionAccount> {
+    const client = await this.ensureClient();
+    // A login its App Server refuses to read is no account: Codex runs, and its person signs in to
+    // it again, as when signed out. Any other error stays the runtime's.
+    const account = await client.request('account/read', { refreshToken: false }).then(
+      (response) => response.account,
+      (error: unknown) => {
+        if (refusesItsLogin(error)) return null;
+        throw error;
+      }
+    );
+    return codexConnectionAccount(account);
+  }
+
+  /** The person's own Codex, as the system connection's last start found it or refused it. */
+  private async readOwnInstall(): Promise<OwnInstall> {
+    const version = this.supervisor.foundRuntime?.version;
+    return version ? { found: true, version } : { found: false };
+  }
+
+  /** Starts a ChatGPT sign-in on the connection's own App Server, which keeps it in its home. */
+  private async startConnectionSignIn(
+    launch: AgentConnectionLaunch,
+    method: 'BROWSER' | 'DEVICE_CODE'
+  ): Promise<AgentConnectionSignIn> {
+    if (launch.kind !== 'chatgpt-plan') {
+      // A key is added, not signed in; the system connection is the person's own.
+      throw new Error('Only a ChatGPT plan connection signs in to Codex.');
+    }
+    const lane = await this.laneForLaunch(launch);
+    const client = await lane.ensureClient();
+    // One sign-in at a time per connection: Codex runs one login server.
+    await lane.activeSignIn?.cancel();
+    const signIn = await CodexConnectionSignIn.start({
+      client,
+      method,
+      readAccount: () => lane.readOwnAccount()
+    });
+    lane.activeSignIn = signIn;
+    void signIn.done.then(() => {
+      if (lane.activeSignIn === signIn) lane.activeSignIn = undefined;
+    });
+    return signIn;
+  }
+
+  /** The models a connection runs, read again from its own App Server. */
+  private async listConnectionModels(launch: AgentConnectionLaunch): Promise<AgentModel[]> {
+    const lane = await this.laneForLaunch(launch);
+    await lane.refreshModels();
+    return structuredClone(lane.models);
+  }
+
+  /** Signs a connection out in Codex: its home keeps its threads, not its sign-in. */
+  private async signOutConnection(launch: AgentConnectionLaunch): Promise<void> {
+    if (launch.kind === 'system' || launch.connectionId === this.connectionId) {
+      throw new Error('Task Monki never signs the system connection out.');
+    }
+    const lane = await this.laneForLaunch(launch);
+    await lane.activeSignIn?.cancel();
+    const client = await lane.ensureClient();
+    await client.request('account/logout', undefined);
+  }
+
+  /**
+   * Stops a connection's App Server once its turns stopped, as Disconnect needs. Its
+   * sessions stay, to be resumed by a new lane. The system connection's Codex is the runtime's.
+   */
+  private async stopConnection(connectionId: string): Promise<void> {
+    const lane = this.connectionLanes.get(connectionId);
+    if (!lane) return;
+    const snapshot = await this.taskRuntime.snapshot();
+    for (const run of snapshot.runs) {
+      if (
+        run.runtimeId === this.descriptor.id &&
+        SUBMITTED_RUN_STATES.includes(run.status) &&
+        (await this.sessionConnectionId(run.sessionId)) === connectionId
+      ) {
+        throw new Error("Stop this connection's turns before stopping its Codex.");
+      }
+    }
+    await lane.activeSignIn?.cancel();
+    await this.retireConnectionLanes([connectionId]);
   }
 
   getProviderState(): { preflight: AgentPreflight; models: AgentModel[]; refreshedAt: string } {
@@ -2610,6 +3096,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   private async ensureClient(): Promise<CodexRpcClient> {
+    if (this.retired) {
+      throw new Error('This Codex connection was stopped.');
+    }
     await this.drainExitedGeneration();
     if (this.securityBoundaryViolation) {
       throw new Error(this.securityBoundaryViolation);
@@ -3100,14 +3589,14 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         }
         await this.appendTurnOutput(
           notification.params.turnId,
-          notification.method,
+          { method: notification.method, itemId: notification.params.itemId },
           notification.params.delta
         );
         return;
       case 'turn/diff/updated':
         await this.appendTurnOutput(
           notification.params.turnId,
-          notification.method,
+          { method: notification.method },
           notification.params.diff
         );
         await this.recordTurnActivity(notification.params.turnId, notification.method, {
@@ -3130,16 +3619,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           notification.params.tokenUsage,
           raw
         );
-        return;
-      case 'thread/goal/updated':
-        await this.handleGoalUpdated(
-          notification.params.threadId,
-          notification.params.goal,
-          raw
-        );
-        return;
-      case 'thread/goal/cleared':
-        await this.handleGoalCleared(notification.params.threadId, raw);
         return;
       case 'thread/settings/updated':
         await this.handleSettingsUpdated(
@@ -3414,21 +3893,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         acknowledgedRun.status === 'STARTING'
       ) {
         return acknowledgedRun;
-      }
-    }
-    const recoveringRunId = this.recoveryRunBySession.get(session.id);
-    if (recoveringRunId) {
-      const recoveringRun = await this.taskRuntime.getRun(recoveringRunId);
-      if (
-        recoveringRun?.runtimeId === this.descriptor.id &&
-        recoveringRun.sessionId === session.id &&
-        recoveringRun.status === 'RECOVERY_REQUIRED'
-      ) {
-        return this.persistRun(recoveringRun.id, {
-          providerTurnId,
-          serverInstanceId: this.supervisor.currentServer?.id,
-          lastEventAt: new Date().toISOString()
-        });
       }
     }
     if (session.role !== 'SUBAGENT') {
@@ -3707,24 +4171,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     const blocked =
       mapped.type === 'DYNAMIC_TOOL' ||
       (mapped.type === 'USER_INPUT' && policy.allowedActions.length === 0);
-    if (!blocked) {
-      // The task's own record of the wait, so the board and the Inbox show the
-      // task as needing the user until the request resolves.
-      await this.persistRuntimeEvent(
-        createDomainEvent({
-          type: 'AGENT_INTERACTION_REQUESTED',
-          taskId: run.taskId,
-          iterationId: run.iterationId,
-          runId: run.id,
-          worktreeId: run.worktreeId,
-          agentSessionId: run.sessionId,
-          serverInstanceId: server.id,
-          interactionRequestId: interaction.id,
-          source: 'provider',
-          payload: { type: mapped.type, status: 'PENDING' }
-        })
-      );
-    }
     this.emitInteractionUpdate(interaction);
     this.appEvents.emit({
       type: 'run.activity',
@@ -4662,7 +5108,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       run = rebound;
     }
     if (isTerminalRunStatus(run.status)) return;
-    const safeItem = this.redactProviderValue(item);
+    const redacted = this.redactProviderValue(item);
+    const safeItem = redacted.type === 'agentMessage' ? newestTextPayload(redacted) : redacted;
     await this.persistAgentItem({
       taskId: run.taskId,
       iterationId: run.iterationId,
@@ -4720,6 +5167,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     const session = await this.taskRuntime.getAgentSession(runtimeSession.id);
     if (!session) return;
+    if (status.type === 'notLoaded') this.forgetLoadedThread(session.id);
     await this.persistAgentSession(session.id, { status: mapThreadStatus(status) });
     const run = await this.taskRuntime.getActiveRunForSession(session.id);
     if (run && status.type === 'active' && status.activeFlags.length === 0) {
@@ -4748,7 +5196,14 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       }
       return;
     }
+    this.forgetLoadedThread(runtimeSession.id);
     await this.persistAgentSession(runtimeSession.id, { status: 'NOT_LOADED' });
+  }
+
+  /** A thread Codex closed or unloaded is resumed before its next turn, whatever its stored status says. */
+  private forgetLoadedThread(sessionId: string): void {
+    const profile = this.activePermissionProfiles.get(sessionId);
+    if (profile?.loadedOn) this.activePermissionProfiles.set(sessionId, { ...profile, loadedOn: undefined });
   }
 
   private async handlePlanRevision(
@@ -4808,62 +5263,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         totalTokens: stored.total.totalTokens
       });
     }
-  }
-
-  private async handleGoalUpdated(
-    threadId: string,
-    goal: ThreadGoal,
-    raw: AgentProtocolMessageReference
-  ): Promise<void> {
-    const session = await this.taskRuntime.getAgentSessionByProviderId(this.descriptor.id, threadId);
-    if (!session) {
-      return;
-    }
-    const task = await this.taskStore.getTask(session.taskId);
-    if (!task) {
-      return;
-    }
-    const stored = await this.recordGoalSnapshot({
-      session,
-      authoritativeGoal: taskGoal(task),
-      goal,
-      source: 'PROVIDER_NOTIFICATION',
-      rawMessage: raw
-    });
-    if (goal.status !== 'active') {
-      this.recoveryRunBySession.delete(session.id);
-    }
-    this.emitGoalUpdate(stored);
-  }
-
-  private async handleGoalCleared(
-    threadId: string,
-    raw: AgentProtocolMessageReference
-  ): Promise<void> {
-    const session = await this.taskRuntime.getAgentSessionByProviderId(this.descriptor.id, threadId);
-    if (!session) {
-      return;
-    }
-    this.recoveryRunBySession.delete(session.id);
-    const [task, latest] = await Promise.all([
-      this.taskStore.getTask(session.taskId),
-      this.taskRuntime.getLatestAgentGoalSnapshot(session.id)
-    ]);
-    if (!task) {
-      return;
-    }
-    const stored = await this.persistGoalSnapshot({
-      taskId: session.taskId,
-      iterationId: session.iterationId,
-      sessionId: session.id,
-      runtimeId: session.runtimeId,
-      taskGoalHash: hashGoal(taskGoal(task)),
-      lastSynchronizedTaskGoalHash: latest?.lastSynchronizedTaskGoalHash,
-      syncState: 'CLEARED',
-      source: 'PROVIDER_CLEARED',
-      rawMessage: raw
-    });
-    this.emitGoalUpdate(stored);
   }
 
   private async handleSettingsUpdated(
@@ -5029,9 +5428,17 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     boundary: 'BROWSER_DEV_LIVE_SETTINGS' | 'CODEX_PERMISSION_PROFILE'
   ): Promise<void> {
     const snapshot = await this.taskRuntime.snapshot();
-    const affectedRuns = snapshot.runs.filter((run) =>
-      run.runtimeId === this.descriptor.id && ACTIVE_RUN_STATES.includes(run.status)
-    );
+    // The fenced App Server is this connection's; another connection's runs are not its.
+    const affectedRuns: RunRecord[] = [];
+    for (const run of snapshot.runs) {
+      if (
+        run.runtimeId === this.descriptor.id &&
+        ACTIVE_RUN_STATES.includes(run.status) &&
+        (await this.ownsSession(run.sessionId))
+      ) {
+        affectedRuns.push(run);
+      }
+    }
     for (const run of affectedRuns) {
       await this.serializeRunSettlement(run.id, async () => {
         const current = await this.taskRuntime.getRun(run.id);
@@ -5281,7 +5688,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   private async appendTurnOutput(
     turnId: string,
-    source: string,
+    source: CodexOutputSource,
     text: string
   ): Promise<void> {
     const run = await this.taskRuntime.getRunByProviderTurnId(this.descriptor.id, turnId);
@@ -5290,6 +5697,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     if (!text) return;
     const buffer = this.streamBuffers.get(run.id) ?? {
+      run,
       groups: [],
       byteCount: 0,
       failureCount: 0
@@ -5308,7 +5716,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     buffer: CodexRunOutputBuffer
   ): void {
     if (buffer.timer || buffer.byteCount === 0 || this.shuttingDown) return;
-    const delay = STREAM_OUTPUT_FLUSH_MS * 2 ** buffer.failureCount;
+    const delay = buffer.failureCount
+      ? STREAM_OUTPUT_RETRY_MS * 2 ** buffer.failureCount
+      : STREAM_OUTPUT_FLUSH_MS;
     const timer = setTimeout(() => {
       if (buffer.timer === timer) buffer.timer = undefined;
       this.enqueueInbound(() => this.flushBufferedOutput(runId));
@@ -5326,6 +5736,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (releaseCredentialCarry) {
       this.redactOutputCredentialCarry(buffer);
     }
+    this.liveOutput.flush(runId);
     if (buffer.flushing) {
       await buffer.flushing;
       if (
@@ -5369,12 +5780,16 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       }
       return;
     }
-    const safeGroups = groups.map(({ source, chunks }) => ({
-      source: redactCredentialText(source, this.sensitiveValues),
+    const safeGroups = groups.map(({ method, chunks }) => ({
+      method,
       text: redactCredentialText(chunks.join(''), this.sensitiveValues)
     }));
     const artifactText = safeGroups
-      .map(({ source, text }) => `\n[${source}]\n${text}`)
+      .map(({ method, text }, index) =>
+        safeGroups[index - 1]?.method === method
+          ? text
+          : `\n[${redactCredentialText(method, this.sensitiveValues)}]\n${text}`
+      )
       .join('');
     try {
       await this.persistArtifactChunk(run.outputArtifactId, artifactText);
@@ -5395,7 +5810,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       const newerGroups = buffer.groups;
       const lastOlderGroup = groups.at(-1);
       const firstNewerGroup = newerGroups[0];
-      if (lastOlderGroup && firstNewerGroup?.source === lastOlderGroup.source) {
+      if (lastOlderGroup && firstNewerGroup && sameOutputSource(firstNewerGroup, lastOlderGroup)) {
         lastOlderGroup.chunks.push(...firstNewerGroup.chunks);
         buffer.groups = [...groups, ...newerGroups.slice(1)];
       } else {
@@ -5415,17 +5830,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     } else {
       this.scheduleBufferedOutputFlush(runId, buffer);
     }
-    for (const group of safeGroups) {
-      this.appEvents.emit({
-        type: 'run.output',
-        taskId: run.taskId,
-        iterationId: run.iterationId,
-        runId: run.id,
-        worktreeId: run.worktreeId,
-        payload: { source: group.source, text: group.text },
-        at: new Date().toISOString()
-      });
-    }
   }
 
   private async flushAllBufferedOutput(): Promise<void> {
@@ -5436,17 +5840,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   private bufferTurnOutput(
     buffer: CodexRunOutputBuffer,
-    source: string,
+    source: CodexOutputSource,
     text: string
   ): void {
-    if (buffer.credentialCarry && buffer.credentialCarry.source !== source) {
+    if (buffer.credentialCarry && !sameOutputSource(buffer.credentialCarry, source)) {
       this.redactOutputCredentialCarry(buffer);
     }
-    const combined = redactCredentialText(`${
-      buffer.credentialCarry?.source === source
-        ? buffer.credentialCarry.text
-        : ''
-    }${text}`, this.sensitiveValues);
+    const combined = redactCredentialText(`${buffer.credentialCarry?.text ?? ''}${text}`, this.sensitiveValues);
     const carryLength = credentialPrefixCarryLength(
       combined,
       this.sensitiveValues
@@ -5456,19 +5856,23 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       this.appendBufferedOutputGroup(buffer, source, ready);
     }
     buffer.credentialCarry = carryLength > 0
-      ? { source, text: combined.slice(-carryLength) }
+      ? { ...source, text: combined.slice(-carryLength) }
       : undefined;
   }
 
   private appendBufferedOutputGroup(
     buffer: CodexRunOutputBuffer,
-    source: string,
+    source: CodexOutputSource,
     text: string
   ): void {
     if (!text) return;
+    // Shown as it passes redaction; the output artifact keeps it in batches.
+    this.liveOutput.add(buffer.run, {
+      kind: source.method === 'item/agentMessage/delta' ? 'MESSAGE' : 'OTHER', ...(source.itemId ? { itemId: source.itemId } : {}), text
+    });
     const previous = buffer.groups.at(-1);
-    if (previous?.source === source) previous.chunks.push(text);
-    else buffer.groups.push({ source, chunks: [text] });
+    if (previous && sameOutputSource(previous, source)) previous.chunks.push(text);
+    else buffer.groups.push({ method: source.method, itemId: source.itemId, chunks: [text] });
     buffer.byteCount += Buffer.byteLength(text);
   }
 
@@ -5476,7 +5880,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (!buffer.credentialCarry) return;
     this.appendBufferedOutputGroup(
       buffer,
-      buffer.credentialCarry.source,
+      buffer.credentialCarry,
       REDACTED_CREDENTIAL
     );
     buffer.credentialCarry = undefined;
@@ -5694,6 +6098,11 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         : turn.status === 'interrupted'
           ? 'AGENT_RUN_INTERRUPTED'
           : 'AGENT_RUN_FAILED';
+    // A turn Codex refused for its connection's sign-in or key, after it started.
+    const connectionRefusal =
+      type === 'AGENT_RUN_FAILED'
+        ? codexTurnConnectionRefusal(turn.error, this.connectionLaunch?.kind)
+        : undefined;
     const published = await this.persistEventIfRunStatus(
       createDomainEvent({
         type,
@@ -5708,7 +6117,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           terminalStatus: safeTurn.status,
           error: safeTurn.error?.message,
           finalArtifactId: finalArtifact.id,
-          terminalReason: safeTurn.error?.message
+          terminalReason: safeTurn.error?.message,
+          ...(connectionRefusal ? { connectionRefusal } : {})
         }
       }),
       ACTIVE_RUN_STATES
@@ -5720,7 +6130,11 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       iterationId: run.iterationId,
       runId: run.id,
       worktreeId: run.worktreeId,
-      payload: { status: safeTurn.status, finalArtifactId: finalArtifact.id },
+      payload: {
+        status: safeTurn.status,
+        finalArtifactId: finalArtifact.id,
+        ...(connectionRefusal ? { connectionRefusal } : {})
+      },
       at: new Date().toISOString()
     });
   }
@@ -5804,6 +6218,14 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   private async recoverPersistedRuntimeLosses(): Promise<void> {
     const snapshot = await this.runtimeStore.snapshot();
+    // The runtime's own adapter settles every prior App Server of every connection; a lane's
+    // live App Server is not a prior one.
+    const live = new Set(
+      [...this.connectionLanes.values()].flatMap((lane) => {
+        const server = lane.supervisor.currentServer;
+        return server && !['EXITED', 'FAILED', 'LOST'].includes(server.status) ? [server.id] : [];
+      })
+    );
     const orphaned = agentServersRequiringLossRecovery(
       {
         agentServers: snapshot.servers,
@@ -5811,7 +6233,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         interactionRequests: snapshot.interactions
       },
       this.descriptor.id
-    );
+    ).filter((server) => !live.has(server.id));
     for (const server of orphaned) {
       if (!['EXITED', 'FAILED', 'LOST'].includes(server.status)) {
         await this.providerRuntime.updateAgentServer(server.id, {
@@ -5901,6 +6323,23 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }, this.interruptCompletionTimeoutMs);
     timer.unref();
     this.interruptTimers.set(providerTurnId, timer);
+  }
+
+  /**
+   * Returns once the run stops interrupting or no interrupt deadline is armed
+   * for its turn. An expired deadline has stopped App Server and settled the
+   * run by then.
+   */
+  private async waitForRuntimeInterruptDeadline(
+    runId: string,
+    providerTurnId: string
+  ): Promise<void> {
+    while (this.interruptTimers.has(providerTurnId)) {
+      const run = await this.runtimeStore.getRun(runId);
+      if (run?.status !== 'INTERRUPTING') return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await this.drainInbound();
   }
 
   private async settleRuntimeInterruptDeadline(
@@ -6112,52 +6551,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return this.taskRuntime.getRun(run.id);
   }
 
-  private async syncGoalIfNeeded(
-    sessionId: string,
-    authoritativeGoal: string
-  ): Promise<void> {
-    const session = await this.requireSession(sessionId);
-    if (!session.providerSessionId || !session.materialized) {
-      return;
-    }
-    await this.syncGoal({
-      session: {
-        localSessionId: session.id,
-        providerSessionId: session.providerSessionId
-      },
-      authoritativeGoal,
-      force: false
-    });
-  }
-
-  private async recordGoalSnapshot(input: {
-    session: AgentSessionRecord;
-    authoritativeGoal: string;
-    goal: ThreadGoal;
-    source: 'TASK_MONKI_SYNC' | 'PROVIDER_NOTIFICATION';
-    rawMessage?: AgentProtocolMessageReference;
-  }): Promise<AgentGoalSnapshotRecord> {
-    const taskGoalHash = hashGoal(input.authoritativeGoal);
-    const latest = await this.taskRuntime.getLatestAgentGoalSnapshot(input.session.id);
-    const providerGoalHash = hashGoal(input.goal.objective);
-    const safeGoal = this.redactProviderValue(input.goal);
-    return this.persistGoalSnapshot({
-      taskId: input.session.taskId,
-      iterationId: input.session.iterationId,
-      sessionId: input.session.id,
-      runtimeId: input.session.runtimeId,
-      taskGoalHash,
-      lastSynchronizedTaskGoalHash:
-        input.source === 'TASK_MONKI_SYNC' || providerGoalHash === taskGoalHash
-          ? taskGoalHash
-          : latest?.lastSynchronizedTaskGoalHash,
-      ...mapGoalFields(safeGoal),
-      syncState: providerGoalHash === taskGoalHash ? 'IN_SYNC' : 'DIVERGED',
-      source: input.source,
-      rawMessage: input.rawMessage
-    });
-  }
-
   private async recordSettingsObservation(
     session: AgentSessionRecord,
     source:
@@ -6229,16 +6622,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       delete safe.runtimeOptions;
     }
     return safe;
-  }
-
-  private emitGoalUpdate(goal: AgentGoalSnapshotRecord): void {
-    this.appEvents.emit({
-      type: 'agent.goal.updated',
-      taskId: goal.taskId,
-      iterationId: goal.iterationId,
-      payload: goal,
-      at: new Date().toISOString()
-    });
   }
 
   /**
@@ -6377,14 +6760,32 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return restored;
   }
 
+  /**
+   * Attaches the session's thread with its permission profile. With `whenNotLoaded`, a thread this
+   * App Server already loaded with the same profile is left as it is, and the result is undefined.
+   */
   private async resumeSessionWithProfile(
     session: AgentSessionRecord,
     providerSessionId: string,
     settings: AgentExecutionSettings,
     attachments: readonly AgentTurnAttachment[],
-    options: { allowProfileFork?: boolean } = {}
-  ) {
-    const client = await this.ensureClient();
+    options: { whenNotLoaded: true }
+  ): Promise<CodexResumedThread | undefined>;
+  private async resumeSessionWithProfile(
+    session: AgentSessionRecord,
+    providerSessionId: string,
+    settings: AgentExecutionSettings,
+    attachments: readonly AgentTurnAttachment[],
+    options?: { allowProfileFork?: boolean }
+  ): Promise<CodexResumedThread>;
+  private async resumeSessionWithProfile(
+    session: AgentSessionRecord,
+    providerSessionId: string,
+    settings: AgentExecutionSettings,
+    attachments: readonly AgentTurnAttachment[],
+    options: { allowProfileFork?: boolean; whenNotLoaded?: true } = {}
+  ): Promise<CodexResumedThread | undefined> {
+    await this.ensureClient();
     const grantAttachments = codexExactGrantAttachments({
       sandbox: codexAttachmentSandbox(settings),
       attachments
@@ -6432,6 +6833,17 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         'The Codex permission scope changed. Start a replacement local session before provider delivery.'
       );
     }
+    if (
+      options.whenNotLoaded &&
+      currentProfileId === expectedProfileId &&
+      activeProfile?.loadedOn !== undefined &&
+      activeProfile.loadedOn === this.supervisor.currentServer?.id &&
+      session.status !== 'NOT_LOADED' &&
+      // turn/start carries no model provider: a change of provider rides on a resume.
+      (settings.modelProvider ?? null) === (session.requestedSettings.modelProvider ?? null)
+    ) {
+      return undefined;
+    }
     const operation = 'thread/resume';
     const dynamicTools = await this.dynamicToolsForSession(session);
     this.activePermissionProfiles.set(session.id, {
@@ -6466,7 +6878,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     const response = opened.response;
     this.activePermissionProfiles.set(session.id, {
       providerSessionId: response.thread.id,
-      profileId: expectedProfileId
+      profileId: expectedProfileId,
+      loadedOn: opened.serverInstanceId
     });
     return {
       ...response,
@@ -6551,7 +6964,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return task?.kind === 'DESIGN' && session.role === 'PRIMARY' ? DESIGN_CLIENT_TOOLS : undefined;
   }
 
-  private async codexInteractiveCollaborationModeForSession(
+  private async codexCollaborationModeForSession(
     session: AgentSessionRecord,
     input: Pick<StartAgentTurn, 'mode' | 'instructionProfile'>,
     settings: AgentExecutionSettings
@@ -6575,6 +6988,17 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     );
   }
 
+  /**
+   * The folders a restricted turn's Codex reads to run (`codexRuntimeReadRoots`): the running App
+   * Server's own Codex.
+   */
+  private async runtimeReadRoots(): Promise<string[]> {
+    await this.ensureClient();
+    const executable = this.supervisor.currentServer?.executable;
+    if (!executable) throw runtimeDeliveryError(new Error('Codex did not name the executable it runs for this turn.'));
+    return codexRuntimeReadRoots(executable);
+  }
+
   private async permissionProfileConfigForSession(
     session: AgentSessionRecord,
     settings: AgentExecutionSettings,
@@ -6595,7 +7019,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       attachmentPaths
     });
     if (settings.sandbox === 'DANGER_FULL_ACCESS') {
-      return permissionProfile;
+      return { ...permissionProfile, ...codexAgentGitShellConfig() };
     }
     const worktree = await this.taskStore.getWorktree(session.worktreeId);
     if (
@@ -6625,7 +7049,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       attachmentPaths,
       additionalReadOnlyPaths: [
         metadata.gitCommonDir,
-        ...(designPack ? [designPack.rootPath] : [])
+        ...(designPack ? [designPack.rootPath] : []),
+        ...(await this.runtimeReadRoots())
       ]
     });
     if (session.role === 'PREVIEW') {
@@ -6643,7 +7068,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       ...config,
       ...codexGitSubprocessConfig({
         worktreePath: session.worktreePath,
-        isolateHome: session.role === 'REVIEW'
+        ...(session.role === 'REVIEW' ? { isolatedHome: this.isolatedHomeDirectory() } : {})
       })
     };
   }
@@ -6727,6 +7152,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   private emitProviderUpdate(): void {
+    // The runtime's state is its own adapter's; a connection's is read through `connections`.
+    if (this.parentLane) return;
     this.appEvents.emit({
       type: 'runtime.updated',
       taskId: 'runtime:codex',
@@ -6898,15 +7325,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         expectedStatus,
         update
       )
-    );
-  }
-
-  private persistGoalSnapshot(
-    record: Parameters<TaskAgentRuntimeAccess['recordAgentGoalSnapshot']>[0]
-  ) {
-    return this.taskRuntime.recordAgentGoalSnapshot(
-      record,
-      codexRuntimeOperationId('goal/observe', record.sessionId, record.rawMessage, record)
     );
   }
 
@@ -7207,13 +7625,10 @@ function clientToolItemPayload(
   };
 }
 
-/** Items written before the tool bridge was generalized carry the Design-specific key. */
 function hasClientToolAdmission(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
-  return ['ADMITTED', 'COMPLETED', 'FAILED'].includes(
-    String(record.taskMonkiClientToolAdmission ?? record.taskMonkiDesignToolAdmission)
-  );
+  return ['ADMITTED', 'COMPLETED', 'FAILED'].includes(String(record.taskMonkiClientToolAdmission));
 }
 
 function redactOptionalProviderText(
@@ -7519,10 +7934,6 @@ function activeTurnIdFromInterruptMismatch(error: Error): string | undefined {
   return match?.[1];
 }
 
-function hashGoal(goal: string): string {
-  return createHash('sha256').update(goal.trim()).digest('hex');
-}
-
 function threadStartProfileFingerprint(
   settings: AgentExecutionSettings,
   config: Record<string, unknown>
@@ -7755,23 +8166,25 @@ function isRuntimeRevisionConflict(error: unknown): boolean {
 }
 
 /**
- * An empty home for isolated shells. Tools that write under `~` (npm's cache and
- * logs, for one) then write here, never into the checkout a read-only turn must
- * leave unchanged.
+ * What every thread Task Monki starts, resumes or forks turns off. Task Monki answers native server
+ * requests; asynchronous message questions have no request ID to acknowledge. Goals are off: Codex's
+ * goal extension reads `features.goals` from each thread's config (codex-rs
+ * ext/goal/src/extension.rs:104 and :189, app-server/src/extensions.rs:71 at rust-v0.141.0), and
+ * with an active goal it starts a turn of its own on an idle thread and steers a queued `turn/start`
+ * into it (ext/goal/src/runtime.rs:359-415). Off, no goal a thread holds starts a turn.
  */
-let isolatedHome: string | undefined;
-function isolatedHomeDirectory(): string {
-  if (!isolatedHome) {
-    const directory = path.join(os.tmpdir(), 'task-monki-isolated-home');
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    isolatedHome = directory;
-  }
-  return isolatedHome;
-}
+export const CODEX_THREAD_CONFIG: Readonly<Record<string, JsonValue>> = {
+  'features.send_message_to_user_async': false,
+  'features.goals': false
+};
 
+/**
+ * `isolatedHome`: an empty HOME for a read-only turn's commands. Tools that write under `~` (npm's
+ * cache and logs, for one) then write there, never into the checkout the turn must leave unchanged.
+ */
 function codexGitSubprocessConfig(input: {
   worktreePath: string;
-  isolateHome: boolean;
+  isolatedHome?: string;
 }): Record<string, JsonValue> {
   const nullDevice = process.platform === 'win32' ? 'NUL' : '/dev/null';
   return {
@@ -7782,21 +8195,35 @@ function codexGitSubprocessConfig(input: {
       inherit: 'all',
       ignore_default_excludes: false,
       set: {
-        ...(input.isolateHome
+        ...(input.isolatedHome
           ? {
-              HOME: isolatedHomeDirectory(),
-              XDG_CONFIG_HOME: path.join(isolatedHomeDirectory(), '.config')
+              HOME: input.isolatedHome,
+              XDG_CONFIG_HOME: path.join(input.isolatedHome, '.config')
             }
           : {}),
         GIT_CONFIG_GLOBAL: nullDevice,
         GIT_CONFIG_SYSTEM: nullDevice,
         GIT_CONFIG_NOSYSTEM: '1',
         GIT_OPTIONAL_LOCKS: '0',
-        GIT_CONFIG_COUNT: '1',
-        GIT_CONFIG_KEY_0: 'core.excludesFile',
-        GIT_CONFIG_VALUE_0: nullDevice
+        ...agentGitEnvironment(undefined, [['core.excludesFile', nullDevice]])
       }
     }
+  };
+}
+
+/**
+ * A Full access turn's shell keeps the person's own policy, with the agent's Git settings set
+ * over it one by one. Codex (checked with 0.141) builds the shell's environment from `inherit`,
+ * then `exclude`, then `set`, then `include_only`: `set` outlasts an `inherit` or `exclude` of
+ * theirs, or `ignore_default_excludes = false`, which drops GIT_CONFIG_KEY_n; but their
+ * `include_only` would drop it all, so it is cleared. Their `exclude` still applies.
+ */
+function codexAgentGitShellConfig(): Record<string, JsonValue> {
+  return {
+    ...Object.fromEntries(
+      Object.entries(agentGitEnvironment(undefined)).map(([name, value]) => [`shell_environment_policy.set.${name}`, value])
+    ),
+    'shell_environment_policy.include_only': []
   };
 }
 
@@ -7841,4 +8268,12 @@ function codexFailureReadiness(error: unknown) {
     ],
     nextAction: { kind: 'RETRY', label: 'Retry runtime' }
   });
+}
+
+/**
+ * Codex's answer to an `auth.json` it cannot read, an invalid request about its authentication
+ * (0.160.0: "plan type is required for chatgpt authentication").
+ */
+function refusesItsLogin(error: unknown): boolean {
+  return error instanceof CodexRpcError && error.code === -32600 && /authentication/iu.test(error.message);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACP_CLIENT_CAPABILITIES,
+  ACP_TERMINAL_AUTH_CLIENT_CAPABILITIES,
   decodeAcpMessage,
   flattenSelectOptions,
   mergeAcpToolCallUpdate,
@@ -9,7 +10,6 @@ import {
   parseInitializeResponse,
   parseInitializeModelExtension,
   parseNewSessionResponse,
-  parseParameterizedModelCatalog,
   parsePermissionRequest,
   parseSessionModelExtension,
   parseSessionModelUpdateExtension,
@@ -17,6 +17,19 @@ import {
 } from './AcpProtocol';
 
 describe('ACP stable-v1 protocol codec', () => {
+  // A sign-in asks for terminal sign-in methods by their `_meta`, never by turning on ACP
+  // terminals, which would let the agent ask Task Monki to run commands.
+  it('asks for terminal sign-in methods with ACP terminals and file access still off', () => {
+    expect(ACP_TERMINAL_AUTH_CLIENT_CAPABILITIES).toEqual({
+      fs: { readTextFile: false, writeTextFile: false },
+      terminal: false,
+      elicitation: { form: {} },
+      session: { configOptions: { boolean: {} } },
+      _meta: { 'terminal-auth': true }
+    });
+    expect(ACP_CLIENT_CAPABILITIES).not.toHaveProperty('_meta');
+  });
+
   it('advertises and validates form-only elicitation', () => {
     expect(ACP_CLIENT_CAPABILITIES.elicitation).toEqual({ form: {} });
     expect(
@@ -175,93 +188,6 @@ describe('ACP stable-v1 protocol codec', () => {
     expect(setup).not.toHaveProperty('models');
   });
 
-  it('parses Cursor parameterized models with their native config options', () => {
-    expect(
-      parseParameterizedModelCatalog({
-        models: [
-          {
-            value: 'claude-4.6[thinking=true]',
-            name: 'Claude 4.6',
-            configOptions: [
-              {
-                id: 'thinking',
-                name: 'Thinking',
-                type: 'boolean',
-                currentValue: true
-              }
-            ]
-          },
-          { value: 'auto', name: 'Auto' }
-        ]
-      })
-    ).toEqual({
-      models: [
-        {
-          value: 'claude-4.6[thinking=true]',
-          name: 'Claude 4.6',
-          configOptions: [
-            expect.objectContaining({
-              id: 'thinking',
-              type: 'boolean',
-              currentValue: true
-            })
-          ]
-        },
-        { value: 'auto', name: 'Auto' }
-      ]
-    });
-  });
-
-  it('rejects empty, malformed, and duplicate Cursor model IDs', () => {
-    expect(() => parseParameterizedModelCatalog({ models: [] })).toThrow('no models');
-    expect(() =>
-      parseParameterizedModelCatalog({ models: [{ value: '  ', name: 'Auto' }] })
-    ).toThrow('model is invalid');
-    expect(() =>
-      parseParameterizedModelCatalog({
-        models: [
-          { value: 'auto', name: 'Auto' },
-          { value: 'auto', name: 'Automatic' }
-        ]
-      })
-    ).toThrow('duplicate model IDs');
-  });
-
-  it('rejects malformed or duplicate Cursor model config options', () => {
-    expect(() =>
-      parseParameterizedModelCatalog({
-        models: [{ value: 'auto', name: 'Auto', configOptions: null }]
-      })
-    ).toThrow('configOptions must be an array');
-    expect(() =>
-      parseParameterizedModelCatalog({
-        models: [
-          {
-            value: 'auto',
-            name: 'Auto',
-            configOptions: [
-              { id: 'mode', name: 'Mode', type: 'boolean', currentValue: 'yes' }
-            ]
-          }
-        ]
-      })
-    ).toThrow('unsupported shape');
-    expect(() =>
-      parseParameterizedModelCatalog({
-        models: [
-          {
-            value: 'auto',
-            name: 'Auto',
-            configOptions: [
-              { id: 'mode', name: 'Mode', type: 'boolean', currentValue: true },
-              { id: 'mode', name: 'Mode', type: 'boolean', currentValue: false }
-            ]
-          }
-        ]
-      })
-    ).toThrow('duplicate option IDs');
-  });
-
   it('parses the captured Grok model catalog only through the explicit extension codec', () => {
     const models = parseSessionModelExtension(
       {
@@ -272,7 +198,7 @@ describe('ACP stable-v1 protocol codec', () => {
             {
               modelId: 'grok-composer-2.5-fast',
               name: 'Composer 2.5',
-              description: 'Cursor latest coding model'
+              description: 'Latest coding model'
             },
             {
               modelId: 'grok-build',

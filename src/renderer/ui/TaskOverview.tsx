@@ -5,7 +5,7 @@ import type {
   AgentUserInputRequest,
   InteractionRequestRecord
 } from '../../shared/contracts';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal, type LucideIcon } from 'lucide-react';
 import type { TaskAttachmentRecord } from '../../shared/attachments';
 import type { RemoteWorkSnapshot } from '../../shared/remoteWork';
 import type { RemoteSourceView } from '../model/remoteWork';
@@ -17,6 +17,7 @@ import { ActionMenu } from './ActionMenu';
 import { useClampOverflow } from './useClampOverflow';
 import { ReportedQuote } from './ReportedQuote';
 import { MessageMarkdown } from './MessageMarkdown';
+import { BusyButton, ActionButton, ActionError, useAction, type ActionState } from './useAction';
 import { displayPlatformText } from '../../shared/remoteWork';
 
 /**
@@ -40,6 +41,14 @@ export interface SlotAction {
   disabled?: boolean;
   /** Why the action is unavailable, shown beside it and tied with aria-describedby. */
   reason?: string;
+  /** What follows the open action, said where a reason is: one the hub keeps sends when its runner is back. */
+  note?: string;
+  /** A glyph before the label, for a step whose object has one (the wheel); each place sizes it. */
+  icon?: LucideIcon;
+  /** The label while the step is under way, sharing the label's cell so the button keeps its width. */
+  busyLabel?: string;
+  /** Its control, while it runs and after it failed; another control's run holds it only where they conflict. */
+  state?: ActionState;
 }
 
 export interface SlotFact {
@@ -49,9 +58,9 @@ export interface SlotFact {
 }
 
 /** The facts the step turns on, as plain words: the Now panel's one treatment for every owner. */
-export function SlotFacts({ facts, label }: { facts: readonly SlotFact[]; label?: string }) {
+export function SlotFacts({ facts, label, live }: { facts: readonly SlotFact[]; label?: string; live?: boolean }) {
   return (
-    <ul className="tm-facts" aria-label={label}>
+    <ul className="tm-facts" aria-label={label} aria-live={live ? 'polite' : undefined}>
       {facts.map((fact) => (
         <li key={fact.text} className={`tm-facts__item${fact.tone ? ` tm-facts__item--${fact.tone}` : ''}`}>{fact.text}</li>
       ))}
@@ -68,11 +77,14 @@ export function SlotContent({
   reported,
   primary,
   secondary = [],
+  liveFacts = false,
   children
 }: {
   headline: string;
   /** What the step turns on, in the finishing panel's treatment. */
   facts?: readonly SlotFact[];
+  /** The facts change without the step's doing (the wheel moved to someone else): read them out. */
+  liveFacts?: boolean;
   detail?: ReactNode;
   /** A quiet trailing fact, such as when the step happened. */
   meta?: string;
@@ -89,8 +101,9 @@ export function SlotContent({
     <>
       {/* The title and what it turns on read as one group; the rest of the panel stands apart from it. */}
       <div className="tm-slot__head">
-        <h3 className="tm-slot__headline">{headline}</h3>
-        {facts.length > 0 ? <SlotFacts facts={facts} /> : null}
+        {/* Focusable by the page, for a step that moves the reader here with nothing to press. */}
+        <h3 className="tm-slot__headline" tabIndex={-1}>{headline}</h3>
+        {facts.length > 0 ? <SlotFacts facts={facts} live={liveFacts} /> : null}
         {detail ? <p className="tm-slot__detail">{detail}</p> : null}
         {meta ? <p className="tm-slot__meta">{meta}</p> : null}
       </div>
@@ -108,15 +121,22 @@ export function SlotContent({
 export function SlotActions({
   primary,
   secondary = [],
-  quiet = false
+  overrides = [],
+  quiet = false,
+  reasonIds
 }: {
   primary?: SlotAction;
   secondary?: SlotAction[];
+  /** Overrides, such as Mark done anyway: always under More, with their reasons inline. */
+  overrides?: SlotAction[];
   /** Outside the decision slot nothing competes with its primary. */
   quiet?: boolean;
+  /** The ids' prefix for the reasons stated, so a control elsewhere can point at one: `${prefix}-0` is the first. */
+  reasonIds?: string;
 }) {
-  const reasonPrefix = useId();
-  if (!primary && secondary.length === 0) {
+  const generated = useId();
+  const reasonPrefix = reasonIds ?? generated;
+  if (!primary && secondary.length === 0 && overrides.length === 0) {
     return null;
   }
   const all = [
@@ -124,30 +144,33 @@ export function SlotActions({
     ...secondary.map((action) => ({ action, primary: false }))
   ];
   // Three actions fit beside each other; past that, the first two stay and the
-  // rest, which are overrides, wait under More with their reasons inline.
+  // rest wait under More with their reasons inline, as overrides always do.
   const actions = all.length > 3 ? all.slice(0, 2) : all;
-  const overflow = all.length > 3 ? all.slice(2).map(({ action }) => action) : [];
+  const overflow = [...(all.length > 3 ? all.slice(2).map(({ action }) => action) : []), ...overrides];
   // One sentence per distinct reason: two actions paused for the same cause
-  // share it instead of repeating it under each button.
-  const reasons = [
-    ...new Set(actions.flatMap(({ action }) => (action.disabled && action.reason ? [action.reason] : [])))
-  ];
+  // share it instead of repeating it under each button. An open action's note
+  // stands where its reason would.
+  const said = (action: SlotAction) => (action.disabled && !action.state?.busy ? action.reason : action.note);
+  const reasons = [...new Set(actions.flatMap(({ action }) => said(action) ?? []))];
   const reasonId = (reason: string | undefined) =>
     reason && reasons.includes(reason) ? `${reasonPrefix}-${reasons.indexOf(reason)}` : undefined;
+  // A step's failure stands under the actions, the ones under More too, until it runs again.
+  const errors = [...actions.map(({ action }) => action), ...overflow].flatMap((action) => action.state?.error ?? []);
   return (
     <div className="tm-slot__footer">
       <div className="tm-slot__actions">
         {actions.map(({ action, primary: isPrimary }) => (
-          <button
+          <BusyButton
             key={action.label}
-            type="button"
             className={isPrimary && !quiet ? 'primary-button' : 'outline-button'}
+            state={action.state}
+            label={action.label}
+            busyLabel={action.busyLabel}
+            icon={action.icon ? <action.icon size={16} aria-hidden="true" /> : null}
             disabled={action.disabled}
-            aria-describedby={action.disabled ? reasonId(action.reason) : undefined}
+            aria-describedby={reasonId(said(action))}
             onClick={action.onClick}
-          >
-            {action.label}
-          </button>
+          />
         ))}
         {overflow.length > 0 ? (
           <ActionMenu
@@ -171,6 +194,7 @@ export function SlotActions({
           {reason}
         </p>
       ))}
+      {errors.map((error) => <ActionError key={error.message} error={error} />)}
     </div>
   );
 }
@@ -194,23 +218,11 @@ export function InteractionDecision({
   onRespond(interaction: InteractionRequestRecord, decision: AgentInteractionDecision): Promise<void>;
   onOpenConversation(): void;
 }) {
-  const [busy, setBusy] = useState(false);
+  // One answer at a time; a failure stays under the choices for another try.
+  const answer = useAction<'deny' | 'approve'>();
   const subjectId = useId();
   const inline = inboxInteractionDecisions(interaction);
   const responding = interaction.status === 'RESPONDING';
-  const respond = async (decision: AgentInteractionDecision) => {
-    if (busy) {
-      return;
-    }
-    setBusy(true);
-    try {
-      await onRespond(interaction, decision);
-    } catch {
-      // The app shell reports the error; the request stays here for another try.
-    } finally {
-      setBusy(false);
-    }
-  };
   // A command is shown whatever happens next, so a warning is never about
   // something the user cannot see; the directory is named when it is outside
   // the task worktree.
@@ -225,7 +237,8 @@ export function InteractionDecision({
   return (
     <DecisionSlot>
       <div className="tm-slot__head">
-        <h3 className="tm-slot__headline">{interactionHeadline(interaction, agentName)}</h3>
+        {/* Focusable by the page, as every owner's title is, for a step that moves the reader here. */}
+        <h3 className="tm-slot__headline" tabIndex={-1}>{interactionHeadline(interaction, agentName)}</h3>
         {subject ? (
           <code id={subjectId} className="tm-slot__subject">
             {subject}
@@ -249,26 +262,14 @@ export function InteractionDecision({
       {responding ? null : (
         <div className="tm-slot__actions">
           {inline.deny ? (
-            <button
-              type="button"
-              className="outline-button"
-              disabled={busy}
-              aria-describedby={subject ? subjectId : undefined}
-              onClick={() => void respond(inline.deny!.decision)}
-            >
-              {inline.deny.label}
-            </button>
+            <ActionButton action={answer} step="deny" className="outline-button" label={inline.deny.label}
+              disabled={Boolean(answer.running)} aria-describedby={subject ? subjectId : undefined}
+              onRun={() => onRespond(interaction, inline.deny!.decision)} />
           ) : null}
           {inline.approve ? (
-            <button
-              type="button"
-              className="primary-button"
-              disabled={busy}
-              aria-describedby={subject ? subjectId : undefined}
-              onClick={() => void respond(inline.approve!.decision)}
-            >
-              {inline.approve.label}
-            </button>
+            <ActionButton action={answer} step="approve" className="primary-button" label={inline.approve.label}
+              disabled={Boolean(answer.running)} aria-describedby={subject ? subjectId : undefined}
+              onRun={() => onRespond(interaction, inline.approve!.decision)} />
           ) : null}
           <button
             type="button"
@@ -283,6 +284,7 @@ export function InteractionDecision({
           </button>
         </div>
       )}
+      {responding ? null : <ActionError error={answer.error} />}
     </DecisionSlot>
   );
 }

@@ -132,7 +132,7 @@ describe('agent permission settings', () => {
     ).toBe('Ask for approval');
     expect(
       inferAgentPermissionMode({
-        runtimeId: 'cursor',
+        runtimeId: 'grok-acp',
         sandbox: 'DANGER_FULL_ACCESS',
         networkAccess: true,
         approvalPolicy: 'auto-accept-edits',
@@ -141,7 +141,7 @@ describe('agent permission settings', () => {
     ).toBe('AUTO_ACCEPT_EDITS');
     expect(
       formatAgentPermissionMode({
-        runtimeId: 'cursor',
+        runtimeId: 'grok-acp',
         sandbox: 'DANGER_FULL_ACCESS',
         networkAccess: true,
         approvalPolicy: 'auto-accept-edits',

@@ -17,6 +17,8 @@ import {
   type AcpToolKind
 } from './AcpProtocol';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
+import type { AgentConnectionRefusalReason } from '../AgentConnectionRefusal';
+import { AcpRpcError } from './AcpRpcClient';
 import type { AcpNativeSessionState } from './AcpNativeSession';
 import {
   redactAcpNativeValue,
@@ -70,6 +72,29 @@ export function mapAcpStopReason(
     case 'max_turn_requests':
       return 'failed';
   }
+}
+
+/** ACP's JSON-RPC error for "authentication required" (`RequestError.authRequired`). */
+export const ACP_AUTH_REQUIRED_CODE = -32000;
+
+/**
+ * Whether the agent refused a connection's turn for its sign-in or key. claude-agent-acp 0.109.0 rejects the
+ * prompt with ACP's `authRequired` error ("Authentication required", -32000) when Claude Code reports
+ * `authentication_failed`, its "run /login" message for an expired or revoked sign-in, or a signed-out
+ * result. A usage limit, a rate limit, a billing hold, an overload or an outage is an internal error with its
+ * category, never this one, and leaves the connection connected. Another agent counts where it answers with
+ * the same words. A key connection's refusal is its key's, a plan's its sign-in's; the system connection's is
+ * the person's own, so it is none here.
+ */
+export function acpTurnConnectionRefusal(
+  cause: unknown,
+  connectionWay: 'PLAN' | 'KEY' | undefined
+): AgentConnectionRefusalReason | undefined {
+  if (connectionWay === undefined) return undefined;
+  if (!(cause instanceof AcpRpcError) || cause.code !== ACP_AUTH_REQUIRED_CODE) return undefined;
+  // Other agents use -32000 for their own server errors: only ACP's own words count.
+  if (!/^Authentication required\b/u.test(cause.message)) return undefined;
+  return connectionWay === 'KEY' ? 'KEY' : 'SIGN_IN';
 }
 
 export function mapAcpPlanEntries(value: unknown): AgentPlanStep[] {

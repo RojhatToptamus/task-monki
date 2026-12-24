@@ -1,4 +1,5 @@
 import type { Repository } from '../../shared/contracts';
+import { folderRemote, folderRemotes, type RemoteProvider } from '../../shared/remoteWork';
 
 export interface RepositoryOption {
   id: string;
@@ -7,6 +8,26 @@ export interface RepositoryOption {
   displayPath: string;
   taskCount: number;
   status: Repository['status'];
+  /** What its second part is, where a picker mixes kinds: a checkout path, or a name such as its owner. */
+  detail?: 'path' | 'name';
+  /**
+   * The Git host repository its delivery reaches: a Git host's repository is its record's; a
+   * folder added by hand reaches its remote on a host folders deliver to, `origin` first. Its host's
+   * card says where it stands.
+   */
+  gitHost?: { provider: RemoteProvider; owner: string; name: string };
+}
+
+export function gitHostRepositoryOf(repository: Pick<Repository, 'kind' | 'gitHost' | 'remotes'>): Pick<RepositoryOption, 'gitHost'> {
+  if (repository.kind === 'GIT_HOST' && repository.gitHost) {
+    const { provider, owner, name } = repository.gitHost;
+    return { gitHost: { provider, owner, name } };
+  }
+  const remote = repository.kind === 'FOLDER' ? folderRemote(folderRemotes(repository.remotes ?? [])) : undefined;
+  if (!remote) return {};
+  // A GitLab project's namespace may hold groups within groups: the name is its last segment.
+  const split = remote.path.lastIndexOf('/');
+  return { gitHost: { provider: remote.provider, owner: remote.path.slice(0, split), name: remote.path.slice(split + 1) } };
 }
 
 export type RepositorySetupState = 'loading' | 'needsRepository' | 'needsReview' | 'complete';
@@ -40,14 +61,18 @@ export function filterRepositoryOptions(
   );
 }
 
+/** How many tasks each repository holds, by its id. */
+export function repositoryTaskCounts(tasks: ReadonlyArray<{ repositoryId: string }>): Map<string, number> {
+  const taskCounts = new Map<string, number>();
+  for (const task of tasks) taskCounts.set(task.repositoryId, (taskCounts.get(task.repositoryId) ?? 0) + 1);
+  return taskCounts;
+}
+
 export function buildRepositoryOptions(input: {
   repositories: Repository[];
   tasks: Array<{ repositoryId: string }>;
 }): RepositoryOption[] {
-  const taskCounts = new Map<string, number>();
-  for (const task of input.tasks) {
-    taskCounts.set(task.repositoryId, (taskCounts.get(task.repositoryId) ?? 0) + 1);
-  }
+  const taskCounts = repositoryTaskCounts(input.tasks);
   const displayPaths = buildDistinctRepositoryDisplayPaths(input.repositories);
   return input.repositories.map((repository) => ({
     id: repository.id,
@@ -55,7 +80,8 @@ export function buildRepositoryOptions(input: {
     name: repository.name,
     displayPath: displayPaths.get(repository.id) ?? repositoryDisplayPath(repository.path),
     taskCount: taskCounts.get(repository.id) ?? 0,
-    status: repository.status
+    status: repository.status,
+    ...gitHostRepositoryOf(repository)
   }));
 }
 
@@ -114,8 +140,9 @@ export function resolveRepositorySetupState(input: {
   if (input.loading) {
     return 'loading';
   }
-  if (!input.activeRepositoryId && input.options.length === 0) {
-    return 'needsRepository';
+  // Setup can finish without a folder: New task also lists the repositories of the person's teams.
+  if (input.firstLaunchSetupCompleted) {
+    return 'complete';
   }
-  return input.firstLaunchSetupCompleted ? 'complete' : 'needsReview';
+  return !input.activeRepositoryId && input.options.length === 0 ? 'needsRepository' : 'needsReview';
 }

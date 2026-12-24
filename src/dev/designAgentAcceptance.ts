@@ -12,7 +12,9 @@ import type {
   DesignDetailSnapshot,
   PreviewGenerationRecord
 } from '../shared/contracts';
-import { TaskManagerService } from '../core/app/TaskManagerService';
+import type { TaskManagerService } from '../core/app/TaskManagerService';
+import { createHost, type Host } from '../host/composeHost';
+import { nodeHostExecutables } from '../host/nodeExecutables';
 import { isTaskMonkiInspectDesignToolCall } from '../core/agent/acp/AcpRuntimeAdapter';
 import { OPENCODE_DESIGN_TOOL_NAME } from '../core/agent/opencode/OpenCodeProtocol';
 import {
@@ -21,7 +23,6 @@ import {
 } from '../core/design/AgentBrowserRuntimePath';
 import { INSPECT_DESIGN_TOOL_NAME } from '../core/design/DesignClientToolContract';
 import { SqliteTaskStore } from '../core/storage/SqliteTaskStore';
-import { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
 
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 const POLL_MS = 250;
@@ -144,22 +145,19 @@ async function main(): Promise<void> {
   const root = await fs.mkdtemp(
     path.join(os.tmpdir(), 'task-monki-design-agent-acceptance-')
   );
+  let host: Host | undefined;
   let service: TaskManagerService | undefined;
   let store: SqliteTaskStore | undefined;
-  let persistence: ApplicationPersistence | undefined;
   const scenarios: ScenarioResult[] = [];
   let runtimeVersion: string | undefined;
   let modelProvider: string | undefined;
   let failure: unknown;
 
   try {
-    persistence = await ApplicationPersistence.open({
-      profileRoot: path.join(root, 'profile'),
-      appVersion: 'design-agent-acceptance'
-    });
-    store = persistence.tasks;
-    service = createService(root, persistence, runtimeId);
-    await service.init();
+    host = await createDesignHost(root, runtimeId);
+    store = host.persistence.tasks;
+    service = host.service;
+    await host.init();
     let capabilities = await service.getAgentRuntimeCatalog();
     let runtime = capabilities.runtimes.find(
       (candidate) => candidate.preflight.runtime.id === runtimeId
@@ -537,21 +535,12 @@ async function main(): Promise<void> {
   } catch (error) {
     failure = error;
   } finally {
-    if (service) {
+    if (host) {
       try {
-        await service.shutdown();
+        await host.shutdown();
       } catch (error) {
         failure = failure
           ? new AggregateError([failure, error], 'Acceptance run and shutdown both failed.')
-          : error;
-      }
-    }
-    if (persistence) {
-      try {
-        await persistence.close();
-      } catch (error) {
-        failure = failure
-          ? new AggregateError([failure, error], 'Acceptance run and persistence shutdown both failed.')
           : error;
       }
     }
@@ -582,11 +571,7 @@ async function main(): Promise<void> {
   console.log(`[design-agent] ${JSON.stringify(report, null, 2)}`);
 }
 
-function createService(
-  root: string,
-  persistence: ApplicationPersistence,
-  defaultRuntimeId: string
-): TaskManagerService {
+function createDesignHost(root: string, defaultRuntimeId: string): Promise<Host> {
   const packagedResourcesRoot = optionalText(
     process.env.TASK_MONKI_DESIGN_PACKAGED_RESOURCES_ROOT
   );
@@ -620,17 +605,17 @@ function createService(
         resourcesPath: '',
         appPath: process.cwd()
       });
-  return new TaskManagerService(
-    persistence.tasks,
-    root,
-    undefined,
-    {
+  const node = nodeHostExecutables(process.cwd());
+  return createHost({
+    profileRoot: path.join(root, 'profile'),
+    appVersion: 'design-agent-acceptance',
+    defaultRepositoryPath: root,
+    executables: packagedResourcesRoot && packagedRuntime
+      ? { ...node, clientToolMcp: { executable: packagedRuntime, server: path.join(packagedResourcesRoot, 'client-tool-mcp-server.mjs') } }
+      : node,
+    service: ({ persistence }) => ({
       agentCwd: root,
       defaultAgentRuntimeId: defaultRuntimeId,
-      appSettingsStore: persistence.settings,
-      agentRuntimeStore: persistence.agentRuntime,
-      taskRuntimeAccess: persistence.taskRuntime,
-      discourseStore: persistence.discourse,
       discourseWorkspaceRoot: path.join(root, 'discourse-workspaces'),
       worktreeRoot: path.join(root, 'normal-worktrees'),
       previewEnabled: true,
@@ -646,26 +631,9 @@ function createService(
       designBrowserChromeExecutablePath: browser.browserExecutablePath,
       designBrowserScratchRoot: path.join(root, 'design-browser-runtime'),
       designBrowserSocketRoot: resolveDesignBrowserSocketRoot(root),
-      designBrowserRequireCodeSignature: Boolean(packagedBrowserRoot),
-      ...(packagedResourcesRoot && packagedRuntime
-        ? {
-            clientToolMcpExecutablePath: packagedRuntime,
-            clientToolMcpServerPath: path.join(
-              packagedResourcesRoot,
-              'client-tool-mcp-server.mjs'
-            )
-          }
-        : {}),
-      designCanvasFence: {
-        async begin() {
-          return {
-            async commit() {},
-            async rollback() {}
-          };
-        }
-      }
-    }
-  );
+      designBrowserRequireCodeSignature: Boolean(packagedBrowserRoot)
+    })
+  });
 }
 
 async function createAndWait(
@@ -1195,7 +1163,6 @@ function inspectDesignArguments(
     state?.input
   ]) {
     if (!isRecord(value)) continue;
-    if (isRecord(value.args)) return value.args;
     if (isRecord(value.tool_input)) return value.tool_input;
     return value;
   }

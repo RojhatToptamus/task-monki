@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { AgentModel } from '../../shared/agent';
 import {
   AgentAttachmentDeliveryError,
@@ -75,7 +75,7 @@ describe('agent attachment delivery', () => {
   });
 
   it('rechecks read-only managed bytes immediately before delivery', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-delivery-'));
+    const directory = await testDirectory('task-monki-delivery-');
     const filePath = path.join(directory, 'attachment.txt');
     const bytes = Buffer.from('verified attachment');
     await fs.writeFile(filePath, bytes, { mode: 0o400 });
@@ -98,7 +98,7 @@ describe('agent attachment delivery', () => {
   it.runIf(process.platform !== 'win32')(
     'rejects a managed attachment that becomes writable',
     async () => {
-      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-delivery-'));
+      const directory = await testDirectory('task-monki-delivery-');
       const filePath = path.join(directory, 'attachment.txt');
       const bytes = Buffer.from('verified attachment');
       await fs.writeFile(filePath, bytes, { mode: 0o400 });
@@ -116,7 +116,7 @@ describe('agent attachment delivery', () => {
   );
 
   it('fails closed when managed attachment bytes are missing or changed', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-delivery-'));
+    const directory = await testDirectory('task-monki-delivery-');
     const filePath = path.join(directory, 'attachment.txt');
     await fs.writeFile(filePath, 'changed', { mode: 0o400 });
     await setReadOnlyOnPosix(filePath);
@@ -136,7 +136,7 @@ describe('agent attachment delivery', () => {
   });
 
   it('never follows a symbolic link at the provider boundary', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-delivery-'));
+    const directory = await testDirectory('task-monki-delivery-');
     const targetPath = path.join(directory, 'target.txt');
     const linkPath = path.join(directory, 'attachment.txt');
     const bytes = Buffer.from('linked attachment');

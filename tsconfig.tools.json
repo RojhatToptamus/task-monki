@@ -3,6 +3,6 @@
   "compilerOptions": {
     "outDir": "dist-tools"
   },
-  "include": ["src/core/**/*.ts", "src/shared/**/*.ts", "src/dev/**/*.ts"],
+  "include": ["src/core/**/*.ts", "src/shared/**/*.ts", "src/host/**/*.ts", "src/dev/**/*.ts"],
   "exclude": ["src/**/*.test.ts"]
 }

@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import { createContext, useContext, type Ref } from 'react';
 import type { DomainEvent } from '../../shared/contracts';
 import type {
   TaskActivityEvidence,
@@ -10,26 +10,41 @@ import { summarizeEvent } from '../model/eventSummary';
 import { DisclosureChevron } from './DisclosureChevron';
 import { OverviewSection } from './TaskOverview';
 
+type PersonNamer = (person: NonNullable<TaskActivityItem['person']>) => string;
+
 interface TaskActivityPanelProps {
   view: TaskActivityViewModel;
   variant: 'overview' | 'debug';
   rawEvents?: DomainEvent[];
   onViewAll?: () => void;
   rootRef?: Ref<HTMLElement>;
+  /** Names the person an entry was, where the page knows people: a Runner task's, "You" for the reader. */
+  nameOf?: PersonNamer;
 }
+
+const PersonNames = createContext<PersonNamer | undefined>(undefined);
 
 export function TaskActivityPanel({
   view,
   variant,
   rawEvents = [],
   onViewAll,
-  rootRef
+  rootRef,
+  nameOf
 }: TaskActivityPanelProps) {
-  if (variant === 'overview') {
-    return <OverviewTaskActivity view={view} onViewAll={onViewAll} />;
-  }
+  return (
+    <PersonNames.Provider value={nameOf}>
+      {variant === 'overview'
+        ? <OverviewTaskActivity view={view} onViewAll={onViewAll} />
+        : <DebugTaskActivity view={view} rawEvents={rawEvents} rootRef={rootRef} />}
+    </PersonNames.Provider>
+  );
+}
 
-  return <DebugTaskActivity view={view} rawEvents={rawEvents} rootRef={rootRef} />;
+/** Who recorded an entry: the person, where the page names people and the host verified who acted. */
+function Actor({ item, className }: { item: TaskActivityItem; className: string }) {
+  const nameOf = useContext(PersonNames);
+  return <span className={className}>{item.person && nameOf ? nameOf(item.person) : item.actor}</span>;
 }
 
 /**
@@ -85,7 +100,7 @@ function OverviewHistoryDays({ items }: { items: TaskActivityItem[] }) {
               <li key={item.id} className="tm-ohistory__item">
                 <span className="tm-ohistory__title">{item.title}</span>
                 <time className="tm-ohistory__time" dateTime={item.at} title={timestamp.full}>{timestamp.time}</time>
-                <span className="tm-ohistory__actor">{item.actor}</span>
+                <Actor item={item} className="tm-ohistory__actor" />
               </li>
             ))}
           </ol>
@@ -144,7 +159,7 @@ function TaskActivityRow({ item }: { item: TaskActivityItem }) {
     <article className="tm-taskactivity__item">
       <strong className="tm-taskactivity__title">{item.title}</strong>
       <div className="tm-taskactivity__meta">
-        <span className="tm-taskactivity__actor">{item.actor}</span>
+        <Actor item={item} className="tm-taskactivity__actor" />
         <time className="tm-taskactivity__time" dateTime={item.at} title={timestamp.full}>
           {timestamp.label}
         </time>

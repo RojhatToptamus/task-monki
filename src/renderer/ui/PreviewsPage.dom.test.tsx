@@ -1,16 +1,16 @@
 import { useRef, useState } from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { PreviewsPage, type PreviewsPageState } from './PreviewsPage';
+import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 
-const api = vi.hoisted(() => ({ listApplicationPreviews: vi.fn(), openApplicationPreview: vi.fn() }));
-vi.mock('../api/taskManagerClient', () => ({ taskManagerApi: api }));
+const api = { listApplicationPreviews: vi.fn(), openApplicationPreview: vi.fn() };
 const open = vi.fn();
 function Workspace() {
   const [state, setState] = useState<PreviewsPageState>({ query: '', filter: 'all' });
   const scrollPosition = useRef(0);
-  return <PreviewsPage state={state} onStateChange={setState} scrollPosition={scrollPosition} onOpen={open} onBrowseTasks={vi.fn()} />;
+  return <PreviewsPage state={state} onStateChange={setState} scrollPosition={scrollPosition} onOpen={open} />;
 }
 const active: ApplicationPreviewInstance = {
   taskId: 'inventory-task', worktreeId: 'inventory-worktree', isCurrentWorktree: true, title: 'Stock alerts', kind: 'task', repositoryName: 'Inventory', branch: 'feature/alerts',
@@ -25,6 +25,8 @@ const stopped: ApplicationPreviewInstance = {
 };
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => vi.useRealTimers());
+
+const render = renderWithHost(testHost(api));
 
 it('filters real instances, opens the serving attempt after a failed update, and retains the list through a refresh failure', async () => {
   api.listApplicationPreviews.mockResolvedValue([active, stopped]);
@@ -106,7 +108,7 @@ it('restores the exact row after returning to a delayed inventory without steali
     return <div className="app-shell" ref={root} tabIndex={-1}>
       {detail ? <button onClick={() => { setDetail(false); root.current?.focus(); }}>Back</button>
         : <PreviewsPage state={state} onStateChange={setState} scrollPosition={scrollPosition}
-          onOpen={() => setDetail(true)} onBrowseTasks={vi.fn()} />}
+          onOpen={() => setDetail(true)} />}
     </div>;
   }
   render(<NavigableWorkspace />);

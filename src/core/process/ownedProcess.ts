@@ -5,6 +5,7 @@ import type {
   SpawnOptionsWithoutStdio
 } from 'node:child_process';
 import path from 'node:path';
+import { agentProcessEnvironment } from '../git/gitHostCredentials';
 import {
   prepareProcessLaunch,
   registerPortableProcessGroup,
@@ -12,6 +13,20 @@ import {
   terminatePortableProcessTree,
   waitForPortableProcessTreeExit
 } from './portableChildProcess';
+
+/** Spawn options for an owned process. */
+export interface OwnedSpawnOptions {
+  /**
+   * An agent's process, or one that acts as the agent: its environment holds no Git host credential
+   * of the person's (`agentProcessEnvironment`).
+   */
+  agent?: true;
+  /**
+   * Written to the target's descriptor 3, a pipe its launcher closes after writing: how a secret
+   * reaches a program without its environment, its command line or a file.
+   */
+  descriptor3?: string;
+}
 
 export interface OwnedProcessLauncherConfig {
   launcherPath: string;
@@ -46,24 +61,26 @@ export function configureOwnedProcessLauncher(
 export function spawnOwnedPortable(
   executable: string,
   argv: string[],
-  options: SpawnOptionsWithoutStdio
+  options: SpawnOptionsWithoutStdio & OwnedSpawnOptions
 ): ChildProcessWithoutNullStreams;
 export function spawnOwnedPortable(
   executable: string,
   argv: string[],
-  options: SpawnOptions
+  options: SpawnOptions & OwnedSpawnOptions
 ): ChildProcess;
 export function spawnOwnedPortable(
   executable: string,
   argv: string[],
-  options: SpawnOptions
+  options: SpawnOptions & OwnedSpawnOptions
 ): ChildProcess {
+  const own = options.env ?? process.env;
+  const env = options.agent ? agentProcessEnvironment(own) : own;
   const launcher = configuredLauncher ?? defaultLauncherConfig();
   const target = prepareProcessLaunch(
     executable,
     argv,
     process.platform,
-    options.env ?? process.env
+    env
   );
   const child = spawnPortable(
     launcher.launcherExecutable ?? process.execPath,
@@ -125,7 +142,8 @@ export function spawnOwnedPortable(
         argv: target.argv,
         cwd: String(options.cwd ?? process.cwd()),
         env: target.env,
-        windowsVerbatimArguments: target.windowsVerbatimArguments
+        windowsVerbatimArguments: target.windowsVerbatimArguments,
+        ...(options.descriptor3 !== undefined ? { descriptor3: options.descriptor3 } : {}),
       }
     });
   });
@@ -141,6 +159,8 @@ export async function execFileOwnedPortable(
     timeout?: number;
     maxBuffer?: number;
     signal?: AbortSignal;
+    /** Written to the process's descriptor 3 (`OwnedSpawnOptions`). */
+    descriptor3?: string;
   },
   stdin?: string | Buffer
 ): Promise<{ stdout: string; stderr: string }> {
@@ -151,7 +171,8 @@ export async function execFileOwnedPortable(
     cwd: options.cwd,
     env: options.env,
     stdio: ['pipe', 'pipe', 'pipe'],
-    detached: process.platform !== 'win32'
+    detached: process.platform !== 'win32',
+    ...(options.descriptor3 !== undefined ? { descriptor3: options.descriptor3 } : {})
   }) as ChildProcessWithoutNullStreams;
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];

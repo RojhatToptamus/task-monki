@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ContextSnapshotRecord } from '../../shared/discourse';
 import { taskGoal } from '../../shared/promptTemplates';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { git } from '../git/gitCli';
 import { DiscourseContextResolver } from './DiscourseContextResolver';
 import { DiscourseContextSnapshotService } from './DiscourseContextSnapshotService';
@@ -213,7 +213,6 @@ describe('DiscourseContextResolver', () => {
       })),
       transcriptOrdinals: [1],
       attachmentIds: [],
-      permissionProfileHash: 'a'.repeat(64),
       budget: {
         inputBytes: 0,
         estimatedInputTokens: 0,
@@ -256,7 +255,7 @@ describe('DiscourseContextResolver', () => {
 });
 
 async function contextFixture() {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-context-resolver-'));
+  const root = await testDirectory('task-monki-context-resolver-');
   const repositoryPath = path.join(root, 'repository');
   await fs.mkdir(repositoryPath);
   await git(repositoryPath, ['init', '--initial-branch=main']);

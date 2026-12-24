@@ -6,15 +6,15 @@ import {
 } from './generation/PreviewFrameworkCapabilities';
 import path from 'node:path';
 import type {
-  PreviewRuntime,
   PreviewStatus,
   PreviewDescription
 } from 'previewhost';
+import type { PreviewHost } from './PreviewHost';
 import type { PreviewDiagnosis } from '../../shared/applicationPreview';
 
 /** Recommendations are evidence, not permission to change or execute configuration. */
 export async function diagnosePreviewFailure(
-  runtime: PreviewRuntime,
+  runtime: Pick<PreviewHost, 'logs' | 'describe'>,
   name: string,
   status: PreviewStatus,
   file?: PreviewDescription
@@ -72,7 +72,7 @@ export async function diagnosePreviewFailure(
       spec?.type === 'compose'
         ? 'Compose stops the previous application before replacement. Data is retained across Stop.'
         : 'Routes switch after readiness. Shared files and databases are not rolled back.',
-    excerpt: excerptOf(logs?.text, observed)
+    excerpt: excerptOf(logs?.truncated ? logs.text.slice(logs.text.indexOf('\n') + 1) : logs?.text, observed, service ? undefined : name)
   };
   if (error?.code === 'SUPERVISOR_FAILED') {
     result.title = 'The packaged process supervisor could not start';
@@ -240,11 +240,16 @@ export async function diagnosePreviewFailure(
   return result;
 }
 
-/** The last lines of the service's own output, preferring the last line that names an error. */
-function excerptOf(text: string | undefined, observed: string): string | undefined {
+/**
+ * The last lines of the service's own output, preferring the last line that names an error. An
+ * application's own lines read without the runtime's label for it (`source`), as Logs shows them.
+ * A tail read from further back than it keeps starts after its first line, which may be cut.
+ */
+function excerptOf(text: string | undefined, observed: string, source?: string): string | undefined {
+  const label = source ? `[${source}] ` : undefined;
   const lines = (text ?? '')
     .split('\n')
-    .map((line) => line.trimEnd())
+    .map((line) => (label && line.startsWith(label) ? line.slice(label.length) : line).trimEnd())
     .filter((line) => line.trim() && line.trim() !== observed.trim());
   if (!lines.length) return undefined;
   const tail = lines.slice(-24);

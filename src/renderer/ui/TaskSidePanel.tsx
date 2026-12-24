@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { focusedPanelWidth, persistFocusedPanelWidth } from '../model/workspaceLayout';
 import { changeWithMotion, type ExpandMotion } from './expandMotion';
 import { PanelResizeHandle } from './PanelResizeHandle';
+import { usePresenceProps } from './presence';
 
 const PANEL_DEFAULT_WIDTH = 380;
 const PANEL_MIN_WIDTH = 320;
@@ -115,10 +116,11 @@ export function DockedSidePanel({ width, maxWidth, onWidthChange, label, childre
   children: ReactNode;
 }) {
   const { expanded } = useSideSheetState();
+  const presence = usePresenceProps();
   return (
     <>
       {expanded ? <div className="tm-side-sheet__room" style={{ flexBasis: width }} aria-hidden="true" /> : null}
-      <div ref={attachSheet} className="tm-side-sheet" data-expanded={expanded ? '' : undefined} style={{ flexBasis: width }}>
+      <div ref={attachSheet} {...presence} className="tm-side-sheet" data-expanded={expanded ? '' : undefined} style={{ flexBasis: width }}>
         {expanded ? null : (
           <PanelResizeHandle
             className="tm-side-sheet__resize"
@@ -140,8 +142,9 @@ export function DockedSidePanel({ width, maxWidth, onWidthChange, label, childre
 /** The same panel over the page when the window is too narrow to dock it; expanded, it covers the page. */
 export function FloatingSidePanel({ children }: { children: ReactNode }) {
   const { expanded } = useSideSheetState();
+  const presence = usePresenceProps();
   return (
-    <div ref={attachSheet} className="tm-side-sheet tm-side-sheet--floating" data-expanded={expanded ? '' : undefined}>
+    <div ref={attachSheet} {...presence} className="tm-side-sheet tm-side-sheet--floating" data-expanded={expanded ? '' : undefined}>
       {children}
     </div>
   );

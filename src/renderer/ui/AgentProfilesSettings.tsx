@@ -5,6 +5,8 @@ import {
   type SaveAgentProfileRequest
 } from '../../shared/agentProfiles';
 import { AGENT_PROFILE_STARTERS } from '../model/agentProfileStarters';
+import { SettingsPane, SettingsRow } from './SettingsPane';
+import { ActionButton, useAction } from './useAction';
 
 export interface AgentProfilesSettingsActions {
   onSaveAgentProfile(input: SaveAgentProfileRequest): Promise<void>;
@@ -19,70 +21,41 @@ export function AgentProfilesSettings({
   profiles: readonly CustomAgentProfile[];
 }) {
   const [draft, setDraft] = useState<SaveAgentProfileRequest>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  // Saving or deleting the profile open, one at a time; why the last failed stays in the editor.
+  const action = useAction<'save' | 'delete'>();
+  const busy = Boolean(action.running);
+  const error = action.error?.message;
   const [deleting, setDeleting] = useState(false);
   const instructionHelpId = useId();
   const edit = (next: SaveAgentProfileRequest | undefined) => {
     setDraft(next);
-    setError(undefined);
+    action.clear();
     setDeleting(false);
   };
-  const save = async (event: FormEvent) => {
+  const save = (event: FormEvent) => {
     event.preventDefault();
-    if (!draft || busy) return;
-    setError(undefined);
-    setBusy(true);
-    try {
+    if (!draft) return;
+    void action.run(async () => {
       await onSaveAgentProfile(draft);
       edit(undefined);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the profile.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const remove = async () => {
-    if (!draft?.id || busy) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await onDeleteAgentProfile(draft.id);
-      edit(undefined);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not delete the profile.');
-    } finally {
-      setBusy(false);
-    }
+    }, 'save');
   };
   return (
-    <section
-      className="tm-settings__pane"
-      id="settings-panel-profiles"
-      role="tabpanel"
-      aria-labelledby="settings-tab-profiles"
-    >
-      <header className="tm-settings__pane-head">
-        <div>
-          <h2>Agent profiles</h2>
-          <p>Save working instructions for tasks and Designs.</p>
-        </div>
-        {!draft ? (
-          <button
-            type="button"
-            className="primary-button button--sm"
-            disabled={profiles.length >= AGENT_PROFILE_LIMITS.maxProfiles}
-            title={
-              profiles.length >= AGENT_PROFILE_LIMITS.maxProfiles
-                ? 'Delete a profile before creating another.'
-                : undefined
-            }
-            onClick={() => edit({ name: '', description: '', instructions: '' })}
-          >
-            New profile
-          </button>
-        ) : null}
-      </header>
+    <SettingsPane id="profiles" title="Profiles" action={!draft ? (
+      <button
+        type="button"
+        className="primary-button button--sm"
+        disabled={profiles.length >= AGENT_PROFILE_LIMITS.maxProfiles}
+        title={
+          profiles.length >= AGENT_PROFILE_LIMITS.maxProfiles
+            ? 'Delete a profile before creating another.'
+            : undefined
+        }
+        onClick={() => edit({ name: '', description: '', instructions: '' })}
+      >
+        New profile
+      </button>
+    ) : undefined}>
       {draft ? (
         <form className="tm-profile-editor" onSubmit={(event) => void save(event)}>
           {!draft.id ? (
@@ -161,14 +134,11 @@ export function AgentProfilesSettings({
               >
                 Keep profile
               </button>
-              <button
-                type="button"
-                className="danger-button"
-                disabled={busy}
-                onClick={() => void remove()}
-              >
-                Delete profile
-              </button>
+              <ActionButton action={action} step="delete" className="danger-button" label="Delete profile" disabled={busy}
+                onRun={async () => {
+                  await onDeleteAgentProfile(draft.id!);
+                  edit(undefined);
+                }} />
             </div>
           ) : null}
           <div className="tm-profile-editor__actions">
@@ -190,27 +160,18 @@ export function AgentProfilesSettings({
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={busy || !draft.name.trim() || !draft.instructions.trim()}
-            >
-              {busy ? 'Saving…' : 'Save profile'}
-            </button>
+            <ActionButton action={action} step="save" type="submit" className="primary-button" label="Save profile" busyLabel="Saving…"
+              disabled={busy || !draft.name.trim() || !draft.instructions.trim()} />
           </div>
         </form>
       ) : profiles.length ? (
         <div className="tm-settings__list">
           {profiles.map((profile) => (
-            <div className="tm-settings__row" key={profile.id}>
-              <div className="tm-settings__label">
-                <span className="tm-settings__k">{profile.name}</span>
-                {profile.description ? <span className="tm-settings__description">{profile.description}</span> : null}
-              </div>
-              <div className="tm-profile-row__actions">
+            <SettingsRow key={profile.id} label={profile.name} {...(profile.description ? { description: profile.description } : {})}>
+              <div className="tm-settings__steps">
                 <button
                   type="button"
-                  className="outline-button button--sm"
+                  className="outline-button"
                   onClick={() => edit({ ...profile })}
                   aria-label={`Edit ${profile.name}`}
                 >
@@ -218,7 +179,7 @@ export function AgentProfilesSettings({
                 </button>
                 <button
                   type="button"
-                  className="outline-button button--sm"
+                  className="outline-button"
                   disabled={profiles.length >= AGENT_PROFILE_LIMITS.maxProfiles}
                   onClick={() =>
                     edit({
@@ -232,14 +193,12 @@ export function AgentProfilesSettings({
                   Duplicate
                 </button>
               </div>
-            </div>
+            </SettingsRow>
           ))}
         </div>
       ) : (
-        <p className="tm-settings__empty">
-          No profiles yet. Create one to reuse instructions across your work.
-        </p>
+        <p className="tm-settings__empty">No profiles</p>
       )}
-    </section>
+    </SettingsPane>
   );
 }

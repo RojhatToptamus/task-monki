@@ -105,13 +105,11 @@ export class AgentProfileCatalog {
     return { ...profile };
   }
 
-  roleContract(profileId: string, version = this.require(profileId).roleContractVersion): string {
+  roleContract(profileId: string): string {
     this.require(profileId);
-    if (version === 4) return 'Answer the assigned question using concise claims, evidence, assumptions, and uncertainty. No permanent adversarial role or authority applies. Agreement, no issue found, uncertainty, and abstention are valid. Never invent criticism or evidence. Change position only for an explicit reason.';
-    throw new Error(`Retired role contract version ${version} cannot start new work for ${profileId}.`);
+    return 'Answer the assigned question using concise claims, evidence, assumptions, and uncertainty. No permanent adversarial role or authority applies. Agreement, no issue found, uncertainty, and abstention are valid. Never invent criticism or evidence. Change position only for an explicit reason.';
   }
 }
-
 
 function resolveCatalogSettings(
   catalog: AgentRuntimeCatalog,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import type { AgentReviewGateStatus } from '../../shared/contracts';
@@ -8,12 +8,14 @@ import { ActionMenu, type ActionMenuItem } from './ActionMenu';
 import { MessageTime } from './Message';
 import { NearView, NearViewContext } from './nearView';
 import { OpenTargetContextMenu } from './OpenTargetMenu';
+import { Presence } from './presence';
 import { ReviewDiff } from './ReviewDiff';
 import { ReviewGuide } from './ReviewGuide';
 import { ReviewNavigator, type ReviewRail } from './ReviewNavigator';
 import { ReviewOutcome } from './ReviewRequest';
 import { Elapsed } from './SessionTurns';
 import { Tooltip } from './Tooltip';
+import { BusyButton, ActionError } from './useAction';
 import { useReviewKeys } from './useReviewKeys';
 import { ReviewActionsProvider, ReviewBandsProvider, useReviewModel, type ReviewWorkspaceProps } from './useReviewModel';
 
@@ -99,7 +101,11 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
   // An earlier one is the review's: the bar says the review is out of date, with the review that refreshes it.
   const guideHoldsRun = !diffMode && (guide.status === 'none' || guide.status === 'unavailable');
   const requestChanges = props.requestChanges && { ...props.requestChanges, onSubmit: actions.submitRequest };
+  const { runLeads } = model;
   const run = props.runReview;
+  const runReasonId = useId();
+  // Why the decisions below wait, once, whatever the bar leads with: each held control names it.
+  const heldReason = model.held ? <span id={model.held.id} className="tm-review__meta">{model.held.reason}</span> : null;
 
   return (
     <ReviewActionsProvider value={actions}>
@@ -126,6 +132,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                     <MessageTime value={props.historical.capturedAt} />
                   </span>
                 ) : null}
+                {heldReason}
                 <button type="button" className="ghost-button tm-review__bar-end" onClick={props.historical.onBack}>Back to current changes</button>
               </>
             ) : (
@@ -134,21 +141,26 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                   <>
                     <span className="tm-review__headline" data-tone="waiting">{props.agentRequest.label}</span>
                     <button type="button" className="ghost-button button--sm" onClick={props.agentRequest.onOpen}>{props.agentRequest.action}</button>
+                    {heldReason}
                   </>
                 ) : (
                   <>
-                    <span className={`tm-review__headline${review?.status === 'RUNNING' || review?.working ? ' tm-shimmer' : ''}`} data-tone={headline.tone}>
+                    <span className={`tm-review__headline${(review?.status === 'RUNNING' || review?.working) && !props.reviewing?.still ? ' tm-shimmer' : ''}`}
+                      data-tone={headline.tone}>
                       {headline.label}
                     </span>
-                    {review?.status === 'RUNNING' && props.reviewing?.startedAt ? (
-                      <span className="tm-review__meta"><Elapsed since={props.reviewing.startedAt} /></span>
+                    {/* A review under way shows its time running, or none while it is only as last read. */}
+                    {review?.status === 'RUNNING' ? (props.reviewing?.startedAt && !props.reviewing.still
+                      ? <span className="tm-review__meta"><Elapsed since={props.reviewing.startedAt} /></span> : null
                     ) : review?.reviewedAt && review.status !== 'NOT_RUN' && !review.working ? (
                       <span className="tm-review__meta"><MessageTime value={review.reviewedAt} /></span>
                     ) : null}
-                    {/* A finished, current review can run again from beside its time. */}
-                    {rerunSettled && run && (run.starting || !run.disabledReason) && !guideHoldsRun ? (
+                    {heldReason}
+                    {/* A finished, current review can run again from beside its time; held, it keeps its place. */}
+                    {rerunSettled && run && (run.state.busy || !run.disabledReason || model.held) && !guideHoldsRun ? (
                       <Tooltip label={run.label}>
-                        <button type="button" className="tm-iconbtn" aria-label={run.label} disabled={run.busy} onClick={run.onRun}>
+                        <button type="button" className="tm-iconbtn" aria-label={run.label} disabled={!run.state.busy && Boolean(model.held)}
+                          aria-busy={run.state.busy || undefined} aria-describedby={model.held?.id} onClick={run.onRun}>
                           <RefreshCw size={16} aria-hidden="true" />
                         </button>
                       </Tooltip>
@@ -156,14 +168,17 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                     {/* The review that changes the state sits beside it; scope and view keep the far end. */}
                     {run && !rerunSettled && !guideHoldsRun ? (
                       <span className="tm-actiontitle" title={run.disabledReason}>
-                        <button
-                          type="button"
-                          className={model.stale ? 'primary-button button--sm' : 'outline-button button--sm'}
-                          disabled={Boolean(run.disabledReason) || run.busy}
+                        <BusyButton
+                          className={runLeads ? 'primary-button button--sm' : 'outline-button button--sm'}
+                          state={run.state}
+                          label={run.label}
+                          busyLabel="Starting…"
+                          disabled={Boolean(run.disabledReason)}
+                          aria-describedby={run.disabledReason ? runReasonId : undefined}
                           onClick={run.onRun}
-                        >
-                          {run.starting ? 'Starting…' : run.label}
-                        </button>
+                        />
+                        {/* The pointer reads it in the title; the keyboard and a screen reader, here. */}
+                        {run.disabledReason ? <span id={runReasonId} className="tm-visually-hidden">{run.disabledReason}</span> : null}
                       </span>
                     ) : null}
                   </>
@@ -212,6 +227,8 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
             )}
           </div>
 
+          {/* Running or stopping the review says why it failed under the bar, wherever its control sat. */}
+          <ActionError error={run?.state.error ?? props.reviewing?.stop.error} className="tm-review__error" />
           {/* The Guide reads the capture too until a walkthrough brings its own code. */}
           {model.incomplete && (diffMode || !model.guide.model) ? (
             <p className="tm-review__notice" role="status">The captured diff is incomplete. Listed files are real; missing ones are not established.</p>
@@ -226,7 +243,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
             </div>
           </div>
 
-          {props.historical ? null : (
+          {props.historical || props.readOnly ? null : (
             <ReviewOutcome
               plan={plan}
               comments={draft.comments}
@@ -234,6 +251,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
               onNoteChange={actions.setNote}
               request={requestChanges}
               finish={props.finish}
+              leads={model.footLeads}
               sheetOpen={model.sheetOpen}
               onSheetOpenChange={actions.setSheetOpen}
               onIncludeFinding={actions.setIncluded}
@@ -246,9 +264,9 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
             />
           )}
 
-          {model.pathMenu ? (
+          <Presence>{model.pathMenu ? (
             <OpenTargetContextMenu target={model.pathMenu.target} position={model.pathMenu.position} onClose={actions.closePathMenu} onError={actions.notifyError} />
-          ) : null}
+          ) : null}</Presence>
         </section>
       </ReviewBandsProvider>
     </ReviewActionsProvider>

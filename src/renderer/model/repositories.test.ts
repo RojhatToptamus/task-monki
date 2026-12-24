@@ -105,7 +105,7 @@ function repositoryFixture(
 ): Repository {
   return {
     id,
-    kind: 'USER_REGISTERED',
+    kind: 'FOLDER',
     name: repositoryPath.split('/').at(-1) ?? id,
     path: repositoryPath,
     status,
@@ -134,7 +134,6 @@ function taskFixture(id: string, repositoryId: string): Task {
     projection: {
       requestedAction: 'NONE',
       agentRun: 'IDLE',
-      osProcess: 'UNKNOWN',
       repositoryPreflight: 'UNKNOWN',
       worktree: 'NOT_CREATED',
       git: 'NOT_INSPECTED',
@@ -145,7 +144,6 @@ function taskFixture(id: string, repositoryId: string): Task {
       reviews: 'NOT_APPLICABLE',
       agentReview: { status: 'NOT_RUN' },
       merge: 'NOT_APPLICABLE',
-      artifact: 'NONE',
       health: 'HEALTHY',
       summary: 'Ready.',
       findings: [],

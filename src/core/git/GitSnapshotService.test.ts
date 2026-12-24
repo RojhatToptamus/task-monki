@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { testDirectory } from '../../testSupport/testDirectory';
 import type { WorktreeRecord } from '../../shared/contracts';
-import { parseGitDiffEvidenceForScope } from '../../renderer/model/diffEvidence';
+import { parseGitDiffEvidenceForScope } from '../../shared/diffEvidence';
 import { buildDiffEvidence, inspectGitSnapshot, parseGitStatusPorcelain } from './GitSnapshotService';
 
 const execFileAsync = promisify(execFile);
@@ -92,6 +92,32 @@ describe('inspectGitSnapshot', () => {
     ]);
   });
 
+  it('keeps the dirty fingerprint across a push and a fetch, and changes it on a file change', async () => {
+    const { dir, worktree } = await createCommittedRepoFixture();
+    const remote = await testDirectory('task-manager-git-snapshot-remote-');
+    await git(remote, ['init', '--bare']);
+    await git(dir, ['remote', 'add', 'origin', remote]);
+    await fs.writeFile(path.join(dir, 'notes.txt'), 'kept\n', 'utf8');
+    const beforePush = await inspectGitSnapshot(worktree);
+
+    await git(dir, ['push', '-u', 'origin', 'main']);
+    const afterPush = await inspectGitSnapshot(worktree);
+    expect(afterPush.upstreamRef).toBe('origin/main');
+    expect(afterPush.dirtyFingerprint).toBe(beforePush.dirtyFingerprint);
+
+    const other = await testDirectory('task-manager-git-snapshot-other-');
+    await git(other, ['clone', remote, '.']);
+    await git(other, ['-c', 'user.email=test@example.com', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'remote']);
+    await git(other, ['push', 'origin', 'HEAD:main']);
+    await git(dir, ['fetch', 'origin']);
+    const afterFetch = await inspectGitSnapshot(worktree);
+    expect(afterFetch.behindCount).toBe(1);
+    expect(afterFetch.dirtyFingerprint).toBe(beforePush.dirtyFingerprint);
+
+    await fs.writeFile(path.join(dir, 'notes.txt'), 'changed\n', 'utf8');
+    expect((await inspectGitSnapshot(worktree)).dirtyFingerprint).not.toBe(beforePush.dirtyFingerprint);
+  });
+
   it('captures nested untracked files instead of collapsed untracked directories', async () => {
     const { dir, worktree } = await createCommittedRepoFixture();
 
@@ -174,8 +200,8 @@ async function createCommittedRepoFixture(): Promise<{
   dir: string;
   worktree: WorktreeRecord;
 }> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-manager-git-snapshot-'));
-  await git(dir, ['init']);
+  const dir = await testDirectory('task-manager-git-snapshot-');
+  await git(dir, ['init', '-b', 'main']);
   await git(dir, ['config', 'user.email', 'test@example.com']);
   await git(dir, ['config', 'user.name', 'Test User']);
   await fs.writeFile(path.join(dir, 'README.md'), '# Repo\n', 'utf8');

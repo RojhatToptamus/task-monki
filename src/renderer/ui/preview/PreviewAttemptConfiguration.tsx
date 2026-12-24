@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AttemptSummary, ConfigurationBindingsInspection, PreviewStatus } from 'previewhost';
 import type { OpenTargetRef } from '../../../shared/contracts';
-import { taskManagerApi as api } from '../../api/taskManagerClient';
 import { previewRunRows } from '../../model/applicationPreviewRuns';
 import { configurationOverview, describedEntries, describedSecrets } from '../../model/previewConfigurationModel';
 import { ConfigurationGroups, EntryRow } from './ApplicationConfiguration';
 import { message, StateWord } from './previewPresentation';
 import { SourceFolderActions } from './PreviewSourceFolder';
+import { useHost } from '../hostContext';
 
 /** The configuration one run started with, read-only, in the same groups and rows as the file view. */
 export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDirectory, onBack }: {
@@ -16,13 +16,14 @@ export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDi
   projectDirectory?: string;
   onBack(): void;
 }) {
+  const { ops } = useHost();
   const [inspection, setInspection] = useState<ConfigurationBindingsInspection>();
   const [error, setError] = useState<string>();
   useEffect(() => {
     let disposed = false;
     setInspection(undefined);
     setError(undefined);
-    api.inspectApplicationPreviewConfiguration({ taskId, attemptId: attempt.id, changes: [] }).then(
+    ops.inspectApplicationPreviewConfiguration({ taskId, attemptId: attempt.id, changes: [] }).then(
       (value) => {
         if (!disposed) setInspection(value);
       },

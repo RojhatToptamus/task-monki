@@ -67,9 +67,6 @@ describe('prompt templates', () => {
       'Do not add a framework, package manager, package file, build step, or dependency installation'
     );
     expect(DESIGN_AGENT_DEVELOPER_INSTRUCTIONS).toContain(
-      'do not reorganize it only to match the new layout.'
-    );
-    expect(DESIGN_AGENT_DEVELOPER_INSTRUCTIONS).toContain(
       'Task Monki owns commits, revisions, Git evidence, Preview processes, and canvas cutover.'
     );
     expect(DESIGN_AGENT_DEVELOPER_INSTRUCTIONS).toContain(

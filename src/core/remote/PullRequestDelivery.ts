@@ -1,4 +1,5 @@
 import type {
+  BranchPublicationRecord,
   CiRollupRecord,
   GitHubCheckDetailRecord,
   GitHubRepositoryRecord,
@@ -10,16 +11,18 @@ import type {
 } from '../../shared/contracts';
 import type { PullRequestMergeMethod, PullRequestMergeOptions } from '../../shared/pullRequestActions';
 import type { PullRequestFeedback } from '../../shared/pullRequestFeedback';
-import type { RemoteProvider, RemoteRepositoryOption, RemoteRepositoryRef } from '../../shared/remoteWork';
+import { gitHostRefusalWords } from '../../shared/gitHost';
+import { remoteProviderName, type RemoteProvider, type RemoteRepositoryOption, type RemoteRepositoryRef } from '../../shared/remoteWork';
+import type { PushedChanges } from '../git/pushedChanges';
+import { currentGitHostCredential, lentFor } from '../githost/GitHostLender';
 
 /**
  * Where a linked task's pull or merge request lives. Without a target, the
- * platform repository is found from the checkout.
+ * platform repository is found from the checkout. The branch is pushed to that
+ * repository itself, never a fork.
  */
 export interface DeliveryTarget {
   repository: RemoteRepositoryRef;
-  /** The repository the branch is pushed to when it is not `repository`, a fork. */
-  headRepository?: RemoteRepositoryRef;
 }
 
 /** The remote a delivery pushes through. */
@@ -43,6 +46,34 @@ export function deliveryRemote(remote: RemoteRepositoryOption): DeliveryRemote {
   };
 }
 
+/**
+ * Why delivering to `remote` on `provider`'s host cannot go ahead now, or nothing: the operation
+ * under way must hold a loan for that very repository. With none, the host is not connected in
+ * this place.
+ */
+export function deliveryLoanRefusal(remote: DeliveryRemote, provider: RemoteProvider): Pick<GitHubRepositoryRecord, 'status' | 'error'> | undefined {
+  const credential = currentGitHostCredential();
+  if (!credential) return { status: 'NOT_CONNECTED', error: gitHostRefusalWords({ condition: 'NOT_CONNECTED' }, { provider }) };
+  const host = remoteProviderName(provider);
+  const asked = `${remote.owner}/${remote.repo}`;
+  return lentFor(remote.host, asked)
+    ? undefined
+    : { status: 'ERROR', error: `The ${host} access lent is for ${credential.repository.owner}/${credential.repository.name}, not ${asked}.` };
+}
+
+/**
+ * Paths a host refuses to take from Task Monki's access: GitHub's workflow files, which its
+ * App has no permission for. A delivery that changes one is refused before anything is pushed.
+ */
+export interface PushProtection {
+  /** Path prefixes the host refuses. */
+  readonly paths: readonly string[];
+  /** How a change to one reads: the branch's own change, named; or a newer base's, unless the remote moved on. */
+  refusal(change: NonNullable<PushedChanges['protectedChange']>, remoteAhead: boolean): Pick<BranchPublicationRecord, 'condition' | 'error'>;
+  /** The protected paths a refused push's output names, where the host refused it for one. */
+  refusedPaths(pushOutput: string): string[] | undefined;
+}
+
 /** One observation of a pull or merge request, split into Task Monki's evidence records. */
 export interface PullRequestSync {
   pullRequest: Omit<PullRequestSnapshotRecord, 'id' | 'observedAt'>;
@@ -59,13 +90,21 @@ export interface PullRequestAddress {
   url: string;
 }
 
+/** A check's log as read: `cut` when only its end was, so it begins inside a line. */
+export interface CheckLogRead {
+  text: string;
+  cut: boolean;
+}
+
 /**
  * A platform's pull or merge request delivery. Git pushes stay with Git; this is
- * what the platform's CLI does: readiness, creation, lookup and status, and the
+ * what the platform's API does: readiness, creation, lookup and status, and the
  * person's own steps on it: ready, merge, replies and resolving, review requests.
  */
 export interface PullRequestDelivery {
   readonly provider: RemoteProvider;
+  /** What the platform refuses to take from Task Monki's access, so a delivery changing it is refused first; none where it takes all. */
+  readonly pushProtection?: PushProtection;
   preflight(task: Task, worktree: WorktreeRecord, pushRemote?: DeliveryRemote): Promise<Omit<GitHubRepositoryRecord, 'id' | 'checkedAt'>>;
   createOrFindDraftPullRequest(input: {
     worktree: WorktreeRecord;
@@ -79,11 +118,18 @@ export interface PullRequestDelivery {
   viewPullRequest(worktree: WorktreeRecord, selector: string | number, target?: DeliveryTarget, options?: { feedback?: boolean }): Promise<PullRequestSync>;
   pullRequestBase(worktree: WorktreeRecord, requestedBranch?: string): Promise<string>;
   markReadyForReview(worktree: WorktreeRecord, address: PullRequestAddress): Promise<void>;
-  readMergeOptions(worktree: WorktreeRecord, address: PullRequestAddress): Promise<PullRequestMergeOptions>;
+  /**
+   * What the repository allows when the pull request merges. With `gate`, the merge dialog's read:
+   * on GitHub also the role of the GitHub account `gate.login` names, and the merge state
+   * GitHub holds now; a GitHub read without a login is refused. GitLab has no gate.
+   */
+  readMergeOptions(worktree: WorktreeRecord, address: PullRequestAddress, gate?: { login: string | undefined }): Promise<PullRequestMergeOptions>;
   /** Merges exactly `expectedHeadSha`; the platform refuses when the head moved. */
   mergePullRequest(worktree: WorktreeRecord, address: PullRequestAddress, input: {
     method: PullRequestMergeMethod;
     expectedHeadSha: string;
+    /** The branch it merges into, which a refusal names. */
+    base?: string;
     /** The branch to delete after the merge, when the person asked and it can be deleted. */
     deleteBranch?: string;
   }): Promise<void>;
@@ -94,14 +140,20 @@ export interface PullRequestDelivery {
   commentOnPullRequest(worktree: WorktreeRecord, address: PullRequestAddress, body: string): Promise<void>;
   /** Asks people for another review; absent where the platform cannot be asked from here. */
   requestReviewers?(worktree: WorktreeRecord, address: PullRequestAddress, names: string[]): Promise<void>;
-  /** The raw log of a failing check, when its link names a job this platform serves. */
-  readCheckLog(worktree: WorktreeRecord, address: PullRequestAddress, check: GitHubCheckDetailRecord): Promise<string | undefined>;
   /**
-   * Runs the failed checks again where the platform ran them: GitHub Actions
+   * What reads the raw logs of failing checks of `head`, the head Task Monki read, from one reading
+   * of the platform's own jobs: a check that is a job it serves reads whole, or `cut` to its end
+   * where only that was read; any other answers undefined at once. A pull request whose head moved
+   * since is refused.
+   */
+  checkLogReader(worktree: WorktreeRecord, address: PullRequestAddress, head: string | undefined): Promise<(check: GitHubCheckDetailRecord) => Promise<CheckLogRead | undefined>>;
+  /**
+   * Runs the failed checks of `head` again where the platform ran them: GitHub Actions
    * re-runs each run's failed jobs, GitLab retries each failed job. Only checks
    * of the pull request's own repository; returns how many runs or jobs started.
+   * A pull request whose head moved since Task Monki read it is refused.
    */
-  rerunFailedChecks(worktree: WorktreeRecord, address: PullRequestAddress, checks: readonly GitHubCheckDetailRecord[]): Promise<number>;
+  rerunFailedChecks(worktree: WorktreeRecord, address: PullRequestAddress, checks: readonly GitHubCheckDetailRecord[], head: string | undefined): Promise<number>;
 }
 
 /**

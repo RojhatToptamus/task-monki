@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { TaskManagerApi } from '../shared/contracts';
+import type { TaskMonkiDesktopBridge } from '../shared/desktopBridge';
 
 const electron = vi.hoisted(() => ({
   exposed: new Map<string, unknown>(),
@@ -17,24 +17,28 @@ import './preload';
 
 describe('preload IPC', () => {
   it('rejects renderer calls with the handler message, not Electron remote-method text', async () => {
-    const api = electron.exposed.get('taskManager') as TaskManagerApi;
+    const desktop = electron.exposed.get('taskMonkiDesktop') as TaskMonkiDesktopBridge;
     // What Electron gives the renderer when a main-process handler throws.
     electron.invoke
       .mockRejectedValueOnce(new Error(
-        "Error invoking remote method 'github:refresh': RemoteWorkError: GitHub CLI is not signed in to github.com."
+        "Error invoking remote method 'repository:chooseFolder': Error: ENOENT: no such file or directory, open '/data/settings.json'"
       ))
       .mockRejectedValueOnce(new Error(
-        "Error invoking remote method 'settings:get': Error: ENOENT: no such file or directory, open '/data/settings.json'"
+        "Error invoking remote method 'attachment:clipboard:readImage': Error: The clipboard image is too large to attach."
       ))
       .mockRejectedValueOnce(new Error(
-        "Error invoking remote method 'settings:tools:status': TypeError [ERR_INVALID_ARG_TYPE]: The \"path\" argument must be of type string. Received undefined"
+        "Error invoking remote method 'host:connect': TypeError [ERR_INVALID_ARG_TYPE]: The \"path\" argument must be of type string. Received undefined"
       ));
 
-    await expect(api.refreshGitHub({ taskId: 'task-1' }))
-      .rejects.toEqual(new Error('GitHub CLI is not signed in to github.com.'));
-    await expect(api.getAppSettings())
+    await expect(desktop.native.chooseRepositoryFolder())
       .rejects.toEqual(new Error("ENOENT: no such file or directory, open '/data/settings.json'"));
-    await expect(api.getExternalToolStatus())
+    await expect(desktop.native.readClipboardImage())
+      .rejects.toEqual(new Error('The clipboard image is too large to attach.'));
+    await expect(desktop.connectHost(1))
       .rejects.toEqual(new Error('The "path" argument must be of type string. Received undefined'));
+  });
+
+  it('exposes no host operation: window.taskManager and window.previewSecrets are gone', () => {
+    expect([...electron.exposed.keys()].sort()).toEqual(['taskManagerShell', 'taskMonkiDesktop'].concat(process.platform === 'darwin' ? ['designCanvas'] : []).sort());
   });
 });

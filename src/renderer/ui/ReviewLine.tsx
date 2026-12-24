@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { diffLineCode, type DiffLine } from '../model/diffEvidence';
 import type { TokenLine } from '../model/syntaxHighlight';
 import { SyntaxCode } from './SyntaxCode';
-import { useReviewActions } from './useReviewModel';
+import { useOptionalReviewActions } from './useReviewModel';
 
 /**
  * One row of a file's diff: the line number (the old side's on a removed line),
@@ -24,14 +24,15 @@ export const ReviewLine = memo(function ReviewLine({ path, fileId, blockId, line
   selected: boolean;
   /** Among the lines the last move chose. */
   marked: boolean;
-  /** Pressing the number comments on the line. */
+  /** Pressing the number comments on the line; only in the Review tab. */
   commentable: boolean;
   /** A new file's line, read as plain code: every line is added, which its file's head says once. */
   plain?: boolean;
   /** The code's syntax colour, once its side is tokenized. */
   tokens?: TokenLine;
 }) {
-  const actions = useReviewActions();
+  // Outside the Review tab a line is read only: no comment, menu or range.
+  const actions = useOptionalReviewActions();
   const removed = line.kind === 'deletion';
   const number = removed ? line.oldLine : line.newLine;
   const kind = plain ? 'context' : line.kind;
@@ -40,15 +41,15 @@ export const ReviewLine = memo(function ReviewLine({ path, fileId, blockId, line
       className={`tm-diffline tm-diffline--${kind} tm-diffline--annotated${selected ? ' tm-diffline--selected' : ''}`}
       data-line-anchor={place}
       data-marked={marked ? '' : undefined}
-      onContextMenu={(event) => actions.openPathMenu(path, event, line.newLine ?? line.oldLine)}
+      onContextMenu={actions ? (event) => actions.openPathMenu(path, event, line.newLine ?? line.oldLine) : undefined}
     >
       {/* The number is the comment control: press or drag across numbers to comment on a range. */}
       <span
         className="tm-diffline__num"
-        onPointerDown={commentable ? (event) => actions.beginSelect(fileId, blockId, index, event) : undefined}
-        onPointerEnter={() => actions.extendSelect(fileId, blockId, index)}
+        onPointerDown={commentable && actions ? (event) => actions.beginSelect(fileId, blockId, index, event) : undefined}
+        onPointerEnter={actions ? () => actions.extendSelect(fileId, blockId, index) : undefined}
       >
-        {commentable ? (
+        {commentable && actions ? (
           <button
             type="button"
             className="tm-review-line__comment"

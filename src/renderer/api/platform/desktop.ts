@@ -1,0 +1,64 @@
+import { createHostClient } from '../hostClient';
+import { createMessagePortHostTransport } from '../hostTransports';
+import { storedPreferencesCache } from './preferencesCache';
+import { hostStores } from './hostStore';
+import { noHubAccount } from './hubAccounts';
+import { pageWindow, type DesktopWindow } from './desktopWindow';
+import { storedRunnerIdentities } from './runnerIdentities';
+import type { NativeAdapters, Platform } from './platform';
+
+/**
+ * The desktop app: This computer's host over the port main hands the trusted page, its
+ * engine, the hub through main's sealed session, the machine's own pickers and clipboard, the
+ * window and its updates, and the Design canvas. Saved views and appearance are This computer's
+ * while the person is not signed in to a hub.
+ */
+export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platform {
+  const desktop = win.taskMonkiDesktop;
+  if (!desktop) throw new Error('The desktop bridge is missing.');
+  const canvas = win.designCanvas;
+  const transport = createMessagePortHostTransport(desktop, win);
+  const machine = {
+    chooseRepositoryFolder: () => desktop.native.chooseRepositoryFolder(),
+    readClipboardImage: () => desktop.native.readClipboardImage()
+  };
+  // Main opens a link the trusted page asks for in the system browser; its clipboard reader serves runner tasks too.
+  const native: NativeAdapters = { openExternal: (url) => void win.open(url, '_blank', 'noopener,noreferrer'), readClipboardImage: machine.readClipboardImage };
+  const { host, views, preferences } = hostStores(createHostClient(transport, machine, { previewSecrets: true }));
+  // The diagnostic handle on This computer's host, which checks drive.
+  win.taskMonkiHost = host.ops;
+  return {
+    local: {
+      host,
+      engine: {
+        status: () => transport.status(),
+        onStatus: (listener) => transport.onStatus(listener),
+        restart: () => desktop.restartHost(),
+        revealData: () => desktop.revealData()
+      },
+      // Keys go to main's own keychain, never to a host operation; where main keeps them.
+      ...(desktop.connectionKeys ? { connectionKeys: desktop.connectionKeys } : {}),
+      // Git host links stay in main; the page starts and ends them.
+      ...(desktop.gitLab ? { gitLab: desktop.gitLab } : {})
+    },
+    // This build offers no team.
+    hub: noHubAccount(),
+    native,
+    ...(win.taskManagerShell ? { window: win.taskManagerShell } : {}),
+    ...(canvas ? { designCanvas: canvas } : {}),
+    views,
+    preferences,
+    // A signed-in person's are the hub's: the page keeps the last it read, for its first frame and while the hub is away.
+    preferencesCache: storedPreferencesCache(win),
+    // The trusted page's own profile keeps them, as it keeps the window's layout.
+    runnerIdentities: storedRunnerIdentities(pageStorage(win))
+  };
+}
+
+function pageStorage(win: DesktopWindow): Storage | undefined {
+  try {
+    return win.localStorage;
+  } catch {
+    return undefined;
+  }
+}

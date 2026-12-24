@@ -44,6 +44,28 @@ describe('mounted application shell behavior', () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  it('saves the locations a view holds, and names no repository of this computer for runner tasks alone', async () => {
+    const onSave = vi.fn(async () => undefined);
+    const repository = { id: 'repository-a', path: '/tmp/a', name: 'a', displayPath: '/tmp/a', taskCount: 0, status: 'AVAILABLE' as const };
+    render(
+      <BoardEditorModal
+        board={{ id: 'view', name: 'Local work', color: 'NEUTRAL', repositoryIds: ['repository-a'], workflowPhases: [], locations: [], createdAt: '', updatedAt: '' }}
+        repositories={[repository]}
+        offersLocations
+        onCancel={() => undefined}
+        onSave={onSave}
+        onDelete={async () => undefined}
+        fallbackReturnFocusRef={createRef<HTMLElement>()}
+      />
+    );
+    expect(screen.getByText('Both locations')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Runner' }));
+    // This computer's repositories hold no runner task, so a view of runner tasks alone does not offer them.
+    expect(screen.queryByRole('group', { name: 'Saved-view repositories' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save view' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ locations: ['RUNNER'], repositoryIds: [] })));
+  });
+
   it('shows only the external host and starts one approval', async () => {
     let finishApproval: ((opened: boolean) => void) | undefined;
     const onCancel = vi.fn();

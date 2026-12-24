@@ -6,7 +6,7 @@ import type { ReviewDiffRow } from '../model/reviewWorkspace';
 import { Tooltip } from './Tooltip';
 import { pluralize } from '../model/formatting';
 import { keepInView } from './travel';
-import { useReviewActions } from './useReviewModel';
+import { useOptionalReviewActions } from './useReviewModel';
 
 type GapRow = Extract<ReviewDiffRow, { kind: 'gap' }>;
 
@@ -18,10 +18,10 @@ type GapRow = Extract<ReviewDiffRow, { kind: 'gap' }>;
  * lines become ordinary rows and the gap shrinks, or goes when none are left.
  */
 export function ReviewGap({ row, onReveal }: { row: GapRow; onReveal?(from: number, to: number): void }) {
-  const actions = useReviewActions();
+  const actions = useOptionalReviewActions();
   const words = pluralize(row.hidden, 'unchanged line');
   const heading = row.heading ? <code>{row.heading}</code> : null;
-  if (!row.reveal || !onReveal) {
+  if (!row.reveal || !onReveal || !actions) {
     return (
       <div className="tm-review-gap">
         {row.hidden > 0 ? <span>{words}</span> : null}

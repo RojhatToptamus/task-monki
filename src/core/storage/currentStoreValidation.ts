@@ -4,6 +4,7 @@ import {
   ARTIFACT_KINDS,
   ATTACHMENT_MAX_COUNT,
   DOMAIN_EVENT_TYPES,
+  IMPLEMENTATION_RETRY_CAUSES,
   REVIEW_FINDING_DECISION_LIMIT,
   REVIEW_FINDING_DISMISS_REASONS,
   REVIEW_FINDING_TEXT_MAX_LENGTH,
@@ -66,7 +67,7 @@ const GIT_STATUSES = [
   'CONFLICTED', 'DIVERGED', 'UNAVAILABLE', 'UNKNOWN'
 ] as const;
 const AGENT_RUNTIME_KINDS = ['APP_SERVER', 'HTTP_AGENT', 'ACP_AGENT'] as const;
-const AGENT_TRANSPORTS = ['STDIO', 'HTTP_SSE', 'UNIX_SOCKET', 'IN_PROCESS'] as const;
+const AGENT_TRANSPORTS = ['STDIO', 'HTTP_SSE'] as const;
 const AGENT_ITEM_TYPES = [
   'USER_MESSAGE', 'AGENT_MESSAGE', 'REASONING_SUMMARY', 'PLAN',
   'COMMAND_EXECUTION', 'FILE_CHANGE', 'MCP_TOOL_CALL', 'DYNAMIC_TOOL_CALL',
@@ -88,15 +89,6 @@ const INTERACTION_ACTIONS = [
 const PROVIDER_PERMISSION_ACTIONS = [
   'ACCEPT', 'DECLINE'
 ] as const;
-const GOAL_SYNC_STATES = [
-  'IN_SYNC', 'DIVERGED', 'CLEARED', 'SYNC_FAILED', 'UNKNOWN'
-] as const;
-const GOAL_STATUSES = [
-  'active', 'paused', 'blocked', 'usageLimited', 'budgetLimited', 'complete'
-] as const;
-const GOAL_SOURCES = [
-  'TASK_MONKI_SYNC', 'PROVIDER_NOTIFICATION', 'PROVIDER_CLEARED', 'SYNC_ERROR'
-] as const;
 const PLAN_STEP_STATUSES = ['PENDING', 'IN_PROGRESS', 'COMPLETED'] as const;
 const SETTINGS_OBSERVATION_SOURCES = [
   'TASK_MONKI_RESOLUTION', 'THREAD_START_RESPONSE', 'THREAD_RESUME_RESPONSE',
@@ -116,17 +108,13 @@ const DOMAIN_EVENT_SOURCES = [
   'github', 'prompt', 'preview'
 ] as const;
 const REQUESTED_ACTION_STATUSES = [
-  'NONE', 'REQUESTED', 'STARTING', 'RUNNING', 'SUCCEEDED', 'FAILED',
+  'NONE', 'REQUESTED', 'STARTING', 'SUCCEEDED', 'FAILED',
   'CANCEL_REQUESTED', 'CANCELED'
-] as const;
-const PROCESS_STATUSES = [
-  'CREATED', 'SPAWNING', 'RUNNING', 'EXITED', 'SIGNALED', 'CANCELING',
-  'ORPHANED', 'UNKNOWN'
 ] as const;
 const REPOSITORY_PREFLIGHT_STATUSES = ['VALID', 'INVALID', 'UNKNOWN'] as const;
 const GITHUB_REPOSITORY_STATUSES = [
-  'NOT_CHECKED', 'READY', 'MISSING_REMOTE', 'GH_MISSING', 'AUTH_REQUIRED',
-  'UNSUPPORTED_HOST', 'ERROR', 'UNKNOWN'
+  'NOT_CHECKED', 'READY', 'MISSING_REMOTE',
+  'NOT_CONNECTED', 'ERROR', 'UNKNOWN'
 ] as const;
 const BRANCH_PUBLICATION_STATUSES = [
   'NOT_PUSHED', 'PUSHING', 'PUSHED', 'FAILED', 'AMBIGUOUS', 'UNKNOWN'
@@ -136,7 +124,7 @@ const PULL_REQUEST_STATUSES = [
   'MERGED', 'UNKNOWN'
 ] as const;
 const CI_CHECK_STATUSES = [
-  'NOT_APPLICABLE', 'NO_CHECKS', 'EXPECTED_NOT_REPORTED', 'PENDING',
+  'NOT_APPLICABLE', 'NO_CHECKS', 'PENDING',
   'PASSING', 'FAILING', 'CANCELED', 'BLOCKED', 'STALE', 'UNKNOWN'
 ] as const;
 const GITHUB_CHECK_STATUSES = ['passed', 'failed', 'pending', 'skipped', 'canceled'] as const;
@@ -152,7 +140,6 @@ const MERGE_STATUSES = [
   'NOT_APPLICABLE', 'NOT_MERGED', 'COMPUTING', 'MERGEABLE', 'BLOCKED',
   'QUEUED', 'MERGED', 'CLOSED_UNMERGED', 'UNKNOWN'
 ] as const;
-const ARTIFACT_STATUSES = ['NONE', 'FINAL_MESSAGE_PRESENT', 'MISSING'] as const;
 const HEALTH_STATUSES = ['HEALTHY', 'INFO', 'WARNING', 'ERROR', 'BLOCKED'] as const;
 const SANDBOXES = ['READ_ONLY', 'WORKSPACE_WRITE', 'DANGER_FULL_ACCESS'] as const;
 const APPROVALS_REVIEWERS = ['user', 'auto_review', 'guardian_subagent'] as const;
@@ -340,7 +327,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
           record,
           'transport',
           [
-            'native-image', 'native-file', 'embedded-resource', 'text-block',
+            'native-image', 'native-file', 'embedded-resource',
             'managed-path'
           ] as const,
           'runs'
@@ -700,7 +687,6 @@ function validatePreviewRecords(state: StoreState): void {
 
 function validateAgentObservations(state: StoreState): void {
   for (const [collection, records] of [
-    ['agentGoalSnapshots', state.agentGoalSnapshots],
     ['agentPlanRevisions', state.agentPlanRevisions],
     ['agentUsageSnapshots', state.agentUsageSnapshots],
     ['agentSettingsObservations', state.agentSettingsObservations],
@@ -717,20 +703,6 @@ function validateAgentObservations(state: StoreState): void {
     }
   }
 
-  for (const record of state.agentGoalSnapshots) {
-    strings(record, 'agentGoalSnapshots', ['taskGoalHash']);
-    enumField(record, 'syncState', GOAL_SYNC_STATES, 'agentGoalSnapshots');
-    enumField(record, 'source', GOAL_SOURCES, 'agentGoalSnapshots');
-    optionalStrings(record, 'agentGoalSnapshots', [
-      'lastSynchronizedTaskGoalHash', 'providerObjective', 'detail'
-    ], new Set(['providerObjective', 'detail']));
-    optionalEnumField(record, 'providerStatus', GOAL_STATUSES, 'agentGoalSnapshots');
-    for (const key of ['tokenBudget', 'tokensUsed', 'timeUsedSeconds'] as const) {
-      optionalInteger(record, key, 'agentGoalSnapshots', 0);
-    }
-    optionalTimestamp(record, 'providerCreatedAt', 'agentGoalSnapshots');
-    optionalTimestamp(record, 'providerUpdatedAt', 'agentGoalSnapshots');
-  }
   for (const record of state.agentPlanRevisions) {
     uuidField(record, 'runId', 'agentPlanRevisions');
     optionalStrings(record, 'agentPlanRevisions', ['explanation'], new Set(['explanation']));
@@ -1138,15 +1110,9 @@ function validateGitHubRecords(state: StoreState): void {
   }
   for (const record of state.githubRepositories) {
     optionalStrings(record, 'githubRepositories', [
-      'remoteName', 'remoteUrl', 'host', 'owner', 'repo', 'ghVersion', 'authStatus', 'error'
+      'remoteName', 'remoteUrl', 'host', 'owner', 'repo', 'error'
     ], new Set(['error']));
     enumField(record, 'status', GITHUB_REPOSITORY_STATUSES, 'githubRepositories');
-    optionalEnumField(
-      record,
-      'authStatus',
-      ['AUTHENTICATED', 'UNAUTHENTICATED', 'UNKNOWN'] as const,
-      'githubRepositories'
-    );
     timestamp(record, 'checkedAt', 'githubRepositories');
   }
   for (const record of state.branchPublications) {
@@ -1154,6 +1120,7 @@ function validateGitHubRecords(state: StoreState): void {
     optionalStrings(record, 'branchPublications', ['remoteUrl', 'headSha', 'error'], new Set(['error']));
     if (record.previousRemoteSha !== undefined) gitObjectIdField(record, 'previousRemoteSha', 'branchPublications');
     enumField(record, 'status', BRANCH_PUBLICATION_STATUSES, 'branchPublications');
+    optionalEnumField(record, 'condition', ['PROTECTED_PATH'], 'branchPublications');
     timestamp(record, 'requestedAt', 'branchPublications');
     timestamp(record, 'updatedAt', 'branchPublications');
   }
@@ -1270,7 +1237,6 @@ function projection(value: unknown): void {
   stringField(record, 'summary', 'tasks.projection', true);
   enumField(record, 'requestedAction', REQUESTED_ACTION_STATUSES, 'tasks.projection');
   enumField(record, 'agentRun', [...RUN_STATUSES, 'IDLE'] as const, 'tasks.projection');
-  enumField(record, 'osProcess', PROCESS_STATUSES, 'tasks.projection');
   enumField(
     record,
     'repositoryPreflight',
@@ -1295,7 +1261,6 @@ function projection(value: unknown): void {
   enumField(record, 'ciChecks', CI_CHECK_STATUSES, 'tasks.projection');
   enumField(record, 'reviews', REVIEW_STATUSES, 'tasks.projection');
   enumField(record, 'merge', MERGE_STATUSES, 'tasks.projection');
-  enumField(record, 'artifact', ARTIFACT_STATUSES, 'tasks.projection');
   enumField(record, 'health', HEALTH_STATUSES, 'tasks.projection');
   optionalInteger(record, 'githubPullRequestNumber', 'tasks.projection', 1);
   optionalStrings(record, 'tasks.projection', ['githubPullRequestUrl']);
@@ -1303,6 +1268,7 @@ function projection(value: unknown): void {
     const retry = persistedRecord(record.implementationRetry, 'tasks.projection');
     uuidField(retry, 'runId', 'tasks.projection');
     stringField(retry, 'reason', 'tasks.projection', true);
+    enumField(retry, 'cause', IMPLEMENTATION_RETRY_CAUSES, 'tasks.projection');
   }
   timestamp(record, 'updatedAt', 'tasks.projection');
   if (!Array.isArray(record.findings)) invalid('tasks.projection');
@@ -1327,13 +1293,10 @@ function projection(value: unknown): void {
     if (review.requestAnswer !== undefined) {
       const answer = persistedRecord(review.requestAnswer, 'tasks.projection');
       booleanField(answer, 'awaitingDecision', 'tasks.projection');
-      // A reply recorded before migration 14 holds neither; a later one, both.
-      if (answer.instructionId !== undefined || answer.decisionItems !== undefined) {
-        uuidField(answer, 'instructionId', 'tasks.projection');
-        if (!Array.isArray(answer.decisionItems) ||
-          answer.decisionItems.some((item) => !Number.isSafeInteger(item) || (item as number) < 1 || (item as number) > REVIEW_REQUEST_ITEM_LIMIT)) {
-          invalid('tasks.projection');
-        }
+      uuidField(answer, 'instructionId', 'tasks.projection');
+      if (!Array.isArray(answer.decisionItems) ||
+        answer.decisionItems.some((item) => !Number.isSafeInteger(item) || (item as number) < 1 || (item as number) > REVIEW_REQUEST_ITEM_LIMIT)) {
+        invalid('tasks.projection');
       }
     }
     if (review.result !== undefined) reviewResult(review.result);

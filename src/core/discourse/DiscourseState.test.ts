@@ -3,10 +3,8 @@ import type {
   AgentAssignmentSnapshot,
   ContextSnapshotRecord,
   DiscourseAgentJobRecord,
-  DiscourseConcernRecord,
   DiscourseDeliveryStatus,
   DiscourseJobResult,
-  DiscourseJobRole,
   DiscourseJobStatus,
   DiscourseMessageRecord,
   DiscourseResponseWaveRecord,
@@ -26,12 +24,11 @@ import {
   resolveDiscourseIdempotency,
   assertDiscourseMessageAppend
 } from './DiscourseState';
-import { isEligibleDiscourseConcern } from '../../shared/discourse';
 import { discourseDeadline, discourseTimeExpired } from './DiscourseResponses';
 
 describe('discourse state transitions', () => {
   it('keeps a Chat deadline tied to the persisted start across restart and author handoff', () => {
-    const response = { ...wave('CHAT'), startedAt: '2026-09-14T10:00:00.000Z' };
+    const response = { ...wave(), startedAt: '2026-09-14T10:00:00.000Z' };
     expect(discourseDeadline(response)).toBe(Date.parse('2026-09-14T10:20:00.000Z'));
     expect(discourseTimeExpired(response, '2026-09-14T10:19:59.999Z')).toBe(false);
     expect(discourseTimeExpired({ ...response, phase: 'ANSWER' }, '2026-09-14T10:20:00.000Z')).toBe(true);
@@ -159,7 +156,7 @@ describe('discourse record invariants', () => {
   it('requires complete settlement evidence only on settled waves', () => {
     expect(() =>
       assertDiscourseWaveRecord({
-        ...wave('DIRECT'),
+        ...wave(),
         status: 'SETTLED',
         phase: 'COMPLETE',
         outcome: 'COMPLETE',
@@ -168,18 +165,18 @@ describe('discourse record invariants', () => {
       })
     ).not.toThrow();
     expect(() =>
-      assertDiscourseWaveRecord({ ...wave('DIRECT'), outcome: 'COMPLETE' })
+      assertDiscourseWaveRecord({ ...wave(), outcome: 'COMPLETE' })
     ).toThrow('Only a settled discourse wave');
     expect(() =>
       assertDiscourseWaveRecord({
-        ...wave('DIRECT'),
+        ...wave(),
         status: 'SETTLED',
         outcome: 'COMPLETE'
       })
     ).toThrow('requires an outcome');
     expect(() =>
       assertDiscourseWaveRecord({
-        ...wave('DIRECT'),
+        ...wave(),
         status: 'SETTLED',
         phase: 'COMPLETE',
         outcome: 'COMPLETE',
@@ -188,41 +185,30 @@ describe('discourse record invariants', () => {
       })
     ).toThrow('Invalid discourse wave settlement');
     expect(() =>
-      assertDiscourseWaveRecord({ ...wave('DIRECT'), phase: 'COMPLETE' })
+      assertDiscourseWaveRecord({ ...wave(), phase: 'COMPLETE' })
     ).toThrow('active discourse wave');
   });
 
-  it('allows typed results only on completed jobs and binds each result to its role', () => {
+  it('allows a result only on a completed job, with the message it wrote', () => {
     expect(() => assertDiscourseJobRecord(answerJob())).not.toThrow();
-    expect(() =>
-      assertDiscourseJobRecord(
-        job('lead', 'ANSWER', 'RUNNING', {
-          kind: 'CONTRIBUTION',
-          outputMessageId: 'message-lead'
-        })
-      )
-    ).toThrow('Only a completed discourse job');
-    expect(() =>
-      assertDiscourseJobRecord(
-        job('reviewer', 'CRITIQUE', 'COMPLETED', {
-          kind: 'CONTRIBUTION',
-          outputMessageId: 'message-reviewer'
-        })
-      )
-    ).toThrow('require a REVIEW result');
-    expect(() =>
-      assertDiscourseJobRecord(
-        reviewJob('reviewer', 'NO_CONCERN_FOUND', { requiredAccessAvailable: false })
-      )
-    ).toThrow('must abstain');
-    expect(() =>
-      assertDiscourseJobRecord(
-        job('lead', 'ANSWER', 'COMPLETED', {
-          kind: 'CONTRIBUTION',
-          outputMessageId: '   '
-        })
-      )
-    ).toThrow('nonblank output');
+    expect(() => assertDiscourseJobRecord(job('lead', 'RUNNING', { outputMessageId: 'message-lead' })))
+      .toThrow('Only a completed discourse job');
+    expect(() => assertDiscourseJobRecord(job('lead', 'COMPLETED', { outputMessageId: '   ' })))
+      .toThrow('nonblank output');
+  });
+
+  it('takes one author and at most one peer, each once', () => {
+    const [author, peer] = checkedWave().assignments;
+    for (const assignments of [
+      [],
+      [peer!],
+      [author!, author!],
+      [author!, { ...peer!, stableParticipantId: author!.stableParticipantId }],
+      [author!, peer!, assignment('third', 'REVIEWER')]
+    ]) {
+      expect(() => assertDiscourseWaveRecord({ ...wave(), assignments })).toThrow();
+    }
+    expect(() => assertDiscourseWaveRecord(checkedWave())).not.toThrow();
   });
 
   it('validates immutable context resolution manifests before they become usable', () => {
@@ -277,23 +263,6 @@ describe('discourse record invariants', () => {
         }
       ).status
     ).toBe('BLOCKED');
-  });
-
-  it('makes concern materiality explicit and keeps redundancy separate', () => {
-    expect(isEligibleDiscourseConcern(concern())).toBe(true);
-    expect(isEligibleDiscourseConcern(concern({ confidence: 'LOW' }))).toBe(false);
-    expect(isEligibleDiscourseConcern(concern({ evidenceStatus: 'SPECULATIVE' }))).toBe(false);
-    expect(isEligibleDiscourseConcern(concern({ redundantOfConcernId: 'concern-older' }))).toBe(
-      false
-    );
-  });
-
-  it('rejects a one-agent Panel at the durable domain boundary', () => {
-    const panel = wave('PANEL');
-    expect(() => assertDiscourseWaveRecord({
-      ...panel,
-      assignments: [panel.assignments[0]!]
-    })).toThrow('panel roster is incomplete');
   });
 
   it('replays only an identical client operation and rejects key reuse with changed content', () => {
@@ -369,14 +338,14 @@ describe('discourse wave aggregation', () => {
   it('makes any child recovery requirement authoritative for the parent', () => {
     expect(
       deriveDiscourseWaveAggregate({
-        wave: wave('PANEL'),
-        jobs: [job('panel-1', 'ANSWER', 'RECOVERY_REQUIRED')]
+        wave: wave(),
+        jobs: [job('lead', 'RECOVERY_REQUIRED')]
       })
     ).toEqual({ status: 'RECOVERY_REQUIRED' });
     expect(
       deriveDiscourseWaveAggregate({
-        wave: { ...wave('PANEL'), status: 'STOPPING' },
-        jobs: [job('panel-1', 'ANSWER', 'RECOVERY_REQUIRED')]
+        wave: { ...wave(), status: 'STOPPING' },
+        jobs: [job('lead', 'RECOVERY_REQUIRED')]
       })
     ).toEqual({ status: 'STOPPING' });
   });
@@ -384,7 +353,7 @@ describe('discourse wave aggregation', () => {
   it('blocks downstream work when terminal freshness cannot be inspected', () => {
     expect(
       deriveDiscourseWaveAggregate({
-        wave: wave('DIRECT'),
+        wave: wave(),
         jobs: [{ ...answerJob(), freshnessAtCompletion: 'UNKNOWN' }]
       })
     ).toEqual({ status: 'RECOVERY_REQUIRED' });
@@ -393,14 +362,14 @@ describe('discourse wave aggregation', () => {
   it('preserves a completion that wins a cancel race but starts no downstream work', () => {
     expect(
       deriveDiscourseWaveAggregate({
-        wave: { ...wave('DIRECT'), status: 'STOP_REQUESTED' },
+        wave: { ...wave(), status: 'STOP_REQUESTED' },
         jobs: [answerJob()]
       })
     ).toEqual({ status: 'SETTLED', outcome: 'PARTIAL', settlementReason: 'STOPPED' });
     expect(
       deriveDiscourseWaveAggregate({
-        wave: { ...wave('DIRECT'), status: 'STOP_REQUESTED' },
-        jobs: [job('lead', 'ANSWER', 'CANCELED')]
+        wave: { ...wave(), status: 'STOP_REQUESTED' },
+        jobs: [job('lead', 'CANCELED')]
       })
     ).toEqual({
       status: 'SETTLED',
@@ -412,8 +381,8 @@ describe('discourse wave aggregation', () => {
   it('settles stale before dispatch without treating it as an agent failure', () => {
     expect(
       deriveDiscourseWaveAggregate({
-        wave: wave('DIRECT'),
-        jobs: [job('lead', 'ANSWER', 'QUEUED')],
+        wave: wave(),
+        jobs: [job('lead', 'QUEUED')],
         contextChangedBeforeStart: true
       })
     ).toEqual({
@@ -423,60 +392,37 @@ describe('discourse wave aggregation', () => {
     });
   });
 
+  it('hands a peer check to its author only when the peer asks for a response', () => {
+    const peerJob = (requestAuthorResponse?: boolean): DiscourseAgentJobRecord => ({
+      ...answerJob('peer'),
+      assignment: assignment('peer', 'REVIEWER'),
+      result: { outputMessageId: 'message-peer', ...(requestAuthorResponse === undefined ? {} : { requestAuthorResponse }) }
+    });
+    const reply = { ...answerJob(), phase: 2 };
+    const derive = (...jobs: DiscourseAgentJobRecord[]) => deriveDiscourseWaveAggregate({ wave: checkedWave(), jobs });
 
-
-
-
-  it('keeps Panel responses independent and reports partial coverage', () => {
-    expect(
-      deriveDiscourseWaveAggregate({
-        wave: wave('PANEL'),
-        jobs: [answerJob('panel-1'), job('panel-2', 'ANSWER', 'FAILED')]
-      })
-    ).toEqual({ status: 'SETTLED', outcome: 'PARTIAL', settlementReason: 'FAILED' });
+    expect(derive(peerJob(true))).toEqual({ status: 'RUNNING', nextPhase: 'ANSWER' });
+    expect(derive(peerJob(false))).toEqual({ status: 'SETTLED', outcome: 'COMPLETE', settlementReason: 'COMPLETED' });
+    expect(derive(peerJob(true), reply)).toEqual({ status: 'SETTLED', outcome: 'COMPLETE', settlementReason: 'COMPLETED' });
+    expect(derive(peerJob(true), { ...job('lead', 'FAILED'), phase: 2 }))
+      .toEqual({ status: 'SETTLED', outcome: 'PARTIAL', settlementReason: 'FAILED' });
+    expect(() => derive(peerJob())).toThrow('author-response decision');
+    expect(() => derive(peerJob(true), answerJob())).toThrow('its place in the response');
   });
 
-  it('does not complete Panel until every frozen assignment has a job', () => {
-    expect(
-      deriveDiscourseWaveAggregate({
-        wave: wave('PANEL'),
-        jobs: [answerJob('panel-1')]
-      })
-    ).toEqual({ status: 'RUNNING', nextPhase: 'ANSWER' });
+  it('rejects rogue and duplicate jobs', () => {
+    expect(() => deriveDiscourseWaveAggregate({ wave: wave(), jobs: [answerJob('rogue')] }))
+      .toThrow('immutable assignment');
+    expect(() => deriveDiscourseWaveAggregate({
+      wave: wave(),
+      jobs: [answerJob(), { ...answerJob(), id: 'job-lead-duplicate' }]
+    })).toThrow('duplicate jobs');
   });
 
-  it('rejects rogue, duplicate, and optional policy assignments', () => {
-    expect(() =>
-      deriveDiscourseWaveAggregate({
-        wave: wave('DIRECT'),
-        jobs: [answerJob('rogue')]
-      })
-    ).toThrow('immutable assignment');
-    expect(() =>
-      deriveDiscourseWaveAggregate({
-        wave: wave('DIRECT'),
-        jobs: [answerJob(), { ...answerJob(), id: 'job-lead-duplicate' }]
-      })
-    ).toThrow('duplicate jobs');
-    const direct = wave('DIRECT');
-    expect(() =>
-      deriveDiscourseWaveAggregate({
-        wave: {
-          ...direct,
-          assignments: [
-            ...direct.assignments,
-            { ...assignment('optional', 'ANSWER'), required: false }
-          ]
-        },
-        jobs: [answerJob()]
-      })
-    ).toThrow('Optional discourse assignments');
-  });
-
-  it('preserves an answer whose context changed during execution and stops Team review', () => {
+  it('preserves an answer whose context changed during execution', () => {
     expect(
       deriveDiscourseWaveAggregate({
-        wave: wave('TEAM'),
+        wave: wave(),
         jobs: [{ ...answerJob(), freshnessAtCompletion: 'CHANGED_DURING_JOB' }]
       })
     ).toEqual({
@@ -484,19 +430,6 @@ describe('discourse wave aggregation', () => {
       outcome: 'STALE',
       settlementReason: 'CONTEXT_CHANGED'
     });
-  });
-
-  it('rejects concern ids that are missing or attributed to another review job', () => {
-    expect(() =>
-      deriveDiscourseWaveAggregate({
-        wave: wave('TEAM'),
-        jobs: [
-          answerJob(),
-          reviewJob('skeptic', 'CONCERNS', { concernIds: ['concern-missing'] }),
-          reviewJob('verifier', 'NO_CONCERN_FOUND')
-        ]
-      })
-    ).toThrow('unknown discourse concern');
   });
 });
 
@@ -516,35 +449,12 @@ function expectTransitionMatrix<T extends string>(
   }
 }
 
-function wave(policy: DiscourseResponseWaveRecord['policy']): DiscourseResponseWaveRecord {
-  const assignments =
-    policy === 'TEAM'
-      ? [
-          assignment('lead', 'ANSWER'),
-          assignment('skeptic', 'CRITIQUE'),
-          assignment('verifier', 'CRITIQUE')
-        ]
-      : policy === 'PANEL'
-        ? [assignment('panel-1', 'ANSWER'), assignment('panel-2', 'ANSWER')]
-        : [
-            assignment(
-              'lead',
-              policy === 'TARGETED_REVIEW'
-                ? 'CRITIQUE'
-                : policy === 'TARGETED_REPLY'
-                  ? 'TARGETED_REPLY'
-                  : policy === 'SYNTHESIS'
-                    ? 'SYNTHESIZE'
-                    : 'ANSWER'
-            )
-          ];
+function wave(): DiscourseResponseWaveRecord {
   return {
     id: 'wave-1',
     conversationId: 'conversation-1',
     triggerMessageId: 'message-user',
-    policy,
-    policyVersion: 1,
-    assignments,
+    assignments: [assignment('lead', 'PRIMARY')],
     sourceMessageIds: ['message-user'],
     plannedContextRevisionId: 'context-revision-1',
     contextSnapshotId: 'context-snapshot-1',
@@ -563,7 +473,15 @@ function wave(policy: DiscourseResponseWaveRecord['policy']): DiscourseResponseW
   };
 }
 
-function assignment(id: string, role: DiscourseJobRole): AgentAssignmentSnapshot {
+/** A wave in which a peer checks the author's answer. */
+function checkedWave(): DiscourseResponseWaveRecord {
+  return { ...wave(), assignments: [assignment('lead', 'PRIMARY'), assignment('peer', 'REVIEWER')] };
+}
+
+function assignment(
+  id: string,
+  assignmentRole: AgentAssignmentSnapshot['assignmentRole']
+): AgentAssignmentSnapshot {
   return {
     stableParticipantId: id,
     participantRevisionId: `revision-${id}`,
@@ -573,26 +491,15 @@ function assignment(id: string, role: DiscourseJobRole): AgentAssignmentSnapshot
     runtimeId: 'codex',
     model: 'gpt-test',
     modelProvider: 'openai',
-    configuredRole: role === 'CRITIQUE' ? 'VERIFIER' : 'LEAD',
+    configuredRole: 'GENERAL',
     roleContractVersion: 1,
     roleContractHash: 'role-contract-hash',
-    assignmentRole:
-      role === 'CRITIQUE'
-        ? 'REVIEWER'
-        : role === 'TARGETED_REPLY'
-          ? 'RESPONDENT'
-          : role === 'SYNTHESIZE'
-            ? 'SYNTHESIZER'
-            : id.startsWith('panel-')
-              ? 'PANELIST'
-              : 'PRIMARY',
-    required: true
+    assignmentRole
   };
 }
 
 function job(
   id: string,
-  role: DiscourseJobRole,
   status: DiscourseJobStatus,
   result?: DiscourseJobResult
 ): DiscourseAgentJobRecord {
@@ -601,10 +508,9 @@ function job(
     id: `job-${id}`,
     conversationId: 'conversation-1',
     waveId: 'wave-1',
-    assignment: assignment(id, role),
-    role,
+    assignment: assignment(id, 'PRIMARY'),
     phase: 1,
-    targetMessageIds: role === 'CRITIQUE' ? ['message-lead'] : [],
+    targetMessageIds: [],
     visibleMessageIds: ['message-user'],
     contextSnapshotId: 'context-snapshot-1',
     attemptId: `attempt-${id}`,
@@ -622,7 +528,7 @@ function job(
               ? 'AMBIGUOUS'
               : 'NOT_SENT',
     result,
-    ...(status === 'COMPLETED' && role !== 'COMPACT_HISTORY'
+    ...(status === 'COMPLETED'
       ? { freshnessAtCompletion: 'FRESH' as const }
       : {}),
     ...(status === 'FAILED'
@@ -644,51 +550,9 @@ function job(
 }
 
 function answerJob(id = 'lead'): DiscourseAgentJobRecord {
-  return job(id, 'ANSWER', 'COMPLETED', {
-    kind: 'CONTRIBUTION',
+  return job(id, 'COMPLETED', {
     outputMessageId: `message-${id}`
   });
-}
-
-function reviewJob(
-  id: string,
-  outcome: 'CONCERNS' | 'NO_CONCERN_FOUND' | 'ABSTAINED',
-  overrides: Partial<Extract<DiscourseJobResult, { kind: 'REVIEW' }>> = {}
-): DiscourseAgentJobRecord {
-  return job(id, 'CRITIQUE', 'COMPLETED', {
-    kind: 'REVIEW',
-    outcome,
-    reviewedScope: 'message-lead',
-    limitations: outcome === 'ABSTAINED' ? ['Required source unavailable.'] : [],
-    requiredAccessAvailable: outcome !== 'ABSTAINED',
-    concernIds: [],
-    ...overrides
-  });
-}
-
-function concern(
-  overrides: Partial<DiscourseConcernRecord> = {}
-): DiscourseConcernRecord {
-  return {
-    id: 'concern-1',
-    conversationId: 'conversation-1',
-    waveId: 'wave-1',
-    reviewJobId: 'job-skeptic',
-    reviewerParticipantRevisionId: 'revision-skeptic',
-    targetMessageId: 'message-lead',
-    targetClaim: 'The response makes a material claim.',
-    category: 'CORRECTNESS',
-    severity: 'MATERIAL',
-    confidence: 'HIGH',
-    evidenceStatus: 'OBSERVED_CONTEXT',
-    reason: 'The inspected source contradicts the claim.',
-    evidence: 'source.ts records the opposite value.',
-    suggestedResolution: 'Revise the claim to match the source.',
-    requiredAccessAvailable: true,
-    recordRevision: 1,
-    createdAt: '2026-07-13T10:01:00.000Z',
-    ...overrides
-  };
 }
 
 function contextSnapshot(): ContextSnapshotRecord {

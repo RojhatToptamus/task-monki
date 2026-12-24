@@ -1,6 +1,6 @@
 # Application previews
 
-Task Monki embeds the Previewhost Node.js library in its main process. One
+Task Monki embeds the Previewhost Node.js library in its host process. One
 Previewhost runtime owns application processes, jobs, databases, ports, routing,
 logs, retained configuration, secrets, replacement, and recovery for one profile.
 Task Monki owns tasks, agents, worktrees, user authorization, and Design publication.
@@ -103,8 +103,11 @@ Previewhost candidate. The agent and canvas use a proxy limited to the candidate
 declared HTTP origins; external Open uses the selected runtime URL directly.
 
 Previewhost's promotion callback runs the existing Design settlement transaction.
-If settlement fails, the old route remains. After durable publication succeeds,
-canvas or old-source cleanup failures are reported without undoing the revision.
+If settlement fails, the old route remains. A Design's canvas route serves the
+revision its canvas shows: nothing while a cutover records itself, then
+the new revision, after which the host emits `design.updated`. Each canvas lease
+is bound to the revision it was made for. After durable publication succeeds,
+old-source cleanup failures are reported without undoing the revision.
 Cleaned captures release their source approval, so repeated updates do not consume
 an ever-growing source grant list.
 
@@ -113,24 +116,47 @@ Design preview before editing workspace configuration. Restarting a Design
 revision exports its exact commit again; starting ordinary setup reads the live
 workspace configuration. Neither operation edits a historical capture.
 
-## Packaging and upgrade
+## Source roots and files
+
+A start, a step rerun and a retained start allow the worktree as a
+Previewhost source root; an approval does not. A read leaves the roots as
+they were, on any host. Previewhost checks prerequisites only for a root, so
+before a first start a read allows the worktree for its inspection alone and
+releases it; a run configuration read does the same, and without room still
+reads, with the check's refusal. Starts, retained starts, step reruns, a
+restart's approval and that passing grant take turns per worktree
+(`withRoot`). A read uses a root without waiting whenever Previewhost holds
+it and no read's grant is in flight (`granting`), so a start or a restart's
+stop does not hold reads back; work in a turn reads with that very turn. When
+Previewhost has no room for another root (32) or cannot release it, that
+read describes nothing. Near the cap, a reader's passing grant can make
+another worktree's start fail `BUSY`. A release refused because a live run
+uses the folder leaves the grant in place. A restart's approval checks that
+its review is still current right before approving it, so a cancel answered
+meanwhile stands.
+
+Files Task Monki reads from a worktree to describe or propose a preview
+(`preview.yaml`, manifests, lockfiles) go through `readContainedFile`. Their
+folder must resolve inside the worktree. The file is opened without
+following a link or waiting on a writer, must be a regular file, and is read
+up to a cap.
+
+## Packaging
 
 Previewhost is installed from npm through the application dependency and lockfile.
 The desktop package unpacks it from ASAR so its supervisor and native Keychain
-helper can execute. The main process supplies Electron's executable in Node mode
-and the unpacked `supervisor.js` path. No global CLI or MCP daemon is required.
-
-Database migration 10 removes superseded Task Monki runtime tables and contracts.
-The automatic pre-upgrade backup retains old metadata. The migration refuses to
-forget records for unresolved old runtime resources: stop them with the previous
-application before upgrading. It preserves task records, Design revisions,
-source identity, and unrelated data. It does not delete external databases,
-volumes, source files, or old secret files.
+helper can execute. Previewhost runs in a preview host process
+(`src/core/preview/PreviewHost.ts`): the service calls it over a JSON IPC
+channel and answers its authorization requests. The host's configuration
+(`createHost`'s `executables.previewHost`) names the executable, the host's
+entry point and Previewhost's `supervisor.js`: Electron's executable in Node
+mode and the unpacked supervisor on the desktop, the system Node in
+development. No global CLI or MCP daemon is required.
 
 ## Verification
 
 Owner-boundary tests live beside `ApplicationPreviewService`,
-`DesignPreviewService`, the Design coordinator, and the SQLite migration.
+`DesignPreviewService`, and the Design coordinator.
 Previewhost tests cover its lifecycle, secret, database, and process boundaries.
 `npm run verify:packaged-preview` exercises the packaged library and supervisor
 with temporary sources and synthetic secrets. Renderer DOM tests cover controls

@@ -363,11 +363,14 @@ export class AcpRpcClient {
       this.pending.delete(message.id);
       if (pending.timer) clearTimeout(pending.timer);
       if ('error' in message) {
+        const data = redactCredentialValue(message.error.data, this.sensitiveValues);
+        const text = this.redactText(message.error.message);
+        const reason = providerReason(data);
         pending.reject(
           new AcpRpcError(
             message.error.code,
-            this.redactText(message.error.message),
-            redactCredentialValue(message.error.data, this.sensitiveValues)
+            reason && !text.includes(reason) ? `${text}: ${this.redactText(reason)}` : text,
+            data
           )
         );
       } else {
@@ -458,6 +461,20 @@ export class AcpRpcClient {
   private redactText(value: string): string {
     return redactCredentialText(value, this.sensitiveValues);
   }
+}
+
+/** How much of a provider's reason an error's message carries. */
+const PROVIDER_REASON_CHARACTERS = 300;
+
+/**
+ * The provider's own reason an ACP error carries in its data, where the ACP SDK puts it
+ * (`details`, or the data itself as text) beside a generic JSON-RPC message such as "Internal
+ * error"; one line, bounded.
+ */
+function providerReason(data: unknown): string | undefined {
+  const text = typeof data === 'string' ? data : isRecord(data) && typeof data.details === 'string' ? data.details : undefined;
+  const line = text?.replace(/\s+/gu, ' ').trim();
+  return line ? line.slice(0, PROVIDER_REASON_CHARACTERS) : undefined;
 }
 
 function rpcMetadata(message: AcpJsonRpcMessage): Record<string, unknown> {

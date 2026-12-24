@@ -1,4 +1,5 @@
 import { onTestFinished } from 'vitest';
+import { testServiceExecutables } from './serviceExecutables';
 import {
   ApplicationPersistence,
   type OpenApplicationPersistenceOptions
@@ -39,6 +40,8 @@ export function taskManagerPersistenceOptions(
   return {
     appSettingsStore: persistence.settings,
     agentRuntimeStore: persistence.agentRuntime,
-    taskRuntimeAccess: persistence.taskRuntime
+    taskRuntimeAccess: persistence.taskRuntime,
+    connectionStore: persistence.connections,
+    ...testServiceExecutables()
   };
 }

@@ -10,6 +10,8 @@ import {
   type FinishRequirement
 } from '../model/taskFinish';
 import { useDialogFocusBoundary } from './dialogFocus';
+import { usePresenceProps } from './presence';
+import { ActionButton, ActionError, useAction } from './useAction';
 
 export function ExistingWorkModal({
   mode, worktree, onListCheckouts, onSubmit, onCancel, fallbackReturnFocusRef
@@ -21,14 +23,15 @@ export function ExistingWorkModal({
   onCancel(): void;
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
-  // Work opened from a pull request runs in Task Monki's own copy; only an imported checkout is the person's own.
+  // Work opened from a pull request runs in a worktree Task Monki manages; only an imported checkout is the person's own.
   const imported = worktree.ownership === 'EXTERNAL';
   const [value, setValue] = useState(mode === 'comparison' ? worktree.baseRef ?? '' : '');
   const [checkouts, setCheckouts] = useState<ExistingWorktree[]>();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [listError, setListError] = useState<string>();
+  const action = useAction();
+  const busy = Boolean(action.running);
   const panelRef = useRef<HTMLFormElement>(null);
-  const submitting = useRef(false);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({ dialogRef: panelRef, fallbackReturnFocusRef, busy, onClose: onCancel });
   useEffect(() => {
     if (mode !== 'reconnect') return;
@@ -36,32 +39,24 @@ export function ExistingWorkModal({
     void onListCheckouts(worktree.repositoryId).then(
       (items) => { if (!canceled) setCheckouts(items); },
       (caught: unknown) => {
-        if (!canceled) setError(caught instanceof Error ? caught.message : 'Could not list checkouts.');
+        if (!canceled) setListError(caught instanceof Error ? caught.message : 'Could not list checkouts.');
       }
     );
     return () => { canceled = true; };
   }, [mode, onListCheckouts, worktree.repositoryId]);
   const label = mode === 'instruction' ? 'Start implementation' : mode === 'comparison' ? 'Change comparison' : 'Reconnect checkout';
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!value.trim() || submitting.current) return;
-    submitting.current = true;
-    setBusy(true);
-    setError(undefined);
-    try {
+    if (!value.trim()) return;
+    void action.run(async () => {
       await onSubmit(value.trim());
       onCancel();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not update this task.');
-    } finally {
-      submitting.current = false;
-      setBusy(false);
-    }
+    });
   };
   return (
-    <div className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="existing-work-title">
+    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="existing-work-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
-      <form ref={panelRef} className="tm-modal__panel" tabIndex={-1} onSubmit={(event) => void submit(event)}>
+      <form ref={panelRef} className="tm-modal__panel" tabIndex={-1} onSubmit={submit}>
         <h3 id="existing-work-title">{label}</h3>
         <div>
           {mode === 'instruction' ? (
@@ -92,10 +87,11 @@ export function ExistingWorkModal({
             </label>
           )}
         </div>
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        {listError ? <p className="form-error" role="alert">{listError}</p> : null}
+        <ActionError error={action.error} />
         <div className="tm-modal__actions">
           <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>Cancel</button>
-          <button type="submit" className="primary-button" disabled={busy || !value.trim()}>{busy ? 'Working…' : label}</button>
+          <ActionButton action={action} type="submit" className="primary-button" label={label} busyLabel="Working…" disabled={!value.trim()} />
         </div>
       </form>
     </div>
@@ -107,9 +103,10 @@ export function CreateDraftPrModal({
   title,
   worktree,
   issueNumber,
-  busy,
   disabled,
   disabledReason,
+  attribution = [],
+  notes = [],
   onTitleChange,
   onCancel,
   onSubmit,
@@ -121,9 +118,12 @@ export function CreateDraftPrModal({
   worktree?: WorktreeRecord;
   /** The issue the task was opened from, as the description writes it: `#42`. */
   issueNumber?: string;
-  busy: boolean;
   disabled: boolean;
   disabledReason?: string;
+  /** Who stands behind a runner task's pull request, one row per fact, as its description says it. */
+  attribution?: ReadonlyArray<{ label: string; value: string }>;
+  /** What goes out that the driver did not make, such as another author's commits: read before it is sent. */
+  notes?: readonly string[];
   onTitleChange(value: string): void;
   onCancel(): void;
   onSubmit(baseBranch?: string, closeIssue?: boolean): Promise<void>;
@@ -132,11 +132,13 @@ export function CreateDraftPrModal({
   const cleanTitle = title.replace(/\s+/g, ' ').trim();
   const [baseBranch, setBaseBranch] = useState('');
   const [closeIssue, setCloseIssue] = useState(true);
-  const [error, setError] = useState<string>();
+  const create = useAction();
+  const busy = Boolean(create.running);
   const external = worktree?.ownership === 'EXTERNAL';
-  const confirmDisabled = busy || disabled || !cleanTitle || (external && !baseBranch.trim());
+  const confirmDisabled = disabled || !cleanTitle || (external && !baseBranch.trim());
   const panelRef = useRef<HTMLFormElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef: panelRef,
     initialFocusRef: titleInputRef,
@@ -144,26 +146,19 @@ export function CreateDraftPrModal({
     busy,
     onClose: onCancel
   });
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!confirmDisabled) {
-      setError(undefined);
-      try {
-        await onSubmit(external ? baseBranch.trim() : undefined, issueNumber ? closeIssue : undefined);
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Could not create the pull request.');
-      }
-    }
+    if (!confirmDisabled) void create.run(() => onSubmit(external ? baseBranch.trim() : undefined, issueNumber ? closeIssue : undefined));
   };
 
   return (
-    <div className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="draft-pr-title">
+    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="draft-pr-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
       <form
         ref={panelRef}
         className="tm-modal__panel tm-draftpr-modal"
         tabIndex={-1}
-        onSubmit={(event) => void submit(event)}
+        onSubmit={submit}
       >
         <h3 id="draft-pr-title">Create draft {noun}</h3>
         <p>Review the title before Task Monki opens the draft {noun === 'MR' ? 'merge request' : 'pull request'}.</p>
@@ -210,19 +205,25 @@ export function CreateDraftPrModal({
               <span>Base</span>
               <strong>{worktree.baseRef ?? 'main'}</strong>
             </div> : null}
+            {attribution.map((row) => (
+              <div key={row.label}>
+                <span>{row.label}</span>
+                <strong className="tm-draftpr-modal__people">{row.value}</strong>
+              </div>
+            ))}
           </div>
         ) : null}
 
+        {notes.map((note) => <p key={note} className="form-warning">{note}</p>)}
         {disabled && disabledReason ? <p className="form-warning">{disabledReason}</p> : null}
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <ActionError error={create.error} />
 
         <div className="tm-modal__actions">
           <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="primary-button" disabled={confirmDisabled}>
-            {busy ? 'Creating…' : `Create draft ${noun}`}
-          </button>
+          <ActionButton action={create} type="submit" className="primary-button" label={`Create draft ${noun}`} busyLabel="Creating…"
+            disabled={confirmDisabled} />
         </div>
       </form>
     </div>
@@ -234,7 +235,6 @@ export function MarkDoneModal({
   warnings,
   hasPullRequest,
   requirements,
-  busy,
   onCancel,
   onConfirm,
   fallbackReturnFocusRef
@@ -243,14 +243,16 @@ export function MarkDoneModal({
   warnings: FinishEvidenceState['warnings'];
   hasPullRequest: boolean;
   requirements: FinishRequirement[];
-  busy: boolean;
   onCancel(): void;
-  onConfirm(): void;
+  onConfirm(): Promise<void>;
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
-  const copy = markDoneModalCopy(withIssues, busy, { hasPullRequest });
+  const copy = markDoneModalCopy(withIssues, { hasPullRequest });
+  const confirm = useAction();
+  const busy = Boolean(confirm.running);
   const panelRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef: panelRef,
     initialFocusRef: cancelRef,
@@ -259,7 +261,7 @@ export function MarkDoneModal({
     onClose: onCancel
   });
   return (
-    <div className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="mark-done-title">
+    <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="mark-done-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
       <div ref={panelRef} className="tm-modal__panel" tabIndex={-1}>
         <h3 id="mark-done-title">{copy.title}</h3>
@@ -282,6 +284,7 @@ export function MarkDoneModal({
             <span>{warnings[0]?.detail ?? copy.fallbackWarningDetail}</span>
           </div>
         ) : null}
+        <ActionError error={confirm.error} />
         <div className="tm-modal__actions">
           <button
             ref={cancelRef}
@@ -292,9 +295,7 @@ export function MarkDoneModal({
           >
             Cancel
           </button>
-          <button type="button" className="primary-button" disabled={busy} onClick={onConfirm}>
-            {copy.confirmLabel}
-          </button>
+          <ActionButton action={confirm} className="primary-button" label={copy.confirmLabel} busyLabel="Marking done…" onRun={onConfirm} />
         </div>
       </div>
     </div>

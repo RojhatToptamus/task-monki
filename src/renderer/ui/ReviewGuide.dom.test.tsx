@@ -1,17 +1,16 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_REVIEW_DRAFT, REVIEW_WALKTHROUGH_SCHEMA, type ArtifactRecord, type ReviewWalkthrough, type TaskReviewDraft } from '../../shared/contracts';
+import { EMPTY_REVIEW_DRAFT, REVIEW_WALKTHROUGH_SCHEMA, type ArtifactDescriptor, type ReviewWalkthrough, type TaskReviewDraft } from '../../shared/contracts';
 import { inspectGitDiffEvidence } from '../model/diffEvidence';
 import type { DiscussionView } from '../model/pullRequestFeedback';
 import { planReviewRequest } from '../model/reviewFollowUp';
 import type { ReviewRoundView } from '../model/reviewRounds';
 import { lineAnchor, type ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
+import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 
-const api = vi.hoisted(() => ({ readArtifact: vi.fn(), readReviewChanges: vi.fn() }));
-vi.mock('../api/taskManagerClient', () => ({ taskManagerApi: { readArtifact: api.readArtifact, readReviewChanges: api.readReviewChanges } }));
-
+const api = { readArtifact: vi.fn(), readReviewChanges: vi.fn() };
 const SERVICE = 'src/remote/service.ts';
 const READER = 'src/remote/reader.ts';
 const TEST = 'src/remote/service.test.ts';
@@ -84,8 +83,8 @@ const major: ReviewFindingView = {
   id: 'cache', severity: 'MAJOR', title: 'Clearing leaves the cache in place', explanation: 'The cache outlives clear().', path: SERVICE, line: 44, state: 'OPEN'
 };
 
-function artifact(id: string): ArtifactRecord {
-  return { id, taskId: 'task-1', kind: 'diff', path: `/tmp/${id}.md`, byteCount: 256, createdAt: '2026-07-07T10:10:00.000Z', updatedAt: '2026-07-07T10:10:00.000Z' };
+function artifact(id: string): ArtifactDescriptor {
+  return { id, taskId: 'task-1', kind: 'diff', byteCount: 256, createdAt: '2026-07-07T10:10:00.000Z', updatedAt: '2026-07-07T10:10:00.000Z' };
 }
 
 function Harness({ taskId = 'task-guide', ...overrides }: Partial<ReviewWorkspaceProps>) {
@@ -102,7 +101,7 @@ function Harness({ taskId = 'task-guide', ...overrides }: Partial<ReviewWorkspac
       onDraftChange={setDraft}
       plan={planReviewRequest(findings, draft, { runId: review?.runId, findingsSendable, asksForChanges: false }, overrides.discussions ?? [])}
       findingsSendable={findingsSendable}
-      requestChanges={{ busy: false, instruction: () => 'Address the review.', onSubmit: () => undefined }}
+      requestChanges={{ instruction: () => 'Address the review.', onSubmit: () => undefined }}
       walkthrough={STORED}
       {...overrides}
       review={review}
@@ -140,6 +139,8 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+const render = renderWithHost(testHost(api));
 
 describe('the Guide', () => {
   it('opens on the walkthrough of the code shown and reads it intent by intent: key changes first, the rest one row away', async () => {
@@ -367,7 +368,7 @@ describe('the Guide', () => {
   it('holds the walkthrough\'s place before one is written: the change\'s facts and the review, then its latest step and Stop, or why none could be kept', async () => {
     const onRun = vi.fn();
     const onStop = vi.fn();
-    const { rerender } = await open(<Harness walkthrough={undefined} runReview={{ label: 'Run review', busy: false, onRun }} />);
+    const { rerender } = await open(<Harness walkthrough={undefined} runReview={{ label: 'Run review', state: { busy: false, pending: false }, onRun }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Guide' }));
     const folders = screen.getByRole('region', { name: 'The change by folder' });
     expect(within(folders).getByRole('heading', { name: 'Not written yet' })).toBeDefined();
@@ -379,22 +380,29 @@ describe('the Guide', () => {
     fireEvent.click(within(folders).getByRole('button', { name: 'Run review' }));
     expect(onRun).toHaveBeenCalledOnce();
 
-    // Pressed, until the review runs, the control says it is starting; nothing reads as blocked.
-    rerender(<Harness walkthrough={undefined} runReview={{ label: 'Run review', disabledReason: 'Review is starting.', busy: true, starting: true, onRun }} />);
-    expect((screen.getByRole('button', { name: 'Starting…' }) as HTMLButtonElement).disabled).toBe(true);
+    // Pressed, until the review runs, the control holds its press and says it is starting; nothing reads as blocked.
+    rerender(<Harness walkthrough={undefined} runReview={{ label: 'Run review', disabledReason: 'Review is starting.', state: { busy: true, pending: true }, onRun }} />);
+    expect(screen.getByRole('button', { name: 'Starting…' }).getAttribute('aria-busy')).toBe('true');
     expect(screen.queryByText('Review is starting.')).toBeNull();
 
     rerender(<Harness walkthrough={undefined} review={{ status: 'RUNNING', runId: 'review-2' }}
-      reviewing={{ agent: 'Codex', activity: 'Reading src/remote/service.ts.', stopping: false, onStop }} />);
+      reviewing={{ agent: 'Codex', activity: 'Reading src/remote/service.ts.', stop: { busy: false, pending: false }, onStop }} />);
     expect(screen.getByRole('heading', { name: 'Arrives with the review' })).toBeDefined();
     expect(screen.getByText('Reading src/remote/service.ts.')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Stop review' }));
     expect(onStop).toHaveBeenCalledOnce();
 
-    rerender(<Harness walkthrough={{ ...STORED, state: { status: 'UNAVAILABLE', reason: 'NOT_WRITTEN' } }} runReview={{ label: 'Run review again', busy: false, onRun }} />);
+    rerender(<Harness walkthrough={{ ...STORED, state: { status: 'UNAVAILABLE', reason: 'NOT_WRITTEN' } }} runReview={{ label: 'Run review again', state: { busy: false, pending: false }, onRun }} />);
     expect(screen.getByRole('heading', { name: 'The review wrote no walkthrough' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Run review again' }));
     expect(onRun).toHaveBeenCalledTimes(2);
+    // One primary: with nothing to send, the run here leads, unless the foot offers the step that finishes the task.
+    const unwritten = { ...STORED, state: { status: 'UNAVAILABLE' as const, reason: 'NOT_WRITTEN' as const } };
+    rerender(<Harness walkthrough={unwritten} findings={[]} runReview={{ label: 'Run review again', state: { busy: false, pending: false }, onRun }} />);
+    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('primary-button');
+    rerender(<Harness walkthrough={unwritten} findings={[]} runReview={{ label: 'Run review again', state: { busy: false, pending: false }, onRun }} finish={{ label: 'Commit', onRun: vi.fn() }} />);
+    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('outline-button');
+    expect(screen.getByRole('button', { name: 'Commit' }).className).toContain('primary-button');
 
     // While a stored one is read, its byline is known at once and the reading is busy.
     rerender(<Harness walkthrough={{ ...STORED, view: { loading: true } }} />);
@@ -415,7 +423,8 @@ describe('the Guide', () => {
       accepted: new Set()
     };
     window.localStorage.clear();
-    await open(<Harness review={{ status: 'STALE', runId: 'review-1' }} runReview={{ label: 'Run review again', busy: false, onRun }} answers={{ agent: 'Codex', round, onDecide }} />);
+    const stale = <Harness review={{ status: 'STALE', runId: 'review-1' }} runReview={{ label: 'Run review again', state: { busy: false, pending: false }, onRun }} answers={{ agent: 'Codex', round, onDecide }} />;
+    const { rerender } = await open(stale);
     fireEvent.click(screen.getByRole('button', { name: 'Guide' }));
     expect(stage('Fetch remote work')).toBeDefined();
     // The review's state says it is out of date, once, with the one step that refreshes it.
@@ -423,6 +432,18 @@ describe('the Guide', () => {
     expect(screen.queryByRole('status')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Run review again' }));
     expect(onRun).toHaveBeenCalledOnce();
+    // One primary: running it again leads until a request is written, whose sending then does.
+    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('primary-button');
+    fireEvent.change(screen.getByPlaceholderText('Add a note'), { target: { value: 'Keep the trimmed text.' } });
+    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('outline-button');
+    expect(screen.getByRole('button', { name: 'Request changes' }).className).toContain('primary-button');
+    fireEvent.change(screen.getByPlaceholderText('Add a note'), { target: { value: '' } });
+    // With nothing written, the step that finishes the task waits behind running it again.
+    rerender(<Harness review={{ status: 'STALE', runId: 'review-1' }} runReview={{ label: 'Run review again', state: { busy: false, pending: false }, onRun }} answers={{ agent: 'Codex', round, onDecide }}
+      finish={{ label: 'Commit', onRun: vi.fn() }} />);
+    expect(screen.getByRole('button', { name: 'Run review again' }).className).toContain('primary-button');
+    expect(screen.getByRole('button', { name: 'Commit' }).className).toContain('outline-button');
+    rerender(stale);
 
     // The answered comment sits on the line it was written on, and takes the person's decision here.
     const reader = within(stage('Fetch remote work')).getByRole('region', { name: READER });

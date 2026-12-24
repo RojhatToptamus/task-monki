@@ -1,8 +1,8 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import type {
   AgentReviewGateStatus,
   AgentReviewResolvedFinding,
-  ArtifactRecord,
+  ArtifactDescriptor,
   OpenTargetRef,
   ReviewComment,
   ReviewFindingDismissReason,
@@ -15,7 +15,7 @@ import type {
 import type { DiffBlock, DiffFile } from '../model/diffEvidence';
 import type { DiscussionView, ReplyDraft } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
-import { requestItemQuote, reviewBandAnswers, type ReviewBandAnswers, type ReviewRoundView } from '../model/reviewRounds';
+import { requestItemQuote, reviewBandAnswers, type ReviewBandAnswers, type ReviewHold, type ReviewRoundView } from '../model/reviewRounds';
 import type { ReviewMode } from '../model/reviewNavigation';
 import { orderReviewFiles, type OrderedReviewFile, type ReviewFileOrder } from '../model/reviewOrder';
 import { ALL_CHANGES, stepCommit, type ReviewScope } from '../model/reviewScope';
@@ -49,6 +49,7 @@ import {
 } from '../model/reviewWorkspace';
 import type { ReviewBriefContent } from './ReviewBrief';
 import type { ReviewFinishAction, ReviewRequestAction } from './ReviewRequest';
+import type { ActionState } from './useAction';
 import { changeWithMotion, type ExpandMotion } from './expandMotion';
 import { useNotify } from './NotifyContext';
 import { BAND, landing, linesOf, quoted, readPlace } from './reviewPlace';
@@ -89,7 +90,7 @@ export interface ReviewWorkspaceProps {
   changesSince?: { reviewRunId: string; label: string; refreshKey?: string };
   /** Set while showing an earlier capture instead of the current checkout. */
   historical?: { capturedAt?: string; headSha?: string; onBack(): void };
-  artifacts: ArtifactRecord[];
+  artifacts: ArtifactDescriptor[];
   worktree?: WorktreeRecord;
   /** Imported work compares against a chosen base; the menu can change it. */
   comparison?: { label: string; onChange(): void; disabledReason?: string };
@@ -102,6 +103,11 @@ export interface ReviewWorkspaceProps {
   plan: ReviewRequestPlan;
   /** False for an out-of-date review: its findings stay context and only comments are sent. */
   findingsSendable: boolean;
+  /**
+   * For someone who reads the review and sends nothing, such as a teammate of a shared task's
+   * driver: no comments, nothing added to a request, and no request bar.
+   */
+  readOnly?: boolean;
   /** Present while a request can be made: sends the findings to fix and the person's comments. */
   requestChanges?: ReviewRequestAction;
   /** With nothing to send, the step that finishes the task. */
@@ -110,12 +116,20 @@ export interface ReviewWorkspaceProps {
    * Present when a review can run: none yet, the code changed since it, or a finished one to run again.
    * `starting` from the press until the review runs: the control says so on itself.
    */
-  runReview?: { label: string; disabledReason?: string; busy: boolean; starting?: boolean; onRun(): void };
-  /** The review in flight: who reviews, since when, its latest step, and Stop while it can stop. */
-  reviewing?: { agent: string; startedAt?: string; activity?: string; stopping: boolean; onStop?(): void };
+  runReview?: { label: string; disabledReason?: string; state: ActionState; onRun(): void };
+  /**
+   * The review in flight: who reviews, since when, its latest step, and Stop while it can stop.
+   * `still`: as last read, its runner offline, so not known to be under way: no motion, no time.
+   */
+  reviewing?: { agent: string; startedAt?: string; activity?: string; stop: ActionState; still?: boolean; onStop?(): void };
   onDismissFinding?(findingId: string, reason: ReviewFindingDismissReason, note?: string): Promise<void>;
   onRestoreFinding?(findingId: string): Promise<void>;
   onAskAboutFinding?(findingId: string): void;
+  /**
+   * Why the person's decisions here wait, such as the task's runner being offline: dismissing
+   * and restoring findings, deciding answers, replying and resolving keep their place, held.
+   */
+  held?: string;
   /** A re-review's earlier findings that the code now resolves. */
   resolvedFindings?: readonly AgentReviewResolvedFinding[];
   /** Hands the selected lines, and what was typed about them, to Ask instead of the request. */
@@ -215,6 +229,8 @@ export interface ReviewBandsState {
   canAskAboutDiscussion: boolean;
   canReply: boolean;
   canResolve: boolean;
+  /** Why the decisions here wait, said once in the bar; each keeps its place, held, described by it. */
+  held?: ReviewHold;
   /** Who answers the person's requests. */
   agent?: string;
   /** The latest request's answered items; absent while its reply runs, and for an earlier capture. */
@@ -338,6 +354,11 @@ export function useReviewActions(): ReviewActions {
   return actions;
 }
 
+/** The Review tab's actions, or none where its rows show a change read-only elsewhere. */
+export function useOptionalReviewActions(): ReviewActions | null {
+  return useContext(ReviewActionsContext);
+}
+
 export function useReviewBands(): ReviewBandsState {
   const state = useContext(ReviewBandsContext);
   if (!state) throw new Error('A Review band rendered outside the Review tab.');
@@ -417,6 +438,12 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   });
   const { capture: diff, scope, exactChanges, loading } = scoped;
   const stale = review?.status === 'STALE';
+  // One primary per surface (DESIGN.md App. B): an out-of-date review's run leads, in the bar or the
+  // Guide, until a request is written, whose sending in the foot then does; the foot's finish step
+  // waits behind it. Otherwise the foot's step leads, and the Guide's run step only where it offers none.
+  const editable = !props.historical && !props.readOnly;
+  const runLeads = stale && !(editable && plan.queued && Boolean(props.requestChanges));
+  const footLeads = !runLeads && editable && (plan.queued ? Boolean(props.requestChanges) : Boolean(props.finish));
   // A commit is history: its lines may no longer be the code's, so what was said sits at its file's top, and
   // nothing is written or marked viewed on it.
   const history = scope.kind === 'commit';
@@ -518,7 +545,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   const notes = useMemo(() => fileNotes(reading, written), [reading, written]);
   const findingsActionable = props.findingsSendable && !props.historical;
   // Comments are written on the code shown now: never on an earlier capture, an earlier walkthrough or a commit.
-  const canComment = !props.historical && (mode === 'guide' ? !guideModel || guideCurrent : !history);
+  const canComment = !props.historical && !props.readOnly && (mode === 'guide' ? !guideModel || guideCurrent : !history);
   // Kept by their members, so a new plan with the same items (the note typed, any event on the page) renders no band.
   const includedKey = plan.send.map((finding) => finding.id).join('\u0000');
   const includedDiscussionsKey = plan.discussions.map((discussion) => discussion.id).join('\u0000');
@@ -1133,6 +1160,8 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   const canAskAboutDiscussion = Boolean(props.onAskAboutDiscussion);
   const canReply = Boolean(props.onReplyToDiscussion);
   const canResolve = Boolean(props.onResolveDiscussion);
+  const heldId = useId();
+  const held = useMemo<ReviewHold | undefined>(() => (props.held ? { reason: props.held, id: heldId } : undefined), [props.held, heldId]);
   const bands = useMemo<ReviewBandsState>(() => ({
     focusedFindingId,
     focusedDiscussionId,
@@ -1140,7 +1169,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     included,
     includedDiscussions,
     findingsActionable,
-    findingsSendable: props.findingsSendable,
+    findingsSendable: props.findingsSendable && !props.readOnly,
     canComment,
     reReview,
     viewer: props.viewer,
@@ -1155,13 +1184,14 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     canAskAboutDiscussion,
     canReply,
     canResolve,
+    ...(held ? { held } : {}),
     agent: props.answers?.agent,
     answers: bandAnswers,
     canDecideAnswers
   }), [
     bandAnswers, canAskAboutDiscussion, canAskAboutFinding, canAskAboutLines, canComment, canDecideAnswers, canDismiss, canReply, canResolve, canRestore,
     commentDraft, deletedCommentIds, dismissingId, findingsActionable, focusedDiscussionId, focusedFindingId, included, includedDiscussions,
-    props.answers?.agent, props.findingsSendable, props.replyDrafts, props.replyTexts, props.viewer, reReview
+    held, props.answers?.agent, props.findingsSendable, props.readOnly, props.replyDrafts, props.replyTexts, props.viewer, reReview
   ]);
 
   // Another surface asked to see the request; it opens once, so coming back to the tab does not reopen it.
@@ -1244,11 +1274,11 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
   const brief: ReviewBriefContent | undefined = props.brief && (props.brief.asked || props.brief.report || props.brief.reviewer || props.brief.round) && !props.historical && !history
     ? { ...props.brief, ...(props.brief.round ? { round: { ...props.brief.round, onShowItem: actions.showRequestItem } } : {}) }
     : undefined;
-  const unavailable = loading ? 'Loading changes…'
+  const unavailable = diff.away ?? (loading ? 'Loading changes…'
     : diff.error ? 'The captured diff could not be read.'
       : diff.missing ? (props.historical ? 'This capture has no diff.' : 'No changes captured yet.')
         : diff.inspection.completeness === 'UNINTERPRETABLE' ? 'The captured paths could not be read.'
-          : undefined;
+          : undefined);
   // An incomplete capture never reads as empty: missing paths are unknown, not absent.
   const emptyScope = !unavailable && files.length === 0
     ? diff.inspection.completeness === 'INCOMPLETE' && !history ? 'No paths could be confirmed from the incomplete capture.' : scoped.empty
@@ -1258,6 +1288,8 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     props,
     actions,
     bands,
+    /** Why the person's decisions wait, said once in the bar. */
+    held,
     mode,
     guide: guideView,
     activeStage,
@@ -1285,6 +1317,10 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
     },
     exactChanges: mode === 'diff' && exactChanges,
     stale,
+    /** The review's run is the tab's primary. */
+    runLeads,
+    /** The foot's step (sending what is written, or finishing the task) is the tab's primary. */
+    footLeads,
     order,
     /** What each file's row counts. */
     notes,

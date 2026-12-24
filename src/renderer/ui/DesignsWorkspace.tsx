@@ -1,12 +1,11 @@
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
-import { AgentProfileSelect } from './AgentProfileSelect';
 import {
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
   type SetStateAction
 } from 'react';
 import type {
@@ -14,10 +13,10 @@ import type {
   AgentExecutionSettings,
   AgentModel,
   AgentRuntimeState,
-  CreateDesignRequest,
   DesignDraftRecord,
   InteractionRequestRecord
 } from '../../shared/contracts';
+import { isWorkRepository } from '../../shared/contracts';
 import {
   type AttachmentDraftSnapshot,
   type AttachmentContent,
@@ -28,11 +27,9 @@ import {
 import {
   designModelUnavailableReason,
   designProjectStatus,
-  designRuntimeUnavailableReason,
   designStatusView,
   designWorkspaceLayout,
   formatDesignUpdatedAt,
-  supportedDesignModels,
   visibleDesignProjects,
   type DesignHistoryFilter,
   type DesignProjectDetail,
@@ -42,26 +39,23 @@ import {
 } from '../model/designs';
 import {
   DesignCanvas,
+  DesignCanvasViewTools,
   type DesignCanvasHideRequest,
   type DesignCanvasRefreshRequest,
   type DesignCanvasShowRequest
 } from './DesignCanvas';
+import type { DesignFrameSource } from './DesignFrame';
 import { DesignRepositorySetup } from './DesignRepositorySetup';
 import { Tooltip } from './Tooltip';
 import type { PreviewAgentConversation, PreviewProposalActions } from './preview/PreviewAgentProps';
 import { DesignConversation } from './DesignConversation';
 import { DesignFilesDrawer } from './DesignFilesDrawer';
-import { AttachmentComposerShell } from './AttachmentComposerShell';
-import { RepositorySelect } from './RepositoryPicker';
-import { buildRepositoryOptions } from '../model/repositories';
+import { NewDesign, type CreateDesignInput, type RunnerDesignPlaces } from './designs/NewDesign';
 import { useDialogFocusBoundary } from './dialogFocus';
-import { AgentModelSelector } from './AgentModelSelector';
-import {
-  resolveReasoningEffort,
-  selectModel
-} from '../model/agentExecutionSettings';
-import { creationRequiresUnchangedRetry } from '../model/taskAttachmentComposer';
-import { useTaskAttachments } from './useTaskAttachments';
+import { Presence, usePresence, usePresenceProps } from './presence';
+import { Pending } from './pending';
+import { Bone, ComposerSkeleton, ConversationSkeleton, ListRailRowsSkeleton, Skeleton } from './Skeleton';
+import { ActionButton, ActionError, useAction } from './useAction';
 import { DesignProjectMenu } from './DesignActionsMenu';
 import { StatusGlyph } from './StatusBadge';
 import { PanelResizeHandle } from './PanelResizeHandle';
@@ -80,19 +74,6 @@ import {
   savedDesignLayout
 } from '../model/workspaceLayout';
 
-export type CreateDesignInput = Pick<
-  CreateDesignRequest,
-  | 'source'
-  | 'brief'
-  | 'agentProfileId'
-  | 'creationToken'
-  | 'runtimeId'
-  | 'model'
-  | 'modelProvider'
-  | 'reasoningEffort'
-  | 'attachmentDraftId'
->;
-
 export interface DesignsWorkspaceProps {
   onUpdateProject?(project: DesignProjectDetail): void;
   repositories?: readonly import('../../shared/contracts').Repository[];
@@ -101,7 +82,10 @@ export interface DesignsWorkspaceProps {
   agentProfiles?: readonly CustomAgentProfile[];
   historyCollapsed?: boolean;
   onHistoryCollapsedChange?(collapsed: boolean): void;
-  designs: readonly DesignProjectSummary[];
+  /** `runnerName`: a runner's Design, listed with where it lives. */
+  designs: readonly (DesignProjectSummary & { runnerName?: string; stranded?: { label: string; tone: 'error' } })[];
+  /** The open runner's Design cannot continue: its runner was revoked. `action` is the hub's step out. */
+  stranded?: { action?: { label: string; onClick(): void } };
   selectedDesignId?: string;
   project?: DesignProjectDetail;
   /** The selected repository Design's Preview conversation and proposal review, shared with tasks. */
@@ -115,9 +99,23 @@ export interface DesignsWorkspaceProps {
   loading?: boolean;
   error?: string;
   desktopCanvasAvailable: boolean;
+  /** A runner's Design in the browser: its preview in a sandboxed frame. */
+  frame?: DesignFrameSource;
+  /** The Design's host checks its agent when a turn starts, as a runner does: the page lists none. */
+  agentCheckedByHost?: boolean;
+  /**
+   * The Preview panel in a repository Design's setup, where the person sets its application up and
+   * approves its runs: This computer's; a runner sets its up and approves them itself.
+   */
+  previewSetup?: boolean;
+  /** Beside the Design's own actions in its head: a runner's driver and its wheel. */
+  headerExtra?: ReactNode;
   canvasOccluded?: boolean;
   onSelectDesign(designId: string): void;
-  onCreateDesign(input: CreateDesignInput): Promise<void>;
+  /** This computer's New Design; absent where the page has no This computer. */
+  onCreateDesign?(input: CreateDesignInput): Promise<void>;
+  /** Where runners take Designs too: New Design offers them as places. */
+  runnerDesigns?: RunnerDesignPlaces;
   onSubmitRefinement(
     designId: string,
     message: string,
@@ -154,12 +152,15 @@ export interface DesignsWorkspaceProps {
   onRestartCanvas(designId: string): Promise<void>;
   onSelectRevision(designId: string, revisionId: string): Promise<void>;
   onOpenCanvas?(taskId: string, generationId: string, routeId: string): Promise<void>;
-  onOpenDesignLocation(designId: string, worktreeId: string): Promise<void>;
+  /** Opens the Design's folder on This computer; a runner's has none here. */
+  onOpenDesignLocation?(designId: string, worktreeId: string): Promise<void>;
   onRestoreRevision(designId: string, revisionId: string): Promise<void>;
   onDuplicateDesign(designId: string, revisionId: string): Promise<void>;
-  onRenameDesign(designId: string, title: string): Promise<void>;
+  /** Absent where the person may not rename it. */
+  onRenameDesign?(designId: string, title: string): Promise<void>;
   onArchiveDesign(designId: string): Promise<void>;
-  onDeleteDesign(designId: string, removeWorktree?: boolean): Promise<void>;
+  /** Absent where the Design's host deletes none for the page (a runner's). */
+  onDeleteDesign?(designId: string, removeWorktree?: boolean): Promise<void>;
   onShowCanvas?(request: DesignCanvasShowRequest): void | Promise<void>;
   onHideCanvas?(request: DesignCanvasHideRequest): void;
   onRetryLoad?(): void;
@@ -183,10 +184,16 @@ export function DesignsWorkspace({
   defaultAgentSettings,
   loading = false,
   error,
+  stranded,
   desktopCanvasAvailable,
+  frame,
+  agentCheckedByHost = false,
+  previewSetup = true,
+  headerExtra,
   canvasOccluded = false,
   onSelectDesign,
   onCreateDesign,
+  runnerDesigns,
   onSubmitRefinement,
   onStageAttachmentBatch,
   onDiscardAttachmentDraft,
@@ -272,6 +279,7 @@ export function DesignsWorkspace({
   const maxConversationWidth = Math.max(320, contentLayout.mainWidth - 485);
   const renderedConversationWidth = Math.min(conversationWidth, maxConversationWidth);
   const historyModalOpen = compact && !historyCollapsed;
+  const historyScrim = usePresence(historyModalOpen);
   const projectRuntime = project
     ? runtimes.find(
         (runtime) => runtime.preflight.runtime.id === project.task.runtimeId
@@ -286,7 +294,7 @@ export function DesignsWorkspace({
             model.modelProvider === project.task.agentSettings.modelProvider)
       )
     : undefined;
-  const refineUnavailableReason = project
+  const refineUnavailableReason = project && !agentCheckedByHost
     ? !projectRuntime
       ? 'The agent for this Design is not available.'
       : !projectRuntime.preflight.readiness.canStart
@@ -365,8 +373,11 @@ export function DesignsWorkspace({
     workspace.style.setProperty('--design-files-width', `${filesWidth}px`);
   }, [historyWidth, renderedConversationWidth, filesWidth]);
 
-  const showCreate =
-    creatingBlank || (!loading && !error && designs.length === 0 && !project);
+  // Only where the page may create: This computer's form, or a runner's.
+  const showCreate = Boolean(onCreateDesign || runnerDesigns) &&
+    (creatingBlank || (!loading && !error && designs.length === 0 && !project));
+  // The page stands as its skeleton while it is read, and says so.
+  const reading = !showCreate && !error && loading;
 
   return (
     <main
@@ -376,8 +387,9 @@ export function DesignsWorkspace({
       }`}
       aria-label="Designs workspace"
     >
-      {historyModalOpen ? (
+      {historyScrim.mounted ? (
         <button
+          {...historyScrim.props}
           type="button"
           className="tm-designs-rail__scrim"
           aria-label="Dismiss Design history"
@@ -396,17 +408,19 @@ export function DesignsWorkspace({
         <header className="tm-listrail__head">
           <h2>Designs</h2>
           <div className="tm-listrail__head-actions">
-            <button
-              type="button"
-              className="tm-listrail__new"
-              onClick={() => {
-                setCreatingBlank(true);
-                if (historyModalOpen) onHistoryCollapsedChange?.(true);
-              }}
-            >
-              <UiPlusIcon />
-              <span>New</span>
-            </button>
+            {onCreateDesign || runnerDesigns ? (
+              <button
+                type="button"
+                className="tm-listrail__new"
+                onClick={() => {
+                  setCreatingBlank(true);
+                  if (historyModalOpen) onHistoryCollapsedChange?.(true);
+                }}
+              >
+                <UiPlusIcon />
+                <span>New</span>
+              </button>
+            ) : null}
             {historyModalOpen ? (
               <Tooltip label="Close Design history"><button
                 type="button"
@@ -445,16 +459,18 @@ export function DesignsWorkspace({
           ))}
         </div>
 
-        <nav className="tm-listrail__list" aria-label="Recent Designs">
-          {visibleDesigns.length === 0 ? (
+        <nav className="tm-listrail__list" aria-label="Recent Designs" aria-busy={loading && designs.length === 0 ? true : undefined}>
+          {visibleDesigns.length === 0 && loading && designs.length === 0 ? (
+            <Pending><ListRailRowsSkeleton /></Pending>
+          ) : visibleDesigns.length === 0 ? (
             <p className="tm-listrail__empty">
-              {designs.length === 0 ? 'No Designs yet' : 'No Designs match this view'}
+              {designs.length === 0 ? 'No Designs' : 'No Designs match this view'}
             </p>
           ) : (
             visibleDesigns.map((design) => {
               const displayStatus: DesignProjectStatus =
                 project?.design.id === design.id ? designProjectStatus(project) : design.status;
-              const status = designStatusView(displayStatus);
+              const status = design.stranded ?? designStatusView(displayStatus);
               const selected = !showCreate && activeDesignId === design.id;
               return (
                 <button
@@ -471,9 +487,13 @@ export function DesignsWorkspace({
                   <span className="tm-listrail__item-title">{design.title}</span>
                   <span className="tm-listrail__item-meta">
                     <span data-tone={status.tone}>{status.label}</span>
-                    <time dateTime={design.updatedAt}>
-                      {formatDesignUpdatedAt(design.updatedAt)}
-                    </time>
+                    {design.runnerName ? (
+                      <span className="tm-listrail__item-place" title={design.runnerName}>{design.runnerName}</span>
+                    ) : (
+                      <time dateTime={design.updatedAt}>
+                        {formatDesignUpdatedAt(design.updatedAt)}
+                      </time>
+                    )}
                   </span>
                 </button>
               );
@@ -496,27 +516,49 @@ export function DesignsWorkspace({
         />
       ) : null}
 
-      <section className="tm-designs-main" inert={historyModalOpen ? true : undefined}>
-        {showCreate ? (
-          <NewDesignForm
-            repositories={repositories}
-            onInspectRepository={onInspectRepository}
-            agentProfiles={agentProfiles}
+      <section className="tm-designs-main" inert={historyModalOpen ? true : undefined} aria-busy={reading || undefined}>
+        {showCreate ? (() => {
+          const done = () => setCreatingBlank(false);
+          // A composer shown for an empty list stays while it sends: a Design listed meanwhile, such as
+          // the place the hub reserves for it, does not take its place (DESIGN.md §6.3).
+          const hold = () => setCreatingBlank(true);
+          const sent = async (create: () => Promise<void>) => {
+            hold();
+            await create();
+            done();
+          };
+          return (
+            <NewDesign
+              head={(busy) => (
+                <header className="tm-design-create__intro">
+                  <div className="tm-design-create__intro-leading">
+                    <DesignHistoryToggle collapsed={historyCollapsed} onChange={onHistoryCollapsedChange} />
+                    <h1>New Design</h1>
+                  </div>
+                  {designs.length > 0 ? (
+                    <Tooltip label="Close new Design"><button type="button" className="tm-iconbtn" aria-label="Close new Design" disabled={busy} onClick={done}>
+                      <UiCloseIcon />
+                    </button></Tooltip>
+                  ) : null}
+                </header>
+              )}
+              {...(onCreateDesign ? { local: {
+                repositories, ...(onInspectRepository ? { onInspectRepository } : {}), agentProfiles, models, runtimes,
+                ...(defaultAgentSettings ? { defaultAgentSettings } : {}),
+                ...(onDiscoverAgentRuntimeModels ? { onDiscoverAgentRuntimeModels } : {}),
+                onStageAttachmentBatch, onDiscardAttachmentDraft, ...(onReadClipboardImage ? { onReadClipboardImage } : {}),
+                onCreate: (input) => sent(() => onCreateDesign(input))
+              } } : {})}
+              {...(runnerDesigns ? { runners: { ...runnerDesigns, onCreate: (input) => sent(() => runnerDesigns.onCreate(input)) } } : {})}
+            />
+          );
+        })() : stranded ? (
+          <WorkspaceState
+            title="Runner removed"
+            detail="This Design cannot continue"
             historyCollapsed={historyCollapsed}
-            canCancel={designs.length > 0}
-            models={models}
-            runtimes={runtimes}
-            defaultAgentSettings={defaultAgentSettings}
-            onDiscoverAgentRuntimeModels={onDiscoverAgentRuntimeModels}
-            onStageAttachmentBatch={onStageAttachmentBatch}
-            onDiscardAttachmentDraft={onDiscardAttachmentDraft}
-            onReadClipboardImage={onReadClipboardImage}
             onHistoryCollapsedChange={onHistoryCollapsedChange}
-            onCancel={() => setCreatingBlank(false)}
-            onCreate={async (input) => {
-              await onCreateDesign(input);
-              setCreatingBlank(false);
-            }}
+            action={stranded.action}
           />
         ) : error ? (
           <WorkspaceState
@@ -526,17 +568,20 @@ export function DesignsWorkspace({
             onHistoryCollapsedChange={onHistoryCollapsedChange}
             action={onRetryLoad ? { label: 'Try again', onClick: onRetryLoad } : undefined}
           />
-        ) : loading ? (
-          <div className="tm-designs-loading" role="status" aria-busy="true" aria-label="Loading Design">
-            <header className="tm-designs-header">
-              <DesignHistoryToggle collapsed={historyCollapsed} onChange={onHistoryCollapsedChange} />
-            </header>
-            <div className="tm-designs-loading__body">
-              <div className="tm-workspace-loading">
-                <span>Loading Design</span>
-              </div>
-            </div>
-          </div>
+        ) : reading ? (
+          <>
+            {/* Until the list is read, no Design is known to open: only the history toggle stands. */}
+            {activeDesignId ? (
+              <DesignHeader historyCollapsed={historyCollapsed} layout={renderedLayout} availableLayouts={contentLayout.availableModes}
+                filesOpen={filesOpen} {...(onHistoryCollapsedChange ? { onHistoryCollapsedChange } : {})} onLayoutChange={() => undefined}
+                onToggleFiles={() => undefined} onDuplicate={() => undefined} onArchive={() => undefined} onMenuOpenChange={setProjectMenuOpen} />
+            ) : (
+              <header className="tm-designs-header">
+                <div className="tm-designs-header__leading"><DesignHistoryToggle collapsed={historyCollapsed} onChange={onHistoryCollapsedChange} /></div>
+              </header>
+            )}
+            <Skeleton>{activeDesignId ? <DesignContentSkeleton layout={renderedLayout} /> : null}</Skeleton>
+          </>
         ) : !project ? (
           <WorkspaceState
             title="Select a Design"
@@ -559,25 +604,28 @@ export function DesignsWorkspace({
                 persistDesignLayout(nextLayout);
               }}
               onToggleFiles={() => setFilesOpen((open) => !open)}
-              onOpenInFinder={() => {
-                if (project.currentWorktree) {
-                  void onOpenDesignLocation(
-                    project.design.id,
-                    project.currentWorktree.id
-                  ).catch(() => undefined);
+              {...(onOpenDesignLocation ? {
+                onOpenInFinder: () => {
+                  if (project.currentWorktree) {
+                    void onOpenDesignLocation(
+                      project.design.id,
+                      project.currentWorktree.id
+                    ).catch(() => undefined);
+                  }
                 }
-              }}
+              } : {})}
+              extra={headerExtra}
               onDuplicate={() => {
                 const revision = project.revisions.at(-1);
                 if (revision) {
                   void onDuplicateDesign(project.design.id, revision.id).catch(() => undefined);
                 }
               }}
-              onRename={() => setRenameOpen(true)}
+              {...(onRenameDesign ? { onRename: () => setRenameOpen(true) } : {})}
               onArchive={() =>
                 void onArchiveDesign(project.design.id).catch(() => undefined)
               }
-              onDelete={() => setDeleteOpen(true)}
+              {...(onDeleteDesign ? { onDelete: () => setDeleteOpen(true) } : {})}
             />
             <div className="tm-designs-content">
             <div
@@ -661,14 +709,15 @@ export function DesignsWorkspace({
                   <DesignCanvas
                     key={project.design.id}
                     project={project}
-                    setup={project.repository.kind === 'USER_REGISTERED' && project.task.workflowPhase !== 'ARCHIVED' && onUpdateProject ? (
-                      <DesignRepositorySetup project={project} onUpdate={onUpdateProject} agent={previewAgent} proposals={previewProposals}
-                        onOpenLocation={() => project.currentWorktree ? onOpenDesignLocation(project.design.id, project.currentWorktree.id) : Promise.resolve()}
+                    setup={isWorkRepository(project.repository) && project.task.workflowPhase !== 'ARCHIVED' && onUpdateProject ? (
+                      <DesignRepositorySetup project={project} previewSetup={previewSetup} onUpdate={onUpdateProject} agent={previewAgent} proposals={previewProposals}
+                        {...(onOpenDesignLocation ? { onOpenLocation: () => project.currentWorktree ? onOpenDesignLocation(project.design.id, project.currentWorktree.id) : Promise.resolve() } : {})}
                         onModalOpenChange={setPreviewSetupModalOpen} />
                     ) : undefined}
                     conversationVisible={renderedLayout === 'split'}
                     setupRequired={Boolean(project.repositorySetup?.blocker) || (project.revisions.length === 0 && project.turns.some((turn) => !turn.runId && !turn.outcome))}
                     desktopAvailable={desktopCanvasAvailable}
+                    {...(frame ? { frame } : {})}
                     occluded={projectMenuOpen || canvasOccluded || historyModalOpen || deleteOpen || renameOpen || previewSetupModalOpen || attachmentPreviewOpen}
                     onShowCanvas={onShowCanvas}
                     onHideCanvas={onHideCanvas}
@@ -725,18 +774,18 @@ export function DesignsWorkspace({
         )}
       </section>
 
-      {deleteOpen && project ? (
+      <Presence>{deleteOpen && project && onDeleteDesign ? (
         <DeleteDesignDialog
           designTitle={project.design.title}
-          retainedWorkspace={project.repository.kind === 'USER_REGISTERED' ? project.currentWorktree?.worktreePath : undefined}
+          retainedWorkspace={isWorkRepository(project.repository) ? project.currentWorktree?.worktreePath : undefined}
           onCancel={() => setDeleteOpen(false)}
           onDelete={async (removeWorktree) => {
             await onDeleteDesign(project.design.id, removeWorktree);
             setDeleteOpen(false);
           }}
         />
-      ) : null}
-      {renameOpen && project ? (
+      ) : null}</Presence>
+      <Presence>{renameOpen && project && onRenameDesign ? (
         <RenameDesignDialog
           designTitle={project.design.title}
           onCancel={() => setRenameOpen(false)}
@@ -745,8 +794,40 @@ export function DesignsWorkspace({
             setRenameOpen(false);
           }}
         />
-      ) : null}
+      ) : null}</Presence>
     </main>
+  );
+}
+
+/** A Design's panes while it is read, in its own split: its conversation and composer, and its canvas's frame. */
+function DesignContentSkeleton({ layout }: { layout: DesignWorkspaceLayoutMode }) {
+  return (
+    <div className="tm-designs-content" aria-hidden="true">
+      <div className={`tm-designs-split tm-designs-split--${layout}`}>
+        {layout !== 'canvas' ? (
+          <div className="tm-designs-split__conversation">
+            <section className="tm-design-conversation">
+              <div className="tm-conversation tm-design-conversation__log"><div className="tm-conversation__viewport"><div className="tm-conversation__content">
+                <div className="tm-design-conversation__transcript"><ConversationSkeleton /></div>
+              </div></div></div>
+              <div className="tm-design-composer"><ComposerSkeleton /></div>
+            </section>
+          </div>
+        ) : null}
+        {layout === 'split' ? <span /> : null}
+        {layout !== 'chat' ? (
+          <div className="tm-designs-split__canvas">
+            <section className="tm-design-canvas">
+              <div className="tm-design-canvas__toolbar">
+                <span />
+                <div className="tm-design-canvas__tools" inert><DesignCanvasViewTools device="desktop" onDevice={() => undefined} /></div>
+              </div>
+              <div className="tm-design-canvas__stage"><div className="tm-design-canvas__viewport" /></div>
+            </section>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -764,9 +845,11 @@ function DesignHeader({
   onRename,
   onArchive,
   onDelete,
-  onMenuOpenChange
+  onMenuOpenChange,
+  extra
 }: {
-  project: DesignProjectDetail;
+  /** The Design; while it is read, its title and status stand as bones and its controls wait. */
+  project?: DesignProjectDetail;
   historyCollapsed: boolean;
   layout: DesignWorkspaceLayoutMode;
   availableLayouts: readonly DesignWorkspaceLayoutMode[];
@@ -774,16 +857,17 @@ function DesignHeader({
   onHistoryCollapsedChange?(collapsed: boolean): void;
   onLayoutChange(layout: DesignWorkspaceLayoutMode): void;
   onToggleFiles(): void;
-  onOpenInFinder(): void;
+  onOpenInFinder?(): void;
   onDuplicate(): void;
-  onRename(): void;
+  onRename?(): void;
   onArchive(): void;
-  onDelete(): void;
+  onDelete?(): void;
   onMenuOpenChange(open: boolean): void;
+  extra?: ReactNode;
 }) {
-  const status = designStatusView(designProjectStatus(project));
-  const revision = project.revisions.at(-1)?.ordinal;
-  const activeReferenceCount = project.references.filter((reference) => reference.state === 'ACTIVE').length;
+  const status = project ? designStatusView(designProjectStatus(project)) : undefined;
+  const revision = project?.revisions.at(-1)?.ordinal;
+  const activeReferenceCount = project?.references.filter((reference) => reference.state === 'ACTIVE').length;
   return (
     <header className="tm-designs-header">
       <div className="tm-designs-header__leading">
@@ -791,7 +875,7 @@ function DesignHeader({
           collapsed={historyCollapsed}
           onChange={onHistoryCollapsedChange}
         />
-        <div className="tm-designs-header__identity">
+        {project && status ? <div className="tm-designs-header__identity">
           <h1>{project.design.title}</h1>
           <p>
             <span className="tm-design-status" data-tone={status.tone}>
@@ -800,9 +884,11 @@ function DesignHeader({
             </span>
             {revision ? <span>Revision {revision}</span> : null}
           </p>
-        </div>
+        </div> : <Pending><div className="tm-designs-header__identity" aria-hidden="true"><h1><Bone size="medium" /></h1><p><Bone size="short" /></p></div></Pending>}
       </div>
-      <div className="tm-designs-header__actions">
+      {/* Known before the Design is read, its controls stand from the start and wait for it. */}
+      <div className="tm-designs-header__actions" inert={project ? undefined : true}>
+        {extra}
         <div className="segmented tm-design-layout" role="group" aria-label="Design layout">
           {availableLayouts.map((option) => (
             <Tooltip key={option} label={layoutLabel(option)}><button
@@ -828,402 +914,20 @@ function DesignHeader({
           {activeReferenceCount ? <span>{activeReferenceCount}</span> : null}
         </button>
         <DesignProjectMenu
-          title={project.design.title}
-          canOpenInFinder={project.currentWorktree?.status === 'PRESENT'}
-          canDuplicate={project.actions.canDuplicate}
-          canArchive={project.actions.canArchive}
-          canDelete={project.actions.canDelete}
-          onOpenInFinder={onOpenInFinder}
+          title={project?.design.title ?? ''}
+          canOpenInFinder={project?.currentWorktree?.status === 'PRESENT'}
+          canDuplicate={Boolean(project?.actions.canDuplicate)}
+          canArchive={Boolean(project?.actions.canArchive)}
+          canDelete={Boolean(project?.actions.canDelete)}
+          {...(onOpenInFinder ? { onOpenInFinder } : {})}
           onDuplicate={onDuplicate}
-          onRename={onRename}
+          {...(onRename ? { onRename } : {})}
           onArchive={onArchive}
-          onDelete={onDelete}
+          {...(onDelete ? { onDelete } : {})}
           onOpenChange={onMenuOpenChange}
         />
       </div>
     </header>
-  );
-}
-
-function NewDesignForm({
-  repositories,
-  onInspectRepository,
-  agentProfiles,
-  historyCollapsed,
-  canCancel,
-  models,
-  runtimes,
-  defaultAgentSettings,
-  onDiscoverAgentRuntimeModels,
-  onStageAttachmentBatch,
-  onDiscardAttachmentDraft,
-  onReadClipboardImage,
-  onHistoryCollapsedChange,
-  onCancel,
-  onCreate
-}: {
-  repositories: readonly import('../../shared/contracts').Repository[];
-  onInspectRepository?: DesignsWorkspaceProps['onInspectRepository'];
-  agentProfiles: readonly CustomAgentProfile[];
-  historyCollapsed: boolean;
-  canCancel: boolean;
-  models: AgentModel[];
-  runtimes: AgentRuntimeState[];
-  defaultAgentSettings?: AgentExecutionSettings;
-  onDiscoverAgentRuntimeModels?(runtimeId: string): Promise<void>;
-  onStageAttachmentBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
-  onDiscardAttachmentDraft(input: DiscardTaskAttachmentDraftRequest): Promise<void>;
-  onReadClipboardImage?(): Promise<ClipboardAttachmentImage | undefined>;
-  onHistoryCollapsedChange?(collapsed: boolean): void;
-  onCancel(): void;
-  onCreate(input: CreateDesignInput): Promise<void>;
-}) {
-  const [brief, setBrief] = useState('');
-  const [sourceKind, setSourceKind] = useState<'BLANK' | 'EXISTING_REPOSITORY'>('BLANK');
-  const [repositoryId, setRepositoryId] = useState('');
-  const [inspection, setInspection] = useState<import('../../shared/contracts').DesignRepositoryInspection>();
-  const [baseKey, setBaseKey] = useState('');
-  const [inspecting, setInspecting] = useState(false);
-  const repositoryOptions = useMemo(() => buildRepositoryOptions({
-    repositories: repositories.filter((item) => item.kind === 'USER_REGISTERED' && item.status === 'AVAILABLE'),
-    tasks: []
-  }), [repositories]);
-  const inspectionRequest = useRef(0);
-  const base = inspection?.bases.find((item) => (item.refName ?? 'HEAD') === baseKey);
-  const inspectRepository = async (id: string) => {
-    const request = ++inspectionRequest.current;
-    setRepositoryId(id);
-    setInspection(undefined);
-    setBaseKey('');
-    setInspecting(true);
-    setError(undefined);
-    try {
-      const next = await onInspectRepository?.(id);
-      if (request !== inspectionRequest.current) return;
-      setInspection(next);
-      setBaseKey(next?.bases[0]?.refName ?? 'HEAD');
-    } catch (caught) {
-      if (request === inspectionRequest.current) setError(caught instanceof Error ? caught.message : 'Could not inspect the repository.');
-    } finally {
-      if (request === inspectionRequest.current) setInspecting(false);
-    }
-  };
-
-  const [agentProfileId, setAgentProfileId] = useState<string>();
-  const [creationToken] = useState(() => crypto.randomUUID());
-  const selectableModels = supportedDesignModels(runtimes, models);
-  const preferredRuntimeId = defaultAgentSettings?.runtimeId;
-  const initialRuntimeId =
-    (selectableModels.some((model) => model.runtimeId === preferredRuntimeId)
-      ? preferredRuntimeId
-      : undefined) ??
-    selectableModels[0]?.runtimeId ??
-    runtimes[0]?.preflight.runtime.id ??
-    '';
-  const initialModel = selectModel(
-    selectableModels,
-    defaultAgentSettings?.model,
-    initialRuntimeId,
-    defaultAgentSettings?.modelProvider
-  );
-  const [runtimeId, setRuntimeId] = useState(initialRuntimeId);
-  const [modelId, setModelId] = useState(initialModel?.id ?? '');
-  const [reasoningEffort, setReasoningEffort] = useState<string | undefined>(() =>
-    initialModel
-      ? resolveReasoningEffort(
-          initialModel,
-          initialModel.designSupport?.defaultReasoningEffort ??
-            defaultAgentSettings?.reasoningEffort
-        )
-      : undefined
-  );
-  const [submitting, setSubmitting] = useState(false);
-  const [creationOutcomeUnknown, setCreationOutcomeUnknown] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  const submittingRef = useRef(false);
-  const availableRuntimeIds = new Set(
-    runtimes.map((runtime) => runtime.preflight.runtime.id)
-  );
-  const selectedRuntimeId = availableRuntimeIds.has(runtimeId)
-    ? runtimeId
-    : defaultAgentSettings?.runtimeId &&
-        availableRuntimeIds.has(defaultAgentSettings.runtimeId)
-      ? defaultAgentSettings.runtimeId
-      : runtimes[0]?.preflight.runtime.id ?? '';
-  const selectedModel =
-    selectableModels.find(
-      (model) => model.id === modelId && model.runtimeId === selectedRuntimeId
-    ) ?? selectModel(
-      selectableModels,
-      defaultAgentSettings?.model,
-      selectedRuntimeId,
-      defaultAgentSettings?.modelProvider
-    );
-  const selectedModelId = selectedModel?.id ?? '';
-  const selectedReasoningEffort =
-    resolveReasoningEffort(
-      selectedModel,
-      reasoningEffort ??
-        selectedModel?.designSupport?.defaultReasoningEffort ??
-        defaultAgentSettings?.reasoningEffort
-    ) ?? '';
-  const selectedRuntime = runtimes.find(
-    (runtime) => runtime.preflight.runtime.id === selectedRuntimeId
-  );
-  const selectedRuntimeUnavailableReason = selectedRuntime
-    ? designRuntimeUnavailableReason(selectedRuntime, models)
-    : undefined;
-  const attachmentsEnabled = Boolean(
-    selectedRuntime &&
-      selectedRuntime.preflight.capabilities.attachmentDelivery.maturity !== 'unsupported'
-  );
-  const composerLocked = submitting || creationOutcomeUnknown;
-  const attachments = useTaskAttachments({
-    enabled: attachmentsEnabled,
-    blocked: composerLocked,
-    model: selectedModel,
-    onStageBatch: onStageAttachmentBatch,
-    onDiscard: (draftId) => onDiscardAttachmentDraft({ draftId }),
-    onReadClipboardImage
-  });
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const nextBrief = brief.trim();
-    if (
-      !nextBrief ||
-      (sourceKind === 'EXISTING_REPOSITORY' && (!base || inspecting)) ||
-      !selectedRuntimeId ||
-      !selectedModel ||
-      selectedRuntimeUnavailableReason ||
-      submittingRef.current
-    ) return;
-    submittingRef.current = true;
-    setSubmitting(true);
-    setError(undefined);
-    let unchangedRetry = false;
-    try {
-      const attachmentDraftId = await attachments.prepareForCreate();
-      try {
-        await onCreate({
-          brief: nextBrief,
-          ...(sourceKind === 'EXISTING_REPOSITORY' && base ? { source: { kind: sourceKind, repositoryId, baseRef: base.refName, expectedBaseSha: base.sha } } : {}),
-          ...(agentProfileId ? { agentProfileId } : {}),
-          creationToken,
-          runtimeId: selectedRuntimeId,
-          model: selectedModel.model,
-          ...(selectedModel.modelProvider
-            ? { modelProvider: selectedModel.modelProvider }
-            : {}),
-          reasoningEffort: selectedReasoningEffort || undefined,
-          ...(attachmentDraftId ? { attachmentDraftId } : {})
-        });
-      } catch (caught) {
-        unchangedRetry = creationRequiresUnchangedRetry(caught);
-        await attachments.markCreateFailed(unchangedRetry);
-        if (unchangedRetry) setCreationOutcomeUnknown(true);
-        throw caught;
-      }
-      await attachments.finishAdoption();
-    } catch (caught) {
-      const detail = caught instanceof Error ? caught.message : 'Could not create the Design.';
-      setError(
-        unchangedRetry
-          ? `Design creation could not be confirmed. Retry unchanged to recover safely${
-              canCancel ? ', or close and check the Design list' : ''
-            }. ${detail}`
-          : detail
-      );
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="tm-design-create">
-      <form
-        className="tm-design-create__form"
-        onSubmit={(event) => void submit(event)}
-      >
-        <header className="tm-design-create__intro">
-          <div className="tm-design-create__intro-leading">
-            <DesignHistoryToggle
-              collapsed={historyCollapsed}
-              onChange={onHistoryCollapsedChange}
-            />
-            <h1>New Design</h1>
-          </div>
-          {canCancel ? (
-            <Tooltip label="Close new Design"><button
-              type="button"
-              className="tm-iconbtn"
-              aria-label="Close new Design"
-              disabled={submitting}
-              onClick={onCancel}
-            >
-              <UiCloseIcon />
-            </button></Tooltip>
-          ) : null}
-        </header>
-
-        <div className="tm-design-create__body">
-          <div className="tm-design-create__content">
-            <div className="segmented tm-design-create__source" role="group" aria-label="Design source" onKeyDown={(event) => {
-              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-              event.preventDefault();
-              const next = event.currentTarget.querySelector<HTMLButtonElement>('button[aria-pressed="false"]:not(:disabled)');
-              next?.focus();
-              next?.click();
-            }}>
-              {(['BLANK', 'EXISTING_REPOSITORY'] as const).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  className="segmented__btn"
-                  aria-pressed={sourceKind === kind}
-                  disabled={composerLocked}
-                  onClick={() => setSourceKind(kind)}
-                >
-                  {kind === 'BLANK' ? 'Blank' : 'Existing repository'}
-                </button>
-              ))}
-            </div>
-            {sourceKind === 'EXISTING_REPOSITORY' ? (
-              <div className="tm-design-create__repository">
-                <div className="field">
-                  <span>Repository</span>
-                  <RepositorySelect
-                    options={repositoryOptions}
-                    selectedId={repositoryId}
-                    disabled={composerLocked}
-                    ariaLabel="Design repository"
-                    onChange={(id) => void inspectRepository(id)}
-                  />
-                </div>
-                <div className="field">
-                  <label className="field__label" htmlFor="design-base">Base branch</label>
-                  <select id="design-base" aria-describedby="design-base-help" value={baseKey} disabled={composerLocked || inspecting || !inspection} onChange={(event) => setBaseKey(event.target.value)}>
-                    {inspecting ? <option value="">Loading branches…</option> : null}
-                    {!inspection && !inspecting ? <option value="">Select a repository first</option> : null}
-                    {inspection?.bases.map((item) => <option key={item.refName ?? 'HEAD'} value={item.refName ?? 'HEAD'}>{item.refName?.replace('refs/heads/', '') ?? 'Detached HEAD'} at {item.sha.slice(0, 8)}</option>)}
-                  </select>
-                  <small id="design-base-help">Uncommitted changes are not included.</small>
-                </div>
-              </div>
-            ) : null}
-
-            {/* The brief, the agent and the step are one composer, as on the
-                Agent tab before its first run. */}
-            <AttachmentComposerShell
-              attachments={attachments}
-              className="tm-design-create__composer"
-              attachmentLabel="Design references"
-              removeDisabled={composerLocked}
-              toolbarStart={<>
-                <AgentModelSelector
-                  label="Model"
-                  runtimeId={selectedRuntimeId}
-                  modelId={selectedModelId}
-                  reasoningEffort={selectedReasoningEffort}
-                  models={models}
-                  runtimes={runtimes}
-                  disabled={composerLocked}
-                  presentation="compact"
-                  showSelectionError={false}
-                  selectionUnavailable={
-                    !selectedRuntimeId ||
-                    !selectedModelId ||
-                    Boolean(selectedRuntimeUnavailableReason)
-                  }
-                  runtimeUnavailableReason={(runtime) =>
-                    designRuntimeUnavailableReason(runtime, models)
-                  }
-                  modelUnavailableReason={(model, runtime) =>
-                    designModelUnavailableReason(runtime, model)
-                  }
-                  onDiscoverModels={onDiscoverAgentRuntimeModels}
-                  onSelectionChange={(nextRuntimeId, nextModelId) => {
-                    setRuntimeId(nextRuntimeId);
-                    setModelId(nextModelId);
-                    const nextModel = selectableModels.find(
-                      (model) =>
-                        model.runtimeId === nextRuntimeId && model.id === nextModelId
-                    );
-                    setReasoningEffort(
-                      nextModel?.designSupport?.defaultReasoningEffort ??
-                        nextModel?.defaultReasoningEffort ??
-                        ''
-                    );
-                  }}
-                  onReasoningEffortChange={setReasoningEffort}
-                />
-                <AgentProfileSelect
-                  profiles={agentProfiles}
-                  value={agentProfileId}
-                  disabled={composerLocked}
-                  onChange={setAgentProfileId}
-                />
-              </>}
-              hint={
-                selectedRuntimeUnavailableReason ??
-                (!selectedRuntimeId || !selectedModelId ? 'No ready agent supports Design Mode.' : undefined) ??
-                (attachments.isReadingClipboardImage ? 'Reading clipboard image…' : undefined) ??
-                (!attachmentsEnabled ? 'Files are unavailable for this runtime' : undefined)
-              }
-              toolbarAction={
-                <button
-                  type="submit"
-                  className="primary-button button--sm"
-                  disabled={
-                    submitting ||
-                    brief.trim().length === 0 ||
-                    (sourceKind === 'EXISTING_REPOSITORY' && (!base || inspecting)) ||
-                    !selectedRuntimeId ||
-                    !selectedModelId ||
-                    Boolean(selectedRuntimeUnavailableReason) ||
-                    attachments.busy ||
-                    attachments.hasErrors ||
-                    Boolean(attachments.modelError)
-                  }
-                >
-                  {submitting
-                    ? 'Creating…'
-                    : creationOutcomeUnknown
-                      ? 'Retry creation'
-                      : 'Create Design'}
-                </button>
-              }
-            >
-              <label className="tm-visually-hidden" htmlFor="new-design-brief">Brief</label>
-              <textarea
-                id="new-design-brief"
-                className="tm-composer__input"
-                value={brief}
-                rows={8}
-                placeholder="Describe what you want to design or change"
-                disabled={composerLocked}
-                onChange={(event) => setBrief(event.target.value)}
-                onPaste={attachments.paste}
-                onKeyDown={(event) => {
-                  if (!event.nativeEvent.isComposing && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                    event.preventDefault();
-                    event.currentTarget.form?.requestSubmit();
-                  }
-                }}
-              />
-            </AttachmentComposerShell>
-
-            {attachments.overflowError || attachments.modelError ? (
-              <p className="task-attachment-message task-attachment-message--error" role="alert">
-                {attachments.overflowError ?? attachments.modelError}
-              </p>
-            ) : null}
-            {error ? <p className="tm-design-create__error" role="alert">{error}</p> : null}
-          </div>
-        </div>
-      </form>
-    </div>
   );
 }
 
@@ -1239,30 +943,23 @@ function RenameDesignDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(designTitle);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const rename = useAction();
+  const saving = Boolean(rename.running);
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef,
     initialFocusRef: inputRef,
     busy: saving,
     onClose: onCancel
   });
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!title.trim() || saving) return;
-    setSaving(true);
-    setError(undefined);
-    try {
-      await onRename(title);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not rename the Design.');
-      setSaving(false);
-    }
+    if (title.trim()) void rename.run(() => onRename(title));
   };
   return (
     <div
       ref={dialogRef}
-      className="tm-modal"
+      {...presence} className="tm-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="rename-design-title"
@@ -1275,7 +972,7 @@ function RenameDesignDialog({
         disabled={saving}
         onClick={onCancel}
       />
-      <form className="tm-modal__panel tm-design-delete tm-design-rename" onSubmit={(event) => void submit(event)}>
+      <form className="tm-modal__panel tm-design-delete tm-design-rename" onSubmit={submit}>
         <h3 id="rename-design-title">Rename Design</h3>
         <label className="tm-modal__field" htmlFor="rename-design-input">
           <span>Name</span>
@@ -1288,14 +985,12 @@ function RenameDesignDialog({
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
-        {error ? <p className="tm-error tm-modal__error" role="alert">{error}</p> : null}
+        <ActionError error={rename.error} className="tm-modal__error" />
         <div className="tm-modal__actions">
           <button type="button" className="outline-button" disabled={saving} onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="primary-button" disabled={saving || !title.trim()}>
-            {saving ? 'Saving…' : 'Rename'}
-          </button>
+          <ActionButton action={rename} type="submit" className="primary-button" label="Rename" busyLabel="Saving…" disabled={!title.trim()} />
         </div>
       </form>
     </div>
@@ -1315,10 +1010,10 @@ function DeleteDesignDialog({
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const deletingRef = useRef(false);
-  const [deleting, setDeleting] = useState(false);
+  const deletion = useAction();
+  const deleting = Boolean(deletion.running);
   const [removeWorktree, setRemoveWorktree] = useState(!retainedWorkspace);
-  const [error, setError] = useState<string | undefined>();
+  const presence = usePresenceProps();
   useDialogFocusBoundary({
     dialogRef,
     initialFocusRef: cancelRef,
@@ -1326,25 +1021,10 @@ function DeleteDesignDialog({
     onClose: onCancel
   });
 
-  const remove = async () => {
-    if (deletingRef.current) return;
-    deletingRef.current = true;
-    setDeleting(true);
-    setError(undefined);
-    try {
-      await onDelete(removeWorktree);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not delete the Design.');
-    } finally {
-      deletingRef.current = false;
-      setDeleting(false);
-    }
-  };
-
   return (
     <div
       ref={dialogRef}
-      className="tm-modal"
+      {...presence} className="tm-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-design-title"
@@ -1363,7 +1043,7 @@ function DeleteDesignDialog({
           <p>The repository and Design branch are kept. The workspace stays at <code>{retainedWorkspace}</code>.</p>
           <label><input type="checkbox" checked={removeWorktree} disabled={deleting} onChange={(event) => setRemoveWorktree(event.target.checked)} /> Also remove the workspace if it has no unsaved, untracked, or ignored files.</label>
         </> : <p>Task Monki removes the Design. It removes the managed workspace when that action is safe.</p>}
-        {error ? <p className="tm-error tm-modal__error" role="alert">{error}</p> : null}
+        <ActionError error={deletion.error} className="tm-modal__error" />
         <div className="tm-modal__actions">
           <button
             ref={cancelRef}
@@ -1374,9 +1054,7 @@ function DeleteDesignDialog({
           >
             Cancel
           </button>
-          <button type="button" className="danger-button" disabled={deleting} onClick={() => void remove()}>
-            {deleting ? 'Deleting…' : 'Delete Design'}
-          </button>
+          <ActionButton action={deletion} className="danger-button" label="Delete Design" busyLabel="Deleting…" onRun={() => onDelete(removeWorktree)} />
         </div>
       </div>
     </div>
@@ -1415,7 +1093,7 @@ function WorkspaceState({
   );
 }
 
-function DesignHistoryToggle({
+export function DesignHistoryToggle({
   collapsed,
   onChange
 }: {

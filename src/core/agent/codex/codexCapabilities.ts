@@ -116,5 +116,21 @@ export const CODEX_RUNTIME_DESCRIPTOR: AgentRuntimeDescriptor = {
   kind: 'APP_SERVER',
   transport: 'STDIO',
   lifecycleScope: 'APPLICATION',
-  startupPolicy: 'EAGER'
+  startupPolicy: 'EAGER',
+  billing: { provider: 'OpenAI', plan: 'ChatGPT' },
+  ways: [
+    { kind: 'chatgpt-plan', way: 'PLAN', signIn: ['BROWSER', 'DEVICE_CODE'] },
+    { kind: 'openai-key', way: 'KEY' },
+    { kind: 'system', way: 'OWN_LOGIN' }
+  ],
+  // Each runs a process outside the browser development server's loopback boundary.
+  options: [
+    {
+      id: 'webSearch', label: 'Internet access', type: 'choice', default: 'disabled', browserDev: false,
+      description: 'Live enables web search and internet access for Design commands. Cached search keeps Design commands offline.',
+      choices: [{ value: 'disabled', label: 'Off' }, { value: 'cached', label: 'Cached search' }, { value: 'live', label: 'Live' }]
+    },
+    { id: 'mcpServers', label: 'MCP servers', type: 'switch', default: 'off', browserDev: false },
+    { id: 'apps', label: 'Apps and connectors', type: 'switch', default: 'off', browserDev: false }
+  ]
 };

@@ -174,12 +174,9 @@ describe('AgentProfileCatalog', () => {
     expect(entries[1]?.resolvedSettings?.model).toBe('gpt-primary');
   });
 
-  it('does not reintroduce permanent adversarial roles when preparing new work', () => {
+  it('gives every profile the same contract, with no permanent adversarial role', () => {
     const profiles = new AgentProfileCatalog();
     expect(profiles.roleContract('builtin.skeptic')).toBe(profiles.roleContract('builtin.lead'));
-    for (const version of [1, 2, 3, 99]) {
-      expect(() => profiles.roleContract('builtin.skeptic', version)).toThrow('cannot start new work');
-    }
   });
 });
 

@@ -155,11 +155,11 @@ describe('AgentRuntimeRegistry', () => {
   });
 
   it('reports user-disabled runtimes without probing or discovering models', async () => {
-    const adapter = runtime('cursor-agent-acp');
-    const registry = new AgentRuntimeRegistry([adapter], 'cursor-agent-acp');
+    const adapter = runtime('grok-acp');
+    const registry = new AgentRuntimeRegistry([adapter], 'grok-acp');
 
     const catalog = await registry.getCatalog({
-      disabledRuntimeIds: new Set(['cursor-agent-acp'])
+      disabledRuntimeIds: new Set(['grok-acp'])
     });
 
     expect(catalog.runtimes[0]).toMatchObject({
@@ -184,11 +184,11 @@ describe('AgentRuntimeRegistry', () => {
 
   it('runs provider discovery only for an explicit catalog request', async () => {
     const discoverModels = vi.fn().mockResolvedValue(undefined);
-    const adapter = runtime('cursor-agent-acp', { discoverModels });
+    const adapter = runtime('grok-acp', { discoverModels });
     const unrelated = runtime('unrelated-runtime');
     const registry = new AgentRuntimeRegistry(
       [adapter, unrelated],
-      'cursor-agent-acp'
+      'grok-acp'
     );
 
     await registry.getCatalog();
@@ -196,26 +196,26 @@ describe('AgentRuntimeRegistry', () => {
     vi.mocked(adapter.listModels).mockClear();
     vi.mocked(unrelated.listModels).mockClear();
 
-    const runtimeState = await registry.discoverAgentRuntimeModels('cursor-agent-acp');
+    const runtimeState = await registry.discoverAgentRuntimeModels('grok-acp');
 
     expect(discoverModels).toHaveBeenCalledOnce();
     expect(adapter.listModels).toHaveBeenCalledOnce();
     expect(unrelated.listModels).not.toHaveBeenCalled();
     expect(runtimeState.models).toEqual([
-      expect.objectContaining({ runtimeId: 'cursor-agent-acp' })
+      expect.objectContaining({ runtimeId: 'grok-acp' })
     ]);
   });
 
   it('rejects explicit discovery for disabled and unknown runtimes', async () => {
     const discoverModels = vi.fn().mockResolvedValue(undefined);
-    const adapter = runtime('cursor-agent-acp', { discoverModels });
-    const registry = new AgentRuntimeRegistry([adapter], 'cursor-agent-acp');
+    const adapter = runtime('grok-acp', { discoverModels });
+    const registry = new AgentRuntimeRegistry([adapter], 'grok-acp');
 
     await expect(
-      registry.discoverAgentRuntimeModels('cursor-agent-acp', {
-        disabledRuntimeIds: new Set(['cursor-agent-acp'])
+      registry.discoverAgentRuntimeModels('grok-acp', {
+        disabledRuntimeIds: new Set(['grok-acp'])
       })
-    ).rejects.toThrow('cursor-agent-acp is disabled');
+    ).rejects.toThrow('grok-acp is disabled');
     await expect(registry.discoverAgentRuntimeModels('unknown')).rejects.toThrow(
       'Agent runtime is not registered: unknown'
     );
@@ -228,7 +228,8 @@ describe('AgentRuntimeRegistry', () => {
       displayName: 'Grok Build',
       kind: 'ACP_AGENT',
       transport: 'STDIO',
-      lifecycleScope: 'APPLICATION'
+      lifecycleScope: 'APPLICATION',
+      ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
     };
     const capabilities = unsupportedCapabilities(descriptor.id);
     let preflight = {
@@ -322,6 +323,27 @@ describe('AgentRuntimeRegistry', () => {
   });
 });
 
+describe('AgentRuntimeRegistry connection models', () => {
+  it('keeps a connection\'s models, without an error, while its process waits to restart', async () => {
+    const restarting = Object.assign(new Error('Claude restarts this connection\'s process with its new key once its turns end.'), { name: 'TurnCapacityError' });
+    const listModels = vi.fn()
+      .mockResolvedValueOnce([model('codex')])
+      .mockRejectedValueOnce(restarting)
+      .mockRejectedValueOnce(new Error('The connection\'s process could not start.'));
+    const adapter = runtime('codex', {
+      connections: { listModels, readAccount: vi.fn(), startSignIn: vi.fn(), signOut: vi.fn(), stopConnection: vi.fn(), ownInstall: vi.fn() }
+    });
+    const registry = new AgentRuntimeRegistry([adapter], 'codex');
+    const launch = { connectionId: 'conn-1', kind: 'openai-key' as const };
+    expect(await registry.readConnectionModels(adapter, launch)).toMatchObject({ models: [expect.objectContaining({ connectionId: 'conn-1' })] });
+    const kept = registry.getConnectionCatalogs();
+    expect(await registry.readConnectionModels(adapter, launch)).toBe('BUSY');
+    expect(registry.getConnectionCatalogs()).toEqual(kept);
+    // Any other failure is the catalog's error, over the models kept.
+    expect(await registry.readConnectionModels(adapter, launch)).toMatchObject({ error: 'The connection\'s process could not start.', models: kept[0]!.models });
+  });
+});
+
 function runtime(
   runtimeId: string,
   overrides: Partial<AgentRuntimeAdapter> = {}
@@ -330,8 +352,9 @@ function runtime(
     id: runtimeId,
     displayName: runtimeId,
     kind: 'ACP_AGENT',
-    transport: 'IN_PROCESS',
-    lifecycleScope: 'APPLICATION'
+    transport: 'STDIO',
+    lifecycleScope: 'APPLICATION',
+    ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
   };
   const capabilities = unsupportedCapabilities(runtimeId);
   const adapter: AgentRuntimeAdapter = {

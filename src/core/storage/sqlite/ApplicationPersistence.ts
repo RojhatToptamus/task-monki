@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { TaskAgentRuntimeAccess } from '../../agent/AgentRuntimeStore';
+import { SqliteConnectionStore } from './SqliteConnectionStore';
 import { SqliteDesignDraftStore } from '../../design/DesignDraftStore';
 import { AppSettingsStore } from '../../settings/AppSettingsStore';
 import { ensurePrivateDirectory } from '../../filesystem/secureFilesystem';
@@ -20,7 +21,7 @@ import {
   type RestoreResult,
   type VerifiedBackup
 } from './BackupRestoreService';
-import { APP_DATABASE_APPLICATION_ID } from './DatabaseMigrations';
+import { APP_DATABASE_APPLICATION_ID } from './DatabaseSchema';
 import { ManagedFileStore } from './ManagedFileStore';
 import { SqliteDiscourseStore } from './SqliteDiscourseStore';
 import { SqlitePersistenceError } from './SqliteErrors';
@@ -48,6 +49,11 @@ export interface ApplicationPersistencePaths {
   designWorktreeRoot: string;
   backupsRoot: string;
   ownershipLeasePath: string;
+  /**
+   * Each connection's own home, `<profile>/connections/<connectionId>/`: the runtime's
+   * sign-in, outside `storage`, so profile backups leave it out.
+   */
+  connectionsRoot: string;
 }
 
 export interface OpenApplicationPersistenceOptions {
@@ -71,6 +77,7 @@ export class ApplicationPersistence {
   readonly discourse: SqliteDiscourseStore;
   readonly settings: AppSettingsStore;
   readonly designDrafts: SqliteDesignDraftStore;
+  readonly connections: SqliteConnectionStore;
   readonly backups: BackupRestoreService;
 
   private closeWork?: Promise<void>;
@@ -87,6 +94,7 @@ export class ApplicationPersistence {
       discourse: SqliteDiscourseStore;
       settings: AppSettingsStore;
       designDrafts: SqliteDesignDraftStore;
+      connections: SqliteConnectionStore;
       backups: BackupRestoreService;
     }
   ) {
@@ -98,6 +106,7 @@ export class ApplicationPersistence {
     this.discourse = resources.discourse;
     this.settings = resources.settings;
     this.designDrafts = resources.designDrafts;
+    this.connections = resources.connections;
     this.backups = resources.backups;
   }
 
@@ -125,20 +134,7 @@ export class ApplicationPersistence {
       await managedFiles.cleanupStaleTemporaryFiles();
       database = await AppDatabase.open(paths.databasePath, {
         acquireLease: false,
-        ownershipLeasePath: paths.ownershipLeasePath,
-        beforeSchemaUpgrade: async ({ database: upgrading }) => {
-          const backup = createLiveBackupService(
-            paths,
-            options.appVersion,
-            upgrading,
-            managedFiles
-          );
-          try {
-            await backup.createBackup('PRE_UPGRADE');
-          } finally {
-            await backup.close();
-          }
-        }
+        ownershipLeasePath: paths.ownershipLeasePath
       });
       database.checkIntegrity('quick');
 
@@ -155,13 +151,19 @@ export class ApplicationPersistence {
       const discourse = new SqliteDiscourseStore(database, managedFiles);
       const settings = new AppSettingsStore(database);
       const designDrafts = new SqliteDesignDraftStore(database);
-      const backups = createLiveBackupService(
-        paths,
-        options.appVersion,
+      const connections = new SqliteConnectionStore(database);
+      const backups = new BackupRestoreService({
+        storageRoot: paths.storageRoot,
+        backupsRoot: paths.backupsRoot,
+        applicationId: APP_DATABASE_APPLICATION_ID,
+        appVersion: options.appVersion,
         database,
         managedFiles,
-        () => agentRuntime.flushProtocolJournals()
-      );
+        flushProtocolJournals: () => agentRuntime.flushProtocolJournals(),
+        assertRestoreAllowed: async () => {
+          throw new Error('Close application persistence before restoring a backup.');
+        }
+      });
 
       const persistence = new ApplicationPersistence(paths, ownershipLease, {
         database,
@@ -172,6 +174,7 @@ export class ApplicationPersistence {
         discourse,
         settings,
         designDrafts,
+        connections,
         backups
       });
       try {
@@ -412,27 +415,7 @@ export function resolveApplicationPersistencePaths(
     designRepositoryRoot: path.join(storageRoot, 'design-repositories'),
     designWorktreeRoot: path.join(storageRoot, 'design-worktrees'),
     backupsRoot: path.join(resolvedProfileRoot, BACKUPS_DIRECTORY),
-    ownershipLeasePath: path.join(resolvedProfileRoot, OWNERSHIP_LEASE_FILE)
+    ownershipLeasePath: path.join(resolvedProfileRoot, OWNERSHIP_LEASE_FILE),
+    connectionsRoot: path.join(resolvedProfileRoot, 'connections')
   };
-}
-
-function createLiveBackupService(
-  paths: ApplicationPersistencePaths,
-  appVersion: string,
-  database: AppDatabase,
-  managedFiles: ManagedFileStore,
-  flushProtocolJournals?: () => Promise<void>
-): BackupRestoreService {
-  return new BackupRestoreService({
-    storageRoot: paths.storageRoot,
-    backupsRoot: paths.backupsRoot,
-    applicationId: APP_DATABASE_APPLICATION_ID,
-    appVersion,
-    database,
-    managedFiles,
-    flushProtocolJournals,
-    assertRestoreAllowed: async () => {
-      throw new Error('Close application persistence before restoring a backup.');
-    }
-  });
 }

@@ -43,7 +43,8 @@
       }
       if (el.matches('button, [role="button"], input:not([type="checkbox"]):not([type="radio"]), select')) {
         const height = Math.round(box.height);
-        if (!controlHeights.has(height)) flag('control height', height, el);
+        // A tab spans its bar: a toolbar under a head is `--h-bar` 40 (DESIGN.md §3).
+        if (!controlHeights.has(height) && !(height === 40 && el.matches('[role="tab"]'))) flag('control height', height, el);
         const icon = el.querySelector(':scope > svg');
         if (icon && !el.textContent.trim()) {
           const glyph = icon.getBoundingClientRect();

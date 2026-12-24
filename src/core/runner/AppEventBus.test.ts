@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppEventBus } from './AppEventBus';
 
 describe('AppEventBus ownership', () => {
-  it('normalizes legacy task events to an explicit task scope', () => {
+  it('gives a task event the scope of its task', () => {
     const bus = new AppEventBus();
     const listener = vi.fn();
     bus.on(listener);
@@ -20,7 +20,7 @@ describe('AppEventBus ownership', () => {
     );
   });
 
-  it('preserves discourse scope while using a compatibility routing key', () => {
+  it('keeps the own scope of a discourse event beside its routing key', () => {
     const bus = new AppEventBus();
     const listener = vi.fn();
     bus.on(listener);

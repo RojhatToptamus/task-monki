@@ -1,7 +1,7 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isMap, isScalar, parseDocument } from 'yaml';
 import type { PreviewProjectFact } from '../../shared/applicationPreview';
+import { ContainedFileError, openContainedFile, readContainedFile } from './containedFile';
 
 const MAX_FILE_BYTES = 256 * 1024;
 const MANIFEST_FOLDERS = ['.', 'web', 'client', 'frontend', 'app', 'apps/web'];
@@ -42,10 +42,12 @@ const OTHER_MANIFESTS: Array<[string, string]> = [
  * What the project files say about running it, before anything runs: the application and its
  * command, how dependencies install, which environment keys it reads, and which services a
  * Compose file defines. Only environment key names are returned; template values never leave this reader.
+ * A file is read only as a regular file inside the project: one reached through a link out of it,
+ * or a FIFO or device, says nothing.
  */
 export async function readPreviewProjectFacts(projectDirectory: string): Promise<PreviewProjectFact[]> {
   const facts: PreviewProjectFact[] = [];
-  const read = (relative: string) => readBounded(path.join(projectDirectory, relative));
+  const read = (relative: string) => readBounded(projectDirectory, relative);
   for (const folder of MANIFEST_FOLDERS) {
     const relative = path.posix.join(folder, 'package.json');
     const manifest = parseJson(await read(relative));
@@ -87,8 +89,7 @@ function applicationDetail(manifest: Manifest, folder: string): string {
 async function dependenciesDetail(manifest: Manifest, root: string, folder: string) {
   const lockfile = (await Promise.all(LOCKFILES.map(async ([file, manager]) => {
     const relative = path.posix.join(folder, file);
-    const stat = await fs.lstat(path.join(root, relative)).catch(() => undefined);
-    return stat?.isFile() ? [relative, manager] as const : undefined;
+    return await holdsFile(root, relative) ? [relative, manager] as const : undefined;
   }))).find((entry) => entry);
   const declared = manifest.packageManager?.match(/^([a-z]+)/)?.[1];
   const manager = declared ?? lockfile?.[1] ?? 'npm';
@@ -132,8 +133,20 @@ function parseJson(text: string | undefined): Manifest | undefined {
   }
 }
 
-async function readBounded(file: string): Promise<string | undefined> {
-  const stat = await fs.lstat(file).catch(() => undefined);
-  if (!stat?.isFile() || stat.size > MAX_FILE_BYTES) return undefined;
-  return fs.readFile(file, 'utf8').catch(() => undefined);
+/** A project file's text, read only as a regular file inside the project (`readContainedFile`); anything else says nothing. */
+async function readBounded(root: string, relative: string): Promise<string | undefined> {
+  return readContainedFile(root, relative, MAX_FILE_BYTES).catch((error: unknown) => {
+    if (error instanceof ContainedFileError) return undefined;
+    throw error;
+  });
+}
+
+/** Whether the project holds `relative` as a regular file inside it. */
+async function holdsFile(root: string, relative: string): Promise<boolean> {
+  const handle = await openContainedFile(root, relative).catch((error: unknown) => {
+    if (error instanceof ContainedFileError) return undefined;
+    throw error;
+  });
+  await handle?.close();
+  return Boolean(handle);
 }

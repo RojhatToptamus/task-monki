@@ -1,8 +1,8 @@
+import { systemConnectionId } from '../../shared/connections';
 import crypto, { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { canonicalPath } from '../filesystem/secureFilesystem';
 import type {
-  AgentGoalSnapshotRecord,
   AgentItemRecord,
   AgentProtocolMessageReference,
   AgentRunMode,
@@ -22,7 +22,6 @@ import {
   type AgentRuntimeArtifactKind,
   type AgentRuntimeArtifactRecord,
   type AgentRuntimeEventRecord,
-  type AgentRuntimeGoalSnapshotRecord,
   type AgentRuntimeInteractionRecord,
   type AgentRuntimeItemRecord,
   type AgentRuntimePlanRevisionRecord,
@@ -50,7 +49,6 @@ import type {
   AgentRuntimeStore,
   CreateTaskRuntimeRunInput,
   CreateTaskRuntimeSessionInput,
-  CreateRuntimeGoalSnapshotInput,
   CreateRuntimeInteractionInput,
   CreateRuntimeItemInput,
   CreateRuntimePlanRevisionInput,
@@ -72,6 +70,7 @@ import type {
 } from '../agent/AgentRuntimeStore';
 import type { ArtifactRecord, DomainEvent, RunRecord } from '../../shared/contracts';
 import { reduceRun } from '../projection/reducer';
+import { createDomainEvent } from './domainEvent';
 import type {
   AppDatabase,
   AppDatabaseTransaction,
@@ -93,7 +92,6 @@ const TELEMETRY_KINDS = new Set<AgentRuntimeTelemetryKind>([
   'SERVER',
   'ITEM',
   'INTERACTION',
-  'GOAL',
   'PLAN',
   'USAGE',
   'SETTINGS',
@@ -111,7 +109,6 @@ const RUNTIME_EVENT_TYPES = new Set<AgentRuntimeEventRecord['type']>([
   'ITEM_UPSERTED',
   'INTERACTION_CREATED',
   'INTERACTION_UPDATED',
-  'GOAL_RECORDED',
   'PLAN_RECORDED',
   'USAGE_RECORDED',
   'SETTINGS_RECORDED',
@@ -138,7 +135,6 @@ const ATTACHMENT_TRANSPORTS = new Set([
   'native-image',
   'native-file',
   'embedded-resource',
-  'text-block',
   'managed-path'
 ] as const);
 const ATTACHMENT_CORRELATION_KINDS = new Set([
@@ -1959,44 +1955,6 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
     );
   }
 
-  async recordGoalSnapshot(
-    input: CreateRuntimeGoalSnapshotInput
-  ): Promise<AgentRuntimeGoalSnapshotRecord> {
-    return this.mutate((draft) => {
-      const session = requireOwnedSession(draft, input.owner, input.sessionId);
-      const fingerprint = requestFingerprint(input);
-      const replay = replayImmutableRecord(
-        draft.goalSnapshots,
-        input.owner,
-        input.clientOperationId,
-        fingerprint,
-        'goal snapshot'
-      );
-      if (replay) return replay;
-      assertOptionalProtocolReference(draft, input.rawMessage, undefined, 'goal snapshot', undefined, session);
-      const stored = immutableObservation(
-        input,
-        this.createId(),
-        fingerprint,
-        this.now()
-      ) as AgentRuntimeGoalSnapshotRecord;
-      draft.goalSnapshots.push(stored);
-      appendTypedRecordEvent(draft, this.createId, stored, 'GOAL_RECORDED');
-      return stored;
-    });
-  }
-
-  async getLatestGoalSnapshot(
-    sessionId: string
-  ): Promise<AgentRuntimeGoalSnapshotRecord | undefined> {
-    await this.init();
-    return clone(
-      this.state.goalSnapshots
-        .filter((record) => record.sessionId === sessionId)
-        .sort((left, right) => right.observedAt.localeCompare(left.observedAt))[0]
-    );
-  }
-
   async recordPlanRevision(
     input: CreateRuntimePlanRevisionInput
   ): Promise<AgentRuntimePlanRevisionRecord> {
@@ -2261,12 +2219,26 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       async createInteractionRequest(input, operationId) {
         const run = await store.requireTaskRun(input.runId);
         assertProjectedInteractionOwnership(input, run);
-        const stored = await store.createInteraction({
-          ...clone(input),
-          owner: clone(run.owner),
-          clientOperationId: operationId
+        const apply = () => store.database.write(async () => {
+          const stored = await store.createInteraction({
+            ...clone(input),
+            owner: clone(run.owner),
+            clientOperationId: operationId
+          });
+          // A request the person can answer is the task's own wait, whatever the runtime, so
+          // its card and the Inbox show it until the request resolves. One with no answer for
+          // the person leaves the task as it was: Codex and OpenCode answer it at once.
+          if (stored.status === 'PENDING' && stored.allowedActions.length > 0) {
+            const event = interactionRequestedEvent(stored, run);
+            const eventOperationId = `interaction-requested:${requestFingerprint({ operationId })}`;
+            await store.applyTaskRuntimeEventInternal(event, undefined, eventOperationId);
+            await eventSink?.(event, eventOperationId);
+          }
+          return projectTaskInteraction(stored, store.state);
         });
-        return projectTaskInteraction(stored, store.state);
+        return eventSink?.withTaskMutation
+          ? eventSink.withTaskMutation(apply)
+          : apply();
       },
       async transitionInteractionRequest(
         id,
@@ -2286,21 +2258,6 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
           operationId
         );
         return projectTaskInteraction(stored, store.state);
-      },
-      async getLatestAgentGoalSnapshot(sessionId) {
-        const session = await store.requireTaskSession(sessionId);
-        const record = await store.getLatestGoalSnapshot(session.id);
-        return record ? projectTaskGoal(record, session) : undefined;
-      },
-      async recordAgentGoalSnapshot(record, operationId) {
-        const session = await store.requireTaskSession(record.sessionId);
-        assertProjectedSessionObservation(record, session);
-        const stored = await store.recordGoalSnapshot({
-          ...clone(record),
-          owner: clone(session.owner),
-          clientOperationId: operationId
-        });
-        return projectTaskGoal(stored, session);
       },
       async recordAgentPlanRevision(record, operationId) {
         const run = await store.requireTaskRun(record.runId);
@@ -2477,7 +2434,9 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
         iterationId: input.iterationId,
         worktreeId: input.worktreeId,
         worktreePath: input.worktreePath
-      }
+      },
+      ...(input.connectionId ? { connectionId: input.connectionId } : {}),
+      ...(input.accountHash ? { accountHash: input.accountHash } : {})
     });
     return projectTaskSession(session);
   }
@@ -2542,6 +2501,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
           instructionProfile: input.instructionProfile,
           clientToolGrants: input.clientToolGrants,
           attachmentSelection: input.attachmentSelection,
+          ...(input.billing ? { billing: clone(input.billing) } : {}),
           taskDetails: {
             retryOfRunId: input.retryOfRunId,
             continuedFromRunId: input.continuedFromRunId,
@@ -2755,7 +2715,10 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
             recordRevision: 1,
             createdAt: now,
             updatedAt: now,
-            taskContext: clone(parent.taskContext)
+            taskContext: clone(parent.taskContext),
+            // A provider's child runs on its parent's connection and account.
+            ...(parent.connectionId ? { connectionId: parent.connectionId } : {}),
+            ...(parent.accountHash ? { accountHash: parent.accountHash } : {})
           };
       if (existing) replaceSession(draft, stored);
       else draft.sessions.push(stored);
@@ -3648,6 +3611,33 @@ function appendEvent(
   }
 }
 
+/**
+ * The connection a new session runs on, fixed for its life: the one it names, else its
+ * settings', else, for a fork or a child, its parent's, which also gives it its parent's account.
+ * None is the runtime's system connection.
+ */
+function sessionConnection(
+  draft: AgentRuntimeStoreState,
+  input: CreateRuntimeSessionInput
+): Pick<AgentRuntimeSessionRecord, 'connectionId' | 'accountHash'> {
+  const stored = (connectionId: string | undefined) =>
+    connectionId === undefined || connectionId === systemConnectionId(input.runtimeId) ? undefined : connectionId;
+  const named = stored(input.connectionId);
+  const settings = stored(input.requestedSettings.connectionId);
+  if (input.connectionId !== undefined && input.requestedSettings.connectionId !== undefined && named !== settings) {
+    throw new Error('A session\'s connection disagrees with its settings.');
+  }
+  const parentId = input.parentSessionId ?? input.forkedFromSessionId;
+  const parent = parentId ? draft.sessions.find((session) => session.id === parentId) : undefined;
+  const fromParent = input.connectionId === undefined && input.requestedSettings.connectionId === undefined && parent?.runtimeId === input.runtimeId;
+  const connectionId = fromParent ? parent?.connectionId : named ?? settings;
+  const accountHash = input.accountHash ?? (fromParent ? parent?.accountHash : undefined);
+  return {
+    ...(connectionId ? { connectionId } : {}),
+    ...(accountHash ? { accountHash } : {})
+  };
+}
+
 function insertRuntimeSession(
   draft: AgentRuntimeStoreState,
   input: CreateRuntimeSessionInput,
@@ -3680,8 +3670,10 @@ function insertRuntimeSession(
   if (draft.sessions.length >= AGENT_RUNTIME_LIMITS.maxSessions) {
     throw new Error('Agent runtime session limit reached.');
   }
+  const { connectionId: _named, accountHash: _account, ...rest } = clone(input);
   const session: AgentRuntimeSessionRecord = {
-    ...clone(input),
+    ...rest,
+    ...sessionConnection(draft, input),
     requestFingerprint: fingerprint,
     recordRevision: 1,
     createdAt: now,
@@ -4012,7 +4004,6 @@ function emptyState(): AgentRuntimeStoreState {
     telemetryRecords: [],
     items: [],
     interactions: [],
-    goalSnapshots: [],
     planRevisions: [],
     usageSnapshots: [],
     settingsObservations: [],
@@ -4060,24 +4051,25 @@ function taskSessionCwdMatches(session: AgentRuntimeSessionRecord): boolean {
 }
 
 /**
- * A side question can read a disposable read-only snapshot of its task worktree instead of
- * the live checkout. Its only read root names that snapshot and the task worktree it copies;
- * provider subagents inherit that context. The comparison is lexical: the snapshot is
- * removed when its thread ends. Snapshots are laid out as `<snapshot root>/<taskId>/<threadId>`
- * (ReadOnlySnapshotService), so the root must sit in a folder named for the session's task.
- * The snapshot root itself is runtime configuration and the profile can move, so admission
- * checks it (AgentOrchestrator) and loading does not.
+ * A side question can read a disposable read-only snapshot of its task worktree instead of the live
+ * checkout. Its only read root names that snapshot and the task worktree it copies; provider
+ * subagents inherit that context. The comparison is lexical: the snapshot is removed when its
+ * thread ends. A snapshot sits at `<snapshot root>/<taskId>/<threadId>` (ReadOnlySnapshotService),
+ * so the root must sit in a folder named for the session's task. The snapshot root itself is runtime
+ * configuration and the profile can move, so admission checks it (AgentOrchestrator) and loading
+ * does not.
  */
 function readsTaskWorktreeSnapshot(session: AgentRuntimeSessionRecord): boolean {
+  const { owner } = session;
   const roots = session.executionContext.readRoots;
   const snapshot = roots[0] ? path.resolve(roots[0].canonicalPath) : undefined;
   return (
     roots.length === 1 &&
     roots[0]!.kind === 'WORKTREE_SNAPSHOT' &&
     roots[0]!.entityId === session.taskContext?.worktreeId &&
-    session.owner.kind === 'TASK' &&
+    owner.kind === 'TASK' &&
     snapshot !== undefined &&
-    path.basename(path.dirname(snapshot)) === session.owner.taskId &&
+    path.basename(path.dirname(snapshot)) === owner.taskId &&
     snapshot === path.resolve(session.executionContext.primaryCwd)
   );
 }
@@ -4111,7 +4103,6 @@ function validateState(state: AgentRuntimeStoreState): void {
     !Array.isArray(state.telemetryRecords) ||
     !Array.isArray(state.items) ||
     !Array.isArray(state.interactions) ||
-    !Array.isArray(state.goalSnapshots) ||
     !Array.isArray(state.planRevisions) ||
     !Array.isArray(state.usageSnapshots) ||
     !Array.isArray(state.settingsObservations) ||
@@ -4316,7 +4307,6 @@ function validateState(state: AgentRuntimeStoreState): void {
   }
   validateItems(state, sessions, runs);
   validateInteractions(state, sessions, runs);
-  validateGoalSnapshots(state, sessions);
   validatePlanRevisions(state, sessions, runs);
   validateUsageSnapshots(state, sessions, runs);
   validateSettingsObservations(state, sessions, runs);
@@ -4366,7 +4356,6 @@ function typedRecordCount(state: AgentRuntimeStoreState): number {
   return (
     state.items.length +
     state.interactions.length +
-    state.goalSnapshots.length +
     state.planRevisions.length +
     state.usageSnapshots.length +
     state.settingsObservations.length +
@@ -4458,23 +4447,6 @@ function validateInteractions(
       }
       activeProviderIds.add(key);
     }
-  }
-}
-
-function validateGoalSnapshots(
-  state: AgentRuntimeStoreState,
-  sessions: ReadonlyMap<string, AgentRuntimeSessionRecord>
-): void {
-  uniqueIds(state.goalSnapshots, 'goal snapshots');
-  for (const record of state.goalSnapshots) {
-    assertTypedSessionRecord(record, sessions, 'goal snapshot');
-    requireTimestamp(record.observedAt);
-    if (record.providerCreatedAt) requireTimestamp(record.providerCreatedAt);
-    if (record.providerUpdatedAt) requireTimestamp(record.providerUpdatedAt);
-    if (!record.taskGoalHash || !record.syncState || !record.source) {
-      throw new Error('Agent runtime goal snapshot metadata is invalid.');
-    }
-    if (record.rawMessage) assertProtocolReferenceShape(record.rawMessage);
   }
 }
 
@@ -4678,10 +4650,6 @@ function projectTaskRuntimeSnapshot(
     agentItems: state.items
       .filter((record) => record.owner.kind === 'TASK')
       .map((record) => projectTaskItem(record, requireMappedRun(runById, record.runId))),
-    agentGoalSnapshots: [...state.goalSnapshots]
-      .reverse()
-      .filter((record) => record.owner.kind === 'TASK')
-      .map((record) => projectTaskGoal(record, requireMappedSession(sessionById, record.sessionId))),
     agentPlanRevisions: [...state.planRevisions]
       .reverse()
       .filter((record) => record.owner.kind === 'TASK')
@@ -4741,6 +4709,8 @@ function projectTaskSession(session: AgentRuntimeSessionRecord): AgentSessionRec
     materialized: session.materialized,
     requestedSettings: clone(session.requestedSettings),
     observedSettings: clone(session.observedSettings),
+    ...(session.connectionId ? { connectionId: session.connectionId } : {}),
+    ...(session.accountHash ? { accountHash: session.accountHash } : {}),
     ownership: 'TASK_MONKI',
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
@@ -4796,7 +4766,8 @@ function projectTaskRun(
     lastEventType: run.taskDetails?.lastEventType,
     finalMessage: run.taskDetails?.finalMessage,
     attachmentSelection: clone(run.attachmentSelection),
-    attachmentSubmissions: clone(run.attachmentSubmissions)
+    attachmentSubmissions: clone(run.attachmentSubmissions),
+    ...(run.billing ? { billing: clone(run.billing) } : {})
   };
 }
 
@@ -4870,15 +4841,6 @@ function taskObservationIdentity(
     iterationId: session.taskContext.iterationId,
     runtimeId: session.runtimeId
   };
-}
-
-function projectTaskGoal(
-  record: AgentRuntimeGoalSnapshotRecord,
-  session: AgentRuntimeSessionRecord
-): AgentGoalSnapshotRecord {
-  const identity = taskObservationIdentity(session);
-  const { owner: _owner, clientOperationId: _operation, requestFingerprint: _fingerprint, recordRevision: _revision, ...value } = record;
-  return { ...clone(value), ...identity };
 }
 
 function projectTaskPlan(
@@ -5395,7 +5357,7 @@ function appendTypedRecordEvent(
     clientOperationId: string; requestFingerprint: string; observedAt: string;
   },
   type: Extract<AgentRuntimeEventRecord['type'],
-    'GOAL_RECORDED' | 'PLAN_RECORDED' | 'USAGE_RECORDED' | 'SETTINGS_RECORDED' | 'SUBAGENT_RECORDED'>
+    'PLAN_RECORDED' | 'USAGE_RECORDED' | 'SETTINGS_RECORDED' | 'SUBAGENT_RECORDED'>
 ): void {
   appendEvent(draft, createId, record.observedAt, {
     type, owner: record.owner, sessionId: record.sessionId, runId: record.runId,
@@ -5414,8 +5376,6 @@ function purgeTypedRecords(
     !ownsOwner(record.owner) && !sessionIds.has(record.sessionId) && !runIds.has(record.runId));
   draft.interactions = draft.interactions.filter((record) =>
     !ownsOwner(record.owner) && !sessionIds.has(record.sessionId) && !runIds.has(record.runId));
-  draft.goalSnapshots = draft.goalSnapshots.filter((record) =>
-    !ownsOwner(record.owner) && !sessionIds.has(record.sessionId));
   draft.planRevisions = draft.planRevisions.filter((record) =>
     !ownsOwner(record.owner) && !sessionIds.has(record.sessionId) && !runIds.has(record.runId));
   draft.usageSnapshots = draft.usageSnapshots.filter((record) =>
@@ -6114,6 +6074,28 @@ function isTerminalRuntimeStatus(status: AgentRuntimeRunRecord['status']): boole
 
 function requestFingerprint(value: unknown): string {
   return crypto.createHash('sha256').update(stableStringify(value)).digest('hex');
+}
+
+/** The task's record of a request its person can answer, which its card and the Inbox read. */
+function interactionRequestedEvent(
+  interaction: AgentRuntimeInteractionRecord,
+  run: AgentRuntimeRunRecord & { owner: Extract<AgentOwnerScope, { kind: 'TASK' }> }
+): DomainEvent {
+  if (run.scope.kind !== 'TASK') {
+    throw new Error('Task interaction has a non-Task run scope.');
+  }
+  return createDomainEvent({
+    type: 'AGENT_INTERACTION_REQUESTED',
+    taskId: run.owner.taskId,
+    iterationId: run.scope.iterationId,
+    runId: run.id,
+    worktreeId: run.scope.worktreeId,
+    agentSessionId: run.sessionId,
+    serverInstanceId: interaction.serverInstanceId,
+    interactionRequestId: interaction.id,
+    source: 'provider',
+    payload: { type: interaction.type, status: 'PENDING' }
+  });
 }
 
 function domainEventFingerprint(event: DomainEvent): string {

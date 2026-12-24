@@ -1,9 +1,13 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { staticMarkupWithHost as renderToStaticMarkup, testHost } from '../../testSupport/hostTestKit';
 import { describe, expect, it } from 'vitest';
 import type { InteractionRequestRecord } from '../../shared/contracts';
 import { makeRawMessage, makeTaskRecord } from '../../testSupport/rendererRecords';
-import { InboxRow, TaskCard } from './MainColumn';
+import { boardTasks } from '../model/taskList';
+import { InboxRow, TaskBoard, TaskCard } from './TaskLists';
 import type { TaskCardVM } from '../model/taskView';
+
+/** A card of This computer's, with its menu against its host. */
+const actions = { host: testHost({}), onArchive: () => {}, onRequestDelete: () => {} };
 
 describe('TaskCard', () => {
   it('states a refining status once as a toned badge and names the pull request once', () => {
@@ -20,7 +24,7 @@ describe('TaskCard', () => {
       pullRequest: { label: '#42', state: 'open', note: 'checks pending' }
     };
     const html = renderToStaticMarkup(
-      <TaskCard vm={vm} onSelect={() => {}} onArchive={() => {}} onRequestDelete={() => {}} />
+      <TaskCard vm={vm} onSelect={() => {}} local={actions} />
     );
 
     expect(html).toContain('Review the repository change');
@@ -44,7 +48,7 @@ describe('TaskCard', () => {
       archived: false
     };
     const html = renderToStaticMarkup(
-      <TaskCard vm={vm} onSelect={() => {}} onArchive={() => {}} onRequestDelete={() => {}} />
+      <TaskCard vm={vm} onSelect={() => {}} local={actions} />
     );
 
     expect(html).not.toContain('>Ready<');
@@ -67,8 +71,7 @@ describe('TaskCard', () => {
         vm={vm}
         headingLevel={3}
         onSelect={() => {}}
-        onArchive={() => {}}
-        onRequestDelete={() => {}}
+        local={actions}
       />
     );
     const gridHtml = renderToStaticMarkup(
@@ -76,8 +79,7 @@ describe('TaskCard', () => {
         vm={vm}
         headingLevel={2}
         onSelect={() => {}}
-        onArchive={() => {}}
-        onRequestDelete={() => {}}
+        local={actions}
       />
     );
 
@@ -104,8 +106,7 @@ describe('TaskCard', () => {
         vm={vm}
         tabIndex={-1}
         onSelect={() => {}}
-        onArchive={() => {}}
-        onRequestDelete={() => {}}
+        local={actions}
       />
     );
 
@@ -118,9 +119,7 @@ describe('InboxRow', () => {
     const task = attentionTask();
     const html = renderToStaticMarkup(
       <InboxRow
-        task={task}
-        repositoryName="repo"
-        showRepository={false}
+        item={boardTasks({ local: [task] })[0]!}
         onSelect={() => {}}
         onRespondToInteraction={async () => {}}
       />
@@ -138,9 +137,8 @@ describe('InboxRow', () => {
   it('shows repository identity when the Inbox selector requests it', () => {
     const html = renderToStaticMarkup(
       <InboxRow
-        task={attentionTask()}
-        repositoryName="Missing repository"
-        showRepository
+        item={boardTasks({ local: [attentionTask()] })[0]!}
+        place="Missing repository"
         onSelect={() => {}}
         onRespondToInteraction={async () => {}}
       />
@@ -152,9 +150,7 @@ describe('InboxRow', () => {
   it('shows the command beside an inline approval, in the Agent tab order', () => {
     const html = renderToStaticMarkup(
       <InboxRow
-        task={attentionTask()}
-        repositoryName="repo"
-        showRepository={false}
+        item={boardTasks({ local: [attentionTask()] })[0]!}
         interaction={approvalInteraction()}
         onSelect={() => {}}
         onRespondToInteraction={async () => {}}
@@ -172,9 +168,7 @@ describe('InboxRow', () => {
   it('quotes what the agent asks when it waits for answers', () => {
     const html = renderToStaticMarkup(
       <InboxRow
-        task={{ ...attentionTask(), projection: { ...attentionTask().projection, agentRun: 'AWAITING_USER_INPUT' } }}
-        repositoryName="repo"
-        showRepository={false}
+        item={boardTasks({ local: [{ ...attentionTask(), projection: { ...attentionTask().projection, agentRun: 'AWAITING_USER_INPUT' } }] })[0]!}
         interaction={userInputInteraction()}
         onSelect={() => {}}
         onRespondToInteraction={async () => {}}
@@ -240,3 +234,14 @@ function userInputInteraction(): InteractionRequestRecord {
     allowedActions: ['ANSWER']
   };
 }
+
+// A skeleton in a lane that holds cards would show one card more than the lane's count.
+describe('TaskBoard while its tasks are read', () => {
+  it('stands a skeleton only in a lane with no cards', () => {
+    const html = renderToStaticMarkup(
+      <TaskBoard items={boardTasks({ local: [makeTaskRecord({ workflowPhase: 'REVIEW' })] })} taskTitles={new Map()}
+        showRepository={false} reading onSelect={() => {}} />
+    );
+    expect(html.match(/<article class="tm-card" aria-hidden="true">/g)).toHaveLength(3);
+  });
+});

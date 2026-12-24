@@ -74,7 +74,7 @@ describe('projection reducer', () => {
     const preview = createRun({ id: 'preview-run', mode: 'PREVIEW', status: 'RUNNING' });
     const state = { ...createEmptyState(), tasks: [task], runs: [preview] };
     const started = applyEventToState(state, { ...createEvent('AGENT_RUN_STARTED', { mode: 'PREVIEW' }), runId: preview.id });
-    const running = applyEventToState(started, { ...createEvent('PROCESS_STARTED', { pid: 7 }), runId: preview.id });
+    const running = applyEventToState(started, { ...createEvent('AGENT_ACTIVITY_RECEIVED', { eventType: 'turn/started' }), runId: preview.id });
     const completed = applyEventToState(running, { ...createEvent('AGENT_RUN_COMPLETED', { terminalStatus: 'completed' }), runId: preview.id });
     for (const next of [started, running, completed]) {
       expect(next.tasks[0].workflowPhase).toBe(task.workflowPhase);
@@ -202,8 +202,6 @@ describe('projection reducer', () => {
     const next = reduceProjection(projection, event, run);
 
     expect(next.agentRun).toBe('COMPLETED');
-    expect(next.artifact).toBe('FINAL_MESSAGE_PRESENT');
-    expect(next.osProcess).toBe('UNKNOWN');
     expect(next.summary).toContain('independent Git evidence');
   });
 
@@ -223,12 +221,10 @@ describe('projection reducer', () => {
       { ...run, status: 'COMPLETED' }
     );
 
-    expect(started.osProcess).toBe('SPAWNING');
     expect(completed.agentRun).toBe('COMPLETED');
-    expect(completed.osProcess).toBe('EXITED');
   });
 
-  it('preserves a completed review summary across matching Git and provider goal updates', () => {
+  it('preserves a completed review summary across a matching Git snapshot', () => {
     const projection = {
       ...createInitialProjection(now),
       agentReview: {
@@ -247,14 +243,9 @@ describe('projection reducer', () => {
         status: 'DIRTY'
       })
     );
-    const afterGoal = reduceProjection(
-      afterGit,
-      createEvent('AGENT_GOAL_UPDATED', { syncState: 'IN_SYNC' })
-    );
 
     expect(afterGit.agentReview?.status).toBe('PASSED');
     expect(afterGit.summary).toBe('Review passed with no findings.');
-    expect(afterGoal.summary).toBe('Review passed with no findings.');
   });
 
   it('promotes the completed review summary across the matching post-review Git snapshot', () => {
@@ -305,21 +296,11 @@ describe('projection reducer', () => {
     expect(next.summary).toBe('The current diff changed after this agent review.');
   });
 
-  it('records non-zero process exits as errors', () => {
-    const projection = createInitialProjection(now);
-    const next = reduceProjection(projection, createEvent('PROCESS_EXITED', { exitCode: 2 }));
-
-    expect(next.osProcess).toBe('EXITED');
-    expect(next.health).toBe('ERROR');
-    expect(next.findings.some((finding) => finding.code === 'PROCESS_NON_ZERO_EXIT')).toBe(true);
-  });
-
   it('marks cancellation as waiting until a signal or terminal event arrives', () => {
     const projection = createInitialProjection(now);
     const next = reduceProjection(projection, createEvent('CANCEL_REQUESTED', {}));
 
     expect(next.requestedAction).toBe('CANCEL_REQUESTED');
-    expect(next.osProcess).toBe('CANCELING');
     expect(next.summary).toContain('waiting');
   });
 
@@ -386,7 +367,7 @@ describe('projection reducer', () => {
       status: 'COMPLETED'
     });
     const task = createTask({
-      workflowPhase: 'REVIEW',
+      workflowPhase: 'IN_PROGRESS',
       currentRunId: implementation.id,
       projection: {
         ...createInitialProjection(now),
@@ -397,7 +378,8 @@ describe('projection reducer', () => {
     const next = applyEventToState(
       { ...createEmptyState(), tasks: [task], runs: [implementation] },
       createEvent('IMPLEMENTATION_OUTCOME_BLOCKED', {
-        reason: 'A provider execution request was declined and this run produced no Git change.'
+        reason: 'A provider execution request was declined and this run produced no Git change.',
+        cause: 'EXECUTION_REFUSED'
       })
     );
 
@@ -409,7 +391,8 @@ describe('projection reducer', () => {
       health: 'WARNING',
       implementationRetry: {
         runId: implementation.id,
-        reason: expect.stringMatching(/declined.*no Git change/i)
+        reason: expect.stringMatching(/declined.*no Git change/i),
+        cause: 'EXECUTION_REFUSED'
       }
     });
     expect(next.tasks[0].projection.summary).toMatch(/declined.*no Git change/i);
@@ -445,37 +428,31 @@ describe('projection reducer', () => {
     expect(afterRetryStarted.tasks[0].projection.implementationRetry).toBeUndefined();
   });
 
-  it('enters review only when reconciliation proves implementation completed', () => {
-    const implementation = createRun({
-      mode: 'IMPLEMENTATION',
-      status: 'RECOVERY_REQUIRED',
-      recoveryState: 'RECONCILING'
-    });
-    const task = createTask({
-      workflowPhase: 'IN_PROGRESS',
-      currentRunId: implementation.id
-    });
+  // Moved at a completion, a turn that changed nothing would enter Review and leave it seconds
+  // later.
+  it('enters review only on Task Monki\'s Git outcome, never on a provider\'s completion', () => {
+    const implementation = createRun({ mode: 'IMPLEMENTATION', status: 'RUNNING' });
+    const task = createTask({ workflowPhase: 'IN_PROGRESS', currentRunId: implementation.id });
     const initial = { ...createEmptyState(), tasks: [task], runs: [implementation] };
 
-    const failed = applyEventToState(
-      initial,
-      createEvent('AGENT_RUNTIME_RECONCILED', {
-        terminal: true,
-        status: 'FAILED',
-        recoveryState: 'UNRECOVERABLE'
-      })
+    const completed = applyEventToState(initial, createEvent('AGENT_RUN_COMPLETED', { terminalStatus: 'completed' }));
+    const reconciled = applyEventToState(
+      { ...initial, runs: [{ ...implementation, status: 'RECOVERY_REQUIRED', recoveryState: 'RECONCILING' }] },
+      createEvent('AGENT_RUNTIME_RECONCILED', { terminal: true, status: 'COMPLETED', recoveryState: 'RECOVERED' })
     );
-    const completed = applyEventToState(
-      initial,
-      createEvent('AGENT_RUNTIME_RECONCILED', {
-        terminal: true,
-        status: 'COMPLETED',
-        recoveryState: 'RECOVERED'
-      })
-    );
+    expect(completed.tasks[0].workflowPhase).toBe('IN_PROGRESS');
+    expect(reconciled.tasks[0].workflowPhase).toBe('IN_PROGRESS');
 
-    expect(failed.tasks[0].workflowPhase).toBe('IN_PROGRESS');
-    expect(completed.tasks[0].workflowPhase).toBe('REVIEW');
+    const ready = applyEventToState(completed, createEvent('IMPLEMENTATION_OUTCOME_READY', { turnChanged: true }));
+    expect(ready.tasks[0].workflowPhase).toBe('REVIEW');
+    expect(ready.tasks[0].projection.implementationRetry).toBeUndefined();
+
+    const blocked = applyEventToState(
+      completed,
+      createEvent('IMPLEMENTATION_OUTCOME_BLOCKED', { reason: 'The agent finished without changing any files.', cause: 'NO_CHANGE' })
+    );
+    expect(blocked.tasks[0].workflowPhase).toBe('IN_PROGRESS');
+    expect(blocked.tasks[0].projection.implementationRetry).toMatchObject({ runId: implementation.id, cause: 'NO_CHANGE' });
   });
 
   it('does not promote analysis, compaction, or subagent completion to review', () => {
@@ -559,7 +536,7 @@ describe('projection reducer', () => {
     );
     const completed = applyEventToState(
       applyEventToState(running, {
-        ...createEvent('PROCESS_STARTED', { pid: 123 }),
+        ...createEvent('AGENT_ACTIVITY_RECEIVED', { eventType: 'turn/started' }),
         runId: 'review-run'
       }),
       {
@@ -714,11 +691,11 @@ describe('projection reducer', () => {
     expect(followUpState.tasks[0].projection.agentReview?.status).toBe('INCONCLUSIVE');
 
     const completedFollowUpState = applyEventToState(
-      followUpState,
-      {
+      applyEventToState(followUpState, {
         ...createEvent('AGENT_RUN_COMPLETED', { terminalStatus: 'completed' }),
         runId: 'follow-up'
-      }
+      }),
+      { ...createEvent('IMPLEMENTATION_OUTCOME_READY', { turnChanged: false }), runId: 'follow-up' }
     );
     expect(completedFollowUpState.tasks[0].workflowPhase).toBe('REVIEW');
     expect(completedFollowUpState.tasks[0].projection.agentReview?.status).toBe('INCONCLUSIVE');
@@ -907,7 +884,7 @@ describe('projection reducer', () => {
     });
   });
 
-  it('keeps provider plans, usage, and goals separate from workflow evidence', () => {
+  it('keeps provider plans and usage separate from workflow evidence', () => {
     const task: Task = {
       id: 'task-1',
       kind: 'NORMAL',
@@ -940,13 +917,9 @@ describe('projection reducer', () => {
       ...createEvent('AGENT_USAGE_UPDATED', { totalTokens: 100 }),
       iterationId: 'iteration-1'
     });
-    const withDivergence = applyEventToState(withUsage, {
-      ...createEvent('AGENT_GOAL_UPDATED', { syncState: 'DIVERGED' }),
-      iterationId: 'iteration-1'
-    });
 
-    expect(withDivergence.tasks[0].workflowPhase).toBe('IN_PROGRESS');
-    expect(withDivergence.tasks[0].projection.health).toBe('WARNING');
+    expect(withUsage.tasks[0].workflowPhase).toBe('IN_PROGRESS');
+    expect(withUsage.tasks[0].projection.health).toBe(initial.tasks[0].projection.health);
   });
 
   it('lowers an error once the delivery problem behind it clears, and keeps one that still stands', () => {

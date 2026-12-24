@@ -200,7 +200,7 @@ function ProviderRunView({
                   : 'Task Monki lifecycle'}
             </span>
             {run.providerTerminalRawMessage ? (
-              <RawProviderMessage reference={run.providerTerminalRawMessage} />
+              <RawProviderMessage taskId={run.taskId} reference={run.providerTerminalRawMessage} />
             ) : null}
           </div>
           {run.attachmentSubmissions?.length ? (
@@ -406,7 +406,7 @@ function ProviderLifecycleEvent({ event }: { event: DomainEvent }) {
         <p>{stringValue(payload.message) ?? eventType}</p>
       )}
       <footer>
-        <RawProviderMessage reference={provenance} />
+        <RawProviderMessage taskId={event.taskId} reference={provenance} />
       </footer>
     </article>
   );
@@ -438,7 +438,7 @@ function PlanHistory({ plans }: { plans: AgentPlanRevisionRecord[] }) {
           ))}
         </details>
       ) : null}
-      <RawProviderMessage reference={latest.rawMessage} />
+      <RawProviderMessage taskId={latest.taskId} reference={latest.rawMessage} />
     </div>
   );
 }
@@ -456,7 +456,7 @@ function ProviderItem({ item }: { item: AgentItemRecord }) {
       </header>
       <ItemBody type={item.type} payload={payload} />
       <footer>
-        <RawProviderMessage reference={item.rawMessage} />
+        <RawProviderMessage taskId={item.taskId} reference={item.rawMessage} />
       </footer>
     </article>
   );

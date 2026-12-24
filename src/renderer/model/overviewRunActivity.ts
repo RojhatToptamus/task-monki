@@ -109,35 +109,16 @@ function overviewMessageRow(row: RunActivityRow): OverviewActivityRow | undefine
 }
 
 function overviewCommandRow(row: RunActivityRow): OverviewActivityRow {
-  const detail = commandDetail(row);
+  // The command as the agent ran it; a row without one says what happened in its label alone.
+  const command = row.detail?.trim() || undefined;
+  const shown = { detail: command, detailKind: command ? 'command' as const : undefined };
   if (row.status === 'active') {
-    return copyRow(row, {
-      kind: 'command',
-      icon: 'terminal',
-      label: 'Running',
-      detail,
-      detailKind: 'command',
-      metric: undefined
-    });
+    return copyRow(row, { kind: 'command', icon: 'terminal', label: command ? 'Running' : 'Running command', ...shown, metric: undefined });
   }
   if (row.status === 'failed') {
-    return copyRow(row, {
-      kind: 'command',
-      icon: 'error',
-      label: 'Command failed',
-      detail: detail === 'command failed' ? undefined : detail,
-      detailKind: detail === 'command failed' ? undefined : 'command',
-      metric: row.metric
-    });
+    return copyRow(row, { kind: 'command', icon: 'error', label: 'Command failed', ...shown, metric: row.metric });
   }
-  return copyRow(row, {
-    kind: 'command',
-    icon: 'terminal',
-    label: 'Ran',
-    detail,
-    detailKind: 'command',
-    metric: durationCopy(row.metric)
-  });
+  return copyRow(row, { kind: 'command', icon: 'terminal', label: command ? 'Ran' : 'Ran command', ...shown, metric: durationCopy(row.metric) });
 }
 
 function overviewContextRow(row: RunActivityRow): OverviewActivityRow {
@@ -249,10 +230,6 @@ function commandGroupRow(children: OverviewActivityLeaf[]): OverviewActivityRow 
 function toLeaf(row: OverviewActivityRow): OverviewActivityLeaf {
   const { grouped: _grouped, defaultOpen: _defaultOpen, children: _children, ...leaf } = row;
   return leaf;
-}
-
-function commandDetail(row: RunActivityRow): string {
-  return row.detail?.trim() || 'command';
 }
 
 function durationCopy(metric: string | undefined): string | undefined {

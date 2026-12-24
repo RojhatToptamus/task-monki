@@ -14,6 +14,21 @@ const RUNTIME_READ_GRANTS: Record<string, 'read'> = {
   ...(process.platform === 'darwin' ? { '/System/Library/OpenSSL/openssl.cnf': 'read' as const } : {})
 };
 
+/**
+ * What a restricted Codex reads beyond `:minimal` to run at all. Codex runs its own executable
+ * again inside its Linux sandbox to confine each command, so a Codex outside the system folders
+ * needs its distribution's folder: the one above `bin/` in Codex's native layout, beside its
+ * `codex-path` tools. It is the narrowest folder that holds the executable, never a filesystem
+ * root or home.
+ */
+export function codexRuntimeReadRoots(executable: string): string[] {
+  const folder = path.dirname(requireAbsolute(executable, 'runtime executable'));
+  const distribution = [path.basename(folder) === 'bin' ? path.dirname(folder) : folder, folder].find(
+    (candidate) => !isBroad(candidate)
+  );
+  return distribution ? [distribution] : [];
+}
+
 export interface CodexPermissionProfileEvidence {
   activePermissionProfile?: { id?: unknown; extends?: unknown } | null;
   runtimeWorkspaceRoots?: unknown;
@@ -83,6 +98,8 @@ export async function codexReadOnlyScopeProfile(input: {
   scope: CodexReadOnlyExecutionScope;
   attachmentPaths?: readonly string[];
   gitMetadataRoots?: readonly string[];
+  /** `codexRuntimeReadRoots` of the Codex that runs the turn. */
+  runtimeReadRoots?: readonly string[];
   reasoningEffort?: string;
 }): Promise<CodexReadOnlyScopeProfile> {
   if (!SAFE_SESSION_ID.test(input.sessionId)) {
@@ -115,8 +132,12 @@ export async function codexReadOnlyScopeProfile(input: {
       )
     )
   );
+  const runtimeReadRoots = uniqueSorted(
+    (input.runtimeReadRoots ?? []).map((candidate) => requireNarrowAbsolute(candidate, 'runtime read root'))
+  );
   const filesystemEntries = [
     ...Object.entries(RUNTIME_READ_GRANTS).map(([path, access]) => ({ path, access })),
+    ...runtimeReadRoots.map((candidate) => ({ path: candidate, access: 'read' as const })),
     ...roots.map((candidate) => ({ path: candidate, access: 'read' as const })),
     ...gitMetadataRoots.map((candidate) => ({ path: candidate, access: 'read' as const })),
     ...attachmentPaths.map((candidate) => ({ path: candidate, access: 'read' as const }))
@@ -150,6 +171,7 @@ export async function codexReadOnlyScopeProfile(input: {
     .digest('hex');
   const profileId = codexReadOnlyScopeProfileId(input.sessionId, scopeHash);
   const filesystem: Record<string, 'read'> = { ...RUNTIME_READ_GRANTS };
+  for (const candidate of runtimeReadRoots) filesystem[candidate] = 'read';
   for (const candidate of roots) filesystem[candidate] = 'read';
   for (const candidate of gitMetadataRoots) filesystem[candidate] = 'read';
   for (const candidate of attachmentPaths) filesystem[candidate] = 'read';
@@ -342,10 +364,13 @@ function requireAbsolute(candidate: string, label: string): string {
   return path.resolve(candidate);
 }
 
+function isBroad(resolved: string): boolean {
+  return isSamePath(resolved, path.parse(resolved).root) || isSamePath(resolved, path.resolve(os.homedir()));
+}
+
 function requireNarrowAbsolute(candidate: string, label: string): string {
   const resolved = requireAbsolute(candidate, label);
-  const filesystemRoot = path.parse(resolved).root;
-  if (isSamePath(resolved, filesystemRoot) || isSamePath(resolved, path.resolve(os.homedir()))) {
+  if (isBroad(resolved)) {
     throw new Error(`Codex ${label} cannot grant a filesystem root or home directory.`);
   }
   return resolved;
