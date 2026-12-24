@@ -488,7 +488,8 @@
 }
 
 .field.field--prompt textarea {
-  min-height: clamp(190px, 26vh, 280px);
+  /* The toolbar under it stays in view at the smallest window. */
+  min-height: clamp(120px, 45vh - 146px, 280px);
   border: 0;
   border-radius: 0;
   background: transparent;

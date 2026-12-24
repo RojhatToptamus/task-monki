@@ -815,7 +815,7 @@ export class CodexAppServerSupervisor {
         cause instanceof Error ? cause : new Error(String(cause));
     }
     client?.close(
-      unexpected ? 'Codex App Server exited unexpectedly.' : 'Codex App Server stopped.'
+      unexpected ? 'Codex stopped unexpectedly.' : 'Codex App Server stopped.'
     );
     let processTreeFailure: unknown;
     if (isPortableProcessTreeRunning(child)) {

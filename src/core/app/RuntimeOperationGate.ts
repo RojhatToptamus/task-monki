@@ -67,7 +67,7 @@ export class RuntimeOperationGate {
   private assertOpen(): void {
     if (this.closing) {
       throw new Error(
-        'Task Monki is shutting down and cannot start provider work.'
+        'Task Monki is closing.'
       );
     }
   }

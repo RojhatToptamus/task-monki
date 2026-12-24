@@ -300,7 +300,7 @@ export function PreviewRunReview({ description, projectDirectory, outcomes, sour
           const facts = [
             folder(service as { cwd?: string; directory?: string }),
             'dependsOn' in service && service.dependsOn?.length ? `after ${service.dependsOn.join(', ')}` : undefined,
-            service.type === 'job' ? (service.run === 'once' ? 'once per retained environment' : 'every start') : undefined,
+            service.type === 'job' ? (service.run === 'once' ? 'once, until its data is deleted' : 'every start') : undefined,
             readiness(service)
           ].filter((fact): fact is string => Boolean(fact));
           return (

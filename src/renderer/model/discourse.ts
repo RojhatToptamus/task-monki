@@ -77,9 +77,9 @@ export function discourseResponseReadiness(input: {
   const requirement = policy !== 'NONE' && (selectedAgentCount < 1 || selectedAgentCount > 2)
     ? 'Choose an agent.'
     : policy !== 'NONE' && !selectedAgentsReady
-      ? 'The selected agent is unavailable. Check Settings.'
+      ? 'The agent is not available. Check it in Settings › Agents.'
       : policy !== 'NONE' && !configuredAgentsReady
-        ? 'Choose an available provider and model.' : '';
+        ? 'Choose a model.' : '';
   return { ready: requirement.length === 0, requirement };
 }
 
@@ -494,9 +494,9 @@ export function discourseTerminalJobDetail(
   );
   if (!terminal) return undefined;
   switch (terminal.status) {
-    case 'FAILED': return `${terminal.assignment.displayNameSnapshot}'s response failed.`;
-    case 'CANCELED': return `${terminal.assignment.displayNameSnapshot}'s response was canceled.`;
-    case 'CONTEXT_STALE': return `${terminal.assignment.displayNameSnapshot}'s response used changed context and was not accepted.`;
+    case 'FAILED': return `${terminal.assignment.displayNameSnapshot}'s answer failed.`;
+    case 'CANCELED': return `${terminal.assignment.displayNameSnapshot}'s answer was canceled.`;
+    case 'CONTEXT_STALE': return `${terminal.assignment.displayNameSnapshot}'s answer used sources that changed since.`;
     default: return undefined;
   }
 }
@@ -509,28 +509,28 @@ export function discourseTerminalJobDetail(
 function discourseErrorDetail(job: DiscourseAgentJobRecord): string {
   switch (job.error!.code) {
     case 'CONTEXT_UNAVAILABLE':
-      return 'The selected context could not be prepared for this response.';
+      return 'The sources could not be read. Ask again.';
     case 'CONTEXT_UNSAFE':
-      return 'The selected context did not pass the read-only safety checks.';
+      return 'The sources cannot be opened safely. Remove them, then ask again.';
     case 'CONTEXT_TOO_LARGE':
-      return 'The selected context is too large for this response.';
+      return 'The sources are too large. Remove some, then ask again.';
     case 'CONTEXT_CHANGED':
-      return 'The selected context changed before this response could be accepted.';
+      return 'The sources changed while the agent answered. Ask again.';
     case 'PERMISSION_ATTESTATION_FAILED':
-      return 'The selected agent could not confirm the required read-only access policy.';
+      return 'This agent cannot be limited to reading. Choose another.';
     case 'PROVIDER_UNAVAILABLE':
-      return 'The selected agent is unavailable. Check its connection in Settings, then try again.';
+      return 'The agent is not available. Check it in Settings › Agents.';
     case 'PROVIDER_INTERACTION_UNSUPPORTED':
-      return 'This response needed an interaction that Discourse does not allow.';
+      return 'The agent asked for something it may not do here.';
     case 'DELIVERY_NOT_CONFIRMED':
     case 'DELIVERY_AMBIGUOUS':
-      return 'Task Monki could not confirm whether this response reached the agent. Stop it before trying again.';
+      return 'It is not clear whether the agent got your message. Stop it, then ask again.';
     case 'INVALID_RESULT':
-      return 'The agent returned a response that could not be used. Try again.';
+      return 'The answer could not be read. Ask again.';
     case 'OUTPUT_MISSING':
-      return 'The agent finished without a usable response. Try again.';
+      return 'The agent gave no answer. Ask again.';
     case 'INTERNAL_FAILURE':
-      return 'Task Monki could not complete this response. Try again.';
+      return 'The answer failed. Ask again.';
   }
 }
 

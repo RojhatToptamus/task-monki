@@ -4,11 +4,7 @@ import {
   type ExistingWorktree,
   type WorktreeRecord
 } from '../../shared/contracts';
-import {
-  markDoneModalCopy,
-  type FinishEvidenceState,
-  type FinishRequirement
-} from '../model/taskFinish';
+import type { FinishRequirement } from '../model/taskFinish';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { usePresenceProps } from './presence';
 import { ActionButton, ActionError, useAction } from './useAction';
@@ -64,13 +60,13 @@ export function ExistingWorkModal({
               <textarea aria-labelledby="checkout-instruction-label"
                 aria-describedby={imported ? 'checkout-instruction-help' : undefined}
                 value={value} disabled={busy} onChange={(event) => setValue(event.target.value)} />
-              {imported ? <small id="checkout-instruction-help">The agent will edit your original imported checkout.</small> : null}
+              {imported ? <small id="checkout-instruction-help">The agent works in your own folder.</small> : null}
             </label>
           ) : mode === 'comparison' ? (
             <label className="field"><span id="checkout-comparison-label">Compare against</span>
               <input aria-labelledby="checkout-comparison-label" aria-describedby="checkout-comparison-help"
-                value={value} disabled={busy} placeholder="Branch, commit, or HEAD" onChange={(event) => setValue(event.target.value)} />
-              <small id="checkout-comparison-help">A new comparison refreshes the diff and makes the previous review stale.</small>
+                value={value} disabled={busy} placeholder="Branch or commit" onChange={(event) => setValue(event.target.value)} />
+              <small id="checkout-comparison-help">The review must run again after this.</small>
             </label>
           ) : (
             <label className="field"><span id="checkout-reconnect-label">Checkout for {worktree.branchName}</span>
@@ -79,11 +75,11 @@ export function ExistingWorkModal({
                 <option value="">{checkouts ? 'Select a checkout' : 'Loading checkouts…'}</option>
                 {checkouts?.filter((item) => item.branchName === worktree.branchName).map((item) => (
                   <option key={item.worktreePath} value={item.worktreePath} disabled={Boolean(item.unavailableReason)}>
-                    {item.worktreePath}{item.unavailableReason ? ` — ${item.unavailableReason}` : ''}
+                    {item.worktreePath}{item.unavailableReason ? `: ${item.unavailableReason}` : ''}
                   </option>
                 ))}
               </select>
-              <small id="checkout-reconnect-help">Only a registered checkout in the same repository and branch can reconnect.</small>
+              <small id="checkout-reconnect-help">It must be on the same branch of this repository.</small>
             </label>
           )}
         </div>
@@ -161,8 +157,6 @@ export function CreateDraftPrModal({
         onSubmit={submit}
       >
         <h3 id="draft-pr-title">Create draft {noun}</h3>
-        <p>Review the title before Task Monki opens the draft {noun === 'MR' ? 'merge request' : 'pull request'}.</p>
-
         <label className="field tm-modal__field">
           <span className="field__label">{noun} title</span>
           <input
@@ -188,21 +182,20 @@ export function CreateDraftPrModal({
         {external ? (
           <label className="field tm-modal__field">
             <span className="field__label" id="pr-target-label">Target branch</span>
-            <input aria-labelledby="pr-target-label" aria-describedby="pr-target-help"
+            <input aria-labelledby="pr-target-label"
               value={baseBranch} disabled={busy} placeholder="main"
               onChange={(event) => setBaseBranch(event.target.value)} />
-            <small id="pr-target-help">Branch to merge into.</small>
           </label>
         ) : null}
 
         {worktree ? (
           <div className="tm-draftpr-modal__context">
             <div>
-              <span>Head</span>
+              <span>From</span>
               <strong>{worktree.branchName}</strong>
             </div>
             {!external ? <div>
-              <span>Base</span>
+              <span>Into</span>
               <strong>{worktree.baseRef ?? 'main'}</strong>
             </div> : null}
             {attribution.map((row) => (
@@ -232,7 +225,6 @@ export function CreateDraftPrModal({
 
 export function MarkDoneModal({
   withIssues,
-  warnings,
   hasPullRequest,
   requirements,
   onCancel,
@@ -240,14 +232,13 @@ export function MarkDoneModal({
   fallbackReturnFocusRef
 }: {
   withIssues: boolean;
-  warnings: FinishEvidenceState['warnings'];
   hasPullRequest: boolean;
   requirements: FinishRequirement[];
   onCancel(): void;
   onConfirm(): Promise<void>;
   fallbackReturnFocusRef: RefObject<HTMLElement | null>;
 }) {
-  const copy = markDoneModalCopy(withIssues, { hasPullRequest });
+  const title = withIssues ? 'Mark done anyway' : 'Mark done';
   const confirm = useAction();
   const busy = Boolean(confirm.running);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -264,8 +255,8 @@ export function MarkDoneModal({
     <div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby="mark-done-title">
       <div className="tm-modal__scrim" onClick={busy ? undefined : onCancel} />
       <div ref={panelRef} className="tm-modal__panel" tabIndex={-1}>
-        <h3 id="mark-done-title">{copy.title}</h3>
-        <p>{copy.body}</p>
+        <h3 id="mark-done-title">{title}</h3>
+        <p>{hasPullRequest ? 'The pull request stays as it is.' : 'No commit or pull request is created.'}</p>
         {withIssues && requirements.length > 0 ? (
           <ul className="tm-modal__requirements" aria-label="Unresolved">
             {requirements.map((requirement) => (
@@ -278,12 +269,6 @@ export function MarkDoneModal({
             ))}
           </ul>
         ) : null}
-        {withIssues && requirements.length === 0 ? (
-          <div className="tm-modal__warning">
-            <strong>{copy.fallbackWarningTitle}</strong>
-            <span>{warnings[0]?.detail ?? copy.fallbackWarningDetail}</span>
-          </div>
-        ) : null}
         <ActionError error={confirm.error} />
         <div className="tm-modal__actions">
           <button
@@ -295,7 +280,7 @@ export function MarkDoneModal({
           >
             Cancel
           </button>
-          <ActionButton action={confirm} className="primary-button" label={copy.confirmLabel} busyLabel="Marking done…" onRun={onConfirm} />
+          <ActionButton action={confirm} className="primary-button" label={title} busyLabel="Marking done…" onRun={onConfirm} />
         </div>
       </div>
     </div>

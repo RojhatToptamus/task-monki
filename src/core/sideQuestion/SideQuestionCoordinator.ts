@@ -139,7 +139,7 @@ export class SideQuestionCoordinator {
         }
         if (records.some((item) => item.id === messageId)) throw new Error('Message already exists.');
         if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) {
-          throw new Error('This task has reached its message history limit. Start a new task.');
+          throw new Error('This task holds no more messages. Start a new task.');
         }
         const at = now();
         const question: TaskInstruction = {
@@ -274,7 +274,7 @@ export class SideQuestionCoordinator {
     const record = detail.taskInstructions.find((item) => item.id === target.record.id);
     if (record?.status !== 'SENDING') throw new Error('The question is no longer waiting to send.');
     if (record.iterationId !== iteration.id || record.worktreeId !== worktree.id) {
-      throw new Error('The task worktree changed. Ask the question again.');
+      throw new Error('The files changed. Ask again.');
     }
     const prompt = buildSideQuestionPrompt(await this.promptContext(detail, record, snapshot));
     if (snapshot) {
@@ -491,10 +491,10 @@ function questionWorktree(detail: TaskDetailSnapshot) {
   const iteration = detail.iterations.find((candidate) => candidate.id === task.currentIterationId);
   const worktree = detail.worktrees.find((candidate) => candidate.id === task.currentWorktreeId);
   if (!iteration || !worktree || worktree.iterationId !== iteration.id) {
-    throw new Error('Prepare the task worktree before asking.');
+    throw new Error('Prepare the worktree first.');
   }
   if (worktree.status !== 'PRESENT') {
-    throw new Error(worktree.error ?? 'The task worktree is unavailable. Restore it before asking.');
+    throw new Error(worktree.error ?? 'Restore the worktree first.');
   }
   return { iteration, worktree };
 }

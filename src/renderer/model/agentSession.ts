@@ -167,7 +167,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], steers:
   const live = isActiveRunStatus(run.status);
   const entries: Array<SessionEntry | SessionStep> = steers.map((item) => ({
     key: item.id, at: item.createdAt, kind: 'message', author: 'You', text: item.text, ...(item.author ? { from: item.author.displayName } : {}),
-    status: ({ SENDING: 'Sending now…', SUBMITTED: undefined, FAILED: 'Not delivered', UNCERTAIN: 'Delivery uncertain', QUEUED: 'Queued', HELD: 'Held' } as const)[item.status]
+    status: ({ SENDING: 'Sending now…', SUBMITTED: undefined, FAILED: 'Not delivered', UNCERTAIN: 'Not confirmed', QUEUED: 'Queued', HELD: 'Held' } as const)[item.status]
   }));
   for (const interaction of questions) {
     if (interaction.status === 'PENDING' || interaction.status === 'RESPONDING') continue;

@@ -297,7 +297,7 @@ function itemForEvent(
         event,
         'risk',
         'Task Monki',
-        'Worktree preparation failed',
+        'Worktree setup failed',
         fact(stringField(payload, 'error')),
         'error'
       );
@@ -401,7 +401,7 @@ function itemForEvent(
         event,
         'workflow',
         'Task Monki',
-        'Transition blocked',
+        'Step not taken',
         transitionBlockedEvidence(payload),
         'error'
       );
@@ -410,7 +410,7 @@ function itemForEvent(
         event,
         'risk',
         'Task Monki',
-        'Agent runtime lost',
+        'Lost contact with the agent',
         fact(stringField(payload, 'reason')),
         'error'
       );
@@ -625,7 +625,7 @@ function gitSnapshotItem(
       }
       return item(event, 'git', 'Git', 'Worktree clean', undefined, 'neutral');
     case 'DIRTY':
-      return item(event, 'git', 'Git', 'Working changes captured', undefined, 'info');
+      return item(event, 'git', 'Git', 'Files changed', undefined, 'info');
     case 'COMMITTED_UNPUSHED':
       return item(event, 'git', 'Git', 'Commit ready to push', commitEvidence(payload), 'info');
     case 'PUSHED':
@@ -657,7 +657,7 @@ function gitSnapshotItem(
         event,
         'git',
         'Git',
-        'Git evidence unavailable',
+        'Git could not read the changes',
         undefined,
         'error'
       );
@@ -841,7 +841,7 @@ function ciRollupItem(
         'delivery',
         words.name,
         'Checks failed',
-        failedCheckEvidence(payload, status, words),
+        namedChecks(payload, 'failed', numberField(payload, 'failingCount')),
         'error',
         { replaceKey }
       );
@@ -851,7 +851,7 @@ function ciRollupItem(
         'delivery',
         words.name,
         'Checks canceled',
-        canceledCheckEvidence(payload, words),
+        namedChecks(payload, 'canceled', numberField(payload, 'canceledCount')),
         'action',
         { replaceKey }
       );
@@ -860,8 +860,8 @@ function ciRollupItem(
         event,
         'delivery',
         'Task Monki',
-        'Check evidence is stale',
-        evidence(`Refresh ${words.name} evidence before using checks for ${words.noun} readiness.`),
+        'Checks are out of date',
+        evidence(`They ran on an earlier commit of the ${words.noun}.`),
         'action',
         { replaceKey }
       );
@@ -931,7 +931,7 @@ function githubReviewItem(
         event,
         'delivery',
         'Task Monki',
-        `${words.name} review evidence is stale`,
+        'Reviews are out of date',
         rowFacts(prEvidenceRows(payload, words)),
         'action'
       );
@@ -1050,7 +1050,7 @@ function githubFailureItem(
     event,
     'delivery',
     words.name,
-    `Could not update ${words.name} evidence`,
+    `Could not read ${words.name}`,
     fact(stringField(payload, 'error')),
     'error'
   );
@@ -1111,7 +1111,7 @@ function runtimeReconciledItem(
       event,
       'risk',
       'Task Monki',
-      'Run needs recovery',
+      'Connection lost',
       undefined,
       'error'
     );
@@ -1129,7 +1129,7 @@ function currentStaleReviewItem(task: Task): TaskActivityItem | undefined {
     id: `agent-review-stale:${review.runId ?? task.id}:${at}`,
     at,
     actor: 'Task Monki',
-    title: 'Review became stale',
+    title: 'Changed since the review',
     tone: 'action',
     category: 'review',
     provenance: {
@@ -1353,7 +1353,7 @@ function prEvidenceRows(payload: Record<string, unknown>, words: PlatformWords):
     });
   }
   if (head) {
-    rows.push({ label: 'Head', value: head });
+    rows.push({ label: 'Commit', value: head });
   }
   return rows.length ? rows : undefined;
 }
@@ -1406,43 +1406,16 @@ function actionableCheckDetailsSignature(
     .join(';');
 }
 
-function failedCheckEvidence(
-  payload: Record<string, unknown>,
-  status: CiChecksStatus,
-  words: PlatformWords
-): TaskActivityEvidence {
-  const rows = checkEvidenceRows(payload, 'failed', `Blocks ${words.noun} readiness`) ?? [];
-  const failedCount = Math.max(rows.length, numberField(payload, 'failingCount') ?? 0);
-  if (status === 'BLOCKED' && failedCount === 0) {
-    return evidence(`Check execution is blocked; ${words.noun} readiness is blocked.`);
-  }
-  if (failedCount === 0) {
-    return evidence(`${words.name} reports failing checks; ${words.noun} readiness is blocked.`);
-  }
-  return evidence(
-    `${pluralize(failedCount, 'failed check')} ${failedCount === 1 ? 'blocks' : 'block'} ${words.noun} readiness.`,
-    rows
-  );
-}
-
-function canceledCheckEvidence(payload: Record<string, unknown>, words: PlatformWords): TaskActivityEvidence {
-  const rows = checkEvidenceRows(payload, 'canceled', `Needs rerun before ${words.noun} readiness`) ?? [];
-  const canceledCount = Math.max(rows.length, numberField(payload, 'canceledCount') ?? 0);
-  if (canceledCount === 0) {
-    return evidence(`${words.name} checks were canceled; ${words.noun} readiness is not current.`);
-  }
-  return evidence(
-    `${pluralize(canceledCount, 'canceled check')} ${
-      canceledCount === 1 ? 'needs' : 'need'
-    } rerun before ${words.noun} readiness.`,
-    rows
-  );
+/** The checks of one state, by name, each linked where the platform gives a page. */
+function namedChecks(payload: Record<string, unknown>, state: 'failed' | 'canceled', count: number | undefined): TaskActivityEvidence | undefined {
+  const rows = checkEvidenceRows(payload, state) ?? [];
+  const total = Math.max(rows.length, count ?? 0);
+  return total ? evidence(`${total} ${state}`, rows) : undefined;
 }
 
 function checkEvidenceRows(
   payload: Record<string, unknown>,
-  status: string,
-  decision: string
+  status: string
 ): TaskActivityEvidenceRow[] | undefined {
   const rows = checkDetails(payload)
     .filter((check) => stringField(check, 'status') === status)
@@ -1452,7 +1425,6 @@ function checkEvidenceRows(
       const label = workflow && workflow !== name ? `${workflow} / ${name}` : name;
       return {
         label,
-        value: decision,
         href: stringField(check, 'link')
       };
     });

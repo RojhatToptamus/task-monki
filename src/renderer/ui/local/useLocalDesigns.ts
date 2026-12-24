@@ -313,7 +313,7 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
           pendingDesignTurnRef.current = undefined;
         }
         const errorMessage =
-          caught instanceof Error ? caught.message : 'Could not send the refinement.';
+          caught instanceof Error ? caught.message : 'The message could not be sent.';
         notify(errorMessage, 'error');
         throw caught instanceof Error ? caught : new Error(errorMessage);
       }
@@ -358,8 +358,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
   );
   const importDesignReferenceAsset = useCallback(
     async (designId: string, referenceId: string) => {
-      await designStep(() => ops.importDesignReferenceAsset({ designId, referenceId }), 'Could not import the asset.',
-        { success: 'Project asset imported.' });
+      await designStep(() => ops.importDesignReferenceAsset({ designId, referenceId }), 'The file could not be added.',
+        { success: 'Added to the project.' });
     },
     [designStep, ops]
   );
@@ -444,7 +444,7 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
         void refreshDesignList();
       } catch (caught) {
         const message =
-          caught instanceof Error ? caught.message : 'Could not submit the response.';
+          caught instanceof Error ? caught.message : 'The answer could not be sent.';
         throw caught instanceof Error ? caught : new Error(message);
       }
     },
@@ -547,7 +547,7 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
             setDesignsError(undefined);
           }
         }
-        notify(result.retainedWorktrees?.length ? `Design deleted. Workspace retained at ${result.retainedWorktrees.map((item) => item.path).join(', ')}.` : 'Design deleted.', 'success');
+        notify(result.retainedWorktrees?.length ? `Design deleted. Its files stay at ${result.retainedWorktrees.map((item) => item.path).join(', ')}.` : 'Design deleted.', 'success');
         void refreshDesignList();
       } catch (caught) {
         const message =

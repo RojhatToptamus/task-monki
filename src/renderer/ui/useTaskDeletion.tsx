@@ -36,14 +36,14 @@ export function useTaskDeletion(ops: RendererOperations, options: {
     } catch (caught) {
       if (current !== generation.current) return;
       setCandidate(undefined);
-      options.onError(caught, 'Could not load deletion evidence.');
+      options.onError(caught, 'The task could not be read.');
     }
   };
   const remove = async (taskId: string, removeWorktree: boolean): Promise<DeleteTaskResult> => {
     const work = () => ops.deleteTask({ taskId, removeWorktree });
     const deleted = await (options.track ? options.track(work) : work());
     setCandidate(undefined);
-    notify(deleted.removedWorktree ? 'Task and local worktree deleted.' : 'Task deleted.', 'success');
+    notify(deleted.removedWorktree ? 'Task and worktree deleted.' : 'Task deleted.', 'success');
     await options.onDeleted(taskId);
     return deleted;
   };

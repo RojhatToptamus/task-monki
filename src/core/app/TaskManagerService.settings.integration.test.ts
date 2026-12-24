@@ -924,7 +924,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     expect(closeStore).not.toHaveBeenCalled();
 
     releaseInitialization();
-    await expect(initializing).rejects.toThrow('shutting down');
+    await expect(initializing).rejects.toThrow('is closing');
     await expect(shutdown).resolves.toBeUndefined();
     expect(runtime.shutdown).toHaveBeenCalledOnce();
     expect(closeStore).toHaveBeenCalledOnce();
@@ -962,7 +962,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     const catalog = service.getAgentRuntimeCatalog();
     await catalogEntered;
     const shutdown = service.shutdown();
-    await expect(service.getAgentRuntimeCatalog()).rejects.toThrow('shutting down');
+    await expect(service.getAgentRuntimeCatalog()).rejects.toThrow('is closing');
     expect(runtime.shutdown).not.toHaveBeenCalled();
     expect(closeStore).not.toHaveBeenCalled();
 

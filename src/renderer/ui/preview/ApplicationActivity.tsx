@@ -83,7 +83,7 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
           </div>
           {external.length ? (
             <p className="tm-preview-help">
-              {external.join(', ')} {external.length === 1 ? 'runs' : 'run'} outside Preview. Logs stay with the process that started each service.
+              {external.join(', ')} {external.length === 1 ? 'runs' : 'run'} outside this preview, so its logs are not here.
               {onConfigureLogs ? <> <button className="ghost-button" onClick={() => onConfigureLogs(external)}>Ask agent to enable logs</button></> : null}
             </p>
           ) : null}
@@ -100,8 +100,8 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
         </section>
       ) : null}
       {unlisted.length ? (
-        <section aria-label="Retained data">
-          <GroupLabel>Retained data</GroupLabel>
+        <section aria-label="Kept data">
+          <GroupLabel>Kept data</GroupLabel>
           <div className="tm-preview-rows">
             {unlisted.map((resource) => (
               <Row key={resource.name} name={resource.name} detail={`${serviceTypeLabel(resource.type)}, data kept across Stop`} />

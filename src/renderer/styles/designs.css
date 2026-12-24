@@ -659,28 +659,15 @@
 }
 
 /* The actions' room is reserved at rest, so revealing them never re-truncates
-   the name (DESIGN.md 6.5: hover reveals, it does not relocate). It holds the
-   two widest actions, Import and Remove. */
+   the name (DESIGN.md 6.5: hover reveals, it does not relocate). */
 .tm-design-reference-row > label > span:last-child {
-  padding-right: 112px;
+  padding-right: 54px;
 }
 
-/* Row actions are ghost buttons at the compact height. */
-.tm-design-reference-row__actions button,
-.tm-design-reference-row__actions > span {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--h-compact);
-  padding: 0 6px;
+.tm-design-reference-row__actions .tm-iconbtn {
+  width: var(--h-compact);
+  height: var(--h-compact);
   border-radius: var(--r-xs);
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-design-reference-row__actions button:hover:not(:disabled) {
-  background-color: var(--hover);
-  color: var(--text);
 }
 
 .tm-design-reference-history {
@@ -1181,26 +1168,6 @@
 }
 
 /* A payload well: where the file goes, as a path. */
-.tm-design-external__destination {
-  display: grid;
-  gap: 4px;
-  margin: 0 0 16px;
-  padding: 8px 12px;
-  border-radius: var(--r-sm);
-  background: var(--well);
-}
-
-.tm-design-external__destination span {
-  color: var(--muted);
-  font-size: var(--t-group);
-  font-weight: var(--w-medium);
-}
-
-.tm-design-external__destination strong {
-  overflow-wrap: anywhere;
-  color: var(--text);
-  font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono);
-}
 
 .tm-designs--compact {
   grid-template-columns: minmax(0, 1fr);

@@ -1,3 +1,4 @@
+import { FolderInput, X } from 'lucide-react';
 import { useRef } from 'react';
 import { isWorkRepository, type AgentModel, type TaskAttachmentRecord } from '../../shared/contracts';
 import {
@@ -122,7 +123,7 @@ export function DesignFilesDrawer({
       <header className="tm-design-files__head">
         <div>
           <h2 id="design-files-title">Files and references</h2>
-          <p>Select references to include in your next message.</p>
+          <p>Selected files go with your next message.</p>
         </div>
         <Tooltip label="Close files and references"><button type="button" className="tm-iconbtn" aria-label="Close files and references" onClick={onClose}>
           <UiCloseIcon />
@@ -332,21 +333,17 @@ function DesignReferenceRow({
       </label>
       <div className="tm-design-reference-row__actions">
         {!assetPath && !importDisabled ? (
-          <button
-            type="button"
-            disabled={held && !importing}
-            aria-busy={importing || undefined}
-            title="Copy into the project so the Design agent can edit it."
-            onClick={onImport}
-          >
-            Import
-          </button>
-        ) : assetPath ? (
-          <span>In project</span>
+          <Tooltip label="Copy into the project, for the agent to edit">
+            <button type="button" className="tm-iconbtn" aria-label="Import" disabled={held && !importing} aria-busy={importing || undefined} onClick={onImport}>
+              <FolderInput size={13} aria-hidden="true" />
+            </button>
+          </Tooltip>
         ) : null}
-        <button type="button" disabled={held && !removing} aria-busy={removing || undefined} onClick={onRemove}>
-          Remove
-        </button>
+        <Tooltip label="Remove">
+          <button type="button" className="tm-iconbtn" aria-label="Remove" disabled={held && !removing} aria-busy={removing || undefined} onClick={onRemove}>
+            <X size={13} aria-hidden="true" />
+          </button>
+        </Tooltip>
       </div>
     </li>
   );
@@ -359,6 +356,6 @@ function attachmentForReference(
   const attachment = project.attachments.find(
     (candidate) => candidate.id === attachmentId
   );
-  if (!attachment) throw new Error('A Design reference is missing its attachment.');
+  if (!attachment) throw new Error('A file is missing.');
   return attachment;
 }

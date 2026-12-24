@@ -163,7 +163,7 @@ describe('task activity model', () => {
       'Checks passed'
     ]);
     expect(view.items.find((item) => item.title === 'Checks failed')?.evidence?.summary).toBe(
-      '1 failed check blocks PR readiness.'
+      '1 failed'
     );
   });
 
@@ -238,11 +238,10 @@ describe('task activity model', () => {
     expect(view.items[0]).toMatchObject({
       title: 'Checks failed',
       evidence: {
-        summary: '1 failed check blocks PR readiness.',
+        summary: '1 failed',
         rows: [
           {
             label: 'CI / lint-and-test',
-            value: 'Blocks PR readiness',
             href: 'https://github.com/example/repo/actions/runs/1'
           }
         ]
@@ -288,11 +287,10 @@ describe('task activity model', () => {
 
     expect(view.items.map((item) => item.title)).toEqual(['Checks failed']);
     expect(view.items[0].evidence).toMatchObject({
-      summary: '1 failed check blocks PR readiness.',
+      summary: '1 failed',
       rows: [
         {
           label: 'CI / typecheck',
-          value: 'Blocks PR readiness',
           href: 'https://github.com/example/repo/actions/runs/2'
         }
       ]
@@ -414,7 +412,7 @@ describe('task activity model', () => {
     expect(view.items[0].evidence).toBeUndefined();
     expect(view.items[1]).toMatchObject({
       actor: 'Task Monki',
-      title: 'Review became stale',
+      title: 'Changed since the review',
       tone: 'action'
     });
     expect(view.items[1].evidence).toBeUndefined();
@@ -450,8 +448,8 @@ describe('task activity model', () => {
     });
 
     expect(view.items.map((item) => item.title)).toEqual([
-      'Working changes captured',
-      'Working changes captured',
+      'Files changed',
+      'Files changed',
       'Worktree clean'
     ]);
   });
@@ -529,11 +527,11 @@ describe('task activity model', () => {
     expect(view.items.map((item) => item.title)).toEqual([
       'Implementation started',
       'Follow-up implementation failed',
-      'Transition blocked',
+      'Step not taken',
       'Branch push failed',
       'PR merged'
     ]);
-    expect(view.items.find((item) => item.title === 'Transition blocked')?.evidence).toEqual({
+    expect(view.items.find((item) => item.title === 'Step not taken')?.evidence).toEqual({
       summary: 'Merge evidence is missing.'
     });
   });
@@ -690,7 +688,7 @@ describe('task activity model', () => {
     });
 
     expect(ledger).toMatchObject([
-      { actor: 'GitLab', title: 'Could not update GitLab evidence', evidence: { summary: 'glab: 401 Unauthorized' } }
+      { actor: 'GitLab', title: 'Could not read GitLab', evidence: { summary: 'glab: 401 Unauthorized' } }
     ]);
   });
 
@@ -720,11 +718,11 @@ describe('task activity model', () => {
         actor: 'GitLab',
         title: 'Checks failed',
         evidence: {
-          summary: '1 failed check blocks MR readiness.',
-          rows: [{ label: 'Mirror to GitHub', value: 'Blocks MR readiness', href: 'https://gitlab.com/group/project/-/jobs/1' }]
+          summary: '1 failed',
+          rows: [{ label: 'Mirror to GitHub', href: 'https://gitlab.com/group/project/-/jobs/1' }]
         }
       },
-      { actor: 'GitLab', title: 'Merge blocked', evidence: { summary: 'MR !7, Head abc1234' } },
+      { actor: 'GitLab', title: 'Merge blocked', evidence: { summary: 'MR !7, Commit abc1234' } },
       { actor: 'GitLab', title: 'Branch push failed', evidence: { summary: error } }
     ]);
   });

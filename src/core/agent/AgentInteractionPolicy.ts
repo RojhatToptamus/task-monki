@@ -45,7 +45,7 @@ export function buildInteractionPolicy(input: {
   ) {
     return {
       allowedActions: ['DECLINE', 'CANCEL'],
-      warnings: ['The Preview agent can inspect files and propose configuration, but cannot approve commands or file changes.']
+      warnings: ['The Preview agent cannot run commands or change files.']
     };
   }
   switch (input.type) {
@@ -71,7 +71,7 @@ export function buildInteractionPolicy(input: {
     case 'MCP_ELICITATION':
       return {
         allowedActions: ['ACCEPT', 'DECLINE', 'CANCEL'],
-        warnings: ['MCP content and URLs are provider-supplied and must be reviewed as untrusted.']
+        warnings: ['This text comes from the tool. Check it before you answer.']
       };
     case 'USER_INPUT': {
       const request = input.request as AgentUserInputRequest;
@@ -106,7 +106,7 @@ export function buildInteractionPolicy(input: {
         return {
           allowedActions: [],
           warnings: [
-            'The provider supplied a malformed or unanswerable user-input request.'
+            'The agent’s question could not be shown, so it got no answer.'
           ]
         };
       }
@@ -114,7 +114,7 @@ export function buildInteractionPolicy(input: {
         return {
           allowedActions: [],
           warnings: [
-            'Secret user-input requests are disabled because Task Monki does not provide a secret-safe response channel.'
+            'The agent asked for a secret. Task Monki sends none, so it got no answer.'
           ]
         };
       }
@@ -126,7 +126,7 @@ export function buildInteractionPolicy(input: {
     case 'DYNAMIC_TOOL':
       return {
         allowedActions: [],
-        warnings: ['Dynamic client tools are not registered and are rejected automatically.']
+        warnings: ['Task Monki does not have this tool.']
       };
   }
 }
@@ -221,17 +221,17 @@ function commandPolicy(
     !request.command?.trim() &&
     (!request.commandActions || request.commandActions.length === 0)
   ) {
-    warnings.push('Task Monki could not verify the requested command.');
+    warnings.push('The agent did not say which command it wants to run.');
   }
   if (request.cwd && !isAllowedWorkspacePath(session.worktreePath, request.cwd)) {
-    warnings.push('The command working directory is outside the task worktree.');
+    warnings.push('It would run outside the task’s worktree.');
   }
   if (request.networkApprovalContext && run.requestedSettings.networkAccess !== true) {
-    warnings.push('The task policy does not allow command network access.');
+    warnings.push('Network access is off for this task.');
   }
   if (request.command && isTaskMonkiControlledCommand(request.command)) {
     warnings.push(
-      'Task Monki reserves commit, publication, merge, remote, and worktree administration for explicit application actions.'
+      'Commits, pushes and merges are yours to make in Task Monki.'
     );
   }
   if (warnings.length > 0) {
@@ -267,18 +267,18 @@ function fileChangePolicy(
   );
   const warnings: string[] = [];
   if (changedPaths.length === 0) {
-    warnings.push('Task Monki could not verify the requested file paths.');
+    warnings.push('The agent did not say which files it wants to change.');
   }
   if (unsafePaths.length > 0) {
     warnings.push(
-      `The requested change includes paths outside the writable task boundary: ${unsafePaths.join(', ')}`
+      `It would change files outside the task’s worktree: ${unsafePaths.join(', ')}`
     );
   }
   if (
     request.grantRoot &&
     !isAllowedWorkspacePath(session.worktreePath, request.grantRoot)
   ) {
-    warnings.push('The requested session write root is outside the task worktree.');
+    warnings.push('The folder is outside the task’s worktree.');
   }
   if (warnings.length > 0) {
     return { allowedActions: ['DECLINE', 'CANCEL'], warnings };
@@ -443,25 +443,25 @@ function permissionPolicyWarnings(
 ): string[] {
   const warnings: string[] = [];
   if (permissions.network?.enabled && !networkAllowed) {
-    warnings.push('The task policy does not allow network access.');
+    warnings.push('Network access is off for this task.');
   }
   for (const candidate of permissions.fileSystem?.read ?? []) {
     if (!isAllowedReadPath(worktreePath, candidate, additionalReadOnlyPaths)) {
       warnings.push(
-        `Filesystem read permission is outside the task worktree and run attachments: ${candidate}`
+        `It would read outside the task’s worktree: ${candidate}`
       );
     }
   }
   for (const candidate of permissions.fileSystem?.write ?? []) {
     if (readOnly || !isAllowedWorkspacePath(worktreePath, candidate)) {
       warnings.push(readOnly
-        ? 'The Preview agent cannot receive write access.'
-        : `Filesystem write permission is outside the task worktree: ${candidate}`);
+        ? 'The Preview agent cannot change files.'
+        : `It would write outside the task’s worktree: ${candidate}`);
     }
   }
   for (const entry of permissions.fileSystem?.entries ?? []) {
     if (!isConcretePathEntry(entry.path)) {
-      warnings.push('Non-path filesystem permission entries are not supported.');
+      warnings.push('It names no folder or file.');
       continue;
     }
     if (
@@ -469,7 +469,7 @@ function permissionPolicyWarnings(
       !isAllowedReadPath(worktreePath, entry.path.path, additionalReadOnlyPaths)
     ) {
       warnings.push(
-        `Filesystem ${entry.access} permission is outside the task worktree and run attachments: ${entry.path.path}`
+        `It would read outside the task’s worktree: ${entry.path.path}`
       );
     }
     if (
@@ -478,8 +478,8 @@ function permissionPolicyWarnings(
     ) {
       warnings.push(
         readOnly
-          ? 'The Preview agent cannot receive write access.'
-          : `Filesystem write permission is outside the task worktree: ${entry.path.path}`
+          ? 'The Preview agent cannot change files.'
+          : `It would write outside the task’s worktree: ${entry.path.path}`
       );
     }
   }

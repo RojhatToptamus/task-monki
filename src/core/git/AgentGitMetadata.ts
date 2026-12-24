@@ -36,11 +36,13 @@ export async function resolveAgentGitExecutablePath(): Promise<string> {
 
     return executable;
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `Cannot resolve trusted Git metadata for agent session: ${detail}`
-    );
+    throw new Error(`Git could not read this folder: ${unreadable(error)}`);
   }
+}
+
+function unreadable(error: unknown): string {
+  if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return 'it is not a Git repository.';
+  return error instanceof Error ? error.message : String(error);
 }
 
 async function canonicalExecutable(executable: string): Promise<string> {
@@ -152,7 +154,7 @@ export async function resolveAgentGitMetadata(input: {
         samePath(candidate, worktreeRoot)
       )
     ) {
-      throw new Error('The task worktree is not registered with the selected repository.');
+      throw new Error('It is not a worktree of this repository.');
     }
 
     await assertWorktreeGitEntry(worktreeRoot, gitDir);
@@ -160,10 +162,7 @@ export async function resolveAgentGitMetadata(input: {
 
     return { repositoryRoot, worktreeRoot, gitDir, gitCommonDir };
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `Cannot resolve trusted Git metadata for agent session: ${detail}`
-    );
+    throw new Error(`Git could not read this folder: ${unreadable(error)}`);
   }
 }
 
@@ -238,11 +237,11 @@ async function canonicalDirectory(
     throw new Error(`The ${label} path must be absolute.`);
   }
   const canonical = await fs.realpath(path.resolve(candidate)).catch(() => {
-    throw new Error(`The ${label} must be an existing directory.`);
+    throw new Error('it was moved or deleted.');
   });
   const stat = await fs.stat(canonical);
   if (!stat.isDirectory()) {
-    throw new Error(`The ${label} must be an existing directory.`);
+    throw new Error('it was moved or deleted.');
   }
   return path.resolve(canonical);
 }

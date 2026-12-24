@@ -474,7 +474,7 @@ export function DiscourseWorkspace({
         setConversationLoadState({
           status: 'error',
           detail: (wordsRefusals ? discourseRefusalWords(error) : undefined) ??
-            'The latest conversation state could not be loaded.'
+            'The conversation could not be refreshed.'
         });
       }
       throw error;
@@ -593,7 +593,7 @@ export function DiscourseWorkspace({
     void Promise.all([
       refreshSummaries(),
       ops.getDiscourseMentionCatalog().then(setCatalog)
-    ]).catch((error) => reportDiscourseError(error, 'Could not refresh Discourse conversations.'));
+    ]).catch((error) => reportDiscourseError(error, 'The conversations could not be refreshed.'));
     const activeConversationId = selectedConversationIdRef.current;
     if (activeConversationId) {
       void loadConversation(activeConversationId, true, 'background').catch((error) =>
@@ -657,7 +657,7 @@ export function DiscourseWorkspace({
         }
         eventRefreshConversationIdsRef.current.clear();
         void refreshSummaries().catch((error) =>
-          reportDiscourseError(error, 'Could not refresh Discourse conversations.')
+          reportDiscourseError(error, 'The conversations could not be refreshed.')
         );
         if (activeConversationId && shouldRefreshActive) {
           void loadConversation(activeConversationId, true, 'background').catch((error) =>
@@ -783,7 +783,7 @@ export function DiscourseWorkspace({
       setAgentSelectionOverrides({});
       setResponsePolicy(activeDraft.policy);
       setComposerVersion((value) => value + 1);
-      onNotify('Recovered the conversation without resending its saved message.', 'info');
+      onNotify('The conversation is back. Your message was not sent twice.', 'info');
     }
   }, [activeDraft, alreadySentDrafts, draftAutosave, mainProfileId, onNotify, sending]);
 
@@ -862,7 +862,7 @@ export function DiscourseWorkspace({
       });
     }).catch((error) => {
       if (input.required) throw error;
-      if (!input.quiet) reportDiscourseError(error, 'Could not save the discourse draft.');
+      if (!input.quiet) reportDiscourseError(error, 'The draft could not be saved.');
     });
   }, [draftAutosave, reportDiscourseError]);
 
@@ -1156,7 +1156,7 @@ export function DiscourseWorkspace({
         ops.listDiscourseDrafts()
       ]);
     } catch (error) {
-      console.error('Could not inspect superseded Discourse conversations.', error);
+      console.error('An empty conversation could not be removed.', error);
       return;
     }
     const remaining: string[] = [];
@@ -1178,7 +1178,7 @@ export function DiscourseWorkspace({
         });
       } catch (error) {
         remaining.push(conversationId);
-        console.error('Could not clean up a superseded Discourse conversation.', error);
+        console.error('An empty conversation could not be removed.', error);
       }
     }
     supersededConversationCleanupIdsRef.current = remaining;
@@ -1213,7 +1213,7 @@ export function DiscourseWorkspace({
       } catch (error) {
         reportDiscourseError(
           error,
-          'Could not reconcile the empty conversation before leaving it.'
+          'The empty conversation could not be removed.'
         );
         return;
       }
@@ -1242,7 +1242,7 @@ export function DiscourseWorkspace({
       });
       await refreshSummaries();
     } catch (error) {
-      reportDiscourseError(error, 'Could not clean up the empty conversation.');
+      reportDiscourseError(error, 'The empty conversation could not be removed.');
     }
   };
 
@@ -1426,7 +1426,7 @@ export function DiscourseWorkspace({
             : {})
         };
         void refreshSummaries().catch((error) =>
-          reportDiscourseError(error, 'Could not refresh Discourse conversations.')
+          reportDiscourseError(error, 'The conversations could not be refreshed.')
         );
       }
       await flushCurrentDraft(
@@ -1521,7 +1521,7 @@ export function DiscourseWorkspace({
         }
       } else {
         void refreshSummaries().catch((error) =>
-          reportDiscourseError(error, 'Could not refresh Discourse conversations.')
+          reportDiscourseError(error, 'The conversations could not be refreshed.')
         );
       }
     } catch (error) {
@@ -1543,7 +1543,7 @@ export function DiscourseWorkspace({
             recoveredMessages,
             sendIdentity.clientMessageId
           )) {
-            console.error('Discourse delivery failed after the message was persisted.', error);
+            console.error('The message is saved, but the agent did not get it.', error);
             await files.finishAdoption();
             const savedDraft = draftScope ? draftAutosave.draftFor(draftScope) : undefined;
             if (savedDraft) {
@@ -1600,8 +1600,8 @@ export function DiscourseWorkspace({
                 );
                 onNotify(
                   responseWasPlanned
-                    ? 'Message saved and response queued.'
-                    : 'Message saved. Choose Resume or Cancel for the interrupted response.',
+                    ? 'Message sent.'
+                    : 'Message saved. The answer did not start.',
                   responseWasPlanned ? 'success' : 'info'
                 );
               }
@@ -1609,14 +1609,14 @@ export function DiscourseWorkspace({
             return;
           }
         } catch (recoveryError) {
-          console.error('Could not reconcile the Discourse send after failure.', recoveryError);
+          console.error('The message could not be sent.', recoveryError);
           if (sendGeneration === navigationGenerationRef.current) {
             selectedConversationIdRef.current = conversationId;
             setSelectedConversationId(conversationId);
             setNewConversation(false);
             setConversationLoadState({
               status: 'error',
-              detail: 'Task Monki could not verify the latest conversation state.'
+              detail: 'The conversation could not be read.'
             });
           }
         }
@@ -1708,7 +1708,7 @@ export function DiscourseWorkspace({
         }))
       }));
     } catch (error) {
-      reportDiscourseError(error, 'Could not resolve the context preview.');
+      reportDiscourseError(error, 'The sources could not be read.');
     } finally {
       setPreviewLoading(false);
     }
@@ -1731,7 +1731,7 @@ export function DiscourseWorkspace({
         clientOperationId: crypto.randomUUID()
       });
       setAggregate(next);
-      onNotify('Context pinned for future responses.', 'success');
+      onNotify('Pinned for the next answers.', 'success');
     } catch (error) {
       reportDiscourseError(error, 'Could not pin context.');
     }
@@ -1858,7 +1858,7 @@ export function DiscourseWorkspace({
       });
       await loadConversation(aggregate.conversation.id, true);
     } catch (error) {
-      reportDiscourseError(error, 'Could not confirm the updated context.');
+      reportDiscourseError(error, 'The new sources could not be used.');
     }
   };
 
@@ -1994,7 +1994,6 @@ export function DiscourseWorkspace({
         ) : (
           <div className="tm-discourse-workspace-error">
             <strong>Discourse could not be loaded</strong>
-            <span>Conversations, agents, and drafts are unavailable until the connection recovers.</span>
             <button type="button" className="outline-button" onClick={() => void loadWorkspace()}>
               Try again
             </button>
@@ -2126,11 +2125,9 @@ export function DiscourseWorkspace({
             >
               <span>
                 <strong>
-                  {conversationRefreshing ? 'Refreshing conversation…' : 'Conversation refresh paused'}
+                  {conversationRefreshing ? 'Refreshing conversation…' : 'Not up to date'}
                 </strong>
-                {conversationRefreshing
-                  ? 'Actions will be available when the latest state arrives.'
-                  : conversationLoadState.detail ?? 'The latest conversation state could not be loaded.'}
+                {conversationRefreshing ? null : conversationLoadState.detail ?? 'The conversation could not be refreshed.'}
               </span>
               {conversationRefreshFailed ? (
                 <button
@@ -2146,8 +2143,8 @@ export function DiscourseWorkspace({
           {interruptedAcceptedSends.length > 0 ? (
             <div className="tm-discourse-status-banner" role="status">
               <span>
-                <strong>Agent response setup was interrupted</strong>
-                Your message and agent choices are saved. Resume safely or cancel the response.
+                <strong>The answer did not start</strong>
+                Your message is saved.
               </span>
               <div className="tm-discourse-status-banner__actions">
                 <button
@@ -2332,13 +2329,13 @@ export function DiscourseWorkspace({
                   ref={previewButtonRef}
                   type="button"
                   className="ghost-button tm-discourse-preview-button"
-                  aria-label={previewLoading ? 'Resolving agent context' : 'Context'}
+                  aria-label={previewLoading ? 'Reading the sources' : 'Context'}
                   aria-expanded={Boolean(preview)}
                   disabled={previewLoading || composerUnavailable}
                   onClick={() => preview ? setPreview(undefined) : void showPreview()}
                 >
                   <DiscourseContextPreviewIcon />
-                  <span>{previewLoading ? 'Resolving…' : 'Context'}</span>
+                  <span>{previewLoading ? 'Reading…' : 'Context'}</span>
                 </button>
                 <Presence>{preview ? (
                   <ContextPreview
@@ -2371,12 +2368,12 @@ export function DiscourseWorkspace({
               placeholder={conversationUnavailable
                 ? conversationPending ? 'Loading conversation…' : 'Conversation unavailable'
                 : activeDraftAlreadySent
-                  ? 'Finishing message recovery…'
+                  ? 'Restoring your message…'
                   : responseDecisionPending
-                  ? 'Resume or cancel the interrupted response first'
+                  ? 'Resume or cancel the answer first'
                 : aggregate?.conversation.status === 'ARCHIVED'
                   ? 'Restore this conversation to add a message'
-                  : 'Write a message, or type @ for context and agents'}
+                  : 'Write a message, or @ to add a task or agent'}
               onPaste={files.paste}
               onChange={updateComposer}
               onSubmit={(state) => { if (!activeWave) void send(state, files); }}
@@ -2468,11 +2465,11 @@ export function DiscourseWorkspace({
           </InspectorSection> : null}
           <InspectorSection title="Access and limits">
             <dl className="tm-discourse-access-policy">
-              <div><dt>Requested access</dt><dd>Read only</dd></div>
+              <div><dt>Files</dt><dd>Read only</dd></div>
               <div><dt>Task Monki tools</dt><dd>Off</dd></div>
             </dl>
             <details><summary><span className="tm-disclosure__label"><DisclosureChevron />View details</span></summary>
-            <p>Provider controls vary. Task Monki checks selected repositories for changes after each turn.</p>
+            <p>After each answer, Task Monki checks that no file changed.</p>
             <dl className="tm-discourse-access-policy">
               <div><dt>Approvals</dt><dd>Never</dd></div>
               <div><dt>Peer check</dt><dd>Up to two replies</dd></div>
@@ -2487,7 +2484,7 @@ export function DiscourseWorkspace({
       <Presence>{confirmAction?.type === 'delete-conversation' ? (
         <ConfirmDialog
           title="Delete conversation?"
-          body="This removes the transcript and its Task Monki discourse records. Referenced tasks and repositories are not changed."
+          body="Its messages are deleted. Tasks and repositories it mentions stay."
           confirmLabel="Delete conversation"
           onCancel={() => setConfirmAction(undefined)}
           onConfirm={() => void deleteConversation()}
@@ -2496,7 +2493,7 @@ export function DiscourseWorkspace({
       <Presence>{confirmAction?.type === 'delete-message' ? (
         <ConfirmDialog
           title="Delete message?"
-          body="The message will remain as a deleted entry so replies and conversation history stay coherent."
+          body="Its text is deleted. “Message deleted” stays in its place."
           confirmLabel="Delete message"
           onCancel={() => setConfirmAction(undefined)}
           onConfirm={() => {

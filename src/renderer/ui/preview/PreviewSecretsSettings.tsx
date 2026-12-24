@@ -94,24 +94,24 @@ export function PreviewSecretsSettings() {
               New secret
             </button>
             <ActionMenu
-              label="Secret storage actions"
+              label="Secrets options"
               tooltip="More actions"
               trigger={<MoreHorizontal size={16} aria-hidden="true" />}
               items={[
                 {
-                  label: 'Lock storage',
+                  label: 'Lock',
                   disabled: busy,
                   onSelect: () => void run('lock', () => api!.lockPreviewSecrets())
                 },
                 ...(status.canRemember
                   ? [
                       {
-                        label: 'Remember unlock',
+                        label: 'Unlock automatically',
                         disabled: busy,
                         onSelect: () => void run('remember', () => api!.rememberPreviewSecretsUnlock())
                       },
                       {
-                        label: 'Forget automatic unlock',
+                        label: 'Always ask for the password',
                         disabled: busy,
                         onSelect: () => void run('forget', () => api!.forgetPreviewSecretsUnlock())
                       }
@@ -124,17 +124,17 @@ export function PreviewSecretsSettings() {
       }
     >
       {!api ? (
-        <p className="tm-settings__empty">Secret management is available in the desktop app.</p>
+        <p className="tm-settings__empty">Secrets open only in the desktop app.</p>
       ) : !status ? (
-        <p className="tm-settings__empty" role="status">Loading secret storage…</p>
+        <p className="tm-settings__empty" role="status">Loading…</p>
       ) : status.state !== 'unlocked' ? (
         <div className="tm-settings__list">
           <div className="tm-application-secrets__empty">
             <LockKeyhole size={18} aria-hidden="true" />
             <p role="status">
               {status.warning ?? (status.state === 'new'
-                ? 'Store secrets once and use their references in your previews.'
-                : 'Unlock storage to manage your secret references.')}
+                ? 'Keys and passwords for your previews, encrypted on this computer.'
+                : 'Your secrets are locked.')}
             </p>
             <button
               ref={primaryAction}
@@ -163,9 +163,9 @@ export function PreviewSecretsSettings() {
             <label className="field field--search">
               <Search size={16} aria-hidden="true" />
               <input
-                aria-label="Search secret references"
+                aria-label="Search secrets"
                 type="search"
-                placeholder="Search references"
+                placeholder="Search secrets"
                 value={query}
                 maxLength={128}
                 onChange={(event) => {
@@ -250,7 +250,7 @@ export function PreviewSecretsSettings() {
                 disabled={busy || loading}
                 onClick={() => setCursors((value) => value.slice(0, -1))}
               >
-                Previous references
+                Previous
               </button>
             ) : null}
             {page.next ? (
@@ -259,7 +259,7 @@ export function PreviewSecretsSettings() {
                 disabled={busy || loading}
                 onClick={() => setCursors((value) => [...value, page.next])}
               >
-                Next references
+                Next
               </button>
             ) : null}
           </div>
@@ -316,9 +316,8 @@ export function PreviewSecretsSettings() {
           }
         >
           <p>
-            Delete <code>{removing}</code>? Previews that use it will need a
-            value before their next start. Running processes keep their existing
-            environment.
+            Previews that use <code>{removing}</code> need a new value before they
+            start again. Running ones keep it until they stop.
           </p>
           <ActionError error={action.error} />
         </PreviewDialog>

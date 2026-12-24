@@ -67,11 +67,11 @@ describe('imported task actions', () => {
     const view = render(<TaskDetail {...props} />);
     fireEvent.click(await screen.findByText('1 file changed'));
     fireEvent.click(screen.getByRole('button', { name: 'View diff' }));
-    expect(screen.getByText('Earlier capture')).toBeDefined();
+    expect(screen.getByText('Earlier version')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Changes to show' })).toBeNull();
 
     view.rerender(<TaskDetail {...props} gitSnapshots={[]} gitSnapshot={makeGitSnapshotRecord({ headSha: 'newer-head', diffArtifactId: 'newer-diff' })} />);
-    expect(screen.getByText('Earlier capture unavailable')).toBeDefined();
+    expect(screen.getByText('Earlier version not kept')).toBeDefined();
     expect(screen.queryByText(/newer-head/)).toBeNull();
     expect(screen.queryByText('output.txt')).toBeNull();
   });
@@ -85,7 +85,7 @@ describe('imported task actions', () => {
     fireEvent.click(start);
     const dialog = screen.getByRole('dialog', { name: 'Start implementation' });
     const instruction = within(dialog).getByRole('textbox', { name: 'What should the agent do?' });
-    expect(within(dialog).getByText('The agent will edit your original imported checkout.')).toBeDefined();
+    expect(within(dialog).getByText('The agent works in your own folder.')).toBeDefined();
     expect(instruction).toBe(document.activeElement);
     expect((within(dialog).getByRole('button', { name: 'Start implementation' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });

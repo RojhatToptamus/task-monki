@@ -1,10 +1,10 @@
 {
   "styles": {
-    "line-height-literal": 72,
-    "height-literal": 29,
+    "line-height-literal": 67,
+    "height-literal": 27,
     "hover-background-shorthand": 16
   },
   "renderer": {
-    "native-title-on-button": 15
+    "native-title-on-button": 14
   }
 }

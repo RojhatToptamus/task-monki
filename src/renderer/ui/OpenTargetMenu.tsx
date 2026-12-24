@@ -24,7 +24,7 @@ export function useOpenTargetMenuItems(
     let canceled = false;
     void ops.inspectOpenTarget({ target }).then(
       (inspection) => { if (!canceled) setState({ key: targetKey, inspection }); },
-      (cause: unknown) => { if (!canceled) setState({ key: targetKey, error: openTargetErrorMessage(cause, 'The path could not be inspected.') }); }
+      (cause: unknown) => { if (!canceled) setState({ key: targetKey, error: openTargetErrorMessage(cause, 'The folder could not be read.') }); }
     );
     return () => { canceled = true; };
     // The key stands for the target object, which callers may recreate on every render.
@@ -33,7 +33,7 @@ export function useOpenTargetMenuItems(
 
   const run = (item: OpenTargetMenuItem) => () => {
     void executeOpenTargetAction(ops, target, item).catch((cause: unknown) =>
-      onError?.(openTargetErrorMessage(cause, 'The action failed.')));
+      onError?.(openTargetErrorMessage(cause, 'That did not work.')));
   };
   const inspection = state.key === targetKey ? state.inspection : undefined;
   if (!inspection) {
@@ -74,7 +74,7 @@ export function OpenTargetContextMenu({ target, position, onClose, onError }: {
 
 async function executeOpenTargetAction(ops: RendererOperations, target: OpenTargetRef, item: OpenTargetMenuItem): Promise<void> {
   const result = await ops.executeOpenTargetAction({ target, action: item.action, appId: item.appId });
-  if (!result.ok) throw new Error(result.message ?? 'The action failed.');
+  if (!result.ok) throw new Error(result.message ?? 'That did not work.');
   if (result.clipboardText !== undefined) await writeClipboard(result.clipboardText);
 }
 
@@ -103,6 +103,6 @@ async function writeClipboard(text: string): Promise<void> {
   const copied = document.execCommand('copy');
   document.body.removeChild(textarea);
   if (!copied) {
-    throw new Error('The clipboard is unavailable.');
+    throw new Error('The clipboard is not available.');
   }
 }

@@ -611,10 +611,10 @@
   scrollbar-gutter: stable;
 }
 
-/* All four lanes stay side by side down to the app's 1100px minimum window;
-   a wider rail scrolls them horizontally. Only a window narrower than the app
-   minimum (the browser development host) stacks the lanes, at full width. */
-@media (max-width: 1099px) {
+/* All four lanes stay side by side down to the app's 1100px minimum window, 880
+   CSS pixels at its 125% zoom. Only a window narrower than that (the browser
+   development host) stacks the lanes, at full width. */
+@media (max-width: 879px) {
   .tm-board {
     display: flex;
     flex-direction: column;
@@ -1208,6 +1208,7 @@
 
 .tm-settings__pane {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   max-width: 880px;
 }
@@ -1247,6 +1248,7 @@
 
 .tm-settings__subsection {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -1598,7 +1600,10 @@
 /* A row's state at its right: a value in muted ink, the waiting ink where the person owes a step,
    the blocked ink where it failed. */
 .tm-settings__state {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--muted);
   font-size: var(--t-help);
   line-height: var(--lh-ui);
@@ -1634,8 +1639,7 @@
 }
 
 .tm-settings__item-head > .tm-settings__k {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
 }
 
 /* A head that opens its row lights up across the list's width, the row's own inset kept inside. */
@@ -1671,6 +1675,7 @@ button.tm-settings__item-head:hover {
 /* An open row's body starts clear of its head, so the head's hover band never touches a control. */
 .tm-settings__item-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding-block: 8px 16px;
 }

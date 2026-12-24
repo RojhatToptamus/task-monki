@@ -62,7 +62,7 @@ describe('TaskManagerService prompt composition', () => {
       status: 'INTERRUPTED',
       recoveryState: 'NONE',
       terminalReason:
-        'Recovery-required run was superseded by an explicit continue or retry action.'
+        'You continued without this run.'
     });
   }, 15_000);
 

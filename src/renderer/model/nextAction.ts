@@ -191,17 +191,15 @@ export function selectNextAction(input: NextActionInput): NextActionModel {
         ? implementationRetryTitle(retryCause)
         : implementationRunStatus === 'FAILED'
           ? 'Run failed'
-          : implementationRunStatus === 'LOST'
-            ? 'Runtime lost'
-            : implementationRunStatus === 'RECOVERY_REQUIRED'
-              ? 'Recovery required'
-              : 'Interrupted',
+          : implementationRunStatus === 'INTERRUPTED'
+            ? 'Interrupted'
+            : 'Connection lost',
       secondaries: []
     };
   }
 
   if (awaitingMoveToReview && outcomePending) {
-    return { title: 'Capturing Git changes', secondaries: [] };
+    return { title: 'Reading the changes', secondaries: [] };
   }
 
   if (awaitingMoveToReview) {

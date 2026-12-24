@@ -17,7 +17,7 @@ describe('why This computer\'s Create task waits', () => {
       [{ modelSettled: false }, 'Choose a model'],
       [{ attachments: 'busy' }, 'Adding files…'],
       [{ attachments: 'failed' }, 'Remove the files that failed'],
-      [{ attachments: 'refused' }, 'Remove attachments first']
+      [{ attachments: 'refused' }, 'Remove the files first']
     ];
     for (const [change, reason] of held) expect(localBlock(text, { ...settled, ...change })).toBe(reason);
     // An issue's task has no text of its own to check.

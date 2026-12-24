@@ -1805,7 +1805,7 @@ control's icon, state or tooltip already carries.
   reviewed the pull request; Fixing review feedback while the agent takes a
   turn after the review; the agent's request, such as "Codex asked a question",
   with Go to request while it waits on the person; a turn that stopped, such as
-  "Recovery required", with Go to agent); then Compare, the menu of what the
+  "Connection lost", with Go to agent); then Compare, the menu of what the
   Diff shows: All changes; the round, Since the review once an out-of-date
   review has changes since it, which it then leads with, or Since the last review
   once a re-review is current (each exactly what changed from the code that

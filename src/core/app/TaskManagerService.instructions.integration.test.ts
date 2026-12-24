@@ -74,7 +74,7 @@ describe('Task instructions', () => {
     expect(followUp).toMatchObject({ mode: 'FOLLOW_UP', continuedFromRunId: s.run.id });
     expect(snapshot.runs.find((run) => run.id === s.run.id)?.afterGitSnapshotId).toBeTruthy();
     expect(snapshot.taskInstructions.find((item) => item.id === second.id)).toMatchObject({ status: 'QUEUED', sourceRunId: followUp.id });
-    await expect(s.service.editTaskInstruction({ taskId: s.task.id, id: first.id, instruction: 'Late edit' })).rejects.toThrow('claimed');
+    await expect(s.service.editTaskInstruction({ taskId: s.task.id, id: first.id, instruction: 'Late edit' })).rejects.toThrow('already sent');
     const duplicate = await s.service.queueTaskInstruction({ taskId: s.task.id, runId: s.run.id, id: first.id, instruction: first.text });
     expect(duplicate.runId).toBe(followUp.id);
     expect(s.agent.startedTurns).toHaveLength(2);

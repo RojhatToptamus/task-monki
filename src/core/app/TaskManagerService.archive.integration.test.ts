@@ -52,7 +52,7 @@ describe('archiving a task', () => {
 
     await scenario.service.transitionTask({ taskId: task.id, toPhase: 'ARCHIVED' });
     const elsewhere = before === 'IN_PROGRESS' ? 'REVIEW' : 'IN_PROGRESS';
-    await expect(scenario.service.transitionTask({ taskId: task.id, toPhase: elsewhere })).rejects.toThrow('reopens only to the phase it was archived from');
+    await expect(scenario.service.transitionTask({ taskId: task.id, toPhase: elsewhere })).rejects.toThrow('Reopen the task first');
     await scenario.service.reopenTask({ taskId: task.id });
 
     expect((await scenario.service.getTaskDetail(task.id)).task.workflowPhase).toBe(before);

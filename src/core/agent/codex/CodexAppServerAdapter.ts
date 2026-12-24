@@ -6203,7 +6203,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       confirmedStopped?: boolean;
     } = {}
   ): Promise<void> {
-    const reason = options.reason ?? 'Codex App Server exited unexpectedly.';
+    const reason = options.reason ?? 'Codex stopped unexpectedly.';
     for (const [sessionId, attestation] of this.unmaterializedThreadAttestations) {
       if (attestation.serverInstanceId === serverInstanceId) {
         this.unmaterializedThreadAttestations.delete(sessionId);
@@ -6214,7 +6214,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         ...this.preflightState,
         readiness: createRuntimeReadiness(
           'INITIALIZING',
-          'Codex App Server exited unexpectedly and is restarting.',
+          'Codex stopped unexpectedly and is starting again.',
           {
             checks: {
               discovery: 'FOUND',
@@ -6227,7 +6227,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
               errorDiagnostic(
                 'RUNTIME_EXITED',
                 'HEALTH',
-                'Codex App Server exited unexpectedly.'
+                'Codex stopped unexpectedly.'
               )
             ]
           }

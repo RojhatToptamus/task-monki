@@ -72,37 +72,37 @@ export type DesignCanvasClientEvent =
 const STATUS_VIEWS: Record<DesignProjectStatus, DesignStatusView> = {
   STARTING: {
     label: 'Starting',
-    detail: 'Task Monki is preparing the Design workspace.',
+    detail: 'The Design is being set up.',
     tone: 'working'
   },
   RUNNING: {
     label: 'Running',
-    detail: 'The Design agent is building the first ready preview.',
+    detail: 'The agent is building the first version.',
     tone: 'working'
   },
   UPDATING: {
     label: 'Updating',
-    detail: 'The Design agent is refining the Design. The ready preview stays visible.',
+    detail: 'The agent is changing the Design. The last version stays visible.',
     tone: 'working'
   },
   READY: {
     label: 'Ready',
-    detail: 'The latest preview passed its readiness checks.',
+    detail: 'The latest version is shown.',
     tone: 'verified'
   },
   NEEDS_INPUT: {
     label: 'Needs input',
-    detail: 'The Design agent needs your response before it can continue.',
+    detail: 'The agent waits for your answer.',
     tone: 'waiting'
   },
   NEEDS_ATTENTION: {
     label: 'Needs attention',
-    detail: 'The latest update needs attention. Review the issue before you continue.',
+    detail: 'The last update failed.',
     tone: 'blocked'
   },
   ARCHIVED: {
     label: 'Archived',
-    detail: 'This Design is read-only. You can duplicate or delete it.',
+    detail: 'You can duplicate or delete it.',
     tone: 'idle'
   }
 };
@@ -156,14 +156,14 @@ export function designCanvasPresentation(input: {
     return {
       kind: 'DESKTOP_ONLY',
       title: 'Canvas is available in the desktop app',
-      detail: 'Open this Design in Task Monki for macOS to view its isolated preview.'
+      detail: 'Open this Design in Task Monki for macOS.'
     };
   }
   if (input.occluded) {
     return {
       kind: 'HIDDEN',
-      title: 'Canvas hidden',
-      detail: 'Close the dialog to return to the preview.'
+      title: 'Preview hidden',
+      detail: ''
     };
   }
   if (
@@ -180,7 +180,7 @@ export function designCanvasPresentation(input: {
     return {
       kind: 'PLACEHOLDER',
       title: 'Preview stopped',
-      detail: canvas.detail ?? 'Restart the last ready preview to continue.',
+      detail: canvas.detail ?? 'Restart it to see the last version.',
       restart: input.project.actions.canRestart
     };
   }
@@ -188,7 +188,7 @@ export function designCanvasPresentation(input: {
     return {
       kind: 'PLACEHOLDER',
       title: 'Updating preview',
-      detail: canvas.detail ?? 'Task Monki is switching to the checked revision.',
+      detail: canvas.detail ?? 'The new version is almost ready.',
       restart: false
     };
   }
@@ -196,7 +196,7 @@ export function designCanvasPresentation(input: {
     return {
       kind: 'PLACEHOLDER',
       title: 'Design archived',
-      detail: 'This Design has no Ready preview.',
+      detail: 'It has no finished version.',
       restart: false
     };
   }
@@ -205,7 +205,7 @@ export function designCanvasPresentation(input: {
       kind: 'PLACEHOLDER',
       title: 'No preview yet',
       detail: canvas.detail ?? input.project.turns.at(-1)?.failureReason ??
-        'Send a follow-up message to try the update again.',
+        'Send a message to try again.',
       restart: input.project.actions.canRestart,
       failed: true
     };
@@ -213,7 +213,7 @@ export function designCanvasPresentation(input: {
   return {
     kind: 'PLACEHOLDER',
     title: displayStatus === 'STARTING' ? 'Preparing workspace' : 'Building first preview',
-    detail: canvas.detail ?? 'The canvas will appear after the first preview passes its checks.',
+    detail: canvas.detail ?? 'It appears here when it is ready.',
     restart: false
   };
 }
@@ -391,7 +391,7 @@ export function designRuntimeUnavailableReason(
     );
     if (!support.supported) return support.reason;
   }
-  return 'This agent has no model that supports Design Mode.';
+  return 'This agent has no model that can design.';
 }
 
 export function mergeDesignConversationPage(

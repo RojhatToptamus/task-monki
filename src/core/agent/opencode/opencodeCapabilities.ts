@@ -37,7 +37,7 @@ export function opencodeCapabilities(input: {
       presets: [
         {
           id: 'native-read-only',
-          label: 'Read only',
+          label: 'Read-only',
           sandbox: 'DANGER_FULL_ACCESS',
           repositoryMutation: 'DENY',
           approvalPolicy: 'never',

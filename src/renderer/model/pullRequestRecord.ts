@@ -110,7 +110,7 @@ function checksOf(
   notReported = false
 ): Pick<PullRequestRecordView, 'checks'> {
   if (!rollup) return {};
-  if (!current) return { checks: { summary: 'From an earlier head', tone: 'neutral', rows: [] } };
+  if (!current) return { checks: { summary: 'From an earlier commit', tone: 'neutral', rows: [] } };
   if (notReported && current.status === 'NO_CHECKS' && current.totalCount === 0) {
     return { checks: { summary: 'Not reported yet', tone: 'neutral', rows: [] } };
   }

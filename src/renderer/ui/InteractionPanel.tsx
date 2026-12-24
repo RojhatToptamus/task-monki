@@ -16,7 +16,7 @@ import { availableProviderCommandOptions } from '../model/agentPermissions';
 import { serves } from '../api/hostClient';
 import { useHost } from './hostContext';
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../model/approvalCommand';
-import { StructuredData } from './display';
+import { abbreviateHomePath } from '../model/repositories';
 import { StatusGlyph } from './StatusBadge';
 import { DisclosureChevron } from './DisclosureChevron';
 import { UserInputSummary } from './UserInputSummary';
@@ -165,6 +165,7 @@ function InteractionBody({
         <FileChangeRequest
           interaction={interaction}
           disabled={disabled}
+          worktreePath={sourceSession?.worktreePath}
           onRespond={respond}
         />
       ) : interaction.type === 'PERMISSION_APPROVAL' ? (
@@ -192,17 +193,11 @@ function InteractionBody({
           onRespond={respond}
         />
       ) : (
-        <p className="muted">This dynamic client tool was rejected automatically.</p>
-      )}
-      {interaction.type === 'COMMAND_APPROVAL' || interaction.type === 'USER_INPUT' ? null : (
-        <InteractionTechnicalDetails
-          interaction={interaction}
-          sourceSession={sourceSession}
-        />
+        <p className="muted">It was declined.</p>
       )}
       {interaction.status === 'RESPONDING' && interaction.type !== 'USER_INPUT' ? (
         <p className="muted">
-          {readOnly === undefined ? 'Decision sent. Waiting for provider confirmation…' : 'Answered. Waiting for the agent to confirm.'}
+          Answered. Waiting for the agent to confirm.
         </p>
       ) : null}
       {error ? (
@@ -439,8 +434,8 @@ function CommandContext({
       ) : null}
       {cwd ? (
         <>
-          <dt>Working directory</dt>
-          <dd><code>{cwd}</code></dd>
+          <dt>Folder</dt>
+          <dd><code title={cwd}>{abbreviateHomePath(cwd)}</code></dd>
         </>
       ) : null}
       {network ? (
@@ -467,30 +462,35 @@ function providerReason(
 function FileChangeRequest({
   interaction,
   disabled,
+  worktreePath,
   onRespond
-}: InteractionSectionProps) {
+}: InteractionSectionProps & { worktreePath?: string }) {
   const request = interaction.request as AgentFileChangeApprovalRequest;
   return (
     <>
       <dl className="interaction-details">
-        <dt>Reason</dt>
-        <dd>{request.reason ?? 'Agent requested permission to apply file changes.'}</dd>
+        {request.reason ? (
+          <>
+            <dt>Reason</dt>
+            <dd>{withoutWorktreePath(request.reason, worktreePath)}</dd>
+          </>
+        ) : null}
         {request.grantRoot ? (
           <>
-            <dt>Requested root</dt>
-            <dd>{request.grantRoot}</dd>
+            <dt>Folder</dt>
+            <dd><code>{withoutWorktreePath(request.grantRoot, worktreePath)}</code></dd>
           </>
         ) : null}
         {request.changes?.length ? (
           <>
-            <dt>Proposed changes</dt>
+            <dt>Changes</dt>
             <dd className="interaction-change-list">
               {request.changes.map((change) => (
                 <details key={`${change.kind}:${change.path}`}>
                   <summary>
                     <span className="tm-disclosure__label">
                       <DisclosureChevron />
-                      {change.kind}: {change.path}
+                      {change.kind}: {withoutWorktreePath(change.path, worktreePath)}
                     </span>
                   </summary>
                   <pre>{change.diff}</pre>
@@ -510,7 +510,7 @@ function FileChangeRequest({
         />
         {hasAction(interaction, 'ACCEPT_FOR_SESSION') ? (
           <AnswerButton
-            label="Allow root for session"
+            label="Allow folder for session"
             variant="secondary"
             disabled={disabled}
             onClick={() =>
@@ -523,7 +523,7 @@ function FileChangeRequest({
         ) : null}
         {hasAction(interaction, 'ACCEPT') ? (
           <AnswerButton
-            label="Apply once"
+            label="Allow once"
             disabled={disabled}
             onClick={() =>
               onRespond({
@@ -575,7 +575,7 @@ function PermissionRequest({
         {request.permissions.network?.enabled !== undefined ? (
           <>
             <dt>Network</dt>
-            <dd>{request.permissions.network.enabled ? 'Allow access' : 'No access'}</dd>
+            <dd>{request.permissions.network.enabled ? 'On' : 'Off'}</dd>
           </>
         ) : null}
       </dl>
@@ -583,7 +583,7 @@ function PermissionRequest({
         <HeldReason />
         {hasAction(interaction, 'DECLINE') ? (
           <AnswerButton
-            label="Decline"
+            label="Deny"
             variant="secondary"
             disabled={disabled}
             onClick={() =>
@@ -596,7 +596,7 @@ function PermissionRequest({
         ) : null}
         {hasAction(interaction, 'GRANT_SESSION') ? (
           <AnswerButton
-            label="Grant for session"
+            label="Allow for session"
             variant="secondary"
             disabled={disabled}
             onClick={() =>
@@ -610,7 +610,7 @@ function PermissionRequest({
         ) : null}
         {hasAction(interaction, 'GRANT_TURN') ? (
           <AnswerButton
-            label="Grant for turn"
+            label="Allow this turn"
             disabled={disabled}
             onClick={() =>
               onRespond({
@@ -641,7 +641,7 @@ function McpRequest({
   return (
     <>
       <dl className="interaction-details">
-        <dt>MCP server</dt>
+        <dt>Tool</dt>
         <dd>{request.serverName}</dd>
         <dt>Message</dt>
         <dd>{request.message}</dd>
@@ -650,14 +650,6 @@ function McpRequest({
             <dt>URL</dt>
             <dd>
               <code>{request.url}</code>
-            </dd>
-          </>
-        ) : null}
-        {request.metadata ? (
-          <>
-            <dt>Metadata</dt>
-            <dd>
-              <StructuredData value={request.metadata} />
             </dd>
           </>
         ) : null}
@@ -1042,7 +1034,7 @@ function RejectButtons({
   interaction,
   interactionType,
   disabled,
-  declineLabel = 'Deny request',
+  declineLabel = 'Deny',
   showCancel = true,
   onRespond
 }: InteractionSectionProps & {
@@ -1069,10 +1061,10 @@ function RejectButtons({
           onClick={() => onRespond({ interactionType: 'COMMAND_APPROVAL', action: 'DECLINE_FOR_SESSION' })}
         />
       ) : null}
-      {showCancel && hasAction(interaction, 'CANCEL') ? (
+      {showCancel && hasAction(interaction, 'CANCEL') && !hasAction(interaction, 'DECLINE') ? (
         <AnswerButton
-          label="Stop current turn…"
-          variant="danger"
+          label="Cancel request"
+          variant="secondary"
           disabled={disabled}
           onClick={() => onRespond({ interactionType, action: 'CANCEL' } as AgentInteractionDecision)}
         />
@@ -1127,51 +1119,6 @@ function formatProviderNetworkContext(
     return `${context.protocol}://${context.host}`;
   }
   return context?.protocol ?? context?.host;
-}
-
-function InteractionTechnicalDetails({
-  interaction,
-  sourceSession
-}: {
-  interaction: InteractionRequestRecord;
-  sourceSession?: AgentSessionRecord;
-}) {
-  const commandRequest =
-    interaction.type === 'COMMAND_APPROVAL'
-      ? (interaction.request as AgentCommandApprovalRequest)
-      : undefined;
-  return (
-    <details className="interaction-technical">
-      <summary><DisclosureChevron />Request details</summary>
-      <dl className="interaction-details interaction-details--technical">
-        <dt>Source</dt>
-        <dd><SessionSource session={sourceSession} fallbackId={interaction.sessionId} /></dd>
-        <dt>Request ID</dt>
-        <dd><code>{String(interaction.providerRequestId)}</code></dd>
-        {commandRequest?.command ? (
-          <>
-            <dt>Exact command</dt>
-            <dd><code>{commandRequest.command}</code></dd>
-          </>
-        ) : null}
-        {commandRequest?.cwd ? (
-          <>
-            <dt>Working directory</dt>
-            <dd><code>{commandRequest.cwd}</code></dd>
-          </>
-        ) : null}
-        {interaction.type === 'PERMISSION_APPROVAL' ? (
-          <>
-            <dt>Working directory</dt>
-            <dd><code>{(interaction.request as AgentPermissionApprovalRequest).cwd}</code></dd>
-          </>
-        ) : null}
-      </dl>
-      {interaction.type === 'PERMISSION_APPROVAL' ? (
-        <pre>{JSON.stringify((interaction.request as AgentPermissionApprovalRequest).permissions, null, 2)}</pre>
-      ) : null}
-    </details>
-  );
 }
 
 function buildMcpContent(
@@ -1235,11 +1182,11 @@ function interactionTitle(interaction: InteractionRequestRecord): string {
     case 'PERMISSION_APPROVAL':
       return 'Permission approval';
     case 'MCP_ELICITATION':
-      return 'Respond to MCP request';
+      return 'A tool needs your input';
     case 'USER_INPUT':
-      return 'Answer agent question';
+      return 'Question';
     case 'DYNAMIC_TOOL':
-      return 'Unsupported dynamic tool';
+      return 'Tool not available';
   }
 }
 
@@ -1250,18 +1197,6 @@ function formatElapsed(milliseconds: number): string {
   }
   const minutes = Math.floor(seconds / 60);
   return `${minutes}m ${seconds % 60}s`;
-}
-
-/** Which session asked: its name, then its id in mono. */
-function SessionSource({ session, fallbackId }: { session: AgentSessionRecord | undefined; fallbackId: string }) {
-  if (!session) {
-    return <>Unknown local session <code>{fallbackId.slice(0, 8)}</code></>;
-  }
-  const label =
-    session.providerNickname ??
-    session.providerRole ??
-    (session.role === 'SUBAGENT' ? 'Subagent' : 'Primary agent');
-  return <>{label} <code>{session.providerSessionId ?? session.id}</code></>;
 }
 
 function isObject(

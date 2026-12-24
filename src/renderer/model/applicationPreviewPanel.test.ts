@@ -24,7 +24,7 @@ const row = (overrides: Partial<PreviewStatusRowInput>, snapshot?: Partial<Appli
 
 it('gives every state exactly one primary and names it from what exists', () => {
   expect(row({ worktree: { state: 'missing', external: false, pending: false } })).toMatchObject({
-    chip: { label: 'Worktree missing' }, primary: { action: 'restore-worktree', label: 'Restore worktree' }, secondary: []
+    chip: { label: 'Checkout missing' }, primary: { action: 'restore-worktree', label: 'Restore worktree' }, secondary: []
   });
   expect(row({ worktree: { state: 'missing', external: true, pending: false } }).primary?.action).toBe('reconnect-checkout');
   expect(row({ worktree: { state: 'absent', pending: true } })).toMatchObject({ chip: { label: 'Preparing' }, primary: { disabled: true } });
