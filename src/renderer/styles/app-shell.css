@@ -714,11 +714,13 @@
 }
 
 /* The repository names the card only when the view spans repositories; the
-   badge keeps the top-right corner. */
+   badge keeps the top-right corner. Where the name does not fit beside a long
+   status, it stands whole below it. */
 .tm-card__top {
   display: flex;
+  flex-wrap: wrap-reverse;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   min-width: 0;
   min-height: 20px;
 }

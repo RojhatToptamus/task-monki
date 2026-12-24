@@ -438,8 +438,8 @@ rather than adding a second Preview lifecycle here.
 
 ## Activity Timeline
 
-The Overview shows the latest entries of this timeline as `History`, beside
-the work. It is a curated task history, not a log viewer.
+The Overview shows the latest entries of this timeline as `History`, and all of
+them on request, beside the work. It is a curated task history, not a log viewer.
 
 Activity Timeline should answer what changed, who or what caused it, whether
 anything is blocked or stale, and what the next useful action is likely to be.

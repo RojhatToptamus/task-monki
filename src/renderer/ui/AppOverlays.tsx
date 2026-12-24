@@ -44,16 +44,16 @@ export interface AppNotification {
   leaving?: boolean;
 }
 
-const BOARD_PHASE_OPTIONS: ReadonlyArray<{ value: WorkflowPhase; label: string }> = [
-  { value: 'BACKLOG', label: 'Backlog' },
-  { value: 'READY', label: 'Ready' },
-  { value: 'IN_PROGRESS', label: 'In progress' },
-  { value: 'REVIEW', label: 'Review' },
-  { value: 'IN_REVIEW', label: 'In review' },
-  { value: 'DONE', label: 'Done' },
-  { value: 'BLOCKED', label: 'Blocked' },
-  { value: 'CANCELED', label: 'Canceled' },
-  { value: 'ARCHIVED', label: 'Archived' }
+/** The phases a view can hold, as the board names them: its Review lane is a review and an open pull request's. */
+const BOARD_PHASE_OPTIONS: ReadonlyArray<{ phases: WorkflowPhase[]; label: string }> = [
+  { phases: ['BACKLOG'], label: 'Backlog' },
+  { phases: ['READY'], label: 'Ready' },
+  { phases: ['IN_PROGRESS'], label: 'In progress' },
+  { phases: ['REVIEW', 'IN_REVIEW'], label: 'Review' },
+  { phases: ['DONE'], label: 'Done' },
+  { phases: ['BLOCKED'], label: 'Blocked' },
+  { phases: ['CANCELED'], label: 'Canceled' },
+  { phases: ['ARCHIVED'], label: 'Archived' }
 ];
 
 const BOARD_COLOR_LABELS: Record<BoardColor, string> = {
@@ -119,12 +119,10 @@ export function BoardEditorModal({
     onClose: onCancel
   });
 
-  const toggleWorkflowPhase = (workflowPhase: WorkflowPhase) => {
-    setWorkflowPhases((current) =>
-      current.includes(workflowPhase)
-        ? current.filter((candidate) => candidate !== workflowPhase)
-        : [...current, workflowPhase]
-    );
+  const chosen = (phases: WorkflowPhase[]) => phases.some((phase) => workflowPhases.includes(phase));
+  const toggleWorkflowPhases = (phases: WorkflowPhase[]) => {
+    const others = workflowPhases.filter((phase) => !phases.includes(phase));
+    setWorkflowPhases(chosen(phases) ? others : [...others, ...phases]);
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -232,7 +230,7 @@ export function BoardEditorModal({
           <legend>Phases</legend>
           <div className="tm-board-editor__filter-head">
             <small>
-              {workflowPhases.length === 0 ? 'All phases' : `${workflowPhases.length} selected`}
+              {workflowPhases.length === 0 ? 'All phases' : `${BOARD_PHASE_OPTIONS.filter((option) => chosen(option.phases)).length} selected`}
             </small>
             {workflowPhases.length > 0 ? (
               <button type="button" disabled={busy} onClick={() => setWorkflowPhases([])}>
@@ -242,12 +240,12 @@ export function BoardEditorModal({
           </div>
           <div className="tm-board-editor__options tm-board-editor__options--phases">
             {BOARD_PHASE_OPTIONS.map((option) => (
-              <label key={option.value} className="tm-board-editor__option">
+              <label key={option.label} className="tm-board-editor__option">
                 <input
                   type="checkbox"
-                  checked={workflowPhases.includes(option.value)}
+                  checked={chosen(option.phases)}
                   disabled={busy}
-                  onChange={() => toggleWorkflowPhase(option.value)}
+                  onChange={() => toggleWorkflowPhases(option.phases)}
                 />
                 <span>{option.label}</span>
               </label>

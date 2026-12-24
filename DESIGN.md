@@ -1122,8 +1122,8 @@ already names the act. A character count appears only near the limit.
 is unrecoverable, and then name the object in the button ("Delete branch", not
 "OK") and put the cancel first.
 
-**Links to another tab** ("Open conversation", "Open review", "View diff",
-"Full history") are `tm-osection__link`: accent ink, no fill, at the right of
+**Links to another tab** ("Open conversation", "Open review", "View diff")
+are `tm-osection__link`: accent ink, no fill, at the right of
 the header of the section they belong to.
 
 **List rails** (the Designs and Discourse history) share the `.tm-listrail__*`
@@ -1789,7 +1789,8 @@ exists. A fixed
 setting's companion, such as the effort beside the model, follows in muted ink
 and wraps beneath rather than being cut off), the preview, and History: the date
 once per day, then what happened with its time on the right and who recorded it
-beneath, with each entry's evidence left to the full ledger in Debug. An empty section is never
+beneath, with each entry's evidence left to the full ledger in Debug; Full history
+shows every entry in place. An empty section is never
 rendered: the Now panel offers what has not happened yet.
 
 **The Review tab.** The change is read in two modes: the Guide, the review's

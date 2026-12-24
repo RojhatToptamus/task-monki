@@ -62,7 +62,7 @@ export interface RunFailureBannerViewModel {
   title: string;
   /** A fact that changes the decision; the recovery actions already say what to do. */
   detail?: string;
-  /** What the run itself recorded, shown as reported context, never as Task Monki's verdict. */
+  /** What the agent said as it ended, quoted under its name, never as Task Monki's verdict. */
   reportedReason?: string;
 }
 
@@ -151,7 +151,7 @@ export function describeTaskClosure(
  */
 export function describeRunFailureBanner(
   task: Task,
-  currentRun?: Pick<RunRecord, 'id' | 'terminalReason'>
+  currentRun?: Pick<RunRecord, 'id' | 'terminalReason'> & { providerTerminalSource?: string }
 ): RunFailureBannerViewModel | undefined {
   if (isImplementationOutcomeBlocked(task)) {
     return {
@@ -164,25 +164,28 @@ export function describeRunFailureBanner(
     currentRun && currentRun.id === task.currentRunId
       ? currentRun.terminalReason?.trim() || undefined
       : undefined;
+  // The agent speaks only through its own ending; every other reason is Task Monki's.
+  const byAgent = AGENT_ENDINGS.test(currentRun?.providerTerminalSource ?? '');
+  const own = recordedReason && !byAgent ? asSentence(recordedReason) : undefined;
+  const reported = recordedReason && byAgent ? { reportedReason: asSentence(recordedReason) } : {};
   switch (task.projection.agentRun) {
     case 'FAILED':
-      return {
-        status: 'FAILED',
-        title: 'Run failed',
-        ...(recordedReason ? { reportedReason: asSentence(recordedReason) } : {})
-      };
+      return { status: 'FAILED', title: 'Run failed', ...(own ? { detail: own } : {}), ...reported };
     case 'LOST':
     case 'RECOVERY_REQUIRED':
       return {
         status: task.projection.agentRun,
         title: 'Connection lost',
-        detail: 'The agent may not have finished. Check its changes before you continue.',
-        ...(recordedReason ? { reportedReason: asSentence(recordedReason) } : {})
+        detail: [own, 'The agent may not have finished. Check its changes before you continue.'].filter(Boolean).join(' '),
+        ...reported
       };
     default:
       return undefined;
   }
 }
+
+/** The endings an agent reports itself (`providerTerminalSource`); the rest are Task Monki's. */
+const AGENT_ENDINGS = /^(?:TURN_COMPLETED_NOTIFICATION.*|RECOVERY_RESUME_RESPONSE|ACP_PROMPT_RESPONSE|OPENCODE_SESSION_SNAPSHOT|PROVIDER_TERMINAL_EVENT)$/u;
 
 function asSentence(text: string): string {
   const trimmed = text.trim();

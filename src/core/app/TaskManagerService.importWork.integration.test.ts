@@ -207,6 +207,13 @@ describe('Import existing work', () => {
     });
   }, 15_000);
 
+  it('leaves the worktrees of its own tasks out of the checkouts to import', async () => {
+    const s = await scenarios.create();
+    const { worktreePath } = await prepareTestWorktree(s.service, (await s.createTask()).id);
+    expect(await git(s.repositoryPath, ['worktree', 'list'])).toContain(path.basename(worktreePath));
+    expect((await s.service.listExistingWorktrees(s.repositoryId)).map((entry) => entry.isPrimary)).toEqual([true]);
+  });
+
   it('lists unavailable checkouts and revalidates the selected branch before importing', async () => {
     const s = await scenarios.create();
     const locked = path.join(s.rootDir, 'locked');
