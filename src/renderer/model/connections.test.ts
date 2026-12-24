@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLAUDE_AGENT_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
+import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../../core/agent/codex/codexCapabilities';
 import type { ConnectionModel } from '../../shared/connectionCatalog';
@@ -25,7 +25,7 @@ import {
 
 const THIS_COMPUTER = { kind: 'THIS_COMPUTER' } as const;
 const CODEX = CODEX_RUNTIME_DESCRIPTOR;
-const CLAUDE = CLAUDE_AGENT_ACP_PROFILE.descriptor;
+const CLAUDE = CLAUDE_WITH_EVERY_WAY.descriptor;
 /** An agent no Task Monki code knows: its adapter's declaration alone words its card. */
 const NEXT: DeclaredAgent = {
   id: 'next-agent', displayName: 'Next', billing: { provider: 'Example', plan: 'Example Pro' },

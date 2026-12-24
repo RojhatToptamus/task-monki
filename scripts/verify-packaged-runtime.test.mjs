@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  assertPackagedDesignResources,
+  assertPackagedResources,
   assertPackagedApplicationEntries,
   resolvePackagedArchive,
   resolvePackagedRuntime
@@ -67,6 +67,7 @@ describe('packaged runtime selection', () => {
         '/dist-electron/electron/preload.js',
         '/dist-electron/host/desktop/main.js',
         '/dist-electron/core/app/TaskManagerService.js',
+        '/dist-electron/core/programs/programs.json',
         '/dist-electron/shared/contracts.js',
         '/dist-renderer/index.html',
         '/package.json'
@@ -79,6 +80,7 @@ describe('packaged runtime selection', () => {
     ['Electron preload entry point', '/dist-electron/electron/preload.js'],
     ["This computer's host entry point", '/dist-electron/host/desktop/main.js'],
     ['core application entry point', '/dist-electron/core/app/TaskManagerService.js'],
+    ['list of downloads', '/dist-electron/core/programs/programs.json'],
     ['shared contracts', '/dist-electron/shared/contracts.js'],
     ['renderer entry point', '/dist-renderer/index.html'],
     ['package manifest', '/package.json']
@@ -88,6 +90,7 @@ describe('packaged runtime selection', () => {
       '/dist-electron/electron/preload.js',
       '/dist-electron/host/desktop/main.js',
       '/dist-electron/core/app/TaskManagerService.js',
+      '/dist-electron/core/programs/programs.json',
       '/dist-electron/shared/contracts.js',
       '/dist-renderer/index.html',
       '/package.json'
@@ -109,6 +112,7 @@ describe('packaged runtime selection', () => {
         '/dist-electron/electron/preload.js',
         '/dist-electron/host/desktop/main.js',
         '/dist-electron/core/app/TaskManagerService.js',
+        '/dist-electron/core/programs/programs.json',
         '/dist-electron/shared/contracts.js',
         '/dist-renderer/index.html',
         '/package.json',
@@ -117,17 +121,17 @@ describe('packaged runtime selection', () => {
     ).toThrow('development-only content');
   });
 
-  it('accepts the complete packaged Design skill and legal resources', async () => {
+  it('accepts the complete packaged Design skills, Claude adapter and legal resources', async () => {
     const resources = await packagedDesignResources();
 
-    await expect(assertPackagedDesignResources(resources)).resolves.toBeUndefined();
+    await expect(assertPackagedResources(resources)).resolves.toBeUndefined();
   });
 
   it('rejects a packaged Design resource that is missing', async () => {
     const resources = await packagedDesignResources();
     await fs.rm(path.join(resources, 'design-skills/prototype/SKILL.md'));
 
-    await expect(assertPackagedDesignResources(resources)).rejects.toThrow(
+    await expect(assertPackagedResources(resources)).rejects.toThrow(
       'prototype/SKILL.md'
     );
   });
@@ -157,6 +161,9 @@ async function packagedDesignResources() {
   );
   for (const font of ['Instrument-Sans-OFL-1.1.txt', 'Geist-Mono-OFL-1.1.txt']) {
     await fs.copyFile(path.resolve('THIRD_PARTY_LICENSES', font), path.join(resources, 'legal/third-party', font));
+  }
+  for (const file of ['claude-agent-acp.mjs', 'claude-agent-acp-loader.mjs', 'legal/third-party/claude-agent-acp-licenses.txt']) {
+    await fs.writeFile(path.join(resources, file), 'content\n');
   }
   await fs.mkdir(path.join(resources, 'legal/electron'), { recursive: true });
   await fs.writeFile(path.join(resources, 'legal/electron/LICENSE'), 'Electron license\n');

@@ -34,16 +34,13 @@ executables in this order, for every connection:
 
 1. explicit app configuration (Settings › Agents);
 2. `TASK_MONKI_CODEX_BIN`;
-3. the Codex the app bundles (the bindings' version).
+3. the person's own runtime: every `codex` on `PATH` in `PATH` order, then known
+   locations such as Codex Desktop and the OpenAI Codex VS Code extension;
+4. the downloaded Codex (the bindings' version).
 
 When 1 or 2 names a Codex, nothing else is probed: only the named Codex
 runs, and one that is missing or incompatible fails rather than falling back to
-one found. A connection Task Monki signs in never discovers a Codex. Only the
-system connection ("Your Codex login"), which writes the person's own
-`~/.codex`, goes on to the person's own runtime where it is found: every `codex`
-on `PATH` in `PATH` order, then known locations such as Codex Desktop and the
-OpenAI Codex VS Code extension. The first compatible one runs: it is the Codex
-the person's terminal runs, which keeps their home, so none after it is probed.
+one found. The first compatible one runs, so none after it is probed.
 A Codex found through a link, such as the standalone installer's
 `~/.local/bin/codex`, is launched by its real path: Codex's filesystem sandbox
 helper runs the path Codex was started by under `sandbox-exec`, which refuses

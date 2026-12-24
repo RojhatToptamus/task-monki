@@ -13,6 +13,7 @@ import {
 } from '../../shared/connections';
 import type { AgentModel, AgentRuntimeCatalog, AgentRuntimeState, RunRecord, TaskManagerAppSettings } from '../../shared/contracts';
 import type { DeclaredAgent } from '../../shared/host/hubLink';
+import { downloadWords, type ProgramDownload } from '../../shared/programs';
 import { clockOrDay } from './formatting';
 import { agentOffReason, selectConfiguredRuntimeForOperation, type ConfiguredRuntimeExecutionSelection } from './runtimeReadiness';
 
@@ -118,10 +119,11 @@ export function sourceOptions(connections: readonly ConnectionSummary[], agent: 
 
 
 /** A source's steps, each with its own words on its button. */
-export type ConnectionAction = 'SIGN_IN' | 'USE_CODE' | 'CANCEL' | 'SIGN_OUT' | 'SIGN_OUT_AGAIN' | 'REMOVE_KEY';
+export type ConnectionAction = 'DOWNLOAD' | 'SIGN_IN' | 'USE_CODE' | 'CANCEL' | 'SIGN_OUT' | 'SIGN_OUT_AGAIN' | 'REMOVE_KEY';
 
 export function actionLabel(action: ConnectionAction, agent: DeclaredAgent): string {
   switch (action) {
+    case 'DOWNLOAD': return `Download ${agent.displayName}`;
     case 'SIGN_IN': return `Sign in with ${agent.billing?.plan ?? agent.displayName}`;
     case 'USE_CODE': return 'Use a code instead';
     case 'CANCEL': return 'Cancel';
@@ -138,6 +140,8 @@ export interface SourceView {
   tone?: 'waiting' | 'blocked';
   /** The sign-in's step while it signs in: a code to show, or a field for one. */
   step?: ConnectionSignInStep;
+  /** How far its agent's download is, while it runs. */
+  percent?: number;
   /** The one primary step. */
   primary?: ConnectionAction;
   /** Quiet steps beside it. */
@@ -208,12 +212,28 @@ function accountLine(connection: Pick<ConnectionSummary, 'account'>): string[] {
  * Where a sign-in starts, This computer's main opens its page itself; on a runner, the person opens
  * the page's link.
  */
-export function sourceView(connection: ConnectionSummary, agent: DeclaredAgent): SourceView {
+export function sourceView(connection: ConnectionSummary, agent: DeclaredAgent, download?: ProgramDownload): SourceView {
   const key = wayOf(agent, connection) === 'KEY';
   const none: SourceView = { line: [], secondary: [], keyField: false, forget: false };
   // Forget removes what a connection keeps (its home, its key), where the core says there is any.
   const forget = connection.kind !== 'system' && connection.forgettable
     && connection.state !== 'connected' && connection.state !== 'connecting' && connection.state !== 'revoked';
+  // A plan offers a device code beside the browser where its place offers both.
+  const methods = signInMethods(connection, agent);
+  const codeInstead = methods[0] !== 'DEVICE_CODE' && methods.includes('DEVICE_CODE');
+  if (download) {
+    const words = downloadWords(agent.displayName, download);
+    if (download.percent !== undefined) return { ...none, line: [words], percent: download.percent, secondary: ['CANCEL'] };
+    const asked: SourceView = {
+      ...none, forget,
+      line: [download.error === 'FAILED' ? `${words} Check your network, or choose an executable under Options.` : words],
+      ...(download.error ? { tone: 'blocked' as const } : {})
+    };
+    // A sign-in, or a key not kept yet, downloads the agent first; anything else asks for the download itself.
+    if (key && connection.state === 'disconnected') return { ...asked, keyField: true };
+    return !key && connection.kind !== 'system' && connection.state !== 'connected'
+      ? { ...asked, primary: 'SIGN_IN', secondary: codeInstead ? ['USE_CODE'] : [] } : { ...asked, primary: 'DOWNLOAD' };
+  }
   if (isTeamSource(connection)) {
     // The team's account is its runner's operator's to sign in, and its key its admins':
     // a member reads whether it runs, and whom to ask, in the runner's words where it gives them.
@@ -225,9 +245,6 @@ export function sourceView(connection: ConnectionSummary, agent: DeclaredAgent):
     if (connection.state === 'error' && connection.error) return { ...none, line: [connectionErrorWords(connection.error.code, connection, agent)], tone: 'blocked' };
     return { ...none, line: [`Your ${agent.displayName} is signed out. Sign in to it, or choose another option.`], tone: 'waiting' };
   }
-  // A plan offers a device code beside the browser where its place offers both.
-  const methods = signInMethods(connection, agent);
-  const codeInstead = methods[0] !== 'DEVICE_CODE' && methods.includes('DEVICE_CODE');
   switch (connection.state) {
     case 'disconnected':
       return key ? { ...none, keyField: true, forget } : { ...none, primary: 'SIGN_IN', secondary: codeInstead ? ['USE_CODE'] : [], forget };

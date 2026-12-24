@@ -79,6 +79,7 @@ import {
   createRuntimeReadiness,
   errorDiagnostic,
   warningDiagnostic,
+  notDownloadedReadiness,
   tooOldReadiness
 } from '../AgentRuntimeReadiness';
 import { assertBrowserDevSettingsSafe } from '../BrowserDevAgentBoundary';
@@ -115,6 +116,10 @@ import {
   type CodexAppServerSupervisorOptions
 } from './CodexAppServerSupervisor';
 import { CodexRuntimeResolutionError } from './CodexRuntimeResolver';
+import { CODEX_ENVIRONMENT_POLICY } from './CodexEnvironmentPolicy';
+import { execFileOwnedPortable } from '../../process/ownedProcess';
+import { sanitizeEnvironment } from '../../process/ProcessSupervisor';
+import type { ProgramName } from '../../programs/ProgramDownloads';
 import {
   CodexAmbiguousMutationError,
   CodexRpcError,
@@ -288,7 +293,7 @@ class BrowserDevBoundaryViolationError extends Error {
 export interface CodexAppServerAdapterOptions
   extends Omit<
     CodexAppServerSupervisorOptions,
-    'appVersion' | 'discover' | 'credentialsStore' | 'readApiKey'
+    'appVersion' | 'credentialsStore' | 'readApiKey'
   > {
   appVersion?: string;
   restartDelaysMs?: number[];
@@ -315,6 +320,18 @@ class CodexUnknownConnectionError extends Error {
     super(CODEX_UNKNOWN_CONNECTION_MESSAGE);
     this.name = 'CodexUnknownConnectionError';
   }
+}
+
+const SANDBOX_BLOCKED = 'SANDBOX_BLOCKED';
+const SANDBOX_BLOCKED_WORDS = 'This computer blocks Codex\'s sandbox.';
+
+/** Why Codex's sandbox does not start on this Linux, and the command that allows it on Ubuntu, whose AppArmor asks for a profile. */
+async function linuxSandboxDiagnostic(): Promise<AgentRuntimeDiagnostic> {
+  const restricted = await fs.readFile('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').catch(() => '');
+  return restricted.trim() === '1'
+    ? warningDiagnostic(SANDBOX_BLOCKED, 'CONFIGURATION', `${SANDBOX_BLOCKED_WORDS} Run this command to allow it:`,
+      'sudo apt install -y bubblewrap apparmor-profiles && sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict')
+    : warningDiagnostic(SANDBOX_BLOCKED, 'CONFIGURATION', `${SANDBOX_BLOCKED_WORDS} Install bubblewrap with your package manager.`);
 }
 
 /** A connection's lane, as the runtime's own adapter makes it. */
@@ -404,9 +421,9 @@ class CodexProviderMutationDeliveryError extends Error {
 
 /**
  * The Codex runtime. One App Server per connection: this adapter serves the system
- * connection, the person's own Codex and `CODEX_HOME`, and keeps a lane, an adapter of its own,
- * for each connection Task Monki signs in, which runs the bundled Codex in that connection's
- * home. Each lane owns its connection's sessions, runs and App Server instances.
+ * connection, the person's own `CODEX_HOME`, and keeps a lane, an adapter of its own, for each
+ * connection Task Monki signs in, which runs in that connection's home. All run the same Codex
+ * (`resolveCodexRuntime`). Each lane owns its connection's sessions, runs and App Server instances.
  */
 export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   readonly descriptor = CODEX_RUNTIME_DESCRIPTOR;
@@ -417,7 +434,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     listModels: (launch) => this.runtimeRoot().listConnectionModels(launch),
     signOut: (launch) => this.runtimeRoot().signOutConnection(launch),
     stopConnection: (connectionId) => this.runtimeRoot().stopConnection(connectionId),
-    ownInstall: () => this.runtimeRoot().readOwnInstall()
+    ownInstall: () => this.runtimeRoot().readOwnInstall(),
+    missingPrograms: () => this.runtimeRoot().missingPrograms()
   };
   /** The connection this adapter's App Server serves. */
   private readonly connectionId: string;
@@ -453,7 +471,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       },
       designBrowserVerification: {
         available: false,
-        detail: 'The packaged Design browser runtime has not been attested yet.'
+        detail: 'The Design browser has not been attested yet.'
       }
     }),
   };
@@ -491,6 +509,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   private shuttingDown = false;
   private runtimeConfigRestartPending = false;
   private securityBoundaryViolation?: string;
+  /** On the runtime's own adapter: Codex's sandbox started on this Linux once. */
+  private sandboxStarted = false;
   private inboundMaterializationRecoveryFailure?: string;
   private outputPersistenceFence?: Promise<void>;
   private readonly providerRuntime: AgentProviderRuntimeStore;
@@ -556,8 +576,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       appVersion: appVersion ?? '0.1.0',
       ...(connection
         ? {
-            // Only the system connection runs the person's own Codex where it is found.
-            discover: false,
             credentialsStore:
               connection.kind === 'openai-key' ? 'ephemeral' as const : 'file' as const,
             ...(readKey
@@ -656,6 +674,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
 
   /** What serves a connection, found through the composition's resolver (`laneForLaunch`). */
   private async laneForConnectionId(connectionId: string): Promise<CodexAppServerAdapter> {
+    if (connectionId === systemConnectionId(this.descriptor.id)) this.assertOffered('system');
     if (connectionId === this.connectionId) return this;
     const root = this.runtimeRoot();
     if (root !== this) return root.laneForConnectionId(connectionId);
@@ -675,10 +694,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   private async laneForLaunch(launch: AgentConnectionLaunch): Promise<CodexAppServerAdapter> {
     const root = this.runtimeRoot();
     if (root !== this) return root.laneForLaunch(launch);
+    this.assertOffered(launch.kind);
     if (launch.kind === 'system' || launch.connectionId === this.connectionId) return this;
-    if (!this.descriptor.ways.some((way) => way.kind === launch.kind)) {
-      throw new CodexUnknownConnectionError();
-    }
     if (!launch.home) {
       // Codex keeps a connection's threads in its home, a key connection's too.
       throw new Error('A Codex connection needs a home of its own.');
@@ -704,6 +721,11 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     this.adoptLane(lane);
     this.connectionLanes.set(launch.connectionId, lane);
     return lane;
+  }
+
+  /** Refuses a connection of a kind that Codex does not declare among its ways, the own login too. */
+  private assertOffered(kind: AgentConnectionLaunch['kind']): void {
+    if (!this.descriptor.ways.some((way) => way.kind === kind)) throw new CodexUnknownConnectionError();
   }
 
   /** A session's settings as its lane runs them: naming its connection where it has one. */
@@ -909,11 +931,17 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     } catch (error) {
       this.preflightState = {
         runtime: CODEX_RUNTIME_DESCRIPTOR,
-        readiness: codexFailureReadiness(error),
+        readiness: this.missesDownload(error) ? notDownloadedReadiness(this.descriptor) : codexFailureReadiness(error),
         capabilities: this.runtimeCapabilities(),
       };
     }
     return structuredClone(this.preflightState);
+  }
+
+  /** Whether no Codex runs only because it is not downloaded. */
+  private missesDownload(error: unknown): boolean {
+    const { downloadedExecutable } = this.supervisorOptions;
+    return downloadedExecutable !== undefined && !downloadedExecutable() && error instanceof CodexRuntimeResolutionError && error.replaceable;
   }
 
   capabilities(): Promise<AgentRuntimeCapabilities> {
@@ -1100,6 +1128,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   private async startCodexProviderTurn(
     input: CodexTurnTransportInput
   ): Promise<TurnStartResponse> {
+    if (input.settings.sandbox !== 'DANGER_FULL_ACCESS') await this.assertSandboxStarts();
     const server = this.supervisor.currentServer;
     if (
       !server ||
@@ -1153,6 +1182,33 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         error
       );
     }
+  }
+
+  /**
+   * On Linux, Codex's sandbox needs what some systems refuse until the person allows it. It is
+   * tried before the first turn that needs it, and again until it starts; no such turn starts
+   * without it, and the agent's row says how to allow it.
+   */
+  private async assertSandboxStarts(): Promise<void> {
+    const root = this.runtimeRoot();
+    if (process.platform !== 'linux' || root.sandboxStarted) return;
+    const { executable } = this.supervisor.currentServer!;
+    const failure = await execFileOwnedPortable(executable, ['sandbox', '--', '/bin/true'], {
+      cwd: this.supervisorOptions.cwd,
+      env: sanitizeEnvironment(this.supervisorOptions.environment ?? process.env, CODEX_ENVIRONMENT_POLICY.allowedKeys),
+      timeout: 10_000
+    }).then(() => undefined, (error: unknown) => error);
+    root.sandboxStarted = !failure;
+    const diagnostics = root.preflightState.readiness.diagnostics.filter((diagnostic) => diagnostic.code !== SANDBOX_BLOCKED);
+    root.preflightState = {
+      ...root.preflightState,
+      readiness: {
+        ...root.preflightState.readiness,
+        diagnostics: failure ? [...diagnostics, await linuxSandboxDiagnostic()] : diagnostics
+      }
+    };
+    root.emitProviderUpdate();
+    if (failure) throw new CodexProviderMutationDeliveryError('turn/start', 'NOT_DELIVERED', new Error(`${SANDBOX_BLOCKED_WORDS} Settings › Agents says how to allow it.`));
   }
 
   async startRuntimeTurn(input: StartAgentRuntimeTurn): Promise<StartedAgentRuntimeTurn> {
@@ -2948,6 +3004,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       }
     );
     return codexConnectionAccount(account);
+  }
+
+  /** The download that Codex needs: none where a named path or one on this computer runs, or where a named path does not. */
+  private async missingPrograms(): Promise<ProgramName[]> {
+    const { downloadedExecutable } = this.supervisorOptions;
+    if (!downloadedExecutable || downloadedExecutable() || this.supervisor.currentClient) return [];
+    return (await this.supervisor.needsDownload()) ? ['codex'] : [];
   }
 
   /** The person's own Codex, as the system connection's last start found it or refused it. */
@@ -6918,7 +6981,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         ? { available: true }
         : {
             available: false,
-            detail: 'The packaged Design browser runtime has not been attested yet.'
+            detail: 'The Design browser has not been attested yet.'
           }
     });
   }

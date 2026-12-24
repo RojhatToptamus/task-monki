@@ -344,14 +344,17 @@ import { DiscourseRuntimeHost } from './DiscourseRuntimeHost';
 import {
   builtInRuntimeExecutableOverrides,
   createBuiltInAgentRuntimes,
-  type BundledAgentRuntimes,
+  type BundledClaudeAdapter,
   findCodexRuntimeAdapter
 } from './AgentRuntimeComposition';
+import { ProgramDownloads } from '../programs/ProgramDownloads';
+import { DESIGN_BROWSER, type ProgramDownloadRequest, type ProgramDownloadStates } from '../../shared/programs';
 import { DesignSourceService } from '../design/DesignSourceService';
 import { DesignUpdateCoordinator } from '../design/DesignUpdateCoordinator';
 import type { DesignDraftStore } from '../design/DesignDraftStore';
 import {
   AgentBrowserRuntime,
+  DESIGN_BROWSER_PROGRAMS,
   type DesignBrowserOwner
 } from '../design/AgentBrowserRuntime';
 import { ClientToolBridge } from '../agent/clientTools/ClientToolBridge';
@@ -451,6 +454,7 @@ export class TaskManagerService {
   private readonly designSource?: DesignSourceService;
   private readonly designUpdates?: DesignUpdateCoordinator;
   private readonly designBrowser?: DesignBrowserOwner;
+  private readonly downloads?: ProgramDownloads;
   private readonly clientToolBridge: ClientToolBridge;
   private readonly previewAgent: PreviewAgentCoordinator;
   private readonly reviews: AgentReviewCoordinator;
@@ -537,11 +541,8 @@ export class TaskManagerService {
       /** Where the host records why its own work stopped, such as a Design candidate. */
       log?: (message: string) => void;
       designBrowserRuntime?: DesignBrowserOwner;
-      designBrowserExecutablePath?: string;
-      designBrowserChromeExecutablePath?: string;
       designBrowserScratchRoot?: string;
       designBrowserSocketRoot?: string;
-      designBrowserRequireCodeSignature?: boolean;
       clientToolMcpExecutablePath: string;
       clientToolMcpServerPath: string;
       clientToolCredentialRoot?: string;
@@ -559,10 +560,10 @@ export class TaskManagerService {
         keys?: ConnectionKeyAccess;
         openSignInPage?: (url: string) => Promise<void>;
       };
-      /** The provider runtimes the app ships. */
-      bundledRuntimes?: BundledAgentRuntimes;
-      /** Task Monki's own install, whose Codex the system connection's discovery skips. */
-      ownInstallRoots?: readonly string[];
+      /** Where the agents' programs and Design's browser are downloaded to. Without it, only what this computer has runs. */
+      programsRoot?: string;
+      /** The Claude adapter that ships with the app. */
+      claudeAdapter?: BundledClaudeAdapter;
     }
   ) {
     agentCwd = options.agentCwd ?? (agentCwd || process.cwd());
@@ -639,6 +640,11 @@ export class TaskManagerService {
       }
     });
     this.reviews = new AgentReviewCoordinator({ store, events });
+    this.downloads = options.programsRoot ? new ProgramDownloads({
+      root: options.programsRoot,
+      onChange: (id) => this.events.emit({ type: 'download.updated', scope: { kind: 'APP' }, payload: { id }, at: new Date().toISOString() }),
+      ...(options.log ? { log: options.log } : {})
+    }) : undefined;
     const clientToolScratchRoot = options.clientToolCredentialRoot ??
       path.join(store.getStorageRoot(), 'client-tool-credentials');
     this.clientToolBridge = new ClientToolBridge({
@@ -671,8 +677,8 @@ export class TaskManagerService {
         clientToolBridge: this.clientToolBridge,
         // Each runtime resolves its own connections' launches, as it starts their processes.
         connectionResolver: (runtimeId) => (connectionId) => this.connections.resolverFor(runtimeId)(connectionId),
-        ...(options.bundledRuntimes ? { bundledRuntimes: options.bundledRuntimes } : {}),
-        ...(options.ownInstallRoots ? { ownInstallRoots: options.ownInstallRoots } : {})
+        ...(this.downloads ? { downloads: this.downloads } : {}),
+        ...(options.claudeAdapter ? { claudeAdapter: options.claudeAdapter } : {})
       });
     this.codexAdapter = findCodexRuntimeAdapter(runtimeAdapters);
     this.runtimeRegistry = new AgentRuntimeRegistry(
@@ -685,6 +691,8 @@ export class TaskManagerService {
         runtimes: this.runtimeRegistry,
         ...(options.connections?.root ? { root: options.connections.root } : {}),
         ...(options.connections?.keys ? { keys: options.connections.keys } : {}),
+        ...(this.downloads ? { downloads: this.downloads } : {}),
+        onDownloaded: (runtimeId) => this.restartRuntime(runtimeId),
         ...(options.connections?.openSignInPage ? { openSignInPage: options.connections.openSignInPage } : {}),
         usage: () => this.connectionUsage(),
         stopTurns: (runs) => this.stopConnectionTurns(runs),
@@ -782,12 +790,11 @@ export class TaskManagerService {
       this.designBrowser =
         options.designBrowserRuntime ??
         createDesignBrowserRuntime({
-          executablePath: options.designBrowserExecutablePath,
-          browserExecutablePath: options.designBrowserChromeExecutablePath,
+          downloads: this.downloads,
           scratchRoot: options.designBrowserScratchRoot,
-          socketRoot: options.designBrowserSocketRoot,
-          requireCodeSignature: options.designBrowserRequireCodeSignature
+          socketRoot: options.designBrowserSocketRoot
         });
+      if (!options.designBrowserRuntime) this.downloads?.needs(DESIGN_BROWSER, DESIGN_BROWSER_PROGRAMS);
       this.designUpdates = new DesignUpdateCoordinator({
         store,
         agents: this.agents,
@@ -859,6 +866,7 @@ export class TaskManagerService {
       draft.attachmentDraftId ? [draft.attachmentDraftId] : []
     );
     if (attachmentDraftIds.length > 0) this.store.retainAttachmentDrafts(attachmentDraftIds);
+    await this.downloads?.clean();
     await this.agentRuntimeStore.init();
     this.assertInitializing();
     await this.clientToolBridge.recover();
@@ -1439,6 +1447,22 @@ export class TaskManagerService {
   /** Settings › Agents: each connection and its state, checked against its runtime when the page opens (`check`). */
   async listConnections(input?: ListConnectionsRequest): Promise<ConnectionSummary[]> {
     return this.connections.list({ check: input?.check === true });
+  }
+
+  /** What each agent, and Design, still downloads on this computer. */
+  async listProgramDownloads(): Promise<ProgramDownloadStates> {
+    return this.downloads?.states() ?? {};
+  }
+
+  /** Starts a download; `download.updated` says how it goes, and an agent's connections are checked on it once it ended. */
+  async startProgramDownload(input: ProgramDownloadRequest): Promise<void> {
+    if (!this.downloads?.state(input.id)) return;
+    const ended = input.id === DESIGN_BROWSER ? this.downloads.download(input.id) : this.connections.download(input.id);
+    void ended.catch(() => undefined);
+  }
+
+  async cancelProgramDownload(input: ProgramDownloadRequest): Promise<void> {
+    await this.downloads?.cancel(input.id);
   }
 
   /** Starts a plan connection's sign-in in its own home; a browser sign-in's page opens in the person's browser. */
@@ -4391,6 +4415,15 @@ export class TaskManagerService {
     return status;
   }
 
+  /** Starts a runtime again on what was downloaded for it: without it, none of its turns ran. Its unfinished ones recover as at startup. */
+  private restartRuntime(runtimeId: string): Promise<void> {
+    return this.withRuntimeLifecycleChange(async () => {
+      await this.applyRuntimeSettings({ updateAgentRuntimeIds: [runtimeId], activeRuntimeIds: new Set() });
+      if (!this.appSettings.disabledRuntimeIds.includes(runtimeId)) await this.initializeEnabledRuntimes([runtimeId]);
+      this.events.emit({ type: 'runtime.updated', scope: { kind: 'APP' }, payload: await this.getAgentRuntimeCatalogUnlocked(), at: new Date().toISOString() });
+    });
+  }
+
   private async initializeEnabledRuntimes(
     runtimeIds: readonly TaskManagerAppSettings['defaultRuntimeId'][]
   ): Promise<void> {
@@ -4853,6 +4886,7 @@ export class TaskManagerService {
     const runtimeDrain = this.runtimeOperations.close();
     const promptRefinementShutdown = this.promptRefiner.beginShutdown();
     this.previewRecipeGenerator.shutdown();
+    const downloadsShutdown = this.downloads?.shutdown() ?? Promise.resolve();
     const pendingInitialization = this.initWork;
     const pendingTaskActions = [...this.taskActionLocks.values()].map(
       ({ work }) => work
@@ -4865,7 +4899,7 @@ export class TaskManagerService {
       pendingTaskActions,
       pendingControlActions,
       pendingRuntimeLifecycle,
-      pendingRuntimeOperations,
+      [...pendingRuntimeOperations, downloadsShutdown],
       promptRefinementShutdown
     )
       .finally(() => {
@@ -7847,29 +7881,18 @@ function fileList(files: readonly string[]): string {
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 }
 
-function createDesignBrowserRuntime(input: {
-  executablePath?: string;
-  browserExecutablePath?: string;
+function createDesignBrowserRuntime({ downloads, scratchRoot, socketRoot }: {
+  downloads?: ProgramDownloads;
   scratchRoot?: string;
   socketRoot?: string;
-  requireCodeSignature?: boolean;
 }): DesignBrowserOwner {
-  if (
-    !input.executablePath ||
-    !input.browserExecutablePath ||
-    !input.scratchRoot ||
-    !input.socketRoot
-  ) {
-    throw new Error(
-      'Design Mode requires the packaged agent-browser, browser executable, scratch root, and socket root.'
-    );
+  if (!downloads || !scratchRoot || !socketRoot) {
+    throw new Error('Design Mode requires a programs root, a scratch root, and a socket root.');
   }
   return new AgentBrowserRuntime({
-    executablePath: input.executablePath,
-    browserExecutablePath: input.browserExecutablePath,
-    scratchRoot: input.scratchRoot,
-    socketRoot: input.socketRoot,
-    requireCodeSignature: input.requireCodeSignature
+    programs: () => ({ agentBrowser: downloads.entry('agent-browser'), chrome: downloads.entry('chrome') }),
+    scratchRoot,
+    socketRoot
   });
 }
 

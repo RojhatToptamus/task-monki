@@ -70,12 +70,8 @@ export interface CodexAppServerSupervisorOptions {
   environment?: NodeJS.ProcessEnv;
   toolSettings?: CodexExternalToolSettings;
   failClosedMcpDiscovery?: boolean;
-  /** Whether the person's own Codex is looked for: only for the system connection. */
-  discover?: boolean;
-  /** The Codex the app ships, which a connection Task Monki signs in runs. */
-  bundledExecutable?: string;
-  /** Task Monki's own install folders, where discovery never takes a Codex from. */
-  ownInstallRoots?: readonly string[];
+  /** The Codex that Task Monki downloaded, once it has. */
+  downloadedExecutable?: () => string | undefined;
   /**
    * Where a connection's Codex keeps its sign-in: `file` in its `CODEX_HOME`, or
    * `ephemeral` for a key given at each start. Absent for the system connection, whose Codex
@@ -183,8 +179,8 @@ export class CodexAppServerSupervisor {
   }
 
   /**
-   * The Codex the last start found: the version it runs, or the version it refused; none
-   * where it found no Codex. Undefined before a start has resolved one.
+   * The Codex on this computer that the last start found, never the downloaded one: the version it
+   * runs or refused; none where it found no Codex. Undefined before a start has resolved one.
    */
   get foundRuntime(): { version?: string } | undefined {
     return this.found && { ...this.found };
@@ -628,6 +624,16 @@ export class CodexAppServerSupervisor {
     }
   }
 
+  /** Whether no Codex on this computer runs and a download would. */
+  async needsDownload(): Promise<boolean> {
+    try {
+      await this.resolveRuntime();
+      return false;
+    } catch (cause) {
+      return cause instanceof CodexRuntimeResolutionError && cause.replaceable;
+    }
+  }
+
   /**
    * Finds the Codex this start runs, and records what it found. A refusal is thrown as the
    * resolver's own error, its probes redacted as every diagnostic is: its code says why no Codex
@@ -645,22 +651,18 @@ export class CodexAppServerSupervisor {
         cwd: this.options.cwd,
         environment: this.options.environment,
         requestTimeoutMs: this.options.requestTimeoutMs,
-        ...(this.options.discover === false ? { discover: false } : {}),
-        ...(this.options.bundledExecutable
-          ? { bundledExecutable: this.options.bundledExecutable }
-          : {}),
-        ...(this.options.ownInstallRoots
-          ? { ownInstallRoots: this.options.ownInstallRoots }
+        ...(this.options.downloadedExecutable
+          ? { downloadedExecutable: this.options.downloadedExecutable }
           : {})
       });
     } catch (cause) {
       if (!(cause instanceof CodexRuntimeResolutionError)) throw cause;
       this.runtimeDiagnostics = redact(cause.diagnostics);
-      this.found = cause.foundVersion ? { version: cause.foundVersion } : {};
+      this.found = ownCodex(cause.diagnostics);
       throw new CodexRuntimeResolutionError(this.runtimeDiagnostics);
     }
     this.runtimeDiagnostics = redact(runtime.diagnostics);
-    this.found = { version: runtime.version };
+    this.found = ownCodex(runtime.diagnostics);
     return runtime;
   }
 
@@ -1029,6 +1031,12 @@ async function terminateAndConfirm(
     [...signalFailures, exitFailure],
     exitFailure.message
   );
+}
+
+/** The first Codex on this computer whose version was read. */
+function ownCodex(probes: readonly CodexRuntimeProbeResult[]): { version?: string } {
+  const version = probes.find((probe) => probe.version && probe.candidate.source !== 'download')?.version;
+  return version ? { version } : {};
 }
 
 function waitForSpawn(child: ChildProcessWithoutNullStreams): Promise<void> {

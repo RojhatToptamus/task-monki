@@ -1085,8 +1085,13 @@
   padding-top: 2px;
 }
 
-.tm-design-create__error {
+.tm-design-create__error,
+.tm-design-create__browser {
   width: min(600px, 100%);
+}
+
+.tm-design-create__browser {
+  margin-top: 8px;
 }
 
 /* Loading, errors, deletion, and compact mode */

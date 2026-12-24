@@ -99,7 +99,7 @@ export function codexCapabilities(input: {
           )
         : unsupported(
             designBrowserVerification.detail ??
-              'The packaged Design browser runtime is unavailable.'
+              'The Design browser is unavailable.'
           )
     }
   };

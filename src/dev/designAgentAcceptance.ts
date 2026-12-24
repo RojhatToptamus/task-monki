@@ -17,10 +17,10 @@ import { createHost, type Host } from '../host/composeHost';
 import { nodeHostExecutables } from '../host/nodeExecutables';
 import { isTaskMonkiInspectDesignToolCall } from '../core/agent/acp/AcpRuntimeAdapter';
 import { OPENCODE_DESIGN_TOOL_NAME } from '../core/agent/opencode/OpenCodeProtocol';
-import {
-  resolveDesignBrowserRuntimePaths,
-  resolveDesignBrowserSocketRoot
-} from '../core/design/AgentBrowserRuntimePath';
+import { DESIGN_BROWSER_PROGRAMS } from '../core/design/AgentBrowserRuntime';
+import { resolveDesignBrowserSocketRoot } from '../core/design/AgentBrowserRuntimePath';
+import { ProgramDownloads } from '../core/programs/ProgramDownloads';
+import { DESIGN_BROWSER } from '../shared/programs';
 import { INSPECT_DESIGN_TOOL_NAME } from '../core/design/DesignClientToolContract';
 import { SqliteTaskStore } from '../core/storage/SqliteTaskStore';
 
@@ -571,7 +571,7 @@ async function main(): Promise<void> {
   console.log(`[design-agent] ${JSON.stringify(report, null, 2)}`);
 }
 
-function createDesignHost(root: string, defaultRuntimeId: string): Promise<Host> {
+async function createDesignHost(root: string, defaultRuntimeId: string): Promise<Host> {
   const packagedResourcesRoot = optionalText(
     process.env.TASK_MONKI_DESIGN_PACKAGED_RESOURCES_ROOT
   );
@@ -583,30 +583,9 @@ function createDesignHost(root: string, defaultRuntimeId: string): Promise<Host>
       'Packaged Design qualification requires both the Resources root and packaged runtime.'
     );
   }
-  const packagedBrowserRoot =
-    optionalText(process.env.TASK_MONKI_DESIGN_BROWSER_RUNTIME_ROOT) ??
-    (packagedResourcesRoot
-      ? path.join(packagedResourcesRoot, 'design-browser-runtime')
-      : undefined);
-  const browser = packagedBrowserRoot
-    ? {
-        executablePath: path.join(packagedBrowserRoot, 'agent-browser'),
-        browserExecutablePath: path.join(
-          packagedBrowserRoot,
-          'chrome',
-          'Google Chrome for Testing.app',
-          'Contents',
-          'MacOS',
-          'Google Chrome for Testing'
-        )
-      }
-    : resolveDesignBrowserRuntimePaths({
-        isPackaged: false,
-        resourcesPath: '',
-        appPath: process.cwd()
-      });
   const node = nodeHostExecutables(process.cwd());
-  return createHost({
+  const programsRoot = path.resolve('.local', 'programs');
+  const host = await createHost({
     profileRoot: path.join(root, 'profile'),
     appVersion: 'design-agent-acceptance',
     defaultRepositoryPath: root,
@@ -627,13 +606,15 @@ function createDesignHost(root: string, defaultRuntimeId: string): Promise<Host>
       designSkillRoot: packagedResourcesRoot
         ? path.join(packagedResourcesRoot, 'design-skills')
         : path.resolve('resources/design-skills'),
-      designBrowserExecutablePath: browser.executablePath,
-      designBrowserChromeExecutablePath: browser.browserExecutablePath,
+      programsRoot,
       designBrowserScratchRoot: path.join(root, 'design-browser-runtime'),
-      designBrowserSocketRoot: resolveDesignBrowserSocketRoot(root),
-      designBrowserRequireCodeSignature: Boolean(packagedBrowserRoot)
+      designBrowserSocketRoot: resolveDesignBrowserSocketRoot(root)
     })
   });
+  const downloads = new ProgramDownloads({ root: programsRoot });
+  downloads.needs(DESIGN_BROWSER, DESIGN_BROWSER_PROGRAMS);
+  await downloads.download(DESIGN_BROWSER);
+  return host;
 }
 
 async function createAndWait(

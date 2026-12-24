@@ -929,7 +929,7 @@ export interface AgentRuntimeReadinessChecks {
 }
 
 export interface AgentRuntimeNextAction {
-  kind: 'INSTALL' | 'UPDATE' | 'AUTHENTICATE' | 'CONFIGURE' | 'RETRY' | 'VIEW_DETAILS';
+  kind: 'INSTALL' | 'DOWNLOAD' | 'UPDATE' | 'AUTHENTICATE' | 'CONFIGURE' | 'RETRY' | 'VIEW_DETAILS';
   label: string;
   /** Informational command only. Task Monki never executes it implicitly. */
   command?: string;

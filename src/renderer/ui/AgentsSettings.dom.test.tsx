@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CLAUDE_AGENT_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
+import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../../core/agent/codex/codexCapabilities';
 import { OPENCODE_RUNTIME_DESCRIPTOR } from '../../core/agent/opencode/opencodeCapabilities';
@@ -8,7 +8,9 @@ import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type AgentRuntimeDescriptor } from '
 import { type ConnectionSummary } from '../../shared/connections';
 import type { AgentRuntimeState, AppUpdateEvent, TaskManagerAppSettings, UpdateAppSettingsRequest } from '../../shared/contracts';
 import { createConnectionsStore, type ConnectionOperations } from '../api/connections';
+import { createDownloadsStore } from '../api/downloads';
 import type { TeamRunner } from '../api/hubClient';
+import type { ProgramDownload, ProgramDownloadStates } from '../../shared/programs';
 import { RUNNER_CLAUDE, RUNNER_CODEX } from '../test/runnerIdentity';
 import { AgentsSettings } from './AgentsSettings';
 
@@ -38,7 +40,7 @@ function runtime(descriptor: AgentRuntimeDescriptor, readiness = createRuntimeRe
   return { preflight: { runtime: descriptor, readiness, capabilities: { ...codexCapabilities(), runtimeId: descriptor.id } }, models: [], refreshedAt: '' };
 }
 
-const RUNTIMES = [runtime(CODEX_RUNTIME_DESCRIPTOR), runtime(CLAUDE_AGENT_ACP_PROFILE.descriptor)];
+const RUNTIMES = [runtime(CODEX_RUNTIME_DESCRIPTOR), runtime(CLAUDE_WITH_EVERY_WAY.descriptor)];
 
 /**
  * This computer's host as the page reaches it: its connection operations, which answer with the
@@ -78,17 +80,30 @@ function thisComputer(initial: ConnectionSummary[], chosen: Record<string, strin
     active = { ...active, [runtimeId]: connectionId };
     store.takeActive(active);
   });
+  let changed: ((event: AppUpdateEvent) => void) | undefined;
+  let missing: ProgramDownloadStates = {};
+  const downloadOps = {
+    listProgramDownloads: vi.fn(async (): Promise<ProgramDownloadStates> => missing),
+    startProgramDownload: vi.fn(async (_input: { id: string }) => undefined),
+    cancelProgramDownload: vi.fn(async (_input: { id: string }) => undefined)
+  };
+  const downloads = createDownloadsStore({ ops: downloadOps, onEvent: (listener) => { changed = listener; return () => { changed = undefined; }; } });
+  /** What an agent still downloads changes; as every event, this one only says so. */
+  const downloading = (id: string, download?: ProgramDownload) => act(async () => {
+    missing = download ? { [id]: download } : {};
+    changed?.({ type: 'download.updated', scope: { kind: 'APP' }, payload: null, at: '' });
+  });
   let settings: TaskManagerAppSettings = structuredClone(DEFAULT_TASK_MANAGER_APP_SETTINGS);
   const onSetAppSettings = vi.fn(async (input: UpdateAppSettingsRequest) => {
     settings = { ...settings, ...(input.disabledRuntimeIds ? { disabledRuntimeIds: input.disabledRuntimeIds } : {}) };
   });
   const onRecheck = vi.fn(async () => undefined);
   const local = (extra: { keys?: typeof keys; runtimes?: AgentRuntimeState[]; settings?: Partial<TaskManagerAppSettings> } = {}) => ({
-    store, ops, onChooseSource, onSetAppSettings, onRecheck, runtimes: extra.runtimes ?? RUNTIMES, runtimesLoading: false,
+    store, ops, downloads, onChooseSource, onSetAppSettings, onRecheck, runtimes: extra.runtimes ?? RUNTIMES, runtimesLoading: false,
     settings: { ...settings, ...extra.settings },
     ...(extra.keys ? { keys: extra.keys } : {})
   });
-  return { ops, store, keys, updated, onChooseSource, onSetAppSettings, onRecheck, local };
+  return { ops, store, keys, updated, downloadOps, downloading, onChooseSource, onSetAppSettings, onRecheck, local };
 }
 
 /** An agent's row on the page, opened in place: one row opens at a time. */
@@ -165,6 +180,42 @@ describe('Settings › Agents', () => {
     const held = (await cardShown('Codex')).getByRole<HTMLButtonElement>('button', { name: 'Codex on this computer' });
     expect(held.disabled).toBe(true);
     expect(document.getElementById(held.getAttribute('aria-describedby')!)?.textContent).toBe('Codex 0.150.0Run codex update to use Codex');
+  });
+
+  it('says what an agent downloads before its sign-in, how far it is, and why it ended', async () => {
+    const connecting = { ...CHATGPT, state: 'connecting' as const, signIn: { id: 'sign-in-1', startedAt: '' } };
+    const own = summary({ id: 'system:codex', kind: 'system', runtimeId: 'codex', state: 'error', forgettable: false,
+      error: { code: 'RUNTIME_TOO_OLD', message: '' }, own: { found: true, version: '0.150.0', usable: false } });
+    const host = thisComputer([own, OPENAI_KEY, CHATGPT, CLAUDE]);
+    const missing: ProgramDownload = { bytes: 147_801_584, diskBytes: 536_323_614 };
+    render(<AgentsSettings local={host.local({ keys: host.keys })} />);
+    const codex = await cardShown('Codex');
+    expect(codex.queryByText(/Downloads/u)).toBeNull();
+    await host.downloading('codex', missing);
+    expect(codex.getByText('Downloads 148 MB')).toBeTruthy();
+    expect(codex.getByText('You use your own account, under the provider\'s terms.')).toBeTruthy();
+    fireEvent.click(codex.getByRole('button', { name: 'Sign in' }));
+    expect(host.ops.startConnectionSignIn).toHaveBeenCalledWith({ connectionId: CHATGPT.id, method: 'BROWSER' });
+
+    // Its row says how far it is, open or closed, and Cancel ends the sign-in that waits for it.
+    await host.updated(connecting);
+    await host.downloading('codex', { ...missing, percent: 42 });
+    expect(codex.getByText('Downloading Codex, 42%')).toBeTruthy();
+    expect(codex.getByRole('progressbar', { name: 'Codex download progress' }).getAttribute('aria-valuenow')).toBe('42');
+    expect(rowState('Codex')).toBe('Downloading, 42%');
+    fireEvent.click(codex.getByRole('button', { name: 'Cancel' }));
+    expect(host.ops.cancelConnectionSignIn).toHaveBeenCalledWith({ signInId: 'sign-in-1' });
+
+    await host.updated(CHATGPT);
+    await host.downloading('codex', { ...missing, error: 'DISK_FULL' });
+    expect(codex.getByText('Codex needs 536 MB of free space.')).toBeTruthy();
+    expect(await codex.findByRole('button', { name: 'Try again' })).toBeTruthy();
+
+    // An own Codex too old to run is a way again: the download runs with its login.
+    await host.downloading('codex', missing);
+    fireEvent.click(codex.getByRole('button', { name: 'Codex on this computer' }));
+    fireEvent.click(await codex.findByRole('button', { name: 'Download Codex' }));
+    expect(host.downloadOps.startProgramDownload).toHaveBeenCalledWith({ id: 'codex' });
   });
 
   it('shows an agent with one way by its state alone, one not found as such with its Options, and one off with its switch', async () => {

@@ -66,6 +66,16 @@ export function tooOldReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeRead
   });
 }
 
+/** An agent that this computer still has to download: nothing starts until the person asks for it. */
+export function notDownloadedReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeReadiness {
+  const words = `${agent.displayName} is not downloaded yet.`;
+  return createRuntimeReadiness('NOT_INSTALLED', words, {
+    checks: { discovery: 'NOT_FOUND', initialization: 'NOT_STARTED' },
+    diagnostics: [errorDiagnostic('RUNTIME_NOT_DOWNLOADED', 'DISCOVERY', words)],
+    nextAction: { kind: 'DOWNLOAD', label: `Download ${agent.displayName}` }
+  });
+}
+
 export function appendRuntimeDiagnostic(
   preflight: AgentPreflight,
   diagnostic: AgentRuntimeDiagnostic,

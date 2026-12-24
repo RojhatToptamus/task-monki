@@ -49,9 +49,8 @@ agent sends beside them.
 | `grok-acp` | `grok --no-auto-update --permission-mode default agent stdio` | the matching process-scoped `agent stdio --help` command identifies Grok's stdio agent | `xai` | `task-monki/grok-acp-environment@v1` |
 | `claude-agent-acp` | `claude-agent-acp`, or the bundled adapter through its loader | bridge-specific `--cli --help` delegation identifies the Claude bridge; the bundled one is not probed | `anthropic` | `task-monki/claude-agent-acp-environment@v3` |
 
-Profiles launch installed executables only. Task Monki does not run `npx`,
-download agents, self-update providers, or silently fall back to another
-runtime. Each profile owns a versioned, exact environment-variable contract for
+Task Monki does not run `npx`, self-update providers, or silently fall back to
+another runtime. Grok is installed by the person. Each profile owns a versioned, exact environment-variable contract for
 its credentials and supported cloud configuration. Authentication itself
 remains provider-owned. The profile also owns its `TASK_MONKI_*_ACP_BIN`
 executable-override key, so adding a runtime does not require a second central
@@ -155,11 +154,12 @@ Where the composition passes `bundled`, the adapter shipped with the app runs
 when no executable is named, never one found on PATH: the app's binary runs
 `claude-agent-acp-loader.mjs` with `ELECTRON_RUN_AS_NODE=1`, and the loader
 removes the variable and itself from the process before it loads the adapter.
-The system connection then runs the person's own Claude Code, found on PATH and
-named by `CLAUDE_CODE_EXECUTABLE`, where they have one. On Windows that is its
-installer's `claude.exe` or npm's `claude.cmd`. One older than
-`OLDEST_CLAUDE_CODE_VERSION` starts nothing: it is refused with `RUNTIME_TOO_OLD`,
-and the person reads "Run claude update to use Claude."
+`scripts/build-claude-adapter.mjs` bundles the adapter and its open source
+packages into one file. The Agent SDK is a download, and the loader leads the
+adapter's import to it. Every connection runs the Claude Code that
+`CLAUDE_CODE_EXECUTABLE` names: the person's own on PATH, where it is
+`OLDEST_CLAUDE_CODE_VERSION` or newer, else the downloaded one. On Windows the
+person's own is its installer's `claude.exe` or npm's `claude.cmd`.
 
 The deterministic ACP runtime stands in for all of this: with `terminal-auth`
 declared it offers the same sign-in method, its `--cli auth login` prints an

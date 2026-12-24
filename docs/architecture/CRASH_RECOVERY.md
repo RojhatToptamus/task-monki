@@ -322,6 +322,10 @@ host, and store owners. The owner process covers abrupt app death for newly
 launched children. It cannot retroactively prove ownership of arbitrary legacy
 processes, and Task Monki therefore does not kill them by PID.
 
+A shutdown stops the downloads of agents and Design's browser. After a crash or
+a quit, a partial file stays and the next download goes on from it. No program
+starts from a folder that was not unpacked whole.
+
 POSIX process groups provide the tested descendant boundary. Windows uses
 `taskkill` for the exact owned tree, but the platform limitation documented in
 the runtime architecture still applies when a leader has already escaped
