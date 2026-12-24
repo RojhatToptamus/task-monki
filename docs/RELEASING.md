@@ -1,6 +1,6 @@
 # Releasing Task Monki
 
-Date: 2026-08-26
+Date: 2026-12-24
 
 Task Monki publishes one stable GitHub Release for all supported desktop
 platforms. The first stable release is `0.2.0` with tag `v0.2.0`.
@@ -96,10 +96,10 @@ tag must be `v` plus that exact version. Use an annotated tag. Its message
 provides the public release notes. Keep the notes short and describe user-visible
 changes only.
 
-The release commit must be on `main`. The workflow rejects a mismatched tag or
-an existing GitHub Release. The GitHub Actions run number becomes the macOS
-`CFBundleVersion`. The package version becomes the user-visible version on all
-platforms.
+The release commit must be on `main`, or on the `release/MAJOR.MINOR` branch of
+its version. The workflow rejects a mismatched tag or an existing GitHub
+Release. The GitHub Actions run number becomes the macOS `CFBundleVersion`. The
+package version becomes the user-visible version on all platforms.
 
 ## Local checks
 
@@ -148,7 +148,8 @@ expires after seven days.
 1. Set the stable version in `package.json` and `package-lock.json`.
 2. Update release notes and run the local checks.
 3. Merge the release preparation to `main`.
-4. Confirm that all required checks pass on the intended commit.
+4. Wait until CI is green on the intended commit. The workflow rejects a tag
+   without a green CI run on its exact commit.
 5. Create and push the matching tag.
 
 For the first stable release:
@@ -175,6 +176,20 @@ Accept production only when:
 - fresh public verifiers download without authentication;
 - public checksums, metadata, architecture, and asset integrity pass;
 - the public macOS DMG and ZIP pass the complete Apple trust checks.
+
+## Fix release from a release branch
+
+Release a fix from `main` when `main` is ready for users. If it is not, use a
+release branch. For example, for version `0.5.1`:
+
+1. Create `release/0.5` from the last commit on `main` that is ready for users.
+   Protect it like `main`.
+2. Merge the fix and the new version to the branch through pull requests.
+3. Tag the commit as for a release from `main`.
+4. Bring the fix to `main`.
+
+Do this only while no newer version is released. The workflow marks each
+release as the latest, and installed apps update to that version.
 
 ## Failure handling
 
