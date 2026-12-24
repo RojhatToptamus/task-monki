@@ -39,8 +39,8 @@ them. It stays open until the user explicitly finishes
 setup before entering the board and creating tasks; meanwhile New task waits in
 its place and says so. A user can enter Designs without a source repository
 because standalone Designs use Task Monki-managed storage. Finishing setup
-re-checks Git before the completion flag is saved. GitLab's link is not part of setup: Settings ›
-Repositories connects it, and the steps that need it say when it is missing. A passively discovered on-demand runtime is startable but is not
+re-checks Git before the completion flag is saved. GitHub's and GitLab's links are not part of setup: Settings ›
+Repositories connects them, and the steps that need one say when it is missing. A passively discovered on-demand runtime is startable but is not
 labeled Ready until its runtime-owned live check succeeds. Authentication,
 account incompatibility, and protocol failure remain distinct states, each
 said under the model in its own words.
@@ -68,10 +68,19 @@ repository stays chosen. With nothing to list, New Task says so, with Choose
 folder.
 
 Settings › Repositories holds the GitHub and GitLab rows and one table of the
-folders. A folder whose remote is on gitlab.com delivers there through the
-person's GitLab link. This build has no link to GitHub yet: its row says so, and
-a folder from GitHub is Local only, so its tasks run, review and preview as any
-other but do not deliver.
+folders. A folder whose remote is on github.com or gitlab.com delivers there
+through the person's link. GitHub's link is the sign-in of GitHub CLI (`gh`) on
+this computer, which counts without a step in Task Monki, or an access token
+the person pastes, which then goes first. GitLab's is a pasted access token. A
+folder on no such host is Local only: its tasks run, review and preview as any
+other.
+
+Where Task Monki does not push a task's branch itself, the Overview shows the
+command that does (`git push -u <remote> <branch>`) once the work is committed:
+for a Local only folder that has a remote, while the folder's host is not
+connected (with Connect beside it), and, with the reason, where a delivery would
+go to a fork or holds Git LFS files. Those two stop after the commit and offer no
+Create draft PR. For Git LFS files it returns once the person pushed the branch.
 
 Refine is a reversible proposal, not an automatic append or overwrite. One
 short-lived read-only agent run receives the current title and description.
@@ -265,10 +274,10 @@ read when the source opens and as the person searches; Task Monki does not poll
 or keep a copy.
 
 Reads go through the host's API with a token that the person's link lends for each
-read. GitLab's is the access token that the person pasted.
+read (`gh`'s sign-in or a pasted access token).
 A link not connected or expired, an item in another repository, a pull request
 chosen as an issue, and an unreachable host each show their reason in the list
-with Retry where retrying can help. Task Monki keeps only the GitLab token, in the OS keychain.
+with Retry where retrying can help. Task Monki keeps only a pasted token, in the OS keychain.
 
 An issue starts new work. Task Monki reads the issue again when the task is
 created and keeps its title, body, labels and ten most recent comments as an
@@ -303,8 +312,9 @@ archived one or a task that delivered that pull request, opens that task. One
 task holds each item; a Fork alternative keeps the issue through its prompt.
 
 A task opened from an issue opens its draft pull request in the issue's
-repository. It pushes through `origin`, a contributor's fork when that is a
-different repository, else through the remote that is the issue's repository.
+repository. It pushes through `origin`, else through the remote that is the
+issue's repository; an `origin` that is another repository, such as a
+contributor's fork, is the person's to push.
 Create draft PR offers "Add “Closes #N” to the description", on by default; the
 body then starts `Closes #N`, otherwise `Related to #N`. The platform closes the issue
 when the pull request merges into the default branch; agent completion never
@@ -347,12 +357,13 @@ result follows the existing AMBIGUOUS rules.
   - Task Monki's commits and merges run the repository's hooks.
   - A push to GitHub or GitLab holds the person's token, so it runs no
     repository hook: a hook could read the token.
-- **Git LFS.** A push made without the repository's hooks (every GitHub push)
-  is refused when the change holds Git LFS files, since LFS uploads them from
-  a hook.
-- **Workflow files.** On GitHub, a push that changes a path under
-  `.github/workflows/` is refused before it is sent (see PR Status
-  Card Flow, Workflow files).
+- **Git LFS.** A push made without the repository's hooks (every GitHub and
+  GitLab push) is refused when the change holds Git LFS files, since LFS uploads
+  them from a hook.
+- **Forks.** A branch is not pushed to a repository its host calls a fork, where
+  the pull request would open in the fork itself.
+- **Workflow files.** GitHub decides whether the person's access may change a
+  path under `.github/workflows/`; its refusal names the file.
 
 ## Import existing work
 

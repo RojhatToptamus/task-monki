@@ -11,9 +11,9 @@ export const IPC_INVOKE_CHANNELS = [
   'design:canvas:hide',
   'design:canvas:refresh',
   'design:canvas:show',
-  'gitLab:connect',
-  'gitLab:disconnect',
-  'gitLab:status',
+  'gitHost:connect',
+  'gitHost:disconnect',
+  'gitHost:status',
   'host:connect',
   'host:restart',
   'host:revealData',
@@ -32,7 +32,7 @@ export const IPC_SOFTWARE_UPDATE_CHANNEL = 'softwareUpdate:state' as const;
 export const IPC_WINDOW_CHROME_CHANNEL = 'windowChrome:sync' as const;
 /** This computer's host status, pushed as it changes (`HostStatus`). */
 export const IPC_HOST_STATUS_CHANNEL = 'host:status' as const;
-/** This computer's Git host links, each pushed as it changes (`{ provider, status: GitHostLinkStatus }`). */
-export const IPC_GITLAB_STATUS_CHANNEL = 'gitLab:statusChanged' as const;
+/** This computer's Git host links, each pushed as it changes (its provider, then its `GitHostLinkStatus`). */
+export const IPC_GIT_HOST_STATUS_CHANNEL = 'gitHost:statusChanged' as const;
 /** A renderer's port to This computer's host, posted to the trusted main frame after `host:connect`. */
 export const IPC_HOST_PORT_CHANNEL = 'task-monki:host-port' as const;

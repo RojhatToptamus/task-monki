@@ -44,8 +44,6 @@ export interface FakeGitHubItem {
   checks?: Array<{ name: string; bucket: 'pass' | 'fail' | 'pending' | 'skipping' | 'cancel'; state?: string; workflow?: string; link?: string; status?: true }>;
   /** GitHub Actions job logs by job id. */
   jobLogs?: Record<string, string>;
-  /** The App a person's token opened it through: GitHub shows it "via" the App. */
-  via?: string;
   /** How the pull request was merged, when the fake merged it, and by whom. */
   mergedWith?: string;
   mergedBy?: string;
@@ -69,40 +67,26 @@ export interface FakeGitHubReviewThread {
   comments: Array<{ id?: string; author: string; body: string; createdAt: string; minimized?: boolean }>;
 }
 
-/**
- * An invented app's permissions (Actions for a failed job's log and running it again); a person's token holds them within their own access.
- */
-export const FAKE_GITHUB_APP = {
-  slug: 'example-delivery',
-  permissions: { contents: 'write', issues: 'read', pull_requests: 'write', checks: 'read', statuses: 'read', actions: 'write', metadata: 'read' }
-} as const;
-
-/**
- * A token as GitHub issues it. An installation's has been `ghs_<app id>_<JWT>` since GitHub's 2026
- * rollout: about 520 characters, with base64url's dashes and underscores and the JWT's dots. Other
- * kinds are their prefix and 36 letters and digits.
- */
-export function fakeGitHubToken(prefix: string): string {
-  const part = (bytes: number) => randomBytes(bytes).toString('base64url');
-  return prefix === 'ghs' ? `ghs_1234567_eyJ${part(48)}.${part(240)}.${part(86)}` : `${prefix}_${part(27).replace(/[-_]/gu, 'x')}`;
+/** A token as GitHub issues a person's: its kind's prefix, and letters and digits. */
+export function fakeGitHubToken(prefix: 'gho' | 'ghp' | 'github_pat'): string {
+  return `${prefix}_${randomBytes(27).toString('base64url').replace(/[-_]/gu, 'x')}`;
 }
 
-export type FakeGitHubPermission = keyof typeof FAKE_GITHUB_APP.permissions;
+export type FakeGitHubPermission = 'contents' | 'issues' | 'pull_requests' | 'checks' | 'statuses' | 'actions';
 export type FakeGitHubLevel = 'read' | 'write';
 
 /**
- * A token the fake platform issued: an installation's, limited to repositories and permissions, or
- * a person's user-to-server token, which holds the App's permissions within what that person may do
- * in the installation's repositories.
+ * A person's token the fake platform issued, which never reaches further than they do: GitHub CLI's
+ * sign-in or a classic token by its scopes, or a fine-grained one in its repositories with its
+ * permissions, none of which is checks.
  */
 export interface FakeGitHubToken {
   token: string;
-  kind: 'INSTALLATION' | 'MEMBER';
-  /** An installation token's repositories, `owner/repo`. */
-  repositories?: string[];
-  permissions?: Partial<Record<FakeGitHubPermission, FakeGitHubLevel>>;
-  /** A `MEMBER` token's user. */
-  user?: string;
+  user: string;
+  /** GitHub CLI's sign-in (`gho_`) or a classic token (`ghp_`): its scopes, which GitHub names in each answer. */
+  scopes?: string[];
+  /** A fine-grained token (`github_pat_`). */
+  fineGrained?: { repositories: string[]; permissions: Partial<Record<Exclude<FakeGitHubPermission, 'checks'>, FakeGitHubLevel>> };
   revoked?: boolean;
 }
 
@@ -113,19 +97,13 @@ export interface FakeGitHubUser {
   access: Record<string, FakeGitHubLevel>;
 }
 
-export interface FakeGitHubInstallation {
-  id: number;
-  repositories: string[];
-  account?: { id: number; login: string; type: 'User' | 'Organization' };
-}
-
 export interface FakeGitHubState {
   viewer: string;
   items: FakeGitHubItem[];
   tokens?: FakeGitHubToken[];
   users?: Record<string, FakeGitHubUser>;
-  /** The App's installation, the account it is on, and the repositories it reaches, `owner/repo`. */
-  installation?: FakeGitHubInstallation;
+  /** Repositories GitHub calls forks, `owner/repo`. */
+  forks?: string[];
   /** GitHub's id of each hosted repository, `owner/repo`. */
   repositoryIds?: Record<string, number>;
   /** GitHub fails this many GraphQL queries whose text holds `match`, with its own error. */
@@ -179,12 +157,11 @@ const ACCESS_SOURCE = `function access(state, token, repository, permission, lev
   const repo = String(repository).toLowerCase();
   const holds = (granted) => granted === 'write' || (granted === 'read' && level === 'read');
   const listed = (list) => (list || []).some((candidate) => String(candidate).toLowerCase() === repo);
-  if (token.kind === 'INSTALLATION') return listed(token.repositories) && holds((token.permissions || {})[permission]);
   const user = (state.users || {})[token.user];
   const own = user ? Object.entries(user.access || {}).find(([name]) => name.toLowerCase() === repo) : undefined;
-  const app = ${JSON.stringify(FAKE_GITHUB_APP.permissions)}[permission];
-  const installed = Boolean(state.installation) && listed(state.installation.repositories);
-  return installed && holds(app) && Boolean(own) && holds(own[1]);
+  if (!own || !holds(own[1])) return false;
+  if (token.fineGrained) return listed(token.fineGrained.repositories) && holds(token.fineGrained.permissions[permission]);
+  return (token.scopes || []).includes('repo');
 }`;
 const fakeGitHubAccess = new Function(`${ACCESS_SOURCE}\nreturn access;`)() as (
   state: FakeGitHubState, token: FakeGitHubToken | undefined, repository: string, permission: FakeGitHubPermission, level: FakeGitHubLevel
@@ -322,12 +299,11 @@ export interface FakeGitHub {
   setItem(item: FakeGitHubItem): Promise<void>;
   /** The item as the fake holds it now, after any writes through its API. */
   item(owner: string, repo: string, number: number): Promise<FakeGitHubItem | undefined>;
-  setInstallation(installation: NonNullable<FakeGitHubState['installation']>): Promise<void>;
   setUser(login: string, user: FakeGitHubUser): Promise<void>;
-  /** An installation token for these repositories and permissions, valid until revoked. */
-  issueInstallationToken(input: { repositories: string[]; permissions: FakeGitHubToken['permissions'] }): Promise<string>;
-  /** A person's user-to-server token. */
-  issueMemberToken(login: string): Promise<string>;
+  /** A token of the person's, valid until revoked: GitHub CLI's sign-in, unless `kind` names another. */
+  issueToken(login: string, kind?: { classic: string[] } | { fineGrained: NonNullable<FakeGitHubToken['fineGrained']> }): Promise<string>;
+  /** Makes GitHub call the repository a fork. */
+  setFork(owner: string, repo: string): Promise<void>;
   revokeToken(token: string): Promise<void>;
   token(token: string): Promise<FakeGitHubToken | undefined>;
   /**
@@ -384,12 +360,6 @@ export async function createFakeGitHub(rootDir: string): Promise<FakeGitHub> {
       await writeState();
     });
   }
-  async function issue(token: Omit<FakeGitHubToken, 'token'>): Promise<string> {
-    const value = fakeGitHubToken(token.kind === 'INSTALLATION' ? 'ghs' : 'ghu');
-    await update((current) => { current.tokens = [...(current.tokens ?? []), { ...token, token: value }]; });
-    return value;
-  }
-
   const barePath = (owner: string, repo: string) => path.join(hostRoot, owner, `${repo}.git`);
   return {
     sshCommand,
@@ -422,10 +392,15 @@ export async function createFakeGitHub(rootDir: string): Promise<FakeGitHub> {
       const current = JSON.parse(await fs.readFile(statePath, 'utf8')) as FakeGitHubState;
       return current.items.find((candidate) => candidate.owner === owner && candidate.repo === repo && candidate.number === number);
     },
-    setInstallation: (installation) => update((current) => { current.installation = installation; }),
     setUser: (login, user) => update((current) => { current.users = { ...current.users, [login]: user }; }),
-    issueInstallationToken: ({ repositories, permissions }) => issue({ kind: 'INSTALLATION', repositories, permissions: permissions ?? {} }),
-    issueMemberToken: (login) => issue({ kind: 'MEMBER', user: login }),
+    async issueToken(login, kind) {
+      const fineGrained = kind && 'fineGrained' in kind ? kind.fineGrained : undefined;
+      const scopes = kind && 'classic' in kind ? kind.classic : ['repo', 'read:org', 'gist'];
+      const token = fakeGitHubToken(fineGrained ? 'github_pat' : kind ? 'ghp' : 'gho');
+      await update((current) => { current.tokens = [...(current.tokens ?? []), { token, user: login, ...(fineGrained ? { fineGrained } : { scopes }) }]; });
+      return token;
+    },
+    setFork: (owner, repo) => update((current) => { current.forks = [...(current.forks ?? []), `${owner}/${repo}`]; }),
     revokeToken: (token) => update((current) => {
       for (const candidate of current.tokens ?? []) if (candidate.token === token) candidate.revoked = true;
     }),
@@ -488,6 +463,13 @@ async function serveApi(statePath: string, hostRoot: string, lock: StateLock): P
     const bearer = /^(?:Bearer|token)\s+(\S+)$/iu.exec(request.headers.authorization ?? '')?.[1];
     const tokenOf = () => state.tokens?.find((candidate) => candidate.token === bearer && !candidate.revoked);
     const route = `${request.method} ${url.pathname}`;
+    // Whose the token is, with a classic token's scopes, which GitHub names for no fine-grained one.
+    if (route === 'GET /api/user') {
+      const token = tokenOf();
+      const user = token && state.users?.[token.user];
+      if (!token || !user) return answer(401, { message: 'Bad credentials' });
+      return answer(200, { login: token.user, id: user.id, name: user.name ?? null }, token.scopes ? { 'x-oauth-scopes': token.scopes.join(', ') } : {});
+    }
     // The pull request calls Task Monki makes, with the token it was lent.
     if (route === 'POST /api/graphql' || /^POST \/api\/repos\/[^/]+\/[^/]+\/pulls$/u.test(route)) {
       const token = tokenOf();
@@ -507,7 +489,7 @@ async function serveApi(statePath: string, hostRoot: string, lock: StateLock): P
         return answer(200, value);
       }
       const [, , , owner, repo] = url.pathname.split('/') as [string, string, string, string, string];
-      if (!fakeGitHubAccess(state, token, `${owner}/${repo}`, 'pull_requests', 'write')) return answer(403, { message: 'Resource not accessible by integration' });
+      if (!fakeGitHubAccess(state, token, `${owner}/${repo}`, 'pull_requests', 'write')) return answer(403, { message: 'Resource not accessible by personal access token' });
       const head = String(body.head ?? '');
       const branch = head.includes(':') ? head.split(':')[1]! : head;
       const headOwner = head.includes(':') ? head.split(':')[0]! : owner;
@@ -523,8 +505,7 @@ async function serveApi(statePath: string, hostRoot: string, lock: StateLock): P
       const item: FakeGitHubItem = {
         owner, repo, number, kind: 'PULL_REQUEST', title: String(body.title ?? ''), body: String(body.body ?? ''), isDraft: body.draft === true,
         headRefName: branch, headRefOid: headSha, baseRefName: String(body.base ?? 'main'), headRepository: `${headOwner}/${repo}`, isCrossRepository: headOwner !== owner,
-        // Opened by whoever the token is: a person through the App, or the App itself.
-        author: token.kind === 'MEMBER' ? token.user! : `app/${FAKE_GITHUB_APP.slug}`, ...(token.kind === 'MEMBER' ? { via: FAKE_GITHUB_APP.slug } : {})
+        author: token.user
       };
       state.items.push(item);
       await save(state);
@@ -539,13 +520,13 @@ async function serveApi(statePath: string, hostRoot: string, lock: StateLock): P
       const permission: FakeGitHubPermission = /^actions\//u.test(rest) ? 'actions'
         : /requested_reviewers|^issues\/|^collaborators\//u.test(rest) ? 'pull_requests' : 'contents';
       if (!fakeGitHubAccess(state, token, `${owner}/${repo}`, permission, method === 'GET' ? 'read' : 'write')) {
-        return answer(403, { message: 'Resource not accessible by integration' });
+        return answer(403, { message: 'Resource not accessible by personal access token' });
       }
       fakePulls.followHeads(state, hostRoot, execFileSync, path);
       const pull = /^(?:pulls|issues)\/(\d+)\/(merge|requested_reviewers|comments)$/u.exec(rest);
       const item = pull && state.items.find((candidate) => candidate.kind === 'PULL_REQUEST' && candidate.owner === owner && candidate.repo === repo && candidate.number === Number(pull[1]));
       if (pull && !item) return answer(404, { message: 'Not Found' });
-      const actor = token.kind === 'MEMBER' ? token.user! : `app/${FAKE_GITHUB_APP.slug}`;
+      const actor = token.user;
       // A person who may not push may not merge.
       if (item && pull![2] === 'merge' && method === 'PUT' && ['read', 'triage', 'none'].includes(item.roles?.[actor] ?? 'write')) {
         return answer(403, { message: 'Must have push access to this repository.' });
@@ -636,7 +617,7 @@ async function serveApi(statePath: string, hostRoot: string, lock: StateLock): P
  */
 function unreadable(state: FakeGitHubState, token: FakeGitHubToken, repository: string, query: string): unknown {
   const permission = /\bissues\(|\.\.\. on Issue\b/u.test(query) ? 'issues' : 'pull_requests';
-  return !fakeGitHubAccess(state, token, repository, permission, 'read') ? { data: null, errors: [{ type: 'FORBIDDEN', path: [permission], message: 'Resource not accessible by integration' }] } : undefined;
+  return !fakeGitHubAccess(state, token, repository, permission, 'read') ? { data: null, errors: [{ type: 'FORBIDDEN', path: [permission], message: 'Resource not accessible by personal access token' }] } : undefined;
 }
 
 /**
@@ -660,7 +641,7 @@ function graphql(state: FakeGitHubState, token: FakeGitHubToken, query: string, 
     return { data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'], message: `Could not resolve to a Repository with the name '${owner}/${name}'.` }] };
   }
   if (!fakeGitHubAccess(state, token, `${owner}/${name}`, 'pull_requests', 'read')) {
-    return { data: { repository: null }, errors: [{ type: 'FORBIDDEN', path: ['repository'], message: 'Resource not accessible by integration' }] };
+    return { data: { repository: null }, errors: [{ type: 'FORBIDDEN', path: ['repository'], message: 'Resource not accessible by personal access token' }] };
   }
   const pulls = state.items.filter((item) => item.kind === 'PULL_REQUEST' && item.owner.toLowerCase() === owner.toLowerCase() && item.repo.toLowerCase() === name.toLowerCase());
   const node = (item: FakeGitHubItem) => {
@@ -670,8 +651,18 @@ function graphql(state: FakeGitHubState, token: FakeGitHubToken, query: string, 
       const { workflowName, ...run } = fakePulls.checkRun(check);
       return check.status ? run : { ...run, checkSuite: { workflowRun: { event: 'pull_request', workflow: { name: workflowName } } } };
     });
-    return { ...view, commits: { nodes: [{ commit: { statusCheckRollup: contexts.length ? { contexts: { nodes: contexts } } : null } }] } };
+    const states = (item.checks ?? []).map((check) => check.bucket);
+    const verdict = states.includes('fail') || states.includes('cancel') ? 'FAILURE' : states.includes('pending') ? 'PENDING' : 'SUCCESS';
+    // As GitHub: a token that may not read checks gets the rollup's verdict, and each check run null with an error of its own.
+    const hidden = !fakeGitHubAccess(state, token, `${owner}/${name}`, 'checks', 'read');
+    const nodes = contexts.map((context) => (hidden && context.__typename === 'CheckRun' ? null : context));
+    return { ...view, commits: { nodes: [{ commit: { statusCheckRollup: contexts.length ? { state: verdict, contexts: { nodes } } : null } }] } };
   };
+  /** The errors GitHub answers beside a pull request's null check runs. */
+  const refusedChecks = (at: Array<string | number>, shown: ReturnType<typeof node>) => (shown.commits.nodes[0]!.commit.statusCheckRollup?.contexts.nodes ?? [])
+    .flatMap((context, index) => (context === null ? [{ type: 'FORBIDDEN', path: [...at, 'commits', 'nodes', 0, 'commit', 'statusCheckRollup', 'contexts', 'nodes', index], message: 'Resource not accessible by personal access token' }] : []));
+  const answered = (data: unknown, errors: unknown[]) => ({ data, ...(errors.length ? { errors } : {}) });
+  if (/\{ isFork \}/u.test(query)) return { data: { repository: { isFork: Boolean(state.forks?.includes(`${owner}/${name}`)) } } };
   if (/pullRequest\(number: \$number\) \{ id \}/u.test(query)) {
     const item = pulls.find((candidate) => candidate.number === Number(variables.number));
     return { data: { repository: { pullRequest: item ? { id: `PR_${item.owner}_${item.repo}_${item.number}` } : null } } };
@@ -700,12 +691,14 @@ function graphql(state: FakeGitHubState, token: FakeGitHubToken, query: string, 
     return fakePulls.prFeedback(state, item, typeof variables.after === 'string' ? variables.after : undefined);
   }
   if (query.includes('query OpenPullRequests')) {
-    return { data: { repository: { pullRequests: { nodes: pulls.filter((item) => (item.state ?? 'OPEN') === 'OPEN' && item.headRefName === variables.head).slice(0, 10).map(node) } } } };
+    const nodes = pulls.filter((item) => (item.state ?? 'OPEN') === 'OPEN' && item.headRefName === variables.head).slice(0, 10).map(node);
+    return answered({ repository: { pullRequests: { nodes } } }, nodes.flatMap((shown, index) => refusedChecks(['repository', 'pullRequests', 'nodes', index], shown)));
   }
   if (query.includes('query PullRequestStatus')) {
     const item = pulls.find((candidate) => candidate.number === Number(variables.number));
     if (!item) return { data: { repository: { pullRequest: null } }, errors: [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'], message: 'Could not resolve to a PullRequest.' }] };
-    return { data: { repository: { pullRequest: node(item) } } };
+    const shown = node(item);
+    return answered({ repository: { pullRequest: shown } }, refusedChecks(['repository', 'pullRequest'], shown));
   }
   return { errors: [{ message: 'The fake does not answer this query.' }] };
 }
@@ -718,7 +711,7 @@ function graphql(state: FakeGitHubState, token: FakeGitHubToken, query: string, 
 function remoteWork(state: FakeGitHubState, token: FakeGitHubToken, query: string, variables: Record<string, unknown>): unknown {
   const listing = /\b(issues|pullRequests)\(first:/u.exec(query);
   if (!query.includes('search(') && !query.includes('issueOrPullRequest') && !listing) return undefined;
-  const forbidden = { data: null, errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' }] };
+  const forbidden = { data: null, errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by personal access token' }] };
   const permission = (kind: FakeGitHubItem['kind']) => (kind === 'ISSUE' ? 'issues' : 'pull_requests');
   const node = (item: FakeGitHubItem) => ({
     __typename: item.kind === 'ISSUE' ? 'Issue' : 'PullRequest',
@@ -763,10 +756,10 @@ function remoteWork(state: FakeGitHubState, token: FakeGitHubToken, query: strin
  * access, as on GitHub.
  */
 function graphqlMutation(state: FakeGitHubState, token: FakeGitHubToken, query: string, variables: Record<string, unknown>): unknown {
-  const actor = token.kind === 'MEMBER' ? token.user! : `app/${FAKE_GITHUB_APP.slug}`;
+  const actor = token.user;
   const notFound = (id: unknown) => ({ data: null, errors: [{ type: 'NOT_FOUND', path: ['node'], message: `Could not resolve to a node with the global id of '${String(id)}'.` }] });
   const allowed = (item: FakeGitHubItem) => fakeGitHubAccess(state, token, `${item.owner}/${item.repo}`, 'pull_requests', 'write');
-  const forbidden = { data: null, errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' }] };
+  const forbidden = { data: null, errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by personal access token' }] };
   if (query.includes('markPullRequestReadyForReview')) {
     const item = state.items.find((candidate) => `PR_${candidate.owner}_${candidate.repo}_${candidate.number}` === variables.pullRequestId);
     if (!item) return notFound(variables.pullRequestId);

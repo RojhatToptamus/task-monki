@@ -243,9 +243,9 @@ platform accepts running failed checks again. `BRANCH_UPDATE_REQUESTED`
 (`from`, `ref` and `sha`, with the base branch's tip as `baseRef` and `baseSha`
 for Pull changes when it was read) is recorded before Task Monki merges a pull
 request's newer commits or its moved base into the worktree. The person's
-GitLab link is not in the database: Electron main keeps it in a file of its own
-beside connections' keys (`gitlab-link.json`, 0600), its secret as `safeStorage`
-ciphertext.
+Git host links are not in the database: Electron main keeps a pasted token in a
+file of its own beside connections' keys (`github-link.json`, `gitlab-link.json`,
+0600), its secret as `safeStorage` ciphertext.
 
 Task payloads keep the walkthrough each review writes with its
 findings: the review gate's `walkthrough` is `STORED` (the review run and its

@@ -418,12 +418,10 @@ function answer(
 /**
  * GitLab as This computer reaches it in tests: the fake's API, its Git server over TLS as
  * `gitlab.com`, which Git trusts through a configuration file of the test's own, and main's GitLab
- * link as a stand-in that lends the person's pasted token for each operation, as `GitLabLink`
- * does. `connected` false refuses every loan, as main does with no link.
+ * link as a stand-in that lends the person's pasted token for each operation, as main does. `connected` false refuses every loan, as main does with no link.
  */
 export interface DesktopGitLab {
   gitlab: FakeGitLab;
-  identity: { name: string; email: string };
   main: DesktopGitHostMain & { connected: boolean; refusals: number; lent: GitHostLendRequest[] };
   close(): Promise<void>;
 }
@@ -432,7 +430,6 @@ export async function serveDesktopGitLab(root: string, setEnvironment: (name: st
   const gitlab = await createFakeGitLab(root);
   await reachFakeGitHost(root, gitlab, setEnvironment);
   configureGitLabApi(gitlab.apiUrl);
-  const identity = { name: gitlab.user.name, email: `${gitlab.user.id}-${gitlab.user.username}@users.noreply.gitlab.com` };
   const main: DesktopGitLab['main'] = {
     connected: true,
     refusals: 0,
@@ -441,14 +438,14 @@ export async function serveDesktopGitLab(root: string, setEnvironment: (name: st
       main.lent.push(request);
       if (!main.connected || request.provider !== 'GITLAB') return { ok: false, refusal: 'NOT_CONNECTED' };
       const base = `${gitlab.webUrl}/${request.repository.owner}/${request.repository.name}`;
-      return { ok: true, loan: { token: gitlab.token, urls: [`${base}.git`, base], identity } };
+      return { ok: true, loan: { token: gitlab.token, urls: [`${base}.git`, base] } };
     },
     refused() {
       main.refusals += 1;
     }
   };
   return {
-    gitlab, identity, main,
+    gitlab, main,
     async close() {
       configureGitLabApi('https://gitlab.com/api/v4');
       await gitlab.close();

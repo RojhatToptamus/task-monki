@@ -1,9 +1,8 @@
-import { gitHostRefusalWords, type GitHostReach } from '../../shared/gitHost';
-import { isGitHubToken, redactGitHubTokens } from '../../shared/host/githubTokens';
-import type { GitIdentity } from '../../shared/taskCommits';
+import { gitHostRefusalWords, redactGitHostTokens, type GitHostCondition } from '../../shared/gitHost';
 import { currentGitHostCredential, hostRefusedCredential, lentFor, unlentWords, type GitHostCredential } from '../githost/GitHostLender';
 import { boundedText } from '../remote/boundedResponse';
 import { RemoteWorkError } from '../remote/RemoteWorkError';
+import { GITHUB_ENDPOINTS, isGitHubToken } from './gitHubAccount';
 
 /**
  * GitHub's REST and GraphQL APIs, called from this process with the token of the operation under
@@ -19,25 +18,21 @@ export interface GitHubApiRepository {
   name: string;
 }
 
-let apiUrl = 'https://api.github.com';
+let apiUrl = GITHUB_ENDPOINTS.apiUrl;
 
 /** Where GitHub's API is: github.com's, or a stand-in's in development and tests. */
 export function configureGitHubApi(url: string): void {
   apiUrl = url.replace(/\/+$/u, '');
 }
 
-/**
- * A GitHub loan's credential: an installation's token or a person's user-to-server token, which Git
- * sends as GitHub asks for an App's tokens (`x-access-token`).
- */
+/** A GitHub loan's credential: the person's token, which Git sends as GitHub CLI does (`x-access-token`). */
 export function gitHubLoanCredential(input: {
   token: string;
   repository: { owner: string; name: string };
   urls: readonly string[];
-  identity?: GitIdentity;
   login?: string;
 }): GitHostCredential {
-  if (!isGitHubToken(input.token, ['ghs', 'ghu'])) throw new Error('The GitHub token is not one Task Monki can pass on.');
+  if (!isGitHubToken(input.token)) throw new Error('The GitHub token is not one Task Monki can pass on.');
   return { ...input, host: GITHUB_HOST, username: 'x-access-token' };
 }
 
@@ -48,7 +43,7 @@ const GITHUB_HOST = 'github.com';
 const PULL_REQUEST_FIELDS = `
   number url state isDraft mergedAt reviewDecision headRefOid headRefName baseRefName mergeable mergeStateStatus title
   isCrossRepository headRepository { name } headRepositoryOwner { login }
-  commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+  commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { nodes {
     __typename
     ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { event workflow { name } } } }
     ... on StatusContext { context state targetUrl createdAt description }
@@ -72,7 +67,8 @@ export class GitHubApi {
 
   /**
    * A GraphQL query on the repository: `owner` and `name` are always the repository's own. A
-   * number with no issue or pull request answers with its data, the item null.
+   * number with no issue or pull request answers with its data, the item null, and a check run the
+   * token may not read with that check run null.
    */
   async graphql<T>(repository: GitHubApiRepository, query: string, variables: Record<string, string | number> = {}): Promise<T> {
     return this.graphqlCall<T>(repository, query, { ...variables, owner: repository.owner, name: repository.name });
@@ -117,7 +113,7 @@ export class GitHubApi {
       response = await this.request(target, { method: 'GET', headers: { 'user-agent': 'task-monki' }, redirect: 'error' });
     }
     if (response.status >= 300) {
-      throw conditionError(response, await boundedText(response, 'GitHub').catch(() => ''), repository) ?? new RemoteWorkError(response.status === 404 ? 'NOT_FOUND' : 'FAILED', `GitHub answered ${response.status}.`);
+      throw conditionError(response, repository) ?? new RemoteWorkError(response.status === 404 ? 'NOT_FOUND' : 'FAILED', `GitHub answered ${response.status}.`);
     }
     return tailText(response, maxBytes);
   }
@@ -127,9 +123,10 @@ export class GitHubApi {
       data?: T; errors?: Array<{ type?: unknown; path?: unknown; message?: unknown }>;
     };
     const errors = answer.errors ?? [];
-    if (answer.data && errors.every((error) => error.type === 'NOT_FOUND' && Array.isArray(error.path) && error.path.length > 1)) return answer.data;
+    if (answer.data && errors.every((error) => Array.isArray(error.path) &&
+      ((error.type === 'NOT_FOUND' && error.path.length > 1) || (error.type === 'FORBIDDEN' && namesCheckRun(error.path))))) return answer.data;
     if (errors.some((error) => error.type === 'NOT_FOUND')) {
-      throw new RemoteWorkError('NOT_FOUND', `${repository.owner}/${repository.name} is not available on github.com.`);
+      throw new RemoteWorkError('NOT_FOUND', `Your GitHub access does not reach ${repository.owner}/${repository.name}.`);
     }
     const refused = errors.find((error) => typeof error.message === 'string' && error.message);
     if (!refused) throw new RemoteWorkError('FAILED', 'GitHub returned an unreadable response.');
@@ -149,7 +146,7 @@ export class GitHubApi {
       redirect: 'error'
     });
     const text = await boundedText(response, 'GitHub');
-    const refused = conditionError(response, text, repository);
+    const refused = conditionError(response, repository);
     if (refused) throw refused;
     if (response.status >= 300) {
       const detail = (() => {
@@ -189,6 +186,11 @@ export class GitHubApi {
       throw new RemoteWorkError('FAILED', `Could not reach github.com: ${redact(error instanceof Error ? error.message : String(error)).slice(0, 200)}`);
     }
   }
+}
+
+/** Whether a GraphQL error's path ends at one check run: GitHub shows them to no fine-grained personal token. */
+function namesCheckRun(path: readonly unknown[]): boolean {
+  return typeof path.at(-1) === 'number' && path.at(-2) === 'nodes' && (path.at(-3) === 'contexts' || path.at(-3) === 'checkRuns' || path.at(-3) === 'checkSuites');
 }
 
 function restPath(repository: GitHubApiRepository, route: string): string {
@@ -242,25 +244,27 @@ function grantedToken(repository: GitHubApiRepository): string {
 }
 
 /**
- * A refused call that names a condition, in its words, with GitHub's status and the condition:
- * an expired sign-in keeps `SIGNED_OUT`, and the place that lent it hears it
- * (`hostRefusedCredential`).
+ * A refused call that names a condition, in its words, with GitHub's status and the condition: 401 is
+ * a sign-in GitHub no longer takes, which keeps `SIGNED_OUT` and which the place that lent it hears
+ * (`hostRefusedCredential`); a 403 with `X-GitHub-SSO` is single sign-on not authorized for the
+ * organization. Any other refusal reads in GitHub's own words.
  */
-function conditionError(response: Response, body: string, repository: GitHubApiRepository): RemoteWorkError | undefined {
-  const refused = classifyGitHubRefusal(response, body);
-  if (!refused) return undefined;
-  if (refused.condition === 'EXPIRED') hostRefusedCredential();
-  const words = gitHostRefusalWords({ condition: refused.condition }, { provider: 'GITHUB', owner: repository.owner, repository: repository.name });
-  return new RemoteWorkError(refused.condition === 'EXPIRED' ? 'SIGNED_OUT' : 'FAILED', words, { status: response.status, condition: refused.condition });
+function conditionError(response: Response, repository: GitHubApiRepository): RemoteWorkError | undefined {
+  const condition: GitHostCondition | undefined = response.status === 401 ? 'EXPIRED'
+    : response.status === 403 && response.headers.has('x-github-sso') ? 'SSO_REQUIRED' : undefined;
+  if (!condition) return undefined;
+  if (condition === 'EXPIRED') hostRefusedCredential();
+  const words = gitHostRefusalWords({ condition }, { provider: 'GITHUB', owner: repository.owner, repository: repository.name });
+  return new RemoteWorkError(condition === 'EXPIRED' ? 'SIGNED_OUT' : 'FAILED', words, { status: response.status, condition });
 }
 
 function redact(text: string): string {
-  return redactGitHubTokens(text, '[token]');
+  return redactGitHostTokens(text, '[token]');
 }
 
 interface GraphQlPullRequest {
   [field: string]: unknown;
-  commits?: { nodes?: Array<{ commit?: { statusCheckRollup?: { contexts?: { nodes?: GraphQlCheck[] } } | null } }> };
+  commits?: { nodes?: Array<{ commit?: { statusCheckRollup?: { state?: string; contexts?: { nodes?: Array<GraphQlCheck | null> } } | null } }> };
 }
 
 type GraphQlCheck = {
@@ -273,10 +277,16 @@ type GraphQlCheck = {
 /**
  * A pull request as `gh pr view --json` reports it, its checks in GitHub's rollup, and its checks as
  * `gh pr checks --json` lists them, from one GraphQL read: the delivery's parsers read the same.
+ * Where the token may not read a check run, one row named Checks stands for them all, with GitHub's
+ * own verdict on the head, so checks nobody could list never read as none.
  */
 export function ghPullRequestView(node: GraphQlPullRequest): { view: Record<string, unknown>; checks: Array<Record<string, unknown>> } {
   const { commits, ...fields } = node;
-  const contexts = commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes ?? [];
+  const listed = commits?.nodes?.[0]?.commit?.statusCheckRollup;
+  const nodes = listed?.contexts?.nodes ?? [];
+  const contexts: GraphQlCheck[] = nodes.includes(null)
+    ? [{ __typename: 'StatusContext', context: 'Checks', state: listed?.state }]
+    : nodes as GraphQlCheck[];
   const rollup = contexts.map((check) => check.__typename === 'StatusContext'
     ? { __typename: 'StatusContext', context: check.context, state: check.state, targetUrl: check.targetUrl ?? '', startedAt: check.createdAt }
     : {
@@ -313,26 +323,4 @@ function bucketOf(state: string | undefined): string {
     default:
       return 'pending';
   }
-}
-
-/**
- * The condition a refused GitHub call names, or undefined: 401 is a sign-in GitHub no longer takes;
- * 403 names single sign-on not authorized for the organization (`X-GitHub-SSO`, with the page that
- * authorizes it), or permissions the App asks for that the installation has not approved: GitHub
- * names the permissions (`X-Accepted-GitHub-Permissions`) and says the resource is not accessible by
- * the integration. A rate limit, which says so in its headers or its `body`, is no condition.
- */
-export function classifyGitHubRefusal(refusal: { status: number; headers: Headers }, body: string): GitHostReach | undefined {
-  if (refusal.status === 401) return { condition: 'EXPIRED' };
-  if (refusal.status !== 403) return undefined;
-  const sso = refusal.headers.get('x-github-sso');
-  if (sso) {
-    const url = /\burl=(https:\/\/github\.com\/\S+)/u.exec(sso)?.[1];
-    return { condition: 'SSO_REQUIRED', ...(url ? { url } : {}) };
-  }
-  const limited = refusal.headers.has('retry-after') || refusal.headers.get('x-ratelimit-remaining') === '0' || /rate limit/iu.test(body);
-  if (!limited && refusal.headers.has('x-accepted-github-permissions') && body.includes('Resource not accessible by integration')) {
-    return { condition: 'PERMISSION_PENDING' };
-  }
-  return undefined;
 }

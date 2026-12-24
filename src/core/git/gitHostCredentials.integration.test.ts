@@ -70,12 +70,13 @@ async function runnerWithHostedRepositories(options: FakeGitServeOptions = {}) {
   const api = await github.serveApi();
   cleanups.push(() => api.close());
   configureGitHubApi(api.apiUrl);
-  const token = await github.issueInstallationToken({ repositories: ['octo/app'], permissions: { contents: 'write', pull_requests: 'read' } });
+  await github.setUser('dana', { id: 7, access: { 'octo/app': 'write', 'octo/other': 'write' } });
+  const token = await github.issueToken('dana', { fineGrained: { repositories: ['octo/app'], permissions: { contents: 'write', pull_requests: 'read' } } });
   const credential = lentGitHubCredential({ token, repository: { owner: 'octo', name: 'app' }, urls: [server.url('octo', 'app')] });
   return { root, source, github, server, api, marker, token, credential, app: server.url('octo', 'app'), other: server.url('octo', 'other') };
 }
 
-describe('Git host credentials from the hub', () => {
+describe('Git host credentials', () => {
   it('pushes, fetches and lists in its scope with the token from a pipe; outside it there is no credential and no other helper is asked', async () => {
     const { source, github, server, marker, token, credential, app } = await runnerWithHostedRepositories();
 
@@ -103,7 +104,7 @@ describe('Git host credentials from the hub', () => {
     );
 
     expect(await push(credential)).toBe(true);
-    expect(await push({ ...credential, token: fakeGitHubToken('ghs') })).toBe(false);
+    expect(await push({ ...credential, token: fakeGitHubToken('gho') })).toBe(false);
     expect(released).toEqual([false, true]);
   }, 60_000);
 
@@ -345,7 +346,8 @@ describe('An agent\'s Git host credentials on This computer', () => {
     await github.publish('octo', 'app', source);
     const server = await github.serveGit();
     cleanups.push(() => server.close());
-    const token = await github.issueInstallationToken({ repositories: ['octo/app'], permissions: { contents: 'write' } });
+    await github.setUser('dana', { id: 7, access: { 'octo/app': 'write' } });
+    const token = await github.issueToken('dana');
     const app = server.url('octo', 'app');
 
     // The person's home: a helper that would answer with a working token, and a gh sign-in.
@@ -358,16 +360,15 @@ describe('An agent\'s Git host credentials on This computer', () => {
     setEnvironment('HOME', home);
     setEnvironment('XDG_CONFIG_HOME', path.join(home, '.config'));
     setEnvironment('GIT_CONFIG_GLOBAL', path.join(home, '.gitconfig'));
-    // gh's own search for its sign-ins: GH_CONFIG_DIR, then XDG_CONFIG_HOME/gh, then ~/.config/gh.
+    // gh's own search for its sign-in: the environment, then GH_CONFIG_DIR, XDG_CONFIG_HOME/gh or ~/.config/gh,
+    // then the system's keychain, which it asks whatever its folder says.
     const gh = await writeNodeExecutable(path.join(root, 'bin'), 'gh', `
       const path = require('node:path');
       const env = process.env;
       const folder = env.GH_CONFIG_DIR || path.join(env.XDG_CONFIG_HOME || path.join(env.HOME, '.config'), 'gh');
       let hosts = '';
       try { hosts = require('node:fs').readFileSync(path.join(folder, 'hosts.yml'), 'utf8'); } catch {}
-      if (hosts.includes('oauth_token:')) { console.log('Logged in to github.com'); process.exit(0); }
-      console.error('You are not logged into any GitHub hosts.');
-      process.exit(1);
+      console.log(env.GH_TOKEN || /oauth_token: (\\S+)/.exec(hosts)?.[1] || ${JSON.stringify(token)});
     `);
     const folder = path.join(root, 'profile', 'agent-git-host');
     await configureAgentGitHostFolder(folder);
@@ -383,9 +384,7 @@ describe('An agent\'s Git host credentials on This computer', () => {
     await expect(asAgent(realGit, ['push', '--', app, 'main:refs/heads/agent'])).rejects.toMatchObject({
       stderr: expect.stringContaining('terminal prompts disabled')
     });
-    await expect(asAgent(gh, ['auth', 'status'])).rejects.toMatchObject({
-      stderr: expect.stringContaining('not logged into any GitHub hosts')
-    });
+    expect((await asAgent(gh, ['auth', 'token'])).stdout).not.toContain(token);
     expect(await fs.readdir(folder)).toEqual([]);
     await expect(fs.stat(marker)).rejects.toThrow();
     // A token the person's configuration sends as a header on every request, as CI checkouts leave one.
@@ -402,8 +401,8 @@ describe('An agent\'s Git host credentials on This computer', () => {
     expect(await github.refSha('octo', 'app', 'refs/heads/delivered')).toBeUndefined();
     expect(await github.refSha('octo', 'app', 'refs/heads/agent')).toBeUndefined();
     await expect(fs.stat(marker)).rejects.toThrow();
-    // The person's own gh keeps its sign-in: Task Monki never runs it, and never removes it.
-    expect((await execFilePortable(gh, ['auth', 'status'], {})).stdout).toContain('Logged in');
+    // The person's own gh keeps its sign-in.
+    expect((await execFilePortable(gh, ['auth', 'token'], {})).stdout).toContain(token);
   }, 60_000);
 });
 

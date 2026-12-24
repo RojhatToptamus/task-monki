@@ -1,32 +1,41 @@
 import fs from 'node:fs/promises';
-import {
-  GITLAB_ENDPOINTS,
-  gitLabCommitIdentity,
-  gitLabRepositoryAddresses,
-  gitLabTokenDelivers,
-  gitLabTokenPage,
-  isGitLabToken,
-  readGitLabAccount,
-  type GitLabEndpoints
-} from '../core/gitlab/gitLabAccount';
 import type { GitHostAccount, GitHostLinkStatus } from '../shared/gitHost';
 import type { GitHostLendRequest, GitHostLoan, GitHostLoanRefusal } from '../shared/host/desktopHost';
 import { keychainAvailable, writePrivateJson, type ConnectionKeyEncryption } from './connectionKeys';
 
-/**
- * Where GitLab is for this computer's link: gitlab.com, or in a development build a stand-in named
- * by `TASK_MONKI_GITLAB_URL` and `TASK_MONKI_GITLAB_API_URL`. A packaged app takes no override, so
- * nothing in its environment sends the person's token elsewhere.
- */
-export function gitLabLinkEndpoints(env: NodeJS.ProcessEnv, packaged: boolean): GitLabEndpoints {
-  const webUrl = env.TASK_MONKI_GITLAB_URL?.trim();
-  const apiUrl = env.TASK_MONKI_GITLAB_API_URL?.trim();
-  if (packaged || !webUrl || !apiUrl) return GITLAB_ENDPOINTS;
-  return { webUrl: webUrl.replace(/\/+$/u, ''), apiUrl: apiUrl.replace(/\/+$/u, '') };
+/** What a link needs of its host, whose adapter gives it: its tokens, whose one is, and what a loan of one carries. */
+export interface GitHostTokens {
+  /** Whether a pasted text is a token of the host's that a person makes. */
+  isToken(value: unknown): value is string;
+  /** Whose a pasted token is, where the host takes it and it may deliver. */
+  check(token: string): Promise<GitHostAccount | 'TOKEN_REFUSED' | 'TOKEN_SCOPES'>;
+  /** Whose the token is; `EXPIRED` where the host no longer takes it. */
+  account(token: string): Promise<GitHostAccount | 'EXPIRED'>;
+  /** A repository's https address, where Git may take a loan's token. */
+  address(repository: { owner: string; name: string }): string;
+  /** The host's page of the person's tokens, where they revoke the one Task Monki held. */
+  page: string;
+}
+
+/** One person's link to one Git host in main: it lends a token per operation, and never shows one. */
+export interface GitHostLink {
+  load(): Promise<void>;
+  status(): Promise<GitHostLinkStatus>;
+  connect(token?: string): Promise<GitHostLinkStatus>;
+  disconnect(): Promise<GitHostLinkStatus>;
+  lend(request: GitHostLendRequest): Promise<GitHostLendAnswer>;
+  /** The host refused a token this lent (401). */
+  refused(): Promise<void>;
 }
 
 /** What main answers the host for a loan: the loan, or why it lent nothing. */
 export type GitHostLendAnswer = { ok: true; loan: GitHostLoan } | { ok: false; refusal: GitHostLoanRefusal };
+
+/** A loan of `token` for one repository: its addresses with and without `.git`, and the person it acts as. */
+export function gitHostLoan(tokens: GitHostTokens, token: string, account: GitHostAccount, repository: GitHostLendRequest['repository']): GitHostLoan {
+  const address = tokens.address(repository);
+  return { token, urls: [`${address}.git`, address], login: account.login };
+}
 
 /**
  * The link's file (0600), beside connections' keys: its secret is `safeStorage` ciphertext. It is
@@ -60,12 +69,13 @@ class LinkFile {
   }
 }
 
-export interface GitLabLinkOptions {
-  /** The link's own file (0600): the account, and the token as `safeStorage` ciphertext. */
+export interface GitHostTokenLinkOptions {
+  /** The link's own file (0600): the account, and the token as `safeStorage` ciphertext under `key`. */
   file: string;
+  key: string;
+  tokens: GitHostTokens;
   encryption: ConnectionKeyEncryption;
   platform?: NodeJS.Platform;
-  endpoints: GitLabEndpoints;
   emitStatus(status: GitHostLinkStatus): void;
 }
 
@@ -74,27 +84,26 @@ interface StoredToken {
   account: GitHostAccount;
   /** The access token, as `safeStorage` ciphertext (base64). */
   token: string;
-  /** GitLab no longer takes it. */
+  /** The host no longer takes it. */
   expired?: true;
 }
 
 /**
- * The person's gitlab.com link on this computer, held in Electron main: a personal, group or project
- * access token (`api` and `write_repository` scopes) they paste, which the page hands to main through
- * the desktop's own bridge, never a host operation. Main checks it once, with GitLab's `/user` and
- * the token's own description (active, with both scopes), keeps it as `safeStorage` ciphertext, and
- * lends it per operation. GitLab ends a token by its own policy: when GitLab refuses one this lent
- * and no longer says whose it is, the link expires.
+ * The person's link to a Git host on this computer through an access token they paste, held in
+ * Electron main: the page hands the token to main through the desktop's own bridge, never a host
+ * operation. Main checks it once with the host (`GitHostTokens.check`), keeps it as `safeStorage`
+ * ciphertext, and lends it per operation. A host ends a token by its own policy: when it refuses one
+ * this lent and no longer says whose it is, the link expires.
  */
-export class GitLabLink {
+export class GitHostTokenLink implements GitHostLink {
   private stored: StoredToken | undefined;
-  private current: GitHostLinkStatus = { state: 'disconnected' };
+  current: GitHostLinkStatus = { state: 'disconnected' };
   /** Moves on each disconnect and new link, so work begun before one never lands after it. */
   private generation = 0;
   private readonly file: LinkFile;
 
-  constructor(private readonly options: GitLabLinkOptions) {
-    this.file = new LinkFile(options.file, 'gitlab');
+  constructor(private readonly options: GitHostTokenLinkOptions) {
+    this.file = new LinkFile(options.file, options.key);
   }
 
   async load(): Promise<void> {
@@ -104,25 +113,31 @@ export class GitLabLink {
     this.current = stored.expired ? { state: 'expired', account: stored.account } : this.connected(stored.account);
   }
 
-  status(): GitHostLinkStatus {
+  async status(): Promise<GitHostLinkStatus> {
     return this.current;
   }
 
-  /** Checks a pasted token with GitLab and keeps it: connected as its account, or why not. */
+  /** Whether a pasted token is what this link stands on: one is kept, or its deletion is not over. */
+  get holds(): boolean {
+    return this.stored !== undefined || this.current.state === 'revoked';
+  }
+
+  /** Forgets why the last paste failed, once the person is connected another way. */
+  clearFailure(): void {
+    if (this.current.state === 'error') this.current = { state: 'disconnected' };
+  }
+
+  /** Checks a pasted token with its host and keeps it: connected as its account, or why not. */
   async connect(token?: string): Promise<GitHostLinkStatus> {
-    // Not a GitLab access token at all: said here, since GitLab never sees it.
-    if (!isGitLabToken(token)) return this.publish({ state: 'error', error: 'TOKEN_MALFORMED' });
+    const { tokens } = this.options;
+    // Not a token of the host's at all: said here, since the host never sees it.
+    if (!tokens.isToken(token)) return this.publish({ state: 'error', error: 'TOKEN_MALFORMED' });
     if (!keychainAvailable(this.options.encryption, this.options.platform)) return this.publish({ state: 'error', error: 'KEYCHAIN_UNAVAILABLE' });
     this.generation += 1;
     const generation = this.generation;
-    const checked = await Promise.all([readGitLabAccount(this.options.endpoints, token), gitLabTokenDelivers(this.options.endpoints, token)])
-      .catch(() => undefined);
+    const account = await tokens.check(token).catch(() => 'SIGN_IN_FAILED' as const);
     if (generation !== this.generation) return this.current;
-    if (!checked) return this.publish({ state: 'error', error: 'SIGN_IN_FAILED' });
-    const [account, delivers] = checked;
-    // GitLab refused it (401), or took it without both scopes (or answered 403 for them).
-    if (account === 'EXPIRED') return this.publish({ state: 'error', error: 'TOKEN_REFUSED' });
-    if (delivers === false) return this.publish({ state: 'error', error: 'TOKEN_SCOPES' });
+    if (typeof account === 'string') return this.publish({ state: 'error', error: account });
     let sealed: string;
     try {
       sealed = this.options.encryption.encryptString(token).toString('base64');
@@ -142,7 +157,7 @@ export class GitLabLink {
 
   /**
    * Deletes the link here: every later loan is refused, and loans under way finish with the token
-   * they hold. Only GitLab ends its token, so the row then links to its page for it.
+   * they hold. Only the host ends its token, so the row then links to its page for it.
    */
   async disconnect(): Promise<GitHostLinkStatus> {
     this.generation += 1;
@@ -154,32 +169,25 @@ export class GitLabLink {
     } catch {
       return this.publish({ state: 'revoked', ...(account ? { account } : {}), disconnectFailed: true });
     }
-    return this.publish({ state: 'disconnected', grantPage: gitLabTokenPage(this.options.endpoints) });
+    return this.publish({ state: 'disconnected', grantPage: this.options.tokens.page });
   }
 
-  /** The token for one operation on one project, with its addresses and the person's noreply identity. */
+  /** The token for one operation on one repository, with its addresses. */
   async lend(request: GitHostLendRequest): Promise<GitHostLendAnswer> {
     const { stored } = this;
     if (!stored || this.current.state === 'revoked') return { ok: false, refusal: 'NOT_CONNECTED' };
-    if (this.current.state === 'expired') return { ok: false, refusal: 'EXPIRED' };
-    const token = this.decrypt(stored.token);
+    const token = stored.expired ? undefined : this.decrypt(stored.token);
     if (!token) return { ok: false, refusal: 'EXPIRED' };
-    return {
-      ok: true,
-      loan: { token, urls: gitLabRepositoryAddresses(this.options.endpoints, request.repository), identity: gitLabCommitIdentity(stored.account) }
-    };
+    return { ok: true, loan: gitHostLoan(this.options.tokens, token, stored.account, request.repository) };
   }
 
-  /**
-   * GitLab refused a token this lent (401). GitLab also answers 401 to an account that may not do a
-   * step, so the token expires only when GitLab no longer says whose it is.
-   */
+  /** GitLab also answers 401 to an account that may not do a step, so the token expires only when its host no longer says whose it is. */
   async refused(): Promise<void> {
     const stored = this.stored;
     if (!stored || this.current.state !== 'connected') return;
     const generation = this.generation;
     const token = this.decrypt(stored.token);
-    const account = token ? await readGitLabAccount(this.options.endpoints, token).catch(() => undefined) : 'EXPIRED';
+    const account = token ? await this.options.tokens.account(token).catch(() => undefined) : 'EXPIRED';
     if (account !== 'EXPIRED' || generation !== this.generation) return;
     // Kept as over, so a restart shows the token expired rather than connected.
     this.stored = { ...stored, expired: true };
@@ -188,7 +196,7 @@ export class GitLabLink {
   }
 
   private connected(account: GitHostAccount): GitHostLinkStatus {
-    return { state: 'connected', account, grantPage: gitLabTokenPage(this.options.endpoints) };
+    return { state: 'connected', account, grantPage: this.options.tokens.page };
   }
 
   private decrypt(ciphertext: string): string | undefined {
@@ -209,6 +217,6 @@ export class GitLabLink {
 function isStoredToken(value: unknown): value is StoredToken {
   if (!value || typeof value !== 'object') return false;
   const { account, token, expired } = value as Record<string, unknown>;
-  const { login, id } = (account ?? {}) as Record<string, unknown>;
-  return typeof token === 'string' && (expired === undefined || expired === true) && typeof login === 'string' && typeof id === 'number';
+  const { login } = (account ?? {}) as Record<string, unknown>;
+  return typeof token === 'string' && (expired === undefined || expired === true) && typeof login === 'string';
 }

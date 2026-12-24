@@ -1,5 +1,4 @@
 import type { HostErrorCode } from './host/errors';
-import { redactGitHubTokens } from './host/githubTokens';
 import { remoteProviderName, type RemoteProvider } from './remoteWork';
 import type { GitHostRepositoryId } from './gitHostRepository';
 
@@ -13,12 +12,15 @@ export type GitHostOperation =
   | 'FETCH' | 'REFRESH' | 'MERGE_OPTIONS' | 'CHECK_LOGS' | 'LIST' | 'ISSUE' | 'PULL_REQUEST'
   | 'DELIVER' | 'READY' | 'REPLY' | 'RESOLVE' | 'MERGE' | 'RERUN';
 
-/** A GitHub fine-grained personal token, or one of GitLab's tokens, in text. */
-const OTHER_GIT_HOST_TOKEN_IN_TEXT = /\b(?:github_pat_[A-Za-z0-9_]{20,}|gl(?:pat|oas|dt|rt|ptt|soat|ft|imt|cbt|agent|ffct)-[A-Za-z0-9_.-]{16,})\b/gu;
+/**
+ * A Git host's token in text, whole: GitHub's by its prefixes, with the dots and the closing dash one
+ * may hold, but not the full stop after it; a fine-grained personal one; and GitLab's.
+ */
+const GIT_HOST_TOKEN_IN_TEXT =
+  /\b(?:gh[oprsu]_[A-Za-z0-9_-]{12,}(?:\.[A-Za-z0-9_-]+){0,2}|github_pat_[A-Za-z0-9_]{20,}\b|gl(?:pat|oas|dt|rt|ptt|soat|ft|imt|cbt|agent|ffct)-[A-Za-z0-9_.-]{16,}\b)/gu;
 
-/** Every Git host token in text: GitHub's (`redactGitHubTokens`) and GitLab's. */
 export function redactGitHostTokens(text: string, replacement: string): string {
-  return redactGitHubTokens(text, replacement).replace(OTHER_GIT_HOST_TOKEN_IN_TEXT, replacement);
+  return text.replace(GIT_HOST_TOKEN_IN_TEXT, replacement);
 }
 
 /**
@@ -35,14 +37,18 @@ export type GitHostLinkState = 'disconnected' | 'connected' | 'expired' | 'error
 export type GitHostLinkError =
   | 'SIGN_IN_FAILED' | 'TOKEN_MALFORMED' | 'TOKEN_REFUSED' | 'TOKEN_SCOPES' | 'KEYCHAIN_UNAVAILABLE';
 
-/** The scopes a GitLab access token needs to deliver: the API, and Git over https. */
-export const GITLAB_TOKEN_SCOPES = ['api', 'write_repository'] as const;
+/**
+ * The scopes a token needs to deliver: on GitLab the API, and Git over https; on GitHub, for a classic
+ * token. A fine-grained GitHub token has permissions instead, which GitHub does not list for it.
+ */
+export const GIT_HOST_TOKEN_SCOPES: Readonly<Record<RemoteProvider, readonly string[]>> = {
+  GITHUB: ['repo'],
+  GITLAB: ['api', 'write_repository']
+};
 
 /** The account a link signed in as, as its host names it. */
 export interface GitHostAccount {
   login: string;
-  id: number;
-  name?: string;
 }
 
 /** A link as its card shows it: never a token. */
@@ -52,6 +58,11 @@ export interface GitHostLinkStatus {
   error?: GitHostLinkError;
   /** While `revoked`: the disconnect failed and can be tried again. */
   disconnectFailed?: true;
+  /**
+   * GitHub alone, while no pasted token is kept: GitHub CLI on this computer. `SIGNED_IN` lends its
+   * own sign-in, which the person manages with `gh`.
+   */
+  cli?: 'SIGNED_IN' | 'SIGNED_OUT' | 'MISSING';
   /**
    * The host's page for the app's grant: where a connected person manages it, and, after a
    * disconnect on this computer, ends it too, which only the host can do.
@@ -104,8 +115,7 @@ export function teamGitHost(provider: RemoteProvider): { provider: RemoteProvide
  * surface that says one (Settings' card, New task, delivery, the hub's answers, the task page).
  * Each says what is wrong, who puts it right and the one thing they do. `team`: a team's task
  * through its hub, where the person links their account and a team owner connects the App and
- * chooses its repositories; else the person's own link on This computer, which they
- * connect again, or for a token, paste anew.
+ * chooses its repositories; else the person's own link on This computer, which they connect again.
  */
 export function gitHostRefusalWords(
   refusal: { code?: GitHostRefusalCode; condition?: GitHostCondition | undefined },
@@ -119,7 +129,7 @@ export function gitHostRefusalWords(
   switch (refusal.condition) {
     case 'NOT_CONNECTED': return notLinked;
     case 'EXPIRED':
-      return team ? `Your ${host} link expired. Reconnect ${host} to go on.` : `Your ${host} token expired. Paste a new one.`;
+      return team ? `Your ${host} link expired. Reconnect ${host} to go on.` : `Your ${host} access expired. Connect ${host} again.`;
     case 'NOT_COVERED': return team
       ? `Task Monki's ${host} App is not installed for this repository. A team owner connects it again in team settings.`
       : `Not covered. Install Task Monki on ${owner}.`;
@@ -129,7 +139,7 @@ export function gitHostRefusalWords(
     case 'NO_PUSH': return team
       ? `Your ${host} account cannot push to ${repository}. A repository admin on ${host} gives you write access.`
       : `You can't push to ${repository}.`;
-    case 'SSO_REQUIRED': return `Authorize Task Monki for ${owner} single sign-on.`;
+    case 'SSO_REQUIRED': return `Authorize ${team ? 'Task Monki' : `your ${host} access`} for ${owner} single sign-on.`;
     case 'PERMISSION_PENDING': return `${owner} needs to approve Task Monki's new permissions.`;
     case undefined: break;
   }

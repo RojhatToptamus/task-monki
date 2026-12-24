@@ -945,7 +945,6 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         onDisconnectRepository: requestRepositoryDisconnect,
         onRevealRepository: revealRepository,
         ...(local.connectionKeys ? { connectionKeys: local.connectionKeys } : {}),
-        ...(local.gitLab ? { gitLab: local.gitLab } : {}),
         // A source becomes its provider's active one; the store takes the host's answer.
         onChooseSource: (runtimeId: string, connectionId: string) => setActiveConnection(host, { runtimeId, connectionId })
       }

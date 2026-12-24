@@ -1,15 +1,15 @@
 import type { BranchPublicationRecord, Task, WorktreeRecord } from '../../shared/contracts';
 import { UNATTENDED_GIT_ENV, UNTRUSTED_CHECKOUT_GIT_ENV, git, gitSucceeds, isGitObjectId } from '../git/gitCli';
 import { inspectExistingWorkSnapshot } from '../git/GitSnapshotService';
-import { readPushedChanges } from '../git/pushedChanges';
+import { readPushedPaths } from '../git/pushedChanges';
 import { GitHostTokenRefusedError } from '../githost/GitHostLender';
-import type { PushProtection } from './PullRequestDelivery';
+import type { PullRequestDelivery } from './PullRequestDelivery';
 import { gitHostGitAddress } from './RemoteCheckout';
 
 /*
  * Publishing a task's branch, the same on every Git host: Git pushes the commit Task
- * Monki read, inside the operation's loan, over https to the host's own address, with no hook. What
- * a host refuses to take from Task Monki is its adapter's `pushProtection`.
+ * Monki read, inside the operation's loan, over https to the host's own address, with no hook. How a
+ * host words its refusal of a push the person can make themselves is its adapter's `pushRefusal`.
  */
 
 export async function publishBranch(input: {
@@ -33,13 +33,8 @@ export async function publishBranch(input: {
   remoteBranch?: string;
   /** The branch's commit before this push, when known: still there means the push did not land. */
   previousRemoteSha?: string;
-  /** What the delivering host refuses to take from Task Monki: a change to one of its paths is not pushed. */
-  protection?: PushProtection;
-  /**
-   * The task branch's heads on the remote that Task Monki recorded (the last it pushed, its pull
-   * request's observed head): where the push's change starts. Not read for a pull request's branch.
-   */
-  remoteHeads?: ReadonlyArray<string | undefined>;
+  /** The delivering host's reading of a push it refused. */
+  refusal?: PullRequestDelivery['pushRefusal'];
 }): Promise<Omit<BranchPublicationRecord, 'id' | 'requestedAt' | 'updatedAt'> & { refused?: GitHostTokenRefusedError }> {
   const remoteName = input.remoteName ?? 'origin';
   const branchName = input.remoteBranch ?? input.worktree.branchName;
@@ -65,20 +60,6 @@ export async function publishBranch(input: {
       !await gitSucceeds(input.worktree.worktreePath, ['merge-base', '--is-ancestor', input.previousRemoteSha, headSha]))) {
     return { ...base, status: 'FAILED', error: 'Push update only adds commits on top of the pull request.' };
   }
-  // What the push changes is read before anything is sent, the same on every host, so nothing lands partly.
-  const changes = await readPushedChanges({
-    cwd: input.worktree.worktreePath, base: input.worktree.baseSha, head: headSha,
-    // A pull request's branch is leased on its observed head.
-    remoteHeads: input.remoteBranch ? [input.previousRemoteSha] : input.remoteHeads ?? [],
-    protectedPaths: input.protection?.paths ?? []
-  });
-  const refused = changes.protectedChange && input.protection?.refusal(changes.protectedChange, changes.remoteAhead);
-  if (refused) return { ...base, status: 'FAILED', ...refused };
-  // Git LFS uploads its files from a pre-push hook, and a push holding the person's token runs no
-  // repository hook (`loanConnection`): it would land pointers whose files never reach the server.
-  if (await holdsLfsFiles(input.worktree.worktreePath, changes.paths)) {
-    return { ...base, status: 'FAILED', error: 'This change holds Git LFS files, which Task Monki does not push. Push it yourself.' };
-  }
   if (input.remoteBranch) {
     try {
       await git(input.worktree.worktreePath, [
@@ -90,8 +71,8 @@ export async function publishBranch(input: {
     } catch (error) {
       // The host refused the loan's token: the push did not land, and the caller hears it as that.
       if (error instanceof GitHostTokenRefusedError) return { ...base, status: 'FAILED', error: publishBranchErrorMessage(error), refused: error };
-      const refused = protectedPushRefusal(error, input.protection);
-      if (refused) return { ...base, status: 'FAILED', ...refused };
+      const refused = input.refusal?.(pushOutput(error));
+      if (refused) return { ...base, status: 'FAILED', error: refused };
       if (isRejectedPushError(error)) {
         return { ...base, status: 'FAILED', error: 'Remote branch has newer commits' };
       }
@@ -140,8 +121,8 @@ export async function publishBranch(input: {
     };
   } catch (error) {
     if (error instanceof GitHostTokenRefusedError) return { ...base, status: 'FAILED', error: publishBranchErrorMessage(error), refused: error };
-    const refused = protectedPushRefusal(error, input.protection);
-    if (refused) return { ...base, status: 'FAILED', ...refused };
+    const refused = input.refusal?.(pushOutput(error));
+    if (refused) return { ...base, status: 'FAILED', error: refused };
     const pushError = publishBranchErrorMessage(error);
     if (isRejectedPushError(error)) {
       return {
@@ -159,6 +140,19 @@ export async function publishBranch(input: {
       failureDetail: pushError
     });
   }
+}
+
+/**
+ * Whether a push of `head` changes a file stored with Git LFS, by its attributes. LFS uploads its
+ * files from a pre-push hook, and a push holding the person's token runs no repository hook
+ * (`loanConnection`): it would land pointers whose files never reach the server.
+ */
+export async function pushesLfsFiles(input: Parameters<typeof readPushedPaths>[0]): Promise<boolean> {
+  const changed = await readPushedPaths(input);
+  if (!changed.length) return false;
+  // `path NUL attribute NUL value NUL` for each file.
+  const fields = (await git(input.cwd, ['check-attr', '-z', '--stdin', 'filter'], { stdin: `${changed.join('\0')}\0` })).split('\0');
+  return fields.some((value, index) => index % 3 === 2 && value === 'lfs');
 }
 
 export async function reconcileBranchPublication(input: {
@@ -259,20 +253,6 @@ async function gitHostAddress(cwd: string, destination: string): Promise<string>
     ? (await git(cwd, ['remote', 'get-url', '--push', '--', destination]).catch(() => '')).trim()
     : destination;
   return (url && gitHostGitAddress(url)) || destination;
-}
-
-/** Whether a file a push changes is stored with Git LFS, by its attributes. */
-async function holdsLfsFiles(cwd: string, changed: readonly string[]): Promise<boolean> {
-  if (!changed.length) return false;
-  // `path NUL attribute NUL value NUL` for each file.
-  const fields = (await git(cwd, ['check-attr', '-z', '--stdin', 'filter'], { stdin: `${changed.join('\0')}\0` })).split('\0');
-  return fields.some((value, index) => index % 3 === 2 && value === 'lfs');
-}
-
-/** The host's own refusal of a push for a protected path, as its adapter reads the push's output: nothing landed. */
-function protectedPushRefusal(error: unknown, protection: PushProtection | undefined): Pick<BranchPublicationRecord, 'condition' | 'error'> | undefined {
-  const paths = protection?.refusedPaths(pushOutput(error));
-  return paths?.length ? protection!.refusal({ cause: 'OWN', paths }, false) : undefined;
 }
 
 function errorMessage(error: unknown): string {

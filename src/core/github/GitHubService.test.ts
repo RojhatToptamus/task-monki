@@ -2,9 +2,8 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { PULL_REQUEST_FEEDBACK_LIMITS, type Task, type WorktreeRecord } from '../../shared/contracts';
-import { deliverFoldersToGitHub } from '../../testSupport/desktopGitHub';
 import { createFakeGitHub } from '../../testSupport/fakeGitHub';
 import { configureGitHubApi } from './GitHubApi';
 import { lentGitHubCredential, withLentCredential } from '../../testSupport/gitHostLoan';
@@ -20,7 +19,6 @@ import {
 
 const execFileAsync = promisify(execFile);
 const now = '2026-06-20T10:00:00.000Z';
-afterAll(deliverFoldersToGitHub());
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
@@ -47,7 +45,7 @@ describe('GitHub remote detection', () => {
   it('records the remote preflight checked without its credentials, and with no loan, that GitHub is not connected', async () => {
     const { repo } = await checkout({ origin: 'https://x-access-token:ghp_secret@github.com/acme/widgets.git' });
     const service = new GitHubService();
-    const credential = lentGitHubCredential({ token: `ghu_${'d'.repeat(36)}`, repository: { owner: 'acme', name: 'widgets' }, urls: ['https://github.com/acme/widgets.git'] });
+    const credential = lentGitHubCredential({ token: `gho_${'d'.repeat(36)}`, repository: { owner: 'acme', name: 'widgets' }, urls: ['https://github.com/acme/widgets.git'] });
     const record = await withLentCredential(credential, () => service.preflight(taskFixture(repo), worktreeFixture(repo)));
     expect(record).toMatchObject({
       status: 'READY', remoteName: 'origin', remoteUrl: 'https://github.com/acme/widgets.git', host: 'github.com', owner: 'acme', repo: 'widgets'
@@ -284,146 +282,14 @@ describe('GitHubService pull request creation', () => {
   });
 });
 
-describe('GitHubService workflow refusal', { timeout: 15_000 }, () => {
-  /** A task branch off a pushed `main`, and a way to commit files on whichever branch is out. */
-  async function workflowRepo() {
-    const dir = await testDirectory('task-manager-workflows-');
-    const remote = path.join(dir, 'remote.git');
-    const repo = path.join(dir, 'repo');
-    await git(dir, ['init', '--bare', remote]);
-    await fs.mkdir(repo);
-    await git(repo, ['init', '--initial-branch=main']);
-    await git(repo, ['config', 'user.email', 'test@example.com']);
-    await git(repo, ['config', 'user.name', 'Test User']);
-    await git(repo, ['remote', 'add', 'origin', remote]);
-    const commitFiles = async (files: Record<string, string>, message: string) => {
-      for (const [file, content] of Object.entries(files)) {
-        await fs.mkdir(path.dirname(path.join(repo, file)), { recursive: true });
-        await fs.writeFile(path.join(repo, file), content, 'utf8');
-      }
-      await git(repo, ['add', '-A']);
-      await git(repo, ['commit', '-m', message]);
-      return (await git(repo, ['rev-parse', 'HEAD'])).trim();
-    };
-    const base = await commitFiles({ 'README.md': '# Repo\n', 'ci/deploy.yml': 'on: push\n', '.github/workflows/old.yml': 'on: push\n' }, 'init');
-    await git(repo, ['push', 'origin', 'main']);
-    await git(repo, ['checkout', '-b', 'codex/task-test']);
+describe('a push GitHub refuses for a workflow file', () => {
+  it('names the file, for GitHub CLI\'s sign-in and a token alike, and reads any other refusal as none of its own', () => {
     const service = new GitHubService();
-    /** `recorded`: the task's base and remote heads as Task Monki's records hold them. */
-    const publish = async (recorded: { base?: string; remoteHeads?: string[] } = {}, paths: readonly string[] = service.pushProtection.paths) =>
-      publishBranch({
-        task: taskFixture(repo),
-        worktree: { ...worktreeFixture(repo, recorded.base ?? base), baseRef: 'main' },
-        remoteName: 'origin',
-        expectedHeadSha: (await git(repo, ['rev-parse', 'HEAD'])).trim(),
-        remoteHeads: recorded.remoteHeads ?? [],
-        protection: { ...service.pushProtection, paths }
-      });
-    const remoteBranch = async () => (await git(repo, ['ls-remote', '--heads', 'origin', 'codex/task-test'])).split('\t')[0] || undefined;
-    return { repo, remote, commitFiles, publish, remoteBranch };
-  }
-
-  it('refuses a change to a workflow file before anything is pushed, naming the first and how many more', async () => {
-    const { commitFiles, publish, remoteBranch } = await workflowRepo();
-    await commitFiles({ 'src/app.ts': 'export {};\n', '.github/workflows/deploy.yml': 'on: push\n', '.github/workflows/test.yml': 'on: push\n' }, 'change');
-
-    expect(await publish()).toMatchObject({
-      status: 'FAILED',
-      condition: 'PROTECTED_PATH',
-      error: 'This change edits .github/workflows/deploy.yml and 1 more. The connected GitHub access cannot change workflow files. Remove that change, or push it yourself.'
-    });
-    expect(await remoteBranch()).toBeUndefined();
-  });
-
-  it('counts a rename into or out of the workflow folder as a workflow change', async () => {
-    for (const [from, to] of [['ci/deploy.yml', '.github/workflows/deploy.yml'], ['.github/workflows/old.yml', 'ci/old.yml']] as const) {
-      const { repo, publish, remoteBranch } = await workflowRepo();
-      await git(repo, ['mv', from, to]);
-      await git(repo, ['commit', '-m', 'move']);
-
-      expect(await publish()).toMatchObject({ status: 'FAILED', condition: 'PROTECTED_PATH', error: expect.stringContaining('.github/workflows/') });
-      expect(await remoteBranch()).toBeUndefined();
+    for (const access of ['an OAuth App', 'a Personal Access Token']) {
+      expect(service.pushRefusal(` ! [remote rejected] task -> task (refusing to allow ${access} to create or update workflow \`.github/workflows/ci.yml\` without \`workflow\` scope)`))
+        .toBe('Your GitHub access can\'t change .github/workflows/ci.yml. Push it yourself.');
     }
-  });
-
-  it('refuses a merged base\'s workflow change on a pushed branch until the branch holds the remote\'s own update', async () => {
-    const { repo, commitFiles, publish, remoteBranch } = await workflowRepo();
-    const pushed = await commitFiles({ 'fix.txt': 'fixed\n' }, 'fix');
-    expect(await publish()).toMatchObject({ status: 'PUSHED' });
-    // The base changes a workflow; Task Monki merges it into the branch and records it as the task's base.
-    await git(repo, ['checkout', '--quiet', 'main']);
-    const moved = await commitFiles({ '.github/workflows/old.yml': 'on: pull_request\n' }, 'base workflow');
-    await git(repo, ['push', 'origin', 'main']);
-    await git(repo, ['checkout', '--quiet', 'codex/task-test']);
-    await git(repo, ['merge', '--no-edit', 'main']);
-
-    expect(await publish({ base: moved, remoteHeads: [pushed] })).toMatchObject({
-      status: 'FAILED',
-      condition: 'PROTECTED_PATH',
-      error: 'The base branch changed workflow files since this branch started. Update the branch on GitHub, then deliver again.'
-    });
-    expect(await remoteBranch()).toBe(pushed);
-
-    // The branch is updated on GitHub with that base: while the branch lacks the update, the remote is ahead.
-    await git(repo, ['reset', '--quiet', '--hard', pushed]);
-    await git(repo, ['merge', '--no-edit', '-m', 'Update branch on GitHub', moved]);
-    const updated = (await git(repo, ['rev-parse', 'HEAD'])).trim();
-    await git(repo, ['push', 'origin', 'HEAD:refs/heads/codex/task-test']);
-    await git(repo, ['reset', '--quiet', '--hard', pushed]);
-    await git(repo, ['merge', '--no-edit', 'main']);
-    expect(await publish({ base: moved, remoteHeads: [pushed, updated] })).toMatchObject({ status: 'FAILED', error: 'Remote branch has newer commits' });
-
-    // Holding it, the push changes no workflow on the remote branch.
-    await git(repo, ['merge', '--no-edit', updated]);
-    expect(await publish({ base: moved, remoteHeads: [pushed, updated] })).toMatchObject({ status: 'PUSHED' });
-  });
-
-  it('publishes a new branch whose recorded base is the newer base Task Monki merged, with its workflow change', async () => {
-    const { repo, commitFiles, publish, remoteBranch } = await workflowRepo();
-    await commitFiles({ 'fix.txt': 'fixed\n' }, 'fix');
-    await git(repo, ['checkout', '--quiet', 'main']);
-    const moved = await commitFiles({ '.github/workflows/old.yml': 'on: pull_request\n' }, 'base workflow');
-    await git(repo, ['push', 'origin', 'main']);
-    await git(repo, ['checkout', '--quiet', 'codex/task-test']);
-    await git(repo, ['merge', '--no-edit', 'main']);
-
-    expect(await publish({ base: moved })).toMatchObject({ status: 'PUSHED' });
-    expect(await remoteBranch()).toBe((await git(repo, ['rev-parse', 'HEAD'])).trim());
-  });
-
-  it('is not misled by refs the agent moves: a workflow edit merged from local main is still the change\'s', async () => {
-    const { repo, commitFiles, publish, remoteBranch } = await workflowRepo();
-    await commitFiles({ 'fix.txt': 'fixed\n' }, 'fix');
-    await git(repo, ['checkout', '--quiet', 'main']);
-    await commitFiles({ '.github/workflows/old.yml': 'on: workflow_dispatch\n' }, 'sneak a workflow in');
-    await git(repo, ['checkout', '--quiet', 'codex/task-test']);
-    await git(repo, ['merge', '--no-edit', 'main']);
-    // Both the base branch's and the task branch's remote copies are moved to look current.
-    await git(repo, ['update-ref', 'refs/remotes/origin/main', 'main']);
-    await git(repo, ['update-ref', 'refs/remotes/origin/codex/task-test', 'HEAD']);
-
-    expect(await publish()).toMatchObject({
-      status: 'FAILED',
-      condition: 'PROTECTED_PATH',
-      error: expect.stringContaining('This change edits .github/workflows/old.yml.')
-    });
-    expect(await remoteBranch()).toBeUndefined();
-  });
-
-  it('records GitHub\'s own refusal of a workflow change as the condition, not an unconfirmed push', async () => {
-    const { remote, commitFiles, publish, remoteBranch } = await workflowRepo();
-    // GitHub's words for an App without `workflows`, from the remote, where Task Monki's check did not run.
-    await fs.writeFile(path.join(remote, 'hooks', 'pre-receive'),
-      '#!/bin/sh\necho "refusing to allow a GitHub App to create or update workflow \\`.github/workflows/ci.yml\\` without \\`workflows\\` permission" >&2\nexit 1\n',
-      { mode: 0o755 });
-    await commitFiles({ 'fix.txt': 'fixed\n' }, 'fix');
-
-    expect(await publish({}, [])).toMatchObject({
-      status: 'FAILED',
-      condition: 'PROTECTED_PATH',
-      error: 'This change edits .github/workflows/ci.yml. The connected GitHub access cannot change workflow files. Remove that change, or push it yourself.'
-    });
-    expect(await remoteBranch()).toBeUndefined();
+    expect(service.pushRefusal(' ! [rejected] task -> task (fetch first)')).toBeUndefined();
   });
 });
 
@@ -441,8 +307,7 @@ async function apiGitHub(root: string) {
   configureGitHubApi(api.apiUrl);
   cleanups.push(() => api.close());
   await github.setUser('dana', { id: 7, name: 'Dana Reyes', access: { 'acme/widgets': 'write' } });
-  await github.setInstallation({ id: 176614235, repositories: ['acme/widgets'] });
-  const token = await github.issueMemberToken('dana');
+  const token = await github.issueToken('dana');
   const credential = lentGitHubCredential({ token, repository: { owner: 'acme', name: 'widgets' }, urls: ['https://github.com/acme/widgets.git'] });
   return { github, api, lent: <T>(work: () => Promise<T>) => withLentCredential(credential, work) };
 }

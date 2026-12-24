@@ -10,15 +10,7 @@ export type { DesktopGitHostMain } from '../host/desktop/desktopGitHostLender';
 import type { GitHostLendRequest } from '../shared/host/desktopHost';
 import type { GitHostAccess } from '../host/dispatcher';
 import type { OperationName } from '../shared/host/operations';
-import { FOLDER_HOSTS, type RemoteProvider } from '../shared/remoteWork';
 import { createFakeGitHub, type FakeGitHub, type FakeGitHubApi, type FakeGitServer } from './fakeGitHub';
-
-/** The app delivers folders to GitLab alone; these tests deliver to GitHub too. */
-export function deliverFoldersToGitHub(): () => void {
-  const hosts = FOLDER_HOSTS as Set<RemoteProvider>;
-  hosts.add('GITHUB');
-  return () => { hosts.delete('GITHUB'); };
-}
 
 /**
  * GitHub as This computer reaches it in tests: the fake's API and its Git server over TLS as
@@ -31,11 +23,10 @@ export interface DesktopGitHub {
   server: FakeGitServer;
   api: FakeGitHubApi;
   login: string;
-  identity: { name: string; email: string };
   main: DesktopGitHostMain & { connected: boolean; refusals: number; lent: GitHostLendRequest[] };
   /** The repository's https address on the fake, as a checkout's origin names it. */
   url(owner: string, repo: string): string;
-  /** Lets the person push to these repositories, which the App's installation covers. */
+  /** Lets the person push to these repositories. */
   allow(repositories: string[]): Promise<void>;
   close(): Promise<void>;
 }
@@ -46,21 +37,17 @@ export async function serveDesktopGitHub(root: string, setEnvironment: (name: st
   const api = await github.serveApi();
   await reachFakeGitHost(root, server, setEnvironment);
   configureGitHubApi(api.apiUrl);
-  const stopDelivering = deliverFoldersToGitHub();
   const login = 'dana';
-  const identity = { name: 'Dana Reyes', email: '7+dana@users.noreply.github.com' };
   const access: Record<string, 'write'> = {};
-  const main = lendingMain(github, server, login, identity);
+  const main = lendingMain(github, server, login);
   return {
-    github, server, api, login, identity, main,
+    github, server, api, login, main,
     url: (owner, repo) => server.url(owner, repo),
     async allow(repositories) {
       for (const repository of repositories) access[repository] = 'write';
-      await github.setUser(login, { id: 7, name: identity.name, access: { ...access } });
-      await github.setInstallation({ id: 176614235, repositories: Object.keys(access), account: { id: 7, login, type: 'User' } });
+      await github.setUser(login, { id: 7, name: 'Dana Reyes', access: { ...access } });
     },
     async close() {
-      stopDelivering();
       configureGitHubApi('https://api.github.com');
       await server.close();
       await api.close();
@@ -70,9 +57,9 @@ export async function serveDesktopGitHub(root: string, setEnvironment: (name: st
 
 /**
  * Electron main's side of This computer's GitHub link, as a stand-in signed in as `login`: it lends
- * that person's token for each operation, at the fake's address for the repository, with `identity`.
+ * that person's token for each operation, at the fake's address for the repository.
  */
-export function lendingMain(github: FakeGitHub, server: FakeGitServer, login: string, identity: { name: string; email: string }): DesktopGitHub['main'] {
+export function lendingMain(github: FakeGitHub, server: FakeGitServer, login: string): DesktopGitHub['main'] {
   const main: DesktopGitHub['main'] = {
     connected: true,
     refusals: 0,
@@ -83,7 +70,7 @@ export function lendingMain(github: FakeGitHub, server: FakeGitServer, login: st
       const base = server.url(request.repository.owner, request.repository.name);
       return {
         ok: true,
-        loan: { token: await github.issueMemberToken(login), urls: [base, base.replace(/\.git$/u, '')], identity }
+        loan: { token: await github.issueToken(login), urls: [base, base.replace(/\.git$/u, '')], login }
       };
     },
     refused() {
@@ -176,12 +163,11 @@ export async function serveCannedGitHub(input: {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   configureGitHubApi(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api`);
-  const stopDelivering = deliverFoldersToGitHub();
   const base = `https://github.com/${input.repository.owner}/${input.repository.name}`;
   const main: DesktopGitHostMain = {
     lend: async () => ({
       ok: true,
-      loan: { token: `ghu_${'c'.repeat(36)}`, urls: [`${base}.git`, base], identity: { name: 'Dana Reyes', email: '7+dana@users.noreply.github.com' } }
+      loan: { token: `gho_${'c'.repeat(36)}`, urls: [`${base}.git`, base], login: 'dana' }
     }),
     refused: () => undefined
   };
@@ -191,7 +177,6 @@ export async function serveCannedGitHub(input: {
     asked,
     rest,
     close: () => new Promise<void>((resolve) => {
-      stopDelivering();
       configureGitHubApi('https://api.github.com');
       server.closeAllConnections();
       server.close(() => resolve());

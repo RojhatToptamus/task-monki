@@ -1,13 +1,13 @@
 import type { TaskManagerService } from '../../core/app/TaskManagerService';
 import {
-  GitHostConditionError, withGitHostLoan, withoutGitHostLoan, type GitHostCredential, type GitHostLender, type GitHostLoanRequest
+  GitHostConditionError, unavailableWords, withGitHostLoan, withoutGitHostLoan, type GitHostCredential, type GitHostLender, type GitHostLoanRequest
 } from '../../core/githost/GitHostLender';
 import { gitHubLoanCredential } from '../../core/github/GitHubApi';
 import { gitLabLoanCredential } from '../../core/gitlab/GitLabApi';
 import { httpsRepositoryAddresses } from '../../core/remote/RemoteCheckout';
 import { RemoteWorkError } from '../../core/remote/RemoteWorkError';
 import type { GitHostLendRequest, GitHostLoan, GitHostLoanRefusal } from '../../shared/host/desktopHost';
-import { remoteProviderName, type RemoteProvider } from '../../shared/remoteWork';
+import type { RemoteProvider } from '../../shared/remoteWork';
 import type { GitHostOperation } from '../../shared/gitHost';
 import type { OperationName } from '../../shared/host/operations';
 import type { GitHostAccess } from '../dispatcher';
@@ -38,8 +38,7 @@ const LOAN_CREDENTIAL: Record<RemoteProvider, typeof gitHubLoanCredential> = { G
  * lends a connection's key. The token may go to the addresses main names and the checkout's
  * own https addresses of that repository.
  * Nothing is kept here: a loan ends with its operation. When the host refused the token meanwhile,
- * main hears it for that host: GitHub's next loan refreshes the sign-in, and a GitLab token GitLab
- * no longer takes expires.
+ * main hears it for that host, whose link expires once the host no longer says whose the token is.
  */
 export class DesktopGitHostLender implements GitHostLender<DesktopLoanRequest, DesktopLoan> {
   constructor(private readonly main: DesktopGitHostMain) {}
@@ -48,14 +47,13 @@ export class DesktopGitHostLender implements GitHostLender<DesktopLoanRequest, D
     const { provider, repository } = request;
     const answer = await this.main.lend({ provider, repository, operation: request.operation });
     if (!answer.ok) {
-      const host = remoteProviderName(provider);
-      if (answer.refusal === 'UNAVAILABLE') throw new RemoteWorkError('FAILED', `Could not reach ${host} to refresh the sign-in. Try again.`);
+      if (answer.refusal === 'UNAVAILABLE') throw new RemoteWorkError('FAILED', unavailableWords(provider));
       throw new GitHostConditionError(answer.refusal, { provider, owner: repository.owner, repository: repository.name });
     }
     // The checkout's own https addresses first: where its remote is https, Git goes where it always did.
     const own = await httpsRepositoryAddresses(request.repositoryPath, provider, repository);
     const credential = LOAN_CREDENTIAL[provider]({
-      token: answer.loan.token, repository, urls: [...new Set([...own, ...answer.loan.urls])], identity: answer.loan.identity,
+      token: answer.loan.token, repository, urls: [...new Set([...own, ...answer.loan.urls])],
       ...(answer.loan.login ? { login: answer.loan.login } : {})
     });
     return { ...credential, provider };
@@ -117,7 +115,7 @@ export function desktopGitHostAccess(service: Pick<TaskManagerService, 'gitHostT
       if (!(error instanceof LoanRefused)) throw error;
       if (ACTS_AS_PERSON.has(operation)) throw error.cause;
       // A read goes ahead without one; a call in it that needs a token says why none was lent.
-      return error.cause instanceof GitHostConditionError ? withoutGitHostLoan(error.cause.condition, run) : run();
+      return withoutGitHostLoan(error.cause instanceof GitHostConditionError ? error.cause.condition : 'UNAVAILABLE', run);
     }
   };
 }

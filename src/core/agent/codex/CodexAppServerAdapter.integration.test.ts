@@ -2055,6 +2055,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         'shell_environment_policy.set.GIT_CONFIG_KEY_0': 'credential.helper',
         'shell_environment_policy.set.GIT_TERMINAL_PROMPT': '0',
         'shell_environment_policy.set.GH_CONFIG_DIR': agentFolder,
+        // The protocol journal keeps no token's value, this placeholder's included.
+        'shell_environment_policy.set.GH_TOKEN': '[REDACTED]',
         'shell_environment_policy.include_only': []
       });
       expect((start?.params as { config?: unknown }).config).not.toHaveProperty('shell_environment_policy');

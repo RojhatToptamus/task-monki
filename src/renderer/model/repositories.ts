@@ -1,5 +1,5 @@
 import type { Repository } from '../../shared/contracts';
-import { folderRemote, folderRemotes, type RemoteProvider } from '../../shared/remoteWork';
+import { folderRemote, selectRemoteRepositories, type RemoteProvider } from '../../shared/remoteWork';
 
 export interface RepositoryOption {
   id: string;
@@ -23,7 +23,7 @@ export function gitHostRepositoryOf(repository: Pick<Repository, 'kind' | 'gitHo
     const { provider, owner, name } = repository.gitHost;
     return { gitHost: { provider, owner, name } };
   }
-  const remote = repository.kind === 'FOLDER' ? folderRemote(folderRemotes(repository.remotes ?? [])) : undefined;
+  const remote = repository.kind === 'FOLDER' ? folderRemote(selectRemoteRepositories(repository.remotes ?? [])) : undefined;
   if (!remote) return {};
   // A GitLab project's namespace may hold groups within groups: the name is its last segment.
   const split = remote.path.lastIndexOf('/');

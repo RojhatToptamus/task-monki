@@ -53,16 +53,18 @@ describe('New task\'s repository rows ', () => {
     expect(rowNotes(row('rec-scratch'), { teams, oneTeam: false })).toEqual(['Local only']);
   });
 
-  it('names a folder by its GitLab remote alone, and calls one with only a GitHub remote Local only, as delivery reads it', () => {
+  it('names a folder by the remote it delivers through, and calls one on no Git host Local only', () => {
     const remotes = (...urls: string[]): Repository['remotes'] => urls.map((url, index) => ({ name: index === 0 ? 'origin' : `other-${index}`, url, direction: 'fetch' }));
     const folders = repositoryRows({
       repositories: [
         record({ id: 'rec-github', kind: 'FOLDER', name: 'widgets', remotes: remotes('https://github.com/acme/widgets.git') }),
-        record({ id: 'rec-both', kind: 'FOLDER', name: 'tools', remotes: remotes('https://github.com/acme/tools.git', 'https://gitlab.com/acme/platform/tools.git') })
+        record({ id: 'rec-both', kind: 'FOLDER', name: 'tools', remotes: remotes('https://git.example.test/acme/tools.git', 'https://gitlab.com/acme/platform/tools.git') }),
+        record({ id: 'rec-elsewhere', kind: 'FOLDER', name: 'notes', remotes: remotes('https://git.example.test/acme/notes.git') })
       ]
     });
     const notes = (key: string) => rowNotes(folders.find((candidate) => candidate.key === key)!, { oneTeam: true });
-    expect(notes('rec-github')).toEqual(['Local only']);
+    expect(folders.find((candidate) => candidate.key === 'rec-github')).toMatchObject({ owner: 'acme' });
+    expect(notes('rec-elsewhere')).toEqual(['Local only']);
     expect(folders.find((candidate) => candidate.key === 'rec-both')).toMatchObject({ owner: 'acme/platform' });
   });
 });

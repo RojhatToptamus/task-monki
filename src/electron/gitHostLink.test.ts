@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { GitHostLinkStatus } from '../shared/gitHost';
 import { createFakeGitLab } from '../testSupport/fakeGitLab';
 import type { ConnectionKeyEncryption } from './connectionKeys';
-import { GitLabLink } from './gitLabLink';
+import { gitLabTokens } from '../core/gitlab/gitLabAccount';
+import { GitHostTokenLink } from './gitHostLink';
 
-/** This computer's GitLab link in Electron main, with a vault sealed by a reversible stand-in for `safeStorage`. */
+/** A pasted token's link in Electron main, here GitLab's, with a vault sealed by a reversible stand-in for `safeStorage`. */
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -31,9 +32,9 @@ async function gitlabLink(options: { platform?: NodeJS.Platform; encryption?: Pa
   const file = path.join(root, 'gitlab-link.json');
   const statuses: GitHostLinkStatus[] = [];
   const endpoints = { webUrl: gitlab.webUrl, apiUrl: gitlab.apiUrl };
-  const open = () => new GitLabLink({
-    file, encryption: { ...encryption, ...options.encryption }, ...(options.platform ? { platform: options.platform } : {}),
-    endpoints, emitStatus: (status) => statuses.push(status)
+  const open = () => new GitHostTokenLink({
+    file, key: 'gitlab', encryption: { ...encryption, ...options.encryption }, ...(options.platform ? { platform: options.platform } : {}),
+    tokens: gitLabTokens(endpoints), emitStatus: (status) => statuses.push(status)
   });
   const link = open();
   await link.load();
@@ -43,11 +44,11 @@ async function gitlabLink(options: { platform?: NodeJS.Platform; encryption?: Pa
 const project = { owner: 'group/sub', name: 'widgets' };
 
 describe('GitLab on This computer through a pasted token', () => {
-  it('checks a token once with GitLab, keeps it sealed, and lends it with its addresses and the person\'s noreply identity', async () => {
+  it('checks a token once with GitLab, keeps it sealed, and lends it with its addresses', async () => {
     const { file, gitlab, endpoints, link, open, statuses } = await gitlabLink();
 
     expect(await link.connect(gitlab.token)).toEqual({
-      state: 'connected', account: { login: 'lab-tester', id: 42, name: 'Lab Tester' }, grantPage: `${endpoints.webUrl}/-/user_settings/personal_access_tokens`
+      state: 'connected', account: { login: 'lab-tester' }, grantPage: `${endpoints.webUrl}/-/user_settings/personal_access_tokens`
     });
     expect(statuses.at(-1)?.state).toBe('connected');
     expect((await gitlab.calls()).map((call) => `${call.method} ${call.endpoint}`).sort()).toEqual(['GET personal_access_tokens/self', 'GET user']);
@@ -59,14 +60,14 @@ describe('GitLab on This computer through a pasted token', () => {
       loan: {
         token: gitlab.token,
         urls: [`${endpoints.webUrl}/group/sub/widgets.git`, `${endpoints.webUrl}/group/sub/widgets`],
-        identity: { name: 'Lab Tester', email: '42-lab-tester@users.noreply.gitlab.com' }
+        login: 'lab-tester'
       }
     };
     expect(await link.lend({ provider: 'GITLAB', repository: project, operation: 'DELIVER' })).toEqual(loan);
     // A restart lends the token it kept, without asking GitLab again.
     const restarted = open();
     await restarted.load();
-    expect(restarted.status()).toMatchObject({ state: 'connected', account: { login: 'lab-tester' } });
+    expect(await restarted.status()).toMatchObject({ state: 'connected', account: { login: 'lab-tester' } });
     expect(await restarted.lend({ provider: 'GITLAB', repository: project, operation: 'FETCH' })).toEqual(loan);
     expect(await gitlab.calls()).toHaveLength(2);
   });
@@ -104,16 +105,16 @@ describe('GitLab on This computer through a pasted token', () => {
     await link.connect(gitlab.token);
     // GitLab also answers 401 to an account that may not do a step: a token it still takes stays connected.
     await link.refused();
-    expect(link.status().state).toBe('connected');
+    expect((await link.status()).state).toBe('connected');
 
     gitlab.revoke(gitlab.token);
     await link.refused();
 
-    expect(link.status()).toMatchObject({ state: 'expired', account: { login: 'lab-tester' } });
+    expect(await link.status()).toMatchObject({ state: 'expired', account: { login: 'lab-tester' } });
     expect(await link.lend({ provider: 'GITLAB', repository: project, operation: 'DELIVER' })).toEqual({ ok: false, refusal: 'EXPIRED' });
     const restarted = open();
     await restarted.load();
-    expect(restarted.status()).toMatchObject({ state: 'expired', account: { login: 'lab-tester' } });
+    expect(await restarted.status()).toMatchObject({ state: 'expired', account: { login: 'lab-tester' } });
   });
 
   it('disconnects: later loans are refused, the sealed token is gone, and the card links to the person\'s tokens on GitLab', async () => {
@@ -126,7 +127,7 @@ describe('GitLab on This computer through a pasted token', () => {
     expect(await fs.readFile(file, 'utf8')).not.toContain('sealed:');
     const restarted = open();
     await restarted.load();
-    expect(restarted.status()).toEqual({ state: 'disconnected' });
+    expect(await restarted.status()).toEqual({ state: 'disconnected' });
   });
 
   it('keeps no token where this computer has no keychain, and never sends it', async () => {

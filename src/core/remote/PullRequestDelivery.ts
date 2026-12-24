@@ -1,5 +1,4 @@
 import type {
-  BranchPublicationRecord,
   CiRollupRecord,
   GitHubCheckDetailRecord,
   GitHubRepositoryRecord,
@@ -13,7 +12,6 @@ import type { PullRequestMergeMethod, PullRequestMergeOptions } from '../../shar
 import type { PullRequestFeedback } from '../../shared/pullRequestFeedback';
 import { gitHostRefusalWords } from '../../shared/gitHost';
 import { remoteProviderName, type RemoteProvider, type RemoteRepositoryOption, type RemoteRepositoryRef } from '../../shared/remoteWork';
-import type { PushedChanges } from '../git/pushedChanges';
 import { currentGitHostCredential, lentFor } from '../githost/GitHostLender';
 
 /**
@@ -61,19 +59,6 @@ export function deliveryLoanRefusal(remote: DeliveryRemote, provider: RemoteProv
     : { status: 'ERROR', error: `The ${host} access lent is for ${credential.repository.owner}/${credential.repository.name}, not ${asked}.` };
 }
 
-/**
- * Paths a host refuses to take from Task Monki's access: GitHub's workflow files, which its
- * App has no permission for. A delivery that changes one is refused before anything is pushed.
- */
-export interface PushProtection {
-  /** Path prefixes the host refuses. */
-  readonly paths: readonly string[];
-  /** How a change to one reads: the branch's own change, named; or a newer base's, unless the remote moved on. */
-  refusal(change: NonNullable<PushedChanges['protectedChange']>, remoteAhead: boolean): Pick<BranchPublicationRecord, 'condition' | 'error'>;
-  /** The protected paths a refused push's output names, where the host refused it for one. */
-  refusedPaths(pushOutput: string): string[] | undefined;
-}
-
 /** One observation of a pull or merge request, split into Task Monki's evidence records. */
 export interface PullRequestSync {
   pullRequest: Omit<PullRequestSnapshotRecord, 'id' | 'observedAt'>;
@@ -103,8 +88,10 @@ export interface CheckLogRead {
  */
 export interface PullRequestDelivery {
   readonly provider: RemoteProvider;
-  /** What the platform refuses to take from Task Monki's access, so a delivery changing it is refused first; none where it takes all. */
-  readonly pushProtection?: PushProtection;
+  /** Why the platform refused a push the person can make themselves, read from what the push printed; undefined for any other failure. */
+  pushRefusal?(pushOutput: string): string | undefined;
+  /** Whether the platform calls the repository a fork of another, where a pull request opened in it reaches no one. */
+  isFork(repository: RemoteRepositoryRef): Promise<boolean>;
   preflight(task: Task, worktree: WorktreeRecord, pushRemote?: DeliveryRemote): Promise<Omit<GitHubRepositoryRecord, 'id' | 'checkedAt'>>;
   createOrFindDraftPullRequest(input: {
     worktree: WorktreeRecord;

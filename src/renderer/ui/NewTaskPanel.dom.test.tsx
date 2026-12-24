@@ -344,13 +344,15 @@ describe('mounted remote work sources', () => {
   const listing = (items: RemoteWorkSummary[], exact = false): RemoteWorkListing =>
     ({ repositories: [remote], remote, items, exact });
 
-  // A source that can only answer "connect" offers a step this build does not have.
-  it('offers issues and merge requests only for a folder on a host this build delivers to', async () => {
+  it('offers issues and pull or merge requests only for a folder on a Git host, by its own words', async () => {
     const actions = { onImport: vi.fn(), onListRemoteWork: vi.fn(async () => listing([])), onOpenPullRequest: async () => undefined };
     const sources = () => within(screen.getByRole('group', { name: 'Task source' })).getAllByRole('button').map((button) => button.textContent);
-    const local = renderPanel(actions, { remotes: [{ name: 'origin', url: 'git@github.com:acme/widgets.git', direction: 'fetch' }] });
+    const local = renderPanel(actions, { remotes: [{ name: 'origin', url: 'git@git.example.test:acme/widgets.git', direction: 'fetch' }] });
     expect(sources()).toEqual(['New work', 'Checkout']);
     local.unmount();
+    const hub = renderPanel(actions, { remotes: [{ name: 'origin', url: 'git@github.com:acme/widgets.git', direction: 'fetch' }] });
+    expect(sources()).toEqual(['New work', 'Issue', 'Pull request', 'Checkout']);
+    hub.unmount();
     renderPanel(actions, { remotes: gitlabRemote });
     expect(sources()).toEqual(['New work', 'Issue', 'Merge request', 'Checkout']);
     expect(actions.onListRemoteWork).not.toHaveBeenCalled();

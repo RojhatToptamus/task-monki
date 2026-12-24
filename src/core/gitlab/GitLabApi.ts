@@ -1,6 +1,5 @@
 import { gitHostRefusalWords, redactGitHostTokens } from '../../shared/gitHost';
 import type { RemoteRepositoryRef } from '../../shared/remoteWork';
-import type { GitIdentity } from '../../shared/taskCommits';
 import { currentGitHostCredential, hostRefusedCredential, lentFor, unlentWords, type GitHostCredential } from '../githost/GitHostLender';
 import { boundedText } from '../remote/boundedResponse';
 import { RemoteWorkError } from '../remote/RemoteWorkError';
@@ -31,7 +30,6 @@ export function gitLabLoanCredential(input: {
   token: string;
   repository: { owner: string; name: string };
   urls: readonly string[];
-  identity?: GitIdentity;
 }): GitHostCredential {
   if (!isGitLabToken(input.token)) throw new Error('The GitLab token is not one Task Monki can pass on.');
   return { ...input, host: GITLAB_HOST, username: GITLAB_CREDENTIAL_USER };

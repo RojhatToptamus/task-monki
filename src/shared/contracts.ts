@@ -191,13 +191,16 @@ export type GitStatus =
 
 /**
  * A repository's delivery check. Delivery records `NOT_CONNECTED` when it runs with no loan; a loan
- * refused stops the call before it records anything.
+ * refused stops the call before it records anything. `FORK` and `LFS_FILES`: Task Monki does not push
+ * there, or this commit, and nothing was tried: the person pushes the committed work.
  */
 export type GitHubRepositoryStatus =
   | 'NOT_CHECKED'
   | 'READY'
   | 'MISSING_REMOTE'
   | 'NOT_CONNECTED'
+  | 'FORK'
+  | 'LFS_FILES'
   | 'ERROR'
   | 'UNKNOWN';
 
@@ -208,9 +211,6 @@ export type BranchPublicationStatus =
   | 'FAILED'
   | 'AMBIGUOUS'
   | 'UNKNOWN';
-
-/** `PROTECTED_PATH`: the push changes a path the delivering host does not take from Task Monki. */
-export type BranchPublicationCondition = 'PROTECTED_PATH';
 
 export type PullRequestStatus =
   | 'UNLINKED'
@@ -734,6 +734,8 @@ export interface GitHubRepositoryRecord {
   owner?: string;
   repo?: string;
   status: GitHubRepositoryStatus;
+  /** The commit an `LFS_FILES` check is of; another commit may hold none. */
+  headSha?: string;
   error?: string;
   checkedAt: string;
 }
@@ -755,8 +757,6 @@ export interface BranchPublicationRecord {
    */
   previousRemoteSha?: string;
   status: BranchPublicationStatus;
-  /** What the Git host refused before the push was sent; `error` says it in words. Absent for any other failure. */
-  condition?: BranchPublicationCondition;
   error?: string;
   requestedAt: string;
   updatedAt: string;
@@ -893,7 +893,7 @@ export type RepositoryStatus = 'AVAILABLE' | 'MISSING' | 'INVALID' | 'DISCONNECT
 /**
  * Durable repository identity. The filesystem path is mutable connection metadata.
  * - `GIT_HOST`: a Git host's repository, named by `gitHost.id`, worked from its `checkout`.
- * - `FOLDER`: a folder a person added by hand, Local only or on GitLab: no row of a Git
+ * - `FOLDER`: a folder a person added by hand, Local only or on a Git host: no row of a Git
  *   host's list names it.
  * - `DESIGN_MANAGED`: a Design's own repository.
  */

@@ -1,7 +1,7 @@
 import {
-  folderRemotes,
   parseRemoteRepositoryUrl,
   sameRemoteRepository,
+  selectRemoteRepositories,
   type RemoteProvider,
   type RemoteRepositoryOption,
   type RemoteRepositoryRef
@@ -10,10 +10,10 @@ import { git, gitSucceeds } from '../git/gitCli';
 import { lentFor } from '../githost/GitHostLender';
 import { RemoteWorkError, cliExitCode, gitHostRefusalOf, safeCliMessage } from './RemoteWorkError';
 
-/** The repositories a checkout's remotes reach on the hosts folders deliver to, default first. */
+/** The repositories a checkout's remotes reach on GitHub and GitLab, default first. */
 export async function listCheckoutRemoteRepositories(repositoryPath: string): Promise<RemoteRepositoryOption[]> {
   const output = await git(repositoryPath, ['remote', '-v']);
-  return folderRemotes(output.split('\n').flatMap((line) => {
+  return selectRemoteRepositories(output.split('\n').flatMap((line) => {
     const match = /^(\S+)\s+(\S+)\s+\((fetch|push)\)/u.exec(line.trim());
     return match ? [{ name: match[1]!, url: match[2]!, direction: match[3] as 'fetch' | 'push' }] : [];
   }));

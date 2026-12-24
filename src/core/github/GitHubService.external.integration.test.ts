@@ -105,8 +105,7 @@ describe('External checkout delivery', () => {
     const configBefore = await git(s.repositoryPath, ['config', '--local', '--list']);
     const input = {
       task, worktree, remoteName: 'origin', remoteUrl: remote,
-      expectedHeadSha: observed.headSha!, expectedGitCommonDir: observed.gitCommonDir,
-      protection: new GitHubService().pushProtection
+      expectedHeadSha: observed.headSha!, expectedGitCommonDir: observed.gitCommonDir
     };
     const executeGit = gitCli.git;
     const unavailablePatch = vi.spyOn(gitCli, 'git').mockImplementation((cwd, args, options) => {
@@ -142,7 +141,7 @@ describe('External checkout delivery', () => {
     });
     const worktree = (await s.store.getCurrentWorktree(task.id))!;
     const service = new GitHubService();
-    const credential = lentGitHubCredential({ token: `ghu_${'c'.repeat(36)}`, repository: { owner: 'example', name: 'project' }, urls: ['https://github.com/example/project.git'] });
+    const credential = lentGitHubCredential({ token: `gho_${'c'.repeat(36)}`, repository: { owner: 'example', name: 'project' }, urls: ['https://github.com/example/project.git'] });
     const find = () => withLentCredential(credential, () => service.findOpenPullRequest(worktree), 'REFRESH');
     const matching: CannedPullRequest = {
       number: 42, url: 'https://github.com/example/project/pull/42', state: 'OPEN', isDraft: true,

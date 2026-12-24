@@ -2,7 +2,7 @@ import type { ClipboardAttachmentImage } from '../../../shared/attachments';
 import type { TaskManagerThemePreference, TaskManagerThemePreset } from '../../../shared/agent';
 import type { Board, CreateBoardRequest, UpdateBoardRequest } from '../../../shared/contracts';
 import type { DesignCanvasApi } from '../../../shared/designCanvas';
-import type { GitLabLinkBridge, TaskMonkiDesktopBridge } from '../../../shared/desktopBridge';
+import type { GitHostLinksBridge, TaskMonkiDesktopBridge } from '../../../shared/desktopBridge';
 import type { HostStatus } from '../../../shared/host/desktopHost';
 import type { TaskManagerShellApi } from '../../../shared/shell';
 import type { TeamHubPage, TeamHubStatus } from '../../../shared/teamHub';
@@ -89,11 +89,11 @@ export interface LocalPlatform {
   engine?: LocalEngine;
   /** Where a key connection's key is given: the desktop's own bridge to main, never a host operation. */
   connectionKeys?: ConnectionKeys;
-  /** This computer's GitLab link, which main holds: present where main holds it. */
-  gitLab?: GitLabLinkBridge;
+  /** This computer's Git host links, which main holds: present where main holds them. */
+  gitHosts?: GitHostLinksBridge;
 }
 
-export type { GitLabLinkBridge } from '../../../shared/desktopBridge';
+export type { GitHostLinksBridge } from '../../../shared/desktopBridge';
 
 /**
  * The desktop's key entry for This computer's key connections: main keeps the key as

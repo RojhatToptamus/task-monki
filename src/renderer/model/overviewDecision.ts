@@ -76,6 +76,8 @@ export interface PullRequestPlacementInput {
   /** PR Status has something the Overview should show. */
   overviewRelevant: boolean;
   canCreateDraftPr: boolean;
+  /** The person pushes the branch themselves, which PR Status says how. */
+  pushYourself?: boolean;
 }
 
 export interface PullRequestPlacement {
@@ -96,7 +98,7 @@ const OWNERS_BEFORE_SHIPPING = new Set<OverviewDecisionOwner>(['interaction', 'c
  * offered exactly once. An open PR holds the Now panel. Before any PR exists,
  * creating one is a finishing action while finishing holds the panel or waits
  * in its section below a Runner task's requests, and a PR Status section while
- * setup does; while a request, the checkout, recovery or running work holds the
+ * setup does or the person pushes the branch themselves; while a request, the checkout, recovery or running work holds the
  * panel, an unpublished PR has nothing to offer yet.
  */
 export function selectPullRequestPlacement(input: PullRequestPlacementInput): PullRequestPlacement {
@@ -104,6 +106,6 @@ export function selectPullRequestPlacement(input: PullRequestPlacementInput): Pu
   if (input.owner === 'delivery' || !input.overviewRelevant) return none;
   if (input.prKind !== 'NO_PR') return { section: true, createWithFinishing: false };
   if (!input.owner || OWNERS_BEFORE_SHIPPING.has(input.owner)) return none;
-  if (input.owner === 'finish' || input.owner === 'requests') return { section: false, createWithFinishing: input.canCreateDraftPr };
+  if (!input.pushYourself && (input.owner === 'finish' || input.owner === 'requests')) return { section: false, createWithFinishing: input.canCreateDraftPr };
   return { section: true, createWithFinishing: false };
 }

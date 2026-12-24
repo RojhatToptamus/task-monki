@@ -1,5 +1,4 @@
 import {
-  folderRemotes,
   formatRemoteWorkNumber,
   formatTaskRemoteReference,
   remoteProviderName,
@@ -13,7 +12,7 @@ import {
 
 /** The host New task reads a folder's issues and pull requests from, by its recorded remotes; none where it is Local only. */
 export function folderWorkProvider(repository: Pick<Repository, 'remotes'> | undefined): RemoteProvider | undefined {
-  return repository ? folderRemotes(repository.remotes)[0]?.provider : undefined;
+  return repository ? selectRemoteRepositories(repository.remotes)[0]?.provider : undefined;
 }
 
 export interface RemoteSourceView {

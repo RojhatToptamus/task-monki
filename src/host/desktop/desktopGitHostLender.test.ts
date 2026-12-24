@@ -67,7 +67,7 @@ describe('This computer\'s calls that reach GitHub', () => {
     const { call } = await desktop({ ok: false, refusal: 'UNAVAILABLE' });
     let ran = false;
 
-    await expect(call('createPullRequest', { taskId: 'task' }, async () => { ran = true; })).rejects.toThrow('Could not reach GitHub to refresh the sign-in.');
+    await expect(call('createPullRequest', { taskId: 'task' }, async () => { ran = true; })).rejects.toThrow('Could not reach GitHub. Try again.');
     expect(ran).toBe(false);
   });
 
@@ -76,7 +76,7 @@ describe('This computer\'s calls that reach GitHub', () => {
   it('tells main the host refused the token lent, though the call handled the refusal, and runs the call once', async () => {
     const { call, refusals } = await desktop({
       ok: true,
-      loan: { token: fakeGitHubToken('ghu'), urls: ['https://github.com/acme/widgets.git'], identity: { name: 'Dana Reyes', email: '7+dana@users.noreply.github.com' } }
+      loan: { token: fakeGitHubToken('gho'), urls: ['https://github.com/acme/widgets.git'] }
     });
     let runs = 0;
     // As an API's 401 or Git's failed authentication says it, in the loan.
@@ -106,5 +106,7 @@ describe('This computer\'s calls that reach GitHub', () => {
       .rejects.toThrow(gitHostRefusalWords({ condition: 'EXPIRED' }, { provider: 'GITLAB' }));
     const notConnected = await desktop({ ok: false, refusal: 'NOT_CONNECTED' }, 'GITLAB');
     await expect(notConnected.call('listRemoteWork', { repositoryId: 'repo', kind: 'ISSUE' }, list)).rejects.toThrow('Connect GitLab to read acme/widgets.');
+    const unreachable = await desktop({ ok: false, refusal: 'UNAVAILABLE' }, 'GITLAB');
+    await expect(unreachable.call('listRemoteWork', { repositoryId: 'repo', kind: 'ISSUE' }, list)).rejects.toThrow('Could not reach GitLab. Try again.');
   });
 });

@@ -20,7 +20,7 @@ import {
   type ReactNode
 } from 'react';
 import type { HostClient } from '../api/hostClient';
-import type { Appearance, ConnectionKeys, GitLabLinkBridge } from '../api/platform/platform';
+import type { Appearance, ConnectionKeys } from '../api/platform/platform';
 import { connectionsStore } from '../api/connections';
 import { AgentsSettings, type ThisComputerAgents } from './AgentsSettings';
 import type { TeamConnections } from './TeamConnections';
@@ -107,8 +107,6 @@ export interface LocalSettingsProps extends AgentProfilesSettingsActions, Reposi
   onTestExternalTool(input: TestExternalToolRequest): Promise<ExternalToolProbeResult>;
   models: AgentModel[];
   runtimes: AgentRuntimeState[];
-  /** This computer's GitLab link, where main holds it. */
-  gitLab?: GitLabLinkBridge;
   /** Where a key connection's key is given: the desktop's own bridge. */
   connectionKeys?: ConnectionKeys;
   /** Makes a source its agent's active one. */
@@ -268,7 +266,6 @@ function RepositoriesPane({ local, session }: { local?: LocalSettingsProps; sess
         onReconnectRepository={local.onReconnectRepository}
         onDisconnectRepository={local.onDisconnectRepository}
         onRevealRepository={local.onRevealRepository}
-        {...(local.gitLab ? { gitLab: local.gitLab } : {})}
         {...(sections ? { teamSections: sections } : {})}
       />
     </HostContext.Provider>

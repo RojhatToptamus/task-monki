@@ -5,9 +5,10 @@ import type { SoftwareUpdateState } from '../shared/softwareUpdate';
 import type { DesignCanvasApi, DesignCanvasEvent } from '../shared/designCanvas';
 import type { HostStatus } from '../shared/host/desktopHost';
 import type { GitHostLinkStatus } from '../shared/gitHost';
+import type { RemoteProvider } from '../shared/remoteWork';
 import {
   IPC_DESIGN_CANVAS_EVENT_CHANNEL,
-  IPC_GITLAB_STATUS_CHANNEL,
+  IPC_GIT_HOST_STATUS_CHANNEL,
   IPC_HOST_PORT_CHANNEL,
   IPC_HOST_STATUS_CHANNEL,
   IPC_SOFTWARE_UPDATE_CHANNEL,
@@ -66,15 +67,15 @@ const desktop: TaskMonkiDesktopBridge = {
     available: (): Promise<boolean> => invokeIpc('connectionKeys:available'),
     save: (input): Promise<{ lastFour: string }> => invokeIpc('connectionKeys:save', input)
   },
-  // This computer's GitLab link: main holds it, and no lent token crosses to the page.
-  gitLab: {
-    status: () => invokeIpc('gitLab:status'),
-    connect: (token) => invokeIpc('gitLab:connect', token),
-    disconnect: () => invokeIpc('gitLab:disconnect'),
+  // This computer's Git host links: main holds them, and no lent token crosses to the page.
+  gitHosts: {
+    status: (provider) => invokeIpc('gitHost:status', provider),
+    connect: (provider, token) => invokeIpc('gitHost:connect', provider, token),
+    disconnect: (provider) => invokeIpc('gitHost:disconnect', provider),
     onStatus: (listener) => {
-      const wrapped = (_: Electron.IpcRendererEvent, status: GitHostLinkStatus) => listener(status);
-      ipcRenderer.on(IPC_GITLAB_STATUS_CHANNEL, wrapped);
-      return () => ipcRenderer.off(IPC_GITLAB_STATUS_CHANNEL, wrapped);
+      const wrapped = (_: Electron.IpcRendererEvent, provider: RemoteProvider, status: GitHostLinkStatus) => listener(provider, status);
+      ipcRenderer.on(IPC_GIT_HOST_STATUS_CHANNEL, wrapped);
+      return () => ipcRenderer.off(IPC_GIT_HOST_STATUS_CHANNEL, wrapped);
     }
   }
 };

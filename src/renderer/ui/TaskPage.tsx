@@ -112,7 +112,7 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
   const page = records && full ? (
     <TaskDetail {...common}
       task={records.task} repository={full.detail.repository} run={records.run} worktree={records.worktree}
-      gitSnapshot={records.gitSnapshot} gitSnapshots={records.gitSnapshots} branchPublication={records.branchPublication}
+      gitSnapshot={records.gitSnapshot} gitSnapshots={records.gitSnapshots} deliveryCheck={records.deliveryCheck} branchPublication={records.branchPublication}
       pullRequest={records.pullRequest} pullRequestHeads={records.pullRequestHeads} checksMayNotHaveStarted={records.checksMayNotHaveStarted}
       ciRollup={records.ciRollup} reviewRollup={records.reviewRollup} mergeSnapshot={records.mergeSnapshot}
       events={records.events} runs={records.runs} sessions={records.conversations.task.sessions} items={records.conversations.task.items}

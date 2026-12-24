@@ -117,6 +117,12 @@ function gitConfigEntries(count: string | undefined, entries: ReadonlyArray<[str
   return next;
 }
 
+/**
+ * What gh and glab take as their token in an agent's environment: no token at all. Both read it
+ * before the system's keychain, which they otherwise ask even when their folder names no account.
+ */
+const NO_CLI_SIGN_IN = 'no-git-host-sign-in-for-agents';
+
 /** The empty folder gh and glab read in agents' environments on this host, or none. */
 let agentGitHostFolder: string | undefined;
 
@@ -143,7 +149,7 @@ export async function configureAgentGitHostFolder(folder: string | undefined): P
  * `entries`: every credential helper the system, the user or a repository names cleared, and
  * every extra HTTP header named for all addresses; no prompt; ssh with no configuration, key or
  * agent of the person's, never asking; and gh and glab reading the host's empty folder
- * (`configureAgentGitHostFolder`).
+ * (`configureAgentGitHostFolder`) and a token no host takes (`NO_CLI_SIGN_IN`).
  */
 export function agentGitEnvironment(
   configCount: string | undefined,
@@ -154,6 +160,9 @@ export function agentGitEnvironment(
     ...gitConfigEntries(configCount, [['credential.helper', ''], ['http.extraHeader', ''], ...entries]),
     ...NO_PROMPT,
     GIT_SSH_COMMAND: 'ssh -F /dev/null -o IdentitiesOnly=yes -o IdentityFile=/dev/null -o BatchMode=yes',
+    GH_TOKEN: NO_CLI_SIGN_IN,
+    GH_ENTERPRISE_TOKEN: NO_CLI_SIGN_IN,
+    GITLAB_TOKEN: NO_CLI_SIGN_IN,
     ...(folder ? { GH_CONFIG_DIR: folder, GLAB_CONFIG_DIR: folder } : {})
   };
 }

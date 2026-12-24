@@ -74,12 +74,10 @@ const LAYER_RULES = [
 
 /**
  * Git host adapters: only an adapter's own folder names its provider. Outside it, only these files
- * import an adapter, each for the reason given. The Git host layer imports no adapter, nor GitHub's
- * token format.
+ * import an adapter, each for the reason given. The Git host layer imports no adapter.
  */
 const GIT_HOST_ADAPTERS = ['src/core/github/', 'src/core/gitlab/'];
 const GIT_HOST_LAYER = 'src/core/githost/';
-const GIT_HOST_PROVIDER_MODULES = [...GIT_HOST_ADAPTERS, 'src/shared/host/githubTokens.ts'];
 const GIT_HOST_ADAPTER_IMPORTERS = new Map([
   // The composition root builds each adapter.
   ['src/core/app/TaskManagerService.ts', GIT_HOST_ADAPTERS],
@@ -87,15 +85,15 @@ const GIT_HOST_ADAPTER_IMPORTERS = new Map([
   ['src/host/desktop/desktopGitHostLender.ts', GIT_HOST_ADAPTERS],
   // The desktop's host says where each host's API is.
   ['src/host/desktop/main.ts', GIT_HOST_ADAPTERS],
-  // Electron main holds this computer's GitLab link.
-  ['src/electron/gitLabLink.ts', GIT_HOST_ADAPTERS]
+  // Electron main holds this computer's links.
+  ['src/electron/gitHostLinks.ts', GIT_HOST_ADAPTERS]
 ]);
 
 /**
- * What Electron main runs of the Git host adapters: GitLab's token check, which imports shared
- * contracts alone, so main stays a shell that holds the link.
+ * What Electron main runs of the Git host adapters: each one's token check, which imports shared
+ * contracts alone, so main stays a shell that holds the links.
  */
-const MAIN_GIT_HOST_MODULE = 'src/core/gitlab/gitLabAccount.ts';
+const MAIN_GIT_HOST_MODULES = ['src/core/github/gitHubAccount.ts', 'src/core/gitlab/gitLabAccount.ts'];
 /** Only a loan opens a credential scope: `withGitHostLoan` in the lender's module. */
 const GIT_HOST_SCOPE = 'src/core/githost/gitHostScope.ts';
 const GIT_HOST_SCOPE_OPENER = 'src/core/githost/GitHostLender.ts';
@@ -104,10 +102,10 @@ function gitHostViolation(source, dependency) {
   if (dependency === GIT_HOST_SCOPE && source !== GIT_HOST_SCOPE_OPENER) {
     return 'only a loan opens a Git host credential scope (withGitHostLoan); read the scope through GitHostLender';
   }
-  if (source === MAIN_GIT_HOST_MODULE && !dependency.startsWith('src/shared/')) {
+  if (MAIN_GIT_HOST_MODULES.includes(source) && !dependency.startsWith('src/shared/')) {
     return 'what Electron main runs of a Git host adapter imports shared contracts alone';
   }
-  if (source.startsWith(GIT_HOST_LAYER) && GIT_HOST_PROVIDER_MODULES.some((prefix) => dependency.startsWith(prefix))) {
+  if (source.startsWith(GIT_HOST_LAYER) && GIT_HOST_ADAPTERS.some((prefix) => dependency.startsWith(prefix))) {
     return 'the Git host layer names no provider: adapters and lenders do';
   }
   const adapter = GIT_HOST_ADAPTERS.find((prefix) => dependency.startsWith(prefix));
@@ -170,7 +168,7 @@ export function validateBoundaries(rootDir, graph) {
         });
         continue;
       }
-      const mainRunsGitHost = sourcePath === 'src/electron/gitLabLink.ts' && dependencyPath === MAIN_GIT_HOST_MODULE;
+      const mainRunsGitHost = sourcePath === 'src/electron/gitHostLinks.ts' && MAIN_GIT_HOST_MODULES.includes(dependencyPath);
       if (!mainRunsGitHost && !rule.allowed.some((prefix) => dependencyPath.startsWith(prefix))) {
         violations.push({
           source: sourcePath,

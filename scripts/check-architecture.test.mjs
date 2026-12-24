@@ -191,15 +191,14 @@ describe('architecture dependency checks', () => {
       'src/core/github/GitHubService.ts': "import { pages } from '../gitlab/pages';\nexport const service = pages;\n",
       'src/core/github/api.ts': "export { service } from './GitHubService';\n",
       'src/core/gitlab/pages.ts': 'export const pages = true;\n',
-      'src/shared/host/githubTokens.ts': 'export const isToken = true;\n',
-      'src/core/githost/lender.ts': "import { isToken } from '../../shared/host/githubTokens';\nexport const lender = isToken;\n",
+      'src/core/githost/lender.ts': "import { pages } from '../gitlab/pages';\nexport const lender = pages;\n",
       'src/core/app/TaskManagerService.ts': "import { service } from '../github/GitHubService';\nexport const app = service;\n",
       'src/core/review/reader.ts': "import { service } from '../github/api';\nexport const reader = service;\n"
     });
     const graph = await collectProductionGraph(root);
 
     expect(validateBoundaries(root, graph).map(({ source, dependency }) => `${source} ${dependency}`)).toEqual([
-      'src/core/githost/lender.ts src/shared/host/githubTokens.ts',
+      'src/core/githost/lender.ts src/core/gitlab/pages.ts',
       'src/core/github/GitHubService.ts src/core/gitlab/pages.ts',
       'src/core/review/reader.ts src/core/github/api.ts'
     ]);
@@ -207,7 +206,7 @@ describe('architecture dependency checks', () => {
 
   // A scope opened anywhere but a loan would hand Git a credential its place never lent, and
   // Electron main running more of the adapter than its link needs would pull the core into the shell.
-  it('lets only a loan open a credential scope, and main run only the GitLab link\'s token check', async () => {
+  it('lets only a loan open a credential scope, and main run only each host\'s token check', async () => {
     const root = await fixture({
       'src/core/githost/gitHostScope.ts': 'export const openGitHostScope = true;\n',
       'src/core/githost/GitHostLender.ts': "import { openGitHostScope } from './gitHostScope';\nexport const lend = openGitHostScope;\n",
@@ -215,7 +214,7 @@ describe('architecture dependency checks', () => {
       'src/core/git/gitCli.ts': 'export const git = true;\n',
       'src/core/gitlab/gitLabAccount.ts': "import { git } from '../git/gitCli';\nexport const account = git;\n",
       'src/core/gitlab/GitLabApi.ts': 'export const api = true;\n',
-      'src/electron/gitLabLink.ts': "import { account } from '../core/gitlab/gitLabAccount';\nimport { api } from '../core/gitlab/GitLabApi';\nexport const link = [account, api];\n",
+      'src/electron/gitHostLinks.ts': "import { account } from '../core/gitlab/gitLabAccount';\nimport { api } from '../core/gitlab/GitLabApi';\nexport const link = [account, api];\n",
       'src/electron/main.ts': "import { account } from '../core/gitlab/gitLabAccount';\nexport const main = account;\n"
     });
     const graph = await collectProductionGraph(root);
@@ -223,7 +222,7 @@ describe('architecture dependency checks', () => {
     expect(validateBoundaries(root, graph).map(({ source, dependency }) => `${source} ${dependency}`)).toEqual([
       'src/core/git/push.ts src/core/githost/gitHostScope.ts',
       'src/core/gitlab/gitLabAccount.ts src/core/git/gitCli.ts',
-      'src/electron/gitLabLink.ts src/core/gitlab/GitLabApi.ts',
+      'src/electron/gitHostLinks.ts src/core/gitlab/GitLabApi.ts',
       'src/electron/main.ts src/core/gitlab/gitLabAccount.ts'
     ]);
   });

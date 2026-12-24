@@ -41,9 +41,9 @@ describe('TaskManagerService GitLab work', () => {
     const ref: RemoteWorkRef = { repository: project, kind: 'PULL_REQUEST', number: 5 };
 
     // A GitHub remote ahead of it is neither read nor offered.
-    await git(scenario.repositoryPath, ['remote', 'add', 'upstream', 'https://github.com/acme/widgets.git']);
+    await git(scenario.repositoryPath, ['remote', 'add', 'mirror', 'https://github.com/acme/widgets.git']);
     const listing = await scenario.service.listRemoteWork({ repositoryId: scenario.repositoryId, kind: 'PULL_REQUEST' });
-    expect(listing.repositories.map((remote) => remote.path)).toEqual(['group/sub/widgets']);
+    expect(listing.repositories.map((remote) => remote.path)).toEqual(['group/sub/widgets', 'acme/widgets']);
     expect(listing.items.map((item) => [item.ref.number, item.crossRepository])).toEqual([[5, true]]);
     const task = await scenario.service.openPullRequest({ repositoryId: scenario.repositoryId, pullRequest: ref });
 
@@ -239,12 +239,10 @@ describe('TaskManagerService GitLab work', () => {
     expect(await ssh.used()).toBe(false);
   }, 60_000);
 
-  // A folder delivers on the host folders deliver to, whichever remote is `origin`: one that is
-  // GitHub's is not this folder's host, and nothing borrows a credential for it or pushes to it.
-  it('delivers a folder whose origin is GitHub and whose other remote is GitLab on GitLab', async () => {
+  // `origin` decides the host: nothing borrows a credential for the other or pushes to it.
+  it('delivers a folder with remotes on both hosts where its origin is', async () => {
     const { scenario, gitlab, desk } = await gitlabScenario('task-monki-gitlab-two-remotes');
-    await git(scenario.repositoryPath, ['remote', 'rename', 'origin', 'lab']);
-    await git(scenario.repositoryPath, ['remote', 'add', 'origin', 'https://github.com/acme/widgets.git']);
+    await git(scenario.repositoryPath, ['remote', 'add', 'hub', 'https://github.com/acme/widgets.git']);
     const { task, worktree } = await finishedTask(scenario);
 
     const created = await scenario.service.createPullRequest({ taskId: task.id, title: 'Fix it' });
@@ -254,7 +252,7 @@ describe('TaskManagerService GitLab work', () => {
       .toBe((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim());
     expect(new Set(desk.main.lent.map((request) => request.provider))).toEqual(new Set(['GITLAB']));
     // Git recorded no push to the GitHub remote: it has no remote-tracking ref.
-    expect(await git(scenario.repositoryPath, ['for-each-ref', 'refs/remotes/origin'])).toBe('');
+    expect(await git(scenario.repositoryPath, ['for-each-ref', 'refs/remotes/hub'])).toBe('');
   }, 60_000);
 
   it('delivers nothing without a GitLab link: no commit, no push, no merge request, and the words name the step', async () => {
@@ -292,9 +290,10 @@ describe('TaskManagerService GitLab work', () => {
     const gitBefore = gitlab.gitRequests().length;
 
     await expect(scenario.service.createPullRequest({ taskId: task.id })).rejects
-      .toThrow('Task Monki delivers only to the repository itself, not to a fork. Push the branch to your fork yourself.');
+      .toThrow('contributor/widgets is a fork, which Task Monki does not deliver to.');
 
-    expect((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim()).toBe(headBefore);
+    // The work is committed, so the person's own push has it; nothing reached GitLab.
+    expect((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim()).not.toBe(headBefore);
     expect((await gitlab.calls()).length).toBe(callsBefore);
     expect(gitlab.gitRequests().length).toBe(gitBefore);
   }, 60_000);
