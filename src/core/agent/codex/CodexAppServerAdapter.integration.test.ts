@@ -1187,15 +1187,13 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       action: 'process-loss',
       terminalStatus: 'RECOVERY_REQUIRED'
     }
-  ] as const).flatMap((scenario) => (
-    ['DISCOURSE_ANSWER', 'PROMPT_REFINEMENT', 'PREVIEW_RECIPE_GENERATION'] as const
-  ).map((purpose) => ({
-    ...scenario,
-    purpose,
-    terminalStatus: scenario.action === 'process-loss' && purpose !== 'DISCOURSE_ANSWER'
-      ? 'INTERRUPTED' as const
-      : scenario.terminalStatus
-  }))))('$name ($purpose)', async ({ mode, action, terminalStatus, purpose }) => {
+  ] as const).flatMap((scenario) => [
+    { ...scenario, purpose: 'DISCOURSE_ANSWER' as const },
+    // Only a lost process ends otherwise by owner: work that is simply asked again is interrupted.
+    ...(scenario.action === 'process-loss'
+      ? [{ ...scenario, purpose: 'PROMPT_REFINEMENT' as const, terminalStatus: 'INTERRUPTED' as const }]
+      : [])
+  ]))('$name ($purpose)', async ({ mode, action, terminalStatus, purpose }) => {
     const dir = await testDirectory('task-monki-scoped-interrupt-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const workspacePath = path.join(dir, 'read-only-workspace');
@@ -2697,6 +2695,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const appendArtifact = vi.spyOn(runtimeForTaskStore(store), 'appendArtifact');
     const events = new AppEventBus();
     const adapter = createCodexAdapter(store, events, {
+      // The one test on the real start check, to what the server's record keeps of it.
+      runtimeResolver: resolveConfiguredCodexOnly,
       cwd: dir,
       executable,
       requestTimeoutMs: 2_000,
@@ -6810,8 +6810,18 @@ function createCodexAdapter(
     taskRuntimeForTaskStore(store),
     runtime,
     events,
-    { runtimeResolver: resolveConfiguredCodexOnly, ...adapterOptions }
+    { runtimeResolver: knownFakeCodex, ...adapterOptions }
   );
+}
+
+/** The fake Codex, taken as found: its start check, which `CodexRuntimeResolver.test.ts` covers, starts it twice more. */
+async function knownFakeCodex(
+  options: Parameters<typeof resolveCodexRuntime>[0]
+): ReturnType<typeof resolveCodexRuntime> {
+  const { executable } = options;
+  if (!executable) return resolveConfiguredCodexOnly(options);
+  const version = CODEX_PROTOCOL_RUNTIME_VERSION;
+  return { executable, source: 'config', version, diagnostics: [{ candidate: { executable, source: 'config', explicit: true }, compatible: true, version, detail: 'Test' }] };
 }
 
 // Discovery would also probe every Codex on the machine: on PATH and in the
@@ -7026,28 +7036,35 @@ function appendTestProtocolMessage(
   return runtimeForTaskStore(store).appendProtocolMessage(...input);
 }
 
+let template: Promise<{ repository: string; baseSha: string }> | undefined;
+let templateDir: string | undefined;
+
+/** One repository with a commit, copied for each test: Git's six commands cost more than the copy. */
+function repositoryTemplate(): Promise<{ repository: string; baseSha: string }> {
+  return template ??= (async () => {
+    templateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-template-'));
+    await git(templateDir, ['init', '-q', '--template=']);
+    await git(templateDir, ['config', 'user.email', 'codex-adapter@example.invalid']);
+    await git(templateDir, ['config', 'user.name', 'Codex Adapter Test']);
+    await fs.writeFile(path.join(templateDir, 'README.md'), '# Adapter fixture\n', 'utf8');
+    await git(templateDir, ['add', 'README.md']);
+    await git(templateDir, ['commit', '-q', '-m', 'Initial adapter fixture']);
+    return { repository: templateDir, baseSha: (await git(templateDir, ['rev-parse', 'HEAD'])).trim() };
+  })();
+}
+
+afterAll(async () => {
+  if (templateDir) await fs.rm(templateDir, { recursive: true, force: true, maxRetries: 10 });
+});
+
 async function createTaskContext(
   store: SqliteTaskStore,
   dir: string,
   options: { withTextAttachment?: boolean } = {}
 ) {
   const repositoryDir = path.join(dir, 'repository');
-  await fs.mkdir(repositoryDir, { recursive: true });
-  await git(repositoryDir, ['init']);
-  await git(repositoryDir, [
-    'config',
-    'user.email',
-    'codex-adapter@example.invalid'
-  ]);
-  await git(repositoryDir, ['config', 'user.name', 'Codex Adapter Test']);
-  await fs.writeFile(
-    path.join(repositoryDir, 'README.md'),
-    '# Adapter fixture\n',
-    'utf8'
-  );
-  await git(repositoryDir, ['add', 'README.md']);
-  await git(repositoryDir, ['commit', '-m', 'Initial adapter fixture']);
-  const baseSha = (await git(repositoryDir, ['rev-parse', 'HEAD'])).trim();
+  const { repository, baseSha } = await repositoryTemplate();
+  await fs.cp(repository, repositoryDir, { recursive: true });
   let attachmentDraftId: string | undefined;
   if (options.withTextAttachment) {
     const draft = await store.createAttachmentDraft();

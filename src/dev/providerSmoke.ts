@@ -334,7 +334,7 @@ export function parseProviderSmokeArguments(args: readonly string[]): ProviderSm
   return options;
 }
 
-export function selectLowestReasoningEffort(model: AgentModel): string | undefined {
+function selectLowestReasoningEffort(model: AgentModel): string | undefined {
   const choices = model.supportedReasoningEfforts.map((value, index) => ({
     value,
     index,
@@ -357,7 +357,7 @@ export function selectLowestReasoningEffort(model: AgentModel): string | undefin
   return undefined;
 }
 
-export function discoverProviderSmokeTargets(
+function discoverProviderSmokeTargets(
   catalog: AgentRuntimeCatalog,
   options: Pick<ProviderSmokeOptions, 'runtimeIds' | 'modelIds'>,
   excludedModelIds: ReadonlySet<string> = new Set()
