@@ -17,7 +17,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {ApplicationPreviewService} = require(${JSON.stringify(path.join(resources, 'app.asar/dist-electron/core/preview/ApplicationPreviewService.js'))});
-const {localPreviewHostPlacement} = require(${JSON.stringify(path.join(resources, 'app.asar/dist-electron/core/preview/PreviewHost.js'))});
 const root = ${JSON.stringify(root)};
 const launch = {
   executable: process.execPath,
@@ -26,7 +25,7 @@ const launch = {
   env: {ELECTRON_RUN_AS_NODE:'1'}
 };
 const profile = path.join(root,'profile');
-const options = {root: profile, placement: localPreviewHostPlacement({root: profile, launch})};
+const options = {root: profile, launch};
 async function approve(service,tree,id) {
   const deadline=Date.now()+10000;
   while(!(await service.read(tree)).approval) {
@@ -34,7 +33,7 @@ async function approve(service,tree,id) {
     await new Promise(resolve=>setTimeout(resolve,25));
   }
   await service.approve(tree,id);
-  const ready=await (await service.host(profile)).wait(service.name(tree),id);
+  const ready=await (await service.host()).wait(service.name(tree),id);
   assert.equal(ready.state,'ready',JSON.stringify(ready));
   return ready;
 }
@@ -59,21 +58,21 @@ async function approve(service,tree,id) {
     assert.equal((await service.read(tree)).approval.attemptId,initial.status.candidate.id);
     const ready=await approve(service,tree,initial.status.candidate.id);
     assert.equal(await(await fetch(ready.url)).text(),'packaged');
-    assert.ok(!(await (await service.host(profile)).logs(service.name(tree),ready.id)).text.includes(secret));
+    assert.ok(!(await (await service.host()).logs(service.name(tree),ready.id)).text.includes(secret));
     await service.secrets.lock();
     const update=await service.start(tree);
     while(!(await service.read(tree)).approval) await new Promise(resolve=>setTimeout(resolve,25));
     await assert.rejects(service.approve(tree,update.status.candidate.id),/locked/);
     await service.secrets.unlock({password});
-    await (await service.host(profile)).cancel(service.name(tree),update.status.candidate.id);
+    await (await service.host()).cancel(service.name(tree),update.status.candidate.id);
     assert.equal(await(await fetch(ready.url)).text(),'packaged');
     await fs.writeFile(path.join(source,'preview.yaml'),JSON.stringify({name:'packaged',type:'command',cwd:'.',command:[${JSON.stringify(process.execPath)},'-e',"console.error('fixture command failed');process.exit(2)"]}));
     const failedUpdate=await service.start(tree);
     while(!(await service.read(tree)).approval) await new Promise(resolve=>setTimeout(resolve,25));
     await service.approve(tree,failedUpdate.status.candidate.id);
-    const failed=await (await service.host(profile)).wait(service.name(tree),failedUpdate.status.candidate.id);
+    const failed=await (await service.host()).wait(service.name(tree),failedUpdate.status.candidate.id);
     assert.equal(failed.state,'failed');
-    assert.match((await (await service.host(profile)).logs(service.name(tree),failed.id)).text,/fixture command failed/);
+    assert.match((await (await service.host()).logs(service.name(tree),failed.id)).text,/fixture command failed/);
     assert.equal(await(await fetch(ready.url)).text(),'packaged');
     await fs.writeFile(path.join(source,'preview.yaml'),JSON.stringify({name:'packaged',type:'command',cwd:'.',command:[${JSON.stringify(process.execPath)},'app.cjs'],env:{TOKEN:{secret:'fixture/dev/token'}}}));
     const restored=await service.start(tree);
@@ -149,7 +148,7 @@ async function approve(service,tree,id) {
     let newId;
     const restartDeadline=Date.now()+10000;
     while(!newId){const next=await service.read(freshTree);newId=next.status.candidate?.id??(next.status.latest?.id!==freshReady.id?next.status.latest?.id:undefined);if(Date.now()>restartDeadline)throw Error('Restart candidate did not arrive');if(!newId)await new Promise(resolve=>setTimeout(resolve,25));}
-    assert.equal((await (await service.host(profile)).wait(service.name(freshTree),newId)).state,'ready');
+    assert.equal((await (await service.host()).wait(service.name(freshTree),newId)).state,'ready');
     assert.equal((await service.read(freshTree)).approval,undefined);
     const deniedRestart=await service.start(freshTree);
     const moved=fresh+' original';
@@ -160,20 +159,20 @@ async function approve(service,tree,id) {
     await fs.symlink(unexpected,fresh);
     try {
       await assert.rejects(service.approve(freshTree,deniedRestart.restartReview.id),/source folder changed/);
-      assert.equal((await (await service.host(profile)).get(service.name(freshTree))).active.id,newId);
+      assert.equal((await (await service.host()).get(service.name(freshTree))).active.id,newId);
     } finally {
       await fs.unlink(fresh);
       await fs.rename(moved,fresh);
     }
     const refusedReview=await service.start(freshTree);
-    const originalStart=(await service.host(profile)).start;
-    (await service.host(profile)).start=async()=>{throw Error('Synthetic pre-admission failure');};
+    const originalStart=(await service.host()).start;
+    (await service.host()).start=async()=>{throw Error('Synthetic pre-admission failure');};
     try {
       await assert.rejects(service.approve(freshTree,refusedReview.restartReview.id),/previous preview stopped.*replacement could not start/);
-      const refused=await (await service.host(profile)).get(service.name(freshTree));
+      const refused=await (await service.host()).get(service.name(freshTree));
       assert.equal(refused.active,undefined);
       assert.equal(refused.candidate,undefined);
-    } finally { (await service.host(profile)).start=originalStart; }
+    } finally { (await service.host()).start=originalStart; }
     const corrected=await service.start(freshTree);
     const correctedReady=await approve(service,freshTree,corrected.status.candidate.id);
     assert.equal(await(await fetch(correctedReady.url)).text(),'installed dependency');
@@ -181,7 +180,7 @@ async function approve(service,tree,id) {
     const brokenModule=path.join(root,'broken-supervisor.mjs');
     await fs.writeFile(brokenModule,"process.stderr.write('bootstrap diagnostic');await import('task-monki-fixture-missing-module');");
     const brokenProfile=path.join(root,'broken-profile');
-    const broken=new ApplicationPreviewService({root:brokenProfile,placement:localPreviewHostPlacement({root:brokenProfile,launch:{...launch,supervisor:brokenModule}})});
+    const broken=new ApplicationPreviewService({root:brokenProfile,launch:{...launch,supervisor:brokenModule}});
     await broken.init();
     try {
       await broken.secrets.unlock({password,confirmation:password,create:true});
@@ -189,9 +188,9 @@ async function approve(service,tree,id) {
       const attempt=await broken.start(tree);
       while(!(await broken.read(tree)).approval) await new Promise(resolve=>setTimeout(resolve,25));
       await broken.approve(tree,attempt.status.candidate.id);
-      const result=await (await broken.host(brokenProfile)).wait(broken.name(tree),attempt.status.candidate.id);
+      const result=await (await broken.host()).wait(broken.name(tree),attempt.status.candidate.id);
       assert.equal(result.error.code,'SUPERVISOR_FAILED');
-      assert.match((await (await broken.host(brokenProfile)).logs(broken.name(tree),result.id)).text,/task-monki-fixture-missing-module/);
+      assert.match((await (await broken.host()).logs(broken.name(tree),result.id)).text,/task-monki-fixture-missing-module/);
     } finally {await broken.close();}
     process.stdout.write(JSON.stringify({status:'passed',checks:['packaged CommonJS consumer','Electron supervisor','profile SQLite keystore','synthetic secret redaction','cancellation preserves serving app','stop and restart persistence','paths with spaces','owned cleanup','missing secret blocks approval','saving does not approve','failed replacement preserves serving app','first-time save and start','explicit external folder connection','supervisor startup diagnostics','locked storage blocks approval','fresh dependency installation','restart review cancel and approve','source identity change requires reconnection','source identity change cancels restart before stopping','forced pre-admission failure leaves stopped preview','corrected file starts after refused restart']})+'\\n');
   } finally {await service.close();}
