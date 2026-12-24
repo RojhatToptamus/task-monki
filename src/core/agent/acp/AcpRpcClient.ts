@@ -346,7 +346,9 @@ export class AcpRpcClient {
     if (isResponse(message)) {
       const pending = this.pending.get(message.id);
       if (!pending) {
-        if (!this.expiredRequestIds.has(message.id)) {
+        // This client numbers its requests, so an answer under a name answers none of them: Grok sends its
+        // own `skills-reload` that way. It is journaled like every message, and changes nothing here.
+        if (typeof message.id === 'number' && !this.expiredRequestIds.has(message.id)) {
           this.events.emit(
             'protocolError',
             new Error(

@@ -4,7 +4,7 @@ import { ActionMenu } from './ActionMenu';
 
 /**
  * What the agent may touch, as one chip in a composer toolbar: the runtime's
- * access presets, then network access, which a preset can fix on or off.
+ * access presets, then network access where the preset leaves it to the person.
  */
 export function AccessMenu({ presets, selected, networkOn, disabled = false, onPresetChange, onNetworkChange }: {
   presets: readonly AgentExecutionPolicyPreset[];
@@ -33,19 +33,16 @@ export function AccessMenu({ presets, selected, networkOn, disabled = false, onP
         ...presets.map((preset) => ({
           id: preset.id,
           label: preset.label,
-          description: preset.detail,
           pressed: preset.id === selected?.id,
           onSelect: () => onPresetChange(preset)
         })),
-        {
+        ...(networkFixed ? [] : [{
           id: 'network',
           label: 'Network access',
           pressed: networkOn,
           separated: true,
-          disabled: networkFixed,
-          disabledReason: networkFixed && selected ? `${selected.label} sets this.` : undefined,
           onSelect: () => onNetworkChange(!networkOn)
-        }
+        }])
       ]}
     />
   );

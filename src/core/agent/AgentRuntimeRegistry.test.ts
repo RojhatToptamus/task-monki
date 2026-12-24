@@ -423,7 +423,6 @@ function testExecutionPolicy(): AgentRuntimeCapabilities['executionPolicy'] {
       {
         id: 'standard',
         label: 'Standard',
-        detail: 'Test write-capable policy.',
         sandbox: 'WORKSPACE_WRITE',
         repositoryMutation: 'ALLOW',
         approvalPolicy: 'never',

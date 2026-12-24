@@ -15,7 +15,7 @@ import { HUB_REFUSED_DECISIONS } from '../../shared/host/operations/remoteInputs
 import { availableProviderCommandOptions } from '../model/agentPermissions';
 import { serves } from '../api/hostClient';
 import { useHost } from './hostContext';
-import { displayApprovalCommand, isWithinWorktree } from '../model/approvalCommand';
+import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../model/approvalCommand';
 import { StructuredData } from './display';
 import { StatusGlyph } from './StatusBadge';
 import { DisclosureChevron } from './DisclosureChevron';
@@ -319,7 +319,8 @@ function CommandRequest({
           <HeldReason />
           {providerNativeRequest ? (
             <>
-              {hasAction(interaction, 'CANCEL') ? (
+              {/* The agent's own No answers the request; the composer's Stop ends the turn. */}
+              {hasAction(interaction, 'CANCEL') && !providerOptions.some((option) => option.action === 'DECLINE') ? (
                 <AnswerButton
                   label="Cancel request"
                   variant="secondary"
@@ -407,11 +408,14 @@ function CommandContext({
   providerNative: boolean;
 }) {
   const network = formatProviderNetworkContext(request.networkApprovalContext);
-  const reason = providerNative ? providerReason(request.reason, displayCommand) : undefined;
+  const given = providerNative ? providerReason(request.reason, displayCommand) : undefined;
+  const reason = given && withoutWorktreePath(given, worktreePath).replaceAll('`', '');
+  // A reason that names every path says them already.
+  const paths = (request.paths ?? []).map((path) => withoutWorktreePath(path, worktreePath)).filter((path) => !reason?.includes(path));
   const cwd = request.cwd && (providerNative || !isWithinWorktree(request.cwd, worktreePath)) ? request.cwd : undefined;
   const hasDetails =
     Boolean(reason) ||
-    Boolean(request.paths?.length) ||
+    paths.length > 0 ||
     Boolean(cwd) ||
     Boolean(network);
 
@@ -427,10 +431,10 @@ function CommandContext({
           <dd>{reason}</dd>
         </>
       ) : null}
-      {request.paths?.length ? (
+      {paths.length ? (
         <>
           <dt>Paths</dt>
-          <dd><pre>{request.paths.join('\n')}</pre></dd>
+          <dd><pre>{paths.join('\n')}</pre></dd>
         </>
       ) : null}
       {cwd ? (

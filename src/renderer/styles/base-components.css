@@ -812,7 +812,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
 }
 
 .interaction-actions--command {
-  flex: 0 0 auto;
+  flex: 1;
   justify-content: flex-end;
   margin: 0;
   padding: 0;

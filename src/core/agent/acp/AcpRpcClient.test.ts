@@ -1,5 +1,5 @@
 import { PassThrough, Writable } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AgentProtocolMessageReference } from '../../../shared/agent';
 import { ACP_MAX_FRAME_BYTES } from './AcpProtocol';
 import { AcpAmbiguousMutationError, AcpRpcClient, AcpRpcError } from './AcpRpcClient';
@@ -118,6 +118,22 @@ describe('AcpRpcClient', () => {
     });
     harness.agentOutput.write('{"id":1,"result":{}}\n');
     expect((await protocolError).message).toContain('JSON-RPC 2.0');
+  });
+
+  it('leaves an answer under a name it never gave out, and still stops at an unknown number of its own', async () => {
+    const harness = rpcHarness();
+    const protocolErrors: string[] = [];
+    harness.client.events.on('protocolError', (error) => protocolErrors.push(error.message));
+    const session = harness.client.request('session/new', {});
+    const { id } = JSON.parse(await harness.outbound.next()) as { id: number };
+    harness.agentOutput.write('{"jsonrpc":"2.0","id":"skills-reload","result":{"result":{"reloaded":0}}}\n');
+    harness.agentOutput.write(`{"jsonrpc":"2.0","id":${id},"result":{"sessionId":"s-1"}}\n`);
+    await expect(session).resolves.toMatchObject({ result: { sessionId: 's-1' } });
+    expect(protocolErrors).toEqual([]);
+    expect(harness.journal.map((entry) => entry.raw).join('')).toContain('skills-reload');
+
+    harness.agentOutput.write('{"jsonrpc":"2.0","id":9999,"result":{}}\n');
+    await vi.waitFor(() => expect(protocolErrors).toEqual(['ACP response has no pending request: 9999']));
   });
 
   it('preserves opaque operational IDs while redacting journals and protocol errors', async () => {

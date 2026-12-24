@@ -60,7 +60,7 @@ describe('ACP permission safety intersection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Grok'
+      allowRemembered: true
     });
     expect(remembered.allowedActions).toEqual(['ACCEPT', 'DECLINE', 'CANCEL']);
     expect(remembered.request.reason).toBe('Not in allowlist: npm test');
@@ -71,9 +71,7 @@ describe('ACP permission safety intersection', () => {
       action: 'ACCEPT',
       providerRemembersChoice: true
     });
-    expect(remembered.warnings).toEqual([
-      'Grok owns the scope and lifetime of remembered choices.'
-    ]);
+    expect(remembered.warnings).toEqual([]);
   });
 
   it('fails closed for opaque execution outside an explicitly attested profile', async () => {
@@ -173,7 +171,7 @@ describe('ACP permission safety intersection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Grok'
+      allowRemembered: true
     });
 
     expect(policy.allowedActions).toEqual(['ACCEPT', 'DECLINE', 'CANCEL']);
@@ -183,9 +181,6 @@ describe('ACP permission safety intersection', () => {
       action: 'ACCEPT',
       providerRemembersChoice: true
     });
-    expect(policy.warnings.join(' ')).toContain(
-      'Grok owns the scope and lifetime of remembered choices'
-    );
   });
 
   it('exposes an exact remembered option for a verified file mutation only when enabled', async () => {
@@ -196,7 +191,7 @@ describe('ACP permission safety intersection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Grok'
+      allowRemembered: true
     });
     const disabled = materializeAcpPermission({
       toolCall: { toolCallId: 'tool-file', kind: 'edit', locations: [{ path: filePath }] },
@@ -325,7 +320,7 @@ describe('ACP automatic permission selection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Grok'
+      allowRemembered: true
     });
 
     expect(
@@ -355,7 +350,7 @@ describe('ACP automatic permission selection', () => {
       options,
       session,
       run,
-      rememberedPermissionOwner: 'Grok'
+      allowRemembered: true
     });
     expect(
       selectAutomaticAcpPermissionOption({
@@ -405,7 +400,7 @@ describe('ACP automatic permission selection', () => {
       options: duplicateRemembered,
       session,
       run,
-      rememberedPermissionOwner: 'Grok'
+      allowRemembered: true
     });
 
     expect(
