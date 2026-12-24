@@ -413,7 +413,7 @@ export class OpenCodeServerSupervisor implements OpenCodeSessionSupervisor {
         `OpenCode server version ${health.version} does not match the discovered executable ${this.options.runtime.version}.`
       );
     }
-    parseOpenCodeProviderCatalog((await client.get<unknown>('/provider')).data);
+    parseOpenCodeProviderCatalog((await client.get<unknown>('/config/providers')).data);
     parseOpenCodePermissions((await client.get<unknown>('/permission')).data);
     parseOpenCodeQuestions((await client.get<unknown>('/question')).data);
     const status = (await client.get<unknown>('/session/status')).data;

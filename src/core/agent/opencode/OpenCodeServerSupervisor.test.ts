@@ -178,7 +178,7 @@ describe('OpenCodeServerSupervisor', () => {
       }
       const responseBody: Record<string, unknown> | unknown[] | undefined = {
         '/global/health': { healthy: true, version: '1.17.20' },
-        '/provider': { all: [], connected: [], default: {} },
+        '/config/providers': { providers: [], default: {} },
         '/permission': [],
         '/question': [],
         '/session/status': {}
@@ -479,7 +479,7 @@ describe('OpenCodeServerSupervisor', () => {
       }
       const responseBody: Record<string, unknown> | unknown[] = {
         '/global/health': { healthy: true, version: '1.17.20' },
-        '/provider': { all: [], connected: [], default: {} },
+        '/config/providers': { providers: [], default: {} },
         '/permission': [],
         '/question': [],
         '/session/status': {}
@@ -787,7 +787,7 @@ const compatibleOpenCodeFetch: typeof fetch = async (input) => {
   }
   const responseBody: Record<string, unknown> | unknown[] = {
     '/global/health': { healthy: true, version: '1.17.20' },
-    '/provider': { all: [], connected: [], default: {} },
+    '/config/providers': { providers: [], default: {} },
     '/permission': [],
     '/question': [],
     '/session/status': {}

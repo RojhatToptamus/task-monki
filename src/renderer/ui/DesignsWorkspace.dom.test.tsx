@@ -247,15 +247,14 @@ describe('mounted Design workspace', () => {
     });
   });
 
-  it('uses the selected model Design reasoning default in the creation form', async () => {
+  it('uses the default reasoning effort in the creation form', async () => {
     const onCreateDesign = vi.fn(async () => undefined);
     const model: AgentModel = {
       ...designModel,
       supportedReasoningEfforts: ['low', 'high'],
       defaultReasoningEffort: 'high',
       designSupport: {
-        maturity: 'stable',
-        defaultReasoningEffort: 'low'
+        maturity: 'stable'
       }
     };
     render(
@@ -282,7 +281,7 @@ describe('mounted Design workspace', () => {
 
     await waitFor(() => expect(onCreateDesign).toHaveBeenCalledOnce());
     expect(onCreateDesign).toHaveBeenCalledWith(
-      expect.objectContaining({ reasoningEffort: 'low' })
+      expect.objectContaining({ reasoningEffort: 'high' })
     );
   });
 
@@ -367,8 +366,7 @@ describe('mounted Design workspace', () => {
       supportedReasoningEfforts: ['low', 'high'],
       defaultReasoningEffort: 'high',
       designSupport: {
-        maturity: 'stable',
-        defaultReasoningEffort: 'low'
+        maturity: 'stable'
       }
     };
     const initial = workspaceProps({
@@ -405,7 +403,7 @@ describe('mounted Design workspace', () => {
         expect.objectContaining({
           brief: 'Build after the agent catalog is ready.',
           model: 'gpt-5.6-luna',
-          reasoningEffort: 'low'
+          reasoningEffort: 'high'
         })
       )
     );

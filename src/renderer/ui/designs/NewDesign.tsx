@@ -126,9 +126,9 @@ export function NewDesign({ head, local, runners }: {
     : preferredRuntimeId ?? selectableModels[0]?.runtimeId ?? runtimes[0]?.preflight.runtime.id ?? '';
   const model = selectableModels.find((candidate) => candidate.id === chosen?.modelId && candidate.runtimeId === runtimeId)
     ?? selectModel(selectableModels, defaults?.model, runtimeId, defaults?.modelProvider);
-  // A Design's effort when none is chosen: its model's Design default, which can differ from a task's.
+  // A Design's effort when none is chosen.
   const designReasoningDefault = (candidate: AgentModel) =>
-    resolveReasoningEffort(candidate, candidate.designSupport?.defaultReasoningEffort ?? defaults?.reasoningEffort);
+    resolveReasoningEffort(candidate, defaults?.reasoningEffort);
   const reasoningEffort = (chosen?.reasoningEffort !== undefined ? resolveReasoningEffort(model, chosen.reasoningEffort)
     : model && designReasoningDefault(model)) ?? '';
   const runtime = runtimes.find((candidate) => candidate.preflight.runtime.id === runtimeId);
@@ -280,7 +280,7 @@ export function NewDesign({ head, local, runners }: {
                 modelUnavailableReason={(candidate, owner) => designModelUnavailableReason(owner, candidate)}
                 onDiscoverModels={local.onDiscoverAgentRuntimeModels}
                 defaultReasoningEffort={designReasoningDefault}
-                // None kept: the new model's Design default (`reasoningEffort` above).
+                // None kept: the new model's default (`reasoningEffort` above).
                 onSelectionChange={(nextRuntimeId, nextModelId, kept) => setChosen({ runtimeId: nextRuntimeId, modelId: nextModelId,
                   ...(kept ? { reasoningEffort: kept } : {}) })}
                 onReasoningEffortChange={(next) => setChosen({ runtimeId, modelId: model?.id ?? '', reasoningEffort: next })}

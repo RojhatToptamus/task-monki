@@ -43,9 +43,8 @@ describe('OpenCodeProtocol', () => {
 
   it('preserves provider identity, variants, modalities, and native metadata', () => {
     const catalog = parseOpenCodeProviderCatalog({
-      connected: ['anthropic', 'google'],
       default: { anthropic: 'claude-sonnet-4' },
-      all: [
+      providers: [
         {
           id: 'anthropic',
           name: 'Anthropic',
@@ -107,7 +106,6 @@ describe('OpenCodeProtocol', () => {
 
   it('does not offer Design when a model accepts images but reports no tool calls', () => {
     const [model] = mapOpenCodeModels({
-      connected: ['vision'],
       defaults: { vision: 'image-only' },
       providers: [{
         id: 'vision',
@@ -129,29 +127,12 @@ describe('OpenCodeProtocol', () => {
     });
   });
 
-  it('fails closed when the provider catalog omits authoritative connection state', () => {
-    expect(() =>
-      parseOpenCodeProviderCatalog({
-        all: [
-          {
-            id: 'anthropic',
-            models: { claude: { id: 'claude' } }
-          }
-        ]
-      })
-    ).toThrow('missing authoritative connected-provider state');
-
-    expect(() =>
-      parseOpenCodeProviderCatalog({
-        connected: ['anthropic', 42],
-        all: [
-          {
-            id: 'anthropic',
-            models: { claude: { id: 'claude' } }
-          }
-        ]
-      })
-    ).toThrow('missing authoritative connected-provider state');
+  it('refuses a list that also names providers OpenCode cannot run', () => {
+    // `GET /provider` calls a provider connected for its stored login alone, with the public catalog's models.
+    expect(() => parseOpenCodeProviderCatalog({
+      connected: ['github-copilot'],
+      all: [{ id: 'github-copilot', models: { 'grok-4.7': { id: 'grok-4.7' } } }]
+    })).toThrow('OpenCode provider catalog is incompatible.');
   });
 
   it('unwraps global and durable event envelopes without losing the event id', () => {

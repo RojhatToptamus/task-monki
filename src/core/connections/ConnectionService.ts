@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
   CONNECTION_CODE_MAX_LENGTH,
+  CONNECTION_ERROR_CODES,
   type ActiveConnections,
   effectiveConnectionId,
   isSystemConnectionId,
@@ -19,7 +20,7 @@ import {
   type OwnLogin,
   type StartConnectionSignInRequest
 } from '../../shared/connections';
-import type { AgentPreflight, AgentWay } from '../../shared/agent';
+import type { AgentPreflight, AgentRuntimeDescriptor, AgentWay } from '../../shared/agent';
 import type {
   AgentConnectionLaunch,
   AgentConnectionResolver,
@@ -127,7 +128,6 @@ const TURN_END_TICK_MS = 1_000;
 const STOP_ATTEMPTS = 5;
 /** A turn still running this long after its Stop is asked again. */
 const RESTOP_MS = 5_000;
-const ERROR_CODES: readonly ConnectionErrorCode[] = ['SIGN_IN_FAILED', 'RUNTIME_UNAVAILABLE', 'KEY_REFUSED', 'RUNTIME_TOO_NEW', 'KEYCHAIN_UNAVAILABLE'];
 const SAFE_ID = /^[A-Za-z0-9-]{1,64}$/u;
 
 /**
@@ -349,7 +349,7 @@ export class ConnectionService {
       this.log(`The sign-in of connection ${record.id} could not start: ${message(error)}`);
       const code = errorCodeOf(error);
       await this.apply(record.id, { type: 'FAILED', code });
-      throw new Error(connectionErrorWords(code, this.runtimeName(record.runtimeId)), { cause: error });
+      throw new Error(connectionErrorWords(code, this.agentOf(record.runtimeId)), { cause: error });
     }
     if (signIn.ended) {
       await handle.cancel().catch(() => undefined);
@@ -459,7 +459,7 @@ export class ConnectionService {
           this.log(`Connection ${record.id} could not sign out: ${message(error)}`);
           this.disconnectFailures.set(record.id, errorCodeOf(error));
           this.emit(record.id);
-          throw new Error(`${connectionErrorWords(errorCodeOf(error), this.runtimeName(record.runtimeId))} Disconnect again.`, { cause: error });
+          throw new Error(`${connectionErrorWords(errorCodeOf(error), this.agentOf(record.runtimeId))} Disconnect again.`, { cause: error });
         }
         await this.stopProcess(record.id, support);
       }
@@ -831,6 +831,8 @@ export class ConnectionService {
       this.log(`Connection ${connectionId}'s models could not be read: ${message(error)}`);
       return 'READ' as const;
     });
+    // The page read the list when the account did; the models came after.
+    if (read === 'READ') this.emit(connectionId);
     if (read !== 'BUSY' || this.pendingModelReads.has(connectionId)) return;
     let reading = false;
     const dispose = this.options.events.on((event) => {
@@ -933,11 +935,11 @@ export class ConnectionService {
       ...(account ? { account: { ...account, ...(record.planLabel && !account.plan ? { plan: record.planLabel } : {}) } } : {}),
       ...(keyLastFour ? { keyLastFour } : {}),
       ...(record.errorCode && !signIn
-        ? { error: { code: record.errorCode, message: connectionErrorWords(record.errorCode, this.runtimeName(record.runtimeId)) } }
+        ? { error: { code: record.errorCode, message: connectionErrorWords(record.errorCode, this.agentOf(record.runtimeId)) } }
         : {}),
       // A Disconnect that did not finish: still `revoked`, and Disconnect is offered again.
       ...(record.state === 'revoked' && !this.changing.has(record.id) && this.disconnectFailures.has(record.id)
-        ? { error: { code: this.disconnectFailures.get(record.id)!, message: `${connectionErrorWords(this.disconnectFailures.get(record.id)!, this.runtimeName(record.runtimeId))} Disconnect again.` } }
+        ? { error: { code: this.disconnectFailures.get(record.id)!, message: `${connectionErrorWords(this.disconnectFailures.get(record.id)!, this.agentOf(record.runtimeId))} Disconnect again.` } }
         : {}),
       ...(signIn ? { signIn: { id: signIn.id, ...(signIn.step ? { step: structuredClone(signIn.step) } : {}), startedAt: signIn.startedAt } } : {}),
       runningTurns: used?.runningTurns ?? 0,
@@ -1026,7 +1028,11 @@ export class ConnectionService {
   }
 
   private runtimeName(runtimeId: string): string {
-    return this.options.runtimes.has(runtimeId) ? this.options.runtimes.require(runtimeId).descriptor.displayName : runtimeId;
+    return this.agentOf(runtimeId).displayName;
+  }
+
+  private agentOf(runtimeId: string): Pick<AgentRuntimeDescriptor, 'displayName' | 'updateCommand'> {
+    return this.options.runtimes.has(runtimeId) ? this.options.runtimes.require(runtimeId).descriptor : { displayName: runtimeId };
   }
 
   /** The runtime that declares a kind among its ways. */
@@ -1099,13 +1105,13 @@ function isKeychainError(error: unknown): boolean {
 
 /**
  * Why a runtime could not do what a connection asked, as a fixed code: the one its error names
- * (Codex's resolution says `RUNTIME_TOO_NEW` or `RUNTIME_UNAVAILABLE`), a keychain that holds no key,
+ * (an agent too old says `RUNTIME_TOO_OLD`), a keychain that holds no key,
  * or that its runtime could not start.
  */
 function errorCodeOf(error: unknown): ConnectionErrorCode {
   if (isKeychainError(error)) return 'KEYCHAIN_UNAVAILABLE';
   const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
-  return ERROR_CODES.includes(code as ConnectionErrorCode) ? code as ConnectionErrorCode : 'RUNTIME_UNAVAILABLE';
+  return CONNECTION_ERROR_CODES.includes(code as ConnectionErrorCode) ? code as ConnectionErrorCode : 'RUNTIME_UNAVAILABLE';
 }
 
 /**
@@ -1115,6 +1121,7 @@ function errorCodeOf(error: unknown): ConnectionErrorCode {
 function ownLogin(record: StoredConnection, install: OwnInstall): OwnLogin {
   if (record.state === 'connected') return { ...install, usable: true };
   if (record.errorCode === 'RUNTIME_TOO_NEW') return { ...install, usable: false, reason: 'TOO_NEW' };
+  if (record.errorCode === 'RUNTIME_TOO_OLD') return { ...install, usable: false, reason: 'TOO_OLD' };
   if (!install.found) return { ...install, usable: false, reason: 'NOT_FOUND' };
   return { ...install, usable: false, reason: record.state === 'error' ? 'FAILED' : 'SIGNED_OUT' };
 }

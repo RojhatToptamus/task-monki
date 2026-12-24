@@ -1,6 +1,6 @@
 import { Pending } from './pending';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { agentOptionValues, type AgentOption } from '../../shared/agent';
+import { agentOptionValues, updateAgentWords, type AgentOption } from '../../shared/agent';
 import { systemConnectionId, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
 import type { AgentRuntimeState, TaskManagerAppSettings, UpdateAppSettingsRequest } from '../../shared/contracts';
 import type { ConnectionOperations, ConnectionsStore } from '../api/connections';
@@ -114,6 +114,7 @@ function customExecutableWords(own: OwnLogin | undefined): string | undefined {
   switch (own?.reason) {
     case 'NOT_FOUND': return 'Custom executable not found';
     case 'TOO_NEW': return 'Custom executable is newer than Task Monki supports';
+    case 'TOO_OLD': return 'Custom executable is older than Task Monki supports';
     case 'FAILED': return 'Custom executable could not run';
     default: return undefined;
   }
@@ -149,13 +150,12 @@ function LocalAgentRow({ runtime, connections, active: kept, local, keys, rows, 
   // Its own login is a way only where one was found (or it is the source already); one found that
   // cannot run is offered disabled, with why under the ways.
   const options = sourceOptions(mine, agent).filter((connection) => connection.kind !== 'system' || connection.id === chosen?.id || connection.own?.reason !== 'NOT_FOUND');
-  const ownHeld = own?.reason === 'TOO_NEW' ? 'Newer than Task Monki supports' : own?.reason === 'FAILED' ? 'Could not run' : undefined;
+  const ownHeld = own?.reason === 'TOO_NEW' ? 'Newer than Task Monki supports' : own?.reason === 'TOO_OLD' ? updateAgentWords(agent)
+    : own?.reason === 'FAILED' ? 'Could not run' : undefined;
   const heldOwn = ownHeld && options.some((connection) => connection.kind === 'system') ? [...(own?.version ? [`${agent.displayName} ${own.version}`] : []), ownHeld] : undefined;
-  // An agent not found where Task Monki looks, where nothing else of it can run: its one way is its
-  // own login, or its plan and key run on that install too, which its runtime says by not
-  // being installed. A bundled runtime runs them without it.
+  // An agent not found where Task Monki looks, whose every way runs on the person's own install.
   const missing = !executable && own?.reason === 'NOT_FOUND'
-    && (agent.ways.every((way) => way.way === 'OWN_LOGIN') || runtime.preflight.readiness.status === 'NOT_INSTALLED');
+    && (agent.ownInstallOnly || agent.ways.every((way) => way.way === 'OWN_LOGIN'));
   // Turning off an agent at work is refused: before the click, with its reason beside the switch
   // (DESIGN.md 6.1), while a turn runs or waits for its recovery, as the core refuses it.
   const running = mine.reduce((count, connection) => count + connection.runningTurns, 0);

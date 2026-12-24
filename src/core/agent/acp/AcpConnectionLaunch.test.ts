@@ -254,13 +254,13 @@ describe('the bundled runtime', () => {
     const entry = path.join(directory, 'claude-agent-acp', 'dist', 'index.js');
     await fs.mkdir(path.dirname(entry), { recursive: true });
     await fs.writeFile(entry, '');
-    await fs.writeFile(path.join(directory, 'claude-agent-acp', 'package.json'), JSON.stringify({ version: '0.109.0' }));
+    await fs.writeFile(path.join(directory, 'claude-agent-acp', 'package.json'), JSON.stringify({ version: '0.119.2' }));
     const loader = path.join(directory, 'claude-agent-acp-loader.mjs');
     await fs.writeFile(loader, '');
     const runtime = await resolveBundledAcpRuntime(CLAUDE_AGENT_ACP_PROFILE, { node: process.execPath, loader, adapterEntry: entry });
     expect(runtime).toMatchObject({
       executable: process.execPath,
-      version: '0.109.0',
+      version: '0.119.2',
       bundled: true,
       launchPrefixArgv: [loader, entry],
       launchEnvironment: { ELECTRON_RUN_AS_NODE: '1' }
@@ -278,7 +278,7 @@ describe('the bundled runtime', () => {
     const windows = process.platform === 'win32';
     const command = windows ? 'claude.exe' : 'claude';
     // Windows tells an executable by its extension, POSIX by its mode.
-    await fs.writeFile(path.join(notExecutable!, windows ? 'claude.cmd' : 'claude'), '', { mode: 0o644 });
+    await fs.writeFile(path.join(notExecutable!, windows ? 'claude.ps1' : 'claude'), '', { mode: 0o644 });
     await fs.mkdir(path.join(folder!, command));
     const ran = path.join(directory, 'ran');
     await fs.writeFile(path.join(own!, command), `#!/bin/sh\ntouch ${JSON.stringify(ran)}\n`, { mode: 0o755 });
@@ -286,5 +286,12 @@ describe('the bundled runtime', () => {
     expect(found).toBe(path.join(own!, command));
     await expect(fs.access(ran)).rejects.toThrow();
     expect(await findPersonalClaudeCode({ PATH: notExecutable })).toBeUndefined();
+  });
+
+  // npm puts `claude.cmd` on the PATH, and the adapter starts the `claude.exe` in its package.
+  it.runIf(process.platform === 'win32')('finds a Claude Code that npm installed on Windows', async () => {
+    const directory = await temporaryDirectory();
+    await fs.writeFile(path.join(directory, 'claude.cmd'), '');
+    expect(await findPersonalClaudeCode({ PATH: directory })).toBe(path.join(directory, 'claude.cmd'));
   });
 });

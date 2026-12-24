@@ -911,7 +911,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
         clientTools: input.mode ? clientToolSetForMode(input.mode) : undefined
       });
       const projectCatalog = parseOpenCodeProviderCatalog(
-        (await client.get<unknown>('/provider')).data
+        (await client.get<unknown>('/config/providers')).data
       );
       const selectedSettings = this.resolveExecutionFromModels(
         { settings: input.settings, attachments: input.attachments ?? [] },
@@ -1292,7 +1292,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
       };
       let running = await this.ensureSessionRuntime(runtimeOwner);
       const projectCatalog = parseOpenCodeProviderCatalog(
-        (await running.client.get<unknown>('/provider')).data
+        (await running.client.get<unknown>('/config/providers')).data
       );
       const projectModels = mapOpenCodeModels(projectCatalog);
       const selectedModel = this.resolveExecutionFromModels(
@@ -2266,7 +2266,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     let operationFailure: unknown;
     try {
       const { client } = await supervisor.start();
-      catalog = parseOpenCodeProviderCatalog((await client.get<unknown>('/provider')).data);
+      catalog = parseOpenCodeProviderCatalog((await client.get<unknown>('/config/providers')).data);
     } catch (cause) {
       operationFailure = cause;
     }
@@ -2302,7 +2302,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     );
     this.nativeCatalogState = JSON.parse(
       JSON.stringify({
-        connectedProviders: catalog.connected.filter((id) => safeProviderIds.has(id)),
+        connectedProviders: [...safeProviderIds],
         defaults: Object.fromEntries(
           Object.entries(catalog.defaults).filter(
             ([providerId, modelId]) =>
@@ -2324,7 +2324,6 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
       })
     ) as AgentJsonValue;
     const providerCount = new Set(this.models.map((model) => model.modelProvider)).size;
-    const connectedProviderCount = catalog.connected.length;
     const sandboxWarning = warningDiagnostic(
       'PROVIDER_PROCESS_NOT_SANDBOXED',
       'SECURITY',
@@ -2374,7 +2373,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
             ...pendingRestartWarning
           ]
         })
-      : connectedProviderCount === 0
+      : catalog.providers.length === 0
         ? createRuntimeReadiness(
           'AUTHENTICATION_REQUIRED',
           'Connect at least one model provider in OpenCode.',
@@ -2454,7 +2453,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
           .find((client): client is OpenCodeClientTransport => Boolean(client));
         if (activeClient) {
           const catalog = parseOpenCodeProviderCatalog(
-            (await activeClient.get<unknown>('/provider')).data
+            (await activeClient.get<unknown>('/config/providers')).data
           );
           this.applyCatalog(catalog, this.requireRuntime());
         } else {

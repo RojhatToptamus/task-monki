@@ -78,7 +78,7 @@ export function mapAcpStopReason(
 export const ACP_AUTH_REQUIRED_CODE = -32000;
 
 /**
- * Whether the agent refused a connection's turn for its sign-in or key. claude-agent-acp 0.109.0 rejects the
+ * Whether the agent refused a connection's turn for its sign-in or key. claude-agent-acp rejects the
  * prompt with ACP's `authRequired` error ("Authentication required", -32000) when Claude Code reports
  * `authentication_failed`, its "run /login" message for an expired or revoked sign-in, or a signed-out
  * result. A usage limit, a rate limit, a billing hold, an overload or an outage is an internal error with its
@@ -193,22 +193,17 @@ export function observedSettingsFromAcpState(
       option.type === 'select' && option.category === 'model'
   );
   const observedModel =
-    state.models?.currentModelId ??
     modelSelector?.currentValue ??
     requested.model ??
     profile.defaultModel;
   const safeObservedModel = redactNativeString(observedModel);
   const thoughtLevel = acpThoughtLevelSelector(state);
-  const providerModelReasoningEffort = state.models?.availableModels.find(
-    (model) => model.modelId === state.models?.currentModelId
-  )?.reasoningEffort;
   return {
     ...requested,
     runtimeId: profile.descriptor.id,
     model: safeObservedModel === observedModel ? observedModel : undefined,
     modelProvider: requested.modelProvider ?? profile.defaultModelProvider,
-    reasoningEffort:
-      thoughtLevel?.currentValue ?? providerModelReasoningEffort ?? undefined,
+    reasoningEffort: thoughtLevel?.currentValue,
     runtimeOptions: {
       ...requested.runtimeOptions,
       [profile.descriptor.id]: nativeSelectionOptionsValue(state)

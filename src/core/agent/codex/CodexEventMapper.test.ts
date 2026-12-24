@@ -16,7 +16,7 @@ describe('Codex event mapping', () => {
   // a limit or an outage must not, or a working connection would ask to sign in again.
   it('tells a refused connection from other turn failures', () => {
     const error = (codexErrorInfo: CodexErrorInfo | null): TurnError =>
-      ({ message: 'failed', codexErrorInfo, additionalDetails: null });
+      ({ message: 'failed', codexErrorInfo, additionalDetails: null, misalignment: null });
 
     expect(codexTurnConnectionRefusal(error('unauthorized'), 'chatgpt-plan')).toBe('SIGN_IN');
     expect(codexTurnConnectionRefusal(error('unauthorized'), 'openai-key')).toBe('KEY');

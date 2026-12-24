@@ -49,6 +49,7 @@ import {
   type CodexRpcClient
 } from './CodexRpcClient';
 import { resolveCodexRuntime } from './CodexRuntimeResolver';
+import { CODEX_PROTOCOL_RUNTIME_VERSION } from './protocol/metadata';
 
 const APP_SERVER_INTEGRATION_TIMEOUT_MS = 20_000;
 
@@ -1186,15 +1187,13 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       action: 'process-loss',
       terminalStatus: 'RECOVERY_REQUIRED'
     }
-  ] as const).flatMap((scenario) => (
-    ['DISCOURSE_ANSWER', 'PROMPT_REFINEMENT', 'PREVIEW_RECIPE_GENERATION'] as const
-  ).map((purpose) => ({
-    ...scenario,
-    purpose,
-    terminalStatus: scenario.action === 'process-loss' && purpose !== 'DISCOURSE_ANSWER'
-      ? 'INTERRUPTED' as const
-      : scenario.terminalStatus
-  }))))('$name ($purpose)', async ({ mode, action, terminalStatus, purpose }) => {
+  ] as const).flatMap((scenario) => [
+    { ...scenario, purpose: 'DISCOURSE_ANSWER' as const },
+    // Only a lost process ends otherwise by owner: work that is simply asked again is interrupted.
+    ...(scenario.action === 'process-loss'
+      ? [{ ...scenario, purpose: 'PROMPT_REFINEMENT' as const, terminalStatus: 'INTERRUPTED' as const }]
+      : [])
+  ]))('$name ($purpose)', async ({ mode, action, terminalStatus, purpose }) => {
     const dir = await testDirectory('task-monki-scoped-interrupt-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const workspacePath = path.join(dir, 'read-only-workspace');
@@ -2314,7 +2313,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
 
     expect(firstConfig.default_permissions).not.toBe(laterConfig.default_permissions);
     // A fork is a new thread: goals are off there too.
-    expect(laterConfig).toMatchObject({ 'features.goals': false });
+    expect(laterConfig).toMatchObject({ features: { goals: false } });
     expect(laterRun.sessionId).not.toBe(firstRun.sessionId);
     expect(
       (await store.snapshot()).agentSessions.filter(
@@ -2696,6 +2695,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const appendArtifact = vi.spyOn(runtimeForTaskStore(store), 'appendArtifact');
     const events = new AppEventBus();
     const adapter = createCodexAdapter(store, events, {
+      // The one test on the real start check, to what the server's record keeps of it.
+      runtimeResolver: resolveConfiguredCodexOnly,
       cwd: dir,
       executable,
       requestTimeoutMs: 2_000,
@@ -2723,7 +2724,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     expect(initializedServer.runtimeResolution).toMatchObject({
       selectedExecutable: executable,
       selectedSource: 'config',
-      selectedVersion: '0.141.0',
+      selectedVersion: CODEX_PROTOCOL_RUNTIME_VERSION,
       selectedLaunchArgv: ['app-server', '--stdio'],
       requiredCapabilities: expect.arrayContaining(['thread/start', 'turn/start', 'turn/interrupt'])
     });
@@ -2733,8 +2734,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           executable,
           source: 'config',
           compatible: true,
-          version: '0.141.0',
-          launchForm: 'stdio-flag'
+          version: CODEX_PROTOCOL_RUNTIME_VERSION
         })
       ])
     );
@@ -4030,6 +4030,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           threadId: 'thread-1',
           turn: {
             id: 'turn-late',
+            clientTurnId: null,
+            rootTurnId: null,
             items: [],
             itemsView: 'full',
             status: 'inProgress',
@@ -4116,6 +4118,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
               params: {
                 threadId: 'thread-1',
                 threadSettings: {
+                  disabledPluginIds: [],
                   cwd: worktree.worktreePath,
                   approvalPolicy: 'on-request',
                   approvalsReviewer: 'user',
@@ -4598,7 +4601,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const journal = await fs.readFile(server.protocolJournalPath, 'utf8');
     const outboundMessages = readOutboundMessages(journal);
     expect(outboundMessages.find((message) => message.method === 'thread/start')?.params).toMatchObject({
-      config: { 'features.send_message_to_user_async': false }
+      config: { features: { send_message_to_user_async: false } }
     });
     const turnStart = outboundMessages.find((message) => message.method === 'turn/start');
     expect(turnStart?.params).toMatchObject({
@@ -4628,69 +4631,6 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     ).toHaveLength(1);
     await orchestrator.shutdown();
   });
-
-  // The experimental `turn/start.collaborationMode` goes only to a Codex whose probe found
-  // collaboration modes: a Codex without them runs an implementation turn without native mid-turn
-  // questions, and refuses a Design run, whose instructions travel in it (fail closed).
-  it('sends collaboration modes only to a Codex that has them', async () => {
-    const dir = await testDirectory('task-monki-no-collaboration-modes-');
-    const executable = await writeFakeCodexExecutable(dir, 'no-collaboration-modes');
-    const designSkillRoot = await fs.realpath(path.resolve('resources/design-skills'));
-    // Each case on its own store: the fake names every thread alike.
-    const open = async (name: string) => {
-      const store = await openCodexTaskStore(path.join(dir, name));
-      const events = new AppEventBus();
-      const adapter = createCodexAdapter(store, events, {
-        cwd: dir,
-        executable,
-        requestTimeoutMs: 2_000,
-        restartDelaysMs: [],
-        designSkillRoot
-      });
-      adapter.setClientToolHandler(async () => ({ text: 'candidate ready' }));
-      qualifyFakeDesignModel(adapter);
-      const orchestrator = createAgentOrchestrator(store, events, adapter);
-      await orchestrator.initialize();
-      return { store, events, orchestrator };
-    };
-
-    const implementation = await open('implementation');
-    const { task, iteration, worktree } = await createTaskContext(implementation.store, path.join(dir, 'implementation'));
-    const terminal = waitForAppEvent(implementation.events, 'run.terminal');
-    const run = await implementation.orchestrator.startTurn({
-      task,
-      iteration,
-      worktree,
-      mode: 'IMPLEMENTATION',
-      prompt: task.prompt,
-      settings: task.agentSettings
-    });
-    await terminal;
-    expect(await implementation.store.getRun(run.id)).toMatchObject({ status: 'COMPLETED' });
-    const server = (await implementation.store.snapshot()).agentServers[0]!;
-    const turnStart = readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'))
-      .find((message) => message.method === 'turn/start');
-    expect(turnStart?.params).toBeDefined();
-    expect(turnStart?.params).not.toHaveProperty('collaborationMode');
-    await implementation.orchestrator.shutdown();
-
-    const designing = await open('design');
-    const design = await createDesignTaskContext(designing.store, path.join(dir, 'design'));
-    await expect(designing.orchestrator.startTurn({
-      task: design.task,
-      iteration: design.iteration,
-      worktree: design.worktree,
-      mode: 'DESIGN',
-      prompt: design.task.prompt,
-      instructionProfile: 'DESIGN',
-      generationKey: design.turnId,
-      settings: design.task.agentSettings
-    })).rejects.toThrow('This Codex cannot run Design sessions: it has no collaboration modes.');
-    const designServer = (await designing.store.snapshot()).agentServers[0]!;
-    expect(readOutboundMessages(await fs.readFile(designServer.protocolJournalPath, 'utf8'))
-      .map((message) => message.method)).not.toContain('turn/start');
-    await designing.orchestrator.shutdown();
-  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
   it('returns a provider error when a question cannot be stored instead of stranding the turn', async () => {
     const dir = await testDirectory('task-monki-question-storage-');
@@ -5203,7 +5143,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await closeCodexPersistenceForTaskStore(reloaded);
   });
 
-  // Codex 0.141 can start a turn of its own on `thread/resume` and steer the follow-up into it.
+  // Codex can start a turn of its own on `thread/resume` and steer the follow-up into it.
   it('sends a follow-up on a live thread as turn/start alone, streams it, and stops its own turn', async () => {
     const dir = await testDirectory('task-monki-live-thread-follow-up-');
     const executable = await writeFakeCodexExecutable(dir, 'live-thread');
@@ -5307,7 +5247,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const outbound = readOutboundMessages(journal);
     const methods = outbound.map((message) => message.method);
     expect(outbound.find((message) => message.method === 'thread/resume')?.params).toMatchObject({
-      config: { 'features.goals': false }
+      config: { features: { goals: false } }
     });
     expect(methods.filter((method) => method?.startsWith('thread/goal/'))).toEqual([]);
     // Codex started no turn of its own.
@@ -5529,6 +5469,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
             threadId: 'thread-1',
             turn: {
               id: 'turn-1',
+              clientTurnId: null,
+              rootTurnId: null,
               items: [],
               itemsView: 'full',
               status: 'completed',
@@ -5555,6 +5497,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
             threadId: 'thread-1',
             turnId: 'turn-1',
             itemId: 'stale-command',
+            kind: 'command',
+            environmentId: null,
             startedAtMs: Date.now(),
             command: 'npm test',
             cwd: worktree.worktreePath,
@@ -6604,7 +6548,7 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
     const fixture = await createConnectionFixture('task-monki-codex-own-first-');
     // The person's own Codex, newer than the bindings, which speaks the same methods.
     const own = await writeNodeExecutable(path.join(fixture.dir, 'local-bin'), 'codex', [
-      `if (process.argv.includes('--version')) { process.stdout.write('codex-cli 0.160.0\\n'); process.exit(0); }`,
+      `if (process.argv.includes('--version')) { process.stdout.write('codex-cli 0.999.0\\n'); process.exit(0); }`,
       `require(${JSON.stringify(`${fixture.systemCodex}.cjs`)});`
     ].join('\n'));
     const codexHome = path.join(fixture.dir, 'own-codex-home');
@@ -6623,9 +6567,9 @@ describe('Codex connections', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, ()
     try {
       await expect(adapter.connections.readAccount(system)).resolves.toMatchObject({ signedIn: true });
       expect((await fixture.store.snapshot()).agentServers).toEqual([
-        expect.objectContaining({ executable: own, runtimeVersion: '0.160.0', status: 'READY' })
+        expect.objectContaining({ executable: own, runtimeVersion: '0.999.0', status: 'READY' })
       ]);
-      await expect(adapter.connections.ownInstall()).resolves.toEqual({ found: true, version: '0.160.0' });
+      await expect(adapter.connections.ownInstall()).resolves.toEqual({ found: true, version: '0.999.0' });
       // A login it runs but refuses to read is no account: signed out, not a Codex that cannot run.
       // Any other error stays the runtime's.
       const accountError = path.join(codexHome, 'account-error.json');
@@ -6866,8 +6810,18 @@ function createCodexAdapter(
     taskRuntimeForTaskStore(store),
     runtime,
     events,
-    { runtimeResolver: resolveConfiguredCodexOnly, ...adapterOptions }
+    { runtimeResolver: knownFakeCodex, ...adapterOptions }
   );
+}
+
+/** The fake Codex, taken as found: its start check, which `CodexRuntimeResolver.test.ts` covers, starts it twice more. */
+async function knownFakeCodex(
+  options: Parameters<typeof resolveCodexRuntime>[0]
+): ReturnType<typeof resolveCodexRuntime> {
+  const { executable } = options;
+  if (!executable) return resolveConfiguredCodexOnly(options);
+  const version = CODEX_PROTOCOL_RUNTIME_VERSION;
+  return { executable, source: 'config', version, diagnostics: [{ candidate: { executable, source: 'config', explicit: true }, compatible: true, version, detail: 'Test' }] };
 }
 
 // Discovery would also probe every Codex on the machine: on PATH and in the
@@ -7082,28 +7036,35 @@ function appendTestProtocolMessage(
   return runtimeForTaskStore(store).appendProtocolMessage(...input);
 }
 
+let template: Promise<{ repository: string; baseSha: string }> | undefined;
+let templateDir: string | undefined;
+
+/** One repository with a commit, copied for each test: Git's six commands cost more than the copy. */
+function repositoryTemplate(): Promise<{ repository: string; baseSha: string }> {
+  return template ??= (async () => {
+    templateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-template-'));
+    await git(templateDir, ['init', '-q', '--template=']);
+    await git(templateDir, ['config', 'user.email', 'codex-adapter@example.invalid']);
+    await git(templateDir, ['config', 'user.name', 'Codex Adapter Test']);
+    await fs.writeFile(path.join(templateDir, 'README.md'), '# Adapter fixture\n', 'utf8');
+    await git(templateDir, ['add', 'README.md']);
+    await git(templateDir, ['commit', '-q', '-m', 'Initial adapter fixture']);
+    return { repository: templateDir, baseSha: (await git(templateDir, ['rev-parse', 'HEAD'])).trim() };
+  })();
+}
+
+afterAll(async () => {
+  if (templateDir) await fs.rm(templateDir, { recursive: true, force: true, maxRetries: 10 });
+});
+
 async function createTaskContext(
   store: SqliteTaskStore,
   dir: string,
   options: { withTextAttachment?: boolean } = {}
 ) {
   const repositoryDir = path.join(dir, 'repository');
-  await fs.mkdir(repositoryDir, { recursive: true });
-  await git(repositoryDir, ['init']);
-  await git(repositoryDir, [
-    'config',
-    'user.email',
-    'codex-adapter@example.invalid'
-  ]);
-  await git(repositoryDir, ['config', 'user.name', 'Codex Adapter Test']);
-  await fs.writeFile(
-    path.join(repositoryDir, 'README.md'),
-    '# Adapter fixture\n',
-    'utf8'
-  );
-  await git(repositoryDir, ['add', 'README.md']);
-  await git(repositoryDir, ['commit', '-m', 'Initial adapter fixture']);
-  const baseSha = (await git(repositoryDir, ['rev-parse', 'HEAD'])).trim();
+  const { repository, baseSha } = await repositoryTemplate();
+  await fs.cp(repository, repositoryDir, { recursive: true });
   let attachmentDraftId: string | undefined;
   if (options.withTextAttachment) {
     const draft = await store.createAttachmentDraft();
@@ -7456,8 +7417,7 @@ function fakeCodexScript(
     | 'interrupt-ambiguous-then-terminal'
     | 'interrupt-ambiguous-no-terminal'
     | 'interrupt-refused-no-terminal'
-    | 'design-delete'
-    | 'no-collaboration-modes' = 'normal'
+    | 'design-delete' = 'normal'
 ): string {
   const mcpList = mode === 'scoped'
     ? [
@@ -7485,15 +7445,11 @@ function fakeCodexScript(
       : [];
   return `#!/usr/bin/env node
 if (process.argv.includes('--version')) {
-  process.stdout.write('codex-cli 0.141.0\\n');
+  process.stdout.write('codex-cli ${CODEX_PROTOCOL_RUNTIME_VERSION}\\n');
   process.exit(0);
 }
 if (process.argv[2] === 'mcp' && process.argv[3] === 'list') {
   process.stdout.write(${JSON.stringify(`${JSON.stringify(mcpList)}\n`)});
-  process.exit(0);
-}
-if (process.argv[2] === 'app-server' && process.argv.includes('--help')) {
-  process.stdout.write('Usage: codex app-server [OPTIONS]\\n  --stdio\\n  --listen <URL>\\n');
   process.exit(0);
 }
 
@@ -7540,7 +7496,7 @@ const approvalMode = mode === 'approval' || mode === 'permission' || mode === 'e
 let inputCwd;
 const userInputMode = mode === 'user-input-after-permission' || mode === 'user-input' || mode === 'user-input-answer-exit' || mode === 'user-input-clear' || mode === 'user-input-exit';
 const deletedThreadIds = new Set();
-// Codex 0.141's goal extension: a thread with an active goal starts a turn of its own, with a v4 id,
+// Codex's goal extension: a thread with an active goal starts a turn of its own, with a v4 id,
 // once it is idle after \`thread/resume\`, unless the thread's config turns \`features.goals\` off;
 // \`turn/start\` then steers its input into that turn and answers with an id that never starts.
 let goalActive = mode === 'goal-continuation';
@@ -7568,7 +7524,7 @@ const thread = (turns = []) => ({
   status: { type: 'idle' },
   path: null,
   cwd: process.cwd(),
-  cliVersion: '0.141.0',
+  cliVersion: '${CODEX_PROTOCOL_RUNTIME_VERSION}',
   source: 'appServer',
   threadSource: null,
   agentNickname: null,
@@ -7976,10 +7932,6 @@ rl.on('line', (line) => {
       } });
       break;
     case 'collaborationMode/list':
-      if (mode === 'no-collaboration-modes') {
-        send({ id: message.id, error: { code: -32601, message: 'Method not found' } });
-        break;
-      }
       send({ id: message.id, result: { data: [] } });
       break;
     case 'model/list':
@@ -8067,7 +8019,7 @@ rl.on('line', (line) => {
           break;
         }
         send({ id: message.id, result: response });
-        if (goalActive && message.params.config?.['features.goals'] !== false && !activeTurnId) {
+        if (goalActive && message.params.config?.features?.goals !== false && !activeTurnId) {
           activeTurnId = '6f9619ff-8b86-4011-b42d-00c04fc964ff';
           send({ method: 'turn/started', params: {
             threadId: 'thread-1',

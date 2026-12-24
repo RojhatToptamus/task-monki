@@ -20,19 +20,13 @@ import {
   ACP_CLIENT_CAPABILITIES,
   ACP_PROTOCOL_VERSION,
   ACP_SCHEMA_ARTIFACT_VERSION,
-  parseInitializeModelExtension,
   parseInitializeResponse,
-  type AcpInitializeResponse,
-  type AcpSessionModelState
+  type AcpInitializeResponse
 } from './AcpProtocol';
 import { AcpRpcClient } from './AcpRpcClient';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
 import type { ResolvedAcpRuntime } from './AcpRuntimeResolver';
-import {
-  hasSafeAcpModelIdentifiers,
-  normalizeAcpOperationalModelState,
-  sanitizeAcpInitializeResponse
-} from './AcpNativeRedaction';
+import { sanitizeAcpInitializeResponse } from './AcpNativeRedaction';
 
 const MAX_DIAGNOSTIC_TAIL_BYTES = 64 * 1024;
 interface AcpSupervisorEvents {
@@ -109,7 +103,6 @@ export interface RunningAcpAgent {
   server: AgentServerInstance;
   client: AcpRpcClient;
   initialize: AcpInitializeResponse;
-  profileModelState?: AcpSessionModelState;
 }
 
 export class AcpStdioSupervisor {
@@ -119,7 +112,6 @@ export class AcpStdioSupervisor {
   private client?: AcpRpcClient;
   private server?: AgentServerInstance;
   private initializeResponse?: AcpInitializeResponse;
-  private profileModelState?: AcpSessionModelState;
   private startPromise?: Promise<RunningAcpAgent>;
   private readonly closeHandlings = new WeakMap<
     ChildProcessWithoutNullStreams,
@@ -198,8 +190,7 @@ export class AcpStdioSupervisor {
       return Promise.resolve({
         client: this.client,
         server: this.server,
-        initialize: this.initializeResponse,
-        profileModelState: this.profileModelState
+        initialize: this.initializeResponse
       });
     }
     if (!this.startPromise) {
@@ -461,28 +452,6 @@ export class AcpStdioSupervisor {
           'The provider reported that its required process policy could not be applied.'
         );
       }
-      const extension = profile.sessionModelExtension;
-      const profileModelState = extension?.initializeResponseMetaField
-        ? normalizeAcpOperationalModelState(
-            parseInitializeModelExtension(
-              initialized.result,
-              extension.initializeResponseMetaField
-            )
-          ) ?? undefined
-        : undefined;
-      if (extension?.initializeResponseMetaField && !profileModelState) {
-        throw new Error(
-          `${profile.descriptor.displayName} did not provide the required ${extension.contractId} initialize catalog.`
-        );
-      }
-      if (
-        profileModelState &&
-        !hasSafeAcpModelIdentifiers(profileModelState, sensitiveValues)
-      ) {
-        throw new Error(
-          'ACP provider initialize catalog contained an identifier matching a runtime credential.'
-        );
-      }
       const initialize = sanitizeAcpInitializeResponse(
         parseInitializeResponse(initialized.result),
         sensitiveValues
@@ -493,7 +462,6 @@ export class AcpStdioSupervisor {
         );
       }
       this.initializeResponse = initialize;
-      this.profileModelState = profileModelState;
       if (this.startupPolicyFailures.has(child)) {
         throw new Error(
           'The provider reported that its required process policy could not be applied.'
@@ -513,7 +481,7 @@ export class AcpStdioSupervisor {
         );
       }
       this.events.emit('ready', ready, initialize);
-      return { client, server: ready, initialize, profileModelState };
+      return { client, server: ready, initialize };
     } catch (cause) {
       const message = this.redactDiagnostic(
         startupFailure(cause, child ? this.redactedDiagnosticTail(child) : '')
@@ -686,7 +654,6 @@ export class AcpStdioSupervisor {
       if (wasCurrent && this.server?.id === server.id) {
         this.server = emittedServer;
         this.initializeResponse = undefined;
-        this.profileModelState = undefined;
         if (!this.exitEmittedChildren.has(child)) {
           this.exitEmittedChildren.add(child);
           this.events.emit('exit', emittedServer, unexpected);
@@ -748,7 +715,6 @@ export class AcpStdioSupervisor {
     this.latchSafetyFence(child, reason);
     client?.close(reason);
     this.initializeResponse = undefined;
-    this.profileModelState = undefined;
 
     let emittedServer = server;
     let storageFailure: unknown;

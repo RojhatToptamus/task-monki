@@ -17,11 +17,6 @@ export interface AgentCapability {
   detail?: string;
 }
 
-export interface AgentDesignCapability extends AgentCapability {
-  /** Design-only default. It does not change the model default for normal Tasks. */
-  defaultReasoningEffort?: string;
-}
-
 export interface AgentModelCatalogCapability extends AgentCapability {
   /** Catalog activation is allowed only in direct response to a user selection. */
   activation?: 'EXPLICIT';
@@ -102,9 +97,18 @@ export interface AgentRuntimeDescriptor {
    * The provider also picks the official mark beside the agent's name (`ProviderMark`).
    */
   billing?: { provider: string; plan?: string };
+  /** The maker's own command that updates it. */
+  updateCommand?: string;
+  /** Task Monki ships no copy of it: a plan and a key run on the person's own install too. */
+  ownInstallOnly?: true;
   /** Its ways of connecting, in the card's order. */
   ways: AgentWay[];
   options?: AgentOption[];
+}
+
+/** What a person does with an agent older than Task Monki runs, in one sentence. */
+export function updateAgentWords(agent: Pick<AgentRuntimeDescriptor, 'displayName' | 'updateCommand'>): string {
+  return `Run ${agent.updateCommand} to use ${agent.displayName}`;
 }
 
 /** An agent's options as stored: each declared option's value, its default where unset. */
@@ -870,7 +874,7 @@ export interface AgentModel {
   /** Input/output context capacity, only when explicitly reported by the runtime catalog. */
   contextWindowTokens?: number;
   /** Provider-owned model support for the full Design workflow. */
-  designSupport?: AgentDesignCapability;
+  designSupport?: AgentCapability;
   isDefault: boolean;
   /** Lossless runtime-native model metadata that does not fit common selectors. */
   native?: AgentJsonValue;
@@ -925,7 +929,7 @@ export interface AgentRuntimeReadinessChecks {
 }
 
 export interface AgentRuntimeNextAction {
-  kind: 'INSTALL' | 'AUTHENTICATE' | 'CONFIGURE' | 'RETRY' | 'VIEW_DETAILS';
+  kind: 'INSTALL' | 'UPDATE' | 'AUTHENTICATE' | 'CONFIGURE' | 'RETRY' | 'VIEW_DETAILS';
   label: string;
   /** Informational command only. Task Monki never executes it implicitly. */
   command?: string;

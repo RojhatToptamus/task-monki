@@ -144,7 +144,7 @@ describe('Settings › Agents', () => {
     expect(runner.queryAllByRole('switch')).toEqual([]);
   });
 
-  it('offers the person\'s own login as its check found it: signed out still chosen, too new disabled with why', async () => {
+  it('offers the person\'s own login as its check found it: signed out still chosen, too new or too old disabled with why', async () => {
     const tooNew = summary({ id: 'system:codex', kind: 'system', runtimeId: 'codex', state: 'error', forgettable: false,
       error: { code: 'RUNTIME_TOO_NEW', message: '' }, own: { found: true, version: '0.200.0', usable: false, reason: 'TOO_NEW' } });
     const signedOut = summary({ ...CLAUDE_LOGIN, own: { found: true, version: '2.1.328', usable: false, reason: 'SIGNED_OUT' } });
@@ -159,13 +159,19 @@ describe('Settings › Agents', () => {
     expect(ways(card('Claude'))[1]).toEqual(['Claude on this computer', true]);
     expect(rowState('Claude')).toBe('Claude on this computer not connected');
     expect(card('Claude').getByText('Your Claude is signed out. Sign in to it, or choose another option.')).toBeTruthy();
+    cleanup();
+    const tooOld = summary({ ...tooNew, error: { code: 'RUNTIME_TOO_OLD', message: '' }, own: { found: true, version: '0.150.0', usable: false, reason: 'TOO_OLD' } });
+    render(<AgentsSettings local={thisComputer([tooOld, OPENAI_KEY, CHATGPT], { codex: CHATGPT.id }).local()} />);
+    const held = (await cardShown('Codex')).getByRole<HTMLButtonElement>('button', { name: 'Codex on this computer' });
+    expect(held.disabled).toBe(true);
+    expect(document.getElementById(held.getAttribute('aria-describedby')!)?.textContent).toBe('Codex 0.150.0Run codex update to use Codex');
   });
 
   it('shows an agent with one way by its state alone, one not found as such with its Options, and one off with its switch', async () => {
     const openCode = summary({ id: 'system:opencode', kind: 'system', runtimeId: 'opencode', state: 'connected', forgettable: false,
       own: { found: true, version: '1.2.3', usable: true } });
     // This agent's plan and key run on its own install, so they are no choices while that install is not found.
-    const grok: AgentRuntimeDescriptor = { ...OPENCODE_RUNTIME_DESCRIPTOR, id: 'grok-acp', displayName: 'Grok', billing: { provider: 'xAI', plan: 'SuperGrok' },
+    const grok: AgentRuntimeDescriptor = { ...OPENCODE_RUNTIME_DESCRIPTOR, id: 'grok-acp', displayName: 'Grok', ownInstallOnly: true, billing: { provider: 'xAI', plan: 'SuperGrok' },
       ways: [{ kind: 'grok-plan', way: 'PLAN', signIn: ['DEVICE_CODE'] }, { kind: 'xai-key', way: 'KEY' }, { kind: 'system', way: 'OWN_LOGIN' }] };
     const missing = summary({ id: 'system:grok-acp', kind: 'system', runtimeId: 'grok-acp', state: 'error', forgettable: false,
       error: { code: 'RUNTIME_UNAVAILABLE', message: '' }, own: { found: false, usable: false, reason: 'NOT_FOUND' } });
@@ -186,6 +192,16 @@ describe('Settings › Agents', () => {
     expect(rowState('Grok')).toBe('Not found');
     expect(card('Grok').queryByRole('group', { name: /connects$/u })).toBeNull();
     expect(card('Grok').getByText('Options')).toBeTruthy();
+  });
+
+  it('offers a plan and a key where the person has no install of their own', async () => {
+    const none = summary({ ...CODEX_LOGIN, state: 'error', error: { code: 'RUNTIME_UNAVAILABLE', message: '' }, own: { found: false, usable: false, reason: 'NOT_FOUND' } });
+    render(<AgentsSettings local={thisComputer([none, OPENAI_KEY, CHATGPT], {}).local({
+      runtimes: [runtime(CODEX_RUNTIME_DESCRIPTOR, createRuntimeReadiness('NOT_INSTALLED', 'Codex was not found.'))]
+    })} />);
+    await cardShown('Codex');
+    expect(rowState('Codex')).toBe('Not connected');
+    expect(ways(card('Codex')).map(([name]) => name)).toEqual(['ChatGPT plan', 'API key']);
   });
 
   it('holds the switch while turns run, says why beside it, and blocks every way while a named executable cannot run', async () => {

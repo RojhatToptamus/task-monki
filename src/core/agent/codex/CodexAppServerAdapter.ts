@@ -78,7 +78,8 @@ import {
   appendRuntimeDiagnostic,
   createRuntimeReadiness,
   errorDiagnostic,
-  warningDiagnostic
+  warningDiagnostic,
+  tooOldReadiness
 } from '../AgentRuntimeReadiness';
 import { assertBrowserDevSettingsSafe } from '../BrowserDevAgentBoundary';
 import {
@@ -1046,7 +1047,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         cwd: input.cwd,
         approvalPolicy: input.approvalPolicy,
         approvalsReviewer: input.approvalsReviewer,
-        config: { ...input.config, ...CODEX_THREAD_CONFIG }
+        config: codexThreadConfig(input.config)
       };
       const response: CodexThreadMutationResponse = input.operation === 'thread/resume'
         ? await client.requestMutation(
@@ -1851,15 +1852,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     let response: TurnStartResponse;
     try {
-      let collaboration = await this.codexCollaborationModeForSession(session, input, settings);
-      // Sent only to a Codex whose probe found collaboration modes (fail closed). Without them an
-      // implementation run goes on without native mid-turn questions, and a Design or Preview run,
-      // whose instructions travel in it, is refused.
-      if (collaboration && !this.supervisor.collaborationModes) {
-        const profile = input.instructionProfile ? clientToolSetForMode(input.instructionProfile) : undefined;
-        if (profile) throw new Error(`This Codex cannot run ${profile.label} sessions: it has no collaboration modes.`);
-        collaboration = undefined;
-      }
+      const collaboration = await this.codexCollaborationModeForSession(session, input, settings);
       response = await this.startCodexProviderTurn({
         client,
         localRunId: input.localRunId,
@@ -2119,7 +2112,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         cwd: target.worktreePath,
         approvalPolicy: toApprovalPolicy(input.settings),
         approvalsReviewer: toApprovalsReviewer(input.settings),
-        config: { ...config, ...CODEX_THREAD_CONFIG },
+        config: codexThreadConfig(config),
         ephemeral: false
       }, dynamicTools));
     } catch (error) {
@@ -8046,6 +8039,8 @@ function mapSubagentActivityStatus(
       return 'RUNNING';
     case 'interrupted':
       return 'INTERRUPTED';
+    case 'completed':
+      return 'COMPLETED';
   }
 }
 
@@ -8166,17 +8161,19 @@ function isRuntimeRevisionConflict(error: unknown): boolean {
 }
 
 /**
- * What every thread Task Monki starts, resumes or forks turns off. Task Monki answers native server
- * requests; asynchronous message questions have no request ID to acknowledge. Goals are off: Codex's
- * goal extension reads `features.goals` from each thread's config (codex-rs
- * ext/goal/src/extension.rs:104 and :189, app-server/src/extensions.rs:71 at rust-v0.141.0), and
- * with an active goal it starts a turn of its own on an idle thread and steers a queued `turn/start`
- * into it (ext/goal/src/runtime.rs:359-415). Off, no goal a thread holds starts a turn.
+ * A thread's config with what every thread Task Monki starts, resumes or forks turns off. Task Monki answers native server
+ * requests; asynchronous message questions have no request ID to acknowledge. Goals are off: with an
+ * active goal, Codex's goal extension starts a turn of its own on an idle thread and steers a queued
+ * `turn/start` into it. Off, no goal a thread holds starts a turn. Both join the config's own
+ * `features`: Codex applies a config's keys in no fixed order, so `features` beside a `features.goals`
+ * can turn goals on again.
  */
-export const CODEX_THREAD_CONFIG: Readonly<Record<string, JsonValue>> = {
-  'features.send_message_to_user_async': false,
-  'features.goals': false
-};
+function codexThreadConfig(config: Record<string, JsonValue>): Record<string, JsonValue> {
+  return {
+    ...config,
+    features: { ...(config.features as Record<string, JsonValue> | undefined), send_message_to_user_async: false, goals: false }
+  };
+}
 
 /**
  * `isolatedHome`: an empty HOME for a read-only turn's commands. Tools that write under `~` (npm's
@@ -8213,7 +8210,7 @@ function codexGitSubprocessConfig(input: {
 
 /**
  * A Full access turn's shell keeps the person's own policy, with the agent's Git settings set
- * over it one by one. Codex (checked with 0.141) builds the shell's environment from `inherit`,
+ * over it one by one. Codex builds the shell's environment from `inherit`,
  * then `exclude`, then `set`, then `include_only`: `set` outlasts an `inherit` or `exclude` of
  * theirs, or `ignore_default_excludes = false`, which drops GIT_CONFIG_KEY_n; but their
  * `include_only` would drop it all, so it is cleared. Their `exclude` still applies.
@@ -8234,7 +8231,8 @@ function isDisposableCodexPurpose(purpose: AgentRuntimeRunRecord['purpose']): bo
 function codexFailureReadiness(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   if (error instanceof CodexRuntimeResolutionError) {
-    const found = error.diagnostics.length > 0;
+    if (error.code === 'RUNTIME_TOO_OLD') return tooOldReadiness(CODEX_RUNTIME_DESCRIPTOR);
+    const found = error.foundVersion !== undefined;
     const status = found ? 'INCOMPATIBLE' : 'NOT_INSTALLED';
     return createRuntimeReadiness(
       status,

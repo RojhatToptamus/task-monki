@@ -38,17 +38,9 @@ be revisited if the main process moves to ESM. Wire compatibility is determined
 by `initialize.protocolVersion`; optional behavior is enabled only from the
 negotiated capabilities, never from a CLI name or guessed version.
 
-The pinned stable schema defines session modes and configuration options, but
-it does not define initialize model metadata, a session `models` response
-field, or `session/set_model`. Grok Build's provider-specific model catalog is
-therefore isolated behind the profile-owned
-`grok-build-acp/session-models@v1` contract: initialize `_meta.modelState`
-supplies the pre-session catalog, session setup revalidates
-`currentModelId`/`availableModels` for the worktree, and selection uses
-`session/set_model({sessionId, modelId})`. When that catalog advertises
-reasoning efforts, the same profile-gated mutation carries an explicit effort
-in `_meta.reasoningEffort`. Task Monki treats that captured vendor contract as
-experimental and never enables it for another ACP profile.
+Models and reasoning efforts come only from the schema's session configuration
+options. Task Monki ignores the `models` field and the model metadata that an
+agent sends beside them.
 
 ## Provider profiles
 
@@ -63,11 +55,12 @@ runtime. Each profile owns a versioned, exact environment-variable contract for
 its credentials and supported cloud configuration. Authentication itself
 remains provider-owned. The profile also owns its `TASK_MONKI_*_ACP_BIN`
 executable-override key, so adding a runtime does not require a second central
-runtime-to-environment mapping. Catalog discovery, preflight, and execution
+runtime-to-environment mapping. A profile can name the oldest version that runs
+(`oldestVersion`); an older executable starts nothing, and its one sentence names
+the maker's update command. Catalog discovery, preflight, and execution
 resolution first probe and cache the installed executable. The long-lived ACP
-child starts lazily when the first session is created or attached; Grok also
-starts it when its model catalog is requested because the profile-gated catalog
-is supplied by ACP initialize rather than a stable global ACP method. A persisted per-runtime executable override is
+child starts lazily when the first session is created or attached, or when its
+models are requested. A persisted per-runtime executable override is
 passed through the same resolver. Every candidate, including an explicit
 override, must pass both its version command and its profile-owned launch-
 contract probe. Probe output is bounded and checked across both stdout and
@@ -123,7 +116,7 @@ The environment contract `task-monki/claude-agent-acp-environment@v3`:
   roots from the host, then `CLAUDE_CONFIG_DIR` set to its folder (`HOME`
   stays the host's, so macOS keeps a plan's sign-in in the Keychain under that
   folder). A key connection also gets exactly its key as `ANTHROPIC_API_KEY`,
-  with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, so Claude Code 2.1.328 strips the key
+  with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, so Claude Code strips the key
   from the agent's commands, hooks and MCP servers. The key is a sensitive value
   of that launch: diagnostics and the protocol journal redact it.
 - A connection's sessions pin, in Claude Code's flag and policy settings tiers
@@ -150,7 +143,7 @@ replaced: an idle one at once, a busy one once its turns end, and until then a
 new turn on the old process is refused with `TurnCapacityError`.
 
 A plan or key connection's turn that ends in ACP's `authRequired` error
-("Authentication required", -32000), which claude-agent-acp 0.109.0 gives for
+("Authentication required", -32000), which claude-agent-acp gives for
 Claude Code's `authentication_failed`, an expired or revoked sign-in, or a
 signed-out result, carries `connectionRefusal`: `SIGN_IN` for a plan, `KEY` for
 a key. A task turn carries it on its `AGENT_RUN_FAILED` event and `run.terminal`
@@ -163,7 +156,10 @@ when no executable is named, never one found on PATH: the app's binary runs
 `claude-agent-acp-loader.mjs` with `ELECTRON_RUN_AS_NODE=1`, and the loader
 removes the variable and itself from the process before it loads the adapter.
 The system connection then runs the person's own Claude Code, found on PATH and
-named by `CLAUDE_CODE_EXECUTABLE`, where they have one.
+named by `CLAUDE_CODE_EXECUTABLE`, where they have one. On Windows that is its
+installer's `claude.exe` or npm's `claude.cmd`. One older than
+`OLDEST_CLAUDE_CODE_VERSION` starts nothing: it is refused with `RUNTIME_TOO_OLD`,
+and the person reads "Run claude update to use Claude."
 
 The deterministic ACP runtime stands in for all of this: with `terminal-auth`
 declared it offers the same sign-in method, its `--cli auth login` prints an
@@ -200,17 +196,11 @@ and opaque `_meta` fields are never copied into those surfaces.
 Structurally complete, credential-redacted wire data and extension
 notifications remain available only through the protected protocol journal.
 Stable ACP agents may advertise a `category=model` config selector, which
-remains a native configuration path. A profile that discovers its models from a
-session (Claude Agent) selects each model in that temporary session when the
+remains a native configuration path. Task Monki lists an agent's models from one
+temporary session, and selects each model in it when the
 session also advertises a `category=thought_level` selector, and records the
-efforts each model then offers, without the provider's `default` sentinel. The Grok
-profile additionally parses its versioned initialize and session model catalogs. The initialize catalog is safe
-for runtime selection and publishes its provider-selected default; the session
-response revalidates the exact ID before any prompt. Those IDs also remain in
-the session's typed control set and are changed through its provider-owned
-`session/set_model`. Other profiles ignore those non-standard fields. A
-profile that discovers its models from a session keeps that catalog for the
-current process, and clears it on shutdown, process loss, executable
+efforts each model then offers, without the provider's `default` sentinel. The
+adapter keeps that catalog for the current process, and clears it on shutdown, process loss, executable
 reconfiguration, or an observed authentication or account failure. Task Monki does
 not poll, discover at startup, discover merely because New Task or Settings
 opened, or persist the catalog as a task-owned settings observation.
@@ -239,15 +229,9 @@ Stable session features are negotiated independently:
 - `session/resume` is used only when advertised.
 - `session/load` is the fallback only when `loadSession` is advertised. Its
   replayed history is isolated from live run output.
-- The stable `category=model` config selector remains the baseline model path.
-  Only the Grok profile may use its captured session `models` catalog and
-  `session/set_model` extension. Grok's versioned `_x.ai/models/update`
-  notification atomically replaces its pre-session catalog; removed models do
-  not remain available. Notifications arriving beside the initialize response
-  are buffered until the server's initialized state is durable, so the initial
-  catalog cannot overwrite a newer provider update. An explicit model or
-  reasoning effort fails clearly when the profile did not offer that exact
-  value.
+- The stable `category=model` config selector is the only model path. An
+  explicit model or reasoning effort fails clearly when the agent did not offer
+  that exact value.
 
 Session setup preserves evidence at the boundary where it was observed.
 `session/new` is recorded as the provider-selected pre-configuration state
@@ -260,8 +244,7 @@ before every prompt, Task Monki revalidates the complete requested native state
 and applies only values that differ. Config mutations are accepted only when
 the response returns the complete configuration and confirms the requested
 value. An explicit reasoning effort uses an advertised stable
-`thought_level` selector or Grok's profile-gated model-mutation metadata; no
-other catalog metadata is assumed writable.
+`thought_level` selector; no other catalog metadata is assumed writable.
 
 Streaming materializes agent text/thoughts, tool calls and diffs, plans, usage,
 native config updates, artifacts, and structured app events. Every text delta
@@ -320,6 +303,13 @@ automatically chooses only an exact `allow_once`. Remembered options always
 require an explicit user choice and remain provider-owned. These modes do not
 claim process confinement.
 
+An access mode decides an agent's questions, so the agent must ask them. Claude
+starts a session in `auto`, or in the person's own `defaultMode`. The profile's
+`askingModeId` puts every session into the mode that asks before its next prompt,
+and a turn does not start where that fails. A mode that the person chooses in the
+session's own controls stays, also after a restart. Grok gets the same by
+`--permission-mode default`.
+
 Task Monki launches the managed Grok ACP process with
 `--permission-mode default`, which makes approval behavior process-scoped
 without rewriting Grok's global or repository configuration. Grok's native
@@ -347,8 +337,7 @@ does not silently downgrade these settings.
 
 Task Monki sends managed text attachments as embedded resources, once the agent
 advertises embedded context. Negotiated ACP image support enables native ACP image blocks.
-Grok Build has one provider-local PNG and JPEG rule for its known false
-capability flag. An unsupported media type fails before prompt submission.
+An unsupported media type fails before prompt submission.
 Task Monki keeps attachment bytes and paths out of durable protocol records.
 
 ## Recovery semantics
@@ -413,8 +402,7 @@ session, or submitting any prompt.
   with active or ambiguous work.
 
 Focused tests include strict framing and bounds, stable-schema parsing, profile
-launch-contract identity, Grok extension gating and `session/set_model`, config
-mapping, all opaque permission option kinds, policy intersection, ACP
+launch-contract identity, config mapping, all opaque permission option kinds, policy intersection, ACP
 process negotiation, and an end-to-end fake ACP agent covering session
 creation, streaming, permission response, plans, and terminal completion,
 definitive and ambiguous failures, durable-response failure, runtime loss, and

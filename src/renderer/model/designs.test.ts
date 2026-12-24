@@ -282,18 +282,18 @@ describe('Design workspace view model', () => {
   it('keeps explicit model discovery available before capabilities are loaded', () => {
     const capabilities = {
       ...codexCapabilities(),
-      runtimeId: 'grok-acp',
+      runtimeId: 'claude-agent-acp',
       modelCatalog: {
         ...codexCapabilities().modelCatalog,
         activation: 'EXPLICIT' as const
       },
       extensions: {}
     };
-    const runtime = runtimeState('grok-acp', capabilities);
+    const runtime = runtimeState('claude-agent-acp', capabilities);
     runtime.models = [
       {
-        id: 'grok-acp:auto',
-        runtimeId: 'grok-acp',
+        id: 'claude-agent-acp:auto',
+        runtimeId: 'claude-agent-acp',
         model: 'auto',
         inputModalities: ['text']
       }
@@ -302,12 +302,12 @@ describe('Design workspace view model', () => {
     const catalog = {
       runtimes: [runtime],
       models: runtime.models,
-      defaultRuntimeId: 'grok-acp'
+      defaultRuntimeId: 'claude-agent-acp'
     } as AgentRuntimeCatalog;
 
     expect(eligibleDesignRuntimeCatalog(catalog)).toMatchObject({
-      runtimes: [{ preflight: { runtime: { id: 'grok-acp' } } }],
-      models: [{ id: 'grok-acp:auto' }]
+      runtimes: [{ preflight: { runtime: { id: 'claude-agent-acp' } } }],
+      models: [{ id: 'claude-agent-acp:auto' }]
     });
     expect(designRuntimeUnavailableReason(runtime, runtime.models)).toBeUndefined();
   });

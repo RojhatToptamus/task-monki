@@ -1,17 +1,19 @@
-import type { AgentRuntimeDescriptor, AgentWay } from '../../shared/agent';
+import { updateAgentWords, type AgentRuntimeDescriptor, type AgentWay } from '../../shared/agent';
 import type { ConnectionErrorCode } from '../../shared/connections';
 
 /** A connection's error, in fixed words. */
-export function connectionErrorWords(code: ConnectionErrorCode, runtimeName: string): string {
+export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<AgentRuntimeDescriptor, 'displayName' | 'updateCommand'>): string {
   switch (code) {
     case 'SIGN_IN_FAILED':
       return 'Sign-in did not finish.';
     case 'RUNTIME_UNAVAILABLE':
-      return `${runtimeName} could not start.`;
+      return `${agent.displayName} could not start.`;
     case 'KEY_REFUSED':
       return 'The key was refused.';
     case 'RUNTIME_TOO_NEW':
-      return `Your ${runtimeName} is newer than Task Monki supports.`;
+      return `Your ${agent.displayName} is newer than Task Monki supports.`;
+    case 'RUNTIME_TOO_OLD':
+      return `${updateAgentWords(agent)}.`;
     case 'KEYCHAIN_UNAVAILABLE':
       return 'This computer has no keychain to keep the key in.';
   }

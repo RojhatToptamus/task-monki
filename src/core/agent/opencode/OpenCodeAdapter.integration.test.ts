@@ -425,12 +425,11 @@ describe('OpenCodeAdapter', () => {
       clientToolBridge: bridge.api
     });
     const catalog = {
-      connected: ['opencode', 'openai'],
       default: {
         opencode: 'catalog-image-model',
         openai: 'gpt-5.6-luna'
       },
-      all: [
+      providers: [
         {
           id: 'opencode',
           name: 'OpenCode',
@@ -534,9 +533,8 @@ describe('OpenCodeAdapter', () => {
     });
     await fixture.adapter.initialize();
     fixture.harness.catalogs.set(path.resolve(fixture.worktree.worktreePath), {
-      connected: ['anthropic'],
       default: { anthropic: 'claude-test' },
-      all: [{
+      providers: [{
         id: 'anthropic',
         name: 'Anthropic',
         models: {
@@ -1430,9 +1428,8 @@ describe('OpenCodeAdapter', () => {
     const opaque = 'm7Qp4Vz9Lk2Nc8';
     const fixture = await createFixture({ environment: { XAI_API_KEY: opaque } });
     const catalog = {
-      connected: ['anthropic', opaque],
       default: { anthropic: 'claude-test', [opaque]: `model-${opaque}` },
-      all: [
+      providers: [
         {
           id: 'anthropic',
           name: `Anthropic ${opaque}`,
@@ -1808,9 +1805,8 @@ describe('OpenCodeAdapter', () => {
   it('distinguishes missing provider authentication from a broken connected model catalog', async () => {
     const unauthenticated = await createFixture();
     unauthenticated.harness.catalogs.set(path.resolve(unauthenticated.appCwd), {
-      connected: [],
       default: {},
-      all: []
+      providers: []
     });
     await unauthenticated.adapter.initialize();
     await expect(unauthenticated.adapter.preflight()).resolves.toMatchObject({
@@ -1823,9 +1819,8 @@ describe('OpenCodeAdapter', () => {
 
     const brokenCatalog = await createFixture();
     brokenCatalog.harness.catalogs.set(path.resolve(brokenCatalog.appCwd), {
-      connected: ['anthropic'],
       default: { anthropic: 'claude-test' },
-      all: [{ id: 'anthropic', name: 'Anthropic', models: {} }]
+      providers: [{ id: 'anthropic', name: 'Anthropic', models: {} }]
     });
     await brokenCatalog.adapter.initialize();
     await expect(brokenCatalog.adapter.preflight()).resolves.toMatchObject({
@@ -4723,10 +4718,9 @@ describe('OpenCodeAdapter', () => {
   it('selects from the worktree catalog and rejects an explicitly stale project model', async () => {
     const fixture = await createFixture();
     fixture.harness.catalogs.set(path.resolve(fixture.worktree.worktreePath), {
-      connected: ['anthropic', 'xai'],
       default: { anthropic: 'claude-test', xai: 'grok-code' },
-      all: [
-        ...(defaultProviderCatalog() as { all: unknown[] }).all,
+      providers: [
+        ...(defaultProviderCatalog() as { providers: unknown[] }).providers,
         {
           id: 'xai',
           name: 'xAI',
@@ -5792,9 +5786,8 @@ describe('OpenCodeAdapter', () => {
   it('rejects an image before provider mutation when the selected model is text-only', async () => {
     const fixture = await createFixture();
     fixture.harness.catalogs.set(path.resolve(fixture.appCwd), {
-      connected: ['anthropic'],
       default: { anthropic: 'claude-test' },
-      all: [{
+      providers: [{
         id: 'anthropic',
         name: 'Anthropic',
         models: {
@@ -6615,7 +6608,7 @@ class FakeOpenCodeClient implements OpenCodeClientTransport {
     options?: OpenCodeRequestOptions
   ): Promise<OpenCodeHttpResult<T>> {
     let data: unknown;
-    if (requestPath === '/provider') {
+    if (requestPath === '/config/providers') {
       this.harness.providerGetCount += 1;
       if (this.harness.providerGetCount === this.harness.failProviderGetAt) {
         throw new Error('simulated provider catalog failure');
@@ -6910,9 +6903,8 @@ function decodeDataUrl(value: string): Buffer {
 
 function defaultProviderCatalog(): unknown {
   return {
-    connected: ['anthropic'],
     default: { anthropic: 'claude-test' },
-    all: [
+    providers: [
       {
         id: 'anthropic',
         name: 'Anthropic',

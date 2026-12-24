@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   ACP_RUNTIME_PROFILES,
   GROK_ACP_PROFILE,
-  GROK_SESSION_MODEL_EXTENSION,
   CLAUDE_AGENT_ACP_PROFILE,
   acpCapabilities,
   acpDesignSupport,
@@ -134,23 +133,6 @@ describe('ACP runtime profiles', () => {
         'CLOUD_ML_REGION'
       ])
     );
-  });
-
-  it('gates model-catalog contracts to explicit profiles', () => {
-    expect(GROK_SESSION_MODEL_EXTENSION).toEqual({
-      contractId: 'grok-build-acp/session-models@v1',
-      initializeResponseMetaField: 'modelState',
-      setupResponseField: 'models',
-      setModelMethod: 'session/set_model',
-      setModelReasoningEffortMetaField: 'reasoningEffort',
-      modelUpdateNotification: '_x.ai/models/update'
-    });
-    expect(GROK_ACP_PROFILE.sessionModelExtension).toBe(GROK_SESSION_MODEL_EXTENSION);
-    expect(
-      ACP_RUNTIME_PROFILES.filter((profile) => profile.sessionModelExtension).map(
-        (profile) => profile.descriptor.id
-      )
-    ).toEqual(['grok-acp']);
   });
 
   it('exposes only the access policies each provider profile can enforce', () => {
@@ -340,66 +322,37 @@ describe('ACP runtime profiles', () => {
       acpImageInputSupport({
         profile: GROK_ACP_PROFILE,
         promptCapabilities: { image: false },
-        runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
-        modelId: 'grok-4.6'
+        runtimeVersion: 'grok 2.0.25',
+        modelId: 'grok-next'
       })
     ).toMatchObject({
       advertised: false,
-      enabled: true,
-      capabilityDrift: true,
-      compatibility: {
-        mediaTypes: ['image/png', 'image/jpeg']
-      }
+      enabled: false,
+      unavailableReason: expect.stringContaining('did not advertise ACP image input')
     });
     expect(
       acpImageInputSupport({
         profile: GROK_ACP_PROFILE,
         promptCapabilities: {},
-        runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
-        modelId: 'grok-4.6'
+        runtimeVersion: 'grok 2.0.25',
+        modelId: 'grok-next'
       })
     ).toMatchObject({
       advertised: undefined,
       enabled: false,
-      capabilityDrift: false,
       unavailableReason: expect.stringContaining('did not report whether ACP image input')
     });
     expect(
       acpImageInputSupport({
         profile: GROK_ACP_PROFILE,
-        promptCapabilities: { image: false },
-        runtimeVersion: 'grok 2.0.0',
-        modelId: 'grok-4.6'
-      })
-    ).toMatchObject({
-      advertised: false,
-      enabled: true,
-      capabilityDrift: true
-    });
-    expect(
-      acpImageInputSupport({
-        profile: GROK_ACP_PROFILE,
-        promptCapabilities: { image: false },
-        runtimeVersion: 'a-newer-version',
-        modelId: 'new-image-model'
-      })
-    ).toMatchObject({
-      advertised: false,
-      enabled: true,
-      capabilityDrift: true
-    });
-    expect(
-      acpImageInputSupport({
-        profile: GROK_ACP_PROFILE,
         promptCapabilities: { image: true },
-        runtimeVersion: 'grok 2.0.0',
+        runtimeVersion: 'grok 2.0.25',
         modelId: 'grok-next'
       })
     ).toMatchObject({
       advertised: true,
       enabled: true,
-      mediaTypes: ['image/png', 'image/jpeg', 'image/webp'],
-      capabilityDrift: false
+      mediaTypes: ['image/png', 'image/jpeg', 'image/webp']
     });
     expect(
       acpCapabilities(GROK_ACP_PROFILE, {
@@ -449,31 +402,9 @@ describe('ACP runtime profiles', () => {
     expect(
       acpDesignSupport({
         profile: GROK_ACP_PROFILE,
-        promptCapabilities: { image: false },
-        runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
-        modelId: 'grok-4.6'
-      })
-    ).toMatchObject({
-      maturity: 'stable',
-      defaultReasoningEffort: 'low'
-    });
-    expect(
-      acpDesignSupport({
-        profile: GROK_ACP_PROFILE,
-        promptCapabilities: { image: false },
-        runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
-        modelId: 'grok-4.5'
-      })
-    ).toMatchObject({
-      maturity: 'stable',
-      defaultReasoningEffort: 'low'
-    });
-    expect(
-      acpDesignSupport({
-        profile: CLAUDE_AGENT_ACP_PROFILE,
         promptCapabilities: { image: true },
-        runtimeVersion: 'a-newer-version',
-        modelId: 'haiku'
+        runtimeVersion: 'grok 2.0.25',
+        modelId: 'grok-next'
       })
     ).toMatchObject({ maturity: 'stable' });
   });

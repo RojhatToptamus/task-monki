@@ -68,7 +68,7 @@ describe('ACP native-state redaction', () => {
     });
   });
 
-  it('removes sensitive config selectors without corrupting xai model identities', () => {
+  it('removes sensitive config selectors without corrupting model identities', () => {
     const sensitiveConfigs = [
       { id: 'apiKey', name: 'API key', value: 'api-secret' },
       { id: 'refresh_token', name: 'Refresh token', value: 'refresh-secret' },
@@ -98,18 +98,6 @@ describe('ACP native-state redaction', () => {
           }
         ]
       },
-      models: {
-        currentModelId: 'xai-grok-4-fast-reasoning',
-        availableModels: [
-          {
-            modelId: 'xai-grok-4-fast-reasoning',
-            name: 'Grok 4 Fast Reasoning',
-            description: 'Bearer live-token-123',
-            _meta: { accessToken: 'hidden' }
-          }
-        ],
-        _meta: { password: 'hidden' }
-      },
       configOptions: [
         ...sensitiveConfigs.map(({ id, name, value }) => ({
           id,
@@ -123,11 +111,11 @@ describe('ACP native-state redaction', () => {
           name: 'Model',
           category: 'model',
           type: 'select',
-          currentValue: 'xai-grok-4-fast-reasoning',
+          currentValue: 'token-fast-reasoning',
           options: [
             {
-              value: 'xai-grok-4-fast-reasoning',
-              name: 'Grok 4 Fast Reasoning',
+              value: 'token-fast-reasoning',
+              name: 'Token Fast Reasoning',
               description: 'clientSecret=selector-description-secret',
               _meta: { accessToken: 'hidden' }
             }
@@ -139,10 +127,10 @@ describe('ACP native-state redaction', () => {
     expect(safe.configOptions).toHaveLength(1);
     expect(safe.configOptions[0]).toMatchObject({
       id: 'model',
-      currentValue: 'xai-grok-4-fast-reasoning',
+      currentValue: 'token-fast-reasoning',
       options: [
         expect.objectContaining({
-          value: 'xai-grok-4-fast-reasoning',
+          value: 'token-fast-reasoning',
           description: 'clientSecret=[REDACTED]'
         })
       ]
@@ -154,16 +142,6 @@ describe('ACP native-state redaction', () => {
           id: 'code',
           name: 'Code',
           description: 'oauthToken=[REDACTED]'
-        }
-      ]
-    });
-    expect(safe.models).toEqual({
-      currentModelId: 'xai-grok-4-fast-reasoning',
-      availableModels: [
-        {
-          modelId: 'xai-grok-4-fast-reasoning',
-          name: 'Grok 4 Fast Reasoning',
-          description: 'Bearer [REDACTED]'
         }
       ]
     });
@@ -251,13 +229,6 @@ describe('ACP native-state redaction', () => {
           { id: `mode-${opaque}`, name: 'Unsafe mode' }
         ]
       },
-      models: {
-        currentModelId: 'model-safe',
-        availableModels: [
-          { modelId: 'model-safe', name: `Safe model ${opaque}` },
-          { modelId: `model-${opaque}`, name: 'Unsafe model' }
-        ]
-      },
       configOptions: [
         {
           id: 'style',
@@ -284,16 +255,6 @@ describe('ACP native-state redaction', () => {
         currentModeId: 'code',
         availableModes: [{ id: 'code', name: 'Code [REDACTED]', description: null }]
       },
-      models: {
-        currentModelId: 'model-safe',
-        availableModels: [
-          {
-            modelId: 'model-safe',
-            name: 'Safe model [REDACTED]',
-            description: null
-          }
-        ]
-      },
       configOptions: [
         {
           id: 'style',
@@ -313,10 +274,10 @@ describe('ACP native-state redaction', () => {
       ]
     });
     expect(JSON.stringify(safe)).not.toContain(opaque);
-    expect(JSON.stringify(safe)).not.toContain('model-[REDACTED]');
+    expect(JSON.stringify(safe)).not.toContain('choice-[REDACTED]');
     expect(() =>
       sanitizeAcpNativeSession(
-        { sessionId: opaque, modes: null, models: null, configOptions: [] },
+        { sessionId: opaque, modes: null, configOptions: [] },
         [opaque]
       )
     ).toThrow('cannot publish a sensitive operational identifier');

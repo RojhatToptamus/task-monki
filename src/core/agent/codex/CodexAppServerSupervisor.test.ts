@@ -89,25 +89,6 @@ describe('Codex App Server launch configuration', () => {
     ]);
   });
 
-  it('can build argv for a runtime that only exposes default stdio app-server launch', () => {
-    expect(
-      codexAppServerArgv({
-        appServerArgv: ['app-server'],
-        toolSettings: {
-          webSearchMode: 'disabled',
-          mcpServers: 'disabled',
-          apps: 'disabled'
-        }
-      })
-    ).toEqual([
-      'app-server',
-      '-c',
-      'features.apps=false',
-      '-c',
-      'web_search="disabled"'
-    ]);
-  });
-
   it('does not inspect MCP configuration when all MCP servers are allowed', async () => {
     await expect(
       resolveCodexAppServerArgv({
@@ -277,7 +258,7 @@ describe('Codex App Server launch configuration', () => {
 
     const refusal = await supervisor.start().catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(CodexRuntimeResolutionError);
-    expect(refusal).toMatchObject({ code: 'RUNTIME_TOO_NEW', message: 'Codex 0.200.0 is newer than Task Monki supports (0.141.0).' });
+    expect(refusal).toMatchObject({ code: 'RUNTIME_TOO_NEW', message: 'Codex 0.200.0 is newer than Task Monki supports (0.180.0).' });
     expect(JSON.stringify((refusal as CodexRuntimeResolutionError).diagnostics)).not.toContain('codex-refusal-secret');
     expect(supervisor.foundRuntime).toEqual({ version: '0.200.0' });
     expect(spawnProcess).not.toHaveBeenCalled();
@@ -706,15 +687,6 @@ function resolvedCodexRuntime() {
     executable: '/fake/codex',
     source: 'config' as const,
     version: '0.144.2',
-    compatibility: {
-      launch: {
-        argv: ['app-server', '--stdio'],
-        transport: 'STDIO' as const,
-        form: 'stdio-flag' as const
-      },
-      requiredMethods: [],
-      collaborationModes: true
-    },
     diagnostics: []
   };
 }

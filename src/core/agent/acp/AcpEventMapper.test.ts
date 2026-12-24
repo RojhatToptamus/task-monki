@@ -128,7 +128,6 @@ describe('ACP event mapping', () => {
             { id: 'plan', name: 'Plan' }
           ]
         },
-        models: null,
         configOptions: [
           {
             id: 'mode',

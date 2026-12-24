@@ -14,7 +14,7 @@ export interface AcpConnectionAccount {
   accountHash?: string;
 }
 
-/** The account a Claude sign-in reports, as `auth status --json` prints it (Claude Code 2.1.328). */
+/** The account a Claude sign-in reports, as `auth status --json` prints it. */
 export interface ClaudeAuthStatus {
   loggedIn: boolean;
   authMethod?: string;
@@ -120,7 +120,7 @@ export function claudeAccountOfStatus(
 }
 
 /**
- * A connection's account from the first line `grok models` prints (Grok Build 1.0.46): "You are
+ * A connection's account from the first line `grok models` prints: "You are
  * logged in with …" for a sign-in, "You are not authenticated." for none, and for the person's own
  * login also an `XAI_API_KEY` or deployment key in their environment. A plan's process gets no key.
  */

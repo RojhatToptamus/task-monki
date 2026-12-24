@@ -17,9 +17,10 @@ import { spawnOwnedPortable } from '../../process/ownedProcess';
 import type { AgentProviderRuntimeStore } from '../AgentRuntimeStore';
 import { CodexRpcClient } from './CodexRpcClient';
 import {
+  CODEX_APP_SERVER_ARGV,
   CodexRuntimeResolutionError,
   resolveCodexRuntime,
-  type CodexAppServerLaunch,
+  TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS,
   type CodexRuntimeProbeResult,
   type ResolvedCodexRuntime
 } from './CodexRuntimeResolver';
@@ -97,7 +98,6 @@ export interface CodexAppServerSupervisorOptions {
 export interface CodexAppServerLaunchConfig {
   toolSettings?: CodexExternalToolSettings;
   mcpServerConfigOverrides?: readonly string[];
-  appServerArgv?: readonly string[];
 }
 
 export function codexAppServerArgv(
@@ -110,18 +110,12 @@ export function codexAppServerArgv(
     ...codexExternalToolConfigOverrides(launchConfig.toolSettings),
     ...(launchConfig.mcpServerConfigOverrides ?? [])
   ];
-  return codexAppServerArgvWithLaunch(
-    launchConfig.appServerArgv ?? ['app-server', '--stdio'],
-    configOverrides
-  );
+  return codexAppServerArgvWithOverrides(configOverrides);
 }
 
-function codexAppServerArgvWithLaunch(
-  launchArgv: readonly string[],
-  configOverrides: readonly string[]
-): string[] {
+function codexAppServerArgvWithOverrides(configOverrides: readonly string[]): string[] {
   return [
-    ...launchArgv,
+    ...CODEX_APP_SERVER_ARGV,
     ...configOverrides.flatMap((override) => ['-c', override])
   ];
 }
@@ -131,7 +125,6 @@ export async function resolveCodexAppServerArgv(input: {
   cwd: string;
   environment?: NodeJS.ProcessEnv;
   toolSettings?: CodexExternalToolSettings;
-  launch?: CodexAppServerLaunch;
   failClosedMcpDiscovery?: boolean;
 }): Promise<string[]> {
   const configOverrides = await resolveCodexExternalToolConfigOverrides({
@@ -141,10 +134,7 @@ export async function resolveCodexAppServerArgv(input: {
     settings: input.toolSettings,
     failClosedMcpDiscovery: input.failClosedMcpDiscovery
   });
-  return codexAppServerArgvWithLaunch(
-    input.launch?.argv ?? ['app-server', '--stdio'],
-    configOverrides
-  );
+  return codexAppServerArgvWithOverrides(configOverrides);
 }
 
 export class CodexAppServerSupervisor {
@@ -167,8 +157,6 @@ export class CodexAppServerSupervisor {
   private lifecycleFailure?: Error;
   private runtimeDiagnostics: CodexRuntimeProbeResult[] = [];
   private found?: { version?: string };
-  /** Whether the running App Server's Codex showed collaboration modes in its probe. */
-  private runningCollaborationModes = false;
   /** A key read for a start: redacted from every diagnostic and journal of this supervisor. */
   private readonly secretValues: string[] = [];
   private apiKeyLoginFailureReason?: string;
@@ -200,14 +188,6 @@ export class CodexAppServerSupervisor {
    */
   get foundRuntime(): { version?: string } | undefined {
     return this.found && { ...this.found };
-  }
-
-  /**
-   * Whether the running App Server takes the experimental `turn/start.collaborationMode`: its
-   * probe found `collaborationMode/list`. False until a start is ready (fail closed).
-   */
-  get collaborationModes(): boolean {
-    return this.runningCollaborationModes;
   }
 
   /** Why the last start could not give Codex its connection's key; its App Server runs unsigned. */
@@ -448,8 +428,7 @@ export class CodexAppServerSupervisor {
           cwd: this.options.cwd,
           environment: this.options.environment,
           toolSettings: this.options.toolSettings,
-          failClosedMcpDiscovery: this.options.failClosedMcpDiscovery,
-          launch: runtime.compatibility.launch
+          failClosedMcpDiscovery: this.options.failClosedMcpDiscovery
         })),
         ...(this.options.credentialsStore
           ? ['-c', `cli_auth_credentials_store="${this.options.credentialsStore}"`]
@@ -580,11 +559,9 @@ export class CodexAppServerSupervisor {
       });
       this.assertStartupActive();
       this.server = ready;
-      this.runningCollaborationModes = runtime.compatibility.collaborationModes;
       this.events.emit('ready', ready);
       return client;
     } catch (cause) {
-      this.runningCollaborationModes = false;
       const message = this.redactDiagnostic(errorMessage(cause), child);
       // A refusal keeps its type and code, so a connection and readiness say why no Codex runs.
       const failure = cause instanceof CodexRuntimeResolutionError ? cause : new Error(message, { cause });
@@ -980,16 +957,15 @@ function codexRuntimeResolutionDiagnostics(
     selectedExecutable: runtime.executable,
     selectedSource: runtime.source,
     selectedVersion: runtime.version,
-    selectedLaunchArgv: [...runtime.compatibility.launch.argv],
-    requiredCapabilities: [...runtime.compatibility.requiredMethods],
+    selectedLaunchArgv: [...CODEX_APP_SERVER_ARGV],
+    requiredCapabilities: [...TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS],
     probes: runtime.diagnostics.map((probe) => ({
       executable: probe.candidate.executable,
       source: probe.candidate.source,
       explicit: probe.candidate.explicit,
       compatible: probe.compatible,
       version: probe.version,
-      launchArgv: probe.launch ? [...probe.launch.argv] : undefined,
-      launchForm: probe.launch?.form,
+      launchArgv: [...CODEX_APP_SERVER_ARGV],
       missingCapabilities: probe.missingMethods ? [...probe.missingMethods] : undefined,
       detail: probe.detail ? redact(probe.detail) : probe.detail
     }))

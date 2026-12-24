@@ -53,8 +53,6 @@ export function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeP
     },
     defaultModelProvider: 'task-monki-test',
     defaultModel: 'deterministic',
-    // Its models are discovered from a session, and a model limit reaches it, as Claude Agent's do.
-    discoverModelsFromSession: true,
     environmentPolicy: {
       contractId: 'task-monki/deterministic-acp-environment@v1',
       allowedKeys: [],

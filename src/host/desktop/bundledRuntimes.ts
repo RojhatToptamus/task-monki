@@ -6,14 +6,14 @@ import { resolveClaudeAgentAcpLoaderPath } from '../../core/agent/acp/AcpConnect
 const PROVIDER_RUNTIMES = 'provider-runtimes';
 const ADAPTER_ENTRY = ['node_modules', '@agentclientprotocol', 'claude-agent-acp', 'dist', 'index.js'];
 
-/** Codex's own name for each macOS architecture, under its platform package's `vendor` (`@openai/codex` 0.141.0). */
+/** Codex's own name for each macOS architecture, under its platform package's `vendor`. */
 const CODEX_TARGETS: Partial<Record<NodeJS.Architecture, string>> = {
   arm64: 'aarch64-apple-darwin',
   x64: 'x86_64-apple-darwin'
 };
 
 /**
- * The provider runtimes the app ships: Codex 0.141.0, and `claude-agent-acp` 0.109.0 with its Claude Code
+ * The provider runtimes the app ships: Codex, and `claude-agent-acp` with its Claude Code
  * binary, run on the app's own Electron as Node through the loader that removes `ELECTRON_RUN_AS_NODE`. Each
  * comes after a path named in Settings › Agents and after `TASK_MONKI_*_BIN`, so this says only where the
  * bundled one is.

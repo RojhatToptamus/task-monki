@@ -48,7 +48,7 @@ Use repeatable exact selectors for a focused rerun:
 npm run smoke:providers -- \
   --repository /tmp/task-monki-provider-smoke-repo \
   --runtime grok-acp \
-  --model grok-acp:xai/grok-4.6 \
+  --model grok-acp:xai/grok-4.5 \
   --timeout-seconds 300 \
   --confirm-throwaway \
   --confirm-provider-usage
@@ -131,8 +131,7 @@ If the selected model supports image input, the command also attaches
 an unrevealed visual code, the ordered shapes, and the background color. The
 report includes the payload size and the model's effective input modes.
 Effective support follows a native model catalog when the protocol provides
-one. ACP v1 supplies an agent-level image flag. It can also include one narrow
-provider-local exception for a proven false capability flag.
+one. ACP v1 supplies an agent-level image flag.
 
 The report stores only path-free selection and submission evidence. It does not
 store attachment paths or bytes. A supported qualification fails if the
@@ -143,13 +142,6 @@ The content answer proves that the model used the file. The submission record
 proves which Task Monki transport reached provider admission. Inspect the saved
 provider journal as independent native request evidence. The journal must keep
 the content shape and replace attachment bytes, data URLs, and managed paths.
-
-The report keeps the advertised image flag separate from verified behavior.
-It reports `ADVERTISED_FALSE_VERIFIED_TRUE` when an image test passes
-despite an explicit false flag. It reports
-`ADVERTISED_TRUE_VERIFICATION_FAILED` only when text and delivery evidence pass
-but image understanding fails. Account, network, timeout, and cancellation
-failures keep their exact failure reason. They are not capability evidence.
 
 Task Monki never runs this paid test during normal app use. Both command
 confirmations are required. A passing result can justify a reviewed profile
@@ -177,9 +169,8 @@ automatically.
   least-privileged such preset; otherwise its normal policy remains in force.
 - Attachment qualification reuses the normal Task attachment draft and
   adoption flow. It does not create a separate smoke-only file path.
-- The attachment report records the runtime version, advertised image flag,
-  effective model input modes, qualification result, capability drift, payload
-  size, exact path-free selection, and submissions.
+- The attachment report records the runtime version, effective model input
+  modes, qualification result, payload size, exact path-free selection, and submissions.
 - The execution timeout covers task creation, provider session/turn startup,
   execution, and normal post-run evidence. When it expires, or when an
   interaction appears, a separate bounded cancellation window starts. The
@@ -255,8 +246,7 @@ also requires only `PASSED` results, complete selector coverage, and an
 unchanged source repository. With `--qualify-read-only`, each supported
 qualification must also pass. With `--qualify-attachments`, every requested
 qualified content path must pass. An `UNSUPPORTED` result records an
-intentional profile or model limit. Capability drift stays visible even when
-the normal Task passes.
+intentional profile or model limit.
 
 The harness does not remove Git worktrees, branches, or evidence automatically.
 Cleanup is an explicit operator action after the report has been inspected.
