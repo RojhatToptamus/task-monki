@@ -437,7 +437,7 @@ describe('AppDatabase', () => {
       expect((refused as Error).message).toBe(
         `Another version of Task Monki saved this data: its database schema is ${version}, and this version reads ${APP_DATABASE_SCHEMA_VERSION}.`
       );
-      expect(await fs.readFile(databasePath)).toEqual(before);
+      expect(before.equals(await fs.readFile(databasePath))).toBe(true);
     }
   });
 

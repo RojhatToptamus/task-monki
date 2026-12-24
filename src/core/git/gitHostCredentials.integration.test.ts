@@ -356,6 +356,7 @@ describe('An agent\'s Git host credentials on This computer', () => {
     await fs.writeFile(path.join(home, '.gitconfig'), helperConfig);
     await fs.writeFile(path.join(home, '.config', 'gh', 'hosts.yml'), `github.com:\n    user: octo-tester\n    oauth_token: ${token}\n`);
     setEnvironment('HOME', home);
+    setEnvironment('XDG_CONFIG_HOME', path.join(home, '.config'));
     setEnvironment('GIT_CONFIG_GLOBAL', path.join(home, '.gitconfig'));
     // gh's own search for its sign-ins: GH_CONFIG_DIR, then XDG_CONFIG_HOME/gh, then ~/.config/gh.
     const gh = await writeNodeExecutable(path.join(root, 'bin'), 'gh', `
