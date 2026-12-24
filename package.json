@@ -102,7 +102,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.4",
     "7zip-bin": "5.2.0",
-    "electron": "^43.2.0",
+    "electron": "^43.8.1",
     "electron-builder": "^26.15.3",
     "esbuild": "0.28.1",
     "jsdom": "^26.1.0",
