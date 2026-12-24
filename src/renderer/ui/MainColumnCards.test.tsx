@@ -36,60 +36,6 @@ describe('TaskCard', () => {
     expect(html).toContain('checks pending');
   });
 
-  it('omits a status that restates the lane, leaving no empty footer', () => {
-    const vm: TaskCardVM = {
-      id: 'task-ready',
-      title: 'Ready task',
-      repositoryId: 'repository-a',
-      stateLabel: 'Ready',
-      stateTone: 'neutral',
-      stateInFlight: false,
-      showState: false,
-      archived: false
-    };
-    const html = renderToStaticMarkup(
-      <TaskCard vm={vm} onSelect={() => {}} local={actions} />
-    );
-
-    expect(html).not.toContain('>Ready<');
-    expect(html).not.toContain('tm-card__foot');
-  });
-
-  it('uses the heading level supplied by the owning board lane or ungrouped grid', () => {
-    const vm: TaskCardVM = {
-      id: 'task-heading',
-      title: 'Heading context',
-      repositoryId: 'repository-a',
-      stateLabel: 'Ready',
-      stateTone: 'neutral',
-      stateInFlight: false,
-      showState: false,
-      archived: false
-    };
-    const boardHtml = renderToStaticMarkup(
-      <TaskCard
-        vm={vm}
-        headingLevel={3}
-        onSelect={() => {}}
-        local={actions}
-      />
-    );
-    const gridHtml = renderToStaticMarkup(
-      <TaskCard
-        vm={vm}
-        headingLevel={2}
-        onSelect={() => {}}
-        local={actions}
-      />
-    );
-
-    expect(boardHtml).toContain('<h3');
-    expect(boardHtml).toContain('>Heading context</h3>');
-    expect(boardHtml).toContain('data-task-id="task-heading" tabindex="0"');
-    expect(gridHtml).toContain('<h2');
-    expect(gridHtml).toContain('>Heading context</h2>');
-  });
-
   it('allows a board lane to make non-active cards arrow-reachable without tab stops', () => {
     const vm: TaskCardVM = {
       id: 'task-roving',

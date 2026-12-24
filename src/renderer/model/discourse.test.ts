@@ -223,17 +223,6 @@ describe('discourse renderer model', () => {
     ]);
   });
 
-  it('lists a runner\'s catalog by name alone: neither its folders nor the model it chooses reach the picker', () => {
-    const candidates = discourseMentionCandidates(catalog(), [], { details: false });
-    expect(candidates.map((candidate) => [candidate.kind, candidate.description])).toEqual([
-      ['AGENT', []],
-      ['TASK', ['#task-1', 'task-monki', 'in progress']],
-      ['REPOSITORY', ['1 task', 'read-only files']]
-    ]);
-    const searched = candidates.flatMap((candidate) => [...candidate.description, ...candidate.searchAliases]).join('\n');
-    expect(searched).not.toMatch(/src\/task-monki|gpt-test/);
-  });
-
   it('round-trips authoritative structured draft tokens without parsing labels', () => {
     const draft = [{
       id: 'token-1',

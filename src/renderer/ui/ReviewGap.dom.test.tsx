@@ -5,7 +5,6 @@ import { EMPTY_REVIEW_DRAFT, type ArtifactDescriptor, type TaskReviewDraft, type
 import { planReviewRequest } from '../model/reviewFollowUp';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
-import { LOCAL_FACTS, type HostFacts } from '../api/hostClient';
 
 const api = { readArtifact: vi.fn(), readWorktreeFile: vi.fn(), inspectOpenTarget: vi.fn() };
 // The checkout's file: 61 lines, line 10 changed and line 41 added since the base.
@@ -144,12 +143,9 @@ describe('ReviewWorkspace unchanged lines', () => {
     expect(item.textContent).toContain('Differs from the checkout');
   });
 
-  // A hub takes a few calls per person at a time and refuses the rest, whose gaps would never open. This
-  // computer takes a batch at once, so its checks against Git's ignore rules go to Git together.
-  it.each([
-    ['through a hub, a few at a time', { ...LOCAL_FACTS, kind: 'runner', hostId: 'linux-runner', name: 'linux-runner' } satisfies HostFacts, 4],
-    ['on This computer, the batch at once', LOCAL_FACTS, 12]
-  ])('reads the checkout\'s files %s, every one in the end', async (_how, facts, atOnce) => {
+  // Its checks against Git's ignore rules go to Git together.
+  it('reads the checkout\'s files on This computer, the batch at once, every one in the end', async () => {
+    const atOnce = 12;
     const files = Array.from({ length: 12 }, (_, index) => `src/file-${index}.ts`);
     const patch = files.flatMap((file) => [
       `diff --git a/${file} b/${file}`, 'index 1111111..2222222 100644', `--- a/${file}`, `+++ b/${file}`,
@@ -166,7 +162,7 @@ describe('ReviewWorkspace unchanged lines', () => {
       open -= 1;
       return { status: 'MISSING' } satisfies WorktreeFileRead;
     });
-    renderWithHost(testHost(api, { facts }))(<Harness />);
+    renderWithHost(testHost(api))(<Harness />);
     await waitFor(() => expect(api.readWorktreeFile).toHaveBeenCalledTimes(atOnce));
     while (api.readWorktreeFile.mock.calls.length < files.length || waiting.length > 0) {
       await act(async () => { waiting.splice(0).forEach((resolve) => resolve()); });

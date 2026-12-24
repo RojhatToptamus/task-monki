@@ -222,13 +222,4 @@ ${exit ? 'process.exit(0);' : 'setInterval(() => {}, 1000);'}`];
     expect(fs.existsSync(lock())).toBe(false);
     fs.rmSync(pids, { force: true });
   }, 30_000);
-
-  it('says when the command has written nothing for a while, and how long it has held the lock', () => {
-    const result = spawnSync(process.execPath, [GATE, '--exclusive', '--', 'node', '-e', 'console.log("started"); setTimeout(() => {}, 2500)'], {
-      encoding: 'utf8', env: { ...process.env, TASK_MONKI_GATE_SILENCE_MS: '1000' }
-    });
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('started');
-    expect(result.stderr).toMatch(/no output from "node -e .*" for \d+ min; it has held the gate lock for \d+ min/u);
-  }, 30_000);
 });

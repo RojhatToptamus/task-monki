@@ -19,12 +19,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, '.local', 'gate');
 
 /**
- * Test workers for the main suite, measured on a 14-core Mac with the suite alone: 2 workers
- * 692 s, 4 workers 387 s, 8 workers 409 s with 32 failed tests, 12 workers 463 s with
- * failures. The tests do real Git, process and SQLite work, and under that load a SQLite
- * commit takes 6 to 58 ms instead of 0.25 ms: past 4 workers the disk, not the cores, sets
- * the pace, and time limits start to fail. `vite.config.ts` keeps 2 for a plain `npm test`,
- * which runs without the gate's lock beside other sessions.
+ * Test workers for the main suite, measured on a 14-core Mac with the suite alone: 4 workers
+ * 176 s, 6 workers 199 s with a failed test. The tests do real Git, process and SQLite work:
+ * past 4 workers the disk, not the cores, sets the pace, and time limits start to fail.
+ * `vite.config.ts` keeps 2 for a plain `npm test`, which runs without the gate's lock beside
+ * other sessions.
  */
 export function workerBudget(cores) {
   return cores >= 8 ? 4 : 2;

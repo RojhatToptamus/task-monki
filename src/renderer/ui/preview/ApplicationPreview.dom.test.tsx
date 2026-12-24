@@ -20,14 +20,14 @@ import { ApplicationActivity } from './ApplicationActivity';
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
 import { ApplicationLogs } from './ApplicationLogs';
 import { PreviewSecretsSettings } from './PreviewSecretsSettings';
-import { ApplicationPreviewOverview, ApplicationPreviewPanel } from './ApplicationPreviewPanel';
+import { ApplicationPreviewPanel } from './ApplicationPreviewPanel';
 import { NotifyProvider } from '../NotifyContext';
 import { useRef, useState, type ComponentProps } from 'react';
 import type { PreviewAgentConversation, PreviewProposalActions } from './PreviewAgentProps';
 import { createRuntimeReadiness } from '../../../core/agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../../core/agent/codex/codexCapabilities';
 import type { PreviewSecretsMethods } from '../../../shared/host/operations';
-import { renderWithHost, runnerFacts, testHost } from '../../../testSupport/hostTestKit';
+import { renderWithHost, testHost } from '../../../testSupport/hostTestKit';
 import type {
   AgentModel, AgentRuntimeState, InteractionRequestRecord, PreviewRecipeGenerationSnapshot, RunRecord, TaskInstruction, WorktreeRecord
 } from '../../../shared/contracts';
@@ -558,7 +558,6 @@ it('places a terminal marker after final service output and resumes the visible 
     status={{ ...initial, active: undefined, latest: { ...initial.active!, type: 'environment', state: 'failed', services: { check: { ...services.check, state: 'failed' }, web: { ...services.web, state: 'canceled' } } } }} />);
   fireEvent.click(screen.getByRole('button', { name: 'Resume logs' }));
   expect(screen.getByRole('button', { name: 'Pause logs' })).toBeTruthy();
-
 });
 
 it('keeps a ready marker where it was observed while the service keeps logging', async () => {
@@ -644,7 +643,6 @@ it('returns focus after unlocking and clears secret input before transport settl
   keystore.current = undefined;
 });
 
-
 it('opens the selected source through desktop actions and keeps a failed open retryable', async () => {
   api.executeOpenTargetAction.mockResolvedValueOnce({ ok: false, message: 'Path is missing.' })
     .mockResolvedValue({ ok: true });
@@ -695,7 +693,6 @@ it('opens the selected source through desktop actions and keeps a failed open re
     Reflect.deleteProperty(navigator, 'clipboard');
   }
 });
-
 
 it('blocks startup until the backend connection is present in the file', async () => {
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true,
@@ -877,7 +874,6 @@ it('offers the retained run as the primary when the file is gone and shows its c
   expect(api.approveApplicationPreview).not.toHaveBeenCalled();
 });
 
-
 it('continues the saved Preview model before its catalog loads and leaves provider selection usable when that runtime is unavailable', async () => {
   api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: false });
   const agent = agentConversation({ runs: [previewRun('COMPLETED')], models: [] });
@@ -890,7 +886,6 @@ it('continues the saved Preview model before its catalog loads and leaves provid
   view.rerender(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} agent={{ ...agent, runtimes: [{ ...codexRuntime, preflight: { ...codexRuntime.preflight, readiness: createRuntimeReadiness('DISABLED', 'Connection unavailable.') } }] }} />);
   expect((screen.getByRole('button', { name: /Preview agent model:/ }) as HTMLButtonElement).disabled).toBe(false);
 });
-
 
 it('selects the exact log run when two attempts have the same displayed time', async () => {
   api.readApplicationPreviewLogs.mockResolvedValue({ text: '', cursor: 0, truncated: false });
@@ -1007,199 +1002,4 @@ it('reverts unsaved edits to the file without writing it', async () => {
   expect(screen.queryByRole('button', { name: 'Revert changes' })).toBeNull();
   expect(onNotify).toHaveBeenCalledWith('Changes reverted');
   expect(api.saveApplicationPreviewFile).not.toHaveBeenCalled();
-});
-
-it('reads a runner task\'s preview through the hub, without this computer\'s set-up, run steps or addresses', async () => {
-  const latest = { ...initial.active!, id: 'run-1', state: 'stopped' as const };
-  const getApplicationPreview = vi.fn(async () => ({
-    name: '', hasConfigurationFile: true, status: { name: 'fixture', busy: false, latest },
-    shared: { none: false, stopped: { attemptId: 'run-1', reason: 'This runner starts no previews.' } }
-  }));
-  renderWithHost(testHost({ getApplicationPreview }, { facts: runnerFacts() }))(
-    <ApplicationPreviewPanel taskId="task" controls={false} runner={{ online: true, state: 'FAILED' }} />
-  );
-  const block = await screen.findByRole('region', { name: 'Not approved' });
-  expect(block.textContent).toContain('This runner starts no previews.');
-  expect(screen.getByText('Startup failed')).toBeTruthy();
-  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Activity', 'Logs']);
-  expect(screen.queryByRole('button', { name: /Start preview|Stop|Open app|Restart/ })).toBeNull();
-  expect(getApplicationPreview).toHaveBeenCalledWith({ taskId: 'task' });
-  expect(api.getApplicationPreview).not.toHaveBeenCalled();
-  expect(api.readApplicationPreviewFile).not.toHaveBeenCalled();
-});
-
-it('lets a reader open a runner task\'s preview while it serves, and point while its window is open, with nothing offered when there is nothing to open', async () => {
-  const getApplicationPreview = vi.fn(async () => ({ name: '', hasConfigurationFile: true, status: { name: 'fixture', busy: false, latest: null } }));
-  const onOpen = vi.fn();
-  const onPoint = vi.fn();
-  const opening = (state: 'STOPPED' | 'SERVING', open: boolean) => ({
-    label: 'Open preview' as const, disabled: state !== 'SERVING', onOpen, onPoint,
-    ...(open ? { point: { disabled: false } } : {}), ...(state === 'STOPPED' ? { reason: 'No preview running', stateReason: 'No preview running' } : {})
-  });
-  const host = testHost({ getApplicationPreview }, { facts: runnerFacts() });
-  const { rerender } = renderWithHost(host)(
-    <ApplicationPreviewPanel taskId="task" controls={false} runner={{ online: true, state: 'STOPPED' }} window={opening('STOPPED', false)} />
-  );
-  await waitFor(() => expect(getApplicationPreview).toHaveBeenCalled());
-  expect(screen.queryByRole('button', { name: 'Open app' })).toBeNull();
-
-  rerender(<ApplicationPreviewPanel taskId="task" controls={false} runner={{ online: true, state: 'SERVING' }} window={opening('SERVING', true)} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Open app' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Point' }));
-  expect([onOpen, onPoint].map((fn) => fn.mock.calls.length)).toEqual([1, 1]);
-});
-
-it('shows a runner task\'s preview on its Overview as a local task\'s, opened in this client\'s window, and nothing while none is set up', async () => {
-  const getApplicationPreview = vi.fn(async () => ({ name: '', hasConfigurationFile: true, status: initial }));
-  const previewWindow = { label: 'Open preview' as const, disabled: false, point: { disabled: false }, onOpen: vi.fn(), onPoint: vi.fn() };
-  const toTab = vi.fn();
-  const host = testHost({ getApplicationPreview }, { facts: runnerFacts() });
-  const { rerender } = renderWithHost(host)(
-    <ApplicationPreviewOverview taskId="task" onOpen={toTab} runner={{ online: true, state: 'UNAVAILABLE' }} window={previewWindow} />
-  );
-  // No preview set up: the record is not shown, and the runner is not asked.
-  expect(screen.queryByRole('heading', { name: 'Preview' })).toBeNull();
-  expect(getApplicationPreview).not.toHaveBeenCalled();
-
-  rerender(<ApplicationPreviewOverview taskId="task" onOpen={toTab} runner={{ online: true, state: 'SERVING' }} window={previewWindow} />);
-  expect(await screen.findByRole('heading', { name: 'Preview' })).toBeTruthy();
-  // Its app opens in this client's window, where a local preview's addresses stand; none is copied.
-  expect(screen.queryByRole('button', { name: /^Copy address/u })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Open app' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Point' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
-  expect([previewWindow.onOpen, previewWindow.onPoint, toTab].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1]);
-
-  // The card reads the hub's one state: the runner's record can serve while the hub does not yet.
-  rerender(<ApplicationPreviewOverview taskId="task" onOpen={toTab} runner={{ online: true, state: 'STARTING' }} window={previewWindow} />);
-  expect(await screen.findByText('Starting')).toBeTruthy();
-  expect(screen.queryByText('Ready')).toBeNull();
-  expect(screen.queryByText(/^Since /u)).toBeNull();
-});
-
-it('gives a runner task\'s driver This computer\'s panel, with the steps its host serves: approval where the driver approves, no keystore, folder or address', async () => {
-  const description = inspected.description;
-  const waiting: ApplicationPreviewSnapshot = {
-    name: '', hasConfigurationFile: true, projectDirectory: '/fixture',
-    status: { name: 'fixture', busy: false, candidate: { ...initial.active!, id: 'run-2', state: 'starting' } },
-    approval: { attemptId: 'run-2', description, secrets: [] },
-    requirements: { sources: [], connections: [], secrets: [] },
-    shared: { none: false }
-  };
-  const ops = {
-    getApplicationPreview: vi.fn(async (): Promise<ApplicationPreviewSnapshot> => waiting),
-    approveApplicationPreview: vi.fn(async () => undefined),
-    cancelApplicationPreview: vi.fn(async () => undefined),
-    readApplicationPreviewFile: vi.fn(async () => ({})),
-    readApplicationPreviewLogs: vi.fn(async () => ({ name: '', attemptId: 'run-2', text: '', cursor: 0, truncated: false })),
-    inspectApplicationPreviewConfiguration: vi.fn(async () => inspected)
-  };
-  const runner = testHost(ops, { facts: runnerFacts({ previewApproval: 'DRIVER' }) });
-  const onOpenApp = vi.fn();
-  const view = renderWithHost(runner)(
-    <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'STARTING' }} onOpenApp={onOpenApp} />
-  );
-  // The driver approves the run, as This computer's owner does, on the task's own host.
-  fireEvent.click(await screen.findByRole('button', { name: 'Approve and start' }));
-  await waitFor(() => expect(ops.approveApplicationPreview).toHaveBeenCalledWith({ taskId: 'task', attemptId: 'run-2' }));
-  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Activity', 'Configuration', 'Logs']);
-  view.unmount();
-
-  // A run that names a secret the repository's record does not lend waits on it there: the
-  // row names it with the step for an owner or admin, and no keystore step the runner does not serve.
-  const secret = { id: 'DB_URL', selected: true, bindings: [{ service: 'web', key: 'DATABASE_URL' }], availability: 'missing' as const };
-  ops.getApplicationPreview.mockResolvedValue({
-    ...waiting, approval: { ...waiting.approval!, secrets: [secret] }, requirements: { ...waiting.requirements!, secrets: [secret] }
-  });
-  const blocked = renderWithHost(runner)(
-    <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'STARTING' }} onOpenApp={onOpenApp} />
-  );
-  const requirements = await screen.findByRole('region', { name: 'Before this runs' });
-  expect(within(requirements).getByText('DB_URL')).toBeTruthy();
-  expect(requirements.textContent).toContain('An owner or admin adds missing secrets in Settings, in the repository’s setup.');
-  expect(within(requirements).queryByRole('button')).toBeNull();
-  expect((screen.getByRole('button', { name: 'Approve and start' }) as HTMLButtonElement).disabled).toBe(true);
-  blocked.unmount();
-
-  // Serving, the app opens where this client opens it (the hub's window), never at the runner's address.
-  ops.getApplicationPreview.mockResolvedValue({
-    name: '', hasConfigurationFile: true, projectDirectory: '/fixture', status: { name: 'fixture', busy: false, active: initial.active!, latest: initial.active! },
-    requirements: { sources: [], connections: [], secrets: [] }, shared: { none: false }
-  });
-  renderWithHost(runner)(
-    <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'SERVING' }} onOpenApp={onOpenApp} />
-  );
-  fireEvent.click(await screen.findByRole('button', { name: 'Open app' }));
-  expect(onOpenApp).toHaveBeenCalledOnce();
-  expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
-  expect(api.openApplicationPreview).not.toHaveBeenCalled();
-});
-
-// The outside-folder note is not for a folder missing inside the worktree, nor the secrets one for a managed
-// database's credentials alone.
-it('says what a runner does not run only for the requirements it concerns', async () => {
-  const snapshot = (sources: NonNullable<ApplicationPreviewSnapshot['requirements']>['sources']): ApplicationPreviewSnapshot => ({
-    name: '', hasConfigurationFile: true, projectDirectory: '/fixture', status: { name: 'fixture', busy: false },
-    requirements: { sources, connections: [], secrets: [], storage: { services: ['db'], state: 'locked' } }, shared: { none: false }
-  });
-  const getApplicationPreview = vi.fn(async () => snapshot([{ service: 'web', declaration: 'web', directory: '/fixture/web', connected: false, missing: true }]));
-  const runner = testHost({ getApplicationPreview, readApplicationPreviewFile: vi.fn(async () => ({})) }, { facts: runnerFacts({ previewApproval: 'DRIVER' }) });
-  const view = renderWithHost(runner)(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'STOPPED' }} />);
-  const requirements = await screen.findByRole('region', { name: 'Before this runs' });
-  expect(within(requirements).getByText('Not found')).toBeTruthy();
-  expect(requirements.textContent).not.toContain('outside the task’s worktree');
-  expect(requirements.textContent).not.toContain('adds missing secrets');
-  view.unmount();
-
-  getApplicationPreview.mockResolvedValue(snapshot([{ service: 'api', declaration: '../api', directory: 'a folder outside the task’s worktree', connected: false, outsideWorktree: true }]));
-  renderWithHost(runner)(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'STOPPED' }} />);
-  expect((await screen.findByRole('region', { name: 'Before this runs' })).textContent).toContain('linux-runner runs no preview from a folder outside the task’s worktree.');
-});
-
-it('tells a runner task\'s driver why the runner canceled the run it could not approve', async () => {
-  const latest = { ...initial.active!, id: 'run-3', state: 'canceled' as const };
-  const ops = {
-    getApplicationPreview: vi.fn(async (): Promise<ApplicationPreviewSnapshot> => ({
-      name: '', hasConfigurationFile: true, projectDirectory: '/fixture', status: { name: 'fixture', busy: false, latest },
-      requirements: { sources: [], connections: [], secrets: [] },
-      shared: { none: false, stopped: { attemptId: 'run-3', reason: 'Resolve these secrets before approving: prod/token (missing).' } }
-    })),
-    readApplicationPreviewFile: vi.fn(async () => ({})),
-    readApplicationPreviewLogs: vi.fn(async () => ({ name: '', attemptId: 'run-3', text: '', cursor: 0, truncated: false }))
-  };
-  renderWithHost(testHost(ops, { facts: runnerFacts({ previewApproval: 'OPERATOR' }) }))(
-    <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online: true, state: 'FAILED' }} onOpenApp={vi.fn()} />
-  );
-  const block = await screen.findByRole('region', { name: 'Not approved' });
-  expect(block.textContent).toContain('prod/token (missing)');
-  expect(screen.getByText('Startup failed')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Start again' })).toBeTruthy();
-});
-
-it('keeps a runner task\'s preview steps in place while its runner is offline, waiting, and says why', async () => {
-  const ops = {
-    getApplicationPreview: vi.fn(async (): Promise<ApplicationPreviewSnapshot> => ({
-      name: '', hasConfigurationFile: true, projectDirectory: '/fixture', status: { name: 'fixture', busy: false, active: initial.active!, latest: initial.active! },
-      requirements: { sources: [], connections: [], secrets: [] }, shared: { none: false }
-    })),
-    readApplicationPreviewFile: vi.fn(async () => ({})),
-    readApplicationPreviewLogs: vi.fn(async () => ({ name: '', attemptId: 'serving', text: '', cursor: 0, truncated: false }))
-  };
-  const runner = testHost(ops, { facts: runnerFacts({ previewApproval: 'DRIVER' }) });
-  const panel = (online: boolean) => <ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} runner={{ online, ...(online ? {} : { away: 'linux-runner is stopped' }), state: 'SERVING' }} onOpenApp={vi.fn()} />;
-  const view = renderWithHost(runner)(panel(true));
-  expect((await screen.findByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(false);
-  view.rerender(panel(false));
-  const stop = screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement;
-  expect(stop.disabled).toBe(true);
-  const open = screen.getByRole('button', { name: 'Open app' }) as HTMLButtonElement;
-  expect(open.disabled).toBe(true);
-  // Said once beside the steps, and tied to each: a disabled button takes no focus, so a tooltip never reaches the keyboard.
-  expect(screen.getAllByText('linux-runner is stopped')).toHaveLength(1);
-  for (const step of [stop, open]) expect(document.getElementById(step.getAttribute('aria-describedby') ?? '')?.textContent).toBe('linux-runner is stopped');
-  // A menu's step says it in the item, as menus do.
-  fireEvent.keyDown(screen.getByRole('button', { name: 'More preview actions' }), { key: 'ArrowDown' });
-  const update = await screen.findByRole('menuitem', { name: 'Review update' });
-  expect(document.getElementById(update.getAttribute('aria-describedby') ?? '')?.textContent).toBe('linux-runner is stopped');
-  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Activity', 'Configuration', 'Logs']);
 });

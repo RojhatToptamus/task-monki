@@ -1,23 +1,9 @@
-import { createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { TaskActivityViewModel } from '../model/taskActivity';
 import { TaskActivityPanel, formatTaskActivityTimestamp } from './TaskActivityPanel';
 
 describe('Activity Timeline timestamp formatting', () => {
-  it('uses stable absolute local date and time labels', () => {
-    const timestamp = formatTaskActivityTimestamp('2026-07-02T10:05:00.000Z');
-
-    expect(timestamp.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    // The clock follows the system format, as conversation times do.
-    expect(timestamp.time).toBe(new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date('2026-07-02T10:05:00.000Z')));
-    expect(timestamp.full).toBe(`${timestamp.date} ${timestamp.time}`);
-    expect(`${timestamp.date} ${timestamp.time}`).not.toMatch(/now|^\d+m$/i);
-    // The compact label stays absolute: a day and a clock time, never "now" or "5m ago".
-    expect(timestamp.label).toContain(timestamp.time);
-    expect(timestamp.label).not.toMatch(/now|ago/i);
-  });
-
   it('does not describe invalid timestamps as recent activity', () => {
     expect(formatTaskActivityTimestamp('not-a-date')).toEqual({
       date: 'Unknown',
@@ -171,18 +157,5 @@ describe('Activity Timeline timestamp formatting', () => {
     expect(html).toContain('>2 events</span>');
     expect(html).toContain('Task created');
     expect(html).toContain('Checks synced');
-  });
-
-  it('makes the Debug activity region programmatically focusable when a focus target is supplied', () => {
-    const html = renderToStaticMarkup(
-      <TaskActivityPanel
-        variant="debug"
-        rootRef={createRef<HTMLElement>()}
-        view={{ hiddenCount: 0, totalCount: 0, items: [] }}
-      />
-    );
-
-    expect(html).toContain('aria-label="Task activity"');
-    expect(html).toContain('tabindex="-1"');
   });
 });

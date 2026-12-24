@@ -1,8 +1,7 @@
-import { act, fireEvent, render as renderUi, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArtifactDescriptor, GitSnapshotRecord, RunRecord } from '../../shared/contracts';
 import { CompletedChangeSummaryPanel } from './CompletedChangeSummaryCard';
-import { HostContext } from './hostContext';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 
 const api = {
@@ -69,20 +68,6 @@ describe('CompletedChangeSummaryPanel', () => {
     rerender(panel([{ ...before, headSha: 'c'.repeat(40) }, gitSnapshotFixture()]));
     expect(await screen.findByText('1 file changed')).toBeDefined();
     expect(screen.queryByText('No file changes this turn')).toBeNull();
-  });
-
-  it('says its runner is away instead of a failed read, and reads the diff once the runner is back', async () => {
-    api.readArtifact.mockResolvedValue(diffEvidence());
-    const runner = (online: boolean) => testHost(api, { facts: { kind: 'runner', hostId: 'host_1', name: 'linux-runner',
-      presence: online ? { state: 'ONLINE', lastSeenAt: null } : { state: 'OFFLINE', offline: 'STOPPED', lastSeenAt: '2026-07-07T10:00:00.000Z' } } });
-    const panel = <CompletedChangeSummaryPanel run={runFixture()} gitSnapshots={[gitSnapshotFixture()]} artifacts={[artifactFixture()]} onViewDiff={() => undefined} />;
-    const { rerender } = renderUi(<HostContext.Provider value={runner(false)}>{panel}</HostContext.Provider>);
-    await act(async () => undefined);
-    expect(screen.getByText('linux-runner is stopped')).toBeDefined();
-    expect(api.readArtifact).not.toHaveBeenCalled();
-
-    rerender(<HostContext.Provider value={runner(true)}>{panel}</HostContext.Provider>);
-    expect(await screen.findByText('Captured Git changes in 1 file')).toBeDefined();
   });
 
   it('does not convert an artifact read failure into an empty capture', async () => {

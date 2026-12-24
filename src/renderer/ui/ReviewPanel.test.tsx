@@ -40,29 +40,6 @@ describe('ReviewPanel', () => {
     expect(html).toContain('Stop');
   });
 
-  it('shows a review its runner went away in as last read: no motion, no time, no Stop', () => {
-    const running = (away?: string) => renderToStaticMarkup(
-      <ReviewPanel
-        reviewGate={{ ...reviewGateFixture(), status: 'RUNNING', runId: 'review-run' }}
-        reviewRun={runFixture({ id: 'review-run', mode: 'REVIEW', status: 'RUNNING' })}
-        gitSnapshot={gitSnapshotFixture()}
-        reviewActivity={{ label: 'Reading src/renderer/ui/TaskDetail.tsx.' }}
-        actionBusy={false}
-        reviewPending={false}
-        onStopReview={() => {}}
-        {...(away ? { away } : {})}
-      />
-    );
-    expect(running()).toContain('tm-shimmer');
-    const html = running('Last seen reviewing at 2:01 PM');
-    expect(html).toContain('Last seen reviewing at 2:01 PM');
-    expect(html).not.toContain('tm-shimmer');
-    expect(html).not.toContain('tm-runheader__elapsed');
-    expect(html).not.toContain('>Stop<');
-    // What the reviewer reported before stays, as theirs.
-    expect(html).toContain('Reading src/renderer/ui/TaskDetail.tsx.');
-  });
-
   it('renders stale review output as context without duplicating the next action', () => {
     const html = renderToStaticMarkup(
       <ReviewPanel

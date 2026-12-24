@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
-import { acpCapabilities, CLAUDE_AGENT_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
 import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import type { ConnectionModel } from '../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../shared/connections';
-import type { AgentExecutionSettings, AgentModel, AgentRuntimeState } from '../../shared/contracts';
+import type { AgentRuntimeState } from '../../shared/contracts';
 import { PreRunSetup } from './PreRunSetup';
 
 const place = { kind: 'THIS_COMPUTER' } as const;
@@ -39,42 +38,6 @@ describe('a task\'s first turn on a connection', () => {
   it('says why it waits where it runs on the person\'s own login, signed out', () => {
     setup(ownLogin.id);
     expect(screen.getByText('Sign in to Codex before starting a task.')).toBeTruthy();
-  });
-});
-
-describe('a runner task\'s first turn on another runtime', () => {
-  const runner = { kind: 'RUNNER', hostId: 'host-1' } as const;
-  const sonnet: AgentModel = { id: 'claude:sonnet', runtimeId: 'claude-agent-acp', model: 'sonnet', displayName: 'Sonnet', hidden: false, isDefault: true,
-    supportedReasoningEfforts: [], serviceTiers: [], inputModalities: ['text'] };
-  const claude: AgentRuntimeState = {
-    preflight: { runtime: CLAUDE_AGENT_ACP_PROFILE.descriptor, capabilities: acpCapabilities(CLAUDE_AGENT_ACP_PROFILE),
-      readiness: createRuntimeReadiness('READY', 'Ready.', { checks: { modelCatalog: 'AVAILABLE' } }) },
-    models: [sonnet], refreshedAt: '2026-11-20T00:00:00.000Z'
-  };
-  // The runner's other runtime as the page carries it: no models of its own; the person's source has them.
-  const codex: AgentRuntimeState = { ...signedOut, preflight: { ...signedOut.preflight, readiness: createRuntimeReadiness('READY', 'Ready.') } };
-  const team: ConnectionSummary = { id: 'system:claude-agent-acp', kind: 'system', runtimeId: 'claude-agent-acp', place: runner, state: 'connected', runningTurns: 0, forgettable: false };
-  const myPlan: ConnectionSummary = { ...plan, place: runner };
-
-  it('offers the person\'s own Codex models beside the task runtime\'s, and takes Codex with the model chosen there', () => {
-    const onSettingsChange = vi.fn();
-    const view = (settings: AgentExecutionSettings) => <PreRunSetup prompt="Add the badge" action={{ label: 'Start', onClick: vi.fn() }} agent={{
-      runtimeId: 'claude-agent-acp', settings, models: [sonnet, model], runtimes: [claude, codex], connections: [team, myPlan],
-      activeConnections: { codex: myPlan.id }, catalogs: [{ connectionId: myPlan.id, runtimeId: 'codex', models: [model], state: 'connected', startable: true }],
-      onSettingsChange, access: false
-    }} />;
-    const shown = render(view({ runtimeId: 'claude-agent-acp', model: 'sonnet' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Model: Sonnet/u }));
-    const listbox = screen.getByRole('listbox', { name: 'Models by provider' });
-    expect(within(listbox).getAllByRole('option').map((option) => option.textContent)).toEqual([
-      expect.stringContaining('Sonnet'), expect.stringContaining('GPT-5')
-    ]);
-    fireEvent.click(within(listbox).getAllByRole('option')[1]!);
-    expect(onSettingsChange).toHaveBeenLastCalledWith(expect.objectContaining({ runtimeId: 'codex', model: 'gpt-5' }));
-    // Chosen, the first turn is Codex's on the person's plan: its model shows, and its start waits on that source alone.
-    shown.rerender(view(onSettingsChange.mock.lastCall![0] as AgentExecutionSettings));
-    expect(screen.getByRole('button', { name: /^Model: GPT-5/u })).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

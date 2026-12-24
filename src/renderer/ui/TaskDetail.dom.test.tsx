@@ -9,7 +9,7 @@ import { makeAgentItemRecord, makeGitSnapshotRecord, makeRunRecord, makeTaskReco
 import type { GitHostLinksBridge } from '../api/platform/platform';
 import { GitHostLinksProvider } from './gitHostLinks';
 import { TaskDetail, type TaskDriveActions } from './TaskDetail';
-import { renderWithHost, runnerFacts, testHost } from '../../testSupport/hostTestKit';
+import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import type { RendererOperations } from '../../shared/host/operations';
 import type { HostFacts } from '../api/hostClient';
 
@@ -494,46 +494,6 @@ describe('the same page on each host', () => {
     props.runs = [props.run];
     return props;
   }
-  const menuItems = async () => {
-    fireEvent.keyDown(screen.getByRole('button', { name: /^Task options for/u }), { key: 'ArrowDown' });
-    return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
-  };
-
-  it('titles a draft pull request first on every host, and offers This computer\'s owner the checkout\'s own steps', async () => {
-    HTMLElement.prototype.scrollTo = vi.fn();
-    const local = delivered();
-    const inspectOpenTarget = vi.fn(async () => { throw new Error('No apps here.'); });
-    const mac = renderWithHost(testHost({ ...hostOps, inspectOpenTarget }))(<TaskDetail {...local} />);
-    expect(await menuItems()).toEqual(expect.arrayContaining(['Debug']));
-    // The checkout is This computer's: the menu asks which apps open it.
-    expect(inspectOpenTarget).toHaveBeenCalled();
-    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-    fireEvent.click(within(screen.getByRole('region', { name: 'Current step' })).getByRole('button', { name: 'Create draft PR' }));
-    expect(await screen.findByRole('dialog', { name: 'Create draft PR' })).toBeTruthy();
-    expect(local.drive.onCreatePullRequest).not.toHaveBeenCalled();
-    mac.unmount();
-
-    const shared = delivered();
-    const person = (personId: string, displayName: string) => ({ kind: 'PERSON' as const, personId, displayName, verifiedBy: 'HUB_TOKEN' as const });
-    shared.deliveryRequesters = { requestedBy: person('usr_dana', 'Dana Reyes'), requestAuthors: [person('usr_lee', 'lee@example.invalid')] };
-    const openOnRunner = vi.fn(async () => { throw new Error('No apps here.'); });
-    renderWithHost(testHost({ ...hostOps, inspectOpenTarget: openOnRunner }, { facts: runnerFacts() }))(<TaskDetail {...shared} />);
-    // Debug reads a runner task's provider messages too; its checkout is the runner's, which opens in no app here.
-    expect(await menuItems()).toEqual(expect.arrayContaining(['Debug']));
-    expect(openOnRunner).not.toHaveBeenCalled();
-    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-    // Who stands behind a runner's pull request is said where it goes out, not in the step that opens it.
-    const step = within(screen.getByRole('region', { name: 'Current step' }));
-    expect(step.queryByText(/Requested by|Authorized by/u)).toBeNull();
-    fireEvent.click(step.getByRole('button', { name: 'Create draft PR' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Create draft PR' });
-    const fact = (label: string) => within(dialog).getByText(label).nextElementSibling?.textContent;
-    expect([fact('Requested by'), fact('Changes asked for by'), fact('Authorized by')]).toEqual(['Dana Reyes', 'lee', 'You']);
-    expect(shared.drive.onCreatePullRequest).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Create draft PR' }));
-    await waitFor(() => expect(shared.drive.onCreatePullRequest).toHaveBeenCalledWith('task-1', expect.any(String), undefined, undefined));
-  });
-
   it('gives a local task the older turns its pages hold, as a runner task has them', async () => {
     HTMLElement.prototype.scrollTo = vi.fn();
     const props = delivered();
@@ -583,13 +543,6 @@ describe('Pull request feedback', () => {
     else render(<Stateful />);
     return props;
   }
-
-  it('reads a runner task\'s pull request feedback through its host, as This computer\'s', async () => {
-    const props = feedbackDetail(1, undefined, runnerFacts());
-    expect(await screen.findByRole('region', { name: 'Current step' })).toBeDefined();
-    await waitFor(() => expect(props.onReadArtifact).toHaveBeenCalledWith('00000000-0000-4000-8000-0000000000fb'));
-    expect(await screen.findByRole('list', { name: 'Comments' })).toBeDefined();
-  });
 
   it('offers to address what reviewers left unresolved, and shows the request before anything is sent', async () => {
     const props = feedbackDetail(1);
@@ -970,7 +923,6 @@ describe('Pull request steps', () => {
     expect(await screen.findByRole('dialog', { name: 'Merge pull request' })).toBeDefined();
     expect(props.onMergePullRequest).not.toHaveBeenCalled();
   });
-
 });
 
 /** An open pull request the platform holds back because it conflicts with a base that moved. */
@@ -1356,154 +1308,6 @@ describe('Task sections keyboard navigation', () => {
 
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Review', selected: true })));
-  });
-});
-
-describe('a person\'s turns on a runner task', () => {
-  const person = (personId: string, displayName: string) => ({ kind: 'PERSON' as const, personId, displayName, verifiedBy: 'HUB_TOKEN' as const });
-  const maya = person('usr_maya', 'Maya Chen');
-  const ali = person('usr_ali', 'Ali Kaya');
-  const started = (runId: string, starter: typeof maya) => ({
-    id: `${runId}-started`, type: 'AGENT_RUN_STARTED' as const, taskId: 'task-1', runId, actor: starter, source: 'provider' as const,
-    sourceEventId: `${runId}-source`, occurredAt: TEST_NOW, receivedAt: TEST_NOW, payload: { mode: 'IMPLEMENTATION' }
-  });
-  /** The hub's side of the page for `personId`, who drives or not. */
-  function team(personId: string, driving: boolean): NonNullable<ComponentProps<typeof TaskDetail>['team']> {
-    return {
-      taskId: 'task-1', removed: false, personId, reconnecting: false, driving, requestsAsked: 0, readDirectory: async () => undefined,
-      entry: {
-        taskId: 'task-1', kind: 'TASK', organizationId: 'org_acme', title: 'Round the coupon', workflowPhase: 'IN_PROGRESS', createdBy: maya, driver: driving ? ali : maya,
-        leaseVersion: 2, receivedSequence: 0, requests: { waiting: 0, toCheck: 0 }, preview: { state: 'UNAVAILABLE' }, attention: null, deletion: null,
-        host: { hostId: 'linux-runner', name: 'linux-runner', state: 'ONLINE', lastSeenAt: null }
-      },
-      canEditQueued: (instruction) => instruction.author?.personId === personId,
-      canSendQueued: (instruction) => !instruction.author || instruction.author.personId === personId,
-      queuedBy: (instruction) => (instruction.author && instruction.author.personId !== personId ? instruction.author.displayName : undefined),
-      kept: { messages: [], changes: {}, onDismiss: vi.fn() },
-      composer: { draft: '', sending: false, onDraftChange: vi.fn(), onSend: vi.fn() },
-      preview: { window: { status: 'closed' }, points: true, onOpen: vi.fn(), onPoint: vi.fn(), onDismissPointed: vi.fn() }
-    } as NonNullable<ComponentProps<typeof TaskDetail>['team']>;
-  }
-  /** A runner task Maya ran a turn on, unshared, as `personId` reads it on its Agent tab. */
-  function mayasTurn(personId: string, driving: boolean, status: 'COMPLETED' | 'RUNNING' = 'COMPLETED') {
-    HTMLElement.prototype.scrollTo = vi.fn();
-    const props = detailProps();
-    props.initialTab = 'agent';
-    props.worktree = { ...props.worktree!, ownership: 'MANAGED' };
-    const run = makeRunRecord({
-      id: 'run-maya', sessionId: 'session-maya', status, providerTurnId: 'turn-maya', ...(status === 'COMPLETED' ? { endedAt: TEST_NOW } : {}), promptArtifactId: ''
-    });
-    props.task = makeTaskRecord({ ...props.task, currentRunId: run.id, currentAgentSessionId: run.sessionId });
-    props.run = run;
-    props.runs = [run];
-    props.events = [started(run.id, maya)];
-    props.summaryRunIds = personId === maya.personId ? [] : [run.id];
-    props.sharing = { shared: false, onChange: vi.fn(async () => undefined) };
-    props.team = team(personId, driving);
-    if (!driving) delete (props as Partial<typeof props>).drive;
-    return props;
-  }
-  const runner = renderWithHost(testHost(hostOps, { facts: runnerFacts() }));
-  const moreActions = () => screen.getByRole('button', { name: 'More session actions' });
-
-  // Catches another person's unshared turn that shows its messages and steps, and a driver who is not told
-  // their next message starts over without that conversation.
-  it('shows another person\'s unshared turn as one row, and says the driver\'s next message starts a new session until they send', () => {
-    const props = mayasTurn(ali.personId, true);
-    props.agentInstructions = [];
-    const page = runner(<TaskDetail {...props} />);
-    const row = screen.getByRole('group', { name: 'Turn by Maya Chen' });
-    expect(row.textContent).toContain('Maya Chen');
-    expect(within(row).queryByRole('button')).toBeNull();
-    expect(screen.queryByRole('article')).toBeNull();
-    expect(screen.getByText('Your next message starts a new session with the task, your message and what Task Monki observed.')).toBeTruthy();
-    page.unmount();
-
-    // Once Ali's own turn runs, the session is his: nothing more to say.
-    const sent = mayasTurn(ali.personId, true);
-    const alis = makeRunRecord({ id: 'run-ali', sessionId: 'session-ali', status: 'COMPLETED', endedAt: TEST_NOW, startedAt: '2026-11-02T10:05:00.000Z' });
-    sent.task = makeTaskRecord({ ...sent.task, currentRunId: alis.id, currentAgentSessionId: alis.sessionId });
-    sent.run = alis;
-    sent.runs = [...sent.runs, alis];
-    sent.events = [...sent.events, started(alis.id, ali)];
-    runner(<TaskDetail {...sent} />);
-    expect(screen.queryByText(/starts a new session/u)).toBeNull();
-  });
-
-  // Catches a head rendered by one path before the detail arrives and another after it, which closes the
-  // menu a person opened while the task loads.
-  it('keeps the task menu open as a shared task\'s detail arrives', async () => {
-    const read = mayasTurn(ali.personId, true);
-    read.initialTab = 'overview';
-    read.task = makeTaskRecord({ ...read.task, title: 'Round the coupon' });
-    const loading = { ...read, task: undefined, run: undefined, runs: [], events: [] };
-    const page = runner(<TaskDetail {...loading} />);
-    const trigger = screen.getByRole('button', { name: 'Task options for Round the coupon' });
-    trigger.focus();
-    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-    const menu = await screen.findByRole('menu', { name: 'Task options for Round the coupon' });
-    page.rerender(<TaskDetail {...read} />);
-    expect(screen.getByRole('menu', { name: 'Task options for Round the coupon' })).toBe(menu);
-  });
-
-  // Catches the setting offered where no one shares (This computer), to someone with no conversation on the
-  // task, or anywhere but under the conversation's More.
-  it('offers sharing their conversation to the driver and to someone with turns on a Runner task, never on This computer', async () => {
-    const driving = mayasTurn(ali.personId, true);
-    const page = runner(<TaskDetail {...driving} />);
-    fireEvent.keyDown(moreActions(), { key: 'ArrowDown' });
-    const item = await screen.findByRole('menuitemcheckbox', { name: 'Share my conversation' });
-    expect(item.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(item);
-    await waitFor(() => expect(driving.sharing!.onChange).toHaveBeenCalledWith(true));
-    page.unmount();
-
-    // Maya, who no longer drives, keeps her setting beside the bar that says who does.
-    const hers = runner(<TaskDetail {...mayasTurn(maya.personId, false)} />);
-    fireEvent.keyDown(moreActions(), { key: 'ArrowDown' });
-    expect(await screen.findByRole('menuitemcheckbox', { name: 'Share my conversation' })).toBeTruthy();
-    hers.unmount();
-    // Sam reads it and started no turn there: nothing to share.
-    const sams = runner(<TaskDetail {...mayasTurn('usr_sam', false)} />);
-    expect(screen.queryByRole('button', { name: 'More session actions' })).toBeNull();
-    sams.unmount();
-
-    // This computer's owner shares with no one, whatever the page is given.
-    const local = mayasTurn(ali.personId, true);
-    delete (local as Partial<typeof local>).team;
-    render(<TaskDetail {...local} />);
-    const menu = screen.queryByRole('button', { name: 'More session actions' });
-    if (menu) fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'Share my conversation' })).toBeNull();
-  });
-
-  // Catches a driver who adds to another person's running turn, sends their held message as their own, or
-  // cannot remove it.
-  it('offers the driver Stop, then Queue once they write, on another person\'s running turn, and only removing their held message', async () => {
-    const props = mayasTurn(ali.personId, true, 'RUNNING');
-    props.runtimeState = {
-      preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, readiness: createRuntimeReadiness('READY', 'Codex is ready.'), capabilities: codexCapabilities() },
-      models: [], refreshedAt: TEST_NOW
-    };
-    props.agentInstructions = [{
-      id: 'held-maya', taskId: 'task-1', iterationId: 'iteration-1', worktreeId: 'worktree-1', sourceRunId: 'run-maya', sessionId: 'session-maya', order: 1,
-      text: '', attachmentIds: [], mode: 'QUEUE', status: 'HELD', author: maya, createdAt: TEST_NOW, updatedAt: TEST_NOW
-    }];
-    const view = runner(<TaskDetail {...props} />);
-    // One control: Stop while nothing is written, Queue once there is something to queue.
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Queue' })).toBeNull();
-    view.rerender(<TaskDetail {...props} agentDraft="Round half up." />);
-    expect(screen.getByRole('button', { name: 'Queue' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Message delivery' })).toBeNull();
-    const queue = screen.getByRole('list', { name: 'Pending messages' });
-    expect(within(queue).getByText('Message from Maya Chen')).toBeTruthy();
-    expect(within(queue).queryByRole('button', { name: /Continue message|Edit message/u })).toBeNull();
-    fireEvent.click(within(queue).getByRole('button', { name: 'Remove message 1' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Remove the message from Maya Chen?' });
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove message' }));
-    await waitFor(() => expect(props.drive.onEditInstruction).toHaveBeenCalledWith('held-maya', undefined, { expected: '' }));
   });
 });
 

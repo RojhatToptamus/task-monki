@@ -165,6 +165,17 @@ const MUTATING_GIT_COMMANDS = new Set([
   'write-tree'
 ]);
 
+/** The forms of a command above that only read: nothing is left half written if one is cut off. */
+function onlyReads([command, ...rest]: string[]): boolean {
+  switch (command) {
+    case 'branch': return rest[0] === '--show-current';
+    case 'remote': return rest.length === 0 || rest[0] === '-v' || rest[0] === 'get-url';
+    // Given a second name, it points the first one there.
+    case 'symbolic-ref': return rest.filter((argument) => !argument.startsWith('-')).length === 1 && !rest.includes('--delete') && !rest.includes('-d');
+    default: return false;
+  }
+}
+
 function normalizeOptions(
   value: number | GitExecutionOptions
 ): Required<Pick<GitExecutionOptions, 'timeout'>> & Omit<GitExecutionOptions, 'timeout'> {
@@ -175,7 +186,7 @@ function normalizeOptions(
 
 function requiresCrashOwnership(argv: string[]): boolean {
   const command = argv[0];
-  if (!command) return false;
+  if (!command || onlyReads(argv)) return false;
   if (MUTATING_GIT_COMMANDS.has(command) || command === 'ls-remote') {
     return true;
   }

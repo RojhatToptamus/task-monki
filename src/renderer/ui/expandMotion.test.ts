@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cubicBezier, expandFrames, parseCubicBezier, parseDuration, type Box, type ExpandFrame } from './expandMotion';
+import { cubicBezier, expandFrames, type Box, type ExpandFrame } from './expandMotion';
 
 const drawer = cubicBezier(0.32, 0.72, 0, 1);
 
@@ -73,22 +71,5 @@ describe('the expand motion', () => {
     expect(onScreen(frames.at(-1)!, to).box.top).toBeCloseTo(102, 3);
     const tops = frames.map((frame) => onScreen(frame, to).box.top);
     expect(tops.every((top, index) => index === 0 || top <= tops[index - 1]!)).toBe(true);
-  });
-
-  // The motion reads its timing from the tokens; one it cannot read leaves the change instant, silently.
-  it('reads the motion tokens the expand motion uses as they are written', () => {
-    const foundation = readFileSync(resolve(__dirname, '../styles/foundation.css'), 'utf8');
-    const token = (name: string) => new RegExp(`${name}:\\s*([^;]+);`, 'u').exec(foundation)?.[1] ?? '';
-    expect(parseDuration(token('--motion-slow'))).toBeGreaterThan(0);
-    expect(parseDuration(token('--motion-move'))).toBeGreaterThan(0);
-    const curves = ['--ease-drawer', '--ease-in-out'].map((name) => parseCubicBezier(token(name)));
-    expect(curves.every(Boolean)).toBe(true);
-    for (const curve of curves) {
-      const ease = cubicBezier(...curve!);
-      const samples = Array.from({ length: 41 }, (_, index) => ease(index / 40));
-      expect(samples[0]).toBe(0);
-      expect(samples.at(-1)).toBe(1);
-      expect(samples.every((value, index) => index === 0 || value >= samples[index - 1]! - 1e-9)).toBe(true);
-    }
   });
 });

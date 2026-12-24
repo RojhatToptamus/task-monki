@@ -78,6 +78,8 @@ export default defineConfig(() => {
     },
     test: {
       environment: 'node',
+      // Git's own switch for its test suite: no repository here has to survive a power cut.
+      env: { GIT_TEST_FSYNC: '0' },
       // Durable SQLite and managed-file operations are slower on Windows,
       // especially on shared CI filesystems. Deadlocks still fail within 15 seconds.
       testTimeout: process.platform === 'win32' ? 15_000 : 5_000,

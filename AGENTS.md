@@ -62,9 +62,10 @@ npm run gate
 npm run gate -- --exclusive -- <command>
 ```
 
-`scripts/gate.mjs` defines the local gate. CI runs the same checks on macOS,
-Linux, and Windows in the background, and only a release waits for it. If CI
-fails after a merge, repair it before the next change.
+`scripts/gate.mjs` defines the local gate. CI runs the same checks in the
+background: on macOS, Linux, and Windows what can differ between them, and the
+rest once on Linux. Only a release waits for it. If CI fails after a merge,
+repair it before the next change.
 
 - By default, run the tests that cover the change, then `npm run gate -- --changed`
   before you open a pull request. It runs Vitest's related

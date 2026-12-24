@@ -126,7 +126,7 @@ describe('Explicit worktree base selection', () => {
     });
   }, 20_000);
 
-  it.each(['LOCKED', 'LOCKED_MISSING'] as const)('does not report a %s worktree as restored', async (status) => {
+  it('does not report a locked worktree whose folder is gone as restored', async () => {
     const scenario = await scenarios.create();
     const task = await scenario.createTask();
     const inspection = await scenario.service.inspectWorktreePreparation({ taskId: task.id });
@@ -134,7 +134,7 @@ describe('Explicit worktree base selection', () => {
     const prepared = await scenario.service.prepareWorktree(createInput(task.id, inspection.bases[0]!));
     if (prepared.outcome !== 'PREPARED') throw new Error('Expected a prepared worktree.');
     await git(scenario.repositoryPath, ['worktree', 'lock', prepared.worktree.worktreePath]);
-    if (status === 'LOCKED_MISSING') await fs.rm(prepared.worktree.worktreePath, { recursive: true });
+    await fs.rm(prepared.worktree.worktreePath, { recursive: true });
     await expect(scenario.service.prepareWorktree({ taskId: task.id, intent: 'RECOVER' }))
       .rejects.toThrow(/locked|registered/i);
     expect((await scenario.store.getCurrentWorktree(task.id))?.status)

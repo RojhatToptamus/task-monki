@@ -2,12 +2,10 @@ import { render, type RenderOptions } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { vi } from 'vitest';
-import { LOCAL_FACTS, type HostFacts, type HostClient } from '../renderer/api/hostClient';
-import type { HubClient } from '../renderer/api/hubClient';
+import { LOCAL_FACTS, type HostClient } from '../renderer/api/hostClient';
 import { hostStores } from '../renderer/api/platform/hostStore';
 import { noHubAccount } from '../renderer/api/platform/hubAccounts';
-import type { HubAccount, Platform } from '../renderer/api/platform/platform';
-import type { TeamHubStatus } from '../shared/teamHub';
+import type { Platform } from '../renderer/api/platform/platform';
 import { App } from '../renderer/ui/App';
 import { AppProviders } from '../renderer/ui/AppProviders';
 import { HostContext } from '../renderer/ui/hostContext';
@@ -22,12 +20,7 @@ export interface TestHost extends HostClient {
 /** Stubs for the operations a test calls; each is checked only for being a function, as a mock may be. */
 export type OperationStubs = { [K in keyof RendererOperations]?: (...args: never[]) => unknown };
 
-/** A runner as its hub's directory describes it, online, for a page that reads a runner task. */
-export function runnerFacts(overrides: Partial<HostFacts> = {}): HostFacts {
-  return { kind: 'runner', hostId: 'linux-runner', name: 'linux-runner', presence: { state: 'ONLINE', lastSeenAt: null }, previewApproval: 'NONE', ...overrides };
-}
-
-/** This computer's host by default; with `facts`, another, such as a runner (`runnerFacts`). */
+/** This computer's host by default; with `facts`, another. */
 export function testHost(ops: OperationStubs, overrides: Partial<Pick<HostClient, 'native' | 'previewSecrets' | 'facts'>> = {}): TestHost {
   const listeners = new Set<(event: AppUpdateEvent) => void>();
   return {
@@ -84,23 +77,4 @@ export function localTestPlatform(host: HostClient, overrides: Partial<Platform>
 /** The app as `main.tsx` mounts it, on `platform`. */
 export function renderApp(platform: Platform, options?: Omit<RenderOptions, 'wrapper'>): ReturnType<typeof render> {
   return render(<AppProviders><App platform={platform} /></AppProviders>, options);
-}
-
-/**
- * An account with the team's hub that stands where `status` says, with the hub's `client` while
- * signed in; one that signs in itself, as the desktop's does.
- */
-export function testHubAccount(status: TeamHubStatus, client?: HubClient): HubAccount {
-  const state = { status, ...(client ? { client } : {}) };
-  return {
-    state: () => state,
-    subscribe: () => () => undefined,
-    signIn: vi.fn(async () => undefined),
-    openSignInPage: vi.fn(async () => undefined),
-    cancelSignIn: vi.fn(async () => undefined),
-    signOut: vi.fn(async () => undefined),
-    onSignedOut: vi.fn(),
-    openHubPage: vi.fn(async () => undefined),
-    openPreview: { kind: 'window' }
-  };
 }

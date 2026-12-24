@@ -56,10 +56,14 @@ The Vitest files use explicit cost suffixes:
 
 Run `npm run test:focused`, `npm run test:integration`, or
 `npm run test:system` while iterating. `npm test` remains the local aggregate
-gate and runs the native launcher suite separately from other tests. CI runs
-focused tests and native package checks on every operating system. It runs the
-full integration and system lanes on Linux, the macOS-only integration suites
-on macOS, and the Windows-specific storage integration coverage on Windows.
+gate and runs the native launcher suite separately from other tests. CI
+asks each question on one system unless the answer can differ between them. One
+Linux job runs the type, theme, architecture and protocol checks and the
+renderer and shared-contract tests. The focused tests of the core, the host and
+the desktop shell, and the native package checks, run on every operating
+system. The full integration and system lanes run on Linux. macOS also runs the
+Preview integration tests, which start real preview processes, and Windows the
+Task store's integration tests.
 
 ## Scenarios implemented now
 

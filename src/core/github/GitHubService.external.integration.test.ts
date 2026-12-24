@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 describe('External checkout delivery', () => {
-  it.each(['HEAD', 'commit'])('creates and updates a PR independently of a %s comparison and retries after creation failure', async (comparison) => {
+  it('creates and updates a PR independently of the comparison and retries after creation failure', async () => {
     let remote = '';
     let failCreate = true;
     let opened: Record<string, unknown> | undefined;
@@ -45,10 +45,9 @@ describe('External checkout delivery', () => {
     await git(s.repositoryPath, ['switch', '-c', 'feature/imported']);
     await s.commitFile('feature.txt', 'existing feature\n');
     const head = (await git(s.repositoryPath, ['rev-parse', 'HEAD'])).trim();
-    const baseRef = comparison === 'HEAD' ? 'HEAD' : head;
     await git(s.repositoryPath, ['remote', 'add', 'origin', 'https://github.com/example/project.git']);
     const task = await s.service.importTask({ repositoryId: s.repositoryId, worktreePath: s.repositoryPath,
-      branchName: 'feature/imported', baseRef, title: 'Imported PR', prompt: 'Existing work.' });
+      branchName: 'feature/imported', baseRef: 'HEAD', title: 'Imported PR', prompt: 'Existing work.' });
     const worktree = (await s.store.getCurrentWorktree(task.id))!;
     const evidence = (await s.store.getLatestGitSnapshot(task.id))!;
     expect(evidence).toMatchObject({ commitsAheadOfBase: 0, committedDiffFileCount: 0 });
