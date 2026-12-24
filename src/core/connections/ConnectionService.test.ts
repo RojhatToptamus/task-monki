@@ -308,7 +308,7 @@ describe('ConnectionService', () => {
     const signIn = codex.signIns[0]!;
     // Its own home, private to the person, outside the profile's storage.
     expect(signIn.launch).toEqual({ connectionId: chatgpt.id, kind: 'chatgpt-plan', home: path.join(root, 'connections', chatgpt.id) });
-    expect((await fs.stat(signIn.launch.home!)).mode & 0o777).toBe(0o700);
+    if (process.platform !== 'win32') expect((await fs.stat(signIn.launch.home!)).mode & 0o777).toBe(0o700);
     signIn.step({ kind: 'BROWSER', url: 'https://auth.openai.com/oauth?state=1' });
     signIn.step({ kind: 'BROWSER', url: 'https://auth.openai.com/oauth?state=1' });
     expect(opened).toEqual(['https://auth.openai.com/oauth?state=1']);

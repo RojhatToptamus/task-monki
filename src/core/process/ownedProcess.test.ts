@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
+import { testDirectory } from '../../testSupport/testDirectory';
 import { execFileOwnedPortable, resolveOwnedProcessLauncherPath } from './ownedProcess';
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
@@ -81,9 +82,7 @@ describe('execFileOwnedPortable', () => {
   it.runIf(process.platform === 'win32')(
     'executes generated Windows cmd launchers through the owner process',
     async () => {
-      const directory = await fs.mkdtemp(
-        path.join(os.tmpdir(), 'task monki owned cmd ')
-      );
+      const directory = await testDirectory('task monki owned cmd ');
       const executable = await writeNodeExecutable(
         directory,
         'fake-owned-codex',

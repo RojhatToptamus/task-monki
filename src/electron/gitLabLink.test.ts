@@ -53,7 +53,7 @@ describe('GitLab on This computer through a pasted token', () => {
     expect((await gitlab.calls()).map((call) => `${call.method} ${call.endpoint}`).sort()).toEqual(['GET personal_access_tokens/self', 'GET user']);
     const stored = await fs.readFile(file, 'utf8');
     expect(stored).not.toContain(gitlab.token);
-    expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
     const loan = {
       ok: true,
       loan: {

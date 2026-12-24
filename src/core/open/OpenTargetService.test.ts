@@ -671,6 +671,8 @@ describe('OpenTargetService worktree file reads', () => {
     try {
       await fs.mkdir(path.join(repositoryPath, 'logs'), { recursive: true });
       await git(repositoryPath, ['init', '--quiet']);
+      // Git for Windows checks text out with CRLF by default.
+      await git(repositoryPath, ['config', 'core.autocrlf', 'false']);
       await fs.writeFile(path.join(repositoryPath, '.gitignore'), '.env*\nlogs/\n/:/\n');
       await fs.writeFile(path.join(repositoryPath, 'logs', 'kept.log'), 'tracked\n');
       await git(repositoryPath, ['add', '.gitignore']);
@@ -680,9 +682,12 @@ describe('OpenTargetService worktree file reads', () => {
       await fs.writeFile(path.join(worktreePath, '.env.local'), 'TOKEN=secret\n');
       await fs.writeFile(path.join(worktreePath, 'logs', 'run.log'), 'local\n');
       await fs.writeFile(path.join(worktreePath, 'new.ts'), 'new\n');
-      // An ignored folder whose name Git's pathspec magic would read as "from the top".
-      await fs.mkdir(path.join(worktreePath, ':'));
-      await fs.writeFile(path.join(worktreePath, ':', 'plain'), 'ignored\n');
+      // An ignored folder whose name Git's pathspec magic would read as "from the top". No Windows
+      // file name holds a colon, so there it stays a path that is not there.
+      if (process.platform !== 'win32') {
+        await fs.mkdir(path.join(worktreePath, ':'));
+        await fs.writeFile(path.join(worktreePath, ':', 'plain'), 'ignored\n');
+      }
       const ignoreChecks = new GitIgnoreChecks();
       const service = new OpenTargetService(createNodeOpenTargetHost());
       const readReal = (relativePath: string) => service.readWorktreeFile(

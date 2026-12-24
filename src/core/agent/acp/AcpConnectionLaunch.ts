@@ -92,6 +92,8 @@ async function readPackageVersion(file: string): Promise<string | undefined> {
 /**
  * The person's own Claude Code, for their system connection on the bundled adapter: the
  * first `claude` on the host's PATH that is an executable file. It is found, never run, here.
+ * On Windows only `claude.exe` counts: the adapter starts it without a shell, which npm's
+ * `claude.cmd` needs.
  */
 export async function findPersonalClaudeCode(environment: NodeJS.ProcessEnv): Promise<string | undefined> {
   const name = process.platform === 'win32' ? 'claude.exe' : 'claude';

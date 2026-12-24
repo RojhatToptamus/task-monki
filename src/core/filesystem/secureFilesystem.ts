@@ -358,7 +358,7 @@ async function readExactly(
   return buffer;
 }
 
-function sameFileIdentity(
+export function sameFileIdentity(
   left: { dev: number | bigint; ino: number | bigint },
   right: { dev: number | bigint; ino: number | bigint }
 ): boolean {

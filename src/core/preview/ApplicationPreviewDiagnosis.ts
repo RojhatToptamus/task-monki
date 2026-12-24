@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises';
-import { constants } from 'node:fs';
 import {
   analyzePreviewFrameworkCapabilities,
   inspectPreviewFrameworkRepositoryFacts
 } from './generation/PreviewFrameworkCapabilities';
 import path from 'node:path';
+import { readContainedFile } from './containedFile';
 import type {
   PreviewStatus,
   PreviewDescription
@@ -190,51 +190,35 @@ export async function diagnosePreviewFailure(
     /^(npm|pnpm|yarn)$/.test(node.command[0] ?? '') &&
     node.command.includes('dev')
   ) {
-    const manifest = await fs
-      .open(
-        path.join(node.cwd, 'package.json'),
-        constants.O_RDONLY | constants.O_NOFOLLOW
-      )
-      .catch(() => undefined);
-    if (manifest) {
-      try {
-        const bytes = Buffer.alloc(65_537);
-        const { bytesRead } = await manifest.read(bytes, 0, bytes.length, 0);
-        if (bytesRead <= 65_536) {
-          const facts = await inspectPreviewFrameworkRepositoryFacts(node.cwd);
-          const capability = analyzePreviewFrameworkCapabilities(
-            [
-              {
-                path: 'package.json',
-                content: bytes.subarray(0, bytesRead).toString('utf8')
-              }
-            ],
-            facts
-          ).analyses[0];
-          if (
-            capability?.compatiblePreviewCommand &&
-            capability.conflicts.some(
-              (conflict) =>
-                conflict.code === 'FIXED_PORT' ||
-                conflict.code === 'HTTPS_LISTENER'
-            )
-          ) {
-            result.title = 'The development script conflicts with Preview';
-            result.action = 'command';
-            result.actionLabel = 'Use compatible command';
-            result.observed +=
-              '\n' +
-              capability.conflicts.map((conflict) => conflict.detail).join(' ');
-            result.command = capability.compatiblePreviewCommand.join(' ');
-            result.summary =
-              'Review a command that uses HTTP and the port allocated by Preview.';
-          }
+    try {
+      const manifest = await readContainedFile(node.cwd, 'package.json', 65_536);
+      if (manifest !== undefined) {
+        const facts = await inspectPreviewFrameworkRepositoryFacts(node.cwd);
+        const capability = analyzePreviewFrameworkCapabilities(
+          [{ path: 'package.json', content: manifest }],
+          facts
+        ).analyses[0];
+        if (
+          capability?.compatiblePreviewCommand &&
+          capability.conflicts.some(
+            (conflict) =>
+              conflict.code === 'FIXED_PORT' ||
+              conflict.code === 'HTTPS_LISTENER'
+          )
+        ) {
+          result.title = 'The development script conflicts with Preview';
+          result.action = 'command';
+          result.actionLabel = 'Use compatible command';
+          result.observed +=
+            '\n' +
+            capability.conflicts.map((conflict) => conflict.detail).join(' ');
+          result.command = capability.compatiblePreviewCommand.join(' ');
+          result.summary =
+            'Review a command that uses HTTP and the port allocated by Preview.';
         }
-      } catch {
-        // Missing or unreadable project evidence must not hide the runtime failure.
-      } finally {
-        await manifest.close();
       }
+    } catch {
+      // Missing or unreadable project evidence must not hide the runtime failure.
     }
   }
   return result;

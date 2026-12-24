@@ -275,12 +275,15 @@ describe('the bundled runtime', () => {
     const directory = await temporaryDirectory();
     const [notExecutable, folder, own] = ['a', 'b', 'c'].map((name) => path.join(directory, name));
     for (const each of [notExecutable!, folder!, own!]) await fs.mkdir(each);
-    await fs.writeFile(path.join(notExecutable!, 'claude'), '', { mode: 0o644 });
-    await fs.mkdir(path.join(folder!, 'claude'));
+    const windows = process.platform === 'win32';
+    const command = windows ? 'claude.exe' : 'claude';
+    // Windows tells an executable by its extension, POSIX by its mode.
+    await fs.writeFile(path.join(notExecutable!, windows ? 'claude.cmd' : 'claude'), '', { mode: 0o644 });
+    await fs.mkdir(path.join(folder!, command));
     const ran = path.join(directory, 'ran');
-    await fs.writeFile(path.join(own!, 'claude'), `#!/bin/sh\ntouch ${JSON.stringify(ran)}\n`, { mode: 0o755 });
+    await fs.writeFile(path.join(own!, command), `#!/bin/sh\ntouch ${JSON.stringify(ran)}\n`, { mode: 0o755 });
     const found = await findPersonalClaudeCode({ PATH: ['relative/bin', notExecutable, folder, own].join(path.delimiter) });
-    expect(found).toBe(path.join(own!, 'claude'));
+    expect(found).toBe(path.join(own!, command));
     await expect(fs.access(ran)).rejects.toThrow();
     expect(await findPersonalClaudeCode({ PATH: notExecutable })).toBeUndefined();
   });

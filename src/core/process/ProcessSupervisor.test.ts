@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeNodeExecutable } from '../../testSupport/fakeExecutable';
+import { testDirectory } from '../../testSupport/testDirectory';
 import * as portableChildProcess from './portableChildProcess';
 import {
   ProcessSupervisor,
@@ -232,9 +233,7 @@ describe('ProcessSupervisor', () => {
   it.runIf(process.platform === 'win32')(
     'cancels the real descendant launched by a Windows cmd shim',
     async () => {
-      const directory = await fs.mkdtemp(
-        path.join(os.tmpdir(), 'task-monki-process-tree-')
-      );
+      const directory = await testDirectory('task-monki-process-tree-');
       const executable = await writeNodeExecutable(
         directory,
         'long-running-child',

@@ -95,7 +95,7 @@ describe('inspectGitSnapshot', () => {
   it('keeps the dirty fingerprint across a push and a fetch, and changes it on a file change', async () => {
     const { dir, worktree } = await createCommittedRepoFixture();
     const remote = await testDirectory('task-manager-git-snapshot-remote-');
-    await git(remote, ['init', '--bare']);
+    await git(remote, ['init', '--bare', '-b', 'main']);
     await git(dir, ['remote', 'add', 'origin', remote]);
     await fs.writeFile(path.join(dir, 'notes.txt'), 'kept\n', 'utf8');
     const beforePush = await inspectGitSnapshot(worktree);

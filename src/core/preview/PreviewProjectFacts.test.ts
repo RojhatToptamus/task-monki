@@ -58,7 +58,8 @@ describe('readPreviewProjectFacts', () => {
     const root = await project({ 'client/package.json': JSON.stringify({ scripts: { start: 'node server.js' }, dependencies: { express: '5' } }) });
     await fs.symlink(outside, path.join(root, 'web'));
     await fs.symlink(path.join(outside, '.env.example'), path.join(root, '.env.example'));
-    execFileSync('mkfifo', [path.join(root, 'package.json')]);
+    // Windows has no FIFO in a folder.
+    if (process.platform !== 'win32') execFileSync('mkfifo', [path.join(root, 'package.json')]);
     expect(await readPreviewProjectFacts(root)).toEqual([
       { label: 'Application', detail: 'Express in client, npm run start', source: 'client/package.json' },
       { label: 'Dependencies', detail: 'npm, no lockfile committed', source: 'client/package.json' }

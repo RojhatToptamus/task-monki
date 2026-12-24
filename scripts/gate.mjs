@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // The local gate (AGENTS.md): every check a pull request must pass, started in parallel on
 // this machine. Each step writes its own log under .local/gate/. A failed step never stops
 // the others, and the summary lists every failure with its log and, for test steps, the
@@ -267,7 +266,8 @@ export function pathReferences(file) {
   );
   const quoted = new RegExp(`['"\`/]${needle.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}['"\`]`, 'u');
   const named = new Set();
-  for (const line of result.stdout.split('\n')) {
+  // A line of a file checked out with CRLF ends in both.
+  for (const line of result.stdout.split(/\r?\n/u)) {
     const match = /^([^:]+):\d+:(.*)$/u.exec(line);
     if (!match || match[1] === file) continue;
     const text = match[2];
@@ -305,11 +305,14 @@ export function selectiveLanes({ base, cores, code }) {
   return [diskLane, cpuLane].filter((lane) => lane.length);
 }
 
+/** A file of this repository as Git names it, on every system. */
+const repositoryPath = (root, file) => path.relative(root, file).replaceAll(path.sep, '/');
+
 /** The failed tests a Vitest JSON report names, as "file > test" lines. */
 export function failedTests(report, root = ROOT) {
   const failed = [];
   for (const file of report.testResults ?? []) {
-    const name = path.relative(root, file.name);
+    const name = repositoryPath(root, file.name);
     const assertions = file.assertionResults ?? [];
     const failures = assertions.filter((entry) => entry.status === 'failed');
     for (const entry of failures) {
@@ -345,7 +348,7 @@ export function judge(step, exitCode, readReport = (file) => JSON.parse(fs.readF
       skippedFiles = (report.testResults ?? [])
         .filter((file) => (file.assertionResults ?? []).length > 0 &&
           file.assertionResults.every((entry) => ['skipped', 'pending', 'todo'].includes(entry.status)))
-        .map((file) => path.relative(ROOT, file.name));
+        .map((file) => repositoryPath(ROOT, file.name));
       counts = { passed: report.numPassedTests ?? 0, failed: report.numFailedTests ?? 0, skipped: (report.numPendingTests ?? 0) + (report.numTodoTests ?? 0), files: report.numTotalTestSuites ?? 0 };
       if (report.numFailedTests > 0 || report.numFailedTestSuites > 0 || report.success === false) {
         problems.push(`${report.numFailedTests ?? 0} failed tests, ${report.numFailedTestSuites ?? 0} failed files`);

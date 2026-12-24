@@ -421,27 +421,28 @@ function nativeAbsolute(...segments: string[]): string {
 // fails every command unless its folder is granted.
 describe('Codex runtime read roots', () => {
   it("grants a native distribution's folder, never a root or home", () => {
-    expect(codexRuntimeReadRoots('/opt/codex/bin/codex')).toEqual(['/opt/codex']);
-    expect(codexRuntimeReadRoots('/opt/codex-app/codex')).toEqual(['/opt/codex-app']);
+    expect(codexRuntimeReadRoots(nativeAbsolute('codex', 'bin', 'codex'))).toEqual([nativeAbsolute('codex')]);
+    expect(codexRuntimeReadRoots(nativeAbsolute('codex-app', 'codex'))).toEqual([nativeAbsolute('codex-app')]);
     // Above `bin/` is home: only `bin/` itself. An executable directly in home or root: nothing.
     expect(codexRuntimeReadRoots(path.join(os.homedir(), 'bin', 'codex')))
       .toEqual([path.join(os.homedir(), 'bin')]);
     expect(codexRuntimeReadRoots(path.join(os.homedir(), 'codex'))).toEqual([]);
-    expect(codexRuntimeReadRoots('/codex')).toEqual([]);
+    expect(codexRuntimeReadRoots(path.join(path.parse(process.cwd()).root, 'codex'))).toEqual([]);
   });
 
   it("joins the read-only lane's scope and its hash", async () => {
     const root = await fs.realpath(await testDirectory('task-monki-codex-runtime-roots-'));
     const scope = { primaryCwd: root, readOnlyRoots: [] };
+    const runtimeRoot = nativeAbsolute('task-monki', 'codex');
     const without = await codexReadOnlyScopeProfile({ sessionId: 'session-runtime', scope });
     const granted = await codexReadOnlyScopeProfile({
       sessionId: 'session-runtime',
       scope,
-      runtimeReadRoots: ['/opt/task-monki/codex']
+      runtimeReadRoots: [runtimeRoot]
     });
     expect(granted.scopeHash).not.toBe(without.scopeHash);
     expect(granted.config.permissions).toMatchObject({
-      [granted.profileId]: { filesystem: { '/opt/task-monki/codex': 'read', [root]: 'read' } }
+      [granted.profileId]: { filesystem: { [runtimeRoot]: 'read', [root]: 'read' } }
     });
   });
 });
