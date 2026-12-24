@@ -13,6 +13,8 @@ describe('Codex interaction mapping', () => {
         threadId: 'thread-1',
         turnId: 'turn-1',
         itemId: 'item-1',
+        kind: 'command',
+        environmentId: null,
         startedAtMs: 1,
         command: 'npm test',
         cwd: '/tmp/worktree',

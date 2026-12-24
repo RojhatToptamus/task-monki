@@ -168,7 +168,7 @@ describe('Codex runtime resolution', () => {
     });
     await expect(resolve([path.dirname(lacking)])).rejects.toMatchObject({
       code: 'RUNTIME_TOO_NEW',
-      message: 'Codex 0.200.0 is newer than Task Monki supports (0.141.0).'
+      message: 'Codex 0.200.0 is newer than Task Monki supports (0.180.0).'
     });
   });
 

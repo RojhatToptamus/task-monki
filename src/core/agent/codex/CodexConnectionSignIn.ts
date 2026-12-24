@@ -23,18 +23,30 @@ export interface CodexConnectionAccount {
   accountHash?: string;
 }
 
+/** Each plan by the name Codex gives it, shortened to the plan itself. */
 const PLAN_LABELS: Readonly<Record<PlanType, string | undefined>> = {
   free: 'Free',
   go: 'Go',
   plus: 'Plus',
-  pro: 'Pro',
-  prolite: 'Pro Lite',
+  prolite: 'Pro',
+  pro: 'Pro (More)',
+  promax: 'Pro (Max)',
   team: 'Team',
+  self_serve_business_prolite: 'Business',
   self_serve_business_usage_based: 'Business',
   business: 'Business',
+  ent26: 'Enterprise',
+  hc_consumption: 'Enterprise',
+  law: 'Enterprise',
+  finserv: 'Enterprise',
+  enterprise_cbp_automation: 'Enterprise',
   enterprise_cbp_usage_based: 'Enterprise',
   enterprise: 'Enterprise',
   edu: 'Edu',
+  edu_plus: 'Edu Plus',
+  edu_pro: 'Edu Pro',
+  sci: 'Academic Researchers',
+  sci_plus: 'Academic Researchers Plus',
   unknown: undefined
 };
 
@@ -49,10 +61,10 @@ export function codexConnectionAccount(account: Account | null): CodexConnection
   const plan = PLAN_LABELS[account.planType];
   return {
     signedIn: true,
-    account: { label: account.email, ...(plan ? { plan } : {}) },
-    accountHash: createHash('sha256')
-      .update(account.email.trim().toLowerCase())
-      .digest('hex')
+    account: { label: account.email ?? 'ChatGPT account', ...(plan ? { plan } : {}) },
+    ...(account.email
+      ? { accountHash: createHash('sha256').update(account.email.trim().toLowerCase()).digest('hex') }
+      : {})
   };
 }
 

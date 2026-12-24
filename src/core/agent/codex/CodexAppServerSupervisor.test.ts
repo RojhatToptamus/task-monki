@@ -277,7 +277,7 @@ describe('Codex App Server launch configuration', () => {
 
     const refusal = await supervisor.start().catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(CodexRuntimeResolutionError);
-    expect(refusal).toMatchObject({ code: 'RUNTIME_TOO_NEW', message: 'Codex 0.200.0 is newer than Task Monki supports (0.141.0).' });
+    expect(refusal).toMatchObject({ code: 'RUNTIME_TOO_NEW', message: 'Codex 0.200.0 is newer than Task Monki supports (0.180.0).' });
     expect(JSON.stringify((refusal as CodexRuntimeResolutionError).diagnostics)).not.toContain('codex-refusal-secret');
     expect(supervisor.foundRuntime).toEqual({ version: '0.200.0' });
     expect(spawnProcess).not.toHaveBeenCalled();

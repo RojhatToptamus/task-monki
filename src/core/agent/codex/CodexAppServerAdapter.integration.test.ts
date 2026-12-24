@@ -4030,6 +4030,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           threadId: 'thread-1',
           turn: {
             id: 'turn-late',
+            clientTurnId: null,
+            rootTurnId: null,
             items: [],
             itemsView: 'full',
             status: 'inProgress',
@@ -4116,6 +4118,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
               params: {
                 threadId: 'thread-1',
                 threadSettings: {
+                  disabledPluginIds: [],
                   cwd: worktree.worktreePath,
                   approvalPolicy: 'on-request',
                   approvalsReviewer: 'user',
@@ -5529,6 +5532,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
             threadId: 'thread-1',
             turn: {
               id: 'turn-1',
+              clientTurnId: null,
+              rootTurnId: null,
               items: [],
               itemsView: 'full',
               status: 'completed',
@@ -5555,6 +5560,8 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
             threadId: 'thread-1',
             turnId: 'turn-1',
             itemId: 'stale-command',
+            kind: 'command',
+            environmentId: null,
             startedAtMs: Date.now(),
             command: 'npm test',
             cwd: worktree.worktreePath,

@@ -8046,6 +8046,8 @@ function mapSubagentActivityStatus(
       return 'RUNNING';
     case 'interrupted':
       return 'INTERRUPTED';
+    case 'completed':
+      return 'COMPLETED';
   }
 }
 

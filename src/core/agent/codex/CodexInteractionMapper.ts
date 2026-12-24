@@ -74,6 +74,8 @@ export function mapCodexInteractionRequest(
     }
     case 'mcpServer/elicitation/request': {
       const params = request.params;
+      // OpenAI's own form extension, which Task Monki does not declare.
+      if (params.mode !== 'form' && params.mode !== 'url') return undefined;
       const mapped: AgentMcpElicitationRequest =
         params.mode === 'form'
           ? {
