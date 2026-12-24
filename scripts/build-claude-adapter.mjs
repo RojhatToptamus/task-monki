@@ -8,7 +8,8 @@ import { build } from 'esbuild';
  * the bundle, and the app downloads it (`src/core/agent/acp/claude-agent-acp-loader.mjs`).
  */
 const SDK = '@anthropic-ai/claude-agent-sdk';
-const OUTPUT = path.join('dist-electron', 'claude-agent-acp.mjs');
+// esbuild names its files with `/` on every system.
+const OUTPUT = 'dist-electron/claude-agent-acp.mjs';
 const LICENSES = path.join('dist-electron', 'claude-agent-acp-licenses.txt');
 const REDISTRIBUTABLE = new Set(['Apache-2.0', 'BSD-3-Clause', 'MIT']);
 
