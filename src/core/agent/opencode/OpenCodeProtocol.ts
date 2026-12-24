@@ -170,9 +170,9 @@ export interface OpenCodeProviderModel {
   release_date?: string;
 }
 
+/** What OpenCode can run (`GET /config/providers`). `GET /provider` also lists what it cannot. */
 export interface OpenCodeProviderCatalog {
   providers: OpenCodeProvider[];
-  connected: string[];
   defaults: Record<string, string>;
 }
 
@@ -318,31 +318,17 @@ export function normalizeOpenCodeEvent(value: unknown): OpenCodeEvent {
 
 export function parseOpenCodeProviderCatalog(value: unknown): OpenCodeProviderCatalog {
   const record = asRecord(value);
-  const all = Array.isArray(record?.all)
-    ? record.all
-    : Array.isArray(record?.providers)
-      ? record.providers
-      : Array.isArray(value)
-        ? value
-        : undefined;
-  if (!all) throw new Error('OpenCode provider catalog is incompatible.');
-  const providers = all.map((entry) => {
+  if (!Array.isArray(record?.providers)) throw new Error('OpenCode provider catalog is incompatible.');
+  const providers = record.providers.map((entry) => {
     const provider = asRecord(entry);
     if (!provider || typeof provider.id !== 'string' || !asRecord(provider.models)) {
       throw new Error('OpenCode returned an incompatible provider record.');
     }
     return provider as unknown as OpenCodeProvider;
   });
-  if (!Array.isArray(record?.connected) || record.connected.some((entry) => typeof entry !== 'string')) {
-    throw new Error(
-      'OpenCode provider catalog is missing authoritative connected-provider state.'
-    );
-  }
-  const connected = record.connected as string[];
-  const defaults = asRecord(record?.default) ?? {};
+  const defaults = asRecord(record.default) ?? {};
   return {
     providers,
-    connected,
     defaults: Object.fromEntries(
       Object.entries(defaults).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
     )
@@ -350,9 +336,7 @@ export function parseOpenCodeProviderCatalog(value: unknown): OpenCodeProviderCa
 }
 
 export function mapOpenCodeModels(catalog: OpenCodeProviderCatalog): AgentModel[] {
-  const connected = new Set(catalog.connected);
   return catalog.providers
-    .filter((provider) => connected.has(provider.id))
     .flatMap((provider) =>
       Object.values(provider.models).map((model): AgentModel => {
         const modelId = model.id;

@@ -642,6 +642,20 @@ describe('ConnectionService', () => {
     expect(rest.stoppedRuns).toEqual(['run-1', 'run-1']);
   });
 
+  it('says that a connection changed once its models are there, not only once its account is', async () => {
+    let arrived: () => void = () => undefined;
+    const catalogs = { read: () => new Promise<'READ'>((resolve) => { arrived = () => resolve('READ'); }), forget: () => undefined };
+    const { service, claude, byKind, events } = await harness({ catalogs });
+    const claudePlan = await byKind('claude-plan');
+    const connecting = signedIn(service, claude, claudePlan.id);
+    await reaches(service, claudePlan.id, 'connected');
+    const before = events.length;
+    arrived();
+    await connecting;
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(before));
+    expect(events.at(-1)).toMatchObject({ type: 'connection.updated', payload: { connectionId: claudePlan.id } });
+  });
+
   it('drops an account reading that lands after a Disconnect began, and reads no models for it', async () => {
     let reads = 0;
     const catalogs = { read: async () => { reads += 1; return 'READ' as const; }, forget: () => undefined };

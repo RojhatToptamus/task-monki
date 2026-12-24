@@ -430,7 +430,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private startupDispatch?: BufferedAcpStartupDispatch;
   private initializeResponse?: AcpInitializeResponse;
   /** `effortsProbed`: each model's efforts were read in the discovery session, so a missing one is known. */
-  private sessionModelCatalog?: { models: AcpDiscoveredModel[]; effortsProbed?: true };
+  private sessionModelCatalog?: { models: AcpDiscoveredModel[]; currentValue: string; effortsProbed?: true };
   private sessionModelDiscovery?: Promise<void>;
   private initialized = false;
   /** Initialization under way. No process starts before it ends: its recovery takes any it finds recorded for an earlier run's. */
@@ -444,6 +444,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private provisionalProviderSessionIds = new Map<string, string>();
   private replayingProviderSessionIds = new Set<string>();
   private streamBuffers = new Map<string, AcpRunStreamBuffer>();
+  /** Each running prompt's last tool call: text without a message id starts a new message after it. */
+  private readonly lastToolCalls = new Map<string, string>();
   private runtimeOutputBuffers = new Map<string, AcpRuntimeOutputBuffer>();
   private activeRuntimePromptRunIds = new Set<string>();
   private readonly runtimeTurnListeners = new Set<
@@ -924,7 +926,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           `${this.descriptor.displayName} model discovery completed for a superseded ACP process.`
         );
       }
-      this.sessionModelCatalog = effortsProbed ? { models: catalogModels, effortsProbed } : { models: catalogModels };
+      this.sessionModelCatalog = { models: catalogModels, currentValue: selector.currentValue, ...(effortsProbed ? { effortsProbed } : {}) };
       this.refreshModels();
       this.setConnectedPreflight();
       this.emitRuntimeUpdate();
@@ -3984,6 +3986,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         if (run) await this.handleContentChunk(run, update, raw);
         break;
       case 'tool_call':
+        if (run && typeof update.toolCallId === 'string') this.noteToolCall(run.id, update.toolCallId);
+        if (run) await this.handleToolUpdate(run, update as unknown as AcpToolCallUpdate, raw);
+        break;
       case 'tool_call_update':
         if (run) await this.handleToolUpdate(run, update as unknown as AcpToolCallUpdate, raw);
         break;
@@ -4957,7 +4962,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (providerText === undefined) return;
     const providerMessageId = typeof update.messageId === 'string'
       ? update.messageId
-      : `${run.id}:${update.sessionUpdate}`;
+      : [run.id, update.sessionUpdate, this.lastToolCalls.get(run.id)].filter(Boolean).join(':');
     // ACP providers can reuse one messageId while moving output from a thought
     // stream to the final assistant stream. The semantic channel is therefore
     // part of Task Monki's durable item identity.
@@ -5394,6 +5399,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     this.streamBuffers.delete(runId);
   }
 
+  private noteToolCall(runId: string, toolCallId: string): void {
+    for (const other of this.lastToolCalls.keys()) {
+      if (!this.activePromptRunIds.has(other)) this.lastToolCalls.delete(other);
+    }
+    this.lastToolCalls.set(runId, toolCallId);
+  }
+
   private async handleToolUpdate(
     run: RunRecord,
     update: AcpToolCallUpdate,
@@ -5476,7 +5488,6 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     const current = this.nativeSessions.get(session.providerSessionId) ?? {
       sessionId: session.providerSessionId,
       modes: null,
-      models: null,
       configOptions: []
     };
     const state = {
@@ -7019,7 +7030,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   private refreshModels(): void {
     if (this.sessionModelCatalog) {
-      this.models = this.sessionModelCatalog.models.map((model) => {
+      const { models, currentValue } = this.sessionModelCatalog;
+      // The profile's default where the agent lists it, else the model its new session runs on.
+      const defaultModel = models.some((model) => model.value === this.profile.defaultModel) ? this.profile.defaultModel : currentValue;
+      this.models = models.map((model) => {
         const reasoning = reasoningSelector(
           model.configOptions ?? []
         );
@@ -7048,7 +7062,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
             runtimeVersion: this.resolvedRuntime?.version,
             modelId: model.value
           }),
-          isDefault: model.value === this.profile.defaultModel,
+          isDefault: model.value === defaultModel,
           native: {
             source: 'provider-session-model-catalog',
             ...(reasoning ? { reasoningConfigId: reasoning.id } : {})

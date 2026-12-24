@@ -107,6 +107,26 @@ describe('run activity projection', () => {
     ]);
   });
 
+  it('names the files an ACP agent edits and what it searches from the worktree', () => {
+    const cwd = '/home/dana/.task-monki/worktrees/1f0c';
+    const projection = buildRunActivityProjection({
+      run: runFixture(),
+      cwd,
+      groupContext: false,
+      items: [
+        itemFixture({ id: 'search', type: 'OTHER', payload: { kind: 'search', title: 'red', rawInput: { pattern: 'red', path: cwd } } }),
+        itemFixture({ id: 'search-in', type: 'OTHER', payload: { kind: 'search', title: 'red', rawInput: { pattern: 'red', path: `${cwd}/src` } } }),
+        // Before its diff, an edit names its file in its input alone.
+        itemFixture({ id: 'begun', type: 'FILE_CHANGE', status: 'STARTED', payload: { kind: 'edit', rawInput: { file_path: `${cwd}/src/a.ts` } } }),
+        itemFixture({ id: 'edited', type: 'FILE_CHANGE', payload: { kind: 'edit', content: [{ type: 'diff', path: `${cwd}/src/b.ts`, oldText: 'red', newText: 'blue' }] } }),
+        itemFixture({ id: 'written', type: 'FILE_CHANGE', payload: { kind: 'edit', content: [{ type: 'diff', path: `${cwd}/new.txt`, oldText: null, newText: 'new' }] } })
+      ]
+    });
+    expect(projection.rows.map((row) => [row.label, row.detail])).toEqual([
+      ['Search', 'red'], ['Search', 'red in src'], ['Edit', 'src/a.ts'], ['Edit', 'src/b.ts'], ['Write', 'new.txt']
+    ]);
+  });
+
   it('keeps shell wrappers and raw output out of activity labels while retaining execution details', () => {
     const run = runFixture();
     const projection = buildRunActivityProjection({
@@ -267,7 +287,7 @@ describe('run activity projection', () => {
         expect.objectContaining({ category: 'mcp', label: 'MCP', detail: 'docs/search' }),
         expect.objectContaining({ category: 'mcp', label: 'Task Monki', detail: 'Reading the preview' }),
         expect.objectContaining({ category: 'mcp', label: 'Task Monki', detail: 'Checking the design' }),
-        expect.objectContaining({ category: 'search', label: 'Search', detail: '*.test.ts' }),
+        expect.objectContaining({ category: 'search', label: 'Search', detail: '*.test.ts in src' }),
         expect.objectContaining({
           category: 'web',
           label: 'Web',

@@ -10,7 +10,7 @@ export const TASK_MONKI_OPENCODE_BIN_ENV = 'TASK_MONKI_OPENCODE_BIN';
 
 export const REQUIRED_OPENCODE_HTTP_CAPABILITIES = [
   'GET /global/health',
-  'GET /provider',
+  'GET /config/providers',
   'GET /event (SSE)',
   'POST /session',
   'GET /session/{id}',

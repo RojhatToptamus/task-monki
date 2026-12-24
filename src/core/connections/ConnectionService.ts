@@ -831,6 +831,8 @@ export class ConnectionService {
       this.log(`Connection ${connectionId}'s models could not be read: ${message(error)}`);
       return 'READ' as const;
     });
+    // The page read the list when the account did; the models came after.
+    if (read === 'READ') this.emit(connectionId);
     if (read !== 'BUSY' || this.pendingModelReads.has(connectionId)) return;
     let reading = false;
     const dispose = this.options.events.on((event) => {

@@ -227,7 +227,11 @@ function activityRowsFromItem(item: AgentItemRecord, cwd?: string): RunActivityL
       }
     case 'OTHER':
       if (payload.kind === 'search') {
-        const detail = providerToolDetail(payload, 'project');
+        const input = objectPayload(payload.rawInput);
+        const query = stringValue(input.query) ?? stringValue(input.pattern) ?? stringValue(payload.title);
+        const path = stringValue(input.path);
+        // The whole worktree needs no name.
+        const detail = searchActivityDetail(query, path && cwd && samePath(path, cwd) ? undefined : path, cwd);
         return [
           rowFromItem(item, {
             category: 'search',
@@ -448,6 +452,28 @@ function commandFallbackActivityRow(
   return undefined;
 }
 
+/**
+ * The files an edit names: Codex lists them as `changes`; an ACP agent sends each as a `diff` in its
+ * content, or only names them in its locations or its input until it has one.
+ */
+function fileChanges(payload: Record<string, unknown>): unknown[] {
+  if (Array.isArray(payload.changes)) return payload.changes;
+  const diffs = (Array.isArray(payload.content) ? payload.content : []).map(objectPayload)
+    .filter((entry) => entry.type === 'diff' && stringValue(entry.path));
+  if (diffs.length > 0) {
+    return diffs.map((diff) => ({ path: diff.path, kind: payload.kind === 'edit' ? stringValue(diff.oldText) ? 'update' : 'add' : payload.kind }));
+  }
+  const input = objectPayload(payload.rawInput);
+  const located = (Array.isArray(payload.locations) ? payload.locations : []).map((entry) => stringValue(objectPayload(entry).path));
+  return unique([...located, stringValue(input.file_path), stringValue(input.path)].filter((path): path is string => Boolean(path)))
+    .map((path) => ({ path, kind: payload.kind === 'edit' ? 'update' : payload.kind }));
+}
+
+function samePath(left: string, right: string): boolean {
+  const plain = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '');
+  return plain(left) === plain(right);
+}
+
 function fileChangeActivityRows(
   item: AgentItemRecord,
   payload: Record<string, unknown>,
@@ -455,7 +481,7 @@ function fileChangeActivityRows(
   cwd?: string
 ): RunActivityLeaf[] {
   const status = activityStatusForItem(item.status);
-  const changes = Array.isArray(payload.changes) ? payload.changes : [];
+  const changes = fileChanges(payload);
   if (changes.length === 0 && compactToolName(payload)) {
     // Some providers classify non-file tools as edits. Without file evidence,
     // retain the tool identity rather than claiming that files were patched.

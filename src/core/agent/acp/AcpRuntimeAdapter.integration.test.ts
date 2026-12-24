@@ -1305,6 +1305,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
 
   it('starts no process while it recovers an earlier run\'s, so one asked for as the app opens is not taken for lost', async () => {
     const { adapter, runtime } = await createDualProcessFixture();
+    await adapter.discoverModels();
     await adapter.shutdown();
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
@@ -2186,6 +2187,19 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       expect(internals.nativeSessions.size).toBe(0);
     } finally {
       await adapter.shutdown();
+    }
+
+    // Where the profile's own default is not in the list, the model a new session runs on is the default.
+    const renamed = createTestAdapter(store, new AppEventBus(), { ...profile, defaultModel: 'retired' }, {
+      cwd: directory,
+      runtimeResolver: async () => ({ executable: process.execPath, version: process.version, diagnostics: {
+        selectedExecutable: process.execPath, selectedSource: 'test', selectedLaunchArgv: [agentScript], requiredCapabilities: [], probes: [] } })
+    });
+    try {
+      await renamed.discoverModels();
+      expect((await renamed.listModels()).filter((model) => model.isDefault).map((model) => model.model)).toEqual(['default']);
+    } finally {
+      await renamed.shutdown();
     }
   });
 
@@ -4062,6 +4076,34 @@ describe('AcpRuntimeAdapter native settings', () => {
 });
 
 describe('AcpRuntimeAdapter interaction materialization', () => {
+  // Grok names no message, so only the tool call between them tells two messages apart.
+  it('starts a new message after a tool call where the agent names none', async () => {
+    const { adapter, client, run, server, store } = await createPermissionHarness({
+      runtimeId: 'test-acp-unnamed-messages', approvalPolicy: 'on-request'
+    });
+    try {
+      for (const update of [
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'I add the theme plus ' } },
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'selector.' } },
+        { sessionUpdate: 'tool_call', toolCallId: 'edit-1', title: 'search_replace' },
+        { sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', kind: 'edit', status: 'completed' },
+        { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'A new theme is there.' } }
+      ]) {
+        const params = sessionUpdate(update);
+        const raw = await appendTestProtocolMessage(store, server.id, 'INBOUND', JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params }));
+        client.events.emit('notification', 'session/update', params, raw);
+      }
+      const internals = adapter as unknown as { inboundQueue: Promise<void>; flushRunContent(runId: string, terminal: boolean): Promise<void> };
+      await internals.inboundQueue;
+      await internals.flushRunContent(run.id, true);
+      const messages = (await store.snapshot()).agentItems
+        .filter((item) => item.runId === run.id && item.type === 'AGENT_MESSAGE').map(itemPayloadText);
+      expect(messages).toEqual(['I add the theme plus selector.', 'A new theme is there.']);
+    } finally {
+      await adapter.shutdown();
+    }
+  });
+
   it('pauses for a native form question and resumes the same turn with custom input', async () => {
     const harness = await createPermissionHarness({
       runtimeId: 'test-acp-form-elicitation',
@@ -5394,6 +5436,10 @@ async function readProtocolMessagesFromLog(
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 
+function sessionUpdate(update: Record<string, unknown>) {
+  return { sessionId: 'permission-materialization-session', update };
+}
+
 async function createPermissionHarness(input: {
   runtimeId: string;
   approvalPolicy: 'on-request' | 'auto-accept-edits' | 'never';
@@ -5843,7 +5889,9 @@ input.on('line', (line) => {
           { id: 'agent', name: 'Agent' },
           { id: 'ask', name: 'Ask' }
         ]
-      }
+      },
+      configOptions: [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: 'default',
+        options: [{ value: 'default', name: 'Default' }] }]
     }});
     return;
   }
