@@ -40,6 +40,8 @@ export function taskWorktreeRoot(): string {
   return process.env.TASK_MANAGER_WORKTREE_ROOT ?? path.join(os.homedir(), '.task-monki', 'worktrees');
 }
 
+const FOLDER_GONE = 'Its folder was moved or deleted.';
+
 export class WorktreeService {
   private readonly rootDir: string;
 
@@ -181,7 +183,7 @@ export class WorktreeService {
       return {
         ...record,
         status: 'MISSING',
-        error: 'Its folder was moved or deleted.',
+        error: FOLDER_GONE,
         updatedAt: new Date().toISOString(),
         lastVerifiedAt: new Date().toISOString()
       };
@@ -217,7 +219,7 @@ export class WorktreeService {
       status: statusForParsedWorktree(match),
       // Missing checkout metadata cannot change the commit approved for recovery.
       headSha: match.prunable ? record.headSha : match.headSha,
-      error: undefined,
+      error: match.prunable ? FOLDER_GONE : undefined,
       updatedAt: new Date().toISOString(),
       lastVerifiedAt: new Date().toISOString()
     };
