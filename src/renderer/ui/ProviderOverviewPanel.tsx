@@ -205,7 +205,7 @@ export function ProviderOverviewPanel({
                 <dt>Launch</dt>
                 <dd>
                   {formatArgv(probe.launchArgv)}
-                  <small>{probe.launchForm ? humanizeEnum(probe.launchForm) : '—'}</small>
+                  {probe.launchForm ? <small>{humanizeEnum(probe.launchForm)}</small> : null}
                 </dd>
                 <dt>Missing</dt>
                 <dd>{formatList(probe.missingCapabilities)}</dd>

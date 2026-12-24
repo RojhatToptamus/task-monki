@@ -94,7 +94,6 @@ export interface ProviderSmokeTarget {
   reasoningEffort?: string;
   executionSettings?: AgentExecutionSettings;
   attachmentDelivery: AgentCapability;
-  advertisedImageInput?: boolean;
 }
 
 export interface ProviderAttachmentQualificationResult {
@@ -105,10 +104,6 @@ export interface ProviderAttachmentQualificationResult {
   payloadByteCount: number;
   textContentUsed: boolean;
   imageContentUsed?: boolean;
-  advertisedImageInput?: boolean;
-  capabilityDrift?:
-    | 'ADVERTISED_FALSE_VERIFIED_TRUE'
-    | 'ADVERTISED_TRUE_VERIFICATION_FAILED';
   evidenceMatches: boolean;
   selection: AgentAttachmentSelection[];
   submissions: AttachmentSubmissionRecord[];
@@ -390,8 +385,7 @@ export function discoverProviderSmokeTargets(
           model,
           reasoningEffort: selectLowestReasoningEffort(model),
           executionSettings: nonInteractiveSmokeSettings(runtime),
-          attachmentDelivery: runtime.preflight.capabilities.attachmentDelivery,
-          advertisedImageInput: advertisedImageInput(runtime, model)
+          attachmentDelivery: runtime.preflight.capabilities.attachmentDelivery
         }))
     )
     .sort(
@@ -399,22 +393,6 @@ export function discoverProviderSmokeTargets(
         left.runtimeId.localeCompare(right.runtimeId) ||
         left.model.id.localeCompare(right.model.id)
     );
-}
-
-function advertisedImageInput(
-  runtime: AgentRuntimeState,
-  model: AgentModel
-): boolean | undefined {
-  if (runtime.preflight.runtime.kind !== 'ACP_AGENT') {
-    return model.inputModalities.some(
-      (modality) => modality.toLocaleLowerCase() === 'image'
-    );
-  }
-  const native = recordValue(runtime.native);
-  const initialize = recordValue(native?.initialize);
-  const capabilities = recordValue(initialize?.agentCapabilities);
-  const prompt = recordValue(capabilities?.promptCapabilities);
-  return typeof prompt?.image === 'boolean' ? prompt.image : undefined;
 }
 
 function nonInteractiveSmokeSettings(
@@ -558,11 +536,6 @@ export async function runProviderSmoke(
           }
         );
         const result = execution.result;
-        if (result.attachmentQualification?.capabilityDrift) {
-          console.warn(
-            `[provider-smoke] image capability drift: ${target.runtimeId} / ${target.model.displayName} / ${result.attachmentQualification.capabilityDrift}`
-          );
-        }
         if (
           execution.lifecycleSettled &&
           (!result.runStatus || CONTAINED_TERMINAL_STATUSES.has(result.runStatus))
@@ -1188,7 +1161,6 @@ type AttachmentSmokeExpectation =
       kind: 'UNSUPPORTED';
       reason: string;
       modelInputModalities: string[];
-      advertisedImageInput?: boolean;
     }
   | {
       kind: 'ENABLED';
@@ -1201,7 +1173,6 @@ type AttachmentSmokeExpectation =
         transport: AttachmentTransport;
         correlationKind: AttachmentSubmissionRecord['correlation']['kind'];
       }>;
-      advertisedImageInput?: boolean;
     };
 
 function createAttachmentSmokeExpectation(
@@ -1213,8 +1184,7 @@ function createAttachmentSmokeExpectation(
       reason:
         target.attachmentDelivery.detail?.trim() ||
         'This provider profile does not advertise attachment delivery.',
-      modelInputModalities: [...target.model.inputModalities],
-      advertisedImageInput: target.advertisedImageInput
+      modelInputModalities: [...target.model.inputModalities]
     };
   }
   const imageEnabled = target.model.inputModalities.some(
@@ -1228,8 +1198,7 @@ function createAttachmentSmokeExpectation(
     modelInputModalities: [...target.model.inputModalities],
     payloadByteCount: 0,
     expectedSelection: [],
-    expectedSubmissions: expectedAttachmentSubmissions(target, requestedKinds),
-    advertisedImageInput: target.advertisedImageInput
+    expectedSubmissions: expectedAttachmentSubmissions(target, requestedKinds)
   };
 }
 
@@ -1682,7 +1651,6 @@ function evaluateAttachmentQualification(
       modelInputModalities: [...expectation.modelInputModalities],
       payloadByteCount: 0,
       textContentUsed: false,
-      advertisedImageInput: expectation.advertisedImageInput,
       evidenceMatches: false,
       selection: [],
       submissions: []
@@ -1719,22 +1687,6 @@ function evaluateAttachmentQualification(
       ? 'The provider response did not give the required concrete observation of the attached image.'
       : undefined
   ].filter((value): value is string => Boolean(value));
-  const imageQualificationWasConclusive =
-    run?.status === 'COMPLETED' &&
-    textContentUsed &&
-    evidenceMatches &&
-    Boolean(expectation.expectedSubmissions);
-  const imageQualificationPassed =
-    imageQualificationWasConclusive && imageContentUsed === true;
-  const capabilityDrift = expectation.requestedKinds.includes('image')
-    ? expectation.advertisedImageInput === false && imageQualificationPassed
-      ? 'ADVERTISED_FALSE_VERIFIED_TRUE' as const
-      : expectation.advertisedImageInput === true &&
-          imageQualificationWasConclusive &&
-          imageContentUsed === false
-        ? 'ADVERTISED_TRUE_VERIFICATION_FAILED' as const
-        : undefined
-    : undefined;
   return {
     status: reasons.length === 0 ? 'PASSED' : 'FAILED',
     reason: reasons.length > 0 ? reasons.join(' ') : undefined,
@@ -1743,8 +1695,6 @@ function evaluateAttachmentQualification(
     payloadByteCount: expectation.payloadByteCount,
     textContentUsed,
     imageContentUsed,
-    advertisedImageInput: expectation.advertisedImageInput,
-    capabilityDrift,
     evidenceMatches,
     selection,
     submissions
@@ -2464,12 +2414,6 @@ function appendUnique(values: string[], value: string | undefined): void {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function recordValue(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 function delay(milliseconds: number): Promise<void> {

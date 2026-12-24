@@ -90,23 +90,28 @@ async function readPackageVersion(file: string): Promise<string | undefined> {
 }
 
 /**
+ * The oldest Claude Code of the person's own that runs: the newest one in its maker's `stable`
+ * channel, so `claude update` reaches it whichever channel an install follows.
+ */
+export const OLDEST_CLAUDE_CODE_VERSION = '2.1.352';
+
+/**
  * The person's own Claude Code, for their system connection on the bundled adapter: the
  * first `claude` on the host's PATH that is an executable file. It is found, never run, here.
- * On Windows only `claude.exe` counts: the adapter starts it without a shell, which npm's
- * `claude.cmd` needs.
+ * On Windows its installer puts `claude.exe` there and npm puts `claude.cmd`, which the adapter
+ * resolves to the package's own `claude.exe`.
  */
 export async function findPersonalClaudeCode(environment: NodeJS.ProcessEnv): Promise<string | undefined> {
-  const name = process.platform === 'win32' ? 'claude.exe' : 'claude';
-  for (const directory of (environment.PATH ?? '').split(path.delimiter)) {
-    if (!directory || !path.isAbsolute(directory)) continue;
-    const candidate = path.join(directory, name);
+  const names = process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'];
+  const directories = (environment.PATH ?? '').split(path.delimiter).filter((directory) => path.isAbsolute(directory));
+  for (const candidate of directories.flatMap((directory) => names.map((name) => path.join(directory, name)))) {
     try {
       const stat = await fs.stat(candidate);
       if (!stat.isFile()) continue;
       await fs.access(candidate, fs.constants.X_OK);
       return candidate;
     } catch {
-      // Not there, or not executable: the next folder.
+      // Not there, or not executable: the next one.
     }
   }
   return undefined;
@@ -127,7 +132,7 @@ export const CLAUDE_PROVIDER_SWITCHES = [
 export const ANTHROPIC_API_ENDPOINT = 'https://api.anthropic.com';
 
 /**
- * Claude Code's subprocess scrub (2.1.328, the CLI `claude-agent-acp` 0.109.0 carries): with it
+ * Claude Code's subprocess scrub: with it
  * set, the agent's commands, hooks and MCP servers run without `ANTHROPIC_API_KEY` and the
  * CLI's other credentials. A key connection sets it.
  */

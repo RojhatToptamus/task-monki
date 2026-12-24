@@ -45,7 +45,7 @@ export type ConnectionSignInStep =
   | { kind: 'PASTE_CODE'; url: string; rejected?: boolean };
 
 /** Fixed reasons a connection is in `error`, each with its words on the page. */
-export const CONNECTION_ERROR_CODES = ['SIGN_IN_FAILED', 'RUNTIME_UNAVAILABLE', 'KEY_REFUSED', 'RUNTIME_TOO_NEW', 'KEYCHAIN_UNAVAILABLE'] as const;
+export const CONNECTION_ERROR_CODES = ['SIGN_IN_FAILED', 'RUNTIME_UNAVAILABLE', 'KEY_REFUSED', 'RUNTIME_TOO_NEW', 'RUNTIME_TOO_OLD', 'KEYCHAIN_UNAVAILABLE'] as const;
 export type ConnectionErrorCode = (typeof CONNECTION_ERROR_CODES)[number];
 
 /** The account a connection signs in as, as the runtime reports it. */
@@ -64,7 +64,7 @@ export interface OwnLogin {
   found: boolean;
   version?: string;
   usable: boolean;
-  reason?: 'SIGNED_OUT' | 'TOO_NEW' | 'FAILED' | 'NOT_FOUND';
+  reason?: 'SIGNED_OUT' | 'TOO_NEW' | 'TOO_OLD' | 'FAILED' | 'NOT_FOUND';
 }
 
 /** What a runtime found of the person's own install: whether it was found, and its version. */

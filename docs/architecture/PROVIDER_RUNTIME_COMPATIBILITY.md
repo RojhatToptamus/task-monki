@@ -46,8 +46,8 @@ runtimes use stable ACP plus explicitly captured extensions.
 | Prompt refinement | Yes | Yes | Yes on macOS | Yes; plan mode plus repository comparison |
 | Preview agent | Yes; dynamic tools | Yes; MCP tools; external reads ask first | No; its read-only process denies MCP tools | Yes; plan mode plus MCP tools; external reads are not gated |
 | Discourse | Yes | Yes | Yes on macOS | Yes; plan mode plus repository comparison |
-| Managed attachments | Text and model-gated image | Text and model-gated image | Text and native image; capability drift reported | Text and negotiated image |
-| Design | Catalog models that report image input | Connected catalog models that report image input and tool calls | Models with effective image support; low reasoning by default | Session-catalog models when Claude advertises image input |
+| Managed attachments | Text and model-gated image | Text and model-gated image | Text and negotiated image | Text and negotiated image |
+| Design | Catalog models that report image input | Connected catalog models that report image input and tool calls | Session-catalog models when Grok advertises image input | Session-catalog models when Claude advertises image input |
 
 Review, prompt refinement, and Discourse use one shared read-only turn path.
 The Preview agent is a task-bound read-only session with app-owned tools; see
@@ -91,16 +91,13 @@ All registered ACP profiles share these implemented rules:
 - Task Monki retains stable modes and non-sensitive configuration selectors with
   their exact IDs. The user can change them from the provider overview only
   while the session is idle. Provider-specific methods need an explicit,
-  versioned profile contract. This applies to Grok session models.
+  versioned profile contract.
 - Actionable native selectors cross the service boundary only as typed,
   semantic-neutral boolean/select controls. Each set includes the exact local
   and provider session ownership plus an optimistic revision. Stale revisions,
   unknown controls, wrong value types, and unadvertised choices fail closed.
   The renderer does not parse opaque native state to invent controls.
-- ACP model catalogs are provider-session scoped unless an explicit profile
-  contract supplies a pre-session runtime catalog. Grok uses its initialize
-  metadata and dynamic replacement.
-  Claude model discovery creates one temporary session, reads the standard ACP
+- ACP model catalogs are provider-session scoped. Model discovery creates one temporary session, reads the standard ACP
   model selector, and closes that session before it publishes the choices.
   Every explicit model, mode, config, and reasoning choice
   is revalidated against the target session immediately before a prompt, and
@@ -128,9 +125,7 @@ All registered ACP profiles share these implemented rules:
   embedded context.
   ACP image delivery follows the negotiated provider capability. Models from a
   live provider catalog inherit this agent-level ACP fact because ACP v1 has no
-  per-model image field. A narrow provider profile can record a false flag
-  only after native delivery is verified. The adapter reports that mismatch
-  as capability drift. It does not list provider versions or model names.
+  per-model image field.
   Active steering,
   true pause, native fork,
   provider goals, general user input, and standardized subagents remain unsupported.

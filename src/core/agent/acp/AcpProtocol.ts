@@ -265,34 +265,6 @@ export interface AcpSessionModeState {
   _meta?: Record<string, unknown> | null;
 }
 
-/**
- * Model types for profile-owned ACP extensions. These are not part of the
- * stable ACP v1.19 schema; profiles must explicitly opt into a captured wire
- * contract before the adapter parses or invokes them.
- */
-export interface AcpSessionModel {
-  modelId: string;
-  name: string;
-  description?: string | null;
-  reasoningEffort?: string | null;
-  reasoningEfforts?: AcpSessionModelReasoningEffort[];
-  _meta?: Record<string, unknown> | null;
-}
-
-export interface AcpSessionModelReasoningEffort {
-  id: string;
-  value: string;
-  label: string;
-  description?: string | null;
-  default: boolean;
-}
-
-export interface AcpSessionModelState {
-  currentModelId: string;
-  availableModels: AcpSessionModel[];
-  _meta?: Record<string, unknown> | null;
-}
-
 export interface AcpSessionConfigSelectOption {
   value: string;
   name: string;
@@ -506,41 +478,6 @@ export function parseSessionSetupResponse(value: unknown): AcpSessionSetupRespon
     configOptions: parseConfigOptions(record.configOptions),
     _meta: optionalMeta(record._meta)
   };
-}
-
-/**
- * Parses the captured provider extension carried in a session setup response.
- * Callers must profile-gate this function before invoking it.
- */
-export function parseSessionModelExtension(
-  value: unknown,
-  setupResponseField: 'models'
-): AcpSessionModelState | null {
-  const record = requireRecord(value, 'ACP session setup response');
-  return parseModelState(record[setupResponseField]);
-}
-
-/**
- * Parses a profile-gated model catalog carried in the initialize response's
- * opaque metadata. This is not part of stable ACP v1; callers must opt into an
- * exact provider contract before using it.
- */
-export function parseInitializeModelExtension(
-  value: unknown,
-  initializeResponseMetaField: 'modelState'
-): AcpSessionModelState | null {
-  const record = requireRecord(value, 'ACP initialize response');
-  const meta = optionalMeta(record._meta);
-  return parseModelState(meta?.[initializeResponseMetaField]);
-}
-
-/** Parses the captured Grok model-catalog notification payload. */
-export function parseSessionModelUpdateExtension(value: unknown): AcpSessionModelState {
-  const parsed = parseModelState(value);
-  if (!parsed) {
-    throw new Error('ACP provider extension model update has no model state.');
-  }
-  return parsed;
 }
 
 export function parsePromptResponse(value: unknown): AcpPromptResponse {
@@ -799,110 +736,6 @@ function parseModeState(value: unknown): AcpSessionModeState | null {
       };
     }),
     _meta: optionalMeta(state._meta)
-  };
-}
-
-function parseModelState(value: unknown): AcpSessionModelState | null {
-  if (value == null) return null;
-  const state = requireRecord(value, 'ACP provider extension session model state');
-  if (
-    typeof state.currentModelId !== 'string' ||
-    !state.currentModelId ||
-    !Array.isArray(state.availableModels)
-  ) {
-    throw new Error('ACP provider extension session model state is invalid.');
-  }
-  const availableModels = state.availableModels.map((candidate) => {
-    const model = requireRecord(candidate, 'ACP provider extension session model');
-    if (
-      typeof model.modelId !== 'string' ||
-      !model.modelId ||
-      typeof model.name !== 'string'
-    ) {
-      throw new Error('ACP provider extension session model is invalid.');
-    }
-    const reasoning = parseModelReasoningEfforts(model._meta);
-    return {
-      modelId: model.modelId,
-      name: model.name,
-      description: typeof model.description === 'string' ? model.description : null,
-      ...reasoning,
-      _meta: optionalMeta(model._meta)
-    };
-  });
-  const modelIds = new Set(availableModels.map((model) => model.modelId));
-  if (
-    modelIds.size !== availableModels.length ||
-    !modelIds.has(state.currentModelId)
-  ) {
-    throw new Error(
-      'ACP provider extension session model state has duplicate or unadvertised model IDs.'
-    );
-  }
-  return {
-    currentModelId: state.currentModelId,
-    availableModels,
-    _meta: optionalMeta(state._meta)
-  };
-}
-
-function parseModelReasoningEfforts(
-  value: unknown
-): Pick<AcpSessionModel, 'reasoningEffort' | 'reasoningEfforts'> {
-  const meta = optionalMeta(value);
-  if (!meta || meta.supportsReasoningEffort === undefined) return {};
-  if (typeof meta.supportsReasoningEffort !== 'boolean') {
-    throw new Error('ACP provider extension model reasoning support flag is invalid.');
-  }
-  if (!meta.supportsReasoningEffort) return {};
-  if (
-    typeof meta.reasoningEffort !== 'string' ||
-    !meta.reasoningEffort ||
-    !Array.isArray(meta.reasoningEfforts) ||
-    meta.reasoningEfforts.length === 0
-  ) {
-    throw new Error('ACP provider extension model reasoning catalog is invalid.');
-  }
-  const reasoningEfforts = meta.reasoningEfforts.map((candidate) => {
-    const effort = requireRecord(
-      candidate,
-      'ACP provider extension model reasoning effort'
-    );
-    if (
-      typeof effort.id !== 'string' ||
-      !effort.id ||
-      typeof effort.value !== 'string' ||
-      !effort.value ||
-      typeof effort.label !== 'string' ||
-      !effort.label ||
-      typeof effort.default !== 'boolean'
-    ) {
-      throw new Error('ACP provider extension model reasoning effort is invalid.');
-    }
-    return {
-      id: effort.id,
-      value: effort.value,
-      label: effort.label,
-      description: typeof effort.description === 'string' ? effort.description : null,
-      default: effort.default
-    };
-  });
-  const ids = new Set(reasoningEfforts.map((effort) => effort.id));
-  const values = new Set(reasoningEfforts.map((effort) => effort.value));
-  const defaults = reasoningEfforts.filter((effort) => effort.default);
-  if (
-    ids.size !== reasoningEfforts.length ||
-    values.size !== reasoningEfforts.length ||
-    !values.has(meta.reasoningEffort) ||
-    defaults.length !== 1
-  ) {
-    throw new Error(
-      'ACP provider extension model reasoning catalog has duplicate or inconsistent values.'
-    );
-  }
-  return {
-    reasoningEffort: meta.reasoningEffort,
-    reasoningEfforts
   };
 }
 

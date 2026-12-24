@@ -13,19 +13,18 @@ import {
   execFileOwnedPortable,
   spawnOwnedPortable
 } from '../../process/ownedProcess';
-import {
-  compareCodexVersions,
-  parseCodexVersionOutput
-} from './CodexRuntimeVersion';
+import { updateAgentWords } from '../../../shared/agent';
+import { compareAgentVersions } from '../agentVersion';
+import { CODEX_RUNTIME_DESCRIPTOR } from './codexCapabilities';
 import { CODEX_ENVIRONMENT_POLICY } from './CodexEnvironmentPolicy';
 import { CODEX_PROTOCOL_RUNTIME_VERSION } from './protocol/metadata';
 
 export const TASK_MONKI_CODEX_BIN_ENV = 'TASK_MONKI_CODEX_BIN';
 
-/**
- * The App Server methods every connection's turns call, which the probe requires. It asks
- * for nothing else: a Codex that answers these runs, whatever its version.
- */
+/** How the App Server starts: JSON-RPC over stdio. */
+export const CODEX_APP_SERVER_ARGV = ['app-server', '--stdio'] as const;
+
+/** The App Server methods that turns call, which the probe requires. */
 export const TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS = [
   'account/read',
   'model/list',
@@ -35,7 +34,8 @@ export const TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS = [
   'thread/read',
   'turn/start',
   'turn/steer',
-  'turn/interrupt'
+  'turn/interrupt',
+  'collaborationMode/list'
 ] as const;
 
 /** The words a Codex newer than the bindings is refused in, where it lacks a method Task Monki calls. */
@@ -61,27 +61,10 @@ export interface CodexRuntimeCandidate {
   detail?: string;
 }
 
-export interface CodexAppServerLaunch {
-  argv: string[];
-  transport: 'STDIO';
-  form: 'stdio-flag' | 'listen-stdio' | 'default-stdio';
-}
-
-export interface CodexAppServerCompatibility {
-  launch: CodexAppServerLaunch;
-  requiredMethods: TaskMonkiCodexAppServerMethod[];
-  /**
-   * Whether the experimental API answers `collaborationMode/list`: the gate for sending the
-   * experimental `turn/start.collaborationMode` extension. False where it could not be shown.
-   */
-  collaborationModes: boolean;
-}
-
 export interface ResolvedCodexRuntime {
   executable: string;
   source: CodexRuntimeCandidateSource;
   version: string;
-  compatibility: CodexAppServerCompatibility;
   diagnostics: CodexRuntimeProbeResult[];
 }
 
@@ -89,12 +72,11 @@ export interface CodexRuntimeProbeResult {
   candidate: CodexRuntimeCandidate;
   compatible: boolean;
   version?: string;
-  launch?: CodexAppServerLaunch;
   missingMethods?: TaskMonkiCodexAppServerMethod[];
   /** It lacks a method Task Monki calls, and its version is newer than the bindings'. */
   tooNew?: true;
-  /** Its App Server answers `collaborationMode/list` (see `CodexAppServerCompatibility`). */
-  collaborationModes?: boolean;
+  /** Its version is older than the bindings', the oldest Codex that runs. */
+  tooOld?: true;
   detail: string;
 }
 
@@ -138,20 +120,22 @@ interface JsonRpcResponse {
 
 export class CodexRuntimeResolutionError extends Error {
   /**
-   * Why no Codex runs, as a connection says it: `RUNTIME_TOO_NEW` when the person's own
-   * Codex, the first found, lacks a method Task Monki calls and is newer than the bindings; else
-   * `RUNTIME_UNAVAILABLE`.
+   * Why no Codex runs, as a connection says it, from the first Codex found: it is older than the
+   * bindings, or it is newer and lacks a method Task Monki calls; else `RUNTIME_UNAVAILABLE`.
    */
-  readonly code: 'RUNTIME_TOO_NEW' | 'RUNTIME_UNAVAILABLE';
+  readonly code: 'RUNTIME_TOO_OLD' | 'RUNTIME_TOO_NEW' | 'RUNTIME_UNAVAILABLE';
   /** The person's own Codex's version: the first whose version was read, in discovery order. None where no Codex was found. */
   readonly foundVersion: string | undefined;
 
   constructor(readonly diagnostics: CodexRuntimeProbeResult[]) {
     const own = diagnostics.find((result) => result.version);
-    const tooNew = own?.tooNew ? own.version : undefined;
-    super(tooNew ? codexTooNewMessage(tooNew) : formatResolutionError(diagnostics));
+    super(
+      own?.tooOld ? `${updateAgentWords(CODEX_RUNTIME_DESCRIPTOR)}.`
+        : own?.version && own.tooNew ? codexTooNewMessage(own.version)
+          : formatResolutionError(diagnostics)
+    );
     this.name = 'CodexRuntimeResolutionError';
-    this.code = tooNew ? 'RUNTIME_TOO_NEW' : 'RUNTIME_UNAVAILABLE';
+    this.code = own?.tooOld ? 'RUNTIME_TOO_OLD' : own?.tooNew ? 'RUNTIME_TOO_NEW' : 'RUNTIME_UNAVAILABLE';
     this.foundVersion = own?.version;
   }
 }
@@ -167,21 +151,16 @@ export async function resolveCodexRuntime(
   // The first compatible Codex in discovery order runs: a named one, else the `codex` the person's
   // terminal runs (PATH in order), then Codex.app, then editor extensions. It keeps their home, so
   // none after it is probed; an incompatible one before it is skipped. A Codex newer than
-  // the bindings runs where the methods Task Monki calls work.
+  // the bindings runs where the methods Task Monki calls work; an older one does not run.
   const diagnostics: CodexRuntimeProbeResult[] = [];
   for (const candidate of candidates) {
     const result = await probeCodexRuntime(candidate, options);
     diagnostics.push(result);
-    if (!result.compatible || !result.version || !result.launch) continue;
+    if (!result.compatible || !result.version) continue;
     return {
       executable: candidate.executable,
       source: candidate.source,
       version: result.version,
-      compatibility: {
-        launch: result.launch,
-        requiredMethods: [...TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS],
-        collaborationModes: result.collaborationModes === true
-      },
       diagnostics
     };
   }
@@ -243,7 +222,7 @@ export async function discoverCodexRuntimeCandidates(
   }
 
   for (const candidate of options.appBundleCandidates ?? defaultCodexAppBundleCandidates()) {
-    await discovered(candidate, 'codex-app-bundle');
+    if (await canAccess(candidate)) await discovered(candidate, 'codex-app-bundle');
   }
 
   for (const candidate of await extensionCodexCandidates(
@@ -296,66 +275,29 @@ export async function probeCodexRuntime(
     };
   }
 
-  const launchForms = await supportedAppServerLaunchForms(
-    candidate.executable,
-    options.cwd,
-    options.environment
-  );
-  if (launchForms.length === 0) {
+  if (compareAgentVersions(version, CODEX_PROTOCOL_RUNTIME_VERSION) < 0) {
     return {
       candidate,
       compatible: false,
       version,
-      detail: 'Codex App Server command or stdio transport was not detected.'
+      tooOld: true,
+      detail: `Codex ${version} is older than ${CODEX_PROTOCOL_RUNTIME_VERSION}.`
     };
   }
 
-  let lastDetail = '';
-  for (const launch of launchForms) {
-    const capabilityResult = await probeJsonRpcCapabilities(candidate.executable, launch, {
-      environment: options.environment,
-      requestTimeoutMs: options.requestTimeoutMs
-    });
-    if (capabilityResult.ok) {
-      return {
-        candidate,
-        compatible: true,
-        version,
-        launch,
-        collaborationModes: capabilityResult.collaborationModes,
-        detail: `Compatible Codex App Server via ${launch.form}.`
-      };
-    }
-    lastDetail = capabilityResult.detail;
-    if (capabilityResult.missingMethods?.length) {
-      // A Codex newer than the bindings that dropped a method Task Monki calls is too new for it.
-      const tooNew = compareCodexVersions(version, CODEX_PROTOCOL_RUNTIME_VERSION) > 0;
-      return {
-        candidate,
-        compatible: false,
-        version,
-        launch,
-        missingMethods: capabilityResult.missingMethods,
-        ...(tooNew ? { tooNew: true as const } : {}),
-        detail: `Codex App Server is missing required methods: ${capabilityResult.missingMethods.join(', ')}.`
-      };
-    }
-    if (capabilityResult.incompatible) {
-      return {
-        candidate,
-        compatible: false,
-        version,
-        launch,
-        detail: capabilityResult.detail
-      };
-    }
+  const probe = await probeJsonRpcCapabilities(candidate.executable, options);
+  if (probe.ok) {
+    return { candidate, compatible: true, version, detail: 'Compatible Codex App Server.' };
   }
-
+  // A Codex newer than the bindings that dropped a method Task Monki calls is too new for it.
+  const tooNew = probe.missingMethods && compareAgentVersions(version, CODEX_PROTOCOL_RUNTIME_VERSION) > 0;
   return {
     candidate,
     compatible: false,
     version,
-    detail: lastDetail || 'Codex App Server did not initialize over stdio.'
+    ...(probe.missingMethods ? { missingMethods: probe.missingMethods } : {}),
+    ...(tooNew ? { tooNew: true as const } : {}),
+    detail: probe.detail
   };
 }
 
@@ -373,71 +315,21 @@ export async function probeCodexVersion(
     timeout: 10_000,
     maxBuffer: 1024 * 1024
   });
-  return parseCodexVersionOutput(stdout);
-}
-
-async function supportedAppServerLaunchForms(
-  executable: string,
-  cwd: string,
-  environment?: NodeJS.ProcessEnv
-): Promise<CodexAppServerLaunch[]> {
-  const help = await execFileText(executable, ['app-server', '--help'], {
-    cwd,
-    environment
-  });
-  if (!hasAppServerHelp(help)) {
-    return [];
-  }
-
-  const forms: CodexAppServerLaunch[] = [];
-  if (/(^|\s)--stdio(\s|$)/.test(help)) {
-    forms.push({
-      argv: ['app-server', '--stdio'],
-      transport: 'STDIO',
-      form: 'stdio-flag'
-    });
-  }
-  if (/(^|\s)--listen(\s|$)/.test(help)) {
-    forms.push({
-      argv: ['app-server', '--listen', 'stdio://'],
-      transport: 'STDIO',
-      form: 'listen-stdio'
-    });
-  }
-  if (forms.length === 0 && /(^|\n)\s*Usage:\s+.*\bapp-server\b/i.test(help)) {
-    forms.push({
-      argv: ['app-server'],
-      transport: 'STDIO',
-      form: 'default-stdio'
-    });
-  }
-  return forms;
-}
-
-function hasAppServerHelp(help: string): boolean {
-  return (
-    /(^|\n)\s*Usage:\s+.*\bapp-server\b/i.test(help) ||
-    /Launch (the )?Codex app server/i.test(help) ||
-    /\bcodex app-server\b/.test(help)
-  );
+  const version = /codex(?:-cli)?\s+(\d+\.\d+\.\d+\S*)/u.exec(stdout)?.[1];
+  if (!version) throw new Error(`Could not parse the Codex version from: ${stdout.trim()}`);
+  return version;
 }
 
 async function probeJsonRpcCapabilities(
   executable: string,
-  launch: CodexAppServerLaunch,
   options: Pick<CodexRuntimeResolverOptions, 'environment' | 'requestTimeoutMs'>
 ): Promise<
-  | { ok: true; collaborationModes: boolean }
-  | {
-      ok: false;
-      detail: string;
-      missingMethods?: TaskMonkiCodexAppServerMethod[];
-      incompatible?: boolean;
-    }
+  | { ok: true }
+  | { ok: false; detail: string; missingMethods?: TaskMonkiCodexAppServerMethod[] }
 > {
   const codexHome = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-codex-probe-'));
   // Probe capabilities without loading a user's project instructions or configuration.
-  const child = spawnOwnedPortable(executable, launch.argv, {
+  const child = spawnOwnedPortable(executable, [...CODEX_APP_SERVER_ARGV], {
     cwd: codexHome,
     env: {
       ...sanitizeEnvironment(
@@ -539,12 +431,6 @@ async function probeJsonRpcCapabilities(
 
     const missingMethods: TaskMonkiCodexAppServerMethod[] = [];
     let permissionProfileProblem: string | undefined;
-    // Not required: the gate for the experimental `turn/start.collaborationMode`. Any error, a
-    // method not found or an experimental API it does not grant, shows none (fail closed).
-    const collaborationModes = request('collaborationMode/list', {}).then(
-      (response) => !response.error,
-      () => false
-    );
     await Promise.all(
       TASK_MONKI_REQUIRED_CODEX_APP_SERVER_METHODS.map(async (method) => {
         const response = await request(
@@ -569,18 +455,17 @@ async function probeJsonRpcCapabilities(
       missingMethods.sort();
       return {
         ok: false,
-        detail: `Missing methods: ${missingMethods.join(', ')}.`,
+        detail: `Codex App Server is missing required methods: ${missingMethods.join(', ')}.`,
         missingMethods
       };
     }
     if (permissionProfileProblem) {
       return {
         ok: false,
-        detail: permissionProfileProblem,
-        incompatible: true
+        detail: permissionProfileProblem
       };
     }
-    return { ok: true, collaborationModes: await collaborationModes };
+    return { ok: true };
   } catch (error) {
     return {
       ok: false,
@@ -624,6 +509,8 @@ function capabilityProbeParams(
   switch (method) {
     case 'account/read':
       return { refreshToken: false };
+    case 'collaborationMode/list':
+      return {};
     case 'model/list':
       return { cursor: null, limit: 1, includeHidden: false };
     case 'thread/start':
@@ -701,30 +588,6 @@ function isJsonRpcResponse(value: unknown): value is JsonRpcResponse {
     value !== null &&
     typeof (value as { id?: unknown }).id === 'number'
   );
-}
-
-async function execFileText(
-  executable: string,
-  argv: string[],
-  options: { cwd: string; environment?: NodeJS.ProcessEnv }
-): Promise<string> {
-  try {
-    const { stdout, stderr } = await execFileOwnedPortable(executable, argv, {
-      cwd: options.cwd,
-      env: sanitizeEnvironment(
-        options.environment ?? process.env,
-        CODEX_ENVIRONMENT_POLICY.allowedKeys
-      ),
-      timeout: 10_000,
-      maxBuffer: 1024 * 1024
-    });
-    return `${stdout}${stderr}`;
-  } catch (error) {
-    const maybeOutput = error as { stdout?: unknown; stderr?: unknown };
-    return `${typeof maybeOutput.stdout === 'string' ? maybeOutput.stdout : ''}${
-      typeof maybeOutput.stderr === 'string' ? maybeOutput.stderr : ''
-    }`;
-  }
 }
 
 async function pathCodexCandidates(

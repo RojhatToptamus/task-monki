@@ -41,7 +41,6 @@ import {
 import type { AcpSessionConfigOption, AcpSessionUpdate } from './AcpProtocol';
 import type { AcpRpcClient } from './AcpRpcClient';
 import {
-  GROK_SESSION_MODEL_EXTENSION,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
 import { TEST_ACP_PROFILE } from '../../../testSupport/acpRuntimeProfile';
@@ -129,7 +128,6 @@ async function createDualProcessFixture() {
     })
   });
   await adapter.initialize();
-  await adapter.discoverModels();
   const repository = await addTestRepository(store, directory);
   let normalOrdinal = 0;
 
@@ -1347,6 +1345,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
   it('keeps dedicated read-only turns on a separate ACP process lane', async () => {
     const fixture = await createDualProcessFixture();
     try {
+      await fixture.startNormalTurn('wait for cancellation on the writable lane');
       const shared = await fixture.startSharedTurn(
         'Read the repository without changing it.',
         'COMPLETED'
@@ -1380,7 +1379,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         afterRelease.servers.find(
           (server) => server.argv.at(-1) === 'writable-lane'
         )?.status
-      ).toBe('READY');
+      ).toBe('RUNNING');
     } finally {
       await fixture.adapter.shutdown();
     }
@@ -1402,7 +1401,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         'Do not start this Task turn.',
         readOnlySettings
       );
-      const before = await readProtocolMessagesFromLog(fixture.messageLog);
       await expect(
         fixture.adapter.createSession({
           runtimeId: 'test-acp-dual-process',
@@ -1428,10 +1426,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       ).rejects.toThrow(
         'dedicated read-only execution is available only through shared read-only workflows'
       );
-      expect(await readProtocolMessagesFromLog(fixture.messageLog)).toEqual(before);
-      expect(await fixture.runningServers()).toEqual([
-        expect.objectContaining({ argv: [fixture.agentScript, 'writable-lane'] })
-      ]);
+      expect(await fixture.runningServers()).toEqual([]);
     } finally {
       await fixture.adapter.shutdown();
     }
@@ -1845,7 +1840,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
 
     try {
       await adapter.initialize();
-      await adapter.discoverModels();
       const start: StartAgentTurn = {
         localRunId: run.id,
         session: { localSessionId: session.id },
@@ -1856,6 +1850,9 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         attachments: []
       };
       if (requireAdditionalDirectories && !advertiseAdditionalDirectories) {
+        await expect(adapter.startTurn(start)).rejects.toThrow(
+          'did not advertise the additional-directories capability required by its qualified Design skill path'
+        );
         expect(
           (await adapter.capabilities()).extensions[
             'task-monki.design-skill-access'
@@ -1866,9 +1863,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
             'additional-directories capability required'
           )
         });
-        await expect(adapter.startTurn(start)).rejects.toThrow(
-          'did not advertise the additional-directories capability required by its qualified Design skill path'
-        );
         expect(createSessionGrant).not.toHaveBeenCalled();
         return;
       }
@@ -2043,170 +2037,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     15_000
   );
 
-  it.each([
-    {
-      catalog: 'missing',
-      initializeMeta: undefined,
-      expectedError: 'did not provide the required grok-build-acp/session-models@v1 initialize catalog'
-    },
-    {
-      catalog: 'malformed',
-      initializeMeta: {
-        modelState: {
-          currentModelId: 'grok-build',
-          availableModels: [{ modelId: 'grok-build' }]
-        }
-      },
-      expectedError: 'ACP provider extension session model is invalid'
-    },
-    {
-      catalog: 'credential-colliding',
-      initializeMeta: {
-        modelState: {
-          currentModelId: 'test-grok-catalog-secret',
-          availableModels: [
-            {
-              modelId: 'test-grok-catalog-secret',
-              name: 'Unsafe credential identifier'
-            }
-          ]
-        }
-      },
-      expectedError: 'identifier matching a runtime credential',
-      credential: 'test-grok-catalog-secret'
-    }
-  ])(
-    'fails closed when the Grok initialize model catalog is $catalog',
-    async ({ catalog, initializeMeta, expectedError, credential }) => {
-      const directory = await fs.mkdtemp(
-        path.join(os.tmpdir(), `task-monki-grok-${catalog}-catalog-`)
-      );
-      temporaryDirectories.push(directory);
-      const agentScript = path.join(directory, 'agent.cjs');
-      const mutationMarker = path.join(directory, 'provider-mutations.txt');
-      await fs.writeFile(
-        agentScript,
-        invalidGrokCatalogAgentSource(mutationMarker, initializeMeta),
-        { mode: 0o600 }
-      );
-      const runtimeId = `test-grok-${catalog}`;
-      const profile: AcpRuntimeProfile = {
-        ...TEST_ACP_PROFILE,
-        descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
-        defaultModelProvider: 'xai',
-        defaultModel: 'grok-build',
-        sessionModelExtension: GROK_SESSION_MODEL_EXTENSION,
-        executableCandidates: [process.execPath],
-        argv: [agentScript]
-      };
-      const store = await createTestStore(path.join(directory, 'store'));
-      const adapter = createTestAdapter(store, new AppEventBus(), profile, {
-        cwd: directory,
-        ...(credential
-          ? { environment: { ...process.env, TEST_ACP_API_KEY: credential } }
-          : {}),
-        requestTimeoutMs: 1_000,
-        runtimeResolver: async () => ({
-          executable: process.execPath,
-          version: process.version,
-          diagnostics: {
-            selectedExecutable: process.execPath,
-            selectedSource: 'test',
-            selectedVersion: process.version,
-            selectedLaunchArgv: [agentScript],
-            requiredCapabilities: ['ACP protocolVersion=1'],
-            probes: []
-          }
-        })
-      });
-      const settings = {
-        runtimeId,
-        modelProvider: 'xai',
-        sandbox: 'DANGER_FULL_ACCESS' as const,
-        networkAccess: true,
-        approvalPolicy: 'on-request',
-        approvalsReviewer: 'user' as const
-      };
-      const task = await store.createTask({
-        title: 'Reject invalid Grok catalog',
-        prompt: 'This prompt must not reach the provider.',
-        repositoryId: (await addTestRepository(store, directory)).id,
-        runtimeId,
-        agentSettings: settings
-      });
-      const { iteration, worktree } = await store.createIterationAndWorktree({
-        task,
-        branchName: `codex/grok-${catalog}-catalog`,
-        worktreePath: directory,
-        baseSha: 'base'
-      });
-      const session = await createTestAgentSession(store, {
-        task,
-        iteration,
-        worktree,
-        runtimeId,
-        requestedSettings: settings
-      });
-      const run = await createTestRun(store, {
-        task,
-        session,
-        mode: 'IMPLEMENTATION',
-        prompt: task.prompt,
-        requestedSettings: settings
-      });
-
-      try {
-        await adapter.initialize();
-        await expect(
-          adapter.resolveExecution({ settings, attachments: [] })
-        ).rejects.toThrow(expectedError);
-        if (credential) {
-          await expect(adapter.preflight()).resolves.toMatchObject({
-            readiness: {
-              status: 'FAILED',
-              canStart: false,
-              checks: { initialization: 'FAILED' },
-              nextAction: { kind: 'RETRY' }
-            }
-          });
-          await fs.writeFile(
-            agentScript,
-            invalidGrokCatalogAgentSource(mutationMarker, {
-              modelState: {
-                currentModelId: 'grok-build',
-                availableModels: [
-                  { modelId: 'grok-build', name: 'Grok Build' }
-                ]
-              }
-            }),
-            { mode: 0o600 }
-          );
-          await expect(adapter.listModels()).resolves.toEqual([
-            expect.objectContaining({ model: 'grok-build', isDefault: true })
-          ]);
-        } else {
-          await expect(adapter.listModels()).rejects.toThrow(expectedError);
-          await expect(
-            adapter.startTurn({
-              localRunId: run.id,
-              session: { localSessionId: session.id },
-              mode: 'IMPLEMENTATION',
-              prompt: task.prompt,
-              settings,
-              attachments: []
-            })
-          ).rejects.toThrow(expectedError);
-        }
-        await expect(fs.readFile(mutationMarker, 'utf8')).rejects.toMatchObject({
-          code: 'ENOENT'
-        });
-        expect((await getTestAgentSession(store, session.id))?.providerSessionId).toBeUndefined();
-      } finally {
-        await adapter.shutdown();
-      }
-    }
-  );
-
   it('bounds retained startup payloads before journal redaction shrinks them', async () => {
     const directory = await fs.mkdtemp(
       path.join(os.tmpdir(), 'task-monki-acp-startup-buffer-')
@@ -2219,13 +2049,10 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     const profile: AcpRuntimeProfile = {
       ...TEST_ACP_PROFILE,
       descriptor: { ...TEST_ACP_PROFILE.descriptor, id: 'test-startup-buffer' },
-      defaultModelProvider: 'xai',
-      defaultModel: 'grok-build',
-      sessionModelExtension: GROK_SESSION_MODEL_EXTENSION,
       executableCandidates: [process.execPath],
       argv: [agentScript]
     };
-      const store = await createTestStore(path.join(directory, 'store'));
+    const store = await createTestStore(path.join(directory, 'store'));
     const adapter = createTestAdapter(store, new AppEventBus(), profile, {
       cwd: directory,
       requestTimeoutMs: 2_000,
@@ -2245,7 +2072,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
 
     try {
       await adapter.initialize();
-      await expect(adapter.listModels()).rejects.toThrow(
+      await expect(adapter.discoverModels()).rejects.toThrow(
         'ACP exceeded the bounded event buffer while initialization was completing.'
       );
     } finally {
@@ -2270,7 +2097,6 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       ...TEST_ACP_PROFILE,
       executableCandidates: [process.execPath],
       argv: [agentScript],
-      discoverModelsFromSession: true,
       imageMediaTypes: ['image/png']
     };
     const adapter = createTestAdapter(
@@ -2363,132 +2189,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     }
   });
 
-  it('replaces a valid Grok catalog and quarantines a rejected replacement', async () => {
-    const directory = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-grok-model-update-')
-    );
-    temporaryDirectories.push(directory);
-    const agentScript = path.join(directory, 'agent.cjs');
-    const mutationMarker = path.join(directory, 'provider-mutations.txt');
-    const runtimeId = 'test-grok-model-update';
-    const secret = 'test-grok-catalog-secret';
-    const validParams = {
-      currentModelId: 'grok-4.5',
-      availableModels: [
-        {
-          modelId: 'grok-4.5',
-          name: `Grok 4.5 ${secret}`,
-          description: `Frontier ${secret}`,
-          _meta: {
-            supportsReasoningEffort: true,
-            reasoningEffort: 'high',
-            reasoningEfforts: [
-              { id: 'high', value: 'high', label: 'High', default: true },
-              { id: 'medium', value: 'medium', label: 'Medium', default: false },
-              { id: 'low', value: 'low', label: 'Low', default: false }
-            ]
-          }
-        }
-      ]
-    };
-    await fs.writeFile(
-      agentScript,
-      grokStartupModelUpdateAgentSource(mutationMarker, validParams),
-      { mode: 0o600 }
-    );
-    const profile: AcpRuntimeProfile = {
-      ...TEST_ACP_PROFILE,
-      descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
-      defaultModelProvider: 'xai',
-      defaultModel: 'grok-build',
-      sessionModelExtension: GROK_SESSION_MODEL_EXTENSION,
-      imageMediaTypes: ['image/png'],
-      imageInputCompatibility: {
-        mediaTypes: ['image/png']
-      },
-      designDefaultReasoningEffort: 'low',
-      executableCandidates: [process.execPath],
-      argv: [agentScript]
-    };
-    const store = await createTestStore(path.join(directory, 'store'));
-    const adapter = createTestAdapter(store, new AppEventBus(), profile, {
-      cwd: directory,
-      environment: { ...process.env, TEST_ACP_API_KEY: secret },
-      requestTimeoutMs: 1_000,
-      runtimeResolver: async () => ({
-        executable: process.execPath,
-        version: process.version,
-        diagnostics: {
-          selectedExecutable: process.execPath,
-          selectedSource: 'test',
-          selectedVersion: process.version,
-          selectedLaunchArgv: [agentScript],
-          requiredCapabilities: ['ACP protocolVersion=1'],
-          probes: []
-        }
-      })
-    });
-
-    try {
-      await adapter.initialize();
-      const updated = await adapter.listModels();
-      expect(updated).toEqual([
-        expect.objectContaining({
-          model: 'grok-4.5',
-          displayName: 'Grok 4.5 [REDACTED]',
-          description: 'Frontier [REDACTED]',
-          supportedReasoningEfforts: ['high', 'medium', 'low'],
-          defaultReasoningEffort: 'high',
-          designSupport: {
-            maturity: 'stable',
-            defaultReasoningEffort: 'low',
-            detail: expect.stringContaining('support the native image input')
-          },
-          isDefault: true,
-          native: expect.objectContaining({
-            advertisedReasoningEfforts: ['high', 'medium', 'low'],
-            providerDefaultReasoningEffort: 'high'
-          })
-        })
-      ]);
-      expect(JSON.stringify(updated)).not.toContain(secret);
-      const internals = adapter as unknown as {
-        boundClient?: AcpRpcClient;
-        inboundQueue: Promise<void>;
-        profileModelState?: unknown;
-        models: unknown[];
-      };
-      const client = internals.boundClient!;
-      const server = (await store.snapshot()).agentServers[0]!;
-      const emitModelUpdate = async (params: unknown) => {
-        const raw = await appendTestProtocolMessage(store,
-          server.id,
-          'INBOUND',
-          JSON.stringify({
-            jsonrpc: '2.0',
-            method: '_x.ai/models/update',
-            params
-          })
-        );
-        client.events.emit('notification', '_x.ai/models/update', params, raw);
-        await internals.inboundQueue;
-      };
-
-      await emitModelUpdate({
-        ...validParams,
-        currentModelId: 'not-advertised'
-      });
-      expect(internals.profileModelState).toBeUndefined();
-      expect(internals.models).toEqual([]);
-      expect(internals.boundClient).toBeUndefined();
-      expect(await adapter.listModels()).toEqual(updated);
-      expect((await store.snapshot()).agentServers).toHaveLength(2);
-    } finally {
-      await adapter.shutdown();
-    }
-  });
-
-  it('keeps the session/new model observation separate from an acknowledged Grok model resolution', async () => {
+  it('keeps the session/new model observation separate from an acknowledged model resolution', async () => {
     const directory = await fs.mkdtemp(
       path.join(os.tmpdir(), 'task-monki-acp-model-attestation-')
     );
@@ -2496,16 +2197,14 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     const agentScript = path.join(directory, 'agent.cjs');
     await fs.writeFile(
       agentScript,
-      fakeAgentSource(directory, 'grok-composer-2.5-fast'),
+      fakeAgentSource(directory, 'fast'),
       { mode: 0o600 }
     );
     const runtimeId = 'test-acp-model-attestation';
     const profile: AcpRuntimeProfile = {
       ...TEST_ACP_PROFILE,
       descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
-      defaultModelProvider: 'xai',
-      defaultModel: 'grok-build',
-      sessionModelExtension: GROK_SESSION_MODEL_EXTENSION,
+      defaultModel: 'standard',
       executableCandidates: [process.execPath],
       argv: [agentScript]
     };
@@ -2528,16 +2227,16 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     });
     const settings = {
       runtimeId,
-      model: 'grok-build',
-      modelProvider: 'xai',
+      model: 'standard',
+      modelProvider: 'test-provider',
       sandbox: 'DANGER_FULL_ACCESS' as const,
       networkAccess: true,
       approvalPolicy: 'on-request',
       approvalsReviewer: 'user' as const
     };
     const task = await store.createTask({
-      title: 'Attest Grok model selection',
-      prompt: 'Use Grok Build.',
+      title: 'Attest model selection',
+      prompt: 'Use the standard model.',
       repositoryId: (await addTestRepository(store, directory)).id,
       runtimeId,
       agentSettings: settings
@@ -2568,8 +2267,8 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         settings
       });
       expect(session.observedSettings).toMatchObject({
-        model: 'grok-build',
-        modelProvider: 'xai'
+        model: 'standard',
+        modelProvider: 'test-provider'
       });
 
       const snapshot = await store.snapshot();
@@ -2583,11 +2282,11 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         (observation) => observation.source === 'TASK_MONKI_RESOLUTION'
       );
       expect(initial).toMatchObject({
-        settings: { model: 'grok-composer-2.5-fast', modelProvider: 'xai' },
+        settings: { model: 'fast', modelProvider: 'test-provider' },
         rawMessage: { direction: 'INBOUND' }
       });
       expect(resolved).toMatchObject({
-        settings: { model: 'grok-build', modelProvider: 'xai' },
+        settings: { model: 'standard', modelProvider: 'test-provider' },
         rawMessage: { direction: 'INBOUND' },
         detail: expect.stringContaining('not a provider settings observation')
       });
@@ -2610,11 +2309,11 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       expect(referencedMessage(initial!.rawMessage!.sequence)).toMatchObject({
         result: {
           sessionId: 'provider-session-1',
-          models: { currentModelId: 'grok-composer-2.5-fast' }
+          configOptions: expect.arrayContaining([expect.objectContaining({ id: 'model', currentValue: 'fast' })])
         }
       });
       expect(referencedMessage(resolved!.rawMessage!.sequence)).toMatchObject({
-        result: { _meta: { model: { Ok: 'grok-build' } } }
+        result: { configOptions: expect.arrayContaining([expect.objectContaining({ id: 'model', currentValue: 'standard' })]) }
       });
     } finally {
       await adapter.shutdown();
@@ -2804,9 +2503,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     const profile: AcpRuntimeProfile = {
       ...TEST_ACP_PROFILE,
       descriptor: { ...TEST_ACP_PROFILE.descriptor, id: 'test-acp' },
-      defaultModelProvider: 'xai',
-      defaultModel: 'grok-build',
-      sessionModelExtension: GROK_SESSION_MODEL_EXTENSION,
+      defaultModel: 'standard',
       executableCandidates: [process.execPath],
       argv: [agentScript],
       environmentPolicy: {
@@ -2848,8 +2545,8 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     });
     const settings = {
       runtimeId: 'test-acp',
-      model: 'grok-composer-2.5-fast',
-      modelProvider: 'xai',
+      model: 'fast',
+      modelProvider: 'test-provider',
       sandbox: 'DANGER_FULL_ACCESS' as const,
       networkAccess: true,
       approvalPolicy: 'on-request',
@@ -2891,15 +2588,16 @@ describe('AcpRuntimeAdapter end-to-end', () => {
           }
         }
       });
+      await adapter.discoverModels();
       await expect(adapter.listModels()).resolves.toEqual([
         expect.objectContaining({
-          id: 'test-acp:xai/grok-composer-2.5-fast',
-          model: 'grok-composer-2.5-fast',
+          id: 'test-acp:test-provider/fast',
+          model: 'fast',
           isDefault: false
         }),
         expect.objectContaining({
-          id: 'test-acp:xai/grok-build',
-          model: 'grok-build',
+          id: 'test-acp:test-provider/standard',
+          model: 'standard',
           isDefault: true
         })
       ]);
@@ -2909,17 +2607,17 @@ describe('AcpRuntimeAdapter end-to-end', () => {
           attachments: []
         })
       ).resolves.toMatchObject({
-        settings: { model: 'grok-build', modelProvider: 'xai' },
-        model: { model: 'grok-build', isDefault: true }
+        settings: { model: 'standard', modelProvider: 'test-provider' },
+        model: { model: 'standard', isDefault: true }
       });
       await expect(
         adapter.resolveExecution({ settings, attachments: [] })
       ).resolves.toMatchObject({
         settings: {
-          model: 'grok-composer-2.5-fast',
-          modelProvider: 'xai'
+          model: 'fast',
+          modelProvider: 'test-provider'
         },
-        model: { model: 'grok-composer-2.5-fast', isDefault: false }
+        model: { model: 'fast', isDefault: false }
       });
       await expect(
         adapter.resolveExecution({
@@ -2927,7 +2625,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
           attachments: []
         })
       ).rejects.toThrow(
-        'did not advertise model not-advertised in its grok-build-acp/session-models@v1 provider catalog'
+        'did not advertise model not-advertised in its ACP session model catalog'
       );
       await expect(
         adapter.resolveExecution({
@@ -2938,13 +2636,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
           },
           attachments: []
         })
-      ).rejects.toThrow('models are owned by provider xai, not not-advertised');
-      await expect(
-        adapter.resolveExecution({
-          settings: { ...settings, reasoningEffort: 'low' },
-          attachments: []
-        })
-      ).rejects.toThrow('does not advertise reasoning effort low');
+      ).rejects.toThrow('models are owned by provider test-provider, not not-advertised');
       const resolutionSnapshot = await store.snapshot();
       expect(resolutionSnapshot.agentServers).toHaveLength(1);
       const resolutionJournal = await fs.readFile(
@@ -2959,7 +2651,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         .filter((method): method is string => Boolean(method));
       expect(
         resolutionMethods.filter((method) =>
-          ['session/new', 'session/prompt', 'session/set_model'].includes(method)
+          ['session/prompt', 'session/set_config_option'].includes(method)
         )
       ).toEqual([]);
       expect(resolutionCalls).toBe(1);
@@ -3009,7 +2701,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         providerSessionId: 'provider-session-1',
         runtimeId: 'test-acp',
         status: 'IDLE',
-        observedSettings: { model: 'grok-composer-2.5-fast' }
+        observedSettings: { model: 'fast' }
       });
       expect(await adapter.preflight()).toMatchObject({
         readiness: {
@@ -3043,7 +2735,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
           settings: { ...settings, reasoningEffort: 'low' },
           attachments: []
         })
-      ).rejects.toThrow('does not advertise reasoning effort low');
+      ).rejects.toThrow('did not advertise an ACP thought_level session configuration selector');
       expect(
         await protocolMethodCount(store, 'session/prompt')
       ).toBe(promptCountBeforeReasoningRejection);
@@ -3074,70 +2766,47 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       ).toContainEqual({
         jsonrpc: '2.0',
         id: expect.any(Number),
-        method: 'session/set_model',
+        method: 'session/set_config_option',
         params: {
           sessionId: 'provider-session-1',
-          modelId: 'grok-composer-2.5-fast'
+          configId: 'model',
+          value: 'fast'
         }
       });
-      await expect(adapter.listModels()).resolves.toEqual([
-        expect.objectContaining({
-          id: 'test-acp:xai/grok-composer-2.5-fast',
-          model: 'grok-composer-2.5-fast',
-          isDefault: false,
-          native: expect.objectContaining({
-            source: 'provider-model-extension'
-          })
-        }),
-        expect.objectContaining({
-          id: 'test-acp:xai/grok-build',
-          model: 'grok-build',
-          isDefault: true,
-          native: expect.objectContaining({
-            source: 'provider-model-extension'
-          })
-        })
-      ]);
-      const sessionNativeState = JSON.stringify(await adapter.readNativeState());
-      expect(sessionNativeState).toContain('grok-composer-2.5-fast');
-      expect(sessionNativeState).toContain('grok-build');
       const [initialControls] = await adapter.listSessionControls();
       expect(initialControls).toMatchObject({
         localSessionId: session.id,
         providerSessionId: session.providerSessionId,
         controls: expect.arrayContaining([
-          expect.objectContaining({ id: 'model', kind: 'SELECT' }),
+          expect.objectContaining({ id: 'config:model', kind: 'SELECT' }),
           expect.objectContaining({ id: 'mode', kind: 'SELECT' }),
           expect.objectContaining({ id: 'config:telemetry', kind: 'BOOLEAN' })
         ])
       });
-      expect(initialControls?.controls.map((control) => control.id)).not.toContain(
-        'config:model'
-      );
       await expect(adapter.applySessionControl({
         localSessionId: session.id,
-        controlId: 'model',
+        controlId: 'config:model',
         value: 'not-advertised',
         revision: initialControls!.revision
       })).rejects.toThrow('invalid choice');
       await expect(adapter.applySessionControl({
         localSessionId: session.id,
-        controlId: 'model',
-        value: 'grok-build',
+        controlId: 'config:model',
+        value: 'standard',
         revision: 'stale-revision'
       })).rejects.toThrow('controls changed');
       const modelUpdate = await adapter.applySessionControl({
         localSessionId: session.id,
-        controlId: 'model',
-        value: 'grok-build',
+        controlId: 'config:model',
+        value: 'standard',
         revision: initialControls!.revision
       });
       expect(modelUpdate.native).toMatchObject({
-        models: { currentModelId: 'grok-build' }
+        configOptions: expect.arrayContaining([expect.objectContaining({ id: 'model', currentValue: 'standard' })])
       });
       expect(await getTestAgentSession(store, session.id)).toMatchObject({
         observedSettings: {
-          model: 'grok-build',
+          model: 'standard',
           runtimeOptions: { 'test-acp': { modeId: 'code', configValues: { telemetry: true } } }
         }
       });
@@ -3147,7 +2816,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
           payload: expect.objectContaining({
             nativeSessions: expect.arrayContaining([
               expect.objectContaining({
-                models: expect.objectContaining({ currentModelId: 'grok-build' })
+                configOptions: expect.arrayContaining([expect.objectContaining({ id: 'model', currentValue: 'standard' })])
               })
             ])
           })
@@ -3207,11 +2876,9 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       expect(await adapter.readNativeState()).toMatchObject({
         sessions: [
           expect.objectContaining({
-            models: expect.objectContaining({
-              currentModelId: 'grok-composer-2.5-fast'
-            }),
             modes: expect.objectContaining({ currentModeId: 'code' }),
             configOptions: expect.arrayContaining([
+              expect.objectContaining({ id: 'model', currentValue: 'fast' }),
               expect.objectContaining({ id: 'telemetry', currentValue: true })
             ])
           })
@@ -3911,7 +3578,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       expect(submittedPrompts).toHaveLength(12);
       expect(
         protocolMessages.filter((message) => message.method === 'session/close')
-      ).toHaveLength(2);
+      ).toHaveLength(3);
 
       await adapter.configureRuntime({
         executable: '/persisted/custom-acp',
@@ -4302,7 +3969,6 @@ describe('AcpRuntimeAdapter native settings', () => {
     const state: AcpNativeSessionState = {
       sessionId: 'session-reasoning',
       modes: null,
-      models: null,
       configOptions: [{ ...configOptions[0]!, currentValue: 'high' }]
     };
 
@@ -4343,76 +4009,6 @@ describe('AcpRuntimeAdapter native settings', () => {
     expect(requestMutation).toHaveBeenCalledTimes(2);
   });
 
-  it('overrides stale Grok session effort through the provider model contract', async () => {
-    const directory = await fs.mkdtemp(
-      path.join(os.tmpdir(), 'task-monki-grok-reasoning-setting-')
-    );
-    temporaryDirectories.push(directory);
-    const runtimeId = 'test-grok-reasoning-setting';
-    const adapter = createTestAdapter(
-      await createTestStore(path.join(directory, 'store')),
-      new AppEventBus(),
-      {
-        ...TEST_ACP_PROFILE,
-        descriptor: { ...TEST_ACP_PROFILE.descriptor, id: runtimeId },
-        sessionModelExtension: GROK_SESSION_MODEL_EXTENSION
-      },
-      { cwd: directory }
-    );
-    const raw = {
-      serverInstanceId: 'server-grok-reasoning',
-      sequence: 1,
-      direction: 'INBOUND' as const,
-      recordedAt: new Date().toISOString(),
-      byteOffset: 0,
-      byteLength: 1,
-      sha256: '0'.repeat(64)
-    };
-    const requestMutation = vi.fn().mockResolvedValue({ result: {}, raw });
-    const client = { requestMutation } as unknown as AcpRpcClient;
-    const apply = (
-      adapter as unknown as {
-        applyRequestedNativeSettings(
-          client: AcpRpcClient,
-          state: AcpNativeSessionState,
-          settings: Record<string, unknown>
-        ): Promise<{ state: AcpNativeSessionState }>;
-      }
-    ).applyRequestedNativeSettings.bind(adapter);
-    const state: AcpNativeSessionState = {
-      sessionId: 'session-grok-reasoning',
-      modes: null,
-      models: {
-        currentModelId: 'grok-4.5',
-        availableModels: [
-          {
-            modelId: 'grok-4.5',
-            name: 'Grok 4.5',
-            reasoningEffort: 'high',
-            reasoningEfforts: [
-              { id: 'high', value: 'high', label: 'High', default: true },
-              { id: 'low', value: 'low', label: 'Low', default: false }
-            ]
-          }
-        ]
-      },
-      configOptions: []
-    };
-
-    const applied = await apply(client, state, {
-      runtimeId,
-      model: 'grok-4.5',
-      reasoningEffort: 'low'
-    });
-
-    expect(requestMutation).toHaveBeenCalledWith('session/set_model', {
-      sessionId: 'session-grok-reasoning',
-      modelId: 'grok-4.5',
-      _meta: { reasoningEffort: 'low' }
-    });
-    expect(applied.state.models?.availableModels[0]?.reasoningEffort).toBe('low');
-  });
-
   it('retains native settings when a config update omits its resulting state', async () => {
     const directory = await fs.mkdtemp(
       path.join(os.tmpdir(), 'task-monki-acp-invalid-config-update-')
@@ -4427,7 +4023,6 @@ describe('AcpRuntimeAdapter native settings', () => {
     const state: AcpNativeSessionState = {
       sessionId: 'session-config-update',
       modes: null,
-      models: null,
       configOptions: [
         {
           id: 'telemetry',
@@ -6054,32 +5649,6 @@ async function createStreamSafetyHarness(scenario: string, secret = 'test-stream
   return { adapter, observedEvents, run, session, start, store };
 }
 
-function invalidGrokCatalogAgentSource(
-  mutationMarker: string,
-  initializeMeta: Record<string, unknown> | undefined
-): string {
-  return `
-const fs = require('node:fs');
-const readline = require('node:readline');
-const input = readline.createInterface({ input: process.stdin });
-const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
-input.on('line', (line) => {
-  const message = JSON.parse(line);
-  if (message.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: { embeddedContext: true } },
-      agentInfo: { name: 'invalid-grok-catalog', version: '1.0.0' },
-      ${initializeMeta ? `_meta: ${JSON.stringify(initializeMeta)}` : ''}
-    }});
-    return;
-  }
-  fs.appendFileSync(${JSON.stringify(mutationMarker)}, message.method + '\\n');
-  send({ jsonrpc: '2.0', id: message.id, result: {} });
-});
-`;
-}
-
 function oversizedRedactedStartupEventsAgentSource(): string {
   return `
 const readline = require('node:readline');
@@ -6095,54 +5664,11 @@ input.on('line', (line) => {
   const response = JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {
     protocolVersion: 1,
     agentCapabilities: { promptCapabilities: { embeddedContext: true } },
-    agentInfo: { name: 'startup-buffer-agent', version: '1.0.0' },
-    _meta: {
-      modelState: {
-        currentModelId: 'grok-build',
-        availableModels: [{ modelId: 'grok-build', name: 'Grok Build' }]
-      }
-    }
+    agentInfo: { name: 'startup-buffer-agent', version: '1.0.0' }
   }});
   process.stdout.write(
     notification + '\\n' + notification + '\\n' + notification + '\\n' + response + '\\n'
   );
-});
-`;
-}
-
-function grokStartupModelUpdateAgentSource(
-  mutationMarker: string,
-  update: Record<string, unknown>
-): string {
-  return `
-const fs = require('node:fs');
-const readline = require('node:readline');
-const input = readline.createInterface({ input: process.stdin });
-const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
-input.on('line', (line) => {
-  const message = JSON.parse(line);
-  if (message.method === 'initialize') {
-    const response = { jsonrpc: '2.0', id: message.id, result: {
-      protocolVersion: 1,
-      agentCapabilities: { promptCapabilities: { embeddedContext: true } },
-      agentInfo: { name: 'grok-model-update', version: '1.0.0' },
-      _meta: {
-        modelState: {
-          currentModelId: 'grok-build',
-          availableModels: [{ modelId: 'grok-build', name: 'Grok Build' }]
-        }
-      }
-    }};
-    const notification = {
-      jsonrpc: '2.0',
-      method: '_x.ai/models/update',
-      params: ${JSON.stringify(update)}
-    };
-    process.stdout.write(JSON.stringify(response) + '\\n' + JSON.stringify(notification) + '\\n');
-    return;
-  }
-  fs.appendFileSync(${JSON.stringify(mutationMarker)}, message.method + '\\n');
-  send({ jsonrpc: '2.0', id: message.id, result: {} });
 });
 `;
 }
@@ -6603,7 +6129,7 @@ input.on('line', (line) => {
 `;
 }
 
-function fakeAgentSource(cwd: string, initialModelId = 'grok-build'): string {
+function fakeAgentSource(cwd: string, initialModelId = 'standard'): string {
   return `
 const readline = require('node:readline');
 const input = readline.createInterface({ input: process.stdin });
@@ -6611,6 +6137,13 @@ let promptRequestId;
 let permissionCount = 0;
 let currentModelId = ${JSON.stringify(initialModelId)};
 let telemetryEnabled = true;
+const configOptions = () => [
+  {
+    id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: currentModelId,
+    options: [{ value: 'fast', name: 'Fast' }, { value: 'standard', name: 'Standard' }]
+  },
+  { id: 'telemetry', name: 'Telemetry', category: 'other', type: 'boolean', currentValue: telemetryEnabled }
+];
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
 input.on('line', (line) => {
   const message = JSON.parse(line);
@@ -6621,24 +6154,7 @@ input.on('line', (line) => {
         promptCapabilities: { embeddedContext: true },
         sessionCapabilities: { resume: {}, close: {} }
       },
-      agentInfo: { name: 'fake-acp', version: '1.0.0' },
-      _meta: {
-        modelState: {
-          currentModelId,
-          availableModels: [
-            {
-              modelId: 'grok-composer-2.5-fast',
-              name: 'Composer 2.5',
-              description: 'Latest coding model'
-            },
-            {
-              modelId: 'grok-build',
-              name: 'Grok Build',
-              description: 'Best for advanced coding tasks'
-            }
-          ]
-        }
-      }
+      agentInfo: { name: 'fake-acp', version: '1.0.0' }
     }});
     return;
   }
@@ -6652,31 +6168,7 @@ input.on('line', (line) => {
           { id: 'plan', name: 'Plan' }
         ]
       },
-      models: {
-        currentModelId,
-        availableModels: [
-          {
-            modelId: 'grok-composer-2.5-fast',
-            name: 'Composer 2.5',
-            description: 'Latest coding model'
-          },
-          {
-            modelId: 'grok-build',
-            name: 'Grok Build',
-            description: 'Best for advanced coding tasks'
-          }
-        ]
-      },
-      configOptions: [
-        {
-          id: 'model', name: 'Model', category: 'model', type: 'select',
-          currentValue: 'default', options: [{ value: 'default', name: 'Provider default' }]
-        },
-        {
-          id: 'telemetry', name: 'Telemetry', category: 'other', type: 'boolean',
-          currentValue: true
-        }
-      ]
+      configOptions: configOptions()
     }});
     return;
   }
@@ -6690,23 +6182,7 @@ input.on('line', (line) => {
           { id: 'plan', name: 'Plan' }
         ]
       },
-      models: {
-        currentModelId,
-        availableModels: [
-          { modelId: 'grok-composer-2.5-fast', name: 'Composer 2.5' },
-          { modelId: 'grok-build', name: 'Grok Build' }
-        ]
-      },
-      configOptions: [
-        {
-          id: 'model', name: 'Model', category: 'model', type: 'select',
-          currentValue: 'default', options: [{ value: 'default', name: 'Provider default' }]
-        },
-        {
-          id: 'telemetry', name: 'Telemetry', category: 'other', type: 'boolean',
-          currentValue: telemetryEnabled
-        }
-      ]
+      configOptions: configOptions()
     }});
     return;
   }
@@ -6714,31 +6190,10 @@ input.on('line', (line) => {
     send({ jsonrpc: '2.0', id: message.id, result: {} });
     return;
   }
-  if (message.method === 'session/set_model') {
-    currentModelId = message.params.modelId;
-    send({ jsonrpc: '2.0', method: '_x.ai/session_notification', params: {
-      sessionId: 'provider-session-1',
-      update: { sessionUpdate: 'model_changed', currentModelId }
-    }});
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      _meta: { model: { Ok: currentModelId } }
-    }});
-    return;
-  }
   if (message.method === 'session/set_config_option') {
     if (message.params.configId === 'telemetry') telemetryEnabled = message.params.value;
-    send({ jsonrpc: '2.0', id: message.id, result: {
-      configOptions: [
-        {
-          id: 'model', name: 'Model', category: 'model', type: 'select',
-          currentValue: 'default', options: [{ value: 'default', name: 'Provider default' }]
-        },
-        {
-          id: 'telemetry', name: 'Telemetry', category: 'other', type: 'boolean',
-          currentValue: telemetryEnabled
-        }
-      ]
-    }});
+    if (message.params.configId === 'model') currentModelId = message.params.value;
+    send({ jsonrpc: '2.0', id: message.id, result: { configOptions: configOptions() } });
     return;
   }
   if (message.method === 'session/close') {

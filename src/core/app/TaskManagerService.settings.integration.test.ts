@@ -10,6 +10,7 @@ import type { TaskAgentRuntimeAccess } from '../agent/AgentRuntimeStore';
 import { createRuntimeReadiness } from '../agent/AgentRuntimeReadiness';
 import { acpCapabilities } from '../agent/acp/AcpRuntimeProfiles';
 import { CodexAppServerAdapter } from '../agent/codex/CodexAppServerAdapter';
+import { CODEX_PROTOCOL_RUNTIME_VERSION } from '../agent/codex/protocol/metadata';
 import { TASK_MONKI_CODEX_BIN_ENV } from '../agent/codex/CodexRuntimeResolver';
 import { getGitExecutablePath, configureGitExecutablePath, git } from '../git/gitCli';
 import { AppEventBus } from '../runner/AppEventBus';
@@ -121,7 +122,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
     const dir = await testDirectory('task-monki-settings-service-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '0.141.0'
+      version: CODEX_PROTOCOL_RUNTIME_VERSION
     });
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
@@ -154,7 +155,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
     const dir = await testDirectory('task-monki-browser-tools-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '0.141.0'
+      version: CODEX_PROTOCOL_RUNTIME_VERSION
     });
     const settingsStore = new MemoryAppSettingsStore({
       runtimeOptions: { codex: { webSearch: 'live', mcpServers: 'on', apps: 'on' } }
@@ -201,7 +202,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
     const dir = await testDirectory('task-monki-browser-mcp-fail-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '0.141.0',
+      version: CODEX_PROTOCOL_RUNTIME_VERSION,
       mcpList: 'fail'
     });
     const persistence = await openTestPersistence(path.join(dir, 'store'));
@@ -286,7 +287,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
     const dir = await testDirectory('task-monki-settings-recovery-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '0.141.0'
+      version: CODEX_PROTOCOL_RUNTIME_VERSION
     });
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
@@ -374,7 +375,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
     const dir = await testDirectory('task-monki-settings-other-run-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '0.141.0'
+      version: CODEX_PROTOCOL_RUNTIME_VERSION
     });
     const persistence = await openTestPersistence(path.join(dir, 'store'));
     const store = persistence.tasks;
@@ -441,7 +442,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
     const dir = await testDirectory('task-monki-git-only-settings-');
     const executable = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '0.141.0'
+      version: CODEX_PROTOCOL_RUNTIME_VERSION
     });
     const fakeGit = await writeOutputExecutable(dir, 'fake-git', 'git version git-only');
     const persistence = await openTestPersistence(path.join(dir, 'store'));
@@ -478,11 +479,10 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
     const dir = await testDirectory('task-monki-codex-auto-runtime-');
     const staleCodex = await writeFakeCodex(path.join(dir, 'stale'), 'codex', {
-      version: '0.22.0',
-      appServer: 'none'
+      version: '0.22.0'
     });
     const compatibleCodex = await writeFakeCodex(path.join(dir, 'compatible'), 'codex', {
-      version: '0.141.0'
+      version: CODEX_PROTOCOL_RUNTIME_VERSION
     });
     process.env.PATH = withPath(path.dirname(staleCodex), path.dirname(compatibleCodex));
     const persistence = await openTestPersistence(path.join(dir, 'store'));
@@ -510,7 +510,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
     delete process.env[TASK_MONKI_CODEX_BIN_ENV];
     const dir = await testDirectory('task-monki-codex-custom-runtime-');
     const customCodex = await writeFakeCodex(path.join(dir, 'custom'), 'codex-custom', {
-      version: '0.141.0'
+      version: CODEX_PROTOCOL_RUNTIME_VERSION
     });
     process.env.PATH = withPath(path.dirname(customCodex));
     const persistence = await openTestPersistence(path.join(dir, 'store'));
@@ -535,7 +535,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
   it('passes TASK_MONKI_CODEX_BIN explicitly to App Server launch', async () => {
     const dir = await testDirectory('task-monki-codex-env-runtime-');
     const envCodex = await writeFakeCodex(path.join(dir, 'env'), 'codex-env', {
-      version: '0.141.0'
+      version: CODEX_PROTOCOL_RUNTIME_VERSION
     });
     const pathCodex = await writeFakeCodex(path.join(dir, 'path'), 'codex', {
       version: '0.140.0'
@@ -1168,7 +1168,6 @@ async function writeFakeCodex(
   name: string,
   options: {
     version?: string;
-    appServer?: 'stdio' | 'none';
     mcpList?: 'valid' | 'fail' | 'malformed';
   } = {}
 ): Promise<string> {
@@ -1176,16 +1175,13 @@ async function writeFakeCodex(
 }
 
 function fakeCodexScript({
-  version = '0.141.0',
-  appServer = 'stdio',
+  version = CODEX_PROTOCOL_RUNTIME_VERSION,
   mcpList = 'valid'
 }: {
   version?: string;
-  appServer?: 'stdio' | 'none';
   mcpList?: 'valid' | 'fail' | 'malformed';
 }): string {
   return `#!/usr/bin/env node
-const appServer = ${JSON.stringify(appServer)};
 const mcpList = ${JSON.stringify(mcpList)};
 
 if (process.argv.includes('--version')) {
@@ -1203,15 +1199,6 @@ if (process.argv[2] === 'mcp' && process.argv[3] === 'list' && process.argv.incl
     process.exit(0);
   }
   process.stdout.write('[{"name":"docs","enabled":true,"transport":{"type":"stdio","command":"docs-mcp"}}]\\n');
-  process.exit(0);
-}
-
-if (process.argv[2] === 'app-server' && process.argv.includes('--help')) {
-  if (appServer === 'none') {
-    process.stdout.write('Usage: codex [OPTIONS] [PROMPT]\\n');
-  } else {
-    process.stdout.write('Usage: codex app-server [OPTIONS]\\n  --stdio\\n  --listen <URL>\\n');
-  }
   process.exit(0);
 }
 

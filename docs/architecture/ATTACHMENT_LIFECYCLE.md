@@ -223,17 +223,12 @@ Delivery is selected by the owning runtime:
   permission profile.
 - OpenCode uses bounded native file parts with verified `data:` URLs. It uses
   `text/plain` for admitted text and the admitted media type for images.
-- Grok ACP uses an embedded text resource. Its provider profile also permits
-  PNG and JPEG image blocks because Grok Build accepts them while its ACP
-  handshake reports no image support. This rule does not list versions or models.
-- Claude Agent ACP uses an embedded text resource. It sends admitted images as
+- Grok ACP and Claude Agent ACP use an embedded text resource. They send admitted images as
   native ACP image blocks when the connected agent advertises image input.
 
 The selected model and runtime must have effective image support. Codex and
 OpenCode report this per model. ACP v1 reports it for the agent, so catalog
-models use that negotiated fact. A narrow provider-local row can override a
-false flag after a real packaged test. The adapter reports the mismatch as
-capability drift.
+models use that negotiated fact.
 
 Before submission, the run stores the exact ordered path-free selection.
 After admission, it stores matching path-free submission evidence. The evidence

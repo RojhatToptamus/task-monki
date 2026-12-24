@@ -1,6 +1,5 @@
 import type {
   AcpSessionConfigOption,
-  AcpSessionModelState,
   AcpSessionModeState
 } from './AcpProtocol';
 
@@ -8,6 +7,5 @@ import type {
 export interface AcpNativeSessionState {
   sessionId: string;
   modes: AcpSessionModeState | null;
-  models: AcpSessionModelState | null;
   configOptions: AcpSessionConfigOption[];
 }

@@ -174,7 +174,7 @@ describe('ACP attachment delivery', () => {
     ).rejects.toThrow('did not negotiate ACP embedded context');
   });
 
-  it('uses Grok native image delivery despite its false ACP flag and rejects other formats', async () => {
+  it('sends Grok an image natively and rejects a format it does not take', async () => {
     const image = await managedAttachment(
       'screen.png',
       Buffer.from([0x89, 0x50, 0x4e, 0x47]),
@@ -190,8 +190,8 @@ describe('ACP attachment delivery', () => {
     };
     const result = await prepareAcpAttachmentDelivery({
       profile: GROK_ACP_PROFILE,
-      initialize: initialize({ image: false }),
-      runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
+      initialize: initialize({ image: true }),
+      runtimeVersion: 'grok 2.0.25',
       model: grokModel,
       prompt: 'Inspect it.',
       attachments: [image]
@@ -202,34 +202,22 @@ describe('ACP attachment delivery', () => {
       mimeType: 'image/png'
     });
 
-    const webp = await managedAttachment(
-      'screen.webp',
-      Buffer.from('RIFFtestWEBP'),
+    const gif = await managedAttachment(
+      'screen.gif',
+      Buffer.from('GIF89a'),
       'image',
-      'image/webp'
+      'image/gif'
     );
     await expect(
       prepareAcpAttachmentDelivery({
         profile: GROK_ACP_PROFILE,
-        initialize: initialize({ image: false }),
-        runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
+        initialize: initialize({ image: true }),
+        runtimeVersion: 'grok 2.0.25',
         model: grokModel,
         prompt: 'Inspect it.',
-        attachments: [webp]
+        attachments: [gif]
       })
-    ).rejects.toThrow('not image/webp');
-    await expect(
-      prepareAcpAttachmentDelivery({
-        profile: GROK_ACP_PROFILE,
-        initialize: initialize({ image: false }),
-        runtimeVersion: 'a-newer-version',
-        model: { ...grokModel, model: 'new-image-model', displayName: 'New image model' },
-        prompt: 'Inspect it.',
-        attachments: [image]
-      })
-    ).resolves.toMatchObject({
-      prompt: expect.arrayContaining([expect.objectContaining({ type: 'image' })])
-    });
+    ).rejects.toThrow('not image/gif');
   });
 
   it('maps Claude text through its advertised embedded-resource transport', async () => {

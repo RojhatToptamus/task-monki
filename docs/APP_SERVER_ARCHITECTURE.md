@@ -488,19 +488,18 @@ system connection, which writes the person's own home, goes on to the
 person's own runtime where it is found: every `codex` on `PATH`, then known
 bundled runtimes such as Codex Desktop and the OpenAI Codex VS Code extension.
 
-Task Monki's bindings are generated from Codex 0.141.0. A Codex runs when it
-passes the probe, whatever its version. One newer than the bindings that lacks a
-method the adapter calls is refused with `RUNTIME_TOO_NEW` ("Your Codex is newer
-than Task Monki supports."), which leaves "Your Codex login" in `error` while a
-ChatGPT connection runs on the bundled Codex. Regenerating the bindings is a
-change of its own.
+The version of the generated bindings (`CODEX_PROTOCOL_RUNTIME_VERSION`) is the
+oldest Codex that runs. An older one starts no App Server: it is refused with
+`RUNTIME_TOO_OLD`, and the person reads "Run codex update to use Codex." A newer
+one runs when it passes the probe. One that lacks a method the adapter calls is
+refused with `RUNTIME_TOO_NEW` ("Your Codex is newer than Task Monki supports.").
+Both leave "Your Codex login" in `error` while a ChatGPT connection runs on the
+bundled Codex. Regenerating the bindings is a change of its own.
 
 Automatic discovery does not fail on the first stale binary. Each candidate is
-probed with `--version`, `codex app-server --help`, an isolated temporary
-`CODEX_HOME` and working directory, `initialize`, and only the JSON-RPC methods
-the adapter calls, plus `collaborationMode/list` as the gate for the
-experimental `turn/start.collaborationMode` extension. The probe does not load
-project instructions or grant access to a user repository. The first compatible
+probed with `--version`, then with an isolated temporary `CODEX_HOME` and
+working directory, `initialize`, and the JSON-RPC methods the adapter needs. The
+probe does not load project instructions or grant access to a user repository. The first compatible
 automatically discovered runtime, in discovery order, is selected; none after it
 is probed. An explicit configured runtime is treated as intentional and must
 itself be compatible.
@@ -511,10 +510,7 @@ The selected runtime, every probed candidate's version, rejected candidates,
 missing capabilities, and probe failures are persisted on the App Server instance and
 shown only in provider diagnostics/debug surfaces.
 
-The default transport is the documented local stdio App Server transport. Task
-Monki prefers `codex app-server --stdio`, uses `--listen stdio://` when that is
-the supported stdio form, and can fall back to `codex app-server` only when the
-runtime documents default stdio but not a stdio flag.
+The App Server starts as `codex app-server --stdio`.
 
 Codex protocol detail:
 
@@ -525,13 +521,11 @@ Codex protocol detail:
   catalog continues to report user-input requests as experimental; enabling
   the protocol family does not make unknown experimental requests supported.
 - Implementation, follow-up, and retry turns select Codex's interactive `plan`
-  collaboration preset on `turn/start` (0.141.0's protocol) because that is
+  collaboration preset on `turn/start` because that is
   the native surface that exposes `request_user_input`, while explicit
   developer instructions keep the turn in implementation mode with normal file
-  and command work. The field goes only to a Codex whose probe answered
-  `collaborationMode/list`; elsewhere these turns run without native mid-turn
-  questions, and a Design or Preview run, whose profile instructions travel in
-  the field, is refused. Shared read-only turns use the ordinary turn protocol
+  and command work. The profile instructions of a Design or Preview run travel in
+  the same field. Shared read-only turns use the ordinary turn protocol
   without interactive implementation controls.
 - `turn/start` has a first-class `effort` field.
 - `thread/start`, `thread/resume`, and `thread/fork` do not; they must pass

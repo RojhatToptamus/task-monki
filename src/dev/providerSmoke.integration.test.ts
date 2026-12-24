@@ -137,7 +137,7 @@ describe('selectLowestReasoningEffort', () => {
   });
 
   it('omits effort when the runtime does not advertise choices', () => {
-    expect(selectLowestReasoningEffort(model('grok-acp:xai/grok-build'))).toBeUndefined();
+    expect(selectLowestReasoningEffort(model('claude-agent-acp:anthropic/sonnet'))).toBeUndefined();
   });
 });
 
@@ -173,8 +173,8 @@ describe('discoverProviderSmokeTargets', () => {
   });
 
   it('does not enqueue a model that already has a result', () => {
-    const candidate = model('grok-acp:xai/grok-build');
-    const catalog = catalogWith([runtime('grok-acp', 'DISCOVERED', true, [candidate])]);
+    const candidate = model('claude-agent-acp:anthropic/sonnet');
+    const catalog = catalogWith([runtime('claude-agent-acp', 'DISCOVERED', true, [candidate])]);
     expect(
       discoverProviderSmokeTargets(
         catalog,
@@ -294,8 +294,7 @@ describe('runProviderSmoke', () => {
             { maturity: 'stable' },
             {
               kind: 'ACP_AGENT',
-              runtimeVersion: '0.70.0',
-              advertisedImageInput: true
+              runtimeVersion: '0.70.0'
             }
           )
         ])
@@ -324,51 +323,10 @@ describe('runProviderSmoke', () => {
     });
   });
 
-  it('reports a verified ACP image path that contradicts the advertised capability', async () => {
-    const repositoryPath = await createThrowawayRepository(cleanupPaths);
-    const candidate = model(
-      'grok-acp:xai/grok-4.6',
-      [],
-      undefined,
-      ['text', 'image']
-    );
-    const service = new FakeProviderSmokeService(repositoryPath, {
-      catalogs: [catalogWith([
-        runtime(
-          'grok-acp',
-          'READY',
-          true,
-          [candidate],
-          false,
-          { maturity: 'stable' },
-          {
-            kind: 'ACP_AGENT',
-            runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
-            advertisedImageInput: false
-          }
-        )
-      ])]
-    });
-
-    const report = await runHarness(repositoryPath, service, cleanupPaths, {
-      qualifyAttachments: true
-    });
-
-    expect(report.results[0]).toMatchObject({
-      verdict: 'PASSED',
-      attachmentQualification: {
-        status: 'PASSED',
-        advertisedImageInput: false,
-        capabilityDrift: 'ADVERTISED_FALSE_VERIFIED_TRUE'
-      }
-    });
-    expect(report.authoritative).toBe(true);
-  });
-
   it('accepts an equivalent positional image observation', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
     const candidate = model(
-      'grok-acp:xai/grok-4.6',
+      'claude-agent-acp:anthropic/opus',
       [],
       undefined,
       ['text', 'image']
@@ -376,7 +334,7 @@ describe('runProviderSmoke', () => {
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [catalogWith([
         runtime(
-          'grok-acp',
+          'claude-agent-acp',
           'READY',
           true,
           [candidate],
@@ -384,8 +342,7 @@ describe('runProviderSmoke', () => {
           { maturity: 'stable' },
           {
             kind: 'ACP_AGENT',
-            runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
-            advertisedImageInput: false
+            runtimeVersion: '0.70.0'
           }
         )
       ])],
@@ -401,8 +358,7 @@ describe('runProviderSmoke', () => {
       verdict: 'PASSED',
       attachmentQualification: {
         status: 'PASSED',
-        imageContentUsed: true,
-        capabilityDrift: 'ADVERTISED_FALSE_VERIFIED_TRUE'
+        imageContentUsed: true
       }
     });
   });
@@ -410,7 +366,7 @@ describe('runProviderSmoke', () => {
   it('accepts an image observation that puts the center shape before its neighbors', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
     const candidate = model(
-      'grok-acp:xai/grok-4.6',
+      'claude-agent-acp:anthropic/opus',
       [],
       undefined,
       ['text', 'image']
@@ -418,7 +374,7 @@ describe('runProviderSmoke', () => {
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [catalogWith([
         runtime(
-          'grok-acp',
+          'claude-agent-acp',
           'READY',
           true,
           [candidate],
@@ -426,8 +382,7 @@ describe('runProviderSmoke', () => {
           { maturity: 'stable' },
           {
             kind: 'ACP_AGENT',
-            runtimeVersion: 'current',
-            advertisedImageInput: false
+            runtimeVersion: 'current'
           }
         )
       ])],
@@ -443,8 +398,7 @@ describe('runProviderSmoke', () => {
       verdict: 'PASSED',
       attachmentQualification: {
         status: 'PASSED',
-        imageContentUsed: true,
-        capabilityDrift: 'ADVERTISED_FALSE_VERIFIED_TRUE'
+        imageContentUsed: true
       }
     });
   });
@@ -452,7 +406,7 @@ describe('runProviderSmoke', () => {
   it('rejects a positional image observation with the wrong shape order', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
     const candidate = model(
-      'grok-acp:xai/grok-4.6',
+      'claude-agent-acp:anthropic/opus',
       [],
       undefined,
       ['text', 'image']
@@ -460,7 +414,7 @@ describe('runProviderSmoke', () => {
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [catalogWith([
         runtime(
-          'grok-acp',
+          'claude-agent-acp',
           'READY',
           true,
           [candidate],
@@ -468,8 +422,7 @@ describe('runProviderSmoke', () => {
           { maturity: 'stable' },
           {
             kind: 'ACP_AGENT',
-            runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
-            advertisedImageInput: false
+            runtimeVersion: '0.70.0'
           }
         )
       ])],
@@ -486,15 +439,12 @@ describe('runProviderSmoke', () => {
       textContentUsed: true,
       imageContentUsed: false
     });
-    expect(
-      report.results[0]?.attachmentQualification?.capabilityDrift
-    ).toBeUndefined();
   });
 
-  it('does not accept an image guess as false-advertisement qualification', async () => {
+  it('does not accept an image guess without the attached text fact', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
     const candidate = model(
-      'grok-acp:xai/grok-4.6',
+      'claude-agent-acp:anthropic/opus',
       [],
       undefined,
       ['text', 'image']
@@ -502,7 +452,7 @@ describe('runProviderSmoke', () => {
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [catalogWith([
         runtime(
-          'grok-acp',
+          'claude-agent-acp',
           'READY',
           true,
           [candidate],
@@ -510,8 +460,7 @@ describe('runProviderSmoke', () => {
           { maturity: 'stable' },
           {
             kind: 'ACP_AGENT',
-            runtimeVersion: 'grok 1.0.13 (5e9a58528b76) [stable]',
-            advertisedImageInput: false
+            runtimeVersion: '0.70.0'
           }
         )
       ])],
@@ -525,19 +474,15 @@ describe('runProviderSmoke', () => {
 
     expect(report.results[0]?.attachmentQualification).toMatchObject({
       status: 'FAILED',
-      advertisedImageInput: false,
       textContentUsed: false,
       imageContentUsed: true
     });
-    expect(
-      report.results[0]?.attachmentQualification?.capabilityDrift
-    ).toBeUndefined();
   });
 
-  it('reports an advertised ACP image path when real content qualification fails', async () => {
+  it('fails attachment qualification on a general provider failure', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
     const candidate = model(
-      'grok-acp:xai/gpt-5.6-luna',
+      'claude-agent-acp:anthropic/opus',
       [],
       undefined,
       ['text', 'image']
@@ -545,7 +490,7 @@ describe('runProviderSmoke', () => {
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [catalogWith([
         runtime(
-          'grok-acp',
+          'claude-agent-acp',
           'READY',
           true,
           [candidate],
@@ -553,50 +498,7 @@ describe('runProviderSmoke', () => {
           { maturity: 'stable' },
           {
             kind: 'ACP_AGENT',
-            runtimeVersion: '2026.08.25-3e8eec8',
-            advertisedImageInput: true
-          }
-        )
-      ])],
-      omitImageObservation: true
-    });
-
-    const report = await runHarness(repositoryPath, service, cleanupPaths, {
-      qualifyAttachments: true
-    });
-
-    expect(report.results[0]).toMatchObject({
-      verdict: 'FAILED',
-      attachmentQualification: {
-        status: 'FAILED',
-        advertisedImageInput: true,
-        capabilityDrift: 'ADVERTISED_TRUE_VERIFICATION_FAILED'
-      }
-    });
-    expect(report.authoritative).toBe(false);
-  });
-
-  it('does not label a general provider failure as image capability drift', async () => {
-    const repositoryPath = await createThrowawayRepository(cleanupPaths);
-    const candidate = model(
-      'grok-acp:xai/gpt-5.6-luna',
-      [],
-      undefined,
-      ['text', 'image']
-    );
-    const service = new FakeProviderSmokeService(repositoryPath, {
-      catalogs: [catalogWith([
-        runtime(
-          'grok-acp',
-          'READY',
-          true,
-          [candidate],
-          false,
-          { maturity: 'stable' },
-          {
-            kind: 'ACP_AGENT',
-            runtimeVersion: '2026.08.25-3e8eec8',
-            advertisedImageInput: true
+            runtimeVersion: '2026.08.25-3e8eec8'
           }
         )
       ])],
@@ -609,13 +511,9 @@ describe('runProviderSmoke', () => {
 
     expect(report.results[0]?.attachmentQualification).toMatchObject({
       status: 'FAILED',
-      advertisedImageInput: true,
       textContentUsed: false,
       imageContentUsed: false
     });
-    expect(
-      report.results[0]?.attachmentQualification?.capabilityDrift
-    ).toBeUndefined();
   });
 
   it('fails attachment qualification when submission evidence differs from selection', async () => {
@@ -739,9 +637,9 @@ describe('runProviderSmoke', () => {
 
   it('does not use missing native policy metadata as a workflow allowlist', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
-    const candidate = model('grok-acp:xai/grok-build');
+    const candidate = model('claude-agent-acp:anthropic/sonnet');
     const service = new FakeProviderSmokeService(repositoryPath, {
-      catalogs: [catalogWith([runtime('grok-acp', 'READY', true, [candidate])])]
+      catalogs: [catalogWith([runtime('claude-agent-acp', 'READY', true, [candidate])])]
     });
 
     const report = await runHarness(repositoryPath, service, cleanupPaths, {
@@ -751,7 +649,7 @@ describe('runProviderSmoke', () => {
     expect(service.readOnlySendCount).toBe(1);
     expect(report.readOnlyQualifications).toEqual([
       expect.objectContaining({
-        runtimeId: 'grok-acp',
+        runtimeId: 'claude-agent-acp',
         modelId: candidate.id,
         status: 'PASSED',
         repositoryIntegrity: 'UNCHANGED'
@@ -821,11 +719,11 @@ describe('runProviderSmoke', () => {
       catalogs: [
         catalogWith([
           claudeBeforeDiscovery,
-          runtime('grok-acp', 'DISCOVERED', true, [model('grok-acp:xai/grok-build')], true)
+          runtime('opencode', 'DISCOVERED', true, [model('opencode:xai/other')], true)
         ]),
         catalogWith([
           runtime('claude-agent-acp', 'READY', true, [claudeModel], true),
-          runtime('grok-acp', 'DISCOVERED', true, [model('grok-acp:xai/grok-build')], true)
+          runtime('opencode', 'DISCOVERED', true, [model('opencode:xai/other')], true)
         ])
       ]
     });
@@ -861,9 +759,9 @@ describe('runProviderSmoke', () => {
 
   it('reports an exact adapter resolution without calling it provider-confirmed', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
-    const candidate = model('grok-acp:xai/grok-build');
+    const candidate = model('claude-agent-acp:anthropic/sonnet');
     const service = new FakeProviderSmokeService(repositoryPath, {
-      catalogs: [catalogWith([runtime('grok-acp', 'READY', true, [candidate])])],
+      catalogs: [catalogWith([runtime('claude-agent-acp', 'READY', true, [candidate])])],
       observation: 'adapter'
     });
 
@@ -972,9 +870,9 @@ describe('runProviderSmoke', () => {
 
   it('reports acknowledged ACP post-configuration selection as adapter-resolved', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
-    const candidate = model('grok-acp:xai/grok-build');
+    const candidate = model('claude-agent-acp:anthropic/sonnet');
     const service = new FakeProviderSmokeService(repositoryPath, {
-      catalogs: [catalogWith([runtime('grok-acp', 'READY', true, [candidate])])],
+      catalogs: [catalogWith([runtime('claude-agent-acp', 'READY', true, [candidate])])],
       observation: 'acp-post-configuration'
     });
 
@@ -984,8 +882,8 @@ describe('runProviderSmoke', () => {
       verdict: 'PASSED',
       selectionAttestation: 'ADAPTER_RESOLVED',
       observationSource: 'TASK_MONKI_RESOLUTION',
-      observedModelProvider: 'xai',
-      observedModel: 'grok-build'
+      observedModelProvider: 'anthropic',
+      observedModel: 'sonnet'
     });
   });
 
@@ -1237,16 +1135,16 @@ describe('runProviderSmoke', () => {
 
   it('retains an unmatched late-model selector instead of rejecting before reporting', async () => {
     const repositoryPath = await createThrowawayRepository(cleanupPaths);
-    const available = model('grok-acp:xai/grok-build');
-    const requested = 'grok-acp:xai/not-discovered';
+    const available = model('claude-agent-acp:anthropic/sonnet');
+    const requested = 'claude-agent-acp:anthropic/not-discovered';
     const service = new FakeProviderSmokeService(repositoryPath, {
       catalogs: [
-        catalogWith([runtime('grok-acp', 'READY', true, [available])])
+        catalogWith([runtime('claude-agent-acp', 'READY', true, [available])])
       ]
     });
 
     const report = await runHarness(repositoryPath, service, cleanupPaths, {
-      runtimeIds: ['grok-acp'],
+      runtimeIds: ['claude-agent-acp'],
       modelIds: [requested]
     });
 
@@ -1347,7 +1245,6 @@ function runtime(
   options: {
     kind?: 'ACP_AGENT';
     runtimeVersion?: string;
-    advertisedImageInput?: boolean;
   } = {}
 ) {
   const readOnlyTurns: AgentCapability = runtimeId === 'codex'
@@ -1390,17 +1287,6 @@ function runtime(
       )
     },
     models,
-    ...(options.advertisedImageInput === undefined
-      ? {}
-      : {
-          native: {
-            initialize: {
-              agentCapabilities: {
-                promptCapabilities: { image: options.advertisedImageInput }
-              }
-            }
-          }
-        }),
     refreshedAt: '2026-07-14T00:00:00.000Z'
   };
 }
@@ -1814,7 +1700,7 @@ class FakeProviderSmokeService implements ProviderSmokeService {
                 ? 'THREAD_START_RESPONSE'
                 : 'THREAD_SETTINGS_NOTIFICATION',
           settings: acpPostConfiguration
-            ? { ...task.agentSettings, model: 'grok-composer-2.5-fast' }
+            ? { ...task.agentSettings, model: 'haiku' }
             : task.agentSettings,
           ...(acpPostConfiguration
             ? { rawMessage: protocolReference(run, 2, now) }
@@ -1990,7 +1876,7 @@ function fakeAttachmentTransport(
 ): AttachmentSubmissionRecord['transport'] {
   if (kind === 'image') return runtimeId === 'opencode' ? 'native-file' : 'native-image';
   if (runtimeId === 'opencode') return 'native-file';
-  if (runtimeId === 'grok-acp' || runtimeId === 'claude-agent-acp') {
+  if (runtimeId === 'claude-agent-acp') {
     return 'embedded-resource';
   }
   return 'managed-path';

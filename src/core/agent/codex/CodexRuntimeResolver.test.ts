@@ -10,6 +10,10 @@ import {
   resolveCodexRuntime,
   TASK_MONKI_CODEX_BIN_ENV
 } from './CodexRuntimeResolver';
+import { CODEX_PROTOCOL_RUNTIME_VERSION } from './protocol/metadata';
+
+/** A Codex newer than the bindings. */
+const NEWER = '0.999.0';
 
 describe('Codex runtime resolution', () => {
   it('forwards CODEX_HOME through the explicit Codex discovery contract', async () => {
@@ -20,7 +24,7 @@ describe('Codex runtime resolution', () => {
       'codex',
       [
         `if (process.env.CODEX_HOME !== ${JSON.stringify(codexHome)}) process.exit(12);`,
-        "process.stdout.write('codex-cli 0.141.0\\n');"
+        "process.stdout.write('codex-cli 0.150.2\\n');"
       ].join('\n')
     );
 
@@ -30,7 +34,7 @@ describe('Codex runtime resolution', () => {
         CODEX_HOME: codexHome,
         XAI_API_KEY: 'must-not-pass'
       })
-    ).resolves.toBe('0.141.0');
+    ).resolves.toBe('0.150.2');
   });
 
   it('discovers PATH, app bundle, and VS Code extension candidates in order where none is named', async () => {
@@ -100,41 +104,12 @@ describe('Codex runtime resolution', () => {
     await expect(fs.readFile(ran, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('skips an old incompatible PATH binary and selects a compatible runtime', async () => {
-    const dir = await testDirectory('task-monki-codex-path-');
-    const oldCodex = await writeFakeCodex(path.join(dir, 'old'), 'codex', {
-      version: '0.22.0',
-      appServer: 'none'
-    });
-    const newCodex = await writeFakeCodex(path.join(dir, 'new'), 'codex', {
-      version: '0.140.2'
-    });
-
-    const runtime = await resolveCodexRuntime({
-      cwd: dir,
-      environment: process.env,
-      pathEntries: [path.dirname(oldCodex), path.dirname(newCodex)],
-      appBundleCandidates: [],
-      extensionRoots: [],
-      requestTimeoutMs: 1_000
-    });
-
-    expect(runtime.executable).toBe(newCodex);
-    expect(runtime.version).toBe('0.140.2');
-    expect(runtime.diagnostics.find((result) => result.version === '0.22.0')).toMatchObject({
-      compatible: false
-    });
-  });
-
-  it('fails an incompatible explicit override instead of silently ignoring it', async () => {
+  it('fails a named Codex that is too old instead of taking another', async () => {
     const dir = await testDirectory('task-monki-codex-explicit-');
     const oldCodex = await writeFakeCodex(path.join(dir, 'old'), 'codex', {
-      version: '0.22.0',
-      appServer: 'none'
+      version: '0.22.0'
     });
-    const newCodex = await writeFakeCodex(path.join(dir, 'new'), 'codex', {
-      version: '0.141.0'
-    });
+    const newCodex = await writeFakeCodex(path.join(dir, 'new'), 'codex');
 
     await expect(
       resolveCodexRuntime({
@@ -146,15 +121,43 @@ describe('Codex runtime resolution', () => {
         extensionRoots: [],
         requestTimeoutMs: 1_000
       })
-    ).rejects.toBeInstanceOf(CodexRuntimeResolutionError);
+    ).rejects.toMatchObject({ code: 'RUNTIME_TOO_OLD' });
+  });
+
+  // The person updates it with its maker's own command; nothing of it but its version runs.
+  it('refuses a Codex older than the bindings in one sentence, starting no App Server', async () => {
+    const dir = await testDirectory('task-monki-codex-old-');
+    const runRecord = path.join(dir, 'app-server-runs.log');
+    const old = await writeFakeCodex(path.join(dir, 'bin'), 'codex', { version: `${CODEX_PROTOCOL_RUNTIME_VERSION}-alpha.1`, runRecord });
+    await expect(resolveCodexRuntime({
+      cwd: dir, environment: process.env, pathEntries: [path.dirname(old)], appBundleCandidates: [], extensionRoots: []
+    })).rejects.toMatchObject({
+      code: 'RUNTIME_TOO_OLD',
+      message: 'Run codex update to use Codex.',
+      foundVersion: `${CODEX_PROTOCOL_RUNTIME_VERSION}-alpha.1`
+    });
+    await expect(fs.readFile(runRecord, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  // Codex.app is looked for where it would be. Where it is not, nothing was found: an app that is
+  // not there must not read as a Codex that cannot run.
+  it('finds nothing where no Codex is installed', async () => {
+    const dir = await testDirectory('task-monki-codex-none-');
+    await expect(resolveCodexRuntime({
+      cwd: dir,
+      environment: { ...process.env, [TASK_MONKI_CODEX_BIN_ENV]: '' },
+      pathEntries: [dir],
+      appBundleCandidates: [path.join(dir, 'Codex.app', 'Contents', 'Resources', 'codex')],
+      extensionRoots: [path.join(dir, 'extensions')]
+    })).rejects.toMatchObject({ code: 'RUNTIME_UNAVAILABLE', diagnostics: [] });
   });
 
   // A version newer than the bindings is no refusal: the methods Task Monki calls decide.
   it('runs a newer Codex whose methods work, and refuses one that lacks a method in fixed words', async () => {
     const dir = await testDirectory('task-monki-codex-newer-');
-    const newer = await writeFakeCodex(path.join(dir, 'newer'), 'codex', { version: '0.160.0' });
+    const newer = await writeFakeCodex(path.join(dir, 'newer'), 'codex', { version: NEWER });
     const lacking = await writeFakeCodex(path.join(dir, 'lacking'), 'codex', {
-      version: '0.200.0',
+      version: NEWER,
       missingMethods: ['turn/steer']
     });
     const resolve = (pathEntries: string[]) => resolveCodexRuntime({
@@ -163,12 +166,11 @@ describe('Codex runtime resolution', () => {
 
     await expect(resolve([path.dirname(newer)])).resolves.toMatchObject({
       executable: newer,
-      version: '0.160.0',
-      compatibility: { collaborationModes: true }
+      version: NEWER
     });
     await expect(resolve([path.dirname(lacking)])).rejects.toMatchObject({
       code: 'RUNTIME_TOO_NEW',
-      message: 'Codex 0.200.0 is newer than Task Monki supports (0.180.0).'
+      message: `Codex ${NEWER} is newer than Task Monki supports (${CODEX_PROTOCOL_RUNTIME_VERSION}).`
     });
   });
 
@@ -177,9 +179,9 @@ describe('Codex runtime resolution', () => {
   it('runs the first compatible Codex in PATH order, skipping an incompatible one before it', async () => {
     const dir = await testDirectory('task-monki-codex-first-');
     const ran = path.join(dir, 'app-server-runs.log');
-    const old = await writeFakeCodex(path.join(dir, 'homebrew'), 'codex', { version: '0.22.0', appServer: 'none' });
-    const own = await writeFakeCodex(path.join(dir, 'local-bin'), 'codex', { version: '0.160.0' });
-    const later = await writeFakeCodex(path.join(dir, 'later'), 'codex', { version: '0.171.0', runRecord: ran });
+    const old = await writeFakeCodex(path.join(dir, 'homebrew'), 'codex', { version: '0.22.0' });
+    const own = await writeFakeCodex(path.join(dir, 'local-bin'), 'codex');
+    const later = await writeFakeCodex(path.join(dir, 'later'), 'codex', { version: NEWER, runRecord: ran });
 
     const runtime = await resolveCodexRuntime({
       cwd: dir,
@@ -190,8 +192,8 @@ describe('Codex runtime resolution', () => {
       requestTimeoutMs: 1_000
     });
 
-    expect(runtime).toMatchObject({ executable: own, version: '0.160.0' });
-    expect(runtime.diagnostics.map((result) => [result.version, result.compatible])).toEqual([['0.22.0', false], ['0.160.0', true]]);
+    expect(runtime).toMatchObject({ executable: own, version: CODEX_PROTOCOL_RUNTIME_VERSION });
+    expect(runtime.diagnostics.map((result) => [result.version, result.compatible])).toEqual([['0.22.0', false], [CODEX_PROTOCOL_RUNTIME_VERSION, true]]);
     // None after it is probed.
     await expect(fs.readFile(ran, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
@@ -201,7 +203,7 @@ describe('Codex runtime resolution', () => {
   // permitted`). Started by its real path, it runs.
   it('launches a Codex found through a link by its real path', async () => {
     const dir = await testDirectory('task-monki-codex-link-');
-    const target = await writeFakeCodex(path.join(dir, 'releases', '0.160.0', 'bin'), 'codex', { version: '0.160.0' });
+    const target = await writeFakeCodex(path.join(dir, 'releases', 'current', 'bin'), 'codex');
     await fs.mkdir(path.join(dir, 'local-bin'));
     await fs.symlink(target, path.join(dir, 'local-bin', 'codex'));
 
@@ -214,14 +216,13 @@ describe('Codex runtime resolution', () => {
       requestTimeoutMs: 1_000
     });
 
-    expect(runtime).toMatchObject({ executable: await fs.realpath(target), version: '0.160.0' });
+    expect(runtime).toMatchObject({ executable: await fs.realpath(target) });
   });
 
   it('probes a compatible runtime without loading project instructions', async () => {
     const dir = await testDirectory('task-monki-codex-probe-');
     const probeRecord = path.join(dir, 'probe.json');
     const codex = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      version: '0.141.0',
       probeRecord
     });
 
@@ -234,8 +235,7 @@ describe('Codex runtime resolution', () => {
       requestTimeoutMs: 1_000
     });
 
-    expect(runtime.version).toBe('0.141.0');
-    expect(runtime.compatibility.launch.argv).toEqual(['app-server', '--stdio']);
+    expect(runtime.version).toBe(CODEX_PROTOCOL_RUNTIME_VERSION);
     // Compatibility must not load project instructions outside the probe's grants.
     const probe = JSON.parse(await fs.readFile(probeRecord, 'utf8'));
     expect(probe.cwd).not.toBe(dir);
@@ -261,28 +261,6 @@ describe('Codex runtime resolution', () => {
         requestTimeoutMs: 1_000
       })
     ).rejects.toThrow('turn/steer');
-  });
-
-  // Requiring `collaborationMode/list` or `review/start`, which the adapter never calls, would
-  // refuse a Codex that can run every turn.
-  it('accepts a runtime without the methods the adapter never calls', async () => {
-    const dir = await testDirectory('task-monki-codex-unused-methods-');
-    const codex = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      missingMethods: ['collaborationMode/list', 'review/start']
-    });
-
-    const runtime = await resolveCodexRuntime({
-      executable: codex,
-      cwd: dir,
-      environment: process.env,
-      requestTimeoutMs: 1_000
-    });
-
-    expect(runtime.executable).toBe(codex);
-    expect(runtime.compatibility.requiredMethods).not.toContain('collaborationMode/list');
-    expect(runtime.compatibility.requiredMethods).not.toContain('review/start');
-    // Without `collaborationMode/list`, the experimental `turn/start.collaborationMode` is not sent.
-    expect(runtime.compatibility.collaborationModes).toBe(false);
   });
 
   // `@openai/codex` is a development dependency, so its `node_modules/.bin/codex` shim is on PATH
@@ -374,37 +352,15 @@ describe('Codex runtime resolution', () => {
       })
     ).rejects.toThrow('did not activate the requested Task Monki permission profile');
   });
-
-  it('uses the documented listen stdio launch form when --stdio is unavailable', async () => {
-    const dir = await testDirectory('task-monki-codex-listen-');
-    const codex = await writeFakeCodex(path.join(dir, 'bin'), 'codex', {
-      appServer: 'listen'
-    });
-
-    const runtime = await resolveCodexRuntime({
-      cwd: dir,
-      environment: process.env,
-      pathEntries: [path.dirname(codex)],
-      appBundleCandidates: [],
-      extensionRoots: [],
-      requestTimeoutMs: 1_000
-    });
-
-    expect(runtime.compatibility.launch).toMatchObject({
-      argv: ['app-server', '--listen', 'stdio://'],
-      form: 'listen-stdio'
-    });
-  });
 });
 
 interface FakeCodexOptions {
   version?: string;
-  appServer?: 'stdio' | 'listen' | 'default' | 'none';
   /** App Server methods it answers as unknown, any of them. */
   missingMethods?: string[];
   invalidPermissionProfileEvidence?: boolean;
   probeRecord?: string;
-  /** Records each run of `app-server`, its help or its server. */
+  /** Records each run of `app-server`. */
   runRecord?: string;
 }
 
@@ -417,15 +373,13 @@ async function writeFakeCodex(
 }
 
 function fakeCodexScript({
-  version = '0.141.0',
-  appServer = 'stdio',
+  version = CODEX_PROTOCOL_RUNTIME_VERSION,
   missingMethods = [],
   invalidPermissionProfileEvidence = false,
   probeRecord,
   runRecord
 }: FakeCodexOptions): string {
   return `#!/usr/bin/env node
-const appServer = ${JSON.stringify(appServer)};
 const missingMethods = new Set(${JSON.stringify(missingMethods)});
 const invalidPermissionProfileEvidence = ${JSON.stringify(invalidPermissionProfileEvidence)};
 const probeRecord = ${JSON.stringify(probeRecord)};
@@ -439,33 +393,8 @@ if (process.argv.includes('--version')) {
   process.exit(0);
 }
 
-if (process.argv[2] === 'app-server' && process.argv.includes('--help')) {
-  if (appServer === 'none') {
-    process.stdout.write('Usage: codex [OPTIONS] [PROMPT]\\n');
-  } else if (appServer === 'stdio') {
-    process.stdout.write('Usage: codex app-server [OPTIONS]\\n  --stdio\\n  --listen <URL>\\n');
-  } else if (appServer === 'listen') {
-    process.stdout.write('Usage: codex app-server [OPTIONS]\\n  --listen <URL>\\n');
-  } else {
-    process.stdout.write('Usage: codex app-server\\n');
-  }
-  process.exit(0);
-}
-
-if (process.argv[2] !== 'app-server') {
+if (process.argv.slice(2).join(' ') !== 'app-server --stdio') {
   process.stderr.write('unsupported command\\n');
-  process.exit(2);
-}
-
-const launched =
-  (appServer === 'stdio' && process.argv.includes('--stdio')) ||
-  (appServer === 'listen' &&
-    process.argv.includes('--listen') &&
-    process.argv.includes('stdio://')) ||
-  (appServer === 'default' && process.argv.length === 3);
-
-if (!launched) {
-  process.stderr.write('unsupported app-server launch form\\n');
   process.exit(2);
 }
 

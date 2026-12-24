@@ -6,8 +6,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 /**
- * The provider runtimes the macOS app ships: Codex 0.141.0, and
- * `claude-agent-acp` 0.109.0 with the Claude Code binary of its Agent SDK. Both are pinned as
+ * The provider runtimes the macOS app ships: Codex, and
+ * `claude-agent-acp` with the Claude Code binary of its Agent SDK. Both are pinned as
  * development dependencies, so the versions and every tarball's integrity come from
  * `package-lock.json`: each tarball is downloaded from the registry address the lock names and
  * checked against the lock's sha512 before it is unpacked. Nothing here runs a provider binary.

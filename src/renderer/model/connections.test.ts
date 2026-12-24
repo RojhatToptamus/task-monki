@@ -131,6 +131,7 @@ describe('the chosen source\'s line and step', () => {
       connection({ kind: 'chatgpt-plan', state: 'revoked', error: { code: 'RUNTIME_UNAVAILABLE', message: '' } }),
       connection({ kind: 'system', runtimeId: 'codex', state: 'connected', account: { label: 'dana@example.com', plan: 'Plus' } }),
       connection({ kind: 'system', runtimeId: 'codex', state: 'error', error: { code: 'RUNTIME_TOO_NEW', message: '' } }),
+      connection({ kind: 'system', runtimeId: 'claude-agent-acp', state: 'error', error: { code: 'RUNTIME_TOO_OLD', message: '' } }),
       connection({ kind: 'system', runtimeId: 'claude-agent-acp', state: 'error', error: { code: 'RUNTIME_UNAVAILABLE', message: '' } }),
       connection({ kind: 'system', runtimeId: 'claude-agent-acp', state: 'expired' })
     ].map(view)).toEqual([
@@ -151,6 +152,7 @@ describe('the chosen source\'s line and step', () => {
       // The person's own login is theirs: Task Monki never signs it in or out.
       ['dana@example.com | Plus', ''],
       ['Your Codex is newer than Task Monki supports. Use your ChatGPT plan or an API key.', ''],
+      ['Run claude update to use Claude.', ''],
       ['Couldn\'t start your Claude. Choose another option.', ''],
       ['Your Claude is signed out. Sign in to it, or choose another option.', '']
     ]);

@@ -1161,7 +1161,7 @@ CREATE TABLE provider_connections (
   state TEXT NOT NULL CHECK (state IN ('disconnected', 'connected', 'expired', 'error', 'revoked')),
   account_hash TEXT CHECK (account_hash IS NULL OR length(account_hash) BETWEEN 1 AND 128),
   plan_label TEXT CHECK (plan_label IS NULL OR length(plan_label) BETWEEN 1 AND 128),
-  error_code TEXT CHECK (error_code IS NULL OR error_code IN ('SIGN_IN_FAILED', 'RUNTIME_UNAVAILABLE', 'KEY_REFUSED', 'RUNTIME_TOO_NEW', 'KEYCHAIN_UNAVAILABLE')),
+  error_code TEXT CHECK (error_code IS NULL OR error_code IN ('SIGN_IN_FAILED', 'RUNTIME_UNAVAILABLE', 'KEY_REFUSED', 'RUNTIME_TOO_NEW', 'RUNTIME_TOO_OLD', 'KEYCHAIN_UNAVAILABLE')),
   record_revision INTEGER NOT NULL DEFAULT 0 CHECK (record_revision >= 0),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,

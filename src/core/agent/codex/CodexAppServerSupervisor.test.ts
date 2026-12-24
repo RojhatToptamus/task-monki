@@ -89,25 +89,6 @@ describe('Codex App Server launch configuration', () => {
     ]);
   });
 
-  it('can build argv for a runtime that only exposes default stdio app-server launch', () => {
-    expect(
-      codexAppServerArgv({
-        appServerArgv: ['app-server'],
-        toolSettings: {
-          webSearchMode: 'disabled',
-          mcpServers: 'disabled',
-          apps: 'disabled'
-        }
-      })
-    ).toEqual([
-      'app-server',
-      '-c',
-      'features.apps=false',
-      '-c',
-      'web_search="disabled"'
-    ]);
-  });
-
   it('does not inspect MCP configuration when all MCP servers are allowed', async () => {
     await expect(
       resolveCodexAppServerArgv({
@@ -706,15 +687,6 @@ function resolvedCodexRuntime() {
     executable: '/fake/codex',
     source: 'config' as const,
     version: '0.144.2',
-    compatibility: {
-      launch: {
-        argv: ['app-server', '--stdio'],
-        transport: 'STDIO' as const,
-        form: 'stdio-flag' as const
-      },
-      requiredMethods: [],
-      collaborationModes: true
-    },
     diagnostics: []
   };
 }

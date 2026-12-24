@@ -7458,21 +7458,7 @@ async function prepareDesignCreationExecution(
   );
   const runtimeSupport = projectAgentExecutionSupport(capabilities, 'DESIGN');
   if (!runtimeSupport.supported) throw new Error(runtimeSupport.reason);
-  let resolved = await adapter.resolveExecution({ settings, attachments });
-  const designDefaultReasoningEffort =
-    resolved.model.designSupport?.defaultReasoningEffort;
-  if (
-    requestedSettings.reasoningEffort === undefined &&
-    designDefaultReasoningEffort
-  ) {
-    resolved = await adapter.resolveExecution({
-      settings: {
-        ...settings,
-        reasoningEffort: designDefaultReasoningEffort
-      },
-      attachments
-    });
-  }
+  const resolved = await adapter.resolveExecution({ settings, attachments });
   assertResolvedExecutionRuntime(adapter, resolved);
   if (resolved.settings.networkAccess !== settings.networkAccess) {
     throw new Error(

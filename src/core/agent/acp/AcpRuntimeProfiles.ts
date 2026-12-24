@@ -2,7 +2,7 @@ import { PREVIEW_AGENT_EXTENSION } from '../../../shared/agentExecutionSupport';
 import type { ConnectionKind } from '../../../shared/connections';
 import { claudeAccountOfStatus, grokAccountOfModels, type AcpConnectionAccount } from './AcpConnectionAccounts';
 import type {
-  AgentDesignCapability,
+  AgentCapability,
   AgentModel,
   AgentRuntimeCapabilities,
   AgentRuntimeDescriptor,
@@ -26,6 +26,8 @@ export interface AcpRuntimeProfile {
   executableCandidates: readonly string[];
   argv: readonly string[];
   versionArgv: readonly string[];
+  /** The oldest version of the executable that runs. */
+  oldestVersion?: string;
   /**
    * Non-mutating proof that this executable exposes the profile's exact ACP
    * launch entrypoint. A successful version command establishes only that an
@@ -43,18 +45,6 @@ export interface AcpRuntimeProfile {
   defaultModel: string;
   /** Versioned, exact environment contract inherited by this provider child. */
   environmentPolicy: ProviderEnvironmentPolicy;
-  /**
-   * Optional provider-owned model contract layered on top of stable ACP v1.
-   * This is deliberately profile-gated because the stable v1.19 schema does
-   * not define a session `models` field or `session/set_model`.
-   */
-  sessionModelExtension?: AcpSessionModelExtensionContract;
-  /**
-   * Stable ACP exposes model choices only after session creation. Profiles
-   * with no pre-session catalog can discover those choices through one
-   * temporary session that is closed before the catalog is published.
-   */
-  discoverModelsFromSession?: true;
   /** Access policies Task Monki can enforce for this provider's ACP requests. */
   approvalPolicies?: readonly AcpApprovalPolicy[];
   /**
@@ -81,10 +71,6 @@ export interface AcpRuntimeProfile {
   allowRememberedPermissions?: true;
   /** Image formats Task Monki can send when the ACP agent advertises image input. */
   imageMediaTypes?: readonly [string, ...string[]];
-  /** Provider-local transport evidence for an ACP agent with a proven false image flag. */
-  imageInputCompatibility?: AcpImageInputCompatibility;
-  /** Optional Design-only default owned by this provider profile. */
-  designDefaultReasoningEffort?: string;
   /** The qualified Design path needs ACP additional-directories access to the app-owned skill root. */
   designSkillAdditionalDirectoryRequired?: true;
   /**
@@ -155,52 +141,21 @@ export type AcpPlanSignIn =
   | { kind: 'ACP_TERMINAL_AUTH'; methodId: string }
   | { kind: 'DEVICE_CODE_COMMAND'; argv: readonly string[] };
 
-export interface AcpImageInputCompatibility {
-  /** Formats proven to work through this provider despite its false capability flag. */
-  mediaTypes: readonly [string, ...string[]];
-}
-
 export interface AcpImageInputSupport {
   advertised?: boolean;
   enabled: boolean;
   mediaTypes?: readonly [string, ...string[]];
-  compatibility?: AcpImageInputCompatibility;
-  capabilityDrift: boolean;
   unavailableReason?: string;
 }
 
 export type AcpApprovalPolicy = 'on-request' | 'auto-accept-edits' | 'never';
-
-export interface AcpSessionModelExtensionContract {
-  contractId: string;
-  /** Provider-owned catalog advertised during ACP initialize, before a session exists. */
-  initializeResponseMetaField?: 'modelState';
-  setupResponseField: 'models';
-  setModelMethod: 'session/set_model';
-  /** Provider metadata field accepted by session/set_model for exact effort selection. */
-  setModelReasoningEffortMetaField?: 'reasoningEffort';
-  modelUpdateNotification: '_x.ai/models/update';
-}
-
-/**
- * Captured Grok Build ACP vendor contract. Its wire shape is versioned here so
- * a future incompatible provider change requires an explicit adapter update.
- */
-export const GROK_SESSION_MODEL_EXTENSION = {
-  contractId: 'grok-build-acp/session-models@v1',
-  initializeResponseMetaField: 'modelState',
-  setupResponseField: 'models',
-  setModelMethod: 'session/set_model',
-  setModelReasoningEffortMetaField: 'reasoningEffort',
-  modelUpdateNotification: '_x.ai/models/update'
-} as const satisfies AcpSessionModelExtensionContract;
 
 const OWN_LOGIN_ONLY: AgentRuntimeDescriptor['ways'] = [{ kind: 'system', way: 'OWN_LOGIN' }];
 
 const descriptor = (
   id: AgentRuntimeId,
   displayName: string,
-  declared: Pick<AgentRuntimeDescriptor, 'billing' | 'ways'> = { ways: OWN_LOGIN_ONLY }
+  declared: Pick<AgentRuntimeDescriptor, 'billing' | 'updateCommand' | 'ownInstallOnly' | 'ways'> = { ways: OWN_LOGIN_ONLY }
 ): AgentRuntimeDescriptor => ({
   id,
   displayName,
@@ -241,6 +196,8 @@ export const GROK_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
 export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
   descriptor: descriptor('grok-acp', 'Grok', {
     billing: { provider: 'xAI', plan: 'SuperGrok' },
+    updateCommand: 'grok update --channel unified',
+    ownInstallOnly: true,
     ways: [
       { kind: 'grok-plan', way: 'PLAN', signIn: ['DEVICE_CODE'] },
       { kind: 'xai-key', way: 'KEY' },
@@ -251,6 +208,7 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
   executableCandidates: ['grok'],
   argv: ['--no-auto-update', '--permission-mode', 'default', 'agent', 'stdio'],
   versionArgv: ['--version'],
+  oldestVersion: '2.0.25',
   launchContractProbe: {
     argv: [
       '--no-auto-update',
@@ -307,10 +265,6 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
   },
   allowRememberedPermissions: true,
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
-  imageInputCompatibility: {
-    mediaTypes: ['image/png', 'image/jpeg']
-  },
-  designDefaultReasoningEffort: 'low',
   environmentPolicy: {
     contractId: 'task-monki/grok-acp-environment@v1',
     allowedKeys: [
@@ -326,7 +280,6 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
       ...NETWORK_SENSITIVE_ENVIRONMENT_KEYS
     ]
   },
-  sessionModelExtension: GROK_SESSION_MODEL_EXTENSION,
   // A Grok plan or xAI key connection's process takes no xAI key, endpoint or Grok setting of the host's.
   connections: {
     launch: GROK_CONNECTION_LAUNCH,
@@ -342,9 +295,8 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
  * Claude Code's connection launch (contract `task-monki/claude-agent-acp-environment@v3`): its
  * own folder as `CLAUDE_CONFIG_DIR` with `HOME` left as the host's, so macOS keeps a plan's sign-in
  * in the Keychain under that folder; for a key, exactly that key with the subprocess scrub on, so
- * the agent's commands, hooks and MCP servers run without it (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`,
- * Claude Code 2.1.328). A plan signs in by the terminal sign-in `claude-agent-acp` names; its CLI
- * runs through the agent's `--cli`.
+ * the agent's commands, hooks and MCP servers run without it (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`).
+ * A plan signs in by the terminal sign-in `claude-agent-acp` names; its CLI runs through the agent's `--cli`.
  */
 export const CLAUDE_CODE_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
   folderVariables: ['CLAUDE_CONFIG_DIR'],
@@ -363,6 +315,7 @@ export const CLAUDE_CODE_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
 export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   descriptor: descriptor('claude-agent-acp', 'Claude', {
     billing: { provider: 'Anthropic', plan: 'Claude' },
+    updateCommand: 'claude update',
     ways: [
       { kind: 'claude-plan', way: 'PLAN', signIn: ['BROWSER'] },
       { kind: 'anthropic-key', way: 'KEY' },
@@ -397,7 +350,6 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
       'Claude Agent ACP plan mode limits normal edits. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
   },
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
-  discoverModelsFromSession: true,
   designSkillAdditionalDirectoryRequired: true,
   // A Claude plan or Anthropic key connection's process takes none of the host's credentials,
   // provider switches, endpoints or model variables: Task Monki sets its folder and its key
@@ -549,14 +501,8 @@ export function acpCapabilities(
     readOnlyTurns: readOnlyCapability,
     modelCatalog: {
       maturity: 'inferred',
-      ...(profile.discoverModelsFromSession
-        ? { activation: 'EXPLICIT' as const }
-        : {}),
-      detail: profile.sessionModelExtension
-        ? `${profile.descriptor.displayName} session models use the explicit ${profile.sessionModelExtension.contractId} provider extension; stable ACP model-category config selectors remain a separate path.`
-        : profile.discoverModelsFromSession
-          ? 'Models are loaded on demand from the stable ACP model selector in a temporary provider session. The session is closed before the catalog is published.'
-          : 'ACP has no global model-list method; model-category config selectors are preserved after session setup.'
+      activation: 'EXPLICIT',
+      detail: 'Models are loaded on demand from the stable ACP model selector in a temporary provider session. The session is closed before the catalog is published.'
     },
     activeTurnSteering: {
       maturity: 'unsupported',
@@ -623,26 +569,13 @@ export function acpImageInputSupport(input: {
   modelId: string;
 }): AcpImageInputSupport {
   const advertised = input.promptCapabilities?.image;
-  const compatibility = input.profile.imageInputCompatibility;
-  const capabilityDrift = Boolean(compatibility && advertised === false);
   if (advertised === true && input.profile.imageMediaTypes) {
     return {
       advertised,
       enabled: true,
-      mediaTypes: input.profile.imageMediaTypes,
-      capabilityDrift: false
+      mediaTypes: input.profile.imageMediaTypes
     };
   }
-  if (capabilityDrift && compatibility) {
-    return {
-      advertised,
-      enabled: true,
-      mediaTypes: compatibility.mediaTypes,
-      compatibility,
-      capabilityDrift: true
-    };
-  }
-
   const runtime = input.runtimeVersion ?? 'an unknown runtime version';
   const unavailableReason = advertised === false
     ? `${input.profile.descriptor.displayName} did not advertise ACP image input for ${input.modelId} on ${runtime}.`
@@ -652,8 +585,6 @@ export function acpImageInputSupport(input: {
   return {
     advertised,
     enabled: false,
-    compatibility,
-    capabilityDrift: false,
     unavailableReason
   };
 }
@@ -663,15 +594,12 @@ export function acpDesignSupport(input: {
   promptCapabilities?: { image?: boolean };
   runtimeVersion?: string;
   modelId: string;
-}): AgentDesignCapability {
+}): AgentCapability {
   const imageSupport = acpImageInputSupport(input);
   return imageSupport.enabled
     ? {
         maturity: 'stable',
-        detail: `${input.profile.descriptor.displayName} and this model support the native image input required by Design Mode.`,
-        ...(input.profile.designDefaultReasoningEffort
-          ? { defaultReasoningEffort: input.profile.designDefaultReasoningEffort }
-          : {})
+        detail: `${input.profile.descriptor.displayName} and this model support the native image input required by Design Mode.`
       }
     : {
         maturity: 'unsupported',

@@ -3,6 +3,7 @@ import type { AgentRuntimeResolutionDiagnostics } from '../../../shared/agent';
 import { redactProcessDiagnostic } from '../../process/ProcessSupervisor';
 import { execFileOwnedPortable } from '../../process/ownedProcess';
 import { sensitiveEnvironmentValues } from '../ProviderEnvironmentPolicy';
+import { AgentTooOldError, compareAgentVersions } from '../agentVersion';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
 
 const MAX_VERSION_OUTPUT_BYTES = 64 * 1024;
@@ -132,34 +133,19 @@ export async function resolveAcpRuntime(
       continue;
     }
 
+    const executable = normalizeExecutable(candidate.executable);
+    let contractDetail: string;
     try {
-      const executable = normalizeExecutable(candidate.executable);
-      const contractDetail = await proveLaunchContract(
+      contractDetail = await proveLaunchContract(
         profile,
         candidate.executable,
         probeEnvironment,
         options.cwd,
         timeoutMs
       );
-      const probe: AcpRuntimeProbe = {
-        executable,
-        source: candidate.source,
-        explicit: candidate.explicit,
-        compatible: true,
-        version,
-        detail: version
-          ? `Executable responded to ${profile.versionArgv.join(' ')} with ${version}. ${contractDetail} ACP wire compatibility will be negotiated during initialize.`
-          : `Executable responded to the version probe. ${contractDetail} ACP wire compatibility will be negotiated during initialize.`
-      };
-      probes.push(probe);
-      return {
-        executable,
-        version,
-        diagnostics: diagnostics(profile, probe, probes)
-      };
     } catch (cause) {
       probes.push({
-        executable: normalizeExecutable(candidate.executable),
+        executable,
         source: candidate.source,
         explicit: candidate.explicit,
         compatible: false,
@@ -168,7 +154,29 @@ export async function resolveAcpRuntime(
           redactProbeOutput(profile, environment, errorMessage(cause))
         )
       });
+      continue;
     }
+    // Only now is it known to be this agent, so its version says something.
+    const number = acpVersionNumber(version);
+    if (profile.oldestVersion && number && compareAgentVersions(number, profile.oldestVersion) < 0) {
+      throw new AgentTooOldError(profile.descriptor, number);
+    }
+    const probe: AcpRuntimeProbe = {
+      executable,
+      source: candidate.source,
+      explicit: candidate.explicit,
+      compatible: true,
+      version,
+      detail: version
+        ? `Executable responded to ${profile.versionArgv.join(' ')} with ${version}. ${contractDetail} ACP wire compatibility will be negotiated during initialize.`
+        : `Executable responded to the version probe. ${contractDetail} ACP wire compatibility will be negotiated during initialize.`
+    };
+    probes.push(probe);
+    return {
+      executable,
+      version,
+      diagnostics: diagnostics(profile, probe, probes)
+    };
   }
 
   const failureDiagnostics = diagnosticsForFailure(profile, candidates, probes);
@@ -177,6 +185,11 @@ export async function resolveAcpRuntime(
     failureDiagnostics,
     profile.descriptor.displayName
   );
+}
+
+/** The version in what an agent prints for it, such as `grok 2.0.25 (d45bc0d81417)`. */
+export function acpVersionNumber(output: string | undefined): string | undefined {
+  return /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/u.exec(output ?? '')?.[0];
 }
 
 async function proveLaunchContract(

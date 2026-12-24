@@ -424,7 +424,7 @@ describe('ConnectionService', () => {
     // Before any check, nothing is known of the person's own install.
     expect((await service.get('system:codex')).own).toBeUndefined();
     codex.failRead = true;
-    codex.readFailure = Object.assign(new Error('Codex 0.200.0 is newer than Task Monki supports (0.141.0).'), { code: 'RUNTIME_TOO_NEW' });
+    codex.readFailure = Object.assign(new Error('Codex 0.200.0 is newer than Task Monki supports (0.180.0).'), { code: 'RUNTIME_TOO_NEW' });
     codex.own = { found: true, version: '0.200.0' };
     await service.list({ check: true });
     expect(await service.get('system:codex')).toMatchObject({
@@ -432,11 +432,18 @@ describe('ConnectionService', () => {
       error: { code: 'RUNTIME_TOO_NEW' },
       own: { found: true, version: '0.200.0', usable: false, reason: 'TOO_NEW' }
     });
+    codex.readFailure = Object.assign(new Error('Too old.'), { code: 'RUNTIME_TOO_OLD' });
+    codex.own = { found: true, version: '0.150.0' };
+    await service.list({ check: true });
+    expect(await service.get('system:codex')).toMatchObject({
+      error: { code: 'RUNTIME_TOO_OLD', message: 'Run codex update to use Codex.' },
+      own: { found: true, version: '0.150.0', usable: false, reason: 'TOO_OLD' }
+    });
     // Found, signed out: still the person's to choose.
     codex.failRead = false;
-    codex.own = { found: true, version: '0.160.0' };
+    codex.own = { found: true, version: '0.180.0' };
     await service.list({ check: true });
-    expect((await service.get('system:codex')).own).toEqual({ found: true, version: '0.160.0', usable: false, reason: 'SIGNED_OUT' });
+    expect((await service.get('system:codex')).own).toEqual({ found: true, version: '0.180.0', usable: false, reason: 'SIGNED_OUT' });
     // None of the person's found, where a start fails.
     codex.failRead = true;
     codex.readFailure = Object.assign(new Error('No Codex.'), { code: 'RUNTIME_UNAVAILABLE' });
@@ -446,9 +453,9 @@ describe('ConnectionService', () => {
     // Signed in: the version it runs, and the facts follow the check that read them.
     codex.failRead = false;
     codex.accounts.set('system:codex', { signedIn: true, account: { label: 'own@example.com' } });
-    codex.own = { found: true, version: '0.141.0' };
+    codex.own = { found: true, version: '0.180.0' };
     await service.list({ check: true });
-    expect(await service.get('system:codex')).toMatchObject({ state: 'connected', own: { found: true, version: '0.141.0', usable: true } });
+    expect(await service.get('system:codex')).toMatchObject({ state: 'connected', own: { found: true, version: '0.180.0', usable: true } });
     // A connection Task Monki signs in is not the person's own install.
     expect((await service.list()).filter((summary) => summary.own).map((summary) => summary.id).sort()).toEqual(['system:codex', 'system:opencode']);
   });

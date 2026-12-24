@@ -18,7 +18,7 @@ import type { ApplicationPersistence } from '../../storage/sqlite/ApplicationPer
 import { openTestPersistence } from '../../../testSupport/persistenceFixture';
 import { addTestRepository } from '../../../testSupport/repositoryFixture';
 import { AcpRuntimeAdapter } from './AcpRuntimeAdapter';
-import { CLAUDE_AGENT_ACP_LOADER_NAME } from './AcpConnectionLaunch';
+import { CLAUDE_AGENT_ACP_LOADER_NAME, OLDEST_CLAUDE_CODE_VERSION } from './AcpConnectionLaunch';
 import { accountHashOf } from './AcpConnectionAccounts';
 import { CLAUDE_AGENT_ACP_PROFILE, type AcpRuntimeProfile } from './AcpRuntimeProfiles';
 import {
@@ -131,6 +131,8 @@ function withSessionConnections(store: AgentRuntimeStore, connections: Map<strin
 async function connectionsFixture(options: {
   bundled?: boolean;
   signInTimeoutMs?: number;
+  /** The version of the person's own Claude Code. */
+  personalVersion?: string;
   /** Over the host's environment: the person's own setup. */
   host?: Record<string, string>;
 } = {}) {
@@ -139,12 +141,19 @@ async function connectionsFixture(options: {
   const script = path.join(directory, 'agent.cjs');
   const logPath = path.join(directory, 'agent.jsonl');
   // Its sessions open under the fixture: a task's worktree, or the runtime's own folder for a model list.
-  await fs.writeFile(script, deterministicAcpSource(directory, logPath), { mode: 0o600 });
+  // Asked for Claude Code's version, it says the one the named executable's file holds.
+  await fs.writeFile(script, `if (process.argv.slice(-2).join(' ') === '--cli --version') {
+  console.log(/version (\\S+)/.exec(require('node:fs').readFileSync(process.env.CLAUDE_CODE_EXECUTABLE, 'utf8'))[1] + ' (Claude Code)');
+  process.exit(0);
+}
+${deterministicAcpSource(directory, logPath)}`, { mode: 0o600 });
   // The person's own Claude Code on their PATH, which the system connection names and nothing runs.
   const personalBin = path.join(directory, 'bin');
   const personalRan = path.join(directory, 'personal-claude-ran');
   await fs.mkdir(personalBin);
-  await fs.writeFile(path.join(personalBin, 'claude'), `#!/bin/sh\ntouch ${JSON.stringify(personalRan)}\n`, { mode: 0o755 });
+  const installPersonal = (version: string) =>
+    fs.writeFile(path.join(personalBin, 'claude'), `#!/bin/sh\n# version ${version}\ntouch ${JSON.stringify(personalRan)}\n`, { mode: 0o755 });
+  await installPersonal(options.personalVersion ?? OLDEST_CLAUDE_CODE_VERSION);
   const home = path.join(directory, 'home');
   const homes = { plan: path.join(directory, 'connections', 'conn-plan'), key: path.join(directory, 'connections', 'conn-key') };
   /** The key main keeps for the key connection now: the person may replace it. */
@@ -339,7 +348,7 @@ async function connectionsFixture(options: {
     return contents.join('\n');
   };
   return {
-    adapter, launches: spawned, homes, home, launchesByConnection, createTask, startTurn, runStatus, log, storedText, script, personalRan,
+    adapter, launches: spawned, homes, home, launchesByConnection, createTask, startTurn, runStatus, log, storedText, script, personalRan, installPersonal,
     failure, startAsk, runtimeTerminals, keys, interrupt
   };
 }
@@ -632,5 +641,27 @@ describe('the bundled Claude Agent ACP', () => {
     const status = (await fixture.log()).find((entry) => entry.event === 'cli' && entry.args?.[1] === 'status');
     expect(status).toMatchObject({ electronRunAsNode: false, claudeCodeExecutable: launch!.env.CLAUDE_CODE_EXECUTABLE });
     await expect(fs.access(fixture.personalRan)).rejects.toThrow();
+  }, 40_000);
+
+  it('starts nothing on a Claude Code of the person\'s own that is too old, until they update it', async () => {
+    const fixture = await connectionsFixture({ bundled: true, personalVersion: '2.1.300' });
+    const system = { connectionId: 'system:claude-agent-acp', kind: 'system' as const };
+    const update = { code: 'RUNTIME_TOO_OLD', message: 'Run claude update to use Claude.' };
+    expect((await fixture.adapter.preflight()).readiness).toMatchObject({
+      status: 'INCOMPATIBLE', canStart: false, nextAction: { kind: 'UPDATE', command: 'claude update' }
+    });
+    await expect(fixture.adapter.connections!.readAccount(system)).rejects.toMatchObject(update);
+    expect(await fixture.adapter.connections!.ownInstall()).toEqual({ found: true, version: '2.1.300' });
+    const task = await fixture.createTask('old');
+    await expect(fixture.startTurn(task, 'Work.')).rejects.toMatchObject(update);
+    expect(fixture.launches).toEqual([]);
+    // A plan's turns run on the adapter's own Claude Code.
+    const plan = await fixture.createTask('plan', 'conn-plan');
+    const planRun = await fixture.startTurn(plan, '[agent-test:env] Report.');
+    await waitFor(async () => (await fixture.runStatus(planRun)) === 'COMPLETED');
+
+    await fixture.installPersonal(OLDEST_CLAUDE_CODE_VERSION);
+    expect((await fixture.adapter.preflight()).readiness.canStart).toBe(true);
+    expect(await fixture.adapter.connections!.readAccount(system)).toEqual({ signedIn: false });
   }, 40_000);
 });

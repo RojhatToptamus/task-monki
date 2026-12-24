@@ -45,7 +45,7 @@ describe('ACP runtime resolution', () => {
       path.join(directory, 'real'),
       'grok',
       [
-        'if (process.argv.includes("--version")) { console.log("2.0.9"); process.exit(0); }',
+        'if (process.argv.includes("--version")) { console.log("grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified]"); process.exit(0); }',
         'if (process.argv.includes("--help") && process.argv.includes("stdio")) {',
         '  console.error("Run the agent over stdio\\n\\nUsage: grok agent stdio [OPTIONS]");',
         '  process.exit(0);',
@@ -82,7 +82,7 @@ describe('ACP runtime resolution', () => {
       {
         label: 'Grok Build',
         profile: GROK_ACP_PROFILE,
-        version: '0.2.101',
+        version: 'grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified]',
         help: 'Run the agent over stdio\n\nUsage: grok agent stdio [OPTIONS]'
       },
       {
@@ -124,6 +124,20 @@ describe('ACP runtime resolution', () => {
         detail: expect.stringContaining('ACP wire compatibility will be negotiated during initialize')
       })
     ]);
+  });
+
+  it('runs no Grok older than the oldest one supported, and names the update', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-resolver-'));
+    temporaryDirectories.push(directory);
+    const executable = await writeNodeExecutable(directory, 'grok', exactProbeScript(
+      GROK_ACP_PROFILE, 'grok 1.0.46 (5e9a58528b76) [stable]', 'Run the agent over stdio\n\nUsage: grok agent stdio [OPTIONS]'
+    ));
+
+    await expect(resolveAcpRuntime(GROK_ACP_PROFILE, { cwd: directory, executable })).rejects.toMatchObject({
+      code: 'RUNTIME_TOO_OLD',
+      foundVersion: '1.0.46',
+      message: 'Run grok update --channel unified to use Grok.'
+    });
   });
 
   it('rejects an explicitly configured executable when only its version probe succeeds', async () => {

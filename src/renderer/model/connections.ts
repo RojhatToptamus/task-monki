@@ -1,4 +1,4 @@
-import type { AgentWay } from '../../shared/agent';
+import { updateAgentWords, type AgentWay } from '../../shared/agent';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
 import {
   isSystemConnectionId,
@@ -166,6 +166,7 @@ export function connectionErrorWords(code: ConnectionErrorCode, connection: Name
     case 'KEY_REFUSED': return `${agent.billing?.provider ?? agent.displayName} refused this key. Enter a new one.`;
     case 'KEYCHAIN_UNAVAILABLE': return `This computer can't keep keys safely. Use your ${plan} instead.`;
     case 'RUNTIME_TOO_NEW': return `Your ${agent.displayName} is newer than Task Monki supports. Use your ${plan} or an API key.`;
+    case 'RUNTIME_TOO_OLD': return `${updateAgentWords(agent)}.`;
     case 'RUNTIME_UNAVAILABLE':
       return connection.kind === 'system' ? `Couldn't start your ${agent.displayName}. Choose another option.`
         : `Couldn't start ${agent.displayName}. Choose another option or reinstall Task Monki.`;

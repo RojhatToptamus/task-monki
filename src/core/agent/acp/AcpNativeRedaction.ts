@@ -7,8 +7,7 @@ import {
 } from '../AgentCredentialRedaction';
 import type {
   AcpInitializeResponse,
-  AcpSessionConfigOption,
-  AcpSessionModelState
+  AcpSessionConfigOption
 } from './AcpProtocol';
 import type { AcpNativeSessionState } from './AcpNativeSession';
 
@@ -59,9 +58,6 @@ export function sanitizeAcpNativeSession(
   const availableModes = (state.modes?.availableModes ?? []).filter((mode) =>
     isSafeOperationalIdentifier(mode.id, sensitiveValues)
   );
-  const availableModels = (state.models?.availableModels ?? []).filter((model) =>
-    isSafeOperationalIdentifier(model.modelId, sensitiveValues)
-  );
   return {
     sessionId: state.sessionId,
     modes: state.modes && availableModes.some((mode) => mode.id === state.modes?.currentModeId)
@@ -73,21 +69,6 @@ export function sanitizeAcpNativeSession(
             description: mode.description
               ? redactCredentialText(mode.description, sensitiveValues)
               : null
-          }))
-        }
-      : null,
-    models: state.models && availableModels.some(
-      (model) => model.modelId === state.models?.currentModelId
-    )
-      ? {
-          currentModelId: state.models.currentModelId,
-          availableModels: availableModels.map((model) => ({
-            modelId: model.modelId,
-            name: redactCredentialText(model.name, sensitiveValues),
-            description: model.description
-              ? redactCredentialText(model.description, sensitiveValues)
-              : null,
-            ...projectReasoningEfforts(model, true, sensitiveValues)
           }))
         }
       : null,
@@ -117,7 +98,6 @@ export function normalizeAcpOperationalSession(
           }))
         }
       : null,
-    models: projectModelState(state.models, false),
     configOptions: state.configOptions.map((option) =>
       option.type === 'boolean'
         ? {
@@ -155,90 +135,6 @@ export function normalizeAcpOperationalSession(
           }
     )
   };
-}
-
-function projectModelState(
-  models: AcpSessionModelState | null,
-  redact: boolean
-): AcpSessionModelState | null {
-  if (!models) return null;
-  return {
-    currentModelId: redact
-      ? redactNativeString(models.currentModelId)
-      : models.currentModelId,
-    availableModels: models.availableModels.map((model) => ({
-      modelId: redact ? redactNativeString(model.modelId) : model.modelId,
-      name: redact ? redactNativeString(model.name) : model.name,
-      description: model.description
-        ? redact
-          ? redactNativeString(model.description)
-          : model.description
-        : null,
-      ...projectReasoningEfforts(model, redact)
-    }))
-  };
-}
-
-function projectReasoningEfforts(
-  model: AcpSessionModelState['availableModels'][number],
-  redact: boolean,
-  sensitiveValues: readonly string[] = []
-): Pick<
-  AcpSessionModelState['availableModels'][number],
-  'reasoningEffort' | 'reasoningEfforts'
-> {
-  const efforts = (model.reasoningEfforts ?? []).filter(
-    (effort) =>
-      isSafeOperationalIdentifier(effort.id, sensitiveValues) &&
-      isSafeOperationalIdentifier(effort.value, sensitiveValues)
-  );
-  if (
-    !model.reasoningEffort ||
-    !isSafeOperationalIdentifier(model.reasoningEffort, sensitiveValues) ||
-    !efforts.some((effort) => effort.value === model.reasoningEffort)
-  ) {
-    return {};
-  }
-  return {
-    reasoningEffort: model.reasoningEffort,
-    reasoningEfforts: efforts.map((effort) => ({
-      id: effort.id,
-      value: effort.value,
-      label: redact
-        ? redactCredentialText(effort.label, sensitiveValues)
-        : effort.label,
-      description: effort.description
-        ? redact
-          ? redactCredentialText(effort.description, sensitiveValues)
-          : effort.description
-        : null,
-      default: effort.default
-    }))
-  };
-}
-
-/** Removes opaque provider metadata while retaining exact model identifiers. */
-export function normalizeAcpOperationalModelState(
-  models: AcpSessionModelState | null
-): AcpSessionModelState | null {
-  return projectModelState(models, false);
-}
-
-export function hasSafeAcpModelIdentifiers(
-  state: AcpSessionModelState,
-  sensitiveValues: readonly string[]
-): boolean {
-  return [
-    state.currentModelId,
-    ...state.availableModels.flatMap((model) => [
-      model.modelId,
-      model.reasoningEffort,
-      ...(model.reasoningEfforts?.flatMap((effort) => [effort.id, effort.value]) ?? [])
-    ])
-  ].every(
-    (value) =>
-      value == null || isSafeOperationalIdentifier(value, sensitiveValues)
-  );
 }
 
 export function acpInitializeNativeView(

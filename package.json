@@ -92,7 +92,7 @@
     "yaml": "^2.9.0"
   },
   "devDependencies": {
-    "@agentclientprotocol/claude-agent-acp": "0.109.0",
+    "@agentclientprotocol/claude-agent-acp": "0.119.2",
     "@electron/asar": "4.2.1",
     "@electron/osx-sign": "1.3.3",
     "@openai/codex": "0.180.0",
