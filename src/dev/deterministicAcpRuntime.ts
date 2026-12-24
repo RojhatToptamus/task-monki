@@ -172,6 +172,7 @@ const credentialFile = () => process.env.CLAUDE_CONFIG_DIR
 const OAUTH_PREFIX = ${JSON.stringify(DETERMINISTIC_TEST_OAUTH_TOKEN_PREFIX)};
 const STORED_SIGN_IN_MS = 8 * 60 * 60 * 1000;
 const oauthFile = () => process.env.CLAUDE_CONFIG_DIR ? path.join(process.env.CLAUDE_CONFIG_DIR, '.credentials.json') : undefined;
+const signedOutAtStart = fs.existsSync(path.join(process.env.CLAUDE_CONFIG_DIR ?? process.env.HOME ?? '', 'agent-test-signed-out'));
 const storeOauth = (file) => {
   const random = () => require('node:crypto').randomBytes(12).toString('hex');
   fs.writeFileSync(file, JSON.stringify({ claudeAiOauth: {
@@ -457,6 +458,11 @@ input.on('line', (line) => {
         }
       }
     });
+    return;
+  }
+  // As Grok answers where its sign-in ended: it opens no session until its process starts signed in.
+  if (signedOutAtStart && ['session/new', 'session/resume', 'session/load'].includes(message.method)) {
+    send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Authentication required: no auth method id provided.' } });
     return;
   }
   if (message.method === 'session/new') {

@@ -142,14 +142,16 @@ from its own process, kept until it signs in or out or stops.
 replaced: an idle one at once, a busy one once its turns end, and until then a
 new turn on the old process is refused with `TurnCapacityError`.
 
-A plan or key connection's turn that ends in ACP's `authRequired` error
-("Authentication required", -32000), which claude-agent-acp gives for
-Claude Code's `authentication_failed`, an expired or revoked sign-in, or a
-signed-out result, carries `connectionRefusal`: `SIGN_IN` for a plan, `KEY` for
-a key. A task turn carries it on its `AGENT_RUN_FAILED` event and `run.terminal`
-payload, a runtime turn on its `TERMINAL` event. A usage limit, a rate limit, a
-billing hold or an outage is an internal error and carries none, and neither
-does any turn of the system connection.
+A turn that ends in ACP's `authRequired` error ("Authentication required",
+-32000), which claude-agent-acp gives for Claude Code's `authentication_failed`,
+an expired or revoked sign-in, or a signed-out result, carries
+`connectionRefusal`: `KEY` for a key connection, `SIGN_IN` for any other. Grok
+answers `session/new`, `session/resume` or `session/load` with it: that turn does
+not start, and the adapter throws `AgentConnectionRefusedError`. A task turn
+carries it on its `AGENT_RUN_FAILED` event and `run.terminal` payload, a runtime
+turn on its `TERMINAL` event. A usage limit, a rate limit, a billing hold or an
+outage is an internal error and carries none. A process that started signed out
+starts again after the sign-in.
 
 Where the composition passes `bundled`, the adapter shipped with the app runs
 when no executable is named, never one found on PATH: the app's binary runs

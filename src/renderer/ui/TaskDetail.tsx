@@ -1,6 +1,7 @@
 import type { ConnectionSummary } from '../../shared/connections';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
 import { connectionRuntimeState, namedConnection, type ActiveConnections } from '../model/connections';
+import { useOpenConnections } from './useConnections';
 import {
   useCallback,
   useEffect,
@@ -1738,6 +1739,7 @@ export function TaskDetail(props: TaskDetailProps) {
     turnRuntime && !turnRuntime.preflight.readiness.canStart
       ? turnRuntime.preflight.readiness.detail ?? turnRuntime.preflight.readiness.summary
       : undefined;
+  const openConnections = useOpenConnections();
   const conversationAction: SlotAction = { label: 'Open conversation', onClick: () => setTab('agent') };
   // A failure stands under the slot's actions, which stay available.
   const startTaskAction = (step: 'start' | 'retry' | 'continue', action: () => Promise<void>) => ({
@@ -1765,7 +1767,10 @@ export function TaskDetail(props: TaskDetailProps) {
           ...startTaskAction('continue', async () => { await drive?.onContinue(recovery.id); })
         }
       : undefined;
-    const [primary, other] = state.primaryRecoveryAction === 'retry' ? [retry, resume] : [resume, retry];
+    // Its account signed out, a turn waits for the sign-in: that step stands in place of two that cannot run.
+    const signIn: SlotAction | undefined = runtimeBlockedReason && turnConnection && turnConnection.state !== 'connected' && openConnections
+      ? { label: 'Go to Settings', onClick: openConnections } : undefined;
+    const [primary, other] = signIn ? [signIn] : state.primaryRecoveryAction === 'retry' ? [retry, resume] : [resume, retry];
     return (
       <DecisionSlot>
         <SlotContent

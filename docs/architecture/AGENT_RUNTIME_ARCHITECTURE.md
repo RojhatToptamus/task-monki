@@ -128,7 +128,10 @@ marked `connectionRefusal` (`SIGN_IN` or `KEY`) on a task turn's
 `AGENT_RUN_FAILED` and `run.terminal` payloads, or on a runtime turn's
 `TERMINAL` event. Either way the connection turns `expired`, or `error` with
 `KEY_REFUSED`, the task's queue is held, and the run ends in the connection's
-fixed words; a usage limit is no refusal. A turn's connection is resolved once, as it starts; the next turn resolves its own.
+fixed words; a usage limit is no refusal. Each signed-in connection's account
+is read again as the app starts, as its agent's executable changes, and as
+Settings › Agents opens; a model list refused for the sign-in counts as a
+refusal too. A turn's connection is resolved once, as it starts; the next turn resolves its own.
 
 ## Application composition
 

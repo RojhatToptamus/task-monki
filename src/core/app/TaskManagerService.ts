@@ -1295,7 +1295,7 @@ export class TaskManagerService {
         // The setting is still saved; provider/tool status reports the runtime failure.
       }
     }
-    await Promise.allSettled(Object.keys(input.runtimeExecutablePaths ?? {}).map((runtimeId) => this.connections.recheckOwnLogin(runtimeId)));
+    await Promise.allSettled(Object.keys(input.runtimeExecutablePaths ?? {}).map((runtimeId) => this.connections.recheckRuntime(runtimeId)));
     await this.initializeEnabledRuntimes(newlyEnabledRuntimeIds);
     if (affectsRuntimeAvailability || runtimeConfigurationChanged) {
       this.events.emit({

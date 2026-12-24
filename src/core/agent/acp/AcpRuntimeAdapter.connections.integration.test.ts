@@ -430,13 +430,13 @@ describe("Claude connections' processes on This computer", () => {
   }, 40_000);
 
   // A refused connection must not stay "connected", or the next turn meets the same refusal.
-  it('marks a connection\'s task turn Claude refused for its sign-in or key, and no usage limit or system turn', async () => {
+  it('marks a task turn Claude refused for its sign-in or key, and no usage limit', async () => {
     const fixture = await connectionsFixture();
     const cases = [
       { name: 'plan-refused', connectionId: 'conn-plan', prompt: '[agent-test:auth-refused] Work.', refusal: 'SIGN_IN' },
       { name: 'key-refused', connectionId: 'conn-key', prompt: '[agent-test:auth-refused] Work.', refusal: 'KEY' },
       { name: 'plan-limit', connectionId: 'conn-plan', prompt: '[agent-test:usage-limit] Work.', refusal: undefined },
-      { name: 'system-refused', connectionId: undefined, prompt: '[agent-test:auth-refused] Work.', refusal: undefined }
+      { name: 'system-refused', connectionId: undefined, prompt: '[agent-test:auth-refused] Work.', refusal: 'SIGN_IN' }
     ];
     for (const each of cases) {
       const target = await fixture.createTask(each.name, each.connectionId);
@@ -450,6 +450,48 @@ describe("Claude connections' processes on This computer", () => {
       expect([each.name, terminal!.connectionRefusal]).toEqual([each.name, each.refusal]);
     }
   }, 40_000);
+
+  // An updated agent can refuse the sign-in an older one made as soon as a session opens.
+  it('refuses a turn whose session does not open for its sign-in or key, and runs it once its process starts signed in', async () => {
+    const own = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-own-'));
+    cleanups.push(() => fs.rm(own, { recursive: true, force: true }));
+    const fixture = await connectionsFixture({ host: { CLAUDE_CONFIG_DIR: own } });
+    const connections = fixture.adapter.connections!;
+    const system = { connectionId: `system:${RUNTIME_ID}`, kind: 'system' } as const;
+    const signIn: Record<string, () => Promise<unknown>> = {
+      'conn-plan': () => connections.refreshConnection!('conn-plan'),
+      'conn-key': () => connections.refreshConnection!('conn-key'),
+      // The person signs in by themselves; Task Monki sees it as it reads the account.
+      system: async () => {
+        await fs.writeFile(path.join(own, '.deterministic-credentials.json'), JSON.stringify({ email: 'own@example.com', subscriptionType: 'pro' }));
+        await connections.readAccount(system);
+      }
+    };
+    for (const { name, home, refusal } of [
+      { name: 'conn-plan', home: fixture.homes.plan, refusal: 'SIGN_IN' },
+      { name: 'conn-key', home: fixture.homes.key, refusal: 'KEY' },
+      { name: 'system', home: own, refusal: 'SIGN_IN' }
+    ]) {
+      const target = await fixture.createTask(name, name === 'system' ? undefined : name);
+      const signedOut = path.join(home, 'agent-test-signed-out');
+      await fs.mkdir(home, { recursive: true });
+      await fs.writeFile(signedOut, '');
+      await expect(fixture.startTurn(target, '[agent-test:env] Report.'), name)
+        .rejects.toMatchObject({ name: 'AgentConnectionRefusedError', reason: refusal });
+      await fs.rm(signedOut);
+      await signIn[name]!();
+      const runId = await fixture.startTurn(target, '[agent-test:env] Report.');
+      await waitFor(async () => (await fixture.runStatus(runId)) === 'COMPLETED');
+    }
+    // A session that opened before is refused the same way when it is loaded again.
+    const resumed = await fixture.createTask('resumed', 'conn-plan');
+    const first = await fixture.startTurn(resumed, '[agent-test:env] Report.');
+    await waitFor(async () => (await fixture.runStatus(first)) === 'COMPLETED');
+    await fs.writeFile(path.join(fixture.homes.plan, 'agent-test-signed-out'), '');
+    await connections.refreshConnection!('conn-plan');
+    await expect(fixture.startTurn(resumed, '[agent-test:env] Report again.'))
+      .rejects.toMatchObject({ name: 'AgentConnectionRefusedError', reason: 'SIGN_IN' });
+  }, 60_000);
 
   it('marks a connection\'s runtime turn Claude refused, and not a usage limit', async () => {
     const fixture = await connectionsFixture();

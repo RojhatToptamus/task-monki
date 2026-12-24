@@ -15,7 +15,7 @@ import type {
   AgentRuntimeAdapter,
   AgentRuntimeConnectionSupport
 } from '../agent/AgentRuntimeAdapter';
-import { ConnectionRefusedError } from '../agent/AgentConnectionRefusal';
+import { AgentConnectionRefusedError, ConnectionRefusedError } from '../agent/AgentConnectionRefusal';
 import { AppEventBus } from '../runner/AppEventBus';
 import { ConnectionService, type ConnectionKeyAccess, type ConnectionServiceOptions } from './ConnectionService';
 import { MemoryConnectionStore } from './ConnectionStore';
@@ -654,6 +654,44 @@ describe('ConnectionService', () => {
     await connecting;
     await vi.waitFor(() => expect(events.length).toBeGreaterThan(before));
     expect(events.at(-1)).toMatchObject({ type: 'connection.updated', payload: { connectionId: claudePlan.id } });
+  });
+
+  it('does not keep a sign-in connected that ended: read as the app starts, as its agent changes, and with its models', async () => {
+    let read: () => Promise<'READ'> = async () => 'READ';
+    let reads = 0;
+    const catalogs = { read: () => { reads += 1; return read(); }, forget: () => undefined };
+    const { service, claude, byKind } = await harness({ catalogs });
+    const { id } = await byKind('claude-plan');
+    const account = { signedIn: true, account: { label: 'maya@example.com' }, accountHash: 'hash-maya' };
+    const state = async () => (await service.get(id)).state;
+    await signedIn(service, claude, id);
+    // A process that started before the sign-in starts again with it.
+    await vi.waitFor(() => expect(claude.refreshed).toEqual([id]));
+    await vi.waitFor(() => expect(reads).toBe(1));
+
+    // The app starts: the account alone, with no process for its models.
+    claude.accounts.set(id, { signedIn: false });
+    await service.startup();
+    expect(await state()).toBe('expired');
+    claude.accounts.set(id, account);
+    await service.startup();
+    expect(await state()).toBe('connected');
+    // Offline, say, an account that cannot be read ends no sign-in.
+    claude.failRead = true;
+    await service.startup();
+    claude.failRead = false;
+    expect(await state()).toBe('connected');
+    expect(reads).toBe(1);
+
+    claude.accounts.set(id, { signedIn: false });
+    await service.recheckRuntime('claude-agent-acp');
+    expect(await state()).toBe('expired');
+
+    // The agent reports the account, and its provider no longer takes it.
+    claude.accounts.set(id, account);
+    read = async () => { throw new AgentConnectionRefusedError('SIGN_IN'); };
+    await service.list({ check: true });
+    expect(await state()).toBe('expired');
   });
 
   it('drops an account reading that lands after a Disconnect began, and reads no models for it', async () => {

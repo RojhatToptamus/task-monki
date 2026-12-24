@@ -29,7 +29,7 @@ import type {
   AgentRuntimeAdapter,
   AgentRuntimeConnectionSupport
 } from '../agent/AgentRuntimeAdapter';
-import { ConnectionRefusedError, type AgentConnectionRefusalReason } from '../agent/AgentConnectionRefusal';
+import { ConnectionRefusedError, connectionRefusalOf, type AgentConnectionRefusalReason } from '../agent/AgentConnectionRefusal';
 import type { AppEventBus } from '../runner/AppEventBus';
 import { nextConnectionState, SIGN_IN_TIMEOUT_MS, type ConnectionEvent } from './connectionStateMachine';
 import type { ConnectionPatch, ConnectionStore, StoredConnection } from './ConnectionStore';
@@ -241,8 +241,9 @@ export class ConnectionService {
 
   /**
    * As the app starts (the first page counts as the page opening): finishes each Disconnect a
-   * stop cut short, its key deleted and its plan signed out before it is `disconnected`, and checks
-   * each runtime's own login once, so a Mac with none says so. This computer's only; nothing polls.
+   * stop cut short, its key deleted and its plan signed out before it is `disconnected`, and reads
+   * each account once: a Mac with no login says so, and a sign-in that ended since, or that an updated
+   * agent no longer takes, does not stay `connected` until a task fails. This computer's only; nothing polls.
    */
   async startup(): Promise<void> {
     await this.init();
@@ -252,8 +253,8 @@ export class ConnectionService {
         .catch((error: unknown) => this.log(`Connection ${record.id}'s Disconnect did not finish: ${message(error)}`));
     }
     if (!this.options.root || this.options.providerStartupDisabledReason) return;
-    const systems = (await this.options.store.list()).filter((record) => record.kind === 'system' && this.visible(record));
-    await Promise.allSettled(systems.map((record) => this.check(record.id)));
+    const records = (await this.options.store.list()).filter((record) => this.visible(record));
+    await Promise.allSettled(records.map((record) => this.check(record.id, { accountOnly: record.kind !== 'system' })));
   }
 
   /**
@@ -279,13 +280,15 @@ export class ConnectionService {
   }
 
   /**
-   * Re-reads a runtime's own login once its executable changed: what it finds, its
-   * version and its state, emitted as `connection.updated` so its card says so without a Recheck.
+   * Re-reads a runtime's own login, and the accounts its other connections signed in, once its
+   * executable changed: what it finds, its version and each state, emitted as `connection.updated` so
+   * its card says so without a Recheck.
    */
-  async recheckOwnLogin(runtimeId: string): Promise<void> {
+  async recheckRuntime(runtimeId: string): Promise<void> {
     await this.init();
     if (this.options.providerStartupDisabledReason) return;
-    await this.check(systemConnectionId(runtimeId));
+    const others = (await this.options.store.list()).filter((record) => record.runtimeId === runtimeId && record.kind !== 'system' && this.visible(record));
+    await Promise.allSettled([systemConnectionId(runtimeId), ...others.map((record) => record.id)].map((id) => this.check(id)));
   }
 
   /** Settings › Agents, checked against each runtime when the page opens (`check`). */
@@ -696,8 +699,9 @@ export class ConnectionService {
   /**
    * Reads a connection's account from its runtime and records what it says: connected with its
    * account hash and plan, `expired` when it has none, or `error` when the runtime could not start.
+   * `accountOnly` starts no process for its models, and an account it cannot read stays as it was.
    */
-  private async check(connectionId: string, options: { keyAdded?: boolean } = {}): Promise<void> {
+  private async check(connectionId: string, options: { keyAdded?: boolean; accountOnly?: boolean } = {}): Promise<void> {
     const record = await this.stored(connectionId);
     if (!record || this.signIns.has(record.id) || this.changing.has(record.id) || this.closing.has(record.id) || record.state === 'revoked') return;
     // A connection that is not signed in has nothing to read: a check never connects one by itself.
@@ -742,6 +746,8 @@ export class ConnectionService {
     }
     if ('error' in read) {
       this.log(`Connection ${record.id}'s account could not be read: ${message(read.error)}`);
+      // As the app starts, the computer can be offline: only an account that is gone ends a sign-in.
+      if (options.accountOnly) return;
       await this.apply(record.id, { type: 'FAILED', code: errorCodeOf(read.error) });
       return;
     }
@@ -749,7 +755,7 @@ export class ConnectionService {
     if (result.signedIn) {
       if (result.account) this.accounts.set(record.id, { ...result.account });
       await this.apply(record.id, { type: 'ACCOUNT_READ' }, { account: result.account, accountHash: result.accountHash });
-      if (!outrun()) await this.readModels(record.id, adapter, launch);
+      if (!outrun() && !options.accountOnly) await this.readModels(record.id, adapter, launch);
     } else {
       this.accounts.delete(record.id);
       await this.apply(record.id, this.isKey(record) ? { type: 'FAILED', code: 'KEY_REFUSED' } : { type: 'SIGNED_OUT' });
@@ -809,7 +815,11 @@ export class ConnectionService {
     if (account) this.accounts.set(record.id, { ...account });
     await this.apply(record.id, { type: 'ACCOUNT_READ' }, { account, accountHash, clearAccount: true });
     await this.adoptIfNone(record);
-    if (adapter) await this.readModels(record.id, adapter, launch);
+    if (!adapter) return;
+    // A process that started before the sign-in runs without it.
+    await adapter.connections?.refreshConnection?.(record.id)
+      .catch((error: unknown) => this.log(`Connection ${record.id}'s process did not restart: ${message(error)}`));
+    await this.readModels(record.id, adapter, launch);
   }
 
   /** A connection signed in is its provider's active source where none is set. */
@@ -827,8 +837,11 @@ export class ConnectionService {
   private async readModels(connectionId: string, adapter: AgentRuntimeAdapter, launch: AgentConnectionLaunch): Promise<void> {
     const catalogs = this.options.catalogs;
     if (!catalogs || this.closing.has(connectionId)) return;
-    const read = await catalogs.read(adapter, launch).catch((error: unknown) => {
+    const read = await catalogs.read(adapter, launch).catch(async (error: unknown) => {
       this.log(`Connection ${connectionId}'s models could not be read: ${message(error)}`);
+      // An agent can report an account that its provider no longer takes: no model of it can run.
+      const reason = connectionRefusalOf(error);
+      if (reason) await this.turnRefused({ runtimeId: adapter.descriptor.id, connectionId, reason });
       return 'READ' as const;
     });
     // The page read the list when the account did; the models came after.
