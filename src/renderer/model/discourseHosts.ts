@@ -83,16 +83,9 @@ export function discourseRefusal(code: string, op: string): string | undefined {
   return Object.hasOwn(REFUSALS, code) ? REFUSALS[code] : undefined;
 }
 
-const ROUTING_PREFIX = 'discourse:';
-
-/**
- * The conversation a host's event is about: its scope's, or, for an event a hub relays, its routing
- * key's (`discourse:<conversationId>`). Undefined for any other event.
- */
-export function discourseEventConversation(event: Pick<AppUpdateEvent, 'type' | 'scope' | 'taskId'>): string | undefined {
-  if (event.scope.kind === 'DISCOURSE') return event.scope.conversationId || undefined;
-  if (!event.type.startsWith('discourse.') || !event.taskId.startsWith(ROUTING_PREFIX)) return undefined;
-  return event.taskId.slice(ROUTING_PREFIX.length) || undefined;
+/** The conversation a host's event is about; undefined for any other event. */
+export function discourseEventConversation({ scope }: Pick<AppUpdateEvent, 'scope'>): string | undefined {
+  return scope.kind === 'DISCOURSE' ? scope.conversationId : undefined;
 }
 
 /** A host that offers the person Discourse, by its name in the page. */

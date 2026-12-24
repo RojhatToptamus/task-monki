@@ -62,6 +62,14 @@ describe('AppSettingsStore', () => {
     });
   });
 
+  it('keeps a commit author that Git can record, and refuses any other', async () => {
+    const store = new MemoryAppSettingsStore();
+    await expect(store.update({ commitIdentity: { name: 'Dana Reyes', email: 'dana' } })).rejects.toThrow('email address');
+    await expect(store.update({ commitIdentity: { name: '...', email: 'dana@example.invalid' } })).rejects.toThrow('Enter a name');
+    expect((await store.update({ commitIdentity: { name: ' Dana Reyes ', email: 'dana@example.invalid' } })).commitIdentity)
+      .toEqual({ name: 'Dana Reyes', email: 'dana@example.invalid' });
+  });
+
   it('persists exact Discourse defaults without changing other preferences, including unavailable selections', async () => {
     const { database, databasePath } = await createDatabase();
     const store = new AppSettingsStore(database);

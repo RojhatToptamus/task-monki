@@ -38,7 +38,7 @@ export interface LocalColumnProps {
   onArchive?(taskId: string): void;
   onRequestDelete?(taskId: string): void;
   repositorySetupState: RepositorySetupState;
-  setup: Omit<ComponentProps<typeof FirstLaunchSetup>, 'state' | 'hub'>;
+  setup: Omit<ComponentProps<typeof FirstLaunchSetup>, 'state'>;
   settings: Omit<LocalSettingsProps, 'host'>;
 }
 
@@ -163,7 +163,7 @@ export function MainColumn({
       {wait && 'notice' in wait && view !== 'settings' ? wait.notice : null}
       {error ? <div className="tm-error tm-error--page">{error}</div> : null}
 
-      {showRepositorySetup && local && setupState ? <FirstLaunchSetup state={setupState} {...local.setup} {...(team ? { hub: team.hub } : {})} /> : null}
+      {showRepositorySetup && local && setupState ? <FirstLaunchSetup state={setupState} {...local.setup} /> : null}
       {setupStands && waitContent ? waitContent : null}
       {!setupStands && tasksPage ? (
         <div className="tm-main__panel" id="tasks-view-panel" role="tabpanel" aria-labelledby={tasksTabId(view, board)} aria-busy={reading || undefined}>

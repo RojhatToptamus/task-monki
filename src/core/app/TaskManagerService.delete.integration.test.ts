@@ -209,8 +209,8 @@ describe('TaskManagerService task deletion', () => {
     const { store, ...scriptedRuntime } =
       await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
-      worktreeRoot,
-      ...scriptedRuntime.serviceOptions
+      ...scriptedRuntime.serviceOptions,
+      worktreeRoot
     });
     const repository = await service.addRepository(repositoryPath);
     const task = await service.createTask({
@@ -238,8 +238,8 @@ describe('TaskManagerService task deletion', () => {
     const { store, ...scriptedRuntime } =
       await openScriptedTaskManagerPersistence(path.join(dir, 'store'));
     const service = new TaskManagerService(store, repositoryPath, undefined, { ...testServiceExecutables(),
-      worktreeRoot,
-      ...scriptedRuntime.serviceOptions
+      ...scriptedRuntime.serviceOptions,
+      worktreeRoot
     });
     const repository = await service.addRepository(repositoryPath);
     const task = await service.createTask({

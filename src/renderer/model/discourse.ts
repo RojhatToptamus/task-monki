@@ -101,13 +101,12 @@ export function discourseMentionCandidates(
       id: entry.profile.id,
       label: entry.profile.displayName,
       description: entry.availability === 'AVAILABLE'
-        ? [roleLabel(entry.profile.roleTemplate), ...(details ? [entry.resolvedSettings?.model ?? 'No model'] : [])]
+        ? details ? [entry.resolvedSettings?.model ?? 'No model'] : []
         : [entry.unavailableReason ?? 'Agent unavailable'],
       searchAliases: details ? [
-        entry.profile.roleTemplate,
         entry.resolvedSettings?.runtimeId ?? '',
         entry.resolvedSettings?.model ?? ''
-      ] : [entry.profile.roleTemplate],
+      ] : [],
       available: entry.availability === 'AVAILABLE',
       recentOrdinal: recentOrder.get(`AGENT:${entry.profile.id}`)
     })),
@@ -533,10 +532,6 @@ function discourseErrorDetail(job: DiscourseAgentJobRecord): string {
     case 'INTERNAL_FAILURE':
       return 'Task Monki could not complete this response. Try again.';
   }
-}
-
-function roleLabel(value: string): string {
-  return value.charAt(0) + value.slice(1).toLocaleLowerCase('en-US');
 }
 
 function accessLabel(value: string): string {

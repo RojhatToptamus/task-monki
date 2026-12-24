@@ -82,14 +82,10 @@ function assignmentFor(
     stableParticipantId,
     participantRevisionId: `${stableParticipantId}-revision`,
     agentProfileId,
-    profileRevision: 1,
     displayNameSnapshot,
     runtimeId: 'codex',
     model: 'gpt-test',
     modelProvider: 'openai',
-    configuredRole: 'GENERAL',
-    roleContractVersion: 4,
-    roleContractHash: 'a'.repeat(64),
     assignmentRole
   };
 }
@@ -148,7 +144,6 @@ function aggregateFor(job: DiscourseAgentJobRecord): DiscourseConversationAggreg
       attempt: 1,
       recordRevision: 1,
       status: 'RUNNING',
-      phase: 'ANSWER',
       clientOperationId: 'wave-operation',
       requestFingerprint: 'b'.repeat(64),
       dispatchGate: { status: 'READY', previewFingerprint: 'preview', confirmedAtRevision: 1 },

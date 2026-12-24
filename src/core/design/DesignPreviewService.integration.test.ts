@@ -7,6 +7,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { PreviewError } from 'previewhost';
 import { expect, it, vi } from 'vitest';
+import { eventTaskId } from '../../shared/contracts';
 import { openScriptedTaskManagerPersistence } from '../../testSupport/taskMonkiScenario';
 import { AppEventBus } from '../runner/AppEventBus';
 import { ApplicationPreviewService } from '../preview/ApplicationPreviewService';
@@ -28,7 +29,7 @@ it('keeps pending Design candidates, publishes exact commits only after settleme
   const events = new AppEventBus();
   const switched: string[] = [];
   events.on((event) => {
-    if (event.type === 'design.updated' && (event.payload as { reason?: string }).reason === 'canvas-switched') switched.push(event.taskId!);
+    if (event.type === 'design.updated' && (event.payload as { reason?: string }).reason === 'canvas-switched') switched.push(eventTaskId(event)!);
   });
   const service = new DesignPreviewService(fixture.store, events, () => applications.host(), path.join(root, 'sources'));
   const repositoryPath = path.join(root, 'repository');

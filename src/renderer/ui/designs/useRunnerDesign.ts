@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesignDraftRecord } from '../../../shared/design';
-import type { DesignDetailSnapshot } from '../../../shared/contracts';
+import { eventTaskId, type DesignDetailSnapshot } from '../../../shared/contracts';
 import { attachmentBatchCall, readRemoteAttachment, type HubHostClient } from '../../api/hubHost';
 import { mergeDesignConversationPage, mergeDesignDetailHistory } from '../../model/designs';
 import { designForRights, type RunnerDesignRights } from '../../model/runnerDesigns';
@@ -71,7 +71,7 @@ export function useRunnerDesign(input: {
     // Followed from before the read, so nothing that changes in between is missed.
     const unwatch = host.watch(designId);
     const stop = host.onEvent((event) => {
-      if (rights.reads && event.taskId === designId && event.type !== 'run.output' && event.type !== 'preview.log.updated') refresh.request();
+      if (rights.reads && eventTaskId(event) === designId && event.type !== 'run.output' && event.type !== 'preview.log.updated') refresh.request();
     });
     if (rights.reads) void read();
     return () => {

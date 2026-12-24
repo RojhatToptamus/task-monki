@@ -590,7 +590,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
               shared.showTask(created);
             }
           } : undefined}
-          onGoToRepositories={() => openSettingsAt('repositories')}
           initialTextDraft={shared.newTaskTextDraft}
           onTextDraftChange={shared.setNewTaskTextDraft}
           returnFocusRef={newTaskReturnFocusRef}

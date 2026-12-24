@@ -695,8 +695,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
       const designEventId =
         event.scope.kind === 'DESIGN'
           ? event.scope.designId
-          : event.scope.kind === 'TASK' && event.taskId === selectedDesignId
-            ? event.taskId
+          : event.scope.kind === 'TASK' && event.scope.taskId === selectedDesignId
+            ? event.scope.taskId
             : undefined;
       if (designEventId) {
         if (event.type === 'run.output' || event.type === 'preview.log.updated') {

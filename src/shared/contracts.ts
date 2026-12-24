@@ -1550,6 +1550,7 @@ export interface UpdateAppSettingsRequest {
   runtimeExecutablePaths?: Record<import('./agent').AgentRuntimeId, string | null>;
   /** One agent's declared options, merged over those it has. */
   runtimeOptions?: Record<import('./agent').AgentRuntimeId, Record<string, string>>;
+  commitIdentity?: import('./taskCommits').GitIdentity;
   selectedRepositoryId?: string | null;
 }
 
@@ -1746,8 +1747,6 @@ export interface AppUpdateEvent {
     | 'discourse.delta'
     | 'connection.updated';
   scope: AppEventScope;
-  /** The routing key: a task event's task id; discourse events use `discourse:<conversationId>`. */
-  taskId: string;
   iterationId?: string;
   runId?: string;
   worktreeId?: string;
@@ -1772,9 +1771,14 @@ export interface RunOutputPayload {
 export const RUN_OUTPUT_EVENT_MAX_BYTES = 8 * 1024;
 
 /** An event about one task, whose scope follows from its task. */
-export type TaskAppUpdateEvent = Omit<AppUpdateEvent, 'scope' | 'taskId'> & {
+export type TaskAppUpdateEvent = Omit<AppUpdateEvent, 'scope'> & {
   taskId: string;
 };
+
+/** The task an event is about, a Design being one; undefined for any other event. */
+export function eventTaskId({ scope }: Pick<AppUpdateEvent, 'scope'>): string | undefined {
+  return scope.kind === 'TASK' ? scope.taskId : scope.kind === 'DESIGN' ? scope.designId : undefined;
+}
 
 export function createInitialProjection(now: string): StatusProjection {
   return {

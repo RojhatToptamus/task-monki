@@ -33,14 +33,13 @@ until the same repository ID is reconnected to a valid path.
 
 On first launch, when no repository has been configured, the main workflow area
 shows setup instead of an empty board. Setup is one list of what this computer
-needs (the repository, the default model with its agent's state under it, and
-Git) and Finish setup, with
-why it waits said beside it. It stays open until the user explicitly finishes
+needs (the repository, the agent that new tasks run, and Git) and Finish setup.
+Only Git is required: a folder and an agent can come later, and New task asks for
+them. It stays open until the user explicitly finishes
 setup before entering the board and creating tasks; meanwhile New task waits in
 its place and says so. A user can enter Designs without a source repository
 because standalone Designs use Task Monki-managed storage. Finishing setup
-re-checks required Git and the selected default agent runtime before the
-completion flag is saved. GitLab's link is not part of setup: Settings ›
+re-checks Git before the completion flag is saved. GitLab's link is not part of setup: Settings ›
 Repositories connects it, and the steps that need it say when it is missing. A passively discovered on-demand runtime is startable but is not
 labeled Ready until its runtime-owned live check succeeds. Authentication,
 account incompatibility, and protocol failure remain distinct states, each
@@ -65,8 +64,8 @@ tasks and Designs keep their saved instructions when the library changes.
 
 New Task first asks which repository, from the folders that the person added.
 Any folder that is a Git checkout can be added, whatever its remote. The chosen
-repository stays chosen. With nothing to list, New Task says why, with Go to
-Settings, which opens Settings › Repositories.
+repository stays chosen. With nothing to list, New Task says so, with Choose
+folder.
 
 Settings › Repositories holds the GitHub and GitLab rows and one table of the
 folders. A folder whose remote is on gitlab.com delivers there through the
@@ -104,6 +103,8 @@ copy their generic rules into every task prompt.
 New Design offers Blank and Existing repository. Existing repository uses a
 registered repository and an explicitly selected local base. Task Monki creates
 a separate branch and managed worktree. It does not copy primary-checkout edits.
+The first turn of a Design checks its browser. Where the browser is missing, the
+turn says so in one sentence, and the rest of the app works as before.
 A moved base requires a new selection.
 
 The queued brief waits for a valid `preview.yaml`, an application
@@ -821,7 +822,10 @@ history, or provider remote thread data.
   - Secondary/manual delivery step for users who want local Git control before
     publishing or opening a PR.
 
-A Task Monki delivery commit records the current task worktree into Git. It is
+A Task Monki delivery commit records the current task worktree into Git. It names
+the person as `git config` does for that repository, and reaches no Git host. Where
+Git has no name or email, a dialog asks for them once, and Task Monki keeps them
+for its own commits until Git has its own. The commit is
 delivery progress, not follow-up implementation work. If the reviewed diff was
 still current immediately before the delivery commit, the commit does not make
 the agent review stale by itself.

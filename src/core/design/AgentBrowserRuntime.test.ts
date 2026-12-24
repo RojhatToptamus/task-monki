@@ -394,6 +394,17 @@ describe('AgentBrowserRuntime', () => {
     expect(await fs.readdir(path.join(root, 'scratch'))).toHaveLength(1);
   });
 
+  it('needs its files only once a Design uses it, and says in one sentence that they are missing', async () => {
+    const root = await fixtureRoot();
+    await fs.rm(path.join(root, 'agent-browser'));
+    const runtime = new AgentBrowserRuntime({
+      executablePath: path.join(root, 'agent-browser'), browserExecutablePath: path.join(root, 'chrome'),
+      scratchRoot: path.join(root, 'scratch'), socketRoot: path.join(root, 'sockets')
+    });
+    await runtime.recover();
+    await expect(runtime.attest()).rejects.toThrow(/^Design needs its browser, which is missing or damaged in this installation\.$/u);
+  });
+
   it('accepts only the narrow inspect_design argument shapes', () => {
     expect(parseInspectDesignOperation({ operation: 'open_candidate' })).toEqual({
       operation: 'open_candidate'

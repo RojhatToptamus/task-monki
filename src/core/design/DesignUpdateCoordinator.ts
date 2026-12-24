@@ -541,6 +541,7 @@ export class DesignUpdateCoordinator {
 
     let run: RunRecord | undefined;
     try {
+      await this.options.browser.attest();
       if (detail.currentRun && !ACTIVE_RUN_STATUSES.has(detail.currentRun.status)) {
         await this.closeBrowserRun(detail.currentRun.id);
       }
@@ -1154,7 +1155,6 @@ export class DesignUpdateCoordinator {
     this.options.events.emit({
       type: 'design.updated',
       scope: { kind: 'DESIGN', designId },
-      taskId: designId,
       payload,
       at: new Date().toISOString()
     });

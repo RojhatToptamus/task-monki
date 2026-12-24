@@ -251,8 +251,7 @@ describe('Discourse where a host offers it', () => {
 /** What a runner's catalog is as it crosses the hub: its agents and names, no runtime's state, no path. */
 function runnerCatalog(): DiscourseMentionCatalogSnapshot {
   const profile = (id: 'builtin.lead' | 'builtin.skeptic', displayName: string) => ({
-    profile: { id, displayName, roleTemplate: 'GENERAL' as const, defaultModelPolicy: 'APP_DEFAULT_OR_PROVIDER_DEFAULT' as const,
-      defaultReasoningPolicy: 'APP_DEFAULT_OR_MODEL_DEFAULT' as const, roleContractVersion: 4, revision: 2 },
+    profile: { id, displayName },
     availability: 'AVAILABLE' as const
   });
   return {

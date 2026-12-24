@@ -361,7 +361,7 @@ function loadConversation(reader: SqlReader, conversationId: string): LoadedConv
         `SELECT id, conversation_id AS conversationId,
                 aggregate_ordinal AS aggregateOrdinal,
                 context_snapshot_id AS contextSnapshotId,
-                status, phase, outcome,
+                status, outcome,
                 client_operation_id AS clientOperationId,
                 request_fingerprint AS requestFingerprint,
                 record_revision AS recordRevision,
@@ -376,7 +376,6 @@ function loadConversation(reader: SqlReader, conversationId: string): LoadedConv
           conversationId: record.conversationId,
           contextSnapshotId: record.contextSnapshotId ?? null,
           status: record.status,
-          phase: record.phase ?? null,
           outcome: record.outcome ?? null,
           clientOperationId: record.clientOperationId,
           requestFingerprint: record.requestFingerprint,
@@ -2186,15 +2185,14 @@ function persistAggregate(
     assertRecordOwner(transaction, 'discourse_waves', wave.id, conversation.id);
     transaction.run(
       `INSERT INTO discourse_waves (
-         id, conversation_id, aggregate_ordinal, context_snapshot_id, status, phase, outcome,
+         id, conversation_id, aggregate_ordinal, context_snapshot_id, status, outcome,
          client_operation_id, request_fingerprint, record_revision,
          created_at, started_at, settled_at, payload_json
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          aggregate_ordinal = excluded.aggregate_ordinal,
          context_snapshot_id = excluded.context_snapshot_id,
          status = excluded.status,
-         phase = excluded.phase,
          outcome = excluded.outcome,
          record_revision = excluded.record_revision,
          started_at = excluded.started_at,
@@ -2206,7 +2204,6 @@ function persistAggregate(
         aggregateOrdinal,
         wave.contextSnapshotId ?? null,
         wave.status,
-        wave.phase ?? null,
         wave.outcome ?? null,
         wave.clientOperationId,
         wave.requestFingerprint,
@@ -2949,11 +2946,8 @@ function assertParticipantRevisionRecord(
     !revision.runtimeId.trim() ||
     !revision.model.trim() ||
     (revision.modelProvider !== undefined && !revision.modelProvider.trim()) ||
-    !SHA256.test(revision.roleContractHash) ||
     !Number.isSafeInteger(revision.revision) ||
-    revision.revision < 1 ||
-    !Number.isSafeInteger(revision.profileRevision) ||
-    revision.profileRevision < 1
+    revision.revision < 1
   ) {
     throw new Error('Discourse participant revision is invalid.');
   }
@@ -3026,16 +3020,12 @@ function assignmentMatchesParticipantRevision(
 ): boolean {
   return assignment.stableParticipantId === revision.stableParticipantId &&
     assignment.agentProfileId === revision.agentProfileId &&
-    assignment.profileRevision === revision.profileRevision &&
     assignment.displayNameSnapshot === revision.displayNameSnapshot &&
     assignment.runtimeId === revision.runtimeId &&
     assignment.model === revision.model &&
     assignment.modelProvider === revision.modelProvider &&
     assignment.reasoningEffort === revision.reasoningEffort &&
-    assignment.serviceTier === revision.serviceTier &&
-    assignment.configuredRole === revision.configuredRole &&
-    assignment.roleContractVersion === revision.roleContractVersion &&
-    assignment.roleContractHash === revision.roleContractHash;
+    assignment.serviceTier === revision.serviceTier;
 }
 
 function assertWavePlan(input: CreateDiscourseWaveInput, loaded: LoadedConversation): void {

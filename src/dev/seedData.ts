@@ -702,15 +702,11 @@ function discourseSeedBindings(conversationId: string): Array<{
         conversationId,
         stableParticipantId: participantId,
         agentProfileId: profileId,
-        profileRevision: 2,
         displayNameSnapshot: displayName,
         runtimeId: 'codex',
         model: 'scenario-model',
         modelProvider: 'openai',
         reasoningEffort: 'medium',
-        configuredRole: 'GENERAL',
-        roleContractVersion: 4,
-        roleContractHash: 'a'.repeat(64),
         revision: 1,
         createdAt: DISCOURSE_SEED_TIME
       }
@@ -731,15 +727,11 @@ async function seedDiscourseAgentWaveState(input: {
     stableParticipantId: binding.participant.id,
     participantRevisionId: binding.revision.id,
     agentProfileId: binding.revision.agentProfileId,
-    profileRevision: binding.revision.profileRevision,
     displayNameSnapshot: binding.revision.displayNameSnapshot,
     runtimeId: binding.revision.runtimeId,
     model: binding.revision.model,
     modelProvider: binding.revision.modelProvider,
     reasoningEffort: binding.revision.reasoningEffort,
-    configuredRole: binding.revision.configuredRole,
-    roleContractVersion: binding.revision.roleContractVersion,
-    roleContractHash: binding.revision.roleContractHash,
     assignmentRole: index === 0 ? 'PRIMARY' : 'REVIEWER'
   }));
   const first = await seedWavePlan({
@@ -848,7 +840,6 @@ async function seedDiscourseAgentWaveState(input: {
         ...wave,
         recordRevision: wave.recordRevision + 1,
         status: 'SETTLED',
-        phase: 'COMPLETE',
         outcome: 'CANCELED',
         settlementReason: 'STOPPED',
         settledAt: DISCOURSE_SEED_TIME
@@ -937,7 +928,6 @@ async function seedWavePlan(input: {
     attempt: 1,
     recordRevision: 1,
     status: 'PLANNED',
-    phase: 'ANSWER',
     clientOperationId: `${input.slug}:${input.suffix}`,
     requestFingerprint: 'b'.repeat(64),
     dispatchGate: input.dispatchGate ?? {
@@ -1170,7 +1160,6 @@ async function seedSettleWave(
       ...wave,
       recordRevision: wave.recordRevision + 1,
       status: 'SETTLED',
-      phase: 'COMPLETE',
       outcome,
       settlementReason,
       settledAt: DISCOURSE_SEED_TIME

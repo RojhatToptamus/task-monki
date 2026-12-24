@@ -77,9 +77,9 @@ describe('a host session on a MessagePort', () => {
   });
 
   it('gives a renderer projected events, and main only those its canvas follows, raw', () => {
-    const output: AppUpdateEvent = { type: 'run.output', scope: { kind: 'TASK', taskId: 't' }, taskId: 't', payload: { text: 'secret output' }, at };
-    const preview: AppUpdateEvent = { type: 'preview.updated', scope: { kind: 'TASK', taskId: 't' }, taskId: 't', previewGenerationId: 'g', payload: { state: 'STOPPED' }, at };
-    const delta: AppUpdateEvent = { type: 'discourse.delta', scope: { kind: 'DISCOURSE', conversationId: 'c', jobId: 'j' }, taskId: 'discourse:c', payload: { text: 'bounded delta' }, at };
+    const output: AppUpdateEvent = { type: 'run.output', scope: { kind: 'TASK', taskId: 't' }, payload: { text: 'secret output' }, at };
+    const preview: AppUpdateEvent = { type: 'preview.updated', scope: { kind: 'TASK', taskId: 't' }, previewGenerationId: 'g', payload: { state: 'STOPPED' }, at };
+    const delta: AppUpdateEvent = { type: 'discourse.delta', scope: { kind: 'DISCOURSE', conversationId: 'c', jobId: 'j' }, payload: { text: 'bounded delta' }, at };
 
     const renderer = serve({});
     for (const event of [output, preview, delta]) renderer.events.emit(event);
@@ -94,7 +94,7 @@ describe('a host session on a MessagePort', () => {
   it('ends the session when its port closes: no more events, and the port is released', () => {
     const { port, events } = serve({});
     port.emit('close');
-    events.emit({ type: 'task.updated', scope: { kind: 'TASK', taskId: 't' }, taskId: 't', payload: null, at });
+    events.emit({ type: 'task.updated', scope: { kind: 'TASK', taskId: 't' }, payload: null, at });
     expect(port.posted.filter((frame) => frame.t === 'event')).toEqual([]);
     expect(port.closed).toBe(true);
   });

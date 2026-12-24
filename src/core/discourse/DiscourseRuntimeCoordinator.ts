@@ -791,7 +791,6 @@ export class DiscourseRuntimeCoordinator {
           ...wave,
           recordRevision: wave.recordRevision + 1,
           status: 'RUNNING',
-          phase: 'ANSWER',
           startedAt: wave.startedAt ?? this.now()
         }
       });
@@ -2166,7 +2165,6 @@ export class DiscourseRuntimeCoordinator {
           ...wave,
           recordRevision: wave.recordRevision + 1,
           status: 'RUNNING',
-          phase: 'ANSWER',
           startedAt: wave.startedAt ?? this.now()
         }
       });
@@ -2198,7 +2196,6 @@ export class DiscourseRuntimeCoordinator {
         ...wave,
         recordRevision: wave.recordRevision + 1,
         status: 'SETTLED',
-        phase: 'COMPLETE',
         outcome: derived.outcome,
         settlementReason: derived.settlementReason,
         settledAt: this.now()

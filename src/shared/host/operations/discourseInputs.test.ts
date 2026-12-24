@@ -26,7 +26,7 @@ describe('Discourse through a hub', () => {
     const at = '2026-11-06T12:00:00.000Z';
     const catalog = {
       agents: [{
-        profile: { id: 'builtin.lead', displayName: 'Lead', roleTemplate: 'GENERAL', defaultModelPolicy: 'APP_DEFAULT_OR_PROVIDER_DEFAULT', defaultReasoningPolicy: 'APP_DEFAULT_OR_MODEL_DEFAULT', roleContractVersion: 4, revision: 1 },
+        profile: { id: 'builtin.lead', displayName: 'Lead' },
         availability: 'UNAVAILABLE', unavailableReason: RUNNER_AGENT_UNAVAILABLE
       }],
       runtimeCatalog: { runtimes: [], models: [], defaultRuntimeId: 'deterministic', refreshedAt: at },

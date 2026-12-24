@@ -542,6 +542,15 @@ describe('DesignUpdateCoordinator', () => {
     expect(harness.startTurn).toHaveBeenCalledTimes(2);
   });
 
+  it('starts no agent for a Design whose browser is missing, and keeps why on its turn', async () => {
+    const harness = await createHarness();
+    harness.browser.attest.mockRejectedValue(new Error('Design needs its browser.'));
+    harness.coordinator.open();
+    await expect(harness.coordinator.dispatch(harness.designId)).rejects.toThrow('Design needs its browser.');
+    expect((await harness.store.getDesignDetail(harness.designId)).turns[0]).toMatchObject({ outcome: 'FAILED', failureReason: 'Design needs its browser.' });
+    expect(harness.startTurn).not.toHaveBeenCalled();
+  });
+
   it('admits a terminal event during interruption, drains it, then closes admission', async () => {
     const interruptEntered = deferred<void>();
     const releaseInterrupt = deferred<void>();
@@ -866,6 +875,7 @@ interface CoordinatorHarness {
     stopManagedDesignCandidate: ReturnType<typeof vi.fn>;
   };
   browser: {
+    attest: ReturnType<typeof vi.fn>;
     openCandidate: ReturnType<typeof vi.fn>;
     closeRun: ReturnType<typeof vi.fn>;
     shutdown: ReturnType<typeof vi.fn>;

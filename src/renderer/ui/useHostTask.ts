@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AppUpdateEvent, TaskDetailSnapshot } from '../../shared/contracts';
+import { eventTaskId, type AppUpdateEvent, type TaskDetailSnapshot } from '../../shared/contracts';
 import type { SafeTaskView, TaskDetailPage } from '../../shared/taskDetailPage';
 import type { HostClient } from '../api/hostClient';
 import { HostRequestError, isHostReconnected } from '../api/hostTransports';
@@ -118,10 +118,10 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
     };
     const stop = client.onEvent((event) => {
       if (isHostReconnected(event)) {
-        if (event.scope.kind !== 'TASK' || event.taskId === taskId) view.request();
+        if (event.scope.kind !== 'TASK' || event.scope.taskId === taskId) view.request();
         return;
       }
-      if (event.type === 'run.output' && event.taskId === taskId) {
+      if (event.type === 'run.output' && eventTaskId(event) === taskId) {
         // The first word since the last frame asks for the next one; a full batch is shown at once.
         if (words.push(event) >= MAX_WORDS_PER_FRAME) showWords();
         else if (words.length === 1) frame = window.requestAnimationFrame(showWords);

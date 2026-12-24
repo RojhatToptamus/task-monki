@@ -340,8 +340,8 @@ export async function createTaskMonkiScenario(
   try {
     service = new TaskManagerService(store, repositoryPath, events, {
       ...(gitHostAccess ? { gitHostAccess } : {}),
-      worktreeRoot,
       ...scriptedRuntime.serviceOptions,
+      worktreeRoot,
       previewRecipeGenerator: options.previewRecipeGenerator,
       previewEnabled: options.previewEnabled,
       previewRoot,

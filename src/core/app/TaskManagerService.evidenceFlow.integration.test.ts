@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
@@ -28,7 +29,29 @@ afterEach(async () => {
   await scenarios.dispose();
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe('TaskManagerService evidence flow', () => {
+  it('commits nothing while no one is named, and as the name the person gave from then on', async () => {
+    const scenario = await createTaskMonkiScenario({ name: 'task-monki-commit-identity' });
+    const globalConfig = path.join(scenario.rootDir, 'gitconfig');
+    await fs.writeFile(globalConfig, '');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig);
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+    await git(scenario.repositoryPath, ['config', '--unset', 'user.name']);
+    const task = await scenario.createTask({ title: 'Commit identity', prompt: 'Change a file.' });
+    const worktree = await prepareTestWorktree(scenario.service, task.id);
+    await scenario.editWorktree(task.id);
+
+    await expect(scenario.service.createDeliveryCommit({ taskId: task.id })).rejects.toMatchObject({ code: 'COMMIT_IDENTITY_REQUIRED' });
+    await scenario.service.updateAppSettings({ commitIdentity: { name: 'Dana Reyes', email: 'dana@example.invalid' } });
+    expect((await scenario.service.createDeliveryCommit({ taskId: task.id })).commitsAheadOfBase).toBe(1);
+    expect((await git(worktree.worktreePath, ['log', '-1', '--format=%an <%ae>|%cn <%ce>'])).trim())
+      .toBe('Dana Reyes <dana@example.invalid>|Dana Reyes <dana@example.invalid>');
+  });
+
   it('observes post-run Git evidence after implementation completes', async () => {
     const scenario = await createTaskMonkiScenario({ name: 'task-monki-evidence-flow' });
     const task = await scenario.createTask({
@@ -332,8 +355,8 @@ describe('TaskManagerService evidence flow', () => {
       scenario.repositoryPath,
       new AppEventBus(),
       { ...testServiceExecutables(),
-        worktreeRoot: scenario.worktreeRoot,
-        ...recoveredRuntime.serviceOptions
+        ...recoveredRuntime.serviceOptions,
+        worktreeRoot: scenario.worktreeRoot
       }
     );
     try {
@@ -412,7 +435,7 @@ describe('TaskManagerService evidence flow', () => {
     const reopenedPersistence = await openTestPersistence(scenario.persistence.paths.profileRoot);
     const recoveredRuntime = createScriptedAgentRuntimeFixture(reopenedPersistence);
     const recoveredService = new TaskManagerService(reopenedPersistence.tasks, scenario.repositoryPath, new AppEventBus(), {
-      ...testServiceExecutables(), worktreeRoot: scenario.worktreeRoot, ...recoveredRuntime.serviceOptions
+      ...testServiceExecutables(), ...recoveredRuntime.serviceOptions, worktreeRoot: scenario.worktreeRoot
     });
     try {
       const before = await reopenedPersistence.tasks.snapshot();

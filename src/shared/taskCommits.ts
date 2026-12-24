@@ -36,7 +36,7 @@ export type TaskCommitDiffResult =
   | { status: 'READY'; sha: string; diff: string }
   | { status: 'UNAVAILABLE'; reason: 'TOO_LARGE' | 'UNREADABLE' };
 
-/** Who Task Monki commits as where it delivers with no one at it: a runner's bot. */
+/** Who authors and commits a commit, as Git records it. */
 export interface GitIdentity {
   name: string;
   email: string;

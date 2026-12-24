@@ -213,8 +213,8 @@ import type {
   TombstoneDiscourseMessageRequest
 } from '../../shared/discourse';
 import { lstat, open as openFile, realpath } from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
+import { commitIdentityEnvironment } from '../git/commitIdentity';
 import { UNTRUSTED_CHECKOUT_GIT_ENV, configureGitExecutablePath, git, gitSucceeds, isGitObjectId, type GitExecutionOptions } from '../git/gitCli';
 import { GitIgnoreChecks } from '../git/gitIgnores';
 import { buildDiffEvidence, captureExistingWorkEvidence, inspectExistingWorkSnapshot, inspectGitSnapshot, inspectGitWorkingTreeFingerprint, type PullRequestHead } from '../git/GitSnapshotService';
@@ -388,8 +388,8 @@ import type { AgentRuntimeCatalog, AgentRuntimeState } from '../../shared/agent'
 type ReviewWalkthroughIndex = { status: 'READY'; files: Extract<ReviewChangeIndex, { status: 'READY' }>['files'] } | Extract<ReviewWalkthroughState, { status: 'UNAVAILABLE' }>;
 /** Reviews whose index is kept at once; more run together only past this many. */
 const MAX_KEPT_REVIEW_INDEXES = 8;
-/** Why a task on a Local only folder delivers nothing: its repository reaches no Git host. */
-const LOCAL_ONLY_DELIVERY = 'This repository is Local only: it has no Git host to deliver to.';
+/** Why a task on a Local only folder delivers nothing. */
+const LOCAL_ONLY_DELIVERY = 'This repository is Local only: none of its remotes is on a Git host Task Monki delivers to.';
 
 type TaskManagerLifecycleState =
   | 'NEW'
@@ -500,7 +500,8 @@ export class TaskManagerService {
     agentCwd: string,
     events = new AppEventBus(),
     options: {
-      worktreeRoot?: string;
+      /** Where tasks' worktrees go; the app's is `taskWorktreeRoot`. */
+      worktreeRoot: string;
       /** Where the code each review read is kept; under the profile in the app. */
       reviewSnapshotRoot?: string;
       gitPath?: string;
@@ -742,11 +743,7 @@ export class TaskManagerService {
         connectionFor: (runtimeId) => this.connections.sourceFor(runtimeId)
       });
     }
-    this.worktrees = new WorktreeService(
-      options.worktreeRoot ??
-        process.env.TASK_MANAGER_WORKTREE_ROOT ??
-        path.join(os.tmpdir(), 'task-monki-worktrees')
-    );
+    this.worktrees = new WorktreeService(options.worktreeRoot);
     // Snapshots sit beside the managed worktrees. Hosts can share a worktree root, so each
     // profile sweeps only its own snapshot directory.
     this.snapshots = new ReadOnlySnapshotService({
@@ -883,9 +880,8 @@ export class TaskManagerService {
       this.assertInitializing();
     }
     if (this.designBrowser) {
-      await this.designBrowser.attest();
-      this.assertInitializing();
-      await this.designBrowser.recover();
+      await this.designBrowser.recover()
+        .catch((error: unknown) => this.log?.(`Design's browser was not cleaned up: ${error instanceof Error ? error.message : String(error)}`));
       this.assertInitializing();
     }
     this.codexAdapter?.setClientToolHandler((input) => this.clientToolBridge.invoke(input));
@@ -1305,7 +1301,7 @@ export class TaskManagerService {
     if (affectsRuntimeAvailability || runtimeConfigurationChanged) {
       this.events.emit({
         type: 'runtime.updated',
-        taskId: 'settings',
+        scope: { kind: 'APP' },
         payload: await this.getAgentRuntimeCatalogUnlocked(),
         at: new Date().toISOString()
       });
@@ -1367,7 +1363,7 @@ export class TaskManagerService {
     };
   }
 
-  /** Adds a folder with a Git checkout. A GitLab project's delivers there; any other stays local only. */
+  /** Adds a folder with a Git checkout, whatever its remotes. */
   async addRepository(repositoryPath: string): Promise<Repository> {
     const preflight = await validFolder(repositoryPath);
     const repository = await this.store.addRepository(preflight);
@@ -5410,9 +5406,9 @@ export class TaskManagerService {
    * commit. A merge commit does not: it holds commits no review here has read.
    */
   private async commitWorktree(task: Task, worktree: WorktreeRecord, kind: 'TASK' | 'MERGE'): Promise<GitSnapshotRecord> {
-    const options = taskGitWriteOptions(task);
     // Task Monki commits on the task's own branch, never on whatever the worktree has out since.
     if (worktree.ownership === 'MANAGED') await assertTaskBranchCheckedOut(worktree);
+    const options = await this.commitOptions(task, worktree);
     await git(worktree.worktreePath, ['add', '-A'], options);
     if (kind === 'MERGE') {
       // The message the merge wrote, without Git's comment lines naming the conflicts.
@@ -5438,6 +5434,11 @@ export class TaskManagerService {
       })
     );
     return this.refreshEvidenceInternal({ taskId: task.id });
+  }
+
+  /** A Git write that commits in a task's worktree, as the person (`commitIdentityEnvironment`). */
+  private async commitOptions(task: Task, worktree: WorktreeRecord): Promise<number | GitExecutionOptions> {
+    return taskGitOptions(task, await commitIdentityEnvironment(worktree.worktreePath, this.appSettings.commitIdentity));
   }
 
   async preflightGitHub(input: GitHubPreflightRequest) {
@@ -5585,7 +5586,6 @@ export class TaskManagerService {
       }
     }
     await this.reconcilePendingBranchPublicationBeforeMutation(task, worktree);
-    // The delivery's commits are authored and committed by the person the loan names.
     let latestGit: GitSnapshotRecord | undefined =
       await this.ensureCommittedPublishableGit(task);
     let snapshot = await this.store.snapshot();
@@ -6024,6 +6024,7 @@ export class TaskManagerService {
         this.assertImplementationOutcomeReady(task);
         await this.commitWorktree(task, worktree, 'TASK');
       }
+      const options = await this.commitOptions(task, worktree);
       // What is merged is recorded first: Push update finishes a merge Git stops on, and reads this
       // to know which base it brought in.
       await this.store.appendEvent(createDomainEvent({
@@ -6040,7 +6041,7 @@ export class TaskManagerService {
         : latest.headRefName
           ? `Merge branch '${latest.headRefName}' of ${location.host}/${location.path}`
           : `Merge ${location.path}${formatRemoteWorkNumber(action.delivery.provider, 'PULL_REQUEST', latest.number)}`;
-      const conflicts = await this.mergeIntoWorktree(task, worktree, sha, ref, message);
+      const conflicts = await this.mergeIntoWorktree(task, worktree, sha, ref, message, options);
       if (conflicts.length === 0) await this.adoptMergedBase(task);
       await this.refreshEvidenceInternal({ taskId: task.id });
       const updated = await this.requireTask(task.id);
@@ -6056,9 +6057,11 @@ export class TaskManagerService {
    * progress, when each is text Git merged line by line; a merge that needs a
    * version chosen, or failed for any other reason, is undone.
    */
-  private async mergeIntoWorktree(task: Task, worktree: WorktreeRecord, sha: string, ref: string, message: string): Promise<string[]> {
+  private async mergeIntoWorktree(
+    task: Task, worktree: WorktreeRecord, sha: string, ref: string, message: string, options: number | GitExecutionOptions
+  ): Promise<string[]> {
     try {
-      await git(worktree.worktreePath, ['merge', '--ff', '--no-edit', '-m', message, sha], taskGitWriteOptions(task));
+      await git(worktree.worktreePath, ['merge', '--ff', '--no-edit', '-m', message, sha], options);
       return [];
     } catch (error) {
       const conflicts = await unmergedFiles(worktree.worktreePath);
@@ -6417,7 +6420,6 @@ export class TaskManagerService {
     this.events.emit({
       type: 'task.deleted',
       scope: { kind: 'DESIGN', designId: task.id },
-      taskId: task.id,
       payload: result,
       at: new Date().toISOString()
     });
@@ -6849,7 +6851,6 @@ export class TaskManagerService {
       this.events.emit({
         type: 'worktree.updated',
         scope: { kind: 'DESIGN', designId: task.id },
-        taskId: task.id,
         iterationId: stored.iterationId,
         worktreeId: stored.id,
         payload: stored,
@@ -7087,7 +7088,6 @@ export class TaskManagerService {
     this.events.emit({
       type: 'design.updated',
       scope: { kind: 'DESIGN', designId },
-      taskId: designId,
       payload,
       at: new Date().toISOString()
     });
@@ -7138,7 +7138,7 @@ export class TaskManagerService {
   private emitRepositoryUpdate(repository: Repository): void {
     this.events.emit({
       type: 'repository.updated',
-      taskId: 'repositories',
+      scope: { kind: 'APP' },
       payload: repository,
       at: new Date().toISOString()
     });
@@ -7150,13 +7150,12 @@ export class TaskManagerService {
   ): void {
     this.events.emit({
       type,
-      taskId: 'boards',
+      scope: { kind: 'APP' },
       payload,
       at: new Date().toISOString()
     });
   }
 
-  /** A commit this makes is authored and committed by the person the loan it runs in names. */
   private async ensureCommittedPublishableGit(task: Task): Promise<GitSnapshotRecord> {
     let latestGit = await this.refreshEvidenceInternal({ taskId: task.id });
     const worktree = await this.requireWorktree(task);
@@ -7726,17 +7725,6 @@ async function assertTaskBranchCheckedOut(worktree: WorktreeRecord): Promise<voi
 function taskGitOptions(task: Task, identity: Record<string, string> = {}): number | GitExecutionOptions {
   if (task.remoteSource?.kind === 'PULL_REQUEST') return { timeout: 120_000, env: { ...UNTRUSTED_CHECKOUT_GIT_ENV, ...identity } };
   return Object.keys(identity).length ? { timeout: 120_000, env: identity } : 120_000;
-}
-
-/**
- * A Git write that commits in a task's worktree. The person the loan it runs in names authors and
- * commits it, whatever the repository's or the machine's Git configuration says.
- */
-function taskGitWriteOptions(task: Task): number | GitExecutionOptions {
-  const who = currentGitHostCredential()?.identity;
-  return taskGitOptions(task, who ? {
-    GIT_AUTHOR_NAME: who.name, GIT_AUTHOR_EMAIL: who.email, GIT_COMMITTER_NAME: who.name, GIT_COMMITTER_EMAIL: who.email
-  } : {});
 }
 
 /**

@@ -62,7 +62,7 @@ describe('the development host over HTTP', () => {
     expect(events).toEqual([expect.objectContaining({ type: 'projection.updated' })]);
     source.emit('open', new Event('open'));
     await vi.advanceTimersByTimeAsync(2_000);
-    const update: AppUpdateEvent = { type: 'run.terminal', scope: { kind: 'TASK', taskId: 'task-1' }, taskId: 'task-1', payload: null, at: '2026-07-26T00:00:00.000Z' };
+    const update: AppUpdateEvent = { type: 'run.terminal', scope: { kind: 'TASK', taskId: 'task-1' }, payload: null, at: '2026-07-26T00:00:00.000Z' };
     source.emit('update', { data: JSON.stringify(update) } as MessageEvent);
     expect(events).toEqual([expect.objectContaining({ type: 'projection.updated' }), update]);
 
@@ -115,7 +115,7 @@ describe('the host client', () => {
     expect(await host.native.chooseRepositoryFolder()).toBe('/chosen');
     const seen: string[] = [];
     const stop = host.onEvent((event) => seen.push(event.type));
-    for (const listener of hostListeners) listener({ type: 'task.updated', scope: { kind: 'APP' }, taskId: 't', payload: null, at: '' });
+    for (const listener of hostListeners) listener({ type: 'task.updated', scope: { kind: 'APP' }, payload: null, at: '' });
     expect(seen).toEqual(['task.updated']);
     stop();
     expect(hostListeners.size).toBe(0);

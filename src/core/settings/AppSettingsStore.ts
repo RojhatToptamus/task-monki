@@ -16,6 +16,7 @@ import {
   TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION
 } from '../../shared/agent';
 import type { UpdateAppSettingsRequest } from '../../shared/contracts';
+import type { GitIdentity } from '../../shared/taskCommits';
 import {
   AppDatabase,
   AppDatabaseTransaction,
@@ -252,6 +253,7 @@ export function normalizeAppSettings(value: unknown): TaskManagerAppSettings {
     externalExecutables: { ...record.externalExecutables },
     runtimeExecutablePaths: { ...record.runtimeExecutablePaths },
     runtimeOptions: structuredClone(record.runtimeOptions),
+    ...(record.commitIdentity ? { commitIdentity: { ...record.commitIdentity } } : {}),
     selectedRepositoryId: record.selectedRepositoryId
   };
 }
@@ -368,6 +370,11 @@ export function mergeAppSettings(
     }
     if (!isRuntimeOptions(merged)) throw new Error('Agent options must be text values by agent and option.');
     patch.runtimeOptions = merged;
+  }
+  if (input.commitIdentity !== undefined) {
+    const identity = { name: normalizeOptionalString(input.commitIdentity.name), email: normalizeOptionalString(input.commitIdentity.email) };
+    if (!isCommitIdentity(identity)) throw new Error('Enter a name and an email address that Git can record.');
+    patch.commitIdentity = identity;
   }
   if ('selectedRepositoryId' in input) {
     patch.selectedRepositoryId = normalizeOptionalString(input.selectedRepositoryId) ?? null;
@@ -498,6 +505,7 @@ function isCurrentAppSettingsRecord(
     'externalExecutables',
     'runtimeExecutablePaths',
     'runtimeOptions',
+    'commitIdentity',
     'selectedRepositoryId'
   ]);
   const optionalStrings = [
@@ -542,6 +550,7 @@ function isCurrentAppSettingsRecord(
         isCanonicalRequiredString(runtimeId) && isCanonicalNullableString(executable)
     ) &&
     isRuntimeOptions(record.runtimeOptions) &&
+    (record.commitIdentity === undefined || isCommitIdentity(record.commitIdentity)) &&
     isCanonicalNullableString(record.selectedRepositoryId)
   );
 }
@@ -551,6 +560,13 @@ function isRuntimeOptions(value: unknown): value is TaskManagerAppSettings['runt
   return isRecord(value) && Object.entries(value).every(([runtimeId, options]) =>
     isCanonicalRequiredString(runtimeId) && isRecord(options) &&
     Object.entries(options).every(([id, option]) => isCanonicalRequiredString(id) && isCanonicalRequiredString(option)));
+}
+
+/** A name and an address as Git records them on a commit: `Name <address>`, on one line. */
+function isCommitIdentity(value: unknown): value is GitIdentity {
+  return isRecord(value) && Object.keys(value).length === 2 &&
+    typeof value.name === 'string' && /^(?=.*[\p{L}\p{N}])[^<>\p{Cc}]+$/u.test(value.name) &&
+    typeof value.email === 'string' && /^[^\s<>@]+@[^\s<>@]+$/u.test(value.email);
 }
 
 function isCanonicalRequiredString(value: unknown): boolean {

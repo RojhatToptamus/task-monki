@@ -6,7 +6,6 @@ export function projectAppUpdateEventForClient(event: AppUpdateEvent): AppUpdate
   return {
     type: event.type,
     scope: event.scope,
-    taskId: event.taskId,
     iterationId: event.iterationId,
     runId: event.runId,
     worktreeId: event.worktreeId,

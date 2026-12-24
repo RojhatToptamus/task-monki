@@ -214,6 +214,12 @@ describe('a task opened from a pull request', () => {
 });
 
 describe('buildPrStatusViewModel', () => {
+  it('offers and says nothing of a PR for a Local only folder, which could open none', () => {
+    const view = buildPrStatusViewModel({ task: taskFixture(), gitSnapshot: gitFixture({ headSha: 'aaa111', status: 'COMMITTED_UNPUSHED' }), localOnly: true });
+    expect(view).toMatchObject({ canCreateDraftPr: false, overviewRelevant: false });
+    expect(view.leadLine).toBeUndefined();
+  });
+
   it('shows no PR before delivery exists', () => {
     const view = buildPrStatusViewModel({ task: taskFixture() });
 

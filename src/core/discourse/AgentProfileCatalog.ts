@@ -12,33 +12,9 @@ import type {
 } from '../../shared/discourse';
 
 const BUILT_IN_PROFILES: readonly AgentProfileRecord[] = [
-  {
-    id: 'builtin.lead',
-    displayName: 'A',
-    roleTemplate: 'GENERAL',
-    defaultModelPolicy: 'APP_DEFAULT_OR_PROVIDER_DEFAULT',
-    defaultReasoningPolicy: 'APP_DEFAULT_OR_MODEL_DEFAULT',
-    roleContractVersion: 4,
-    revision: 2
-  },
-  {
-    id: 'builtin.skeptic',
-    displayName: 'B',
-    roleTemplate: 'GENERAL',
-    defaultModelPolicy: 'APP_DEFAULT_OR_PROVIDER_DEFAULT',
-    defaultReasoningPolicy: 'APP_DEFAULT_OR_MODEL_DEFAULT',
-    roleContractVersion: 4,
-    revision: 2
-  },
-  {
-    id: 'builtin.verifier',
-    displayName: 'C',
-    roleTemplate: 'GENERAL',
-    defaultModelPolicy: 'APP_DEFAULT_OR_PROVIDER_DEFAULT',
-    defaultReasoningPolicy: 'APP_DEFAULT_OR_MODEL_DEFAULT',
-    roleContractVersion: 4,
-    revision: 2
-  }
+  { id: 'builtin.lead', displayName: 'A' },
+  { id: 'builtin.skeptic', displayName: 'B' },
+  { id: 'builtin.verifier', displayName: 'C' }
 ];
 
 export interface AgentProfileCatalogSettings {
@@ -49,7 +25,7 @@ export interface AgentProfileCatalogSettings {
 }
 
 /**
- * Code-defined roles stay globally stable while every participant revision
+ * The conversation's agents are fixed, while every participant revision
  * snapshots a runtime-qualified model. Runtime drift never silently reroutes
  * an existing participant to a different integration or upstream provider.
  */
@@ -103,11 +79,6 @@ export class AgentProfileCatalog {
     const profile = BUILT_IN_PROFILES.find((candidate) => candidate.id === profileId);
     if (!profile) throw new Error(`Unknown agent profile id: ${profileId}`);
     return { ...profile };
-  }
-
-  roleContract(profileId: string): string {
-    this.require(profileId);
-    return 'Answer the assigned question using concise claims, evidence, assumptions, and uncertainty. No permanent adversarial role or authority applies. Agreement, no issue found, uncertainty, and abstention are valid. Never invent criticism or evidence. Change position only for an explicit reason.';
   }
 }
 

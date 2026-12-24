@@ -257,7 +257,6 @@ describe('development HTTP server', () => {
     const frame = createDevEventStreamFrame({
       type: 'run.output',
       scope: { kind: 'TASK', taskId: 'task-1' },
-      taskId: 'task-1',
       runId: 'run-1',
       payload: { source: 'agent', text: 'x'.repeat(1024 * 1024) },
       at: '2026-07-10T00:00:00.000Z'
@@ -272,7 +271,6 @@ describe('development HTTP server', () => {
     const frame = createDevEventStreamFrame({
       type: 'preview.updated',
       scope: { kind: 'TASK', taskId: 'task-1' },
-      taskId: 'task-1',
       previewGenerationId: 'generation-1',
       payload: null,
       at: '2026-07-10T00:00:00.000Z'

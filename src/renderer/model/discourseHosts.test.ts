@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiscourseConversationSummary } from '../../shared/discourse';
-import { carriedDraftText, discourseEventConversation, discourseRefusal, discourseRunners, placedConversations } from './discourseHosts';
+import { carriedDraftText, discourseRefusal, discourseRunners, placedConversations } from './discourseHosts';
 
 describe('Discourse on a runner', () => {
   it('words each refusal the runner gives a person for Discourse by its code, never in a task\'s words', () => {
@@ -25,13 +25,6 @@ describe('Discourse on a runner', () => {
     // A code it does not word is said by the step's own words; the hub's for a runner away name it and its state.
     expect(discourseRefusal('FAILED', 'sendDiscourseMessage')).toBeUndefined();
     expect(discourseRefusal('HOST_OFFLINE', 'stopDiscourseWave')).toBeUndefined();
-  });
-
-  it('finds a hub-relayed event\'s conversation by its routing key, and no conversation in another event', () => {
-    expect(discourseEventConversation({ type: 'discourse.wave.updated', scope: { kind: 'DISCOURSE', conversationId: 'c-1' }, taskId: 'discourse:c-1' })).toBe('c-1');
-    expect(discourseEventConversation({ type: 'discourse.message.appended', scope: { kind: 'APP' }, taskId: 'discourse:c-2' })).toBe('c-2');
-    expect(discourseEventConversation({ type: 'task.updated', scope: { kind: 'TASK', taskId: 'discourse:c-3' }, taskId: 'discourse:c-3' })).toBeUndefined();
-    expect(discourseEventConversation({ type: 'discourse.delta', scope: { kind: 'APP' }, taskId: 'task-1' })).toBeUndefined();
   });
 
   it('offers the runners where the person reads, each once and by name, and no revoked one', () => {

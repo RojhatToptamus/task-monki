@@ -1073,7 +1073,6 @@ CREATE TABLE discourse_waves (
   aggregate_ordinal INTEGER NOT NULL CHECK (aggregate_ordinal >= 0),
   context_snapshot_id TEXT REFERENCES discourse_context_snapshots(id) ON DELETE SET NULL,
   status TEXT NOT NULL,
-  phase TEXT,
   outcome TEXT,
   client_operation_id TEXT NOT NULL,
   request_fingerprint TEXT NOT NULL,

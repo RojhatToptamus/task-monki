@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   Repository,
@@ -29,6 +30,14 @@ export interface ParsedGitWorktree {
   detached: boolean;
   locked?: string;
   prunable?: string;
+}
+
+/**
+ * Where the app keeps its tasks' worktrees: a folder of the person's own that no system cleanup
+ * empties, short enough for Windows' path limit. A seeded profile names its own.
+ */
+export function taskWorktreeRoot(): string {
+  return process.env.TASK_MANAGER_WORKTREE_ROOT ?? path.join(os.homedir(), '.task-monki', 'worktrees');
 }
 
 export class WorktreeService {

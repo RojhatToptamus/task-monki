@@ -24,9 +24,8 @@ export function taskDataRefreshPlan(
 ): TaskDataRefreshPlan {
   const selectedTaskEvent =
     detail.open &&
-    Boolean(detail.taskId) &&
     event.scope.kind === 'TASK' &&
-    event.taskId === detail.taskId;
+    event.scope.taskId === detail.taskId;
   if (event.type === 'run.output') {
     return { board: false, detail: 'NONE' };
   }

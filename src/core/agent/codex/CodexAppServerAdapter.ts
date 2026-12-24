@@ -7156,7 +7156,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     if (this.parentLane) return;
     this.appEvents.emit({
       type: 'runtime.updated',
-      taskId: 'runtime:codex',
+      scope: { kind: 'APP' },
       payload: this.getProviderState(),
       at: new Date().toISOString()
     });

@@ -212,7 +212,7 @@ describe('discourse renderer model', () => {
       labelSnapshot: 'task-monki'
     }]);
     expect(candidates).toMatchObject([
-      { kind: 'AGENT', id: 'builtin.lead', description: ['Lead', 'gpt-test'] },
+      { kind: 'AGENT', id: 'builtin.lead', description: ['gpt-test'] },
       { kind: 'TASK', id: 'task-1', description: ['#task-1', 'task-monki', 'in progress'] },
       {
         kind: 'REPOSITORY',
@@ -226,7 +226,7 @@ describe('discourse renderer model', () => {
   it('lists a runner\'s catalog by name alone: neither its folders nor the model it chooses reach the picker', () => {
     const candidates = discourseMentionCandidates(catalog(), [], { details: false });
     expect(candidates.map((candidate) => [candidate.kind, candidate.description])).toEqual([
-      ['AGENT', ['Lead']],
+      ['AGENT', []],
       ['TASK', ['#task-1', 'task-monki', 'in progress']],
       ['REPOSITORY', ['1 task', 'read-only files']]
     ]);
@@ -450,12 +450,7 @@ function catalog(): DiscourseMentionCatalogSnapshot {
     agents: [{
       profile: {
         id: 'builtin.lead',
-        displayName: 'Lead',
-        roleTemplate: 'LEAD',
-        defaultModelPolicy: 'APP_DEFAULT_OR_PROVIDER_DEFAULT',
-        defaultReasoningPolicy: 'APP_DEFAULT_OR_MODEL_DEFAULT',
-        roleContractVersion: 1,
-        revision: 1
+        displayName: 'Lead'
       },
       availability: 'AVAILABLE',
       resolvedSettings: {

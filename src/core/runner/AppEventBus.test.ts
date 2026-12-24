@@ -14,26 +14,23 @@ describe('AppEventBus ownership', () => {
     });
     expect(listener).toHaveBeenCalledWith(
       expect.objectContaining({
-        taskId: 'task-1',
         scope: { kind: 'TASK', taskId: 'task-1' }
       })
     );
   });
 
-  it('keeps the own scope of a discourse event beside its routing key', () => {
+  it('keeps the own scope of a discourse event', () => {
     const bus = new AppEventBus();
     const listener = vi.fn();
     bus.on(listener);
     bus.emit({
       type: 'discourse.message.appended',
       scope: { kind: 'DISCOURSE', conversationId: 'conversation-1' },
-      taskId: 'discourse:conversation-1',
       payload: { messageId: 'message-1' },
       at: '2026-07-13T00:00:00.000Z'
     });
     expect(listener.mock.calls[0]?.[0]).toMatchObject({
-      scope: { kind: 'DISCOURSE', conversationId: 'conversation-1' },
-      taskId: 'discourse:conversation-1'
+      scope: { kind: 'DISCOURSE', conversationId: 'conversation-1' }
     });
   });
 });

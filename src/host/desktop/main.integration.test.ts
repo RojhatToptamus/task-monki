@@ -31,6 +31,7 @@ async function profile(): Promise<{ root: string; config: HostConfig; database: 
       defaultRepositoryPath: root,
       executables: nodeHostExecutables(process.cwd()),
       service: () => ({
+        worktreeRoot: path.join(root, 'worktrees'),
         agentCwd: root,
         agentProviderStartupDisabledReason: 'The host failure test runs no provider.',
         allowAgentNetworkAccess: false,

@@ -31,8 +31,8 @@ if (mode === 'prepare') {
   const store = persistence.tasks;
   const scriptedRuntime = createScriptedAgentRuntimeFixture(persistence);
   const service = new TaskManagerService(store, repositoryPath, undefined, {
-    worktreeRoot,
-    ...scriptedRuntime.serviceOptions
+    ...scriptedRuntime.serviceOptions,
+    worktreeRoot
   });
   await service.init();
   const repository = await service.addRepository(repositoryPath);
@@ -74,8 +74,8 @@ if (mode === 'prepare') {
   const store = persistence.tasks;
   const scriptedRuntime = createScriptedAgentRuntimeFixture(persistence);
   const service = new TaskManagerService(store, repositoryPath, undefined, {
-    worktreeRoot,
-    ...scriptedRuntime.serviceOptions
+    ...scriptedRuntime.serviceOptions,
+    worktreeRoot
   });
   await service.init();
   const snapshot = await store.snapshot();

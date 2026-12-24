@@ -174,7 +174,6 @@ export class DiscourseService {
           conversationId: '',
           stableParticipantId: participantId,
           agentProfileId: profileId,
-          profileRevision: entry.profile.revision,
           displayNameSnapshot: entry.profile.displayName,
           runtimeId: resolved.runtimeId,
           model: resolved.model,
@@ -183,9 +182,6 @@ export class DiscourseService {
             : {}),
           ...(resolved.reasoningEffort ? { reasoningEffort: resolved.reasoningEffort } : {}),
           ...(resolved.serviceTier ? { serviceTier: resolved.serviceTier } : {}),
-          configuredRole: entry.profile.roleTemplate,
-          roleContractVersion: entry.profile.roleContractVersion,
-          roleContractHash: sha256(this.profiles.roleContract(profileId)),
           revision: 1,
           createdAt: now
         }
@@ -451,7 +447,6 @@ export class DiscourseService {
       attempt: 1,
       recordRevision: 1,
       status: 'PLANNED' as const,
-      phase: 'ANSWER' as const,
       clientOperationId: waveOperationId,
       requestFingerprint: accepted.requestFingerprint,
       dispatchGate: {
@@ -871,7 +866,7 @@ export class DiscourseService {
     if (discourseTimeExpired(wave, this.now())) return this.stopWaveUnlocked({ conversationId, waveId, clientOperationId: `${clientOperationId}:time-limit`, reason: 'Response reached its 20-minute limit.' });
     const jobs = aggregate.jobs.filter((job) => job.waveId === wave.id);
     const derived = deriveDiscourseWaveAggregate({ wave, jobs });
-    if (derived.nextPhase !== 'ANSWER') return wave;
+    if (!derived.awaitsAuthor) return wave;
     const peer = jobs.find((job) => job.assignment.assignmentRole === 'REVIEWER');
     if (peer?.result?.requestAuthorResponse !== true) return wave;
     const snapshot = aggregate.contextSnapshots.find((candidate) => candidate.id === wave.contextSnapshotId);
@@ -885,23 +880,12 @@ export class DiscourseService {
       createdAt: this.now()
     });
 
-    wave = await this.store.updateWave({
-      conversationId,
-      expectedRevision: wave.recordRevision,
-      clientOperationId: `${clientOperationId}:phase:${authorJob.phase}:${derived.nextPhase.toLowerCase()}`,
-      wave: {
-        ...wave,
-        recordRevision: wave.recordRevision + 1,
-        phase: derived.nextPhase
-      }
-    });
-    aggregate = await this.store.getConversation(conversationId);
     await this.store.addJobsToWave({
       conversationId,
       waveId,
       jobs: [authorJob],
       expectedConversationRevision: aggregate.conversation.recordRevision,
-      clientOperationId: `${clientOperationId}:jobs:${authorJob.phase}:${derived.nextPhase.toLowerCase()}`
+      clientOperationId: `${clientOperationId}:jobs:${authorJob.phase}`
     });
     aggregate = await this.store.getConversation(conversationId);
     const messages = await this.findMessages(authorJob.visibleMessageIds, conversationId);
@@ -1262,7 +1246,7 @@ export class DiscourseService {
           freshnessAtCompletion: 'CHANGED_DURING_JOB',
           error: {
             code: 'CONTEXT_CHANGED',
-            message: 'The selected context changed before this phase started.',
+            message: 'The selected context changed before this response started.',
             category: 'CONTEXT',
             retryable: true
           },
@@ -1333,7 +1317,6 @@ export class DiscourseService {
         ...currentWave,
         recordRevision: currentWave.recordRevision + 1,
         status: 'SETTLED',
-        phase: 'COMPLETE',
         outcome: 'FAILED',
         settlementReason: 'FAILED',
         settledAt: this.now()
@@ -1355,7 +1338,6 @@ export class DiscourseService {
         ...wave,
         recordRevision: wave.recordRevision + 1,
         status: 'SETTLED',
-        phase: 'COMPLETE',
         outcome: 'STALE',
         settlementReason: 'CONTEXT_CHANGED',
         settledAt: this.now()
@@ -1410,8 +1392,7 @@ export class DiscourseService {
           entry,
           resolved,
           revision: currentRevision.revision + 1,
-          createdAt: this.now(),
-          roleContractHash: sha256(this.profiles.roleContract(profileId))
+          createdAt: this.now()
         }));
         continue;
       }
@@ -1435,8 +1416,7 @@ export class DiscourseService {
         entry,
         resolved,
         revision: 1,
-        createdAt: now,
-        roleContractHash: sha256(this.profiles.roleContract(profileId))
+        createdAt: now
       }));
     }
     return { participants, participantRevisions };
@@ -1638,7 +1618,6 @@ export class DiscourseService {
     this.events.emit({
       type,
       scope: { kind: 'DISCOURSE', conversationId },
-      taskId: `discourse:${conversationId}`,
       payload,
       at: this.now()
     });
@@ -1653,7 +1632,6 @@ function assignmentFromRevision(
     stableParticipantId: revision.stableParticipantId,
     participantRevisionId: revision.id,
     agentProfileId: revision.agentProfileId,
-    profileRevision: revision.profileRevision,
     displayNameSnapshot: revision.displayNameSnapshot,
     runtimeId: revision.runtimeId,
     model: revision.model,
@@ -1662,9 +1640,6 @@ function assignmentFromRevision(
       : {}),
     ...(revision.reasoningEffort ? { reasoningEffort: revision.reasoningEffort } : {}),
     ...(revision.serviceTier ? { serviceTier: revision.serviceTier } : {}),
-    configuredRole: revision.configuredRole,
-    roleContractVersion: revision.roleContractVersion,
-    roleContractHash: revision.roleContractHash,
     assignmentRole
   };
 }
@@ -1770,8 +1745,7 @@ function participantSettingsMatch(
   revision: DiscourseParticipantRevisionRecord,
   settings: NonNullable<AgentProfileCatalogEntry['resolvedSettings']>
 ): boolean {
-  return revision.roleContractVersion === new AgentProfileCatalog().require(revision.agentProfileId).roleContractVersion &&
-    revision.runtimeId === settings.runtimeId &&
+  return revision.runtimeId === settings.runtimeId &&
     revision.model === settings.model &&
     revision.modelProvider === settings.modelProvider &&
     revision.reasoningEffort === settings.reasoningEffort &&
@@ -1857,14 +1831,12 @@ function participantRevisionFromSettings(input: {
   resolved: NonNullable<AgentProfileCatalogEntry['resolvedSettings']>;
   revision: number;
   createdAt: string;
-  roleContractHash: string;
 }): DiscourseParticipantRevisionRecord {
   return {
     id: input.id,
     conversationId: input.conversationId,
     stableParticipantId: input.participantId,
     agentProfileId: input.profileId,
-    profileRevision: input.entry.profile.revision,
     displayNameSnapshot: input.entry.profile.displayName,
     runtimeId: input.resolved.runtimeId,
     model: input.resolved.model,
@@ -1877,9 +1849,6 @@ function participantRevisionFromSettings(input: {
     ...(input.resolved.serviceTier
       ? { serviceTier: input.resolved.serviceTier }
       : {}),
-    configuredRole: input.entry.profile.roleTemplate,
-    roleContractVersion: input.entry.profile.roleContractVersion,
-    roleContractHash: input.roleContractHash,
     revision: input.revision,
     createdAt: input.createdAt
   };

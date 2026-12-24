@@ -7,7 +7,6 @@ import type {
   DiscourseJobStatus,
   DiscourseMessageRecord,
   DiscourseResponseWaveRecord,
-  DiscourseWavePhase,
   DiscourseWaveOutcome,
   DiscourseWaveSettlementReason,
   DiscourseWaveStatus,
@@ -206,14 +205,8 @@ export function assertDiscourseWaveRecord(record: DiscourseResponseWaveRecord): 
     if (!record.outcome || !record.settlementReason || !record.settledAt) {
       throw new Error('A settled discourse wave requires an outcome, reason, and settled timestamp.');
     }
-    if (record.phase !== 'COMPLETE') {
-      throw new Error('A settled discourse wave must use the COMPLETE phase.');
-    }
     assertWaveSettlementPair(record.outcome, record.settlementReason);
     return;
-  }
-  if (record.phase === 'COMPLETE') {
-    throw new Error('An active discourse wave cannot use the COMPLETE phase.');
   }
   if (record.outcome || record.settlementReason || record.settledAt) {
     throw new Error('Only a settled discourse wave may carry settlement fields.');
@@ -269,7 +262,8 @@ export function assertDiscourseJobRecord(record: DiscourseAgentJobRecord): void 
 
 export interface DiscourseWaveAggregate {
   status: DiscourseWaveStatus;
-  nextPhase?: DiscourseWavePhase;
+  /** The peer asked for one author response, which has no job yet. */
+  awaitsAuthor?: true;
   outcome?: DiscourseWaveOutcome;
   settlementReason?: DiscourseWaveSettlementReason;
 }
@@ -370,7 +364,7 @@ export function deriveDiscourseWaveAggregate(
   if (jobs.some((job) => job.status !== 'COMPLETED')) return settled(hasUsableContribution(jobs) ? 'PARTIAL' : 'NO_RESPONSE', 'FAILED');
   const peer = jobs.find((job) => job.assignment.assignmentRole === 'REVIEWER');
   if (peer?.result?.requestAuthorResponse === true && !jobs.some((job) => job.assignment.assignmentRole === 'PRIMARY')) {
-    return { status: 'RUNNING', nextPhase: 'ANSWER' };
+    return { status: 'RUNNING', awaitsAuthor: true };
   }
   return settled('COMPLETE', 'COMPLETED');
 }

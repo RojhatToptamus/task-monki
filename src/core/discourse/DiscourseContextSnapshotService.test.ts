@@ -129,13 +129,9 @@ function assignment(
     stableParticipantId: 'participant-1',
     participantRevisionId: 'participant-revision-1',
     agentProfileId: 'builtin.lead',
-    profileRevision: 1,
     displayNameSnapshot: 'Lead',
     model: 'gpt-5.6-sol',
     reasoningEffort: 'low',
-    configuredRole: 'LEAD',
-    roleContractVersion: 1,
-    roleContractHash: 'role-contract-hash',
     assignmentRole: 'PRIMARY',
     ...overrides
   };

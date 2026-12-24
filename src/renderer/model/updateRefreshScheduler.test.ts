@@ -8,7 +8,6 @@ describe('createUpdateRefreshScheduler', () => {
   it('keeps high-volume telemetry off board reads and scopes activity to open detail', () => {
     const common = {
       scope: { kind: 'TASK' as const, taskId: 'task-1' },
-      taskId: 'task-1',
       runId: 'run-1',
       payload: null,
       at: '2026-07-26T00:00:00.000Z'
@@ -56,7 +55,6 @@ describe('createUpdateRefreshScheduler', () => {
     const selected = { open: true, taskId: 'task-1' };
     const otherTask = {
       scope: { kind: 'TASK' as const, taskId: 'task-2' },
-      taskId: 'task-2',
       payload: null,
       at: '2026-07-26T00:00:00.000Z'
     };
@@ -66,7 +64,6 @@ describe('createUpdateRefreshScheduler', () => {
         {
           type: 'projection.updated',
           scope: { kind: 'APP' },
-          taskId: '__browser_poll__',
           payload: null,
           at: '2026-07-26T00:00:00.000Z'
         },
@@ -90,8 +87,7 @@ describe('createUpdateRefreshScheduler', () => {
         {
           ...otherTask,
           type: 'task.deleted',
-          scope: { kind: 'TASK', taskId: 'task-1' },
-          taskId: 'task-1'
+          scope: { kind: 'TASK', taskId: 'task-1' }
         },
         selected
       )

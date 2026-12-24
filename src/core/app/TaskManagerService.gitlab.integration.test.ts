@@ -219,18 +219,18 @@ describe('TaskManagerService GitLab work', () => {
   }, 60_000);
 
   // Git's credential helpers are cleared, so the push has no credential but the loan's; over SSH it
-  // would use the person's keys, and their Git configuration would name the commit.
-  it('delivers from an SSH checkout over https with the token main lends, as the person the link names, author and committer', async () => {
+  // would use the person's keys.
+  it('delivers from an SSH checkout over https with the token main lends, committed as the person\'s own Git names them', async () => {
     const { scenario, gitlab, desk, ssh } = await gitlabScenario('task-monki-gitlab-delivery');
-    await git(scenario.repositoryPath, ['config', 'user.name', 'Private Name']);
-    await git(scenario.repositoryPath, ['config', 'user.email', 'private@example.invalid']);
+    await git(scenario.repositoryPath, ['config', 'user.name', 'Dana Reyes']);
+    await git(scenario.repositoryPath, ['config', 'user.email', 'dana@example.invalid']);
     const { task, worktree } = await finishedTask(scenario);
 
     const created = await scenario.service.createPullRequest({ taskId: task.id, title: 'Fix it' });
 
     expect(created).toMatchObject({ number: 1, status: 'OPEN_DRAFT' });
     const people = await git(gitlab.barePath('group/sub/widgets'), ['log', '-1', '--format=%an <%ae>|%cn <%ce>', `refs/heads/${worktree.branchName}`]);
-    expect(people.trim()).toBe('Lab Tester <42-lab-tester@users.noreply.gitlab.com>|Lab Tester <42-lab-tester@users.noreply.gitlab.com>');
+    expect(people.trim()).toBe('Dana Reyes <dana@example.invalid>|Dana Reyes <dana@example.invalid>');
     const pushes = gitlab.gitRequests().filter((request) => request.service === 'git-receive-pack' && request.status === 200);
     expect(pushes.length).toBeGreaterThan(0);
     expect(pushes.every((request) => request.username === 'oauth2' && request.token === gitlab.token)).toBe(true);

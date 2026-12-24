@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
@@ -11,7 +11,6 @@ import {
   type AgentModel,
   type ExternalToolProbeResult
 } from '../../shared/contracts';
-import { testHubAccount } from '../../testSupport/hostTestKit';
 import { FirstLaunchSetup } from './FirstLaunchSetup';
 import { OpenConnectionsContext } from './useConnections';
 
@@ -76,15 +75,11 @@ function setup(overrides: Partial<ComponentProps<typeof FirstLaunchSetup>> = {})
 }
 
 describe('FirstLaunchSetup', () => {
-  it('says each row\'s state once with its step, and Finish setup waits described by the row that blocks it', async () => {
+  it('finishes without a folder or an agent, each row saying its state once with its step', async () => {
     const props = setup();
 
-    const finish = screen.getByRole('button', { name: 'Finish setup' });
-    expect(finish.hasAttribute('disabled')).toBe(true);
-    // No sentence of its own: the agent's row says why, and describes the step it holds.
-    expect(finish.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent)).toEqual(['Codex was not found']);
     expect(screen.getAllByText('Codex was not found')).toHaveLength(1);
-    expect(screen.queryByText(/^Needs /u)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Team' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Go to Agents' }));
     expect(props.openAgents).toHaveBeenCalledOnce();
     // Git by its version; the repository, none yet, with its one step.
@@ -92,9 +87,18 @@ describe('FirstLaunchSetup', () => {
     expect(screen.getByText('No repository')).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Choose folder' })));
     expect(props.onAddRepository).toHaveBeenCalledOnce();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Finish setup' })));
+    expect(props.onFinishSetup).toHaveBeenCalledOnce();
   });
 
-  it('finishes on a connected ChatGPT plan, OpenAI\'s active source, while the person\'s own Codex login is signed out', () => {
+  it('waits for Git, described by its row', () => {
+    setup({ externalToolStatus: { refreshedAt: '2026-09-02T12:00:00.000Z', tools: { git: { ...tool('git', true, ''), status: 'missing' } } } });
+    const finish = screen.getByRole('button', { name: 'Finish setup' });
+    expect(finish.hasAttribute('disabled')).toBe(true);
+    expect(document.getElementById(finish.getAttribute('aria-describedby')!)?.textContent).toBe('Not found');
+  });
+
+  it('shows the agent ready on a connected ChatGPT plan, OpenAI\'s active source, while the person\'s own Codex login is signed out', () => {
     const place = { kind: 'THIS_COMPUTER' } as const;
     const signedOut = { preflight: { runtime: CODEX_RUNTIME_DESCRIPTOR, capabilities: codexCapabilities(),
       readiness: createRuntimeReadiness('AUTHENTICATION_REQUIRED', 'Sign in to Codex before starting a task.', { checks: { authentication: 'REQUIRED' } }) },
@@ -107,15 +111,6 @@ describe('FirstLaunchSetup', () => {
       connections: [{ id: 'conn-chatgpt', kind: 'chatgpt-plan', runtimeId: 'codex', place, state: 'connected', runningTurns: 0, forgettable: false }],
       connectionCatalogs: [{ connectionId: 'conn-chatgpt', runtimeId: 'codex', models: [], state: 'connected', startable: true }]
     });
-    expect(screen.getByRole('button', { name: 'Finish setup' }).hasAttribute('disabled')).toBe(false);
-  });
-
-  it('offers the team\'s sign-in, for someone who works only on runners', () => {
-    const hub = testHubAccount({ hubUrl: 'https://hub.example.test', state: 'SIGNED_OUT' });
-    setup({ hub });
-
-    const team = screen.getByRole('heading', { name: 'Team' }).closest('section')!;
-    fireEvent.click(within(team).getByRole('button', { name: 'Sign in' }));
-    expect(hub.signIn).toHaveBeenCalledWith('https://hub.example.test');
+    expect(screen.queryByText('Codex is signed out')).toBeNull();
   });
 });

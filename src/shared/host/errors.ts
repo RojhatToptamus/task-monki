@@ -14,6 +14,8 @@ export const HOST_ERROR_CODES = [
   'UNANSWERED',
   /** The runner offers that agent or model to no connected source of the sender's. */
   'MODEL_NOT_ALLOWED',
+  /** It commits, and neither Git nor the settings name who: the person gives a name and email first. */
+  'COMMIT_IDENTITY_REQUIRED',
   /** The host did not answer in time. */
   'TIMEOUT',
   /** What was asked for is larger than a page carries. */
@@ -34,7 +36,7 @@ export type HostErrorCode = (typeof HOST_ERROR_CODES)[number];
 /** How an HTTP transport answers each code: the development host's, and the hub's for its operations. */
 export const HOST_ERROR_STATUS: Record<HostErrorCode, number> = {
   NOT_FOUND: 404, INVALID: 400, NOT_AUTHORIZED: 403, HOST_STARTING: 503, HOST_STOPPING: 503, HOST_OFFLINE: 503, FAILED: 500,
-  STALE_LEASE: 409, CONFLICT: 409, EXPIRED: 410, UNANSWERED: 410, MODEL_NOT_ALLOWED: 403, TIMEOUT: 504, TOO_LARGE: 413,
+  STALE_LEASE: 409, CONFLICT: 409, COMMIT_IDENTITY_REQUIRED: 409, EXPIRED: 410, UNANSWERED: 410, MODEL_NOT_ALLOWED: 403, TIMEOUT: 504, TOO_LARGE: 413,
   GIT_HOST_LINK_REQUIRED: 403, GIT_HOST_ACCESS_DENIED: 403, GIT_HOST_UNAVAILABLE: 503, BUSY: 429, LIMIT_REACHED: 429
 };
 

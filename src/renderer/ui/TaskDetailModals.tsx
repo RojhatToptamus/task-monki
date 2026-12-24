@@ -163,7 +163,7 @@ export function CreateDraftPrModal({
         <h3 id="draft-pr-title">Create draft {noun}</h3>
         <p>Review the title before Task Monki opens the draft {noun === 'MR' ? 'merge request' : 'pull request'}.</p>
 
-        <label className="field tm-draftpr-modal__field">
+        <label className="field tm-modal__field">
           <span className="field__label">{noun} title</span>
           <input
             ref={titleInputRef}
@@ -186,7 +186,7 @@ export function CreateDraftPrModal({
         ) : null}
 
         {external ? (
-          <label className="field tm-draftpr-modal__field">
+          <label className="field tm-modal__field">
             <span className="field__label" id="pr-target-label">Target branch</span>
             <input aria-labelledby="pr-target-label" aria-describedby="pr-target-help"
               value={baseBranch} disabled={busy} placeholder="main"
