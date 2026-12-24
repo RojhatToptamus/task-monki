@@ -94,10 +94,13 @@ describe('program downloads', () => {
     expect(right.entry('codex')).toBeDefined();
   });
 
-  it('unpacks a program that its maker serves alone, as one compressed file', async () => {
+  it.each(['zst', 'exe', 'tar.gz'])('takes a program that its maker serves with no folder around it (.%s)', async (ending) => {
     const directory = await testDirectory('task-monki-programs-');
-    const made = zstdCompressSync(Buffer.from('program '.repeat(500)));
-    const file = { url: 'https://programs.test/agent-host.zst', integrity: `sha512-${createHash('sha512').update(made).digest('base64')}`, size: made.length, unpackedSize: 4000, entry: 'grok' };
+    const program = 'program '.repeat(500);
+    await fs.writeFile(path.join(directory, 'agent'), program);
+    await run('tar', ['-czf', 'archive.tar.gz', 'agent'], { cwd: directory });
+    const made = ending === 'zst' ? zstdCompressSync(Buffer.from(program)) : await fs.readFile(path.join(directory, ending === 'exe' ? 'agent' : 'archive.tar.gz'));
+    const file = { url: `https://programs.test/agent.${ending}`, integrity: `sha512-${createHash('sha512').update(made).digest('base64')}`, size: made.length, unpackedSize: 4000, entry: 'agent', flat: ending === 'tar.gz' };
     const downloads = new ProgramDownloads({
       root: path.join(directory, 'programs'),
       list: { grok: { version: '2.0.0', files: { any: file } } } as Partial<ProgramList> as ProgramList,
@@ -105,7 +108,8 @@ describe('program downloads', () => {
     });
     downloads.needs(AGENT, ['grok']);
     await downloads.download(AGENT);
-    expect(await fs.readFile(downloads.entry('grok')!, 'utf8')).toBe('program '.repeat(500));
+    expect(await fs.readFile(downloads.entry('grok')!, 'utf8')).toBe(program);
+    expect(await fs.readdir(path.join(directory, 'programs', '.partial'))).toEqual([]);
   });
 
   it('removes what a crash left half unpacked, and earlier versions, as the app starts', async () => {

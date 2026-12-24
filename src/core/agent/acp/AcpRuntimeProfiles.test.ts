@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACP_RUNTIME_PROFILES,
+  ANTIGRAVITY_ACP_PROFILE,
   GROK_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE,
   acpCapabilities,
@@ -18,8 +19,20 @@ describe('ACP runtime profiles', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
       'grok-acp',
+      'antigravity-acp',
       'claude-agent-acp'
     ]);
+  });
+
+  // The person's own settings in `agy` can answer every question before Task Monki sees it.
+  it('runs Antigravity for tasks alone, asking, away from the settings that turn its questions off', () => {
+    const capabilities = acpCapabilities(ANTIGRAVITY_ACP_PROFILE, { platform: 'darwin' });
+    expect(ANTIGRAVITY_ACP_PROFILE.argv).toEqual(['acp', '--cli_dir_name', 'task-monki']);
+    expect(ANTIGRAVITY_ACP_PROFILE.askingModeId).toBe('default');
+    expect(capabilities.executionPolicy.presets.map((preset) => preset.id)).toEqual(['ask-for-approval']);
+    expect(capabilities.readOnlyTurns.maturity).toBe('unsupported');
+    expect(capabilities.extensions['task-monki.preview-agent']?.maturity).toBe('unsupported');
+    expect(acpDesignSupport({ profile: ANTIGRAVITY_ACP_PROFILE, promptCapabilities: { image: true }, modelId: 'gemini' }).maturity).toBe('unsupported');
   });
 
   // Grok's own read-only sandbox is a launch contract for macOS alone.
@@ -101,6 +114,7 @@ describe('ACP runtime profiles', () => {
       ACP_RUNTIME_PROFILES.map((profile) => profile.executableEnvironmentKey)
     ).toEqual([
       'TASK_MONKI_GROK_ACP_BIN',
+      'TASK_MONKI_ANTIGRAVITY_BIN',
       'TASK_MONKI_CLAUDE_AGENT_ACP_BIN'
     ]);
     for (const profile of ACP_RUNTIME_PROFILES) {

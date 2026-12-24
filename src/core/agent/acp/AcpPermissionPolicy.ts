@@ -281,7 +281,8 @@ function uniqueOption(
 function commandFromToolCall(toolCall: AcpToolCallUpdate): string | undefined {
   if (typeof toolCall.rawInput === 'string') return toolCall.rawInput;
   if (!isRecord(toolCall.rawInput)) return undefined;
-  for (const key of ['command', 'cmd', 'script']) {
+  // `CommandLine` is Antigravity's.
+  for (const key of ['command', 'cmd', 'script', 'CommandLine']) {
     const value = toolCall.rawInput[key];
     if (typeof value === 'string' && value.trim()) return value;
     if (Array.isArray(value) && value.every((part) => typeof part === 'string')) {

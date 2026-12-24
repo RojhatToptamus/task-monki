@@ -17,6 +17,9 @@ import { spawnPortable } from '../../process/portableChildProcess';
 import type { ApplicationPersistence } from '../../storage/sqlite/ApplicationPersistence';
 import { openTestPersistence } from '../../../testSupport/persistenceFixture';
 import { addTestRepository } from '../../../testSupport/repositoryFixture';
+import { TEST_ACP_PROFILE } from '../../../testSupport/acpRuntimeProfile';
+import { writeNodeExecutable } from '../../../testSupport/fakeExecutable';
+import { testDirectory } from '../../../testSupport/testDirectory';
 import { AcpRuntimeAdapter } from './AcpRuntimeAdapter';
 import { CLAUDE_AGENT_ACP_LOADER_NAME, OLDEST_CLAUDE_CODE_VERSION } from './AcpConnectionLaunch';
 import { accountHashOf } from './AcpConnectionAccounts';
@@ -686,6 +689,45 @@ describe('the bundled Claude Agent ACP', () => {
     expect(status).toMatchObject({ electronRunAsNode: false, claudeCodeExecutable: launch!.env.CLAUDE_CODE_EXECUTABLE });
     await expect(fs.access(fixture.personalRan)).rejects.toThrow();
   }, 40_000);
+
+  // The person signs in by themselves: Task Monki reads whether they did, and says how for the program that runs.
+  it('reads the login of an agent that signs in nowhere else, and names the command for the person\'s program or the download', async () => {
+    const directory = await testDirectory('task-monki-acp-own-login-');
+    const signedIn = path.join(directory, 'signed-in');
+    const install = (folder: string) => writeNodeExecutable(path.join(directory, folder), 'test-acp', `
+const said = process.argv.slice(2).join(' ');
+if (said === '--version') console.log('test-acp 1.0.0');
+else if (said === '--help') console.log('Usage: test-acp --acp');
+else process.exit(said === 'login --status' && process.env.AGENT_UPDATES === 'off' && require('node:fs').existsSync(${JSON.stringify(signedIn)}) ? 0 : 1);`);
+    const downloaded = await install('it\'s downloaded');
+    const persistence = await openTestPersistence(path.join(directory, 'store'));
+    const profile: AcpRuntimeProfile = { ...TEST_ACP_PROFILE, environment: { AGENT_UPDATES: 'off' }, ownLogin: { statusArgv: ['login', '--status'], signInArgv: ['login'] } };
+    const system = { connectionId: `system:${profile.descriptor.id}`, kind: 'system' } as const;
+    const adapters: AcpRuntimeAdapter[] = [];
+    const open = () => {
+      const adapter = new AcpRuntimeAdapter(persistence.taskRuntime, persistence.agentRuntime, new AppEventBus(), profile, {
+        cwd: directory, environment: { ...process.env, PATH: `${path.join(directory, 'own')}${path.delimiter}${process.env.PATH ?? ''}` }, downloadedExecutable: () => downloaded
+      });
+      adapters.push(adapter);
+      return adapter.connections!;
+    };
+    try {
+      const onDownload = open();
+      const quoted = process.platform === 'win32' ? `& '${downloaded.replaceAll("'", "''")}'` : `'${downloaded.replaceAll("'", `'\\''`)}'`;
+      expect(await onDownload.ownInstall()).toEqual({ found: false, signInCommand: `${quoted} login` });
+      expect(await onDownload.readAccount(system)).toEqual({ signedIn: false });
+      await fs.writeFile(signedIn, '');
+      expect(await onDownload.readAccount(system)).toEqual({ signedIn: true });
+
+      await install('own');
+      const onOwn = open();
+      expect(await onOwn.ownInstall()).toEqual({ found: true, version: '1.0.0', signInCommand: 'test-acp login' });
+      expect(await onOwn.readAccount(system)).toEqual({ signedIn: true });
+    } finally {
+      for (const adapter of adapters) await adapter.shutdown();
+      await persistence.close();
+    }
+  });
 
   it('names what it misses, and runs the downloaded Claude Code while the person\'s own is too old', async () => {
     const fixture = await connectionsFixture({ bundled: true, personalVersion: '2.1.300' });

@@ -2,7 +2,7 @@
 
 ## What you need
 
-- An account for one agent: Codex, Claude Code, or Grok. OpenCode also includes models that need no account.
+- An account for one agent: Codex, Claude Code, Grok, or Google Antigravity. OpenCode also includes models that need no account.
 - [Git](https://git-scm.com/downloads). If it is missing, the first screen helps you to install it.
 - Optional: a GitHub or GitLab account, to open pull requests or merge requests from Task Monki.
 - Optional: [Docker](https://docs.docker.com/get-started/get-docker/), for a Preview that needs PostgreSQL, Redis, or Docker Compose.
@@ -47,6 +47,8 @@ Open the agent's row on the first screen or in **Settings › Agents**, and choo
 - the login of your own program, for example **Codex on this computer**.
 
 OpenCode has no such choice. It uses the models that it includes and the providers that you set up in it.
+
+Antigravity has no such choice either. You sign in with the command that its row shows, then select **Recheck**.
 
 Task Monki uses the agent that you have if it is new enough. If not, it downloads one, and the row shows the size and the progress. You can cancel a download and continue later. If your network blocks it, choose a program that you have under **Options**.
 

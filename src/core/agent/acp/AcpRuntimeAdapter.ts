@@ -540,7 +540,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       this.readOnlyLane.parentLane = this;
       this.readOnlyLane.onRuntimeTurnEvent((event) => this.emitRuntimeTurnEvent(event));
     }
-    if ((options.runtimeLane ?? 'DEFAULT') === 'DEFAULT' && profile.connections) {
+    if ((options.runtimeLane ?? 'DEFAULT') === 'DEFAULT' && (profile.connections || profile.ownLogin)) {
       this.connections = this.createConnectionSupport();
     }
     if ((options.runtimeLane ?? 'DEFAULT') === 'DEFAULT') {
@@ -7173,8 +7173,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private async readOwnInstall(): Promise<OwnInstall> {
     if (!this.profile.connections?.launch.claudeCode) {
       try {
-        const version = ownAcpVersion((await this.ensureResolvedRuntime()).diagnostics.probes);
-        return version ? { found: true, version } : { found: false };
+        const runtime = await this.ensureResolvedRuntime();
+        const version = ownAcpVersion(runtime.diagnostics.probes);
+        const { ownLogin } = this.profile;
+        return {
+          ...(version ? { found: true, version } : { found: false }),
+          ...(ownLogin ? { signInCommand: terminalCommand(runtime.executable, ownLogin.signInArgv) } : {})
+        };
       } catch (cause) {
         const version = cause instanceof AgentTooOldError ? cause.foundVersion : cause instanceof AgentNotDownloadedError ? cause.ownVersion : undefined;
         return version ? { found: true, version } : { found: false };
@@ -7243,6 +7248,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   /** The connection's account as its CLI reports it (the contract's account command). */
   private async readConnectionAccount(launch: AgentConnectionLaunch): Promise<AcpConnectionAccount> {
+    const { ownLogin } = this.profile;
+    if (ownLogin) {
+      const signedIn = (await runConnectionCommand(await this.systemCommand(), ownLogin.statusArgv)).exitCode === 0;
+      if (signedIn) await this.leaveSignedOutProcess();
+      return { signedIn };
+    }
     const contract = this.connectionContract();
     // The system connection is read as it runs: the person's own environment and folder.
     const command = launch.kind === 'system' ? await this.systemCommand() : await this.connectionCommand(launch);
@@ -8365,6 +8376,14 @@ function containsSensitiveProviderValue(
   return Object.values(value).some((entry) =>
     containsSensitiveProviderValue(entry, sensitiveValues)
   );
+}
+
+/** A command as a person runs it in a terminal: a program on their PATH by its name, any other by its place. */
+function terminalCommand(executable: string, argv: readonly string[]): string {
+  const program = !path.isAbsolute(executable) ? executable
+    // Windows' terminal opens PowerShell, which runs a quoted path only after `&`.
+    : process.platform === 'win32' ? `& '${executable.replaceAll("'", "''")}'` : `'${executable.replaceAll("'", `'\\''`)}'`;
+  return [program, ...argv].join(' ');
 }
 
 function mapMutationError(operation: string, cause: unknown): Error {

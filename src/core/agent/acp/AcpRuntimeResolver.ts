@@ -179,6 +179,7 @@ export async function resolveAcpRuntime(
     return {
       executable,
       version,
+      ...(profile.environment ? { launchEnvironment: profile.environment } : {}),
       diagnostics: diagnostics(profile, probe, probes)
     };
   }

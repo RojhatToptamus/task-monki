@@ -138,6 +138,8 @@ export interface SourceView {
   /** One line: the account and plan as facts, or one sentence that says what to do. */
   line: string[];
   tone?: 'waiting' | 'blocked';
+  /** What the person runs in a terminal, after the line. */
+  command?: string;
   /** The sign-in's step while it signs in: a code to show, or a field for one. */
   step?: ConnectionSignInStep;
   /** How far its agent's download is, while it runs. */
@@ -243,6 +245,8 @@ export function sourceView(connection: ConnectionSummary, agent: DeclaredAgent, 
   if (connection.kind === 'system') {
     if (connection.state === 'connected') return { ...none, line: accountLine(connection) };
     if (connection.state === 'error' && connection.error) return { ...none, line: [connectionErrorWords(connection.error.code, connection, agent)], tone: 'blocked' };
+    const command = connection.own?.signInCommand;
+    if (command) return { ...none, line: ['Sign in with this command, then check again:'], command, tone: 'waiting' };
     // Its own sign-in may be one that this version of it does not read, so the plan's sign-in here comes first.
     const plan = agent.ways.some((way) => way.way === 'PLAN') ? `Choose ${agent.billing?.plan ?? agent.displayName} plan to sign in here.` : 'Sign in to it, then check again.';
     return { ...none, line: [`Your ${agent.displayName} is signed out. ${plan}`], tone: 'waiting' };

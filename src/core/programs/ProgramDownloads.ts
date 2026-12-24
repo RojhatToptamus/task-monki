@@ -12,7 +12,7 @@ import { UserFacingError } from '../../shared/userFacingError';
 
 export type ProgramName = keyof typeof programs;
 
-/** One system's file of a program: a `.tgz` or `.zip` with one folder, or the program alone as `.zst`; and the file in it that the app starts or loads. */
+/** One system's file of a program: a `.tgz` or `.zip` with one folder, or the program alone, as `.zst` or as it is (`.exe`); and the file in it that the app starts or loads. */
 interface ProgramFile {
   url: string;
   /** Its hash as `<algorithm>-<base64>`. */
@@ -20,6 +20,8 @@ interface ProgramFile {
   size: number;
   unpackedSize: number;
   entry: string;
+  /** An archive with no folder around its files. */
+  flat?: boolean;
 }
 
 export type ProgramList = Readonly<Record<ProgramName, { version: string; files: Readonly<Partial<Record<string, ProgramFile>>> }>>;
@@ -233,8 +235,9 @@ export class ProgramDownloads {
     try {
       const entry = path.join(staging, ...file.entry.split('/'));
       if (file.url.endsWith('.zst')) await pipeline(createReadStream(archive), createZstdDecompress(), createWriteStream(entry), { signal });
+      else if (file.url.endsWith('.exe')) await fs.rename(archive, entry);
       // Every supported system has it, and it keeps each file inside the folder it unpacks to.
-      else await execFileOwnedPortable(TAR, ['-xf', archive, '-C', staging, '--strip-components', '1'], { signal, timeout: UNPACK_TIMEOUT_MS });
+      else await execFileOwnedPortable(TAR, ['-xf', archive, '-C', staging, ...(file.flat ? [] : ['--strip-components', '1'])], { signal, timeout: UNPACK_TIMEOUT_MS });
       await fs.chmod(entry, 0o755);
       signal.throwIfAborted();
       await fs.mkdir(path.dirname(folder), { recursive: true, mode: 0o700 });

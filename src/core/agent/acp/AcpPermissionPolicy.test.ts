@@ -42,6 +42,17 @@ describe('ACP permission safety intersection', () => {
     expect(policy.warnings).toHaveLength(1);
   });
 
+  it('reads the command under the name Antigravity gives it', async () => {
+    const { session, run } = await ownership();
+    const policy = materializeAcpPermission({
+      toolCall: { toolCallId: 'tool-1', kind: 'execute', rawInput: { CommandLine: 'npm test', toolSummary: 'Run the tests' } },
+      options,
+      session,
+      run
+    });
+    expect(policy).toMatchObject({ request: { command: 'npm test' }, allowedActions: ['ACCEPT', 'DECLINE', 'CANCEL'] });
+  });
+
   it('preserves the provider reason and exact remembered choices for a verified command', async () => {
     const { session, run } = await ownership();
     const remembered = materializeAcpPermission({

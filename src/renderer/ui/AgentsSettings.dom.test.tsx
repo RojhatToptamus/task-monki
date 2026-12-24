@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { ANTIGRAVITY_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
 import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../../core/agent/codex/codexCapabilities';
@@ -221,13 +222,20 @@ describe('Settings › Agents', () => {
     const grok: AgentRuntimeDescriptor = { ...OPENCODE_RUNTIME_DESCRIPTOR, id: 'grok-acp', displayName: 'Grok' };
     const missing = summary({ id: 'system:grok-acp', kind: 'system', runtimeId: 'grok-acp', state: 'error', forgettable: false,
       error: { code: 'RUNTIME_UNAVAILABLE', message: '' }, own: { found: false, usable: false, reason: 'NOT_FOUND' } });
-    const host = thisComputer([CODEX_LOGIN, OPENAI_KEY, CHATGPT, openCode, missing]);
-    render(<AgentsSettings local={host.local({ runtimes: [runtime(grok, createRuntimeReadiness('NOT_INSTALLED', 'Grok was not found.')), RUNTIMES[0]!, runtime(OPENCODE_RUNTIME_DESCRIPTOR)],
+    const antigravity = ANTIGRAVITY_ACP_PROFILE.descriptor;
+    const signedOut = summary({ id: `system:${antigravity.id}`, kind: 'system', runtimeId: antigravity.id, state: 'expired', forgettable: false,
+      own: { found: true, version: '1.6.4', usable: false, reason: 'SIGNED_OUT', signInCommand: 'agy login' } });
+    const host = thisComputer([CODEX_LOGIN, OPENAI_KEY, CHATGPT, openCode, missing, signedOut]);
+    render(<AgentsSettings local={host.local({ runtimes: [runtime(grok, createRuntimeReadiness('NOT_INSTALLED', 'Grok was not found.')), RUNTIMES[0]!, runtime(OPENCODE_RUNTIME_DESCRIPTOR), runtime(antigravity)],
       settings: { disabledRuntimeIds: ['codex'] } })} />);
     await screen.findByRole('group', { name: 'OpenCode' });
-    expect(screen.getAllByRole('group').map((row) => row.getAttribute('aria-label')).filter(Boolean)).toEqual(['Grok', 'Codex', 'OpenCode']);
+    expect(screen.getAllByRole('group').map((row) => row.getAttribute('aria-label')).filter(Boolean)).toEqual(['Grok', 'Codex', 'OpenCode', 'Antigravity']);
     expect(rowState('OpenCode')).toBe('OpenCode on this computer');
     expect(card('OpenCode').queryByRole('group', { name: /connects$/u })).toBeNull();
+    // Signed out, with nothing to choose: the row says what to run.
+    expect(rowState('Antigravity')).toBe('Not connected');
+    expect(card('Antigravity').getByRole('status').textContent).toBe('Sign in with this command, then check again: agy login');
+    expect(card('Antigravity').getByRole('button', { name: 'Copy command' })).toBeTruthy();
     // Off: its switch to turn it on, and nothing else.
     expect(rowState('Codex')).toBe('Off');
     expect(card('Codex').queryByRole('group', { name: /connects$/u })).toBeNull();
