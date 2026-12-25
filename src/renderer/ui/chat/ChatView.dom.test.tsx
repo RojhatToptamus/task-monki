@@ -148,7 +148,7 @@ describe('the messages that wait above the field', () => {
 
   it('from another chat\'s agent go to the agent only with the person\'s yes, and are not the person\'s to reword', async () => {
     const { writing } = show(makeChatRecords({ chatMessages: [makeChatMessage({ state: 'WAITING', needsYes: true, sender: { chatId: 'task-2', title: 'Tax' }, text: 'Drop the cents.' })] }));
-    expect(screen.getByText('Tax: Drop the cents.')).toBeTruthy();
+    expect(screen.getByText('Drop the cents.').firstChild!.textContent).toBe('Tax');
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     await click('Allow');
     expect(writing.allow).toHaveBeenCalledExactlyOnceWith('message-1');
