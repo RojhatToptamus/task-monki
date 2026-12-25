@@ -2214,7 +2214,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
           });
           // A request the person can answer is the task's own wait, whatever the runtime, so
           // its card and the Inbox show it until the request resolves. One with no answer for
-          // the person leaves the task as it was: Codex and OpenCode answer it at once.
+          // the person leaves the task as it was: Codex answers it at once.
           if (stored.status === 'PENDING' && stored.allowedActions.length > 0) {
             const event = interactionRequestedEvent(stored, run);
             const eventOperationId = `interaction-requested:${requestFingerprint({ operationId })}`;

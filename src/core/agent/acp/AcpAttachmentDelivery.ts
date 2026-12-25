@@ -95,13 +95,14 @@ export async function prepareAcpAttachmentDelivery(input: {
   attachments: readonly AgentTurnAttachment[];
 }): Promise<PreparedAcpAttachmentDelivery> {
   assertAcpAttachmentsSupported(input);
+  const text = promptText(input.profile, input.prompt);
   if (input.attachments.length === 0) {
-    return { prompt: [{ type: 'text', text: input.prompt }], submissionCandidates: [] };
+    return { prompt: [{ type: 'text', text }], submissionCandidates: [] };
   }
   const attachments = await verifyAgentTurnAttachments(input.attachments, {
     includeBytes: () => true
   });
-  const blocks: AcpContentBlock[] = [{ type: 'text', text: input.prompt }];
+  const blocks: AcpContentBlock[] = [{ type: 'text', text }];
   const submissionCandidates: AttachmentSubmissionCandidate[] = [];
   for (const attachment of attachments) {
     const mapped = mapAttachment(input.profile, attachment);
@@ -118,6 +119,11 @@ export async function prepareAcpAttachmentDelivery(input: {
     });
   }
   return { prompt: blocks, submissionCandidates };
+}
+
+/** The person's words, and never a slash command where the agent would end the turn while the command works on. */
+function promptText(profile: AcpRuntimeProfile, prompt: string): string {
+  return profile.slashCommandsOutliveTurn && /^\s*\//u.test(prompt) ? `The person wrote:\n${prompt}` : prompt;
 }
 
 function mapAttachment(

@@ -53,6 +53,28 @@ describe('ACP permission safety intersection', () => {
     expect(policy).toMatchObject({ request: { command: 'npm test' }, allowedActions: ['ACCEPT', 'DECLINE', 'CANCEL'] });
   });
 
+  // As OpenCode asks: each request names its tool's input and the files that it reaches.
+  it('takes OpenCode\'s commands and edits in the worktree, and refuses what it cannot judge', async () => {
+    const { session, run } = await ownership();
+    const asked = [
+      { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
+      { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+      { optionId: 'reject', name: 'Reject', kind: 'reject_once' }
+    ] as const;
+    const actions = (toolCall: Parameters<typeof materializeAcpPermission>[0]['toolCall']) =>
+      materializeAcpPermission({ toolCall, options: asked, session, run });
+    const inside = path.join(session.worktreePath, 'src.ts');
+    const command = actions({ toolCallId: 'call_1', title: 'npm test', kind: 'execute', status: 'pending',
+      locations: [{ path: session.worktreePath }], rawInput: { command: 'npm test', cwd: session.worktreePath } });
+    expect(command).toMatchObject({ request: { command: 'npm test' }, allowedActions: ['ACCEPT', 'DECLINE', 'CANCEL'] });
+    // "Always allow" would be saved for the person's own OpenCode too.
+    expect(command.request.providerOptions?.map((option) => option.id)).toEqual(['once', 'reject']);
+    expect(actions({ toolCallId: 'call_2', title: inside, kind: 'edit', locations: [{ path: inside }], rawInput: { path: 'src.ts', oldString: 'a', newString: 'b' },
+      content: [{ type: 'diff', path: inside, oldText: 'a', newText: 'b' }] }).allowedActions).toContain('ACCEPT');
+    expect(actions({ toolCallId: 'call_3', title: '/etc/hosts', kind: 'edit', locations: [{ path: '/etc/hosts' }], rawInput: { path: '/etc/hosts' } }).allowedActions).not.toContain('ACCEPT');
+    expect(actions({ toolCallId: 'call_4', title: 'tracker_create_issue', kind: 'other', rawInput: { title: 'x' } }).allowedActions).not.toContain('ACCEPT');
+  });
+
   it('preserves the provider reason and exact remembered choices for a verified command', async () => {
     const { session, run } = await ownership();
     const remembered = materializeAcpPermission({

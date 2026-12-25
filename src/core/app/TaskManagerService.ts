@@ -474,7 +474,6 @@ export class TaskManagerService {
       reviewSnapshotRoot?: string;
       gitPath?: string;
       codexPath?: string;
-      openCodePath?: string;
       acpExecutablePaths?: Partial<Record<string, string>>;
       agentCwd?: string;
       appSettingsStore: AppSettingsStorage;
@@ -537,7 +536,6 @@ export class TaskManagerService {
       options.agentProviderStartupDisabledReason;
     this.runtimeExecutableOverrides = builtInRuntimeExecutableOverrides(
       options.codexPath,
-      options.openCodePath,
       options.acpExecutablePaths
     );
     this.events = events;
@@ -624,7 +622,6 @@ export class TaskManagerService {
       createBuiltInAgentRuntimes(store, taskRuntime, this.agentRuntimeStore, events, {
         cwd: agentCwd,
         codexExecutable: options.codexPath,
-        openCodeExecutable: options.openCodePath,
         acpExecutablePaths: options.acpExecutablePaths,
         browserDevBoundary: this.browserDevAgentBoundary,
         designSkillRoot: options.designSkillRoot,
@@ -1257,7 +1254,11 @@ export class TaskManagerService {
         // The setting is still saved; provider/tool status reports the runtime failure.
       }
     }
-    await Promise.allSettled(Object.keys(input.runtimeExecutablePaths ?? {}).map((runtimeId) => this.connections.recheckRuntime(runtimeId)));
+    const consented = Object.entries(input.runtimeOptions ?? {}).filter(([runtimeId, options]) =>
+      this.runtimeRegistry.require(runtimeId).descriptor.options?.some((option) => option.type === 'consent' && option.id in options))
+      .map(([runtimeId]) => runtimeId);
+    const recheckedRuntimeIds = new Set([...Object.keys(input.runtimeExecutablePaths ?? {}), ...consented]);
+    await Promise.allSettled([...recheckedRuntimeIds].map((runtimeId) => this.connections.recheckRuntime(runtimeId)));
     await this.initializeEnabledRuntimes(newlyEnabledRuntimeIds);
     if (affectsRuntimeAvailability || runtimeConfigurationChanged) {
       this.events.emit({
@@ -3706,7 +3707,7 @@ export class TaskManagerService {
     for (const [id, value] of Object.entries(options)) {
       const option = descriptor.options?.find((candidate) => candidate.id === id);
       if (!option) throw new Error(`${descriptor.displayName} has no option ${id}.`);
-      const values = option.type === 'switch' ? ['on', 'off'] : (option.choices ?? []).map((choice) => choice.value);
+      const values = option.type === 'choice' ? (option.choices ?? []).map((choice) => choice.value) : ['on', 'off'];
       if (!values.includes(value)) throw new Error(`${option.label} cannot be ${value}.`);
       if (this.browserDevAgentBoundary && !option.browserDev && value !== option.default) {
         throw new UserFacingError(`${option.label} runs outside the browser development server's loopback boundary. Use the desktop app to change it.`);

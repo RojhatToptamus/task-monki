@@ -565,6 +565,17 @@ async function createManagedTextAttachment(input: {
 }
 
 describe('AcpRuntimeAdapter end-to-end', () => {
+  // OpenCode's title of a command is its text and of an edit its path: the model writes both.
+  it('trusts OpenCode\'s call of a Task Monki tool, never a command or an edit titled like one', () => {
+    const title = 'task-monki-design-tools_inspect_design';
+    const trusted = (call: { title: string; kind: 'other' | 'execute' | 'edit' }, rawInput: unknown = {}) =>
+      isTaskMonkiInspectDesignToolCall('opencode', { ...call, rawInput });
+    expect(trusted({ title, kind: 'other' }, { operation: 'screenshot' })).toBe(true);
+    expect(trusted({ title, kind: 'execute' }, { command: title })).toBe(false);
+    expect(trusted({ title, kind: 'edit' }, { path: title })).toBe(false);
+    expect(trusted({ title: 'another-server_inspect_design', kind: 'other' })).toBe(false);
+  });
+
   it('trusts only exact Task Monki Design MCP identities', () => {
     expect(
       isTaskMonkiInspectDesignToolCall('grok-acp', {

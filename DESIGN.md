@@ -1634,7 +1634,9 @@ toast, wherever the person is.
 - **One row per agent** in one settings list (`SettingsDisclosureRow`): its
   `ProviderMark`, its name, its state in a few words, one row open at a time.
   The open row holds the ways the adapter declares as a segmented control, the
-  chosen way's line and its step; the switch and Options sit at its foot.
+  chosen way's line and its step; the switch and Options sit at its foot. An
+  agent that needs the person's word before it starts shows that alone in place
+  of its ways: one sentence that says what changes, and one button.
 - **Models** keeps the five role defaults, each on its agent's active source.
   A role whose agent is off keeps it and says "{agent} is off" in the blocked
   ink under its picker (`roleReadiness`); nothing falls back, and its work is

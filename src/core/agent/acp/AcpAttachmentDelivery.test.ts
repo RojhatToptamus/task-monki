@@ -13,7 +13,8 @@ import {
 } from './AcpAttachmentDelivery';
 import {
   CLAUDE_AGENT_ACP_PROFILE,
-  GROK_ACP_PROFILE
+  GROK_ACP_PROFILE,
+  OPENCODE_ACP_PROFILE
 } from './AcpRuntimeProfiles';
 
 const temporaryDirectories: string[] = [];
@@ -88,6 +89,15 @@ describe('ACP attachment delivery', () => {
         transport: 'embedded-resource'
       })
     ]);
+  });
+
+  // OpenCode answers a prompt that starts one of its commands at once, while the command still works.
+  it('sends OpenCode a message that starts with a slash as the person\'s words, never as a command', async () => {
+    const text = async (profile: typeof OPENCODE_ACP_PROFILE, prompt: string) =>
+      (await prepareAcpAttachmentDelivery({ profile, initialize: initialize({}), model: model(['text']), prompt, attachments: [] })).prompt;
+    expect(await text(OPENCODE_ACP_PROFILE, '/review the change')).toEqual([{ type: 'text', text: 'The person wrote:\n/review the change' }]);
+    expect(await text(OPENCODE_ACP_PROFILE, 'Review src/index.ts')).toEqual([{ type: 'text', text: 'Review src/index.ts' }]);
+    expect(await text(CLAUDE_AGENT_ACP_PROFILE, '/review the change')).toEqual([{ type: 'text', text: '/review the change' }]);
   });
 
   it('maps a qualified image to native base64 and sanitizes structured echoes', async () => {

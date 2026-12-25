@@ -199,7 +199,7 @@ A restricted Codex session binds its first exact file grant before its first
 provider prompt. At that point, the local session has no provider history.
 After materialization, the access identity is immutable. A changed grant uses
 the existing replacement or fork path. An unchanged grant reuses the session.
-This rule does not apply to turn-local OpenCode or ACP content.
+This rule does not apply to turn-local ACP content.
 
 Core reopens files with no-follow semantics immediately before provider
 delivery. It verifies managed-root containment, regular-file and non-symlink
@@ -214,13 +214,11 @@ Delivery is selected by the owning runtime:
 - Codex uses `localImage` for images and exact managed paths for text.
   Runtime discovery rejects App Servers that cannot apply the required
   permission profile.
-- OpenCode uses bounded native file parts with verified `data:` URLs. It uses
-  `text/plain` for admitted text and the admitted media type for images.
-- Grok ACP and Claude Agent ACP use an embedded text resource. They send admitted images as
+- OpenCode, Grok ACP and Claude Agent ACP use an embedded text resource. They send admitted images as
   native ACP image blocks when the connected agent advertises image input.
 
-The selected model and runtime must have effective image support. Codex and
-OpenCode report this per model. ACP v1 reports it for the agent, so catalog
+The selected model and runtime must have effective image support. Codex
+reports this per model. ACP v1 reports it for the agent, so catalog
 models use that negotiated fact.
 
 Before submission, the run stores the exact ordered path-free selection.
@@ -240,7 +238,7 @@ Codex restricted profiles grant exact selected files, not their parent
 directory. Codex full access keeps its normal meaning. The user's network and
 external-tool choices also keep their normal meaning.
 
-OpenCode and ACP receive verified bytes through their native prompt protocols.
+ACP agents receive verified bytes through their native prompt protocol.
 Their processes run as the current OS user and use provider network access.
 Task Monki does not describe their native tool policies as OS sandboxes.
 

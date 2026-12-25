@@ -99,7 +99,7 @@ type, which nothing outside the folder may import), and lets nothing but
 re-export, or by a computed dynamic import. Generated Codex protocol bindings are
 excluded because their layout is owned by the pinned generator; the handwritten
 codec and adapter boundary remains checked. Provider implementations are also
-kept independent: Codex, ACP, and OpenCode adapters cannot import one another.
+kept independent: the Codex and ACP adapters cannot import one another.
 The same holds for Git hosts: only `src/core/github` and `src/core/gitlab`
 name their provider, and the Git host layer in `src/core/githost` names none.
 The files outside them that import an adapter are listed in the script, each with

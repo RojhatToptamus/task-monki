@@ -16,7 +16,7 @@ import {
   type AcpToolCallStatus,
   type AcpToolKind
 } from './AcpProtocol';
-import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
+import { acpModelIdentity, type AcpRuntimeProfile } from './AcpRuntimeProfiles';
 import type { AgentConnectionRefusalReason } from '../AgentConnectionRefusal';
 import { AcpRpcError } from './AcpRpcClient';
 import type { AcpNativeSessionState } from './AcpNativeSession';
@@ -187,17 +187,17 @@ export function observedSettingsFromAcpState(
     (option): option is Extract<AcpSessionConfigOption, { type: 'select' }> =>
       option.type === 'select' && option.category === 'model'
   );
-  const observedModel =
-    modelSelector?.currentValue ??
-    requested.model ??
-    profile.defaultModel;
+  const observed = modelSelector && acpModelIdentity(profile, modelSelector.currentValue);
+  const observedModel = observed?.model ?? requested.model ?? profile.defaultModel;
   const safeObservedModel = redactNativeString(observedModel);
   const thoughtLevel = acpThoughtLevelSelector(state);
   return {
     ...requested,
     runtimeId: profile.descriptor.id,
     model: safeObservedModel === observedModel ? observedModel : undefined,
-    modelProvider: requested.modelProvider ?? profile.defaultModelProvider,
+    modelProvider: profile.defaultModelProvider === undefined && observed
+      ? observed.modelProvider
+      : requested.modelProvider ?? profile.defaultModelProvider,
     reasoningEffort: thoughtLevel?.currentValue,
     runtimeOptions: {
       ...requested.runtimeOptions,

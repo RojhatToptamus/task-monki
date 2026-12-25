@@ -41,10 +41,7 @@ import {
   CODEX_RUNTIME_DESCRIPTOR,
   codexCapabilities
 } from './codex/codexCapabilities';
-import {
-  OPENCODE_RUNTIME_DESCRIPTOR,
-  opencodeCapabilities
-} from './opencode/opencodeCapabilities';
+import { OPENCODE_ACP_PROFILE, acpCapabilities } from './acp/AcpRuntimeProfiles';
 import { addTestRepository } from '../../testSupport/repositoryFixture';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { testDirectory } from '../../testSupport/testDirectory';
@@ -1851,9 +1848,9 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     const runtime = bindTaskRuntime(store);
     const adapter = new Phase4Adapter(runtime.task);
     Object.defineProperty(adapter, 'descriptor', {
-      value: OPENCODE_RUNTIME_DESCRIPTOR
+      value: OPENCODE_ACP_PROFILE.descriptor
     });
-    vi.spyOn(adapter, 'capabilities').mockResolvedValue(opencodeCapabilities());
+    vi.spyOn(adapter, 'capabilities').mockResolvedValue(acpCapabilities(OPENCODE_ACP_PROFILE));
     const resolveExecution = vi.spyOn(adapter, 'resolveExecution');
     const orchestrator = new AgentOrchestrator(store, runtime.store, new AppEventBus(), adapter, {
       allowNetworkAccess: false

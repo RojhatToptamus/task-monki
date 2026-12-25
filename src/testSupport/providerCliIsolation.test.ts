@@ -3,16 +3,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
-import { CLAUDE_AGENT_ACP_PROFILE } from '../core/agent/acp/AcpRuntimeProfiles';
+import { CLAUDE_AGENT_ACP_PROFILE, OPENCODE_ACP_PROFILE } from '../core/agent/acp/AcpRuntimeProfiles';
 import { resolveAcpRuntime } from '../core/agent/acp/AcpRuntimeResolver';
 import {
   CodexRuntimeResolutionError,
   resolveCodexRuntime
 } from '../core/agent/codex/CodexRuntimeResolver';
-import {
-  OpenCodeRuntimeResolutionError,
-  resolveOpenCodeRuntime
-} from '../core/agent/opencode/OpenCodeRuntimeResolver';
 import { execFileOwnedPortable } from '../core/process/ownedProcess';
 import { writeNodeExecutable, writeOutputExecutable } from './fakeExecutable';
 import {
@@ -45,12 +41,11 @@ describe('provider CLI isolation', () => {
           extensionRoots: []
         })
       ).rejects.toMatchObject({ name: 'CodexRuntimeResolutionError', diagnostics: [] });
-      await expect(
-        resolveAcpRuntime(CLAUDE_AGENT_ACP_PROFILE, { cwd: machine, environment })
-      ).rejects.toMatchObject({ code: 'ACP_RUNTIME_NOT_FOUND' });
-      await expect(
-        resolveOpenCodeRuntime({ cwd: machine, environment })
-      ).rejects.toBeInstanceOf(OpenCodeRuntimeResolutionError);
+      for (const profile of [CLAUDE_AGENT_ACP_PROFILE, OPENCODE_ACP_PROFILE]) {
+        await expect(
+          resolveAcpRuntime(profile, { cwd: machine, environment })
+        ).rejects.toMatchObject({ code: 'ACP_RUNTIME_NOT_FOUND' });
+      }
       expect(existsSync(runs)).toBe(false);
       if (process.platform !== 'win32') {
         await expect(

@@ -736,9 +736,8 @@ function fakeAttachmentTransport(
   runtimeId: string,
   kind: AttachmentKind
 ): AttachmentSubmissionRecord['transport'] {
-  if (kind === 'image') return runtimeId === 'opencode' ? 'native-file' : 'native-image';
-  if (runtimeId === 'opencode') return 'native-file';
-  if (runtimeId === 'claude-agent-acp') {
+  if (kind === 'image') return 'native-image';
+  if (runtimeId === 'opencode' || runtimeId === 'claude-agent-acp') {
     return 'embedded-resource';
   }
   return 'managed-path';
@@ -747,8 +746,7 @@ function fakeAttachmentTransport(
 function fakeAttachmentCorrelation(
   runtimeId: string
 ): AttachmentSubmissionRecord['correlation']['kind'] {
-  if (runtimeId === 'opencode') return 'provider-message';
-  if (runtimeId.endsWith('-acp')) return 'client-request';
+  if (runtimeId === 'opencode' || runtimeId.endsWith('-acp')) return 'client-request';
   return 'provider-turn';
 }
 

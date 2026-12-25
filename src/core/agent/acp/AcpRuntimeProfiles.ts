@@ -9,6 +9,12 @@ import type {
   AgentRuntimeId
 } from '../../../shared/agent';
 import {
+  OPENCODE_ASKING_MODE,
+  OPENCODE_ENVIRONMENT,
+  OPENCODE_PREVIEW_MODE,
+  OPENCODE_READ_ONLY_MODE
+} from './AcpOpenCodeLaunch';
+import {
   AWS_ENVIRONMENT_KEYS,
   AWS_SENSITIVE_ENVIRONMENT_KEYS,
   GOOGLE_ENVIRONMENT_KEYS,
@@ -48,7 +54,11 @@ export interface AcpRuntimeProfile {
       description: string;
     }[];
   };
-  defaultModelProvider: string;
+  /**
+   * The provider of all its models. Absent where the agent serves many providers' models: each value of its
+   * model selector then names the provider first, as in `anthropic/claude-sonnet-5-5`.
+   */
+  defaultModelProvider?: string;
   defaultModel: string;
   /** Versioned, exact environment contract inherited by this provider child. */
   environmentPolicy: ProviderEnvironmentPolicy;
@@ -69,6 +79,8 @@ export interface AcpRuntimeProfile {
     | {
         kind: 'SESSION_MODE';
         modeId: string;
+        /** The mode of the Preview conversation, whose person can answer, where that is another one. */
+        previewModeId?: string;
         policyId: string;
         detail: string;
       }
@@ -88,6 +100,13 @@ export interface AcpRuntimeProfile {
   designSkillAdditionalDirectoryRequired?: true;
   /** For tasks alone: neither Design nor the Preview agent runs on it. */
   tasksOnly?: true;
+  /**
+   * What the person agrees to once before its first process: its descriptor's `consent` option, needed while
+   * this computer holds what `over` names (`OPENCODE_1_DATA`: `holdsOpenCode1Data`).
+   */
+  consent?: { optionId: string; over: 'OPENCODE_1_DATA' };
+  /** A prompt that starts with one of its slash commands ends its turn before the command's work: each is sent as plain words. */
+  slashCommandsOutliveTurn?: true;
   /** For an agent with its own login alone: its command that ends with 0 where the person is signed in, and the one that signs in. */
   ownLogin?: { statusArgv: readonly string[]; signInArgv: readonly string[] };
   /**
@@ -172,7 +191,7 @@ const OWN_LOGIN_ONLY: AgentRuntimeDescriptor['ways'] = [{ kind: 'system', way: '
 const descriptor = (
   id: AgentRuntimeId,
   displayName: string,
-  declared: Pick<AgentRuntimeDescriptor, 'billing' | 'ways'> = { ways: OWN_LOGIN_ONLY }
+  declared: Pick<AgentRuntimeDescriptor, 'billing' | 'ways' | 'options'> = { ways: OWN_LOGIN_ONLY }
 ): AgentRuntimeDescriptor => ({
   id,
   displayName,
@@ -464,7 +483,126 @@ export const ANTIGRAVITY_ACP_PROFILE: AcpRuntimeProfile = {
   }
 };
 
+/** The consent that OpenCode 2 needs where OpenCode 1's data is still on this computer. */
+export const OPENCODE_CONSENT_OPTION = 'convert-opencode-1-data';
+
+/**
+ * OpenCode, version 2 alone, by the ACP server of its CLI, on the providers that the person set up in it and
+ * the models that it includes. OpenCode asks for nothing by itself, so each process gets Task Monki's rules
+ * (`OPENCODE_ENVIRONMENT`), which its agents' own rules follow. Its server converts OpenCode 1's data as it
+ * starts, which cannot be undone, so the person agrees first; its version and help commands start no server.
+ */
+export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
+  descriptor: descriptor('opencode', 'OpenCode', {
+    ways: OWN_LOGIN_ONLY,
+    options: [{
+      id: OPENCODE_CONSENT_OPTION,
+      type: 'consent',
+      label: 'Allow conversion',
+      description: 'As it starts, OpenCode 2 converts the sessions that OpenCode 1 keeps on this computer. This can\'t be undone.',
+      default: 'off',
+      browserDev: true
+    }]
+  }),
+  executableEnvironmentKey: 'TASK_MONKI_OPENCODE_BIN',
+  executableCandidates: ['opencode'],
+  argv: ['acp'],
+  versionArgv: ['--version'],
+  program: 'opencode',
+  environment: OPENCODE_ENVIRONMENT,
+  oldestVersion: programs.opencode.version,
+  // Version 1 passes too, so that its version refuses it.
+  launchContractProbe: {
+    argv: ['acp', '--help'],
+    description: 'OpenCode ACP launch contract',
+    requiredOutput: [
+      { pattern: /\bopencode acp\b/iu, description: 'the opencode acp command' },
+      { pattern: /\bAgent Client Protocol\b/iu, description: 'the ACP server' }
+    ]
+  },
+  consent: { optionId: OPENCODE_CONSENT_OPTION, over: 'OPENCODE_1_DATA' },
+  askingModeId: OPENCODE_ASKING_MODE,
+  defaultModel: 'default',
+  approvalPolicies: ['on-request', 'never'],
+  readOnlyTurnPolicy: {
+    kind: 'SESSION_MODE',
+    modeId: OPENCODE_READ_ONLY_MODE,
+    previewModeId: OPENCODE_PREVIEW_MODE,
+    policyId: 'opencode/read-only-agent@v2',
+    detail:
+      'OpenCode denies every tool but reads in the worktree to the agent that read-only turns run in. Task Monki also compares repository state after the turn.'
+  },
+  // Its "Always allow" is not offered (`allowRememberedPermissions`): OpenCode saves it for the whole project,
+  // where the person's own OpenCode follows it too.
+  imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
+  slashCommandsOutliveTurn: true,
+  environmentPolicy: {
+    contractId: 'task-monki/opencode-environment@v2',
+    // Not `OPENCODE_CONFIG_CONTENT`, which Task Monki sets, nor `OPENCODE_DB`: `consent` reads the default place.
+    allowedKeys: [
+      'OPENCODE_CONFIG',
+      'OPENCODE_CONFIG_DIR',
+      'OPENAI_API_KEY',
+      'OPENAI_BASE_URL',
+      'OPENAI_ORG_ID',
+      'OPENAI_PROJECT_ID',
+      'AZURE_OPENAI_API_KEY',
+      'AZURE_OPENAI_ENDPOINT',
+      'AZURE_OPENAI_API_VERSION',
+      'AZURE_OPENAI_DEPLOYMENT',
+      'AZURE_CLIENT_ID',
+      'AZURE_CLIENT_SECRET',
+      'AZURE_TENANT_ID',
+      'AZURE_FEDERATED_TOKEN_FILE',
+      'ANTHROPIC_API_KEY',
+      'ANTHROPIC_AUTH_TOKEN',
+      'ANTHROPIC_BASE_URL',
+      'ANTHROPIC_CUSTOM_HEADERS',
+      'ANTHROPIC_BEDROCK_BASE_URL',
+      'ANTHROPIC_VERTEX_BASE_URL',
+      'ANTHROPIC_VERTEX_PROJECT_ID',
+      'ANTHROPIC_MODEL',
+      'ANTHROPIC_SMALL_FAST_MODEL',
+      'ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION',
+      'CLAUDE_CODE_OAUTH_TOKEN',
+      'CLAUDE_CODE_USE_BEDROCK',
+      'CLAUDE_CODE_SKIP_BEDROCK_AUTH',
+      'CLAUDE_CODE_USE_VERTEX',
+      'CLAUDE_CODE_SKIP_VERTEX_AUTH',
+      'CLOUD_ML_REGION',
+      'DISABLE_PROMPT_CACHING',
+      'XAI_API_KEY',
+      'GROK_API_KEY',
+      'XAI_BASE_URL',
+      ...AWS_ENVIRONMENT_KEYS,
+      ...GOOGLE_ENVIRONMENT_KEYS,
+      ...USER_CONFIG_ENVIRONMENT_KEYS,
+      ...NETWORK_ENVIRONMENT_KEYS
+    ],
+    sensitiveKeys: [
+      'OPENCODE_CONFIG',
+      'OPENCODE_CONFIG_DIR',
+      'OPENAI_API_KEY',
+      'AZURE_OPENAI_API_KEY',
+      'AZURE_CLIENT_ID',
+      'AZURE_CLIENT_SECRET',
+      'AZURE_TENANT_ID',
+      'AZURE_FEDERATED_TOKEN_FILE',
+      'ANTHROPIC_API_KEY',
+      'ANTHROPIC_AUTH_TOKEN',
+      'ANTHROPIC_CUSTOM_HEADERS',
+      'CLAUDE_CODE_OAUTH_TOKEN',
+      'XAI_API_KEY',
+      'GROK_API_KEY',
+      ...AWS_SENSITIVE_ENVIRONMENT_KEYS,
+      ...GOOGLE_SENSITIVE_ENVIRONMENT_KEYS,
+      ...NETWORK_SENSITIVE_ENVIRONMENT_KEYS
+    ]
+  }
+};
+
 export const ACP_RUNTIME_PROFILES = [
+  OPENCODE_ACP_PROFILE,
   GROK_ACP_PROFILE,
   ANTIGRAVITY_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE
@@ -564,6 +702,8 @@ export function acpCapabilities(
       activation: 'EXPLICIT',
       detail: 'Models are loaded on demand from the stable ACP model selector in a temporary provider session. The session is closed before the catalog is published.'
     },
+    // OpenCode also offers `_session/steering`. It can answer "injected" for a message that the agent then
+    // does not read (https://github.com/anomalyco/opencode/issues/69527), so Task Monki does not use it.
     activeTurnSteering: {
       maturity: 'unsupported',
       detail: 'ACP stable v1 cannot inject another prompt into an active prompt turn.'
@@ -674,15 +814,35 @@ export function acpDesignSupport(input: {
       };
 }
 
+/**
+ * A value of the agent's model selector as Task Monki keeps it: the provider and the model apart. One model
+ * that two providers serve is two models.
+ */
+export function acpModelIdentity(profile: AcpRuntimeProfile, value: string): Pick<AgentModel, 'id' | 'model' | 'modelProvider'> {
+  const separator = value.indexOf('/');
+  const provider = profile.defaultModelProvider ?? (separator > 0 ? value.slice(0, separator) : undefined);
+  const model = profile.defaultModelProvider === undefined && separator > 0 ? value.slice(separator + 1) : value;
+  return {
+    id: `${profile.descriptor.id}:${provider === undefined ? '' : `${provider}/`}${model}`,
+    model,
+    ...(provider === undefined ? {} : { modelProvider: provider })
+  };
+}
+
+/** The value of the agent's model selector that a turn's settings name. */
+export function acpModelValue(profile: AcpRuntimeProfile, settings: { model: string; modelProvider?: string }): string {
+  return profile.defaultModelProvider === undefined && settings.modelProvider !== undefined
+    ? `${settings.modelProvider}/${settings.model}`
+    : settings.model;
+}
+
 export function defaultAcpModel(
   profile: AcpRuntimeProfile,
   inputModalities: string[] = ['text']
 ): AgentModel {
   return {
-    id: `${profile.descriptor.id}:${profile.defaultModelProvider}/${profile.defaultModel}`,
+    ...acpModelIdentity(profile, profile.defaultModel),
     runtimeId: profile.descriptor.id,
-    modelProvider: profile.defaultModelProvider,
-    model: profile.defaultModel,
     displayName: `${profile.descriptor.displayName} default`,
     description:
       'The agent selects its configured default model. Native choices appear after session setup.',

@@ -52,21 +52,19 @@ Removing or editing a queued message uses the shared instruction editing.
 Each turn's prompt is the person's message followed by one line of preview
 state (`buildPreviewAgentTurnPrompt`); the agent's permanent instructions are
 `PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS`. Codex receives them as plan-mode
-developer instructions, ACP agents as a prompt prefix, OpenCode as the system
-prompt. Turns use each provider's read-only policy, with command and
+developer instructions, ACP agents as a prompt prefix. Turns use each provider's read-only policy, with command and
 file-change approvals rejected. A read outside the worktree that the provider
 asks about becomes an explicit read-only permission request for the exact folder
 or file; a file qualifies only when its folder would. Home directories, their
 ancestors, hidden folders (such as `~/.ssh` or `~/.codex`), application data
 under home, system folders, writes and network access cannot be granted. Codex asks through its
-permission tool, OpenCode through its external-directory permission, and an ACP
-agent through a read permission request, which Task Monki answers with
-the agent's one-time choice. These inspection grants belong to the provider
+permission tool, and an ACP agent through a read permission request, which Task
+Monki answers with the agent's one-time choice. These inspection grants belong to the provider
 turn/session, not to Previewhost's separate permission to run a service.
 
-Codex otherwise enforces a read-only, offline sandbox. OpenCode runs a `--pure`
-session whose native rules deny edits, commands, delegation and web tools; allow
-reads, questions and the Task Monki tools; and ask before external paths. Its
+Codex otherwise enforces a read-only, offline sandbox. OpenCode runs in its `plan`
+agent under Task Monki's rules: they deny edits, commands, delegation and web
+tools, allow reads and questions, and ask before external paths. Its
 process is not confined and keeps provider network access. Claude ACP uses plan
 mode. In live qualification it read a file outside the worktree without a
 permission request, so only the instructions limit those reads. Plan mode
@@ -77,7 +75,7 @@ is written.
 Before proposing a backend connection, the agent asks whether to use an external URL or a local backend repository, unless the person has already chosen. Project examples, a running port and earlier runs do not decide that preference. External services do not provide process logs; Preview-managed services do. The agent reads project facts before asking and keeps questions and summaries short.
 
 Questions use each runtime's native structured question tool (Codex
-`request_user_input`, ACP form elicitation, OpenCode questions). They arrive as
+`request_user_input`, ACP form elicitation). They arrive as
 `USER_INPUT` interaction requests and are answered through the shared
 `InteractionPanel` inside the Preview panel; a pending question opens the panel.
 
@@ -86,11 +84,10 @@ Questions use each runtime's native structured question tool (Codex
 The Preview agent calls two Task Monki tools through the generic client-tool
 bridge (`src/core/agent/clientTools`), the same bridge that serves
 `inspect_design` to the Design agent. Codex receives them as dynamic tools; ACP
-and OpenCode agents register a stdio MCP server (`task-monki-preview-tools`,
-`task_monki_preview`) whose grant is bound to the active run. They need no
-person's approval: an ACP permission request that correlates with the active
-run's own tool call is answered with its one-time choice, and OpenCode's
-Preview rules allow exactly these tool names.
+agents register a stdio MCP server (`task-monki-preview-tools`) whose grant is
+bound to the active run. They need no person's approval: an ACP permission
+request that correlates with the active run's own tool call is answered with its
+one-time choice.
 
 - `inspect_preview` with `what: "status"` returns the configuration file name,
   each run with its services and outcome, the requirements that block a start,
