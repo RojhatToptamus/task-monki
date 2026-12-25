@@ -23,8 +23,8 @@ windows it docks beside the Preview, keeps its width and stays open across visit
 on narrower windows it opens as a drawer. While it is closed, a dot on **Agent**
 shows that it is working or waiting for an answer. It reads the project and the runs, asks when the files do not
 decide something, and returns proposals that open in **Configuration** as a diff.
-Pick any enabled agent and model below the message field; a message sent while the
-agent works waits in the queue, and **Stop** interrupts the current response.
+Pick an agent and a model below the message field. A message sent while the agent
+works waits until it is done. **Stop** ends the current response and holds what waits.
 **Save** writes the file without starting. **Save and review startup** also opens
 the execution review. Requirements, the execution review and failures appear at
 the top of **Activity**; when a start is blocked, **N to resolve** in the status

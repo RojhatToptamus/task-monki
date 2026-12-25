@@ -1,6 +1,6 @@
 # Persistence Architecture
 
-Date: 2026-08-30
+Date: 2026-12-25
 
 This document describes Task Monki's current local persistence boundary. It is
 the source of truth for storage ownership, transactions, the schema,
@@ -21,13 +21,13 @@ not restarted; the lease of a host that died is reclaimed by the next one.
 
 | Data | Authoritative owner | Physical representation |
 | --- | --- | --- |
-| Tasks, boards, repositories, workflow, worktree records, local evidence, Design metadata, task agent drafts and authored instructions | Task Monki domain stores | Normalized SQLite tables |
+| Tasks, boards, repositories, workflow, worktree records, local evidence, Design metadata, chats with their messages and unsent words | Task Monki domain stores | Normalized SQLite tables |
 | Provider servers, sessions, runs, items, interactions, queues, usage, telemetry, operation receipts, and recovery records | The Task Monki runtime store owns its records. Providers remain authoritative for external runtime state. | Normalized SQLite tables |
 | Application settings | Task Monki settings store | One revisioned SQLite record |
 | Attachment and artifact bytes | SQLite owns identity, reachability, size, digest, and media metadata. `ManagedFileStore` owns byte publication and verification. | Immutable files below `storage/files` |
 | Application previews and secrets | Previewhost owns runtime records, retained data, and encrypted secret storage. | Profile-local `preview-runtime` directory, outside Task Monki's SQLite backup |
 | Managed Design source | The managed Git repository owns commits, trees, and refs. SQLite owns Task Monki's repository and Design records. | Git repositories below `storage/design-repositories` |
-| Code each review read | A private bare Git repository per source repository owns the trees and the refs that keep them. The review gate records each tree's id. | Profile-local `review-snapshots` directory, outside Task Monki's SQLite backup |
+| Code each review read, and the files before and after each turn | A private bare Git repository per source repository owns the trees and the refs that keep them. The review gate, the run (`changes`) and an older version of a chat record each tree's id. | Profile-local `review-snapshots` directory, outside Task Monki's SQLite backup |
 | Redacted provider protocol diagnostics | The runtime server record owns retention. The journal owns bounded byte segments. | NDJSON below `storage/protocol-journals` |
 | User repositories, ordinary task worktrees, Git remotes, GitHub, provider processes, and Preview runtime objects | Their external systems | Task Monki observes and reconciles them. It does not copy them into application persistence. |
 
@@ -49,28 +49,30 @@ prompt-refinement-owned receipts remain until their owner is purged. The two
 application-wide streams (shutdown state and ownerless telemetry) each use an
 independent bounded receipt window.
 
-The renderer is not an application-data store. Its only `localStorage` record
-is `task-monki.workspace-layout.v1`, which contains collapsible-panel, panel
-width, and Design layout preferences. Tasks, settings, workflow, runtime,
-Preview, artifacts, and attachments remain main-process data.
+The renderer is not an application-data store. Its `localStorage` holds only what the
+page can lose: layout (`task-monki.workspace-layout.v1`), what New task, New chat and
+Review last showed or chose, the words of a new chat before its first message, and a
+copy of the person's preferences. Tasks, chats, settings, workflow, runtime,
+Preview, artifacts, and attachments remain host data.
 
-### Task agent instructions
+### Chats
 
-`Task.agentDraft` owns the persisted composer draft. `task_instructions` holds
-authored instruction text and admission receipts. It does not copy runtime turn status or provider messages. Each instruction belongs
-to one task, iteration, worktree, source run, and session. The client message ID
-prevents repeat submission of an accepted instruction.
+`chats` has one row per chat that stored something about itself: its task, kind, the
+person's choice of agent and model, the session it goes on in, its pause, its unsent
+words and staged files, its older versions and its conflicts. A main chat has its
+task's id. `chat_messages` has one row per message: its chat, order, state and the run
+that carries it. Neither copies turn status or provider messages. `CHAT.md`
+(`docs/workflows/`) describes what the fields mean.
 
-Queue insertion and matching draft clearing share one transaction. Follow-up
-admission reserves the runtime run ID before calling the existing start path.
-After a crash, that ID determines whether a turn was admitted. Task startup holds
-queued instructions and marks unconfirmed live steering uncertain. It never
-automatically resends a potentially delivered instruction.
+A message's id is made by its sender's side, and a repeated send with the same id
+returns the stored message. `updateChat` changes a chat and its messages in one
+transaction, together with the files of a message and the draft that it empties. A
+message reserves its run's id before the run exists, so after a crash that id tells
+whether a turn was admitted (`CRASH_RECOVERY.md`).
 
-The queue allows 20 pending instructions. Text and drafts allow 65,536 characters;
-each task retains at most 1,000 authored instructions. Runtime history keeps its
-existing storage limits. No provider or Git operation runs inside an instruction
-transaction.
+A chat holds at most 50 waiting messages. A message or a draft has at most 200,000
+characters, and a message at most 20 references. No provider or Git operation runs
+inside such a transaction.
 
 ## Profile Layout
 
@@ -91,6 +93,7 @@ For a profile root, current application-owned paths are:
     protocol-journals/
     design-repositories/
     design-worktrees/
+  storage.older-<timestamp>-<id>/
   backups/
     backup-<timestamp>-<id>/
   review-snapshots/
@@ -110,8 +113,9 @@ worktrees outside this persistence root, in `~/.task-monki/worktrees`
 (`taskWorktreeRoot`), a folder that no system cleanup empties. Preview runtime
 data is also outside this root.
 
-`review-snapshots` is derived data: backups leave it out, and a review whose
-tree is missing compares the changed files instead of the exact code.
+`review-snapshots` holds the trees of reviews and of turns. Backups leave it out.
+Without a tree, a review compares the changed files instead of the exact code, a turn
+shows no diff, and the files of that time cannot be put back.
 
 `connections/<connectionId>/` is each connection's own home, mode
 0700: the runtime's `CODEX_HOME` or `CLAUDE_CONFIG_DIR`, which holds a plan's
@@ -204,8 +208,8 @@ interrupted local record.
 quarantine acquire the same profile lease used by the live application, so all
 live database handles must be closed. Quarantine atomically renames the complete
 live `storage` directory and performs no automatic salvage or replacement.
-These core recovery operations have no end-user interface. Startup does not
-restore or quarantine data automatically.
+Restore and quarantine of damaged data have no end-user interface. Startup does not
+restore, quarantine or set data aside automatically.
 
 ## Schema
 
@@ -236,10 +240,7 @@ of the person's latest comment and anyone else's, `lastViewerCommentAt` and
 threads, reviews and comments; unchanged feedback reuses its artifact, and a
 failed read keeps the last one. Startup refuses a summary whose artifact is
 missing or another task's. A review request may hold `DISCUSSION` items and a
-review draft `includedDiscussionIds`. A request sent before the task's first
-turn, and the instruction that starts the first coding turn on an imported
-checkout or an opened pull request, are stored as that turn's `FOLLOW_UP`
-instruction. Task events record the person's writes to a pull request:
+review draft `includedDiscussionIds`. Task events record the person's writes to a pull request:
 `PR_MERGE_REQUESTED` (number, head, method, whether the branch is deleted)
 before a merge, `PR_REPLIES_POSTED` (number, counts posted, resolved and
 reopened, reviewers asked again, and the ids of the discussions answered) after
@@ -267,27 +268,24 @@ carries one (`ACCEPT` or `REOPEN`, the review, the message that carried the
 request and the item's number), and the review gate keeps them in order as
 `requestItemDecisions`, at most 200 per review, cleared when a new review starts.
 `REVIEW_REQUEST_ANSWERED` names the request and the items the agent left to the
-person, which the gate's `requestAnswer` keeps (`instructionId`,
+person, which the gate's `requestAnswer` keeps (`messageId`,
 `decisionItems`), so accepting each of their answers ends the wait. Startup refuses a
 decision whose review is not the gate's, or whose request is not one of the
 task's messages sent after that review holding that item. The tree a review
 reads is pinned under its run before the run starts and recorded with its
-start, and an Ask `subject` may also be a walkthrough section (`STAGE`), a
-changed file (`FILE`) or a pull request discussion (`THREAD`).
+start.
 
 Task payloads also hold review finding decisions
 (`AgentReviewGateProjection.findingDecisions`): a dismissal with its reason and
-optional note, or a restore. They hold the `SIDE` message role with `threadId`, `snapshotTakenAt`,
-`snapshotOmittedFileCount` and an optional Ask `subject` (a finding or lines),
-the `SIDE_QUESTION` run mode, the `SIDE` session role, and the
-`WORKTREE_SNAPSHOT` read-root kind. They also carry review rounds: a follow-up
+optional note, or a restore. They also carry review rounds: a chat
 message's `reviewRequest`, the `REVIEW_REQUEST_ANSWERED` event and the review
 gate's `requestAnswer`, the `REVIEW_SNAPSHOT_RECORDED` event and the gate's
 `reviewedTreeSha` (the tree lives in `<profile>/review-snapshots`, a private
 bare repository per source repository, never in the user's repository), a
 review result's `resolvedFindings` and findings'
-`previousFindingId`, and the `DEFERRED` dismissal reason. A side question's snapshot is not durable state;
-it is owned by `ReadOnlySnapshotService` and swept at startup.
+`previousFindingId`, and the `DEFERRED` dismissal reason. The read-only copy that a
+side chat reads is not durable state: `ReadOnlySnapshotService` owns it and sweeps it
+at startup.
 
 `WorktreeRecord.ownership` distinguishes Task Monki-managed worktrees from
 external checkouts: an import stores `EXTERNAL` in the same payload. No separate import table exists.
@@ -303,6 +301,13 @@ complete schema, number 2. A new file gets it in one immediate transaction, with
 an integrity check before the version is written. No step changes an existing
 schema: Task Monki refuses a file with another number, a conflicting application
 id, or unidentified application tables, and leaves it unchanged.
+
+Where the number is lower than the app's, the desktop app offers **Start fresh**. It
+renames the whole `storage` folder to `storage.older-<time>-<id>` in the profile
+(`ApplicationPersistenceRecovery.setAsideOlderStorage`) and creates a new one. Nothing
+in that folder changes, and this version does not read it. What stands outside
+`storage` stays in place: connections and their keys, downloads, trees, Preview data
+and the folder of task worktrees. The new database has no record of them.
 
 A saved view keeps the task locations it shows (`Board.locations`) in its payload
 only; repositories and phases keep their join tables. `board:create` and
@@ -397,7 +402,8 @@ gate is a verified workload, not a storage limit or a pagination claim.
 - Store bounded, queryable identity and lifecycle records in SQLite. Store large
   immutable bytes as managed files and keep Git source in Git.
 - A change of the stored shape changes `APP_DATABASE_SCHEMA_VERSION`. That change
-  also decides what happens to a file with the earlier number. Today it is refused.
+  also decides what happens to a file with the earlier number. It is refused until the
+  person starts fresh.
 - Keep file publication outside and reference changes inside the smallest
   transaction that prevents partial user-visible state.
 - Test transaction rollback, process interruption, and corrupt or missing

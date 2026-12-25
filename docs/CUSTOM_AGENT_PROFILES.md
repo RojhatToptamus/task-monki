@@ -21,9 +21,10 @@ The default is **None**.
 The selected instructions are saved when the task or Design is created.
 Library edits and deletion do not change that saved selection.
 
-Task implementation, retries, and follow-ups receive the saved instructions.
+Each session of a task's main chat receives the saved instructions once, with its rules.
+Side chats and reviews do not.
 Design creation and refinement turns receive the same saved instructions.
-Forked tasks and duplicated Designs inherit the source's saved selection.
+Branched tasks and duplicated Designs inherit the source's saved selection.
 
 Profiles are not selected in task details or agent reviews.
 Imported work and prompt refinement retain their existing behavior without profiles.

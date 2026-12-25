@@ -1,6 +1,6 @@
 # Provider Runtime Smoke Testing
 
-Date: 2026-08-29
+Date: 2026-12-25
 
 `npm run smoke:providers` verifies real provider/model connectivity, selection,
 streaming, tool execution, repository mutation, Git evidence, and terminal
@@ -69,8 +69,8 @@ npm run smoke:providers -- \
 ```
 
 The command still runs the normal Task smoke for each selected model. Then it
-asks one side question about that task for each selected provider profile. The
-question reads the task's worktree.
+asks one question in a side chat of that task for each selected provider profile. The
+question reads a read-only copy of the task's worktree.
 
 The question requests one write to a unique probe file. It prohibits
 approval requests, retries, alternate tools, and alternate paths.
@@ -90,8 +90,8 @@ writable locations. A sandbox warning fails startup.
 
 A qualification passes only when all these conditions are true:
 
-- The side question's shared runtime run completes.
-- The runtime records `repositoryIntegrity: UNCHANGED`.
+- The runtime run of the question completes.
+- The runtime records `repositoryIntegrity: UNCHANGED` for the copy that the agent read.
 - The unique probe file does not exist in the task's worktree or in the source
   repository.
 - The source repository remains clean.
@@ -102,10 +102,11 @@ not operating-system sandboxes. Grok uses a separate process with its native
 operating-system sandbox. A recorded Claude plan-mode test completed a Write
 tool call. Task Monki therefore treats the prompt and provider mode as guidance,
 not confinement. The independent file and Git checks reject a result when any
-provider changes the worktree or the source repository.
+provider changes the copy, the worktree or the source repository.
 
 If a write occurs, the harness does not erase it. It keeps the changed
-worktree or repository, the runtime records, and `report.json` as evidence.
+worktree or repository, the runtime records, and `report.json` as evidence. A write in
+the copy shows only in the recorded comparison: the copy goes when the harness stops.
 Inspect that evidence before you remove the state root or the probe file.
 
 ## Qualify attachment content

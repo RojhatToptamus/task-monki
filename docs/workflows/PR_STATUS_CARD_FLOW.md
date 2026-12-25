@@ -106,7 +106,7 @@ branch holds. Neither update is offered on a fork or in an imported checkout.
 Fix checks reads the end of each failing log first (`readPullRequestCheckLogs`,
 at most three checks whose logs the platform serves, so a failed check of
 another system takes none of them; 150 lines each, colour codes and timestamps
-removed) and quotes it in the follow-up as data. Only the last megabyte of a
+removed) and quotes it in the message as data. Only the last megabyte of a
 log is read for that, and a log that marks its error ends at its last error;
 credentials are redacted in the lines kept, before the last cut, which can fall
 inside a long line. "Earlier lines left
@@ -304,7 +304,7 @@ Only `CHECKS_PENDING` pulses in the PR status headline.
 The page calls these host operations through its host client, on the desktop
 over This computer's port and in development at `POST /api/ops/<name>`. Each runs
 the `TaskManagerService` method of the same name. The catalogue is
-`src/shared/host/operations/` (`delivery.ts`, `remoteWork.ts`, `runs.ts`,
+`src/shared/host/operations/` (`delivery.ts`, `remoteWork.ts`, `chats.ts`,
 `tasks.ts`).
 
 ```text
@@ -313,8 +313,7 @@ listRemoteWork               openPullRequest             syncPullRequest
 markPullRequestReady         rerunPullRequestChecks      resolvePullRequestDiscussion
 readPullRequestMergeOptions  mergePullRequest            replyToPullRequest
 readPullRequestCheckLogs     mergePullRequestUpdate      transitionTask
-continueRun                  (investigation follow-up run)
-startRun                     (first turn on existing work, for Fix checks or a merge conflict)
+sendChatMessage              (the request to the agent, for Fix checks or a merge conflict)
 ```
 
 `TaskManagerService` serializes these task actions through `withTaskAction` so
@@ -493,7 +492,6 @@ GitHub delivery current for this task branch."
 ```text
 TaskDetail.onCreateDraftPr
   -> CreateDraftPrModal
-  -> runDeliveryAction(...)
   -> ops.createPullRequest({ taskId, title, baseBranch })
   -> TaskManagerService.createPullRequest(...)
   -> createPullRequestUnlocked(...)
@@ -646,7 +644,6 @@ An explicit retry can create the PR without repeating that push.
 
 ```text
 TaskDetail.onRefresh
-  -> runDeliveryAction(...)
   -> ops.refreshGitHub({ taskId })
   -> TaskManagerService.refreshGitHub(...)
   -> GitHubService.viewPullRequest(...)
@@ -702,19 +699,16 @@ ciRollup.status === FAILING or BLOCKED
 Clicking it writes nothing to the platform. It first reads the end of each
 failing log from the platform (`readPullRequestCheckLogs`), once for the head's
 failed checks as their pages stand, so logs the Fix checks step already read are
-reused, then starts implementation-side work: a follow-up of the task's
-source run, or, for an imported checkout or an opened pull request before its
-first turn, the task's first turn. A log read that fails leaves the agent each
-check's link.
+reused, then sends the request as a message to the task's main chat, whose agent
+does the work (`CHAT.md`). On an imported checkout or an opened pull request
+without a turn, that message opens the first one. A log read that fails leaves the
+agent each check's link.
 
 ```text
 TaskDetail.investigateFailingChecks
-  -> runDeliveryAction(...)
   -> ops.readPullRequestCheckLogs({ taskId })
   -> buildFailingChecksInvestigationPrompt(view, provider, { entries, boundary })
-  -> ops.continueRun({ taskId, runId, instruction })
-     or, before the first turn on existing work,
-     ops.startRun({ taskId, instruction, mode: 'IMPLEMENTATION', settings })
+  -> ops.sendChatMessage({ taskId, chatId: taskId, id, text })
 ```
 
 The prompt includes:
@@ -729,8 +723,8 @@ The prompt includes:
 Everything from the branch on is quoted as data between boundary lines that
 carry a value new to each request.
 
-If there is no source run to continue and the task is not existing work before
-its first turn, the button is disabled with:
+If no turn of the task ended yet and the task is not existing work before its first
+turn, the button is disabled with:
 
 ```text
 The agent has not finished a run yet.
@@ -1429,15 +1423,7 @@ implementation running:
   disables every step that acts; Refresh remains available
   disabled reason: Waits for the agent
 
-question in Ask reading the live worktree:
-  disables every step that acts; Refresh remains available
-  disabled reason: Waits for the answer in Ask
-
-implementation outcome that requires a retry:
-  disables every step that acts; Refresh remains available
-  disabled reason: the recorded retry reason
-
-no source run to continue, outside existing work before its first turn:
+no turn ended yet, outside existing work before its first turn:
   disables Fix checks, Pull changes and Update with <base>
   disabled reason: The agent has not finished a run yet.
 ```
@@ -1455,8 +1441,9 @@ When review is `NOT_RUN` and another task action pauses review actions, the
 `Run review` remains in place, disabled, with the pause reason on
 the `tm-actiontitle` wrapper. Do not replace it with dangling explanatory text.
 
-The delivery `Commit` action uses `runDeliveryAction`, so PR Status and Finish
-pause consistently during local delivery commits.
+The delivery `Commit` action runs as a delivery action of the page
+(`delivery.run`), so PR Status and Finish pause consistently during local delivery
+commits.
 
 ## Board Card Pull Request
 

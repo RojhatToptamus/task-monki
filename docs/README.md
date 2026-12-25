@@ -1,6 +1,6 @@
 # Task Monki Documentation
 
-Date: 2026-08-30
+Date: 2026-12-25
 
 This folder is the operating context for Task Monki development. It should help
 humans and AI agents understand what is current without reading stale planning
@@ -15,21 +15,26 @@ behavior and architecture, not private roadmap sequencing.
 
 1. `docs/PRODUCT_WORKFLOW.md`
    - Product model, board phases, action rules, and UI priority.
-2. `docs/workflows/PR_STATUS_CARD_FLOW.md`
+2. `docs/workflows/CHAT.md`
+   - Reference for every chat: messages and their states, pauses, agents at once,
+     sessions, copies, older versions, branches, and messages between chats. Read
+     before changing how messages are sent, held or joined, or how turns start and
+     end.
+3. `docs/workflows/PR_STATUS_CARD_FLOW.md`
    - Current PR Status card behavior, GitHub evidence model, action pauses,
      render matrix, and merge/check completion coupling.
-3. `docs/workflows/AGENT_REVIEW_WORKFLOW_LIFECYCLE.md`
+4. `docs/workflows/AGENT_REVIEW_WORKFLOW_LIFECYCLE.md`
    - Authoritative review workflow lifecycle. Read before touching review,
      follow-up, stale-review, or interrupt behavior.
-4. `docs/workflows/AGENT_PROGRESS_OVERVIEW.md`
-   - Agent session, instruction queue, compact Overview, activity projection,
-     evidence boundaries, and lifecycle behavior.
-5. `docs/DEV_SEEDING.md`
+5. `docs/workflows/AGENT_PROGRESS_OVERVIEW.md`
+   - Compact Overview, how provider activity becomes what a chat shows, and
+     evidence boundaries.
+6. `docs/DEV_SEEDING.md`
    - Deterministic local seed data for UI and workflow testing.
-6. `docs/PROVIDER_SMOKE_TESTING.md`
+7. `docs/PROVIDER_SMOKE_TESTING.md`
    - Live provider/model verification through TaskManagerService in a clean,
      remote-free throwaway Git repository.
-7. `docs/testing-strategy/STRATEGY.md`
+8. `docs/testing-strategy/STRATEGY.md`
    - Post-change agent testing workflow, layer boundaries, safety contract,
      and exact usage.
 
@@ -37,11 +42,12 @@ behavior and architecture, not private roadmap sequencing.
 
 1. `docs/architecture/PERSISTENCE_ARCHITECTURE.md`
    - Current SQLite authority, managed-file and Design Git ownership,
-     transactions, startup checks, the schema, backup, restore, and
-     corruption handling.
+     transactions, startup checks, the schema, starting fresh beside older data,
+     backup, restore, and corruption handling.
 2. `docs/architecture/CRASH_RECOVERY.md`
-   - Application-level startup ordering, authoritative recovery sources,
-     no-replay rules, process ownership, and Git/GitHub adoption.
+   - Application-level startup ordering, authoritative recovery sources, what a
+     restart does with messages and lost turns, no-replay rules, process
+     ownership, and Git/GitHub adoption.
 3. `docs/architecture/AGENT_RUNTIME_ARCHITECTURE.md`
    - Current multi-runtime registry, durable identity, routing, capability,
      security, recovery, and extension boundaries.
@@ -52,8 +58,8 @@ behavior and architecture, not private roadmap sequencing.
    - Canonical Preview authority, lifecycle, native/Compose runtime, security,
      ownership, storage, shutdown, and recovery architecture.
 6. `docs/architecture/PREVIEW_RECIPE_GENERATION.md`
-   - The Preview agent conversation: detached PREVIEW sessions, message queue,
-     app-owned tools, proposal validation, and the exact acceptance boundary.
+   - The Preview agent's chat: what is its own, app-owned tools, proposal
+     validation, and the exact acceptance boundary.
 7. `docs/APP_SERVER_ARCHITECTURE.md`
    - Current Codex App Server integration architecture and responsibility
      boundaries.

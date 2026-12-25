@@ -353,14 +353,15 @@ the person's and the repository's configuration:
   without waiting for it, so the worktree would change after the turn's end. The
   tools that manage OpenCode itself are off too: other sessions, worktrees and
   schedules.
-- Review, prompt refinement and Discourse run in `task-monki-read-only`, an agent
-  that Task Monki adds and that only reads in the worktree. It asks for nothing,
+- Reviews, prompt refinement, side chats and chats without a task run in
+  `task-monki-read-only`, an agent that Task Monki adds and that only reads in the
+  worktree. It asks for nothing,
   because OpenCode ends a turn when a request is declined. The Preview
   conversation, whose person can answer, runs in OpenCode's `plan` agent
   (`previewModeId`).
 - **Always allow** is not offered: OpenCode saves it for the project, where the
   person's own OpenCode would follow it.
-- A message that starts with a slash is sent as the person's words. OpenCode
+- A message that starts with a slash is sent as plain words. OpenCode
   answers a prompt that starts one of its commands at once, while the command
   still works.
 
@@ -381,10 +382,12 @@ allow/deny rules still apply before ACP requests reach Task Monki. The current
 Grok ACP may offer only `allow_once` and `reject_once`; Task Monki displays those
 exact choices and does not manufacture `allow_always` or a rule scope.
 
-Grok Build on macOS uses a second, adapter-owned ACP process for review,
-prompt refinement, and side questions. That process starts with Grok's native
+Grok Build on macOS uses a second, adapter-owned ACP process (the `READ_ONLY` lane)
+for reviews, prompt refinement, side chats and chats without a task: every session
+whose settings only read (`ownsTaskSession`). That process starts with Grok's native
 read-only sandbox. It denies edit, write, and MCP tools and refuses shared
-leader routing. Normal Task and Design sessions stay on the writable process.
+leader routing. Sessions of a task's main chat and of a Design stay on the writable
+process.
 Both processes use the same adapter, registry, runtime store, cancellation,
 recovery, and cleanup paths.
 
@@ -395,14 +398,47 @@ Grok reports that the sandbox was not applied. The real mutation test runs
 outside these writable locations and still requires Task Monki's independent
 repository comparison.
 
-Normal Task settings that request a restricted workspace, read-only access,
+Settings of a task's main chat that request a restricted workspace, read-only access,
 network-disabled access, or an automated reviewer are rejected. Task Monki
 does not silently downgrade these settings.
+
+A turn that only reads gets the profile's read-only policy. A permission request that
+such a turn makes is refused without a question to the person, except in the
+Preview's chat. A profile without a `readOnlyTurnPolicy` (Antigravity) refuses the
+turn.
 
 Task Monki sends managed text attachments as embedded resources, once the agent
 advertises embedded context. Negotiated ACP image support enables native ACP image blocks.
 An unsupported media type fails before prompt submission.
 Task Monki keeps attachment bytes and paths out of durable protocol records.
+
+## Chats
+
+`docs/workflows/CHAT.md` describes chats for every runtime. Three fields of a profile
+say what its agent can do for them:
+
+- `standingRulesMeta` puts a session's standing rules into its `_meta`, on create,
+  load, resume and fork: Claude's as an addition to the system prompt, Grok's as
+  `rules`. A profile without it (OpenCode, Antigravity) gets them as a block before
+  the words of the session's first turn.
+- `confirmsSteering` lets a message join the running turn through
+  `_session/steering`, once the agent announces it. The message counts as taken only
+  when the agent answers `injected`; any other answer opens the next turn with it.
+  Claude's alone: OpenCode also offers the method, but can report a message as taken
+  that the agent then does not read.
+- `copiesSessions` makes a side chat or a branch a native copy through
+  `session/fork`, with its own folder and rules. ACP copies a session to its end
+  alone, so a copy needs the source's last turn, ended. Claude's alone; the other ACP
+  agents get the chat's story.
+
+Commands and skills come from the agent's `available_commands_update` and are offered
+behind `/`. A main chat's session gets the MCP server `task-monki-chat-tools` while
+the person lets agents use other chats.
+
+An agent can cancel its own turn after a refused request. Nobody stopped it, so what
+it said is its answer; without a word the turn fails as ended without an answer.
+**End it** in the chat ends the process of the session's lane, and the other turns on
+that process end with it.
 
 ## Recovery semantics
 
@@ -414,10 +450,12 @@ not enter recovery merely because it outlives the control-request deadline.
 
 If the process disconnects, Task Monki cannot durably acknowledge a submitted
 prompt, an interrupt deadline expires, or Task Monki restarts mid-turn, the run
-becomes `RECOVERY_REQUIRED`. Task Monki may resume/load the provider session
-when that capability exists, but it never automatically replays the ambiguous
-prompt. Pending interactions are made stale or aborted on terminal/runtime
-loss. Once an interrupt deadline or runtime loss makes a prompt ambiguous, late
+becomes `RECOVERY_REQUIRED`. Once its process is gone, nothing can find a chat's turn
+again: the adapter emits `TURN_LOST_EVENT`, and the run ends as failed, with "The agent
+stopped unexpectedly." or "Task Monki closed during this turn." The next turn resumes
+or loads the provider session when that capability exists. Task Monki never
+automatically replays the ambiguous prompt. Pending interactions are made stale or
+aborted on terminal/runtime loss. Once an interrupt deadline or runtime loss makes a prompt ambiguous, late
 prompt responses, stream updates, and permission requests cannot silently
 reverse the recovery decision.
 
@@ -428,7 +466,7 @@ process lanes. Several sessions can use one process lane. Stable ACP session upd
 do not identify a Task Monki prompt or run. Consequently, an ambiguous prompt,
 cancellation, permission response, or session-control update quarantines its
 process lane. Task Monki invalidates that client generation before shutdown.
-It unloads attached sessions, marks affected work for explicit recovery, and
+It unloads attached sessions, ends the chat turns that ran there as lost, and
 never resends the uncertain mutation. Idle sessions can attach through a new
 process. This lane-wide recovery scope is an ACP compatibility limitation.
 
@@ -439,30 +477,31 @@ ignored even after a new process starts. They cannot append output, complete a
 run, change a plan, or create an interaction on the replacement generation.
 Process exit and orderly shutdown first drain every complete frame already
 accepted from stdout. A failed drain safety-fences the runtime instead of
-publishing a clean shutdown or allowing a replacement process to start. After
+publishing a clean shutdown or allowing a replacement process to start. A line that
+is no message, or an answer to nothing that was asked, is kept with the process's
+diagnostics and changes nothing. A broken connection ends the process, and the next
+turn starts a new one once that end is confirmed. After
 an unexpected exit, a replacement process also waits for the exact prior
 client's already-accepted adapter callbacks and loss reconciliation to settle.
 
 Application startup passively reconciles persisted ACP runs independently of
-executable discovery. Stale process records become lost and ambiguous runs
-advance to a user-actionable recovery state even when the configured CLI is no
-longer installed, without starting an ACP process, attaching the provider
-session, or submitting any prompt.
+executable discovery. Stale process records become lost, and the chat turns that ran
+on them end as failed even when the configured CLI is no longer installed, without
+starting an ACP process, attaching the provider session, or submitting any prompt.
 
 ## Deliberately unsupported today
 
-- Active-turn steering (OpenCode offers it as an extension, but can report a
-  message as taken that the agent then does not read), true pause, session fork, provider goals, general user
-  input, and standardized subagent lifecycle (not in stable ACP v1).
+- True pause, provider goals, general user input, and standardized subagent lifecycle
+  (not in stable ACP v1).
 - A provider-native detached review primitive. Higher-level review uses the
   shared prompt, repository comparison, and provider-native restrictions that
   are available.
 - Full token input/output/cache breakdown: stable ACP reports current context
   `used`/`size` and optional cost, not the richer common breakdown.
 - Automatic authentication flows and session list/delete/close UI. Task Monki
-  supplies no general ACP MCP management surface. Qualified Design sessions
-  receive only the narrow app-owned `inspect_design` bridge. Runtime cleanup
-  uses stable `session/close` when the connected agent advertises it. Release
+  supplies no general ACP MCP management surface. Sessions receive only the narrow
+  app-owned bridge of their kind: a Design's, the Preview's or a main chat's. Runtime
+  cleanup uses stable `session/close` when the connected agent advertises it. Release
   never starts a process only to close a session. It never closes a session
   with active or ambiguous work.
 

@@ -58,7 +58,7 @@ The probe records `--version`, starts `codex app-server --stdio` with a temporar
 environment, so other runtimes cannot inherit Codex state.
 `collaborationMode/list` is among them, because the adapter sends the experimental
 `turn/start.collaborationMode` extension for native mid-turn user input and for the
-Design and Preview instruction profiles. The generated `TurnStartParams` does not
+Design instruction profile. The generated `TurnStartParams` does not
 declare that field, so the adapter narrows the local extension at the request
 boundary instead of editing generated bindings.
 Automatic discovery skips an incompatible candidate that appears earlier on

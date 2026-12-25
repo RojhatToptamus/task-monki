@@ -88,6 +88,8 @@ API keys and GitHub or GitLab tokens are encrypted with the keychain of your sys
 
 Version 0.5.0 and older used a folder named `task-monki` beside this one. Newer versions do not read or change it.
 
+If this version cannot read the data of an older one, the app says so and offers **Start fresh**. It then moves the old tasks, chats, and settings to a folder `storage.older-…` in the data folder, and starts without them. It changes nothing in that folder and does not read it. Your worktrees and branches stay.
+
 ## Remove Task Monki
 
 1. Open **Settings › Agents**. Select **Sign out** for each plan and **Remove key** for each API key.

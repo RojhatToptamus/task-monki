@@ -1,6 +1,6 @@
 # Crash And Restart Recovery
 
-Date: 2026-07-25
+Date: 2026-12-25
 
 This document describes Task Monki's application-level recovery boundary. The
 provider-, Preview-, review-, and delivery-specific documents remain
@@ -31,8 +31,8 @@ remote, GitHub, or Preview resources.
 
 ## Startup Order
 
-`TaskManagerService` opens and validates the durable store, then reconciles
-external state in this order:
+`TaskManagerService` opens and validates the durable store and settles the messages
+of every chat (Chats, below). It then reconciles external state in this order:
 
 1. Preview stops resources that carry Task Monki's exact durable ownership
    identity and records the observed result.
@@ -62,15 +62,14 @@ external state in this order:
    where it was before. Each runtime's own login is checked once as the app
    starts (the first page counts as the page opening), so a computer with none
    says so; nothing polls.
-5. Normal post-run and workflow evidence repair continues through the existing
-   service paths. Every completed current implementation turn whose Git
-   outcome was not recorded, its task still In Progress and not blocked, gets
-   its post-run snapshot (again, if it is missing) and its outcome.
-6. Side question snapshots left by an earlier process are removed: write
-   permission is restored, the worktree registration is removed from the
+5. The read-only copies that side chats and the Preview's chat read are removed:
+   write permission is restored, the worktree registration is removed from the
    repository, and Git prunes only when a registration survives. Shutdown runs
-   the same sweep. A side question that read the live worktree and is left `RECOVERY_REQUIRED` keeps
-   holding other agent work until the person stops it.
+   the same sweep. The next message makes a new copy.
+6. Normal post-run and workflow evidence repair continues through the existing
+   service paths. Every completed current implementation turn whose Git
+   outcome was not recorded, its task still In Progress, gets
+   its post-run snapshot (again, if it is missing) and its outcome.
 
 Failures are isolated to the affected task or runtime. One unavailable
 repository, remote, provider, or GitHub account does not permit Task Monki to
@@ -93,7 +92,8 @@ A missing worktree is not recreated during startup. Explicit restoration keeps
 the same worktree record, branch, iteration, and recorded base. It recreates the
 last verified commit, or the base when no later commit was recorded. An existing
 branch at another commit blocks recreation. Restoration never transfers dirty
-files or silently changes the base. Start requires an already prepared worktree.
+files or silently changes the base. The next message of the task's chat restores a
+missing worktree in the same way before its turn starts.
 
 Existing Design worktrees use ordinary verification before Git evidence refresh.
 Repository Designs keep an accepted Git snapshot reference separately from the
@@ -118,13 +118,40 @@ Historical run and evidence paths stay unchanged. A later coding turn starts a
 fresh session when the recorded session still belongs to the old path.
 Task deletion stops only Task Monki-owned resources and cannot remove an external checkout.
 
+## Chats
+
+Nothing goes out by itself after a restart. `ChatService.recover` settles each message
+by the stored run before any provider starts:
+
+- A message that waited is held, and its chat's pause says that the app closed.
+- A message whose turn was starting was read if the provider's turn is known. If that
+  run ended without one, it is not known whether the agent got the message. If the run
+  was not recorded or was still starting, the message waits again, held.
+- A message that joined a turn was read if that turn completed; otherwise that is not
+  known.
+
+A message whose delivery is not known is never sent again by itself: the person sends it
+again. **Resume** sends what is held.
+
+A turn that ran when its agent's program ended is over once no program can find it
+again. The adapter emits `TURN_LOST_EVENT`, and `AgentOrchestrator` ends the run as
+failed with the reason that the adapter recorded: the agent stopped, or the app closed.
+
+- An ACP turn is lost with its process, and at the next start of the app.
+- For Codex, the next App Server resumes the thread first. It adopts a turn that still
+  runs and finalizes one that ended. Every other turn is lost.
+- A turn that no program looked for again stays `RECOVERY_REQUIRED`, and its chat
+  starts nothing, until the person presses Stop or the app starts again.
+
+`docs/workflows/CHAT.md` describes what the person sees.
+
 ## Provider Runs And Interactions
 
 Persisted ownership remains recoverable for `QUEUED`, `STARTING`, `RUNNING`,
 `AWAITING_APPROVAL`, `AWAITING_USER_INPUT`, `INTERRUPTING`, and
 `RECOVERY_REQUIRED` runs, including when an earlier server record is already
-terminal. A turn a person can recover (a task's, a side question's) waits for
-them, and a transient one is ended at startup (step 4). Each adapter reconciles
+terminal. A chat's turn that cannot be found again ends as failed, and a transient
+one is ended at startup (step 4). Each adapter reconciles
 the provider it owns and applies its existing no-resend rules. A prompt,
 approval, answer, interrupt, review request, or other ambiguous mutation is
 never replayed automatically. A request the person can
@@ -134,7 +161,7 @@ one without the other.
 A turn whose connection Task Monki signs in is missing, expired or refused is
 refused before its run exists, and one its provider refuses for the connection's
 sign-in or key is `FAILED` as not delivered, in the connection's fixed words;
-either holds the task's queued messages and is never retried on another
+either holds the chat's waiting messages and is never retried on another
 connection. Disconnect closes the connection's admission at once and deletes a
 key connection's key, stops every turn on it as its owner's Stop does (a
 task's as the task's Stop, a refinement's by its cancel, a Preview
@@ -149,7 +176,7 @@ process.
 Terminal reconciliation preserves the recorded run completion time. The time
 of event receipt does not replace that historical value, and later updates to a
 settled run, such as its post-run Git snapshot, keep it. Startup identifies a
-review or side question outcome by its run: when the Task
+review outcome by its run: when the Task
 store already records that outcome, under whichever operation recorded it,
 startup only settles the runtime record and does not publish the result or
 capture post-run evidence again. A review outcome projected again keeps the
@@ -271,14 +298,18 @@ decides what happens when the host ends:
 
 - A host that fails before it is ready is classified and never restarted:
   `PROFILE_LOCKED` (another live owner holds the profile lease),
-  `PROFILE_OTHER_VERSION` (another version of the app wrote the database), `PROFILE_CORRUPT`, or
-  `STARTUP`. The host reports the class, and its exit code (64 to 67) carries
+  `PROFILE_OLDER_VERSION` or `PROFILE_OTHER_VERSION` (an older or another version of
+  the app wrote the database), `PROFILE_CORRUPT`, or
+  `STARTUP`. The host reports the class, and its exit code (64 to 68) carries
   it when the message is lost. Only This computer's parts show it,
   under their own heads: the state's title, the last 4 KB of the host's
-  output behind Details, and the one step that helps: Restart, Check for
-  updates when another version saved the data, or Show data folder when the data
-  cannot be read, which main reveals in the system's file browser. Quitting
-  is the system's.
+  output behind Details, and the one step that helps: Restart, Start fresh for data
+  of an older version, Check for updates for data of another version, or Show data
+  folder when the data cannot be read, which main reveals in the system's file
+  browser. Quitting is the system's.
+- **Start fresh** starts the host once with `setAsideOlderData`. The host moves the
+  `storage` folder aside whole and opens a new one
+  (`PERSISTENCE_ARCHITECTURE.md`, Schema). No other start moves data.
 - A host that ends while ready is restarted after 1, 5 and 15 seconds. A
   fourth crash within five minutes stops it, shown as above. The new host runs
   the startup order above; no call is replayed. A call in flight when the host

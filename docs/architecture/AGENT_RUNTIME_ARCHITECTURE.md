@@ -1,6 +1,6 @@
 # Agent Runtime Architecture
 
-Date: 2026-08-31
+Date: 2026-12-25
 
 Status: Current architecture.
 
@@ -53,6 +53,7 @@ Domain stores remain authoritative for product state.
 | Runtime sessions, runs, items, and interactions | `SqliteAgentRuntimeStore` |
 | Provider process, stream, and protocol state | The selected adapter |
 | Task workflow and Git evidence | `SqliteTaskStore` and Task services |
+| Chats and their messages | `ChatService` and `SqliteTaskStore` |
 | Design conversation and Ready state | Design services and `SqliteTaskStore` |
 | Attachment bytes and managed paths | `ManagedFileStore` and the owning attachment store |
 | Per-turn attachment selection | The runtime run record |
@@ -89,22 +90,20 @@ Keep these identities separate:
 For example, an OpenCode runtime can expose models from several model providers.
 The runtime ID is still `opencode`.
 
-A Task keeps its runtime for the life of its provider session.
-A continuation does not replace that runtime.
-A detached review can use another explicit runtime and session.
+A provider session keeps its runtime for its whole life.
+A task can hold sessions of several runtimes. The task's runtime is the one that its
+main chat is with now, and the person can choose another one for the next turn.
+Side chats, the Preview's chat and a detached review can each use another runtime.
 
 A connection is the account or key a session runs on, a fourth identity
 beside these: a session records it, and the account's opaque hash, when it
 starts, and keeps both to its end. None is the runtime's system connection, the
 person's own login. A turn
 names its connection in its settings (`connectionId`); one whose connection or
-account is not its session's starts a new session with the handoff's prompt
-(`buildHandoffPrompt`): the task's description and linked item, the person's
-message, and what Task Monki observed (the branch's commits since the base, the
-latest Git snapshot's counts and changed files, how the last turn ended, the
-latest checks). `ConnectionService` (`src/core/connections`) admits
+account is not its session's starts a new session, which gets the chat's story
+(`docs/workflows/CHAT.md`). `ConnectionService` (`src/core/connections`) admits
 each turn's connection before anything starts: a missing, expired or refused
-one refuses the turn in fixed words, holds the task's queue, and nothing falls
+one refuses the turn in fixed words, holds the chat's waiting messages, and nothing falls
 back to another connection or to a key in the environment. A system
 connection's turns are its runtime's to decide: the person signs it in outside
 Task Monki. Each
@@ -113,9 +112,9 @@ connection's catalog says whether a turn can start on it (`state`, `startable`,
 person's own login is signed out. A turn is admitted until its run is recorded:
 Disconnect closes admission at once and stops every turn on the connection,
 admitted ones included. Each provider has one active source (
-`provider_active_sources`, by owner): a turn, review, Ask, refinement or Preview agent turn
+`provider_active_sources`, by owner): a chat's turn, a review or a refinement
 that names no connection runs on it, and with none set on the
-system connection; switching it applies from each task's next turn, in a new
+system connection; switching it applies from each chat's next turn, in a new
 session, since a session keeps its connection. Each adapter resolves a
 connection's launch (home, or a key borrowed from
 main for one launch) through `connectionResolver`, and reports sign-in,
@@ -125,7 +124,7 @@ connection's sign-in or key as it starts; a refusal after the turn started is
 marked `connectionRefusal` (`SIGN_IN` or `KEY`) on a task turn's
 `AGENT_RUN_FAILED` and `run.terminal` payloads, or on a runtime turn's
 `TERMINAL` event. Either way the connection turns `expired`, or `error` with
-`KEY_REFUSED`, the task's queue is held, and the run ends in the connection's
+`KEY_REFUSED`, the chat's waiting messages are held, and the run ends in the connection's
 fixed words; a usage limit is no refusal. Each signed-in connection's account
 is read again as the app starts, as its agent's executable changes, and as
 Settings › Agents opens; a model list refused for the sign-in counts as a
@@ -167,15 +166,18 @@ Each provider adapter can implement these shared operations:
 - build an execution context.
 - create or attach a session.
 - start a prepared turn.
-- interrupt a turn.
+- interrupt a turn, and end the program of a session that does not stop.
 - emit normalized turn events.
 - reconcile lost or uncertain work.
 - release a session.
 - stop its owned processes.
 
 An adapter can also expose native optional operations.
-Examples include steering, fork, session controls, and subagents.
-The shared boundary does not pretend that every provider supports them.
+Examples include a message during a turn (`steerTurn`), copies of a session
+(`forkSession`), the agent's own commands (`listCommands`), session controls, and
+subagents. The shared boundary does not pretend that every provider supports them:
+without them a message waits for the turn's end, and a copy starts from the chat's
+story.
 
 ## Workflow paths
 
@@ -188,15 +190,47 @@ The Task store owns worktree, Git, test, review, and delivery evidence.
 Provider telemetry cannot mark local work as correct.
 Task Monki must inspect local evidence before workflow state changes.
 
+### Chats
+
+`ChatService` keeps every message and decides when it goes out. `ChatTurns` turns a
+message into a turn of `AgentOrchestrator.startTurn` or into a message for the
+running turn (`steerRun`). `docs/workflows/CHAT.md` is the reference.
+
+- A main chat uses the session role `PRIMARY`. Its runs have mode `IMPLEMENTATION`,
+  then `FOLLOW_UP`, or `ANALYSIS` in a chat without a task.
+- A side chat uses role `SIDE` and mode `SIDE_QUESTION`. The Preview's chat uses role
+  and mode `PREVIEW`. Their runs are detached: they never change the workflow phase,
+  `currentRunId`, `projection.agentRun`, attention, delivery, or in-flight state.
+- A session keeps its standing rules (`AgentSessionRecord.standingRules`), which its
+  adapter gives to the agent once.
+- `AgentOrchestrator` admits a turn while fewer agents work than the person allows. A
+  turn that waits for the person takes no place. Side chats and the Preview's chat
+  share two places of their own.
+
+A detached chat reads a copy from `ReadOnlySnapshotService` (read-root kind
+`WORKTREE_SNAPSHOT`): a detached Git worktree at the live `HEAD` with the staged,
+unstaged and untracked changes applied (untracked files capped at 5 MiB each and
+256 MiB in total), every file read-only. A copy is brought up to date before each
+message, unless `HEAD` and the dirty fingerprint are unchanged. A task holds one copy
+at a time: a message in another of its detached chats replaces it. A copy goes when
+its chat is deleted, when the task is archived or deleted, and with the startup and
+shutdown sweeps. Copies live under the worktree root in a per-profile directory, so
+hosts sharing a root never remove each other's.
+
 ### Read-only workflows
 
-Review, Ask, and prompt refinement use the same read-only turn path.
-Each workflow still owns its prompt, parsing, budget, queue, and result state.
+Reviews and prompt refinement use one shared read-only turn path with a fresh session.
+Side chats, the Preview's chat and chats without a task run as chat turns with
+read-only settings. Each workflow still owns its prompt, parsing, budget, and
+result state.
 
-Every ready runtime and model can use the shared path.
-The workflow prompt tells the agent not to modify files.
+The projection offers every ready runtime and model. A runtime without a read-only
+policy refuses such a turn as it starts.
+The prompt or the standing rules tell the agent not to modify files.
 Each adapter applies its provider-native restriction when one is available.
-Task Monki compares repository state before and after each applicable turn.
+Task Monki compares repository state before and after a review, a refinement and a
+turn of a detached chat. A chat without a task has no such comparison: only its
+turn's count of changed files shows a change.
 
 If the repository changes, the turn fails.
 Task Monki preserves the change as evidence.
@@ -214,40 +248,11 @@ native ephemeral threads for that purpose. ACP runtimes keep their existing
 session behavior because their integrations have no verified equivalent flag.
 Session close or unsubscribe does not promise provider history deletion.
 
-The Preview agent is a task-bound conversation, not a transient read-only turn.
-Its session has role `PREVIEW`, its runs have mode `PREVIEW` and purpose
-`TASK_PREVIEW`, and they stay detached from the task workflow. The conversation
-starts on the runtime and model selected in Settings and follows the person's
-selection in the panel; another selection starts another session.
-`PreviewAgentCoordinator` owns messages, the queue, stopping, and the
-`inspect_preview` and `propose_preview_configuration` tools served through the
-generic client-tool bridge. See `docs/architecture/PREVIEW_RECIPE_GENERATION.md`.
-
-### Review and side questions
-
-The task-bound question lane uses the shared read-only turn path with a fresh
-session per question and approval policy never. Its runs are detached: they
-never change the workflow phase, `currentRunId`, `projection.agentRun`,
-attention, delivery, or in-flight state, and the renderer keeps them out of the
-main conversation.
-
-- `SIDE_QUESTION` (purpose `TASK_SIDE_QUESTION`, session role `SIDE`) answers a
-  question about the task on the runtime and model the request names (the task's
-  own when it names none), always read-only, one at a time per task.
-  `SideQuestionCoordinator` owns it. While a run that may write the worktree is
-  active, the question reads a read-only snapshot from
-  `ReadOnlySnapshotService` (read-root kind `WORKTREE_SNAPSHOT`) and blocks
-  nothing; otherwise it reads the live worktree and holds other agent work and
-  Git actions until it settles. The answer streams into one `AGENT_MESSAGE`
-  item; the full text is in the run's artifacts.
-
-A snapshot is a detached Git worktree at the live `HEAD` with the staged,
-unstaged and untracked changes applied (untracked files capped at 5 MiB each and
-256 MiB in total), every file read-only, at most one per task. It is reused
-while `HEAD` and the dirty fingerprint are unchanged and removed when its thread
-ends, when the task is archived or deleted, and by the startup and shutdown
-sweeps. Snapshots live under the worktree root in a per-profile directory, so
-hosts sharing a root never remove each other's.
+The Preview agent is a chat, not a transient read-only turn (`PreviewAgent`). It
+starts on the runtime and model selected in Settings and follows the person's choice
+in the chat. Its `inspect_preview` and `propose_preview_configuration` tools are
+served through the generic client-tool bridge. See
+`docs/architecture/PREVIEW_RECIPE_GENERATION.md`.
 
 ### Design
 
@@ -334,7 +339,7 @@ pass its credential redaction, carry included: a run's first words after a
 quiet interval at once, the rest within 50 ms together (`LiveRunOutput`,
 `src/core/agent/runOutput.ts`). They are live telemetry. The
 run's output artifact keeps the same redacted text in batches, apart from
-them, and is what Ask history and runtime turns read after
+them, and is what runtime turns read after
 the turn.
 
 ### Session record
@@ -407,6 +412,9 @@ Late events from a replaced process cannot update current state.
 
 Process loss stops new delivery through the lost generation.
 It marks active work for recovery and stales pending interactions.
+Once no program can find a chat's turn again, its adapter emits `TURN_LOST_EVENT`, and
+`AgentOrchestrator` ends the run as failed with the reason. The chat holds what
+waits, and the next message goes on.
 It also discards volatile buffers owned by that generation.
 Durable protocol references and local evidence remain.
 
@@ -445,14 +453,16 @@ The product must not claim remote deletion or provider forgetting.
 
 ## App-owned client tools
 
-Task Monki gives two kinds of runs app-owned tools (`ClientToolSets`):
+Task Monki gives three kinds of runs app-owned tools (`ClientToolSets`):
 
 - Design runs get `inspect_design` (`DesignClientToolContract`).
 - Preview runs get `inspect_preview` and `propose_preview_configuration`
   (`PreviewClientToolContract`).
+- Runs of a main chat get `list_chats`, `read_chat`, `ask_chat`, `write_to_chat` and
+  `reply_to_chat` (`ChatToolContract`), unless the person turned them off.
 
 Each contract owns its tool names, input schemas, and bounded results.
-`ClientToolBridge` owns run grants and dispatch for both sets.
+`ClientToolBridge` owns run grants and dispatch for every set.
 A run is granted only its own mode's set.
 
 Provider transport stays local to the adapter:
@@ -465,7 +475,7 @@ their values are credentials and are redacted from protocol journals.
 
 The bridge contains no browser or Preview implementation.
 It forwards an authorized request to the owning handler: the Design browser
-owner, or the Preview agent coordinator.
+owner, `PreviewAgent`, or `ChatLinks`.
 
 Each tool call must match the active run, provider session,
 provider tool identity, and short-lived grant.
@@ -482,6 +492,7 @@ Provider adapters keep these differences local:
 - launch contract and environment.
 - authentication and model discovery.
 - native session create, resume, load, fork, and close.
+- how a session takes its standing rules, and whether a message joins a turn.
 - prompt and attachment encoding.
 - permission and read-only policy mapping.
 - stream framing, ordering, redaction, and buffering.

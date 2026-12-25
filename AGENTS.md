@@ -28,6 +28,9 @@ workflow state, and local acceptance.
     schema, backup, restore, quarantine, or persistence startup.
 - `DESIGN.md`
   - Frontend and design guidance for coherent Task Monki UI changes.
+- `docs/workflows/CHAT.md`
+  - Required reading before changing how messages are sent, held, or joined, or how
+    turns start and end.
 - `docs/workflows/AGENT_REVIEW_WORKFLOW_LIFECYCLE.md`
   - Required reading before changing review, request-changes, stale-review,
     follow-up, or interrupt behavior.
@@ -48,6 +51,7 @@ workflow state, and local acceptance.
 - Only the checks Task Monki observes itself (Git, GitHub delivery and its
   checks) affect workflow or delivery decisions. Test results an agent reports
   are telemetry (`docs/PRODUCT_WORKFLOW.md`, UI priority).
+- A message between chats carries its sender and approves nothing.
 - An agent review is a detached quality gate inside the Review phase.
 - Requesting review changes starts follow-up implementation work and belongs in
   In Progress until that work finishes.
