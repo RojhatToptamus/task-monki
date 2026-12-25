@@ -12,12 +12,12 @@ import { GROK_ACP_PROFILE, GROK_CONNECTION_LAUNCH, type AcpRuntimeProfile } from
 import { accountHashOf } from './AcpConnectionAccounts';
 
 const EMAIL = 'person@example.test';
-const SIGN_IN_ADDRESS = 'https://accounts.example.test/login?challenge=abc';
+const SIGN_IN_ADDRESS = 'https://accounts.example.test/api/auth/login?redirect_uri=%2FloginDeepControl%3Fchallenge%3Dan-invented-challenge%26surface%3Dgrok-build&force_authkit=1';
 
 /**
- * A stand-in for Grok Build's sign-in commands (2.0.25): `login --device-auth` prints an address
- * and, once approved (a file the test writes), keeps the sign-in in
- * `$GROK_HOME/auth.json`; `models` names the account on its first line; `logout` removes it.
+ * A stand-in for Grok Build's sign-in commands (2.0.25): `login` prints an address on stderr and,
+ * once approved (a file the test writes), keeps the sign-in in `$GROK_HOME/auth.json`; `models`
+ * names the account on its first line, and ends with 0 signed out too; `logout` removes it.
  */
 const GROK_CLI = String.raw`
 const fs = require('node:fs');
@@ -25,7 +25,7 @@ const path = require('node:path');
 const [logPath, ...args] = process.argv.slice(2).filter((arg) => arg !== '--no-auto-update');
 const home = process.env.GROK_HOME;
 const auth = path.join(home, 'auth.json');
-fs.appendFileSync(logPath, JSON.stringify({ args, home, userHome: require('node:os').homedir(), key: process.env.XAI_API_KEY ?? null }) + '\n');
+fs.appendFileSync(logPath, JSON.stringify({ args, home, userHome: require('node:os').homedir(), key: process.env.XAI_API_KEY ?? null, noBrowser: process.env.NO_OPEN_BROWSER ?? null }) + '\n');
 if (args[0] === 'models') {
   const line = fs.existsSync(auth) ? 'You are logged in with ' + JSON.parse(fs.readFileSync(auth, 'utf8')).email + '.' : 'You are not authenticated.';
   process.stdout.write(line + '\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n');
@@ -35,7 +35,7 @@ if (args[0] === 'logout') {
   fs.rmSync(auth, { force: true });
   process.exit(0);
 }
-if (args[0] === 'login' && args[1] === '--device-auth') {
+if (args[0] === 'login' && args.length === 1) {
   process.stderr.write('Open this URL in a browser to sign in:\n\n  ' + ${JSON.stringify(SIGN_IN_ADDRESS)} + '\n\nWaiting for the sign-in to finish...\n');
   const wait = setInterval(() => {
     if (!fs.existsSync(path.join(home, '.approved'))) return;
@@ -53,6 +53,7 @@ interface CliRun {
   home: string;
   userHome?: string;
   key: string | null;
+  noBrowser: string | null;
 }
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -133,10 +134,10 @@ const grokFixture = (list: string, key: string) => commandFixture({
   host: { XAI_API_KEY: 'host-xai-key', XAI_BASE_URL: 'https://proxy.example.invalid', GROK_HOME: '/host-grok' }
 });
 
-describe("a Grok connection's sign-in, account and key", () => {
+describe("a Grok connection's browser sign-in, account and key", () => {
   // A Grok plan never signs in or reads its account in the person's own Grok home or on their xAI
   // key.
-  it('signs a plan in at the address its CLI prints, in its own GROK_HOME alone', async () => {
+  it('signs a plan in in the browser, in its own GROK_HOME alone', async () => {
     const list = await modelList('task-monki-test-xai-key');
     const { support, plan, hostHome, runs } = await grokFixture(list.url, 'task-monki-test-xai-key');
     expect(await support.readAccount(plan)).toEqual({ signedIn: false });
@@ -152,6 +153,8 @@ describe("a Grok connection's sign-in, account and key", () => {
     expect(await support.readAccount(plan)).toEqual({ signedIn: false });
     const planRuns = (await runs()).filter((run) => run.home === plan.home);
     expect(planRuns.map((run) => run.args[0])).toEqual(['models', 'login', 'models', 'logout', 'models']);
+    // Task Monki opens the page, so Grok must not open it too.
+    expect(planRuns[1]!.noBrowser).toBe('1');
     // Every command's home is the connection's folder, never the person's: what Grok reads of HOME is its own.
     for (const run of planRuns) expect(run).toMatchObject({ key: null, userHome: plan.home });
     expect(await fs.readdir(hostHome)).toEqual([]);

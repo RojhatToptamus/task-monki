@@ -339,9 +339,9 @@ describe('Settings › Agents', () => {
     await waitFor(() => expect(host.ops.startConnectionSignIn).toHaveBeenCalledWith({ connectionId: 'conn-chatgpt', method: 'BROWSER' }));
 
     await host.updated({ ...CHATGPT, state: 'connecting', signIn: { id: 's1', startedAt: '', step: { kind: 'BROWSER', url: 'https://auth.openai.com/oauth/authorize' } } });
-    // Main opened the page: no link to it while the browser has it.
-    expect(card('Codex').getByText('Finish signing in in your browser.')).toBeTruthy();
-    expect(card('Codex').queryByRole('link')).toBeNull();
+    // Main opened the page; a person who closed it opens it again.
+    expect(card('Codex').getByText('Finish the sign-in in your browser.')).toBeTruthy();
+    expect(card('Codex').getByRole<HTMLAnchorElement>('link', { name: 'Open page' }).href).toBe('https://auth.openai.com/oauth/authorize');
     fireEvent.click(card('Codex').getByRole('button', { name: 'Use a code instead' }));
     await waitFor(() => expect(host.ops.startConnectionSignIn).toHaveBeenLastCalledWith({ connectionId: 'conn-chatgpt', method: 'DEVICE_CODE' }));
     // The core takes one sign-in at a time: the browser's ends first.

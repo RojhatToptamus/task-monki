@@ -193,7 +193,7 @@ export function signInMethods(connection: Pick<ConnectionSummary, 'kind'>, agent
  */
 function signInLine(step: ConnectionSignInStep | undefined, opensPage: boolean): string[] {
   if (!step) return ['Signing in…'];
-  if (step.kind === 'BROWSER') return [opensPage ? 'Finish signing in in your browser.' : 'Open the sign-in page.'];
+  if (step.kind === 'BROWSER') return [opensPage ? 'Finish the sign-in in your browser.' : 'Open the sign-in page.'];
   if (step.kind === 'DEVICE_CODE') {
     const ends = clockOrDay(step.expiresAt)?.text;
     return [`Enter this code at ${addressWords(step.url)}.`, ...(ends ? [`Expires ${ends}`] : [])];

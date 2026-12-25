@@ -103,9 +103,11 @@ session pins stay behind the contract's `claudeCode` field.
 
 Grok's contract uses the folder as both `GROK_HOME`, where Grok Build keeps its
 sign-in (`auth.json`), and `HOME`, where it would read the MCP servers of the
-person's other tools. A plan signs in at the address that
-`grok login --device-auth` prints (`BROWSER`), with no code; the account is the first line of
-`grok models`. An added xAI key is checked with xAI's model list
+person's other tools. A plan signs in in the
+browser: `grok login` prints an address on stderr, opens no port and ends with 0
+once the person signed in there. It ignores `BROWSER`, so `NO_OPEN_BROWSER` keeps it
+from opening the address beside Task Monki. The account is the first line of
+`grok models`, which ends with 0 signed out too. An added xAI key is checked with xAI's model list
 (`checkKeyByModelList`): a 401 or 403 refuses it, and any other failure leaves
 its first turn to prove it.
 

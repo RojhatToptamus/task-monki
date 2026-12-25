@@ -145,12 +145,12 @@ export interface AcpConnectionLaunchContract {
  * How a plan signs in, run with the connection's launch over plain pipes: `ACP_TERMINAL_AUTH`, the
  * CLI arguments the agent names for `methodId` in its `initialize` answer's terminal sign-in, taken
  * only as Claude Code's `--cli auth login` with flags (`claudeSubscriptionSignInArgs`); or
- * `ADDRESS_COMMAND`, the CLI's own sign-in command, which prints an address to open and exits 0
- * once signed in there.
+ * `BROWSER_COMMAND`, the CLI's own sign-in command, which prints an address and exits 0 once the
+ * person signed in there. `environment` keeps it from opening the address too.
  */
 export type AcpPlanSignIn =
   | { kind: 'ACP_TERMINAL_AUTH'; methodId: string }
-  | { kind: 'ADDRESS_COMMAND'; argv: readonly string[] };
+  | { kind: 'BROWSER_COMMAND'; argv: readonly string[]; environment: Readonly<Record<string, string>> };
 
 export interface AcpImageInputSupport {
   advertised?: boolean;
@@ -192,13 +192,13 @@ const ACP_IMAGE_MEDIA_TYPES = [
  * Grok Build's connection launch: its own folder as `GROK_HOME`, where it keeps its sign-in
  * (`auth.json`, never the Keychain), settings and sessions, and as `HOME`, since Grok Build reads
  * the MCP servers of the person's other tools from `HOME`, which may carry their tokens. A plan
- * signs in at the address `grok login --device-auth` prints; `grok models` names the account on its
+ * signs in in the browser (`grok login`); `grok models` names the account on its
  * first line. A key's check is xAI's model list.
  */
 export const GROK_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
   folderVariables: ['GROK_HOME', 'HOME'],
   keyVariable: 'XAI_API_KEY',
-  planSignIn: { kind: 'ADDRESS_COMMAND', argv: ['--no-auto-update', 'login', '--device-auth'] },
+  planSignIn: { kind: 'BROWSER_COMMAND', argv: ['--no-auto-update', 'login'], environment: { NO_OPEN_BROWSER: '1' } },
   commands: { account: ['--no-auto-update', 'models'], signOut: ['--no-auto-update', 'logout'] },
   account: grokAccountOfModels,
   keyCheck: { modelList: 'https://api.x.ai/v1/models' }

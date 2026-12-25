@@ -244,7 +244,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
   );
   const trust = blocked?.onTrust;
   // The sign-in page's link, where its place did not open it (a runner's), or to open it again.
-  const page = step && (step.kind !== 'BROWSER' || connection.place.kind === 'RUNNER') ? step.url : undefined;
+  const page = step?.url;
   const forgets = view.forget ? forget : undefined;
   // A source with nothing to say and no step keeps only its live region, which takes no line's height.
   const stands = lineText.length > 0 || Boolean(trust || keyField || step || page || primary || forgets) || view.secondary.length > 0;

@@ -178,8 +178,8 @@ const TERMINAL_SEQUENCE_PATTERN = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\
  * One plan sign-in, its CLI's sign-in run over plain pipes. Claude Code's `auth login --claudeai`
  * prints an address, which main opens, then asks for the code its sign-in page shows
  * (`PASTE_CODE`): a code goes only to this process, and one it refuses is said as `rejected` while
- * it keeps waiting. Grok prints an address alone, and waits for the sign-in there. Exit 0 ends the
- * sign-in, and the account is read.
+ * it keeps waiting. Grok's `login` prints its address on stderr, and the browser does the rest
+ * (`BROWSER`). Exit 0 ends the sign-in, and the account is read.
  */
 export class TerminalSignIn implements AgentConnectionSignIn {
   readonly id = randomUUID();
@@ -265,8 +265,8 @@ export class TerminalSignIn implements AgentConnectionSignIn {
       return;
     }
     const text = chunk.toString('utf8');
-    // An address alone may come on either stream: both are read as one.
-    if (stream === 'stdout' || this.method === 'ADDRESS') {
+    // Nothing but the address is read of a browser sign-in, from either stream.
+    if (stream === 'stdout' || this.method === 'BROWSER') {
       this.stdout = withoutTerminalSequences(this.stdout + text);
       this.readStdout();
     } else {
@@ -329,9 +329,9 @@ export class TerminalSignIn implements AgentConnectionSignIn {
 
 /**
  * How a sign-in's CLI asks: an address to open, then a code to paste from it (`PASTE_CODE`, Claude's
- * terminal sign-in); or an address to open and nothing else (`ADDRESS`).
+ * terminal sign-in); or an address alone (`BROWSER`, Grok's).
  */
-export type TerminalSignInMethod = 'PASTE_CODE' | 'ADDRESS';
+export type TerminalSignInMethod = 'PASTE_CODE' | 'BROWSER';
 
 /** Starts a plan sign-in's process: the runtime's launch prefix, then the sign-in's CLI arguments. */
 export function spawnTerminalSignIn(launch: AcpCommandLaunch, cliArgs: readonly string[]): ChildProcessWithoutNullStreams {

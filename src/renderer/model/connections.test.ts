@@ -137,7 +137,7 @@ describe('the chosen source\'s line and step', () => {
     ].map(view)).toEqual([
       ['', 'USE_CODE,*SIGN_IN'],
       ['', '*SIGN_IN'],
-      ['Finish signing in in your browser.', 'CANCEL,USE_CODE'],
+      ['Finish the sign-in in your browser.', 'CANCEL,USE_CODE'],
       ['Enter this code at auth.openai.com/codex/device.', 'CANCEL'],
       ['That code didn\'t work. Paste it again.', 'CANCEL'],
       ['dana@example.com | Max', 'SIGN_OUT'],

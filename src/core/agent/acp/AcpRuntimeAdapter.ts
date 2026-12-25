@@ -7306,18 +7306,18 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   /**
    * A plan's sign-in, as the profile's contract says, run through Task Monki's own launch over
    * plain pipes with the connection's environment. `ACP_TERMINAL_AUTH`: the connection's agent,
-   * asked with `terminal-auth`, names its sign-in (Claude). `ADDRESS_COMMAND`: the CLI's own
-   * sign-in command. None has a device code.
+   * asked with `terminal-auth`, names its sign-in (Claude).
+   * `BROWSER_COMMAND`: the CLI's own sign-in command (Grok). Neither has a device code.
    */
   private async startConnectionSignIn(
     launch: AgentConnectionLaunch,
     method: 'BROWSER' | 'DEVICE_CODE'
   ): Promise<AgentConnectionSignIn> {
     if (this.wayOf(launch.kind) !== 'PLAN') throw new Error(`Only a ${this.descriptor.displayName} plan connection signs in.`);
-    const signIn = this.connectionContract().planSignIn;
     if (method !== 'BROWSER') throw new Error(`${this.descriptor.displayName} has no device code sign-in.`);
+    const signIn = this.connectionContract().planSignIn;
     const command = await this.connectionCommand(launch);
-    const cliArgs = signIn.kind === 'ADDRESS_COMMAND'
+    const cliArgs = signIn.kind === 'BROWSER_COMMAND'
       ? [...signIn.argv]
       : claudeSubscriptionSignInArgs(await readAcpAuthMethods(command, this.profile.argv), signIn.methodId);
     if (!cliArgs) throw new Error(`${this.descriptor.displayName} did not offer its plan sign-in.`);
@@ -7326,7 +7326,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       {
         ...command,
         // The CLI opens no browser itself: main opens the address it prints.
-        env: process.platform === 'win32' ? command.env : { ...command.env, BROWSER: NO_BROWSER_OPENER }
+        env: {
+          ...command.env,
+          ...(process.platform === 'win32' ? {} : { BROWSER: NO_BROWSER_OPENER }),
+          ...(signIn.kind === 'BROWSER_COMMAND' ? signIn.environment : {})
+        }
       },
       cliArgs
     );
@@ -7339,7 +7343,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     };
     return new TerminalSignIn(child, signedIn, {
       name: this.descriptor.displayName,
-      method: signIn.kind === 'ADDRESS_COMMAND' ? 'ADDRESS' : 'PASTE_CODE',
+      method: signIn.kind === 'BROWSER_COMMAND' ? 'BROWSER' : 'PASTE_CODE',
       // The connection service ends a sign-in at its method's time; this one ends no sooner.
       timeoutMs: this.options.signInTimeoutMs ?? SIGN_IN_TIMEOUT_MS[method]
     });
