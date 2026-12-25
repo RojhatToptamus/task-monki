@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentExecutionSettings, AgentModel } from '../../shared/agent';
-import type { AttachmentSubmissionRecord } from '../../shared/attachments';
+import type { AttachmentKind, AttachmentSubmissionRecord } from '../../shared/attachments';
 import {
   type PromptRefinementEvidence,
   type RefinePromptResponse
@@ -217,7 +217,7 @@ async function parseModelRefinement(input: {
   attachments: readonly {
     id: string;
     displayName: string;
-    kind: 'image' | 'text';
+    kind: AttachmentKind;
   }[];
   attachmentSubmissions: readonly AttachmentSubmissionRecord[];
   forbiddenManagedPaths: readonly string[];

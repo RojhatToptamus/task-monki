@@ -299,7 +299,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
     for (const record of selection) {
       strings(record, 'runs', ['attachmentId', 'kind', 'mediaType', 'sha256']);
       sha256Field(record, 'sha256', 'runs');
-      enumField(record, 'kind', ['image', 'text'] as const, 'runs');
+      enumField(record, 'kind', ['image', 'text', 'file'] as const, 'runs');
       integer(record, 'ordinal', 'runs', 0);
       integer(record, 'byteCount', 'runs', 0);
       if (
@@ -319,7 +319,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
           'verifiedAt', 'submittedAt'
         ]);
         sha256Field(record, 'sha256', 'runs');
-        enumField(record, 'kind', ['image', 'text'] as const, 'runs');
+        enumField(record, 'kind', ['image', 'text', 'file'] as const, 'runs');
         enumField(
           record,
           'transport',

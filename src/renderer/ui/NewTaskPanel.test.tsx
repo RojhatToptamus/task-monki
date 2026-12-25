@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentModel, Repository } from '../../shared/contracts';
-import { ATTACHMENT_FILE_INPUT_ACCEPT } from '../../shared/attachments';
 import {
   CODEX_RUNTIME_DESCRIPTOR,
   codexCapabilities
@@ -363,7 +362,6 @@ describe('NewTaskPanel', () => {
     expect(html).toContain('aria-label="Add files"');
     expect(html).not.toContain('Paste or drop files');
     expect(html).not.toContain('After validation, Task Monki stores');
-    expect(html).toContain(`accept="${ATTACHMENT_FILE_INPUT_ACCEPT}"`);
     // Model and access are chips in the description's toolbar, not a settings section.
     expect(html).not.toContain('<details');
     expect(html).toContain('aria-label="Search models"');

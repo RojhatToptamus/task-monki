@@ -5,7 +5,7 @@ import type {
   AgentUserInputRequest,
   InteractionRequestRecord
 } from '../../shared/contracts';
-import type { TaskAttachmentRecord } from '../../shared/attachments';
+import { attachmentKindWords, type TaskAttachmentRecord } from '../../shared/attachments';
 import type { RemoteWorkSnapshot } from '../../shared/remoteWork';
 import type { RemoteSourceView } from '../model/remoteWork';
 import type { Tone } from '../model/viewTypes';
@@ -418,7 +418,7 @@ export function OverviewRequest({
             <li key={attachment.id}>
               <span title={attachment.displayName}>{attachment.displayName}</span>
               <span className="tm-orequest__attachment-meta">
-                <span>{attachment.kind === 'image' ? 'Image' : 'Text'}</span>
+                <span>{attachmentKindWords(attachment)}</span>
                 <span>{formatAttachmentBytes(attachment.byteCount)}</span>
               </span>
             </li>

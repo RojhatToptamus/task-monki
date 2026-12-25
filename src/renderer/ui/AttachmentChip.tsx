@@ -35,10 +35,10 @@ export function AttachmentChip({
         )}
       </span>
       <span className="task-attachment__body">
-        <AttachmentPreview name={item.file.name} read={async () => ({
+        {item.kind === 'file' ? <span className="task-attachment__name" title={item.file.name}>{item.file.name}</span> : <AttachmentPreview name={item.file.name} read={async () => ({
           attachmentId: item.clientId, displayName: item.file.name, kind: item.kind!,
           mediaType: item.file.type, byteCount: item.file.size, bytes: await item.file.arrayBuffer()
-        })} disabled={item.status === 'error'} onOpenChange={onPreviewOpenChange} />
+        })} disabled={item.status === 'error'} onOpenChange={onPreviewOpenChange} />}
         <span
           className="task-attachment__meta"
           role={item.error ? 'alert' : undefined}
@@ -82,7 +82,7 @@ export function StoredAttachmentChip({
         {attachment.kind === 'image' ? <ImageFileIcon /> : <TextFileIcon />}
       </span>
       <span className="task-attachment__body">
-        {onRead ? <AttachmentPreview name={attachment.displayName} read={onRead} onOpenChange={onPreviewOpenChange} /> :
+        {onRead && attachment.kind !== 'file' ? <AttachmentPreview name={attachment.displayName} read={onRead} onOpenChange={onPreviewOpenChange} /> :
           <span className="task-attachment__name" title={attachment.displayName}>{attachment.displayName}</span>}
         <span className="task-attachment__meta">
           {label ? <span className="task-attachment__label">{label}</span> : null}{formatAttachmentBytes(attachment.byteCount)}

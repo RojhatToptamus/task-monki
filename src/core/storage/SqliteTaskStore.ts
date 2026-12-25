@@ -1387,7 +1387,7 @@ export class SqliteTaskStore {
           .sort((left, right) => right.order - left.order).flatMap((item) => item.attachmentIds ?? [])
         : [];
       // Its model may read no pictures, which would refuse the whole turn.
-      const texts = earlier.filter((id) => !own.includes(id) && records.some((file) => file.id === id && file.kind === 'text'));
+      const texts = earlier.filter((id) => !own.includes(id) && records.some((file) => file.id === id && file.kind !== 'image'));
       const ids = new Set([...own, ...texts.slice(0, Math.max(0, ATTACHMENT_MAX_COUNT - own.length))]);
       return records.filter((file) => ids.has(file.id));
     }

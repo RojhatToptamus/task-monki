@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon';
-import { ATTACHMENT_FILE_INPUT_ACCEPT } from '../../shared/attachments';
 import type { TaskAttachmentController } from './useTaskAttachments';
 import { AttachmentChip } from './AttachmentChip';
 import { Tooltip } from './Tooltip';
@@ -74,7 +73,6 @@ export function AttachmentComposerShell({
               className="task-attachment-input"
               type="file"
               multiple
-              accept={ATTACHMENT_FILE_INPUT_ACCEPT}
               disabled={attachments.interactionBlocked}
               tabIndex={-1}
               aria-hidden="true"

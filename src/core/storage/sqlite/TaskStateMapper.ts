@@ -9,6 +9,7 @@ import {
 } from './AppDatabase';
 import { SqliteTaskArtifactStore } from './SqliteTaskArtifactStore';
 import type { ManagedFileStore } from './ManagedFileStore';
+import { sameRecord } from './sameRecord';
 
 const TASK_RUNTIME_COLLECTIONS = [
   'runs',
@@ -507,7 +508,7 @@ export class TaskStateMapper {
     const previousById = new Map(previous.map((record) => [record.id, record]));
     for (const record of next) {
       const prior = previousById.get(record.id);
-      if (prior && json(prior) === json(record)) continue;
+      if (prior && sameRecord(prior, record)) continue;
       const file = this.artifactFiles.reference(record);
       const managedFileId = artifactManagedFileId(record.id);
       upsertManagedFile(transaction, {
@@ -535,7 +536,7 @@ export class TaskStateMapper {
     const previousById = new Map(previous.map((record) => [record.id, record]));
     for (const record of next) {
       const prior = previousById.get(record.id);
-      if (prior && json(prior) === json(record)) continue;
+      if (prior && sameRecord(prior, record)) continue;
       const managedFileId = attachmentManagedFileId(record.id);
       upsertManagedFile(transaction, {
         id: managedFileId,
@@ -644,7 +645,7 @@ function upsertChanged(
   const previousById = new Map(previous.map((record) => [record.id, record]));
   for (const record of next) {
     const prior = previousById.get(record.id);
-    if (prior && json(prior) === json(record)) continue;
+    if (prior && sameRecord(prior, record)) continue;
     upsertRow(transaction, codec.table, codec.values(record), codec.recordRevision === true);
   }
 }
@@ -676,7 +677,7 @@ function syncBoardAndTaskJoins(
 ): void {
   const previousBoards = new Map(previous.boards.map((board) => [board.id, board]));
   for (const board of next.boards) {
-    if (json(previousBoards.get(board.id)) === json(board)) continue;
+    if (sameRecord(previousBoards.get(board.id), board)) continue;
     transaction.run('DELETE FROM board_repositories WHERE board_id = ?', [board.id]);
     transaction.run('DELETE FROM board_workflow_phases WHERE board_id = ?', [board.id]);
     board.repositoryIds.forEach((repositoryId, ordinal) =>
@@ -689,7 +690,7 @@ function syncBoardAndTaskJoins(
 
   const previousTasks = new Map(previous.tasks.map((task) => [task.id, task]));
   for (const task of next.tasks) {
-    if (json(previousTasks.get(task.id)?.forkedAlternativeTaskIds) === json(task.forkedAlternativeTaskIds)) continue;
+    if (sameRecord(previousTasks.get(task.id)?.forkedAlternativeTaskIds, task.forkedAlternativeTaskIds)) continue;
     transaction.run('DELETE FROM task_alternatives WHERE task_id = ?', [task.id]);
     task.forkedAlternativeTaskIds.forEach((alternativeId, ordinal) =>
       transaction.run('INSERT INTO task_alternatives (task_id, alternative_task_id, ordinal) VALUES (?, ?, ?)', [task.id, alternativeId, ordinal])

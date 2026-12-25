@@ -67,6 +67,15 @@ describe('SqliteTaskStore attachments', () => {
     ).toBe('{"scope":"task"}');
   });
 
+  it('keeps a file that is no plain text as it is, whatever its name says, and none with secrets', async () => {
+    const store = await createStore(await temporaryDirectory());
+    const draft = await store.createAttachmentDraft();
+    const stage = (displayName: string, content: Uint8Array) => store.stageTaskAttachment({ draftId: draft.id, displayName, bytes: content });
+    expect(await stage('plan.pdf', bytes('%PDF-1.4'))).toMatchObject({ kind: 'file', mediaType: 'application/pdf' });
+    expect(await stage('old.csv', new Uint8Array([0x4d, 0xfc, 0x6c, 0x6c, 0x00]))).toMatchObject({ kind: 'file' });
+    await expect(stage('.env', bytes('KEY=1'))).rejects.toThrow('This file can hold secrets, so it is not attached.');
+  });
+
   it('keeps a chat\'s unsent words and files across a restart', async () => {
     const dir = await temporaryDirectory();
     const store = await createStore(dir);

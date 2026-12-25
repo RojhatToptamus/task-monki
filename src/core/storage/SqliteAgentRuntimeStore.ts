@@ -81,6 +81,7 @@ import type {
   ManagedFileReference,
   ManagedFileStore
 } from './sqlite/ManagedFileStore';
+import { sameRecord } from './sqlite/sameRecord';
 
 const MAX_UNREFERENCED_TERMINAL_AGENT_SERVERS = 8;
 const RUNTIME_RECEIPT_DOMAIN = 'AGENT_RUNTIME';
@@ -2895,7 +2896,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       const current = projectTaskRun(existing, draft);
       if (statuses && !statuses.includes(current.status)) return false;
       const reduced = reduceRun(current, event);
-      if (stableStringify(reduced) === stableStringify(current)) {
+      if (sameRecord(reduced, current)) {
         persistRuntimeOperationReceipt(transaction, {
           owner: existing.owner,
           operationId,
@@ -3443,12 +3444,11 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       const stored = await this.database.write(async (transaction) => {
         const previous = this.state;
         const draft = clone(previous);
-        const before = stableStringify(draft);
         const result = await operation(draft, transaction);
         const prunedServerIds = collectTerminalServers
           ? pruneUnreferencedTerminalAgentServers(draft)
           : [];
-        if (stableStringify(draft) === before) return clone(result);
+        if (sameRecord(draft, previous)) return clone(result);
         draft.revision += 1;
         validateState(draft);
         await this.stateMapper.persist(previous, draft);
@@ -5231,7 +5231,7 @@ function assertAttachmentSelection(
       !Number.isSafeInteger(attachment.ordinal) ||
       attachment.ordinal < 0 ||
       ordinals.has(attachment.ordinal) ||
-      !['image', 'text'].includes(attachment.kind) ||
+      !['image', 'text', 'file'].includes(attachment.kind) ||
       !attachment.mediaType ||
       Buffer.byteLength(attachment.mediaType, 'utf8') > 512 ||
       !Number.isSafeInteger(attachment.byteCount) ||

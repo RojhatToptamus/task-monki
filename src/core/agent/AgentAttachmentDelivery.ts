@@ -14,6 +14,8 @@ import { UserFacingError } from '../../shared/userFacingError';
 import { posixModeMatches } from '../filesystem/secureFilesystem';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
+/** A path into the folder where Task Monki keeps the files of messages. */
+export const MANAGED_ATTACHMENT_PATH = /[\\/]attachments[\\/](?:tasks|staging|drafts)[\\/]/u;
 
 /**
  * A task attachment after Task Monki has verified its immutable task-owned file.

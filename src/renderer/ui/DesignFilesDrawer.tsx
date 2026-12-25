@@ -2,7 +2,6 @@ import { useRef } from 'react';
 import { Icon } from './Icon';
 import { isWorkRepository, type AgentModel, type TaskAttachmentRecord } from '../../shared/contracts';
 import {
-  ATTACHMENT_FILE_INPUT_ACCEPT,
   type AttachmentDraftSnapshot,
   type ClipboardAttachmentImage,
   type DiscardTaskAttachmentDraftRequest,
@@ -139,7 +138,6 @@ export function DesignFilesDrawer({
               className="task-attachment-input"
               type="file"
               multiple
-              accept={ATTACHMENT_FILE_INPUT_ACCEPT}
               disabled={attachments.interactionBlocked}
               tabIndex={-1}
               aria-hidden="true"

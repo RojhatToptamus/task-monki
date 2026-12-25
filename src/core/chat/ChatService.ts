@@ -55,6 +55,11 @@ export class ChatDeliveryUnknown extends Error {
   override readonly name = 'ChatDeliveryUnknown';
 }
 
+/** An error's words as a chat keeps them: a program's own often end with an empty line, or say nothing. */
+export function reasonOf(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).trim() || 'It gave no reason.';
+}
+
 /** How the chats start, join and stop their agents' turns. */
 export interface ChatTurnPort {
   state(chat: Chat): Promise<ChatTurnState>;
@@ -553,7 +558,7 @@ export class ChatService {
         await this.putBack(message, { cause: 'STOPPED', detail: STOPPED_BEFORE_START }, entry.stoppedAt).catch(unsaved);
         return false;
       }
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = reasonOf(error);
       await this.change(message, { state: error instanceof ChatDeliveryUnknown ? 'NOT_KNOWN' : 'NOT_SENT', detail }).catch(unsaved);
       await this.pause(taskId, chatId, { cause: 'FAILED', detail }).catch(unsaved);
       return false;

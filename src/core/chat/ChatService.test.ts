@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { mainChat, type Chat, type ChatMessage } from '../../shared/chat';
 import type { RunRecord } from '../../shared/contracts';
+import { validateChat, validateChatMessage } from '../storage/currentStoreValidation';
 import {
   ChatDeliveryUnknown, ChatJoinRefused, ChatService, ChatStartDeferred,
   type ChatServiceOptions, type ChatTurnPort, type ChatTurnState
@@ -24,6 +25,9 @@ function setup() {
       if (!chats.has(id) && !options.create) throw new Error('This chat is gone.');
       const draft = { chat: structuredClone(chats.get(id) ?? options.create!), messages: structuredClone(messages.get(id) ?? []), addedIds: [] };
       const result = change(draft);
+      // As the real store does: what it refuses is not kept.
+      validateChat(draft.chat as unknown as Record<string, unknown>);
+      for (const message of draft.messages) validateChatMessage(message as unknown as Record<string, unknown>);
       chats.set(id, draft.chat);
       messages.set(id, draft.messages);
       return structuredClone(result);
@@ -190,9 +194,9 @@ describe('ChatService', () => {
 
   it('shows the words of a start that failed, and does not know one without an answer', async () => {
     const chat = setup();
-    chat.turns.start.mockRejectedValueOnce(new Error('This model does not exist.'));
+    chat.turns.start.mockRejectedValueOnce(new Error('fatal: not a valid object name\n'));
     await chat.send('one');
-    expect(chat.all()[0]).toMatchObject({ state: 'NOT_SENT', detail: 'This model does not exist.' });
+    expect(chat.all()[0]).toMatchObject({ state: 'NOT_SENT', detail: 'fatal: not a valid object name' });
     chat.turns.start.mockRejectedValueOnce(new ChatDeliveryUnknown('No answer.'));
     await chat.send('two');
     expect(chat.all()[1]!.state).toBe('NOT_KNOWN');

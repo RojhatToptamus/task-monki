@@ -44,12 +44,14 @@ const ASKING_RULES: readonly OpenCodePermissionRule[] = [
 ];
 
 /**
- * Nothing here asks: OpenCode ends a turn whose question is declined, and nobody answers one in these turns.
+ * Nothing here asks but for a file that the person gave to the chat, which Task Monki allows: OpenCode ends a turn
+ * whose question is declined, and nobody answers one in these turns.
  * A chat without a task has Task Monki's tools for other chats; no other of these turns gets one.
  */
 const READ_ONLY_RULES: readonly OpenCodePermissionRule[] = [
   ...rules('deny', ['*']),
-  ...rules('allow', ['read', 'glob', 'grep', 'skill', `${CHAT_CLIENT_TOOLS.mcpServerName}_*`])
+  ...rules('allow', ['read', 'glob', 'grep', 'skill', `${CHAT_CLIENT_TOOLS.mcpServerName}_*`]),
+  { action: 'external_directory', resource: '*/attachments/tasks/*', effect: 'ask' }
 ];
 
 /** The person can answer in the Preview conversation: a question, a read outside the worktree, and Task Monki's own tools. */

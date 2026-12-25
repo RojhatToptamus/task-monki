@@ -41,7 +41,7 @@ import {
   taskStandingRules,
   type HandoverConversation
 } from './chatPrompts';
-import { ChatDeliveryUnknown, ChatJoinRefused, ChatStartDeferred, type ChatTurnPort, type ChatTurnState } from './ChatService';
+import { ChatDeliveryUnknown, ChatJoinRefused, ChatStartDeferred, reasonOf, type ChatTurnPort, type ChatTurnState } from './ChatService';
 
 /** What a side chat adds of its own: the Preview's rules, its defaults and the state its agent begins from. */
 export interface SideChatKind {
@@ -189,7 +189,7 @@ export class ChatTurns implements ChatTurnPort {
       if (error instanceof ChatStartDeferred || error instanceof ChatDeliveryUnknown) throw error;
       // Its place was taken meanwhile: the message keeps waiting for the next one.
       if (error instanceof TurnCapacityError) throw new ChatStartDeferred();
-      if (error instanceof ConnectionRefusedError) throw new ChatStartDeferred({ cause: 'SIGNED_OUT', detail: error.message, ...(runtimeId ? { runtimeId } : {}) });
+      if (error instanceof ConnectionRefusedError) throw new ChatStartDeferred({ cause: 'SIGNED_OUT', detail: reasonOf(error), ...(runtimeId ? { runtimeId } : {}) });
       if (error instanceof AgentMutationAmbiguousError || (error instanceof AgentRuntimeDeliveryError && error.delivery === 'AMBIGUOUS')) {
         throw new ChatDeliveryUnknown(error.message);
       }

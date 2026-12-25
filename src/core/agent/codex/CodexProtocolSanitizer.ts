@@ -1,11 +1,10 @@
 import { ATTACHMENT_PATH_OMITTED } from '../../../shared/attachments';
+import { MANAGED_ATTACHMENT_PATH } from '../AgentAttachmentDelivery';
 import { DesignToolProtocolSanitizer } from '../journal/AgentProtocolRedaction';
 import { CODEX_ATTACHMENT_PROMPT_MARKER } from './CodexAttachmentDelivery';
 
 const ATTACHMENT_INPUT_OMITTED = '[Task Monki attachment input omitted]';
 const MCP_TRANSPORT_OMITTED = '[Task Monki MCP transport omitted]';
-const MANAGED_ATTACHMENT_PATH =
-  /[\\/]attachments[\\/](?:tasks|staging|drafts)[\\/]/u;
 
 export class CodexProtocolSanitizer {
   private readonly designTools = new DesignToolProtocolSanitizer();

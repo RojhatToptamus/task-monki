@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../Icon';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
-import { ATTACHMENT_FILE_INPUT_ACCEPT, type AttachmentDraftSnapshot } from '../../../shared/attachments';
+import type { AttachmentDraftSnapshot } from '../../../shared/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery, type ChatReference } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
 import { accessChoices, type AgentCatalog } from '../../model/chat/chatAgents';
@@ -247,7 +247,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
         }} />
       <div className="tm-chat-tools">
         {host.writing?.files ? <>
-          <input ref={files.inputRef} className="task-attachment-input" type="file" multiple accept={ATTACHMENT_FILE_INPUT_ACCEPT} tabIndex={-1} aria-hidden="true" onChange={files.selectFiles} />
+          <input ref={files.inputRef} className="task-attachment-input" type="file" multiple tabIndex={-1} aria-hidden="true" onChange={files.selectFiles} />
           <Tooltip label={props.onAdd?.label ?? 'Add files'} side="top">
             <button type="button" className="tm-iconbtn" aria-label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onClick={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())}><Icon name="attach" /></button>
           </Tooltip>

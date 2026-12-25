@@ -731,7 +731,7 @@ export class TaskManagerService {
       getRun: (runId) => store.getRun(runId),
       worktreePath: async (worktreeId) => (await store.getWorktree(worktreeId))?.worktreePath,
       store: async (runId, changes) => {
-        const run = await this.taskRuntime.updateRun(runId, { changes }, `turn-changes:${runId}:${changes.after}`);
+        const run = await this.taskRuntime.updateRun(runId, { changes }, `turn-changes:${runId}:${changes.at}`);
         this.events.emit({ type: 'run.state.updated', taskId: run.taskId, iterationId: run.iterationId, runId, worktreeId: run.worktreeId,
           payload: { changes }, at: changes.at });
       },

@@ -83,6 +83,7 @@ import { agentServersRequiringLossRecovery } from '../AgentRuntimeRecovery';
 import { LiveRunOutput, splitUtf8Text } from '../runOutput';
 import { TurnCapacityError } from '../AgentOrchestrator';
 import {
+  MANAGED_ATTACHMENT_PATH,
   assertAgentTurnAttachmentSelection,
   completeAttachmentSubmissions,
   type AgentTurnAttachment
@@ -195,6 +196,7 @@ import {
   acpReadPermissionOutcome,
   materializeAcpPermission,
   materializeAcpReadPermission,
+  pathsFromToolCall,
   selectAutomaticAcpPermissionOption
 } from './AcpPermissionPolicy';
 import {
@@ -394,6 +396,8 @@ export interface AcpRuntimeAdapterOptions
    * discovery on PATH.
    */
   bundled?: BundledAcpRuntime;
+  /** The files that the person gave to a task, each by the path of its read-only copy. */
+  taskFilePaths?(taskId: string): Promise<readonly string[]>;
   /** Internal: the connection a connection lane's processes run on. */
   connectionId?: string;
   /** How long a connection's sign-in waits for the person; ten minutes by default. */
@@ -4312,10 +4316,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         })
       : undefined;
     const toolCall = mergeAcpToolCallUpdate(providerItem?.payload, permission.toolCall);
-    const trustedAppTool = correlatedToolCall
+    const tool = correlatedToolCall
       ? this.activeClientTool(run, correlatedToolCall, server.id)
       : undefined;
-    const readAccess = trustedAppTool
+    const trusted = tool ? `Task Monki tool ${tool}` : await this.readsTaskFile(run, toolCall.kind, permission.toolCall) ? 'a file of the task' : undefined;
+    if (!this.isCurrentClientEvent(client, generation, raw)) return;
+    const readAccess = trusted
       ? undefined
       : materializeAcpReadPermission({ toolCall, options: permission.options, session, run });
     const materialized = materializeAcpPermission({
@@ -4323,8 +4329,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       options: permission.options,
       session,
       run,
-      trustedAppTool,
-      allowRemembered: !trustedAppTool && this.profile.allowRememberedPermissions === true
+      ...(trusted ? { trusted } : {}),
+      allowRemembered: !trusted && this.profile.allowRememberedPermissions === true
     });
     if (!this.isCurrentClientEvent(client, generation, raw)) return;
     const automaticOption = readAccess
@@ -7132,6 +7138,14 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     return run.serverInstanceId === providerGeneration && grant?.providerGeneration === providerGeneration
       ? this.taskMonkiClientToolName(run, toolCall)
       : undefined;
+  }
+
+  /** Whether a call reads files that the person gave to this task, and nothing else. */
+  private async readsTaskFile(run: RunRecord, kind: AcpToolCallUpdate['kind'], toolCall: AcpToolCallUpdate): Promise<boolean> {
+    const asked = kind === 'read' ? pathsFromToolCall(toolCall) : [];
+    if (!asked.some((candidate) => MANAGED_ATTACHMENT_PATH.test(candidate))) return false;
+    const given = await this.options.taskFilePaths?.(run.taskId) ?? [];
+    return asked.every((candidate) => given.includes(path.resolve(candidate)));
   }
 
   private taskMonkiClientToolName(run: RunRecord, toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>): string | undefined {

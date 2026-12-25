@@ -1,7 +1,7 @@
 import type { AgentModel } from '../../shared/contracts';
 import { isTaskCreationToken } from '../../shared/contracts';
 import {
-  attachmentKindForFileName,
+  attachmentKind,
   type AttachmentKind
 } from '../../shared/attachments';
 import { modelAcceptsImageAttachments } from './taskAttachmentDraft';
@@ -98,7 +98,7 @@ export function imageAttachmentModelError(
 
 export function ensurePastedFileName(file: File, index: number): File {
   if (
-    attachmentKindForFileName(file.name) ||
+    attachmentKind(file.name, file.size) === 'image' ||
     !['image/png', 'image/jpeg', 'image/webp'].includes(
       file.type.toLocaleLowerCase('en-US')
     )

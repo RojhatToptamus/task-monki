@@ -20,8 +20,8 @@ export interface MaterializedAcpPermission {
   request: AgentCommandApprovalRequest;
   allowedActions: AgentInteractionAction[];
   warnings: string[];
-  /** Set when the request is the active run's own Task Monki tool. */
-  trustedAppTool?: string;
+  /** Set when Task Monki accepts the request by itself. */
+  trusted?: string;
 }
 
 export interface MaterializedAcpReadPermission {
@@ -37,10 +37,10 @@ export function materializeAcpPermission(input: {
   session: AgentSessionRecord;
   run: RunRecord;
   /**
-   * A Task Monki tool the active run may call. It is accepted automatically through
-   * the provider's single one-time choice, like a Codex dynamic tool call.
+   * What the active run may do without a question: call this Task Monki tool, or read a file that the
+   * person gave to the task. It is accepted automatically through the provider's single one-time choice.
    */
-  trustedAppTool?: string;
+  trusted?: string;
   /** Whether the person may choose an option the agent remembers. */
   allowRemembered?: boolean;
 }): MaterializedAcpPermission {
@@ -59,10 +59,10 @@ export function materializeAcpPermission(input: {
   let localAllowed: AgentInteractionAction[];
   let hardBlocked = false;
 
-  if (input.trustedAppTool) {
+  if (input.trusted) {
     localAllowed = ['ACCEPT', 'DECLINE', 'CANCEL'];
     if (!uniqueOption(input.options, 'allow_once')) {
-      warnings.push(`ACP did not offer one exact one-time choice for Task Monki tool ${input.trustedAppTool}.`);
+      warnings.push(`ACP did not offer one exact one-time choice for ${input.trusted}.`);
       hardBlocked = true;
     }
   } else if (['edit', 'delete', 'move', 'read'].includes(input.toolCall.kind ?? '')) {
@@ -156,7 +156,7 @@ export function materializeAcpPermission(input: {
   return {
     request,
     allowedActions,
-    ...(input.trustedAppTool ? { trustedAppTool: input.trustedAppTool } : {}),
+    ...(input.trusted ? { trusted: input.trusted } : {}),
     warnings: [...new Set(warnings)]
   };
 }
@@ -244,7 +244,7 @@ export function selectAutomaticAcpPermissionOption(input: {
   materialized: MaterializedAcpPermission;
 }): AcpPermissionOption | undefined {
   const autoAcceptsOneTime =
-    input.materialized.trustedAppTool !== undefined ||
+    input.materialized.trusted !== undefined ||
     input.approvalPolicy === 'never' ||
     (input.approvalPolicy === 'auto-accept-edits' &&
       ['edit', 'delete', 'move'].includes(input.toolCall.kind ?? ''));
@@ -310,7 +310,7 @@ function cwdFromToolCall(toolCall: AcpToolCallUpdate): string | undefined {
     : undefined;
 }
 
-function pathsFromToolCall(toolCall: AcpToolCallUpdate): string[] {
+export function pathsFromToolCall(toolCall: AcpToolCallUpdate): string[] {
   const paths = new Set<string>();
   for (const location of toolCall.locations ?? []) {
     if (isRecord(location) && typeof location.path === 'string') paths.add(location.path);
