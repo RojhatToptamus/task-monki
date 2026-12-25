@@ -1,5 +1,5 @@
 import type { ChatCommand } from '../../shared/chat';
-import { AGENT_CLOSED_REASON, TURN_LOST_EVENT } from '../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../shared/turnFailure';
 import { HostError } from '../../shared/host/errors';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
@@ -422,6 +422,8 @@ export interface StartOrchestratedReview {
 export class AgentOrchestrator implements AgentRuntimeCoordinator {
   private startQueue: Promise<void> = Promise.resolve();
   private persistedServerOwnershipReconciled = false;
+  /** Turns that an earlier start of the app left unfinished. */
+  private leftRunIds: ReadonlySet<string> = new Set();
   private readonly interactions: AgentInteractionService;
   private readonly runtimes: AgentRuntimeRegistry;
   private readonly taskRuntime: TaskAgentRuntimeAccess;
@@ -502,7 +504,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const run = await this.taskRuntime.getRun(runId);
     if (!run || !['RECOVERY_REQUIRED', 'LOST'].includes(run.status)) return;
     if (run.status === 'RECOVERY_REQUIRED') {
-      const terminalReason = reason ?? run.terminalReason ?? AGENT_CLOSED_REASON;
+      const terminalReason = this.leftRunIds.has(run.id) ? APP_CLOSED_REASON : reason ?? run.terminalReason ?? AGENT_CLOSED_REASON;
       const ended = await this.taskRuntime.applyTaskRuntimeEventIfRunStatus(
         createDomainEvent({
           type: 'AGENT_RUN_FAILED',
@@ -1713,6 +1715,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const firstStart = !this.persistedServerOwnershipReconciled;
     await this.reconcilePersistedServerOwnership();
     const persisted = await this.runtimeStore.snapshot();
+    if (firstStart) this.leftRunIds = new Set(persisted.runs.filter((run) => !isTerminalRuntimeRun(run.status)).map((run) => run.id));
     const abandonedTransientRunIds = firstStart
       ? persisted.runs.filter((run) => isTransientRuntimeOwner(run.owner) && !isTerminalRuntimeRun(run.status)).map((run) => run.id)
       : [];

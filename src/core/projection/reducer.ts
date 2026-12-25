@@ -246,6 +246,8 @@ export function reduceRun(run: RunRecord, event: DomainEvent): RunRecord {
         terminalReason:
           getString(event.payload, 'terminalReason') ??
           getString(event.payload, 'signal') ??
+          // A turn whose program ended under it was cut by that, and not by anyone's Stop.
+          (run.status === 'RECOVERY_REQUIRED' ? run.terminalReason : undefined) ??
           'interrupted'
       };
     case 'ARTIFACT_CREATED':

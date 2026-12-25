@@ -50,6 +50,7 @@ export function taskStandingRules(input: {
     `Folder: ${worktree.worktreePath}. Branch: ${worktree.branchName}, from ${worktree.baseRef ?? worktree.baseSha}.`,
     worktree.ownership === 'EXTERNAL' ? EXTERNAL_CHECKOUT_CONTEXT : undefined,
     'Change files only in this folder. Do not commit, push, merge, close pull requests, or change remotes or repository settings. The person does that in the app.',
+    'If the person asks for a change, make it before you end your turn. Say that something is done only after you did it, and that it works only after you ran it.',
     BLOCK_RULE,
     input.chatTools ? CHAT_TOOLS_RULE : undefined,
     input.task.agentProfile ? `\n${buildAgentProfileGuidance(input.task.agentProfile)}` : undefined

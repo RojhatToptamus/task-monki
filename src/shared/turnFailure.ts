@@ -48,6 +48,7 @@ export function turnFailure(run: Pick<RunRecord, 'status' | 'terminalReason' | '
   if (!['FAILED', 'INTERRUPTED', 'LOST', 'RECOVERY_REQUIRED'].includes(run.status)) return undefined;
   const detail = run.terminalReason?.trim() || undefined;
   if (detail === APP_CLOSED_REASON) return { cause: 'APP_CLOSED' };
+  if (detail === AGENT_CLOSED_REASON) return { cause: 'AGENT_CLOSED' };
   if (detail === AGENT_ENDED_REASON) return { cause: 'NO_REPLY' };
   if (run.status === 'INTERRUPTED') return { cause: 'STOPPED' };
   const words = { ...(detail ? { detail } : {}) };

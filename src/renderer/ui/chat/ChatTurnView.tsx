@@ -202,7 +202,9 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
   const { run, working, failure, answer } = turn;
   const changes = run.changes && run.changes.files > 0 ? run.changes : undefined;
   const words = failure ? failureWords(failure, agent, { time }) : undefined;
-  const step = words?.step === 'CONTINUE' && onContinue ? { label: 'Continue', act: onContinue }
+  // Words that perhaps never arrived are sent again from their own line: going on without them would lose them.
+  const unread = turn.message?.state === 'NOT_KNOWN' || turn.message?.state === 'NOT_SENT';
+  const step = words?.step === 'CONTINUE' && onContinue && !unread ? { label: 'Continue', act: onContinue }
     : words?.step === 'SIGN_IN' && host.signIn ? { label: 'Sign in', act: host.signIn }
       : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
   const branch = onBranch && !working && answer;

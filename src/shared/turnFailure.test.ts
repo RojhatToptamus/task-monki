@@ -16,7 +16,7 @@ describe('why a turn ended badly', () => {
     ['Sign in with your own Codex, then retry.', 'SIGNED_OUT'],
     ['The model gpt-9 does not exist.', 'MODEL_NOT_FOUND'],
     ['stream disconnected before completion', 'NO_NETWORK'],
-    [AGENT_CLOSED_REASON, 'AGENT_CLOSED'],
+    ['The process exited with code 1', 'AGENT_CLOSED'],
     ['The tests could not run.', 'OTHER']
   ] as const)('reads "%s" as %s and keeps the words', (words, cause) => {
     expect(failed(words)).toEqual({ cause, detail: words });
@@ -24,7 +24,9 @@ describe('why a turn ended badly', () => {
 
   it('knows a stop, the app\'s own end and a lost agent without words, and nothing of a turn that ended well', () => {
     expect(failed('interrupted', 'INTERRUPTED')).toEqual({ cause: 'STOPPED' });
+    // An agent can call a turn interrupted whose program ended under it.
     expect(failed(APP_CLOSED_REASON, 'INTERRUPTED')).toEqual({ cause: 'APP_CLOSED' });
+    expect(failed(AGENT_CLOSED_REASON, 'INTERRUPTED')).toEqual({ cause: 'AGENT_CLOSED' });
     expect(failed(undefined, 'LOST')).toEqual({ cause: 'AGENT_CLOSED' });
     expect(failed('Done.', 'COMPLETED')).toBeUndefined();
   });

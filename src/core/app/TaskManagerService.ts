@@ -7173,7 +7173,6 @@ async function validFolder(folderPath: string): Promise<RepositoryPreflight> {
   return preflight;
 }
 
-/** What holds the waiting messages of a chat whose turn ended badly. */
 /** "Rounding (branch)", then "Rounding (branch 2)": each branch has a name of its own. */
 function branchTitle(title: string, taken: readonly string[]): string {
   const stem = title.replace(/ \(branch(?: \d+)?\)$/u, '');
@@ -7183,6 +7182,7 @@ function branchTitle(title: string, taken: readonly string[]): string {
   }
 }
 
+/** What holds the waiting messages of a chat whose turn ended badly. */
 function chatPauseAfter(run: RunRecord): Omit<ChatPause, 'at'> {
   const failure = turnFailure(run);
   const words = failure?.detail ? { detail: failure.detail } : {};
