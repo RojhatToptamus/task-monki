@@ -1,3 +1,4 @@
+import { ATTACHMENT_PATH_OMITTED } from '../../../shared/attachments';
 import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import { clientToolDoneLabel } from '../../../shared/clientTools';
 import type { AgentUsageSnapshotRecord, InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
@@ -215,7 +216,7 @@ const OBJECT_LIMIT = 60;
 
 /** The object of a step as a line can hold it: a command's first line, without the way to its folder. */
 function objectOf(detail: string | undefined, kind: string | undefined): string | undefined {
-  let text = detail?.split('\n')[0]?.trim();
+  let text = detail?.split('\n')[0]?.replaceAll(ATTACHMENT_PATH_OMITTED, 'an attached file').trim();
   if (!text) return undefined;
   if (kind === 'command') text = text.replace(/^cd\s+\S+\s*&&\s*/u, '');
   return text.length > OBJECT_LIMIT ? `${text.slice(0, OBJECT_LIMIT - 1).trimEnd()}…` : text;

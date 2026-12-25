@@ -4912,6 +4912,7 @@ function runtimeRunUpdate(
   const taskDetails = { ...(existing.taskDetails ?? { eventCount: 0 }) };
   let taskDetailsChanged = false;
   for (const [taskKey, runtimeKey] of [
+    ['chatId', 'chatId'],
     ['changes', 'changes'],
     ['retryOfRunId', 'retryOfRunId'],
     ['continuedFromRunId', 'continuedFromRunId'],
