@@ -72,7 +72,7 @@ export function runnerTaskBlock(place: RunnerPlace, title: string, prompt: strin
   if (title.trim().length > LINK_LIMITS.titleCharacters) return 'Title too long';
   if (prompt.trim().length > LINK_LIMITS.instructionCharacters) return 'Description too long';
   // Beside an issue the instructions are optional: the platform's text says what to do.
-  return options.promptOptional && title.trim() ? undefined : taskTextBlock(title, prompt);
+  return options.promptOptional && title.trim() ? undefined : taskTextBlock(prompt);
 }
 
 /**

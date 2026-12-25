@@ -66,6 +66,7 @@ import { SoftwareUpdateNotice } from '../SoftwareUpdateNotice';
 import { ProgramDownloadNotices } from '../ProgramDownloadNotices';
 import { downloadsStore } from '../../api/downloads';
 import type { DetailTab } from '../TaskDetail';
+import { taskGoal } from '../../../shared/promptTemplates';
 import type { TaskRef } from '../useTaskActions';
 import { useTaskDeletion } from '../useTaskDeletion';
 import { useTaskDraftStore } from '../useTaskDraftStore';
@@ -125,7 +126,7 @@ export interface LocalNavigation {
   /** Opens a task of This computer's on its page; Back returns the focus to `trigger`. */
   showTask(taskId: string, options?: { trigger?: HTMLElement; tab?: DetailTab }): void;
   /** Shows the task New task made; the next draft starts afresh unless the task used its own text. */
-  showCreated(taskId: string, options: { clearDraft: boolean }): void;
+  showCreated(taskId: string, options: { clearDraft: boolean; tab?: DetailTab }): void;
   /** A task of This computer's is gone: its page closes, and Forward forgets it. */
   forgetTask(taskId: string): void;
   showView(view: AppView): void;
@@ -523,13 +524,19 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       void updateAppSettings({ selectedRepositoryId: repositoryId });
     }
   };
-  const createTask = async (input: CreateTaskRequest) => {
+  const createTask = async (input: CreateTaskRequest, { start }: { start: boolean }) => {
     try {
       const created = await ops.createTask(input);
       rememberRepository(input.repositoryId);
+      // The task is made, whatever comes of its first message, which waits in its chat then.
+      if (start) {
+        await ops.sendChatMessage({
+          taskId: created.id, id: crypto.randomUUID(), text: taskGoal(created), ...(created.initialAttachmentIds?.length ? { attachmentIds: created.initialAttachmentIds } : {})
+        }).catch((caught: unknown) => reportActionError(caught, 'The work did not start.'));
+      }
       await taskDataCoordinator.refreshBoard();
       // A task from an issue used its own text, so the New work draft stays.
-      nav.showCreated(created.id, { clearDraft: !input.issue });
+      nav.showCreated(created.id, { clearDraft: !input.issue, ...(start ? { tab: 'agent' } : {}) });
     } catch (caught) {
       reportActionError(caught, 'Could not create task.');
       throw caught;

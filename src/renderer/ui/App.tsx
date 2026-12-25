@@ -257,11 +257,11 @@ export function App({ platform }: { platform: Platform }) {
       showTask: (taskId, options) => {
         if (localHostId) showTask({ hostId: localHostId, taskId, ...(options?.tab ? { tab: options.tab } : {}) }, options?.trigger);
       },
-      showCreated: (taskId, { clearDraft }) => {
+      showCreated: (taskId, { clearDraft, tab }) => {
         if (!localHostId) return;
         taskNavigationReturnFocusRef.current = newTaskButtonRef.current;
         if (clearDraft) setNewTaskTextDraft(NO_DRAFT);
-        showTask({ hostId: localHostId, taskId });
+        showTask({ hostId: localHostId, taskId, ...(tab ? { tab } : {}) });
       },
       forgetTask: (taskId) => {
         const gone = <T extends { hostId?: string; taskId: string }>(task: T | undefined) =>

@@ -82,6 +82,7 @@ import { folderWorkProvider } from '../model/remoteWork';
 import type { HubAccount } from '../api/platform/platform';
 import { unanswered } from '../api/hubHost';
 import type { HubSession } from './team/useHubSession';
+import { chatTitleFrom } from '../../shared/chat';
 import { creationUnconfirmed, localBlock } from '../model/newTaskReasons';
 import { runnerTaskCreation, type CreatedTask, type RunnerTaskCreation } from '../model/runnerTaskCreation';
 import { runnerTaskBlock, type RunnerPlace } from '../model/runnerTask';
@@ -164,7 +165,8 @@ interface NewTaskPanelProps {
    * and holds Create with that reason; nothing falls back, and choosing one that is on releases it.
    */
   agentOff?(runtimeId: string): string | undefined;
-  onCreate?(input: CreateTaskRequest): Promise<void>;
+  /** `start`: its first turn begins at once. */
+  onCreate?(input: CreateTaskRequest, options: { start: boolean }): Promise<void>;
   onImport?(input: ImportTaskRequest): Promise<void>;
   onListExistingWorktrees?(repositoryId: string): Promise<ExistingWorktree[]>;
   onPreviewImport?(input: PreviewImportRequest): Promise<ImportPreview>;
@@ -427,6 +429,7 @@ export function NewTaskPanel({
   const expanded = expandedPreference && source === 'new';
   const panelRef = useRef<HTMLFormElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const startsRef = useRef(false);
   const submittingRef = useRef(false);
   const activeRefinementRef = useRef<
     { requestId: string; inputFingerprint: string; cancel(): Promise<void> } | undefined
@@ -633,9 +636,12 @@ export function NewTaskPanel({
   // What the person may not change now, wherever the task goes.
   const locked = onRunner ? isSubmitting || isRefining || creationOutcomeUnknown : composerLocked;
   // The submit's label and its busy label in one cell, so its width holds (DESIGN.md 6.3); busy once the wait lasts.
+  const newTitle = title.trim() || chatTitleFrom(prompt);
+  // New work and an issue on This computer can begin at once, where the agent runs.
+  const startsHere = !onRunner && (source === 'new' || source === 'issue') && !creationOutcomeUnknown;
   const submitLabels: [string, string] = importing ? ['Import', 'Importing…']
     : source === 'pull' && !(onRunner && creationOutcomeUnknown) ? ['Open', 'Opening…']
-      : [creationOutcomeUnknown ? 'Retry creation' : 'Create task', 'Creating…'];
+      : startsHere ? ['Start work', 'Starting…'] : [creationOutcomeUnknown ? 'Retry creation' : 'Create task', 'Creating…'];
   const submitLabel = <StackedLabel shown={submitPending ? submitLabels[1] : submitLabels[0]} labels={submitLabels} centred />;
   const chooseRemote = (item: RemoteWorkSummary | undefined) => {
     setRemoteSelected(item);
@@ -709,7 +715,7 @@ export function NewTaskPanel({
   const agentHeld = onRunner ? undefined : agentOff?.(runtimeId);
   const macReason = onRunner || isSubmitting || creationOutcomeUnknown || noConnection ? undefined
     : source === 'new' || (source === 'issue' && !remoteDisabledReason && !remoteSelected?.existingTaskId) ? agentHeld ?? localBlock(
-      source === 'new' ? { title, prompt } : undefined, {
+      source === 'new' ? { prompt } : undefined, {
         repositoryChosen: localOffered,
         refining: isRefining,
         models: modelDiscoveryStatus !== 'idle' ? modelDiscoveryStatus : modelCatalogFailed ? 'failed' : 'idle',
@@ -767,6 +773,8 @@ export function NewTaskPanel({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    // Create task alone leaves the start for later; every other way to send the form starts the work.
+    startsRef.current = startsHere && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'create';
     if (submittingRef.current) {
       return;
     }
@@ -851,7 +859,7 @@ export function NewTaskPanel({
         await onCreate?.({
           ...(source === 'issue' && remoteSelected
             ? { title: effectiveRemoteTitle, prompt: issuePrompt, issue: remoteSelected.ref }
-            : { title, prompt }),
+            : { title: newTitle, prompt }),
           agentProfileId,
           repositoryId,
           creationToken: getOrCreateTaskCreationToken(taskCreationTokenRef),
@@ -864,7 +872,7 @@ export function NewTaskPanel({
             ...permissionSettings
           },
           runtimeId: runtimeId || undefined
-        });
+        }, { start: startsRef.current });
         created = true;
         writeTaskPlace(row.key, THIS_COMPUTER_PLACE);
       } catch (caught) {
@@ -916,7 +924,7 @@ export function NewTaskPanel({
           : await runnerHub.create(placeRunner!.hostId, remoteKind && remoteSelected ? {
             title: effectiveRemoteTitle, prompt: remoteKind === 'ISSUE' ? issuePrompt : '', repositoryId, repositoryName,
             ...(remoteKind === 'ISSUE' ? { issue: remoteSelected.ref.number } : { pullRequest: remoteSelected.ref.number }), ...chosen
-          } : { title, prompt, repositoryId, repositoryName, ...chosen });
+          } : { title: newTitle, prompt, repositoryId, repositoryName, ...chosen });
       created = true;
       await runner.onCreated(task);
     } catch (caught) {
@@ -1095,7 +1103,7 @@ export function NewTaskPanel({
     isRefining ||
     modelDiscoveryStatus !== 'idle' ||
     modelCatalogFailed ||
-    (source === 'issue' ? Boolean(remoteDisabledReason) : !title.trim() || !prompt.trim()) ||
+    (source === 'issue' ? Boolean(remoteDisabledReason) : !prompt.trim()) ||
     !localOffered ||
     !runtimeId ||
     (!selectedModel && !canDeferModelSelection) ||
@@ -1339,6 +1347,7 @@ export function NewTaskPanel({
                 id="task-title"
                 ref={titleInputRef}
                 value={source === 'issue' ? effectiveRemoteTitle : title}
+                placeholder={source === 'issue' ? undefined : 'Named by its first words'}
                 onChange={(event) => source === 'issue' ? setRemoteTitle(event.target.value) : updateTitle(event.target.value)}
                 disabled={locked}
               />
@@ -1478,7 +1487,7 @@ export function NewTaskPanel({
           </p> : noConnection ? <p id="new-task-reason" className="tm-form-reason" role="status">Connect an AI account to start.</p>
           : macReason ? <p id="new-task-reason" className="tm-form-reason" role="status">{macReason}</p>
           : !createDisabled && !creationOutcomeUnknown ? (
-            <span className="newtask-modal__hint" aria-hidden="true"><kbd>{SUBMIT_SHORTCUT}</kbd> to create</span>
+            <span className="newtask-modal__hint" aria-hidden="true"><kbd>{SUBMIT_SHORTCUT}</kbd> {startsHere ? 'to start' : 'to create'}</span>
           ) : null}
           <div className="newtask-modal__footer-actions">
             <button
@@ -1506,7 +1515,13 @@ export function NewTaskPanel({
             ) : null
             : noConnection && openConnections ? (
               <button type="button" className="primary-button" onClick={() => openConnections(runtimeId)}>Connect an agent</button>
-            ) : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <button
+            ) : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
+            {startsHere ? (
+              <button type="submit" value="create" className="outline-button" disabled={createDisabled || isSubmitting}
+                aria-describedby={macReason || noConnection ? 'new-task-reason' : undefined}
+                aria-label={row ? `Create task in ${row.name}` : 'Create task'}>Create task</button>
+            ) : null}
+            <button
               className="primary-button"
               type="submit"
               disabled={createDisabled && !isSubmitting}
@@ -1514,13 +1529,13 @@ export function NewTaskPanel({
               aria-keyshortcuts="Meta+Enter Control+Enter"
               aria-describedby={macReason || noConnection ? 'new-task-reason' : undefined}
               aria-label={
-                creationOutcomeUnknown ? undefined : importing ? 'Import' : source === 'pull' ? `Open ${remoteWorkNoun(remoteProvider, 'PULL_REQUEST')}` : row
+                creationOutcomeUnknown ? undefined : importing ? 'Import' : startsHere ? row ? `Start work in ${row.name}` : 'Start work' : source === 'pull' ? `Open ${remoteWorkNoun(remoteProvider, 'PULL_REQUEST')}` : row
                   ? `Create task in ${row.name}`
                   : 'Create task'
               }
             >
               {submitLabel}
-            </button> : null}
+            </button></> : null}
           </div>
         </footer>
       </form>
