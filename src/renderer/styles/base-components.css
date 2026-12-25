@@ -106,15 +106,14 @@ svg.tm-icon [data-solid] {
   }
 }
 
-/* A provider's official mark (DESIGN.md 8.3): its owner's file for the surface's mode, never
-   recoloured, in an icon's box. Zero specificity, so a slot's own rule (a chip's mark) sizes and
-   shows it as it does an icon. */
-:where(.tm-provider-mark) {
+/* An agent's mark (DESIGN.md 8.3): its owner's file for the surface's mode, never recoloured, in an
+   icon's box. */
+.tm-provider-mark {
   display: inline-block;
   flex: none;
-  width: var(--provider-mark-size);
-  height: var(--provider-mark-size);
-  /* Centred on both axes in its box, at 13 and at 16, whatever the file's canvas. */
+  width: 16px;
+  height: 16px;
+  /* Centred on both axes in its box, whatever the file's canvas. */
   background: var(--provider-mark-light) 50% 50% / var(--provider-mark-scale) auto no-repeat;
   vertical-align: middle;
 }
@@ -129,7 +128,7 @@ svg.tm-icon [data-solid] {
   }
 }
 
-/* An agent's name led by its provider's mark, 8px apart (DESIGN.md 8.3): the name sets the
+/* An agent's name led by its mark, 8px apart (DESIGN.md 8.3): the name sets the
    baseline its row aligns to, and the mark centres on the name's line. */
 .tm-agent-name {
   display: inline-flex;

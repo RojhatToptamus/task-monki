@@ -84,9 +84,16 @@ export interface AgentOption {
 }
 
 /** Each agent's name. A page without a list of the agents, such as a task on a runner, reads it here too. */
-export const AGENT_NAMES: Readonly<Record<AgentRuntimeId, string>> = {
+export const AGENT_NAMES = {
   codex: 'Codex', 'claude-agent-acp': 'Claude', opencode: 'OpenCode', 'grok-acp': 'Grok', 'antigravity-acp': 'Antigravity'
-};
+} as const;
+
+/** The agents that Task Monki runs. */
+export type AgentId = keyof typeof AGENT_NAMES;
+
+export function isAgentId(id: AgentRuntimeId | undefined): id is AgentId {
+  return id !== undefined && Object.hasOwn(AGENT_NAMES, id);
+}
 
 export interface AgentRuntimeDescriptor {
   id: AgentRuntimeId;
@@ -97,10 +104,7 @@ export interface AgentRuntimeDescriptor {
   lifecycleScope: AgentRuntimeLifecycleScope;
   /** EAGER runtimes are prepared at app startup; ON_DEMAND runtimes only perform passive discovery until selected or recovered. */
   startupPolicy?: AgentRuntimeStartupPolicy;
-  /**
-   * Who bills its plan and its keys, named in billing lines alone: "OpenAI", its plan "ChatGPT".
-   * The provider also picks the official mark beside the agent's name (`ProviderMark`).
-   */
+  /** Who bills its plan and its keys, named in billing lines alone: "OpenAI", its plan "ChatGPT". */
   billing?: { provider: string; plan?: string };
   /** Its ways of connecting, in the card's order. */
   ways: AgentWay[];

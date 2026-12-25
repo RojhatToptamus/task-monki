@@ -87,7 +87,6 @@ import { PointedContext } from './TaskRequests';
 import { withPointedElement } from '../../shared/pointedInstruction';
 import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
-import { ProviderMark } from './ProviderMark';
 import { chosenSettings } from '../model/chat/chatAgents';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
@@ -2137,7 +2136,7 @@ export function TaskDetail(props: TaskDetailProps) {
         <PropRow label="Driver" value={nameOf(team.entry.driver) ?? 'None'} />
         {team.entry.createdBy ? <PropRow label="Created by" value={nameOf(team.entry.createdBy)} /> : null}
       </> : null}
-      <PropRow label="Agent" value={<span className="tm-agent-name"><ProviderMark agent={taskAgent} size={13} />{runtimeName}</span>} />
+      <PropRow label="Agent" value={runtimeName} />
       {/* A setting's companion (effort, network) follows it in muted ink. */}
       <PropRow label="Model" value={<>{model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
         <span className="tm-props__sub">{humanizeEnum(effort)} effort</span></>} />

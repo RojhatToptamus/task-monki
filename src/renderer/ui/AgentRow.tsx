@@ -11,6 +11,7 @@ import {
   type ConnectionAction,
   type DeclaredAgent
 } from '../model/connections';
+import { isAgentId } from '../../shared/agent';
 import type { ProgramDownload } from '../../shared/programs';
 import { groupedCode } from '../model/formatting';
 import { ActionMenu } from './ActionMenu';
@@ -95,9 +96,9 @@ export function ConfirmStep({ confirm, onClose }: { confirm: Confirmation | unde
   ) : null}</Presence>;
 }
 
-/** An agent's name led by its provider's mark (DESIGN.md 8.3), the label of its row. */
+/** An agent's name led by its mark (DESIGN.md 8.3), the label of its row. */
 export function AgentName({ agent }: { agent: DeclaredAgent }) {
-  return <span className="tm-agent-name"><ProviderMark agent={agent} keepsPlace />{agent.displayName}</span>;
+  return <span className="tm-agent-name">{isAgentId(agent.id) ? <ProviderMark agentId={agent.id} /> : null}{agent.displayName}</span>;
 }
 
 /**

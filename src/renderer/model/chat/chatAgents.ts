@@ -1,4 +1,4 @@
-import { AGENT_NAMES } from '../../../shared/agent';
+import { AGENT_NAMES, isAgentId } from '../../../shared/agent';
 import type { AgentExecutionPolicyPreset, AgentExecutionSettings, AgentModel, AgentRuntimeState } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
@@ -46,7 +46,7 @@ export const SHORT_MODEL_LIST = 12;
 export const RECENT_MODELS = 3;
 
 export function agentName(catalog: Pick<AgentCatalog, 'runtimes'> | undefined, runtimeId: string): string {
-  return catalog?.runtimes.find((runtime) => runtime.preflight.runtime.id === runtimeId)?.preflight.runtime.displayName ?? AGENT_NAMES[runtimeId] ?? 'The agent';
+  return catalog?.runtimes.find((runtime) => runtime.preflight.runtime.id === runtimeId)?.preflight.runtime.displayName ?? (isAgentId(runtimeId) ? AGENT_NAMES[runtimeId] : 'The agent');
 }
 
 function readiness(catalog: AgentCatalog, runtime: AgentRuntimeState) {

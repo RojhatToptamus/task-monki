@@ -3,6 +3,7 @@ import type { ConnectionKind } from '../../../shared/connections';
 import { claudeAccountOfStatus, grokAccountOfModels, type AcpConnectionAccount } from './AcpConnectionAccounts';
 import {
   AGENT_NAMES,
+  type AgentId,
   type AgentCapability,
   type AgentModel,
   type AgentRuntimeCapabilities,
@@ -194,11 +195,11 @@ export type AcpApprovalPolicy = 'on-request' | 'auto-accept-edits' | 'never';
 const OWN_LOGIN_ONLY: AgentRuntimeDescriptor['ways'] = [{ kind: 'system', way: 'OWN_LOGIN' }];
 
 const descriptor = (
-  id: AgentRuntimeId,
+  id: AgentId,
   declared: Pick<AgentRuntimeDescriptor, 'billing' | 'ways' | 'options'> = { ways: OWN_LOGIN_ONLY }
 ): AgentRuntimeDescriptor => ({
   id,
-  displayName: AGENT_NAMES[id]!,
+  displayName: AGENT_NAMES[id],
   kind: 'ACP_AGENT',
   transport: 'STDIO',
   lifecycleScope: 'APPLICATION',
