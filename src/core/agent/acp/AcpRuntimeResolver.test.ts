@@ -7,6 +7,7 @@ import {
   ANTIGRAVITY_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE,
   GROK_ACP_PROFILE,
+  OPENCODE_ACP_PROFILE,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
 import { AgentNotDownloadedError } from '../agentVersion';
@@ -94,6 +95,12 @@ describe('ACP runtime resolution', () => {
         help: 'Usage: agy acp [flags]\n\nStart the Agent Client Protocol (ACP) stdio server\n\nFlags:\n  --cli_dir_name    Subdirectory under app_data_dir for CLI settings and logs'
       },
       {
+        label: 'OpenCode',
+        profile: OPENCODE_ACP_PROFILE,
+        version: 'opencode v2.6.7',
+        help: 'DESCRIPTION\n  Start an Agent Client Protocol server\n\nUSAGE\n  opencode acp [flags]\n\nFLAGS\n  --login    Run auth login instead of starting the server'
+      },
+      {
         label: 'Claude Agent ACP',
         profile: CLAUDE_AGENT_ACP_PROFILE,
         version: '0.59.0',
@@ -151,6 +158,22 @@ describe('ACP runtime resolution', () => {
       code: 'RUNTIME_TOO_OLD',
       message: 'This Grok is older than Task Monki supports. Choose another executable in Settings › Agents.'
     });
+  });
+
+  it('refuses OpenCode 1 with the step that replaces it, on the PATH and named', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-resolver-'));
+    temporaryDirectories.push(directory);
+    const version1 = await writeNodeExecutable(directory, 'opencode', exactProbeScript(
+      OPENCODE_ACP_PROFILE, '1.18.34', 'opencode acp\n\nstart ACP (Agent Client Protocol) server\n\nOptions:\n  --cwd  working directory  [string]'
+    ));
+    const onPath = { ...OPENCODE_ACP_PROFILE, executableCandidates: [version1] };
+
+    await expect(resolveAcpRuntime(onPath, { cwd: directory, downloadedExecutable: () => undefined })).rejects.toThrow(
+      'Your OpenCode 1.18.34 is older than Task Monki supports. Download OpenCode in Settings › Agents.'
+    );
+    await expect(resolveAcpRuntime(OPENCODE_ACP_PROFILE, { cwd: directory, executable: version1 })).rejects.toThrow(
+      'This OpenCode is older than Task Monki supports. Choose another executable in Settings › Agents.'
+    );
   });
 
   it('rejects an explicitly configured executable when only its version probe succeeds', async () => {

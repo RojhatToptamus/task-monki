@@ -781,9 +781,8 @@ function validateInteractions(state: StoreState): void {
     if (request.requestRawMessage.direction !== 'INBOUND') invalid('interactionRequests');
     if (request.responseRawMessage !== undefined) {
       protocolReference(request.responseRawMessage, 'interactionRequests.responseRawMessage');
-      // ACP/Codex persist the outbound protocol response, while OpenCode
-      // persists the provider's inbound HTTP acknowledgement after the
-      // outbound mutation is journaled. Both are valid response evidence.
+      // The outbound protocol response. OpenCode 1 left its server's inbound
+      // acknowledgement here instead, and both stay valid response evidence.
     }
     timestamp(request, 'requestedAt', 'interactionRequests');
     optionalTimestamp(request, 'respondedAt', 'interactionRequests');

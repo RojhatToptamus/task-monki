@@ -70,6 +70,7 @@ import {
 import { sensitiveEnvironmentValues } from '../ProviderEnvironmentPolicy';
 import {
   appendRuntimeDiagnostic,
+  consentRequiredReadiness,
   createRuntimeReadiness,
   errorDiagnostic,
   infoDiagnostic,
@@ -114,6 +115,7 @@ import {
 } from './AcpElicitation';
 import {
   AcpAmbiguousMutationError,
+  AcpRpcError,
   type AcpRpcClient,
   type AcpRpcResult
 } from './AcpRpcClient';
@@ -138,14 +140,17 @@ import {
   type PreparedAcpAttachmentDelivery
 } from './AcpAttachmentDelivery';
 import type { AcpNativeSessionState } from './AcpNativeSession';
-import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from '../agentVersion';
+import { holdsOpenCode1Data } from './AcpOpenCodeData';
+import { AgentConsentRequiredError, AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from '../agentVersion';
 import type { ProgramName } from '../../programs/ProgramDownloads';
 import { ConnectionProcesses, MAX_CONNECTION_PROCESSES, type ConnectionProcessLane } from '../connectionProcesses';
 import {
   acpCapabilities,
   acpDesignSupport,
   acpImageInputSupport,
+  acpModelIdentity,
   acpModelInputModalities,
+  acpModelValue,
   defaultAcpModel,
   type AcpConnectionLaunchContract,
   type AcpRuntimeProfile
@@ -248,6 +253,9 @@ const MAX_STREAM_OUTPUT_APPEND_ATTEMPTS = 3;
 const MAX_STREAM_CREDENTIAL_CARRY_BYTES = 64 * 1024;
 const MAX_STARTUP_EVENTS = 256;
 const MAX_STARTUP_EVENT_BYTES = 4 * 1024 * 1024;
+/** An agent that adds a model to its list with every answer ends here. */
+const MAX_PROBED_MODELS = 2_000;
+const JSON_RPC_INVALID_PARAMS = -32602;
 
 /** A model one temporary session offered, with the effort selector it showed for that model. */
 interface AcpDiscoveredModel {
@@ -457,6 +465,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   >();
   private readonly interruptCompletionTimeoutMs: number;
   private configuredExecutable?: string;
+  /** The person agreed to what the profile's `consent` names. */
+  private consented = false;
   private runtimeReconfigurationPending = false;
   private runtimeResetTimer?: NodeJS.Timeout;
   private runtimeQuarantinePromise?: Promise<void>;
@@ -836,35 +846,45 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   /**
    * Each model's efforts in a temporary session: the model selected in turn, and the efforts its
-   * `thought_level` selector then offers, without a provider's own "default" sentinel.
+   * `thought_level` selector then offers, without a provider's own "default" sentinel. An agent can change its
+   * list meanwhile, as OpenCode does once it has read its own again: the list in its last answer counts.
    */
   private async probeSessionModelEfforts(
     client: AcpRpcClient,
     state: AcpNativeSessionState,
-    selector: Extract<AcpSessionConfigOption, { type: 'select' }>,
-    models: Array<{ value: string; name: string }>
+    selectorId: string
   ): Promise<AcpDiscoveredModel[]> {
     let configOptions = state.configOptions;
-    const probed: AcpDiscoveredModel[] = [];
-    for (const model of models) {
-      if (configOptions.find((option) => option.id === selector.id)?.currentValue !== model.value) {
-        const response = await this.requestBoundedMutation<unknown>(
-          client,
-          'session/set_config_option',
-          { sessionId: state.sessionId, configId: selector.id, value: model.value },
-          `The outcome of selecting ${model.value} in a temporary session could not be confirmed.`
-        );
-        configOptions = acknowledgedConfigOptions(response.result, selector.id, model.value);
+    const listed = () => modelChoices(configOptions.find((option) => option.id === selectorId));
+    // Each model's effort selector, or none where the agent no longer takes the model.
+    const probed = new Map<string, AcpSessionConfigOption[] | undefined>();
+    while (probed.size < MAX_PROBED_MODELS) {
+      const model = listed().find(({ value }) => !probed.has(value));
+      if (!model) break;
+      if (configOptions.find((option) => option.id === selectorId)?.currentValue !== model.value) {
+        try {
+          const response = await this.requestBoundedMutation<unknown>(
+            client,
+            'session/set_config_option',
+            { sessionId: state.sessionId, configId: selectorId, value: model.value },
+            `The outcome of selecting ${model.value} in a temporary session could not be confirmed.`
+          );
+          configOptions = acknowledgedConfigOptions(response.result, selectorId, model.value);
+        } catch (cause) {
+          if (!(cause instanceof AcpRpcError) || cause.code !== JSON_RPC_INVALID_PARAMS) throw cause;
+          probed.set(model.value, undefined);
+          continue;
+        }
       }
       const thoughtLevel = reasoningSelector(configOptions);
-      probed.push({
-        ...model,
-        configOptions: thoughtLevel
-          ? [{ ...thoughtLevel, options: flattenSelectOptions(thoughtLevel).filter((choice) => choice.value !== 'default') }]
-          : []
-      });
+      probed.set(model.value, thoughtLevel
+        ? [{ ...thoughtLevel, options: flattenSelectOptions(thoughtLevel).filter((choice) => choice.value !== 'default') }]
+        : []);
     }
-    return probed;
+    return listed().flatMap((model) => {
+      const options = probed.get(model.value);
+      return options ? [{ ...model, configOptions: options }] : [];
+    });
   }
 
   private async discoverSessionModels(): Promise<void> {
@@ -891,10 +911,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         );
       }
       const selector = modelOptions[0]!;
-      const models = flattenSelectOptions(selector).map((choice) => ({
-        value: choice.value,
-        name: choice.name
-      }));
+      const models = modelChoices(selector);
       if (
         models.length === 0 ||
         !models.some((model) => model.value === selector.currentValue)
@@ -903,19 +920,24 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           `${this.descriptor.displayName} returned an invalid ACP session model catalog.`
         );
       }
-      if (containsSensitiveProviderValue(models, this.sensitiveValues)) {
+      // A session that offers an effort selector offers each model's own (Claude's differ by
+      // model), so each is read here with its model selected: the picker offers it, and a turn
+      // naming an effort its model lacks is refused before it changes anything in a session.
+      // An agent with many providers' models shows the selector only for a model that has efforts.
+      const effortsProbed = this.profile.defaultModelProvider === undefined ||
+        reasoningSelector(created.state.configOptions) !== undefined;
+      const catalogModels = effortsProbed
+        ? await this.probeSessionModelEfforts(client, created.state, selector.id)
+        : models;
+      if (catalogModels.length === 0) {
+        throw new Error(`${this.descriptor.displayName} took none of the models that it listed.`);
+      }
+      if (containsSensitiveProviderValue(catalogModels.map(({ value, name }) => ({ value, name })), this.sensitiveValues)) {
         this.noteSensitiveIdentifierOmission();
         throw new Error(
           `${this.descriptor.displayName} model catalog contained a value matching a runtime credential.`
         );
       }
-      // A session that offers an effort selector offers each model's own (Claude's differ by
-      // model), so each is read here with its model selected: the picker offers it, and a turn
-      // naming an effort its model lacks is refused before it changes anything in a session.
-      const effortsProbed = reasoningSelector(created.state.configOptions) !== undefined;
-      const catalogModels = effortsProbed
-        ? await this.probeSessionModelEfforts(client, created.state, selector, models)
-        : models;
       await this.requestBoundedMutation(
         client,
         'session/close',
@@ -1170,11 +1192,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (input.controlId === 'mode') {
       native = await this.applyNativeSessionMode(session.id, input.value as string);
     } else if (input.controlId.startsWith('config:')) {
-      native = await this.applyNativeSessionConfigOption(
+      ({ native } = await this.applyNativeSessionConfigOption(
         session.id,
         input.controlId.slice('config:'.length),
         input.value
-      );
+      ));
     } else {
       throw new Error(`Unknown provider session control ${input.controlId}.`);
     }
@@ -1195,10 +1217,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     };
   }
 
-  async configureRuntime(input: { executable?: string; restart: boolean }): Promise<void> {
+  async configureRuntime(input: { executable?: string; options?: Readonly<Record<string, string>>; restart: boolean }): Promise<void> {
     if (this.readOnlyLane) {
       await this.readOnlyLane.configureRuntime(input);
     }
+    const { consent } = this.profile;
+    if (consent && input.options) this.consented = input.options[consent.optionId] === 'on';
     await this.waitForRuntimeQuarantine();
     const executable = normalizeExecutableOverride(input.executable);
     const changed = executable !== this.configuredExecutable;
@@ -1247,7 +1271,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     await this.ensureResolvedRuntime();
     if (input.attachments.length > 0) await this.ensureClient();
     const requestedModel = requestedSettings.model;
-    const requestedProvider = requestedSettings.modelProvider;
+    // The agent's own default names no provider, whichever serves it.
+    const requestedProvider = requestedModel === this.profile.defaultModel && this.profile.defaultModelProvider === undefined
+      ? undefined
+      : requestedSettings.modelProvider;
     const authoritativeCatalog = this.sessionModelCatalog
       ? 'its ACP session model catalog'
       : undefined;
@@ -1298,8 +1325,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       // native values instead of rejecting a valid provider-specific choice.
       model = {
         ...model,
-        id: `${this.descriptor.id}:${requestedSettings.modelProvider ?? this.profile.defaultModelProvider}/${requestedModel}`,
-        model: requestedModel,
+        ...acpModelIdentity(this.profile, acpModelValue(this.profile, { model: requestedModel, modelProvider: requestedProvider })),
         displayName: requestedModel,
         inputModalities: this.modelInputModalities(requestedModel),
         designSupport: acpDesignSupport({
@@ -1335,9 +1361,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       ...requestedSettings,
       runtimeId: this.descriptor.id,
       model: model.model,
-      modelProvider: authoritativeCatalog
-        ? model.modelProvider
-        : requestedSettings.modelProvider ?? model.modelProvider,
+      modelProvider: authoritativeCatalog ? model.modelProvider : requestedProvider ?? model.modelProvider,
       reasoningEffort
     });
     return { settings, model };
@@ -1441,8 +1465,15 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     return this.withClaudeCode(prepared);
   }
 
-  private systemLaunchPreparation(): Promise<AcpLaunchPreparation> {
+  /** Every process of the runtime's own starts through here, so none starts before the consent it needs. */
+  private async systemLaunchPreparation(): Promise<AcpLaunchPreparation> {
+    if (this.needsConsent()) throw new AgentConsentRequiredError(this.descriptor);
     return this.withClaudeCode({});
+  }
+
+  private needsConsent(): boolean {
+    const { consent } = this.profile;
+    return consent !== undefined && !this.consented && holdsOpenCode1Data(this.options.environment ?? process.env, this.options.cwd);
   }
 
   /** The bundled adapter runs the Claude Code that `CLAUDE_CODE_EXECUTABLE` names; one named in its place finds its own. */
@@ -1604,7 +1635,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       }
     }
     this.emitRuntimeUpdate();
-    const applied = await this.applyRequestedNativeSettings(client, state, settings);
+    const applied = await this.applyRequestedNativeSettings(client, state, this.sessionNativeSettings(local, settings));
     state = applied.state;
     const observedSettings = this.projectObservedSettings(state, settings);
     let stored: AgentSessionRecord;
@@ -2398,7 +2429,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (!nativeState) {
       throw new Error(`ACP session ${session.providerSessionId} is not loaded.`);
     }
-    const applied = await this.applyRequestedNativeSettings(client, nativeState, settings);
+    const applied = await this.applyRequestedNativeSettings(client, nativeState, this.sessionNativeSettings(session, settings));
     const observedSettings = this.projectObservedSettings(applied.state, settings);
     try {
       session = await this.taskRuntime.updateAgentSession(session.id, {
@@ -3003,7 +3034,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     localSessionId: string,
     configId: string,
     value: string | boolean
-  ): Promise<import('../../../shared/agent').AgentJsonValue> {
+  ): Promise<{ native: AgentJsonValue; raw: AgentProtocolMessageReference }> {
     await this.waitForRuntimeQuarantine();
     let session = await this.requireSession(localSessionId);
     this.assertSessionOwnership(session);
@@ -3055,9 +3086,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       'session/set_config_option',
       `ACP applied config option ${configId}`
     );
-    return redactAcpNativeValue(
-      sanitizeAcpNativeSession(state, this.sensitiveValues)
-    );
+    return {
+      native: redactAcpNativeValue(sanitizeAcpNativeSession(state, this.sensitiveValues)),
+      raw: response.raw
+    };
   }
 
   private async applyNativeSessionMode(
@@ -3075,6 +3107,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       : undefined;
     if (!current?.modes?.availableModes.some((mode) => mode.id === modeId)) {
       throw new Error(`ACP session did not advertise mode ${modeId}.`);
+    }
+    if (current.modeOptionId !== undefined) {
+      const { native, raw } = await this.applyNativeSessionConfigOption(session.id, current.modeOptionId, modeId);
+      await this.keepChosenMode(session, modeId, raw);
+      return native;
     }
     const response = await this.requestBoundedMutation<unknown>(
       client,
@@ -3096,13 +3133,17 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       'session/set_mode',
       `ACP applied mode ${modeId}`
     );
-    // The person's own choice, which the session's next turns keep.
-    await this.taskRuntime.updateAgentSession(session.id, {
-      requestedSettings: withModeId(this.descriptor.id, session.requestedSettings, modeId)
-    }, acpRuntimeOperationId('session/mode-chosen', session.id, response.raw.serverInstanceId, response.raw.sequence));
+    await this.keepChosenMode(session, modeId, response.raw);
     return redactAcpNativeValue(
       sanitizeAcpNativeSession(state, this.sensitiveValues)
     );
+  }
+
+  /** The person's own choice, which the session's next turns keep. */
+  private async keepChosenMode(session: AgentSessionRecord, modeId: string, raw: AgentProtocolMessageReference): Promise<void> {
+    await this.taskRuntime.updateAgentSession(session.id, {
+      requestedSettings: withModeId(this.descriptor.id, session.requestedSettings, modeId)
+    }, acpRuntimeOperationId('session/mode-chosen', session.id, raw.serverInstanceId, raw.sequence));
   }
 
   private async waitForRuntimeQuarantine(): Promise<void> {
@@ -3547,7 +3588,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private setDiscoveryPreflight(runtime: ResolvedAcpRuntime): void {
     this.preflightState = {
       runtime: this.descriptor,
-      readiness: createRuntimeReadiness(
+      readiness: this.needsConsent() ? consentRequiredReadiness(this.descriptor) : createRuntimeReadiness(
         'DISCOVERED',
         'The executable and ACP launch command were found. Live protocol, account, and model access are checked when the first session starts.',
         {
@@ -3771,6 +3812,15 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     return `${this.descriptor.displayName} could not be set to ask before it acts, so this turn did not start.`;
   }
 
+  /** A session's settings as its agent takes them: the Preview conversation in its own mode, where the agent has one. */
+  private sessionNativeSettings(session: Pick<AgentSessionRecord, 'role'>, settings: AgentExecutionSettings): AgentExecutionSettings {
+    const policy = this.profile.readOnlyTurnPolicy;
+    return session.role === 'PREVIEW' && policy?.kind === 'SESSION_MODE' && policy.previewModeId !== undefined &&
+      modeIdOf(this.descriptor.id, settings) === policy.modeId
+      ? withModeId(this.descriptor.id, settings, policy.previewModeId)
+      : settings;
+  }
+
   private async applyRequestedNativeSettings(
     client: AcpRpcClient,
     initial: AcpNativeSessionState,
@@ -3799,7 +3849,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           `${this.descriptor.displayName} did not expose an ACP model configuration selector.`
         );
       }
-      values[modelOption.id] = settings.model;
+      values[modelOption.id] = acpModelValue(this.profile, { ...settings, model: settings.model });
     }
     if (settings.reasoningEffort) {
       requestedConfigReasoningEffort = settings.reasoningEffort;
@@ -3871,7 +3921,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         if (!modes) {
           throw new Error(`ACP session did not advertise requested mode ${requestedMode}.`);
         }
-        if (modes.currentModeId !== requestedMode) {
+        if (state.modeOptionId !== undefined) {
+          await applyConfigValue(state.modeOptionId, requestedMode);
+        } else if (modes.currentModeId !== requestedMode) {
           try {
             const response = await this.requestBoundedMutation(
               client,
@@ -3890,7 +3942,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
             throw mapMutationError('session/set_mode', cause);
           }
         }
-        state = { ...state, modes: { ...modes, currentModeId: requestedMode } };
+        state = normalizeAcpOperationalSession({ ...state, modes: { ...modes, currentModeId: requestedMode } });
       }
 
       const changedBeforeModel = finalMutationResponse !== undefined;
@@ -4405,21 +4457,25 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       case 'tool_call':
         if (typeof update.toolCallId === 'string') this.noteToolCall(target.run.id, update.toolCallId);
         return;
-      case 'current_mode_update': {
-        if (typeof update.currentModeId !== 'string') return;
+      case 'current_mode_update':
+      case 'config_option_update': {
         const providerSessionId = target.session.providerSessionId;
         const current = providerSessionId
           ? this.nativeSessions.get(providerSessionId)
           : undefined;
+        const currentModeId = update.sessionUpdate === 'config_option_update'
+          ? modeOfConfigUpdate(current, update.configOptions)
+          : update.currentModeId;
+        if (typeof currentModeId !== 'string') return;
         if (current?.modes) {
           this.nativeSessions.set(current.sessionId, {
             ...current,
-            modes: { ...current.modes, currentModeId: update.currentModeId }
+            modes: { ...current.modes, currentModeId }
           });
         }
         const policy = requireAcpReadOnlyTurnPolicy(this.profile);
         if (policy.kind !== 'SESSION_MODE') return;
-        if (update.currentModeId === policy.modeId) return;
+        if (currentModeId === policy.modeId) return;
         const reason =
           `${this.descriptor.displayName} left required read-only mode ${policy.modeId} during the turn. ` +
           'Task Monki stopped the provider process and will not continue this turn.';
@@ -6978,7 +7034,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       : undefined;
   }
 
-  private taskMonkiClientToolName(run: RunRecord, toolCall: Pick<AcpToolCallUpdate, 'title' | 'rawInput' | '_meta'>): string | undefined {
+  private taskMonkiClientToolName(run: RunRecord, toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>): string | undefined {
     const toolSet = clientToolSetForMode(run.mode);
     return toolSet ? taskMonkiClientToolName(this.descriptor.id, toolCall, toolSet) : undefined;
   }
@@ -7095,10 +7151,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
             ? reasoning.currentValue
             : undefined;
         return {
-          id: `${this.descriptor.id}:${this.profile.defaultModelProvider}/${model.value}`,
+          ...acpModelIdentity(this.profile, model.value),
           runtimeId: this.descriptor.id,
-          modelProvider: this.profile.defaultModelProvider,
-          model: model.value,
           displayName: this.redactProviderText(model.name),
           hidden: false,
           supportedReasoningEfforts,
@@ -7538,7 +7592,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
  */
 export function taskMonkiClientToolName(
   runtimeId: string,
-  toolCall: Pick<AcpToolCallUpdate, 'title' | 'rawInput' | '_meta'>,
+  toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>,
   toolSet: ClientToolSet
 ): string | undefined {
   const rawInput = isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined;
@@ -7557,14 +7611,16 @@ export function taskMonkiClientToolName(
         isRecord(rawInput.tool_input)) ||
       (runtimeId === 'claude-agent-acp' &&
         title === claudeName &&
-        claudeCode?.toolName === claudeName)
+        claudeCode?.toolName === claudeName) ||
+      // OpenCode titles a command by its text and an edit by its path, so the title alone proves nothing.
+      (runtimeId === 'opencode' && toolCall.kind === 'other' && title === `${toolSet.mcpServerName}_${tool}`)
     );
   });
 }
 
 export function isTaskMonkiInspectDesignToolCall(
   runtimeId: string,
-  toolCall: Pick<AcpToolCallUpdate, 'title' | 'rawInput' | '_meta'>
+  toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>
 ): boolean {
   return taskMonkiClientToolName(runtimeId, toolCall, DESIGN_CLIENT_TOOLS) === INSPECT_DESIGN_TOOL_NAME;
 }
@@ -7600,7 +7656,8 @@ function acpFailureReadiness(
   cause: unknown,
   sensitiveValues: readonly string[] = []
 ) {
-  if (cause instanceof AgentNotDownloadedError) return notDownloadedReadiness(profile.descriptor);
+  if (cause instanceof AgentNotDownloadedError) return notDownloadedReadiness(profile.descriptor, cause.ownVersion);
+  if (cause instanceof AgentConsentRequiredError) return consentRequiredReadiness(profile.descriptor);
   const message = redactCredentialText(errorMessage(cause), sensitiveValues);
   if (cause instanceof AcpRuntimeResolutionError) {
     const found = cause.code === 'ACP_RUNTIME_INCOMPATIBLE';
@@ -7764,6 +7821,7 @@ export function assertAcpExecutionPolicy(
   }
   if (
     settings.modelProvider &&
+    profile.defaultModelProvider !== undefined &&
     settings.modelProvider !== profile.defaultModelProvider
   ) {
     throw new Error(
@@ -8067,6 +8125,13 @@ function providerOptions(interaction: InteractionRequestRecord): AcpPermissionOp
   });
 }
 
+/** The mode an update of the config options names, where the session's modes are one of them. */
+function modeOfConfigUpdate(state: AcpNativeSessionState | undefined, configOptions: unknown): string | undefined {
+  if (state?.modeOptionId === undefined || !Array.isArray(configOptions)) return undefined;
+  const option: unknown = configOptions.find((candidate: unknown) => isRecord(candidate) && candidate.id === state.modeOptionId);
+  return isRecord(option) && typeof option.currentValue === 'string' ? option.currentValue : undefined;
+}
+
 function selectHasValue(
   option: Extract<AcpSessionConfigOption, { type: 'select' }>,
   value: string
@@ -8092,6 +8157,11 @@ function validateAcpConfigValue(
     throw new Error(`ACP config option ${configId} does not offer value ${String(value)}.`);
   }
   return option;
+}
+
+/** The models that the agent's model selector offers. */
+function modelChoices(option: AcpSessionConfigOption | undefined): Array<{ value: string; name: string }> {
+  return option?.type === 'select' ? flattenSelectOptions(option).map(({ value, name }) => ({ value, name })) : [];
 }
 
 function reasoningSelector(

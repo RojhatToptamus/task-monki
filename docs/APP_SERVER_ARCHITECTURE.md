@@ -502,7 +502,7 @@ is probed. An explicit configured runtime is treated as intentional and must
 itself be compatible.
 `CODEX_HOME` belongs to the versioned Codex child-environment contract; it is
 not part of Task Monki's portable process base and is never forwarded to
-OpenCode or ACP children.
+ACP children.
 The selected runtime, every probed candidate's version, rejected candidates,
 missing capabilities, and probe failures are persisted on the App Server instance and
 shown only in provider diagnostics/debug surfaces.

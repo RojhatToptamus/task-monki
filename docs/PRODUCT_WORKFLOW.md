@@ -205,8 +205,8 @@ original paths or places them in the repository worktree. The composer uses
 Chromium's native decoder to re-encode images before submission so embedded
 metadata is not copied. PDFs, Office files, video, audio,
 archives, databases, and arbitrary binaries are not supported. Codex uses
-verified local-image inputs and managed path references. OpenCode uses bounded
-native file parts. Qualified ACP profiles use their native text or image blocks.
+verified local-image inputs and managed path references. Qualified ACP profiles
+use their native text or image blocks.
 The composer uses the effective runtime and model projection for each content
 type. Negotiated ACP support is the default. A tested provider-local exception
 can correct one false capability flag and must show a diagnostic.
@@ -627,7 +627,7 @@ In Progress:
   start that fails marks the message failed, with Edit and Send.
 - Persist drafts per task. Clear matching draft text only when its instruction is
   accepted; keep text when sending fails.
-- A native structured question from Codex, OpenCode, or an ACP form puts the exact active run
+- A native structured question from Codex or an ACP form puts the exact active run
   in **Needs input** and shows its choices or free-text fields. Submit one answer
   to that same run and keep the interaction visible as responding until the
   native protocol confirms delivery or lifecycle cleanup. A normal prose

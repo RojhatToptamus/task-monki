@@ -224,11 +224,6 @@ configuration mutation on the same server generation, the later selection is
 `ADAPTER_RESOLVED`, never `PROVIDER_CONFIRMED`. A subsequent provider settings
 observation remains authoritative.
 
-OpenCode uses the same evidence rule for `prompt_async`. Its exact resolution
-can fill fields omitted by a provider snapshot only when it cites the inbound
-prompt acknowledgement. Later conflicting provider settings remain
-authoritative.
-
 Every registered runtime remains in the report, including runtimes that cannot
 start. Runtime readiness detail is retained as its skip reason. Every model
 observed in a live catalog is likewise marked `PASSED`, `FAILED`, `INTERRUPTED`,

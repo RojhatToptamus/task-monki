@@ -23,7 +23,7 @@ const CODEX_TARGETS = {
 const exe = (system) => (system.startsWith('win32') ? '.exe' : '');
 
 // None of these is a dependency. OpenCode's packages, Grok's files and Antigravity's are their makers' own.
-const OPENCODE_VERSION = '1.19.6';
+const OPENCODE_VERSION = '2.6.7';
 const GROK_VERSION = '2.0.25';
 const GROK_FEED = 'https://x.ai/cli/unified/';
 const GROK_SYSTEMS = {
@@ -72,7 +72,7 @@ async function locked(name, entry) {
 
 /** OpenCode's package for one system, with the hash the registry has. */
 async function openCode(system) {
-  const name = `opencode-${system.replace('win32', 'windows')}`;
+  const name = `@opencode/cli-${system.replace('win32', 'windows')}`;
   const { dist } = await (await fetch(`${REGISTRY}${name}/${OPENCODE_VERSION}`)).json();
   return { url: dist.tarball, integrity: dist.integrity, size: await sizeOf(dist.tarball), unpackedSize: dist.unpackedSize, entry: `bin/opencode${exe(system)}` };
 }

@@ -1,4 +1,4 @@
-import { unsupportedAgentWords, type AgentRuntimeDescriptor } from '../../shared/agent';
+import { consentRequiredWords, notDownloadedAgentWords, unsupportedAgentWords, type AgentRuntimeDescriptor } from '../../shared/agent';
 import { UserFacingError } from '../../shared/userFacingError';
 
 /** The executable a person named for an agent is older than Task Monki runs. No turn starts on it. */
@@ -16,7 +16,15 @@ export class AgentNotDownloadedError extends UserFacingError {
   override readonly name = 'AgentNotDownloadedError';
   /** `ownVersion`: the person's own, which is too old to run. */
   constructor(agent: AgentRuntimeDescriptor, readonly ownVersion?: string) {
-    super(`${agent.displayName} is not downloaded yet.`);
+    super(notDownloadedAgentWords(agent.displayName, ownVersion));
+  }
+}
+
+/** An agent that needs the person's consent before its first process: nothing of it starts. */
+export class AgentConsentRequiredError extends UserFacingError {
+  override readonly name = 'AgentConsentRequiredError';
+  constructor(agent: AgentRuntimeDescriptor) {
+    super(consentRequiredWords(agent.displayName));
   }
 }
 

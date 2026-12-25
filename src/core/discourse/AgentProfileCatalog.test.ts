@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentModel, AgentRuntimeCatalog } from '../../shared/agent';
 import { createRuntimeReadiness } from '../agent/AgentRuntimeReadiness';
 import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../agent/codex/codexCapabilities';
-import { opencodeCapabilities, OPENCODE_RUNTIME_DESCRIPTOR } from '../agent/opencode/opencodeCapabilities';
+import { acpCapabilities, OPENCODE_ACP_PROFILE } from '../agent/acp/AcpRuntimeProfiles';
 import { AgentProfileCatalog } from './AgentProfileCatalog';
 
 describe('AgentProfileCatalog', () => {
@@ -170,7 +170,7 @@ describe('AgentProfileCatalog', () => {
 
 function runtimeCatalog(models: AgentModel[] = [model()]): AgentRuntimeCatalog {
   const codex = codexCapabilities();
-  const opencode = opencodeCapabilities();
+  const opencode = acpCapabilities(OPENCODE_ACP_PROFILE);
   return {
     defaultRuntimeId: 'codex',
     refreshedAt: '2026-07-13T10:00:00.000Z',
@@ -187,7 +187,7 @@ function runtimeCatalog(models: AgentModel[] = [model()]): AgentRuntimeCatalog {
       },
       {
         preflight: {
-          runtime: OPENCODE_RUNTIME_DESCRIPTOR,
+          runtime: OPENCODE_ACP_PROFILE.descriptor,
           readiness: createRuntimeReadiness('READY', 'OpenCode is ready.'),
           capabilities: opencode
         },

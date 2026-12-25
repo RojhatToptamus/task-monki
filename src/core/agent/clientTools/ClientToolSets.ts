@@ -14,8 +14,7 @@ export const DESIGN_CLIENT_TOOLS = defineClientToolSet({
   purpose: 'TASK_DESIGN',
   sessionRole: 'PRIMARY',
   definitions: [INSPECT_DESIGN_TOOL_DEFINITION],
-  mcpServerName: 'task-monki-design-tools',
-  openCodeServerName: 'task_monki_design'
+  mcpServerName: 'task-monki-design-tools'
 });
 
 /** The Preview agent reads preview state and submits configuration proposals for review. */
@@ -26,8 +25,7 @@ export const PREVIEW_CLIENT_TOOLS = defineClientToolSet({
   purpose: 'TASK_PREVIEW',
   sessionRole: 'PREVIEW',
   definitions: [INSPECT_PREVIEW_TOOL_DEFINITION, PROPOSE_PREVIEW_CONFIGURATION_TOOL_DEFINITION],
-  mcpServerName: 'task-monki-preview-tools',
-  openCodeServerName: 'task_monki_preview'
+  mcpServerName: 'task-monki-preview-tools'
 });
 
 export const CLIENT_TOOL_SETS = [DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS] as const;

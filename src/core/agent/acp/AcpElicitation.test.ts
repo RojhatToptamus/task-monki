@@ -80,6 +80,26 @@ describe('ACP form elicitation mapping', () => {
     });
   });
 
+  it('maps the questions that OpenCode asks, with its field for a typed answer', () => {
+    const options = [{ const: 'Bun', title: 'Bun', description: 'Fast' }, { const: 'Node', title: 'Node', description: 'Stable' }];
+    const mapped = mapAcpFormElicitation({
+      sessionId: 'ses_1', toolCallId: 'call_1', mode: 'form', message: 'Questions',
+      requestedSchema: { type: 'object', required: [], properties: {
+        q0: { type: 'string', title: 'Runtime', description: 'Which runtime?', oneOf: options },
+        q0_custom: { type: 'string', title: 'Runtime (other)', description: 'Type your own answer' },
+        // Without a field for a typed answer: OpenCode leaves it out where a choice is worded like a secret.
+        q1: { type: 'array', title: 'Goals', description: 'What matters?', items: { anyOf: options }, minItems: 1 }
+      } }
+    }, 'OpenCode');
+    const labels = [{ label: 'Bun', description: 'Fast' }, { label: 'Node', description: 'Stable' }];
+    expect(mapped).toEqual({ type: 'USER_INPUT', request: { questions: [
+      { id: 'q0', header: 'Runtime', question: 'Which runtime?', isOther: true, isSecret: false, options: labels },
+      { id: 'q1', header: 'Goals', question: 'What matters?', isOther: false, isSecret: false, allowsMultiple: true, options: labels }
+    ] } });
+    expect(mapAcpElicitationResponse(mapped.type, mapped.request, { interactionType: 'USER_INPUT', action: 'ANSWER', answers: { q0: ['Deno'], q1: ['Bun'] } }))
+      .toEqual({ action: 'accept', content: { q0_custom: 'Deno', q1: ['Bun'] } });
+  });
+
   it('delivers selected choices and custom text together through the ACP answer fields', () => {
     expect(mapAcpElicitationResponse('USER_INPUT', { questions: [{
       id: 'question_0', header: 'Services', question: 'Which services?', isOther: true, isSecret: false, allowsMultiple: true,

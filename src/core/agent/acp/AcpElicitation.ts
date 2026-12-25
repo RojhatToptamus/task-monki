@@ -14,6 +14,8 @@ type MappedAcpElicitation =
   | { type: 'MCP_ELICITATION'; request: AgentMcpElicitationRequest };
 
 const CUSTOM_ANSWER_META_KEY = '_askUserQuestionCustomAnswer';
+/** A question's field: `question_0` from Claude, `q0` from OpenCode. A `_custom` field beside it takes a typed answer. */
+const QUESTION_KEY = /^(?:question_|q)(\d+)$/u;
 
 export function mapAcpFormElicitation(
   input: AcpCreateFormElicitationParams,
@@ -69,7 +71,7 @@ function mapAskUserQuestions(
   const properties = input.requestedSchema.properties;
   if (!isRecord(properties)) return undefined;
   const entries = Object.entries(properties);
-  const questionEntries = entries.filter(([key]) => /^question_\d+$/u.test(key));
+  const questionEntries = entries.filter(([key]) => QUESTION_KEY.test(key));
   if (questionEntries.length === 0) return undefined;
 
   const questions = questionEntries
@@ -136,7 +138,10 @@ function mapAskUserQuestion(
 }
 
 function isCustomAnswerProperty(value: unknown, questionId: string): boolean {
-  if (!isRecord(value) || value.type !== 'string' || !isRecord(value._meta)) return false;
+  if (!isRecord(value) || value.type !== 'string') return false;
+  // OpenCode's field carries no mark.
+  if (/^q\d/u.test(questionId)) return true;
+  if (!isRecord(value._meta)) return false;
   const marker = value._meta[CUSTOM_ANSWER_META_KEY];
   return (
     isRecord(marker) &&
@@ -146,7 +151,7 @@ function isCustomAnswerProperty(value: unknown, questionId: string): boolean {
 }
 
 function questionIndex(value: string): number {
-  return Number(value.slice('question_'.length));
+  return Number(QUESTION_KEY.exec(value)?.[1]);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

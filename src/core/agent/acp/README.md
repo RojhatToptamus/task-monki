@@ -40,25 +40,28 @@ negotiated capabilities, never from a CLI name or guessed version.
 
 Models and reasoning efforts come only from the schema's session configuration
 options. Task Monki ignores the `models` field and the model metadata that an
-agent sends beside them.
+agent sends beside them. Modes come from the session's `modes`, or from its one
+`category=mode` option where an agent reports only that, as OpenCode does; that
+option then sets them too.
 
 ## Provider profiles
 
 | Runtime ID | Native launch form | Non-mutating discovery proof | Default model provider | Child environment contract |
 | --- | --- | --- | --- | --- |
+| `opencode` | `opencode acp`, version 2 | `opencode acp --help` names the ACP server; the version refuses version 1 | each model names its own | `task-monki/opencode-environment@v2` |
 | `grok-acp` | `grok --no-auto-update --permission-mode default agent stdio` | the matching process-scoped `agent stdio --help` command identifies Grok's stdio agent | `xai` | `task-monki/grok-acp-environment@v1` |
 | `antigravity-acp` | `agy acp --cli_dir_name task-monki` | `agy acp --help` names the ACP server and the settings folder | `google` | `task-monki/antigravity-acp-environment@v1` |
 | `claude-agent-acp` | `claude-agent-acp`, or the bundled adapter through its loader | bridge-specific `--cli --help` delegation identifies the Claude bridge; the bundled one is not probed | `anthropic` | `task-monki/claude-agent-acp-environment@v3` |
 
 Task Monki does not run `npx`, self-update providers, or silently fall back to
-another runtime. It downloads Grok and Claude's programs on request
+another runtime. It downloads the agents' programs on request
 (`docs/architecture/AGENT_RUNTIME_ARCHITECTURE.md`, Downloads). Each profile owns a versioned, exact environment-variable contract for
 its credentials and supported cloud configuration. Authentication itself
 remains provider-owned. The profile also owns its `TASK_MONKI_*_ACP_BIN`
 executable-override key, so adding a runtime does not require a second central
 runtime-to-environment mapping. A profile can name the oldest version that runs
-(`oldestVersion`); an older executable starts nothing, and its one sentence names
-the maker's update command. Catalog discovery, preflight, and execution
+(`oldestVersion`); an older executable starts nothing, and its words name the
+step: download the agent, or choose another executable. Catalog discovery, preflight, and execution
 resolution first probe and cache the installed executable. The long-lived ACP
 child starts lazily when the first session is created or attached, or when its
 models are requested. A persisted per-runtime executable override is
@@ -80,6 +83,22 @@ override variables are resolver inputs rather than child environment entries.
 This distinction prevents an unrelated executable from being treated as an ACP
 agent. Changing a saved executable invalidates discovery and safely restarts an idle runtime; an active
 or recovery-ambiguous prompt is never terminated to apply a settings change.
+
+## Consent
+
+A profile can need the person's word before its first process (`consent`): the
+descriptor's option of type `consent` holds the sentence and the button that the
+agent's row shows, and the stored option is `on` once the person agreed. Until
+then every start is refused (`systemLaunchPreparation`), whichever executable
+would run, and the readiness is `CONSENT_REQUIRED`. The version and help probes
+still run.
+
+OpenCode needs it. Version 2 converts version 1's database as its server starts,
+and nothing converts it back. `AcpOpenCodeData.ts` opens the database
+`opencode/opencode.db` in the data folder that the process would use, read only:
+a `session` table without version 2's `session_v2` is version 1's. A database
+that cannot be read counts as version 1's too. The environment contract leaves
+out `OPENCODE_DB`, so the process opens the database that was checked.
 
 ## Connections
 
@@ -205,8 +224,9 @@ Stable ACP agents may advertise a `category=model` config selector, which
 remains a native configuration path. Task Monki lists an agent's models from one
 temporary session, and selects each model in it when the
 session also advertises a `category=thought_level` selector, and records the
-efforts each model then offers, without the provider's `default` sentinel. The
-adapter keeps that catalog for the current process, and clears it on shutdown, process loss, executable
+efforts each model then offers, without the provider's `default` sentinel. An
+agent can change its list meanwhile: a model that it no longer takes is left out,
+and one that it adds is read too. The adapter keeps that catalog for the current process, and clears it on shutdown, process loss, executable
 reconfiguration, or an observed authentication or account failure. Task Monki does
 not poll, discover at startup, discover merely because New Task or Settings
 opened, or persist the catalog as a task-owned settings observation.
@@ -238,6 +258,11 @@ Stable session features are negotiated independently:
 - The stable `category=model` config selector is the only model path. An
   explicit model or reasoning effort fails clearly when the agent did not offer
   that exact value.
+- A profile without a `defaultModelProvider` serves many providers' models. The
+  selector's value then names the provider first (`anthropic/claude-sonnet-5-5`),
+  and the model is kept as provider and model apart, with the agent's own name for
+  it, which leads with the provider. One model from two providers is two rows. The
+  only default is the model that a new session of the agent starts on.
 
 Session setup preserves evidence at the boundary where it was observed.
 `session/new` is recorded as the provider-selected pre-configuration state
@@ -290,8 +315,8 @@ Only `end_turn` completes a prompt successfully. `cancelled` interrupts it;
 `refusal`, `max_tokens`, and `max_turn_requests` fail it with a bounded provider
 diagnostic. Other empty, read-only, and no-change `end_turn`
 responses remain valid completions. Each provider message is its own item, and
-a turn's final message is its last one with text, as Codex and OpenCode
-record theirs: a draft pull request's description, a Design turn's reply and
+a turn's final message is its last one with text, as Codex records
+its own: a draft pull request's description, a Design turn's reply and
 the run's reply quote it. The earlier messages stay in the task's transcript;
 the Design screen shows only the reply. A provider that sends no message id
 streams the whole turn into one message.
@@ -299,7 +324,7 @@ streams the whole turn into one message.
 ## Security and execution policy
 
 ACP does not attest an OS filesystem or network sandbox for the provider
-process. Claude therefore exposes **Ask for approval** and
+process. Claude and OpenCode therefore expose **Ask for approval** and
 **Full access**. Grok exposes **Ask for approval**, **Auto-accept edits**, and
 **Full access**. All run with `DANGER_FULL_ACCESS`, required network, and the user
 as reviewer. These policies control only responses to permission requests the
@@ -315,6 +340,29 @@ starts a session in `auto`, or in the person's own `defaultMode`. The profile's
 and a turn does not start where that fails. A mode that the person chooses in the
 session's own controls stays, also after a restart. Grok gets the same by
 `--permission-mode default`.
+
+OpenCode asks for nothing by itself. Task Monki starts it with rules that ask
+(`AcpOpenCodeLaunch.ts`), as `OPENCODE_CONFIG_CONTENT`, which OpenCode reads after
+the person's and the repository's configuration:
+
+- Every turn runs in OpenCode's `build` agent, which asks before commands, edits
+  and folders outside the worktree. The person's own `deny` rules become
+  questions there, and their own default agent is used only where they choose it
+  in the session's controls.
+- Subagents are off. OpenCode runs each in the background and ends the turn
+  without waiting for it, so the worktree would change after the turn's end. The
+  tools that manage OpenCode itself are off too: other sessions, worktrees and
+  schedules.
+- Review, prompt refinement and Discourse run in `task-monki-read-only`, an agent
+  that Task Monki adds and that only reads in the worktree. It asks for nothing,
+  because OpenCode ends a turn when a request is declined. The Preview
+  conversation, whose person can answer, runs in OpenCode's `plan` agent
+  (`previewModeId`).
+- **Always allow** is not offered: OpenCode saves it for the project, where the
+  person's own OpenCode would follow it.
+- A message that starts with a slash is sent as the person's words. OpenCode
+  answers a prompt that starts one of its commands at once, while the command
+  still works.
 
 Antigravity's own settings can turn its questions off in every mode
 (`toolPermission`, allow rules). `--cli_dir_name task-monki` gives its ACP server a
@@ -403,7 +451,8 @@ session, or submitting any prompt.
 
 ## Deliberately unsupported today
 
-- Active-turn steering, true pause, session fork, provider goals, general user
+- Active-turn steering (OpenCode offers it as an extension, but can report a
+  message as taken that the agent then does not read), true pause, session fork, provider goals, general user
   input, and standardized subagent lifecycle (not in stable ACP v1).
 - A provider-native detached review primitive. Higher-level review uses the
   shared prompt, repository comparison, and provider-native restrictions that

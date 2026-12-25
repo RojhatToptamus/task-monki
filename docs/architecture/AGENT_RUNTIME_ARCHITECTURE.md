@@ -212,7 +212,7 @@ provider process. The UI must describe this boundary correctly.
 
 Prompt refinement uses fresh, transient sessions. Their runtime records remain
 until terminal settlement and confirmed release. The Codex adapter also requests
-native ephemeral threads for that purpose. OpenCode and ACP keep their existing
+native ephemeral threads for that purpose. ACP runtimes keep their existing
 session behavior because their integrations have no verified equivalent flag.
 Session close or unsubscribe does not promise provider history deletion.
 
@@ -377,7 +377,7 @@ answer also records `AGENT_INTERACTION_REQUESTED` as the task's own event, in
 the same transaction: the task's projection, its card and the Inbox show the
 wait until the request resolves. A request with no answer for the person (an
 unregistered dynamic tool, a malformed or secret question) leaves the task as
-it was; Codex and OpenCode answer one at once. The adapter records the turn's
+it was; Codex answers one at once. The adapter records the turn's
 resumption once no request of the run remains.
 
 ### Bounds
@@ -460,8 +460,7 @@ A run is granted only its own mode's set.
 Provider transport stays local to the adapter:
 
 - Codex uses its native dynamic-tool protocol.
-- OpenCode uses one packaged local stdio MCP bridge.
-- ACP sessions use that bridge through ACP setup.
+- ACP sessions use one packaged local stdio MCP bridge through ACP setup.
 
 The bridge server's environment variables start with `TASK_MONKI_CLIENT_TOOL_`;
 their values are credentials and are redacted from protocol journals.
@@ -503,8 +502,8 @@ Exact provider behavior belongs in
 
 Each runtime finds its provider CLI itself: Codex from settings,
 `TASK_MONKI_CODEX_BIN`, PATH, the Codex app bundle, editor extensions and its download;
-OpenCode from settings, `TASK_MONKI_OPENCODE_BIN` and PATH; an ACP profile from
-settings, its `TASK_MONKI_*_ACP_BIN` and its candidate names on PATH; Settings ›
+an ACP profile from settings, its own environment variable (such as
+`TASK_MONKI_OPENCODE_BIN`) and its candidate names on PATH; Settings ›
 Tools from its path setting, its environment variable and PATH. An executable
 named in settings or the environment is the only one a runtime discovers and
 probes: none it could find runs, for diagnostics or otherwise, and a
@@ -542,6 +541,9 @@ as one file.
   was connected gets a new version at the app's start without a click. A turn on
   it waits for the download, before it takes the runtime's lock, and starts after
   it.
+- OpenCode's download is version 2. Where OpenCode 1's data is on the computer,
+  neither the download nor the person's own version 2 starts before the person
+  agreed to its conversion (`src/core/agent/acp/README.md`, Consent).
 - `listProgramDownloads` and `download.updated` say what each agent, by its
   runtime id, and Design still download. An agent's row, New design and the rail
   show it. The same row stands in Settings › Agents, in first launch, and in the

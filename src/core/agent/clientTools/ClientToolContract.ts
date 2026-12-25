@@ -40,8 +40,6 @@ export interface ClientToolSet {
   tools: readonly string[];
   /** The MCP server name ACP agents register; provider tool titles derive from it. */
   mcpServerName: string;
-  /** The MCP server name OpenCode registers; it allows only word characters. */
-  openCodeServerName: string;
 }
 
 export function clientToolContent(result: ClientToolResult): ClientToolContent[] {

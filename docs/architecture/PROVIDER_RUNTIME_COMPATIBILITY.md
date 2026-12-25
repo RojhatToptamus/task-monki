@@ -25,7 +25,7 @@ alias. Its models, modes, configuration, credentials, process, sessions, and
 telemetry are never routed through another provider. The tier describes the
 depth of the protocol integration, not the importance of the provider. In
 particular, “first-class runtime identity” does not mean “full native
-integration”: Codex and OpenCode use native server protocols, while the ACP
+integration”: Codex uses its native server protocol, while the ACP
 runtimes use stable ACP plus explicitly captured extensions.
 
 ## Current runtime matrix
@@ -33,22 +33,22 @@ runtimes use stable ACP plus explicitly captured extensions.
 | Agent product | Runtime ID and launch contract | Tier | Current runtime coverage | Important limits and readiness conditions |
 | --- | --- | --- | --- | --- |
 | Codex App Server | `codex`; a resolver-selected native App Server stdio form | Native first-class | Native account and model discovery, threads, resume and fork, streamed turns, steering, interruption, approvals and typed user input, plans, usage, managed attachment delivery, shared read-only workflows, and native Design tool transport | Design uses the live Codex model catalog. Models that report image input are enabled. Text-only models stay disabled. Review, prompt refinement, and Discourse use an attested read-only profile. Task Monki compares repository state after each read-only turn. Task Monki negotiates the experimental API family for generated `item/tool/requestUserInput` requests. It waits for `serverRequest/resolved` after each reply. True pause is unsupported. User input, terminal, and dynamic-tool protocol methods remain experimental. |
-| OpenCode server | `opencode`; `opencode serve --hostname 127.0.0.1 --port <allocated-port>` | Native first-class | Connected provider and model registry, variants, sessions, native history fork, messages, parts, asynchronous prompts, abort, permissions, questions, plans, usage, recovery, bounded SSE, attachments, read-only workflows, and Design MCP transport | Discovery checks the real `opencode serve` launch contract and HTTP API. It rejects no runtime newer than the one Task Monki downloads. Design uses each connected model's reported image and tool-call capabilities. Models missing either capability stay disabled. Price and free status are not capability signals. Review, refinement, and Discourse use a dedicated `--pure` session with native deny rules. The process remains unconfined and uses provider network access. Active steering, true pause, and provider goals remain unsupported. |
+| OpenCode ACP | `opencode`; `opencode acp`, version 2 alone | Registered ACP compatibility | The models of every provider that the person set up in OpenCode and those that it includes, each with its provider and its efforts; ACP streaming, tool calls and diffs, usage and cost context, permissions, form questions, cancellation, resume, modes, embedded text, image input, shared read-only workflows, and Design MCP transport | OpenCode 1 is refused. Where its data is still on the computer, the person agrees once before the first start, because version 2 converts that data and nothing converts it back. OpenCode reports image input for the agent, not for each model. Subagents and OpenCode's own slash commands do not run. Active steering, fork, true pause, and goals remain unsupported. |
 | Grok Build ACP | `grok-acp`; `grok --no-auto-update --permission-mode default agent stdio` | Registered ACP compatibility | ACP streaming, tool calls and diffs, plans, usage and cost context, permissions, cancellation, provider sessions, embedded text, image input, shared read-only workflows, and Design MCP transport | Design uses negotiated ACP image support. On macOS, read-only workflows use a separate process with Grok's native read-only launch contract. Task Monki denies edit, write, and MCP tools, checks repository state, and rejects roots in Grok's writable temp and state locations. Active steering, fork, goals, and standardized subagents remain unsupported. Structured user input is available only when Grok emits an ACP form elicitation. |
 | Antigravity ACP | `antigravity-acp`; `agy acp --cli_dir_name task-monki` | Registered ACP compatibility, tasks alone | ACP streaming, tool calls and diffs, permissions, cancellation, provider sessions, model and thinking level selection, embedded text and image input, on the login that the person made in `agy` | No review, prompt refinement, Preview agent, Discourse or Design. **Ask for approval** alone: its ACP server reads a settings folder of its own, so neither the person's rules that allow nor those that deny apply |
 | Claude Agent ACP bridge | `claude-agent-acp`; the separate `claude-agent-acp` bridge executable | Registered ACP compatibility bridge | The bridge provides ACP streaming, tools, diffs, plans, permissions, form questions, cancellation, modes, model selection, embedded text, negotiated image input, shared read-only workflows, and Design MCP transport. | This is not a direct native integration with the `claude` CLI. Task Monki creates and closes one temporary ACP session when the user requests the model list. It uses that session's standard model selector, so current choices such as Haiku and Sonnet are not hardcoded. Models are enabled for Design when Claude advertises image input. Read-only prompts use plan mode, but a packaged probe showed that plan mode can still complete a Write tool call. Task Monki rejects a result if its final repository comparison finds a change. Claude advertises additional directories, so Design sessions receive the app-owned skill root. Its AskUserQuestion bridge uses ACP form elicitation and resumes the same provider turn after Task Monki returns the answer. |
 
 ## Workflow support
 
-| Workflow | Codex | OpenCode | Grok ACP | Antigravity ACP | Claude ACP |
+| Workflow | Codex | OpenCode ACP | Grok ACP | Antigravity ACP | Claude ACP |
 | --- | --- | --- | --- | --- | --- |
 | Normal Task | Yes | Yes | Yes | Yes | Yes |
 | Review | Yes | Yes | Yes on macOS | No | Yes; plan mode plus repository comparison |
 | Prompt refinement | Yes | Yes | Yes on macOS | No | Yes; plan mode plus repository comparison |
 | Preview agent | Yes; dynamic tools | Yes; MCP tools; external reads ask first | No; its read-only process denies MCP tools | No | Yes; plan mode plus MCP tools; external reads are not gated |
 | Discourse | Yes | Yes | Yes on macOS | No | Yes; plan mode plus repository comparison |
-| Managed attachments | Text and model-gated image | Text and model-gated image | Text and negotiated image | Text and negotiated image | Text and negotiated image |
-| Design | Catalog models that report image input | Connected catalog models that report image input and tool calls | Session-catalog models when Grok advertises image input | No | Session-catalog models when Claude advertises image input |
+| Managed attachments | Text and model-gated image | Text and negotiated image | Text and negotiated image | Text and negotiated image | Text and negotiated image |
+| Design | Catalog models that report image input | Session-catalog models when OpenCode advertises image input | Session-catalog models when Grok advertises image input | No | Session-catalog models when Claude advertises image input |
 
 Review, prompt refinement, and Discourse use one shared read-only turn path.
 The Preview agent is a task-bound read-only session with app-owned tools; see
@@ -190,30 +190,22 @@ only when their live initialization and session checks succeed.
   evidence.
 - Codex can enforce and attest its managed workspace/process/network permission
   profiles. Selecting Codex full access intentionally removes that confinement.
-- OpenCode permission rules do not provide an OS sandbox. All its presets
-  therefore report `DANGER_FULL_ACCESS`. Its provider,
-  plugins, MCP servers, and tools run in a credential-bearing process with the
-  permissions of the Task Monki user. The authenticated loopback transport
-  protects server access; it does not confine that process. The approval-gated
-  preset denies native task delegation because OpenCode child sessions do not
-  inherit a separately attested mutation policy.
-- OpenCode read-only work uses a dedicated `--pure` session.
-  Its final native rule suffix denies mutation, delegation, external paths, and web tools.
-  Task Monki re-reads that suffix before delivery.
-  OpenCode 1.18.25 `--pure` disables external plugins only.
-  It does not disable MCP, instructions, skills, or configuration.
-  Task Monki registers the Design bridge through OpenCode's native MCP endpoint.
-  It does not merge the bridge into user or managed configuration.
-  Task Monki revokes the active Design grant before it waits for an uncertain shutdown.
-- The OpenCode Preview agent uses a `--pure` task session. Its portable
-  read-only, offline request resolves to provider-controlled access with
-  `runtimeOptions.opencode.permissionProfile: read-only`. That profile's rule
-  suffix keeps the read-only denials, allows questions and the exact Task Monki
-  MCP tool names, and asks before external directories. OpenCode disables an MCP
-  tool whose name a rule denies. An external-directory grant can only be used to
-  read in this profile, so it is presented as read-only folder consent.
+- OpenCode allows every tool by itself. Task Monki starts its process with
+  permission rules of its own (`AcpOpenCodeLaunch.ts`), which OpenCode reads after
+  the person's and the repository's configuration, so no repository turns the
+  questions off. An organization's managed settings still come last. The rules
+  provide no OS sandbox: its providers, plugins, MCP servers, and tools run in a
+  credential-bearing process with the permissions of the Task Monki user.
+- The rules deny OpenCode's subagents. They always work in the background, and
+  OpenCode ends the turn without waiting for them, so the worktree would change
+  after the turn's end. The rules also deny the tools that manage OpenCode
+  itself: other sessions, worktrees, and schedules.
+- OpenCode read-only work runs in an agent that Task Monki adds,
+  `task-monki-read-only`, which can only read inside the worktree. The Preview
+  conversation runs in OpenCode's own `plan` agent, which can also ask the person
+  a question, ask before it reads another folder, and use the Task Monki tools.
 - ACP agent processes own filesystem and network access, and permission events
-  do not prove OS-level confinement. Claude exposes **Ask for approval** and
+  do not prove OS-level confinement. Claude and OpenCode expose **Ask for approval** and
   **Full access**. Grok additionally exposes **Auto-accept edits**,
   by selecting exact one-time provider options. Remembered options always
   require an explicit user choice. The normal Grok process does not
@@ -226,22 +218,20 @@ only when their live initialization and session checks succeed.
 - Claude Agent ACP plan mode allowed a native Write tool call. Its read-only
   workflows use a clear no-modification instruction and reject the result when
   the final repository comparison changes.
-- Runtime children inherit only a minimal portable base environment. OpenCode
-  and ACP children additionally receive a versioned, exact provider environment
+- Runtime children inherit only a minimal portable base environment. ACP
+  children additionally receive a versioned, exact provider environment
   contract for credentials, cloud configuration, and documented runtime config
   locations. Prefix and wildcard inheritance are not used. Codex explicitly
   adds only its own `CODEX_HOME`; that state is not part of the portable base
-  and cannot reach another runtime. OpenCode's generated
-  server password is passed through
-  the environment, never argv. Credentials and authorization-shaped values are
+  and cannot reach another runtime. Credentials and authorization-shaped values are
   structurally redacted before bounded protocol or diagnostic data becomes
   durable. Live protocol objects remain exact for routing; separate durable and
   renderer projections are sanitized. A credential-colliding actionable
   identifier is omitted or rejected, never rewritten into a placeholder that
   could be sent back to the provider.
 - Browser-development agent execution requires an attested filesystem,
-  process, and network boundary. OpenCode and the current ACP profiles do not
-  satisfy that boundary.
+  process, and network boundary. The current ACP profiles do not satisfy that
+  boundary.
 - Normal provider use is a different trust boundary. The user selected an
   installed coding agent and its model. Task Monki does not require that agent
   to reproduce Codex's OS sandbox before it can receive an authorized prompt
@@ -255,12 +245,9 @@ only when their live initialization and session checks succeed.
 - A task and provider session remain owned by their original runtime. Task
   Monki does not migrate a session, silently fall back to another runtime, or
   automatically resend a prompt or interaction after ambiguous delivery.
-- Runtime callbacks are generation-fenced. Late Codex App Server callbacks,
-  OpenCode SSE events, or ACP notifications/requests from a replaced process
-  cannot update a replacement run. OpenCode quarantines only the affected
-  session process, and its existing per-session operation lane must settle
-  before a replacement generation can mutate durable state. ACP quarantines
-  the application-scoped profile process.
+- Runtime callbacks are generation-fenced. Late Codex App Server callbacks or
+  ACP notifications/requests from a replaced process cannot update a
+  replacement run. ACP quarantines the application-scoped profile process.
 
 ### Child environment contracts
 
@@ -274,7 +261,7 @@ to that shared base.
 | Runtime | Contract | Provider/config families admitted in addition to the base environment |
 | --- | --- | --- |
 | Codex App Server | `task-monki/codex-environment@v1` | `CODEX_HOME` only, the connection's own home for a connection Task Monki signs in; Codex configuration, authentication, and runtime state stay Codex-owned |
-| OpenCode | `task-monki/opencode-environment@v1` | OpenCode config roots/content; OpenAI/Azure, Anthropic/Claude, xAI/Grok, AWS Bedrock, Google/Vertex/Gemini credentials and configuration; user config roots; proxy and CA configuration |
+| OpenCode ACP | `task-monki/opencode-environment@v2` | OpenCode config file and folder; OpenAI/Azure, Anthropic/Claude, xAI/Grok, AWS Bedrock, Google/Vertex/Gemini credentials and configuration; user config roots; proxy and CA configuration. Task Monki sets `OPENCODE_CONFIG_CONTENT` itself |
 | Grok ACP | `task-monki/grok-acp-environment@v1` | xAI/Grok credentials and base URL; user config roots; proxy and CA configuration |
 | Antigravity ACP | `task-monki/antigravity-acp-environment@v1` | User config roots; proxy and CA configuration. No Google key |
 | Claude Agent ACP | `task-monki/claude-agent-acp-environment@v3` | For the system connection: Anthropic/Claude, AWS Bedrock, and Google Vertex credentials and configuration; Claude config root; user config roots; proxy and CA configuration. For a plan or key connection: its own `CLAUDE_CONFIG_DIR`, none of the host's credentials, endpoints or provider switches, a key connection's one key, and the endpoint, providers and login method pinned where a repository cannot override them |
@@ -286,7 +273,6 @@ assigned worktrees.
 
 The authoritative key lists are
 `src/core/agent/codex/CodexEnvironmentPolicy.ts`,
-`src/core/agent/opencode/OpenCodeEnvironmentPolicy.ts`,
 `src/core/agent/ProviderEnvironmentPolicy.ts`, and the provider profiles in
 `src/core/agent/acp/AcpRuntimeProfiles.ts`. Runtime executable override keys are
 resolver inputs and are not inherited by provider children.

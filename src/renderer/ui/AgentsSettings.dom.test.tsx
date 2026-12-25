@@ -1,10 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ANTIGRAVITY_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
+import { ANTIGRAVITY_ACP_PROFILE, OPENCODE_ACP_PROFILE, OPENCODE_CONSENT_OPTION } from '../../core/agent/acp/AcpRuntimeProfiles';
 import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
-import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
+import { consentRequiredReadiness, createRuntimeReadiness, notDownloadedReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../../core/agent/codex/codexCapabilities';
-import { OPENCODE_RUNTIME_DESCRIPTOR } from '../../core/agent/opencode/opencodeCapabilities';
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type AgentRuntimeDescriptor } from '../../shared/agent';
 import { type ConnectionSummary } from '../../shared/connections';
 import type { AgentRuntimeState, AppUpdateEvent, TaskManagerAppSettings, UpdateAppSettingsRequest } from '../../shared/contracts';
@@ -216,17 +215,41 @@ describe('Settings › Agents', () => {
     expect(host.downloadOps.startProgramDownload).toHaveBeenCalledWith({ id: 'codex' });
   });
 
+  it('asks once for what OpenCode changes on this computer, with one button, and says why an own OpenCode 1 does not run', async () => {
+    const descriptor = OPENCODE_ACP_PROFILE.descriptor;
+    const waiting = summary({ id: 'system:opencode', kind: 'system', runtimeId: 'opencode', state: 'expired', forgettable: false, own: { found: true, usable: false, reason: 'SIGNED_OUT' } });
+    const host = thisComputer([waiting]);
+    const { rerender } = render(<AgentsSettings local={host.local({ runtimes: [runtime(descriptor, notDownloadedReadiness(descriptor, '1.18.34'))] })} />);
+    await screen.findByRole('group', { name: 'OpenCode' });
+    await host.downloading('opencode', { bytes: 114_000_000, diskBytes: 349_000_000 });
+    expect(card('OpenCode').getByText('Your OpenCode 1.18.34 is older than Task Monki supports.')).toBeTruthy();
+    expect(card('OpenCode').getByRole('button', { name: 'Download OpenCode' })).toBeTruthy();
+
+    await host.downloading('opencode');
+    rerender(<AgentsSettings local={host.local({ runtimes: [runtime(descriptor, consentRequiredReadiness(descriptor))] })} />);
+    expect(rowState('OpenCode')).toBe('Waits for your consent');
+    const row = card('OpenCode');
+    expect(row.queryByText(/signed out/u)).toBeNull();
+    const agree = row.getByRole('button', { name: 'Allow conversion' });
+    expect(document.getElementById(agree.getAttribute('aria-describedby')!)?.textContent)
+      .toBe('As it starts, OpenCode 2 converts the sessions that OpenCode 1 keeps on this computer. This can\'t be undone.');
+    // It is no option to turn on and off.
+    expect(row.queryByRole('switch', { name: 'Allow conversion' })).toBeNull();
+    fireEvent.click(agree);
+    await waitFor(() => expect(host.onSetAppSettings).toHaveBeenCalledWith({ runtimeOptions: { opencode: { [OPENCODE_CONSENT_OPTION]: 'on' } } }));
+  });
+
   it('shows an agent with one way by its state alone, one not found as such with its Options, and one off with its switch', async () => {
     const openCode = summary({ id: 'system:opencode', kind: 'system', runtimeId: 'opencode', state: 'connected', forgettable: false,
       own: { found: true, version: '1.2.3', usable: true } });
-    const grok: AgentRuntimeDescriptor = { ...OPENCODE_RUNTIME_DESCRIPTOR, id: 'grok-acp', displayName: 'Grok' };
+    const grok: AgentRuntimeDescriptor = { ...OPENCODE_ACP_PROFILE.descriptor, id: 'grok-acp', displayName: 'Grok' };
     const missing = summary({ id: 'system:grok-acp', kind: 'system', runtimeId: 'grok-acp', state: 'error', forgettable: false,
       error: { code: 'RUNTIME_UNAVAILABLE', message: '' }, own: { found: false, usable: false, reason: 'NOT_FOUND' } });
     const antigravity = ANTIGRAVITY_ACP_PROFILE.descriptor;
     const signedOut = summary({ id: `system:${antigravity.id}`, kind: 'system', runtimeId: antigravity.id, state: 'expired', forgettable: false,
       own: { found: true, version: '1.6.4', usable: false, reason: 'SIGNED_OUT', signInCommand: 'agy login' } });
     const host = thisComputer([CODEX_LOGIN, OPENAI_KEY, CHATGPT, openCode, missing, signedOut]);
-    render(<AgentsSettings local={host.local({ runtimes: [runtime(grok, createRuntimeReadiness('NOT_INSTALLED', 'Grok was not found.')), RUNTIMES[0]!, runtime(OPENCODE_RUNTIME_DESCRIPTOR), runtime(antigravity)],
+    render(<AgentsSettings local={host.local({ runtimes: [runtime(grok, createRuntimeReadiness('NOT_INSTALLED', 'Grok was not found.')), RUNTIMES[0]!, runtime(OPENCODE_ACP_PROFILE.descriptor), runtime(antigravity)],
       settings: { disabledRuntimeIds: ['codex'] } })} />);
     await screen.findByRole('group', { name: 'OpenCode' });
     expect(screen.getAllByRole('group').map((row) => row.getAttribute('aria-label')).filter(Boolean)).toEqual(['Grok', 'Codex', 'OpenCode', 'Antigravity']);

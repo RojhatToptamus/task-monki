@@ -182,7 +182,7 @@ export function validateBoundaries(rootDir, graph) {
 }
 
 function agentProvider(file) {
-  return /^src\/core\/agent\/(codex|acp|opencode)\//u.exec(file)?.[1];
+  return /^src\/core\/agent\/(codex|acp)\//u.exec(file)?.[1];
 }
 
 export function findCycles(rootDir, graph) {

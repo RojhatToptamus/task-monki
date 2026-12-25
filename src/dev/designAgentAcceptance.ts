@@ -16,7 +16,6 @@ import type { TaskManagerService } from '../core/app/TaskManagerService';
 import { createHost, type Host } from '../host/composeHost';
 import { nodeHostExecutables } from '../host/nodeExecutables';
 import { isTaskMonkiInspectDesignToolCall } from '../core/agent/acp/AcpRuntimeAdapter';
-import { OPENCODE_DESIGN_TOOL_NAME } from '../core/agent/opencode/OpenCodeProtocol';
 import { DESIGN_BROWSER_PROGRAMS } from '../core/design/AgentBrowserRuntime';
 import { resolveDesignBrowserSocketRoot } from '../core/design/AgentBrowserRuntimePath';
 import { ProgramDownloads } from '../core/programs/ProgramDownloads';
@@ -1120,14 +1119,9 @@ function isInspectDesignToolCall(
     );
   }
   if (item.type !== 'MCP_TOOL_CALL') return false;
-  if (
-    runtimeId === 'opencode' &&
-    item.payload.tool === OPENCODE_DESIGN_TOOL_NAME
-  ) {
-    return true;
-  }
   return isTaskMonkiInspectDesignToolCall(runtimeId, {
     title: typeof item.payload.title === 'string' ? item.payload.title : undefined,
+    kind: item.payload.kind === 'other' ? 'other' : undefined,
     rawInput: item.payload.rawInput,
     _meta: isRecord(item.payload._meta) ? item.payload._meta : undefined
   });
@@ -1154,12 +1148,12 @@ function inspectDesignResultText(
   runtimeId: string,
   payload: Record<string, unknown>
 ): string {
-  const state = isRecord(payload.state) ? payload.state : undefined;
   const value =
     runtimeId === 'codex'
       ? payload.contentItems
+      // OpenCode reports a tool's text as the call's content alone.
       : runtimeId === 'opencode'
-        ? state?.output
+        ? payload.content
         : payload.rawOutput;
   return nestedStrings(value).join('\n');
 }

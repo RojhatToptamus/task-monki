@@ -853,8 +853,9 @@ export class ConnectionService {
       ...(preflight.runtimeVersion ? { version: preflight.runtimeVersion } : {})
     });
     await this.apply(record.id, readiness.canStart ? { type: 'ACCOUNT_READ' }
-      : readiness.status === 'AUTHENTICATION_REQUIRED' ? { type: 'SIGNED_OUT' }
-        : { type: 'FAILED', code: 'RUNTIME_UNAVAILABLE' });
+      // An agent that waits for the person's consent did not fail: its row asks for it.
+      : readiness.status === 'AUTHENTICATION_REQUIRED' || readiness.status === 'CONSENT_REQUIRED' ? { type: 'SIGNED_OUT' }
+        : { type: 'FAILED', code: readiness.diagnostics.some((diagnostic) => diagnostic.code === 'RUNTIME_TOO_OLD') ? 'RUNTIME_TOO_OLD' : 'RUNTIME_UNAVAILABLE' });
   }
 
   private stepped(signIn: SignInInProgress, step: ConnectionSignInStep): void {

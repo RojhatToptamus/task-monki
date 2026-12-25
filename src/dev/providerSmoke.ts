@@ -1208,25 +1208,19 @@ function expectedAttachmentSubmissions(
 ): Extract<AttachmentSmokeExpectation, { kind: 'ENABLED' }>['expectedSubmissions'] {
   const correlationKind = target.runtimeId === 'codex'
     ? 'provider-turn'
-    : target.runtimeId === 'opencode'
-      ? 'provider-message'
-      : ['grok-acp', 'claude-agent-acp'].includes(target.runtimeId)
-        ? 'client-request'
-        : undefined;
+    : ['opencode', 'grok-acp', 'claude-agent-acp'].includes(target.runtimeId)
+      ? 'client-request'
+      : undefined;
   if (!correlationKind) return undefined;
 
   return kinds.map((kind) => ({
     correlationKind,
     transport:
       kind === 'image'
-        ? target.runtimeId === 'opencode'
-          ? 'native-file'
-          : 'native-image'
-        : target.runtimeId === 'opencode'
-          ? 'native-file'
-          : ['grok-acp', 'claude-agent-acp'].includes(target.runtimeId)
-            ? 'embedded-resource'
-            : 'managed-path'
+        ? 'native-image'
+        : target.runtimeId === 'codex'
+          ? 'managed-path'
+          : 'embedded-resource'
   }));
 }
 
