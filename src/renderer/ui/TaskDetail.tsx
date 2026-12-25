@@ -16,11 +16,10 @@ import {
   type RefObject
 } from 'react';
 import { createPortal } from 'react-dom';
-import { FolderGit2, GitBranch, ShipWheel } from 'lucide-react';
+import { FolderGit2, GitBranch, PanelRight, ShipWheel } from 'lucide-react';
 import {
   EMPTY_REVIEW_DRAFT,
   formatRemoteWorkNumber,
-  getImplementationRetryReason,
   normalizePullRequestTitle,
   parsePullRequestFeedback,
   parseRemoteWorkSnapshot,
@@ -83,16 +82,20 @@ import {
   canStartRun
 } from '../model/selectors';
 import { describeHealthFinding } from '../model/debugDiagnostics';
-import { AgentSession, type AgentSessionDriving, type AgentSessionProps, type ConversationSharing } from './AgentSession';
-import { PreRunSetup, type PreRunSetupEdit } from './PreRunSetup';
+import { ChatView } from './chat/ChatView';
+import type { ChatHost } from './chat/chatHost';
+import { SideChat } from './chat/SideChat';
+import { TaskStart } from './chat/TaskStart';
+import { PointedContext } from './TaskRequests';
+import { withPointedElement } from '../../shared/pointedInstruction';
 import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
 import { AgentMark } from './UiIcons';
 import { ProviderMark } from './ProviderMark';
-import { AskPanel, type AskConversation } from './AskPanel';
-import { appendToDraft, discussionSubjectName, type AskSubjectNames } from '../model/sideQuestions';
+import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
-import { runHoldsTaskWorktree } from '../../shared/sideQuestions';
+import { isTurnUnderWay, type ChatMessage } from '../../shared/chat';
+import { taskGoal } from '../../shared/promptTemplates';
 import { DockedSidePanel, FloatingSidePanel, useTaskSidePanelLayout } from './TaskSidePanel';
 import { Presence } from './presence';
 import { OverviewSkeleton } from './TaskPageSkeleton';
@@ -118,7 +121,6 @@ import type { ReviewFindingView } from '../model/reviewWorkspace';
 import {
   findCompletedCurrentImplementationRun,
   isActiveNonReviewRun,
-  implementationRetryCause,
   selectNextAction,
   type NextActionId,
   type NextActionModel
@@ -184,7 +186,6 @@ import { CompletedChangeSummaryPanel } from './CompletedChangeSummaryCard';
 import { conversationAnswer, conversationOwnership, conversationPreview, isActiveRunStatus, runStarters, sessionTurn } from '../model/agentSession';
 import { conversationCaptureRunIds, selectCompletedRunChangeSnapshot } from '../model/completedChangeSummary';
 import { ApplicationPreviewOverview, ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
-import type { PreviewAgentConversation } from './preview/PreviewAgentProps';
 import { usePreviewProposalActions, type PreviewProposalSource } from './usePreviewProposal';
 import {
   shouldShowMoveToReviewHeaderAction,
@@ -233,22 +234,7 @@ import { failureMessage } from './ErrorDetail';
  * driver. Without them the page is read, not driven: a teammate's view of a runner task.
  */
 export interface TaskDriveActions {
-  onStart(taskId: string, instruction?: string, settings?: AgentExecutionSettings, reviewRequest?: ReviewRequestRecord): Promise<void>;
   onCancel(runId: string): Promise<void>;
-  onSteer(runId: string, instruction: string, id?: string): Promise<void>;
-  onContinue: AgentSessionDriving['onContinue'];
-  /** Asks the host to have the task's agent ready for the next message. */
-  onWarm?: AgentSessionDriving['onWarm'];
-  /** Sends a request from the Review tab as a follow-up that carries it item by item. */
-  onSendReviewRequest(runId: string, instruction: string, request: ReviewRequestRecord): Promise<void>;
-  onRetry: NonNullable<AgentSessionProps['onRetry']>;
-  onRespondToInteraction(
-    interaction: InteractionRequestRecord,
-    decision: AgentInteractionDecision
-  ): Promise<void>;
-  onQueueInstruction: AgentSessionDriving['onQueue'];
-  onEditInstruction: NonNullable<AgentSessionProps['onEditQueue']>;
-  onSendInstruction: NonNullable<AgentSessionProps['onSendQueue']>;
   onReview(runId?: string): Promise<void>;
   onDecideReviewFinding?(input: DecideReviewFindingRequest): Promise<void>;
   onDecideReviewRequestItem?(input: DecideReviewRequestItemRequest): Promise<void>;
@@ -277,6 +263,9 @@ export interface TaskDetailProps {
   safe?: boolean;
   /** Older turns the host holds in earlier pages; absent once the pages reach the first run. */
   earlier?: { loading: boolean; onLoad(): void };
+  /** The task as its host holds it, and its chats; absent where the person reads no code. */
+  detail?: TaskDetailSnapshot;
+  chat?: ChatHost;
   /** A runner task's: the person's share setting, where the runner takes it. */
   sharing?: ConversationSharing;
   /** A runner task's: the turns the person reads as one row each, another person's unshared ones. */
@@ -284,17 +273,8 @@ export interface TaskDetailProps {
   /** For the driver of a runner task: who asked for the work the delivery holds, and the branch's commits not by the runner. */
   deliveryRequesters?: DeliveryRequesters;
   deliveryAuthorship?: DeliveryAuthorship;
-  /** This computer's attachments; a runner task takes none. */
-  attachmentOptions?: AgentSessionProps['attachmentOptions'];
-  agentInstructions: AgentSessionProps['instructions'];
-  agentDraft: string;
-  onPrepareTaskAgent?(text: string): Promise<void>;
-  /** The app's shared toast, for completed actions nothing else on screen confirms. */
-  onSavePrompt?: PreRunSetupEdit['onSavePrompt'];
-  onReadAttachment?: PreRunSetupEdit['onReadAttachment'];
-  agentDraftError?: string;
-  onAgentDraftChange: AgentSessionProps['onDraftChange'];
-  onFlushAgentDraft: AgentSessionProps['onFlushDraft'];
+  /** The messages of the task's own chat. */
+  messages: ChatMessage[];
   /** The person's unsent review, saved with the task as it changes. */
   reviewDraft: TaskReviewDraft;
   reviewDraftError?: string;
@@ -351,10 +331,6 @@ export interface TaskDetailProps {
   attachments: TaskAttachmentRecord[];
   interactions: InteractionRequestRecord[];
   reviewDisabledReason?: string;
-  /** The task's Preview conversation; absent for tasks that cannot converse. */
-  previewAgent?: PreviewAgentConversation;
-  /** Ask: read-only questions about the task, kept out of the agent's conversation. */
-  ask?: AskConversation;
   /** Where the Preview conversation's proposal is checked, saved or discarded; read while the Preview tab shows. */
   previewProposals?: PreviewProposalSource;
   onPrepareWorktree?(taskId: string, options?: { ask?: boolean }): Promise<boolean>;
@@ -386,6 +362,8 @@ export interface TaskDetailProps {
   /** This computer's Archive and Delete; a shared task's are by the person's rights (`team`). */
   onArchive?(taskId: string): void;
   onRequestDelete?(taskId: string): void;
+  /** Shows another task, such as one that this one conflicts with. */
+  onOpenTask?(taskId: string): void;
   onModalOpenChange(open: boolean): void;
   /** A dialog the task's page holds over the task (preparing its worktree, deleting it), shown as the page's own. */
   modal?: ReactNode;
@@ -454,8 +432,8 @@ export function TaskDetail(props: TaskDetailProps) {
   // A finished turn's answers do not change, so live items of a running turn do not re-read them.
   const roundAnswers = useRef(new Map<string, { fingerprint: string; answers: ReviewResponseAnswer[] }>());
   const requestRounds = useMemo(
-    () => reviewRequestRounds(props.agentInstructions, props.runs, props.items, roundAnswers.current),
-    [props.agentInstructions, props.runs, props.items]
+    () => reviewRequestRounds(props.messages, props.runs, props.items, roundAnswers.current),
+    [props.messages, props.runs, props.items]
   );
   const pullRequestOpen = pullRequest?.status === 'OPEN_DRAFT' || pullRequest?.status === 'OPEN_READY';
   const discussionViews = useMemo(
@@ -500,25 +478,11 @@ export function TaskDetail(props: TaskDetailProps) {
   const replyTexts = useRef(new Map<string, string>());
   // A Review file shown full screen takes the page, tab bar included.
   const [reviewFullScreen, setReviewFullScreen] = useState(false);
-  // Ask: one thread per open panel. Closing the panel or leaving the task ends it,
-  // which removes its snapshot; the end call is kept from the task that opened it.
-  // The subject is what the next question is about: a finding or lines of the diff.
-  const [askThread, setAskThread] = useState<{ id: string; end(threadId: string): Promise<void> }>();
-  const [askDraft, setAskDraft] = useState('');
+  // The side chat that stands open beside the page, by its id, and what the next question there is about.
+  const [sideChatId, setSideChatId] = useState<string>();
   const [askSubject, setAskSubject] = useState<AskSubject>();
-  const [askFocusToken, setAskFocusToken] = useState(0);
-  const askToggleRef = useRef<HTMLButtonElement>(null);
-  const askThreadRef = useRef(askThread);
-  askThreadRef.current = askThread;
-  const endAskThread = useCallback(() => {
-    const thread = askThreadRef.current;
-    setAskSubject(undefined);
-    if (!thread) return;
-    askThreadRef.current = undefined;
-    setAskThread(undefined);
-    void thread.end(thread.id).catch(() => undefined);
-  }, []);
-  useEffect(() => endAskThread, [endAskThread]);
+  const [sideFocusToken, setSideFocusToken] = useState(0);
+  const sideToggleRef = useRef<HTMLButtonElement>(null);
   // The Preview agent's sheet: whether it is open persists across tasks; the
   // Preview renders the conversation into the sheet's slot.
   const [previewAgentOpen, setPreviewAgentOpen] = useState(() => {
@@ -582,7 +546,7 @@ export function TaskDetail(props: TaskDetailProps) {
     // lead step, or its title when it has none.
     const root = detailRootRef.current;
     // Its first step in page order: a decision's panel puts declining first, so no approval is a keystroke away.
-    const lead = tab === 'agent' ? root?.querySelector<HTMLElement>('.tm-agent-session__composer textarea')
+    const lead = tab === 'agent' ? root?.querySelector<HTMLElement>('.tm-chat-field textarea')
       : root?.querySelector<HTMLElement>('.tm-slot :is(.primary-button, .outline-button):not(:disabled)') ?? root?.querySelector<HTMLElement>('.tm-slot__headline');
     if (!lead) return;
     lead.focus({ preventScroll: true });
@@ -632,7 +596,7 @@ export function TaskDetail(props: TaskDetailProps) {
     [reviewGate?.result, reviewGate?.findingDecisions]
   );
   // The review's walkthrough with the code it describes, read while the Review tab or Ask can show it.
-  const walkthroughView = useWalkthrough(task?.id ?? '', tab === 'review' || askThread ? reviewGate?.walkthrough : undefined);
+  const walkthroughView = useWalkthrough(task?.id ?? '', tab === 'review' || sideChatId ? reviewGate?.walkthrough : undefined);
   // What Ask names its subjects by, read again only when they change, not on every event the page renders for.
   const askSubjectNames = useMemo<AskSubjectNames>(() => ({
     findings: new Map(reviewFindingViews.map((finding) => [finding.id, finding.title])),
@@ -644,12 +608,12 @@ export function TaskDetail(props: TaskDetailProps) {
   // The latest request after the review, once the agent answered it: the brief and the bands show
   // its answers, and the person settles each one.
   const reviewRound = useMemo(
-    () => currentReviewRound(props.agentInstructions, requestRounds, { runId: reviewGate?.runId, requestItemDecisions: reviewGate?.requestItemDecisions }),
-    [props.agentInstructions, requestRounds, reviewGate?.runId, reviewGate?.requestItemDecisions]
+    () => currentReviewRound(props.messages, requestRounds, { runId: reviewGate?.runId, requestItemDecisions: reviewGate?.requestItemDecisions }),
+    [props.messages, requestRounds, reviewGate?.runId, reviewGate?.requestItemDecisions]
   );
   const reviewPending = reviewStartPending && !reviewIsRunning;
   const reviewRoundAuthor = reviewRound
-    ? props.agentInstructions.find((instruction) => instruction.id === reviewRound.messageId)?.author?.displayName
+    ? props.messages.find((instruction) => instruction.id === reviewRound.messageId)?.author?.displayName
     : undefined;
   const reviewRoundSender = reviewRoundAuthor ? personName(reviewRoundAuthor) : undefined;
   const provider = task ? deliveryProvider(task, props.repository) : 'GITHUB';
@@ -736,8 +700,8 @@ export function TaskDetail(props: TaskDetailProps) {
     setExistingWorkModal(undefined);
     setWholeHistory(false);
     setReviewStartPending(false);
-    endAskThread();
-    setAskDraft('');
+    setSideChatId(undefined);
+    setAskSubject(undefined);
     setDraftPrModalOpen(false);
     setEvidenceGitSnapshotId(undefined);
   }, [task?.id]);
@@ -807,8 +771,6 @@ export function TaskDetail(props: TaskDetailProps) {
 
   // Every hook runs before the empty state below returns, so a task that
   // disappears while open never changes the hook order.
-  // Who asked for each turn through a hub, named on its Retried or Continued.
-  const turnStarters = useMemo(() => runStarters(props.events), [props.events]);
   const summaryRunIds = useMemo(() => (props.summaryRunIds?.length ? new Set(props.summaryRunIds) : undefined), [props.summaryRunIds]);
   // A runner task's conversation as the person's own or another's.
   const ownership = task && team?.personId
@@ -818,11 +780,11 @@ export function TaskDetail(props: TaskDetailProps) {
       ? buildTaskActivityLedger({
         task,
         events: props.events,
-        runs: [...props.runs, ...(props.previewAgent?.runs ?? [])],
+        runs: props.detail?.runs.filter((candidate) => !candidate.mode.startsWith('SIDE')) ?? props.runs,
         provider
       })
       : undefined,
-    [task, props.events, props.runs, props.previewAgent?.runs, provider]
+    [task, props.events, props.runs, props.detail?.runs, provider]
   );
   const overviewActivity = useMemo(
     () => taskActivityLedger && projectOverviewTaskActivity(taskActivityLedger, wholeHistory ? { limit: Infinity } : {}),
@@ -1093,8 +1055,8 @@ export function TaskDetail(props: TaskDetailProps) {
   }
   const progressRun = selectProgressRun(run, props.runs);
   const progressTurn = useMemo(() => progressRun
-    ? sessionTurn(progressRun, props.items, props.agentInstructions, { plans: planRevisions })
-    : undefined, [progressRun, props.items, props.agentInstructions, planRevisions]);
+    ? sessionTurn(progressRun, props.items, props.messages, { plans: planRevisions })
+    : undefined, [progressRun, props.items, props.messages, planRevisions]);
 
   if (!task || !reviewGate || !headerState || !prStatus || !overviewActivity || !debugActivity) {
     if (team) return teamHeadPage(team);
@@ -1112,16 +1074,10 @@ export function TaskDetail(props: TaskDetailProps) {
   const repositoryHeld = checkout && props.repository?.status !== 'AVAILABLE' ? 'Reconnect this repository first.' : undefined;
   // A new worktree's setup runs before the first turn.
   const setupHeld = worktreeSetupHold(worktree?.setup);
-  const startWithSettings = (taskId: string, instruction?: string, reviewRequest?: ReviewRequestRecord) =>
-    drive?.onStart(taskId, instruction, executionSettings, reviewRequest);
-  const session = sessions.find((candidate) => candidate.id === run?.sessionId);
-  const activeTurnSteeringSupported = Boolean(
-    props.runtimeState &&
-    projectAgentExecutionSupport(
-      props.runtimeState.preflight.capabilities,
-      'ACTIVE_TURN_STEERING'
-    ).supported
-  );
+  /** Sends the agent words from a step of the page. They stand in the chat like the person's own. */
+  const tell = async (text: string, extra: { reviewRequest?: ReviewRequestRecord; attachmentIds?: string[] } = {}) => {
+    await props.chat?.writing?.send({ chatId: task.id, id: crypto.randomUUID(), text, ...extra });
+  };
   const reviewActivity = buildReviewActivityViewModel({
     reviewRun,
     reviewRunning: reviewPending || reviewGate.status === 'RUNNING',
@@ -1146,19 +1102,13 @@ export function TaskDetail(props: TaskDetailProps) {
   const hasHistoricalReviewContext =
     reviewRun?.mode === 'REVIEW' || reviewGate.status !== 'NOT_RUN';
   const activeImplementationRun = run && isActiveNonReviewRun(run) ? run : undefined;
-  // A question in Ask reading the live worktree holds it; core refuses other agent
-  // work and Git actions until it ends.
-  const questionHoldsWorktree = Boolean(props.ask?.records.runs.some((askRun) =>
-    isActiveRunStatus(askRun.status) && runHoldsTaskWorktree(askRun, props.ask!.records.instructions)));
   const reviewPauseReason: ReviewActionPauseReason | undefined = reviewIsRunning
     ? 'review-running'
     : reviewPending
       ? 'review-starting'
       : activeImplementationRun
         ? 'implementation-running'
-        : questionHoldsWorktree
-          ? 'question-running'
-          : undefined;
+        : undefined;
   const reviewActionsPausedReason: ReviewActionPauseReason | undefined =
     deliveryActionBusy ? 'delivery-running' : reviewPauseReason;
   const reviewActionsPaused = Boolean(reviewActionsPausedReason);
@@ -1182,7 +1132,6 @@ export function TaskDetail(props: TaskDetailProps) {
     deliveryBusy: deliveryActionBusy,
     ...(refreshHeld ? { refreshHeldUntil } : {}),
     pauseReason: reviewPauseReason,
-    implementationRetryReason: getImplementationRetryReason(task),
     hasInvestigationSource: Boolean(deliverySourceRun) || importedBeforeFirstRun
   });
   // Through a runner, every step held while it is offline, and its pushes while it cannot deliver.
@@ -1242,10 +1191,11 @@ export function TaskDetail(props: TaskDetailProps) {
     setTab('agent');
     setAgentAttentionRequest((value) => value + 1);
   };
-  // The Agent tab with its draft focused, to reply.
+  // The Agent tab with its field focused, to reply.
+  const [chatFocus, setChatFocus] = useState(0);
   const focusAgentDraft = () => {
     setTab('agent');
-    requestAnimationFrame(() => document.getElementById(`agent-draft-${task.id}`)?.focus({ preventScroll: true }));
+    setChatFocus((value) => value + 1);
   };
   const goToRequestButton = <button type="button" className="tm-detail__attention" onClick={goToRequest}>Go to request</button>;
 
@@ -1320,13 +1270,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const request = buildReviewRequestRecord(input);
     // A failure stands at Request changes; the draft stays for a retry.
     await review.run(async () => {
-      if (actionableReviewSourceRun) {
-        await (request
-          ? drive?.onSendReviewRequest(actionableReviewSourceRun.id, instruction, request)
-          : drive?.onContinue(actionableReviewSourceRun.id, instruction));
-      } else {
-        await startWithSettings(task.id, instruction, request);
-      }
+      await tell(instruction, request ? { reviewRequest: request } : {});
       props.onReviewDraftChange(EMPTY_REVIEW_DRAFT);
     }, 'request');
   };
@@ -1365,8 +1309,7 @@ export function TaskDetail(props: TaskDetailProps) {
       // random boundary, logs or none; without a log the agent has the check's link.
       const logs = await loadCheckLogs();
       const instruction = buildFailingChecksInvestigationPrompt(prStatus, provider, { entries: logs, boundary: crypto.randomUUID().slice(0, 8) });
-      if (deliverySourceRun) await drive?.onContinue(deliverySourceRun.id, instruction);
-      else await startWithSettings(task.id, instruction);
+      await tell(instruction);
     }, 'fix');
   };
 
@@ -1381,8 +1324,7 @@ export function TaskDetail(props: TaskDetailProps) {
       const instruction = buildMergeConflictPromptTemplate({
         provider, prNumber: prStatus.prNumber, from, ref: update.ref, sha: update.sha, conflicts: update.conflicts
       });
-      if (deliverySourceRun) await drive?.onContinue(deliverySourceRun.id, instruction);
-      else await startWithSettings(task.id, instruction);
+      await tell(instruction);
     }, from === 'BASE' ? 'base' : 'pull');
   };
 
@@ -1514,6 +1456,8 @@ export function TaskDetail(props: TaskDetailProps) {
     }
   };
 
+  // The task's request is the first message of its chat, with its files.
+  const startWork = () => tell(taskGoal(task), task.initialAttachmentIds?.length ? { attachmentIds: task.initialAttachmentIds } : {});
   const primaryAction = getPrimaryAction({
     task,
     worktreePreparationPending: props.worktreePreparationPending,
@@ -1523,15 +1467,13 @@ export function TaskDetail(props: TaskDetailProps) {
     // An opened pull request starts from the request saved in its composer; an
     // imported checkout always confirms in the dialog that warns about its files. The Agent tab opens
     // once the turn started: a start the host refused says why where the person pressed it.
-    onStart: existingWork ? async (taskId, request) => {
+    onStart: existingWork ? async (_taskId, request) => {
       if (externalWork || !(request ?? task.prompt).trim()) { setExistingWorkModal('instruction'); return; }
-      await startWithSettings(taskId); setTab('agent');
-    } : async (taskId) => {
-      await startWithSettings(taskId); setTab('agent');
+      await startWork(); setTab('agent');
+    } : async () => {
+      await startWork(); setTab('agent');
     }
   });
-  const retryCause = implementationRetryCause(task, run);
-  const implementationRetryRequired = Boolean(retryCause);
 
   const headActions: HeadAction[] = [];
   const awaitingMoveToReview = shouldShowMoveToReviewHeaderAction(task, run);
@@ -1597,7 +1539,6 @@ export function TaskDetail(props: TaskDetailProps) {
     awaitingMoveToReview,
     runInFlight: Boolean(activeImplementationRun) || reviewPending,
     implementationRunStatus: run?.mode === 'REVIEW' ? undefined : run?.status,
-    implementationRetryCause: retryCause,
     outcomePending: Boolean(run && props.postRunEvidencePendingRunIds?.includes(run.id))
   });
 
@@ -1630,8 +1571,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // Overview offers recovery, and the Review tab says so since it has no page head.
   const recoveryRun =
     implementationRun &&
-    (implementationRetryRequired ||
-      ['FAILED', 'INTERRUPTED', 'RECOVERY_REQUIRED', 'LOST'].includes(implementationRun.status))
+    ['FAILED', 'INTERRUPTED', 'RECOVERY_REQUIRED', 'LOST'].includes(implementationRun.status)
       ? implementationRun
       : undefined;
   // A request waiting on the person: their own, back from the agent, to check, else the oldest
@@ -1640,7 +1580,7 @@ export function TaskDetail(props: TaskDetailProps) {
   const requestTake = requestList ? requestToTake({ requests: requestList.requests, driving: requestList.driving && drives }) : undefined;
   // How the agent takes a request now; the next waits while the last is still on its way to it.
   const requestPassing = requestDelivery({ task, runs: props.runs });
-  const requestHeld = 'mode' in requestPassing && requestList && requestOnItsWay(requestList.requests, props.agentInstructions)
+  const requestHeld = 'mode' in requestPassing && requestList && requestOnItsWay(requestList.requests, props.messages)
     ? { reason: 'Waits for the last request to reach the agent' } : requestPassing;
   const decisionOwner = selectOverviewDecisionOwner({
     workflowPhase: task.workflowPhase,
@@ -1712,40 +1652,28 @@ export function TaskDetail(props: TaskDetailProps) {
     ? { label: `Connect ${runtimeName}`, note: runtimeBlockedReason, onClick: () => openConnections(task.runtimeId) } : undefined;
   const conversationAction: SlotAction = { label: 'Open conversation', onClick: () => setTab('agent') };
   // A failure stands under the slot's actions, which stay available.
-  const startTaskAction = (step: 'start' | 'retry' | 'continue', action: () => Promise<void>) => ({
+  const startTaskAction = (step: 'start' | 'continue', action: () => Promise<void>) => ({
     onClick: () => void review.run(action, step),
     state: review.state(step)
   });
 
-  const recoveryDecision = (recovery: RunRecord) => {
-    const state = getPostRunActionState(recovery, retryCause);
+  const recoveryDecision = () => {
     const blocked =
       repositoryBlockedReason ?? runtimeBlockedReason ?? (reviewActionBusy ? taskActionBusyTitle : undefined);
-    const retry: SlotAction | undefined = state.canRetry
-      ? {
-          label: 'Retry implementation',
-          disabled: Boolean(blocked),
-          reason: blocked,
-          ...startTaskAction('retry', async () => { await drive?.onRetry(recovery.id, 'SAME_SESSION'); })
-        }
-      : undefined;
-    const resume: SlotAction | undefined = state.canContinue
-      ? {
-          label: 'Continue work',
-          disabled: Boolean(blocked),
-          reason: blocked,
-          ...startTaskAction('continue', async () => { await drive?.onContinue(recovery.id); })
-        }
-      : undefined;
-    const [primary, other] = connectAgent ? [connectAgent] : state.primaryRecoveryAction === 'retry' ? [retry, resume] : [resume, retry];
+    const resume: SlotAction = {
+      label: 'Continue work',
+      disabled: Boolean(blocked),
+      reason: blocked,
+      ...startTaskAction('continue', () => tell('Continue'))
+    };
     return (
       <DecisionSlot>
         <SlotContent
           headline={runFailure?.title ?? 'Interrupted'}
           detail={runFailure?.detail}
           reported={runFailure?.reportedReason ? { source: runtimeName, text: runFailure.reportedReason } : undefined}
-          primary={primary}
-          secondary={[...(other ? [other] : []), conversationAction]}
+          primary={connectAgent ?? resume}
+          secondary={[...(connectAgent ? [resume] : []), conversationAction]}
         />
       </DecisionSlot>
     );
@@ -1765,14 +1693,13 @@ export function TaskDetail(props: TaskDetailProps) {
       const interrupted = awayWork === 'turn' && runnerPresence(facts.presence) === 'STOPPED' && activeImplementationRun && drive
         ? activeImplementationRun : undefined;
       const back = `Sends when ${facts.name} is back`;
-      const kept = Boolean(team?.kept.note);
+      const kept = Boolean(team?.kept.messages.some((message) => !message.error));
       return (
         <DecisionSlot>
           <SlotContent headline={away.headline} detail={away.detail}
             {...(interrupted ? {
               primary: { label: 'Continue work', disabled: kept || reviewActionBusy, reason: kept ? back : taskActionBusyTitle, note: back,
-                ...startTaskAction('continue', async () => { await drive?.onContinue(interrupted.id); }) },
-              secondary: [{ label: 'Retry implementation', disabled: true, reason: `Waits for ${facts.name}`, onClick: () => undefined }]
+                ...startTaskAction('continue', () => tell('Continue')) }
             } : {})} />
         </DecisionSlot>
       );
@@ -2110,7 +2037,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // The changes as the turn that carried the person's request left them, which they check; with
   // no such turn on record, the changes as they stand.
   const viewRequestDiff = (requestId: string) => {
-    const runId = props.agentInstructions.find((instruction) => instruction.requestId === requestId && instruction.status === 'SUBMITTED')?.runId;
+    const runId = props.messages.find((message) => message.requestId === requestId && message.runId)?.runId;
     setEvidenceGitSnapshotId(selectCompletedRunChangeSnapshot(props.runs.find((candidate) => candidate.id === runId), gitSnapshots)?.id);
     setTab('review');
   };
@@ -2171,12 +2098,12 @@ export function TaskDetail(props: TaskDetailProps) {
             interaction={pendingInteraction}
             worktreePath={worktree?.worktreePath}
             agentName={runtimeName}
-            onRespond={drive.onRespondToInteraction}
+            onRespond={async (request, decision) => { await props.chat?.writing?.answer(request, decision); }}
             onOpenConversation={goToRequest}
           />
         ) : null;
       case 'recovery':
-        return recoveryRun ? recoveryDecision(recoveryRun) : null;
+        return recoveryRun ? recoveryDecision() : null;
       case 'running':
         return runningDecision();
       case 'checkout':
@@ -2275,79 +2202,68 @@ export function TaskDetail(props: TaskDetailProps) {
       />
     ) : null
   });
-  // Ask is about work in progress: it needs the worktree and a run. It opens on
-  // every tab but Preview, which has its own agent, and keeps its thread across them.
-  const askAvailable = Boolean(props.ask && worktree && run);
+  // A side chat is about work that has begun. It opens on every tab but Preview, whose agent has its own.
+  const { chat, detail } = props;
+  const askAvailable = Boolean(chat?.writing && detail && worktree && run);
+  const sideChats = detail?.chats.filter((candidate) => candidate.kind === 'SIDE') ?? [];
   const askOpensHere = tab === 'overview' || tab === 'agent' || tab === 'review';
   // A question about an intent names the walkthrough the gate keeps.
   const storedWalkthrough = reviewGate.walkthrough?.status === 'STORED' ? reviewGate.walkthrough : undefined;
+  const openSideChat = (id?: string) => setSideChatId(id ?? crypto.randomUUID());
   const openAsk = (subject?: AskSubject, text?: string) => {
-    if (!props.ask || !askAvailable) return;
-    if (!askThreadRef.current) {
-      const thread = { id: crypto.randomUUID(), end: props.ask.end };
-      askThreadRef.current = thread;
-      setAskThread(thread);
-    }
+    if (!chat || !askAvailable) return;
+    const id = sideChatId ?? [...sideChats].sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]?.id ?? crypto.randomUUID();
+    setSideChatId(id);
     if (subject) setAskSubject(subject);
-    if (text?.trim()) setAskDraft((current) => appendToDraft(current, text.trim()));
-    setAskFocusToken((value) => value + 1);
+    if (text?.trim()) chat.onDraft(id, appendToDraft(chat.draft(id).text, text.trim()));
+    setSideFocusToken((value) => value + 1);
   };
-  // What a question names its subject by: a finding's title, an intent's title, a discussion's author and first line.
-  // Ask runs on the task session's connection: its picker offers that connection's models alone.
-  const askConnectionId = run ? sessions.find((candidate) => candidate.id === run.sessionId)?.connectionId
-    : namedConnection(props.connections, task.runtimeId, task.agentSettings?.connectionId, props.activeConnections)?.id;
-  const askPanel = askOpensHere && askThread && askAvailable && props.ask ? (
-    <AskPanel
-      conversation={props.ask}
-      defaultModel={{
-        ...((props.ask.defaultModel?.runtimeId === task.runtimeId ? props.ask.defaultModel : undefined) ?? {
-          runtimeId: task.runtimeId,
-          model: task.agentSettings?.model,
-          modelProvider: task.agentSettings?.modelProvider,
-          reasoningEffort: task.agentSettings?.reasoningEffort
-        }),
-        ...(askConnectionId ? { connectionId: askConnectionId } : {})
-      }}
-      {...(checkout && props.connections ? { connections: props.connections, ...(props.connectionCatalogs ? { catalogs: props.connectionCatalogs } : {}) } : {})}
-      models={props.models ?? props.runtimeState?.models ?? []}
-      // Ask runs on the task's own runtime (core refuses any other), so only its models are offered.
-      runtimes={(props.runtimes ?? (props.runtimeState ? [props.runtimeState] : []))
-        .filter((candidate) => candidate.preflight.runtime.id === task.runtimeId)}
-      onDiscoverModels={props.onDiscoverAgentRuntimeModels}
-      threadId={askThread.id}
-      draft={askDraft}
-      onDraftChange={setAskDraft}
-      subject={askSubject}
+  /** Words for the agent, into the main chat's field, where the person sends them. */
+  const writeToAgent = (text: string) => {
+    if (!chat) return;
+    chat.onDraft(task.id, appendToDraft(chat.draft(task.id).text, text));
+    focusAgentDraft();
+  };
+  const askPanel = askOpensHere && sideChatId && askAvailable && chat && detail ? (
+    <SideChat
+      detail={detail}
+      host={chat}
+      chatId={sideChatId}
+      onChat={openSideChat}
+      onClose={() => { setSideChatId(undefined); setAskSubject(undefined); }}
+      docked={sidePanelLayout.docked}
+      returnFocusRef={sideToggleRef}
+      focusToken={sideFocusToken}
+      {...(askSubject ? { subject: askSubject } : {})}
       onSubjectChange={setAskSubject}
       subjectNames={askSubjectNames}
-      // On Review an answer joins the request being written; elsewhere it starts a follow-up.
-      answerAction={tab === 'review' && hasActionableReviewSource ? {
-        label: 'Add to request',
-        onUse: (text) => {
-          props.onReviewDraftChange({ ...props.reviewDraft, note: appendToDraft(props.reviewDraft.note, text) });
+      // On Review an answer joins the request being written; elsewhere it goes to the main chat's field.
+      answerStep={(answer) => (tab === 'review' && hasActionableReviewSource ? (
+        <button type="button" className="tm-chat-step" onClick={() => {
+          props.onReviewDraftChange({ ...props.reviewDraft, note: appendToDraft(props.reviewDraft.note, answer) });
           setRequestSheetPending(true);
-        }
-      } : {
-        label: 'Use in follow-up',
-        onUse: (text) => {
-          props.onAgentDraftChange(appendToDraft(props.agentDraft, text));
-          focusAgentDraft();
-        }
-      }}
-      focusToken={askFocusToken}
-      onClose={endAskThread}
-      returnFocusRef={askToggleRef}
-      docked={sidePanelLayout.docked}
-      autoFocus
+        }}>Add to request</button>
+      ) : drives ? <button type="button" className="tm-chat-step" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to chat</button> : null)}
     />
   ) : null;
   // One assistant panel at a time: Ask, or the Preview agent on Preview
   // (rendered into this slot by the Preview).
-  const previewAgentSheet = tab === 'preview' && previewAgentOpen && props.previewAgent
+  // What the driver pointed at in the preview goes with their next message.
+  const pointed = team && drives && team.preview.window.pointed ? { element: team.preview.window.pointed, onDismiss: team.preview.onDismissPointed } : undefined;
+  const mainChat = detail?.chats.find((candidate) => candidate.id === task.id);
+  const chatOrigin = mainChat?.cameFrom?.title;
+  const conflictNotices = mainChat?.conflicts?.map((conflict) => (
+    <div key={conflict.chatId} className="tm-chat-conflict" role="status">
+      <span><span className="tm-chat-needs">Conflicts with {conflict.title}</span> in <span className="tm-mono">{conflict.files.slice(0, 2).join(', ')}</span>{conflict.files.length > 2 ? ` and ${conflict.files.length - 2} more` : ''}</span>
+      {props.onOpenTask ? <button type="button" className="outline-button button--sm" onClick={() => props.onOpenTask!(conflict.chatId)}>Open</button> : null}
+    </div>
+  ));
+  const previewChat = chat?.writing && !chat.mainIsRead && props.previewProposals ? chat : undefined;
+  const previewAgentSheet = tab === 'preview' && previewAgentOpen && previewChat
     ? <div ref={setPreviewAgentSlot} className="tm-side-sheet__slot" />
     : null;
   const sidePanel = askPanel
-    ? { label: 'Ask', element: askPanel }
+    ? { label: 'Side chat', element: askPanel }
     : previewAgentSheet ? { label: 'Preview agent', element: previewAgentSheet } : undefined;
   // The title has one place at a time: the page head while it is on screen,
   // otherwise the window's top bar. Only the reading tabs (Overview, Debug)
@@ -2412,17 +2328,17 @@ export function TaskDetail(props: TaskDetailProps) {
         </div>
         {askOpensHere && askAvailable ? (
           <button
-            ref={askToggleRef}
+            ref={sideToggleRef}
             type="button"
             className="tm-detail__assistant"
-            aria-pressed={Boolean(askThread)}
-            onClick={() => (askThread ? endAskThread() : openAsk())}
+            aria-pressed={Boolean(sideChatId)}
+            onClick={() => (sideChatId ? setSideChatId(undefined) : openAsk())}
           >
-            <AgentMark />
-            Ask
+            <PanelRight size={16} aria-hidden="true" />
+            Side chat
           </button>
         ) : null}
-        {tab === 'preview' && props.previewAgent ? (
+        {tab === 'preview' && previewChat ? (
           <button
             ref={previewAgentToggleRef}
             type="button"
@@ -2432,7 +2348,7 @@ export function TaskDetail(props: TaskDetailProps) {
           >
             <AgentMark />
             Preview agent
-            {!previewAgentOpen && props.previewAgent.runs.some((agentRun) => isActiveRunStatus(agentRun.status))
+            {!previewAgentOpen && detail?.runs.some((agentRun) => agentRun.mode === 'PREVIEW' && isActiveRunStatus(agentRun.status))
               ? <span className="tm-detail__assistant-dot" role="img" aria-label="Working" />
               : null}
           </button>
@@ -2594,98 +2510,28 @@ export function TaskDetail(props: TaskDetailProps) {
           </div>
         ) : null}
 
-        {tab === 'agent' ? <AgentSession key={task.id} task={task} run={run} runs={props.runs} runStarters={turnStarters} worktreePath={worktree?.worktreePath}
-          // What the driver pointed at in the preview goes with their next message.
-          {...(team && drives && team.preview.window.pointed ? { pointed: { element: team.preview.window.pointed, onDismiss: team.preview.onDismissPointed } } : {})}
-          {...(summaryRunIds ? { summaryRunIds } : {})}
-          // Where the host takes the setting (a runner), for someone with a conversation there: who started a turn, or drives.
-          {...(props.sharing && serves(facts, 'setConversationSharing') && (drives || ownership?.ownsTurns) ? { sharing: props.sharing } : {})}
-          startsSession={drives && Boolean(ownership?.startsSession)}
-          {...(props.attachmentOptions ? { attachmentOptions: props.attachmentOptions } : {})} attachments={props.attachments}
-          {...(props.onReadAttachment ? { onReadAttachment: props.onReadAttachment } : {})}
-          runtimeName={props.runtimeState?.preflight.runtime.displayName}
-          sessions={sessions} items={props.items} plans={planRevisions} interactions={interactions}
-          instructions={props.agentInstructions} retryCause={retryCause} failure={runFailure}
-          runtimeUnavailable={runtimeBlockedReason}
-          {...(connectAgent ? { onConnectAgent: connectAgent } : {})}
-          // Another person's running turn is stopped or queued behind, never added to.
-          steeringSupported={activeTurnSteeringSupported && !ownership?.othersTurn} draft={props.agentDraft} draftError={props.agentDraftError}
-          worktreeHeld={questionHoldsWorktree ? 'Wait for the answer in Ask, or stop it.' : undefined}
-          onDraftChange={props.onAgentDraftChange} onFlushDraft={props.onFlushAgentDraft}
-          {...(drive ? {
-            onQueue: drive.onQueueInstruction, onEditQueue: drive.onEditInstruction, onSendQueue: drive.onSendInstruction,
-            onSteer: drive.onSteer, onContinue: drive.onContinue, onRetry: drive.onRetry, onStop: drive.onCancel, onRespond: drive.onRespondToInteraction,
-            ...(drive.onWarm ? { onWarm: drive.onWarm } : {})
-          } : { readOnly: true as const, ...(readerSteps ? { foot: (menu: ReactNode) => driveBar(readerSteps, menu) } : {}) })}
-          // A sent prompt is the checkout's host's to read; a runner gives only its review records through the hub.
-          onReadArtifact={checkout ? props.onReadArtifact : undefined}
-          onShowDebug={readable ? () => setTab('debug') : undefined} onShowReview={() => setTab('review')}
-          attentionRequested={agentAttentionRequest} header={<div className="tm-detail__chrome">{taskNav}</div>}
-          // Files go only to a host that stages them.
-          withFiles={serves(facts, 'stageTaskAttachmentBatch')} {...(away ? { away } : {})}
-          {...(props.earlier ? { earlier: props.earlier } : {})}
-          {...(team ? {
-            canEditQueued: team.canEditQueued, canSendQueued: team.canSendQueued, queuedBy: team.queuedBy,
-            ...(!drives && team.entry.driver ? { waitingFor: personName(team.entry.driver.displayName) } : {}),
-            ...(team.entry.createdBy ? { promptFrom: personName(team.entry.createdBy.displayName) } : {}),
-            ...(team.viewerName ? { sender: team.viewerName } : {}),
-            ...(drive ? {
-              kept: team.kept.messages, keptChanges: team.kept.changes, onDismissKept: team.kept.onDismiss,
-              ...(team.kept.note ? { sentNote: team.kept.note } : {}), ...(team.kept.failure ? { sentError: team.kept.failure } : {})
-            } : {})
-          } : {})}
-          preRun={!run ? <PreRunSetup
-            prompt={task.prompt}
-            {...(worktree?.setup ? {
-              worktreeSetup: {
-                setup: worktree.setup,
-                ...(drives && props.onRunWorktreeSetup ? { onRun: (intent: 'RUN' | 'SKIP') => props.onRunWorktreeSetup!(task.id, intent) } : {})
-              }
-            } : {})}
-            disabled={Boolean(primaryAction?.disabled)}
-            {...(primaryAction && drives ? {
-              action: {
-                label: primaryAction.label,
-                // The worktree's setup holds it there.
-                disabled: primaryAction.disabled || reviewActionsPaused || Boolean(primaryAction.held ?? repositoryHeld),
-                title: primaryAction.held ?? repositoryHeld,
-                onClick: primaryAction.onClick,
-                // Why the reader's start that waited for setup did not go.
-                ...(worktree ? { error: droppedStartReason(props.events, worktree.id, team?.personId) } : {})
-              }
-            } : {})}
-            {...(props.onSavePrompt && props.attachmentOptions && props.onReadAttachment ? {
-              setup: {
-                promptDraft: task.promptDraft,
-                onSavePrompt: props.onSavePrompt,
-                attachmentOptions: props.attachmentOptions,
-                onReadAttachment: props.onReadAttachment,
-                attachments: props.attachments.filter((file) => task.initialAttachmentIds?.includes(file.id)),
-                promptOptional: task.remoteSource?.kind === 'ISSUE'
-              }
-            } : {})}
-            // A runner offers the models of the reader's connected sources.
-            {...(drives && (checkout || props.models?.length) ? {
-              agent: {
-                runtimeId: task.runtimeId,
-                settings: runnerDefaultShown(executionSettings, checkout ? undefined : props.models),
-                models: props.models ?? props.runtimeState?.models ?? [],
-                // This computer's first turn runs on its task's runtime; a runner's on any its driver may choose there.
-                runtimes: (props.runtimes ?? (props.runtimeState ? [props.runtimeState] : []))
-                  .filter((candidate) => !checkout || candidate.preflight.runtime.id === task.runtimeId),
-                // This computer's connections, or the person's own on the runner beside the team's account.
-                ...(props.connections ? { connections: props.connections, activeConnections: props.activeConnections ?? {},
-                  ...(props.connectionCatalogs ? { catalogs: props.connectionCatalogs } : {}) } : {}),
-                onSettingsChange: (settings: AgentExecutionSettings) => setDraftSettings({ taskId: task.id, settings }),
-                ...(props.onDiscoverAgentRuntimeModels ? { onDiscoverModels: props.onDiscoverAgentRuntimeModels } : {}),
-                access: checkout
-              }
-            } : {})}
-          /> : null}
-          capture={(capturedRun, count) => captureRunIds.has(capturedRun.id) ? <CompletedChangeSummaryPanel compact count={count} run={capturedRun}
-            capturePending={props.postRunEvidencePendingRunIds?.includes(capturedRun.id)} gitSnapshots={gitSnapshots} artifacts={props.artifacts}
-            onViewDiff={(snapshotId) => { setEvidenceGitSnapshotId(snapshotId); setTab('review'); }} /> : null}
-        /> : null}
+        {tab === 'agent' ? <>
+          <div className="tm-detail__chrome">{taskNav}</div>
+          {chat && detail ? <ChatView
+            key={task.id} detail={detail} chatId={task.id} host={chat} label="Conversation with the agent" seen focusToken={chatFocus}
+            {...(props.earlier ? { earlier: props.earlier } : {})} {...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})}
+            empty={<TaskStart task={task} attachments={props.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}
+              {...(chatOrigin ? { from: chatOrigin } : {})}
+              {...(worktree?.setup ? { setup: { setup: worktree.setup, ...(drives && props.onRunWorktreeSetup ? { onRun: (intent: 'RUN' | 'SKIP') => props.onRunWorktreeSetup!(task.id, intent) } : {}) } } : {})}
+              {...(connectAgent ? { connect: connectAgent } : {})}
+              {...(primaryAction && drives ? { action: {
+                label: primaryAction.label, busyLabel: 'Starting…', disabled: primaryAction.disabled || reviewActionsPaused || Boolean(primaryAction.held ?? repositoryHeld ?? setupHeld),
+                ...(primaryAction.held ?? repositoryHeld ?? setupHeld ? { reason: primaryAction.held ?? repositoryHeld ?? setupHeld } : {}),
+                state: review.state('start'), onClick: () => void review.run(() => primaryAction.onClick(), 'start')
+              } } : {})} />}
+            above={<>
+              {conflictNotices}
+              {pointed ? <PointedContext pointed={pointed.element} onDismiss={pointed.onDismiss} /> : null}
+            </>}
+            {...(pointed ? { quoted: { wrap: (text: string) => withPointedElement(text, pointed.element), onSent: pointed.onDismiss } } : {})}
+            {...(!drives && readerSteps ? { foot: driveBar(readerSteps) } : {})}
+          /> : <p className="tm-chat-note">The chat is not shown to you.</p>}
+        </> : null}
 
         {tab === 'preview' ? <TaskPreviewPanel key={task.id} taskId={task.id} projectName={props.repository?.name}
           controls={runsPreview({ owner: checkout, driving: drives }, facts.previewApproval)}
@@ -2695,11 +2541,8 @@ export function TaskDetail(props: TaskDetailProps) {
           {...(props.onRestoreWorktree ? { onRestoreWorktree: () => props.onRestoreWorktree?.(task.id) } : {})}
           {...(props.onPrepareWorktree ? { onPrepareWorktree: async () => { await props.onPrepareWorktree?.(task.id); } } : {})}
           {...(checkout ? { onReconnectCheckout: () => setExistingWorkModal('reconnect') } : {})}
-          onTaskAgent={props.onPrepareTaskAgent ? async (text) => {
-            await props.onPrepareTaskAgent?.(text);
-            goToRequest();
-          } : undefined}
-          agent={props.previewAgent} proposalSource={props.previewProposals}
+          onTaskAgent={drives && chat ? writeToAgent : undefined}
+          {...(previewChat && detail ? { agent: { host: previewChat, detail } } : {})} proposalSource={props.previewProposals}
           agentHost={{
             open: previewAgentOpen,
             onOpenChange: changePreviewAgentOpen,
@@ -3218,7 +3061,7 @@ function getPrimaryAction(input: {
   }
 
   const held = input.held ? { held: input.held } : {};
-  const start = { label: 'Start implementation', startsTurn: true, ...held };
+  const start = { label: 'Start work', startsTurn: true, ...held };
   const { onPrepareWorktree } = input;
   if (!onPrepareWorktree) {
     return canStartRun(input.task) ? { ...start, onClick: (request) => input.onStart(input.task.id, request) } : undefined;
@@ -3235,15 +3078,9 @@ function getPrimaryAction(input: {
     };
   }
 
-  // One press prepares the worktree on the default base and starts the first turn; the task menu
-  // chooses another base first (Choose base…).
+  // The first message makes the worktree on the default base; the task menu chooses another base first (Choose base…).
   if (startPreparesWorktree(input.task, input.worktree)) {
-    return {
-      ...start,
-      onClick: async (request) => {
-        if (await onPrepareWorktree(input.task.id, { ask: false })) await input.onStart(input.task.id, request);
-      }
-    };
+    return { ...start, onClick: (request) => input.onStart(input.task.id, request) };
   }
 
   if (input.worktree?.status === 'PRESENT' && canStartRun(input.task)) {

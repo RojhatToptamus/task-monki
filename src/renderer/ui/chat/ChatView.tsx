@@ -41,6 +41,12 @@ export interface ChatViewProps {
   /** Above the field, such as the subject of a side question or the preview's proposal. */
   above?: ReactNode;
   before?: ReactNode;
+  /** Stands in the field's place for someone who does not write here. */
+  foot?: ReactNode;
+  /** Something of the page that goes with the next message, such as an element pointed at in the preview. */
+  quoted?: { wrap(text: string): string; onSent(): void };
+  /** Changes when something elsewhere wants the field. */
+  focusToken?: number;
   answerStep?(answer: string): ReactNode;
   handle?: { current: ChatViewHandle | null };
   /** Whether the chat is on the screen, so what arrives counts as seen. */
@@ -110,7 +116,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     };
     return () => { handle.current = null; };
   }, [handle]);
-  useEffect(() => { if (props.autoFocus) field.current?.focus(); }, [props.autoFocus]);
+  useEffect(() => { if (props.autoFocus || props.focusToken) field.current?.focus(); }, [props.autoFocus, props.focusToken]);
 
   // What arrived while the chat is on the screen was seen.
   const ended = thread.turn?.run.endedAt;
@@ -123,7 +129,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const time = useCallback((at: string) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', ...(Date.parse(at) - Date.now() > 20 * 3_600_000 ? { weekday: 'short' as const } : {}) }).format(new Date(at)), []);
   const nameOf = useCallback((runtimeId: string) => agentName(host.agents, runtimeId), [host.agents]);
   const agent = nameOf(thread.working ? workingRuntime : settings.runtimeId);
-  const { writing } = host;
+  // Someone who only reads the main chat still writes in side chats of their own.
+  const writing = chat.kind !== 'SIDE' && host.mainIsRead ? undefined : host.writing;
 
   // Going back: the strip above the field, and everything from that message on stands back meanwhile.
   const [back, setBack] = useState<{ message: ChatMessage; going?: GoingBack; restore: boolean; kept: string }>();
@@ -163,8 +170,9 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     ...(props.answerStep ? { answerStep: props.answerStep } : {})
   }), [host, chatId, nameOf, detail.attachments, time, hold, main, writing, editFrom, continueWork, chooseAgent, props.answerStep]);
 
-  const send = async (message: FieldMessage) => {
+  const send = async (written: FieldMessage) => {
     if (!writing) return;
+    const message = props.quoted && !editing ? { ...written, text: props.quoted.wrap(written.text) } : written;
     if (editing) {
       await writing.edit({ id: editing.id, text: message.text, expected: editing.text, ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {}) });
       setEditing(undefined);
@@ -189,6 +197,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
       ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {}), ...(props.subject ? { subject: props.subject } : {})
     });
     props.onSubjectSent?.();
+    props.quoted?.onSent();
   };
   const stop = () => void writing?.stop(chatId).catch(() => undefined);
   const stopping = thread.turn?.run.status === 'INTERRUPTING';
@@ -267,7 +276,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                     {...(lastWords ? { lastWords } : {})}
                     onSend={send} onStop={stop}
                     onOwnCommand={(name) => { if (name === 'clear') void host.update({ chatId, fresh: true }); }} />
-                ) : null}
+                ) : props.foot ?? null}
               </div>
               {chat.fresh ? <p className="tm-chat-note tm-chat-note--under"><span>The next message starts without the earlier words.</span>
                 <button type="button" className="tm-chat-step" onClick={() => void host.update({ chatId, fresh: false })}>Keep them</button></p> : null}

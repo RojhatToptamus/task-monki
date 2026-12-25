@@ -1,0 +1,101 @@
+import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { ChevronDown, X } from 'lucide-react';
+import type { AskSubject, TaskDetailSnapshot } from '../../../shared/contracts';
+import { isTurnUnderWay } from '../../../shared/chat';
+import { askSubjectLabel, type AskSubjectNames } from '../../model/sideQuestions';
+import { ActionMenu } from '../ActionMenu';
+import { useDialogFocusBoundary } from '../dialogFocus';
+import { ExpandToggle, isExpandShortcut } from '../ExpandToggle';
+import { useSideSheetExpansion } from '../TaskSidePanel';
+import { Tooltip } from '../Tooltip';
+import type { ChatHost } from './chatHost';
+import { ChatView, type ChatViewHandle } from './ChatView';
+
+/**
+ * A chat beside the page: it reads and answers with the memory of the main chat and never changes
+ * files, so nobody waits for anybody. A task can have several; the head's menu goes between them.
+ */
+export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, onClose, docked, returnFocusRef, focusToken, subject, onSubjectChange, subjectNames, answerStep, above, empty }: {
+  detail: TaskDetailSnapshot;
+  host: ChatHost;
+  chatId: string;
+  kind?: 'SIDE' | 'PREVIEW';
+  /** The name of the one chat of its kind, which has no others beside it. */
+  title?: string;
+  /** Shows another side chat; without an id, a new one. */
+  onChat?(chatId?: string): void;
+  onClose(): void;
+  docked: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+  /** Changes when something elsewhere hands the chat a question. */
+  focusToken?: number;
+  subject?: AskSubject;
+  onSubjectChange?(subject: AskSubject | undefined): void;
+  subjectNames?: AskSubjectNames;
+  answerStep?(answer: string): ReactNode;
+  above?: ReactNode;
+  empty?: ReactNode;
+}) {
+  const root = useRef<HTMLElement>(null);
+  const view = useRef<ChatViewHandle>(null);
+  const sheet = useSideSheetExpansion();
+  const closeOrCollapse = () => (sheet.expanded ? sheet.setExpanded(false, false) : onClose());
+  useDialogFocusBoundary({ dialogRef: root, fallbackReturnFocusRef: returnFocusRef, trapFocus: false, busy: false, onClose: closeOrCollapse, active: !docked });
+  useEffect(() => { if (focusToken) view.current?.focus(); }, [focusToken, chatId]);
+  const others = detail.chats.filter((chat) => chat.kind === 'SIDE').sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  const chat = others.find((candidate) => candidate.id === chatId);
+  const working = (id: string) => detail.runs.some((run) => run.chatId === id && isTurnUnderWay(run.status));
+  const name = title ?? chat?.title ?? 'Side chat';
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (sheet.available && isExpandShortcut(event)) {
+      event.preventDefault();
+      sheet.setExpanded(!sheet.expanded, false);
+      return;
+    }
+    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || (!sheet.expanded && !docked)) return;
+    event.preventDefault();
+    closeOrCollapse();
+    if (!sheet.expanded) returnFocusRef?.current?.focus({ preventScroll: true });
+  };
+  return (
+    <aside ref={root} className="tm-side-conversation" aria-label={title ?? 'Side chat'} tabIndex={-1} onKeyDown={onKeyDown}>
+      <header className="tm-side-conversation__head">
+        {onChat && (others.length > 1 || chat) ? (
+          <ActionMenu triggerClassName="tm-chat-tool tm-side-conversation__title" align="start" selection="single" label="Side chats"
+            trigger={<><span className="tm-chat-tool__words">{name}</span><ChevronDown size={13} aria-hidden="true" /></>}
+            items={[
+              ...others.map((other) => ({
+                id: other.id, label: other.title ?? 'Side chat', pressed: other.id === chatId, ...(working(other.id) ? { meta: 'Works' } : {}), onSelect: () => onChat(other.id)
+              })),
+              { id: 'new', label: 'New side chat', separated: true, onSelect: () => onChat() },
+              ...(chat ? [{
+                id: 'delete', label: 'Delete this side chat', danger: true, onSelect: () => {
+                  const next = others.find((other) => other.id !== chat.id);
+                  onChat(next?.id);
+                  void host.removeChat(chat.id);
+                }
+              }] : [])
+            ]} />
+        ) : <strong>{name}</strong>}
+        <span className="tm-side-conversation__actions">
+          {sheet.available ? <ExpandToggle expanded={sheet.expanded} onToggle={(animate) => sheet.setExpanded(!sheet.expanded, animate)} subject="side chat" /> : null}
+          <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label={`Close ${title ?? 'the side chat'}`} onClick={() => {
+            onClose();
+            returnFocusRef?.current?.focus({ preventScroll: true });
+          }}><X size={16} aria-hidden="true" /></button></Tooltip>
+        </span>
+      </header>
+      <ChatView detail={detail} chatId={chatId} begins={kind} host={host} label={name} handle={view} seen autoFocus={!docked || Boolean(focusToken)}
+        {...(subject ? { subject } : {})} onSubjectSent={() => onSubjectChange?.(undefined)} {...(answerStep ? { answerStep } : {})} {...(empty ? { empty } : {})}
+        above={<>
+          {above}
+          {subject && subjectNames ? (
+            <p className="tm-ask__subject">
+              <span>About {askSubjectLabel(subject, subjectNames)}</span>
+              <button type="button" className="tm-iconbtn" aria-label="Ask about the whole task" onClick={() => onSubjectChange?.(undefined)}><X size={13} aria-hidden="true" /></button>
+            </p>
+          ) : null}
+        </>} />
+    </aside>
+  );
+}

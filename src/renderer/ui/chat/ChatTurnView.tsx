@@ -235,7 +235,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
   const step = words?.step === 'CONTINUE' && onContinue ? { label: 'Continue', act: onContinue }
     : words?.step === 'SIGN_IN' && host.signIn ? { label: 'Sign in', act: host.signIn }
       : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
-  const branch = host.writing?.versions && !working && answer;
+  const branch = host.writing?.versions?.branch && !working && answer;
   if (!working && !words && !answer && !changes) return null;
   return (
     <div className="tm-chat-end" data-last={last || undefined}>
@@ -249,7 +249,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
               </>
                 : answer ? <span className="tm-chat-end__acts">
                   <CopyButton text={answer} label="Copy the answer" />
-                  {branch ? <Tooltip label="Branch into a new task"><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" onClick={() => void host.writing!.versions!.branch(run.id)}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
+                  {branch ? <Tooltip label="Branch into a new task"><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" onClick={() => void host.writing!.versions!.branch!(run.id)}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
                 </span> : null}
         </span>
         {!working && answer && answerStep ? answerStep(answer) : null}

@@ -257,6 +257,7 @@ export function causeWords(cause: ChatWaitCause, agent: string, options: { time(
     case 'NEXT_STEP':
     case 'STARTING': return { words: `When ${agent} is done`, needsPerson: false };
     case 'AFTER_ANSWER': return { words: 'After your answer', needsPerson: false };
+    case 'NEEDS_YES': return { words: 'An agent of another chat wrote this', needsPerson: true };
     case 'REVIEW': return { words: 'After the review', needsPerson: false };
     case 'CAPACITY': return { words: `${pluralize(cause.working, 'agent')} ${cause.working === 1 ? 'works' : 'work'} now`, needsPerson: false };
     case 'PAUSED': switch (cause.pause?.cause) {

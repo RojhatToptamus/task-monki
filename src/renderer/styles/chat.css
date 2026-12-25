@@ -238,3 +238,12 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
   .tm-lit { background: none; -webkit-text-fill-color: currentcolor; }
 }
 :root[data-motion='reduce'] .tm-lit { background: none; -webkit-text-fill-color: currentcolor; }
+
+/* Before the first message: what was asked, and the button that sends it. */
+.tm-chat-start { display: grid; gap: 12px; }
+.tm-chat-start__words { max-height: 40vh; padding: 12px 14px; overflow: auto; border-radius: var(--r-lg); background: var(--bubble); overflow-wrap: anywhere; white-space: pre-wrap; }
+.tm-chat-start__acts { display: flex; align-items: center; justify-content: flex-end; gap: 12px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+/* Two branches that collide, said above the field of both chats. */
+.tm-chat-conflict { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h-control); padding: 0 4px 6px 14px; color: var(--text-soft); font-size: var(--t-help); line-height: var(--lh-ui); }
+.tm-chat-conflict > span { min-width: 0; overflow-wrap: anywhere; }
+.tm-side-conversation .tm-side-conversation__title { max-width: 240px; margin-left: -8px; color: var(--text); font-weight: var(--w-medium); }

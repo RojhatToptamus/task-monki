@@ -2,7 +2,7 @@ import type { AgentInteractionDecision, AgentModel, AgentRuntimeState, Interacti
 import type { AttachmentContent } from '../../../shared/attachments';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../../shared/connections';
-import type { ChatRequest, ChatWaitCause, EditChatMessageRequest, SendChatMessageRequest, UpdateChatRequest } from '../../../shared/chat';
+import type { ChatCommand, ChatRequest, ChatWaitCause, EditChatMessageRequest, GoingBackPreview, SendChatMessageRequest, UpdateChatRequest } from '../../../shared/chat';
 import type { ActiveConnections } from '../../model/connections';
 import type { FileReference } from '../../model/chat/markdownLinks';
 import type { AttachmentStaging } from '../useTaskAttachments';
@@ -20,6 +20,8 @@ export interface ChatWriting {
   resume(chatId: string): Promise<void>;
   stop(chatId: string, options?: { force?: boolean }): Promise<void>;
   startNow(chatId: string): Promise<void>;
+  /** Lets in a message that another chat's agent wrote. */
+  allow(id: string): Promise<void>;
   answer(request: InteractionRequestRecord, decision: AgentInteractionDecision): Promise<void>;
   /** Going back, branching and versions; absent where the host does not offer them. */
   versions?: ChatVersions;
@@ -33,20 +35,15 @@ export interface ChatWriting {
 }
 
 /** What going back from a message would change. */
-export interface GoingBack {
-  /** Messages from that one on. */
-  messages: number;
-  /** Files that differ from what they were before that message, and those of them the person changed by hand since. */
-  files: ReadonlyArray<{ path: string; own: boolean }>;
-}
+export type GoingBack = GoingBackPreview;
 
 export interface ChatVersions {
   preview(messageId: string): Promise<GoingBack>;
   /** Sends the changed words from that place on; what stood after goes to an older version. */
   goBack(input: { messageId: string; id: string; text: string; restoreFiles: boolean }): Promise<void>;
   returnTo(version: string): Promise<void>;
-  /** A new task from the files and the words of a turn. */
-  branch(runId: string): Promise<void>;
+  /** A new task from the files and the words of a turn; absent where a task of its own cannot be made here. */
+  branch?(runId: string): Promise<void>;
 }
 
 /** The agents and models a message can go to. */
@@ -65,6 +62,8 @@ export interface ChatHost {
   /** The agents' names and models; absent where the host chooses. */
   agents?: ChatAgents;
   writing?: ChatWriting;
+  /** The main chat is another person's: this one reads it, and writes in side chats alone. */
+  mainIsRead?: boolean;
   /** Why nothing can be sent now, as when a runner is away: the words wait in the field. */
   away?: string;
   /** Whom a request waits for, where the reader may not answer: "Waiting for Dana Kim". */
@@ -84,13 +83,6 @@ export interface ChatHost {
   signIn?(): void;
   /** What `/` and `@` offer in this chat. */
   suggest?: ChatSuggestions;
-}
-
-export interface ChatCommand {
-  name: string;
-  description?: string;
-  /** Where it comes from, when that is not the agent. */
-  own?: boolean;
 }
 
 export interface ChatSuggestions {
