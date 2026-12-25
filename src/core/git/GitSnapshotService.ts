@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { GitSnapshotRecord, GitStatus, WorktreeRecord } from '../../shared/contracts';
 import { git } from './gitCli';
+import { UserFacingError } from '../../shared/userFacingError';
 
 interface ParsedStatus {
   headSha?: string;
@@ -123,7 +124,7 @@ export async function inspectExistingWorkSnapshot(worktree: GitComparison): Prom
   const snapshot = await inspectWorkingCopy(worktree);
   const after = await inspectGitWorkingTreeFingerprint(worktree.worktreePath);
   if (before !== after || snapshot.dirtyFingerprint !== before || snapshot.branch !== worktree.branchName) {
-    throw new Error('The checkout changed meanwhile. Try again.');
+    throw new UserFacingError('The checkout changed meanwhile. Try again.');
   }
   return snapshot;
 }
@@ -135,7 +136,7 @@ export async function captureExistingWorkEvidence(
   snapshot ??= await inspectExistingWorkSnapshot(worktree);
   const diffEvidence = await buildDiffEvidence(worktree, true);
   if (snapshot.dirtyFingerprint !== await inspectGitWorkingTreeFingerprint(worktree.worktreePath)) {
-    throw new Error('The checkout changed meanwhile. Try again.');
+    throw new UserFacingError('The checkout changed meanwhile. Try again.');
   }
   return { snapshot, diffEvidence };
 }

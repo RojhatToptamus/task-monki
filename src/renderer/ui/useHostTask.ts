@@ -6,6 +6,7 @@ import { HostRequestError, isHostReconnected } from '../api/hostTransports';
 import { earlierPage, mergeTaskPages, summaryRunIds, withNewestPage } from '../model/taskPages';
 import { createUpdateRefreshScheduler, taskDataRefreshPlan, type UpdateRefreshScheduler } from '../model/updateRefreshScheduler';
 import { liveAfterRead, NO_LIVE_OUTPUT, withLiveOutput, type LiveOutput } from '../model/liveOutput';
+import { failureMessage } from './ErrorDetail';
 
 /** A change is read at once; a turn's streamed activity once a second, on every host. */
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;
@@ -201,5 +202,5 @@ function unanswerable(caught: unknown): boolean {
 }
 
 function messageOf(caught: unknown, fallback: string): string {
-  return caught instanceof Error ? caught.message : fallback;
+  return failureMessage(caught, fallback);
 }

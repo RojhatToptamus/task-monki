@@ -16,6 +16,7 @@ import {
 import { configurationFormatReason } from '../ApplicationPreviewConfiguration';
 import { ContainedFileError, readContainedFile } from '../containedFile';
 import { readPreviewRecipeFile, writeReviewedPreviewRecipe, type PreviewRecipeFile } from './PreviewRecipeFile';
+import { UserFacingError } from '../../../shared/userFacingError';
 
 export const PREVIEW_RECIPE_PATH = 'preview.yaml';
 const MAX_PREVIEW_RECIPE_BYTES = 65_536;
@@ -106,10 +107,10 @@ export class PreviewRecipeGenerationService {
     const authority = this.requireAuthority(input.taskId, input.draftId);
     const validation = validateProposedPreviewRecipe(input.yaml, authority.capabilities);
     if (validation.status !== 'VALID') {
-      throw new Error(validation.issues[0]?.message ?? 'The Preview recipe is invalid.');
+      throw new UserFacingError(validation.issues[0]?.message ?? 'The Preview recipe is invalid.');
     }
     if ((await fs.realpath(input.worktreePath)) !== authority.worktreePath) {
-      throw new Error('The task worktree changed. Ask the agent for a fresh proposal.');
+      throw new UserFacingError('The task worktree changed. Ask the agent for a fresh proposal.');
     }
     return writeReviewedPreviewRecipe(input.worktreePath, input.yaml, authority.originalFile);
   }
@@ -136,7 +137,7 @@ export class PreviewRecipeGenerationService {
   private requireAuthority(taskId: string, draftId: string): DraftValidationAuthority {
     const authority = this.draftValidationAuthority.get(draftId);
     if (!authority || authority.taskId !== taskId || this.states.get(taskId)?.draft?.id !== draftId) {
-      throw new Error('The Preview proposal is no longer current.');
+      throw new UserFacingError('The Preview proposal is no longer current.');
     }
     return authority;
   }

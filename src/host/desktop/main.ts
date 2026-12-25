@@ -16,6 +16,7 @@ import { configureGitHubApi } from '../../core/github/GitHubApi';
 import { configureGitLabApi } from '../../core/gitlab/GitLabApi';
 import { serveMessagePort, type HostPort } from '../transports/messagePort';
 import { PREVIEW_HOST_MODULE } from '../../core/preview/PreviewHost';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /**
  * This computer's host: Task Monki's core in Electron's utility process, which main starts at
@@ -52,7 +53,7 @@ function connectionKey(connectionId: string, request: ConnectionKeyRequest): Pro
 /** Main's refusal in fixed words: main sends only its code, never a key or any part of one. */
 function connectionKeyError(code: ConnectionKeyErrorCode): Error {
   if (code === 'KEYCHAIN_UNAVAILABLE') return new KeychainUnavailableError();
-  const error = new Error(code === 'NO_KEY' ? 'No key is kept for this connection.' : code === 'INVALID' ? 'That is not a connection\'s key.' : 'The kept key could not be read. Add it again.');
+  const error = new UserFacingError(code === 'NO_KEY' ? 'No key is kept for this connection.' : code === 'INVALID' ? 'That is not a connection\'s key.' : 'The kept key could not be read. Add it again.');
   error.name = 'ConnectionKeyError';
   return error;
 }

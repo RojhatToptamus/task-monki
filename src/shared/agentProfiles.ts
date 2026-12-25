@@ -1,3 +1,4 @@
+import { UserFacingError } from './userFacingError';
 /** Reusable guidance only. Execution settings and capabilities have separate owners. */
 export interface CustomAgentProfile {
   id: string;
@@ -40,22 +41,22 @@ export function validateAgentProfile(value: unknown): asserts value is CustomAge
   for (const key of ['name', 'description', 'instructions'] as const) {
     const text = record[key];
     if (typeof text !== 'string' || (key !== 'description' && !text.trim())) {
-      throw new Error(`Agent profile ${key} is required.`);
+      throw new UserFacingError(`Agent profile ${key} is required.`);
     }
     if (/\p{Cc}/u.test(text.replace(/[\n\r\t]/gu, ''))) {
-      throw new Error(`Agent profile ${key} contains unsupported control characters.`);
+      throw new UserFacingError(`Agent profile ${key} contains unsupported control characters.`);
     }
   }
   if (
     (record.name as string).length > AGENT_PROFILE_LIMITS.nameCharacters ||
     /[\n\r\t]/u.test(record.name as string)
   ) {
-    throw new Error(
+    throw new UserFacingError(
       `Profile names must be one line of at most ${AGENT_PROFILE_LIMITS.nameCharacters} characters.`
     );
   }
   if ((record.description as string).length > AGENT_PROFILE_LIMITS.descriptionCharacters) {
-    throw new Error(
+    throw new UserFacingError(
       `Profile descriptions must be at most ${AGENT_PROFILE_LIMITS.descriptionCharacters} characters.`
     );
   }
@@ -63,20 +64,20 @@ export function validateAgentProfile(value: unknown): asserts value is CustomAge
     new TextEncoder().encode(record.instructions as string).byteLength >
     AGENT_PROFILE_LIMITS.instructionBytes
   ) {
-    throw new Error('Profile instructions must be at most 16 KB.');
+    throw new UserFacingError('Profile instructions must be at most 16 KB.');
   }
 }
 
 export function validateAgentProfileLibrary(value: unknown): asserts value is CustomAgentProfile[] {
   if (!Array.isArray(value) || value.length > AGENT_PROFILE_LIMITS.maxProfiles) {
-    throw new Error(`Save at most ${AGENT_PROFILE_LIMITS.maxProfiles} agent profiles.`);
+    throw new UserFacingError(`Save at most ${AGENT_PROFILE_LIMITS.maxProfiles} agent profiles.`);
   }
   value.forEach(validateAgentProfile);
   if (new Set(value.map((profile) => profile.id)).size !== value.length) {
     throw new Error('Agent profile ids must be unique.');
   }
   if (new Set(value.map((profile) => profile.name.trim().toLowerCase())).size !== value.length) {
-    throw new Error('An agent profile with this name already exists.');
+    throw new UserFacingError('An agent profile with this name already exists.');
   }
 }
 
@@ -87,7 +88,7 @@ export function resolveAgentProfile(
   if (profileId === undefined || profileId === null) return undefined;
   const profile = profiles.find((candidate) => candidate.id === profileId);
   if (!profile)
-    throw new Error('Agent profile is no longer in the library. Choose another profile or None.');
+    throw new UserFacingError('Agent profile is no longer in the library. Choose another profile or None.');
   validateAgentProfile(profile);
   return { ...profile };
 }

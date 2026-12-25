@@ -138,7 +138,7 @@ describe('Settings › Agents', () => {
     expect(host.ops.listConnections).toHaveBeenCalledTimes(1);
     expect(host.ops.listConnections).toHaveBeenCalledWith({ check: true });
     // Each row says what its agent runs on, naming the chosen source that does not run yet.
-    expect(rowState('Codex')).toBe('ChatGPT plan not connected');
+    expect(rowState('Codex')).toBe('Not connected');
     expect(ways(card('Codex'))).toEqual([['ChatGPT plan', true], ['API key', false], ['Codex on this computer', false]]);
     // Not connected, the chosen plan's one step, with the code sign-in its runtime declares beside it as a quiet one.
     expect(card('Codex').getByRole('button', { name: 'Sign in' }).className).toBe('primary-button');
@@ -172,7 +172,7 @@ describe('Settings › Agents', () => {
     expect(ways(card('Codex'))[0]).toEqual(['ChatGPT plan', true]);
     // Signed out, it stays chosen, the row in the waiting ink, and the chosen source's line says what to do.
     expect(ways(card('Claude'))[1]).toEqual(['Claude on this computer', true]);
-    expect(rowState('Claude')).toBe('Claude on this computer not connected');
+    expect(rowState('Claude')).toBe('Not connected');
     expect(card('Claude').getByText('Your Claude is signed out. Choose Claude plan to sign in here.')).toBeTruthy();
   });
 
@@ -203,9 +203,9 @@ describe('Settings › Agents', () => {
     // The download's end is read before the sign-in's: the row and its line say one thing in between.
     await host.downloading('codex', { ...missing, error: 'DISK_FULL' });
     expect(codex.getByText('Codex needs 536 MB of free space.')).toBeTruthy();
-    expect(rowState('Codex')).toBe('ChatGPT plan not connected');
+    expect(rowState('Codex')).toBe('Not connected');
     await host.updated(CHATGPT);
-    expect(rowState('Codex')).toBe('ChatGPT plan not connected');
+    expect(rowState('Codex')).toBe('Not connected');
     expect(await codex.findByRole('button', { name: 'Try again' })).toBeTruthy();
 
     // An own Codex too old to run is a way again: the download runs with its login.

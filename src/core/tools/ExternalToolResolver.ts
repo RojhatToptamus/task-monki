@@ -11,6 +11,7 @@ import type {
   TestExternalToolRequest
 } from '../../shared/contracts';
 import { execFileOwnedPortable } from '../process/ownedProcess';
+import { UserFacingError } from '../../shared/userFacingError';
 
 const TOOL_DEFINITIONS: Record<
   ExternalToolId,
@@ -93,7 +94,7 @@ export async function probeExecutable(input: {
     // Without Apple's tools, `/usr/bin/git` is a stub that opens their installer: it is not run to ask.
     if (resolvedPath === APPLE_GIT && !(await hasAppleTools(input.env))) {
       resolvedPath = null;
-      throw Object.assign(new Error('Git is not installed.'), { code: 'ENOENT' });
+      throw Object.assign(new UserFacingError('Git is not installed.'), { code: 'ENOENT' });
     }
     const { stdout, stderr } = await execFileOwnedPortable(
       resolvedPath ?? input.executable,
@@ -152,7 +153,7 @@ async function hasAppleTools(env: NodeJS.ProcessEnv): Promise<boolean> {
 /** Opens Apple's installer for its command line tools, Git among them. */
 export async function openAppleToolsInstaller(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   await execFileOwnedPortable('/usr/bin/xcode-select', ['--install'], { env, timeout: 30_000 }).catch((error: unknown) => {
-    throw new Error('The installer did not open. Run xcode-select --install in Terminal.', { cause: error });
+    throw new UserFacingError('The installer did not open. Run xcode-select --install in Terminal.', { cause: error });
   });
 }
 

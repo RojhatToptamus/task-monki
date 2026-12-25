@@ -5,11 +5,12 @@ import {
   isAttachmentClientToken,
   type StageTaskAttachmentBatchRequest
 } from '../attachments';
+import { UserFacingError } from '../userFacingError';
 
 export const ATTACHMENT_MAX_OPERATIONS = 2;
 export const ATTACHMENT_MAX_IN_FLIGHT_BYTES = 20 * 1024 * 1024;
 
-export class AttachmentLimitError extends Error {
+export class AttachmentLimitError extends UserFacingError {
   constructor() {
     super('Too many attachment operations are in progress. Try again shortly.');
     this.name = 'AttachmentLimitError';
@@ -17,7 +18,7 @@ export class AttachmentLimitError extends Error {
 }
 
 /** An attachment batch that breaks the limits; its message is the person's to read. */
-export class AttachmentBatchError extends Error {
+export class AttachmentBatchError extends UserFacingError {
   constructor(message: string) {
     super(message);
     this.name = 'AttachmentBatchError';

@@ -33,6 +33,7 @@ import {
   openTestPersistence,
   taskManagerPersistenceOptions
 } from '../../testSupport/persistenceFixture';
+import { UserFacingError } from '../../shared/userFacingError';
 
 // The service resolves Codex itself. Keep that discovery to the PATH these
 // tests build: the machine's Codex app and editor-extension bundles are not fakes.
@@ -659,7 +660,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
       .toMatchObject({ runningTurns: 0, recoveringTurns: 1 });
     await expect(
       service.updateAppSettings({ disabledRuntimeIds: ['grok-acp'] })
-    ).rejects.toThrow('active or requires recovery');
+    ).rejects.toBeInstanceOf(UserFacingError);
     await expect(service.getAppSettings()).resolves.toMatchObject({
       disabledRuntimeIds: []
     });
@@ -765,7 +766,7 @@ describe('TaskManagerService settings', { timeout: SERVICE_INTEGRATION_TIMEOUT_M
 
     releaseResolve();
     await expect(starting).resolves.toMatchObject({ status: 'RUNNING' });
-    await expect(disabling).rejects.toThrow('active or requires recovery');
+    await expect(disabling).rejects.toBeInstanceOf(UserFacingError);
     expect(opencode.shutdown).not.toHaveBeenCalled();
     await expect(service.getAppSettings()).resolves.toMatchObject({
       disabledRuntimeIds: []

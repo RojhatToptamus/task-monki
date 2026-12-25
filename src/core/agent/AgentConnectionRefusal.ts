@@ -1,3 +1,4 @@
+import { UserFacingError } from '../../shared/userFacingError';
 /**
  * Why a provider refused a turn's connection: its sign-in (an expired or revoked plan, a
  * refresh that failed) or its key. A limit reached is neither: the turn ends in the provider's words
@@ -52,7 +53,7 @@ export function connectionRefusalOf(error: unknown): AgentConnectionRefusalReaso
  * refused connection) or when its provider refused it. The task keeps its worktree and evidence,
  * and its queued messages are held.
  */
-export class ConnectionRefusedError extends Error {
+export class ConnectionRefusedError extends UserFacingError {
   override readonly name = 'ConnectionRefusedError';
 
   constructor(message: string, readonly connectionId: string) {

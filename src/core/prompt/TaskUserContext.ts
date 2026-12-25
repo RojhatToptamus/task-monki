@@ -3,6 +3,7 @@ import type { AgentUserInputRequest } from '../../shared/agent';
 import type { Task } from '../../shared/contracts';
 import { buildRemoteWorkContext } from '../../shared/promptTemplates';
 import { parseRemoteWorkSnapshot } from '../../shared/remoteWork';
+import { UserFacingError } from '../../shared/userFacingError';
 
 // Bound prompt growth without silently forgetting a user decision.
 const MAX_USER_CONTEXT_LENGTH = 131_072;
@@ -26,7 +27,7 @@ export async function readTaskUserContext(
   const append = (at: string, text: string) => {
     length += text.length;
     if (length > MAX_USER_CONTEXT_LENGTH) {
-      throw new Error('The user history is too long to send in full. Start a new task with a complete brief; no earlier decisions were dropped.');
+      throw new UserFacingError('The user history is too long to send in full. Start a new task with a complete brief; no earlier decisions were dropped.');
     }
     messages.push({ at, text });
   };

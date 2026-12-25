@@ -14,6 +14,7 @@ import { Bone, Skeleton } from './Skeleton';
 import { AnswerQuote } from './ReviewRound';
 import { StatusGlyph } from './StatusBadge';
 import { ActionButton, ActionError, useAction } from './useAction';
+import { failureMessage } from './ErrorDetail';
 
 /** A method's segment and the verb its merge button says, in the platform's words. */
 const METHOD_WORDS: Record<'GitHub' | 'GitLab', Record<PullRequestMergeMethod, { segment: string; action: string }>> = {
@@ -77,7 +78,7 @@ export function MergePullRequestModal({
         setOptions(loaded);
         setMethod(loaded.defaultMethod);
       },
-      (caught: unknown) => { if (!canceled) setLoadError(caught instanceof Error ? caught.message : `Could not read how this ${noun} can merge.`); }
+      (caught: unknown) => { if (!canceled) setLoadError(failureMessage(caught, `Could not read how this ${noun} can merge.`)); }
     );
     return () => { canceled = true; };
   }, [noun]);

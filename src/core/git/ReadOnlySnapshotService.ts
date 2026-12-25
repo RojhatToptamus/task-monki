@@ -10,6 +10,7 @@ import {
 import { listGitWorktrees } from '../worktree/WorktreeService';
 import { inspectGitWorkingTreeFingerprint } from './GitSnapshotService';
 import { UNTRUSTED_CHECKOUT_GIT_ENV, git } from './gitCli';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export type ReadOnlySnapshotOmissionReason =
   | 'LARGER_THAN_FILE_LIMIT'
@@ -109,7 +110,7 @@ export class ReadOnlySnapshotService {
         headSha = await resolveHead(live);
         fingerprint = await inspectGitWorkingTreeFingerprint(live);
       } catch (error) {
-        throw new Error(`The task’s files could not be read: ${errorMessage(error)}`, { cause: error });
+        throw new UserFacingError(`The task’s files could not be read: ${errorMessage(error)}`, { cause: error });
       }
       const existing = this.entries.get(taskId);
       if (
@@ -275,7 +276,7 @@ export class ReadOnlySnapshotService {
       return { taskId, threadId, path: target, headSha, fingerprint, takenAt, omitted, liveWorktreePath: live };
     } catch (error) {
       await this.removeDirectory(target, live).catch(() => undefined);
-      throw new Error(`The task’s files could not be copied for reading: ${errorMessage(error)}`, { cause: error });
+      throw new UserFacingError(`The task’s files could not be copied for reading: ${errorMessage(error)}`, { cause: error });
     } finally {
       await Promise.all(Object.values(patches).map((file) => fs.rm(file, { force: true })));
     }

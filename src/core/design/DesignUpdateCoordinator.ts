@@ -33,6 +33,7 @@ import {
   type DesignSourceOwnership,
   type PublishedDesignCandidateCheckpoint
 } from './DesignSourceService';
+import { UserFacingError } from '../../shared/userFacingError';
 
 const ACTIVE_RUN_STATUSES: ReadonlySet<RunRecord['status']> = new Set([
   'QUEUED',
@@ -1103,8 +1104,8 @@ export class DesignUpdateCoordinator {
           : 'This Design does not have a ready revision to restart.'
       );
     }
-    if (detail.task.workflowPhase === 'ARCHIVED') throw new Error('Archived Designs do not restart Preview.');
-    if (detail.turns.some((turn) => !turn.outcome)) throw new Error('Wait for the Design turn before changing versions.');
+    if (detail.task.workflowPhase === 'ARCHIVED') throw new UserFacingError('Archived Designs do not restart Preview.');
+    if (detail.turns.some((turn) => !turn.outcome)) throw new UserFacingError('Wait for the Design turn before changing versions.');
     const context = requireReadyContext(detail);
     await this.options.previews.restartManagedDesign({
       context: { ...context, task: { ...context.task, designPreviewTarget: revision.target ?? context.task.designPreviewTarget } },

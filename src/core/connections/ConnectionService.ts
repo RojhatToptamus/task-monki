@@ -36,6 +36,7 @@ import { nextConnectionState, SIGN_IN_TIMEOUT_MS, type ConnectionEvent } from '.
 import type { ConnectionPatch, ConnectionStore, StoredConnection } from './ConnectionStore';
 import type { ConnectionUsage } from './connectionUsage';
 import { connectionErrorWords, NOTHING_CONNECTED_WORDS, notDownloadedWords, refusedTurnWords, WAY_GONE_WORDS } from './connectionWords';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /**
  * Main's keychain, as the host reaches it: a connection's key for one launch, its last four
@@ -376,9 +377,9 @@ export class ConnectionService {
     const record = 'connectionId' in input
       ? await this.require(input.connectionId)
       : await this.requireManagedKind(input.kind);
-    if (input.method !== 'BROWSER' && input.method !== 'DEVICE_CODE') throw new Error('Choose how to sign in.');
-    if (this.isKey(record)) throw new Error('Add a key from Settings › Agents on the desktop.');
-    if (this.changing.has(record.id)) throw new Error('This connection is changing. Try again in a moment.');
+    if (input.method !== 'BROWSER' && input.method !== 'DEVICE_CODE') throw new UserFacingError('Choose how to sign in.');
+    if (this.isKey(record)) throw new UserFacingError('Add a key from Settings › Agents on the desktop.');
+    if (this.changing.has(record.id)) throw new UserFacingError('This connection is changing. Try again in a moment.');
     const support = this.supportOf(record);
     const signedInBefore = this.signIns.get(record.id);
     nextConnectionState(record.kind, signedInBefore ? 'connecting' : record.state, { type: 'SIGN_IN_STARTED' });
@@ -415,7 +416,7 @@ export class ConnectionService {
       this.log(`The sign-in of connection ${record.id} could not start: ${message(error)}`);
       const code = errorCodeOf(error);
       await this.apply(record.id, { type: 'FAILED', code });
-      throw new Error(connectionErrorWords(code, this.agentOf(record.runtimeId)), { cause: error });
+      throw new UserFacingError(connectionErrorWords(code, this.agentOf(record.runtimeId)), { cause: error });
     }
     if (signIn.ended) {
       await handle.cancel().catch(() => undefined);
@@ -437,7 +438,7 @@ export class ConnectionService {
   async submitCode(input: { signInId: string; code: string }): Promise<ConnectionSummary> {
     const signIn = this.requireSignIn(input.signInId);
     const code = typeof input.code === 'string' ? input.code.trim() : '';
-    if (!code || code.length > CONNECTION_CODE_MAX_LENGTH) throw new Error('Paste the code from the sign-in page.');
+    if (!code || code.length > CONNECTION_CODE_MAX_LENGTH) throw new UserFacingError('Paste the code from the sign-in page.');
     if (!signIn.handle?.submitCode) throw new Error('This sign-in does not take a code.');
     await signIn.handle.submitCode(code);
     return this.get(signIn.connectionId);
@@ -460,8 +461,8 @@ export class ConnectionService {
     await this.init();
     const record = await this.require(connectionId);
     if (!this.isKey(record)) throw new Error('Only a key connection takes a key.');
-    if (this.options.providerStartupDisabledReason) throw new Error(this.options.providerStartupDisabledReason);
-    if (this.closing.has(record.id) || record.state === 'revoked') throw new Error('This connection is disconnecting. Add the key once it has.');
+    if (this.options.providerStartupDisabledReason) throw new UserFacingError(this.options.providerStartupDisabledReason);
+    if (this.closing.has(record.id) || record.state === 'revoked') throw new UserFacingError('This connection is disconnecting. Add the key once it has.');
     // Replace key: the connection's process starts again on the new key once its turns are done.
     await this.adapterOf(record)?.connections?.refreshConnection?.(record.id)
       .catch((error: unknown) => this.log(`Connection ${record.id}'s process did not restart: ${message(error)}`));
@@ -489,7 +490,7 @@ export class ConnectionService {
       const record = await this.require(connectionId);
       if (record.kind === 'system') throw new Error('Task Monki never signs out your own login.');
       this.assertProvidersRun();
-      if (this.changing.has(record.id)) throw new Error('This connection is already changing.');
+      if (this.changing.has(record.id)) throw new UserFacingError('This connection is already changing.');
       this.closing.add(record.id);
       begun = true;
       return await this.exclusive(record.id, async () => {
@@ -527,7 +528,7 @@ export class ConnectionService {
           this.log(`Connection ${record.id} could not sign out: ${message(error)}`);
           this.disconnectFailures.set(record.id, errorCodeOf(error));
           this.emit(record.id);
-          throw new Error(`${connectionErrorWords(errorCodeOf(error), this.agentOf(record.runtimeId))} Disconnect again.`, { cause: error });
+          throw new UserFacingError(`${connectionErrorWords(errorCodeOf(error), this.agentOf(record.runtimeId))} Disconnect again.`, { cause: error });
         }
         await this.stopProcess(record.id, support);
       }
@@ -575,7 +576,7 @@ export class ConnectionService {
           this.log(`Connection ${connectionId}'s process did not stop: ${message(error)}`);
           this.disconnectFailures.set(connectionId, 'RUNTIME_UNAVAILABLE');
           this.emit(connectionId);
-          throw new Error(`${this.runtimeName(this.runtimeOf(connectionId) ?? '')} did not stop for this connection. Disconnect again.`, { cause: error });
+          throw new UserFacingError(`${this.runtimeName(this.runtimeOf(connectionId) ?? '')} did not stop for this connection. Disconnect again.`, { cause: error });
         }
         await this.stopTurnsOf(connectionId);
         await this.nextTurnEnd();
@@ -638,10 +639,10 @@ export class ConnectionService {
     if (record.kind === 'system') throw new Error('Task Monki never forgets your own login.');
     return this.exclusive(record.id, async () => {
       const current = await this.require(record.id);
-      if (current.state === 'connected' || this.signIns.has(current.id)) throw new Error('Disconnect this connection first.');
+      if (current.state === 'connected' || this.signIns.has(current.id)) throw new UserFacingError('Disconnect this connection first.');
       const usage = (await this.options.usage()).get(current.id);
       if (usage && (usage.unarchivedTasks > 0 || usage.runningTurns > 0)) {
-        throw new Error('A task still has a session on this connection. Archive it first.');
+        throw new UserFacingError('A task still has a session on this connection. Archive it first.');
       }
       if (!(await this.homeHolds(current))) throw new Error('This connection holds nothing to forget.');
       await this.adapterOf(current)?.connections?.stopConnection(current.id).catch(() => undefined);
@@ -693,7 +694,7 @@ export class ConnectionService {
       throw new ConnectionRefusedError((await this.anyConnected()) ? 'That AI account is not connected. Choose another in the model list.' : NOTHING_CONNECTED_WORDS, connectionId);
     }
     if (record.runtimeId !== input.runtimeId) {
-      throw new Error(`That AI account does not run ${this.options.runtimes.has(input.runtimeId) ? this.options.runtimes.require(input.runtimeId).descriptor.displayName : input.runtimeId}.`);
+      throw new UserFacingError(`That AI account does not run ${this.options.runtimes.has(input.runtimeId) ? this.options.runtimes.require(input.runtimeId).descriptor.displayName : input.runtimeId}.`);
     }
     if (!this.offered(record)) throw new ConnectionRefusedError(WAY_GONE_WORDS, record.id);
     // Checked with nothing awaited after it: a Disconnect begun now refuses this turn, or waits for it.
@@ -965,7 +966,7 @@ export class ConnectionService {
 
   private requireSignIn(signInId: string): SignInInProgress {
     const signIn = this.signInOf(signInId);
-    if (!signIn) throw new Error('That sign-in has ended. Start it again.');
+    if (!signIn) throw new UserFacingError('That sign-in has ended. Start it again.');
     return signIn;
   }
 
@@ -1094,9 +1095,9 @@ export class ConnectionService {
   }
 
   private async require(connectionId: string): Promise<StoredConnection> {
-    if (typeof connectionId !== 'string' || !connectionId) throw new Error('Name the connection.');
+    if (typeof connectionId !== 'string' || !connectionId) throw new UserFacingError('Name the connection.');
     const record = await this.stored(connectionId);
-    if (!record) throw new Error('That connection no longer exists.');
+    if (!record) throw new UserFacingError('That connection no longer exists.');
     return record;
   }
 
@@ -1118,7 +1119,7 @@ export class ConnectionService {
 
   private supportOf(record: StoredConnection): AgentRuntimeConnectionSupport {
     const support = this.adapterOf(record)?.connections;
-    if (!support) throw new Error(`${this.runtimeName(record.runtimeId)} cannot sign in from Task Monki yet.`);
+    if (!support) throw new UserFacingError(`${this.runtimeName(record.runtimeId)} cannot sign in from Task Monki yet.`);
     return support;
   }
 
@@ -1162,11 +1163,11 @@ export class ConnectionService {
   }
 
   private assertProvidersRun(): void {
-    if (this.options.providerStartupDisabledReason) throw new Error(this.options.providerStartupDisabledReason);
+    if (this.options.providerStartupDisabledReason) throw new UserFacingError(this.options.providerStartupDisabledReason);
   }
 
   private exclusive<T>(connectionId: string, work: () => Promise<T>): Promise<T> {
-    if (this.changing.has(connectionId)) return Promise.reject(new Error('This connection is already changing.'));
+    if (this.changing.has(connectionId)) return Promise.reject(new UserFacingError('This connection is already changing.'));
     const running = work().finally(() => this.changing.delete(connectionId));
     this.changing.set(connectionId, running);
     return running;
@@ -1187,7 +1188,7 @@ export class ConnectionService {
 }
 
 /** Main keeps no key here, or this system has no keychain for one. */
-export class KeychainUnavailableError extends Error {
+export class KeychainUnavailableError extends UserFacingError {
   override readonly name = 'KeychainUnavailableError';
   constructor(message = 'This computer has no keychain to keep the key in.') {
     super(message);

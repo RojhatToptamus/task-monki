@@ -8,6 +8,7 @@ import { git } from '../git/gitCli';
 import * as gitCli from '../git/gitCli';
 import { AGENT_RUNTIME_LIMITS } from '../../shared/agentRuntime';
 import { startedTurn } from '../../testSupport/startedTurn';
+import { UserFacingError } from '../../shared/userFacingError';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(async () => { vi.restoreAllMocks(); await scenarios.dispose(); });
@@ -299,12 +300,12 @@ describe('Import existing work', () => {
     const task = await s.service.importTask({ ...await importRequest(s, checkout), baseRef: 'HEAD' });
     const one = (await s.store.snapshot()).gitSnapshots[0]!;
     await git(checkout, ['switch', '-c', 'wrong-branch']);
-    await expect(s.service.refreshEvidence({ taskId: task.id })).rejects.toThrow('not ready');
+    await expect(s.service.refreshEvidence({ taskId: task.id })).rejects.toThrow('branch feature');
     await git(checkout, ['switch', 'feature']);
     await git(s.repositoryPath, ['worktree', 'move', checkout, moved]);
     const missingObservation = s.service.refreshEvidence({ taskId: task.id });
     const reconnect = s.service.reconnectWorktree({ taskId: task.id, worktreePath: moved });
-    await expect(missingObservation).rejects.toThrow('not ready');
+    await expect(missingObservation).rejects.toBeInstanceOf(UserFacingError);
     const reconnected = await reconnect;
     expect(reconnected).toMatchObject({ worktreePath: await fs.realpath(moved), baseSha: one.baseSha, status: 'PRESENT' });
     expect(s.agent.startedTurns).toEqual([]);

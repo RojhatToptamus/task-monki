@@ -38,7 +38,7 @@ function serve(service: Record<string, unknown>, kind: 'shell' | 'renderer' = 'r
 const at = '2026-10-30T00:00:00.000Z';
 
 describe('a host session on a MessagePort', () => {
-  it('welcomes the client, answers calls concurrently, and keeps a service error\'s message', async () => {
+  it('welcomes the client, answers calls concurrently, and keeps a service error\'s own words as its detail', async () => {
     let releaseSlow!: () => void;
     const slow = new Promise<void>((resolve) => {
       releaseSlow = resolve;
@@ -50,7 +50,7 @@ describe('a host session on a MessagePort', () => {
       },
       getAppSettings: async () => ({ theme: 'device' }),
       startRun: async () => {
-        throw new Error('The task is archived.');
+        throw new Error('Run 7 has no owner.');
       }
     });
     expect(port.posted[0]).toEqual({ t: 'welcome' });
@@ -61,7 +61,7 @@ describe('a host session on a MessagePort', () => {
     await vi.waitFor(() => expect(port.results()).toHaveLength(2));
     expect(port.results()).toEqual([
       { t: 'result', id: 2, ok: true, value: { theme: 'device' } },
-      { t: 'result', id: 3, ok: false, error: { code: 'FAILED', message: 'The task is archived.', retryable: false } }
+      { t: 'result', id: 3, ok: false, error: { code: 'FAILED', message: 'That did not work.', detail: 'Run 7 has no owner.', retryable: false } }
     ]);
     releaseSlow();
     await vi.waitFor(() => expect(port.results()).toHaveLength(3));

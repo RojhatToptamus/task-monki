@@ -6,6 +6,7 @@ import type { AttachmentContent, AttachmentDescriptor } from '../../shared/attac
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { Presence, usePresenceProps } from './presence';
+import { failureMessage } from './ErrorDetail';
 
 export function AttachmentChip({
   item,
@@ -125,7 +126,7 @@ function AttachmentPreview({ name, read, disabled, onOpenChange }: {
         setPreview({ text: new TextDecoder().decode(content.bytes.slice(0, limit)) + (content.byteCount > limit ? '\n… Preview truncated' : '') });
       }
     } catch (error) {
-      if (id === request.current) setPreview({ error: error instanceof Error ? error.message : 'This file could not be previewed.' });
+      if (id === request.current) setPreview({ error: failureMessage(error, 'This file could not be previewed.') });
     }
   };
   return <>

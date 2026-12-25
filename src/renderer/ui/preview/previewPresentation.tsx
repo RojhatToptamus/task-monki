@@ -23,11 +23,12 @@ import { useDialogFocusBoundary } from '../dialogFocus';
 import { usePresenceProps } from '../presence';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useNotify } from '../NotifyContext';
+import { failureMessage } from '../ErrorDetail';
 
 /** What failed, in the person's words: a runner's refusal of a step by that step, else the error's own. */
 export const message = (error: unknown) =>
   error instanceof HostRequestError && error.status === undefined && error.op ? commandRejection(error.code, error.op) ?? error.message
-    : error instanceof Error ? error.message : 'The preview request failed.';
+    : failureMessage(error, 'The preview request failed.');
 export const expected = (status?: PreviewStatus) => ({
   active: status?.active?.id ?? null,
   candidate: status?.candidate?.id ?? null,

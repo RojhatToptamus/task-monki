@@ -17,6 +17,7 @@ import { useNotify } from './NotifyContext';
 import { useRunnerDesign, type RunnerDesignParts } from './designs/useRunnerDesign';
 import type { HubHostClient } from '../api/hubHost';
 import { Presence } from './presence';
+import { failureMessage } from './ErrorDetail';
 
 /** This computer's Designs as its workspace serves them: the workspace's props, and its host. */
 export interface LocalDesigns {
@@ -148,7 +149,7 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
   const exit = stranded ? strandedExit(stranded, session?.member?.memberships.find((membership) => membership.organizationId === stranded.organizationId)) : undefined;
   const hubStep = (work: () => Promise<unknown>) => {
     if (!session) return;
-    work().then(() => session.reload(), (caught: unknown) => notify(caught instanceof Error ? caught.message : 'Could not change the Design.', 'error'));
+    work().then(() => session.reload(), (caught: unknown) => notify(failureMessage(caught, 'Could not change the Design.'), 'error'));
   };
   const workspace = stranded && session ? (
     <DesignsWorkspace {...UNSELECTED} {...shared} selectedDesignId={stranded.taskId} models={[]} runtimes={[]} desktopCanvasAvailable={false}
@@ -224,7 +225,7 @@ function RunnerDesign({ host, designId, rights, onTakeWheel, online, frame, shar
   const [taking, setTaking] = useState(false);
   const takeWheel = () => {
     setTaking(true);
-    onTakeWheel().catch((caught: unknown) => notify(caught instanceof Error ? caught.message : 'Could not take the wheel.', 'error'))
+    onTakeWheel().catch((caught: unknown) => notify(failureMessage(caught, 'Could not take the wheel.'), 'error'))
       .finally(() => setTaking(false));
   };
   return (

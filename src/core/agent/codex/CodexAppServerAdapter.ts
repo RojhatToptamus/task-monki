@@ -222,6 +222,7 @@ import {
   codexConnectionAccount,
   type CodexConnectionAccount
 } from './CodexConnectionSignIn';
+import { UserFacingError } from '../../../shared/userFacingError';
 const ACTIVE_RUN_STATES: RunRecord['status'][] = [
   'QUEUED',
   'STARTING',
@@ -1207,7 +1208,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       }
     };
     root.emitProviderUpdate();
-    if (failure) throw new CodexProviderMutationDeliveryError('turn/start', 'NOT_DELIVERED', new Error(`${SANDBOX_BLOCKED_WORDS} Settings › Agents says how to allow it.`));
+    if (failure) throw new CodexProviderMutationDeliveryError('turn/start', 'NOT_DELIVERED', new UserFacingError(`${SANDBOX_BLOCKED_WORDS} Settings › Agents says how to allow it.`));
   }
 
   async startRuntimeTurn(input: StartAgentRuntimeTurn): Promise<StartedAgentRuntimeTurn> {

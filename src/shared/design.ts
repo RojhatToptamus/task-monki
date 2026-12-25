@@ -1,5 +1,6 @@
 import type { AttachmentDraftSnapshot } from './attachments';
 import type { AgentModelProviderId, AgentRuntimeId } from './agent';
+import { UserFacingError } from './userFacingError';
 
 export type DesignTurnMessageSource = 'TASK_PROMPT' | 'INLINE_MESSAGE';
 
@@ -40,7 +41,7 @@ export interface UpdateDesignPreviewTargetRequest {
 }
 export function validateDesignPreviewTarget(target: DesignPreviewTarget): void {
   if (!target || typeof target.routeId !== 'string' || !target.routeId.trim() || target.routeId.length > 128) {
-    throw new Error('Select a Preview route.');
+    throw new UserFacingError('Select a Preview route.');
   }
   validateDesignEntryPath(target.entryPath);
 }
@@ -49,7 +50,7 @@ export function validateDesignEntryPath(entryPath: unknown): asserts entryPath i
   if (typeof entryPath !== 'string' || entryPath.length > 2048 || !entryPath.startsWith('/') ||
       entryPath.startsWith('//') || /[\\\u0000-\u0020]/u.test(entryPath) ||
       new URL(entryPath, 'http://design.local').origin !== 'http://design.local') {
-    throw new Error('The application path must begin with / and remain within its Preview route.');
+    throw new UserFacingError('The application path must begin with / and remain within its Preview route.');
   }
 }
 

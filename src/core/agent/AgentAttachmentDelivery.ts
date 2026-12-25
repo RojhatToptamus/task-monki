@@ -10,6 +10,7 @@ import type {
   StagedAttachmentRecord,
   TaskAttachmentRecord
 } from '../../shared/attachments';
+import { UserFacingError } from '../../shared/userFacingError';
 import { posixModeMatches } from '../filesystem/secureFilesystem';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
@@ -58,8 +59,7 @@ export class AgentAttachmentDeliveryError extends Error {
       | 'ATTACHMENT_NOT_REGULAR'
       | 'ATTACHMENT_NOT_READ_ONLY'
       | 'ATTACHMENT_SIZE_MISMATCH'
-      | 'ATTACHMENT_HASH_MISMATCH'
-      | 'MODEL_DOES_NOT_SUPPORT_IMAGES',
+      | 'ATTACHMENT_HASH_MISMATCH',
     message: string
   ) {
     super(message);
@@ -169,8 +169,7 @@ export function assertModelSupportsAttachments(
     attachments.some((attachment) => attachment.kind === 'image') &&
     !model.inputModalities.some((modality) => modality.toLowerCase() === 'image')
   ) {
-    throw new AgentAttachmentDeliveryError(
-      'MODEL_DOES_NOT_SUPPORT_IMAGES',
+    throw new UserFacingError(
       `${model.displayName} does not accept image attachments. Choose an image-capable model or remove the images.`
     );
   }

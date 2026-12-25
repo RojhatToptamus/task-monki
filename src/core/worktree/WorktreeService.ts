@@ -14,6 +14,7 @@ import {
 } from '../filesystem/secureFilesystem';
 import { git, gitSucceeds } from '../git/gitCli';
 import { resolveAgentGitMetadata } from '../git/AgentGitMetadata';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export interface WorktreeSpec {
   branchName: string;
@@ -98,7 +99,7 @@ export class WorktreeService {
         expectedHeadSha
       ]))
     ) {
-      throw new Error(
+      throw new UserFacingError(
         'The task’s last commit is gone from the repository, so its worktree cannot be restored.'
       );
     }
@@ -110,7 +111,7 @@ export class WorktreeService {
 
     if (branchSha) {
       if (branchSha !== expectedHeadSha) {
-        throw new Error(
+        throw new UserFacingError(
           'The task’s branch moved outside Task Monki. Move it back to its last commit in Git, then try again.'
         );
       }
@@ -120,10 +121,10 @@ export class WorktreeService {
       const missing = paths.find(item => samePath(item.path, expectedPath))?.item;
       if (missing && (missing.locked || !missing.prunable || missing.bare || missing.detached ||
           missing.branch !== record.branchName || missing.headSha !== expectedHeadSha)) {
-        throw new Error('Git has the worktree locked, or it changed outside Task Monki. Check it in Git, then try again.');
+        throw new UserFacingError('Git has the worktree locked, or it changed outside Task Monki. Check it in Git, then try again.');
       }
       if (missing && registered.some(item => item !== missing && item.branch === record.branchName)) {
-        throw new Error('The task’s branch is checked out in another folder. Switch that folder to another branch, then try again.');
+        throw new UserFacingError('The task’s branch is checked out in another folder. Switch that folder to another branch, then try again.');
       }
       // Git retains registration after a temporary checkout disappears. Force only
       // that absent, unlocked registration; never prune other worktrees.
@@ -160,7 +161,7 @@ export class WorktreeService {
         return {
           ...record,
           status: (await pathExists(record.worktreePath)) ? 'ERROR' : 'MISSING',
-          error: error instanceof Error ? error.message : String(error),
+          error: error instanceof UserFacingError ? error.message : `Git could not read this checkout: ${error instanceof Error ? error.message : String(error)}`,
           updatedAt: now,
           lastVerifiedAt: now
         };
@@ -232,7 +233,7 @@ export class WorktreeService {
     repositoryPath = await canonicalPath(repositoryPath);
     const worktreePath = await canonicalPath(record.worktreePath);
     if (repositoryPath === worktreePath) {
-      throw new Error('This is your own copy of the repository, which Task Monki does not delete.');
+      throw new UserFacingError('This is your own copy of the repository, which Task Monki does not delete.');
     }
 
     const verified = await this.verify(record, repositoryPath);
@@ -246,16 +247,16 @@ export class WorktreeService {
       };
     }
     if (verified.status === 'LOCKED') {
-      throw new Error('Git has the worktree locked. Unlock it in Git first.');
+      throw new UserFacingError('Git has the worktree locked. Unlock it in Git first.');
     }
     if (options.preserveIgnored && verified.status !== 'PRESENT') {
-      throw new Error(verified.error ?? 'The Design worktree ownership could not be verified for removal.');
+      throw new UserFacingError(verified.error ?? 'The Design worktree ownership could not be verified for removal.');
     }
     if (options.preserveIgnored && (await git(record.worktreePath, ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'])).length > 0) {
-      throw new Error('The worktree has files that Git ignores. Move or delete them first.');
+      throw new UserFacingError('The worktree has files that Git ignores. Move or delete them first.');
     }
     if (await hasUncommittedWork(record.worktreePath)) {
-      throw new Error(
+      throw new UserFacingError(
         'The worktree has uncommitted changes. Commit or discard them first.'
       );
     }
@@ -288,7 +289,7 @@ export class WorktreeService {
     }
     const ref = `refs/heads/${record.branchName}`;
     const tip = await resolveLocalBranch(repositoryPath, ref);
-    if (tip && tip !== record.baseSha) throw new Error('The task already has commits. Create a new task to start from another branch.');
+    if (tip && tip !== record.baseSha) throw new UserFacingError('The task already has commits. Create a new task to start from another branch.');
     const removed = await this.remove(record, repositoryPath);
     // Deleted only at the base read, so a commit made meanwhile keeps it.
     if (tip) await git(repositoryPath, ['update-ref', '-d', ref, record.baseSha]);
@@ -315,7 +316,7 @@ export class WorktreeService {
     const repositoryPath = await canonicalPath(repository.path);
     const worktreePath = await canonicalPath(record.worktreePath);
     if (samePath(repositoryPath, worktreePath)) {
-      throw new Error('This is your own copy of the repository, which Task Monki does not delete.');
+      throw new UserFacingError('This is your own copy of the repository, which Task Monki does not delete.');
     }
     const verified = await this.verify(record, repositoryPath);
     if (verified.status === 'MISSING') {
@@ -420,20 +421,20 @@ export async function inspectExistingWorktree(
   const registered = await listGitWorktrees(metadata.repositoryRoot);
   const match = registered.find((entry) => samePath(entry.path, metadata.worktreeRoot));
   if (!match || match.bare || match.detached || !match.branch) {
-    throw new Error('Select a registered checkout on a named branch.');
+    throw new UserFacingError('Select a registered checkout on a named branch.');
   }
   if (match.locked || match.prunable) {
-    throw new Error('Git has this checkout locked or cannot find it.');
+    throw new UserFacingError('Git has this checkout locked or cannot find it.');
   }
   const branchName = (await git(metadata.worktreeRoot, ['branch', '--show-current'])).trim();
   if (!branchName || branchName !== match.branch || (expectedBranch && branchName !== expectedBranch)) {
-    throw new Error(`The checkout must remain on branch ${expectedBranch ?? match.branch}.`);
+    throw new UserFacingError(`The checkout must remain on branch ${expectedBranch ?? match.branch}.`);
   }
   const headSha = (await git(metadata.worktreeRoot, [
     'rev-parse', '--verify', '--end-of-options', 'HEAD^{commit}'
   ])).trim();
   if (headSha !== match.headSha) {
-    throw new Error('The checkout changed meanwhile. Try again.');
+    throw new UserFacingError('The checkout changed meanwhile. Try again.');
   }
   return { worktreePath: metadata.worktreeRoot, branchName, headSha, gitCommonDir: metadata.gitCommonDir };
 }
@@ -567,10 +568,10 @@ async function resolveLocalBranch(
 
 function requireExpectedHead(record: WorktreeRecord, expectedHeadSha: string): WorktreeRecord {
   if (record.status !== 'PRESENT') {
-    throw new Error(record.error ?? 'The worktree could not be read.');
+    throw new UserFacingError(record.error ?? 'The worktree could not be read.');
   }
   if (record.headSha !== expectedHeadSha) {
-    throw new Error(
+    throw new UserFacingError(
       'The branch moved while the worktree was made. Try again.'
     );
   }

@@ -23,6 +23,7 @@ import { StackedLabel } from './StackedLabel';
 import { useTaskAttachments, type AttachmentComposerOptions } from './useTaskAttachments';
 import { worktreeSetupHold } from '../../shared/repositorySetup';
 import { ActionError, BusyButton, useAction } from './useAction';
+import { failureMessage } from './ErrorDetail';
 
 /** What edits a task's request before its first turn, with its files: this computer's. */
 export interface PreRunSetupEdit {
@@ -162,7 +163,7 @@ export function PreRunSetup({ prompt, disabled, action, setup, agent, worktreeSe
     try {
       await sending;
     } catch (caught) {
-      setStartError(caught instanceof Error ? caught.message : 'The agent did not start.');
+      setStartError(failureMessage(caught, 'The agent did not start.'));
       setStarting(false);
     }
   };

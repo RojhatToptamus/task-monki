@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
   parsePreviewSpec,
-  PreviewError,
   type AuthorizationRequest,
   type PreviewSpec,
   type PreviewStatus,
@@ -37,6 +36,8 @@ import { readPreviewProjectFacts } from './PreviewProjectFacts';
 import { startPreviewHost, type PreviewHost, type PreviewHostLaunch } from './PreviewHost';
 import type { PreviewUrlHost } from '../design/DesignPreviewRoute';
 import type { HostOperations, PreviewSecretsMethods } from '../../shared/host/operations';
+import { PreviewFailure } from './PreviewFailure';
+import { UserFacingError } from '../../shared/userFacingError';
 
 interface Approval {
   attemptId: string;
@@ -260,7 +261,7 @@ export class ApplicationPreviewService {
     if (!this.granting.has(name) && await this.holdsRoot(worktree, root)) return inspect();
     const grant = async () => {
       if (await this.allowed(worktree)) return inspect();
-      const busy = (error: unknown) => error instanceof PreviewError && error.code === 'BUSY';
+      const busy = (error: unknown) => error instanceof PreviewFailure && error.code === 'BUSY';
       this.granting.add(name);
       try {
         try {
@@ -306,7 +307,7 @@ export class ApplicationPreviewService {
     try {
       return await host.get(name);
     } catch (error) {
-      if (!(error instanceof PreviewError && error.code === 'NOT_FOUND'))
+      if (!(error instanceof PreviewFailure && error.code === 'NOT_FOUND'))
         throw error;
       return undefined;
     }
@@ -454,7 +455,7 @@ export class ApplicationPreviewService {
     const status = await host
       .get(name)
       .catch((error) => {
-        if (error instanceof PreviewError && error.code === 'NOT_FOUND')
+        if (error instanceof PreviewFailure && error.code === 'NOT_FOUND')
           return undefined;
         throw error;
       });
@@ -484,7 +485,7 @@ export class ApplicationPreviewService {
     // strict loader, no secret-like literals or concealment placeholders, no fromEnv inputs.
     const validation = validatePreviewRecipeDraft(text);
     if (validation.status !== 'VALID')
-      throw new Error(validation.issues.map((issue) => issue.message).join(' '));
+      throw new UserFacingError(validation.issues.map((issue) => issue.message).join(' '));
     await writeReviewedPreviewRecipe(worktree.worktreePath, text, original);
     return this.read(worktree);
   }
@@ -500,7 +501,7 @@ export class ApplicationPreviewService {
       !isDeepStrictEqual(current.files, files) ||
       !files.some((file) => file.name === keep)
     )
-      throw new Error('Configuration changed. Reload before choosing a file.');
+      throw new UserFacingError('Configuration changed. Reload before choosing a file.');
     const other = keep === 'preview.yaml' ? 'preview.yml' : 'preview.yaml';
     const source = path.join(worktree.worktreePath, other);
     // Exclusive creation also protects an existing .unused backup.
@@ -517,19 +518,19 @@ export class ApplicationPreviewService {
   private async startInTurn(worktree: WorktreeRecord, turn: RootTurn): Promise<ApplicationPreviewSnapshot> {
     const name = this.name(worktree);
     if (this.restartReviews.has(name))
-      throw new Error('Finish or cancel the open restart review first.');
+      throw new UserFacingError('Finish or cancel the open restart review first.');
     await this.allowWorktree(worktree);
     const current = await this.snapshot(worktree, turn);
     const file = await readPreviewRecipeFile(worktree.worktreePath);
     if (!file)
-      throw new Error(
+      throw new UserFacingError(
         'No preview.yaml found. Draft a configuration with the Preview agent.'
       );
     const { sources, spec } = await this.resolve(worktree, file);
     if (sources.some((source) => !source.connected))
-      throw new Error('Connect the listed source folders before starting.');
+      throw new UserFacingError('Connect the listed source folders before starting.');
     if (missingConnections(spec).length)
-      throw new Error(
+      throw new UserFacingError(
         `Connect these services in Configuration: ${missingConnections(spec).join(', ')}.`
       );
     return this.startSpec(worktree, turn, spec, file, current);
@@ -618,12 +619,12 @@ export class ApplicationPreviewService {
   async startRetained(worktree: WorktreeRecord, assertStartable: (attemptId: string) => Promise<void>) {
     await this.withRoot(worktree, async () => {
       if (await readPreviewRecipeFile(worktree.worktreePath))
-        throw new Error('preview.yaml exists. Start from the current file.');
+        throw new UserFacingError('preview.yaml exists. Start from the current file.');
       await this.allowWorktree(worktree);
       const host = await this.host();
       const latest = (await this.status(host, this.name(worktree)))?.latest;
       if (!latest)
-        throw new Error('There is no previous configuration to start.');
+        throw new UserFacingError('There is no previous configuration to start.');
       await assertStartable(latest.id);
       await host.startAgain(this.name(worktree), latest.id);
     });
@@ -738,18 +739,18 @@ export class ApplicationPreviewService {
   ) {
     const runtime = await this.host();
     if (!path.isAbsolute(input.directory))
-      throw new Error('Choose an absolute source folder.');
+      throw new UserFacingError('Choose an absolute source folder.');
     const directory = await fs.realpath(input.directory);
     if (!(await fs.stat(directory)).isDirectory())
-      throw new Error('Choose an existing folder.');
+      throw new UserFacingError('Choose an existing folder.');
     const privateRoot = await fs.realpath(this.options.root);
     if (within(privateRoot, directory) || within(directory, privateRoot))
-      throw new Error(
+      throw new UserFacingError(
         'Preview private storage cannot be connected as a project folder.'
       );
     const current = await this.read(worktree);
     if (!isDeepStrictEqual(expected(current.status), input.expected))
-      throw new Error(
+      throw new UserFacingError(
         'Preview changed. Review the current configuration before connecting.'
       );
     const source = current.fileSources?.find(
@@ -759,7 +760,7 @@ export class ApplicationPreviewService {
       !source ||
       (!source.missing && (await fs.realpath(source.directory)) !== directory)
     )
-      throw new Error(
+      throw new UserFacingError(
         'The configuration changed. Review its source folders again.'
       );
     await runtime.allowSources([directory], new AbortController().signal);
@@ -783,7 +784,7 @@ export class ApplicationPreviewService {
     }
     const approval = this.approvals.get(name);
     if (!approval || approval.attemptId !== attemptId)
-      throw new Error('This approval is no longer current.');
+      throw new UserFacingError('This approval is no longer current.');
     const host = await this.host();
     const status = await host.get(name);
     const attempt = [status.candidate, status.latest].find(
@@ -791,7 +792,7 @@ export class ApplicationPreviewService {
     );
     for (const source of attempt?.sources ?? []) {
       if ((await fs.realpath(source).catch(() => undefined)) !== source)
-        throw new Error(
+        throw new UserFacingError(
           'A source folder changed since this review. Cancel this attempt, reconnect the folder, and start again.'
         );
     }
@@ -800,11 +801,11 @@ export class ApplicationPreviewService {
       (secret) => secret.availability !== 'available'
     );
     if (blocked.length)
-      throw new Error(
+      throw new UserFacingError(
         `Resolve these secrets before approving: ${blocked.map((secret) => `${secret.id} (${secret.availability})`).join(', ')}.`
       );
     if (this.approvals.get(this.name(worktree)) !== approval)
-      throw new Error('This approval is no longer current.');
+      throw new UserFacingError('This approval is no longer current.');
     await this.assertDatabaseStorageReady(host, approval.spec);
     approval.approve();
   }
@@ -814,7 +815,7 @@ export class ApplicationPreviewService {
     const name = this.name(worktree);
     // Another approval or a cancel may have settled the review while this waited for its turn.
     if (this.restartReviews.get(name) !== restart || restart.approved)
-      throw new Error('This approval is no longer current.');
+      throw new UserFacingError('This approval is no longer current.');
     const resolved = await this.resolve(worktree, restart.file);
     if (
       resolved.sources.some((source) => !source.connected) ||
@@ -824,20 +825,20 @@ export class ApplicationPreviewService {
       )
     ) {
       this.restartReviews.delete(name);
-      throw new Error(
+      throw new UserFacingError(
         'A source folder changed since this review. Review its connection and start again. The running preview has not been stopped.'
       );
     }
     const host = await this.host();
     const secrets = await this.availability(host, secretReferences(restart.spec));
     if (secrets.some((secret) => secret.availability !== 'available'))
-      throw new Error(
+      throw new UserFacingError(
         'Resolve the required secrets before approving this restart.'
       );
     await this.assertDatabaseStorageReady(host, restart.spec);
     // A cancel answered while this checked stands: nothing awaits between this and the approval.
     if (this.restartReviews.get(name) !== restart)
-      throw new Error('This approval is no longer current.');
+      throw new UserFacingError('This approval is no longer current.');
     restart.approved = true;
     let stopped = false;
     try {
@@ -857,13 +858,12 @@ export class ApplicationPreviewService {
         this.submitted.set(id, { file: restart.file, spec: restart.spec });
     } catch (error) {
       this.restartReviews.delete(name);
-      const detail =
-        error instanceof Error ? error.message : 'Unknown runtime error.';
-      throw new Error(
+      const why = error instanceof UserFacingError ? `${error.message} ` : '';
+      throw new UserFacingError(
         stopped
-          ? `The previous preview stopped, but its replacement could not start. ${detail} Resolve the reported requirement, then choose Start preview.`
-          : `Preview could not stop for this restart. ${detail} Review its current status before retrying.`,
-        { cause: error }
+          ? `The previous preview stopped, but its replacement could not start. ${why}Resolve the reported requirement, then choose Start preview.`
+          : `Preview could not stop for this restart. ${why}Review its current status before retrying.`,
+        { cause: error, detail: why ? undefined : error instanceof Error ? error.message : String(error) }
       );
     }
   }
@@ -873,7 +873,7 @@ export class ApplicationPreviewService {
       managedDatabases(spec).length &&
       (await host.keystore.status()).state !== 'unlocked'
     )
-      throw new Error(
+      throw new UserFacingError(
         'Unlock secret storage before approving database startup.'
       );
   }
@@ -881,11 +881,11 @@ export class ApplicationPreviewService {
   async open(worktree: WorktreeRecord, attemptId: string, service?: string) {
     const status = await (await this.host()).get(this.name(worktree));
     if (status.active?.id !== attemptId || !status.url)
-      throw new Error('Only the currently serving application can be opened.');
+      throw new UserFacingError('Only the currently serving application can be opened.');
     const url = service
       ? status.active.services?.[service]?.browserUrl
       : status.url;
-    if (!url) throw new Error('This service has no browser endpoint.');
+    if (!url) throw new UserFacingError('This service has no browser endpoint.');
     const parsed = new URL(url);
     if (
       parsed.protocol !== 'http:' ||
@@ -923,7 +923,7 @@ export class ApplicationPreviewService {
     }
     const stopped = await host.stop(name);
     if (stopped.data)
-      throw new Error(
+      throw new UserFacingError(
         'Delete this worktree’s retained data in Preview before deleting its task.'
       );
     await host.releaseSources([
@@ -971,7 +971,7 @@ export class ApplicationPreviewService {
     forget: async () => (await this.host()).keystore.forget(),
     create: async ({ id, value }) => {
       if (!(await (await this.host()).keystore.add('user', id, value)))
-        throw new Error(
+        throw new UserFacingError(
           'This secret reference already exists. Use Edit to replace its value.'
         );
     },

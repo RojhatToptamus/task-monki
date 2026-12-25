@@ -1,9 +1,10 @@
 import type { ImportPreview } from '../../shared/contracts';
 import { git, gitSucceeds } from './gitCli';
 import { inspectExistingWorkSnapshot } from './GitSnapshotService';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /** Expected comparison validation, safe to show across the HTTP boundary. */
-export class ImportPreviewError extends Error {}
+export class ImportPreviewError extends UserFacingError {}
 
 export async function inspectImportPreview(input: {
   worktreePath: string;

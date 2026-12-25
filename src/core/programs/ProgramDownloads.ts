@@ -8,6 +8,7 @@ import { createZstdDecompress } from 'node:zlib';
 import type { ProgramDownload } from '../../shared/programs';
 import { execFileOwnedPortable } from '../process/ownedProcess';
 import programs from './programs.json';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export type ProgramName = keyof typeof programs;
 
@@ -96,7 +97,7 @@ export class ProgramDownloads {
   download(id: string, use?: () => Promise<void>): Promise<void> {
     const running = this.running.get(id);
     if (running) return running.done;
-    if (this.stopped) return Promise.reject(new Error('Task Monki is closing.'));
+    if (this.stopped) return Promise.reject(new UserFacingError('Task Monki is closing.'));
     const controller = new AbortController();
     const files = this.missing(id);
     const size = sizesOf(files);
@@ -174,7 +175,7 @@ export class ProgramDownloads {
     await fs.mkdir(partials, { recursive: true, mode: 0o700 });
     const { bavail, bsize } = await fs.statfs(partials);
     if (bavail * bsize < diskBytes) {
-      throw Object.assign(new Error('The disk has too little free space.'), { code: 'ENOSPC' });
+      throw Object.assign(new UserFacingError('The disk has too little free space.'), { code: 'ENOSPC' });
     }
     let done = 0;
     let reported = 0;

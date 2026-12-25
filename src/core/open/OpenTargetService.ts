@@ -20,6 +20,7 @@ import type {
   WorktreeFileRead,
   WorktreeRecord
 } from '../../shared/contracts';
+import { UserFacingError } from '../../shared/userFacingError';
 
 const execFileAsync = promisify(execFile);
 const MAX_COPY_FILE_BYTES = 512 * 1024;
@@ -246,7 +247,7 @@ export class OpenTargetService {
         const source = this.normalizeLocalPath(await context.getPreviewSource(target));
         const resolved = await this.classifyPath(target, source, source);
         if (resolved.exists && resolved.kind !== 'directory') {
-          throw new Error('The preview source is no longer a folder.');
+          throw new UserFacingError('The preview source is no longer a folder.');
         }
         return resolved;
       }
@@ -269,7 +270,7 @@ export class OpenTargetService {
       throw new Error('Repository is not recorded by Task Monki.');
     }
     if (repository.status === 'DISCONNECTED') {
-      throw new Error('Repository is disconnected.');
+      throw new UserFacingError('Repository is disconnected.');
     }
     const normalized = this.normalizeLocalPath(repository.path);
     return await this.classifyPath(ref, normalized, normalized);
@@ -451,7 +452,7 @@ export class OpenTargetService {
   private async reveal(target: ResolvedOpenTarget): Promise<void> {
     const revealPath = await this.revealPathFor(target);
     if (!revealPath) {
-      throw new Error('No existing parent folder could be revealed.');
+      throw new UserFacingError('No existing parent folder could be revealed.');
     }
     await this.host.reveal(revealPath);
   }
@@ -467,7 +468,7 @@ export class OpenTargetService {
 
   private async openDefault(target: ResolvedOpenTarget): Promise<void> {
     if (!target.exists) {
-      throw new Error('Path is missing.');
+      throw new UserFacingError('Path is missing.');
     }
     await this.host.openDefault(target.path);
   }
@@ -477,7 +478,7 @@ export class OpenTargetService {
     appId: OpenTargetAppId | undefined
   ): Promise<void> {
     if (!target.exists) {
-      throw new Error('Path is missing.');
+      throw new UserFacingError('Path is missing.');
     }
     if (!appId || appId === DEFAULT_APP_ID) {
       await this.openDefault(target);
@@ -485,7 +486,7 @@ export class OpenTargetService {
     }
     const detected = await this.detectApp(requireAppDefinition(appId));
     if (!detected) {
-      throw new Error(`${appLabel(appId)} is not available.`);
+      throw new UserFacingError(`${appLabel(appId)} is not available.`);
     }
     await this.host.launchExecutable(
       detected.executable,
@@ -501,7 +502,7 @@ export class OpenTargetService {
   private async openTerminal(target: ResolvedOpenTarget): Promise<void> {
     const spec = await this.terminalLaunchSpec(target);
     if (!spec) {
-      throw new Error('No supported terminal launcher is available.');
+      throw new UserFacingError('No supported terminal launcher is available.');
     }
     await this.host.launchExecutable(spec.executable, spec.argv, spec.cwd);
   }
@@ -682,13 +683,13 @@ async function readFileFromVerifiedDescriptor(
         (fsConstants.O_NONBLOCK ?? 0)
     );
   } catch (error) {
-    throw new Error('File could not be opened safely.', { cause: error });
+    throw new UserFacingError('File could not be opened safely.', { cause: error });
   }
 
   try {
     const before = await handle.stat();
-    if (!before.isFile()) throw new Error('Target is not a file.');
-    if (before.size > maxBytes) throw new Error('File is too large to copy safely.');
+    if (!before.isFile()) throw new UserFacingError('Target is not a file.');
+    if (before.size > maxBytes) throw new UserFacingError('File is too large to copy safely.');
 
     if (rootPath) {
       const [realRoot, realTarget] = await Promise.all([
@@ -698,7 +699,7 @@ async function readFileFromVerifiedDescriptor(
       assertContainedPath(realTarget, realRoot);
       const pathStat = await fs.stat(realTarget);
       if (!sameOpenFileIdentity(before, pathStat)) {
-        throw new Error('File changed while it was being opened.');
+        throw new UserFacingError('File changed while it was being opened.');
       }
     }
 
@@ -716,7 +717,7 @@ async function readFileFromVerifiedDescriptor(
       if (bytesRead === 0) break;
       byteCount += bytesRead;
     }
-    if (byteCount > maxBytes) throw new Error('File is too large to copy safely.');
+    if (byteCount > maxBytes) throw new UserFacingError('File is too large to copy safely.');
 
     const after = await handle.stat();
     if (
@@ -724,7 +725,7 @@ async function readFileFromVerifiedDescriptor(
       before.size !== after.size ||
       before.mtimeMs !== after.mtimeMs
     ) {
-      throw new Error('File changed while it was being copied.');
+      throw new UserFacingError('File changed while it was being copied.');
     }
     return buffer.subarray(0, byteCount);
   } finally {

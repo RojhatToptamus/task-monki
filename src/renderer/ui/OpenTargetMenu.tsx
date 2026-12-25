@@ -4,6 +4,7 @@ import { buildOpenTargetMenuModel, type OpenTargetMenuItem } from '../model/open
 import { ActionContextMenu, type ActionMenuItem } from './ActionMenu';
 import { useHost } from './hostContext';
 import type { RendererOperations } from '../../shared/host/operations';
+import { failureMessage } from './ErrorDetail';
 
 /**
  * The open-target actions as menu items: Open, an Open with submenu, then Copy path and
@@ -85,7 +86,7 @@ function revealLabel(): string {
 }
 
 function openTargetErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
+  return failureMessage(error, fallback);
 }
 
 async function writeClipboard(text: string): Promise<void> {

@@ -22,15 +22,22 @@ export class HostRequestError extends Error {
   /**
    * `op`: the operation a runner did not apply (no `status`: the runner's outcome, not the hub's
    * refusal), for the page to say why in that operation's words; `condition`: the Git host
-   * condition its GitHub step failed with, which says why instead.
+   * condition its GitHub step failed with, which says why instead; `detail`: the words behind
+   * `message` (`HostErrorShape`).
    */
   constructor(
     message: string, readonly code: HostErrorShape['code'] | string, readonly retryable = false, readonly status?: number, readonly op?: string,
-    readonly condition?: GitHostCondition
+    readonly condition?: GitHostCondition, readonly detail?: string
   ) {
     super(message);
     this.name = 'HostRequestError';
   }
+}
+
+/** The words behind a failure's message, for Details. */
+export function errorDetail(caught: unknown): string | undefined {
+  const failure = caught instanceof Error && caught.cause instanceof HostRequestError ? caught.cause : caught;
+  return failure instanceof HostRequestError ? failure.detail : undefined;
 }
 
 const HOST_RECONNECTED_SOURCE = 'host-reconnected';
@@ -122,7 +129,7 @@ export function createMessagePortHostTransport(desktop: TaskMonkiDesktopBridge, 
         const waiter = pending.get(frame.id);
         pending.delete(frame.id);
         if (frame.ok) waiter?.resolve(frame.value);
-        else waiter?.reject(new HostRequestError(frame.error.message, frame.error.code, frame.error.retryable));
+        else waiter?.reject(new HostRequestError(frame.error.message, frame.error.code, frame.error.retryable, undefined, undefined, undefined, frame.error.detail));
       } else if (frame.t === 'event') {
         for (const listener of listeners) listener(frame.event);
       } else if (frame.t === 'welcome') {

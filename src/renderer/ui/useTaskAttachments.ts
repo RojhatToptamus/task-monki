@@ -30,6 +30,7 @@ import {
   createAttachmentClientToken,
   prepareImageAttachment
 } from '../model/taskAttachmentDraft';
+import { failureMessage } from './ErrorDetail';
 
 /** Where a composer's files are staged. */
 export interface AttachmentStaging {
@@ -336,7 +337,7 @@ export function useTaskAttachments(
         })
         .catch((error: unknown) => {
           if (!closedRef.current) {
-            setOverflowError(error instanceof Error ? error.message : 'The clipboard image could not be read.');
+            setOverflowError(failureMessage(error, 'The clipboard image could not be read.'));
           }
         })
         .finally(() => {
@@ -460,7 +461,7 @@ export function useTaskAttachments(
     });
     persistTail.current = operation;
     void operation.catch((error: unknown) => {
-      if (!closedRef.current) setDraftError(error instanceof Error ? error.message : 'Files could not be saved. Try again.');
+      if (!closedRef.current) setDraftError(failureMessage(error, 'Files could not be saved. Try again.'));
     });
     return operation;
   }, [acknowledgeDraftSave, prepareForCreate]);

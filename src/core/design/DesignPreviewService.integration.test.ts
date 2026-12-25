@@ -5,12 +5,12 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { PreviewError } from 'previewhost';
 import { expect, it, vi } from 'vitest';
 import { eventTaskId } from '../../shared/contracts';
 import { openScriptedTaskManagerPersistence } from '../../testSupport/taskMonkiScenario';
 import { AppEventBus } from '../runner/AppEventBus';
 import { ApplicationPreviewService } from '../preview/ApplicationPreviewService';
+import { PreviewFailure } from '../preview/PreviewFailure';
 import { testPreviewHostLaunch } from '../../testSupport/serviceExecutables';
 import { DesignPreviewService } from './DesignPreviewService';
 
@@ -97,7 +97,7 @@ it('keeps pending Design candidates, publishes exact commits only after settleme
     vi.spyOn(host, 'wait').mockImplementationOnce(async (name, id, options) => {
       try { return await wait(name, id, { ...options, timeoutMs: 1 }); }
       catch (error) {
-        observationTimedOut = error instanceof PreviewError && error.code === 'TIMEOUT';
+        observationTimedOut = error instanceof PreviewFailure && error.code === 'TIMEOUT';
         throw error;
       } finally { allowSource(); }
     });

@@ -1,6 +1,7 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useAction } from './useAction';
+import { HostRequestError } from '../api/hostTransports';
+import { ActionError, useAction } from './useAction';
 
 describe('a surface\'s steps', () => {
   beforeEach(() => {
@@ -38,4 +39,10 @@ describe('a surface\'s steps', () => {
     expect(ran).toBe(true);
     expect(code).toHaveBeenCalledTimes(1);
   });
+});
+
+it('keeps the engine\'s own words behind Details', () => {
+  render(<ActionError error={new HostRequestError('That did not work.', 'FAILED', false, undefined, undefined, undefined, 'Run 7 has no owner.')} />);
+  expect(screen.getByRole('alert').textContent).toContain('That did not work.');
+  expect(screen.getByText('Run 7 has no owner.').closest('details')?.open).toBe(false);
 });

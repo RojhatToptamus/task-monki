@@ -226,6 +226,7 @@ import { serves } from '../api/hostClient';
 import { useHost } from './hostContext';
 import type { DeliveryRequesters } from '../../shared/deliveryAttribution';
 import type { DeliveryAuthorship } from '../../shared/taskCommits';
+import { failureMessage } from './ErrorDetail';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -1228,7 +1229,7 @@ export function TaskDetail(props: TaskDetailProps) {
       return output;
     } catch (caught) {
       setReviewOutputError(
-        caught instanceof Error ? caught.message : 'Could not load review output.'
+        failureMessage(caught, 'Could not load review output.')
       );
       throw caught;
     } finally {

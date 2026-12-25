@@ -1,4 +1,5 @@
 import type { ConnectionErrorCode, ConnectionKind, ConnectionState } from '../../shared/connections';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /**
  * A connection as SQLite keeps it (migrations 20 and 21): its identity, its state and what the runtime
@@ -79,7 +80,7 @@ export class MemoryConnectionStore implements ConnectionStore {
 
   async update(id: string, expectedRevision: number, patch: ConnectionPatch): Promise<StoredConnection> {
     const current = this.records.get(id);
-    if (!current) throw new Error('That connection no longer exists.');
+    if (!current) throw new UserFacingError('That connection no longer exists.');
     if (current.recordRevision !== expectedRevision) throw new Error('The connection changed before it could be updated.');
     const next = applyConnectionPatch(current, patch, this.now());
     this.records.set(id, next);

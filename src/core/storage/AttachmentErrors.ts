@@ -1,3 +1,4 @@
+import { UserFacingError } from '../../shared/userFacingError';
 export type AttachmentStoreErrorCode =
   | 'ATTACHMENT_INVALID_REQUEST'
   | 'ATTACHMENT_UNSUPPORTED_TYPE'
@@ -13,7 +14,7 @@ export type AttachmentStoreErrorCode =
   | 'ATTACHMENT_INSUFFICIENT_SPACE'
   | 'ATTACHMENT_STORAGE_ERROR';
 
-export class AttachmentStoreError extends Error {
+export class AttachmentStoreError extends UserFacingError {
   constructor(
     readonly code: AttachmentStoreErrorCode,
     message: string,

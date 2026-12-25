@@ -8,6 +8,7 @@ import type { FinishRequirement } from '../model/taskFinish';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { usePresenceProps } from './presence';
 import { ActionButton, ActionError, useAction } from './useAction';
+import { failureMessage } from './ErrorDetail';
 
 export function ExistingWorkModal({
   mode, worktree, onListCheckouts, onSubmit, onCancel, fallbackReturnFocusRef
@@ -35,7 +36,7 @@ export function ExistingWorkModal({
     void onListCheckouts(worktree.repositoryId).then(
       (items) => { if (!canceled) setCheckouts(items); },
       (caught: unknown) => {
-        if (!canceled) setListError(caught instanceof Error ? caught.message : 'Could not list checkouts.');
+        if (!canceled) setListError(failureMessage(caught, 'Could not list checkouts.'));
       }
     );
     return () => { canceled = true; };

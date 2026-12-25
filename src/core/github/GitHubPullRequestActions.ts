@@ -2,6 +2,7 @@ import {
   GITHUB_REPOSITORY_ROLES, MERGE_HEAD_MOVED_LINE, mergeRoleLine, mergeRulesLine,
   type GitHubRepositoryRole, type PullRequestMergeGate, type PullRequestMergeMethod, type PullRequestMergeOptions
 } from '../../shared/pullRequestActions';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /**
  * What the repository allows when this pull request merges, and GitHub's merge state at its head
@@ -71,9 +72,9 @@ export function parseGitHubMergeOptions(
 ): PullRequestMergeOptions {
   const repository = data?.repository;
   const pullRequest = repository?.pullRequest;
-  if (!repository || !pullRequest) throw new Error('GitHub did not report how this pull request can merge.');
+  if (!repository || !pullRequest) throw new UserFacingError('GitHub did not report how this pull request can merge.');
   const methods = GITHUB_METHODS.filter(([, field]) => repository[field] === true).map(([method]) => method);
-  if (methods.length === 0) throw new Error('This repository allows no merge method.');
+  if (methods.length === 0) throw new UserFacingError('This repository allows no merge method.');
   const preferred = repository.viewerDefaultMergeMethod as PullRequestMergeMethod | undefined;
   const head = pullRequest.headRefName || undefined;
   return {
@@ -92,7 +93,7 @@ function mergeGate(
   gate: { repository: { owner: string; name: string }; role: GitHubRepositoryRole }
 ): PullRequestMergeGate {
   if (typeof pullRequest.headRefOid !== 'string' || typeof pullRequest.mergeStateStatus !== 'string') {
-    throw new Error('GitHub did not report how this pull request can merge.');
+    throw new UserFacingError('GitHub did not report how this pull request can merge.');
   }
   return {
     repository: { ...gate.repository },
