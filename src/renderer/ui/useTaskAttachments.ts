@@ -55,9 +55,6 @@ interface AttachmentOptionsBase {
 export type UseTaskAttachmentsOptions = AttachmentOptionsBase &
   ((AttachmentStaging & { enabled: boolean }) | { enabled: false; onStageBatch?: undefined; onDiscard?: undefined });
 
-/** A composer's files as its page gives them, with where they are staged. */
-export type AttachmentComposerOptions = Omit<AttachmentOptionsBase, 'blocked' | 'preserveDraftOnClose'> & AttachmentStaging & { enabled: boolean };
-
 export interface TaskAttachmentController {
   items: AttachmentComposerItem[];
   activeItems: AttachmentComposerItem[];

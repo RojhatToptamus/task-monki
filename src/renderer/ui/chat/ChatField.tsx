@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useCallback, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, ChevronDown, Plus } from 'lucide-react';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { ATTACHMENT_FILE_INPUT_ACCEPT, type AttachmentDraftSnapshot } from '../../../shared/attachments';

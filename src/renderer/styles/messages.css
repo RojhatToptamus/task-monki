@@ -93,24 +93,6 @@
 .tm-conversation__viewport:focus { outline: none; }
 .app-shell[data-input-modality='keyboard'] .tm-conversation__viewport:focus-visible { box-shadow: var(--focus-halo-inset); }
 .tm-conversation__content { min-width: 0; }
-/* The task's tabs stay pinned above the conversation while it scrolls. */
-.tm-conversation__header { position: sticky; top: 0; z-index: var(--layer-sticky); background: var(--surface); }
-/* Jump to latest stays mounted and fades: it rises in when the reader leaves
-   the end and leaves faster once the view is back there. A floating control,
-   not a toast: the card plane lifted by the floating edge and shadow. */
-.tm-conversation__latest {
-  position: absolute; bottom: 12px; left: 50%; translate: -50% 0;
-  display: grid; place-items: center; width: var(--h-icon); height: var(--h-icon);
-  border-radius: var(--r-sm); background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); color: var(--muted);
-  opacity: 0; transform: translateY(4px); visibility: hidden; pointer-events: none;
-  transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out), visibility 0s linear var(--motion-fast);
-}
-.tm-conversation__latest[data-visible='true'] {
-  opacity: 1; transform: none; visibility: visible; pointer-events: auto;
-  transition-duration: var(--motion-standard), var(--motion-standard), var(--motion-fast), var(--motion-fast), 0s; transition-delay: 0s;
-}
-.tm-conversation__latest:hover { background-color: var(--card-hover); color: var(--text); }
-.tm-conversation__latest[data-visible='true']:active { transform: scale(0.97); transition-duration: var(--motion-fast); }
 
 /* Message anatomy — the user's words in a right-aligned bubble, agent prose on the sheet. */
 .tm-message { display: flex; flex-direction: column; min-width: 0; }
@@ -122,46 +104,11 @@
 .task-attachment-preview__content { user-select: text; }
 .tm-message__meta { display: flex; align-items: center; gap: 8px; min-height: 18px; margin-top: 4px; color: var(--muted); font-size: var(--t-meta); }
 .tm-message__meta time { font-variant-numeric: tabular-nums; }
-.tm-message__action { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-compact); color: var(--muted); font-size: var(--t-help); }
 
-/* Steps — tool calls and reasoning between messages, quieter than prose. */
-.tm-steps { display: grid; min-width: 0; }
-.tm-step { min-width: 0; }
-.tm-step__row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: var(--h-compact); padding: 0; color: var(--muted); font-size: var(--t-help); text-align: left; }
-.tm-step__trigger { border-radius: var(--r-xs); }
-.tm-step__trigger:hover,
-.tm-step__trigger:hover .tm-step__label { color: var(--text); }
-.tm-step__trigger .tm-disclosure__chevron { color: var(--faint); }
-.tm-step__trigger[data-state='open'] .tm-disclosure__chevron { transform: rotate(90deg); }
-.tm-step__icon { display: grid; flex: 0 0 13px; place-items: center; width: 13px; height: 13px; }
-.tm-step__copy { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; }
-.tm-step__label { flex: 0 0 auto; color: var(--text-soft); white-space: nowrap; }
-.tm-step__detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tm-step__detail--mono { font: var(--t-meta) var(--font-mono); }
-.tm-step__metric { flex: 0 0 auto; color: var(--muted); font-size: var(--t-meta); font-variant-numeric: tabular-nums; }
-.tm-step--failed .tm-step__label,
-.tm-step__failed { color: var(--blocked-ink); }
-.tm-step__failed { font-size: var(--t-meta); }
-.tm-steps__summary .tm-step__label { color: var(--muted); }
-.tm-steps__list { display: grid; min-width: 0; margin-left: 6px; padding-left: 13px; border-left: 1px solid var(--hair); }
-/* Under the label: the 13px icon and its 8px gap. */
-.tm-step__body { display: grid; gap: 6px; min-width: 0; padding: 2px 0 8px 21px; }
 /* Opening a disclosure fades its content in; the height changes at once
    (DESIGN.md 12 animates opacity, never layout). Radix skips this when a
    disclosure mounts already open, so a tab switch shows it still. */
-:is(.tm-step__body, .tm-steps__list, .tm-plan-card__body)[data-state='open'] { animation: tm-fade-in var(--motion-fast) var(--ease-out); }
-.tm-step__reasoning .tm-message-markdown { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-prose); }
-/* The command, any error and the output are one block, divided by hairlines. */
-.tm-step__execution { display: grid; min-width: 0; overflow: hidden; border-radius: var(--r-sm); background: var(--well); }
-.tm-step__execution > * + * { border-top: 1px solid var(--hair); }
-.tm-step__execution pre {
-  max-height: 240px; margin: 0; padding: 8px 12px; overflow: auto;
-  color: var(--text-soft); font: var(--t-meta)/var(--lh-meta) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
-}
-.tm-step__execution .tm-step__command { color: var(--text); }
-.tm-step__error { margin: 0; padding: 8px 12px; color: var(--blocked-ink); font-size: var(--t-help); line-height: var(--lh-ui); }
-.tm-step__children { display: grid; }
-.tm-step__child { display: flex; align-items: center; min-height: var(--h-compact); color: var(--muted); font-size: var(--t-help); }
+.tm-plan-card__body[data-state='open'] { animation: tm-fade-in var(--motion-fast) var(--ease-out); }
 
 /* Plan — a card in the conversation; open while it is being worked or ended partway. */
 /* A collapsible card takes the radius of its collapsed 32px head (DESIGN.md §9). */
@@ -174,22 +121,6 @@
 .tm-plan-card__body { padding: 2px 12px 8px; }
 .tm-plan-card__body > .tm-plan__steps { max-height: 280px; overflow: auto; }
 
-/* Pending messages stay inside the shared composer surface. */
-.tm-queue { padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--hair); }
-.tm-queue__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-height: var(--h-compact); padding-top: 2px; }
-.tm-queue__title { color: var(--text-soft); font-size: var(--t-help); font-weight: var(--w-medium); }
-.tm-queue__hint { color: var(--muted); font-size: var(--t-meta); }
-.tm-queue ol { max-height: min(152px, 20vh); margin: 0; padding: 0; overflow: auto; list-style: none; }
-.tm-queue__item { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--h-icon); border-radius: var(--r-xs); font-size: var(--t-help); }
-/* A row under 40px takes compact controls (DESIGN.md §3). */
-.tm-queue__item .tm-iconbtn { width: var(--h-compact); min-width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
-.tm-queue__item[aria-current] { background: var(--sel); }
-.tm-queue__order { flex: 0 0 16px; color: var(--faint); font: var(--t-meta)/var(--lh-meta) var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; }
-.tm-queue__message { flex: 1; min-width: 0; display: grid; color: var(--text-soft); }
-.tm-queue__text { min-width: 0; overflow: hidden; line-height: var(--lh-ui); text-overflow: ellipsis; white-space: nowrap; }
-/* Task Monki's words for a message it does not read, never in the ink of a person's own. */
-.tm-queue__text--withheld { color: var(--muted); }
-
 /* Side conversation — a conversation beside a working surface. Its 48px head
    shares the line of the page's tab bar, its content keeps a 16px inset, and
    its composer has the main composer's height and 16px bottom inset, so with
@@ -198,32 +129,17 @@
 .tm-side-conversation:focus { outline: 0; }
 .tm-side-conversation__head { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; min-width: 0; height: var(--h-head); padding: 0 10px 0 16px; box-shadow: inset 0 -1px 0 var(--hair); }
 .tm-side-conversation__head strong { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); white-space: nowrap; }
-.tm-side-conversation__mark { flex: 0 0 auto; color: var(--accent-ink); }
-.tm-side-conversation__meta { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
+
 /* Expand and Close sit together at the head's end, 2px apart like every pair of icon buttons. */
 .tm-side-conversation__actions { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; margin-left: auto; }
-.tm-side-conversation__log { flex: 1; min-height: 0; }
-.tm-side-conversation__thread { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 20px; }
-.tm-side-conversation__thread > .tm-message--user > .tm-message-content { max-width: 88%; }
-.tm-side-conversation__composer { flex: 0 0 auto; min-width: 0; margin: 0 16px 16px; }
-/* A message the host did not take: it stays, with why, Edit and Retry (DESIGN.md 6.5). */
-.tm-outbox__failed { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
-.tm-outbox__reason { flex: 1 1 100%; margin: 0; color: var(--blocked-ink); font-size: var(--t-help); line-height: var(--lh-ui); text-align: right; }
 
-/* Work in flight in a conversation: its step, then its elapsed time (DESIGN.md 6.6). */
-.tm-working { display: flex; align-items: center; gap: 8px; min-height: var(--h-compact); color: var(--muted); font-size: var(--t-help); }
-.tm-working > [role='status'] { color: var(--text-soft); }
-/* One question and its answer, with what the panel adds under it. */
-.tm-side-conversation__exchange { display: flex; flex-direction: column; gap: 8px; }
-.tm-side-conversation__note { margin: 0; color: var(--muted); font-size: var(--t-meta); }
 /* The Preview renders its agent into the sheet's slot; the slot itself takes no box. */
 .tm-side-sheet__slot { display: contents; }
-.tm-side-conversation__exchange > .ghost-button { align-self: flex-start; }
+
 /* Ask: what the next question is about, above the field, and what each asked one was about, above it. */
 .tm-ask__subject { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 6px 0 12px; color: var(--muted); font-size: var(--t-help); }
 .tm-ask__subject span { min-width: 0; overflow: hidden; color: var(--text-soft); text-overflow: ellipsis; white-space: nowrap; }
 .tm-ask__subject .tm-iconbtn { width: var(--h-compact); height: var(--h-compact); margin-left: auto; border-radius: var(--r-xs); }
-.tm-ask__about { align-self: flex-end; max-width: 88%; margin: 0; overflow: hidden; color: var(--muted); font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
 
 /* An assistant's own sheet beside the page (DESIGN.md Appendix B, side panels). Docked,
    it is a sibling of the page's sheet; floating, it slides over the page. */
@@ -247,10 +163,6 @@
    anywhere in it. */
 .tm-side-sheet--floating[data-expanded] { inset: 0; width: auto; border-radius: 0; box-shadow: none; }
 .tm-detail:has(> .tm-side-sheet--floating[data-expanded]:not([data-expand-motion])) > :is(.tm-detail__chrome, .tm-detail__body) { visibility: hidden; }
-/* The conversation reads in the Agent tab's 760px column, its composer on the
-   same 24px insets; the head keeps the sheet's full width. */
-.tm-side-sheet[data-expanded] .tm-side-conversation__thread { width: 100%; max-width: 760px; margin-inline: auto; padding-inline: 24px; }
-.tm-side-sheet[data-expanded] .tm-side-conversation__composer { width: min(712px, 100% - 32px); margin-inline: auto; }
 
 /* A review round: the request item by item in the person's message, and the
    agent's answer to each under its reply (and on the Review tab). */
@@ -303,6 +215,3 @@
   font-weight: var(--w-medium);
 }
 
-/* A slot another row's action uses, kept so the actions line up down the queue. */
-.tm-queue__slot { visibility: hidden; }
-.tm-queue__error { color: var(--blocked-ink); }

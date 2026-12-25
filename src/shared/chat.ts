@@ -1,4 +1,4 @@
-import type { AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId } from './agent';
+import type { AgentExecutionSettings, AgentRunMode, AgentRunStatus } from './agent';
 import type { PersonActor } from './collab/actor';
 import type { ReviewRequestRecord } from './reviewRounds';
 

@@ -1,14 +1,9 @@
 import { buildAgentProfileGuidance } from './agentProfiles';
 import type {
-  AgentExecutionSettings,
-  AgentReviewGateStatus,
   AgentReviewResult,
-  CiRollupRecord,
   EffectiveReviewFinding,
-  GitSnapshotRecord,
   ReviewRequestRecord,
   ReviewResponseAnswer,
-  RunRecord,
   Task,
   WorktreeRecord
 } from './contracts';

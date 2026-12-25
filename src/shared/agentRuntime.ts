@@ -49,14 +49,6 @@ export const AGENT_RUNTIME_LIMITS = {
   maxTelemetryPayloadBytes: 256 * 1024
 } as const;
 
-export const AGENT_SCHEDULER_POLICY = {
-  version: 1,
-  maxActiveTurns: 2,
-  maxActiveTurnsPerSession: 1,
-  agingPromotionIntervalMs: 30_000,
-  optimisticLeaseRetries: 8
-} as const;
-
 /** Exact workflow owner. Transient operations use their own non-Task scope. */
 export type AgentOwnerScope =
   | { kind: 'TASK'; taskId: string }

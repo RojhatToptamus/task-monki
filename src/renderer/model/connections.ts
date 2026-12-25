@@ -11,7 +11,7 @@ import {
   type ConnectionSignInStep,
   type ConnectionSummary
 } from '../../shared/connections';
-import type { AgentModel, AgentRuntimeState, RunRecord, TaskManagerAppSettings } from '../../shared/contracts';
+import type { AgentModel, AgentRuntimeState, TaskManagerAppSettings } from '../../shared/contracts';
 import type { DeclaredAgent } from '../../shared/host/hubLink';
 import { downloadWords, type ProgramDownload } from '../../shared/programs';
 import { clockOrDay } from './formatting';
@@ -116,7 +116,6 @@ export function chosenSource(
 export function sourceOptions(connections: readonly ConnectionSummary[], agent: DeclaredAgent): ConnectionSummary[] {
   return agent.ways.flatMap((way) => connections.filter((connection) => connection.runtimeId === agent.id && connection.kind === way.kind).slice(0, 1));
 }
-
 
 /** A source's steps, each with its own words on its button. */
 export type ConnectionAction = 'DOWNLOAD' | 'SIGN_IN' | 'USE_CODE' | 'CANCEL' | 'SIGN_OUT' | 'SIGN_OUT_AGAIN' | 'REMOVE_KEY';
@@ -454,11 +453,6 @@ export function nothingToRun(
       : runtime.preflight.readiness.canStart && !connectionRuntimeIds(connections).has(runtime.preflight.runtime.id);
   });
   return !runs;
-}
-
-/** What a run was billed to, as recorded when it started; undefined where the run records none. */
-export function runBilling(run: Pick<RunRecord, 'billing'>): ConnectionBilling | undefined {
-  return run.billing;
 }
 
 /**

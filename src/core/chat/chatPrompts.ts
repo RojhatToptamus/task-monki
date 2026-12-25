@@ -79,17 +79,6 @@ export function sideStandingRules(input: { task: Pick<Task, 'title'>; folder: st
   );
 }
 
-/** What one copy of a chat is asked by the agent of another. */
-export function copyStandingRules(input: { title: string; folder: string }): string {
-  return rules(
-    `You are a copy of the chat "${input.title}" in Task Monki, a desktop app. An agent of another chat asks you one question about this chat's work.`,
-    `Folder: ${input.folder}.`,
-    READ_ONLY_TURN_CONTRACT,
-    'Answer it once, short and complete, from what you know and what the files show. Say so if you do not know. Do not go on with the work.',
-    BLOCK_RULE
-  );
-}
-
 /**
  * The text of one turn: the words, then the blocks. A command of the agent stays the first
  * character of the text, or the agent would not run it.

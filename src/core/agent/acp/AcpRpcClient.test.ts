@@ -1,5 +1,5 @@
 import { PassThrough, Writable } from 'node:stream';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { AgentProtocolMessageReference } from '../../../shared/agent';
 import { ACP_MAX_FRAME_BYTES } from './AcpProtocol';
 import { AcpAmbiguousMutationError, AcpRpcClient, AcpRpcError } from './AcpRpcClient';

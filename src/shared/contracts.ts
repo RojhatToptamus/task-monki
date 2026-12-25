@@ -6,7 +6,6 @@ import type {
 import { isDetachedRunMode } from './agent';
 import type { GitHostRepositoryId } from './gitHostRepository';
 import type { TaskReviewDraft } from './reviewDraft';
-import type { ReviewRequestRecord } from './reviewRounds';
 import type { RecordActor } from './collab/actor';
 import type { Chat, ChatMessage, MessageAttachments } from './chat';
 import type { TurnChanges, TurnHandover } from './turnFacts';
@@ -15,7 +14,6 @@ import type {
   AgentItemRecord,
   AgentPlanRevisionRecord,
   AgentReviewTarget,
-  AgentRetryStrategy,
   AgentRecoveryState,
   AgentRuntimeId,
   AgentRunMode,

@@ -207,6 +207,8 @@
 }
 
 .tm-designs-split__conversation {
+  display: flex;
+  flex-direction: column;
   border-right: 0;
 }
 
@@ -245,101 +247,6 @@
   width: min(640px, 100%);
   margin-right: auto;
   margin-left: auto;
-}
-
-.tm-design-conversation__earlier {
-  display: block;
-  min-height: var(--h-toolbar);
-  margin: 0 auto 16px;
-  padding: 0 8px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-}
-
-.tm-design-conversation__earlier:hover:not(:disabled) {
-  color: var(--text-soft);
-}
-
-.tm-design-conversation__empty {
-  min-height: 240px;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 8px;
-  padding: 32px;
-  color: var(--muted);
-  text-align: center;
-}
-
-.tm-design-conversation__empty strong {
-  color: var(--text-soft);
-  font-size: var(--t-body);
-}
-
-.tm-design-conversation__empty > span:last-child {
-  max-width: 260px;
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
-.tm-design-turn { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.tm-design-turn + .tm-design-turn { margin-top: 16px; }
-
-.tm-design-message__ready-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Where a copy came from is one muted line; --well is kept for code. */
-.tm-design-conversation__origin {
-  margin: 0 0 16px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
-.tm-design-message__turn-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.tm-design-message__turn-status[data-tone='working'] {
-  color: var(--accent-ink);
-}
-
-.tm-design-message__turn-status[data-tone='waiting'] {
-  color: var(--waiting-ink);
-}
-
-.tm-design-message__turn-status[data-tone='blocked'] {
-  color: var(--blocked-ink);
-}
-
-.tm-design-message__detail {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
-.tm-design-conversation__transcript > .tm-steps,
-.tm-design-conversation__transcript > .interaction-card {
-  margin-top: 16px;
-}
-
-.tm-design-conversation__transcript > .interaction-card {
-  padding: 12px 0;
-  border: 0;
-  border-top: 1px solid var(--hair);
-  border-bottom: 1px solid var(--hair);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
 .tm-design-technical-details {
@@ -395,10 +302,6 @@
   font: var(--t-body)/var(--lh-body) var(--font-ui);
 }
 
-.tm-design-composer__shell .task-attachments {
-  padding-top: 8px;
-}
-
 .tm-design-composer > .task-attachment-message {
   margin-top: 8px;
 }
@@ -410,7 +313,6 @@
   font-size: var(--t-help);
 }
 
-.tm-design-composer__error,
 .tm-design-create__error,
 .tm-design-canvas__error {
   margin: 8px 0 0;

@@ -34,7 +34,7 @@ export function ChatTray({ waiting, chatId, host, agent, time, onEdit, onChooseA
           </div>
         ) : null}
         <div className="tm-chat-wait__row">
-          <span className="tm-chat-wait__words">{message.sender ? `${message.sender.title}: ` : message.author ? `${message.author.displayName}: ` : ''}{message.text || 'Files'}</span>
+          <span className="tm-chat-wait__words">{message.sender ? `${message.sender.title}: ` : message.author && !host.mayChange?.(message) ? `${message.author.displayName}: ` : ''}{message.text || 'Files'}</span>
           {writing && message.needsYes ? <button type="button" className="outline-button button--sm" onClick={() => void writing.allow(message.id)}>Allow</button> : null}
           {writing && !message.sender && (host.mayChange?.(message) ?? true) ? (
             <Tooltip label="Edit"><button type="button" className="tm-iconbtn" aria-label="Edit" onClick={() => onEdit(message)}><Pencil size={16} aria-hidden="true" /></button></Tooltip>

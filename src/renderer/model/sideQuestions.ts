@@ -32,18 +32,6 @@ export function askSubjectLabel(subject: AskSubject, names: AskSubjectNames): st
   }
 }
 
-/** The field's placeholder, which also names it: what the next question is about. */
-export function askPlaceholder(subject: AskSubject | undefined): string {
-  switch (subject?.kind) {
-    case 'FINDING': return 'Ask about this finding';
-    case 'LINES': return subject.endLine && subject.endLine > subject.line ? 'Ask about these lines' : 'Ask about this line';
-    case 'FILE': return 'Ask about this file';
-    case 'STAGE': return 'Ask about this intent';
-    case 'THREAD': return 'Ask about this discussion';
-    default: return 'Ask about this chat';
-  }
-}
-
 const QUOTE_LIMIT = 4_000;
 
 /** An answer as a quotation in the main message, for the person to add their own words to. */

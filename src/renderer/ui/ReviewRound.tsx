@@ -10,7 +10,7 @@ import {
 } from '../../shared/contracts';
 import { findingLevel } from '../model/findings';
 import { REVIEW_OUTCOME_LABELS, requestItemLocation, requestItemText } from '../model/reviewRounds';
-import { Message, MessageContent, MessageMeta, MessageTime } from './Message';
+import { MessageTime } from './Message';
 import { BAND } from './reviewPlace';
 import { ActionError, useAction } from './useAction';
 import { AgentMark } from './UiIcons';

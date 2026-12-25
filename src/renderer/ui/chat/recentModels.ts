@@ -25,11 +25,3 @@ export function rememberModel(choice: ModelChoice): void {
   }
 }
 
-/** A model that its agent no longer knows leaves the recent ones. */
-export function forgetModel(choice: ModelChoice): void {
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(recentModels().filter((item) => !(item.runtimeId === choice.runtimeId && item.model === choice.model))));
-  } catch {
-    // As above.
-  }
-}

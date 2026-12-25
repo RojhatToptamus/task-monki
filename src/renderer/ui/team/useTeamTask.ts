@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { messageSender } from '../../../shared/turnOwners';
 import type { RequestVerdict } from '../../../shared/collab/domain';
 import type { ChatMessage } from '../../../shared/chat';
 import { HubRequestError, type TeamRequest, type TeamRequestList, type TeamTask } from '../../api/hubClient';
@@ -383,7 +384,7 @@ export function useTeamTask(scope: HubSessionScope | undefined, taskId: string |
     ...(member ? { personId: member.user.id, viewerName: member.user.name || member.user.email } : {}),
     reconnecting: !session.connected,
     driving: Boolean(driving?.driving),
-    mayChange: (message) => Boolean(member) && (message.sentBy ?? message.author)?.personId === member!.user.id,
+    mayChange: (message) => Boolean(member) && messageSender(message)?.personId === member!.user.id,
     ...(driving?.canTakeWheel ? {
       wheel: {
         busy: wheel?.taskId === openTask && wheel.busy, pending: wheel?.taskId === openTask && wheelPending, onTake: () => void takeWheel(),

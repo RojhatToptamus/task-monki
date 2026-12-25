@@ -1,4 +1,3 @@
-import { isActiveRunStatus } from '../../model/agentSession';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Crosshair, MoreHorizontal, PanelRight } from 'lucide-react';

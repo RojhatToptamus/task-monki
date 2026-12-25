@@ -1,5 +1,6 @@
 import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
+import type { ConnectionBilling } from '../../../shared/connections';
 import { startersOf } from '../../../shared/turnOwners';
 import { turnFailure, type TurnFailure } from '../../../shared/turnFailure';
 import { sessionTurn, type LiveMessage, type SessionEntry, type SessionStep, type SessionTurn } from '../agentSession';
@@ -33,6 +34,8 @@ export interface ChatTurn {
   /** Another person's turn, read as one row. */
   summary?: SessionTurn['summary'];
   durationMs?: number;
+  /** Whom the turn before it billed: a chat names an account again only where it changes. */
+  billedBefore?: ConnectionBilling;
 }
 
 export type ChatPart =
@@ -86,12 +89,14 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
   const summarized = new Set(options.summaryRunIds);
   const requests = detail.interactionRequests.filter((request) =>
     ['PENDING', 'RESPONDING'].includes(request.status) && runs.some((run) => run.id === request.runId));
-  const turns = runs.map((run) => {
+  const turns = runs.map((run, index) => {
+    const billedBefore = runs[index - 1]?.billing;
     const starter = starters.get(run.id)?.displayName;
-    return chatTurn(run, sessionTurn(run, detail.agentItems, messages, {
+    const turn = chatTurn(run, sessionTurn(run, detail.agentItems, messages, {
       cwd: cwd(run), plans: detail.agentPlanRevisions, interactions: detail.interactionRequests,
       live: options.live.get(run.id) ?? NO_WORDS, summary: summarized.has(run.id), ...(starter ? { startedBy: starter } : {})
     }), messages, requests.some((request) => request.runId === run.id));
+    return billedBefore ? { ...turn, billedBefore } : turn;
   });
   const last = turns.at(-1);
   const active = last && isTurnUnderWay(last.run.status) ? last : undefined;

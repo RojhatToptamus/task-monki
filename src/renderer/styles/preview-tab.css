@@ -241,9 +241,6 @@
 .tm-preview-agent__proposal strong { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); }
 .tm-preview-agent__proposal span { color: var(--muted); font: var(--t-meta) var(--font-mono); }
 .tm-preview-agent__proposal .ghost-button { margin-left: auto; }
-/* The model chip keeps its width; the hint takes what is left. */
-.tm-side-conversation__tools { display: inline-flex; flex: 0 1 auto; min-width: 0; }
-.tm-side-conversation .tm-agent-session__editing { margin: 0; padding: 6px 12px; }
 
 /* Narrow Preview tabs drop the least needed service column and stack rows. */
 @container application-preview (max-width: 760px) {

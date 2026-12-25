@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, Plus, X } from 'lucide-react';
+import { ArrowDown, X } from 'lucide-react';
 import { isWorkRepository } from '../../shared/contracts';
 import type {
   AgentInteractionDecision, AgentModel, AttachmentContent, AttachmentDescriptor, AttachmentDraftSnapshot, ClipboardAttachmentImage, DesignConversationEntry,

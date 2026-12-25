@@ -1,7 +1,7 @@
-import { createContext, memo, useContext, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ChevronRight, CircleAlert, GitBranch, Pencil, RotateCcw } from 'lucide-react';
+import { memo, useId, useRef, useState, type RefObject } from 'react';
+import { CircleAlert, GitBranch, Pencil, RotateCcw } from 'lucide-react';
 import type { ChatMessage } from '../../../shared/chat';
-import type { ReviewRequestRecord, RunRecord, TaskAttachmentRecord } from '../../../shared/contracts';
+import type { ReviewRequestRecord, RunRecord } from '../../../shared/contracts';
 import { failureWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
 import { isActiveRunStatus, messageStatus, planMarker, reasoningLabel, type SessionStep } from '../../model/agentSession';
 import { pluralize } from '../../model/formatting';
@@ -12,6 +12,7 @@ import { StoredAttachmentChip } from '../AttachmentChip';
 import { Tooltip } from '../Tooltip';
 import { UserInputSummary } from '../UserInputSummary';
 import { TurnDiff } from './TurnDiff';
+import { useBilledTo } from '../billingReader';
 import { useClock } from './useClock';
 import { WorkingMark } from './WorkingMark';
 import { OpenLine, useChatContext } from './chatContext';
@@ -20,10 +21,11 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
   const context = useChatContext();
   const { run } = turn;
   const agent = context.agentName(run.runtimeId);
+  const billed = useBilledTo()(run.billing, turn.billedBefore);
   if (turn.summary) {
     return (
       <article className="tm-chat-turn">
-        <p className="tm-chat-note">{turn.summary.from ?? 'Another person'} asked {agent}. They do not share this turn.</p>
+        <p className="tm-chat-note">{turn.summary.from ?? 'Another person'} asked {agent}. They do not share this turn.{billed ? ` ${billed}` : ''}</p>
         <TurnEnd turn={turn} agent={agent} last={last} />
       </article>
     );
@@ -33,6 +35,7 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
       {turn.message ? <PersonMessage message={turn.message} from={turn.opener?.from} />
         : turn.opener?.kind === 'prompt' ? <Words text={turn.opener.text} from={turn.opener.from} />
           : turn.opener ? <p className="tm-chat-note">{turn.opener.label}</p> : null}
+      {billed ? <p className="tm-chat-billed">{billed}</p> : null}
       {run.handover ? <HandoverNote run={run} agent={agent} /> : null}
       <h3 className="tm-visually-hidden">{agent}</h3>
       {turn.parts.map((part) => <Part key={part.key} part={part} run={run} {...(turn.message?.reviewRequest ? { request: turn.message.reviewRequest } : {})} />)}

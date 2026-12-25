@@ -4,7 +4,6 @@ import type { PreviewHostLaunch } from '../preview/PreviewHost';
 import { DesignPreviewService } from '../design/DesignPreviewService';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { readTaskUserContext } from '../prompt/TaskUserContext';
 import { validateDesignPreviewTarget, type InspectDesignRepositoryRequest, type UpdateDesignPreviewTargetRequest } from '../../shared/design';
 import {
   resolveAgentProfile,
@@ -49,8 +48,6 @@ import type {
   GitHubRepositoryRecord,
   GitSnapshotRecord,
   GitHubPreflightRequest,
-  SendPreviewAgentMessageRequest,
-  StopPreviewAgentRequest,
   GetPreviewRecipeGenerationRequest,
   DecideReviewFindingRequest,
   DecideReviewRequestItemRequest,
@@ -94,7 +91,6 @@ import type {
   StartReviewRequest,
   SubmitDesignTurnRequest,
   AgentExecutionSettings,
-  AgentRunMode,
   TaskManagerAppSettings,
   UpdateAppSettingsRequest,
   UpdateAgentNativeSessionRequest,
@@ -106,7 +102,6 @@ import type {
   InspectOpenTargetRequest,
   ReadWorktreeFileRequest,
   WorktreeFileRead,
-  InteractionRequestRecord,
   OpenTargetInspection,
   OpenTargetRef,
   ExecuteOpenTargetActionRequest,
@@ -169,7 +164,6 @@ import type {
   AgentRunScope,
   AgentRuntimePurpose
 } from '../../shared/agentRuntime';
-import { AGENT_RUNTIME_LIMITS } from '../../shared/agentRuntime';
 import {
   PromptRefinementTerminationUnconfirmedError,
   PromptRefinementService,
@@ -232,10 +226,10 @@ import { inspectRepositoryWorktreePreparation, requireValidRepository, validateR
 import { selectRepositoryImpact } from '../repository/repositoryImpact';
 import { AppEventBus } from '../runner/AppEventBus';
 import { createDomainEvent } from '../storage/domainEvent';
-import { SqliteTaskStore, TaskCreationRequestError, type CreateTaskStoreInput } from '../storage/SqliteTaskStore';
+import { SqliteTaskStore, type CreateTaskStoreInput } from '../storage/SqliteTaskStore';
 import { redactCredentialText } from '../agent/AgentCredentialRedaction';
 import { AgentOrchestrator, isSideChatMode } from '../agent/AgentOrchestrator';
-import { AgentMutationAmbiguousError, type AgentRuntimeAdapter } from '../agent/AgentRuntimeAdapter';
+import { type AgentRuntimeAdapter } from '../agent/AgentRuntimeAdapter';
 import { AgentRuntimeRegistry } from '../agent/AgentRuntimeRegistry';
 import type {
   AgentRuntimeStore,
@@ -283,7 +277,7 @@ import type {
   UpdateChatRequest
 } from '../../shared/chat';
 import { ReadOnlySnapshotService } from '../git/ReadOnlySnapshotService';
-import { assertReviewRequestRecord, latestReviewRequest, parseReviewResponse, type ReadReviewChangesRequest, type ReviewChangesResult, type ReviewRequestRecord, type ReviewResponseAnswer } from '../../shared/reviewRounds';
+import { latestReviewRequest, parseReviewResponse, type ReadReviewChangesRequest, type ReviewChangesResult, type ReviewRequestRecord, type ReviewResponseAnswer } from '../../shared/reviewRounds';
 import type { ReviewWalkthroughState } from '../../shared/reviewWalkthrough';
 import type {
   PreviewUrlHost,
@@ -343,7 +337,6 @@ import { type HostOperations, type PreviewSecretsMethods } from '../../shared/ho
 import { ConnectionService, type ConnectionKeyAccess } from '../connections/ConnectionService';
 import { MemoryConnectionStore, type ConnectionStore } from '../connections/ConnectionStore';
 import { connectionUsage, HOLDING_RUNTIME_STATUSES, type RunningConnectionRun } from '../connections/connectionUsage';
-import { ConnectionRefusedError } from '../agent/AgentConnectionRefusal';
 import {
   storedConnectionId,
   systemConnectionId,
@@ -6132,29 +6125,6 @@ export class TaskManagerService {
     return run;
   }
 
-  private async requireContinuationContext(taskId: string, runId: string) {
-    const [task, snapshot] = await Promise.all([
-      this.requireTask(taskId),
-      this.store.snapshot()
-    ]);
-    const run = snapshot.runs.find(
-      (candidate) => candidate.id === runId && candidate.taskId === taskId
-    );
-    if (!run) {
-      throw new Error(`Run ${runId} does not belong to task ${taskId}.`);
-    }
-    const iteration = snapshot.iterations.find(
-      (candidate) => candidate.id === run.iterationId
-    );
-    const worktree = snapshot.worktrees.find(
-      (candidate) => candidate.id === run.worktreeId
-    );
-    if (!iteration || !worktree) {
-      throw new Error('The source run no longer has a valid task iteration.');
-    }
-    return { task, run, iteration, worktree };
-  }
-
   private async requireWorktree(task: Task): Promise<WorktreeRecord> {
     const worktree = await this.store.getCurrentWorktree(task.id);
     if (!worktree) {
@@ -6909,28 +6879,6 @@ function assertResolvedExecutionRuntime(
   }
 }
 
-function isDeclinedInteractionAction(action: string | undefined): boolean {
-  return action === 'DECLINE' || action === 'DECLINE_FOR_SESSION';
-}
-
-function isRejectedExecutionInteraction(
-  interaction: Pick<
-    InteractionRequestRecord,
-    'runId' | 'type' | 'status' | 'decision'
-  >,
-  runId: string
-): boolean {
-  return (
-    interaction.runId === runId &&
-    ['COMMAND_APPROVAL', 'FILE_CHANGE_APPROVAL', 'PERMISSION_APPROVAL'].includes(
-      interaction.type
-    ) &&
-    ((interaction.status === 'DECLINED' &&
-      isDeclinedInteractionAction(interaction.decision?.action)) ||
-      (interaction.status === 'CANCELED' && interaction.decision?.action === 'CANCEL'))
-  );
-}
-
 function latestForIteration<T extends { iterationId: string }>(
   rows: T[],
   iterationId: string | undefined,
@@ -6939,12 +6887,6 @@ function latestForIteration<T extends { iterationId: string }>(
   return rows
     .filter((row) => row.iterationId === iterationId)
     .sort((a, b) => String(b[dateKey]).localeCompare(String(a[dateKey])))[0];
-}
-
-function assertCompleteRunPrompt(prompt: string): void {
-  if (Buffer.byteLength(prompt, 'utf8') > AGENT_RUNTIME_LIMITS.maxArtifactBytes) {
-    throw new UserFacingError('The complete instruction exceeds the runtime prompt limit. Shorten the instruction before starting work.');
-  }
 }
 
 function sameWorktreeObservation(

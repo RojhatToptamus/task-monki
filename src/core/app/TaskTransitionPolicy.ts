@@ -12,7 +12,6 @@ import {
   verifiedChecksMatchMergeHead
 } from '../../shared/contracts';
 import { startsFromExistingWork } from '../../shared/promptTemplates';
-import { isDetachedRunMode } from '../../shared/agent';
 import { UserFacingError } from '../../shared/userFacingError';
 
 export const ACTIVE_AGENT_RUN_STATUSES: ReadonlySet<RunRecord['status']> = new Set([
@@ -24,11 +23,6 @@ export const ACTIVE_AGENT_RUN_STATUSES: ReadonlySet<RunRecord['status']> = new S
   'INTERRUPTING',
   'RECOVERY_REQUIRED'
 ]);
-
-/** An active run that may be changing the task's worktree. */
-export function isActiveWorktreeWriter(run: RunRecord): boolean {
-  return ACTIVE_AGENT_RUN_STATUSES.has(run.status) && !isDetachedRunMode(run.mode);
-}
 
 export interface TaskTransitionEvidence {
   hasWorktree: boolean;

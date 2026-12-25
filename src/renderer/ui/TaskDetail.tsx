@@ -46,7 +46,6 @@ import type {
   Finding,
   GitHubRepositoryRecord,
   GitSnapshotRecord,
-  AgentInteractionDecision,
   AgentItemRecord,
   AgentPlanRevisionRecord,
   AgentSessionRecord,
@@ -75,7 +74,6 @@ import type {
   WorktreeRecord
 } from '../../shared/contracts';
 import type { TaskAttachmentRecord } from '../../shared/attachments';
-import { projectAgentExecutionSupport } from '../../shared/agentExecutionSupport';
 import {
   canCreateDeliveryCommit,
   canStartRun
@@ -93,7 +91,7 @@ import { ReviewWorkspace } from './ReviewWorkspace';
 import { ProviderMark } from './ProviderMark';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
-import { isTurnUnderWay, type AskSubject, type ChatMessage } from '../../shared/chat';
+import { type AskSubject, type ChatMessage } from '../../shared/chat';
 import { taskGoal } from '../../shared/promptTemplates';
 import { DockedSidePanel, FloatingSidePanel, useTaskSidePanelLayout } from './TaskSidePanel';
 import { Presence } from './presence';
@@ -181,7 +179,7 @@ import {
   type SlotFact
 } from './TaskOverview';
 import { CompletedChangeSummaryPanel } from './CompletedChangeSummaryCard';
-import { conversationAnswer, conversationOwnership, conversationPreview, isActiveRunStatus, runStarters, sessionTurn } from '../model/agentSession';
+import { conversationAnswer, conversationOwnership, conversationPreview, isActiveRunStatus, sessionTurn } from '../model/agentSession';
 import { conversationCaptureRunIds, selectCompletedRunChangeSnapshot } from '../model/completedChangeSummary';
 import { ApplicationPreviewOverview, ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
 import { usePreviewProposalActions, type PreviewProposalSource } from './usePreviewProposal';
@@ -207,7 +205,7 @@ import { pushYourself } from '../model/pushYourself';
 import { CommandWell } from './CommandWell';
 import { useGitHostLinks } from './gitHostLinks';
 import { buildMergeConflictPromptTemplate, startsFromExistingWork } from '../../shared/promptTemplates';
-import { droppedStartReason, worktreeSetupHold } from '../../shared/repositorySetup';
+import { worktreeSetupHold } from '../../shared/repositorySetup';
 import { runnerAttributionRows, runnerAuthorshipNotes, runnerDeliveryState } from '../model/teamDelivery';
 import { runnerAwayWork, runnerAwayWords, runnerPresence, runnerStateWords, teamDetailStatus, teamLifecycle, teamPhaseStatus } from '../model/team';
 import { teamCardStatus } from '../model/taskList';

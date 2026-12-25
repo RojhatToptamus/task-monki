@@ -3,18 +3,13 @@ import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   EMPTY_REVIEW_DRAFT,
   remoteWorkNoun,
-  type AgentExecutionSettings,
-  type AgentInteractionDecision,
-  type AgentRetryStrategy,
   type DecideReviewFindingRequest,
   type DecideReviewRequestItemRequest,
-  type InteractionRequestRecord,
   type PrepareWorktreeResult,
   type WorktreeBaseOption,
   type PullRequestMergeMethod,
   type PullRequestReply,
   type RemoteProvider,
-  type ReviewRequestRecord,
   type TaskDetailSnapshot,
   type UpdateAgentNativeSessionRequest,
   type WorkflowPhase,
@@ -26,14 +21,13 @@ import type { TaskReviewDraft } from '../../shared/reviewDraft';
 import type { ConnectionsState } from '../api/connections';
 import { serves, type HostClient } from '../api/hostClient';
 import { HostRequestError, isHostOffline } from '../api/hostTransports';
-import { attachmentBatchCall, readRemoteAttachment, type HubHostClient } from '../api/hubHost';
-import { resolveModelExecutionSettings, selectModel } from '../model/agentExecutionSettings';
+import { type HubHostClient } from '../api/hubHost';
+import { resolveModelExecutionSettings } from '../model/agentExecutionSettings';
 import { deliveryProvider } from '../model/deliveryWords';
 import { pushYourself } from '../model/pushYourself';
 import { useGitHostLinks } from './gitHostLinks';
 import { selectConfiguredRuntimeForOperation } from '../model/runtimeReadiness';
 import { runsPreview } from '../model/applicationPreviewPanel';
-import { appendToDraft } from '../model/sideQuestions';
 import { runnerAwayWords } from '../model/team';
 import type { taskDetailRecords } from '../model/taskDetailRecords';
 import { FILES_GONE, commandRejection, firstTurnChoice } from '../model/teamDriving';

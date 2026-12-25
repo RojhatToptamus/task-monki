@@ -6,7 +6,6 @@ import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSup
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { git } from '../git/gitCli';
 import * as gitCli from '../git/gitCli';
-import { AGENT_RUNTIME_LIMITS } from '../../shared/agentRuntime';
 import { sendTurn } from '../../testSupport/chatTurn';
 import { UserFacingError } from '../../shared/userFacingError';
 

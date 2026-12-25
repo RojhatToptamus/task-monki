@@ -27,7 +27,6 @@ import type { HostStatus } from '../../../shared/host/desktopHost';
 import { connectionsStore } from '../../api/connections';
 import { isHostOffline, isHostReconnected } from '../../api/hostTransports';
 import type { LocalPlatform, NativeAdapters } from '../../api/platform/platform';
-import type { AgentConversationRecords } from '../../model/agentRecords';
 import { resolveModelExecutionSettings, selectModel } from '../../model/agentExecutionSettings';
 import { eligibleDesignRuntimeCatalog, supportedDesignModels } from '../../model/designs';
 import {
@@ -581,14 +580,6 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     } catch (caught) {
       // A failed stop still needs attention after the composer has closed.
       reportActionError(caught, 'Could not stop prompt refinement.');
-      throw caught;
-    }
-  };
-  const readArtifact = async (artifactId: string) => {
-    try {
-      return await ops.readArtifact({ artifactId });
-    } catch (caught) {
-      reportActionError(caught, 'The file could not be read.');
       throw caught;
     }
   };

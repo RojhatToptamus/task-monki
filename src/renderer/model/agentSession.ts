@@ -344,19 +344,6 @@ function plainProse(text: string): string {
     .join('\n');
 }
 
-export function turnOutcomeLabel(turn: Pick<SessionTurn, 'state' | 'durationMs'>): string | undefined {
-  // Under a second says nothing about the work; the outcome alone does, and a
-  // finished answer needs no word at all.
-  const elapsed = turn.durationMs === undefined || turn.durationMs < 1000 ? undefined : formatElapsed(turn.durationMs);
-  switch (turn.state) {
-    case 'completed': return elapsed ? `Worked for ${elapsed}` : undefined;
-    case 'stopped': return elapsed ? `Stopped after ${elapsed}` : 'Stopped';
-    case 'failed': return elapsed ? `Failed after ${elapsed}` : 'Failed';
-    case 'interrupted': return elapsed ? `Interrupted after ${elapsed}` : 'Interrupted';
-    default: return 'Working';
-  }
-}
-
 /**
  * How an agent review turn ended, as the conversation states it. The latest
  * review names its verdict; an earlier one only how its run ended, because
