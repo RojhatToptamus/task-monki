@@ -94,7 +94,7 @@ interface PendingRequest {
   method: string;
   resolve(value: unknown): void;
   reject(error: Error): void;
-  timer: NodeJS.Timeout;
+  timer?: NodeJS.Timeout;
   mutation: boolean;
 }
 
@@ -202,30 +202,33 @@ export class CodexRpcClient {
 
     const id = this.nextRequestId++;
     return new Promise<CodexMethodMap[M]['result']>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        this.trackExpiredRequest(id);
-        reject(
-          mutation
-            ? new CodexAmbiguousMutationError(
-                method,
-                `Codex App Server mutation timed out after submission: ${method}`
-              )
-            : new Error(`Codex App Server request timed out: ${method}`)
-        );
-      }, timeoutMs);
-
-      this.pending.set(id, {
+      const request: PendingRequest = {
         method,
         resolve: (value) => resolve(value as CodexMethodMap[M]['result']),
         reject,
-        timer,
         mutation
-      });
+      };
+      this.pending.set(id, request);
+      // The time is the agent's: it starts when the request is journaled and goes out.
+      const startClock = async () => {
+        if (this.pending.get(id) !== request) return;
+        request.timer = setTimeout(() => {
+          this.pending.delete(id);
+          this.trackExpiredRequest(id);
+          reject(
+            mutation
+              ? new CodexAmbiguousMutationError(
+                  method,
+                  `Codex App Server mutation timed out after submission: ${method}`
+                )
+              : new Error(`Codex App Server request timed out: ${method}`)
+          );
+        }, timeoutMs);
+      };
 
       void this.write(
         { method, id, params },
-        undefined,
+        startClock,
         mutation ? method : undefined
       ).catch((error: unknown) => {
         const pending = this.pending.get(id);

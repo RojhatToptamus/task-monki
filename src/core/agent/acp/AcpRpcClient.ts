@@ -227,26 +227,30 @@ export class AcpRpcClient {
         reject
       };
       this.pending.set(requestId, settle);
-      if (timeoutMs !== null) {
-        const timer = setTimeout(() => {
-          this.pending.delete(requestId);
-          this.trackExpired(requestId);
-          reject(
-            mutation
-              ? new AcpAmbiguousMutationError(
-                  method,
-                  `ACP mutation timed out after submission: ${method}`
-                )
-              : new Error(`ACP request timed out: ${method}`)
-          );
-        }, timeoutMs);
-        timer.unref();
-        settle.timer = timer;
-      }
     });
+    // The connection can close, or the time can end, while the request is still being written.
+    // The caller reads the response only after that, so nobody handles its error yet.
+    void response.catch(() => undefined);
+    // The time is the agent's: it starts when the request is journaled and goes out.
+    const startClock = async () => {
+      if (timeoutMs === null || this.pending.get(requestId) !== settle) return;
+      settle.timer = setTimeout(() => {
+        this.pending.delete(requestId);
+        this.trackExpired(requestId);
+        settle.reject(
+          mutation
+            ? new AcpAmbiguousMutationError(
+                method,
+                `ACP mutation timed out after submission: ${method}`
+              )
+            : new Error(`ACP request timed out: ${method}`)
+        );
+      }, timeoutMs);
+      settle.timer.unref();
+    };
 
     try {
-      const outbound = await this.write({ jsonrpc: '2.0', id: requestId, method, params });
+      const outbound = await this.write({ jsonrpc: '2.0', id: requestId, method, params }, startClock);
       return { requestId, response, outbound };
     } catch (cause) {
       const safeMessage = this.redactText(errorMessage(cause));
@@ -261,9 +265,6 @@ export class AcpRpcClient {
         this.pending.delete(requestId);
         settle.reject(deliveryError);
       }
-      // The response promise has now been rejected, but callers of startRequest
-      // need the direct delivery error and must not receive an unhandled promise.
-      void response.catch(() => undefined);
       throw deliveryError;
     }
   }

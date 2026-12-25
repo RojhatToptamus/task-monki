@@ -99,6 +99,14 @@ describe('AcpRpcClient', () => {
     expect(harness.journal).toEqual([]);
   });
 
+  it('counts the time of the agent from when the request goes out, however long the journal takes', async () => {
+    const harness = rpcHarness(40, [], undefined, 120);
+    const changed = harness.client.requestMutation('session/set_mode', { sessionId: 'session-1', modeId: 'plan' });
+    const { id } = JSON.parse(await harness.outbound.next()) as { id: number };
+    harness.agentOutput.write(`${JSON.stringify({ jsonrpc: '2.0', id, result: {} })}\n`);
+    await expect(changed).resolves.toMatchObject({ result: {} });
+  });
+
   it('lets an explicitly long-lived prompt outlast the bounded control timeout', async () => {
     const harness = rpcHarness(20);
     const started = await harness.client.startMutation('session/prompt', {
@@ -419,7 +427,8 @@ describe('AcpRpcClient', () => {
 function rpcHarness(
   requestTimeoutMs = 1_000,
   sensitiveValues: readonly string[] = [],
-  journalFailure?: Error
+  journalFailure?: Error,
+  outboundJournalMs = 0
 ) {
   const clientInput = new PassThrough();
   const agentOutput = new PassThrough();
@@ -431,6 +440,7 @@ function rpcHarness(
     agentOutput,
     async (direction, raw) => {
       if (journalFailure) throw journalFailure;
+      if (outboundJournalMs && direction === 'OUTBOUND') await new Promise((resolve) => setTimeout(resolve, outboundJournalMs));
       sequence += 1;
       const reference: AgentProtocolMessageReference = {
         serverInstanceId: 'server-1',
