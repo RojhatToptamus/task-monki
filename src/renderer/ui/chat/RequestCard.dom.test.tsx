@@ -23,7 +23,7 @@ const more = async () => {
 };
 
 describe('leave to run a command', () => {
-  const request = makeInteractionRequest({ request: { startedAtMs: 0, command: '/bin/zsh -lc \'cd app && npm ci\'', cwd: '/work/task/app', reason: 'The tests need it.' } });
+  const request = makeInteractionRequest({ request: { startedAtMs: 0, command: '/bin/zsh -lc \'cd app && npm ci\'', cwd: '/work/task/app', paths: ['/work/task'], reason: 'The tests need it.' } });
 
   it('is one command as it will run, with Yes and No', async () => {
     const { onRespond } = show([request]);
@@ -31,7 +31,7 @@ describe('leave to run a command', () => {
     expect(card.getByText('cd app && npm ci')).toBeTruthy();
     expect(card.getByText('The tests need it.')).toBeTruthy();
     // Its folder is the task's own, which is no news.
-    expect(card.queryByText('Folder')).toBeNull();
+    expect([card.queryByText('Folder'), card.queryByText('Files')]).toEqual([null, null]);
     await click('No');
     await click('Yes');
     expect(onRespond.mock.calls).toEqual([
@@ -54,6 +54,17 @@ describe('leave to run a command', () => {
     fireEvent.change(reason(), { target: { value: ' Use pnpm here. ' } });
     await act(async () => { fireEvent.submit(reason().form!); });
     expect(onRespond).toHaveBeenCalledExactlyOnceWith(request, { interactionType: 'COMMAND_APPROVAL', action: 'DECLINE' }, 'Use pnpm here.');
+  });
+
+  it('is about the file and its lines where the agent asks to edit one', () => {
+    show([makeInteractionRequest({ request: {
+      startedAtMs: 0, reason: 'src/theme.ts', paths: ['/work/task/src/theme.ts', 'src/theme.ts'],
+      commandActions: [{ kind: 'edit', title: 'src/theme.ts', content: [{ type: 'diff', path: '/work/task/src/theme.ts', oldText: 'light\n', newText: 'dark\n' }] }]
+    } })]);
+    const card = within(screen.getByRole('region', { name: 'Change this file?' }));
+    expect(card.getByText('src/theme.ts')).toBeTruthy();
+    expect(card.getByText(/^- light\s\+ dark$/u)).toBeTruthy();
+    expect([card.queryByText('Why'), card.queryByText('Files')]).toEqual([null, null]);
   });
 
   it('shows all that a Yes would allow beyond the task: another folder, a network host, a warning', () => {

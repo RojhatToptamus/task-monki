@@ -7,7 +7,7 @@ import type {
 import { HUB_REFUSED_DECISIONS } from '../../../shared/host/operations/remoteInputs';
 import { errorDetail } from '../../api/hostTransports';
 import { serves } from '../../api/hostClient';
-import { availableProviderCommandOptions } from '../../model/agentPermissions';
+import { availableProviderCommandOptions, requestedEdits } from '../../model/agentPermissions';
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../../model/approvalCommand';
 import { abbreviateHomePath } from '../../model/repositories';
 import { ActionMenu } from '../ActionMenu';
@@ -100,7 +100,8 @@ function requestTitle(request: InteractionRequestRecord, worktreePath: string | 
     case 'COMMAND_APPROVAL': {
       const command = request.request as AgentCommandApprovalRequest;
       if (command.command) return 'Run this command?';
-      return command.paths?.length ? 'Allow this for these files?' : 'Allow this?';
+      const edits = requestedEdits(command).length;
+      return edits ? edits === 1 ? 'Change this file?' : 'Change these files?' : command.paths?.length ? 'Allow this for these files?' : 'Allow this?';
     }
     case 'FILE_CHANGE_APPROVAL': {
       const { grantRoot } = request.request as AgentFileChangeApprovalRequest;
@@ -183,13 +184,17 @@ function Command({ request: record, worktreePath, warnings, ...parts }: PartProp
   // Rules for later runs change this host's configuration, which only its owner may do.
   const configures = serves(useHost().facts, 'updateAppSettings');
   const allows = (action: InteractionRequestRecord['allowedActions'][number]) => record.allowedActions.includes(action);
-  const reason = request.reason && request.reason.trim().replace(/^`|`$/gu, '') !== command?.trim()
+  const edits = command ? [] : requestedEdits(request);
+  // The reason of an edit is its own name for the file.
+  const reason = !edits.length && request.reason && request.reason.trim().replace(/^`|`$/gu, '') !== command?.trim()
     ? withoutWorktreePath(request.reason, worktreePath).replaceAll('`', '') : undefined;
-  const paths = (request.paths ?? []).map((path) => withoutWorktreePath(path, worktreePath)).filter((path) => !reason?.includes(path) && !command?.includes(path));
+  // The task's own folder is no news.
+  const paths = [...new Set((request.paths ?? []).filter((path) => path !== worktreePath).map((path) => withoutWorktreePath(path, worktreePath)))].filter((path) => !edits.length && !reason?.includes(path) && !command?.includes(path));
   const outside = request.cwd && !isWithinWorktree(request.cwd, worktreePath) ? request.cwd : undefined;
   const network = request.networkApprovalContext;
   return <>
     {command ? <pre tabIndex={0}>{command}</pre> : null}
+    <Edits changes={edits} worktreePath={worktreePath} />
     <Facts rows={[
       reason ? ['Why', reason] : undefined,
       paths.length ? ['Files', <span key="paths" className="tm-mono">{paths.join('\n')}</span>] : undefined,
@@ -234,12 +239,7 @@ function FileChange({ request: record, worktreePath, warnings, ...parts }: PartP
       request.reason ? ['Why', withoutWorktreePath(request.reason, worktreePath)] : undefined,
       request.grantRoot ? ['Folder', <span key="folder" className="tm-mono">{withoutWorktreePath(request.grantRoot, worktreePath)}</span>] : undefined
     ]} />
-    {request.changes?.map((change) => (
-      <details key={`${change.kind}:${change.path}`}>
-        <summary className="tm-disclosure__label"><DisclosureChevron /><span className="tm-mono">{withoutWorktreePath(change.path, worktreePath)}</span></summary>
-        <pre>{change.diff}</pre>
-      </details>
-    ))}
+    <Edits changes={request.changes ?? []} worktreePath={worktreePath} />
     <Warnings warnings={warnings} />
     <YesNo {...parts} answers={{
       ...(record.allowedActions.includes('ACCEPT') ? { yes: { label: 'Yes', decision: { interactionType: 'FILE_CHANGE_APPROVAL', action: 'ACCEPT' } } } : {}),
@@ -248,6 +248,16 @@ function FileChange({ request: record, worktreePath, warnings, ...parts }: PartP
         ? [{ id: 'session', label: 'Yes, in this chat from now on', decision: { interactionType: 'FILE_CHANGE_APPROVAL', action: 'ACCEPT_FOR_SESSION' } }] : []
     }} />
   </>;
+}
+
+/** The files to change, each with its lines; those of a single one stand open. */
+function Edits({ changes, worktreePath }: { changes: ReadonlyArray<{ path: string; diff: string }>; worktreePath: string | undefined }) {
+  return <>{changes.map((change, index) => (
+    <details key={`${index}:${change.path}`} open={changes.length === 1}>
+      <summary className="tm-disclosure__label"><DisclosureChevron /><span className="tm-mono">{withoutWorktreePath(change.path, worktreePath)}</span></summary>
+      <pre tabIndex={0}>{change.diff}</pre>
+    </details>
+  ))}</>;
 }
 
 function Access({ request: record, warnings, ...parts }: PartProps) {
