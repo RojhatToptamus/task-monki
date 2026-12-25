@@ -111,7 +111,8 @@ export const ChatField = forwardRef<ChatFieldHandle, {
     setWord(undefined);
     setError(undefined);
     try {
-      const attachmentDraftId = hasFiles ? await files.prepareForCreate() : undefined;
+      // The one staging that also keeps them with the draft, so a quick Enter makes no second copy.
+      const attachmentDraftId = hasFiles ? await files.flushDraft() : undefined;
       // The field empties at once. The host deletes its own copy of the draft with the message it stores.
       write('');
       setReferences([]);
