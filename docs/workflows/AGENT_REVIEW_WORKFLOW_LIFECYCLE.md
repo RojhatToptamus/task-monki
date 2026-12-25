@@ -101,7 +101,8 @@ The important product rule is:
 5. A successfully completed implementation run keeps the task `IN_PROGRESS`
    until Task Monki records its Git outcome from the post-run snapshot:
    `IMPLEMENTATION_OUTCOME_READY` moves it to `REVIEW`, and
-   `IMPLEMENTATION_OUTCOME_BLOCKED` keeps it `IN_PROGRESS` with its cause.
+   `IMPLEMENTATION_OUTCOME_BLOCKED` keeps it `IN_PROGRESS`, because the
+   worktree holds no change against the base.
    Failed, interrupted, lost, and recovery-required runs stay in
    `IN_PROGRESS` until the owner retries or continues them.
 
@@ -112,10 +113,10 @@ Expected UI:
 - After successful completion: Review column.
 - After an interrupted, lost, or recovery-required run: In Progress with
   Continue work as the primary action; review is unavailable.
-- After a definitive failure or a provider-completed run whose refused command
-  changed nothing: In Progress with Retry implementation as the primary action;
-  review is unavailable. After a completed turn that left no change, Send leads
-  and Retry implementation stays available.
+- After a definitive failure: In Progress with Retry implementation as the
+  primary action; review is unavailable.
+- After a completed turn that left no change, whatever it was asked or refused:
+  In Progress, open for the next message; there is nothing to review yet.
 - Review gate: `NOT_RUN` unless a previous review exists.
 
 ### Starting agent review

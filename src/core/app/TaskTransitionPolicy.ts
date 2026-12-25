@@ -8,7 +8,7 @@ import type {
 import {
   completionPolicyRequiresMerge,
   completionPolicyRequiresPassingChecks,
-  getImplementationRetryReason,
+  nothingToReview,
   isImplementationRunMode,
   verifiedChecksMatchMergeHead
 } from '../../shared/contracts';
@@ -108,11 +108,11 @@ export function transitionBlocker(
     ) {
       return 'Let the agent finish first.';
     }
-    return getImplementationRetryReason(task);
+    return nothingToReview(task);
   }
   if (toPhase === 'IN_REVIEW') {
-    const retryReason = getImplementationRetryReason(task);
-    if (retryReason) return retryReason;
+    const unchanged = nothingToReview(task);
+    if (unchanged) return unchanged;
     if (
       evidence.pullRequestStatus !== 'OPEN_DRAFT' &&
       evidence.pullRequestStatus !== 'OPEN_READY'
@@ -129,8 +129,8 @@ export function transitionBlocker(
     return undefined;
   }
   if (toPhase === 'DONE') {
-    const retryReason = getImplementationRetryReason(task);
-    if (retryReason) return retryReason;
+    const unchanged = nothingToReview(task);
+    if (unchanged) return unchanged;
     if (
       completionPolicyRequiresMerge(task.completionPolicy) &&
       evidence.mergeStatus !== 'MERGED'

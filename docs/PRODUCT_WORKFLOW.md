@@ -493,8 +493,9 @@ across surfaces.
 - Backlog / Ready
   - Task exists and can be prepared or started.
 - In Progress
-  - Implementation-side work is active, being corrected, or waiting for a
-    retry after an unsuccessful run.
+  - Implementation-side work is active, being corrected, waiting for a retry
+    after an unsuccessful run, or open for the next message after a turn that
+    changed nothing.
 - Review
   - Implementation-side work completed successfully and is ready for
     inspection, review gate, acceptance, commit, or PR creation.
@@ -503,8 +504,8 @@ across surfaces.
     Progress with the agent's last message, whatever the agent reported.
   - The provider's completion does not move the task. The turn stays In
     Progress, its Result showing "Reading the changes…", until Task Monki
-    records its Git outcome from the post-run snapshot: Review, or blocked
-    with its cause. A failed capture leaves the turn In Progress with
+    records its Git outcome from the post-run snapshot: Review, or no change
+    yet. A failed capture leaves the turn In Progress with
     its changes unknown; Move to review captures again and decides, as does
     the next evidence refresh and the next start.
 - In Review
@@ -523,8 +524,8 @@ flowchart LR
   Start --> Progress["In Progress"]
   Progress --> Terminal{"Run outcome?"}
   Terminal -->|Completed and locally ready| Review["Review phase"]
-  Terminal -->|Completed but locally blocked| Recover["Continue or retry"]
-  Terminal -->|Failed / interrupted / recovery| Recover
+  Terminal -->|Completed without changes| Progress
+  Terminal -->|Failed / interrupted / recovery| Recover["Continue or retry"]
   Recover --> Progress
   Review --> Gate["Run agent review"]
   Gate --> Passed["Review passed"]
@@ -618,9 +619,9 @@ In Progress:
 - Queue after run is the default while implementation runs. Send now appears only
   when the runtime supports active-turn steering. Approval/input requests must be
   answered before another instruction can be sent.
-- Dispatch one queued instruction after successful completion and local evidence
-  capture. Stop, failure, recovery, restart, or an ownership change holds pending
-  instructions. Held instructions require an explicit Continue action.
+- Dispatch one queued instruction after a turn that ended normally, with or
+  without file changes, and local evidence capture. Stop, failure, recovery,
+  restart, or an ownership change holds pending instructions with the reason. Held instructions require an explicit Continue action.
 - A follow-up, a retry or a sent queued message answers once the host holds it
   (`SENDING`). Its turn then starts as the message's own work: the working line
   says **Starting…**, and the next message waits until the turn is there. A
@@ -658,17 +659,15 @@ In Progress:
   task in progress and make Continue work the primary recovery action. After a
   definitive failure, make Retry implementation primary. Both actions and Fork
   alternative remain available; do not offer agent review.
-- A provider may finish its turn after the user declines an execution request.
-  If Task Monki then observes the same Git HEAD and dirty fingerprint as before
-  that run, keep the task in progress and make Retry implementation primary,
-  with Continue work and Fork alternative also available.
-- A completed turn that left no change against the base keeps a healthy
-  session, so the composer's first mode is a plain Send, for a question or
-  more work, with Retry implementation available. The provider turn
-  remains completed telemetry, but the implementation is not review-ready.
-  Persist this as a run-scoped implementation retry requirement; ordinary Git,
-  GitHub, or workflow updates do not clear it. Starting replacement
-  implementation work clears it.
+- A turn that ended normally is never a failure, whether or not it changed a
+  file. One that left no change against the base, such as an answer to a
+  question or a turn whose command the person declined, keeps the task in
+  progress and open: the composer sends the next message, and nothing in the
+  conversation, on the board, on the Overview or in the Inbox asks for a retry.
+  There is nothing to review yet, so Review, commit and Mark done wait. Persist
+  this as the run that changed nothing (`unchangedRunId`); ordinary Git, GitHub,
+  or workflow updates do not clear it, and the next implementation turn does.
+- A step the person declined reads **Declined**, never as failed.
 - Do not show review completion actions.
 
 Review:
@@ -705,7 +704,7 @@ Post-run implementation controls:
     ambiguous recovery.
 - Retry implementation
   - Makes another attempt at the authoritative original implementation goal
-    after a definitive failure or locally blocked outcome. It inspects current
+    after a definitive failure. It inspects current
     Git and external state before acting and must not blindly repeat operations
     that may already have caused side effects. It may reuse the provider session
     and worktree internally, but it does not imply a clean reset.
@@ -830,7 +829,7 @@ history, or provider remote thread data.
     automatically. It must not auto-complete `MANUAL` tasks or
     `MERGED_AND_VERIFIED` tasks whose GitHub checks are missing, not passing,
     or passing for a different PR head than the merge evidence. It also must
-    not bypass implementation work, a failed or retry-required implementation,
+    not bypass implementation work, a failed implementation or one without changes,
     or a running detached review.
 - Mark done anyway
   - Moves the task to Done in Task Monki despite missing or non-passing review,

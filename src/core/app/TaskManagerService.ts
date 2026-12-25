@@ -122,7 +122,6 @@ import type {
   ReadWorktreeFileRequest,
   WorktreeFileRead,
   InteractionRequestRecord,
-  ImplementationRetryCause,
   OpenTargetInspection,
   OpenTargetRef,
   ExecuteOpenTargetActionRequest,
@@ -147,7 +146,7 @@ import {
   ATTACHMENT_MAX_TOTAL_BYTES,
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   effectiveReviewFindings,
-  getImplementationRetryReason,
+  nothingToReview,
   isImplementationRunMode,
   normalizePullRequestTitle,
   GUARDED_TRANSITION_REASON,
@@ -3675,9 +3674,9 @@ export class TaskManagerService {
           }
           task = await this.requireTask(input.taskId);
         }
-        const retryReason = getImplementationRetryReason(task);
-        if (retryReason && !isImplementationRunMode(mode)) {
-          throw new Error(retryReason);
+        const unchanged = nothingToReview(task);
+        if (unchanged && !isImplementationRunMode(mode)) {
+          throw new Error(unchanged);
         }
         this.assertRuntimeEnabled(task.runtimeId);
         const snapshot = await this.store.snapshot();
@@ -4092,11 +4091,13 @@ export class TaskManagerService {
               current.recoveryState === 'REQUIRES_USER_ACTION' || next.sourceRunId !== runId ||
               next.sessionId !== current.sessionId || next.iterationId !== detail.task.currentIterationId ||
               next.worktreeId !== detail.task.currentWorktreeId || detail.task.currentRunId !== runId ||
-              getImplementationRetryReason(detail.task) || !['IN_PROGRESS', 'REVIEW'].includes(detail.task.workflowPhase) ||
+              !['IN_PROGRESS', 'REVIEW'].includes(detail.task.workflowPhase) ||
               detail.runs.some((item) =>
                 ACTIVE_AGENT_RUN_STATUSES.has(item.status) && runHoldsTaskWorktree(item, detail.taskInstructions)) ||
               detail.interactionRequests.some((item) => ['PENDING', 'RESPONDING'].includes(item.status))) {
-            await this.holdTaskQueue(run.taskId, 'The run stopped. Send each message when you are ready.');
+            const reason = current?.status === 'INTERRUPTED' ? 'The run stopped.'
+              : current?.status === 'COMPLETED' ? 'The task changed.' : 'The run did not finish.';
+            await this.holdTaskQueue(run.taskId, `${reason} Send each message when you are ready.`);
             return;
           }
           const claimed = await this.claimInstruction(next, current, true);
@@ -4275,7 +4276,7 @@ export class TaskManagerService {
         settings: input.settings
       });
     }
-    assertRetryable(run, Boolean(getImplementationRetryReason(task)));
+    assertRetryable(run);
     const gitSnapshot = await this.refreshEvidenceInternal({ taskId: task.id });
     const settings = followUpSettings(task, run, input.settings, false);
     const handoff = await this.leavesSession(run.sessionId, settings);
@@ -4571,10 +4572,8 @@ export class TaskManagerService {
         const runId = input.runId ?? task.currentRunId;
         if (runId) await this.ensurePostRunEvidence(runId);
         task = await this.requireTask(input.taskId);
-        const implementationRetryReason = getImplementationRetryReason(task);
-        if (implementationRetryReason) {
-          throw new Error(implementationRetryReason);
-        }
+        const unchanged = nothingToReview(task);
+        if (unchanged) throw new Error(unchanged);
         const snapshot = await this.store.snapshot();
         this.assertNoActiveTaskRun(snapshot, task.id, 'starting a review');
         const run = runId ? await this.requireRunForTask(runId, task.id) : undefined;
@@ -6606,8 +6605,9 @@ export class TaskManagerService {
 
   /**
    * Task Monki's Git outcome of a completed implementation turn, decided once from its post-run
-   * snapshot: the task enters Review, or stays In Progress blocked with its cause. A provider's
-   * completion leaves the phase alone, so a turn waits In Progress until this is recorded.
+   * snapshot: a worktree with changes enters Review; one without stays In Progress, open for the next
+   * message. A provider's completion leaves the phase alone, so a turn waits In Progress until this is
+   * recorded.
    */
   private async reconcileImplementationOutcome(
     run: RunRecord,
@@ -6639,14 +6639,11 @@ export class TaskManagerService {
     if (!before) {
       throw new Error(`Run ${run.id} is missing its pre-run Git evidence.`);
     }
-    const blocker = implementationOutcomeBlocker(
-      before,
-      after,
-      state.interactionRequests.find((interaction) => isRejectedExecutionInteraction(interaction, run.id))
-    );
+    // Git alone decides, whatever the agent said or the person declined.
+    const changed = after.committedDiffFileCount > 0 || after.workingDiffFileCount > 0;
     await this.store.appendEvent(
       createDomainEvent({
-        type: blocker ? 'IMPLEMENTATION_OUTCOME_BLOCKED' : 'IMPLEMENTATION_OUTCOME_READY',
+        type: changed ? 'IMPLEMENTATION_OUTCOME_READY' : 'IMPLEMENTATION_OUTCOME_BLOCKED',
         taskId: task.id,
         iterationId: run.iterationId,
         runId: run.id,
@@ -6654,7 +6651,6 @@ export class TaskManagerService {
         agentSessionId: run.sessionId,
         source: 'git',
         payload: {
-          ...blocker,
           beforeGitSnapshotId: before.id,
           afterGitSnapshotId: after.id,
           // Whether this turn changed the worktree, whatever the outcome: History names a turn by it.
@@ -6768,7 +6764,7 @@ export class TaskManagerService {
   }
 
   private assertImplementationOutcomeReady(task: Task): void {
-    const reason = getImplementationRetryReason(task);
+    const reason = nothingToReview(task);
     if (reason) {
       throw new Error(reason);
     }
@@ -7646,28 +7642,6 @@ function assertResolvedExecutionRuntime(
   }
 }
 
-function isDeclinedInteractionAction(action: string | undefined): boolean {
-  return action === 'DECLINE' || action === 'DECLINE_FOR_SESSION';
-}
-
-function isRejectedExecutionInteraction(
-  interaction: Pick<
-    InteractionRequestRecord,
-    'runId' | 'type' | 'status' | 'decision'
-  >,
-  runId: string
-): boolean {
-  return (
-    interaction.runId === runId &&
-    ['COMMAND_APPROVAL', 'FILE_CHANGE_APPROVAL', 'PERMISSION_APPROVAL'].includes(
-      interaction.type
-    ) &&
-    ((interaction.status === 'DECLINED' &&
-      isDeclinedInteractionAction(interaction.decision?.action)) ||
-      (interaction.status === 'CANCELED' && interaction.decision?.action === 'CANCEL'))
-  );
-}
-
 function latestForIteration<T extends { iterationId: string }>(
   rows: T[],
   iterationId: string | undefined,
@@ -7955,35 +7929,14 @@ async function validFolder(folderPath: string): Promise<RepositoryPreflight> {
 }
 
 /**
- * Why a completed implementation turn is not ready for review, by Task Monki's own Git evidence:
- * a worktree with no change against its base has nothing to review, whatever the agent said;
- * a run that changed nothing after a refused command did not do its work.
- */
-function implementationOutcomeBlocker(
-  before: GitSnapshotRecord,
-  after: GitSnapshotRecord,
-  rejectedExecution: InteractionRequestRecord | undefined
-): { reason: string; cause: ImplementationRetryCause } | undefined {
-  if (rejectedExecution && before.headSha === after.headSha && before.dirtyFingerprint === after.dirtyFingerprint) {
-    const outcome = rejectedExecution.status === 'CANCELED' ? 'canceled' : 'declined';
-    return {
-      reason: `A command was ${outcome}, and no files changed.`,
-      cause: 'EXECUTION_REFUSED'
-    };
-  }
-  return after.committedDiffFileCount === 0 && after.workingDiffFileCount === 0
-    ? { reason: 'The agent finished without changing any files.', cause: 'NO_CHANGE' }
-    : undefined;
-}
-
-/**
  * A completed current implementation turn whose Git outcome is not recorded yet: its task is still
- * In Progress and not blocked. Its post-run capture is pending, failed, or was cut short by a stop.
+ * In Progress and its run is not the one that changed nothing. Its post-run capture is pending, failed,
+ * or was cut short by a stop.
  */
 function awaitsImplementationOutcome(task: Task, run: Pick<RunRecord, 'id' | 'mode' | 'status'>): boolean {
   return task.currentRunId === run.id &&
     isImplementationRunMode(run.mode) &&
     run.status === 'COMPLETED' &&
     task.workflowPhase === 'IN_PROGRESS' &&
-    !getImplementationRetryReason(task);
+    !nothingToReview(task);
 }

@@ -10,7 +10,7 @@ import type {
   Task
 } from '../../shared/contracts';
 import {
-  baseMovedReason, getImplementationRetryReason, MERGE_HEAD_MOVED_LINE, mergeRoleLine, mergeRulesLine, pullRequestRewrittenUnder,
+  baseMovedReason, MERGE_HEAD_MOVED_LINE, mergeRoleLine, mergeRulesLine, pullRequestRewrittenUnder,
   type GitHubRepositoryRole, type PullRequestMergeGate, type RemoteProvider
 } from '../../shared/contracts';
 import { deliveryNoun } from './deliveryWords';
@@ -156,7 +156,6 @@ export function buildPrStatusActionState(input: {
   /** Refresh holds after reads that failed (`pullRequestRefreshHold`), while this is ahead. */
   refreshHeldUntil?: Date;
   pauseReason?: PrStatusActionPauseReason;
-  implementationRetryReason?: string;
   hasInvestigationSource?: boolean;
 }): PrStatusActionState {
   // Short enough to stand whole in the record's refresh line at its narrowest. The action
@@ -164,8 +163,7 @@ export function buildPrStatusActionState(input: {
   const busyReason = input.deliveryBusy ? 'Action in progress' : undefined;
   const mutationPauseReason =
     busyReason ??
-    prStatusPauseText(input.pauseReason) ??
-    input.implementationRetryReason;
+    prStatusPauseText(input.pauseReason);
   const missingInvestigationSource =
     input.view.canInvestigateFailure && !input.hasInvestigationSource
       ? 'The agent has not finished a run yet.'
@@ -617,15 +615,6 @@ function createDraftPrAvailability(
 } {
   if (externalPublishReason) {
     return { showAction: true, overviewRelevant: true, line: externalPublishReason, disabledReason: externalPublishReason };
-  }
-  const retryReason = getImplementationRetryReason(task);
-  if (retryReason) {
-    return {
-      showAction: true,
-      overviewRelevant: true,
-      line: retryReason,
-      disabledReason: retryReason
-    };
   }
   const noTaskChanges = 'No changes yet';
   const conflicts = 'The branch has Git conflicts';

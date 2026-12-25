@@ -156,7 +156,7 @@ function copyRow(
     category: row.category,
     kind: overrides.kind,
     icon: overrides.icon,
-    label: overrides.label,
+    label: row.status === 'declined' ? 'Declined' : overrides.label,
     detail: overrides.detail,
     detailKind: overrides.detailKind,
     metric: 'metric' in overrides ? overrides.metric : row.metric,

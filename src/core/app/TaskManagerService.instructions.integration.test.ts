@@ -7,6 +7,7 @@ import { TaskMonkiScenarioRegistry, createScriptedAgentRuntimeFixture } from '..
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { AgentMutationAmbiguousError } from '../agent/AgentRuntimeAdapter';
+import { createDomainEvent } from '../storage/domainEvent';
 import { TaskManagerService } from './TaskManagerService';
 import { startedTurn } from '../../testSupport/startedTurn';
 
@@ -85,6 +86,29 @@ describe('Task instructions', () => {
     const last = drained.runs.find((run) => run.id === drained.taskInstructions.find((item) => item.id === second.id)?.runId)!;
     expect(last.continuedFromRunId).toBe(followUp.id);
     expect(s.agent.startedTurns[2]?.prompt).toContain('Edited second instruction.');
+  }, 25_000);
+
+  it('sends each waiting message after a turn that ended normally without changing a file', async () => {
+    const s = await running();
+    const queued = [await s.queue('What does the parser do?'), await s.queue('And which tests cover it?')];
+    await s.completeRun(s.run.id, 'It reads the configuration.');
+    const first = await s.waitForSnapshot((state) => state.taskInstructions.some((item) => item.id === queued[0]!.id && item.status === 'SUBMITTED'));
+    await s.completeRun(first.taskInstructions.find((item) => item.id === queued[0]!.id)!.runId!, 'It turns text into settings.');
+    const last = await s.waitForSnapshot((state) => state.taskInstructions.every((item) => item.status === 'SUBMITTED'));
+    expect(s.agent.startedTurns).toHaveLength(3);
+    expect(last.tasks.find((task) => task.id === s.task.id)?.workflowPhase).toBe('IN_PROGRESS');
+  }, 25_000);
+
+  it('holds the queue after a turn that failed, and does not say that it stopped', async () => {
+    const s = await running();
+    const queued = await s.queue('Then run the tests.');
+    await s.taskRuntime.applyTaskRuntimeEvent(createDomainEvent({
+      type: 'AGENT_RUN_FAILED', taskId: s.task.id, iterationId: s.run.iterationId, runId: s.run.id, worktreeId: s.run.worktreeId,
+      agentSessionId: s.run.sessionId, source: 'provider', payload: { error: 'Model not found.' }
+    }), 'test:failed');
+    s.events.emit({ type: 'run.terminal', taskId: s.task.id, runId: s.run.id, payload: { status: 'FAILED' }, at: new Date().toISOString() });
+    const held = await s.waitForSnapshot((state) => state.taskInstructions.some((item) => item.id === queued.id && item.status === 'HELD'));
+    expect(held.taskInstructions.find((item) => item.id === queued.id)?.detail).toBe('The run did not finish. Send each message when you are ready.');
   }, 25_000);
 
   it('holds the whole queue before Stop reaches the provider and sends only the explicitly selected follow-up', async () => {

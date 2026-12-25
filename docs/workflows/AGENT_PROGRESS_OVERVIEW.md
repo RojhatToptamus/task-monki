@@ -127,7 +127,7 @@ request configuration and attachment metadata remain in Overview's Request secti
 | Approval or input pending | Answer the structured request | Keep the native interaction contract and responding state. |
 | Completed | Send | Start a new turn after local evidence capture. |
 | Interrupted, lost, recovery required | Continue | Use existing recovery and session reconciliation. |
-| Failed or implementation retry required | Retry | Retry the goal against current worktree files. |
+| Failed | Retry | Retry the goal against current worktree files. |
 
 Continue work, Retry implementation, and Fork alternative keep distinct
 semantics. Fork starts a separate task from the recorded base. It does not

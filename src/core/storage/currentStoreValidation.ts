@@ -4,7 +4,6 @@ import {
   ARTIFACT_KINDS,
   ATTACHMENT_MAX_COUNT,
   DOMAIN_EVENT_TYPES,
-  IMPLEMENTATION_RETRY_CAUSES,
   REVIEW_FINDING_DECISION_LIMIT,
   REVIEW_FINDING_DISMISS_REASONS,
   REVIEW_FINDING_TEXT_MAX_LENGTH,
@@ -1264,12 +1263,7 @@ function projection(value: unknown): void {
   enumField(record, 'health', HEALTH_STATUSES, 'tasks.projection');
   optionalInteger(record, 'githubPullRequestNumber', 'tasks.projection', 1);
   optionalStrings(record, 'tasks.projection', ['githubPullRequestUrl']);
-  if (record.implementationRetry !== undefined) {
-    const retry = persistedRecord(record.implementationRetry, 'tasks.projection');
-    uuidField(retry, 'runId', 'tasks.projection');
-    stringField(retry, 'reason', 'tasks.projection', true);
-    enumField(retry, 'cause', IMPLEMENTATION_RETRY_CAUSES, 'tasks.projection');
-  }
+  optionalUuidFields(record, 'tasks.projection', ['unchangedRunId']);
   timestamp(record, 'updatedAt', 'tasks.projection');
   if (!Array.isArray(record.findings)) invalid('tasks.projection');
   for (const finding of record.findings) {

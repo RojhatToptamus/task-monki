@@ -362,7 +362,7 @@ export function reduceProjection(
   const current = projection ?? createInitialProjection(event.receivedAt);
   const base =
     event.type === 'AGENT_RUN_STARTED' && run && isImplementationRunMode(run.mode)
-      ? { ...current, implementationRetry: undefined }
+      ? { ...current, unchangedRunId: undefined }
       : current;
   const findings = mergeFindings(base.findings, findingsForEvent(event, run));
   if (isAgentReviewProjectionEvent(base, event, run)) {
@@ -699,26 +699,14 @@ export function reduceProjection(
         findings,
         updatedAt: event.receivedAt
       };
-    case 'IMPLEMENTATION_OUTCOME_BLOCKED': {
-      const reason =
-        getString(event.payload, 'reason') ??
-        'The agent changed no files.';
+    case 'IMPLEMENTATION_OUTCOME_BLOCKED':
       return {
         ...base,
-        requestedAction: 'FAILED',
-        health: 'WARNING',
-        summary: reason,
-        implementationRetry: event.runId
-          ? {
-              runId: event.runId,
-              reason,
-              cause: getString(event.payload, 'cause') === 'EXECUTION_REFUSED' ? 'EXECUTION_REFUSED' : 'NO_CHANGE'
-            }
-          : base.implementationRetry,
+        summary: 'The agent finished without changing any files.',
+        unchangedRunId: event.runId,
         findings,
         updatedAt: event.receivedAt
       };
-    }
     case 'ARTIFACT_CREATED':
       return getString(event.payload, 'kind') === 'agent-final'
         ? {

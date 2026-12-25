@@ -38,14 +38,10 @@ describe('validateCurrentStoreRecords', () => {
     );
   });
 
-  it('validates the durable implementation retry requirement against its run identity', () => {
+  it('validates the run that left nothing to review as a run identity', () => {
     const state = createEmptyState();
     const task = validTask();
-    task.projection.implementationRetry = {
-      runId: 'not-a-run-id',
-      reason: 'Retry before review.',
-      cause: 'NO_CHANGE'
-    };
+    task.projection.unchangedRunId = 'not-a-run-id';
     state.tasks = [task];
 
     expect(() => validateCurrentStoreRecords(state)).toThrow(

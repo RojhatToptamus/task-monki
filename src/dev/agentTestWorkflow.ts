@@ -1589,7 +1589,7 @@ async function exerciseRepresentativeScenarios(
           run.afterGitSnapshotId &&
           // A completed implementation's Git outcome is written after its snapshot.
           candidate.tasks.find((record) => record.id === task.id && (run.status !== 'COMPLETED' ||
-            record.workflowPhase !== 'IN_PROGRESS' || record.projection.implementationRetry?.runId === run.id))
+            record.workflowPhase !== 'IN_PROGRESS' || record.projection.unchangedRunId === run.id))
       );
     });
     reports.push(

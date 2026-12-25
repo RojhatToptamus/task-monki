@@ -1,4 +1,4 @@
-import type { ImplementationRetryCause, RunRecord } from '../../shared/contracts';
+import type { RunRecord } from '../../shared/contracts';
 
 const TERMINAL_OR_RECOVERY = new Set<RunRecord['status']>([
   'COMPLETED',
@@ -25,24 +25,12 @@ export interface PostRunActionState {
   continuationKind: 'follow-up' | 'recovery' | 'none';
 }
 
-/**
- * `retryCause`: why Task Monki's Git outcome blocked the completed turn, if it did. A turn that
- * changed nothing left a healthy session, so a plain message to it leads and Retry stays
- * available; a refused command leads with Retry.
- */
-export function getPostRunActionState(
-  run: Pick<RunRecord, 'status'>,
-  retryCause?: ImplementationRetryCause
-): PostRunActionState {
-  const blocked = retryCause !== undefined;
-  const canFollowUp = run.status === 'COMPLETED' && retryCause !== 'EXECUTION_REFUSED';
-  const canContinue = blocked || UNSUCCESSFUL_STATUSES.has(run.status);
-  const canRetry = blocked || UNSUCCESSFUL_STATUSES.has(run.status);
-  const primaryRecoveryAction = !canContinue
-    ? 'none'
-    : run.status === 'FAILED' || retryCause === 'EXECUTION_REFUSED'
-      ? 'retry'
-      : 'continue';
+/** A turn that ended normally takes the next message, whether or not it changed a file; one that did not offers its recovery. */
+export function getPostRunActionState(run: Pick<RunRecord, 'status'>): PostRunActionState {
+  const canFollowUp = run.status === 'COMPLETED';
+  const canContinue = UNSUCCESSFUL_STATUSES.has(run.status);
+  const canRetry = canContinue;
+  const primaryRecoveryAction = !canContinue ? 'none' : run.status === 'FAILED' ? 'retry' : 'continue';
   return {
     canFollowUp,
     canContinue,
@@ -66,7 +54,6 @@ const QUEUEABLE_STATUSES = new Set<RunRecord['status']>(['RUNNING', 'AWAITING_AP
 export function sendModes(input: {
   run: Pick<RunRecord, 'status'> | undefined;
   reviewActive: boolean;
-  retryCause?: ImplementationRetryCause;
   steeringSupported: boolean;
   hasFiles?: boolean;
 }): SendMode[] {
@@ -75,7 +62,7 @@ export function sendModes(input: {
   if (QUEUEABLE_STATUSES.has(run.status) && !input.reviewActive) {
     return ['QUEUE', ...(run.status === 'RUNNING' && input.steeringSupported && !input.hasFiles ? ['STEER' as const] : [])];
   }
-  const actions = getPostRunActionState(run, input.retryCause);
+  const actions = getPostRunActionState(run);
   if (actions.primaryRecoveryAction === 'retry') return ['RETRY', 'CONTINUE'];
   if (actions.canFollowUp || actions.canContinue) return ['CONTINUE', ...(actions.canRetry ? ['RETRY' as const] : [])];
   return [];

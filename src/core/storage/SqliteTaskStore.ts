@@ -92,7 +92,7 @@ import {
   completionPolicyRequiresMerge,
   completionPolicyRequiresPassingChecks,
   createInitialProjection,
-  getImplementationRetryReason,
+  nothingToReview,
   isDetachedRunMode,
   isDetachedSessionRole,
   isImplementationRunMode,
@@ -334,7 +334,7 @@ function taskAllowsMergeCompletion(task: Task, git: GitSnapshotRecord | undefine
       (task.workflowPhase === 'IN_PROGRESS' && MERGE_COMPLETION_SETTLED_RUNS.has(task.projection.agentRun))) &&
     !(git && holdsUnshippedWork(git, pullRequestHeadSha)) &&
     task.projection.agentReview?.status !== 'RUNNING' &&
-    !getImplementationRetryReason(task)
+    !nothingToReview(task)
   );
 }
 
@@ -7804,7 +7804,7 @@ function projectBoardTask(task: Task, state: StoreState): BoardTaskSummary {
       branchPublication: task.projection.branchPublication,
       health: task.projection.health,
       summary: task.projection.summary,
-      implementationRetry: task.projection.implementationRetry,
+      unchangedRunId: task.projection.unchangedRunId,
       updatedAt: task.projection.updatedAt,
       agentReview: {
         status: review?.status ?? 'NOT_RUN',

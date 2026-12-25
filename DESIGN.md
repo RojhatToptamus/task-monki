@@ -1614,7 +1614,7 @@ failing". No rule inside the card, no card inside a card. The whole card
 carries the hover fill and there is no separate "Open" link.
 
 **Inbox rows.** The Inbox is one list in the table container. Each row leads
-with a 28px tile: the glyph for the kind of decision (approval, question, retry,
+with a 28px tile: the glyph for the kind of decision (approval, question,
 failure, checkout, Git, review, delivery, finish) on a tint of its tone; then the title
 with what it needs beneath it — the reason in its tone ink, then one recorded
 fact, the agent's question or the command; the repository when it

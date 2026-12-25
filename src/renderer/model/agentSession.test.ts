@@ -77,6 +77,20 @@ describe('agent session history', () => {
     expect(item.status).toBe('IN_PROGRESS');
   });
 
+  it('says a step the person declined was declined, never that it failed, and still names a real failure', () => {
+    const run = makeRunRecord({ status: 'COMPLETED' });
+    const step = (id: string, command: string) => makeAgentItemRecord({ id, providerItemId: `provider-${id}`, type: 'COMMAND_EXECUTION', status: 'FAILED', payload: { command } });
+    const declined = { ...({} as InteractionRequestRecord), id: 'approval', runId: run.id, type: 'COMMAND_APPROVAL' as const, status: 'DECLINED' as const,
+      providerItemId: 'provider-asked', decision: { interactionType: 'COMMAND_APPROVAL' as const, action: 'DECLINE' as const }, requestedAt: run.startedAt };
+    // One agent reports the declined step as failed, another as declined.
+    const reported = { ...step('reported', 'rm notes.txt'), status: 'DECLINED' as const };
+    expect(toolRows(sessionEntries(run, [step('asked', 'touch notes.txt'), reported, step('broken', 'npm run missing')], [], undefined, [], [declined]))).toEqual([
+      expect.objectContaining({ tone: 'neutral', label: 'Declined', detail: 'touch notes.txt' }),
+      expect.objectContaining({ tone: 'neutral', label: 'Declined', detail: 'rm notes.txt' }),
+      expect.objectContaining({ tone: 'error', label: 'Command failed' })
+    ]);
+  });
+
   it('does not claim file changes for a stored named tool without changed-file evidence', () => {
     const entries = sessionEntries(makeRunRecord({ status: 'COMPLETED' }), [
       makeAgentItemRecord({ type: 'FILE_CHANGE', status: 'COMPLETED', payload: { tool: 'todowrite', state: { input: { todos: [] } } } })

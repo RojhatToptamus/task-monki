@@ -12,8 +12,7 @@ import {
   type ReviewStatus,
   type RunRecord,
   type Task,
-  type WorktreeStatus,
-  implementationRetryTitle
+  type WorktreeStatus
 } from '../../shared/contracts';
 import { hasUncommittedChanges, reviewedCodeText } from './reviewedCode';
 import { listNames, pluralize, shortSha } from './formatting';
@@ -211,13 +210,6 @@ function buildTaskActivityItems(
 ): BuiltTaskActivityItem[] {
   const runById = new Map((input.runs ?? []).map((run) => [run.id, run]));
   const terminalRunIds = terminalRunIdsFor(input.events, input.runs ?? []);
-  // A turn after a refused command continues unfinished work; one after a turn that changed nothing is a follow-up.
-  const blockedImplementationRunIds = new Set(
-    input.events
-      .filter((event) => event.type === 'IMPLEMENTATION_OUTCOME_BLOCKED' && event.runId &&
-        stringField(objectPayload(event.payload), 'cause') === 'EXECUTION_REFUSED')
-      .map((event) => event.runId as string)
-  );
   // Task Monki's Git outcome says whether each completed turn changed the worktree: History names the turn by it.
   const unchangedRunIds = new Set(
     input.events
@@ -240,7 +232,6 @@ function buildTaskActivityItems(
       event,
       runById,
       terminalRunIds,
-      blockedImplementationRunIds,
       unchangedRunIds,
       state,
       words
@@ -262,7 +253,6 @@ function itemForEvent(
   event: DomainEvent,
   runById: Map<string, RunRecord>,
   terminalRunIds: Set<string>,
-  blockedImplementationRunIds: Set<string>,
   unchangedRunIds: Set<string>,
   state: TaskActivityBuildState,
   words: PlatformWords
@@ -272,11 +262,7 @@ function itemForEvent(
   const mode = (stringField(payload, 'mode') as AgentRunMode | undefined) ?? run?.mode;
   // Preview and side questions have conversations of their own; they are not the task's progress.
   if (mode === 'PREVIEW' || mode === 'SIDE_QUESTION') return undefined;
-  const recoveryContinuation = isRecoveryContinuation(
-    run,
-    runById,
-    blockedImplementationRunIds
-  );
+  const recoveryContinuation = isRecoveryContinuation(run, runById);
 
   switch (event.type) {
     case 'TASK_CREATED':
@@ -319,15 +305,6 @@ function itemForEvent(
       return runFailedItem(event, run?.mode ?? mode, payload, recoveryContinuation);
     case 'AGENT_RUN_INTERRUPTED':
       return runInterruptedItem(event, run?.mode ?? mode, payload, recoveryContinuation);
-    case 'IMPLEMENTATION_OUTCOME_BLOCKED':
-      return item(
-        event,
-        'risk',
-        'Task Monki',
-        implementationRetryTitle(stringField(payload, 'cause') === 'NO_CHANGE' ? 'NO_CHANGE' : 'EXECUTION_REFUSED'),
-        fact(stringField(payload, 'reason')),
-        'action'
-      );
     case 'CANCEL_REQUESTED':
       if (event.runId && terminalRunIds.has(event.runId)) {
         return undefined;
@@ -583,17 +560,13 @@ function runInterruptedItem(
 
 function isRecoveryContinuation(
   run: RunRecord | undefined,
-  runById: Map<string, RunRecord>,
-  blockedImplementationRunIds: Set<string>
+  runById: Map<string, RunRecord>
 ): boolean {
   if (run?.mode !== 'FOLLOW_UP' || !run.continuedFromRunId) {
     return false;
   }
   const sourceRun = runById.get(run.continuedFromRunId);
-  return Boolean(
-    sourceRun &&
-      (sourceRun.status !== 'COMPLETED' || blockedImplementationRunIds.has(sourceRun.id))
-  );
+  return Boolean(sourceRun && sourceRun.status !== 'COMPLETED');
 }
 
 function gitSnapshotItem(

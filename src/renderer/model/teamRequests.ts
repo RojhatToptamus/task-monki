@@ -2,7 +2,6 @@ import type { RequestStatus } from '../../shared/collab/domain';
 import { isImplementationRunMode, type TaskDetailSnapshot } from '../../shared/contracts';
 import { isActiveRunStatus } from './agentSession';
 import { pluralize } from './formatting';
-import { implementationRetryCause } from './nextAction';
 import { sendModes } from './postRunActions';
 import { isClosedPhase } from './taskPhase';
 import type { Tone } from './viewTypes';
@@ -85,7 +84,7 @@ export function requestDelivery(detail: Pick<TaskDetailSnapshot, 'task' | 'runs'
   const run = turns.find((candidate) => candidate.id === detail.task.currentRunId) ?? latest;
   if (!run) return { reason: 'The agent has not started' };
   const reviewActive = detail.runs.some((candidate) => candidate.mode === 'REVIEW' && isActiveRunStatus(candidate.status));
-  const mode = sendModes({ run, reviewActive, retryCause: implementationRetryCause(detail.task, run), steeringSupported: false })
+  const mode = sendModes({ run, reviewActive, steeringSupported: false })
     .find((candidate): candidate is 'QUEUE' | 'CONTINUE' => candidate === 'QUEUE' || candidate === 'CONTINUE');
   if (mode === 'QUEUE') return { mode, runId: run.id, label: 'Queue for agent' };
   if (mode === 'CONTINUE') return { mode, runId: run.id, label: 'Send to agent' };

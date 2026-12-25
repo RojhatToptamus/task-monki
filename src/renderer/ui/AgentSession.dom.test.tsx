@@ -153,21 +153,13 @@ describe('Agent session interactions', () => {
     await waitFor(() => expect(input.onSteer).toHaveBeenCalledWith('run-1', 'Check the parser next.', expect.any(String)));
   });
 
-  // A completed turn that changed nothing is blocked from Review, but its session is healthy: a
-  // question goes out as a plain Send, and Retry stays in the menu. A refused command leads with Retry.
-  it('sends a plain follow-up first after a completed turn that changed nothing, and Retry first after a refused command', async () => {
+  it('takes the next message as a plain follow-up after a completed turn, with no other way to send it', async () => {
     const completed = makeRunRecord({ status: 'COMPLETED' });
-    const input = props({ run: completed, runs: [completed], retryCause: 'NO_CHANGE' });
-    const view = render(<AgentSession {...input} />);
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Message delivery' }), { key: 'ArrowDown' });
-    expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
-      expect.stringContaining('Send'), expect.stringContaining('Retry')
-    ]);
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    const input = props({ run: completed, runs: [completed] });
+    render(<AgentSession {...input} />);
+    expect(screen.queryByRole('button', { name: 'Message delivery' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(input.onContinue).toHaveBeenCalled());
-    view.rerender(<AgentSession {...input} retryCause="EXECUTION_REFUSED" />);
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
   });
 
   it('uses distinct continuation, retry and fork actions and keeps the selected action honest after a run transition', async () => {

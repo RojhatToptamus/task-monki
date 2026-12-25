@@ -25,7 +25,8 @@ export type RunActivityCategory =
   | 'error'
   | 'other';
 
-export type RunActivityStatus = 'active' | 'completed' | 'failed';
+/** `declined`: the person said no, so the step neither ran nor failed. */
+export type RunActivityStatus = 'active' | 'completed' | 'failed' | 'declined';
 export type RunActivityTone = 'neutral' | 'success' | 'action' | 'error';
 
 export interface RunActivityLeaf {
@@ -424,7 +425,7 @@ function commandFallbackActivityRow(
     });
   }
   if (looksLikeReadCommand(lower)) {
-    if (!active && !failed) {
+    if (status === 'completed') {
       return undefined;
     }
     return rowFromItem(item, {
@@ -639,7 +640,10 @@ function activityStatusForItem(status: AgentItemRecord['status']): RunActivitySt
   if (status === 'COMPLETED') {
     return 'completed';
   }
-  if (status === 'FAILED' || status === 'DECLINED' || status === 'INTERRUPTED') {
+  if (status === 'DECLINED') {
+    return 'declined';
+  }
+  if (status === 'FAILED' || status === 'INTERRUPTED') {
     return 'failed';
   }
   return 'active';
