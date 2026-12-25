@@ -6,7 +6,6 @@ import { ActionError, BusyButton, useAction, type ActionState } from '../useActi
 export interface TaskStartAction {
   label: string;
   busyLabel: string;
-  otherLabels?: readonly string[];
   disabled: boolean;
   /** Why it waits. */
   reason?: string;
@@ -23,7 +22,7 @@ export function TaskStart({ task, attachments, setup, connect, action, onReadAtt
   attachments: readonly TaskAttachmentRecord[];
   setup?: { setup: WorktreeSetup; onRun?(intent: 'RUN' | 'SKIP'): Promise<void> };
   /** An agent that cannot run yet is connected first. */
-  connect?: { label: string; otherLabels?: readonly string[]; note?: string; onClick(): void } | undefined;
+  connect?: { label: string; note?: string; onClick(): void };
   action?: TaskStartAction;
   onReadAttachment?(id: string): Promise<AttachmentContent>;
 }) {
@@ -39,11 +38,11 @@ export function TaskStart({ task, attachments, setup, connect, action, onReadAtt
       ) : null}
       {setup?.setup.status === 'FAILED' ? <FailedSetup {...setup} /> : null}
       {connect ? (
-        <div className="tm-chat-start__acts"><span>{connect.note}</span><BusyButton className="primary-button button--sm" label={connect.label} otherLabels={connect.otherLabels} onClick={connect.onClick} /></div>
+        <div className="tm-chat-start__acts"><span>{connect.note}</span><button type="button" className="primary-button button--sm" onClick={connect.onClick}>{connect.label}</button></div>
       ) : action ? (
         <div className="tm-chat-start__acts">
           {action.reason ? <span>{action.reason}</span> : null}
-          <BusyButton className="primary-button button--sm" state={action.state} label={action.label} busyLabel={action.busyLabel} otherLabels={action.otherLabels} disabled={action.disabled} onClick={action.onClick} />
+          <BusyButton className="primary-button button--sm" state={action.state} label={action.label} busyLabel={action.busyLabel} disabled={action.disabled} onClick={action.onClick} />
         </div>
       ) : null}
       <ActionError error={action?.state.error} />

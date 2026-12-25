@@ -140,7 +140,6 @@ const NO_ACTIVE: ActiveConnections = {};
 /** A runner that offers no model choice, or before its choices are read. */
 const NO_PICKER: RunnerPicker = { models: NO_MODELS, runtimes: NO_RUNTIMES };
 const NO_PRESETS: never[] = [];
-const CONNECT = 'Connect an agent';
 
 interface NewTaskPanelProps {
   agentProfiles?: readonly CustomAgentProfile[];
@@ -343,10 +342,6 @@ export function NewTaskPanel({
   // A runner's picker opens on the model its operator marks default; the choice goes with the creation.
   const defaultAgentSettings = onRunner ? undefined : localDefaults;
   const agentsReading = !onRunner && localAgentsReading;
-  // Opened before they answered, its buttons keep their places whatever the agents can do.
-  const [agentsAwaited] = useState(localAgentsReading);
-  // The agents open over New task, from the picker or the empty state: what is written here stays.
-  const openConnections = useOpenConnections();
   const empty = rowsSettled && teamsSettled && shownRows.length === 0 && !teamLists.error && !runnerSignIn;
   // Why nothing is listed and its one step: on This computer, choosing a folder; else as the hub knows it.
   const emptyNote: { words: string; step?: EmptyStep } | undefined = !empty ? undefined : thisComputer
@@ -655,8 +650,7 @@ export function NewTaskPanel({
   const submitLabels: [string, string] = importing ? ['Import', 'Importing…']
     : source === 'pull' && !(onRunner && creationOutcomeUnknown) ? ['Open', 'Opening…']
       : startsHere ? ['Start work', 'Starting…'] : [creationOutcomeUnknown ? 'Retry creation' : 'Create task', 'Creating…'];
-  const lastLabels = [...submitLabels, ...(agentsAwaited && startsHere && openConnections ? [CONNECT] : [])];
-  const submitLabel = <StackedLabel shown={submitPending ? submitLabels[1] : submitLabels[0]} labels={lastLabels} centred />;
+  const submitLabel = <StackedLabel shown={submitPending ? submitLabels[1] : submitLabels[0]} labels={submitLabels} centred />;
   const chooseRemote = (item: RemoteWorkSummary | undefined) => {
     setRemoteSelected(item);
     setRemoteTitle(undefined);
@@ -964,6 +958,9 @@ export function NewTaskPanel({
     closePanel();
     runner?.onGoToSettings(emptySettings?.kind === 'TEAM' ? `team:${emptySettings.organizationId}` : undefined);
   };
+  // The agents open over New task, from the picker or the empty state: what is written here stays.
+  const openConnections = useOpenConnections();
+
   // Another repository or place: what was chosen in the last one's lists is not the next one's.
   const forgetChoices = () => {
     setError(undefined);
@@ -1524,8 +1521,10 @@ export function NewTaskPanel({
                 {submitLabel}
               </button>
             ) : null
-            : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
-            {startsHere && (agentsAwaited || !noConnection || !openConnections) ? (
+            : noConnection && openConnections ? (
+              <button type="button" className="primary-button" onClick={() => openConnections(runtimeId)}>Connect an agent</button>
+            ) : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
+            {startsHere ? (
               // Not a submit button: the first of a form is what Enter in one of its fields presses.
               <button type="button" className="outline-button" disabled={createDisabled || isSubmitting}
                 onClick={(event) => {
@@ -1536,9 +1535,7 @@ export function NewTaskPanel({
                 aria-describedby={macReason || noConnection ? 'new-task-reason' : undefined}
                 aria-label={row ? `Create task in ${row.name}` : 'Create task'}>Create task</button>
             ) : null}
-            {noConnection && openConnections ? (
-              <button type="button" className="primary-button" onClick={() => openConnections(runtimeId)}><StackedLabel shown={CONNECT} labels={agentsAwaited ? lastLabels : [CONNECT]} centred /></button>
-            ) : <button
+            <button
               className="primary-button"
               type="submit"
               disabled={createDisabled && !isSubmitting}
@@ -1552,7 +1549,7 @@ export function NewTaskPanel({
               }
             >
               {submitLabel}
-            </button>}</> : null}
+            </button></> : null}
           </div>
         </footer>
       </form>

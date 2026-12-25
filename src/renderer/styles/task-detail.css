@@ -748,10 +748,6 @@
   padding: 3px 0;
 }
 
-.tm-props__row[data-lines='2'] > dd {
-  min-height: 2lh;
-}
-
 .tm-props__row > dt {
   color: var(--muted);
   font-size: var(--t-help);

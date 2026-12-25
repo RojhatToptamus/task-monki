@@ -564,9 +564,6 @@ export function TaskDetail(props: TaskDetailProps) {
     detailRootRef.current?.querySelector<HTMLElement>('.tm-slot__headline')?.focus({ preventScroll: true });
   });
   const bodyRef = useRef<HTMLDivElement>(null);
-  // Opened before the agents answered, the page keeps the room it gave to what they decide.
-  const [agentsAwaited] = useState(Boolean(props.agentsReading));
-  const reasonLine = props.agentsReading ? 'reading' as const : agentsAwaited ? 'kept' as const : undefined;
   const [wholeHistory, setWholeHistory] = useState(false);
   const repositoryContextId = useId();
   const requestsReasonId = useId();
@@ -1390,7 +1387,7 @@ export function TaskDetail(props: TaskDetailProps) {
     : undefined;
   const taskActionBusyTitle = 'Another task action is in progress.';
 
-  const nextActionState = (id: NextActionId): Pick<SlotAction, 'disabled' | 'state' | 'reasonLine'> & { title?: string } => {
+  const nextActionState = (id: NextActionId): { disabled?: boolean; title?: string; state?: ActionState } => {
     const state = id === 'run-review' || id === 'run-review-again' ? review.state('review')
       : id === 'commit' ? delivery.state('commit') : id === 'move-to-review' ? review.state('move') : undefined;
     // A step in flight is pending on its own control and holds the others (DESIGN.md 6.5). Where that
@@ -1400,7 +1397,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const pendingBeside = reason.title === taskActionBusyTitle && (review.running === 'review' || review.running === 'move' || delivery.running === 'commit');
     return { ...reason, ...(pendingBeside ? { title: undefined } : {}), ...(state ? { state } : {}) };
   };
-  const nextActionReason = (id: NextActionId, busy: boolean): Pick<SlotAction, 'disabled' | 'reasonLine'> & { title?: string } => {
+  const nextActionReason = (id: NextActionId, busy: boolean): { disabled?: boolean; title?: string } => {
     // An offline runner takes no step now: each keeps its place, held. A request for changes
     // is the one the hub keeps for it.
     if (away && id !== 'request-changes') return { disabled: true, title: away };
@@ -1426,8 +1423,7 @@ export function TaskDetail(props: TaskDetailProps) {
             : reviewActionPauseTitle ?? (busy ? taskActionBusyTitle : undefined));
         return {
           disabled: Boolean(title) || props.agentsReading,
-          title,
-          reasonLine
+          title
         };
       }
       case 'request-changes': {
@@ -1657,11 +1653,8 @@ export function TaskDetail(props: TaskDetailProps) {
       ? turnRuntime.preflight.readiness.detail ?? turnRuntime.preflight.readiness.summary
       : undefined;
   // An agent that cannot run, signed out or not downloaded, is connected right here: a turn waits for that step alone.
-  const connectLabel = `Connect ${turnAgent?.preflight.runtime.displayName ?? agentName(undefined, turnSettings.runtimeId)}`;
-  // Either of the two may stand at one place, so there each keeps the width of the wider.
-  const startLabels = (...labels: string[]) => (agentsAwaited && openConnections ? { otherLabels: [connectLabel, ...labels] } : {});
-  const connectAgent = (...labels: string[]): SlotAction | undefined => (runtimeBlockedReason && openConnections
-    ? { label: connectLabel, note: runtimeBlockedReason, ...startLabels(...labels), onClick: () => openConnections(turnSettings.runtimeId) } : undefined);
+  const connectAgent: SlotAction | undefined = runtimeBlockedReason && openConnections
+    ? { label: `Connect ${turnAgent?.preflight.runtime.displayName ?? runtimeName}`, note: runtimeBlockedReason, onClick: () => openConnections(turnSettings.runtimeId) } : undefined;
   const conversationAction: SlotAction = { label: 'Open conversation', onClick: () => setTab('agent') };
   // A failure stands under the slot's actions, which stay available.
   const startTaskAction = (step: 'start' | 'continue', action: () => Promise<void>) => ({
@@ -1676,19 +1669,16 @@ export function TaskDetail(props: TaskDetailProps) {
       label: 'Continue work',
       disabled: Boolean(blocked) || props.agentsReading,
       reason: blocked,
-      reasonLine,
-      ...startLabels(),
       ...startTaskAction('continue', () => tell('Continue'))
     };
-    const connect = connectAgent(resume.label);
     return (
       <DecisionSlot>
         <SlotContent
           headline={runFailure?.title ?? 'Interrupted'}
           detail={runFailure?.detail}
           reported={runFailure?.reportedReason ? { source: runtimeName, text: runFailure.reportedReason } : undefined}
-          primary={connect ?? resume}
-          secondary={[conversationAction, ...(connect ? [resume] : [])]}
+          primary={connectAgent ?? resume}
+          secondary={[conversationAction, ...(connectAgent ? [resume] : [])]}
         />
       </DecisionSlot>
     );
@@ -1827,7 +1817,6 @@ export function TaskDetail(props: TaskDetailProps) {
             label: setup.label,
             disabled: setup.disabled || reading || Boolean(setup.held ?? blocked),
             reason: setup.held ?? blocked,
-            ...(setup.startsTurn ? { reasonLine } : {}),
             ...startTaskAction('start', () => setup.onClick())
           }}
           secondary={ready && !externalWork && !chatOrigin ? [{ label: 'Edit setup', onClick: () => setTab('agent') }] : []}
@@ -1905,12 +1894,10 @@ export function TaskDetail(props: TaskDetailProps) {
 
   const importStartAction: SlotAction | undefined =
     importedBeforeFirstRun && primaryAction
-      ? (!primaryAction.held && connectAgent(primaryAction.label)) || {
+      ? connectAgent && !primaryAction.held ? connectAgent : {
           label: primaryAction.label,
           disabled: primaryAction.disabled || (primaryAction.startsTurn && props.agentsReading) || Boolean(primaryAction.held ?? runtimeBlockedReason),
           reason: primaryAction.held ?? runtimeBlockedReason,
-          reasonLine,
-          ...startLabels(),
           ...startTaskAction('start', () => primaryAction.onClick())
         }
       : undefined;
@@ -2156,7 +2143,7 @@ export function TaskDetail(props: TaskDetailProps) {
       <PropRow label="Model" value={<>{model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
         <span className="tm-props__sub">{humanizeEnum(effort)} effort</span></>} />
       {/* A runner's operator sets a shared task's access; only this computer's is a choice. */}
-      {team ? null : <PropRow label="Access" {...(agentsAwaited ? { lines: 2 } : {})} value={props.agentsReading ? <Bone size="short" /> : <>{(props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
+      {team ? null : <PropRow label="Access" value={<>{props.agentsReading ? <span><Bone size="medium" /></span> : (props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
         <span className="tm-props__sub">Network {isAgentNetworkAccessEnabled(displayedAgentSettings) ? 'on' : 'off'}</span></>} />}
       {worktree ? (
         <PropRow
@@ -2493,9 +2480,9 @@ export function TaskDetail(props: TaskDetailProps) {
             {...(props.earlier ? { earlier: props.earlier } : {})} {...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})}
             empty={<TaskStart task={task} attachments={props.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}
               {...(worktree?.setup ? { setup: { setup: worktree.setup, ...(drives && props.onRunWorktreeSetup ? { onRun: (intent: 'RUN' | 'SKIP') => props.onRunWorktreeSetup!(task.id, intent) } : {}) } } : {})}
-              connect={connectAgent(...(primaryAction ? [primaryAction.label] : []))}
+              {...(connectAgent ? { connect: connectAgent } : {})}
               {...(primaryAction && drives ? { action: {
-                label: primaryAction.label, busyLabel: 'Starting…', ...startLabels(), disabled: primaryAction.disabled || (primaryAction.startsTurn && props.agentsReading) || reviewActionsPaused || Boolean(primaryAction.held ?? repositoryHeld ?? setupHeld),
+                label: primaryAction.label, busyLabel: 'Starting…', disabled: primaryAction.disabled || (primaryAction.startsTurn && props.agentsReading) || reviewActionsPaused || Boolean(primaryAction.held ?? repositoryHeld ?? setupHeld),
                 ...(primaryAction.held ?? repositoryHeld ?? setupHeld ? { reason: primaryAction.held ?? repositoryHeld ?? setupHeld } : {}),
                 state: review.state('start'), onClick: () => void review.run(() => primaryAction.onClick(), 'start')
               } } : {})} />}
@@ -2846,7 +2833,7 @@ export function NextActionPanel({
   /** Facts owned elsewhere that bear on these actions, such as a failed push. */
   extraFacts?: readonly SlotFact[];
   onAction(id: NextActionId): void;
-  actionState(id: NextActionId): Pick<SlotAction, 'disabled' | 'state' | 'reasonLine'> & { title?: string };
+  actionState(id: NextActionId): { disabled?: boolean; title?: string; state?: ActionState };
   placement?: 'task' | 'slot' | 'section';
   /** Steps owned elsewhere that belong beside these, such as starting imported work. */
   extraActions?: SlotAction[];
@@ -2859,7 +2846,6 @@ export function NextActionPanel({
       label: choice.label,
       disabled: state.disabled,
       reason: state.disabled ? state.title : undefined,
-      ...(state.reasonLine ? { reasonLine: state.reasonLine } : {}),
       ...(state.state ? { state: state.state } : {}),
       onClick: () => onAction(choice.id)
     };

@@ -328,9 +328,9 @@ review; a scope with no files is not offered. An empty section is not rendered.
   shows what it last showed and is read again in place. Nothing waits for an
   answer it does not show.
 - **What the agents can do is their programs' to answer, and may take seconds.** A
-  task is read, and a new one written, meanwhile. Only the model and access choices,
-  the step that starts a turn and the line of its reason wait, in their place, and no
-  reason is stated before it is known. A line kept for a reason stays when there is none.
+  task is read, and a new one written, meanwhile. Only the model and access choices and
+  the step that starts a turn wait, in their place, and no reason is stated before it is
+  known.
 - **A part whose size is not known yet draws no frame**, and what stands under it
   in its column comes with it. A list that scrolls inside a dialog has one height,
   whatever it holds. Choices that an answer may bring hold their space.
