@@ -7,14 +7,14 @@ describe('codexCapabilities', () => {
 
     expect(policy.defaultPresetId).toBe('approve-for-me');
     expect(policy.presets.find((preset) => preset.id === 'approve-for-me')).toMatchObject({
-      label: 'Auto review',
+      label: 'Can edit, a reviewer approves',
       sandbox: 'WORKSPACE_WRITE',
       approvalPolicy: 'on-request',
       approvalsReviewer: 'auto_review'
     });
     expect(policy.presets.find((preset) => preset.id === 'restricted')).toMatchObject({
       id: 'restricted',
-      label: 'Restricted',
+      label: 'Can edit, never asks',
       sandbox: 'WORKSPACE_WRITE',
       approvalPolicy: 'never',
       approvalsReviewer: 'user',

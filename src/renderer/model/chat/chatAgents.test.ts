@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
 import { CLAUDE_ID, claudeState, codexState, makeModel } from '../../../testSupport/agentCatalog';
-import { inferAgentPermissionMode } from '../agentPermissions';
 import { accessChoices, chosenSettings, modelGroups, modelWords, withModel, type AgentCatalog } from './chatAgents';
 
 const catalog: AgentCatalog = {
@@ -23,10 +22,17 @@ describe('the models a message can go to', () => {
   });
 
   it('stand under their provider where one agent serves several, so equal names stay apart', () => {
-    const several = { ...catalog, models: [makeModel('codex', 'sonnet', { modelProvider: 'anthropic' }), makeModel('codex', 'sonnet', { modelProvider: 'github-copilot' })] };
+    const several = { ...catalog, models: [
+      makeModel('codex', 'sonnet', { modelProvider: 'anthropic', displayName: 'Anthropic / Sonnet' }),
+      makeModel('codex', 'copilot/sonnet', { modelProvider: 'github-copilot', displayName: 'GitHub Copilot / Sonnet' }),
+      makeModel('codex', 'own', { modelProvider: 'codex', displayName: 'Codex / Own' })
+    ] };
     const groups = modelGroups(several).filter((group) => group.runtimeId === 'codex');
-    expect(groups.map((group) => group.name)).toEqual(['Codex, Anthropic', 'Codex, GitHub Copilot']);
-    expect(new Set(groups.flatMap((group) => group.rows.map((row) => row.key))).size).toBe(2);
+    // The provider stands once, over its models, and the agent's own name is not said twice.
+    expect(labels(groups).map(([name, rows]) => [name, rows])).toEqual([['Codex, Anthropic', ['Sonnet']], ['Codex, GitHub Copilot', ['Sonnet']], ['Codex', ['Own']]]);
+    expect(new Set(groups.flatMap((group) => group.rows.map((row) => row.key))).size).toBe(3);
+    expect(modelWords(several, { runtimeId: 'codex', model: 'sonnet', modelProvider: 'anthropic' }).shown).toBe('Sonnet from Anthropic');
+    expect(modelWords(several, { runtimeId: 'codex', model: 'own' }).shown).toBe('Own');
   });
 
   it('are not offered for an agent that cannot run: its line says why', () => {
@@ -88,7 +94,7 @@ describe('what the next turn runs with', () => {
     for (const runtimeId of ['codex', CLAUDE_ID]) {
       for (const choice of accessChoices(catalog, { runtimeId })) {
         const next = withModel(catalog, { runtimeId, ...choice.settings }, other[runtimeId]!);
-        const full = (settings: AgentExecutionSettings) => inferAgentPermissionMode(settings) === 'FULL_ACCESS';
+        const full = (settings: AgentExecutionSettings) => settings.sandbox === 'DANGER_FULL_ACCESS' && settings.approvalPolicy === 'never';
         expect([choice.label, full(next)]).toEqual([choice.label, full(choice.settings)]);
         // What the chat then shows as chosen is what the turn runs with.
         expect(accessChoices(catalog, next).filter((offered) => offered.selected)).toHaveLength(1);
@@ -111,7 +117,6 @@ it('offers only the access the agent has, each once, and marks the one in use', 
   const codex = accessChoices(catalog, { runtimeId: 'codex', sandbox: 'READ_ONLY', approvalPolicy: 'never', approvalsReviewer: 'user', networkAccess: false });
   expect(codex.map((choice) => choice.label)).toEqual(['Can read', 'Can edit, never asks', 'Can edit', 'Can edit, a reviewer approves', 'Full access']);
   expect(codex.filter((choice) => choice.selected).map((choice) => choice.label)).toEqual(['Can read']);
-  const claude = accessChoices(catalog, { runtimeId: CLAUDE_ID }).map((choice) => choice.label);
-  expect(new Set(claude).size).toBe(claude.length);
+  expect(accessChoices(catalog, { runtimeId: CLAUDE_ID }).map((choice) => choice.label)).toEqual(['Can edit', 'Full access', 'Can read']);
   expect(accessChoices(catalog, { runtimeId: 'gone' })).toEqual([]);
 });

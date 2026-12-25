@@ -768,7 +768,7 @@ added ("Oct 10, 5:29 PM") where the time alone could mean another day.
 
 **Mono is for strings the user copies or compares character for character** —
 branches, commit hashes, paths, commands, payloads, token names. Model names,
-counts, dates, durations and setting values ("Restricted", "Low") are set in the
+counts, dates, durations and setting values ("Can edit", "Low") are set in the
 interface face: a column of monospace values reads as a terminal, not as an app.
 Mono never sets prose, labels or buttons.
 

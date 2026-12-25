@@ -2,7 +2,7 @@ import type { AgentExecutionPolicyPreset, AgentExecutionSettings, AgentModel, Ag
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../../shared/connections';
 import { formatReasoningEffort, resolveReasoningEffort, selectModel } from '../agentExecutionSettings';
-import { inferAgentPermissionMode, matchingExecutionPolicyPreset, settingsForExecutionPolicyPreset } from '../agentPermissions';
+import { matchingExecutionPolicyPreset, settingsForExecutionPolicyPreset } from '../agentPermissions';
 import { connectionRuntimeIds, connectionRuntimeState, modelConnectionId, namedConnection, type ActiveConnections } from '../connections';
 import { runtimeReadinessView } from '../runtimeReadiness';
 
@@ -68,12 +68,12 @@ export function modelGroups(catalog: AgentCatalog, query = ''): ModelGroup[] {
     const { connection, view } = readiness(catalog, runtime);
     const own = catalog.models.filter((model) => model.runtimeId === id && !model.hidden &&
       (!connection || !modelConnectionId(model) || modelConnectionId(model) === connection.id));
-    const providers = new Set(own.map((model) => model.modelProvider ?? ''));
+    const several = new Set(own.map((model) => model.modelProvider ?? '')).size > 1;
     const groups = new Map<string, ModelGroup>();
     for (const model of own) {
-      const provider = providers.size > 1 ? model.modelProvider ?? '' : '';
-      const name = provider ? `${displayName}, ${providerName(provider)}` : displayName;
-      const label = model.displayName || model.model;
+      const provider = several ? model.modelProvider ?? '' : '';
+      const { by = providerName(provider), label } = modelLabel(model);
+      const name = by && by !== displayName ? `${displayName}, ${by}` : displayName;
       if (wanted && !`${name} ${label} ${model.model}`.toLocaleLowerCase().includes(wanted)) continue;
       const key = `${id}:${provider}`;
       const group = groups.get(key) ?? { key, name, runtimeId: id, rows: [] };
@@ -91,12 +91,15 @@ export function modelGroups(catalog: AgentCatalog, query = ''): ModelGroup[] {
   });
 }
 
-const PROVIDERS: Readonly<Record<string, string>> = {
-  openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google', 'github-copilot': 'GitHub Copilot', openrouter: 'OpenRouter', xai: 'xAI', groq: 'Groq', opencode: 'OpenCode Zen'
-};
+/** An agent that serves the models of several providers can write "Provider / Model". */
+function modelLabel(model: AgentModel): { by?: string; label: string } {
+  const whole = model.displayName || model.model;
+  const at = model.modelProvider ? whole.indexOf(' / ') : -1;
+  return at > 0 ? { by: whole.slice(0, at), label: whole.slice(at + 3) } : { label: whole };
+}
 
 function providerName(id: string): string {
-  return PROVIDERS[id] ?? id.split(/[-_]/u).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+  return id.split(/[-_]/u).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 }
 
 export function findModel(catalog: Pick<AgentCatalog, 'models'>, choice: Pick<AgentExecutionSettings, 'runtimeId' | 'model' | 'modelProvider'>): AgentModel | undefined {
@@ -105,15 +108,16 @@ export function findModel(catalog: Pick<AgentCatalog, 'models'>, choice: Pick<Ag
 }
 
 /**
- * The model as a control shows it. The name alone is enough, unless two agents offer a model of that
- * name; `spoken` always has the agent too.
+ * The model as a control shows it. The name alone is enough, unless two agents, or two providers of one
+ * agent, offer a model of that name; `spoken` always has the agent too.
  */
 export function modelWords(catalog: AgentCatalog, choice: Pick<AgentExecutionSettings, 'runtimeId' | 'model' | 'modelProvider'>): { shown: string; spoken: string } {
   const agent = agentName(catalog, choice.runtimeId ?? '');
   const known = findModel(catalog, choice) ?? (choice.model ? undefined : catalog.models.find((model) => model.runtimeId === choice.runtimeId && model.isDefault));
-  const label = known?.displayName ?? choice.model ?? `${agent}, its default`;
-  const twins = new Set(catalog.models.filter((model) => (model.displayName || model.model) === label).map((model) => model.runtimeId));
-  return { shown: twins.size > 1 ? `${label} in ${agent}` : label, spoken: `${label} in ${agent}` };
+  const { by, label } = known ? modelLabel(known) : { by: undefined, label: choice.model ?? `${agent}, its default` };
+  const twins = catalog.models.filter((model) => modelLabel(model).label === label);
+  const whole = by && twins.some((model) => model.runtimeId === known!.runtimeId && modelLabel(model).by !== by) ? `${label} from ${by}` : label;
+  return { shown: twins.some((model) => model.runtimeId !== twins[0]!.runtimeId) ? `${whole} in ${agent}` : whole, spoken: `${whole} in ${agent}` };
 }
 
 /** What the next turn runs with, from the person's choice, what the last turn ran with, and the task's own settings. */
@@ -137,8 +141,8 @@ export function withModel(catalog: AgentCatalog, current: AgentExecutionSettings
   if (choice.runtimeId === current.runtimeId) return next;
   const presets = accessPresets(catalog, choice.runtimeId);
   // The access that reads the same to the person, whatever each agent calls it.
-  const wanted = accessWords(current, acceptsEdits(accessPresets(catalog, current.runtimeId ?? '')));
-  const preset = presets.find((candidate) => accessWords(settingsForExecutionPolicyPreset(candidate), acceptsEdits(presets)) === wanted) ??
+  const wanted = accessWords(catalog, current);
+  const preset = presets.find((candidate) => candidate.label === wanted) ??
     matchingExecutionPolicyPreset(presets, current) ??
     presets.find((candidate) => candidate.sandbox !== 'DANGER_FULL_ACCESS' && candidate.repositoryMutation === 'ALLOW') ?? presets[0];
   return preset ? { ...next, ...settingsForExecutionPolicyPreset(preset, { networkAccess: current.networkAccess }) } : next;
@@ -152,11 +156,6 @@ function accessPresets(catalog: Pick<AgentCatalog, 'runtimes'>, runtimeId: strin
   return catalog.runtimes.find((runtime) => runtime.preflight.runtime.id === runtimeId)?.preflight.capabilities.executionPolicy.presets ?? [];
 }
 
-/** Whether the agent can take edits without asking, which is what "Can edit" says then. */
-function acceptsEdits(presets: readonly AgentExecutionPolicyPreset[]): boolean {
-  return presets.some((preset) => preset.approvalPolicy === 'auto-accept-edits');
-}
-
 export interface AccessChoice {
   key: string;
   label: string;
@@ -164,28 +163,17 @@ export interface AccessChoice {
   settings: AgentExecutionSettings;
 }
 
-/** What the agent may do in this chat, in the person's words: only what the agent offers. */
+/** What the agent may do in this chat: only what the agent offers. */
 export function accessChoices(catalog: Pick<AgentCatalog, 'runtimes'>, settings: AgentExecutionSettings): AccessChoice[] {
   const presets = accessPresets(catalog, settings.runtimeId ?? '');
-  const accepts = acceptsEdits(presets);
   const current = matchingExecutionPolicyPreset(presets, settings);
-  const seen = new Set<string>();
-  return presets.flatMap((preset) => {
-    const label = accessWords(settingsForExecutionPolicyPreset(preset), accepts);
-    if (seen.has(label)) return [];
-    seen.add(label);
-    return [{ key: `${preset.sandbox}:${preset.approvalPolicy}:${preset.approvalsReviewer}`, label, selected: preset === current, settings: settingsForExecutionPolicyPreset(preset, { networkAccess: settings.networkAccess }) }];
-  });
+  return presets.map((preset) => ({
+    key: preset.id, label: preset.label, selected: preset === current,
+    settings: settingsForExecutionPolicyPreset(preset, { networkAccess: settings.networkAccess })
+  }));
 }
 
-export function accessWords(settings: AgentExecutionSettings, acceptsEdits = false): string {
-  if (settings.sandbox === 'READ_ONLY') return 'Can read';
-  switch (inferAgentPermissionMode(settings)) {
-    case 'FULL_ACCESS': return 'Full access';
-    case 'AUTO_ACCEPT_EDITS': return 'Can edit';
-    case 'APPROVE_FOR_ME': return 'Can edit, a reviewer approves';
-    case 'RESTRICTED': return 'Can edit, never asks';
-    case 'ASK_FOR_APPROVAL': return acceptsEdits ? 'Asks first' : 'Can edit';
-    default: return 'Own access';
-  }
+/** The agent's words for the access of these settings; none where they match nothing that it offers. */
+export function accessWords(catalog: Pick<AgentCatalog, 'runtimes'>, settings: AgentExecutionSettings): string | undefined {
+  return matchingExecutionPolicyPreset(accessPresets(catalog, settings.runtimeId ?? ''), settings)?.label;
 }

@@ -374,7 +374,7 @@ function smokeExecutionPolicy() {
     presets: [
       {
         id: 'restricted',
-        label: 'Restricted',
+        label: 'Can edit, never asks',
         sandbox: 'WORKSPACE_WRITE' as const,
         approvalPolicy: 'never' as const,
         approvalsReviewer: 'user' as const,

@@ -35,14 +35,6 @@ export function availableProviderCommandOptions(
   );
 }
 
-export type AgentPermissionMode =
-  | 'RESTRICTED'
-  | 'ASK_FOR_APPROVAL'
-  | 'AUTO_ACCEPT_EDITS'
-  | 'APPROVE_FOR_ME'
-  | 'FULL_ACCESS'
-  | 'CUSTOM';
-
 export interface AgentPermissionSettings {
   sandbox: NonNullable<AgentExecutionSettings['sandbox']>;
   networkAccess: boolean;
@@ -86,76 +78,6 @@ export function settingsForExecutionPolicyPreset(
     approvalPolicy: preset.approvalPolicy,
     approvalsReviewer: preset.approvalsReviewer
   };
-}
-
-export function inferAgentPermissionMode(
-  settings: AgentExecutionSettings
-): AgentPermissionMode {
-  const sandbox = settings.sandbox ?? 'WORKSPACE_WRITE';
-  const approvalPolicy = settings.approvalPolicy ?? 'on-request';
-  const approvalsReviewer = normalizeAgentApprovalsReviewer(
-    settings.approvalsReviewer
-  );
-
-  if (sandbox === 'DANGER_FULL_ACCESS' && approvalPolicy === 'never') {
-    return 'FULL_ACCESS';
-  }
-  if (
-    sandbox === 'DANGER_FULL_ACCESS' &&
-    approvalPolicy === 'on-request' &&
-    approvalsReviewer === 'user'
-  ) {
-    return 'ASK_FOR_APPROVAL';
-  }
-  if (
-    sandbox === 'DANGER_FULL_ACCESS' &&
-    approvalPolicy === 'auto-accept-edits' &&
-    approvalsReviewer === 'user'
-  ) {
-    return 'AUTO_ACCEPT_EDITS';
-  }
-  if (
-    (sandbox === 'WORKSPACE_WRITE' || sandbox === 'READ_ONLY') &&
-    settings.networkAccess !== true &&
-    approvalPolicy === 'never' &&
-    approvalsReviewer === 'user'
-  ) {
-    return 'RESTRICTED';
-  }
-  if (
-    sandbox === 'WORKSPACE_WRITE' &&
-    approvalPolicy !== 'never' &&
-    approvalsReviewer === 'auto_review'
-  ) {
-    return 'APPROVE_FOR_ME';
-  }
-  if (
-    sandbox === 'WORKSPACE_WRITE' &&
-    approvalPolicy !== 'never' &&
-    approvalsReviewer === 'user'
-  ) {
-    return 'ASK_FOR_APPROVAL';
-  }
-  return 'CUSTOM';
-}
-
-export function formatAgentPermissionMode(
-  settings: AgentExecutionSettings
-): string {
-  switch (inferAgentPermissionMode(settings)) {
-    case 'RESTRICTED':
-      return 'Restricted';
-    case 'ASK_FOR_APPROVAL':
-      return 'Ask for approval';
-    case 'AUTO_ACCEPT_EDITS':
-      return 'Auto-accept edits';
-    case 'APPROVE_FOR_ME':
-      return 'Auto review';
-    case 'FULL_ACCESS':
-      return 'Full access';
-    case 'CUSTOM':
-      return 'Custom';
-  }
 }
 
 export function isAgentNetworkAccessEnabled(

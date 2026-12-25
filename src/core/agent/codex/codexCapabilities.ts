@@ -29,7 +29,7 @@ export function codexCapabilities(input: {
       presets: [
         {
           id: 'isolated-read-only',
-          label: 'Read-only',
+          label: 'Can read',
           sandbox: 'READ_ONLY',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',
@@ -38,7 +38,7 @@ export function codexCapabilities(input: {
         },
         {
           id: 'restricted',
-          label: 'Restricted',
+          label: 'Can edit, never asks',
           sandbox: 'WORKSPACE_WRITE',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',
@@ -47,7 +47,7 @@ export function codexCapabilities(input: {
         },
         {
           id: 'ask-for-approval',
-          label: 'Ask for approval',
+          label: 'Can edit',
           sandbox: 'WORKSPACE_WRITE',
           approvalPolicy: 'on-request',
           approvalsReviewer: 'user',
@@ -56,7 +56,7 @@ export function codexCapabilities(input: {
         },
         {
           id: 'approve-for-me',
-          label: 'Auto review',
+          label: 'Can edit, a reviewer approves',
           sandbox: 'WORKSPACE_WRITE',
           approvalPolicy: 'on-request',
           approvalsReviewer: 'auto_review',

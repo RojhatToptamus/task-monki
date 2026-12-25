@@ -183,7 +183,7 @@ describe('ACP runtime profiles', () => {
     expect(policy.presets).toEqual([
       expect.objectContaining({
         id: 'ask-for-approval',
-        label: 'Ask for approval',
+        label: 'Can edit',
         sandbox: 'DANGER_FULL_ACCESS',
         approvalPolicy: 'on-request',
         repositoryMutation: 'ASK'
@@ -197,7 +197,7 @@ describe('ACP runtime profiles', () => {
       }),
       expect.objectContaining({
         id: 'native-read-only',
-        label: 'Read-only',
+        label: 'Can read',
         sandbox: 'DANGER_FULL_ACCESS',
         approvalPolicy: 'NEVER',
         repositoryMutation: 'DENY'
@@ -208,8 +208,8 @@ describe('ACP runtime profiles', () => {
     expect(acpCapabilities(GROK_ACP_PROFILE).executionPolicy).toMatchObject({
       defaultPresetId: 'ask-for-approval',
       presets: [
-        expect.objectContaining({ id: 'ask-for-approval', approvalPolicy: 'on-request' }),
-        expect.objectContaining({ id: 'auto-accept-edits', approvalPolicy: 'auto-accept-edits' }),
+        expect.objectContaining({ id: 'ask-for-approval', label: 'Asks first', approvalPolicy: 'on-request' }),
+        expect.objectContaining({ id: 'auto-accept-edits', label: 'Can edit', approvalPolicy: 'auto-accept-edits' }),
         expect.objectContaining({ id: 'full-access', approvalPolicy: 'never' })
       ]
     });

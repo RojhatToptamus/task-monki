@@ -120,6 +120,8 @@ function gitConfigEntries(count: string | undefined, entries: ReadonlyArray<[str
 /**
  * What gh and glab take as their token in an agent's environment: no token at all. Both read it
  * before the system's keychain, which they otherwise ask even when their folder names no account.
+ * glab gets it by its second name (https://docs.gitlab.com/cli/authentication): by the first,
+ * `GITLAB_TOKEN`, an agent such as OpenCode finds a GitLab account and offers models that cannot run.
  */
 const NO_CLI_SIGN_IN = 'no-git-host-sign-in-for-agents';
 
@@ -162,7 +164,7 @@ export function agentGitEnvironment(
     GIT_SSH_COMMAND: 'ssh -F /dev/null -o IdentitiesOnly=yes -o IdentityFile=/dev/null -o BatchMode=yes',
     GH_TOKEN: NO_CLI_SIGN_IN,
     GH_ENTERPRISE_TOKEN: NO_CLI_SIGN_IN,
-    GITLAB_TOKEN: NO_CLI_SIGN_IN,
+    GITLAB_ACCESS_TOKEN: NO_CLI_SIGN_IN,
     ...(folder ? { GH_CONFIG_DIR: folder, GLAB_CONFIG_DIR: folder } : {})
   };
 }

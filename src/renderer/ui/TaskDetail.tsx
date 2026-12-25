@@ -155,10 +155,8 @@ import {
 } from '../model/taskActivity';
 import { selectProgressRun } from '../model/runProgress';
 import { buildReviewActivityViewModel, REVIEW_START_PENDING_TIMEOUT_MS } from '../model/reviewActivity';
-import {
-  isAgentNetworkAccessEnabled,
-  formatAgentPermissionMode
-} from '../model/agentPermissions';
+import { isAgentNetworkAccessEnabled } from '../model/agentPermissions';
+import { accessWords, modelWords } from '../model/chat/chatAgents';
 import { AccessibleTab } from './AccessibleTabs';
 import {
   ReviewPanel,
@@ -2141,10 +2139,10 @@ export function TaskDetail(props: TaskDetailProps) {
       </> : null}
       <PropRow label="Agent" value={<span className="tm-agent-name"><ProviderMark agent={taskAgent} size={13} />{runtimeName}</span>} />
       {/* A setting's companion (effort, network) follows it in muted ink. */}
-      <PropRow label="Model" value={<>{model === 'unknown' ? 'Default' : model}
+      <PropRow label="Model" value={<>{model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
         <span className="tm-props__sub">{humanizeEnum(effort)} effort</span></>} />
       {/* A runner's operator sets a shared task's access; only this computer's is a choice. */}
-      {team ? null : <PropRow label="Access" value={<>{formatAgentPermissionMode(displayedAgentSettings)}
+      {team ? null : <PropRow label="Access" value={<>{(props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
         <span className="tm-props__sub">Network {isAgentNetworkAccessEnabled(displayedAgentSettings) ? 'on' : 'off'}</span></>} />}
       {worktree ? (
         <PropRow

@@ -637,7 +637,8 @@ export function acpCapabilities(
       case 'on-request':
         return {
           id: 'ask-for-approval',
-          label: 'Ask for approval',
+          // Where the agent can also take edits without a question, that one is "Can edit".
+          label: approvalPolicies.includes('auto-accept-edits') ? 'Asks first' : 'Can edit',
           sandbox: 'DANGER_FULL_ACCESS' as const,
           approvalPolicy,
           approvalsReviewer: 'user' as const,
@@ -647,7 +648,7 @@ export function acpCapabilities(
       case 'auto-accept-edits':
         return {
           id: 'auto-accept-edits',
-          label: 'Auto-accept edits',
+          label: 'Can edit',
           sandbox: 'DANGER_FULL_ACCESS' as const,
           approvalPolicy,
           approvalsReviewer: 'user' as const,
@@ -679,7 +680,7 @@ export function acpCapabilities(
       ? [
           {
             id: 'native-read-only',
-            label: 'Read-only',
+            label: 'Can read',
             sandbox: 'DANGER_FULL_ACCESS' as const,
             approvalPolicy: 'NEVER',
             approvalsReviewer: 'user' as const,

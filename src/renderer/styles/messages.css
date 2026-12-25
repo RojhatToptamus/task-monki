@@ -187,7 +187,7 @@
 .tm-round__answers li[data-outcome='NEEDS_DECISION'] .tm-round__outcome { color: var(--waiting-ink); }
 .tm-round__answers li[data-outcome='NONE'] .tm-round__outcome { color: var(--faint); }
 /* Under the agent's reply the answers start after a hairline. */
-.tm-message-content > .tm-round__answers:not(:first-child) { margin-top: 12px; padding-top: 12px; box-shadow: inset 0 1px 0 var(--hair); }
+.tm-chat-said > .tm-round__answers:not(:first-child) { margin-top: 12px; padding-top: 12px; box-shadow: inset 0 1px 0 var(--hair); }
 
 /* A table in a message: hairlines between rows, a muted head, scrolling in its own frame. */
 .tm-message-markdown__table {
