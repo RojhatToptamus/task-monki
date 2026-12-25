@@ -152,11 +152,6 @@
   font-weight: var(--w-medium);
 }
 
-.tm-lifecycle .tm-status-glyph {
-  width: 12px;
-  height: 12px;
-}
-
 .tm-detail__meta {
   display: inline-flex;
   align-items: center;

@@ -22,13 +22,15 @@ const PROVIDER_MARKS: Readonly<Record<string, { light: string; dark: string; sca
  * The mark of the provider an agent's adapter declares (`billing.provider`): OpenAI's Blossom for
  * Codex, the Grok logomark for Grok. An agent whose provider has no mark here has its name alone. Size and placement are an icon's (DESIGN.md 8.3).
  */
-export function ProviderMark({ agent, size = 16, className }: {
+export function ProviderMark({ agent, size = 16, className, keepsPlace }: {
   agent: Pick<AgentRuntimeDescriptor, 'billing'> | undefined;
   size?: 13 | 16;
   className?: string;
+  /** In a list of agents every name starts at one edge, with or without a mark. */
+  keepsPlace?: true;
 }) {
   const mark = agent?.billing ? PROVIDER_MARKS[agent.billing.provider] : undefined;
-  if (!mark) return null;
+  if (!mark) return keepsPlace ? <span className="tm-provider-mark" style={{ '--provider-mark-size': `${size}px` } as CSSProperties} aria-hidden="true" /> : null;
   const style = {
     '--provider-mark-size': `${size}px`,
     '--provider-mark-light': `url("${mark.light}")`,

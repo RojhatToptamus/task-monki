@@ -339,19 +339,20 @@ svg.tm-icon [data-solid] {
   padding: 0 8px;
 }
 
-/* Every native select draws the chevron the custom pickers use: two 1.5px
-   strokes in --muted, 10 by 5, 10px from the right edge. Rules that colour a
-   select set background-color, never the shorthand, so the chevron stays. */
+/* Every native select draws the chevron of the custom pickers: 7 by 3.5, with the icons' line in
+   --muted, 11px from the right edge. Rules that colour a select set background-color, never the
+   shorthand, so the chevron stays. */
 select:not([multiple]):not([size]) {
+  --half: calc(var(--icon-line) * 0.5px);
   appearance: none;
   -webkit-appearance: none;
   padding-right: 28px;
   background-image:
-    linear-gradient(45deg, transparent calc(50% - 0.75px), var(--muted) calc(50% - 0.75px), var(--muted) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
-    linear-gradient(-45deg, transparent calc(50% - 0.75px), var(--muted) calc(50% - 0.75px), var(--muted) calc(50% + 0.75px), transparent calc(50% + 0.75px));
-  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+    linear-gradient(45deg, transparent calc(50% - var(--half)), var(--muted) calc(50% - var(--half)), var(--muted) calc(50% + var(--half)), transparent calc(50% + var(--half))),
+    linear-gradient(-45deg, transparent calc(50% - var(--half)), var(--muted) calc(50% - var(--half)), var(--muted) calc(50% + var(--half)), transparent calc(50% + var(--half)));
+  background-position: calc(100% - 14.5px) 50%, calc(100% - 11px) 50%;
   background-repeat: no-repeat;
-  background-size: 5px 5px;
+  background-size: 3.5px 3.5px;
 }
 
 /* Every checkbox is the shared mark, the one the agent's question choices use: a

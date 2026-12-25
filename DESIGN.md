@@ -831,7 +831,8 @@ light and dark surfaces, never recoloured to an ink, cropped or redrawn
 usage rules). A provider mark sits in an icon's box at 13 or 16, centred on the
 name's line, as far from the name as any icon from its label, on no tile, each
 at the same optical weight. An agent whose provider has no mark in that folder has its
-name alone. Choosing a model is not about the provider: the model picker, the model chip
+name alone. In a list of agents the mark's place stays empty then, so that every name
+starts at one edge. Choosing a model is not about the provider: the model picker, the model chip
 and a chat's model menu carry no provider mark.
 
 Icons are decoration next to a label and information when alone: an icon-only

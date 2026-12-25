@@ -97,7 +97,7 @@ export function ConfirmStep({ confirm, onClose }: { confirm: Confirmation | unde
 
 /** An agent's name led by its provider's mark (DESIGN.md 8.3), the label of its row. */
 export function AgentName({ agent }: { agent: DeclaredAgent }) {
-  return <span className="tm-agent-name"><ProviderMark agent={agent} />{agent.displayName}</span>;
+  return <span className="tm-agent-name"><ProviderMark agent={agent} keepsPlace />{agent.displayName}</span>;
 }
 
 /**
