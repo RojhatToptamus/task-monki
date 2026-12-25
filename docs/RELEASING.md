@@ -3,7 +3,7 @@
 Date: 2026-12-24
 
 Task Monki publishes one stable GitHub Release for all supported desktop
-platforms. The first stable release is `0.2.0` with tag `v0.2.0`.
+platforms.
 
 The release contains these user installers and update files:
 
@@ -39,8 +39,8 @@ This is a deliberate temporary trade-off. An attacker who can replace release
 files would not need a Windows signing key. Protected tags, immutable GitHub
 Releases, draft-first publishing, metadata hashes, and public download checks
 reduce that risk. They do not provide publisher identity. Do not add a Windows
-certificate, signing secret, Azure signing service, or Authenticode gate for
-the initial release.
+certificate, signing secret, Azure signing service, or Authenticode gate while
+this policy is active.
 
 When Windows signing is added, keep the same NSIS updater. Configure the
 publisher identity, sign the installer and application, remove
@@ -116,8 +116,7 @@ These checks need no release credential. Local builds must not contact Apple.
 
 ## Complete dry run
 
-Run a manual dry run from `main` before the first release. Also run one after a
-release-pipeline change.
+Run a manual dry run from `main` after a release-pipeline change.
 
 1. Open the **Trusted desktop release** workflow.
 2. Run it on `main`.
@@ -152,14 +151,14 @@ expires after seven days.
    without a green CI run on its exact commit.
 5. Create and push the matching tag.
 
-For the first stable release:
+For example, for version `0.6.0`, with the notes in `notes.md`:
 
 ```sh
 git switch main
 git pull --ff-only
-git tag -a v0.2.0 -m "Task Monki 0.2.0 is the first stable desktop release."
-git show --no-patch --oneline v0.2.0
-git push origin v0.2.0
+git tag -a v0.6.0 -F notes.md
+git show --no-patch --oneline v0.6.0
+git push origin v0.6.0
 ```
 
 Check the pending environment deployment before approval. The workflow creates
@@ -214,7 +213,7 @@ GitHub Release. Check the SHA-256 values before installation.
 On macOS, also run:
 
 ```sh
-version=0.2.0
+version=0.6.0
 dmg="Task-Monki-${version}-mac-arm64.dmg"
 curl --fail --location --proto '=https' --tlsv1.2 \
   --output "$dmg" \

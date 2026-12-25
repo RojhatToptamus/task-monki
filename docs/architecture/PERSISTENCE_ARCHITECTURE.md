@@ -75,11 +75,11 @@ transaction.
 
 ## Profile Layout
 
-The desktop app keeps all of its data in one folder of its own, `Task Monki Data`
+The desktop app keeps all of its data in one folder of its own, `task-monki Data`
 in the system's folder for application data. Electron main sets it before anything
 reads it, so the database, settings, managed files, keys and links share it.
 `--user-data-dir` names another folder. Versions up to 0.5.0 keep their data in
-the folder `Task Monki`. This app neither reads nor changes that folder.
+the folder `task-monki`. This app neither reads nor changes that folder.
 
 For a profile root, current application-owned paths are:
 

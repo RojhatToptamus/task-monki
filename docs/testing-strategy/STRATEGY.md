@@ -299,47 +299,6 @@ The workflow is successful when:
   and
 - live provider claims remain gated by the separate opt-in smoke.
 
-## Measured result
-
-Implementation proof measurements are recorded here after running the final
-workflow on the audit machine:
-
-- Existing full seed setup: **49.76 s**.
-- Deterministic workflow setup: **0.293 s**.
-- Three-scenario execution: **2.863 s**.
-- Cleanup: **0.066 s**.
-- Deterministic runner total: **3.223 s**.
-- Full documented npm command, including tools compilation: **6.51 s** wall
-  time.
-- UI-mode runner setup plus scenarios plus renderer startup: **3.323 s**
-  after compilation (**0.271 s** setup, **2.856 s** execution, **0.196 s**
-  UI startup).
-- UI-mode cleanup after `Ctrl-C`: **0.109 s**.
-- Opt-in authenticated Codex smoke, one explicitly selected model:
-  **31.91 s** wall time including tools compilation and live execution.
-
-The browser proof opened the completion, failed, and canceled task cards with
-semantic role/name locators. It observed the completed dirty-file summary, the
-failed token-limit reason, and the interrupted cancellation state, captured a
-1280×720 screenshot, and found no renderer console warnings or errors. The
-operator's inspection time is intentionally excluded from startup and cleanup
-measurements.
-
-An intentionally sandbox-blocked UI start also proved the unexpected-failure
-path: the command emitted the task/run/event/provider diagnostic bundle, then
-reported the service stopped, root removed, provider joined, and no cleanup
-errors.
-
-The opt-in smoke ran `codex:gpt-5.4-mini` at low reasoning and passed with
-provider-confirmed model selection, a completed run, independently verified
-sentinel output, and unchanged source-repository HEAD/ref. This is live
-provider evidence for that one audited model, not for the deterministic
-runtime or the rest of the catalog. The smoke's retained audit directories
-were inspected and then explicitly removed for this investigation.
-
-These numbers are observations from the audit machine, not performance
-budgets.
-
 ## Deliberately deferred
 
 - A checked-in Playwright browser or Electron suite.
