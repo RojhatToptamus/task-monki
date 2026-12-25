@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AskSubject } from '../../shared/contracts';
 import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
+import type { AgentOrchestrator } from '../agent/AgentOrchestrator';
 import { AgentMutationAmbiguousError } from '../agent/AgentRuntimeAdapter';
 
 const scenarios = new TaskMonkiScenarioRegistry();
@@ -82,6 +84,17 @@ describe('A task’s chat', () => {
     expect(await settledMessage(s.service, s.task.id, late.id)).toMatchObject({ state: 'READ' });
     expect((await s.message(joined.id)).state).toBe('READ');
     expect(s.agent.startedTurns.at(-1)!.prompt).toBe('And test it.');
+  }, TIMEOUT);
+
+  it('calls a joined message read as soon as its agent names it, while the turn goes on', async () => {
+    const s = await started();
+    const joined = await s.send('Keep the old name.');
+    await s.waitForSnapshot((state) => state.chatMessages.some((item) => item.id === joined.id && item.state === 'HANDED_OVER'));
+    s.events.emit({
+      type: 'chat.message.read', taskId: s.task.id, runId: s.run.id, payload: { chatId: s.task.id, messageId: joined.id }, at: new Date().toISOString()
+    });
+    await s.waitForSnapshot((state) => state.chatMessages.some((item) => item.id === joined.id && item.state === 'READ'));
+    expect((await s.detail()).runs[0]!.status).toBe('RUNNING');
   }, TIMEOUT);
 
   it('does not know a message whose answer was lost, and sends it again only when the person asks', async () => {
@@ -173,5 +186,47 @@ describe('A side chat', () => {
     await s.completeRun(second.runId!, 'Because you asked.');
     await s.service.removeChat({ taskId: s.task.id, chatId });
     expect((await s.detail()).chats.map((chat) => chat.id)).toEqual([s.task.id]);
+    await expect(fs.access(session.worktreePath)).rejects.toThrow();
+  }, TIMEOUT);
+
+  it('gets what the question is about beside the words, or says that it is gone', async () => {
+    const s = await started();
+    await s.change('parser.ts', 'export const parse = 1;\n');
+    await s.service.refreshEvidence({ taskId: s.task.id });
+    const ask = async (text: string, subject: AskSubject) => {
+      const sent = await s.service.sendSideChatMessage({ taskId: s.task.id, chatId: randomUUID(), side: 'SIDE', id: randomUUID(), text, subject });
+      return settledMessage(s.service, s.task.id, sent.id);
+    };
+    expect(await ask('Why this file?', { kind: 'FILE', path: 'parser.ts' })).toMatchObject({ state: 'READ', subject: { kind: 'FILE', path: 'parser.ts' } });
+    const prompt = s.agent.startedTurns.at(-1)!.prompt;
+    expect(prompt.startsWith('Why this file?\n\n[From Task Monki: the person asks about something in the app.')).toBe(true);
+    expect(prompt).toContain('+export const parse = 1;');
+    expect(await ask('And this thread?', { kind: 'THREAD', discussionId: 'gone' }))
+      .toMatchObject({ state: 'NOT_SENT', detail: 'This discussion is no longer part of the pull request.' });
+    await expect(ask('Which lines?', { kind: 'LINES', path: 'parser.ts', side: 'NEW', line: 3, endLine: 2 })).rejects.toThrow('Ask about a valid');
+  }, TIMEOUT);
+
+  it('reads only a copy that Task Monki made, which goes with its task', async () => {
+    const s = await started();
+    const sent = await s.service.sendSideChatMessage({ taskId: s.task.id, chatId: randomUUID(), side: 'SIDE', id: randomUUID(), text: 'Why?' });
+    const run = (await s.store.getRun((await settledMessage(s.service, s.task.id, sent.id)).runId!))!;
+    const copy = (await s.taskRuntime.getAgentSession(run.sessionId))!.worktreePath;
+
+    // A folder laid out like a copy, outside the profile's own.
+    const foreign = path.join(s.rootDir, 'elsewhere', s.task.id, randomUUID());
+    await fs.mkdir(foreign, { recursive: true });
+    const { agents } = s.service as unknown as { agents: AgentOrchestrator };
+    await expect(agents.startTurn({
+      task: s.task, iteration: (await s.store.getCurrentIteration(s.task.id))!, worktree: s.worktree, role: 'SIDE', mode: 'SIDE_QUESTION',
+      createSessionId: randomUUID(), settings: s.task.agentSettings, prompt: 'What is here?', copyPath: foreign
+    })).rejects.toThrow('only a Task Monki copy');
+
+    await s.completeRun(run.id);
+    await s.completeRun(s.run.id);
+    await s.waitForSnapshot((state) => state.runs.every((item) => item.status === 'COMPLETED'));
+    await fs.access(copy);
+    await s.service.deleteTask({ taskId: s.task.id });
+    await expect(fs.access(copy)).rejects.toThrow();
+    expect((await fs.stat(s.worktree.worktreePath)).isDirectory()).toBe(true);
   }, TIMEOUT);
 });
