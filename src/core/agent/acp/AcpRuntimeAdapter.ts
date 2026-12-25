@@ -2978,6 +2978,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         run.recoveryState === 'REQUIRES_USER_ACTION'
       ) {
         recoveryRequiredSessionIds.add(run.sessionId);
+        if (run.serverInstanceId !== this.supervisor?.currentServer?.id) this.emitTurnLost(run);
         continue;
       }
       if (
@@ -3021,6 +3022,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         },
         at: new Date().toISOString()
       });
+      if (run.serverInstanceId !== this.supervisor?.currentServer?.id) this.emitTurnLost(run);
     }
     return {
       reconciledSessionIds: [...reconciledSessionIds],
@@ -6623,7 +6625,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   /** Nothing will find this turn again: its process ended, and a prompt is never sent twice. */
-  private emitTurnLost(run: RunRecord, reason: string): void {
+  private emitTurnLost(run: RunRecord, reason?: string): void {
     this.appEvents.emit({
       type: 'run.state.updated',
       taskId: run.taskId,
@@ -6631,7 +6633,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       runId: run.id,
       worktreeId: run.worktreeId,
       // Its own events keep the technical words.
-      payload: { eventType: TURN_LOST_EVENT, reason: reason === APP_CLOSED_REASON ? reason : AGENT_CLOSED_REASON },
+      payload: { eventType: TURN_LOST_EVENT, ...(reason ? { reason: reason === APP_CLOSED_REASON ? reason : AGENT_CLOSED_REASON } : {}) },
       at: new Date().toISOString()
     });
   }

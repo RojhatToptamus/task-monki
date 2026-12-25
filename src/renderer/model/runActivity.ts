@@ -913,8 +913,14 @@ function looksLikeGitCommand(command: string): boolean {
   return /\bgit\s+(status|diff|show|log|rev-parse|branch)\b/.test(command);
 }
 
+const READING_PROGRAM = /^(?:rg|grep|sed|cat|ls|find|wc|tree|nl|head|tail)\b/;
+const PASSING_PROGRAM = /^(?:cd|pwd|sort|uniq|cut|tr|echo|printf|true)\b/;
+
+/** Every part of the command only reads: one that also runs or writes something is named by itself. */
 function looksLikeReadCommand(command: string): boolean {
-  return /\b(rg|grep|sed|cat|ls|find|wc|tree|nl)\b/.test(command);
+  if (/\bsed\b[^|;&]*\s-i|(?:^|[^&\d])>{1,2}\s*(?!&|\/dev\/null)/.test(command) || /\bfind\b[^|;&]*\s-(?:exec|delete)/.test(command)) return false;
+  const parts = command.split(/&&|\|\||[;|\n]/).map((part) => part.trim()).filter(Boolean);
+  return parts.some((part) => READING_PROGRAM.test(part)) && parts.every((part) => READING_PROGRAM.test(part) || PASSING_PROGRAM.test(part));
 }
 
 function curateAgentMessage(

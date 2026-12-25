@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
 import { turnFailure } from '../../../shared/turnFailure';
 import { sendTurn, settledMessage } from '../../../testSupport/chatTurn';
-import { deterministicAcpEnvironment, deterministicAcpRuntimes } from '../../../testSupport/deterministicAcpHost';
+import { deterministicAcpEnvironment, deterministicAcpRuntimes, type DeterministicAcpEnvironment } from '../../../testSupport/deterministicAcpHost';
 import { openTestPersistence, taskManagerPersistenceOptions } from '../../../testSupport/persistenceFixture';
 import { TaskManagerService } from '../../app/TaskManagerService';
 import { AppEventBus } from '../../runner/AppEventBus';
@@ -29,9 +29,8 @@ interface LogEntry {
   blocks?: string[];
 }
 
-/** A task of the app on a real ACP process that runs no model, which takes `profile` from a product's agent. */
-async function chatHost(profile: Partial<AcpRuntimeProfile> = {}) {
-  const environment = await deterministicAcpEnvironment();
+/** The app on the environment's profile, opened as often as a test starts it. */
+async function openHost(environment: DeterministicAcpEnvironment, profile: Partial<AcpRuntimeProfile> = {}) {
   const persistence = await openTestPersistence(path.join(environment.root, 'profile'));
   const events = new AppEventBus();
   const service = new TaskManagerService(persistence.tasks, environment.repository, events, {
@@ -40,11 +39,17 @@ async function chatHost(profile: Partial<AcpRuntimeProfile> = {}) {
     agentRuntimeAdapters: await deterministicAcpRuntimes(environment, { persistence, events }, profile),
     codexPath: path.join(environment.root, 'codex-not-available')
   });
-  cleanups.push(async () => {
-    await service.shutdown();
-    await persistence.close();
-  });
+  let closed: Promise<void> | undefined;
+  const close = () => closed ??= service.shutdown().then(() => persistence.close());
   await service.init();
+  return { service, close };
+}
+
+/** A task of the app on a real ACP process that runs no model, which takes `profile` from a product's agent. */
+async function chatHost(profile: Partial<AcpRuntimeProfile> = {}) {
+  const environment = await deterministicAcpEnvironment();
+  const { service, close } = await openHost(environment, profile);
+  cleanups.push(close);
   const repositoryId = (await service.addRepository(environment.repository)).id;
   const task = await service.createTask({ title: 'A chat', prompt: 'Talk.', repositoryId, runtimeId: 'deterministic-acp', agentSettings: SETTINGS });
   const detail = () => service.getTaskDetail(task.id);
@@ -56,7 +61,7 @@ async function chatHost(profile: Partial<AcpRuntimeProfile> = {}) {
   const log = async () => (await fs.readFile(path.join(environment.root, 'runtime', 'provider.log'), 'utf8'))
     .split('\n').filter(Boolean).map((line) => JSON.parse(line) as LogEntry);
   return {
-    service, task, detail, ended, log,
+    environment, close, service, task, detail, ended, log,
     turn: (text: string) => sendTurn(service, { taskId: task.id, text }),
     ask: async (chatId: string, text: string) => {
       const sent = await service.sendSideChatMessage({ taskId: task.id, chatId, side: 'SIDE', id: randomUUID(), text });
@@ -116,6 +121,22 @@ describe('a chat with an ACP agent', () => {
     const next = await s.turn('[agent-test:answer] Go on.');
     expect((await s.ended(next.id)).status).toBe('COMPLETED');
     expect((await s.detail()).chatMessages.find((message) => message.id === behind.id)).toMatchObject({ state: 'WAITING', held: true });
+  }, TIMEOUT);
+
+  it('ends a turn that ran when the app closed, and goes on in it after the start', async () => {
+    const s = await chatHost();
+    const run = await s.turn('[agent-test:cancel] Wait.');
+    await s.close();
+    const again = await openHost(s.environment);
+    cleanups.push(again.close);
+    const detail = () => again.service.getTaskDetail(s.task.id);
+    await vi.waitFor(async () => {
+      const lost = (await detail()).runs.find((candidate) => candidate.id === run.id)!;
+      expect(lost.status).toBe('FAILED');
+      expect(turnFailure(lost)?.cause).toBe('APP_CLOSED');
+    }, { timeout: 10_000, interval: 25 });
+    const next = await sendTurn(again.service, { taskId: s.task.id, text: '[agent-test:answer] Go on.' });
+    await vi.waitFor(async () => expect((await detail()).runs.find((candidate) => candidate.id === next.id)!.status).toBe('COMPLETED'), { timeout: 10_000, interval: 25 });
   }, TIMEOUT);
 
   it('hands a message to the running turn, and opens the next turn with one that came as it ended', async () => {

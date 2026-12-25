@@ -501,15 +501,12 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     if (!run || !['RECOVERY_REQUIRED', 'LOST'].includes(run.status)) return;
     if (run.status === 'RECOVERY_REQUIRED') {
       const terminalReason = reason ?? run.terminalReason ?? AGENT_CLOSED_REASON;
-      const finalArtifact = await this.taskRuntime.writeFinalArtifact(
-        run.taskId, run.id, `# The turn was lost\n\n${terminalReason}\n`, `lost-turn-final:${run.id}`
-      );
       const ended = await this.taskRuntime.applyTaskRuntimeEventIfRunStatus(
         createDomainEvent({
           type: 'AGENT_RUN_FAILED',
           taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
           agentSessionId: run.sessionId, serverInstanceId: run.serverInstanceId, source: 'provider',
-          payload: { terminalReason, finalArtifactId: finalArtifact.id }
+          payload: { terminalReason }
         }),
         ['RECOVERY_REQUIRED'],
         `lost-turn:${run.id}`
@@ -3480,12 +3477,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   }
 
   private async resolveRecoveryRun(run: RunRecord, terminalReason: string): Promise<void> {
-    const finalArtifact = await this.taskRuntime.writeFinalArtifact(
-      run.taskId,
-      run.id,
-      `# Recovery run closed\n\n${terminalReason}\n`,
-      `recovery-closed-final:${run.id}`
-    );
     await this.taskRuntime.applyTaskRuntimeEvent(
       createDomainEvent({
         type: 'AGENT_RUN_INTERRUPTED',
@@ -3496,7 +3487,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         agentSessionId: run.sessionId,
         serverInstanceId: run.serverInstanceId,
         source: 'ui',
-        payload: { terminalReason, finalArtifactId: finalArtifact.id }
+        payload: { terminalReason }
       }),
       `recovery-closed:${run.id}`
     );

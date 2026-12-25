@@ -1050,13 +1050,6 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
       recoveryState: 'NONE',
       terminalReason: 'You ended this run.'
     });
-    expect(resolved.finalArtifactId).toBeTruthy();
-    await expect(runtime.store.readArtifact(resolved.finalArtifactId!)).resolves.toContain(
-      '# Recovery run closed'
-    );
-    await expect(runtime.store.readArtifact(resolved.finalArtifactId!)).resolves.not.toContain(
-      'provider failed after publishing recovery'
-    );
   });
 
   // A launch error can quote a remote's credential: the run's reason, its event and its final

@@ -165,13 +165,15 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const editingId = editing?.id;
   useEffect(() => () => { if (editingId) void writing?.hold({ id: editingId, editing: false }).catch(() => undefined); }, [editingId, writing]);
 
+  // What waits, held, is the next step then: one button for it is enough.
+  const held = thread.waiting.some(({ message }) => message.held);
   const continueWork = useCallback(() => void writing?.send({ chatId, id: crypto.randomUUID(), text: 'Continue' }), [writing, chatId]);
   const chooseAgent = useCallback(() => field.current?.openModels(), []);
   const context = useMemo<ChatViewContext>(() => ({
     host, chatId, side: !main, agentName: nameOf, attachments: detail.attachments, time, hold,
-    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(main && task.kind === 'NORMAL' && writing?.versions?.branch ? { onBranch: writing.versions.branch } : {}), ...(writing ? { onContinue: continueWork, onChooseAgent: chooseAgent } : {}),
+    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(main && task.kind === 'NORMAL' && writing?.versions?.branch ? { onBranch: writing.versions.branch } : {}), ...(writing ? { ...(held ? {} : { onContinue: continueWork }), onChooseAgent: chooseAgent } : {}),
     ...(props.answerStep ? { answerStep: props.answerStep } : {})
-  }), [host, chatId, nameOf, detail.attachments, time, hold, main, task.kind, writing, editFrom, continueWork, chooseAgent, props.answerStep]);
+  }), [host, chatId, nameOf, detail.attachments, time, hold, main, task.kind, writing, editFrom, held, continueWork, chooseAgent, props.answerStep]);
 
   const send = async (written: FieldMessage) => {
     if (!writing) return;
