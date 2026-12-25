@@ -7703,7 +7703,7 @@ export function taskMonkiClientToolName(
         rawInput.tool_name === grokName &&
         isRecord(rawInput.tool_input)) ||
       (runtimeId === 'claude-agent-acp' &&
-        title === claudeName &&
+        (title === claudeName || title === `${toolSet.mcpServerName}: ${tool}`) &&
         claudeCode?.toolName === claudeName) ||
       // OpenCode titles a command by its text and an edit by its path, so the title alone proves nothing.
       (runtimeId === 'opencode' && toolCall.kind === 'other' && title === `${toolSet.mcpServerName}_${tool}`)

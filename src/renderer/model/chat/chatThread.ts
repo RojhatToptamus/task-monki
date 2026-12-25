@@ -225,6 +225,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       if (leaf.label === 'Declined') { declined.push(object ?? 'a step'); seen('declined'); }
       else if (leaf.kind === 'command') { ran.push(object ?? 'a command'); seen('ran'); }
       else if (leaf.kind === 'file') { changed.add(leaf.detail ?? leaf.key); if (!options.countedFiles) seen('changed'); }
+      else if (leaf.kind === 'context' && leaf.status === 'failed') { ran.push(object ?? 'a command'); seen('ran'); }
       else if (leaf.kind === 'context' && leaf.category === 'search') { searched.push(object ?? ''); seen('searched'); }
       else if (leaf.kind === 'context') { read.add(leaf.detail ?? leaf.key); seen('read'); }
       else if (leaf.category === 'subagent') { agents.push(leaf.key); seen('agents'); }

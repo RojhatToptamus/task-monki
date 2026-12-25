@@ -278,7 +278,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                 {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
                 {writing ? (
                   <ChatField ref={field} host={host} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
-                    placeholder={question ? 'Or write your own answer' : main ? 'Write a message' : 'Ask about this chat'}
+                    placeholder={question ? 'Or write your own answer' : main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat'}
                     settings={settings} onSettings={(next: AgentExecutionSettings) => void host.update({ chatId, settings: next })}
                     {...(detail.chatDrafts[chatId] ? { draftFiles: detail.chatDrafts[chatId] } : {})}
                     working={thread.working} choosesWhen={thread.working && !back && !editing && thread.requests.length === 0} agent={agent}

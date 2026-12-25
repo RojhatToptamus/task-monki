@@ -1,7 +1,7 @@
 import { isActiveRunStatus } from '../../model/agentSession';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Crosshair, MoreHorizontal } from 'lucide-react';
+import { Crosshair, MoreHorizontal, PanelRight } from 'lucide-react';
 import type { PreviewButtons } from '../../model/teamPreview';
 import type { AttemptSummary } from 'previewhost';
 import type { PreviewConfigurationFile } from '../../../shared/applicationPreview';
@@ -32,7 +32,6 @@ import { SideChat } from '../chat/SideChat';
 import { FloatingSidePanel } from '../TaskSidePanel';
 import { Presence } from '../presence';
 import { OverviewSection } from '../TaskOverview';
-import { AgentMark } from '../UiIcons';
 import type { PreviewAgentChat, PreviewAgentHost, PreviewProposalActions } from './PreviewAgentProps';
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
 import { PreviewDiagnosisBlock, PreviewProjectFacts, PreviewRequirementsBlock, PreviewRunApprovalBlock, PreviewWorktreeBlock } from './PreviewDecisionBlocks';
@@ -855,7 +854,7 @@ export function ApplicationPreviewPanel({
               {agent && !agentHost ? (
                 <button ref={ownAgentToggle} type="button" className="tm-detail__assistant" aria-pressed={agentOpen}
                   onClick={() => (agentOpen ? closeAgent() : openAgent(true))}>
-                  <AgentMark />
+                  <PanelRight size={16} aria-hidden="true" />
                   Preview agent
                 </button>
               ) : null}

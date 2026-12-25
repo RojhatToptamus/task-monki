@@ -2838,6 +2838,12 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
   }
 
+  private async sideChatCopyExists(sessionId: string): Promise<boolean> {
+    const session = await this.runtimeStore.getSession(sessionId);
+    const roots = session ? repositoryReadRoots(session.executionContext) : [];
+    return (await Promise.all(roots.map((root) => lstat(root.canonicalPath).then(() => true, () => false)))).every(Boolean);
+  }
+
   /**
    * Checks after a side chat's turn that what it read is unchanged. Returns why that is not so,
    * after failing the run, or nothing.
@@ -2845,6 +2851,8 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   async verifySideChatFiles(runId: string): Promise<string | undefined> {
     const run = await this.runtimeStore.getRun(runId);
     if (!run || !isSideChatPurpose(run.purpose) || !isTerminalRuntimeRun(run.status)) return undefined;
+    // The copy that a cut-off turn read goes with the app's close. Its own reason stands.
+    if (run.status !== 'COMPLETED' && !await this.sideChatCopyExists(run.sessionId)) return undefined;
     const completedAt = run.endedAt ?? run.lastEventAt ?? run.createdAt;
     await this.verifyReadOnlyRuntimeBoundary({
       type: 'TERMINAL', runId, providerTurnId: run.providerTurnId ?? run.id,

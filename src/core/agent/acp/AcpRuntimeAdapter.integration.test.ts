@@ -587,17 +587,19 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         }
       })
     ).toBe(true);
-    expect(
-      isTaskMonkiInspectDesignToolCall('claude-agent-acp', {
-        title: 'mcp__task-monki-design-tools__inspect_design',
-        rawInput: { operation: 'screenshot' },
-        _meta: {
-          claudeCode: {
-            toolName: 'mcp__task-monki-design-tools__inspect_design'
+    for (const title of ['mcp__task-monki-design-tools__inspect_design', 'task-monki-design-tools: inspect_design']) {
+      expect(
+        isTaskMonkiInspectDesignToolCall('claude-agent-acp', {
+          title,
+          rawInput: { operation: 'screenshot' },
+          _meta: {
+            claudeCode: {
+              toolName: 'mcp__task-monki-design-tools__inspect_design'
+            }
           }
-        }
-      })
-    ).toBe(true);
+        })
+      ).toBe(true);
+    }
     expect(
       isTaskMonkiInspectDesignToolCall('grok-acp', {
         title: 'Inspect the current Design',

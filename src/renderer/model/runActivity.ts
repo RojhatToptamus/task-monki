@@ -430,7 +430,7 @@ function commandFallbackActivityRow(
     return rowFromItem(item, {
       category: 'read',
       label: 'Read',
-      detail: failed ? 'context failed' : 'project context',
+      detail: failed ? commandLabel ?? 'project files' : 'project files',
       tone: activityToneForStatus(status, false),
       status,
       at,

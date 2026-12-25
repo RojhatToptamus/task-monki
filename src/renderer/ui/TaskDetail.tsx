@@ -90,7 +90,6 @@ import { PointedContext } from './TaskRequests';
 import { withPointedElement } from '../../shared/pointedInstruction';
 import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
-import { AgentMark } from './UiIcons';
 import { ProviderMark } from './ProviderMark';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
@@ -2350,7 +2349,7 @@ export function TaskDetail(props: TaskDetailProps) {
             aria-pressed={previewAgentOpen}
             onClick={() => changePreviewAgentOpen(!previewAgentOpen, true)}
           >
-            <AgentMark />
+            <PanelRight size={16} aria-hidden="true" />
             Preview agent
             {!previewAgentOpen && detail?.runs.some((agentRun) => agentRun.mode === 'PREVIEW' && isActiveRunStatus(agentRun.status))
               ? <span className="tm-detail__assistant-dot" role="img" aria-label="Working" />
