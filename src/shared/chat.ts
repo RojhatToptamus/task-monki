@@ -174,10 +174,10 @@ export type ChatNextAction =
 
 const hasFiles = (message: ChatMessage) => Boolean(message.attachmentIds?.length || message.attachmentDraftId);
 
-/** Whether a message can join a turn: words without files, and no command of the agent's own. */
+/** Whether a message can join a turn: words that need nothing with them, and no command of the agent's own. */
 export function canJoinTurn(message: ChatMessage): boolean {
   return message.delivery === 'NEXT_STEP' && !message.sender && !hasFiles(message) && !message.reviewRequest &&
-    !message.settings && !isAgentCommand(message.text);
+    !message.subject && !message.settings && !isAgentCommand(message.text);
 }
 
 /** What waits and is not held, in the order it goes out: a message for the next step goes before one for later. */

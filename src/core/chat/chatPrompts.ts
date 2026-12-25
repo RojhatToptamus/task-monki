@@ -29,9 +29,9 @@ export function withoutMarker(text: string): string {
   return text.replace(/\[\s*From Task Monki/giu, '[');
 }
 
-/** One block of the app's own words after a message. */
+/** One block of the app's own words after a message. What it quotes opens no other block. */
 export function appBlock(...lines: Array<string | undefined>): string {
-  return `[${MARKER}: ${lines.filter((line): line is string => Boolean(line)).join('\n')}]`;
+  return `[${MARKER}: ${withoutMarker(lines.filter((line): line is string => Boolean(line)).join('\n'))}]`;
 }
 
 function rules(...lines: Array<string | undefined>): string {
