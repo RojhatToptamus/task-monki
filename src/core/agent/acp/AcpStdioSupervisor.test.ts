@@ -686,58 +686,45 @@ describe('AcpStdioSupervisor', () => {
     expect(spawnProcess).toHaveBeenCalledOnce();
   });
 
-  it('permanently fences a process after a protocol violation even when termination is unconfirmed', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-protocol-fence-'));
-    temporaryDirectories.push(directory);
-    const store = await createTestStore(path.join(directory, 'store'));
-    const child = fakeAcpChild({ closeOnKill: false });
-    const supervisor = new AcpStdioSupervisor(store, {
-      profile: testProfile('test-acp-protocol-fence'),
-      runtime: testRuntime(),
-      cwd: directory,
-      spawnProcess: fakeSpawn(child),
-      requestTimeoutMs: 500,
-      shutdownGraceTimeoutMs: 10,
-      shutdownKillTimeoutMs: 10,
-      closeHandlingTimeoutMs: 10
-    });
-
-    await supervisor.start();
+  it('keeps its process through a line that is no message', async () => {
+    const { supervisor, children } = await startedWithChildren('test-acp-strange-line', [{ closeOnKill: true }]);
+    const child = children[0]!;
+    const response = supervisor.currentClient!.request('session/list', {});
     (child.stdout as PassThrough).write('{invalid-json}\n');
+    (child.stdout as PassThrough).write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, result: { sessions: [] } })}\n`);
 
-    await waitForCondition(
-      () => (child.kill as ReturnType<typeof vi.fn>).mock.calls.length >= 2
-    );
-    await waitForCondition(() => supervisor.currentServer?.status === 'LOST');
-    expect(supervisor.safetyFenceReason).toContain('protocol violation');
-    await expect(supervisor.start()).rejects.toThrow('safety-fenced until app restart');
-    expect(child.kill).toHaveBeenNthCalledWith(1, 'SIGTERM');
-    expect(child.kill).toHaveBeenNthCalledWith(2, 'SIGKILL');
+    await expect(response).resolves.toMatchObject({ result: { sessions: [] } });
+    expect(supervisor.currentServer?.status).toBe('READY');
+    expect(supervisor.negotiatedInitialize).toBeDefined();
+    expect(child.kill).not.toHaveBeenCalled();
+    await supervisor.shutdown();
   });
 
-  it('keeps the protocol-violation fence after process exit is confirmed', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-protocol-exit-'));
-    temporaryDirectories.push(directory);
-    const store = await createTestStore(path.join(directory, 'store'));
-    const child = fakeAcpChild({ closeOnKill: true });
-    const supervisor = new AcpStdioSupervisor(store, {
-      profile: testProfile('test-acp-protocol-exit'),
-      runtime: testRuntime(),
-      cwd: directory,
-      spawnProcess: fakeSpawn(child),
-      requestTimeoutMs: 500,
-      shutdownGraceTimeoutMs: 10,
-      shutdownKillTimeoutMs: 10,
-      closeHandlingTimeoutMs: 100
-    });
-
-    await supervisor.start();
-    (child.stdout as PassThrough).write('{invalid-json}\n');
+  it('starts no other process while the end of a broken one is not confirmed', async () => {
+    const { supervisor, children } = await startedWithChildren('test-acp-broken-unconfirmed', [{ closeOnKill: false }]);
+    const child = children[0]!;
+    child.stdout.emit('error', new Error('read failed'));
 
     await waitForCondition(() => supervisor.currentServer?.status === 'LOST');
-    expect(supervisor.currentClient).toBeUndefined();
-    expect(supervisor.safetyFenceReason).toContain('protocol violation');
+    expect(child.kill).toHaveBeenNthCalledWith(1, 'SIGTERM');
+    expect(child.kill).toHaveBeenNthCalledWith(2, 'SIGKILL');
+    await waitForCondition(() => supervisor.safetyFenceReason !== undefined);
+    expect(supervisor.safetyFenceReason).toContain('termination could not be confirmed');
     await expect(supervisor.start()).rejects.toThrow('safety-fenced until app restart');
+  });
+
+  it('starts anew once the end of a broken process is confirmed', async () => {
+    const { supervisor, children } = await startedWithChildren('test-acp-broken-confirmed', [{ closeOnKill: true }, { closeOnKill: true }]);
+    const broken = supervisor.currentServer!;
+    children[0]!.stdout.emit('error', new Error('read failed'));
+
+    await waitForCondition(() => supervisor.currentClient === undefined);
+    expect(children[0]!.kill).toHaveBeenCalledWith('SIGTERM');
+    expect(supervisor.safetyFenceReason).toBeUndefined();
+    await supervisor.start();
+    expect(supervisor.currentServer).toMatchObject({ status: 'READY' });
+    expect(supervisor.currentServer!.id).not.toBe(broken.id);
+    await supervisor.shutdown();
   });
 
   it('completes close cleanup and surfaces a terminal persistence failure', async () => {
@@ -787,6 +774,26 @@ describe('AcpStdioSupervisor', () => {
     store.updateAgentServer = originalUpdate;
   });
 });
+
+/** A started supervisor whose every start takes the next of `children`. */
+async function startedWithChildren(runtimeId: string, options: Array<{ closeOnKill: boolean }>) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-children-'));
+  temporaryDirectories.push(directory);
+  const children = options.map((option) => fakeAcpChild(option));
+  let starts = 0;
+  const supervisor = new AcpStdioSupervisor(await createTestStore(path.join(directory, 'store')), {
+    profile: testProfile(runtimeId),
+    runtime: testRuntime(),
+    cwd: directory,
+    spawnProcess: ((...input) => fakeSpawn(children[starts++]!)(...input)) as NonNullable<AcpStdioSupervisorOptions['spawnProcess']>,
+    requestTimeoutMs: 500,
+    shutdownGraceTimeoutMs: 10,
+    shutdownKillTimeoutMs: 10,
+    closeHandlingTimeoutMs: 100
+  });
+  await supervisor.start();
+  return { supervisor, children };
+}
 
 function testProfile(runtimeId: string): AcpRuntimeProfile {
   return {

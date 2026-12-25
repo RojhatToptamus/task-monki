@@ -416,7 +416,8 @@ function parseAgentCapabilities(value: unknown): AcpAgentCapabilities {
       'delete',
       'additionalDirectories',
       'resume',
-      'close'
+      'close',
+      'fork'
     ]) {
       validateOpaqueCapability(sessions[member], `sessionCapabilities.${member}`);
     }

@@ -27,6 +27,7 @@ import type {
   WorktreeRecord
 } from '../../../shared/contracts';
 import type { AgentAttachmentSelection } from '../../../shared/attachments';
+import { AGENT_CLOSED_REASON } from '../../../shared/turnFailure';
 import type { AgentRuntimeSessionRecord } from '../../../shared/agentRuntime';
 import { SqliteTaskStore } from '../../storage/SqliteTaskStore';
 import { SqliteAgentRuntimeStore } from '../../storage/SqliteAgentRuntimeStore';
@@ -225,7 +226,8 @@ async function createDualProcessFixture() {
 
   const prepareNormalTurn = async (
     prompt: string,
-    settingsOverride: Partial<AgentExecutionSettings> = {}
+    settingsOverride: Partial<AgentExecutionSettings> = {},
+    chat: { role?: 'SIDE'; mode: AgentRunMode } = { mode: 'IMPLEMENTATION' }
   ) => {
     normalOrdinal += 1;
     const settings: AgentExecutionSettings = {
@@ -256,27 +258,26 @@ async function createDualProcessFixture() {
       iteration,
       worktree,
       runtimeId,
+      role: chat.role,
       requestedSettings: settings
     });
     const queued = await createTestRun(store, {
       task,
       session,
-      mode: 'IMPLEMENTATION',
+      mode: chat.mode,
       prompt,
       requestedSettings: settings
     });
-    return { settings, task, iteration, worktree, session, queued };
+    return { settings, task, iteration, worktree, session, queued, mode: chat.mode };
   };
 
-  const startNormalTurn = async (
-    prompt: string,
-    settingsOverride: Partial<AgentExecutionSettings> = {}
-  ) => {
-    const prepared = await prepareNormalTurn(prompt, settingsOverride);
+  const startNormalTurn = async (...input: Parameters<typeof prepareNormalTurn>) => {
+    const [prompt] = input;
+    const prepared = await prepareNormalTurn(...input);
     await adapter.startTurn({
       localRunId: prepared.queued.id,
       session: { localSessionId: prepared.session.id },
-      mode: 'IMPLEMENTATION',
+      mode: prepared.mode,
       prompt,
       settings: prepared.settings,
       attachments: []
@@ -786,7 +787,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       const session = await createTestAgentSession(store, { task, iteration, worktree, runtimeId, role: 'PREVIEW', requestedSettings: settings });
       const run = await createTestRun(store, { task, session, mode: 'PREVIEW', prompt: task.prompt, requestedSettings: settings,
         clientToolGrants: ['inspect_preview', 'propose_preview_configuration'] });
-      await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW', instructionProfile: 'PREVIEW',
+      await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW',
         prompt: task.prompt, settings, attachments: [] });
       await waitFor(async () => (await getTestRun(store, run.id))?.status === 'COMPLETED' ? true : undefined);
       const items = await runtimeFixture(store).runtime.getAgentItemsForRun(run.id);
@@ -853,7 +854,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       const session = await createTestAgentSession(store, { task, iteration, worktree, runtimeId, role: 'PREVIEW', requestedSettings: settings });
       const run = await createTestRun(store, { task, session, mode: 'PREVIEW', prompt: task.prompt, requestedSettings: settings,
         clientToolGrants: ['inspect_preview', 'propose_preview_configuration'] });
-      await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW', instructionProfile: 'PREVIEW',
+      await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW',
         prompt: task.prompt, settings, attachments: [] });
 
       // Task Monki's own tool is accepted through the exact one-time choice, without a person.
@@ -1407,48 +1408,26 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     }
   });
 
-  it('does not allow Task settings to select the shared read-only process lane', async () => {
+  it('runs and stops a side chat, which only reads, in the read-only process beside the main chat\'s', async () => {
     const fixture = await createDualProcessFixture();
     try {
-      const readOnlySettings: Partial<AgentExecutionSettings> = {
+      const main = await fixture.startNormalTurn('wait for cancellation in the main chat');
+      const side = await fixture.startNormalTurn('wait for cancellation in the side chat', {
         sandbox: 'READ_ONLY',
         approvalPolicy: 'NEVER',
-        runtimeOptions: {
-          'test-acp-dual-process': {
-            processPolicyId: 'test-acp/process-read-only@v1'
-          }
-        }
-      };
-      const prepared = await fixture.prepareNormalTurn(
-        'Do not start this Task turn.',
-        readOnlySettings
-      );
-      await expect(
-        fixture.adapter.createSession({
-          runtimeId: 'test-acp-dual-process',
-          localSessionId: prepared.session.id,
-          taskId: prepared.task.id,
-          iterationId: prepared.iteration.id,
-          worktreeId: prepared.worktree.id,
-          worktreePath: prepared.worktree.worktreePath,
-          settings: prepared.settings
-        })
-      ).rejects.toThrow(
-        'dedicated read-only execution is available only through shared read-only workflows'
-      );
-      await expect(
-        fixture.adapter.startTurn({
-          localRunId: prepared.queued.id,
-          session: { localSessionId: prepared.session.id },
-          mode: 'IMPLEMENTATION',
-          prompt: prepared.task.prompt,
-          settings: prepared.settings,
-          attachments: []
-        })
-      ).rejects.toThrow(
-        'dedicated read-only execution is available only through shared read-only workflows'
-      );
-      expect(await fixture.runningServers()).toEqual([]);
+        runtimeOptions: { 'test-acp-dual-process': { processPolicyId: 'test-acp/process-read-only@v1' } }
+      }, { role: 'SIDE', mode: 'SIDE_QUESTION' });
+      const laneOf = async (serverId: string | undefined) =>
+        (await fixture.runningServers()).find((server) => server.id === serverId)?.argv.at(-1);
+      expect(await laneOf(main.run.serverInstanceId)).toBe('writable-lane');
+      expect(await laneOf(side.run.serverInstanceId)).toBe('read-only-lane');
+
+      await fixture.adapter.interruptTurn({
+        session: { localSessionId: side.session.id, providerSessionId: side.session.providerSessionId },
+        providerTurnId: side.run.providerTurnId!
+      });
+      await waitFor(async () => (await getTestRun(fixture.store, side.run.id))?.status === 'INTERRUPTED' ? true : undefined);
+      expect((await getTestRun(fixture.store, main.run.id))?.status).toBe('RUNNING');
     } finally {
       await fixture.adapter.shutdown();
     }
@@ -3593,7 +3572,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
         const current = await getTestRun(store, ambiguousRun.id);
         return current?.status === 'RECOVERY_REQUIRED' ? current : undefined;
       });
-      expect(recovery.terminalReason).toMatch(/ambiguous|exited/iu);
+      expect(recovery.terminalReason).toBe(AGENT_CLOSED_REASON);
       const protocolMessages = (
         await Promise.all(
           (await store.snapshot()).agentServers.map((server) =>

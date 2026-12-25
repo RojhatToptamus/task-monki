@@ -12,8 +12,12 @@ export async function sendTurn(service: ChatHost, input: { taskId: string } & Pa
   const { task } = await service.getTaskDetail(input.taskId);
   const sent = await service.sendChatMessage({ id: randomUUID(), text: task.prompt || 'Go on.', ...input });
   const message = await settledMessage(service, input.taskId, sent.id);
-  if (message.state !== 'READ' || !message.runId) throw new Error(message.detail ?? `The message is ${message.state}${message.held ? ', held' : ''}.`);
-  return (await service.getTaskDetail(input.taskId)).runs.find((run) => run.id === message.runId)!;
+  const detail = await service.getTaskDetail(input.taskId);
+  if (message.state !== 'READ' || !message.runId) {
+    const pause = message.held ? detail.chats.find((chat) => chat.id === message.chatId)?.pause : undefined;
+    throw new Error(message.detail ?? pause?.detail ?? `The message is ${message.state}${message.held ? ', held' : ''}.`);
+  }
+  return detail.runs.find((run) => run.id === message.runId)!;
 }
 
 /** A message once its delivery is decided: read, not sent, not known, or held. */

@@ -186,11 +186,19 @@ export function acpInitializeNativeView(
           capabilities.sessionCapabilities?.additionalDirectories
         ),
         resume: Boolean(capabilities.sessionCapabilities?.resume),
-        close: Boolean(capabilities.sessionCapabilities?.close)
+        close: Boolean(capabilities.sessionCapabilities?.close),
+        fork: Boolean(capabilities.sessionCapabilities?.fork)
       }
     },
+    steering: announcesSteering(initialize),
     authMethods: initialize.authMethods.map(schemaSelectedAuthMethod)
   }, sensitiveValues);
+}
+
+/** An agent that takes a message during a turn says so in its `_meta`, of which nothing else is kept. */
+function announcesSteering(initialize: AcpInitializeResponse): boolean {
+  const steering = initialize._meta?.steering;
+  return typeof steering === 'object' && steering !== null && (steering as Record<string, unknown>).supported === true;
 }
 
 export function sanitizeAcpInitializeResponse(
@@ -206,6 +214,7 @@ export function sanitizeAcpInitializeResponse(
       mcpCapabilities: { http: boolean; sse: boolean };
       sessionCapabilities: Record<string, boolean>;
     };
+    steering: boolean;
     authMethods: unknown[];
   };
   const sessions = view.agentCapabilities.sessionCapabilities;
@@ -222,10 +231,12 @@ export function sanitizeAcpInitializeResponse(
         ...(sessions.delete ? { delete: {} } : {}),
         ...(sessions.additionalDirectories ? { additionalDirectories: {} } : {}),
         ...(sessions.resume ? { resume: {} } : {}),
-        ...(sessions.close ? { close: {} } : {})
+        ...(sessions.close ? { close: {} } : {}),
+        ...(sessions.fork ? { fork: {} } : {})
       },
       auth: {}
-    }
+    },
+    ...(view.steering ? { _meta: { steering: { supported: true } } } : {})
   };
 }
 
