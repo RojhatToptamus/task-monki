@@ -175,24 +175,6 @@ import {
   PromptRefinementService,
   type PromptRefinementRunRequest
 } from '../prompt/PromptRefinementService';
-import type {
-  ConfirmDiscourseWaveContextRequest,
-  CreateDiscourseConversationRequest,
-  DeleteDiscourseConversationRequest,
-  DeleteDiscourseDraftRequest,
-  ListDiscourseConversationsRequest,
-  ListDiscourseMessagesRequest,
-  GetDiscourseMessageByClientIdRequest,
-  PreviewDiscourseContextRequest,
-  RenameDiscourseConversationRequest,
-  SaveDiscourseDraftRequest,
-  SendDiscourseMessageRequest,
-  SetDiscourseConversationArchivedRequest,
-  SetDiscourseConversationReadRequest,
-  SetPinnedDiscourseContextRequest,
-  StopDiscourseWaveRequest,
-  TombstoneDiscourseMessageRequest
-} from '../../shared/discourse';
 import { lstat, open as openFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { commitIdentityEnvironment } from '../git/commitIdentity';
@@ -301,8 +283,6 @@ import {
   type AgentTurnAttachment
 } from '../agent/AgentAttachmentDelivery';
 import { AttachmentStoreError } from '../storage/AttachmentErrors';
-import type { DiscourseStore } from '../discourse/DiscourseStore';
-import { DiscourseService } from '../discourse/DiscourseService';
 import {
   assertBrowserDevRuntimeIsolation,
   browserDevExecutionPolicy,
@@ -323,7 +303,6 @@ import {
 } from './TaskTransitionPolicy';
 import { RuntimeOperationGate } from './RuntimeOperationGate';
 import { projectTaskDetailForClient } from './TaskDetailClientProjection';
-import { DiscourseRuntimeHost } from './DiscourseRuntimeHost';
 import {
   builtInRuntimeExecutableOverrides,
   createBuiltInAgentRuntimes,
@@ -353,7 +332,6 @@ import { ConnectionService, type ConnectionKeyAccess } from '../connections/Conn
 import { MemoryConnectionStore, type ConnectionStore } from '../connections/ConnectionStore';
 import { connectionUsage, HOLDING_RUNTIME_STATUSES, type RunningConnectionRun } from '../connections/connectionUsage';
 import { ConnectionRefusedError } from '../agent/AgentConnectionRefusal';
-import { createRuntimeReadiness } from '../agent/AgentRuntimeReadiness';
 import {
   storedConnectionId,
   systemConnectionId,
@@ -367,7 +345,6 @@ import {
   type SubmitConnectionCodeRequest
 } from '../../shared/connections';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
-import type { AgentRuntimeCatalog, AgentRuntimeState } from '../../shared/agent';
 import { UserFacingError } from '../../shared/userFacingError';
 
 /** The change index a review was given, without the prompt's text: what its walkthrough is checked against. */
@@ -431,7 +408,6 @@ export class TaskManagerService {
   private readonly refinementBilling = new Map<string, import('../../shared/connections').ConnectionBilling>();
   private readonly agentRuntimeStore: AgentRuntimeStore;
   private readonly taskRuntime: TaskAgentRuntimeAccess;
-  private readonly discourseHost?: DiscourseRuntimeHost;
   private readonly codexAdapter?: CodexAppServerAdapter;
   private readonly worktrees: WorktreeService;
   private readonly designWorktrees?: WorktreeService;
@@ -505,8 +481,6 @@ export class TaskManagerService {
       agentRuntimeAdapters?: readonly AgentRuntimeAdapter[];
       agentRuntimeStore: AgentRuntimeStore;
       taskRuntimeAccess: TaskAgentRuntimeAccess;
-      discourseStore?: DiscourseStore;
-      discourseWorkspaceRoot?: string;
       defaultAgentRuntimeId?: string;
       openTargetHost?: OpenTargetHost;
       previewRecipeGenerator?: PreviewRecipeGenerationService;
@@ -706,27 +680,6 @@ export class TaskManagerService {
     this.promptRefiner = new PromptRefinementService((request) =>
       this.startPromptRefinementRuntimeTurn(request)
     );
-    if (options.discourseStore) {
-      this.discourseHost = new DiscourseRuntimeHost({
-        taskStore: this.store,
-        runtimeStore: this.agentRuntimeStore,
-        discourseStore: options.discourseStore,
-        agents: this.agents,
-        events: this.events,
-        runtimeOperations: this.runtimeOperations,
-        workspaceRoot: options.discourseWorkspaceRoot,
-        providerStartupDisabledReason: this.agentProviderStartupDisabledReason,
-        // Each agent's runtime as its connection is ready, never the person's own login's.
-        getRuntimeCatalog: async () => this.connectionRuntimeCatalog(
-          await this.getAgentRuntimeCatalogUnlocked(),
-          (runtimeId) => this.connections.activeConnectionOf(runtimeId)
-        ),
-        discoverRuntimeModels: (runtimeId) =>
-          this.agents.discoverAgentRuntimeModels(runtimeId, new Set(this.appSettings.disabledRuntimeIds)),
-        getAppSettings: () => this.appSettings,
-        connectionFor: (runtimeId) => this.connections.sourceFor(runtimeId)
-      });
-    }
     this.worktrees = new WorktreeService(options.worktreeRoot);
     // Snapshots sit beside the managed worktrees. Hosts can share a worktree root, so each
     // profile sweeps only its own snapshot directory.
@@ -864,8 +817,7 @@ export class TaskManagerService {
       await this.designDrafts.init();
       designDrafts = await this.designDrafts.list();
     }
-    const discourseDrafts = await this.discourseHost?.service.listDrafts() ?? [];
-    const attachmentDraftIds = [...designDrafts, ...discourseDrafts].flatMap((draft) =>
+    const attachmentDraftIds = designDrafts.flatMap((draft) =>
       draft.attachmentDraftId ? [draft.attachmentDraftId] : []
     );
     if (attachmentDraftIds.length > 0) this.store.retainAttachmentDrafts(attachmentDraftIds);
@@ -924,8 +876,6 @@ export class TaskManagerService {
     // Snapshots are process-owned. Read-only turn recovery above has verified the ones
     // it needed; none survives into this process.
     await this.sweepSnapshotsOnStartup().catch(() => undefined);
-    this.assertInitializing();
-    await this.discourseHost?.initialize();
     this.assertInitializing();
     if (this.agentProviderStartupDisabledReason) return;
     const snapshot = await this.store.snapshot();
@@ -1565,44 +1515,6 @@ export class TaskManagerService {
   }
 
   /**
-   * A runtime catalog as work on connections reads it: each runtime whose turns run on a
-   * connection Task Monki signs in takes that connection's readiness and its own models, never the
-   * person's own login's; a runtime on its system connection keeps its own. Models of a connection
-   * not read yet are its runtime's, the same model ids.
-   */
-  private async connectionRuntimeCatalog(
-    catalog: AgentRuntimeCatalog,
-    connectionFor: (runtimeId: string) => string | undefined
-  ): Promise<AgentRuntimeCatalog> {
-    const managed = catalog.runtimes.map((runtime) => connectionFor(runtime.preflight.runtime.id));
-    if (managed.every((connectionId) => !connectionId)) return catalog;
-    const summaries = await this.connections.list();
-    const kept = new Map(this.runtimeRegistry.getConnectionCatalogs().map((entry) => [entry.connectionId, entry]));
-    const runtimes = catalog.runtimes.map((runtime, index): AgentRuntimeState => {
-      const connectionId = managed[index];
-      if (!connectionId) return runtime;
-      const summary = summaries.find((candidate) => candidate.id === connectionId);
-      const readiness = summary
-        ? this.connections.readiness(summary)
-        : { startable: false, unavailableReason: 'That AI account is not connected. Choose another in Settings.' };
-      const models = kept.get(connectionId)?.refreshedAt
-        ? kept.get(connectionId)!.models.map(({ connectionId: _connection, ...model }) => model)
-        : runtime.models;
-      return {
-        ...runtime,
-        preflight: {
-          ...runtime.preflight,
-          readiness: readiness.startable
-            ? createRuntimeReadiness('READY', `${runtime.preflight.runtime.displayName} runs on a connected AI account.`)
-            : createRuntimeReadiness('AUTHENTICATION_REQUIRED', readiness.unavailableReason ?? 'Sign in again, then retry.')
-        },
-        models: readiness.startable ? models : []
-      };
-    });
-    return { ...catalog, runtimes, models: runtimes.flatMap((runtime) => runtime.models) };
-  }
-
-  /**
    * Main keeps a key the person added through the desktop's own bridge: the host checks it
    * once by its runtime's account reading. Not an operation: no key crosses the host's port.
    */
@@ -1620,7 +1532,7 @@ export class TaskManagerService {
   /** Disconnect stops a connection's turns as Stop does: a task's holds its queue. */
   /**
    * Disconnect stops a connection's turns as each owner's Stop does: a task's as the task's
-   * Stop, holding its queue; a refinement's by its own cancel; a Discourse or Preview recipe turn
+   * Stop, holding its queue; a refinement's by its own cancel; a Preview recipe turn
    * by its runtime turn's interruption, which its workflow then settles.
    */
   private async stopConnectionTurns(runs: ReadonlyArray<RunningConnectionRun>): Promise<void> {
@@ -1785,108 +1697,6 @@ export class TaskManagerService {
     };
   }
 
-  listDiscourseConversations(input: ListDiscourseConversationsRequest = {}) {
-    return this.requireDiscourseService().listConversations(input);
-  }
-
-  getDiscourseConversation(conversationId: string) {
-    return this.requireDiscourseService().getConversation(conversationId);
-  }
-
-  listDiscourseMessages(input: ListDiscourseMessagesRequest) {
-    return this.requireDiscourseService().listMessages(input);
-  }
-
-  getDiscourseMessageByClientId(input: GetDiscourseMessageByClientIdRequest) {
-    return this.requireDiscourseService().getMessageByClientId(input);
-  }
-
-  getDiscourseMentionCatalog() {
-    return this.withRuntimeOperation(() =>
-      this.requireDiscourseService().getMentionCatalog()
-    );
-  }
-
-  createDiscourseConversation(input: CreateDiscourseConversationRequest) {
-    return this.withRuntimeOperation(() =>
-      this.requireDiscourseService().createConversation(input)
-    );
-  }
-
-  sendDiscourseMessage(input: SendDiscourseMessageRequest) {
-    return this.withRuntimeOperation(() =>
-      this.requireDiscourseService().sendMessage(input)
-    );
-  }
-
-  resumeDiscourseAcceptedSend(input: import('../../shared/discourse').ResumeDiscourseAcceptedSendRequest) {
-    return this.withRuntimeOperation(() =>
-      this.requireDiscourseService().resumeAcceptedSend(input)
-    );
-  }
-
-  cancelDiscourseAcceptedSend(input: import('../../shared/discourse').CancelDiscourseAcceptedSendRequest) {
-    return this.requireDiscourseService().cancelAcceptedSend(input);
-  }
-
-  tombstoneDiscourseMessage(input: TombstoneDiscourseMessageRequest) {
-    return this.requireDiscourseService().tombstoneMessage(input);
-  }
-
-  setPinnedDiscourseContext(input: SetPinnedDiscourseContextRequest) {
-    return this.requireDiscourseService().setPinnedContext(input);
-  }
-
-  previewDiscourseContext(input: PreviewDiscourseContextRequest) {
-    return this.withRuntimeOperation(() =>
-      this.requireDiscourseService().previewContext(input)
-    );
-  }
-
-  saveDiscourseDraft(input: SaveDiscourseDraftRequest) {
-    return this.requireDiscourseService().saveDraft(input);
-  }
-
-  listDiscourseDrafts() {
-    return this.requireDiscourseService().listDrafts();
-  }
-
-  deleteDiscourseDraft(input: DeleteDiscourseDraftRequest) {
-    return this.requireDiscourseService().deleteDraft(input);
-  }
-
-  renameDiscourseConversation(input: RenameDiscourseConversationRequest) {
-    return this.requireDiscourseService().renameConversation(input);
-  }
-
-  setDiscourseConversationRead(input: SetDiscourseConversationReadRequest) {
-    return this.requireDiscourseService().setConversationRead(input);
-  }
-
-  setDiscourseConversationArchived(input: SetDiscourseConversationArchivedRequest) {
-    return this.withRuntimeOperation(() =>
-      this.requireDiscourseService().setConversationArchived(input)
-    );
-  }
-
-  deleteDiscourseConversation(input: DeleteDiscourseConversationRequest) {
-    return this.withRuntimeOperation(() =>
-      this.requireDiscourseService().deleteConversation(input)
-    );
-  }
-
-  stopDiscourseWave(input: StopDiscourseWaveRequest) {
-    return this.withRuntimeOperation(() =>
-      this.requireDiscourseService().stopWave(input)
-    );
-  }
-
-  confirmDiscourseWaveContext(input: ConfirmDiscourseWaveContextRequest) {
-    return this.withRuntimeOperation(() =>
-      this.requireDiscourseService().confirmWaveContext(input)
-    );
-  }
-
   async stageTaskAttachmentBatch(
     input: StageTaskAttachmentBatchRequest
   ): Promise<AttachmentDraftSnapshot> {
@@ -1951,10 +1761,6 @@ export class TaskManagerService {
   }
 
   readTaskAttachment(input: ReadTaskAttachmentRequest): Promise<AttachmentContent> {
-    if (input.conversationId) {
-      if (input.draftId) throw new Error('Invalid conversation attachment request.');
-      return this.requireDiscourseService().readAttachment(input.conversationId, input.attachmentId);
-    }
     return input.draftId ? this.store.readDraftAttachment(input.draftId, input.attachmentId) : this.store.readTaskAttachment(input.attachmentId);
   }
 
@@ -4322,7 +4128,6 @@ export class TaskManagerService {
       // A sign-in in progress ends with its process; its connection stays where it was.
       await settleOwnedWork(this.connectionStartup),
       await settleOwnedWork(this.connections.shutdown()),
-      await settleOwnedWork(this.discourseHost?.beginShutdown()),
       await settleOwnedWork(this.designUpdates?.beginShutdown()),
       await settleOwnedWork(this.agents.shutdown()),
       await settleOwnedWork(this.snapshots.sweep()),
@@ -4334,7 +4139,6 @@ export class TaskManagerService {
     this.disposeAgentEventListener();
     cleanupResults.push(
       ...(await Promise.all([
-        settleOwnedWork(this.discourseHost?.closeStores()),
         settleOwnedWork(this.agentRuntimeStore.close()),
         settleOwnedWork(this.store.close())
       ]))
@@ -4344,13 +4148,6 @@ export class TaskManagerService {
       (result): result is PromiseRejectedResult => result.status === 'rejected'
     );
     if (failed) throw failed.reason;
-  }
-
-  private requireDiscourseService(): DiscourseService {
-    if (!this.discourseHost) {
-      throw new Error('Discourse storage is not configured for this Task Monki service.');
-    }
-    return this.discourseHost.service;
   }
 
   /** A task's application preview changed in a way only Previewhost saw: a review waits, or an attempt settled. */

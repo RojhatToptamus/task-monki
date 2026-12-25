@@ -54,7 +54,6 @@ export * from './reviewWalkthrough';
 export * from './taskCommits';
 export * from './agentRuntime';
 export * from './attachments';
-export * from './discourse';
 export * from './design';
 export * from './preview';
 export * from './remoteWork';
@@ -1357,7 +1356,6 @@ export interface RefinePromptResponse {
 }
 
 export interface UpdateAppSettingsRequest {
-  discourseDefaults?: import('./discourse').DiscourseDefaults;
   theme?: import('./agent').TaskManagerThemePreference;
   themePreset?: import('./agent').TaskManagerThemePreset;
   autoInstallUpdatesOnQuit?: boolean;
@@ -1558,8 +1556,7 @@ export interface RefreshGitHubRequest {
 export type AppEventScope =
   | { kind: 'APP' }
   | { kind: 'TASK'; taskId: string }
-  | { kind: 'DESIGN'; designId: string }
-  | { kind: 'DISCOURSE'; conversationId: string; waveId?: string; jobId?: string };
+  | { kind: 'DESIGN'; designId: string };
 
 export interface AppUpdateEvent {
   type:
@@ -1590,11 +1587,6 @@ export interface AppUpdateEvent {
     | 'preview.log.updated'
     | 'task.deleted'
     | 'design.updated'
-    | 'discourse.summary.updated'
-    | 'discourse.message.appended'
-    | 'discourse.wave.updated'
-    | 'discourse.job.updated'
-    | 'discourse.delta'
     | 'connection.updated'
     | 'download.updated'
     | 'tool.updated';

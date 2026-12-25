@@ -1470,7 +1470,6 @@ async function createAgentTestEnvironment(
         return {
           worktreeRoot,
           agentRuntimeAdapters: [adapter],
-          discourseWorkspaceRoot: path.join(rootDir, 'discourse-workspaces'),
           defaultAgentRuntimeId: RUNTIME_ID,
           previewRoot,
           previewEnabled: options.previewEnabled === true

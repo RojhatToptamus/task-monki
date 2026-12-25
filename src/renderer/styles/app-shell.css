@@ -449,7 +449,7 @@
   padding-top: 16px;
 }
 
-/* Designs and Discourse keep their list rail's head (DESIGN.md 11.1); the line or block takes the
+/* Designs keeps its list rail's head (DESIGN.md 11.1); the line or block takes the
    workspace's side. */
 .tm-engine-workspace {
   flex: 1;

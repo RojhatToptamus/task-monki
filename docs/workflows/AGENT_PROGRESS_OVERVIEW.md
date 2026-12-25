@@ -57,7 +57,7 @@ chosen. Detached review entries open the existing review surface.
 
 `Conversation`, `Message`, `MessageMarkdown`, `ActivitySteps`, `PlanCard`,
 `InteractionPanel`, and `ActionMenu` are shared presentation primitives.
-Agent, Design, Discourse, and New task composers use the shared `tm-composer`
+Agent, Design, and New task composers use the shared `tm-composer`
 field surface and focus boundary. Their controllers retain separate ownership.
 Design and Agent activity exclude prose already owned by their conversations.
 
@@ -145,7 +145,7 @@ offers cancellation through the existing Design turn operation. Agent retains it
 own edit, remove, and held-instruction controls.
 The action row uses shared controls with accessible labels and tooltips.
 Its delivery menu distinguishes an active-run message from an after-response queue.
-Agent, Design, and Discourse action menus use Radix (the shadcn foundation) for
+Agent and Design action menus use Radix (the shadcn foundation) for
 portals, viewport collision handling, dismissal, and keyboard navigation.
 Pending Agent instructions can be edited or removed until claimed. Editing uses the same text field
 while keeping the unsent draft separate. Cmd/Ctrl+Enter saves an edit; Escape cancels

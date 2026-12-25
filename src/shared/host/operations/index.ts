@@ -4,7 +4,6 @@ import { CONNECTIONS_OPERATIONS } from './connections';
 import { DEBUG_OPERATIONS } from './debug';
 import { DELIVERY_OPERATIONS } from './delivery';
 import { DESIGN_OPERATIONS } from './design';
-import { DISCOURSE_OPERATIONS } from './discourse';
 import { PREVIEW_AGENT_OPERATIONS } from './previewAgent';
 import { PREVIEWS_OPERATIONS } from './previews';
 import { PROGRAMS_OPERATIONS } from './programs';
@@ -28,7 +27,6 @@ export const HOST_OPERATIONS = {
   ...DEBUG_OPERATIONS,
   ...DELIVERY_OPERATIONS,
   ...DESIGN_OPERATIONS,
-  ...DISCOURSE_OPERATIONS,
   ...PREVIEW_AGENT_OPERATIONS,
   ...PREVIEWS_OPERATIONS,
   ...PROGRAMS_OPERATIONS,
@@ -110,5 +108,4 @@ export { SHELL_OPERATIONS } from './shell';
 export { SHARED_TASK_OPERATIONS } from './sharedTasks';
 export { PREVIEW_SECRETS_METHODS, SECRETS_OPERATIONS } from './secrets';
 export { carriesCommandId, hostCallAccess, isHostCall, scopeOfInput, taskIdOf } from './spec';
-export { isDiscourseOperation } from './discourse';
 export type { Access, OperationSpec } from './spec';

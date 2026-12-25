@@ -19,18 +19,18 @@ describe('AppEventBus ownership', () => {
     );
   });
 
-  it('keeps the own scope of a discourse event', () => {
+  it('keeps the own scope of an event about no task', () => {
     const bus = new AppEventBus();
     const listener = vi.fn();
     bus.on(listener);
     bus.emit({
-      type: 'discourse.message.appended',
-      scope: { kind: 'DISCOURSE', conversationId: 'conversation-1' },
-      payload: { messageId: 'message-1' },
+      type: 'connection.updated',
+      scope: { kind: 'APP' },
+      payload: { connectionId: 'connection-1' },
       at: '2026-07-13T00:00:00.000Z'
     });
     expect(listener.mock.calls[0]?.[0]).toMatchObject({
-      scope: { kind: 'DISCOURSE', conversationId: 'conversation-1' }
+      scope: { kind: 'APP' }
     });
   });
 });

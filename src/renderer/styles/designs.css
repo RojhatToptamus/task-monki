@@ -69,7 +69,7 @@
   background: var(--surface);
 }
 
-/* A workspace head (Designs, New Design, Discourse) is one 48px line: the panel
+/* A workspace head (Designs, New Design) is one 48px line: the panel
    toggle, a 15px title with its state beside it, then the actions. */
 .tm-designs-header {
   min-height: var(--h-head);

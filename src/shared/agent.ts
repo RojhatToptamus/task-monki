@@ -44,7 +44,7 @@ export interface AgentRuntimeCapabilities {
   runtimeId: AgentRuntimeId;
   /** Truthful Task Monki execution presets supplied by this runtime adapter. */
   executionPolicy: AgentExecutionPolicyCapability;
-  /** Shared provider-neutral read-only turns used by refinement, review, and Discourse. */
+  /** Shared provider-neutral read-only turns used by refinement, review, and side questions. */
   readOnlyTurns: AgentCapability;
   modelCatalog: AgentModelCatalogCapability;
   activeTurnSteering: AgentCapability;
@@ -291,8 +291,6 @@ export interface TaskManagerAppSettings {
   disabledRuntimeIds: AgentRuntimeId[];
   defaultRuntimeId: AgentRuntimeId;
   agentProfiles: import('./agentProfiles').CustomAgentProfile[];
-  /** Absent until the person sets Discourse defaults. */
-  discourseDefaults?: import('./discourseSettings').DiscourseDefaults;
   defaultModel?: string;
   defaultModelProvider?: AgentModelProviderId;
   defaultReasoningEffort?: string;

@@ -74,8 +74,7 @@ describe('Task Monki development seed data', () => {
         TASK_MANAGER_PROFILE_ROOT: manifest.profileRoot,
         TASK_MANAGER_REPO_PATH: manifest.repositoryPath,
         TASK_MANAGER_WORKTREE_ROOT: manifest.worktreeRoot,
-      TASK_MANAGER_PREVIEW_ROOT: manifest.previewRoot,
-      TASK_MANAGER_DISCOURSE_WORKSPACE_ROOT: manifest.discourseWorkspaceRoot,
+        TASK_MANAGER_PREVIEW_ROOT: manifest.previewRoot,
         TASK_MANAGER_PREVIEW_RECONCILE: '0',
         TASK_MANAGER_DETERMINISTIC_SEED: '1',
         TASK_MANAGER_DEV_SEED_MODE: '1'
@@ -93,14 +92,6 @@ describe('Task Monki development seed data', () => {
       );
 
       for (const scenario of manifest.scenarios) {
-        if (scenario.group === 'discourse') {
-          expect(scenario.conversationId).toBeTruthy();
-          const aggregate = await persistence.discourse.getConversation(
-            scenario.conversationId!
-          );
-          expect(aggregate.conversation.title).toContain(`[seed:${scenario.slug}]`);
-          continue;
-        }
         const task = taskForScenario(manifest, snapshot, scenario.slug);
         expect(task.title).toContain(`[seed:${scenario.slug}]`);
       }
@@ -131,7 +122,6 @@ describe('Task Monki development seed data', () => {
     const runtimeStore = persistence.agentRuntime;
     const taskRuntime = persistence.taskRuntime;
     const before = await store.snapshot();
-    const beforeDiscourse = await persistence.discourse.getConversation('seed-discourse-peer-complete');
     const initialize = vi.fn(async () => undefined);
     const adapter = {
       descriptor: CODEX_RUNTIME_DESCRIPTOR,
@@ -146,8 +136,6 @@ describe('Task Monki development seed data', () => {
       agentRuntimeAdapters: [adapter],
       agentRuntimeStore: runtimeStore,
       taskRuntimeAccess: taskRuntime,
-      discourseStore: persistence.discourse,
-      discourseWorkspaceRoot: manifest.discourseWorkspaceRoot,
       allowAgentNetworkAccess: false,
       agentProviderStartupDisabledReason: disabledReason,
       codexPath: path.join(rootDir, 'missing-codex')
@@ -156,7 +144,6 @@ describe('Task Monki development seed data', () => {
     await service.init();
     try {
       const after = await store.snapshot();
-      expect(await persistence.discourse.getConversation('seed-discourse-peer-complete')).toEqual(beforeDiscourse);
       expect(initialize).not.toHaveBeenCalled();
       await expect(service.getAgentRuntimeCatalog()).resolves.toMatchObject({
         runtimes: [

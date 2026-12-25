@@ -679,7 +679,6 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
       }
     });
     const unsubscribe = host.onEvent((event) => {
-      if (event.scope.kind === 'DISCOURSE') return;
       const selectedDesignId = selectedDesignIdRef.current;
       if (event.scope.kind === 'APP' && event.type === 'projection.updated') {
         designListRefresh.request();

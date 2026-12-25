@@ -62,7 +62,6 @@ describe('mounted Design workspace', () => {
     vi.spyOn(host.ops, 'getAgentRuntimeCatalog').mockResolvedValue({
       defaultRuntimeId: 'codex', runtimes: [designRuntime], models: [designModel], refreshedAt: saved.updatedAt
     });
-    vi.spyOn(host.ops, 'listDiscourseConversations').mockResolvedValue({ conversations: [] });
     vi.spyOn(host.ops, 'listDesigns').mockResolvedValue([project.design]);
     const getDesign = vi.spyOn(host.ops, 'getDesign').mockResolvedValue(project);
     vi.spyOn(host.ops, 'getDesignDraft').mockReturnValue(draftRead);
@@ -128,7 +127,6 @@ describe('mounted Design workspace', () => {
     vi.spyOn(host.ops, 'getAgentRuntimeCatalog').mockResolvedValue({
       defaultRuntimeId: 'codex', runtimes: [designRuntime], models: [designModel], refreshedAt: at
     });
-    vi.spyOn(host.ops, 'listDiscourseConversations').mockResolvedValue({ conversations: [] });
     vi.spyOn(host.ops, 'listDesigns').mockResolvedValue([project.design]);
     const getDesign = vi.spyOn(host.ops, 'getDesign').mockResolvedValue(project);
     vi.spyOn(host.ops, 'getDesignDraft').mockResolvedValue(null);

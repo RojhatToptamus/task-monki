@@ -79,15 +79,15 @@ describe('a host session on a MessagePort', () => {
   it('gives a renderer projected events, and main only those its canvas follows, raw', () => {
     const output: AppUpdateEvent = { type: 'run.output', scope: { kind: 'TASK', taskId: 't' }, payload: { text: 'secret output' }, at };
     const preview: AppUpdateEvent = { type: 'preview.updated', scope: { kind: 'TASK', taskId: 't' }, previewGenerationId: 'g', payload: { state: 'STOPPED' }, at };
-    const delta: AppUpdateEvent = { type: 'discourse.delta', scope: { kind: 'DISCOURSE', conversationId: 'c', jobId: 'j' }, payload: { text: 'bounded delta' }, at };
+    const design: AppUpdateEvent = { type: 'design.updated', scope: { kind: 'DESIGN', designId: 'd' }, payload: { revision: 2 }, at };
 
     const renderer = serve({});
-    for (const event of [output, preview, delta]) renderer.events.emit(event);
+    for (const event of [output, preview, design]) renderer.events.emit(event);
     const rendered = renderer.port.posted.filter((frame) => frame.t === 'event').map((frame) => (frame as { event: AppUpdateEvent }).event);
-    expect(rendered.map((event) => [event.type, event.payload])).toEqual([['run.output', null], ['preview.updated', null], ['discourse.delta', { text: 'bounded delta' }]]);
+    expect(rendered.map((event) => [event.type, event.payload])).toEqual([['run.output', null], ['preview.updated', null], ['design.updated', { revision: 2 }]]);
 
     const shell = serve({}, 'shell');
-    for (const event of [output, preview, delta]) shell.events.emit(event);
+    for (const event of [output, preview, design]) shell.events.emit(event);
     expect(shell.port.posted.filter((frame) => frame.t === 'event')).toEqual([{ t: 'event', event: preview }]);
   });
 

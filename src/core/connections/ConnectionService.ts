@@ -219,7 +219,7 @@ export class ConnectionService {
    * source, as a session stores it; none for the own login, or where none is chosen. One that no
    * longer exists is named as it is, and its turn is refused: nothing falls back.
    */
-  activeConnectionOf(runtimeId: string): string | undefined {
+  private activeConnectionOf(runtimeId: string): string | undefined {
     return storedConnectionId(runtimeId, this.active[runtimeId]);
   }
 

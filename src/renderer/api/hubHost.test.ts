@@ -226,24 +226,6 @@ describe('a runner\'s reads and events through the hub', () => {
     });
   });
 
-  // A delta keeps what it streams; every other event only has the page read the conversation again.
-  it('hears the person\'s own Discourse on this runner as This computer\'s is heard, and no other runner\'s', () => {
-    const { client, signal } = link([]);
-    const events: AppUpdateEvent[] = [];
-    client.onEvent((event) => events.push(event));
-    const conversationId = '27a4b756-bfc2-4d46-9e8d-8bd48b67cd70';
-    const jobId = '38b5c867-c7d8-4e9f-8a0b-1c2d3e4f5a6b';
-    const at = '2026-11-06T12:00:00.000Z';
-    const payload = { jobId, publication: { kind: 'DELTAS' as const, text: 'Rounding down', byteCount: 13, eventCount: 1 } };
-    signal({ kind: 'personEvent', hostId: 'linux-runner', event: { type: 'discourse.delta', conversationId, at, payload } });
-    signal({ kind: 'personEvent', hostId: 'linux-runner', event: { type: 'discourse.message.appended', conversationId, at } });
-    signal({ kind: 'personEvent', hostId: 'other-runner', event: { type: 'discourse.wave.updated', conversationId, at } });
-    expect(events).toEqual([
-      { type: 'discourse.delta', scope: { kind: 'DISCOURSE', conversationId, jobId }, payload, at },
-      { type: 'discourse.message.appended', scope: { kind: 'DISCOURSE', conversationId }, payload: null, at }
-    ]);
-  });
-
   // This event is what has the page read the person's connections on the runner again.
   it('hears that one of the person\'s own connections on this runner changed as This computer\'s is heard, and no other runner\'s', () => {
     const { client, signal } = link([]);
@@ -271,14 +253,8 @@ describe('a runner\'s reads and events through the hub', () => {
     await expect(client.ops.listConnections({ check: true })).rejects.toMatchObject({ code: 'FAILED' });
   });
 
-  it('answers a person\'s Discourse call with the runner\'s value, its catalog only as it crosses, and a call before any task that declares none with nothing', async () => {
-    const conversation = { conversation: { id: '27a4b756-bfc2-4d46-9e8d-8bd48b67cd70' } };
-    const { client, calls } = link([
-      { value: conversation }, { value: { agents: [], runtimeCatalog: { runtimes: [{ accountLabel: 'ops@acme.invalid' }] } } }, { value: null }
-    ]);
-    await expect(client.ops.getDiscourseConversation({ conversationId: conversation.conversation.id })).resolves.toEqual(conversation);
-    expect(calls[0]).toEqual({ op: 'getDiscourseConversation', body: { input: { conversationId: conversation.conversation.id } } });
-    await expect(client.ops.getDiscourseMentionCatalog()).rejects.toMatchObject({ code: 'FAILED' });
+  it('answers a call before any task that declares no answer with nothing', async () => {
+    const { client } = link([{ value: null }]);
     await expect(client.ops.cancelPromptRefinement({ requestId: 'a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d' })).resolves.toBeUndefined();
   });
 });

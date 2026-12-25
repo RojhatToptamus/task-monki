@@ -1,7 +1,6 @@
 import { REQUEST_STATUSES, TASK_EVENT_TYPES, type RequestStatus, type TaskEventType } from '../collab/domain';
 import type { AgentRuntimeDescriptor } from '../agent';
 import { RUN_OUTPUT_EVENT_MAX_BYTES } from '../contracts';
-import { DISCOURSE_LIMITS } from '../discourse';
 import { GIT_HOST_CONDITIONS, type GitHostCondition } from '../gitHost';
 import { type RunnerSealKey } from '../seal';
 import type { HostErrorCode } from './errors';
@@ -48,52 +47,16 @@ export interface SharedTaskEvent {
   at: string;
 }
 
-/** The events of a person's own Discourse a runner sends them through its hub. */
-export const DISCOURSE_PERSON_EVENT_TYPES = [
-  'discourse.summary.updated', 'discourse.message.appended', 'discourse.wave.updated', 'discourse.job.updated', 'discourse.delta'
-] as const;
-export type DiscoursePersonEventType = (typeof DISCOURSE_PERSON_EVENT_TYPES)[number];
 /**
- * Every event a runner sends one person through its hub: their own Discourse's, and that one
- * of their own connections on the runner changed.
+ * An event for one person alone, sent to them through the hub: one of their own connections on the
+ * runner changed. An invalidation with the connection's id alone, after which the person's page reads
+ * their connections again. The hub passes it to that person while they are a member of the runner's
+ * team, whatever they read; it is never kept or replayed.
  */
-export const PERSON_EVENT_TYPES = [...DISCOURSE_PERSON_EVENT_TYPES, 'connection.updated'] as const;
-
-/** What an agent of a conversation wrote since the last delta, or all of it so far, within one contribution's size. */
-export interface DiscourseDeltaPayload {
-  jobId: string;
-  publication:
-    | { kind: 'DELTAS'; text: string; byteCount: number; eventCount: number }
-    | { kind: 'SNAPSHOT'; text: string; byteCount: number; truncated: boolean };
-}
-
-/**
- * An event of one person's own conversation, for them alone: which conversation, what moved
- * and when. Only a delta carries what changed, which the page shows as it streams; every other event
- * is an invalidation, and the page reads the conversation again. Never kept or replayed: after a
- * reconnect the page reads the conversation again.
- */
-export type DiscoursePersonEvent =
-  | { type: Exclude<DiscoursePersonEventType, 'discourse.delta'>; conversationId: string; at: string }
-  | { type: 'discourse.delta'; conversationId: string; at: string; payload: DiscourseDeltaPayload };
-
-/**
- * One of a person's own connections on the runner changed: an invalidation with the
- * connection's id alone, after which the person's page reads their connections again. The hub
- * passes it to that person while they are a member of the runner's team, whatever they read.
- */
-export interface ConnectionPersonEvent {
+export interface PersonEvent {
   type: 'connection.updated';
   connectionId: string;
   at: string;
-}
-
-/** An event for one person alone: of their own Discourse, or of their own connections. */
-export type PersonEvent = DiscoursePersonEvent | ConnectionPersonEvent;
-
-/** Whether a person's event is of their Discourse, which a conversation's page applies. */
-export function isDiscoursePersonEvent(event: PersonEvent): event is DiscoursePersonEvent {
-  return event.type !== 'connection.updated';
 }
 
 /** Whether a runner keeps people's own API keys: only with an agent user, and only with a keystore password. */
@@ -192,35 +155,13 @@ export function parseSharedTaskEvent(value: unknown): SharedTaskEvent {
   return event as unknown as SharedTaskEvent;
 }
 
-/**
- * Checks an event for one person: of their own Discourse, its conversation, type and time, and a
- * delta's text within one contribution; of their own connection, its id and time.
- */
+/** Checks an event for one person: of their own connection, its id and time. */
 export function parsePersonEvent(value: unknown): PersonEvent {
   const event = record(value, 'a person\'s event');
-  const type = oneOf(event.type, PERSON_EVENT_TYPES, 'type');
-  if (type === 'connection.updated') {
-    exactKeys(event, ['type', 'connectionId', 'at'], [], 'a person\'s event');
-    uuid(event, 'connectionId');
-    timestamp(event, 'at');
-    return event as unknown as PersonEvent;
-  }
-  exactKeys(event, ['type', 'conversationId', 'at', ...(type === 'discourse.delta' ? ['payload'] : [])], [], 'a person\'s event');
-  uuid(event, 'conversationId');
+  oneOf(event.type, ['connection.updated'] as const, 'type');
+  exactKeys(event, ['type', 'connectionId', 'at'], [], 'a person\'s event');
+  uuid(event, 'connectionId');
   timestamp(event, 'at');
-  if (type !== 'discourse.delta') return event as unknown as PersonEvent;
-  const payload = record(event.payload, 'payload');
-  exactKeys(payload, ['jobId', 'publication'], [], 'payload');
-  uuid(payload, 'jobId');
-  const publication = record(payload.publication, 'publication');
-  const kind = oneOf(publication.kind, ['DELTAS', 'SNAPSHOT'] as const, 'publication.kind');
-  exactKeys(publication, ['kind', 'text', 'byteCount', kind === 'DELTAS' ? 'eventCount' : 'truncated'], [], 'publication');
-  if (typeof publication.text !== 'string' || new TextEncoder().encode(publication.text).byteLength > DISCOURSE_LIMITS.maxAgentContributionBytes) {
-    fail('publication.text must be at most one contribution');
-  }
-  counter(publication, 'byteCount', 0);
-  if (kind === 'DELTAS') counter(publication, 'eventCount', 1);
-  else if (typeof publication.truncated !== 'boolean') fail('publication.truncated must be a boolean');
   return event as unknown as PersonEvent;
 }
 

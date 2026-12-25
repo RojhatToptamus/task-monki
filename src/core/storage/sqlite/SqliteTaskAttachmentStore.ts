@@ -413,7 +413,7 @@ export class SqliteTaskAttachmentStore {
         await this.database.read((reader) =>
           reader.all<{ storage_key: string }>(
             `SELECT storage_key FROM managed_files
-             WHERE domain IN ('TASK', 'DISCOURSE') AND role IN ('ATTACHMENT', 'STAGED_ATTACHMENT')`
+             WHERE domain = 'TASK' AND role IN ('ATTACHMENT', 'STAGED_ATTACHMENT')`
           ).map((row) => row.storage_key)
         )
       );
@@ -472,7 +472,7 @@ export class SqliteTaskAttachmentStore {
     const used = await this.database.read((reader) => reader.get<{ bytes: number | bigint }>(
       `SELECT coalesce(sum(byte_count), 0) AS bytes
        FROM managed_files
-       WHERE domain IN ('TASK', 'DISCOURSE') AND role IN ('ATTACHMENT', 'STAGED_ATTACHMENT') AND state = 'LIVE'`
+       WHERE domain = 'TASK' AND role IN ('ATTACHMENT', 'STAGED_ATTACHMENT') AND state = 'LIVE'`
     ));
     if (Number(used?.bytes ?? 0) + additionalBytes > this.quota) {
       throw new AttachmentStoreError(
@@ -527,7 +527,7 @@ export class SqliteTaskAttachmentStore {
   }
 }
 
-export function loadDraftFromReader(reader: SqlReader, draftId: string): DraftWithReferences {
+function loadDraftFromReader(reader: SqlReader, draftId: string): DraftWithReferences {
   const draft = reader.get<DraftRow>(
     'SELECT id, created_at, updated_at FROM attachment_drafts WHERE id = ?',
     [draftId]
@@ -577,10 +577,9 @@ export function deleteUnownedDraftAttachments(transaction: AppDatabaseTransactio
   return draftIds.flatMap((draftId) => {
     const unowned = transaction.get<{ id: string }>(
       `SELECT id FROM attachment_drafts WHERE id = ?
-         AND NOT EXISTS (SELECT 1 FROM discourse_drafts WHERE json_extract(payload_json, '$.attachmentDraftId') = ?)
          AND NOT EXISTS (SELECT 1 FROM design_drafts WHERE attachment_draft_id = ?)
          AND NOT EXISTS (SELECT 1 FROM chats WHERE json_extract(payload_json, '$.draftAttachmentId') = ?)`,
-      [draftId, draftId, draftId, draftId]
+      [draftId, draftId, draftId]
     );
     return unowned ? deleteAttachmentDraftRecords(transaction, draftId) : [];
   });
@@ -595,17 +594,6 @@ function deleteAttachmentDraftRecords(transaction: AppDatabaseTransaction, draft
     transaction.run('DELETE FROM managed_files WHERE id = ?', [stagedManagedFileId(record.id)]);
   }
   return draft.references.map(({ reference }) => reference.storageKey);
-}
-
-/** Transfers immutable staged bytes in the same transaction that admits their message. */
-export function adoptDiscourseAttachmentDraft(transaction: AppDatabaseTransaction, draftId: string, messageId: string): import('../../../shared/attachments').AttachmentDescriptor[] {
-  const draft = loadDraftFromReader(transaction, draftId);
-  for (const { record } of draft.references) {
-    transaction.run(`UPDATE managed_files SET domain = 'DISCOURSE', owner_id = ?, role = 'ATTACHMENT' WHERE id = ?`, [messageId, stagedManagedFileId(record.id)]);
-  }
-  transaction.run('DELETE FROM staged_attachments WHERE draft_id = ?', [draftId]);
-  transaction.run('DELETE FROM attachment_drafts WHERE id = ?', [draftId]);
-  return draft.snapshot.attachments.map(({ draftId: _draftId, clientToken: _clientToken, ...record }) => record);
 }
 
 function insertManagedFile(

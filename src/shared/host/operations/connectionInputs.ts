@@ -11,7 +11,7 @@ import {
 } from '../../connections';
 import { SEAL_CHALLENGE, type SealChallenge } from '../../seal';
 import { counter, exactKeys, fail, isUuid, oneOf, record, runtimeId, timestamp } from '../validation';
-import { modelEntry } from './discourseInputs';
+import { modelEntry } from './runtimeChoices';
 
 /**
  * What crosses back for a person's own connections on a runner: an answer is shown only in the shapes

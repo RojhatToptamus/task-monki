@@ -299,7 +299,7 @@ describe('Codex permission profile', () => {
   );
 });
 
-describe('Codex Discourse read-only permission scope', () => {
+describe('Codex read-only permission scope', () => {
   it('hashes an order-independent bounded multi-root scope', async () => {
     const root = await testDirectory('task-monki-codex-scope-');
     const firstPath = path.join(root, 'first');
@@ -314,13 +314,13 @@ describe('Codex Discourse read-only permission scope', () => {
     const attachment = await fs.realpath(attachmentPath);
 
     const profile = await codexReadOnlyScopeProfile({
-      sessionId: 'session-discourse',
+      sessionId: 'session-read-only',
       scope: { primaryCwd: first, readOnlyRoots: [second, first] },
       attachmentPaths: [attachment],
       reasoningEffort: 'high'
     });
     const reordered = await codexReadOnlyScopeProfile({
-      sessionId: 'session-discourse',
+      sessionId: 'session-read-only',
       scope: { primaryCwd: first, readOnlyRoots: [first, second] },
       attachmentPaths: [attachment],
       reasoningEffort: 'high'
@@ -380,16 +380,16 @@ describe('Codex Discourse read-only permission scope', () => {
     const primary = await fs.realpath(primaryPath);
     const nested = await fs.realpath(nestedPath);
     await expect(codexReadOnlyScopeProfile({
-      sessionId: 'session-discourse',
+      sessionId: 'session-read-only',
       scope: { primaryCwd: primary, readOnlyRoots: [path.parse(primary).root] }
     })).rejects.toThrow('filesystem root or home');
     await expect(codexReadOnlyScopeProfile({
-      sessionId: 'session-discourse',
+      sessionId: 'session-read-only',
       scope: { primaryCwd: primary, readOnlyRoots: [nested] }
     })).rejects.toThrow('must not overlap');
 
     const profile = await codexReadOnlyScopeProfile({
-      sessionId: 'session-discourse',
+      sessionId: 'session-read-only',
       scope: { primaryCwd: primary, readOnlyRoots: [] }
     });
     const evidence = {

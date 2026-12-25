@@ -58,7 +58,6 @@ describe('ApplicationPersistence', () => {
     await Promise.all([
       persistence.tasks.init(),
       persistence.agentRuntime.init(),
-      persistence.discourse.init(),
       persistence.designDrafts.init(),
       persistence.settings.get()
     ]);

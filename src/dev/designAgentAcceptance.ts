@@ -595,7 +595,6 @@ async function createDesignHost(root: string, defaultRuntimeId: string): Promise
     service: ({ persistence }) => ({
       agentCwd: root,
       defaultAgentRuntimeId: defaultRuntimeId,
-      discourseWorkspaceRoot: path.join(root, 'discourse-workspaces'),
       worktreeRoot: path.join(root, 'normal-worktrees'),
       previewEnabled: true,
       allowCandidateDesignModels: true,

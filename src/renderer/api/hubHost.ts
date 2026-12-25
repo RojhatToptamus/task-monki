@@ -2,7 +2,7 @@ import type { AttachmentContent, StageTaskAttachmentBatchRequest } from '../../s
 import type { AppUpdateEvent, RunOutputPayload } from '../../shared/contracts';
 import type { ConnectionUpdatedPayload } from '../../shared/connections';
 import {
-  COMMAND_REJECTIONS, isDiscoursePersonEvent, type CommandOutcome, type CommandRejection, type ConnectionPersonEvent, type DiscoursePersonEvent, type PersonEvent
+  COMMAND_REJECTIONS, type CommandOutcome, type CommandRejection, type PersonEvent
 } from '../../shared/host/hubLink';
 import {
   HOST_OPERATIONS,
@@ -151,8 +151,7 @@ export function createHubHostLink(input: {
       return;
     }
     if (signal.kind === 'personEvent') {
-      // The person's own conversation on this runner moved: its page applies a delta, and reads it again
-      // otherwise. One of their own connections there changed: their connections are read again.
+      // One of the person's own connections on this runner changed: their connections are read again.
       if (signal.hostId !== hostId) return;
       const event = personAppEvent(signal.event);
       for (const listener of eventListeners) listener(event);
@@ -190,8 +189,8 @@ export function createHubHostLink(input: {
       const answer = await post(op, { input: value }, spec.kind === 'query' ? as?.signal : undefined);
       const read = 'value' in answer ? answer.value : undefined;
       // What crosses is checked here again, as the hub checked it (a Design's view by its bound); a
-      // read that declares no check is the runner's projection, as is a person's own Discourse; a
-      // call before any task that declares none answers nothing.
+      // read that declares no check is the runner's projection; a call before any task that declares
+      // none answers nothing.
       const result = spec.remote!.result;
       if (!result) return hostCallAccess(spec) === 'create' ? undefined : read;
       try {
@@ -286,35 +285,16 @@ export function createHubHostLink(input: {
   };
 }
 
-/** An event for the person alone on a runner, as the page hears This computer's: of their Discourse, or of their connections. */
-export function personAppEvent(event: PersonEvent): AppUpdateEvent {
-  return isDiscoursePersonEvent(event) ? discourseEvent(event) : connectionEvent(event);
-}
-
 /**
  * That one of the person's own connections on a runner changed, as This computer's
  * `ConnectionService` says it of its own: an invalidation under the app's scope, after which the page
  * reads the person's connections on that runner again. It names the connection and nothing else.
  */
-export function connectionEvent(event: ConnectionPersonEvent): AppUpdateEvent {
+export function personAppEvent(event: PersonEvent): AppUpdateEvent {
   return {
     type: 'connection.updated',
     scope: { kind: 'APP' },
     payload: { connectionId: event.connectionId } satisfies ConnectionUpdatedPayload,
-    at: event.at
-  };
-}
-
-/**
- * An event of the person's own conversation on a runner, as the page hears This computer's:
- * `discourse.*` under `discourse:<conversation>`, a delta with what it streams, every other event an
- * invalidation that has the page read the conversation again.
- */
-export function discourseEvent(event: DiscoursePersonEvent): AppUpdateEvent {
-  return {
-    type: event.type,
-    scope: { kind: 'DISCOURSE', conversationId: event.conversationId, ...(event.type === 'discourse.delta' ? { jobId: event.payload.jobId } : {}) },
-    payload: event.type === 'discourse.delta' ? event.payload : null,
     at: event.at
   };
 }

@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type Board, type CreateBoardRequest } from '../../shared/contracts';
-import { serves } from '../api/hostClient';
 import { unanswered } from '../api/hubHost';
 import { hubStores } from '../api/hubPreferences';
 import type { AppPlace, Appearance, Platform, Preferences, SavedViews } from '../api/platform/platform';
-import { discourseRunners } from '../model/discourseHosts';
 import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
 import { AppFrame } from './AppFrame';
-import { BoardIcon, DesignIcon, DiscourseIcon, InboxIcon, PlusIcon, RailItem, SettingsIcon } from './AppNavigation';
+import { BoardIcon, DesignIcon, InboxIcon, PlusIcon, RailItem, SettingsIcon } from './AppNavigation';
 import { DesignsPage } from './DesignsPage';
-import { DiscoursePage } from './DiscoursePage';
 import { BoardEditorModal } from './AppOverlays';
 import { LocalWorkspaceLoader } from './local/LocalWorkspaceLoader';
 import { LocalRailItems } from './local/LocalRail';
@@ -125,9 +122,6 @@ function useAppearance(preferences: Preferences | undefined): [Appearance | unde
  * lists, New task, Settings and the task page, over the platform `main.tsx` built. This computer's
  * workspace is mounted only where the platform has This computer; the rest never calls its host.
  */
-/** The titles of This computer's own pages, which keep their heads while its engine is not ready. */
-const LOCAL_VIEW_TITLES = { designs: 'Designs', previews: 'Previews', discourse: 'Discourse' } as const;
-
 export function App({ platform }: { platform: Platform }) {
   const { hub } = platform;
   const localHostId = platform.local?.host.facts.hostId;
@@ -532,7 +526,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const ownPage = (title: string | undefined, content: ReactNode) => (
     <main className="tm-main">{title ? <PageHead title={title} /> : null}<div className="tm-engine-page">{content}</div></main>
   );
-  // Designs and Discourse keep their list rail's head, where their title always stands.
+  // Designs keeps its list rail's head, where its title always stands.
   const ownWorkspace = (title: string, content: ReactNode) => (
     <main className="tm-main">
       <div className="tm-engine-workspace">
@@ -550,12 +544,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   // Designs where a host offers them: This computer, or a runner of the person's team.
   const runnersOfferDesigns = Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
   const offersDesigns = Boolean(local) || runnersOfferDesigns;
-  // Discourse where a host offers it: This computer, or a runner of the person's team that serves it
-  // to a member who reads there.
-  const discourseRunnerPlaces = useMemo(() => (session && serves({ kind: 'runner' }, 'listDiscourseConversations')
-    ? discourseRunners({ runners: session.runners, tasks: session.tasks, memberships: session.member?.memberships ?? [] }) : []), [session]);
-  const runnersOfferDiscourse = discourseRunnerPlaces.length > 0;
-  const offersDiscourse = Boolean(local) || runnersOfferDiscourse;
   const rail = (
     <>
       <RailItem label="Inbox" icon={<InboxIcon />} count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
@@ -565,10 +553,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
           onClick={local ? local.rail.showDesigns : () => shared.showView('designs')} />
       ) : null}
       {local ? <LocalRailItems navigation={{ view, openTask, showView: shared.showView }} /> : null}
-      {offersDiscourse ? (
-        <RailItem label="Discourse" icon={<DiscourseIcon />} count={local?.rail.discourseCount ?? 0} countNoun="conversation"
-          active={showsView && view === 'discourse'} onClick={() => shared.showView('discourse')} />
-      ) : null}
       <div className="tm-rail__spacer" />
       {local?.railNotice}
       <RailItem
@@ -645,14 +629,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       covered={Boolean(shared.boardEditor) || shared.taskModalOpen || shared.newTaskOpen || Boolean(local?.modalOpen)}
       fallbackFocusRef={refs.appRootRef}
     />
-  ) : view === 'discourse' && offersDiscourse && (!engine || runnersOfferDiscourse) ? (
-    <DiscoursePage
-      {...(local?.discourse && !engine ? { local: local.discourse } : {})}
-      {...(session ? { session } : {})}
-      runners={discourseRunnerPlaces}
-    />
   ) : isLocalView(view) && local && engine ? (
-    view === 'previews' ? ownPage('Previews', engine.content) : ownWorkspace(LOCAL_VIEW_TITLES[view], engine.content)
+    view === 'previews' ? ownPage('Previews', engine.content) : ownWorkspace('Designs', engine.content)
   ) : view === 'previews' && local ? (
     local.page(view)
   ) : (

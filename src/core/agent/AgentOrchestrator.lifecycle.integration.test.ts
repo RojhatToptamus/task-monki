@@ -135,26 +135,15 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     const prepared = await orchestrator.prepareTurn({
       sessionId: 'prompt-failure-session',
       runId: 'prompt-failure-run',
-      owner: {
-        kind: 'DISCOURSE',
-        conversationId: 'prompt-failure-conversation',
-        stableParticipantId: 'prompt-failure-participant'
-      },
-      scope: {
-        kind: 'DISCOURSE',
-        conversationId: 'prompt-failure-conversation',
-        waveId: 'prompt-failure-wave',
-        jobId: 'prompt-failure-job',
-        contextSnapshotId: 'prompt-failure-context',
-        attemptId: 'prompt-failure-attempt'
-      },
+      owner: { kind: 'PROMPT_REFINEMENT', requestId: 'prompt-failure-request' },
+      scope: { kind: 'PROMPT_REFINEMENT', requestId: 'prompt-failure-request' },
       runtimeId: 'codex',
       model: 'test-model',
-      purpose: 'DISCOURSE_ANSWER',
+      purpose: 'PROMPT_REFINEMENT',
       generationKey: 'prompt-failure-generation',
       executionContext,
       prompt: 'This prompt must be verified before delivery intent.',
-      priority: 'DISCOURSE_RESPONSE',
+      priority: 'TASK_FOREGROUND',
       clientOperationId: 'prepare-local-prompt-failure',
       createdAt: '2026-07-13T00:00:00.000Z'
     });
@@ -248,118 +237,76 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     });
   });
 
-  it('starts on-demand runtimes that own persisted Discourse and refinement work', async () => {
+  it('starts every on-demand runtime that owns persisted read-only work', async () => {
     const dir = await testDirectory('task-monki-owner-neutral-runtime-recovery-');
     const workspace = path.join(dir, 'workspace');
     await fs.mkdir(workspace);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
     const runtime = bindTaskRuntime(store);
     const codex = new Phase4Adapter(runtime.task);
-    const discourseRuntime = new Phase4Adapter(runtime.task, {
+    const onDemand = (id: string) => new Phase4Adapter(runtime.task, {
       ...CODEX_RUNTIME_DESCRIPTOR,
-      id: 'grok-acp',
+      id,
       displayName: 'Grok ACP',
       startupPolicy: 'ON_DEMAND'
     });
-    const refinementRuntime = new Phase4Adapter(runtime.task, {
-      ...CODEX_RUNTIME_DESCRIPTOR,
-      id: 'cursor-acp',
-      displayName: 'Grok ACP',
-      startupPolicy: 'ON_DEMAND'
-    });
-    const registry = new AgentRuntimeRegistry(
-      [codex, discourseRuntime, refinementRuntime],
-      'codex'
-    );
+    const grok = onDemand('grok-acp');
+    const cursor = onDemand('cursor-acp');
+    const registry = new AgentRuntimeRegistry([codex, grok, cursor], 'codex');
     const beforeRestart = new AgentOrchestrator(
       store,
       runtime.store,
       new AppEventBus(),
       registry
     );
-    const settings = (runtimeId: string) => ({
-      runtimeId,
-      model: 'test-model',
-      sandbox: 'READ_ONLY' as const,
-      approvalPolicy: 'NEVER' as const,
-      networkAccess: false
-    });
-    const contextFor = (adapter: Phase4Adapter, runtimeId: string, sessionId: string) =>
-      adapter.buildExecutionContext!({
+    const start = async (adapter: Phase4Adapter, runtimeId: string) => {
+      const sessionId = `${runtimeId}-session`;
+      const requestId = `${runtimeId}-request`;
+      const executionContext = await adapter.buildExecutionContext!({
         sessionId,
         primaryCwd: workspace,
         readRoots: [{ canonicalPath: workspace, kind: 'EMPTY_MANAGED' as const }],
-        modelSettings: settings(runtimeId),
+        modelSettings: {
+          runtimeId,
+          model: 'test-model',
+          sandbox: 'READ_ONLY' as const,
+          approvalPolicy: 'NEVER' as const,
+          networkAccess: false
+        },
         clientOperationId: `context:${sessionId}`,
         attachments: []
       });
-    const discourseContext = await contextFor(
-      discourseRuntime,
-      'grok-acp',
-      'discourse-session'
-    );
-    const discourse = await beforeRestart.prepareTurn({
-      sessionId: 'discourse-session',
-      runId: 'discourse-run',
-      owner: {
-        kind: 'DISCOURSE',
-        conversationId: 'conversation-1',
-        stableParticipantId: 'participant-1'
-      },
-      scope: {
-        kind: 'DISCOURSE',
-        conversationId: 'conversation-1',
-        waveId: 'wave-1',
-        jobId: 'job-1',
-        contextSnapshotId: 'context-1',
-        attemptId: 'attempt-1'
-      },
-      runtimeId: 'grok-acp',
-      model: 'test-model',
-      purpose: 'DISCOURSE_ANSWER',
-      generationKey: 'discourse-generation',
-      executionContext: discourseContext,
-      prompt: 'Recover this participant turn.',
-      priority: 'DISCOURSE_RESPONSE',
-      clientOperationId: 'prepare-discourse-recovery',
-      createdAt: '2026-07-13T00:00:00.000Z'
-    });
-    await beforeRestart.startPreparedTurnNow(
-      discourse.queueEntry.id,
-      'start-discourse-recovery'
-    );
-    const refinementContext = await contextFor(
-      refinementRuntime,
-      'cursor-acp',
-      'refinement-session'
-    );
-    const refinement = await beforeRestart.prepareTurn({
-      sessionId: 'refinement-session',
-      runId: 'refinement-run',
-      owner: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' },
-      scope: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' },
-      runtimeId: 'cursor-acp',
-      model: 'test-model',
-      purpose: 'PROMPT_REFINEMENT',
-      generationKey: 'refinement-generation',
-      executionContext: refinementContext,
-      prompt: 'Recover this refinement turn.',
-      priority: 'TASK_FOREGROUND',
-      clientOperationId: 'prepare-refinement-recovery',
-      createdAt: '2026-07-13T00:00:00.000Z'
-    });
-    await beforeRestart.startPreparedTurnNow(
-      refinement.queueEntry.id,
-      'start-refinement-recovery'
-    );
+      const prepared = await beforeRestart.prepareTurn({
+        sessionId,
+        runId: `${runtimeId}-run`,
+        owner: { kind: 'PROMPT_REFINEMENT', requestId },
+        scope: { kind: 'PROMPT_REFINEMENT', requestId },
+        runtimeId,
+        model: 'test-model',
+        purpose: 'PROMPT_REFINEMENT',
+        generationKey: `${runtimeId}-generation`,
+        executionContext,
+        prompt: 'Recover this refinement turn.',
+        priority: 'TASK_FOREGROUND',
+        clientOperationId: `prepare-${runtimeId}-recovery`,
+        createdAt: '2026-07-13T00:00:00.000Z'
+      });
+      await beforeRestart.startPreparedTurnNow(
+        prepared.queueEntry.id,
+        `start-${runtimeId}-recovery`
+      );
+      return prepared;
+    };
+    const onGrok = await start(grok, 'grok-acp');
+    const onCursor = await start(cursor, 'cursor-acp');
     await expect(runtime.store.snapshot()).resolves.toMatchObject({
       sessions: expect.arrayContaining([
-        expect.objectContaining({ id: discourse.session.id, runtimeId: 'grok-acp' }),
-        expect.objectContaining({ id: refinement.session.id, runtimeId: 'cursor-acp' })
+        expect.objectContaining({ id: onGrok.session.id, runtimeId: 'grok-acp' }),
+        expect.objectContaining({ id: onCursor.session.id, runtimeId: 'cursor-acp' })
       ]),
       runs: expect.arrayContaining([
-        expect.objectContaining({ id: discourse.run.id, status: 'RUNNING' }),
-        expect.objectContaining({ id: refinement.run.id, status: 'RUNNING' })
+        expect.objectContaining({ id: onGrok.run.id, status: 'RUNNING' }),
+        expect.objectContaining({ id: onCursor.run.id, status: 'RUNNING' })
       ])
     });
 
@@ -372,22 +319,19 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     await restarted.initialize();
 
     expect(codex.initializeCount).toBe(1);
-    expect(discourseRuntime.initializeCount).toBe(1);
-    expect(refinementRuntime.initializeCount).toBe(1);
-    await expect(runtime.store.getRun(discourse.run.id)).resolves.toMatchObject({
-      owner: { kind: 'DISCOURSE' },
-      status: 'RUNNING'
-    });
-    await expect(runtime.store.getRun(refinement.run.id)).resolves.toMatchObject({
-      owner: { kind: 'PROMPT_REFINEMENT' },
-      status: 'RUNNING'
-    });
+    expect(grok.initializeCount).toBe(1);
+    expect(cursor.initializeCount).toBe(1);
+    for (const { run } of [onGrok, onCursor]) {
+      await expect(runtime.store.getRun(run.id)).resolves.toMatchObject({
+        owner: { kind: 'PROMPT_REFINEMENT' },
+        status: 'RUNNING'
+      });
+    }
   });
 
-  // No provider process is left to take an interrupt for such a turn, and its lease would keep the
-  // Discourse scheduler shut.
-  it('ends a conversation\'s turn whose process ended, at startup or by a stop, and settles its lease', async () => {
-    const dir = await testDirectory('task-monki-discourse-ended-turn-');
+  // No screen offers to recover such a turn, and its lease would hold the scheduler's capacity.
+  it('ends a refinement whose process ended at startup, and leaves no record or lease of it', async () => {
+    const dir = await testDirectory('task-monki-refinement-ended-turn-');
     const workspace = path.join(dir, 'workspace');
     await fs.mkdir(workspace);
     const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
@@ -395,39 +339,53 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     const codex = new Phase4Adapter(runtime.task);
     const registry = new AgentRuntimeRegistry([codex], 'codex');
     const before = new AgentOrchestrator(store, runtime.store, new AppEventBus(), registry);
-    const start = async (index: number) => {
-      const sessionId = `discourse-session-${index}`;
-      const executionContext = await codex.buildExecutionContext!({ sessionId, primaryCwd: workspace,
-        readRoots: [{ canonicalPath: workspace, kind: 'EMPTY_MANAGED' as const }],
-        modelSettings: { runtimeId: 'codex', model: 'test-model', sandbox: 'READ_ONLY', approvalPolicy: 'NEVER', networkAccess: false },
-        clientOperationId: `context:${sessionId}`, attachments: [] });
-      const prepared = await before.prepareTurn({ sessionId, runId: `discourse-run-${index}`,
-        owner: { kind: 'DISCOURSE', conversationId: `conversation-${index}`, stableParticipantId: 'participant-1' },
-        scope: { kind: 'DISCOURSE', conversationId: `conversation-${index}`, waveId: 'wave-1', jobId: 'job-1', contextSnapshotId: 'context-1', attemptId: 'attempt-1' },
-        runtimeId: 'codex', model: 'test-model', purpose: 'DISCOURSE_ANSWER', generationKey: `generation-${index}`, executionContext,
-        prompt: 'Answer.', priority: 'DISCOURSE_RESPONSE', clientOperationId: `prepare-${index}`, createdAt: '2026-07-13T00:00:00.000Z' });
-      await before.startPreparedTurnNow(prepared.queueEntry.id, `start-${index}`);
-      return prepared;
-    };
-    const cutOff = await start(1);
-    const stopped = await start(2);
-    const recoveryRequired = async (runId: string) => {
-      const run = (await runtime.store.getRun(runId))!;
-      await runtime.store.updateRun(runId, run.recordRevision, { status: 'RECOVERY_REQUIRED', recoveryState: 'REQUIRES_USER_ACTION' }, `recovery:${runId}`);
-    };
-    await recoveryRequired(cutOff.run.id);
+    const sessionId = 'refinement-session';
+    const executionContext = await codex.buildExecutionContext!({ sessionId, primaryCwd: workspace,
+      readRoots: [{ canonicalPath: workspace, kind: 'EMPTY_MANAGED' as const }],
+      modelSettings: { runtimeId: 'codex', model: 'test-model', sandbox: 'READ_ONLY', approvalPolicy: 'NEVER', networkAccess: false },
+      clientOperationId: `context:${sessionId}`, attachments: [] });
+    const prepared = await before.prepareTurn({ sessionId, runId: 'refinement-run',
+      owner: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' }, scope: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' },
+      runtimeId: 'codex', model: 'test-model', purpose: 'PROMPT_REFINEMENT', generationKey: 'generation-1', executionContext,
+      prompt: 'Refine.', priority: 'TASK_FOREGROUND', clientOperationId: 'prepare-1', createdAt: '2026-07-13T00:00:00.000Z' });
+    await before.startPreparedTurnNow(prepared.queueEntry.id, 'start-1');
+    const run = (await runtime.store.getRun(prepared.run.id))!;
+    await runtime.store.updateRun(run.id, run.recordRevision, { status: 'RECOVERY_REQUIRED', recoveryState: 'REQUIRES_USER_ACTION' }, `recovery:${run.id}`);
+    const updateRun = vi.spyOn(runtime.store, 'updateRun');
 
-    const restarted = new AgentOrchestrator(store, runtime.store, new AppEventBus(), registry);
-    await restarted.initialize();
-    // At startup: the turn whose process ended is lost, in fixed words, and its lease settled.
-    await expect(runtime.store.getRun(cutOff.run.id)).resolves.toMatchObject({ status: 'LOST',
-      terminalReason: 'Task Monki closed before the agent finished.' });
-    const entryOf = async (runId: string) => (await runtime.store.snapshot()).queueEntries.find((entry) => entry.runId === runId)?.status;
-    expect(await entryOf(cutOff.run.id)).toBe('SETTLED');
-    // One found needing recovery later, its process gone: a stop ends it and settles its lease.
-    await recoveryRequired(stopped.run.id);
-    await expect(restarted.interruptTurn(stopped.run.id, 'Stopped by its owner.', 'stop-ended')).resolves.toMatchObject({ status: 'INTERRUPTED' });
-    expect(await entryOf(stopped.run.id)).toBe('SETTLED');
+    await new AgentOrchestrator(store, runtime.store, new AppEventBus(), registry).initialize();
+
+    expect(updateRun.mock.calls.map(([, , update]) => update)).toContainEqual(expect.objectContaining({
+      status: 'LOST', terminalReason: 'Task Monki closed before the agent finished.' }));
+    await expect(runtime.store.snapshot()).resolves.toMatchObject({ sessions: [], runs: [], queueEntries: [] });
+  });
+
+  it('continues a session with a later turn only once its earlier turn ended, on the same boundary', async () => {
+    const dir = await testDirectory('task-monki-continued-session-');
+    const workspace = path.join(dir, 'workspace');
+    await fs.mkdir(workspace);
+    const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
+    const runtime = bindTaskRuntime(store);
+    const codex = new Phase4Adapter(runtime.task);
+    const orchestrator = new AgentOrchestrator(store, runtime.store, new AppEventBus(), codex);
+    const sessionId = 'continued-session';
+    const prepare = async (turn: number, reasoningEffort = 'high') => orchestrator.prepareTurn({ sessionId, runId: `continued-run-${turn}`,
+      owner: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' }, scope: { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' },
+      runtimeId: 'codex', model: 'test-model', purpose: 'PROMPT_REFINEMENT', generationKey: `generation-${turn}`,
+      executionContext: await codex.buildExecutionContext!({ sessionId, primaryCwd: workspace,
+        readRoots: [{ canonicalPath: workspace, kind: 'EMPTY_MANAGED' as const }],
+        modelSettings: { runtimeId: 'codex', model: 'test-model', reasoningEffort, sandbox: 'READ_ONLY', approvalPolicy: 'NEVER', networkAccess: false },
+        clientOperationId: `context:${sessionId}`, attachments: [] }),
+      prompt: `Turn ${turn}.`, priority: 'TASK_FOREGROUND', clientOperationId: `prepare-${turn}`, createdAt: '2026-07-13T00:00:00.000Z' });
+
+    const first = await prepare(1);
+    await expect(prepare(2)).rejects.toThrow('already has unfinished work');
+    await orchestrator.cancelQueuedTurn(first.run.id, 'Canceled.', 'cancel-1');
+    await expect(prepare(2, 'low')).rejects.toThrow('must keep its session owner, settings, and access boundary');
+    const second = await prepare(2);
+
+    expect(second.session.id).toBe(first.session.id);
+    expect((await runtime.store.snapshot()).sessions).toHaveLength(1);
   });
 
   it('rejects image delivery before creating a run when the selected model is text-only', async () => {

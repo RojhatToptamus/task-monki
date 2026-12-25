@@ -41,7 +41,6 @@ export interface AttachmentStaging {
 interface AttachmentOptionsBase {
   blocked: boolean;
   model?: AgentModel;
-  validateModel?: boolean;
   onReadClipboardImage?(): Promise<ClipboardAttachmentImage | undefined>;
   initialDraft?: AttachmentDraftSnapshot;
   onReadDraftAttachment?(attachmentId: string): Promise<AttachmentContent>;
@@ -379,7 +378,7 @@ export function useTaskAttachments(
   }, [addFiles, interactionBlocked]);
 
   const activeItems = active(items);
-  const modelError = options.validateModel === false ? undefined : imageAttachmentModelError(
+  const modelError = imageAttachmentModelError(
     activeItems.some((item) => item.kind === 'image'),
     options.model
   );
@@ -395,7 +394,7 @@ export function useTaskAttachments(
       return draftIdRef.current;
     }
     const current = active(itemsRef.current);
-    const imageError = options.validateModel === false ? undefined : imageAttachmentModelError(
+    const imageError = imageAttachmentModelError(
       current.some((item) => item.kind === 'image'),
       options.model
     );
@@ -431,7 +430,7 @@ export function useTaskAttachments(
     } finally {
       submittingRef.current = false;
     }
-  }, [options.model, options.validateModel, options.onStageBatch]);
+  }, [options.model, options.onStageBatch]);
 
   const acknowledgeDraftSave = useCallback(async (draftId: string | undefined) => {
     draftIdRef.current = draftId;

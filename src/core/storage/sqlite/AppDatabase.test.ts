@@ -43,15 +43,13 @@ describe('AppDatabase', () => {
         .all<{ name: string }>(
           `SELECT name FROM sqlite_schema
            WHERE type = 'table' AND name IN (
-             'tasks', 'runtime_runs', 'discourse_conversations',
-             'preview_generations', 'managed_files', 'app_settings'
+             'tasks', 'runtime_runs', 'preview_generations', 'managed_files', 'app_settings'
            )
            ORDER BY name`
         )
         .map((row) => row.name)
     ).toEqual([
       'app_settings',
-      'discourse_conversations',
       'managed_files',
       'preview_generations',
       'runtime_runs',
@@ -426,7 +424,7 @@ describe('AppDatabase', () => {
 
     const { database, databasePath } = await createDatabase();
     await closeDatabase(database);
-    for (const version of [APP_DATABASE_SCHEMA_VERSION + 1, 14]) {
+    for (const version of [APP_DATABASE_SCHEMA_VERSION - 1, APP_DATABASE_SCHEMA_VERSION + 1, 14]) {
       const other = new DatabaseSync(databasePath);
       other.exec(`PRAGMA user_version = ${version}`);
       other.close();

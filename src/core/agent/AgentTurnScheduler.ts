@@ -8,8 +8,7 @@ import {
 import type { AgentRuntimeStore } from './AgentRuntimeStore';
 
 const PRIORITY_RANK: Record<AgentSchedulerPriority, number> = {
-  TASK_FOREGROUND: 0,
-  DISCOURSE_RESPONSE: 1
+  TASK_FOREGROUND: 0
 };
 
 /**
@@ -81,30 +80,6 @@ export function selectNextAgentTurn(
     ) {
       return false;
     }
-    if (entry.scope.kind === 'DISCOURSE') {
-      const conversationId = entry.scope.conversationId;
-      const waveId = entry.scope.waveId;
-      const conversationActive = active.filter(
-        (candidate) =>
-          candidate.scope.kind === 'DISCOURSE' &&
-          candidate.scope.conversationId === conversationId
-      );
-      if (
-        conversationActive.length >=
-        AGENT_SCHEDULER_POLICY.maxActiveTurnsPerConversation
-      ) {
-        return false;
-      }
-      if (
-        conversationActive.some(
-          (candidate) =>
-            candidate.scope.kind === 'DISCOURSE' &&
-            candidate.scope.waveId !== waveId
-        )
-      ) {
-        return false;
-      }
-    }
     return true;
   });
   if (eligible.length === 0) return undefined;
@@ -124,15 +99,15 @@ export function selectNextAgentTurn(
   const lastLeaseByOwner = new Map<string, number>();
   for (const entry of state.queueEntries) {
     if (!entry.leasedAt) continue;
-    const ownerKey = schedulerOwnerKey(entry);
+    const ownerKey = agentOwnerScopeKey(entry.owner);
     lastLeaseByOwner.set(
       ownerKey,
       Math.max(lastLeaseByOwner.get(ownerKey) ?? 0, requireTimestamp(entry.leasedAt))
     );
   }
   return [...priorityEligible].sort((left, right) => {
-    const leftOwner = schedulerOwnerKey(left);
-    const rightOwner = schedulerOwnerKey(right);
+    const leftOwner = agentOwnerScopeKey(left.owner);
+    const rightOwner = agentOwnerScopeKey(right.owner);
     const ownerFairness =
       (lastLeaseByOwner.get(leftOwner) ?? 0) -
       (lastLeaseByOwner.get(rightOwner) ?? 0);
@@ -143,12 +118,6 @@ export function selectNextAgentTurn(
     const owner = compareCodeUnits(leftOwner, rightOwner);
     return owner || compareCodeUnits(left.id, right.id);
   })[0];
-}
-
-function schedulerOwnerKey(entry: AgentSchedulerQueueEntry): string {
-  return entry.owner.kind === 'DISCOURSE'
-    ? `discourse:${entry.owner.conversationId}`
-    : agentOwnerScopeKey(entry.owner);
 }
 
 function requireTimestamp(value: string): number {

@@ -32,18 +32,14 @@ describe('projectAppUpdateEventForClient', () => {
     } as AppUpdateEvent);
     expect(proposal.payload).toBeNull();
 
-    const delta = { jobId: 'job-1', publication: { text: 'bounded delta' } };
+    const design = { revision: 2 };
     expect(
       projectAppUpdateEventForClient({
-        type: 'discourse.delta',
-        scope: {
-          kind: 'DISCOURSE',
-          conversationId: 'conversation-1',
-          jobId: 'job-1'
-        },
-        payload: delta,
+        type: 'design.updated',
+        scope: { kind: 'DESIGN', designId: 'design-1' },
+        payload: design,
         at: common.at
       }).payload
-    ).toEqual(delta);
+    ).toEqual(design);
   });
 });

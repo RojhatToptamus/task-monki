@@ -490,12 +490,10 @@ CREATE INDEX runtime_servers_runtime_status_idx
 CREATE TABLE runtime_sessions (
   id TEXT PRIMARY KEY,
   runtime_id TEXT NOT NULL,
-  owner_kind TEXT NOT NULL CHECK (owner_kind IN ('TASK', 'PROMPT_REFINEMENT', 'PREVIEW_RECIPE_GENERATION', 'DISCOURSE')),
+  owner_kind TEXT NOT NULL CHECK (owner_kind IN ('TASK', 'PROMPT_REFINEMENT', 'PREVIEW_RECIPE_GENERATION')),
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   provider_session_id TEXT,
   status TEXT NOT NULL,
   role TEXT NOT NULL,
@@ -509,15 +507,14 @@ CREATE TABLE runtime_sessions (
   account_hash TEXT CHECK (account_hash IS NULL OR length(account_hash) BETWEEN 1 AND 128),
   UNIQUE (runtime_id, provider_session_id),
   CHECK (
-    (owner_kind = 'TASK' AND task_id IS NOT NULL AND generation_id IS NULL AND request_id IS NULL AND conversation_id IS NULL AND stable_participant_id IS NULL) OR
-    (owner_kind = 'PROMPT_REFINEMENT' AND task_id IS NULL AND generation_id IS NULL AND request_id IS NOT NULL AND conversation_id IS NULL AND stable_participant_id IS NULL) OR
-    (owner_kind = 'PREVIEW_RECIPE_GENERATION' AND task_id IS NOT NULL AND generation_id IS NOT NULL AND request_id IS NULL AND conversation_id IS NULL AND stable_participant_id IS NULL) OR
-    (owner_kind = 'DISCOURSE' AND task_id IS NULL AND generation_id IS NULL AND request_id IS NULL AND conversation_id IS NOT NULL AND stable_participant_id IS NOT NULL)
+    (owner_kind = 'TASK' AND task_id IS NOT NULL AND generation_id IS NULL AND request_id IS NULL) OR
+    (owner_kind = 'PROMPT_REFINEMENT' AND task_id IS NULL AND generation_id IS NULL AND request_id IS NOT NULL) OR
+    (owner_kind = 'PREVIEW_RECIPE_GENERATION' AND task_id IS NOT NULL AND generation_id IS NOT NULL AND request_id IS NULL)
   )
 ) STRICT;
 
 CREATE INDEX runtime_sessions_owner_idx
-  ON runtime_sessions(owner_kind, task_id, generation_id, request_id, conversation_id, stable_participant_id, status, updated_at DESC);
+  ON runtime_sessions(owner_kind, task_id, generation_id, request_id, status, updated_at DESC);
 
 CREATE INDEX runtime_sessions_runtime_status_idx
   ON runtime_sessions(runtime_id, status, updated_at DESC, id);
@@ -527,8 +524,6 @@ CREATE UNIQUE INDEX runtime_sessions_owner_operation_idx ON runtime_sessions(
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -538,17 +533,12 @@ CREATE INDEX runtime_sessions_connection_idx
 CREATE TABLE runtime_runs (
   id TEXT PRIMARY KEY,
   runtime_id TEXT NOT NULL,
-  owner_kind TEXT NOT NULL CHECK (owner_kind IN ('TASK', 'PROMPT_REFINEMENT', 'PREVIEW_RECIPE_GENERATION', 'DISCOURSE')),
+  owner_kind TEXT NOT NULL CHECK (owner_kind IN ('TASK', 'PROMPT_REFINEMENT', 'PREVIEW_RECIPE_GENERATION')),
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   iteration_id TEXT,
   worktree_id TEXT,
-  wave_id TEXT,
-  job_id TEXT,
-  attempt_id TEXT,
   session_id TEXT NOT NULL REFERENCES runtime_sessions(id) ON DELETE CASCADE,
   server_instance_id TEXT,
   provider_turn_id TEXT,
@@ -565,10 +555,9 @@ CREATE TABLE runtime_runs (
   payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
   connection_id TEXT CHECK (connection_id IS NULL OR length(connection_id) BETWEEN 1 AND 128),
   CHECK (
-    (owner_kind = 'TASK' AND task_id IS NOT NULL AND generation_id IS NULL AND request_id IS NULL AND conversation_id IS NULL AND stable_participant_id IS NULL) OR
-    (owner_kind = 'PROMPT_REFINEMENT' AND task_id IS NULL AND generation_id IS NULL AND request_id IS NOT NULL AND conversation_id IS NULL AND stable_participant_id IS NULL) OR
-    (owner_kind = 'PREVIEW_RECIPE_GENERATION' AND task_id IS NOT NULL AND generation_id IS NOT NULL AND request_id IS NULL AND conversation_id IS NULL AND stable_participant_id IS NULL) OR
-    (owner_kind = 'DISCOURSE' AND task_id IS NULL AND generation_id IS NULL AND request_id IS NULL AND conversation_id IS NOT NULL AND stable_participant_id IS NOT NULL)
+    (owner_kind = 'TASK' AND task_id IS NOT NULL AND generation_id IS NULL AND request_id IS NULL) OR
+    (owner_kind = 'PROMPT_REFINEMENT' AND task_id IS NULL AND generation_id IS NULL AND request_id IS NOT NULL) OR
+    (owner_kind = 'PREVIEW_RECIPE_GENERATION' AND task_id IS NOT NULL AND generation_id IS NOT NULL AND request_id IS NULL)
   )
 ) STRICT;
 
@@ -578,8 +567,6 @@ CREATE INDEX runtime_runs_owner_status_idx
     task_id,
     generation_id,
     request_id,
-    conversation_id,
-    stable_participant_id,
     status,
     created_at DESC,
     id
@@ -599,8 +586,6 @@ CREATE UNIQUE INDEX runtime_runs_owner_operation_idx ON runtime_runs(
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -613,8 +598,6 @@ CREATE TABLE runtime_artifacts (
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   run_id TEXT NOT NULL REFERENCES runtime_runs(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
   managed_file_id TEXT NOT NULL UNIQUE REFERENCES managed_files(id) ON DELETE RESTRICT,
@@ -634,8 +617,6 @@ CREATE UNIQUE INDEX runtime_artifacts_owner_operation_idx ON runtime_artifacts(
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -647,8 +628,6 @@ CREATE TABLE runtime_queue_entries (
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   priority TEXT NOT NULL,
   status TEXT NOT NULL,
   enqueue_ordinal INTEGER NOT NULL UNIQUE CHECK (enqueue_ordinal >= 0),
@@ -666,15 +645,13 @@ CREATE INDEX runtime_queue_status_priority_idx
   ON runtime_queue_entries(status, priority, not_before, enqueue_ordinal);
 
 CREATE INDEX runtime_queue_owner_idx
-  ON runtime_queue_entries(owner_kind, task_id, generation_id, request_id, conversation_id, stable_participant_id, status);
+  ON runtime_queue_entries(owner_kind, task_id, generation_id, request_id, status);
 
 CREATE UNIQUE INDEX runtime_queue_owner_operation_idx ON runtime_queue_entries(
   owner_kind,
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -684,8 +661,6 @@ CREATE TABLE runtime_items (
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   run_id TEXT NOT NULL REFERENCES runtime_runs(id) ON DELETE CASCADE,
   session_id TEXT NOT NULL REFERENCES runtime_sessions(id) ON DELETE CASCADE,
   provider_item_id TEXT NOT NULL,
@@ -707,8 +682,6 @@ CREATE UNIQUE INDEX runtime_items_owner_operation_idx ON runtime_items(
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -718,8 +691,6 @@ CREATE TABLE runtime_interactions (
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   run_id TEXT NOT NULL REFERENCES runtime_runs(id) ON DELETE CASCADE,
   session_id TEXT NOT NULL REFERENCES runtime_sessions(id) ON DELETE CASCADE,
   server_instance_id TEXT NOT NULL REFERENCES runtime_servers(id) ON DELETE CASCADE,
@@ -744,8 +715,6 @@ CREATE UNIQUE INDEX runtime_interactions_owner_operation_idx ON runtime_interact
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -755,8 +724,6 @@ CREATE TABLE runtime_plan_revisions (
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   run_id TEXT NOT NULL REFERENCES runtime_runs(id) ON DELETE CASCADE,
   session_id TEXT NOT NULL REFERENCES runtime_sessions(id) ON DELETE CASCADE,
   revision INTEGER NOT NULL CHECK (revision >= 0),
@@ -776,8 +743,6 @@ CREATE UNIQUE INDEX runtime_plans_owner_operation_idx ON runtime_plan_revisions(
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -787,8 +752,6 @@ CREATE TABLE runtime_usage_snapshots (
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   run_id TEXT REFERENCES runtime_runs(id) ON DELETE CASCADE,
   session_id TEXT NOT NULL REFERENCES runtime_sessions(id) ON DELETE CASCADE,
   client_operation_id TEXT NOT NULL,
@@ -806,8 +769,6 @@ CREATE UNIQUE INDEX runtime_usage_owner_operation_idx ON runtime_usage_snapshots
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -817,8 +778,6 @@ CREATE TABLE runtime_settings_observations (
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   run_id TEXT REFERENCES runtime_runs(id) ON DELETE CASCADE,
   session_id TEXT NOT NULL REFERENCES runtime_sessions(id) ON DELETE CASCADE,
   client_operation_id TEXT NOT NULL,
@@ -836,8 +795,6 @@ CREATE UNIQUE INDEX runtime_settings_owner_operation_idx ON runtime_settings_obs
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -847,8 +804,6 @@ CREATE TABLE runtime_subagent_observations (
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   session_id TEXT NOT NULL REFERENCES runtime_sessions(id) ON DELETE CASCADE,
   parent_session_id TEXT NOT NULL,
   parent_run_id TEXT,
@@ -869,8 +824,6 @@ CREATE UNIQUE INDEX runtime_subagents_owner_operation_idx ON runtime_subagent_ob
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -881,8 +834,6 @@ CREATE TABLE runtime_telemetry (
   task_id TEXT,
   generation_id TEXT,
   request_id TEXT,
-  conversation_id TEXT,
-  stable_participant_id TEXT,
   session_id TEXT REFERENCES runtime_sessions(id) ON DELETE CASCADE,
   run_id TEXT REFERENCES runtime_runs(id) ON DELETE CASCADE,
   server_instance_id TEXT REFERENCES runtime_servers(id) ON DELETE CASCADE,
@@ -904,8 +855,6 @@ CREATE UNIQUE INDEX runtime_telemetry_owner_operation_idx ON runtime_telemetry(
   coalesce(task_id, ''),
   coalesce(generation_id, ''),
   coalesce(request_id, ''),
-  coalesce(conversation_id, ''),
-  coalesce(stable_participant_id, ''),
   client_operation_id
 );
 
@@ -941,212 +890,6 @@ CREATE TABLE operation_receipts (
 
 CREATE INDEX operation_receipts_owner_idx
   ON operation_receipts(domain, owner_id, created_at DESC, client_operation_id);
-
-CREATE TABLE discourse_conversations (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  status TEXT NOT NULL,
-  default_policy TEXT NOT NULL,
-  latest_ordinal INTEGER NOT NULL CHECK (latest_ordinal >= 0),
-  read_ordinal INTEGER NOT NULL CHECK (read_ordinal >= 0),
-  latest_event_sequence INTEGER NOT NULL DEFAULT 0 CHECK (latest_event_sequence >= 0),
-  record_revision INTEGER NOT NULL CHECK (record_revision >= 0),
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  archived_at TEXT,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  CHECK (read_ordinal <= latest_ordinal)
-) STRICT;
-
-CREATE INDEX discourse_conversations_status_updated_idx
-  ON discourse_conversations(status, updated_at DESC, id);
-
-CREATE TABLE discourse_participants (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  aggregate_ordinal INTEGER NOT NULL CHECK (aggregate_ordinal >= 0),
-  agent_profile_id TEXT NOT NULL,
-  current_revision_id TEXT NOT NULL,
-  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
-  record_revision INTEGER NOT NULL CHECK (record_revision >= 0),
-  created_at TEXT NOT NULL,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id, id),
-  UNIQUE (conversation_id, aggregate_ordinal)
-) STRICT;
-
-CREATE INDEX discourse_participants_conversation_enabled_idx
-  ON discourse_participants(conversation_id, enabled, id);
-
-CREATE TABLE discourse_participant_revisions (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  stable_participant_id TEXT NOT NULL,
-  revision INTEGER NOT NULL CHECK (revision >= 0),
-  created_at TEXT NOT NULL,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id, stable_participant_id, revision)
-) STRICT;
-
-CREATE INDEX discourse_participant_revisions_idx
-  ON discourse_participant_revisions(conversation_id, stable_participant_id, revision DESC);
-
-CREATE TABLE discourse_accepted_sends (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  aggregate_ordinal INTEGER NOT NULL CHECK (aggregate_ordinal >= 0),
-  client_message_id TEXT NOT NULL,
-  request_fingerprint TEXT NOT NULL,
-  status TEXT NOT NULL,
-  record_revision INTEGER NOT NULL CHECK (record_revision >= 0),
-  created_at TEXT NOT NULL,
-  canceled_at TEXT,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id, client_message_id),
-  UNIQUE (conversation_id, aggregate_ordinal)
-) STRICT;
-
-CREATE INDEX discourse_sends_conversation_status_idx
-  ON discourse_accepted_sends(conversation_id, status, created_at DESC, id);
-
-CREATE TABLE discourse_messages (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  client_message_id TEXT,
-  message_ordinal INTEGER NOT NULL CHECK (message_ordinal >= 0),
-  author_kind TEXT NOT NULL,
-  parent_message_id TEXT REFERENCES discourse_messages(id) ON DELETE SET NULL,
-  status TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id, message_ordinal),
-  UNIQUE (conversation_id, client_message_id)
-) STRICT;
-
-CREATE INDEX discourse_messages_conversation_ordinal_idx
-  ON discourse_messages(conversation_id, message_ordinal DESC, id);
-
-CREATE TABLE discourse_context_links (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  aggregate_ordinal INTEGER NOT NULL CHECK (aggregate_ordinal >= 0),
-  created_by_message_id TEXT REFERENCES discourse_messages(id) ON DELETE SET NULL,
-  entity_kind TEXT NOT NULL,
-  entity_id TEXT NOT NULL,
-  scope TEXT NOT NULL,
-  availability TEXT NOT NULL,
-  record_revision INTEGER NOT NULL CHECK (record_revision >= 0),
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id, aggregate_ordinal)
-) STRICT;
-
-CREATE INDEX discourse_context_links_conversation_idx
-  ON discourse_context_links(conversation_id, scope, entity_kind, entity_id, id);
-
-CREATE TABLE discourse_context_revisions (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  revision INTEGER NOT NULL CHECK (revision >= 0),
-  created_at TEXT NOT NULL,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id, revision)
-) STRICT;
-
-CREATE TABLE discourse_context_snapshots (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  aggregate_ordinal INTEGER NOT NULL CHECK (aggregate_ordinal >= 0),
-  wave_id TEXT NOT NULL,
-  context_revision_id TEXT NOT NULL,
-  status TEXT NOT NULL,
-  record_revision INTEGER NOT NULL CHECK (record_revision >= 0),
-  created_at TEXT NOT NULL,
-  resolved_at TEXT,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id, aggregate_ordinal)
-) STRICT;
-
-CREATE INDEX discourse_context_snapshots_conversation_idx
-  ON discourse_context_snapshots(conversation_id, created_at DESC, id);
-
-CREATE TABLE discourse_context_sources (
-  context_snapshot_id TEXT NOT NULL REFERENCES discourse_context_snapshots(id) ON DELETE CASCADE,
-  context_link_id TEXT NOT NULL,
-  entity_kind TEXT NOT NULL,
-  entity_id TEXT NOT NULL,
-  access_mode TEXT NOT NULL,
-  source_ordinal INTEGER NOT NULL CHECK (source_ordinal >= 0),
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  PRIMARY KEY (context_snapshot_id, source_ordinal),
-  UNIQUE (context_snapshot_id, context_link_id)
-) STRICT, WITHOUT ROWID;
-
-CREATE TABLE discourse_waves (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  aggregate_ordinal INTEGER NOT NULL CHECK (aggregate_ordinal >= 0),
-  context_snapshot_id TEXT REFERENCES discourse_context_snapshots(id) ON DELETE SET NULL,
-  status TEXT NOT NULL,
-  outcome TEXT,
-  client_operation_id TEXT NOT NULL,
-  request_fingerprint TEXT NOT NULL,
-  record_revision INTEGER NOT NULL CHECK (record_revision >= 0),
-  created_at TEXT NOT NULL,
-  started_at TEXT,
-  settled_at TEXT,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id, client_operation_id),
-  UNIQUE (conversation_id, aggregate_ordinal)
-) STRICT;
-
-CREATE INDEX discourse_waves_conversation_status_idx
-  ON discourse_waves(conversation_id, status, created_at DESC, id);
-
-CREATE TABLE discourse_jobs (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  aggregate_ordinal INTEGER NOT NULL CHECK (aggregate_ordinal >= 0),
-  wave_id TEXT NOT NULL REFERENCES discourse_waves(id) ON DELETE CASCADE,
-  stable_participant_id TEXT NOT NULL,
-  session_id TEXT,
-  run_id TEXT,
-  status TEXT NOT NULL,
-  delivery_status TEXT NOT NULL,
-  attempt_id TEXT NOT NULL,
-  generation_key TEXT NOT NULL,
-  record_revision INTEGER NOT NULL CHECK (record_revision >= 0),
-  created_at TEXT NOT NULL,
-  started_at TEXT,
-  finished_at TEXT,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (wave_id, stable_participant_id, attempt_id),
-  UNIQUE (conversation_id, aggregate_ordinal)
-) STRICT;
-
-CREATE INDEX discourse_jobs_wave_status_idx ON discourse_jobs(wave_id, status, created_at DESC, id);
-
-CREATE INDEX discourse_jobs_runtime_run_idx ON discourse_jobs(run_id) WHERE run_id IS NOT NULL;
-
-CREATE TABLE discourse_drafts (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT REFERENCES discourse_conversations(id) ON DELETE CASCADE,
-  record_revision INTEGER NOT NULL CHECK (record_revision >= 0),
-  updated_at TEXT NOT NULL,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id)
-) STRICT;
-
-CREATE TABLE discourse_tombstones (
-  conversation_id TEXT PRIMARY KEY,
-  client_operation_id TEXT NOT NULL,
-  request_fingerprint TEXT NOT NULL,
-  last_event_sequence INTEGER NOT NULL CHECK (last_event_sequence >= 0),
-  deleted_at TEXT NOT NULL,
-  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE (conversation_id, client_operation_id)
-) STRICT;
 
 CREATE TABLE preview_generations (
   id TEXT PRIMARY KEY,

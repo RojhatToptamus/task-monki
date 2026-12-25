@@ -55,7 +55,6 @@ function localHost(ops: Record<string, unknown> = {}) {
     getAppSettings: async () => ({ ...DEFAULT_TASK_MANAGER_APP_SETTINGS, firstLaunchSetupCompleted: true, selectedRepositoryId: repository.id }),
     getExternalToolStatus: async () => ({ tools: {}, refreshedAt: TEST_NOW }),
     getBoardSnapshot: async () => board,
-    listDiscourseConversations: async () => ({ conversations: [] }),
     listDesigns: async () => [],
     getTaskDetail: vi.fn(async () => page),
     getApplicationPreview: async () => ({ name: 'billing', hasConfigurationFile: true }),

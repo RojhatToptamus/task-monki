@@ -47,7 +47,6 @@ environment variables written to `dev-api.env`:
 - `TASK_MANAGER_REPO_PATH`
 - `TASK_MANAGER_WORKTREE_ROOT`
 - `TASK_MANAGER_PREVIEW_ROOT`
-- `TASK_MANAGER_DISCOURSE_WORKSPACE_ROOT`
 - `TASK_MANAGER_PREVIEW_RECONCILE=0` (keeps synthetic preview UI states intact;
   normal product/dev runs reconcile by default)
 - `TASK_MANAGER_DETERMINISTIC_SEED=1` (keeps the live Codex provider inert so

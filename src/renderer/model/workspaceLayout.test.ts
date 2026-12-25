@@ -31,23 +31,20 @@ describe('focused workspace layout preferences', () => {
     expect(focusedWorkspaceUsesCompactHistory(Number.NaN)).toBe(false);
   });
 
-  it('keeps Design and Discourse history choices independent', () => {
+  it('keeps a history choice without affecting panel widths', () => {
     const storage = memoryStorage();
+    persistFocusedPanelWidth('design-history', 300, storage);
     persistFocusedWorkspaceHistoryCollapsed('designs', true, storage);
 
     expect(focusedWorkspaceHistoryCollapsed('designs', storage)).toBe(true);
-    expect(focusedWorkspaceHistoryCollapsed('discourse', storage)).toBe(false);
-
-    persistFocusedWorkspaceHistoryCollapsed('discourse', true, storage);
-    expect(focusedWorkspaceHistoryCollapsed('designs', storage)).toBe(true);
-    expect(focusedWorkspaceHistoryCollapsed('discourse', storage)).toBe(true);
+    expect(focusedPanelWidth('design-history', 268, 220, 360, storage)).toBe(300);
   });
 
   it('repairs malformed and unknown preference records to defaults', () => {
     expect(focusedWorkspaceHistoryCollapsed('designs', memoryStorage('{bad'))).toBe(false);
     expect(focusedWorkspaceHistoryCollapsed(
-      'discourse',
-      memoryStorage(JSON.stringify({ version: 2, historyCollapsed: { discourse: true } }))
+      'designs',
+      memoryStorage(JSON.stringify({ version: 2, historyCollapsed: { designs: true } }))
     )).toBe(false);
   });
 
@@ -58,7 +55,7 @@ describe('focused workspace layout preferences', () => {
 
     expect(focusedPanelWidth('task-side-panel', 176, 176, 240, storage)).toBe(224);
     expect(focusedPanelWidth('design-history', 268, 220, 360, storage)).toBe(360);
-    expect(focusedPanelWidth('discourse-history', 268, 220, 360, storage)).toBe(268);
+    expect(focusedPanelWidth('design-conversation', 268, 220, 360, storage)).toBe(268);
   });
 
   it('persists the last selected Design layout without affecting other preferences', () => {

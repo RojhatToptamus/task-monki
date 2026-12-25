@@ -1,109 +1,51 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   AGENT_RUNTIME_STORE_SCHEMA_VERSION,
+  type AgentExecutionContext,
   type AgentOwnerScope,
   type AgentRunScope,
   type AgentRuntimeRunRecord,
   type AgentRuntimeStoreState,
-  type AgentSchedulerPriority,
   type AgentSchedulerQueueEntry
 } from '../../shared/agentRuntime';
-import { selectNextAgentTurn } from './AgentTurnScheduler';
+import { openTestPersistence } from '../../testSupport/persistenceFixture';
+import { testDirectory } from '../../testSupport/testDirectory';
+import type { SqliteAgentRuntimeStore } from '../storage/SqliteAgentRuntimeStore';
+import { createAgentSessionAccessEpoch } from './AgentRuntimeOwnership';
+import { AgentTurnScheduler, selectNextAgentTurn } from './AgentTurnScheduler';
 
 const now = '2026-07-13T00:10:00.000Z';
 
 describe('selectNextAgentTurn', () => {
-  it('prioritizes foreground tasks but promotes old discourse work to prevent starvation', () => {
-    const recentTask = queued('task', taskOwner('task-1'), taskScope('task-1'), 'TASK_FOREGROUND', 2, 0);
-    const oldDiscourse = queued(
-      'discourse',
-      discourseOwner('conversation-1', 'participant-1'),
-      discourseScope('conversation-1', 'wave-1', 'job-1'),
-      'DISCOURSE_RESPONSE',
-      1,
-      180_000
-    );
-    expect(selectNextAgentTurn(state([oldDiscourse, recentTask]), now)?.id).toBe('discourse');
+  it('leases the turn enqueued first among owners that waited alike', () => {
+    const first = queued('first', refinementOwner('request-1'), refinementScope('request-1'), 1, 0);
+    const second = queued('second', taskOwner('task-1'), taskScope('task-1'), 2, 60_000);
+    expect(selectNextAgentTurn(state([second, first]), now)?.id).toBe('first');
   });
 
   it('round-robins owners at the same effective priority', () => {
-    const ownerA = discourseOwner('conversation-a', 'participant-a');
-    const ownerB = discourseOwner('conversation-b', 'participant-b');
     const previouslyLeased = {
-      ...queued(
-        'a-old',
-        ownerA,
-        discourseScope('conversation-a', 'wave-old', 'job-old'),
-        'DISCOURSE_RESPONSE',
-        1,
-        60_000
-      ),
+      ...queued('a-old', taskOwner('task-a'), taskScope('task-a'), 1, 60_000),
       status: 'SETTLED' as const,
       leasedAt: '2026-07-13T00:09:30.000Z',
       settledAt: '2026-07-13T00:09:40.000Z'
     };
-    const nextA = queued(
-      'a-next',
-      ownerA,
-      discourseScope('conversation-a', 'wave-2', 'job-2'),
-      'DISCOURSE_RESPONSE',
-      2,
-      30_000
-    );
-    const nextB = queued(
-      'b-next',
-      ownerB,
-      discourseScope('conversation-b', 'wave-1', 'job-1'),
-      'DISCOURSE_RESPONSE',
-      3,
-      30_000
-    );
+    const nextA = queued('a-next', taskOwner('task-a'), taskScope('task-a'), 2, 30_000);
+    const nextB = queued('b-next', taskOwner('task-b'), taskScope('task-b'), 3, 30_000);
     expect(selectNextAgentTurn(state([previouslyLeased, nextA, nextB]), now)?.id).toBe('b-next');
   });
 
-  it('allows same-wave peers but blocks a second active wave and a leased session', () => {
-    const owner = discourseOwner('conversation-1', 'participant-1');
+  it('runs one turn of a session at a time, and another session of the same owner beside it', () => {
     const active = {
-      ...queued(
-        'active',
-        owner,
-        discourseScope('conversation-1', 'wave-1', 'job-1'),
-        'DISCOURSE_RESPONSE',
-        1,
-        0,
-        'session-active'
-      ),
+      ...queued('active', taskOwner('task-1'), taskScope('task-1'), 1, 0, 'session-active'),
       status: 'LEASED' as const,
       leasedAt: '2026-07-13T00:09:59.000Z'
     };
-    const sameSession = queued(
-      'same-session',
-      owner,
-      discourseScope('conversation-1', 'wave-1', 'job-2'),
-      'DISCOURSE_RESPONSE',
-      2,
-      0,
-      'session-active'
-    );
-    const secondWave = queued(
-      'second-wave',
-      owner,
-      discourseScope('conversation-1', 'wave-2', 'job-3'),
-      'DISCOURSE_RESPONSE',
-      3,
-      0,
-      'session-wave-2'
-    );
-    const peer = queued(
-      'peer',
-      discourseOwner('conversation-1', 'participant-2'),
-      discourseScope('conversation-1', 'wave-1', 'job-4'),
-      'DISCOURSE_RESPONSE',
-      4,
-      0,
-      'session-peer'
-    );
-    expect(selectNextAgentTurn(state([active, sameSession, secondWave, peer]), now)?.id).toBe('peer');
+    const sameSession = queued('same-session', taskOwner('task-1'), taskScope('task-1'), 2, 0, 'session-active');
+    const otherSession = queued('other-session', taskOwner('task-1'), taskScope('task-1'), 3, 0, 'session-other');
+    expect(selectNextAgentTurn(state([active, sameSession]), now)).toBeUndefined();
+    expect(selectNextAgentTurn(state([active, sameSession, otherSession]), now)?.id).toBe('other-session');
   });
 
   it('holds global capacity until leases are explicitly settled and respects not-before', () => {
@@ -112,7 +54,6 @@ describe('selectNextAgentTurn', () => {
         `active-${ordinal}`,
         taskOwner(`task-${ordinal}`),
         taskScope(`task-${ordinal}`),
-        'TASK_FOREGROUND',
         ordinal,
         0,
         `session-${ordinal}`
@@ -124,7 +65,6 @@ describe('selectNextAgentTurn', () => {
       'waiting',
       taskOwner('task-3'),
       taskScope('task-3'),
-      'TASK_FOREGROUND',
       3,
       0,
       'session-3'
@@ -136,12 +76,60 @@ describe('selectNextAgentTurn', () => {
 
   it('does not lease after the durable shutdown latch', () => {
     const snapshot = state([
-      queued('task', taskOwner('task-1'), taskScope('task-1'), 'TASK_FOREGROUND', 1, 0)
+      queued('task', taskOwner('task-1'), taskScope('task-1'), 1, 0)
     ]);
     snapshot.shutdownLatched = true;
     expect(selectNextAgentTurn(snapshot, now)).toBeUndefined();
   });
 });
+
+describe('AgentTurnScheduler', () => {
+  it('leases up to its capacity, only for the owners asked for, and opens after a shutdown only once nothing is leased', async () => {
+    const persistence = await openTestPersistence(await testDirectory('task-monki-scheduler-'));
+    const store = persistence.agentRuntime;
+    for (const index of [1, 2, 3]) await enqueueRefinement(store, `request-${index}`);
+    const scheduler = new AgentTurnScheduler(store);
+
+    await expect(scheduler.leaseAvailable('tasks', { ownerKinds: ['TASK'] })).resolves.toEqual([]);
+    const leased = await scheduler.leaseAvailable('dispatch');
+    expect(leased.map((entry) => entry.owner)).toEqual([refinementOwner('request-1'), refinementOwner('request-2')]);
+    await expect(scheduler.leaseAvailable('dispatch')).resolves.toEqual([]);
+
+    await scheduler.latchShutdown('shutdown');
+    await expect(scheduler.reopenAfterRecovery('reopen')).rejects.toThrow('still needs reconciliation');
+    for (const entry of leased) await store.settleQueueEntry(entry.id, entry.recordRevision, `settle:${entry.id}`);
+    await expect(scheduler.leaseAvailable('latched')).resolves.toEqual([]);
+    await scheduler.reopenAfterRecovery('reopen');
+    await expect(scheduler.leaseAvailable('reopened')).resolves.toMatchObject([{ owner: refinementOwner('request-3') }]);
+    await persistence.close();
+  });
+});
+
+async function enqueueRefinement(store: SqliteAgentRuntimeStore, requestId: string): Promise<void> {
+  const sessionId = `${requestId}-session`;
+  const primaryCwd = path.join(path.parse(process.cwd()).root, 'tmp', 'scheduler');
+  const modelSettings = { model: 'gpt-test', sandbox: 'READ_ONLY', approvalPolicy: 'NEVER', networkAccess: false } as const;
+  const executionContext: AgentExecutionContext = {
+    attestation: { status: 'ATTESTED' }, repositoryAccess: 'READ_ONLY', primaryCwd,
+    readRoots: [{ canonicalPath: primaryCwd, kind: 'EMPTY_MANAGED' }], managedAttachments: [], permissionProfileHash: 'a'.repeat(64),
+    modelSettings, externalTools: { network: false, webSearch: 'disabled', mcpServers: false, apps: false, dynamicTools: false },
+    clientOperationId: `${requestId}-context`
+  };
+  const owner = refinementOwner(requestId);
+  await store.prepareRuntimeTurn({
+    session: {
+      id: sessionId, owner, executionContext, clientOperationId: `${requestId}-create`, runtimeId: 'codex', role: 'PRIMARY',
+      accessEpoch: createAgentSessionAccessEpoch({ owner, sessionId, epoch: 1, runtimeId: 'codex', model: 'gpt-test', executionContext }),
+      relationshipState: 'ROOT', status: 'NOT_MATERIALIZED', materialized: false, requestedSettings: modelSettings
+    },
+    run: {
+      id: `${requestId}-run`, owner, scope: refinementScope(requestId), sessionId, sessionAccessEpoch: 1, purpose: 'PROMPT_REFINEMENT',
+      generationKey: requestId, clientOperationId: `${requestId}-run`, requestedSettings: modelSettings,
+      promptArtifactId: `${requestId}-prompt`, outputArtifactId: `${requestId}-output`, diagnosticArtifactId: `${requestId}-diagnostics`
+    },
+    prompt: 'Refine.', priority: 'TASK_FOREGROUND', queueOperationId: `${requestId}-enqueue`
+  });
+}
 
 function state(entries: AgentSchedulerQueueEntry[]): AgentRuntimeStoreState {
   const runs = entries.map((entry) => runtimeRun(entry));
@@ -174,7 +162,7 @@ function runtimeRun(entry: AgentSchedulerQueueEntry): AgentRuntimeRunRecord {
     scope: entry.scope,
     sessionId: entry.sessionId,
     sessionAccessEpoch: 1,
-    purpose: entry.scope.kind === 'TASK' ? 'TASK_IMPLEMENTATION' : 'DISCOURSE_ANSWER',
+    purpose: entry.scope.kind === 'TASK' ? 'TASK_IMPLEMENTATION' : 'PROMPT_REFINEMENT',
     generationKey: `${entry.id}-generation`,
     clientOperationId: `${entry.id}-operation`,
     requestFingerprint: 'a'.repeat(64),
@@ -195,7 +183,6 @@ function queued(
   id: string,
   owner: AgentOwnerScope,
   scope: AgentRunScope,
-  priority: AgentSchedulerPriority,
   enqueueOrdinal: number,
   ageMs: number,
   sessionId = `${id}-session`
@@ -208,7 +195,7 @@ function queued(
     owner,
     scope,
     sessionId,
-    priority,
+    priority: 'TASK_FOREGROUND',
     status: 'QUEUED',
     enqueueOrdinal,
     recordRevision: 1,
@@ -220,8 +207,8 @@ function taskOwner(taskId: string): AgentOwnerScope {
   return { kind: 'TASK', taskId };
 }
 
-function discourseOwner(conversationId: string, stableParticipantId: string): AgentOwnerScope {
-  return { kind: 'DISCOURSE', conversationId, stableParticipantId };
+function refinementOwner(requestId: string): AgentOwnerScope {
+  return { kind: 'PROMPT_REFINEMENT', requestId };
 }
 
 function taskScope(taskId: string): AgentRunScope {
@@ -233,17 +220,6 @@ function taskScope(taskId: string): AgentRunScope {
   };
 }
 
-function discourseScope(
-  conversationId: string,
-  waveId: string,
-  jobId: string
-): AgentRunScope {
-  return {
-    kind: 'DISCOURSE',
-    conversationId,
-    waveId,
-    jobId,
-    contextSnapshotId: `${waveId}-context`,
-    attemptId: `${jobId}-attempt`
-  };
+function refinementScope(requestId: string): AgentRunScope {
+  return { kind: 'PROMPT_REFINEMENT', requestId };
 }

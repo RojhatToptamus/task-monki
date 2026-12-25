@@ -580,8 +580,8 @@ describe("Claude connections' processes on This computer", () => {
   }, 40_000);
 
   // A lane is gone when its launch failed or its idle process stopped. The runtime's own process
-  // never held that session. Stopping it would drop the models it read, and a Discourse wave on the
-  // system connection would be refused for a reasoning level its model offers.
+  // never held that session. Stopping it would drop the models it read, and a turn on the system
+  // connection would be refused for a reasoning level its model offers.
   it('keeps the runtime\'s own process and its models when a session of a lane that is gone is released', async () => {
     const fixture = await connectionsFixture();
     await fixture.adapter.discoverModels();

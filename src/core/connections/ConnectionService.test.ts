@@ -736,7 +736,7 @@ describe('ConnectionService', () => {
     endTurns = rest.endTurns;
     claudePlanId = (await byKind('claude-plan')).id;
     await signedIn(service, claude, claudePlanId);
-    usage.set(claudePlanId, { runningTurns: 1, recoveringTurns: 0, runningRuns: [{ runId: 'run-1', ownerKind: 'DISCOURSE' }], unarchivedTasks: 0 });
+    usage.set(claudePlanId, { runningTurns: 1, recoveringTurns: 0, runningRuns: [{ runId: 'run-1', ownerKind: 'PROMPT_REFINEMENT' }], unarchivedTasks: 0 });
     expect((await service.disconnect(claudePlanId)).state).toBe('disconnected');
     // Its first Stop did not end it: the turn was asked again.
     expect(rest.stoppedRuns).toEqual(['run-1', 'run-1']);

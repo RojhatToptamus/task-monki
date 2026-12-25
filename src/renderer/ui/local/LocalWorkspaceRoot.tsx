@@ -25,7 +25,6 @@ import type { TaskManagerShellApi } from '../../../shared/shell';
 import type { SoftwareUpdateState } from '../../../shared/softwareUpdate';
 import type { HostStatus } from '../../../shared/host/desktopHost';
 import { connectionsStore } from '../../api/connections';
-import { listDiscourseConversationSnapshot } from '../../api/discoursePaging';
 import { isHostOffline, isHostReconnected } from '../../api/hostTransports';
 import type { LocalPlatform, NativeAdapters } from '../../api/platform/platform';
 import type { AgentConversationRecords } from '../../model/agentRecords';
@@ -50,7 +49,6 @@ import {
 import { DesignExternalLinkModal, RepositoryDisconnectModal, type NotificationTone } from '../AppOverlays';
 import type { DesignsWorkspaceProps } from '../DesignsWorkspace';
 import type { LocalDesigns } from '../DesignsPage';
-import type { LocalDiscourse } from '../DiscoursePage';
 import { engineView, useEngineStatus, type EngineView } from '../EngineStatus';
 import { localNewTaskWait } from '../../model/localEngine';
 import { HostContext } from '../hostContext';
@@ -148,14 +146,12 @@ export interface LocalParts {
   /** Its repositories, which a saved view may name. */
   repositoryOptions: RepositoryOption[];
   /** Its pages in the rail, and its software update beside Settings. */
-  rail: { discourseCount: number; showDesigns(): void };
+  rail: { showDesigns(): void };
   railNotice: ReactNode;
-  /** The page of one of its own views but Designs and Discourse, which the app's own pages show. */
-  page(view: Exclude<LocalView, 'designs' | 'discourse'>): ReactNode;
+  /** The page of one of its own views but Designs, which the app's own page shows. */
+  page(view: Exclude<LocalView, 'designs'>): ReactNode;
   /** Its Designs, once its workspace has loaded, which the Designs page lists beside runners'. */
   designs?: LocalDesigns;
-  /** Its Discourse, once its workspace has loaded, which the Discourse page offers beside runners'. */
-  discourse?: LocalDiscourse;
   /** Its part of the lists and Settings, once its workspace has loaded. */
   column?: Omit<LocalColumnProps, 'teamSignedIn'>;
   /** New task's part, while This computer has somewhere to create; it creates while its engine is ready. */
@@ -230,10 +226,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const previewsScrollPosition = useRef(0);
   const [designHistoryCollapsed, setDesignHistoryCollapsed] = useState(() =>
     focusedWorkspaceHistoryCollapsed('designs') || focusedWorkspaceUsesCompactHistory(window.innerWidth));
-  const [discourseHistoryCollapsed, setDiscourseHistoryCollapsed] = useState(() =>
-    focusedWorkspaceHistoryCollapsed('discourse') || focusedWorkspaceUsesCompactHistory(window.innerWidth));
   const focusedHistoryCompactRef = useRef(focusedWorkspaceUsesCompactHistory(window.innerWidth));
-  const [discourseAttentionCount, setDiscourseAttentionCount] = useState(0);
   const saveAgentDraftText = useCallback((taskId: string, text: string) => ops.saveTaskAgentDraft({ taskId, text }), [ops]);
   const saveReviewDraft = useCallback((taskId: string, draft: TaskReviewDraft) => ops.saveTaskReviewDraft({ taskId, draft }), [ops]);
   // A draft is written once the person pauses, not on every keystroke; sending writes it first.
@@ -311,11 +304,9 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       focusedHistoryCompactRef.current = compact;
       if (compact) {
         setDesignHistoryCollapsed(true);
-        setDiscourseHistoryCollapsed(true);
         return;
       }
       setDesignHistoryCollapsed(focusedWorkspaceHistoryCollapsed('designs'));
-      setDiscourseHistoryCollapsed(focusedWorkspaceHistoryCollapsed('discourse'));
     };
     window.addEventListener('resize', handleFocusedHistoryResize);
     return () => window.removeEventListener('resize', handleFocusedHistoryResize);
@@ -326,10 +317,6 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   }, [ops]);
   const refreshAgentRuntimes = useCallback(async () => {
     setRuntimeCatalog(await ops.getAgentRuntimeCatalog());
-  }, [ops]);
-  const refreshDiscourseAttention = useCallback(async () => {
-    const conversations = await listDiscourseConversationSnapshot(ops);
-    setDiscourseAttentionCount(conversations.filter((conversation) => conversation.needsAttention || conversation.unreadCount > 0).length);
   }, [ops]);
   const discoverAgentRuntimeModels = useCallback(async (runtimeId: string) => {
     const runtime = await ops.discoverAgentRuntimeModels(runtimeId);
@@ -377,7 +364,6 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
           ops.getAppSettings(),
           ops.getExternalToolStatus(),
           refresh(),
-          refreshDiscourseAttention(),
           refreshDesignList()
         ]);
         if (!canceled) {
@@ -400,7 +386,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     return () => {
       canceled = true;
     };
-  }, [hostReads, ops, refresh, refreshDesignList, refreshDiscourseAttention]);
+  }, [hostReads, ops, refresh, refreshDesignList]);
   // Back from a restart, This computer's connections are read again with the rest of its state.
   useEffect(() => {
     if (hostReads > 0) void connectionStore.refresh();
@@ -416,13 +402,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     const boardRefresh = schedule(AUTHORITATIVE_REFRESH_DELAY_MS, taskDataCoordinator.refreshBoard);
     boardReads.current = boardRefresh;
     const runtimeCatalogRefresh = schedule(100, async () => setRuntimeCatalog(await ops.getAgentRuntimeCatalog()));
-    const discourseAttentionRefresh = schedule(100, refreshDiscourseAttention);
     const unsubscribe = host.onEvent((event) => {
       if (isHostReconnected(event)) setHostReads((count) => count + 1);
-      if (event.scope.kind === 'DISCOURSE') {
-        discourseAttentionRefresh.request();
-        return;
-      }
       // The open Design's own events are its workspace's (useLocalDesigns).
       const selectedDesignId = selectedDesignIdRef.current;
       if (event.scope.kind === 'DESIGN' || (event.scope.kind === 'TASK' && event.scope.taskId === selectedDesignId)) return;
@@ -435,9 +416,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       boardRefresh.dispose();
       if (boardReads.current === boardRefresh) boardReads.current = undefined;
       runtimeCatalogRefresh.dispose();
-      discourseAttentionRefresh.dispose();
     };
-  }, [host, ops, refreshDiscourseAttention, selectedDesignIdRef, taskDataCoordinator]);
+  }, [host, ops, selectedDesignIdRef, taskDataCoordinator]);
 
   const selectedRepositoryId = appSettings.selectedRepositoryId ?? '';
   const repositoryOptions = useMemo(
@@ -871,26 +851,13 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     ...(newTaskWait ? { newTaskWait } : {}),
     ...(error ? { error } : {}),
     repositoryOptions,
-    rail: { discourseCount: discourseAttentionCount, showDesigns },
+    rail: { showDesigns },
     railNotice: <>
       <ProgramDownloadNotices store={downloadsStore(host)} runtimes={runtimeCatalog?.runtimes ?? []} />
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
     page: () => <HostContext.Provider value={host}>{previewsPage}</HostContext.Provider>,
     designs: { workspace: designsWorkspace, host },
-    discourse: {
-      host,
-      ...(appSettings.discourseDefaults ? { defaults: appSettings.discourseDefaults } : {}),
-      onDefaultsChange: async (discourseDefaults) => { await updateAppSettings({ discourseDefaults }); },
-      // Discourse's agents run on their runtimes' active sources.
-      ...(connections ? { connections: { list: connections, active: activeConnections, ...(connectionCatalogs ? { catalogs: connectionCatalogs } : {}) } } : {}),
-      historyCollapsed: discourseHistoryCollapsed,
-      onHistoryCollapsedChange: (collapsed) => {
-        setDiscourseHistoryCollapsed(collapsed);
-        persistFocusedWorkspaceHistoryCollapsed('discourse', collapsed);
-      },
-      onError: reportActionError
-    },
     column: {
       host,
       repositories: snapshot.repositories,

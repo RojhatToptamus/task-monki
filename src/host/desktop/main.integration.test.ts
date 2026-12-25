@@ -32,8 +32,7 @@ async function profile(): Promise<{ root: string; config: HostConfig; database: 
         agentCwd: root,
         agentProviderStartupDisabledReason: 'The host failure test runs no provider.',
         allowAgentNetworkAccess: false,
-        previewRoot: path.join(root, 'preview'),
-        discourseWorkspaceRoot: path.join(root, 'discourse')
+        previewRoot: path.join(root, 'preview')
       })
     }
   };

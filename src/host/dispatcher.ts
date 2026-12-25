@@ -23,7 +23,7 @@ import { inputBytes } from '../shared/host/operations/spec';
 import { authorize, type HostSessionKind } from './policy';
 
 /** Served by the host itself rather than the service method of the same name. */
-type ServedByHost = 'getTaskDetail' | 'getDesign' | 'getDesignDraft' | 'getDiscourseConversation';
+type ServedByHost = 'getTaskDetail' | 'getDesign' | 'getDesignDraft';
 type ServedByService = Exclude<OperationName,
   keyof typeof SECRETS_OPERATIONS | keyof typeof SHELL_OPERATIONS | (typeof RUNNER_ONLY_OPERATIONS)[number] | ServedByHost>;
 type ServiceOperations = Pick<HostOperations, ServedByService>;
@@ -94,8 +94,6 @@ export class HostDispatcher {
     // A Design is read by its id, which the call names in an object.
     if (op === 'getDesign') return this.service.getDesign((input as InputOf<'getDesign'>).designId);
     if (op === 'getDesignDraft') return this.service.getDesignDraft((input as InputOf<'getDesignDraft'>).designId);
-    // A conversation too.
-    if (op === 'getDiscourseConversation') return this.service.getDiscourseConversation((input as InputOf<'getDiscourseConversation'>).conversationId);
     if (isRunnerOnly(op)) throw new HostError('NOT_FOUND', `This computer does not serve ${op}.`);
     if (Object.hasOwn(PREVIEW_SECRETS_METHODS, op)) {
       const method = PREVIEW_SECRETS_METHODS[op as keyof typeof PREVIEW_SECRETS_METHODS];

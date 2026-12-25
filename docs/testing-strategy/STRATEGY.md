@@ -25,7 +25,7 @@ The runner creates and owns:
 - one private temporary root;
 - one local bare Git remote;
 - one source repository with a known initial commit and local upstream;
-- ephemeral settings, task, agent-runtime, and discourse stores plus a
+- ephemeral settings, task, and agent-runtime stores plus a
   worktree root;
 - one deterministic ACP child and its protocol journal; and
 - in UI mode only, one loopback API listener, one short-lived token lease, and

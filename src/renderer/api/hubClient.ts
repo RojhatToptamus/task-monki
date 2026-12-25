@@ -144,9 +144,8 @@ export type HubSignal =
   /** The person's saved views or appearance changed, on any client of theirs. */
   | { kind: 'preferences' }
   /**
-   * An event for the person alone on the runner `hostId`: of their own Discourse, a delta to
-   * show or a conversation to read again; or that one of their own connections there changed,
-   * after which their connections are read again.
+   * An event for the person alone on the runner `hostId`: one of their own connections there
+   * changed, after which their connections are read again.
    */
   | { kind: 'personEvent'; hostId: string; event: PersonEvent }
   /**

@@ -26,13 +26,10 @@ behavior and architecture, not private roadmap sequencing.
      evidence boundaries, and lifecycle behavior.
 5. `docs/DEV_SEEDING.md`
    - Deterministic local seed data for UI and workflow testing.
-6. `docs/workflows/GENERAL_AGENT_DISCOURSE_LIFECYCLE.md`
-   - Notes and Chat, optional peer feedback, scoped runtime execution, context
-     freshness, cancellation, history compatibility, and recovery.
-7. `docs/PROVIDER_SMOKE_TESTING.md`
+6. `docs/PROVIDER_SMOKE_TESTING.md`
    - Live provider/model verification through TaskManagerService in a clean,
      remote-free throwaway Git repository.
-8. `docs/testing-strategy/STRATEGY.md`
+7. `docs/testing-strategy/STRATEGY.md`
    - Post-change agent testing workflow, layer boundaries, safety contract,
      and exact usage.
 

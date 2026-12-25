@@ -5069,9 +5069,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
             delivery: 'TERMINAL',
             ...(run.interruptDelivery ? { interruptDelivery: 'TERMINAL' as const } : {}),
             recoveryState: 'NONE',
-            ...(status === 'COMPLETED' && run.scope.kind === 'DISCOURSE'
-              ? { contextFreshnessAtCompletion: 'UNKNOWN' as const }
-              : {}),
             terminalReason:
               forcedFailureReason ??
               turn.error?.message ??
@@ -7760,8 +7757,7 @@ function isSharedReadOnlyRuntimePurpose(
   return (
     purpose === 'TASK_REVIEW' ||
     purpose === 'PROMPT_REFINEMENT' ||
-    purpose === 'PREVIEW_RECIPE_GENERATION' ||
-    purpose.startsWith('DISCOURSE_')
+    purpose === 'PREVIEW_RECIPE_GENERATION'
   );
 }
 
