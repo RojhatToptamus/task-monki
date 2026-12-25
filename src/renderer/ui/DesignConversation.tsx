@@ -10,7 +10,7 @@ import { designActivityRows, designDetailedActivityRows, designTurnView, type De
 import { StoredAttachmentChip } from './AttachmentChip';
 import { ChatField, type ChatFieldHandle } from './chat/ChatField';
 import type { ChatHost } from './chat/chatHost';
-import { RequestCard } from './chat/RequestCard';
+import { questionInField, RequestCard } from './chat/RequestCard';
 import { useClock } from './chat/useClock';
 import { useThreadScroll } from './chat/useThreadScroll';
 import { WorkingMark } from './chat/WorkingMark';
@@ -107,6 +107,7 @@ export function DesignConversation(props: DesignConversationProps) {
   const settings = { ...project.task.agentSettings, runtimeId: project.task.runtimeId };
   const activity = designActivityRows(project);
   const details = designDetailedActivityRows(project);
+  const question = questionInField(project.interactions);
   const words = activity.filter((row) => row.status === 'active').at(-1)?.label ?? 'Thinking';
   return (
     <section className="tm-chat tm-design-chat" aria-label="Design conversation">
@@ -151,7 +152,7 @@ export function DesignConversation(props: DesignConversationProps) {
                 </div>
               </div>
             ))}
-            <ChatField ref={field} host={host} chatId={designId} label="Refine this Design" placeholder="Describe the next change" settings={settings} onSettings={() => undefined}
+            <ChatField ref={field} host={host} chatId={designId} label="Refine this Design" placeholder={question ? 'Or write your own answer' : 'Describe the next change'} settings={settings} onSettings={() => undefined}
               {...(away ? { away } : {})} {...(props.draft?.attachmentDraft ? { draftFiles: props.draft.attachmentDraft } : {})} working={working && project.actions.canStop} choosesWhen={false} agent="The agent" withAccess={false}
               {...(props.model ? { fileModel: props.model } : {})}
               onAdd={{ label: 'References', onOpen: props.onOpenReferences }}
@@ -165,6 +166,11 @@ export function DesignConversation(props: DesignConversationProps) {
               ) : undefined}
               onSend={async (message) => {
                 toEnd();
+                if (question && !message.attachmentDraftId && message.delivery === 'NEXT_STEP') {
+                  await props.onRespond(question.request, question.decision(message.text));
+                  await draft.sent();
+                  return;
+                }
                 await host.writing!.send({ id: crypto.randomUUID(), text: message.text, ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {}) });
               }}
               onStop={() => attempt(() => host.writing!.stop(designId), 'Could not stop work.')} />
