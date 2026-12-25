@@ -49,6 +49,8 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
       if (grown > 0 && kept > REST_SPACE) inner.style.paddingBottom = `${Math.max(REST_SPACE, kept - grown)}px`;
       height.current = inner.offsetHeight;
       if (pinned.current) view.scrollTop = view.scrollHeight;
+      // Nothing can be scrolled to ask for what came before, so the next page is read as well.
+      if (view.scrollHeight <= view.clientHeight) nearTop.current?.();
     };
     const observer = new ResizeObserver(settle);
     observer.observe(inner);
