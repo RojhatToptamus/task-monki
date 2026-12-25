@@ -98,6 +98,15 @@ export interface AcpRuntimeProfile {
   imageMediaTypes?: readonly [string, ...string[]];
   /** The qualified Design path needs ACP additional-directories access to the app-owned skill root. */
   designSkillAdditionalDirectoryRequired?: true;
+  /**
+   * How a session takes its standing rules once, in its `_meta`. Absent, they stand before the words
+   * of its first message, in a block of their own.
+   */
+  standingRulesMeta?(rules: string): Record<string, unknown>;
+  /** `_session/steering` is answered only for a message that the agent then reads in the same turn. */
+  confirmsSteering?: true;
+  /** `session/fork` copies a session into another folder, and its source goes on. */
+  copiesSessions?: true;
   /** For tasks alone: neither Design nor the Preview agent runs on it. */
   tasksOnly?: true;
   /**
@@ -239,6 +248,7 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
     ]
   }),
   executableEnvironmentKey: 'TASK_MONKI_GROK_ACP_BIN',
+  standingRulesMeta: (rules) => ({ rules }),
   executableCandidates: ['grok'],
   argv: ['--no-auto-update', '--permission-mode', 'default', 'agent', 'stdio'],
   versionArgv: ['--version'],
@@ -389,6 +399,9 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   },
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
   designSkillAdditionalDirectoryRequired: true,
+  standingRulesMeta: (rules) => ({ systemPrompt: { append: rules } }),
+  confirmsSteering: true,
+  copiesSessions: true,
   // A Claude plan or Anthropic key connection's process takes none of the host's credentials,
   // provider switches, endpoints or model variables: Task Monki sets its folder and its key
   // (`acpConnectionLaunch`). The system connection keeps the allowlist below.
@@ -612,6 +625,8 @@ export function acpCapabilities(
   profile: AcpRuntimeProfile,
   negotiated?: {
     prompt?: { image?: boolean; audio?: boolean; embeddedContext?: boolean };
+    /** Announced as `_meta.steering.supported`. */
+    steering?: boolean;
     runtimeVersion?: string;
     platform?: NodeJS.Platform;
   }
@@ -703,11 +718,10 @@ export function acpCapabilities(
       detail: 'Models are loaded on demand from the stable ACP model selector in a temporary provider session. The session is closed before the catalog is published.'
     },
     // OpenCode also offers `_session/steering`. It can answer "injected" for a message that the agent then
-    // does not read (https://github.com/anomalyco/opencode/issues/69527), so Task Monki does not use it.
-    activeTurnSteering: {
-      maturity: 'unsupported',
-      detail: 'ACP stable v1 cannot inject another prompt into an active prompt turn.'
-    },
+    // does not read (https://github.com/anomalyco/opencode/issues/69527), so only a profile that confirms it counts.
+    activeTurnSteering: profile.confirmsSteering && negotiated?.steering !== false
+      ? { maturity: negotiated?.steering ? 'stable' : 'inferred', detail: 'The agent takes a message at the next step of its turn, and ends the turn only after it answered it.' }
+      : { maturity: 'unsupported', detail: `${profile.descriptor.displayName} does not confirm that it reads a message during a turn.` },
     turnInterruption: { maturity: 'stable', detail: 'session/cancel is a stable ACP notification.' },
     attachmentDelivery: acpAttachmentCapability(profile, negotiated?.prompt),
     extensions: {

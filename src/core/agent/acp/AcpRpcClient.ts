@@ -41,7 +41,10 @@ interface PendingRequest {
 interface AcpRpcEvents {
   notification: [method: string, params: unknown, raw: AgentProtocolMessageReference];
   request: [request: AcpJsonRpcRequest, raw: AgentProtocolMessageReference];
+  /** The connection itself broke; it closes. */
   protocolError: [error: Error, rawLine?: string, raw?: AgentProtocolMessageReference];
+  /** A line that is no message, or an answer to nothing that was asked. It changes nothing. */
+  strangeMessage: [error: Error, rawLine?: string, raw?: AgentProtocolMessageReference];
   close: [reason: string];
 }
 
@@ -315,7 +318,7 @@ export class AcpRpcClient {
       message = sanitizeAcpAttachmentContent(decodeAcpMessage(rawLine));
     } catch (cause) {
       this.events.emit(
-        'protocolError',
+        'strangeMessage',
         new Error(this.redactText(errorMessage(cause)), { cause }),
         MALFORMED_ACP_FRAME
       );
@@ -350,7 +353,7 @@ export class AcpRpcClient {
         // own `skills-reload` that way. It is journaled like every message, and changes nothing here.
         if (typeof message.id === 'number' && !this.expiredRequestIds.has(message.id)) {
           this.events.emit(
-            'protocolError',
+            'strangeMessage',
             new Error(
               this.redactText(
                 `ACP response has no pending request: ${String(message.id)}`

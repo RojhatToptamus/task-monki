@@ -428,6 +428,12 @@ export class AcpStdioSupervisor {
         this.events.emit('protocolError', safeError);
         void this.terminateProtocolViolation(safeError, child!, client!, server!.id);
       });
+      client.events.on('strangeMessage', (error) => {
+        // The rest of the conversation goes on: it is only kept for a look later.
+        this.rawDiagnosticTails.set(child!, boundedTail(
+          `${this.rawDiagnosticTails.get(child!) ?? ''}Strange ACP message: ${error.message}\n`, MAX_DIAGNOSTIC_TAIL_BYTES
+        ));
+      });
       // The adapter must subscribe before initialize because providers may send
       // extension notifications in the same stdout batch as the response.
       this.events.emit('client', client);
@@ -557,12 +563,9 @@ export class AcpStdioSupervisor {
       child.exitCode !== null ||
       child.signalCode !== null
     ) return;
-    const message = this.redactDiagnostic(error.message);
-    this.latchSafetyFence(
-      child,
-      `ACP protocol violation invalidated the process: ${message}`
-    );
-    client.close(`ACP protocol violation: ${message}`);
+    // No new turn takes this process. A new one may start once its end is confirmed.
+    this.initializeResponse = undefined;
+    client.close(`ACP protocol violation: ${this.redactDiagnostic(error.message)}`);
     try {
       await terminateAndConfirm(
         child,

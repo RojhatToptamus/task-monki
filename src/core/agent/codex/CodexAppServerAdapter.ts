@@ -1,3 +1,4 @@
+import { AGENT_CLOSED_REASON, APP_CLOSED_REASON } from '../../../shared/turnFailure';
 import { newestTextPayload } from '../storedMessagePayload';
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -6224,7 +6225,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       confirmedStopped?: boolean;
     } = {}
   ): Promise<void> {
-    const reason = options.reason ?? 'Codex stopped unexpectedly.';
+    const reason = options.reason ?? AGENT_CLOSED_REASON;
     for (const [sessionId, attestation] of this.unmaterializedThreadAttestations) {
       if (attestation.serverInstanceId === serverInstanceId) {
         this.unmaterializedThreadAttestations.delete(sessionId);
@@ -6320,7 +6321,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
           exitReason: 'Task Monki restarted without the prior App Server process.'
         });
       }
-      await this.handleCanonicalServerLoss(server.id);
+      await this.handleCanonicalServerLoss(server.id, { reason: APP_CLOSED_REASON });
     }
   }
 
