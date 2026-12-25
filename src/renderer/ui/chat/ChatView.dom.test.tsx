@@ -232,6 +232,38 @@ describe('a turn that ended badly', () => {
   });
 });
 
+describe('what a turn did', () => {
+  it('opens to its steps, and a step to what it printed', () => {
+    const step = makeAgentItemRecord({ id: 'test', type: 'COMMAND_EXECUTION', payload: { command: 'npm test', exitCode: 0, aggregatedOutput: '12 passed' } });
+    show(answered({ agentItems: [step, makeAgentItemRecord({ payload: { text: 'Done.' }, createdAt: '2026-07-19T12:04:00.000Z' })] }));
+    const line = screen.getByRole('button', { name: 'Ran npm test' });
+    expect(line.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(line);
+    fireEvent.click(within(document.getElementById(line.getAttribute('aria-controls')!)!).getByRole('button', { name: /npm test$/u }));
+    expect(screen.getByRole('group', { name: 'Output' }).textContent).toBe('12 passed');
+  });
+
+  it('ends in the files as Git counts them, which open the turn\'s own diff', async () => {
+    const changes = { files: 2, additions: 1, deletions: 1, after: 'tree-2' } as RunRecord['changes'];
+    const readTurnDiff = vi.fn(async () => 'diff --git a/src/total.ts b/src/total.ts\n--- a/src/total.ts\n+++ b/src/total.ts\n@@ -1 +1 @@\n-old line\n+new line\n' +
+      'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-a\n+b\n');
+    show(answered({ runs: [run({ status: 'COMPLETED', changes })] }), { host: { readTurnDiff } });
+    await click('2 files changed, 1 lines added, 1 removed');
+    expect(readTurnDiff).toHaveBeenCalledExactlyOnceWith('run-1');
+    // The first file stands open; the others wait for a press.
+    expect(screen.getByRole('group', { name: 'Changes in README.md' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Changes in src/total.ts' })).toBeNull();
+    await click(/total\.ts/u);
+    expect(screen.getByRole('group', { name: 'Changes in src/total.ts' }).textContent).toContain('new line');
+  });
+
+  it('can go on in a task of its own from an answer', async () => {
+    const { writing } = show(answered());
+    await click('Branch into a new task');
+    expect(writing.versions.branch).toHaveBeenCalledExactlyOnceWith('run-1');
+  });
+});
+
 describe('a message that did not arrive', () => {
   it('says why, and goes out again or back into the field', async () => {
     const { writing } = show(makeChatRecords({ chatMessages: [makeChatMessage({ state: 'NOT_SENT', detail: 'Codex could not start.' })] }));
@@ -268,6 +300,29 @@ describe('what the agent asks', () => {
     expect(writing.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: 'Use pnpm here.' }));
     expect(writing.answer.mock.invocationCallOrder[0]).toBeLessThan(writing.send.mock.invocationCallOrder[0]!);
   });
+});
+
+// A page holds as much as it may carry, so one turn with long outputs can be all of it.
+it('reads earlier messages until the chat fills its place, one page at a time', () => {
+  const grew: Array<() => void> = [];
+  vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { grew.push(callback); } observe() {} disconnect() {} });
+  const onLoad = vi.fn();
+  const page = (props: Partial<ChatViewProps>) => <ChatPageHost host={testChatHost()}>{(kept) => <ChatView detail={answered()} chatId={task.id} host={kept} label="Chat" {...props} />}</ChatPageHost>;
+  const grow = () => act(() => { for (const callback of grew) callback(); });
+  const view = render(page({ earlier: { loading: false, onLoad } }));
+  expect(onLoad).toHaveBeenCalledTimes(1);
+  view.rerender(page({ earlier: { loading: true, onLoad } }));
+  grow();
+  expect(onLoad).toHaveBeenCalledTimes(1);
+  // The page came, and the chat is still shorter than its place.
+  view.rerender(page({ earlier: { loading: false, onLoad } }));
+  grow();
+  expect(onLoad).toHaveBeenCalledTimes(2);
+  const scroller = screen.getByRole('region', { name: 'Chat' });
+  Object.defineProperties(scroller, { scrollHeight: { value: 4_000 }, clientHeight: { value: 800 } });
+  grow();
+  expect(onLoad).toHaveBeenCalledTimes(2);
+  vi.unstubAllGlobals();
 });
 
 describe('seeing a chat', () => {
