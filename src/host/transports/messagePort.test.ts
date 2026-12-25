@@ -49,14 +49,14 @@ describe('a host session on a MessagePort', () => {
         return { slow: true };
       },
       getAppSettings: async () => ({ theme: 'device' }),
-      startRun: async () => {
+      cancelRun: async () => {
         throw new Error('Run 7 has no owner.');
       }
     });
     expect(port.posted[0]).toEqual({ t: 'welcome' });
     port.send({ t: 'call', id: 1, op: 'getBoardSnapshot' });
     port.send({ t: 'call', id: 2, op: 'getAppSettings' });
-    port.send({ t: 'call', id: 3, op: 'startRun', input: { taskId: 'task-1' } });
+    port.send({ t: 'call', id: 3, op: 'cancelRun', input: { runId: 'run-7' } });
     port.send({ t: 'nonsense' });
     await vi.waitFor(() => expect(port.results()).toHaveLength(2));
     expect(port.results()).toEqual([

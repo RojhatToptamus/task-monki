@@ -83,28 +83,28 @@ describe('HostDispatcher', () => {
     expect(await refusal('createTask', { title: 't', prompt: 'x'.repeat(3 * 1024 * 1024), repositoryId: 'r' })).toBe('INVALID');
     expect(await refusal('getTaskDetail', 't')).toBe('INVALID');
     expect(await refusal('createTask', { title: 't', prompt: 'p', repositoryId: 'r', createdBy: { kind: 'PERSON' } })).toBe('INVALID');
-    expect(await refusal('steerRun', { taskId: 't', instruction: 'go', actor: { kind: 'PERSON' } })).toBe('INVALID');
+    expect(await refusal('sendChatMessage', { taskId: 't', id: 'm', text: 'go', actor: { kind: 'PERSON' } })).toBe('INVALID');
     // The input is checked before who calls: a renderer's malformed shell call is invalid, a well-formed one refused.
     expect(await refusal('releaseDesignCanvasRoute', 42)).toBe('INVALID');
     expect(await refusal('releaseDesignCanvasRoute', 'canvas-1')).toBe('NOT_AUTHORIZED');
     expect(calls).toEqual([]);
   });
 
-  it('takes what a request holds as data: a discussion\'s author, an agent\'s form, a long instruction', async () => {
+  it('takes what a request holds as data: a discussion\'s author, an agent\'s form, a long message', async () => {
     const { service, calls } = recordingService();
     const dispatcher = ready(service);
     const discussion = { kind: 'DISCUSSION', id: 'd-1', author: 'reviewer', body: 'Rename this.' };
-    await dispatcher.call('continueRun', { taskId: 't', runId: 'r', instruction: 'x'.repeat(65_536), reviewRequest: { items: [discussion] } }, 'renderer');
+    await dispatcher.call('sendChatMessage', { taskId: 't', id: 'm', text: 'x'.repeat(65_536), reviewRequest: { items: [discussion] } }, 'renderer');
     await dispatcher.call('respondToInteraction', { interactionId: 'i', response: { content: { author: 'Ada', actor: 'agent' } } }, 'renderer');
     await dispatcher.call('saveDesignDraft', { designId: 'd', text: 'y'.repeat(1024 * 1024) }, 'renderer');
-    expect(calls.map((call) => call.method)).toEqual(['continueRun', 'respondToInteraction', 'saveDesignDraft']);
+    expect(calls.map((call) => call.method)).toEqual(['sendChatMessage', 'respondToInteraction', 'saveDesignDraft']);
   });
 
   it('pages the owner\'s task detail as a hub reader\'s: the newest runs first, and earlier ones before a run', async () => {
     const runs = Array.from({ length: 7 }, (_, index) => ({ id: `0000000${index}-0000-4000-8000-000000000000`, sessionId: 'session-1', startedAt: `2026-10-30T00:00:0${index}.000Z` }));
     const none: never[] = [];
     const snapshot = {
-      task: { id: taskId, currentIterationId: 'iteration-1' }, runs, taskInstructions: none, agentSessions: [{ id: 'session-1' }], agentItems: none,
+      task: { id: taskId, currentIterationId: 'iteration-1' }, runs, chats: none, chatMessages: none, chatDrafts: {}, agentSessions: [{ id: 'session-1' }], agentItems: none,
       agentPlanRevisions: none, agentUsageSnapshots: none, agentSettingsObservations: none, agentSubagentObservations: none,
       interactionRequests: none, artifacts: none, gitSnapshots: none, events: none, textExcerpts: none, iterations: none, worktrees: none,
       githubRepositories: none, branchPublications: none, pullRequests: none, ciRollups: none, reviewRollups: none, mergeSnapshots: none,

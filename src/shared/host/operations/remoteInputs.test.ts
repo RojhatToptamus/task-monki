@@ -15,7 +15,7 @@ describe('remote operations', () => {
     expect(REMOTE_OPERATION_NAMES.filter((op) => resultOf(op)).sort()).toEqual([
       'addConnectionKey', 'addTeamConnectionKey', 'cancelConnectionSignIn', 'disconnectConnection', 'duplicateDesign', 'forgetConnection', 'getActiveConnections', 'getAgentRuntimeCatalog', 'getConnectionCatalog', 'getDesign',
       'getSealChallenge', 'listConnections', 'listRemoteWork', 'listTeamConnections', 'mergePullRequestUpdate', 'prepareWorktree', 'readTeamUsage', 'refinePrompt',
-      'removeTeamConnectionKey', 'replyToPullRequest', 'rerunPullRequestChecks', 'retryRun', 'saveDesignDraft', 'setActiveConnection', 'setMembersOwnAccounts', 'stageTaskAttachmentBatch',
+      'removeTeamConnectionKey', 'replyToPullRequest', 'rerunPullRequestChecks', 'saveDesignDraft', 'setActiveConnection', 'setMembersOwnAccounts', 'stageTaskAttachmentBatch',
       'startConnectionSignIn', 'submitConnectionCode'
     ]);
     // The team's usage carries counts by person and nothing else.
@@ -38,7 +38,6 @@ describe('remote operations', () => {
     expect(resultOf('stageTaskAttachmentBatch')!(draft)).toEqual(draft);
     // A staged file says nothing of where the runner keeps it.
     expect(() => resultOf('stageTaskAttachmentBatch')!({ ...draft, attachments: [{ ...draft.attachments[0], storageKey: 'files/ab/cd' }] })).toThrow('unexpected field "storageKey"');
-    expect(() => resultOf('retryRun')!({ taskId, worktreePath: '/srv/task-monki/work/1' })).toThrow('unexpected field "worktreePath"');
     expect(() => resultOf('prepareWorktree')!({ outcome: 'PREPARED', worktree: { worktreePath: '/srv/task-monki/work/1' } })).toThrow('unexpected field "worktree"');
     const update = { sha: 'a'.repeat(40), ref: 'main', commits: 2, conflicts: ['src/coupon.ts'] };
     expect(resultOf('mergePullRequestUpdate')!(update)).toEqual(update);

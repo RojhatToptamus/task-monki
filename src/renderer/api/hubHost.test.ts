@@ -9,7 +9,7 @@ import type { HubSignal } from './hubClient';
 import { createHubHostLink, unanswered, type HubCommandEvent } from './hubHost';
 
 const taskId = '0c1f8a5e-7a2b-4c3d-9e8f-1a2b3c4d5e6f';
-const runId = '5e6f0c1f-8a5e-4a2b-8c3d-9e8f1a2b3c4d';
+const messageId = '5e6f0c1f-8a5e-4a2b-8c3d-9e8f1a2b3c4d';
 const runner: HostFacts = { ...LOCAL_FACTS, kind: 'runner', hostId: 'linux-runner', name: 'linux-runner' };
 
 /** A runner's link over a hub the test answers, call by call. */
@@ -54,17 +54,17 @@ describe('a runner\'s commands through the hub', () => {
       { outcome: { commandId: 'next', taskId, status: 'REJECTED', reason: 'STALE_LEASE' } },
       { outcome: { commandId: 'after', taskId, status: 'APPLIED' } }
     ]);
-    const queue = { taskId, runId, instruction: 'Round the tax.' };
-    await expect(client.remote.queueTaskInstruction(queue)).rejects.toMatchObject({ code: 'TIMEOUT' });
-    await expect(client.remote.queueTaskInstruction(queue)).rejects.toMatchObject({ status: 0 });
-    await client.remote.queueTaskInstruction(queue);
+    const message = { taskId, id: messageId, text: 'Round the tax.' };
+    await expect(client.remote.sendChatMessage(message)).rejects.toMatchObject({ code: 'TIMEOUT' });
+    await expect(client.remote.sendChatMessage(message)).rejects.toMatchObject({ status: 0 });
+    await client.remote.sendChatMessage(message);
     // The runner applies it once: the person's retries after no answer were the same command.
     expect(new Set(calls.slice(0, 3).map((call) => call.body.commandId)).size).toBe(1);
-    expect(calls[0]!.body).toEqual({ input: queue, commandId: expect.any(String) });
+    expect(calls[0]!.body).toEqual({ input: message, commandId: expect.any(String) });
 
     // Answered, the same words again are a new message; refused, the next try is new again.
-    await expect(client.remote.queueTaskInstruction(queue)).rejects.toMatchObject({ code: 'STALE_LEASE' });
-    await client.remote.queueTaskInstruction(queue);
+    await expect(client.remote.sendChatMessage(message)).rejects.toMatchObject({ code: 'STALE_LEASE' });
+    await client.remote.sendChatMessage(message);
     expect(new Set(calls.map((call) => call.body.commandId)).size).toBe(3);
   });
 
@@ -138,38 +138,38 @@ describe('a runner\'s commands through the hub', () => {
 
   it('sends a composer\'s message under its own id, so two messages with the same words are two', async () => {
     const { client, calls } = link([{ held: 'a' }, { held: 'b' }]);
-    const queue = { taskId, runId, instruction: 'Round the tax.' };
-    await client.remote.queueTaskInstruction(queue, { commandId: '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d' });
-    await client.remote.queueTaskInstruction(queue, { commandId: '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e' });
+    const message = { taskId, id: messageId, text: 'Round the tax.' };
+    await client.remote.sendChatMessage(message, { commandId: '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d' });
+    await client.remote.sendChatMessage(message, { commandId: '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e' });
     expect(calls.map((call) => call.body.commandId)).toEqual(['6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d', '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e']);
   });
 
   it('shows a command the hub keeps for the offline runner as held, its outcome when it comes, and asks for it again after a reconnect', async () => {
     const { client, calls, commands, signal } = link([{ held: 'kept' }, { held: 'kept' }, { outcome: { commandId: 'kept', taskId, status: 'APPLIED' } }]);
-    const start = { taskId, runId, instruction: 'Round the tax.' };
-    await expect(client.remote.queueTaskInstruction(start)).resolves.toBeUndefined();
+    const message = { taskId, id: messageId, text: 'Round the tax.' };
+    await expect(client.remote.sendChatMessage(message)).resolves.toBeUndefined();
     const commandId = calls[0]!.body.commandId!;
     expect(commands).toEqual([
-      { kind: 'sent', taskId, op: 'queueTaskInstruction' },
-      { kind: 'held', command: { id: commandId, taskId, op: 'queueTaskInstruction', input: start } }
+      { kind: 'sent', taskId, op: 'sendChatMessage' },
+      { kind: 'held', command: { id: commandId, taskId, op: 'sendChatMessage', input: message } }
     ]);
 
     // Its outcome may have gone to a connection that was lost: asked again under its id, the hub answers it.
     signal({ kind: 'connected' });
     await vi.waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[1]!.body).toEqual({ input: start, commandId });
+    expect(calls[1]!.body).toEqual({ input: message, commandId });
     signal({ kind: 'connected' });
     await vi.waitFor(() => expect(commands.at(-1)).toEqual({ kind: 'outcome', outcome: { commandId: 'kept', taskId, status: 'APPLIED' } }));
   });
 
   it('settles a kept command by the outcome the socket brings, and then sends the same call as a new one', async () => {
     const { client, calls, commands, signal } = link([{ held: 'first' }, { outcome: { commandId: 'second', taskId, status: 'APPLIED' } }]);
-    const resume = { taskId, runId };
-    await client.remote.continueRun(resume);
+    const message = { taskId, id: messageId, text: 'Round the tax.' };
+    await client.remote.sendChatMessage(message);
     const commandId = calls[0]!.body.commandId!;
     signal({ kind: 'outcome', outcome: { commandId, taskId, status: 'REJECTED', reason: 'EXPIRED' } });
     expect(commands.at(-1)).toEqual({ kind: 'outcome', outcome: { commandId, taskId, status: 'REJECTED', reason: 'EXPIRED' } });
-    await client.remote.continueRun(resume);
+    await client.remote.sendChatMessage(message);
     expect(calls[1]!.body.commandId).not.toBe(commandId);
     // Nothing followed is left to ask for again.
     signal({ kind: 'connected' });
@@ -193,7 +193,7 @@ describe('a runner\'s reads and events through the hub', () => {
     const left = new AbortController();
     await client.ops.getTaskDetail({ taskId }, { signal: left.signal });
     expect(call.mock.calls[0]?.[3]).toBe(left.signal);
-    await client.remote.queueTaskInstruction({ taskId, runId: 'run-1', instruction: 'Round the tax.' }, { commandId: '00000000-0000-4000-8000-000000000001', signal: left.signal }).catch(() => undefined);
+    await client.remote.sendChatMessage({ taskId, id: messageId, text: 'Round the tax.' }, { commandId: '00000000-0000-4000-8000-000000000001', signal: left.signal }).catch(() => undefined);
     expect(call.mock.calls[1]?.[3]).toBeUndefined();
   });
 
