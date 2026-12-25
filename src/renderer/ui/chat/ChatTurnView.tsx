@@ -125,8 +125,8 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
       <div className="tm-chat-me__text">{part.text}</div>
       <div className="tm-chat-me__under">
         {part.status ? <span role="status">{part.status}</span> : <span className="tm-chat-me__acts"><CopyButton text={part.text} label="Copy" /></span>}
-        {part.status === 'Perhaps not received' && part.messageId && host.writing ? (
-          <button type="button" className="tm-chat-step" onClick={() => act(host.writing!.resend(part.messageId!))}>Send again</button>
+        {part.resendId && host.writing ? (
+          <button type="button" className="tm-chat-step" onClick={() => act(host.writing!.resend(part.resendId!))}>Send again</button>
         ) : null}
       </div>
     </div>

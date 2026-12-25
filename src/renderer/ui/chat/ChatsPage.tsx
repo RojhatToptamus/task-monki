@@ -12,6 +12,7 @@ import { HostContext } from '../hostContext';
 import { LiveOutputContext } from '../liveOutputContext';
 import { Presence } from '../presence';
 import { DockedSidePanel, FloatingSidePanel, useTaskSidePanelLayout } from '../TaskSidePanel';
+import { shortcut } from '../shortcut';
 import { Tooltip } from '../Tooltip';
 import { useAction } from '../useAction';
 import { useHostTask } from '../useHostTask';
@@ -79,7 +80,7 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
   const several = new Set(entries?.map((entry) => entry.repositoryId)).size > 1;
   const nameOf = (id: string) => repositories.find((repository) => repository.id === id)?.name;
   const listToggle = (
-    <Tooltip label={listShown ? 'Hide the list' : 'Show the list'} shortcut="⌘B">
+    <Tooltip label={listShown ? 'Hide the list' : 'Show the list'} shortcut={shortcut('B')}>
       <button type="button" className="tm-iconbtn" aria-label={listShown ? 'Hide the list of chats' : 'Show the list of chats'} aria-pressed={listShown} onClick={toggleList}><Icon name="list" /></button>
     </Tooltip>
   );
@@ -190,7 +191,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
         }, 'task')}>{step.running === 'task' ? 'Making a branch…' : 'Make it a task'}</button>
       ) : <button type="button" className="outline-button button--sm" onClick={() => onOpenTask(taskId)}>Open task</button>}
       {started ? (
-        <Tooltip label={place.sideChatId ? 'Close the side chat' : 'Side chat'} shortcut="⇧⌘B">
+        <Tooltip label={place.sideChatId ? 'Close the side chat' : 'Side chat'} shortcut={shortcut('B', { shift: true })}>
           <button ref={sideToggle} type="button" className="tm-iconbtn" aria-label="Side chat" aria-pressed={Boolean(place.sideChatId)}
             onClick={toggleSide}><Icon name="side-chat" /></button>
         </Tooltip>

@@ -985,7 +985,7 @@ copy.
   never in model selection.
 - Expand: `ExpandToggle`, at the end of a surface's head and before Close
   (named Expand and Collapse, or what it shows when the
-  head's disclosure already owns those words), ⌘⇧F. Escape collapses before it
+  head's disclosure already owns those words), ⇧⌘F. Escape collapses before it
   closes; the surface keeps its expanded state only where it is an arrangement
   (New task).
 
@@ -2096,7 +2096,7 @@ control's icon, state or tooltip already carries.
   in the Diff (from any other scope, the first or the last), / the file filter,
   N/P open findings, V viewed and on to the next unviewed file, D dismiss, A ask, F add
   or take out a suggestion or discussion, R reply to the discussion, C back to
-  the comment being written, ⌘↵ the request sheet and then send, ⌘⇧F the file being
+  the comment being written, ⌘↵ the request sheet and then send, ⇧⌘F the file being
   read full screen and back in the Diff (Escape returns). Every move of the
   code is the one travel (§12).
 

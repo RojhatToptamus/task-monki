@@ -1,11 +1,12 @@
 import type { KeyboardEvent } from 'react';
 import { Icon } from './Icon';
+import { shortcut } from './shortcut';
 import { Tooltip } from './Tooltip';
 
 /** The expand shortcut as the platform writes it: the same chord enters and leaves. */
-export const EXPAND_SHORTCUT = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/u.test(navigator.userAgent) ? '⌘⇧F' : 'Ctrl+Shift+F';
+export const EXPAND_SHORTCUT = shortcut('F', { shift: true });
 
-/** ⌘⇧F (Ctrl+Shift+F): expand or collapse the surface that holds focus. */
+/** ⇧⌘F (Ctrl+Shift+F): expand or collapse the surface that holds focus. */
 export function isExpandShortcut(event: KeyboardEvent | globalThis.KeyboardEvent): boolean {
   return (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';
 }

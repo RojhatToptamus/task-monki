@@ -123,7 +123,7 @@ describe('agent session history', () => {
     const run = makeRunRecord({ status: 'RUNNING' });
     const said = (state: ChatMessage['state']) => sessionEntries(run, [], [message({ joined: true, state })])[0];
     expect(said('HANDED_OVER')).toMatchObject({ status: 'Waiting to be read' });
-    expect(said('NOT_KNOWN')).toMatchObject({ status: 'Perhaps not received', messageId: 'message-1' });
+    expect(said('NOT_KNOWN')).toMatchObject({ status: 'Perhaps not received', resendId: 'message-1' });
     expect(said('READ')).not.toHaveProperty('status');
   });
 });

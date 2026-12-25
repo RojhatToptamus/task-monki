@@ -14,8 +14,8 @@ export type SessionEntry =
     key: string; at: string; kind: 'message'; author: 'You' | 'Agent'; text: string; status?: string; answers?: ReviewResponseAnswer[];
     /** The verified person whose words a message is, when not this profile's own user (a teammate's request, a driver through the hub). */
     from?: string;
-    /** The person's own message by its id, which can be sent again where its delivery is not known. */
-    messageId?: string;
+    /** The message, where nobody knows whether its agent got it: the person can send it again. */
+    resendId?: string;
   }
   | { key: string; at: string; kind: 'steps'; steps: SessionStep[] }
   | { key: string; at: string; kind: 'interaction'; interaction: InteractionRequestRecord }
@@ -174,7 +174,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
   const live = isActiveRunStatus(run.status);
   const entries: Array<SessionEntry | SessionStep> = joined.map((item) => ({
     key: item.id, at: item.createdAt, kind: 'message', author: 'You', text: item.text, ...(item.author ? { from: item.author.displayName } : {}),
-    ...(messageStatus(item) ? { status: messageStatus(item) } : {}), messageId: item.id
+    ...(messageStatus(item) ? { status: messageStatus(item) } : {}), ...(item.state === 'NOT_KNOWN' ? { resendId: item.id } : {})
   }));
   for (const interaction of questions) {
     if (interaction.status === 'PENDING' || interaction.status === 'RESPONDING') continue;

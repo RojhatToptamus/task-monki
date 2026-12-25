@@ -15,9 +15,9 @@ import { ChoiceMark } from '../ChoiceMark';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { useHost } from '../hostContext';
 import { ActionButton, useAction, type Action } from '../useAction';
+import { IS_MAC, shortcut } from '../shortcut';
 import { WorkingMark } from './WorkingMark';
 
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/u.test(navigator.userAgent);
 const QUICK_KEYS = 9;
 
 type Respond = (decision: AgentInteractionDecision, reason?: string) => Promise<void>;
@@ -390,7 +390,7 @@ function Questions({ request: record, answer, enabled, respond, card, agentDecid
     return <>{quick.map((option, index) => (
       <button key={option.label} type="button" className="tm-chat-choice" disabled={!enabled} onClick={() => choose(option.label)}>
         <span><span>{option.label}</span>{option.description ? <small>{option.description}</small> : null}</span>
-        {index < QUICK_KEYS ? <kbd aria-hidden="true">{IS_MAC ? '⌘' : 'Ctrl+'}{index + 1}</kbd> : null}
+        {index < QUICK_KEYS ? <kbd aria-hidden="true">{shortcut(String(index + 1))}</kbd> : null}
       </button>
     ))}
     {agentDecides && only!.isOther ? <button type="button" className="tm-chat-choice" disabled={!enabled} onClick={() => choose('Decide for me')}><span>Decide for me</span></button> : null}</>;

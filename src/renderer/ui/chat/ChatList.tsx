@@ -2,6 +2,7 @@ import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon } from '../Icon';
 import type { ChatListEntry } from '../../../shared/chat';
 import { chatListGroups, needsWords } from '../../model/chat/chatList';
+import { shortcut } from '../shortcut';
 import { Tooltip } from '../Tooltip';
 import { useClock } from './useClock';
 
@@ -42,8 +43,8 @@ export function ChatList({ entries, chosen, repositoryOf, onChoose, onNew, onFin
     <nav ref={root} className="tm-chats__list" aria-label="Chats" onKeyDown={onKeyDown}>
       <div className="tm-chats__head">
         <h2>Chats</h2>
-        <Tooltip label="Find a chat" shortcut="⌘K"><button type="button" className="tm-iconbtn" aria-label="Find a chat" onClick={onFind}><Icon name="search" /></button></Tooltip>
-        <Tooltip label="New chat" shortcut="⌘N"><button type="button" className="tm-iconbtn" aria-label="New chat" onClick={onNew}><Icon name="plus" /></button></Tooltip>
+        <Tooltip label="Find a chat" shortcut={shortcut('K')}><button type="button" className="tm-iconbtn" aria-label="Find a chat" onClick={onFind}><Icon name="search" /></button></Tooltip>
+        <Tooltip label="New chat" shortcut={shortcut('N')}><button type="button" className="tm-iconbtn" aria-label="New chat" onClick={onNew}><Icon name="plus" /></button></Tooltip>
       </div>
       <div className="tm-chats__rows">
         {needs.length ? <><h3>Needs you</h3>{rows(needs)}</> : null}

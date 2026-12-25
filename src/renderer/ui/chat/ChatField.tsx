@@ -7,7 +7,7 @@ import { selectModel } from '../../model/agentExecutionSettings';
 import { accessChoices, type AgentCatalog } from '../../model/chat/chatAgents';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { AttachmentChip } from '../AttachmentChip';
-import { Tooltip } from '../Tooltip';
+import { SUBMIT_SHORTCUT, Tooltip } from '../Tooltip';
 import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
 import type { ChatHost } from './chatHost';
 import { ModelMenu } from './ModelMenu';
@@ -15,7 +15,6 @@ import { SuggestMenu, suggestWord, type SuggestMenuHandle, type SuggestWord } fr
 
 /** Longer pasted text becomes a file of the message, so the field stays readable. */
 const PASTE_AS_FILE = 3_000;
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/u.test(navigator.userAgent);
 
 export interface FieldMessage {
   text: string;
@@ -182,7 +181,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   const afterTurn = `When ${props.agent} is done`;
   const when: ActionMenuItem[] = [
     { id: 'now', label: 'Send now', meta: '↵', disabled: isAgentCommand(text) || hasFiles, disabledReason: `Commands and files go ${afterTurn.toLowerCase()}`, onSelect: () => send() },
-    { id: 'after', label: afterTurn, meta: IS_MAC ? '⌘↵' : 'Ctrl+↵', onSelect: () => send({ delivery: 'AFTER_TURN' }) },
+    { id: 'after', label: afterTurn, meta: SUBMIT_SHORTCUT, onSelect: () => send({ delivery: 'AFTER_TURN' }) },
     { id: 'stop', label: 'Stop and send', onSelect: () => send({ stopFirst: true }) }
   ];
   const problem = error ?? files.overflowError ?? files.modelError ?? files.draftError ?? draft.error;
