@@ -7130,11 +7130,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       return { ...permissionProfile, ...codexAgentGitShellConfig() };
     }
     const worktree = await this.taskStore.getWorktree(session.worktreeId);
+    // A side chat reads a copy that Task Monki made of the worktree. Git below says whether it is one.
+    const readsCopy = session.role === 'SIDE' || session.role === 'PREVIEW';
     if (
       !worktree ||
       worktree.taskId !== session.taskId ||
       worktree.iterationId !== session.iterationId ||
-      worktree.worktreePath !== session.worktreePath
+      (!readsCopy && worktree.worktreePath !== session.worktreePath)
     ) {
       throw new Error(
         'Cannot resolve trusted Git metadata for agent session: the session worktree ownership is inconsistent.'
@@ -7148,7 +7150,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     const metadata = await resolveAgentGitMetadata({
       repositoryPath: repository.path,
-      worktreePath: worktree.worktreePath
+      worktreePath: session.worktreePath
     });
     const config = codexPermissionProfileConfig({
       sessionId: session.id,

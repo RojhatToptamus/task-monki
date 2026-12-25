@@ -5225,6 +5225,34 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
+  it('answers a side chat from its copy of the files, with the memory of the main chat', async () => {
+    const dir = await fs.realpath(await testDirectory('task-monki-side-copy-'));
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'live-thread'), requestTimeoutMs: 2_000, restartDelaysMs: []
+    });
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const copyPath = path.join(dir, 'copy');
+    await git((await store.getRepository(worktree.repositoryId))!.path, ['worktree', 'add', '-q', '--detach', copyPath, 'HEAD']);
+    const orchestrator = createAgentOrchestrator(store, events, adapter, { ownsReadOnlySnapshot: (folder) => folder === copyPath });
+    await orchestrator.initialize();
+    const main = await orchestrator.startTurn({ task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: task.agentSettings });
+    await waitForRunStatus(store, main.id, 'COMPLETED');
+    const asked = await orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'SIDE_QUESTION', role: 'SIDE', copyPath, chatId: randomUUID(), createSessionId: randomUUID(),
+      prompt: 'Why?', settings: { ...task.agentSettings, sandbox: 'READ_ONLY' }, copyOf: { sessionId: main.sessionId, throughRunId: main.id, withoutCopy: vi.fn() }
+    });
+    expect((await store.getAgentSession(asked.sessionId))?.worktreePath).toBe(copyPath);
+    const server = (await store.snapshot()).agentServers.find((candidate) => candidate.status !== 'EXITED')!;
+    const outbound = readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'));
+    expect(outbound.filter((message) => message.method === 'thread/fork').at(-1)?.params).toMatchObject({ threadId: 'thread-1', cwd: copyPath });
+    await waitForRunStatus(store, asked.id, 'RUNNING');
+    await orchestrator.interruptRun(asked.id);
+    await waitForRunStatus(store, asked.id, 'INTERRUPTED');
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
   it('says that a message which joined a turn was read once Codex records it, and not the one that opened it', async () => {
     const dir = await testDirectory('task-monki-message-read-');
     const store = await openCodexTaskStore(path.join(dir, 'store'));
