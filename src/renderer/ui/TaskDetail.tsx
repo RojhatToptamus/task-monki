@@ -2262,12 +2262,6 @@ export function TaskDetail(props: TaskDetailProps) {
   // (rendered into this slot by the Preview).
   // What the driver pointed at in the preview goes with their next message.
   const pointed = team && drives && team.preview.window.pointed ? { element: team.preview.window.pointed, onDismiss: team.preview.onDismissPointed } : undefined;
-  const conflictNotices = mainChat?.conflicts?.map((conflict) => (
-    <div key={conflict.chatId} className="tm-chat-conflict" role="status">
-      <span><span className="tm-chat-needs">Conflicts with {conflict.title}</span> in <span className="tm-mono">{conflict.files.slice(0, 2).join(', ')}</span>{conflict.files.length > 2 ? ` and ${conflict.files.length - 2} more` : ''}</span>
-      {props.onOpenTask ? <button type="button" className="outline-button button--sm" onClick={() => props.onOpenTask!(conflict.chatId)}>Open</button> : null}
-    </div>
-  ));
   const previewChat = chat?.writing && !chat.mainIsRead && props.previewProposals ? chat : undefined;
   const previewAgentSheet = tab === 'preview' && previewAgentOpen && previewChat
     ? <div ref={setPreviewAgentSlot} className="tm-side-sheet__slot" />
@@ -2534,10 +2528,7 @@ export function TaskDetail(props: TaskDetailProps) {
                 ...(primaryAction.held ?? repositoryHeld ?? setupHeld ? { reason: primaryAction.held ?? repositoryHeld ?? setupHeld } : {}),
                 state: review.state('start'), onClick: () => void review.run(() => primaryAction.onClick(), 'start')
               } } : {})} />}
-            above={<>
-              {conflictNotices}
-              {pointed ? <PointedContext pointed={pointed.element} onDismiss={pointed.onDismiss} /> : null}
-            </>}
+            above={pointed ? <PointedContext pointed={pointed.element} onDismiss={pointed.onDismiss} /> : undefined}
             {...(pointed ? { quoted: { wrap: (text: string) => withPointedElement(text, pointed.element), onSent: pointed.onDismiss } } : {})}
             {...(!drives && readerSteps ? { foot: driveBar(readerSteps) } : {})}
           /> : <p className="tm-chat-note">The chat is not shown to you.</p>}

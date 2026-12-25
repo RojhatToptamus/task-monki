@@ -3656,7 +3656,7 @@ export class TaskManagerService {
       if (task.kind !== 'NORMAL' || run?.status !== 'COMPLETED' || !source) throw new UserFacingError('A branch starts at a finished answer of a task.');
       await this.requireAvailableRepository(task.repositoryId);
       const branch = await this.store.createForkedAlternativeTask({
-        title: `${task.title} (branch)`, prompt: task.prompt, repositoryId: task.repositoryId, runtimeId: run.runtimeId,
+        title: branchTitle(task.title, (await this.store.snapshot()).tasks.map((other) => other.title)), prompt: task.prompt, repositoryId: task.repositoryId, runtimeId: run.runtimeId,
         agentSettings: withoutConnection(run.requestedSettings), completionPolicy: task.completionPolicy, sourceTaskId: task.id, sourceRunId: run.id
       });
       await this.withQueuedTaskAction(branch.id, 'Making the branch', () => this.withRuntimeOperation(async () => {
@@ -7166,6 +7166,15 @@ async function validFolder(folderPath: string): Promise<RepositoryPreflight> {
 }
 
 /** What holds the waiting messages of a chat whose turn ended badly. */
+/** "Rounding (branch)", then "Rounding (branch 2)": each branch has a name of its own. */
+function branchTitle(title: string, taken: readonly string[]): string {
+  const stem = title.replace(/ \(branch(?: \d+)?\)$/u, '');
+  for (let number = 1; ; number += 1) {
+    const name = `${stem} (branch${number > 1 ? ` ${number}` : ''})`;
+    if (!taken.includes(name)) return name;
+  }
+}
+
 function chatPauseAfter(run: RunRecord): Omit<ChatPause, 'at'> {
   const failure = turnFailure(run);
   const words = failure?.detail ? { detail: failure.detail } : {};

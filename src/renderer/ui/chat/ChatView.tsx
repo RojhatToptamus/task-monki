@@ -13,7 +13,7 @@ import { ChatFind } from './ChatFind';
 import { ChatField, type ChatFieldHandle, type FieldMessage } from './ChatField';
 import { ChatContext, type ChatViewContext } from './chatContext';
 import { AsideNote, ChatTurnView, PersonMessage } from './ChatTurnView';
-import { ChatTray, GoingBackStrip, KeptMessages } from './ChatTray';
+import { ChatTray, ConflictNotices, GoingBackStrip, KeptMessages } from './ChatTray';
 import { questionInField, RequestCard } from './RequestCard';
 import { useChatStep } from './useChatStep';
 import { useThreadScroll } from './useThreadScroll';
@@ -305,6 +305,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                 <div className="tm-chat-note"><span>{agent} does not stop.</span>
                   <button type="button" className="tm-chat-step" onClick={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>End it</button></div>
               ) : null}
+              {main && chat.conflicts ? <ConflictNotices conflicts={chat.conflicts} onOpen={host.openChat} /> : null}
               {props.above}
               {thread.requests.length ? (
                 <RequestCard requests={thread.requests} sessions={detail.agentSessions} {...(host.away ? { unavailable: host.away } : {})}

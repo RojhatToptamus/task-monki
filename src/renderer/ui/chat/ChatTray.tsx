@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pencil, X } from 'lucide-react';
-import type { ChatMessage, ChatWaitCause } from '../../../shared/chat';
+import type { ChatConflict, ChatMessage, ChatWaitCause } from '../../../shared/chat';
 import { causeWords } from '../../model/chat/chatThread';
 import { Tooltip } from '../Tooltip';
 import type { ChatHost, GoingBack } from './chatHost';
@@ -96,6 +96,16 @@ export function KeptMessages({ kept, words, onDismiss }: { kept: NonNullable<Cha
         <span className="tm-chat-wait__words">{message.text}</span>
         {message.error && onDismiss ? <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => onDismiss(message.id)}><X size={16} aria-hidden="true" /></button></Tooltip> : null}
       </div>
+    </div>
+  ))}</>;
+}
+
+/** The chats whose branches change the same lines as this one: found before either is merged. */
+export function ConflictNotices({ conflicts, onOpen }: { conflicts: readonly ChatConflict[]; onOpen?(chatId: string): void }) {
+  return <>{conflicts.map((conflict) => (
+    <div key={conflict.chatId} className="tm-chat-conflict" role="status">
+      <span><span className="tm-chat-needs">Conflicts with {conflict.title}</span> in <span className="tm-mono">{conflict.files.slice(0, 2).join(', ')}</span>{conflict.files.length > 2 ? ` and ${conflict.files.length - 2} more` : ''}</span>
+      {onOpen ? <button type="button" className="outline-button button--sm" onClick={() => onOpen(conflict.chatId)}>Open</button> : null}
     </div>
   ))}</>;
 }
