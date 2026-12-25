@@ -65,10 +65,12 @@ export interface OwnLogin {
   version?: string;
   usable: boolean;
   reason?: 'SIGNED_OUT' | 'TOO_NEW' | 'TOO_OLD' | 'FAILED' | 'NOT_FOUND';
+  /** What the person runs in a terminal to sign in, for an agent that signs in nowhere else. */
+  signInCommand?: string;
 }
 
-/** What a runtime found of the person's own install: whether it was found, and its version. */
-export type OwnInstall = Pick<OwnLogin, 'found' | 'version'>;
+/** What a runtime found of the person's own install: whether it was found, its version, and how to sign in to it. */
+export type OwnInstall = Pick<OwnLogin, 'found' | 'version' | 'signInCommand'>;
 
 /** A connection as Settings › Agents and the picker show it. */
 export interface ConnectionSummary {

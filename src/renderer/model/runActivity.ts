@@ -181,7 +181,7 @@ function activityRowsFromItem(item: AgentItemRecord, cwd?: string): RunActivityL
       // Read display data without changing the provider record or workflow truth.
       const state = objectPayload(payload.state);
       const input = objectPayload(state.input ?? payload.rawInput);
-      const command = stringValue(payload.command) ?? stringValue(input.command);
+      const command = stringValue(payload.command) ?? stringValue(input.command) ?? stringValue(input.CommandLine);
       const output = stringValue(payload.aggregatedOutput) ?? stringValue(state.output);
       const error = stringValue(state.error) ?? stringValue(payload.error);
       return commandActivityRows(item, { ...payload, command }, at).map((row) => ({ ...row,

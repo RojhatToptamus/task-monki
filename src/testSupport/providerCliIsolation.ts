@@ -13,6 +13,7 @@ export const PROVIDER_CLI_NAMES = [
   'opencode',
   'grok',
   'gemini',
+  'agy',
   'kimi'
 ] as const;
 

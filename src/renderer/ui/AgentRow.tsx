@@ -237,6 +237,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
   const line = (
     <p id={lineId} className={tone ? `tm-settings__line tm-settings__line--${tone}` : 'tm-settings__line'} role="status">
       {lineText.length ? <FactLine facts={lineText} /> : null}
+      {view.command ? <> <code>{view.command}</code></> : null}
       {view.percent === undefined ? null : (
         <span className="tm-visually-hidden" role="progressbar" aria-label={`${agent.displayName} download progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
       )}
@@ -261,6 +262,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
           <KeyForm label={name} placeholder="API key" submit={['Save', 'Saving…']} invalid={tone === 'blocked'} {...(lineText.length ? { describedBy: lineId } : {})}
             state={action.state('SAVE_KEY')} disabled={busy && pending !== 'SAVE_KEY'} onSave={submitKey} />
         ) : null}
+        {view.command ? <CopyIconButton value={view.command} label="Copy command" size={13} className="tm-iconbtn" /> : null}
         {step?.kind === 'DEVICE_CODE' ? (
           <span className="tm-team-settings__code">
             <code className="tm-team-settings__user-code">{groupedCode(step.code)}</code>

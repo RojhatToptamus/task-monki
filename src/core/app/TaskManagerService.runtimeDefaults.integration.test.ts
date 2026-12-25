@@ -96,6 +96,7 @@ describe('TaskManagerService runtime execution defaults', () => {
       'codex',
       'opencode',
       'grok-acp',
+      'antigravity-acp',
       'claude-agent-acp'
     ]);
     expect(

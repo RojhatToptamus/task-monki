@@ -22,7 +22,7 @@ const CODEX_TARGETS = {
 };
 const exe = (system) => (system.startsWith('win32') ? '.exe' : '');
 
-// None of these is a dependency. OpenCode's packages and Grok's files are their makers' own.
+// None of these is a dependency. OpenCode's packages, Grok's files and Antigravity's are their makers' own.
 const OPENCODE_VERSION = '1.19.6';
 const GROK_VERSION = '2.0.25';
 const GROK_FEED = 'https://x.ai/cli/unified/';
@@ -42,6 +42,21 @@ const CHROME = {
   sha256: {
     arm64: '0c8741d580076b3a8add518ddbb674183992d005cdee37a4875948c9f2748d2a',
     x64: '4a025d87c48da55bae94a907c0da052512a7fdaeda6bb6bbd78085836a7dafbd'
+  }
+};
+
+// Google publishes each version of its CLI at an address of its own, which its release manifest names
+// with the SHA-512: https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/<system>.json
+const ANTIGRAVITY = {
+  version: '1.6.4',
+  root: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/',
+  files: {
+    'darwin-arm64': ['darwin-arm/cli_mac_arm64.tar.gz', 'e250fdfbb7203499e66f1516668378a42695ce4500808cfc2bed571579c0f567d66fd7918c60782021685642cf4ac1ccb371f8785e5b3c69b6ea97b6b43c31e9'],
+    'darwin-x64': ['darwin-x64/cli_mac_x64.tar.gz', '722eef2cb110c311eda0ea161cc87234d87591f52c3af3c87f4f1c64071fd4cbcf273ac4f4670f06d2f17dfc2dfaa493c0eccf3b672d58e97453da4eddc68d3e'],
+    'linux-arm64': ['linux-arm/cli_linux_arm64.tar.gz', '4ccca64dd7eb8aafcc0513350f4d7f3b46c71c2a71751eca329a0c492b4c59fe627d9e741786dcba0fb02c70143747392eb1380573ce0629690868afee409265'],
+    'linux-x64': ['linux-x64/cli_linux_x64.tar.gz', 'ec5844c3130cd78b9ccdb10ec9bf6f6ec960933b4cc3efe7c23c6a80b4635591d2a4b3cc9d8e25c5afe0b60adddca3452cbea67112bade42f09240ad5e1d3272'],
+    'win32-arm64': ['windows-arm/cli_windows_arm64.exe', '341f64047dc01d631ff023af9f739989812cd476f9d5137e1e986a286154308f57fdf298b05fe659db6fb5d92cc0cde8ef722db683bce0fc1a2c5f8f05a6ab2d'],
+    'win32-x64': ['windows-x64/cli_windows_x64.exe', '23a63ac81eac53b55b62f41638b684a38c80a961a875999e71a14279e6e338582264a270c1fa09871006522839c3af8dd1e22a980f14e6e6728c90fced14bb2c']
   }
 };
 
@@ -101,6 +116,12 @@ async function sizeOf(url) {
   return size;
 }
 
+/** What a `.tar.gz` unpacks to: gzip keeps it in the last four bytes. */
+async function tarSizeOf(url) {
+  const response = await fetch(url, { headers: { range: 'bytes=-4' } });
+  return Buffer.from(await response.arrayBuffer()).readUInt32LE();
+}
+
 async function forSystems(systems, describe) {
   return Object.fromEntries(await Promise.all(systems.map(async (system) => [system, await describe(system)])));
 }
@@ -123,6 +144,18 @@ const programs = {
   },
   opencode: { version: OPENCODE_VERSION, files: await forSystems(systems, openCode) },
   grok: { version: GROK_VERSION, files: await forSystems(systems, grok) },
+  antigravity: {
+    version: ANTIGRAVITY.version,
+    files: await forSystems(systems, async (system) => {
+      const [file, sha512] = ANTIGRAVITY.files[system];
+      const url = `${ANTIGRAVITY.root}${file}`;
+      const windows = system.startsWith('win32');
+      return {
+        url, integrity: `sha512-${Buffer.from(sha512, 'hex').toString('base64')}`, size: await sizeOf(url),
+        ...(windows ? { unpackedSize: 0, entry: 'agy.exe' } : { unpackedSize: await tarSizeOf(url), entry: 'antigravity', flat: true })
+      };
+    })
+  },
   'agent-browser': {
     version: AGENT_BROWSER.version,
     files: await forSystems(macs, async (system) => ({

@@ -31,6 +31,8 @@ export interface AcpRuntimeProfile {
   versionArgv: readonly string[];
   /** The executable among the downloads. */
   program?: ProgramName;
+  /** What each of its processes gets beside the host's environment. */
+  environment?: Readonly<Record<string, string>>;
   /** The oldest version of the executable that runs. */
   oldestVersion?: string;
   /**
@@ -84,6 +86,10 @@ export interface AcpRuntimeProfile {
   imageMediaTypes?: readonly [string, ...string[]];
   /** The qualified Design path needs ACP additional-directories access to the app-owned skill root. */
   designSkillAdditionalDirectoryRequired?: true;
+  /** For tasks alone: neither Design nor the Preview agent runs on it. */
+  tasksOnly?: true;
+  /** For an agent with its own login alone: its command that ends with 0 where the person is signed in, and the one that signs in. */
+  ownLogin?: { statusArgv: readonly string[]; signInArgv: readonly string[] };
   /**
    * How the connections its descriptor declares besides its own login run, each in a
    * process of its own. `environmentPolicy`: what of the host's environment reaches such a
@@ -418,8 +424,49 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   }
 };
 
+/**
+ * Google Antigravity, by the ACP server of its CLI and the login that the person made in `agy`: Task
+ * Monki starts no sign-in and reads no token. Its settings can turn every question off
+ * (`toolPermission`, allow rules), and no ACP mode turns them on again. A settings folder of
+ * its own holds none of them, so `agy` asks; the login and the conversations stay the person's. The
+ * person's deny rules are not read there either, so it has no mode that answers for the person.
+ */
+export const ANTIGRAVITY_ACP_PROFILE: AcpRuntimeProfile = {
+  descriptor: descriptor('antigravity-acp', 'Antigravity'),
+  executableEnvironmentKey: 'TASK_MONKI_ANTIGRAVITY_BIN',
+  executableCandidates: ['agy'],
+  argv: ['acp', '--cli_dir_name', 'task-monki'],
+  versionArgv: ['--version'],
+  program: 'antigravity',
+  // Nothing that Task Monki starts replaces the program under it.
+  environment: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+  oldestVersion: programs.antigravity.version,
+  launchContractProbe: {
+    argv: ['acp', '--help'],
+    description: 'Antigravity ACP launch contract',
+    requiredOutput: [
+      { pattern: /\bStart the Agent Client Protocol \(ACP\) stdio server\b/iu, description: 'the agy acp command' },
+      { pattern: /--cli_dir_name\b/u, description: 'a settings folder of its own' }
+    ]
+  },
+  // It starts in the person's `agentMode`, else in `auto` where their account has it.
+  askingModeId: 'default',
+  defaultModelProvider: 'google',
+  defaultModel: 'default',
+  approvalPolicies: ['on-request'],
+  imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
+  tasksOnly: true,
+  ownLogin: { statusArgv: ['login', '--status'], signInArgv: ['login'] },
+  environmentPolicy: {
+    contractId: 'task-monki/antigravity-acp-environment@v1',
+    allowedKeys: [...USER_CONFIG_ENVIRONMENT_KEYS, ...NETWORK_ENVIRONMENT_KEYS],
+    sensitiveKeys: [...NETWORK_SENSITIVE_ENVIRONMENT_KEYS]
+  }
+};
+
 export const ACP_RUNTIME_PROFILES = [
   GROK_ACP_PROFILE,
+  ANTIGRAVITY_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE
 ] as const;
 
@@ -532,6 +579,9 @@ export function acpCapabilities(
         maturity: 'unsupported',
         detail: 'ACP cannot attest a restricted app-owned read root for Design skills.'
       },
+      ...(profile.tasksOnly
+        ? { [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: `${profile.descriptor.displayName} runs tasks alone.` } }
+        : {}),
       // Read-only work in a separate process cannot carry the task session's Task Monki tools.
       ...(configuredReadOnlyPolicy?.kind === 'DEDICATED_PROCESS'
         ? {
@@ -608,6 +658,9 @@ export function acpDesignSupport(input: {
   runtimeVersion?: string;
   modelId: string;
 }): AgentCapability {
+  if (input.profile.tasksOnly) {
+    return { maturity: 'unsupported', detail: `${input.profile.descriptor.displayName} runs tasks alone.` };
+  }
   const imageSupport = acpImageInputSupport(input);
   return imageSupport.enabled
     ? {

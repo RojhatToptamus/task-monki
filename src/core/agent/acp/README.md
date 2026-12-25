@@ -47,6 +47,7 @@ agent sends beside them.
 | Runtime ID | Native launch form | Non-mutating discovery proof | Default model provider | Child environment contract |
 | --- | --- | --- | --- | --- |
 | `grok-acp` | `grok --no-auto-update --permission-mode default agent stdio` | the matching process-scoped `agent stdio --help` command identifies Grok's stdio agent | `xai` | `task-monki/grok-acp-environment@v1` |
+| `antigravity-acp` | `agy acp --cli_dir_name task-monki` | `agy acp --help` names the ACP server and the settings folder | `google` | `task-monki/antigravity-acp-environment@v1` |
 | `claude-agent-acp` | `claude-agent-acp`, or the bundled adapter through its loader | bridge-specific `--cli --help` delegation identifies the Claude bridge; the bundled one is not probed | `anthropic` | `task-monki/claude-agent-acp-environment@v3` |
 
 Task Monki does not run `npx`, self-update providers, or silently fall back to
@@ -314,6 +315,16 @@ starts a session in `auto`, or in the person's own `defaultMode`. The profile's
 and a turn does not start where that fails. A mode that the person chooses in the
 session's own controls stays, also after a restart. Grok gets the same by
 `--permission-mode default`.
+
+Antigravity's own settings can turn its questions off in every mode
+(`toolPermission`, allow rules). `--cli_dir_name task-monki` gives its ACP server a
+settings folder without them, below the person's own, whose login and
+conversations it keeps. The person's deny rules are not read there either, so
+Antigravity offers **Ask for approval** alone. It runs tasks alone, on the login
+that the person made in `agy`: `agy login --status` says whether there is one, and
+Task Monki starts no sign-in. It runs with
+`AGY_CLI_DISABLE_AUTO_UPDATE`, as Grok runs with `--no-auto-update`, and Settings shows
+the sign-in command: `agy login`, with the program's path where it is a download.
 
 Task Monki launches the managed Grok ACP process with
 `--permission-mode default`, which makes approval behavior process-scoped

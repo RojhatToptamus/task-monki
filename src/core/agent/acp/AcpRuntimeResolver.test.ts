@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { writeNodeExecutable } from '../../../testSupport/fakeExecutable';
 import {
+  ANTIGRAVITY_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE,
   GROK_ACP_PROFILE,
   type AcpRuntimeProfile
@@ -85,6 +86,12 @@ describe('ACP runtime resolution', () => {
         profile: GROK_ACP_PROFILE,
         version: 'grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified]',
         help: 'Run the agent over stdio\n\nUsage: grok agent stdio [OPTIONS]'
+      },
+      {
+        label: 'Antigravity',
+        profile: ANTIGRAVITY_ACP_PROFILE,
+        version: '1.6.4',
+        help: 'Usage: agy acp [flags]\n\nStart the Agent Client Protocol (ACP) stdio server\n\nFlags:\n  --cli_dir_name    Subdirectory under app_data_dir for CLI settings and logs'
       },
       {
         label: 'Claude Agent ACP',

@@ -522,16 +522,16 @@ program it runs sees it, never the account's home from Electron.
 ### Downloads
 
 The app ships no coding agent. `ProgramDownloads` (`src/core/programs`) gets
-Codex, the Claude Agent SDK, Claude Code, Grok, OpenCode and Design's browser
-from their makers' addresses when a person asks for what needs them. The order
+Codex, the Claude Agent SDK, Claude Code, Grok, OpenCode, Antigravity and Design's
+browser from their makers' addresses when a person asks for what needs them. The order
 is the same for the own login, a plan and a key: a named path, then the person's
-own program where it is new enough, then the download. The oldest Grok and
-OpenCode that run are the ones in the list. The Claude adapter ships with the app
+own program where it is new enough, then the download. The oldest Grok,
+OpenCode and Antigravity that run are the ones in the list. The Claude adapter ships with the app
 as one file.
 
 - `programs.json` lists the address, hash and sizes of each program for each
   system. `npm run generate:programs` writes it from `package-lock.json`, and for
-  Grok and OpenCode from the versions in that script. Run it after an agent's
+  Grok, OpenCode and Antigravity from the versions in that script. Run it after an agent's
   version changes. The app never asks a maker for its latest version.
 - A download uses HTTPS and follows no redirect. It stops above the listed size.
   Nothing is unpacked before the whole file has the listed hash.

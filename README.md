@@ -49,6 +49,7 @@ The [installation guide](docs/INSTALL.md) covers the first start, agents, GitHub
 | Codex | ChatGPT plan or OpenAI API key |
 | Claude Code | Claude plan or Anthropic API key |
 | Grok | SuperGrok plan or xAI API key |
+| Google Antigravity | Google account |
 | OpenCode | The models that OpenCode includes, or providers that you set up in it |
 
 You use your own account, at your own risk and under the provider's terms.
