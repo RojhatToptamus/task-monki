@@ -256,7 +256,11 @@ export class ChatTurns implements ChatTurnPort {
     const detail = await this.options.store.getTaskDetail(task.id);
     const last = chatRuns(detail.runs, chat.id).at(-1);
     const kind = chat.kind === 'PREVIEW' ? this.options.preview : undefined;
-    const settings = this.settings(task, chat, message, last ?? chatRuns(detail.runs, task.id).at(-1), true, kind?.defaultSettings?.());
+    const settings = {
+      ...this.settings(task, chat, message, last ?? chatRuns(detail.runs, task.id).at(-1), true, kind?.defaultSettings?.()),
+      // The Preview's agent asks the person before it reads a folder outside its copy.
+      ...(kind ? { approvalPolicy: 'on-request' } : {})
+    };
     const runtimeId = settings.runtimeId!;
     await this.options.assertAgent(runtimeId);
     const copy = await this.options.copies.prepare(task.id, chat.id, worktree);
