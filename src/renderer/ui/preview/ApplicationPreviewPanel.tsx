@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Crosshair, MoreHorizontal, PanelRight } from 'lucide-react';
 import type { PreviewButtons } from '../../model/teamPreview';
 import type { AttemptSummary } from 'previewhost';
+import { Icon } from '../Icon';
 import type { PreviewConfigurationFile } from '../../../shared/applicationPreview';
 import type { TaskPreviewState } from '../../../shared/collab/domain';
 import type { WorktreeRecord } from '../../../shared/contracts';
@@ -159,7 +159,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
     <div className="tm-preview-overview__steps">
       {previewWindow.point ? (
         <button type="button" className="outline-button button--sm" disabled={previewWindow.point.disabled} onClick={previewWindow.onPoint}>
-          <Crosshair size={13} aria-hidden="true" />Point
+          <Icon name="point" size={13} />Point
         </button>
       ) : null}
       <button type="button" className="outline-button button--sm" disabled={previewWindow.disabled}
@@ -295,7 +295,7 @@ export function ApplicationPreviewPanel({
   const windowReasonId = useId();
   const pointButton = previewWindow?.point ? (
     <button type="button" className="outline-button" disabled={previewWindow.point.disabled} onClick={previewWindow.onPoint}>
-      <Crosshair size={16} aria-hidden="true" />Point
+      <Icon name="point" />Point
     </button>
   ) : null;
   // A menu says a disabled item's reason inline, in the item (DESIGN.md §10).
@@ -853,11 +853,11 @@ export function ApplicationPreviewPanel({
               {agent && !agentHost ? (
                 <button ref={ownAgentToggle} type="button" className="tm-detail__assistant" aria-pressed={agentOpen}
                   onClick={() => (agentOpen ? closeAgent() : openAgent(true))}>
-                  <PanelRight size={16} aria-hidden="true" />
+                  <Icon name="side-chat" />
                   Preview agent
                 </button>
               ) : null}
-              {menu.length ? <ActionMenu label="More preview actions" tooltip="More actions" trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={heldItems(menu)} /> : null}
+              {menu.length ? <ActionMenu label="More preview actions" tooltip="More actions" trigger={<Icon name="more" />} items={heldItems(menu)} /> : null}
             </div> : readerWindow ? <div className="tm-preview-statusrow__actions">
               {/* Someone who does not run the preview opens it, and points at it, as its driver does. */}
               {held ? <span id={heldId} className="tm-preview-statusrow__held">{held}</span>

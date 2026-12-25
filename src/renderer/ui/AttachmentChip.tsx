@@ -1,6 +1,6 @@
-import { FileText, Image, X } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Icon } from './Icon';
 import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
 import type { AttachmentContent, AttachmentDescriptor } from '../../shared/attachments';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
@@ -168,13 +168,13 @@ function AttachmentPreviewDialog({ name, onClose, onOpenChange, children }: {
 }
 
 function CloseIcon() {
-  return <X aria-hidden="true" size={16} />;
+  return <Icon name="close" />;
 }
 
 function ImageFileIcon() {
-  return <Image aria-hidden="true" size={16} />;
+  return <Icon name="picture" />;
 }
 
 function TextFileIcon() {
-  return <FileText aria-hidden="true" size={16} />;
+  return <Icon name="file-text" />;
 }

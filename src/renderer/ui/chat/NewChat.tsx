@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Icon } from '../Icon';
 import { isWorkRepository, type AgentExecutionSettings, type Repository } from '../../../shared/contracts';
 import type { HostClient } from '../../api/hostClient';
 import { chosenSettings } from '../../model/chat/chatAgents';
@@ -60,12 +60,12 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
             working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus
             before={available.length > 1 ? (
               <ActionMenu triggerClassName="tm-chat-tool" selection="single" align="start" label={`Repository: ${repository.name}`}
-                trigger={<><span className="tm-chat-tool__words">{repository.name}</span><ChevronDown size={13} aria-hidden="true" /></>}
+                trigger={<><Icon name="folder" /><span className="tm-chat-tool__words">{repository.name}</span><Icon name="chevron-down" size={13} /></>}
                 items={available.map((candidate) => ({ id: candidate.id, label: candidate.name, pressed: candidate.id === repository.id, onSelect: () => {
                   setChosen(candidate.id);
                   keep(LAST_REPOSITORY, candidate.id);
                 } }))} />
-            ) : <span className="tm-chat-tool tm-chat-tool--still">{repository.name}</span>}
+            ) : <span className="tm-chat-tool tm-chat-tool--still"><Icon name="folder" />{repository.name}</span>}
             onSend={async (message) => {
               const { taskId } = await ops.startTalk({
                 repositoryId: repository.id, id, text: message.text, settings, ...(message.references.length ? { references: message.references } : {}),

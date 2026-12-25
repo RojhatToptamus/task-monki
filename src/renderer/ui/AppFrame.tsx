@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import type { WindowChromePlatform } from '../../shared/shell';
-import { ArrowLeftIcon, ArrowRightIcon } from './AppNavigation';
+import { Icon } from './Icon';
 import { Tooltip } from './Tooltip';
 
 /**
@@ -39,12 +39,12 @@ export function AppFrame(props: {
               <div className="tm-titlebar__nav">
                 <Tooltip label="Back">
                   <button type="button" className="tm-iconbtn" onClick={props.back.onClick} disabled={props.back.disabled} aria-label="Back">
-                    <ArrowLeftIcon />
+                    <Icon name="back" />
                   </button>
                 </Tooltip>
                 <Tooltip label="Forward">
                   <button type="button" className="tm-iconbtn" onClick={props.forward.onClick} disabled={props.forward.disabled} aria-label="Forward">
-                    <ArrowRightIcon />
+                    <Icon name="forward" />
                   </button>
                 </Tooltip>
               </div>

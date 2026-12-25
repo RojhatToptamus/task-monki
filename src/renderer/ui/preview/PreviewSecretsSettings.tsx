@@ -1,11 +1,6 @@
 import { useHost } from '../hostContext';
-import {
-  MoreHorizontal,
-  KeyRound,
-  LockKeyhole,
-  Search
-} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../Icon';
 import type { RendererOperations } from '../../../shared/host/operations';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { PreviewDialog, message } from './previewPresentation';
@@ -96,7 +91,7 @@ export function PreviewSecretsSettings() {
             <ActionMenu
               label="Secrets options"
               tooltip="More actions"
-              trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+              trigger={<Icon name="more" />}
               items={[
                 {
                   label: 'Lock',
@@ -130,7 +125,7 @@ export function PreviewSecretsSettings() {
       ) : status.state !== 'unlocked' ? (
         <div className="tm-settings__list">
           <div className="tm-application-secrets__empty">
-            <LockKeyhole size={18} aria-hidden="true" />
+            <Icon name="secret" size={18} />
             <p role="status">
               {status.warning ?? (status.state === 'new'
                 ? 'Keys and passwords for your previews, encrypted on this computer.'
@@ -161,7 +156,7 @@ export function PreviewSecretsSettings() {
             }}
           >
             <label className="field field--search">
-              <Search size={16} aria-hidden="true" />
+              <Icon name="search" />
               <input
                 aria-label="Search secrets"
                 type="search"
@@ -191,7 +186,7 @@ export function PreviewSecretsSettings() {
                   className="tm-settings__row tm-application-secrets__row"
                   key={id}
                 >
-                  <KeyRound size={16} aria-hidden="true" />
+                  <Icon name="secret" />
                   <div className="tm-application-secrets__identity">
                     <code title={id}>{id}</code>
                     {page.usage[id]?.length ? (
@@ -222,7 +217,7 @@ export function PreviewSecretsSettings() {
                   <ActionMenu
                     label={`Actions for ${id}`}
                     tooltip="More actions"
-                    trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+                    trigger={<Icon name="more" />}
                     items={[
                       {
                         label: 'Delete secret…',

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { CircleMinus, ExternalLink, MessageSquare, RefreshCw, RotateCw } from 'lucide-react';
+import { Icon } from './Icon';
 import { remoteProviderName, remoteWorkLabel, remoteWorkNoun, type PullRequestCheckLog } from '../../shared/contracts';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
 import type { PullRequestRecordCheckRow, PullRequestRecordView, RecordTone } from '../model/pullRequestRecord';
@@ -37,7 +37,7 @@ export function PullRequestRefresh({ updated, reason, describedBy, disabled, sta
       <Tooltip label={`Refresh ${noun}`}>
         <button type="button" className="tm-prstatus__refresh" disabled={held} aria-busy={state?.busy || undefined} aria-label={`Refresh ${noun}`}
           aria-describedby={why ? reasonId : held ? describedBy : undefined} onClick={onRefresh}>
-          <RefreshCw aria-hidden="true" size={13} />
+          <Icon name="again" size={13} />
         </button>
       </Tooltip>
     </span>
@@ -131,7 +131,7 @@ export function PullRequestRecord({
                       <button type="button" className="tm-iconbtn tm-prrecord__iconbtn tm-prrecord__ask" aria-label={`Ask ${reviewer.name} to review again`}
                         disabled={!ask.state(reviewer.name).busy && (Boolean(ask.running) || Boolean(askHeld))} aria-busy={ask.state(reviewer.name).busy || undefined}
                         onClick={() => void ask.run(() => onAskAgain(reviewer.name), reviewer.name)}>
-                        <RotateCw aria-hidden="true" size={13} />
+                        <Icon name="again" size={13} />
                       </button>
                     </Tooltip>
                   ) : null}
@@ -176,7 +176,7 @@ function ToneGlyph({ tone }: { tone: RecordTone }) {
   return tone === 'success' ? <StatusGlyph kind="verified" />
     : tone === 'error' ? <StatusGlyph kind="blocked" />
       : tone === 'working' ? <StatusGlyph kind="working" />
-        : <CircleMinus aria-hidden="true" size={13} className="tm-prrecord__idle" />;
+        : <Icon name="skipped" size={13} className="tm-prrecord__idle" />;
 }
 
 const CHECK_TONES: Record<PullRequestRecordCheckRow['status'], RecordTone> = {
@@ -207,7 +207,7 @@ function CheckRow({ check }: { check: PullRequestRecordCheckRow }) {
       {check.link ? (
         <Tooltip label={`Open ${check.name}`}>
           <a className="tm-iconbtn tm-prrecord__iconbtn" href={check.link} target="_blank" rel="noreferrer" aria-label={`Open ${check.name}`}>
-            <ExternalLink aria-hidden="true" size={13} />
+            <Icon name="outside" size={13} />
           </a>
         </Tooltip>
       ) : null}
@@ -262,7 +262,7 @@ export function FailingChecks({
               {check.link ? (
                 <Tooltip label={`Open ${check.name}`}>
                   <a className="tm-iconbtn tm-prrecord__iconbtn" href={check.link} target="_blank" rel="noreferrer" aria-label={`Open ${check.name}`}>
-                    <ExternalLink aria-hidden="true" size={13} />
+                    <Icon name="outside" size={13} />
                   </a>
                 </Tooltip>
               ) : null}
@@ -315,7 +315,7 @@ export function AskedComments({ discussions, onShow }: {
           return (
             <li key={discussion.id}>
               <button type="button" className="tm-prstep__comment" onClick={() => onShow(discussion.id)}>
-                <MessageSquare aria-hidden="true" size={13} />
+                <Icon name="comment" size={13} />
                 <span className="tm-prstep__commentauthor">{discussionAuthor(discussion) ?? 'Unknown'}</span>
                 <span className="tm-prstep__commenttext">{discussionSummary(discussion)}</span>
                 {where ? <span className="tm-prstep__commentwhere" title={discussion.path}>{where}</span> : null}

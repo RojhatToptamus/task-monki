@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { Icon } from './Icon';
 import type { ReviewRequestItem, ReviewRequestRecord, ReviewResponseAnswer, TaskCommit } from '../../shared/contracts';
 import { shortSha } from '../model/formatting';
 import { formatShortAge } from '../model/timeAgo';
@@ -49,7 +49,7 @@ export function ReviewBrief({ content, folded, onFoldedChange }: {
         aria-label={folded ? 'Show the brief' : 'Fold the brief'}
         onClick={() => onFoldedChange(!folded)}
       >
-        <ChevronRight size={13} aria-hidden="true" />
+        <Icon name="chevron-right" size={13} />
         {folded ? <span className="tm-review-brief__line">{asked ?? report?.text ?? reviewer?.summary}</span> : null}
       </button>
       {folded ? null : (

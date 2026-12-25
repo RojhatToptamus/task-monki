@@ -1,5 +1,5 @@
-import { MoreHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { Icon } from '../Icon';
 import type { TeamRepository } from '../../../shared/teamAdmin';
 import type { HubClient, TeamMembership } from '../../api/hubClient';
 import { gitHubInstallationPageToOpen } from '../../model/gitHostLink';
@@ -106,7 +106,7 @@ function TeamRepositoryTable({ list, canEdit, onSetup }: {
                   label={`Actions for ${repository.name}`}
                   tooltip="More actions"
                   side="bottom"
-                  trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+                  trigger={<Icon name="more" />}
                   items={[{
                     label: canEdit ? 'Edit setup' : 'Setup',
                     onSelect: () => onSetup(repository, menus.current.get(repository.id)?.querySelector('button') ?? null)

@@ -102,8 +102,6 @@
 .tm-message-content,
 .tm-message-markdown,
 .task-attachment-preview__content { user-select: text; }
-.tm-message__meta { display: flex; align-items: center; gap: 8px; min-height: 18px; margin-top: 4px; color: var(--muted); font-size: var(--t-meta); }
-.tm-message__meta time { font-variant-numeric: tabular-nums; }
 
 /* Opening a disclosure fades its content in; the height changes at once
    (DESIGN.md 12 animates opacity, never layout). Radix skips this when a

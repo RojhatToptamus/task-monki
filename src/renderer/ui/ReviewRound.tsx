@@ -1,5 +1,5 @@
 import { type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { Undo2 } from 'lucide-react';
+import { Icon } from './Icon';
 import {
   remoteProviderName,
   type ReviewRequestItem,
@@ -13,7 +13,6 @@ import { REVIEW_OUTCOME_LABELS, requestItemLocation, requestItemText } from '../
 import { MessageTime } from './Message';
 import { BAND } from './reviewPlace';
 import { ActionError, useAction } from './useAction';
-import { AgentMark } from './UiIcons';
 import type { ReviewHold } from '../model/reviewRounds';
 
 /** A request sent from the Review tab, as it reads in the chat: item by item, then the note. */
@@ -106,7 +105,7 @@ export interface ItemAnswer {
 export function AnswerState({ answer }: { answer: Pick<ItemAnswer, 'outcome' | 'accepted'> }) {
   return answer.accepted
     ? <span className="tm-review-thread__round">Accepted</span>
-    : <span className="tm-review-thread__round tm-review-answer__state"><AgentMark />{REVIEW_OUTCOME_LABELS[answer.outcome]}</span>;
+    : <span className="tm-review-thread__round tm-review-answer__state">{REVIEW_OUTCOME_LABELS[answer.outcome]}</span>;
 }
 
 /** The agent's own words on an answer, quoted under its name and the time it answered. */
@@ -179,7 +178,7 @@ export function ReopenAnswer({ answer }: { answer: ItemAnswer }) {
     <>
       <button type="button" className="ghost-button tm-review-thread__undo" disabled={!decision.state('REOPEN').busy && Boolean(answer.held)}
         aria-busy={decision.state('REOPEN').busy || undefined} aria-describedby={answer.held?.id} onClick={(event) => decide('REOPEN', event)}>
-        <Undo2 size={13} aria-hidden="true" />Reopen
+        Reopen
       </button>
       <ActionError error={decision.error} />
     </>

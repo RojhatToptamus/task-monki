@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Ellipsis, PanelLeft, PanelRight } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { AgentExecutionSettings, Repository } from '../../../shared/contracts';
 import { taskGoal } from '../../../shared/promptTemplates';
 import type { HostClient } from '../../api/hostClient';
@@ -80,7 +80,7 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
   const nameOf = (id: string) => repositories.find((repository) => repository.id === id)?.name;
   const listToggle = (
     <Tooltip label={listShown ? 'Hide the list' : 'Show the list'} shortcut="⌘B">
-      <button type="button" className="tm-iconbtn" aria-label={listShown ? 'Hide the list of chats' : 'Show the list of chats'} aria-pressed={listShown} onClick={toggleList}><PanelLeft size={16} aria-hidden="true" /></button>
+      <button type="button" className="tm-iconbtn" aria-label={listShown ? 'Hide the list of chats' : 'Show the list of chats'} aria-pressed={listShown} onClick={toggleList}><Icon name="list" /></button>
     </Tooltip>
   );
   return <HostContext.Provider value={client}>
@@ -173,7 +173,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
             if (event.key === 'Escape') { event.stopPropagation(); setRenaming(false); }
           }} />
       ) : <h1 className="tm-titlebar__title" title={task.title}>{task.title}</h1>}
-      <ActionMenu label="More" tooltip="More" trigger={<Ellipsis size={16} aria-hidden="true" />} align="start" items={[
+      <ActionMenu label="More" tooltip="More" trigger={<Icon name="more" />} align="start" items={[
         { id: 'rename', label: 'Rename', onSelect: () => setRenaming(true) },
         ...(talk ? [] : [{ id: 'open', label: 'Open task', onSelect: () => onOpenTask(taskId) }]),
         { id: 'clear', label: 'Start the next message fresh', onSelect: () => act(chat?.update({ chatId: taskId, fresh: true })) },
@@ -192,7 +192,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
       {started ? (
         <Tooltip label={place.sideChatId ? 'Close the side chat' : 'Side chat'} shortcut="⇧⌘B">
           <button ref={sideToggle} type="button" className="tm-iconbtn" aria-label="Side chat" aria-pressed={Boolean(place.sideChatId)}
-            onClick={toggleSide}><PanelRight size={16} aria-hidden="true" /></button>
+            onClick={toggleSide}><Icon name="side-chat" /></button>
         </Tooltip>
       ) : null}
     </div>, titlebarSlot) : null;

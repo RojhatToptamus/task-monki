@@ -1002,7 +1002,6 @@
 .import-work__commit { font-family: var(--font-mono); }
 .import-work__preview { border-radius: var(--r-sm); background: var(--well); font-size: var(--t-help); }
 .import-work__preview-summary { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--text-soft); }
-.import-work__preview-summary > svg { flex: 0 0 auto; margin-top: 2px; color: var(--muted); }
 .import-work__preview-summary > div { flex: 1; min-width: 0; }
 .import-work__preview-summary p { margin: 0 0 2px; overflow-wrap: anywhere; }
 .import-work__preview-summary code { display: block; overflow-wrap: anywhere; color: var(--muted); font-size: var(--t-meta); }

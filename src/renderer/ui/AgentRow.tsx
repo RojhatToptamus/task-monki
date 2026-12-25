@@ -1,5 +1,5 @@
-import { MoreHorizontal } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Icon } from './Icon';
 import { RUNNER_CONNECTION_WORDS, type ConnectionSignInMethod, type ConnectionSummary } from '../../shared/connections';
 import {
   actionLabel,
@@ -282,7 +282,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
         {primary ? button(primary, true) : null}
         {forgets ? (
           <ActionMenu className="tm-settings__more" label={`More for ${name}`} tooltip="More" side="bottom"
-            trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+            trigger={<Icon name="more" />}
             items={[{ label: 'Forget…', danger: true, onSelect: () => onConfirm({
               title: `Forget ${name}?`, body: forgets.body, confirmLabel: `Forget ${name}`,
               run: () => void act('FORGET', () => forgets.run(id))

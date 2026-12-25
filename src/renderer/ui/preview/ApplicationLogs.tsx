@@ -11,15 +11,7 @@ import type {
   PreviewDescription,
   PreviewStatus
 } from 'previewhost';
-import {
-  ChevronDown,
-  ChevronUp,
-  Columns2,
-  MoreHorizontal,
-  Pause,
-  Play,
-  Search
-} from 'lucide-react';
+import { Icon } from '../Icon';
 import {
   appendLogBuffer,
   failureWord,
@@ -553,7 +545,7 @@ function RunLogs({
             selection="single"
             align="start"
             side="bottom"
-            trigger={<><span>{attempt.id === status?.active?.id ? 'Current run' : runTime(attempt.startedAt)}</span><ChevronDown size={13} aria-hidden="true" /></>}
+            trigger={<><span>{attempt.id === status?.active?.id ? 'Current run' : runTime(attempt.startedAt)}</span><Icon name="chevron-down" size={13} /></>}
             items={attempts.map((item) => ({
               id: item.id,
               label: runTime(item.startedAt),
@@ -572,7 +564,7 @@ function RunLogs({
             side="bottom"
             closeOnSelect={false}
             note={atPaneLimit ? 'Side by side shows up to four sources.' : undefined}
-            trigger={<><span>{chosen.length === sources.length ? 'All sources' : chosen.length === 1 ? displayName(chosen[0]!) : `${chosen.length} sources`}</span><ChevronDown size={13} aria-hidden="true" /></>}
+            trigger={<><span>{chosen.length === sources.length ? 'All sources' : chosen.length === 1 ? displayName(chosen[0]!) : `${chosen.length} sources`}</span><Icon name="chevron-down" size={13} /></>}
             items={[
               {
                 label: 'All sources',
@@ -594,7 +586,7 @@ function RunLogs({
           />
         ) : null}
         <label className="field field--search tm-preview-log-search">
-          <Search aria-hidden="true" />
+          <Icon name="search" />
           <input
             ref={search}
             type="search"
@@ -638,7 +630,7 @@ function RunLogs({
                 onClick={() => navigateMatch(-1)}
                 disabled={!matches.length}
               >
-                <ChevronUp size={16} aria-hidden="true" />
+                <Icon name="chevron-up" />
               </button></Tooltip>
               <Tooltip label="Next match" shortcut="Enter"><button
                 type="button"
@@ -647,7 +639,7 @@ function RunLogs({
                 onClick={() => navigateMatch(1)}
                 disabled={!matches.length}
               >
-                <ChevronDown size={16} aria-hidden="true" />
+                <Icon name="chevron-down" />
               </button></Tooltip>
               {full ? (
                 <button
@@ -670,7 +662,7 @@ function RunLogs({
               aria-label="Side by side"
               onClick={toggleSideBySide}
             >
-              <Columns2 size={16} aria-hidden="true" />
+              <Icon name="side-by-side" />
             </button></Tooltip>
           ) : null}
           <Tooltip label={followLabel}><button
@@ -679,7 +671,7 @@ function RunLogs({
             aria-label={followLabel}
             onClick={() => followAll(followKeys, allPaused)}
           >
-            {allPaused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+            {allPaused ? <Icon name="play" /> : <Icon name="pause" />}
           </button></Tooltip>
           {full ? (
             <Tooltip label={copied ? 'Copied' : 'Copy visible logs'}><button
@@ -697,7 +689,7 @@ function RunLogs({
               label="More log actions"
               tooltip="More actions"
               side="bottom"
-              trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+              trigger={<Icon name="more" />}
               items={more}
             />
           ) : null}
@@ -759,7 +751,7 @@ function RunLogs({
                       aria-label={`${paused.includes(source) ? 'Resume' : 'Pause'} ${displayName(source)} logs`}
                       onClick={() => follow(source, paused.includes(source))}
                     >
-                      {paused.includes(source) ? <Play size={13} aria-hidden="true" /> : <Pause size={13} aria-hidden="true" />}
+                      {paused.includes(source) ? <Icon name="play" size={13} /> : <Icon name="pause" size={13} />}
                     </button></Tooltip>
                   </header>
                 ) : null}

@@ -1,5 +1,5 @@
-import { ShipWheel } from 'lucide-react';
 import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { Icon } from './Icon';
 import type { HostClient } from '../api/hostClient';
 import type { DesignFrames } from '../api/platform/platform';
 import { listedDesigns, runnerDesignRights, type RunnerDesignRights } from '../model/runnerDesigns';
@@ -241,7 +241,7 @@ function RunnerDesign({ host, designId, rights, onTakeWheel, online, frame, shar
         {...(rights.mayTakeWheel ? {
           headerExtra: (
             <button type="button" className="outline-button button--sm" disabled={taking || !online} onClick={takeWheel}>
-              <ShipWheel size={16} aria-hidden="true" />Take the wheel
+              Take the wheel
             </button>
           )
         } : {})}

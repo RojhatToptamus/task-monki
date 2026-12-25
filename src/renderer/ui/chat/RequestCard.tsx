@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Ellipsis } from 'lucide-react';
+import { Icon } from '../Icon';
 import type {
   AgentCommandApprovalRequest, AgentFileChangeApprovalRequest, AgentInteractionDecision, AgentJsonValue, AgentMcpElicitationRequest,
   AgentPermissionApprovalRequest, AgentSessionRecord, AgentUserInputRequest, InteractionRequestRecord
@@ -160,7 +160,7 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
         <ActionButton action={answer} step="no" className="outline-button button--sm" label={no.label} disabled={!enabled} onRun={() => respond(no.decision)} />
       </> : null}
       {others.length ? (
-        <ActionMenu triggerClassName="tm-iconbtn" label="More answers" tooltip="More answers" trigger={<Ellipsis size={16} aria-hidden="true" />}
+        <ActionMenu triggerClassName="tm-iconbtn" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
           items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
       ) : null}
       {yes ? <ActionButton action={answer} step="yes" className="primary-button button--sm" label={yes.label} disabled={!enabled} onRun={() => respond(yes.decision)} /> : null}

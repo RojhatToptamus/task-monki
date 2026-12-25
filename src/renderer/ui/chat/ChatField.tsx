@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ChevronDown, Plus } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { ATTACHMENT_FILE_INPUT_ACCEPT, type AttachmentDraftSnapshot } from '../../../shared/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery, type ChatReference } from '../../../shared/chat';
@@ -250,20 +250,20 @@ export const ChatField = forwardRef<ChatFieldHandle, {
         {host.writing?.files ? <>
           <input ref={files.inputRef} className="task-attachment-input" type="file" multiple accept={ATTACHMENT_FILE_INPUT_ACCEPT} tabIndex={-1} aria-hidden="true" onChange={files.selectFiles} />
           <Tooltip label={props.onAdd?.label ?? 'Add files'} side="top">
-            <button type="button" className="tm-iconbtn" aria-label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onClick={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())}><Plus size={16} aria-hidden="true" /></button>
+            <button type="button" className="tm-iconbtn" aria-label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onClick={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())}><Icon name="attach" /></button>
           </Tooltip>
         </> : null}
         {props.before}
         {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} settings={settings} {...(props.agentsFor ? { work: props.agentsFor } : {})} onChange={props.onSettings} open={models} onOpenChange={setModels} withEffort={props.withEffort} fills={props.fills} /> : null}
         {access.length > 1 ? (
           <ActionMenu className="tm-chat-access" triggerClassName="tm-chat-tool" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
-            trigger={<><span className="tm-chat-tool__words">{access.find((choice) => choice.selected)?.label ?? 'Own access'}</span><ChevronDown size={13} aria-hidden="true" /></>}
+            trigger={<><span className="tm-chat-tool__words">{access.find((choice) => choice.selected)?.label ?? 'Own access'}</span><Icon name="chevron-down" size={13} /></>}
             items={access.map((choice) => ({ id: choice.key, label: choice.label, pressed: choice.selected, onSelect: () => props.onSettings({ ...settings, ...choice.settings }) }))} />
         ) : null}
         <span className="tm-chat-tools__space" />
         {props.after}
         {props.choosesWhen && has ? (
-          <ActionMenu className="tm-chat-when" triggerClassName="tm-iconbtn" label="When to send" tooltip="When to send" trigger={<ChevronDown size={16} aria-hidden="true" />} items={when} />
+          <ActionMenu className="tm-chat-when" triggerClassName="tm-iconbtn" label="When to send" tooltip="When to send" trigger={<Icon name="chevron-down" />} items={when} />
         ) : null}
         <Tooltip label={shown === 'stop' ? 'Stop' : 'Send'} shortcut={shown === 'stop' ? 'Esc Esc' : '↵'} side="top">
           <button type="button" className="tm-chat-send" data-shows={shown} aria-label={shown === 'stop' ? 'Stop' : 'Send'} aria-disabled={shown === 'off' || (shown === 'send' && !can) || undefined}
@@ -272,7 +272,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
               else if (shown === 'send') send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
               area.current?.focus({ preventScroll: true });
             }}>
-            <ArrowUp size={16} aria-hidden="true" />
+            <Icon name="send" />
             <span className="tm-chat-send__stop" aria-hidden="true" />
           </button>
         </Tooltip>

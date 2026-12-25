@@ -52,7 +52,7 @@
   height: var(--h-icon);
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--text-soft);
   flex: 0 0 auto;
   -webkit-app-region: no-drag;
 }
@@ -239,8 +239,8 @@
 
 /* ---- Rail ---- */
 
-/* The rail is permanent and icon-only (DESIGN.md 11.2). Names are tooltips; a
-   dot appears only when something waits on the user. */
+/* The rail is permanent and icon-only (DESIGN.md 11.2). Names are tooltips;
+   an icon changes only when something waits on the user. */
 .tm-rail {
   flex: 0 0 var(--tm-rail-w);
   display: flex;
@@ -261,18 +261,18 @@
   flex: 0 0 auto;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--text-soft);
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
-}
-
-.tm-rail__item svg {
-  width: 18px;
-  height: 18px;
 }
 
 .tm-rail__item:hover {
   background-color: var(--hover);
-  color: var(--text-soft);
+  color: var(--text);
+}
+
+/* What waits lies in the Inbox's tray. */
+.tm-rail__item .tm-icon__mark {
+  color: var(--waiting);
 }
 
 /* The current destination is a raised fill, clearly apart from a hover. */
@@ -2253,11 +2253,6 @@ button.tm-settings__item-head:hover {
 /* The effort as a menu, where its choices do not fit as a row. */
 .tm-agent-console__reasoning-menu {
   display: none;
-}
-
-.tm-agent-console__chip-icon {
-  display: none;
-  flex: 0 0 auto;
 }
 
 @container tm-agent-reasoning (max-width: 280px) {

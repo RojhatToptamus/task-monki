@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, X } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { ChatConflict, ChatMessage, ChatWaitCause } from '../../../shared/chat';
 import { causeWords } from '../../model/chat/chatThread';
 import { Tooltip } from '../Tooltip';
@@ -43,10 +43,10 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, time, onEdit
           <span className="tm-chat-wait__words" tabIndex={message.needsYes ? 0 : undefined}>{from ? <span className="tm-chat-wait__from">{from}</span> : null}{message.text || 'Files'}</span>
           {writing && message.needsYes ? <button type="button" className="outline-button button--sm" onClick={() => act(writing.allow(message.id))}>Allow</button> : null}
           {writing && !message.sender && (host.mayChange?.(message) ?? true) ? (
-            <Tooltip label="Edit"><button type="button" className="tm-iconbtn" aria-label="Edit" onClick={() => onEdit(message)}><Pencil size={16} aria-hidden="true" /></button></Tooltip>
+            <Tooltip label="Edit"><button type="button" className="tm-iconbtn" aria-label="Edit" onClick={() => onEdit(message)}><Icon name="edit" /></button></Tooltip>
           ) : null}
           {writing && (host.mayChange?.(message) ?? true) ? (
-            <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => act(writing.edit({ id: message.id }))}><X size={16} aria-hidden="true" /></button></Tooltip>
+            <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => act(writing.edit({ id: message.id }))}><Icon name="close" /></button></Tooltip>
           ) : null}
         </div>
       </div>
@@ -96,7 +96,7 @@ export function KeptMessages({ kept, words, onDismiss }: { kept: NonNullable<Cha
       ) : null}
       <div className="tm-chat-wait__row">
         <span className="tm-chat-wait__words">{message.text}</span>
-        {message.error && onDismiss ? <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => onDismiss(message.id)}><X size={16} aria-hidden="true" /></button></Tooltip> : null}
+        {message.error && onDismiss ? <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => onDismiss(message.id)}><Icon name="close" /></button></Tooltip> : null}
       </div>
     </div>
   ))}</>;

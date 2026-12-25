@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
 import type { PreviewStatus } from 'previewhost';
+import { Icon } from '../Icon';
 import type { ApplicationPreviewSnapshot, PreviewDiagnosis, PreviewProjectFact } from '../../../shared/applicationPreview';
 import type { WorktreeRecord } from '../../../shared/contracts';
 import { previewFolderUsage, previewSecretsToResolve, type PreviewWorktreeAvailability } from '../../model/applicationPreviewPanel';
@@ -345,7 +345,7 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
         <>
           <button className="outline-button" disabled={primary.disabled} title={primary.disabledReason} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button>
           {secondary ? <button className="ghost-button" disabled={secondary.disabled} title={secondary.disabledReason} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button> : null}
-          {more?.length ? <ActionMenu label="More steps" trigger={<>More<ChevronDown size={13} aria-hidden="true" /></>} items={more} /> : null}
+          {more?.length ? <ActionMenu label="More steps" trigger={<>More<Icon name="chevron-down" size={13} /></>} items={more} /> : null}
         </>
       ) : undefined}
       details={

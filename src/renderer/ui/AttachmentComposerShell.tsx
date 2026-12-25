@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Paperclip } from 'lucide-react';
+import { Icon } from './Icon';
 import { ATTACHMENT_FILE_INPUT_ACCEPT } from '../../shared/attachments';
 import type { TaskAttachmentController } from './useTaskAttachments';
 import { AttachmentChip } from './AttachmentChip';
@@ -111,5 +111,5 @@ export function AttachmentComposerShell({
 }
 
 export function PaperclipIcon() {
-  return <Paperclip aria-hidden="true" size={16} />;
+  return <Icon name="attach" />;
 }

@@ -12,8 +12,7 @@ import {
   type FormEvent,
   type RefObject
 } from 'react';
-import { X } from 'lucide-react';
-import { AgentMark } from './UiIcons';
+import { Icon } from './Icon';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { StackedLabel } from './StackedLabel';
 import { usePending } from './pending';
@@ -1172,7 +1171,6 @@ export function NewTaskPanel({
       title={refineReason}
       onClick={() => void refine()}
     >
-      <AgentMark size={13} />
       <span className={`field__refine-label${isRefining ? ' tm-shimmer' : ''}`}>
         {isRefining ? 'Refining' : 'Refine'}
       </span>
@@ -1294,7 +1292,7 @@ export function NewTaskPanel({
             {expandable ? <ExpandToggle expanded={expanded} onToggle={(animate) => changeExpanded(!expanded, animate)} /> : null}
             <Tooltip label="Close" shortcut="Esc">
               <button type="button" className="tm-iconbtn" aria-label="Close" disabled={isSubmitting} onClick={closePanel}>
-                <X aria-hidden="true" size={16} />
+                <Icon name="close" />
               </button>
             </Tooltip>
           </div>

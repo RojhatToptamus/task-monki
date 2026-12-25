@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import { Icon } from './Icon';
 import type { OpenTargetRef } from '../../shared/contracts';
 import { ActionMenu, type ActionMenuItem } from './ActionMenu';
 import { useNotify } from './NotifyContext';
@@ -57,7 +57,7 @@ export function TaskActionsMenu({
       align={align}
       open={open}
       onOpenChange={setOpen}
-      trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+      trigger={<Icon name="more" />}
       items={items}
     />
   );

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { AskSubject } from '../../../shared/chat';
 import type { ChatRecords } from '../../model/chat/chatThread';
 import { chatTitleFrom, isTurnUnderWay } from '../../../shared/chat';
@@ -65,7 +65,7 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, o
       <header className="tm-side-conversation__head">
         {onChat && others.length ? (
           <ActionMenu triggerClassName="tm-chat-tool tm-side-conversation__title" align="start" selection="single" label="Side chats"
-            trigger={<><span className="tm-chat-tool__words">{name}</span><ChevronDown size={13} aria-hidden="true" /></>}
+            trigger={<><span className="tm-chat-tool__words">{name}</span><Icon name="chevron-down" size={13} /></>}
             items={[
               ...others.map((other) => ({
                 id: other.id, label: other.title ?? (other.draft ? chatTitleFrom(other.draft) : 'Side chat'), pressed: other.id === chatId, ...(working(other.id) ? { meta: 'Works' } : {}), onSelect: () => onChat(other.id)
@@ -85,7 +85,7 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, o
           <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label={`Close ${title ?? 'the side chat'}`} onClick={() => {
             onClose();
             returnFocusRef?.current?.focus({ preventScroll: true });
-          }}><X size={16} aria-hidden="true" /></button></Tooltip>
+          }}><Icon name="close" /></button></Tooltip>
         </span>
       </header>
       <ChatView detail={detail} chatId={chatId} begins={kind} host={host} label={name} handle={view} seen autoFocus={!docked || Boolean(focusToken)}
@@ -95,7 +95,7 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, o
           {subject && subjectNames ? (
             <p className="tm-ask__subject">
               <span>About {askSubjectLabel(subject, subjectNames)}</span>
-              <button type="button" className="tm-iconbtn" aria-label="Ask about the whole task" onClick={() => onSubjectChange?.(undefined)}><X size={13} aria-hidden="true" /></button>
+              <button type="button" className="tm-iconbtn" aria-label="Ask about the whole task" onClick={() => onSubjectChange?.(undefined)}><Icon name="close" size={13} /></button>
             </p>
           ) : null}
         </>} />

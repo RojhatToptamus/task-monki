@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactElement, type RefObject } from 'react';
-import { ChevronRight, Search, X } from 'lucide-react';
+import { Icon } from './Icon';
 import { remoteProviderName, type AgentReviewResolvedFinding, type ReviewComment } from '../../shared/contracts';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
@@ -50,7 +50,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
       {rail === 'files' ? (
         <>
           <div className="tm-filefilter__search tm-review__filter">
-            <Search size={13} className="tm-filefilter__search-icon" aria-hidden="true" />
+            <Icon name="search" size={13} className="tm-filefilter__search-icon" />
             <input
               ref={filterRef}
               type="search"
@@ -71,7 +71,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
             />
             {query ? (
               <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Clear filter" onClick={() => { setQuery(''); filterRef.current?.focus(); }}>
-                <X size={13} aria-hidden="true" />
+                <Icon name="close" size={13} />
               </button>
             ) : null}
           </div>
@@ -210,7 +210,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
       {settled.length ? (
         <section className="tm-review__index-group" aria-label="Settled">
           <button type="button" className="tm-review__index-label tm-review__index-fold" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)}>
-            <ChevronRight size={13} aria-hidden="true" />
+            <Icon name="chevron-right" size={13} />
             Settled<span className="tm-review__index-count">{settled.length}</span>
           </button>
           {settledOpen ? settled : null}

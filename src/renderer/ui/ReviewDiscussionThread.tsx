@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Check, CircleCheck, ExternalLink } from 'lucide-react';
+import { Icon } from './Icon';
 import { remoteProviderName, type RemoteWorkComment } from '../../shared/contracts';
 import { commentParts, discussionAuthor, discussionCommentText, discussionSummary, reviewVerdictWords, type DiscussionView, type ReplyDraft } from '../model/pullRequestFeedback';
 import { discussionStateWord } from '../model/reviewRounds';
@@ -9,7 +9,6 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { MessageMarkdown } from './MessageMarkdown';
 import { AnswerState, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
-import { AgentMark } from './UiIcons';
 import { useClampOverflow } from './useClampOverflow';
 import { ActionButton, ActionError, useAction } from './useAction';
 import type { ReviewHold } from '../model/reviewRounds';
@@ -92,7 +91,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
   const openLink = discussion.url ? (
     <Tooltip label={`Open on ${platform}`}>
       <a className="tm-iconbtn tm-review__mini" href={discussion.url} target="_blank" rel="noreferrer" aria-label={`Open on ${platform}`}>
-        <ExternalLink size={13} aria-hidden="true" />
+        <Icon name="outside" size={13} />
       </a>
     </Tooltip>
   ) : null;
@@ -144,14 +143,13 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
                   // Out of the request, a thread that starts as one line folds again.
                   if (inRequest && foldedByDefault && !opened) keepKeys();
                 }}>
-                  {inRequest ? <><Check size={13} aria-hidden="true" />In request</> : 'Add to request'}
+                  {inRequest ? <><Icon name="check" size={13} />In request</> : 'Add to request'}
                 </button>
               </Tooltip>
             ) : null}
             {onAsk ? (
               <Tooltip label="Ask about this discussion">
                 <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Ask about this discussion" onClick={onAsk}>
-                  <AgentMark />
                 </button>
               </Tooltip>
             ) : null}
@@ -168,7 +166,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
                   aria-describedby={held?.id}
                   onClick={() => resolve(!discussion.resolved)}
                 >
-                  <CircleCheck size={13} aria-hidden="true" />
+                  <Icon name="done" size={13} />
                 </button>
               </Tooltip>
             ) : null}

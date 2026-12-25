@@ -1,4 +1,4 @@
-import { MoreHorizontal } from 'lucide-react';
+import { Icon } from './Icon';
 import { ActionMenu } from './ActionMenu';
 
 interface DesignMenuItem {
@@ -91,6 +91,6 @@ function DesignMenu({ label, items, compact = false, onOpenChange }: {
   return <ActionMenu className={compact ? 'tm-design-ready-menu' : 'tm-design-project-menu'} label={label}
     tooltip={compact ? 'Version options' : 'Design options'}
     onOpenChange={onOpenChange}
-    trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+    trigger={<Icon name="more" />}
     items={items.map(({ action, ...item }) => ({ ...item, onSelect: action }))} />;
 }

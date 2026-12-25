@@ -1,5 +1,5 @@
 import { useLayoutEffect, useReducer, useRef } from 'react';
-import { ArrowDown } from 'lucide-react';
+import { Icon } from '../Icon';
 import {
   logLineKey,
   markerWord,
@@ -224,7 +224,7 @@ export function ApplicationLogStream({
           className="tm-preview-follow ghost-button"
           onClick={() => onFollow(true)}
         >
-          <ArrowDown size={13} aria-hidden="true" />
+          <Icon name="down" size={13} />
           {newLines} new {newLines === 1 ? 'line' : 'lines'}
         </button>
       ) : null}

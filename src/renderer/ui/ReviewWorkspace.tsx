@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { Icon } from './Icon';
 import type { AgentReviewGateStatus } from '../../shared/contracts';
 import type { ReviewMode } from '../model/reviewNavigation';
 import { sameScope } from '../model/reviewScope';
@@ -161,7 +161,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                       <Tooltip label={run.label}>
                         <button type="button" className="tm-iconbtn" aria-label={run.label} disabled={!run.state.busy && Boolean(model.held)}
                           aria-busy={run.state.busy || undefined} aria-describedby={model.held?.id} onClick={run.onRun}>
-                          <RefreshCw size={16} aria-hidden="true" />
+                          <Icon name="again" />
                         </button>
                       </Tooltip>
                     ) : null}
@@ -194,7 +194,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                       wide={numbered}
                       trigger={<>
                         <span className="tm-review__scope-label">{model.scopeChoices.find((choice) => sameScope(choice.scope, scope))?.label ?? 'All changes'}</span>
-                        <ChevronDown size={13} aria-hidden="true" />
+                        <Icon name="chevron-down" size={13} />
                       </>}
                       items={scopeItems}
                     />
@@ -203,12 +203,12 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                       <span className="tm-review__steps">
                         <Tooltip label="Previous commit" shortcut="[">
                           <button type="button" className="tm-iconbtn" aria-label="Previous commit" aria-keyshortcuts="[" disabled={!model.commitSteps.previous} onClick={() => actions.stepCommit(-1)}>
-                            <ChevronLeft size={16} aria-hidden="true" />
+                            <Icon name="chevron-left" />
                           </button>
                         </Tooltip>
                         <Tooltip label="Next commit" shortcut="]">
                           <button type="button" className="tm-iconbtn" aria-label="Next commit" aria-keyshortcuts="]" disabled={!model.commitSteps.next} onClick={() => actions.stepCommit(1)}>
-                            <ChevronRight size={16} aria-hidden="true" />
+                            <Icon name="chevron-right" />
                           </button>
                         </Tooltip>
                       </span>
@@ -218,7 +218,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                       label="View options"
                       tooltip="View"
                       side="bottom"
-                      trigger={<SlidersHorizontal size={16} aria-hidden="true" />}
+                      trigger={<Icon name="view" />}
                       items={viewItems}
                     />
                   </>

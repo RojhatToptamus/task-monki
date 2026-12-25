@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Check, ChevronRight } from 'lucide-react';
+import { Icon } from './Icon';
 import { useLayerContainer } from './layerContainer';
 import { usePresence, usePresenceProps } from './presence';
 import { Tooltip } from './Tooltip';
@@ -59,7 +59,7 @@ function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuB
           <DropdownMenu.SubTrigger className="tm-action-menu__item tm-action-menu__subtrigger" disabled={item.disabled}
             aria-describedby={describedBy || undefined} textValue={item.label}>
             {copy}
-            <ChevronRight className="tm-action-menu__subchevron" size={13} aria-hidden="true" />
+            <Icon name="chevron-right" className="tm-action-menu__subchevron" size={13} />
           </DropdownMenu.SubTrigger>
           <DropdownMenu.Portal container={options.container}>
             <DropdownMenu.SubContent className="tm-action-menu__popover tm-action-menu__popover--sub" sideOffset={4} alignOffset={-4} collisionPadding={8}>
@@ -84,7 +84,7 @@ function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuB
     const content = <>
       {item.lead !== undefined ? <span className="tm-action-menu__lead" aria-hidden="true">{item.lead}</span> : null}
       {copy}
-      {item.pressed !== undefined ? <span className="tm-action-menu__check" aria-hidden="true">{item.pressed ? <Check size={13} /> : null}</span> : null}
+      {item.pressed !== undefined ? <span className="tm-action-menu__check" aria-hidden="true">{item.pressed ? <Icon name="check" size={13} /> : null}</span> : null}
     </>;
     const element = item.pressed === undefined ? <DropdownMenu.Item {...props}>{content}</DropdownMenu.Item>
       : selection === 'single' ? <DropdownMenu.RadioItem value={item.id ?? item.label} {...props}>{content}</DropdownMenu.RadioItem>

@@ -1,4 +1,3 @@
-import { Columns3, Inbox, Monitor, Palette } from 'lucide-react';
 import { SettingsPane, SettingsRow, SettingsSubsection, SettingsSwitch } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { ExecutableSetting } from './ExecutableSetting';
@@ -20,6 +19,7 @@ import {
   type FocusEvent,
   type ReactNode
 } from 'react';
+import { Icon } from './Icon';
 import type { HostClient } from '../api/hostClient';
 import type { Appearance, ConnectionKeys } from '../api/platform/platform';
 import { connectionsStore } from '../api/connections';
@@ -64,7 +64,6 @@ import {
   type ThemePreset
 } from './theme';
 import { usePresence } from './presence';
-import { UiCheckIcon, UiChevronDownIcon } from './UiIcons';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
@@ -875,7 +874,7 @@ function ThemePresetPicker({
           style={{ '--theme-option-accent': themeTokens(value, mode)['--accent'] } as CSSProperties}
         />
         <span>{selected.label}</span>
-        <UiChevronDownIcon open={open} size={13} />
+        <Icon name="chevron-down" size={13} />
       </button>
       {menu.mounted ? (
         <div className="tm-theme-picker__menu" {...menu.props} role="listbox" aria-label="Theme preset">
@@ -902,7 +901,7 @@ function ThemePresetPicker({
                     style={{ '--theme-option-accent': themeTokens(preset.id, mode)['--accent'] } as CSSProperties}
                   />
                   <span>{preset.label}</span>
-                  {preset.id === value ? <UiCheckIcon size={13} /> : null}
+                  {preset.id === value ? <Icon name="check" size={13} /> : null}
                 </button>
               ))}
             </div>
@@ -921,10 +920,10 @@ function ThemePreview({ preset, mode }: { preset: string; mode: 'light' | 'dark'
         <div className="tm-theme-preview__titlebar"><span className="tm-theme-preview__new">New task</span></div>
         <div className="tm-theme-preview__body">
           <div className="tm-theme-preview__rail">
-            <span className="tm-theme-preview__rail-item"><Inbox size={12} /><i /></span>
-            <span className="tm-theme-preview__rail-item tm-theme-preview__rail-item--active"><Columns3 size={12} /></span>
-            <span className="tm-theme-preview__rail-item"><Palette size={12} /></span>
-            <span className="tm-theme-preview__rail-item"><Monitor size={12} /></span>
+            <span className="tm-theme-preview__rail-item"><Icon name="inbox" size={12} /><i /></span>
+            <span className="tm-theme-preview__rail-item tm-theme-preview__rail-item--active"><Icon name="tasks" size={12} /></span>
+            <span className="tm-theme-preview__rail-item"><Icon name="designs" size={12} /></span>
+            <span className="tm-theme-preview__rail-item"><Icon name="previews" size={12} /></span>
           </div>
           <div className="tm-theme-preview__sheet">
             <strong className="tm-theme-preview__title">Tasks</strong>

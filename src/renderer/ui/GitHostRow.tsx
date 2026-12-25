@@ -1,5 +1,5 @@
-import { MoreHorizontal } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
+import { Icon } from './Icon';
 import { remoteProviderName, type RemoteProvider } from '../../shared/remoteWork';
 import { gitHostRowView, type GitHostLine, type GitHostLinkAction } from '../model/gitHostLink';
 import { ActionMenu } from './ActionMenu';
@@ -47,7 +47,7 @@ export function GitHostRow({ provider, links }: { provider: RemoteProvider; link
           ) : null}
           {view.manage ? (
             <ActionMenu className="tm-settings__more" label={`More for ${host}`} tooltip="More" side="bottom"
-              trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+              trigger={<Icon name="more" />}
               items={[{ label: `Manage on ${host}`, onSelect: () => void window.open(view.manage, '_blank', 'noopener,noreferrer') }]} />
           ) : null}
         </div>

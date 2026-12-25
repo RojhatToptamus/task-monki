@@ -16,7 +16,7 @@ import {
   type RefObject
 } from 'react';
 import { createPortal } from 'react-dom';
-import { FolderGit2, GitBranch, PanelRight, ShipWheel } from 'lucide-react';
+import { Icon } from './Icon';
 import {
   EMPTY_REVIEW_DRAFT,
   formatRemoteWorkNumber,
@@ -888,7 +888,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const driver = nameOf(team.entry.driver);
     const wheel = team.wheel && !closed ? team.wheel : undefined;
     const take: SlotAction | undefined = wheel ? {
-      label: 'Take the wheel', busyLabel: 'Taking…', state: { busy: wheel.busy, pending: wheel.pending }, icon: ShipWheel,
+      label: 'Take the wheel', busyLabel: 'Taking…', state: { busy: wheel.busy, pending: wheel.pending },
       disabled: !online, ...(online ? {} : { reason: `Waits for ${facts.name}` }), onClick: wheel.onTake
     } : undefined;
     const ask: SlotAction | undefined = !closed && !team.driveNote && team.requests && !team.requests.list.driving
@@ -913,7 +913,7 @@ export function TaskDetail(props: TaskDetailProps) {
   const driveBar = (steps: NonNullable<typeof readerSteps>, menu?: ReactNode) => (
     <RunnerDriveBar who={steps.who} menu={menu} steps={[
       ...(steps.primary ? [{ ...steps.primary, look: 'primary' as const }] : []),
-      ...steps.secondary.map((step) => ({ ...step, look: step.icon ? 'outline' as const : 'ghost' as const }))
+      ...steps.secondary.map((step) => ({ ...step, look: step === steps.take ? 'outline' as const : 'ghost' as const }))
     ]} />
   );
   /**
@@ -2185,7 +2185,7 @@ export function TaskDetail(props: TaskDetailProps) {
       <TaskLifecycleTrack steps={lifecycle} />
       <div id={repositoryContextId} className="tm-detail__meta">
         <span className="tm-detail__repo">
-          <FolderGit2 size={13} aria-hidden="true" />
+          <Icon name="worktree" size={13} />
           <span>{props.repository?.name ?? 'Unknown repository'}</span>
           {repositoryUnavailable ? (
             <span className="tm-detail__repostate">{humanizeEnum(props.repository!.status)}</span>
@@ -2193,7 +2193,7 @@ export function TaskDetail(props: TaskDetailProps) {
         </span>
         {worktree?.branchName ? (
           <span className="tm-detail__branch" title={worktree.branchName}>
-            <GitBranch size={13} aria-label="Branch" />
+            <Icon name="branch" size={13} label="Branch" />
             <code>{worktree.branchName}</code>
           </span>
         ) : null}
@@ -2336,7 +2336,7 @@ export function TaskDetail(props: TaskDetailProps) {
             aria-pressed={Boolean(sideChatId)}
             onClick={() => (sideChatId ? setSideChatId(undefined) : openAsk())}
           >
-            <PanelRight size={16} aria-hidden="true" />
+            <Icon name="side-chat" />
             Side chat
           </button>
         ) : null}
@@ -2348,7 +2348,7 @@ export function TaskDetail(props: TaskDetailProps) {
             aria-pressed={previewAgentOpen}
             onClick={() => changePreviewAgentOpen(!previewAgentOpen, true)}
           >
-            <PanelRight size={16} aria-hidden="true" />
+            <Icon name="side-chat" />
             Preview agent
             {!previewAgentOpen && detail?.runs.some((agentRun) => agentRun.mode === 'PREVIEW' && isActiveRunStatus(agentRun.status))
               ? <span className="tm-detail__assistant-dot" role="img" aria-label="Working" />

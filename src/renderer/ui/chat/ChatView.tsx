@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ArrowDown } from 'lucide-react';
+import { Icon } from '../Icon';
 import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
@@ -382,7 +382,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                 {writing ? <button type="button" className="tm-chat-step" onClick={() => act(host.update({ chatId, fresh: false }))}>Keep them</button> : null}</p> : null}
             </div>
             <Tooltip label="Go to the end" side="top">
-              <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><ArrowDown size={16} aria-hidden="true" /></button>
+              <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><Icon name="down" /></button>
             </Tooltip>
           </div>
         </div>

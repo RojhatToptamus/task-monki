@@ -1,3 +1,4 @@
+import { Icon, type IconName } from './Icon';
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
 import {
   useEffect,
@@ -59,14 +60,6 @@ import { ActionButton, ActionError, useAction } from './useAction';
 import { DesignProjectMenu } from './DesignActionsMenu';
 import { StatusGlyph } from './StatusBadge';
 import { PanelResizeHandle } from './PanelResizeHandle';
-import { PanelIcon } from './AppNavigation';
-import {
-  UiCloseIcon,
-  UiFolderIcon,
-  UiLayoutIcon,
-  UiPlusIcon,
-  UiSearchIcon
-} from './UiIcons';
 import {
   focusedPanelWidth,
   persistDesignLayout,
@@ -417,7 +410,7 @@ export function DesignsWorkspace({
                   if (historyModalOpen) onHistoryCollapsedChange?.(true);
                 }}
               >
-                <UiPlusIcon />
+                <Icon name="plus" size={13} />
                 <span>New</span>
               </button>
             ) : null}
@@ -428,14 +421,14 @@ export function DesignsWorkspace({
                 aria-label="Close Design history"
                 onClick={() => onHistoryCollapsedChange?.(true)}
               >
-                <PanelIcon />
+                <Icon name="list" />
               </button></Tooltip>
             ) : null}
           </div>
         </header>
 
         <label className="tm-listrail__search">
-          <UiSearchIcon />
+          <Icon name="search" size={13} />
           <span className="tm-visually-hidden">Search Designs</span>
           <input
             ref={historySearchRef}
@@ -537,7 +530,7 @@ export function DesignsWorkspace({
                   </div>
                   {designs.length > 0 ? (
                     <Tooltip label="Close new Design"><button type="button" className="tm-iconbtn" aria-label="Close new Design" disabled={busy} onClick={done}>
-                      <UiCloseIcon />
+                      <Icon name="close" />
                     </button></Tooltip>
                   ) : null}
                 </header>
@@ -898,7 +891,7 @@ function DesignHeader({
               aria-label={layoutLabel(option)}
               onClick={() => onLayoutChange(option)}
             >
-              <UiLayoutIcon layout={option} />
+              <Icon name={LAYOUT_ICONS[option]} />
             </button></Tooltip>
           ))}
         </div>
@@ -909,7 +902,7 @@ function DesignHeader({
           aria-controls="design-files-drawer"
           onClick={onToggleFiles}
         >
-          <UiFolderIcon />
+          <Icon name="folder" />
           References
           {activeReferenceCount ? <span>{activeReferenceCount}</span> : null}
         </button>
@@ -1111,11 +1104,13 @@ export function DesignHistoryToggle({
         aria-controls="design-history-panel"
         onClick={() => onChange?.(!collapsed)}
       >
-        <PanelIcon />
+        <Icon name="list" />
       </button>
     </Tooltip>
   );
 }
+
+const LAYOUT_ICONS: Record<DesignWorkspaceLayoutMode, IconName> = { chat: 'chats', split: 'side-by-side', canvas: 'designs' };
 
 function layoutLabel(layout: DesignWorkspaceLayoutMode): string {
   if (layout === 'chat') return 'Conversation only';

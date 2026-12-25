@@ -1,12 +1,7 @@
-import { ChevronRight } from 'lucide-react';
+import { Icon } from './Icon';
 
 export function DisclosureChevron({ className }: { className?: string }) {
   return (
-    <ChevronRight
-      aria-hidden="true"
-      className={['tm-disclosure__chevron', className].filter(Boolean).join(' ')}
-      focusable="false"
-      size={13}
-    />
+    <Icon name="chevron-right" className={['tm-disclosure__chevron', className].filter(Boolean).join(' ')} size={13} />
   );
 }

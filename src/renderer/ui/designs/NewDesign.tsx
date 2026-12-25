@@ -1,5 +1,5 @@
-import { ChevronDown, FolderGit2, Laptop, Server } from 'lucide-react';
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Icon } from '../Icon';
 import type { CustomAgentProfile } from '../../../shared/agentProfiles';
 import type { ClipboardAttachmentImage, AttachmentDraftSnapshot, DiscardTaskAttachmentDraftRequest, StageTaskAttachmentBatchRequest } from '../../../shared/attachments';
 import { isWorkRepository, type AgentExecutionSettings, type AgentModel, type AgentRuntimeState, type CreateDesignRequest, type DesignRepositoryInspection, type Repository } from '../../../shared/contracts';
@@ -228,9 +228,9 @@ export function NewDesign({ head, local, runners }: {
     <ActionMenu className="tm-composer-chip" selection="single" side="top" align="start" disabled={locked}
       label={`Place: ${runner?.name ?? 'This computer'}`}
       trigger={<>
-        {runner ? <Server size={13} aria-hidden="true" /> : <Laptop size={13} aria-hidden="true" />}
+        {runner ? <Icon name="runner" size={13} /> : null}
         <span>{runner?.name ?? 'This computer'}</span>
-        <ChevronDown size={13} aria-hidden="true" />
+        <Icon name="chevron-down" size={13} />
       </>}
       items={[
         ...(local ? [{ id: LOCAL, label: 'This computer', pressed: !runner, onSelect: () => choosePlace(LOCAL) }] : []),
@@ -255,9 +255,9 @@ export function NewDesign({ head, local, runners }: {
     <ActionMenu className="tm-composer-chip" selection="single" side="top" align="start" disabled={locked}
       label={`Repository: ${repositoryName ?? ''}`}
       trigger={<>
-        <FolderGit2 size={13} aria-hidden="true" />
+        <Icon name="folder" size={13} />
         <span>{repositoryName}</span>
-        <ChevronDown size={13} aria-hidden="true" />
+        <Icon name="chevron-down" size={13} />
       </>}
       items={repositoryItems} />
   ) : null;

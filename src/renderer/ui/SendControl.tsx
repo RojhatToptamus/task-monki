@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import { ArrowUp, Square } from 'lucide-react';
+import { Icon } from './Icon';
 import { usePending } from './pending';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 
@@ -9,14 +8,12 @@ export type SendState = 'send' | 'sending' | 'stop' | 'stopping';
 /**
  * A composer's one send and stop control: an icon in a fixed footprint whose state changes in place.
  * Sending and stopping refuse a second press and show it after the pending delay; the accessible
- * name always says what a press does now. `label` names the send ("Send", "Queue", "Retry"), `icon`
- * replaces the arrow where the send is not a message (Retry, Continue). It submits its form, or calls
+ * name always says what a press does now. `label` names the send. It submits its form, or calls
  * `onSend` where the composer is not one.
  */
-export function SendControl({ state, label, icon, disabled = false, describedBy, onSend, onStop }: {
+export function SendControl({ state, label, disabled = false, describedBy, onSend, onStop }: {
   state: SendState;
   label: string;
-  icon?: ReactNode;
   disabled?: boolean;
   describedBy?: string | undefined;
   onSend?(): void;
@@ -43,8 +40,8 @@ export function SendControl({ state, label, icon, disabled = false, describedBy,
           else onSend?.();
         }}
       >
-        <span className="tm-send__icon" data-shown={!stop}>{icon ?? <ArrowUp size={16} aria-hidden="true" />}</span>
-        <span className="tm-send__icon" data-shown={stop}><Square size={13} aria-hidden="true" /></span>
+        <span className="tm-send__icon" data-shown={!stop}><Icon name="send" /></span>
+        <span className="tm-send__icon" data-shown={stop}><Icon name="stop" size={13} /></span>
       </button>
     </Tooltip>
   );

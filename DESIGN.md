@@ -24,7 +24,7 @@ Every value here is a token; the cited section owns the details.
 | Spacing | 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48 (§9) |
 | Colour | roles, never values (§7): planes `--ground`, `--panel`, `--surface`, `--well`, `--field`, `--sel`, `--card`, `--overlay`; ink `--text`, `--text-soft`, `--muted`, `--faint`; lines `--hair`, `--field-edge`, `--edge-raised`, `--edge`; `--accent` for action, focus and running work; `--waiting`, `--blocked`, `--verified`, `--idle`, each with `-ink` and `-bg` |
 | Buttons | primary (one per surface), secondary, ghost, danger; 32 tall, or 28 with `button--sm`; icon buttons 28, or 24 inside a row (§10) |
-| Icons | Lucide at 13, 16 or 18, 12 only inside a 16px mark; `AgentMark` for every agent (§8) |
+| Icons | `Icon` by name at 13, 16 or 18, 12 only inside a 16px mark; an agent has its name and no icon (§8) |
 | Motion | 120ms feedback, 180ms menus, 220ms modals, 280ms drawers, 200ms something moving; ease out; nothing animates when a tab opens; keyboard actions are instant (§12) |
 | Cursor | the arrow, everywhere |
 
@@ -777,24 +777,42 @@ and keep the full value in `title`; never wrap a machine value mid-token.
 
 ### 8.3 Icons
 
-**One set, outline only.** Never mix an outline set with a filled one, and never
-substitute an emoji, a glyph from the mono font, or a hand-drawn SVG for a missing
-icon — use the nearest icon in the set or a word.
+**One set, drawn for this app.** `Icon` draws every icon from its name and its size
+(`iconSet.ts`). An idea has one drawing in the whole app; a state changes its color or its
+direction, and never its shape. Never add an icon package, an emoji, a glyph from the mono
+font, or a drawing in a component. When words beside an icon already say it, drop the icon.
+
+**The language.** Each icon shows a real thing with its own outline: a tray, a board, a pen
+nib, a tree, a pair of glasses. No trick repeats from icon to icon. They share only the
+line, the softness of the corners, the height and the amount of detail:
+
+- The large drawing has a grid of 20 units and serves 16 and 18. An object reaches from 3
+  to 17. A frame is 15 wide and 14 high with corners of 3; a page is 11 wide with corners
+  of 2.3. A round thing goes a little past the height, because a circle looks smaller.
+- 12 and 13 use a small drawing on a grid of 16, where an object reaches from 2.5 to 13.5.
+  Only a plain drawing works at both sizes and needs no small one.
+- Ends and joints are round. Two parts that meet leave a gap of about 1.5 units.
+- A sign (a cross, a check, an arrow) has its own size. At full height it looks too big.
+- Only Stop, dots, the sheet in the Inbox and the marks inside two state rings are solid.
+  A state is one ring with a sign in it.
+- Never a letter, a sparkle, a robot, a gradient, or a pen for Edit: a pen is a Design.
+
+`iconSet.test.ts` measures each drawing: inside its box, in the middle, and at its height.
 
 Sizes **13 / 16 / 18**, 12 only for a glyph inside a 16px mark, matched to the row they sit in (13 in compact rows, 16
-everywhere else, 18 on the rail). **One line weight at every size:** every
-stroke icon draws `--icon-stroke` (1.25px) in screen pixels, set once in
-`base-components.css` with a non-scaling stroke, so a component never passes a
-`strokeWidth`. `stroke="currentColor"`, `fill="none"` — an icon inherits ink
-from its row so it dims with `--muted` automatically and needs no colour of its
-own. Never a coloured icon where a status word or dot would do.
+everywhere else, 18 on the rail). **One line at every size:** `--icon-line` is 0.92px, 1px
+on the rail, and 1.1px on a screen where that is less than one pixel. A component states the
+size and never a `strokeWidth`; a style never sizes an icon, because the line follows the
+stated size.
 
-**One agent mark.** An agent in its role — the reviewer, prompt refinement — is
-marked with `AgentMark` (Lucide `Sparkles`) and nothing else. Agents never get a
-robot or a comment icon.
+**Ink.** Beside words an icon takes the ink of its row. Alone, on the rail or in an icon
+button, it is `--text-soft` at rest and `--text` on hover, open or current: a fine line looks
+lighter than words in the same ink. Color says something or is absent: `--waiting` where the
+person is needed, green for new and done, red for deleted and failed. A drawing marks the part
+that takes the color (`tm-icon__mark`), and the place gives the color.
 
-**In a chat an agent has its name and no mark.** This covers the field, the model
-menu, side chats and the list of chats. In the model menu an agent's name is a
+**An agent has its name and no mark.** This covers the field, the model
+menu, side chats, the list of chats, and an agent in its role, such as the reviewer. In the model menu an agent's name is a
 quiet heading, and its models stand under it at the same left edge. Where only a
 model stands, its name is enough. Where two agents offer a model of the same name,
 the agent's name follows it: "<model> in <agent>". The accessible name always has
@@ -812,13 +830,9 @@ light and dark surfaces, never recoloured to an ink, cropped or redrawn
 (`src/renderer/assets/provider-marks/README.md` records each source and its
 usage rules). A provider mark sits in an icon's box at 13 or 16, centred on the
 name's line, as far from the name as any icon from its label, on no tile, each
-at the same optical weight. Where the agent is named in a sentence or by
-its role ("the reviewer", "Agent review"), it takes `AgentMark` or nothing. An
-agent whose provider has no mark in that folder, as Claude today, keeps
-`AgentMark`. Choosing
-a model is not about the provider: the model picker, the model chip and a chat's
-model menu carry no provider mark. In a form the chip leads with Lucide `Brain`,
-as Access leads with its shield.
+at the same optical weight. An agent whose provider has no mark in that folder has its
+name alone. Choosing a model is not about the provider: the model picker, the model chip
+and a chat's model menu carry no provider mark.
 
 Icons are decoration next to a label and information when alone: an icon-only
 control carries an `aria-label` and a `Tooltip`; a native `title` is not a
@@ -967,10 +981,10 @@ copy.
 - Entering and leaving: `Presence` around a surface its parent shows, or
   `usePresence` where the surface owns its open state.
 - Notices: `.tm-error` in its container, `.tm-error--page` on a page.
-- Agents: `AgentMark` for an agent in its role; `ProviderMark` where the
-  provider is the subject (8.3), never in model selection.
+- Agents: their name. `ProviderMark` only where the provider is the subject (8.3),
+  never in model selection.
 - Expand: `ExpandToggle`, at the end of a surface's head and before Close
-  (Maximize2/Minimize2, named Expand and Collapse, or what it shows when the
+  (named Expand and Collapse, or what it shows when the
   head's disclosure already owns those words), ⌘⇧F. Escape collapses before it
   closes; the surface keeps its expanded state only where it is an arrangement
   (New task).
@@ -1702,9 +1716,8 @@ toast, wherever the person is.
   source is not connected share one last row, "Connect Claude" for one or
   "Connect an agent" for several, which opens the agents of Settings › Agents
   in a dialog over the page, that agent's row open. What a source bills is never said in the picker. A
-  choice names no connection. In a composer the model chip leads with Lucide
-  `Brain`, and a narrow composer shows that mark alone; a task's Agent property
-  leads its name with the `ProviderMark`. With no model chosen, the chip names
+  choice names no connection. In a composer the model chip is the model's
+  name; a task's Agent property leads its name with the `ProviderMark`. With no model chosen, the chip names
   the agent. Where the form says why the agent or its source cannot run, the
   chip is not marked red too (6.6).
 - **Whom a turn billed** is said where the account is chosen, in Settings ›

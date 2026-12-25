@@ -1,4 +1,4 @@
-import { ChevronDown, UserRound } from 'lucide-react';
+import { Icon } from './Icon';
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
 import { ActionMenu } from './ActionMenu';
 
@@ -29,9 +29,8 @@ export function AgentProfileSelect({
       align="end"
       disabled={disabled}
       trigger={<>
-        <UserRound size={13} aria-hidden="true" />
         <span>{summary}</span>
-        <ChevronDown size={13} aria-hidden="true" />
+        <Icon name="chevron-down" size={13} />
       </>}
       items={[
         { id: '', label: 'No profile', pressed: !value, onSelect: () => onChange(undefined) },

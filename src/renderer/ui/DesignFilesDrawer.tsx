@@ -1,5 +1,5 @@
-import { FolderInput, X } from 'lucide-react';
 import { useRef } from 'react';
+import { Icon } from './Icon';
 import { isWorkRepository, type AgentModel, type TaskAttachmentRecord } from '../../shared/contracts';
 import {
   ATTACHMENT_FILE_INPUT_ACCEPT,
@@ -14,7 +14,6 @@ import { AttachmentChip } from './AttachmentChip';
 import { PaperclipIcon } from './AttachmentComposerShell';
 import { DisclosureChevron } from './DisclosureChevron';
 import { useDialogFocusBoundary } from './dialogFocus';
-import { UiCloseIcon, UiFileIcon } from './UiIcons';
 import { Tooltip } from './Tooltip';
 import { useTaskAttachments } from './useTaskAttachments';
 import { ActionButton, ActionError, useAction } from './useAction';
@@ -126,7 +125,7 @@ export function DesignFilesDrawer({
           <p>Selected files go with your next message.</p>
         </div>
         <Tooltip label="Close files and references"><button type="button" className="tm-iconbtn" aria-label="Close files and references" onClick={onClose}>
-          <UiCloseIcon />
+          <Icon name="close" />
         </button></Tooltip>
       </header>
 
@@ -242,7 +241,7 @@ export function DesignFilesDrawer({
                   return (
                     <li key={reference.id} className="tm-design-reference-row tm-design-reference-row--inactive">
                       <span className="tm-design-reference-row__preview" aria-hidden="true">
-                        <UiFileIcon kind={attachment.kind} />
+                        <Icon name={attachment.kind === 'image' ? 'picture' : 'file-text'} />
                       </span>
                       <span>
                         <strong title={attachment.displayName}>{attachment.displayName}</strong>
@@ -322,7 +321,7 @@ function DesignReferenceRow({
           onChange={(event) => onSelectedChange(event.target.checked)}
         />
         <span className="tm-design-reference-row__preview" aria-hidden="true">
-          <UiFileIcon kind={attachment.kind} />
+          <Icon name={attachment.kind === 'image' ? 'picture' : 'file-text'} />
         </span>
         <span>
           <strong title={attachment.displayName}>{attachment.displayName}</strong>
@@ -335,13 +334,13 @@ function DesignReferenceRow({
         {!assetPath && !importDisabled ? (
           <Tooltip label="Copy into the project, for the agent to edit">
             <button type="button" className="tm-iconbtn" aria-label="Import" disabled={held && !importing} aria-busy={importing || undefined} onClick={onImport}>
-              <FolderInput size={13} aria-hidden="true" />
+              <Icon name="import" size={13} />
             </button>
           </Tooltip>
         ) : null}
         <Tooltip label="Remove">
           <button type="button" className="tm-iconbtn" aria-label="Remove" disabled={held && !removing} aria-busy={removing || undefined} onClick={onRemove}>
-            <X size={13} aria-hidden="true" />
+            <Icon name="close" size={13} />
           </button>
         </Tooltip>
       </div>

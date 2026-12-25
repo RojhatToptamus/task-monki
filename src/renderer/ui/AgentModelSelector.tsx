@@ -6,7 +6,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent
 } from 'react';
-import { Brain, Check, ChevronDown, Gauge, RefreshCw, Search, X } from 'lucide-react';
+import { Icon } from './Icon';
 import type { AgentModel, AgentRuntimeState } from '../../shared/contracts';
 import type { ConnectionSummary } from '../../shared/connections';
 import { formatReasoningEffort, keptReasoningEffort } from '../model/agentExecutionSettings';
@@ -511,10 +511,8 @@ export function AgentModelSelector({
             disabled={disabled || runtimes.length === 0}
             onClick={() => (open ? closeMenu(false) : openMenu())}
           >
-            {/* A composer chip leads with its mark, like Access and Profile; a narrow composer shows the mark alone. */}
-            <Brain className="tm-agent-console__chip-icon" size={13} aria-hidden="true" />
             <span className="tm-agent-console__summary">{triggerSummary}</span>
-            <ChevronDown className="tm-agent-console__chevron" aria-hidden="true" size={13} />
+            <Icon name="chevron-down" className="tm-agent-console__chevron" size={13} />
           </button>
         </Tooltip>
 
@@ -535,7 +533,7 @@ export function AgentModelSelector({
           }
         >
           <div className="tm-agent-console__search">
-            <Search aria-hidden="true" size={13} />
+            <Icon name="search" size={13} />
             <input
               ref={searchRef}
               type="text"
@@ -562,7 +560,7 @@ export function AgentModelSelector({
                   searchRef.current?.focus();
                 }}
               >
-                <X aria-hidden="true" size={13} />
+                <Icon name="close" size={13} />
               </button>
             ) : null}
           </div>
@@ -643,10 +641,7 @@ export function AgentModelSelector({
                     >
                       <span className="tm-agent-console__option-name">
                         {option.kind === 'discovery' ? (
-                          <RefreshCw
-                            aria-hidden="true"
-                            size={13}
-                          />
+                          <Icon name="again" size={13} />
                         ) : null}
                         <span>{optionLabel}</span>
                       </span>
@@ -743,9 +738,8 @@ export function AgentModelSelector({
               align="start"
               disabled={disabled}
               trigger={<>
-                <Gauge className="tm-agent-console__chip-icon" size={13} aria-hidden="true" />
                 <span className="tm-agent-console__chip-label">{reasoningEffort ? formatReasoningEffort(reasoningEffort) : 'Default'}</span>
-                <ChevronDown className="tm-agent-console__chip-chevron" size={13} aria-hidden="true" />
+                <Icon name="chevron-down" className="tm-agent-console__chip-chevron" size={13} />
               </>}
               items={[
                 ...(includesProviderDefaultReasoning
@@ -1033,5 +1027,5 @@ function modelCatalogNeedsActivation(runtime: AgentRuntimeState): boolean {
 
 
 function CheckIcon() {
-  return <Check aria-hidden="true" size={13} />;
+  return <Icon name="check" size={13} />;
 }

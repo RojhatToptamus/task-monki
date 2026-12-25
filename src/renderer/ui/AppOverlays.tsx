@@ -1,5 +1,5 @@
-import { FolderGit2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { Icon } from './Icon';
 import {
   BOARD_COLORS,
   type Board,
@@ -542,7 +542,7 @@ function WorktreeDialogContext({ taskTitle, repositoryName }: { taskTitle: strin
     <p className="tm-prepare-worktree__context">
       <span>{taskTitle}</span>
       <span className="tm-prepare-worktree__repo">
-        <FolderGit2 size={13} aria-hidden="true" />
+        <Icon name="worktree" size={13} />
         {repositoryName}
       </span>
     </p>

@@ -4,7 +4,6 @@ import grokDark from '../assets/provider-marks/grok-logomark-dark.svg';
 import grokLight from '../assets/provider-marks/grok-logomark-light.svg';
 import openaiBlack from '../assets/provider-marks/openai-blossom-black.svg';
 import openaiWhite from '../assets/provider-marks/openai-blossom-white.svg';
-import { AgentMark } from './UiIcons';
 
 /**
  * Each provider's official mark, unmodified, in the monochrome pair its owner publishes: one for a
@@ -21,8 +20,7 @@ const PROVIDER_MARKS: Readonly<Record<string, { light: string; dark: string; sca
 
 /**
  * The mark of the provider an agent's adapter declares (`billing.provider`): OpenAI's Blossom for
- * Codex, the Grok logomark for Grok. An agent whose provider has no mark here keeps
- * `AgentMark`. Size and placement are an icon's (DESIGN.md 8.3).
+ * Codex, the Grok logomark for Grok. An agent whose provider has no mark here has its name alone. Size and placement are an icon's (DESIGN.md 8.3).
  */
 export function ProviderMark({ agent, size = 16, className }: {
   agent: Pick<AgentRuntimeDescriptor, 'billing'> | undefined;
@@ -30,7 +28,7 @@ export function ProviderMark({ agent, size = 16, className }: {
   className?: string;
 }) {
   const mark = agent?.billing ? PROVIDER_MARKS[agent.billing.provider] : undefined;
-  if (!mark) return <AgentMark size={size} {...(className ? { className } : {})} />;
+  if (!mark) return null;
   const style = {
     '--provider-mark-size': `${size}px`,
     '--provider-mark-light': `url("${mark.light}")`,

@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { FilePlus2 } from 'lucide-react';
 import type {
   ArtifactDescriptor,
   GitSnapshotRecord,
@@ -146,7 +145,6 @@ export function CompletedChangeSummaryCard({
     ].filter(Boolean).join(', ');
     return <section className="tm-changes" aria-label="Changed files">
       <header className="tm-changes__head">
-        <FilePlus2 size={13} aria-hidden="true" />
         <span className="tm-changes__title">{pluralize(summary.fileCount, 'file')} changed</span>
         {/* One file's row already carries its counts. */}
         {summary.fileCount > 1 ? <DiffStat additions={summary.additions} deletions={summary.deletions} /> : null}
@@ -172,9 +170,6 @@ export function CompletedChangeSummaryCard({
   return (
     <section className="tm-change-summary" aria-label="Changes">
       <div className="tm-change-summary__head">
-        <span className="tm-change-summary__icon" aria-hidden="true">
-          <FilePlus2 size={16} />
-        </span>
         <div className="tm-change-summary__title">
           <h3>{title}</h3>
           {summary ? (

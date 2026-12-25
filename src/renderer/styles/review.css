@@ -79,8 +79,8 @@
 
 /* A changed file's mark: a new or deleted file in the diff's own inks, any other in its row's. */
 .tm-file-mark { flex: 0 0 auto; }
-.tm-file-mark[data-status='added'] { color: var(--verified-ink); }
-.tm-file-mark[data-status='deleted'] { color: var(--blocked-ink); }
+.tm-file-mark--added .tm-icon__mark { color: var(--verified-ink); }
+.tm-file-mark--deleted .tm-icon__mark { color: var(--blocked-ink); }
 
 /* Severity is a word in ink, never a badge: blockers and majors must be fixed. */
 .tm-review__severity { color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); white-space: nowrap; }

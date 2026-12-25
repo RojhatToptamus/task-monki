@@ -1,5 +1,5 @@
-import { MoreHorizontal, Plus } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { Icon } from '../Icon';
 import { MONTHLY_LIMIT_MAX_USD, type InvitationRequest, type TeamInvitationEntry, type TeamMemberEntry, type TeamRole, type TeamView } from '../../../shared/teamAdmin';
 import type { HubClient } from '../../api/hubClient';
 import { personName } from '../../model/formatting';
@@ -68,7 +68,7 @@ export function TeamPeople({ team, personId, change }: {
       title="People"
       action={manages ? (
         <button type="button" className="outline-button button--sm" data-setup-step="people" onClick={() => setInviting(true)}>
-          <Plus size={13} aria-hidden="true" />
+          <Icon name="plus" size={13} />
           Invite
         </button>
       ) : undefined}
@@ -109,7 +109,7 @@ export function TeamPeople({ team, personId, change }: {
                     <td className="tm-table__actions">
                       {items.length ? (
                         <ActionMenu className="tm-table__menu" label={`Actions for ${personName(member.name)}`} tooltip="More actions" side="bottom"
-                          selection="single" choices="Access" trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={items}
+                          selection="single" choices="Access" trigger={<Icon name="more" />} items={items}
                           {...(member.personId !== personId ? { note: 'Less access applies at once.' } : {})} />
                       ) : null}
                     </td>
@@ -136,7 +136,7 @@ export function TeamPeople({ team, personId, change }: {
                   {manages ? (
                     <td className="tm-table__actions">
                       <ActionMenu className="tm-table__menu" label={`Actions for ${invitation.email}`} tooltip="More actions" side="bottom"
-                        trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={invitationItems(invitation)} />
+                        trigger={<Icon name="more" />} items={invitationItems(invitation)} />
                     </td>
                   ) : null}
                 </tr>

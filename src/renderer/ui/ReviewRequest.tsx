@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
-import { ChevronUp, X } from 'lucide-react';
+import { Icon } from './Icon';
 import type { ReviewComment } from '../../shared/contracts';
 import { formatFindingLocation } from '../model/findings';
 import { isBlockingFinding, remoteProviderName } from '../../shared/contracts';
@@ -152,7 +152,7 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
             onClick={() => props.onSheetOpenChange(!props.sheetOpen)}
           >
             {summary}
-            <ChevronUp size={13} aria-hidden="true" />
+            <Icon name="chevron-up" size={13} />
           </button>
         ) : null}
         {primary}
@@ -202,7 +202,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
     <div ref={sheetRef} id={props.id} {...presence} className="tm-review-sheet" role="dialog" aria-label={verb}>
       <div className="tm-review-sheet__head">
         <h2>{verb}</h2>
-        <button type="button" className="tm-iconbtn" aria-label="Close" onClick={() => onSheetOpenChange(false)}><X size={13} aria-hidden="true" /></button>
+        <button type="button" className="tm-iconbtn" aria-label="Close" onClick={() => onSheetOpenChange(false)}><Icon name="close" size={13} /></button>
       </div>
       <div className="tm-review-sheet__body">
         {findings.length ? (
@@ -221,7 +221,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                     aria-label={isBlockingFinding(finding) ? `Dismiss ${finding.title}` : `Take ${finding.title} out of the request`}
                     onClick={() => (isBlockingFinding(finding) ? props.onDismissFinding(finding.id) : props.onIncludeFinding(finding.id, false))}
                   >
-                    <X size={13} aria-hidden="true" />
+                    <Icon name="close" size={13} />
                   </button>
                 </Tooltip>
               </div>
@@ -246,7 +246,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                       aria-label={`Take the comment by ${discussionAuthor(discussion) ?? 'unknown'} out of the request`}
                       onClick={() => props.onIncludeDiscussion(discussion.id, false)}
                     >
-                      <X size={13} aria-hidden="true" />
+                      <Icon name="close" size={13} />
                     </button>
                   </Tooltip>
                 </div>
@@ -264,7 +264,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                 <code className="tm-review-sheet__loc">{formatCommentLocation(comment)}</code>
                 <Tooltip label="Delete comment">
                   <button type="button" className="tm-iconbtn" aria-label="Delete comment" onClick={() => props.onDeleteComment(comment.id)}>
-                    <X size={13} aria-hidden="true" />
+                    <Icon name="close" size={13} />
                   </button>
                 </Tooltip>
               </div>

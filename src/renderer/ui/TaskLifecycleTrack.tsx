@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { Icon } from './Icon';
 import type { TaskLifecycleStep } from '../model/taskLifecycle';
 import { StatusGlyph, statusGlyphFor } from './StatusBadge';
 
@@ -20,7 +20,7 @@ export function TaskLifecycleTrack({ steps }: { steps: TaskLifecycleStep[] }) {
             title={step.status?.label}
           >
             {index > 0 ? (
-              <ChevronRight className="tm-lifecycle__sep" size={13} aria-hidden="true" />
+              <Icon name="chevron-right" className="tm-lifecycle__sep" size={13} />
             ) : null}
             {glyph ? <StatusGlyph kind={glyph} /> : null}
             <span className="tm-lifecycle__label">{step.label}</span>

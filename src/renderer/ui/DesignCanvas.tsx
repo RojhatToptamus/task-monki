@@ -11,18 +11,12 @@ import {
   formatDesignUpdatedAt,
   type DesignProjectDetail
 } from '../model/designs';
+import { Icon } from './Icon';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { DesignFrame, type DesignFrameSource } from './DesignFrame';
 import { StatusGlyph } from './StatusBadge';
 import { Tooltip } from './Tooltip';
 import { ActionButton, ActionError, useAction } from './useAction';
-import {
-  UiDesktopIcon,
-  UiExternalLinkIcon,
-  UiPhoneIcon,
-  UiRefreshIcon,
-  UiTabletIcon
-} from './UiIcons';
 
 /** What the canvas asks to show; whoever serves the Design's host adds which host it is. */
 export type DesignCanvasShowRequest = ShowDesignCanvasRequest;
@@ -62,18 +56,18 @@ export function DesignCanvasViewTools({ device, onDevice, onReload, onOpen }: {
           aria-pressed={device === option.id}
           onClick={() => onDevice(option.id)}
         >
-          {option.id === 'desktop' ? <UiDesktopIcon /> : option.id === 'tablet' ? <UiTabletIcon /> : <UiPhoneIcon />}
+          {option.id === 'desktop' ? <Icon name="desktop" /> : option.id === 'tablet' ? <Icon name="tablet" /> : <Icon name="phone" />}
         </button></Tooltip>
       ))}
     </div>
     <span className="tm-design-canvas__device-size">{DEVICE_OPTIONS.find((option) => option.id === device)!.size}</span>
     <Tooltip label="Reload preview"><button type="button" className="tm-iconbtn tm-design-canvas__tool" aria-label="Reload preview"
       disabled={!onReload} onClick={onReload}>
-      <UiRefreshIcon />
+      <Icon name="again" />
     </button></Tooltip>
     <Tooltip label="Open preview in browser"><button type="button" className="tm-iconbtn tm-design-canvas__tool" aria-label="Open preview in browser"
       disabled={!onOpen} onClick={onOpen}>
-      <UiExternalLinkIcon />
+      <Icon name="outside" />
     </button></Tooltip>
   </>;
 }

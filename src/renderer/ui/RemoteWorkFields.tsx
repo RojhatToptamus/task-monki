@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { Icon } from './Icon';
 import {
   formatRemoteWorkNumber,
   remoteWorkLabel,
@@ -63,7 +63,7 @@ export function RemoteWorkFields({
 
   if (selected?.existingTaskId) {
     return <div className="import-work__existing">
-      <span className="import-work__existing-label"><Check size={16} />This {label.toLowerCase()} already has a task</span>
+      <span className="import-work__existing-label"><Icon name="check" />This {label.toLowerCase()} already has a task</span>
       <strong>{selected.existingTaskTitle ?? 'Existing task'}</strong>
       <span className="import-work__meta">
         {selected.existingTaskPhase ? <span>{formatStatusValue(selected.existingTaskPhase)}</span> : null}
@@ -86,7 +86,7 @@ export function RemoteWorkFields({
       {remote && repositories.length > 1 ? (
         <ActionMenu className="tm-composer-chip" selection="single" side="bottom" align="end" label="Remote repository"
           disabled={locked}
-          trigger={<><span>{remote.path}</span><ChevronDown size={13} aria-hidden="true" /></>}
+          trigger={<><span>{remote.path}</span><Icon name="chevron-down" size={13} /></>}
           items={repositories.map((option) => ({
             id: `${option.host}/${option.path}`,
             label: option.path,
@@ -98,7 +98,7 @@ export function RemoteWorkFields({
     </span>
     <div className="import-work__picker">
       <div className="import-work__search">
-        <Search size={16} aria-hidden="true" />
+        <Icon name="search" />
         <input ref={searchRef} value={query} aria-label={`Search ${label.toLowerCase()}s`} placeholder="Search or paste a link"
           disabled={locked || searchCannotHelp} onChange={(event) => onQuery(event.target.value)} onKeyDown={(event) => {
             if (event.key === 'ArrowDown') {
@@ -112,7 +112,7 @@ export function RemoteWorkFields({
           }} />
         {query ? <Tooltip label="Clear search">
           <button type="button" className="tm-iconbtn" aria-label="Clear search" disabled={locked}
-            onClick={() => { onQuery(''); searchRef.current?.focus(); }}><X size={13} aria-hidden="true" /></button>
+            onClick={() => { onQuery(''); searchRef.current?.focus(); }}><Icon name="close" size={13} /></button>
         </Tooltip> : null}
       </div>
       {/* A listbox like the checkout list: arrows move focus; Space, Enter or a click selects. */}

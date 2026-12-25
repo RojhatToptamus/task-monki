@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, X } from 'lucide-react';
+import { Icon } from './Icon';
 import { isWorkRepository } from '../../shared/contracts';
 import type {
   AgentInteractionDecision, AgentModel, AttachmentContent, AttachmentDescriptor, AttachmentDraftSnapshot, ClipboardAttachmentImage, DesignConversationEntry,
@@ -148,7 +148,7 @@ export function DesignConversation(props: DesignConversationProps) {
                   <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => attempt(async () => {
                     await props.onStop(entry.turn.id);
                     field.current?.focus();
-                  }, 'Could not remove the message.')}><X size={16} aria-hidden="true" /></button></Tooltip>
+                  }, 'Could not remove the message.')}><Icon name="close" /></button></Tooltip>
                 </div>
               </div>
             ))}
@@ -178,7 +178,7 @@ export function DesignConversation(props: DesignConversationProps) {
           {error ?? draft.error ? <p className="tm-chat-field__error" role="alert">{error ?? draft.error}</p> : null}
         </div>
         <Tooltip label="Go to the end" side="top">
-          <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><ArrowDown size={16} aria-hidden="true" /></button>
+          <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><Icon name="down" /></button>
         </Tooltip>
       </div>
     </section>

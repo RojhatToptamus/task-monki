@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
 import {
   effortWords, findModel, modelGroups, modelWords, RECENT_MODELS, SHORT_MODEL_LIST, withModel,
@@ -40,7 +40,7 @@ export function ModelMenu({ agents, settings, onChange, open, onOpenChange, with
         aria-label={`Model: ${words.spoken}${effort ? `, effort ${effort}` : ''}`} onClick={() => (open ? close(true) : onOpenChange(true))}>
         <span className="tm-chat-tool__words">{words.shown}</span>
         {effort ? <span className="tm-chat-tool__more">{effort}</span> : null}
-        <ChevronDown size={13} aria-hidden="true" />
+        <Icon name="chevron-down" size={13} />
       </button>
       {presence.mounted ? (
         <ModelList {...presence.props} agents={agents} settings={settings} withEffort={withEffort} fills={fills} work={work} trigger={trigger}
@@ -141,7 +141,7 @@ function ModelList({ agents, settings, withEffort, fills, work, trigger, onChang
                 <button key={id} id={optionId(listId, id)} type="button" role="option" tabIndex={-1} className="tm-chat-option" aria-selected={selected} data-active={id === at}
                   onPointerMove={() => setActive(id)} onClick={() => choose(item)}>
                   <span className="tm-chat-option__words">{item.label}</span>
-                  {selected ? <Check size={13} aria-hidden="true" /> : null}
+                  {selected ? <Icon name="check" size={13} /> : null}
                 </button>
               );
             })}

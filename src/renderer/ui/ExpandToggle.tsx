@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { Icon } from './Icon';
 import { Tooltip } from './Tooltip';
 
 /** The expand shortcut as the platform writes it: the same chord enters and leaves. */
@@ -29,7 +29,6 @@ export function ExpandToggle({ expanded, onToggle, subject, labels, ariaLabel, c
   className?: string;
 }) {
   const label = expanded ? labels?.collapse ?? 'Collapse' : labels?.expand ?? 'Expand';
-  const Glyph = expanded ? Minimize2 : Maximize2;
   return (
     <Tooltip label={label} shortcut={EXPAND_SHORTCUT}>
       <button
@@ -40,7 +39,7 @@ export function ExpandToggle({ expanded, onToggle, subject, labels, ariaLabel, c
         // A pointer press animates; Enter or Space (detail 0) is a keyboard action and is instant.
         onClick={(event) => onToggle(event.detail !== 0)}
       >
-        <Glyph size={compact ? 13 : 16} aria-hidden="true" />
+        <Icon name={expanded ? 'shrink' : 'expand'} size={compact ? 13 : 16} />
       </button>
     </Tooltip>
   );

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Crosshair, X } from 'lucide-react';
+import { Icon } from './Icon';
 import type { PointedElement } from '../../shared/collab/previewMessages';
 import type { RequestVerdict } from '../../shared/collab/domain';
 import type { TeamRequest, TeamRequestList } from '../api/hubClient';
@@ -92,7 +92,7 @@ function RequestRow(props: TaskRequestsProps & { request: TeamRequest }) {
       busy={pending}>
       <ThreadText>{request.text}</ThreadText>
       {request.context ? <span className="tm-thread__pointed">
-        <Crosshair size={13} aria-hidden="true" />
+        <Icon name="point" size={13} />
         <PointedName pointed={request.context} />
       </span> : null}
       {request.reply ? <div className="tm-thread__reply">
@@ -216,7 +216,7 @@ export function PointedContext(props: { pointed: PointedElement; onDismiss(): vo
       <div className="tm-pointed__row">
         <button type="button" className="tm-pointed__toggle" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>
           <DisclosureChevron />
-          <Crosshair size={13} aria-hidden="true" />
+          <Icon name="point" size={13} />
           <PointedName pointed={pointed} />
         </button>
         {/* Counted while closed; listed once open. */}
@@ -225,7 +225,7 @@ export function PointedContext(props: { pointed: PointedElement; onDismiss(): vo
         <CopyIconButton value={() => pointedSummary(pointed)} label="Copy pointed element" size={13} />
         <Tooltip label="Remove">
           <button type="button" className="tm-iconbtn" aria-label="Remove pointed element" onClick={props.onDismiss}>
-            <X size={13} aria-hidden="true" />
+            <Icon name="close" size={13} />
           </button>
         </Tooltip>
       </div>

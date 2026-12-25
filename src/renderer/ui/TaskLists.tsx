@@ -1,17 +1,4 @@
 import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import {
-  CircleCheck,
-  CircleQuestionMark,
-  CircleX,
-  FolderX,
-  GitBranch,
-  GitFork,
-  GitPullRequest,
-  Hand,
-  ListChecks,
-  ShieldQuestionMark,
-  type LucideIcon
-} from 'lucide-react';
 import type { AgentInteractionDecision, InteractionRequestRecord, Repository } from '../../shared/contracts';
 import { resolveBoardNavigationTarget } from '../model/boardKeyboardNavigation';
 import { inboxInteractionDecisions } from '../model/inboxDecisions';
@@ -37,6 +24,7 @@ import {
   type TaskCardSource,
   type TaskCardVM
 } from '../model/taskView';
+import { Icon, type IconName } from './Icon';
 import { RunnerTag } from './RunnerTaskParts';
 import { formatShortAge } from '../model/timeAgo';
 import { PullRequestStateIcon } from './PullRequestIcon';
@@ -293,7 +281,7 @@ export function TaskCard({
         </div>
         {vm.lineage ? (
           <div className="tm-card__fact">
-            <GitFork aria-hidden="true" size={13} />
+            <Icon name="branch" size={13} />
             <span>{vm.lineage}</span>
           </div>
         ) : null}
@@ -394,25 +382,25 @@ export function TaskInbox({
   );
 }
 
-const ATTENTION_ICONS: Record<TaskAttentionKind, LucideIcon> = {
-  approval: ShieldQuestionMark,
-  question: CircleQuestionMark,
+const ATTENTION_ICONS: Record<TaskAttentionKind, IconName> = {
+  approval: 'permission',
+  // It is answered in the task's chat.
+  question: 'chats',
   // A teammate's request, raised for the driver: not the agent's own question.
-  request: Hand,
-  failure: CircleX,
-  checkout: FolderX,
-  git: GitBranch,
-  review: ListChecks,
-  delivery: GitPullRequest,
-  finish: CircleCheck
+  request: 'person',
+  failure: 'failed',
+  checkout: 'worktree',
+  git: 'branch',
+  review: 'review',
+  delivery: 'pull-request',
+  finish: 'done'
 };
 
 /** The kind of decision as one glyph on a tint of its tone. */
 function AttentionTile({ kind, tone }: { kind: TaskAttentionKind; tone: TaskAttentionTone }) {
-  const Icon = ATTENTION_ICONS[kind];
   return (
     <span className="tm-attention-tile" data-tone={tone} aria-hidden="true">
-      <Icon size={16} />
+      <Icon name={ATTENTION_ICONS[kind]} />
     </span>
   );
 }

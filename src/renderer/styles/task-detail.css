@@ -1934,27 +1934,10 @@
 
 .tm-change-summary__head {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   margin-bottom: 9px;
-}
-
-.tm-change-summary__icon {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-}
-
-.tm-change-summary__icon svg {
-  width: 16px;
-  height: 16px;
-  stroke: currentColor;
 }
 
 .tm-change-summary__title {
@@ -2387,12 +2370,12 @@
   }
 
   .tm-change-summary__head {
-    grid-template-columns: 30px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
   }
 
   .tm-change-summary__head > .outline-button {
-    grid-column: 2;
+    grid-column: 1;
     justify-self: start;
   }
 }

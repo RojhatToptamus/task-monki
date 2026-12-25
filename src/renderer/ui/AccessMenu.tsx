@@ -1,4 +1,4 @@
-import { ChevronDown, ShieldCheck } from 'lucide-react';
+import { Icon } from './Icon';
 import type { AgentExecutionPolicyPreset } from '../../shared/contracts';
 import { ActionMenu } from './ActionMenu';
 
@@ -25,9 +25,8 @@ export function AccessMenu({ presets, selected, networkOn, disabled = false, onP
       align="start"
       disabled={disabled || presets.length === 0}
       trigger={<>
-        <ShieldCheck size={13} aria-hidden="true" />
         <span>{summary}</span>
-        <ChevronDown size={13} aria-hidden="true" />
+        <Icon name="chevron-down" size={13} />
       </>}
       items={[
         ...presets.map((preset) => ({

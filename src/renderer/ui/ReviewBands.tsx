@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Pencil, Trash2, Undo2 } from 'lucide-react';
+import { Icon } from './Icon';
 import type { ReviewComment } from '../../shared/contracts';
 import type { DiffFile } from '../model/diffEvidence';
 import { formatFindingLocation } from '../model/findings';
@@ -11,7 +11,6 @@ import { CommentText, ReviewDiscussionThread } from './ReviewDiscussionThread';
 import { ReviewFindingThread } from './ReviewFindingThread';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
-import { AgentMark } from './UiIcons';
 import { useReviewActions, useReviewBands, type CommentDraft } from './useReviewModel';
 
 /** Where a band sits: under the last line it is about, at its file's top, or above the files. */
@@ -156,7 +155,7 @@ function ReviewCommentBand({ comment, about, answer }: { comment: ReviewComment;
         <span className="tm-review-thread__struck" title={comment.text}>{commentLine(comment)}</span>
         <span>Deleted</span>
         <button type="button" className="ghost-button tm-review-thread__undo" onClick={() => actions.restoreComment(comment.id)}>
-          <Undo2 size={13} aria-hidden="true" />Restore
+          Restore
         </button>
       </div>
     );
@@ -179,12 +178,12 @@ function ReviewCommentBand({ comment, about, answer }: { comment: ReviewComment;
             <span className="tm-review-thread__actions tm-review-comment__actions">
               <Tooltip label="Edit">
                 <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Edit comment" onClick={() => actions.editComment(comment)}>
-                  <Pencil size={13} aria-hidden="true" />
+                  <Icon name="edit" size={13} />
                 </button>
               </Tooltip>
               <Tooltip label="Delete">
                 <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Delete comment" onClick={() => actions.deleteComment(comment.id, { focus: true })}>
-                  <Trash2 size={13} aria-hidden="true" />
+                  <Icon name="delete" size={13} />
                 </button>
               </Tooltip>
             </span>
@@ -237,7 +236,6 @@ function CommentComposer({ draft, about }: { draft: CommentDraft; about?: string
           {/* A question about the lines goes to Ask; a comment goes in the request. */}
           {canAskAboutLines && !draft.editingId && draft.line ? (
             <button type="button" className="ghost-button button--sm" onClick={actions.askAboutLines}>
-              <AgentMark />
               Ask
             </button>
           ) : null}

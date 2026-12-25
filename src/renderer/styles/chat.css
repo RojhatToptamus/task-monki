@@ -68,7 +68,7 @@
 .tm-chat-steps { margin-top: 4px; }
 .tm-chat-said + .tm-chat-steps,
 .tm-chat-steps + .tm-chat-said,
-.tm-chat-turn > :is(.tm-plan-card, .tm-user-input-summary) { margin-top: 8px; }
+.tm-chat-turn > :is(.tm-plan-card, .interaction-answer) { margin-top: 8px; }
 .tm-chat-line { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--h-icon); margin-left: -6px; padding: 0 6px; border-radius: var(--r-xs); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); text-align: start; }
 button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); }
 .tm-chat-line__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

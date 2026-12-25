@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Icon } from './Icon';
 import { Tooltip } from './Tooltip';
 
 /** Copies text and reports success for a moment, so the control that copied can say so itself. */
@@ -19,8 +19,8 @@ export function useCopied(onError?: () => void): [boolean, (text: string) => voi
 }
 
 /** The copy glyph, swapped for a check while the copy is confirmed. */
-export function CopyGlyph({ copied, size = 16 }: { copied: boolean; size?: number }) {
-  return copied ? <Check size={size} aria-hidden="true" /> : <Copy size={size} aria-hidden="true" />;
+export function CopyGlyph({ copied, size = 16 }: { copied: boolean; size?: 13 | 16 }) {
+  return copied ? <Icon name="check" size={size} /> : <Icon name="copy" size={size} />;
 }
 
 /** An icon button that copies a value; it confirms on itself rather than elsewhere on the page. */
@@ -29,7 +29,7 @@ export function CopyIconButton({ value, label, size = 16, className = 'tm-iconbt
   value: string | (() => string);
   /** What is copied, as the button's accessible name, such as "Copy response". */
   label: string;
-  size?: number;
+  size?: 13 | 16;
   className?: string;
   onError?(): void;
 }) {

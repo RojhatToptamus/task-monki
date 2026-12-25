@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Check, Search, X } from 'lucide-react';
+import { Icon } from './Icon';
 import {
   filterRepositoryOptions,
   type RepositoryOption
 } from '../model/repositories';
 import { usePresence } from './presence';
-import { UiChevronDownIcon } from './UiIcons';
 
 interface RepositoryPickerProps {
   options: RepositoryOption[];
@@ -132,7 +131,7 @@ export function RepositorySelect({
             </span>
           ) : null}
         </span>
-        <UiChevronDownIcon open={open} size={13} className="tm-repository-select__chevron" />
+        <Icon name="chevron-down" size={13} className={`tm-repository-select__chevron${open ? ' tm-repository-select__chevron--open' : ''}`} />
       </button>
 
       {popover.mounted ? (
@@ -288,7 +287,7 @@ function RepositorySearch({
           disabled={disabled}
           onClick={() => onQueryChange('')}
         >
-          <X aria-hidden="true" size={13} />
+          <Icon name="close" size={13} />
         </button>
       ) : null}
     </div>
@@ -300,9 +299,9 @@ function formatRepositoryStatus(status: RepositoryOption['status']): string {
 }
 
 function SearchIcon() {
-  return <Search aria-hidden="true" className="tm-filefilter__search-icon" size={13} />;
+  return <Icon name="search" className="tm-filefilter__search-icon" size={13} />;
 }
 
 function CheckIcon() {
-  return <Check aria-hidden="true" size={13} />;
+  return <Icon name="check" size={13} />;
 }

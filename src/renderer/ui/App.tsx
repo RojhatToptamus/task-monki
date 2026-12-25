@@ -8,7 +8,8 @@ import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
 import { AppFrame } from './AppFrame';
-import { BoardIcon, ChatIcon, DesignIcon, InboxIcon, PlusIcon, RailItem, SettingsIcon } from './AppNavigation';
+import { RailItem } from './AppNavigation';
+import { Icon } from './Icon';
 import { DesignsPage } from './DesignsPage';
 import { BoardEditorModal } from './AppOverlays';
 import { LocalWorkspaceLoader } from './local/LocalWorkspaceLoader';
@@ -564,11 +565,11 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const offersDesigns = Boolean(local) || runnersOfferDesigns;
   const rail = (
     <>
-      <RailItem label="Inbox" icon={<InboxIcon />} count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
-      <RailItem label="Tasks" icon={<BoardIcon />} active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
-      {local ? <RailItem label="Chats" icon={<ChatIcon />} active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
+      <RailItem label="Inbox" icon="inbox" waiting="inbox-waiting" count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
+      <RailItem label="Tasks" icon="tasks" active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
+      {local ? <RailItem label="Chats" icon="chats" active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
       {offersDesigns ? (
-        <RailItem label="Designs" icon={<DesignIcon />} active={showsView && view === 'designs'}
+        <RailItem label="Designs" icon="designs" active={showsView && view === 'designs'}
           onClick={local ? local.rail.showDesigns : () => shared.showView('designs')} />
       ) : null}
       {local ? <LocalRailItems navigation={{ view, openTask, showView: shared.showView }} /> : null}
@@ -576,7 +577,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       {local?.railNotice}
       <RailItem
         label="Settings"
-        icon={<SettingsIcon />}
+        icon="settings"
         count={invitations}
         countNoun="invitation"
         active={showsView && view === 'settings'}
@@ -709,7 +710,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
             disabled={newTaskClosed && !newTaskWait}
             onClick={newTaskWait ? undefined : openNewTask}
           >
-            <PlusIcon />
+            <Icon name="plus" size={13} />
             <span>New task</span>
           </button>
         </Tooltip>

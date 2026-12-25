@@ -1,5 +1,5 @@
-import { ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Icon } from './Icon';
 import type { ApplicationPreviewInstance } from '../../shared/applicationPreview';
 import { applicationPreviewStatus } from '../model/applicationPreviewStatus';
 import { visiblePreviewInstances, type PreviewInstanceFilter } from '../model/previewInstances';
@@ -111,7 +111,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
         <Tooltip label="Refresh">
           <button type="button" className="tm-iconbtn" aria-label="Refresh previews"
             disabled={reading} onClick={() => refresh.current()}>
-            <RefreshCw size={16} aria-hidden="true" />
+            <Icon name="again" />
           </button>
         </Tooltip>
       </header>
@@ -122,7 +122,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
             onSelect={() => onStateChange({ ...state, filter: value })} />)}
         </div>
         <label className="field field--search">
-          <Search size={16} aria-hidden="true" />
+          <Icon name="search" />
           <input ref={search} type="search" aria-label="Search previews" placeholder="Search previews"
             value={state.query} onChange={(event) => onStateChange({ ...state, query: event.target.value })} />
         </label>
@@ -158,7 +158,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
                     disabled={Boolean(openingId)} onClick={() => void openApp(instance)}>Open app</button> : null}
                   <Tooltip label={`View ${owner}`}>
                     <button type="button" className="tm-iconbtn" aria-label={`View ${owner}: ${context}`}
-                      onClick={(event) => openOwner(instance, event.currentTarget)}><ChevronRight size={16} aria-hidden="true" /></button>
+                      onClick={(event) => openOwner(instance, event.currentTarget)}><Icon name="chevron-right" /></button>
                   </Tooltip>
                 </div>{actionError?.worktreeId === instance.worktreeId ? <p className="form-error" role="alert">{actionError.message}</p> : null}</td>
               </tr>;

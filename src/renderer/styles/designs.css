@@ -51,12 +51,6 @@
   padding: 0;
 }
 
-.tm-design-layout svg,
-.tm-design-canvas__devices svg {
-  width: 16px;
-  height: 16px;
-}
-
 /* Main workspace and status header */
 
 .tm-designs-main {
@@ -161,11 +155,6 @@
    button--sm); open, it keeps the hover fill. */
 .tm-designs-header__files[aria-expanded='true'] {
   background-color: var(--field-hover);
-}
-
-.tm-designs-header__files svg {
-  width: 16px;
-  height: 16px;
 }
 
 /* A count beside the label is plain text: a count pill on the button's own
@@ -360,12 +349,6 @@
   line-height: var(--lh-meta);
 }
 
-.tm-design-files__head svg,
-.tm-design-reference-add svg {
-  width: 16px;
-  height: 16px;
-}
-
 .tm-design-files__body {
   min-height: 0;
   overflow-y: auto;
@@ -510,11 +493,6 @@
   border-radius: var(--r-2xs);
   background: var(--field);
   color: var(--muted);
-}
-
-.tm-design-reference-row__preview svg {
-  width: 16px;
-  height: 16px;
 }
 
 .tm-design-reference-row strong,
@@ -765,11 +743,6 @@
 
 .tm-design-canvas__devices {
   flex: 0 0 auto;
-}
-
-.tm-design-canvas__tool svg {
-  width: 16px;
-  height: 16px;
 }
 
 .tm-design-canvas__device-size {

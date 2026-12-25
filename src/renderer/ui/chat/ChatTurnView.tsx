@@ -1,5 +1,5 @@
 import { memo, useId, useRef, useState, type RefObject } from 'react';
-import { CircleAlert, GitBranch, Pencil, RotateCcw } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { ChatMessage } from '../../../shared/chat';
 import type { ReviewRequestRecord, RunRecord } from '../../../shared/contracts';
 import { failureWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
@@ -93,7 +93,7 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
         </> : null}
         {!status && !starting && words ? <span className="tm-chat-me__acts">
           {onEditFrom && writing?.versions ? (
-            <Tooltip label="Edit and go back"><button type="button" className="tm-iconbtn" aria-label="Edit and go back" onClick={() => onEditFrom(message)}><Pencil size={16} aria-hidden="true" /></button></Tooltip>
+            <Tooltip label="Edit and go back"><button type="button" className="tm-iconbtn" aria-label="Edit and go back" onClick={() => onEditFrom(message)}><Icon name="edit" /></button></Tooltip>
           ) : null}
           <CopyButton text={words} label="Copy" />
         </span> : null}
@@ -214,7 +214,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
           {working ? <WorkingLine working={working} open={shown === 'output'} controls={outputId} onToggle={() => setShown(shown === 'output' ? undefined : 'output')} />
             : failure?.cause === 'STOPPED' ? <span className="tm-chat-end__quiet">Stopped</span>
               : words ? <>
-                <span className="tm-chat-end__failed" role={last ? 'alert' : undefined}><CircleAlert size={16} aria-hidden="true" /><span>{words.words}</span></span>
+                <span className="tm-chat-end__failed" role={last ? 'alert' : undefined}><Icon name="failed" /><span>{words.words}</span></span>
                 {step && last ? <button type="button" className="outline-button button--sm" onClick={step.act}>{step.label}</button> : null}
               </>
                 : answer ? <span className="tm-chat-end__acts">
@@ -224,7 +224,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
                       if (branching) return;
                       setBranching(true);
                       act(onBranch(run.id).finally(() => setBranching(false)), 'The branch could not be made.');
-                    }}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
+                    }}><Icon name="branch" /></button></Tooltip> : null}
                 </span> : null}
         </span>
         {!working && answer && answerStep ? answerStep(answer) : null}
@@ -269,7 +269,7 @@ export function AsideNote({ count, version }: { count: number; version: string }
   return (
     <div className="tm-chat-note">
       <span>{pluralize(count, 'message')} in an older version</span>
-      {versions ? <button type="button" className="tm-chat-step" onClick={() => act(versions.returnTo(version))}><RotateCcw size={13} aria-hidden="true" />Return to it</button> : null}
+      {versions ? <button type="button" className="tm-chat-step" onClick={() => act(versions.returnTo(version))}><Icon name="again" size={13} />Return to it</button> : null}
     </div>
   );
 }
