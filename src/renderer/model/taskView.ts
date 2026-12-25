@@ -575,10 +575,10 @@ export function shouldShowInboxRepository(
 
 export type NavView = 'inbox' | 'board' | 'active' | 'review' | 'done' | 'settings';
 /** The pages of This computer's own workspace, beside the lists and Settings. */
-export type LocalView = 'designs' | 'previews';
+export type LocalView = 'designs' | 'previews' | 'chats';
 export type AppView = NavView | LocalView;
 
-const APP_VIEWS: readonly AppView[] = ['inbox', 'board', 'active', 'review', 'done', 'settings', 'designs', 'previews'];
+const APP_VIEWS: readonly AppView[] = ['inbox', 'board', 'active', 'review', 'done', 'settings', 'designs', 'previews', 'chats'];
 
 /** A view an address names, where it is one of the app's. */
 export function appViewOf(value: string | undefined): AppView | undefined {
@@ -586,7 +586,7 @@ export function appViewOf(value: string | undefined): AppView | undefined {
 }
 
 export function isLocalView(view: AppView): view is LocalView {
-  return view === 'designs' || view === 'previews';
+  return view === 'designs' || view === 'previews' || view === 'chats';
 }
 /** The Tasks page's built-in views: the board and three filtered lists. Saved views are boards. */
 export type TasksView = 'board' | 'active' | 'review' | 'done';

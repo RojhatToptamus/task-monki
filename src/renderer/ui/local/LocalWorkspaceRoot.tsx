@@ -58,6 +58,9 @@ import { failureMessage, failureNotice } from '../ErrorDetail';
 import { useNotify } from '../NotifyContext';
 import { draftChat, localChatAgents } from '../chat/chatHostBinding';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
+import { ChatJump } from '../chat/ChatJump';
+import { ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
+import { useChatNotices } from '../chat/useChatNotices';
 import { previewProposalActions, usePreviewProposal } from '../usePreviewProposal';
 import { PreviewsPage, type PreviewsPageState } from '../PreviewsPage';
 import { SoftwareUpdateNotice } from '../SoftwareUpdateNotice';
@@ -149,7 +152,9 @@ export interface LocalParts {
   rail: { showDesigns(): void };
   railNotice: ReactNode;
   /** The page of one of its own views but Designs, which the app's own page shows. */
-  page(view: Exclude<LocalView, 'designs'>): ReactNode;
+  page(view: Exclude<LocalView, 'designs'>, frame?: { titlebarSlot?: HTMLElement | null }): ReactNode;
+  /** Finds a chat, and begins a new one. */
+  chats: { find(): void; begin(): void };
   /** Its Designs, once its workspace has loaded, which the Designs page lists beside runners'. */
   designs?: LocalDesigns;
   /** Its part of the lists and Settings, once its workspace has loaded. */
@@ -592,6 +597,18 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [runtimeCatalog, connections, connectionCatalogs, activeConnections]);
   const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, drafts: agentDrafts, agents: designAgents, refresh });
+  // The Chats page keeps its place while the person looks elsewhere.
+  const [chatsPlace, setChatsPlace] = useState<ChatsPlace>({});
+  const chatsPlaceRef = useRef(chatsPlace);
+  chatsPlaceRef.current = chatsPlace;
+  const [findingChat, setFindingChat] = useState(false);
+  useChatNotices({ client: host, enabled: appSettings.chatNotifications, watching: () => {
+    const { view, openTask } = navRef.current.now();
+    return openTask ? openTask.taskId : view === 'chats' ? chatsPlaceRef.current.taskId : undefined;
+  }, onOpen: (taskId) => {
+    setChatsPlace({ taskId });
+    navRef.current.showView('chats');
+  } });
   const designProposal = usePreviewProposal(host, designs.selectedDesignId);
 
   // A task's steps from the lists, where its card offers them; its page holds the rest (TaskPage).
@@ -853,7 +870,21 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <ProgramDownloadNotices store={downloadsStore(host)} runtimes={runtimeCatalog?.runtimes ?? []} />
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
-    page: () => <HostContext.Provider value={host}>{previewsPage}</HostContext.Provider>,
+    page: (view, frame) => (view === 'chats' ? (
+      <ChatsPage client={host} repositories={snapshot.repositories} agents={designAgents} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
+          onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={() => setFindingChat(true)} titlebarSlot={frame?.titlebarSlot} fallbackFocus={nav.root}
+          onEffect={async (effect) => {
+            if (effect.kind === 'changed') await refresh();
+            else if (effect.kind === 'closed') setChatsPlace({});
+          }} />
+    ) : <HostContext.Provider value={host}>{previewsPage}</HostContext.Provider>),
+    chats: {
+      find: () => setFindingChat(true),
+      begin: () => {
+        setChatsPlace({});
+        nav.showView('chats');
+      }
+    },
     designs: { workspace: designsWorkspace, host },
     column: {
       host,
@@ -945,6 +976,12 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     } : {}),
     overlays: (
       <>
+        <Presence>{findingChat ? (
+          <ChatJump client={host} onClose={() => setFindingChat(false)} onChoose={(taskId) => {
+            setChatsPlace({ taskId });
+            nav.showView('chats');
+          }} />
+        ) : null}</Presence>
         <Presence>{boardDeletion.dialog(nav.root)}</Presence>
         <Presence>{repositoryDisconnect ? (
           <RepositoryDisconnectModal

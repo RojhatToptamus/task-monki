@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Columns3,
   Inbox,
+  MessageCircle,
   Monitor,
   Palette,
   PanelLeft,
@@ -92,4 +93,8 @@ export function PreviewIcon() {
 
 export function SettingsIcon() {
   return <UiLucideIcon component={Settings2} />;
+}
+
+export function ChatIcon() {
+  return <UiLucideIcon component={MessageCircle} />;
 }

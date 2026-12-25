@@ -8,7 +8,7 @@ import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
 import { AppFrame } from './AppFrame';
-import { BoardIcon, DesignIcon, InboxIcon, PlusIcon, RailItem, SettingsIcon } from './AppNavigation';
+import { BoardIcon, ChatIcon, DesignIcon, InboxIcon, PlusIcon, RailItem, SettingsIcon } from './AppNavigation';
 import { DesignsPage } from './DesignsPage';
 import { BoardEditorModal } from './AppOverlays';
 import { LocalWorkspaceLoader } from './local/LocalWorkspaceLoader';
@@ -356,6 +356,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const [taskTitlebarSlot, setTaskTitlebarSlot] = useState<HTMLDivElement | null>(null);
   const taskDetailHeadingRef = useRef<HTMLHeadingElement>(null);
   const newTaskReturnFocusRef = useRef<HTMLElement | null>(null);
+  const appModalOpenRef = useRef(false);
   const localHostId = platform.local?.host.facts.hostId;
 
   // One list: This computer's tasks and, while the team is signed in, its runners'.
@@ -452,6 +453,22 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     shared.setNewTaskOpen(true);
   };
 
+  // Cmd+K finds a chat and Cmd+N begins one, from everywhere but a dialog.
+  const chats = appModalOpenRef.current || !local ? undefined : local.chats;
+  useEffect(() => {
+    if (!chats) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== 'k' && key !== 'n') return;
+      event.preventDefault();
+      if (key === 'k') chats.find();
+      else chats.begin();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+
   const saveView = async (input: CreateBoardRequest) => {
     const editing = shared.boardEditor;
     const views = shared.views;
@@ -516,6 +533,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   };
 
   const appModalOpen = Boolean(local?.modalOpen || shared.boardEditor || agentsShown);
+  appModalOpenRef.current = appModalOpen || shared.newTaskOpen;
   const backgroundModalOpen = appModalOpen || shared.taskModalOpen;
   // While This computer's engine is not ready only its parts say so, under their own heads: its
   // tasks' pages, its own pages and settings, and the lists, where the team's tasks stay usable.
@@ -548,6 +566,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     <>
       <RailItem label="Inbox" icon={<InboxIcon />} count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
       <RailItem label="Tasks" icon={<BoardIcon />} active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
+      {local ? <RailItem label="Chats" icon={<ChatIcon />} active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
       {offersDesigns ? (
         <RailItem label="Designs" icon={<DesignIcon />} active={showsView && view === 'designs'}
           onClick={local ? local.rail.showDesigns : () => shared.showView('designs')} />
@@ -630,9 +649,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       fallbackFocusRef={refs.appRootRef}
     />
   ) : isLocalView(view) && local && engine ? (
-    view === 'previews' ? ownPage('Previews', engine.content) : ownWorkspace('Designs', engine.content)
-  ) : view === 'previews' && local ? (
-    local.page(view)
+    view === 'designs' ? ownWorkspace('Designs', engine.content) : ownPage(view === 'chats' ? 'Chats' : 'Previews', engine.content)
+  ) : (view === 'previews' || view === 'chats') && local ? (
+    local.page(view, { titlebarSlot: taskTitlebarSlot })
   ) : (
     <MainColumn
       view={isLocalView(view) ? 'board' : view}
@@ -679,7 +698,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       railInert={shared.taskModalOpen}
       back={{ disabled: !shown, onClick: goBack }}
       forward={{ disabled: Boolean(shown) || !shared.lastTask, onClick: goForward }}
-      {...(openTask ? { titlebarSlot: setTaskTitlebarSlot } : {})}
+      {...(openTask || view === 'chats' ? { titlebarSlot: setTaskTitlebarSlot } : {})}
       newTask={(
         <Tooltip label={newTaskWait ?? 'New task'} quiet={!newTaskWait}>
           <button

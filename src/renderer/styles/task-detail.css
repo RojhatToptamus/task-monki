@@ -2415,7 +2415,8 @@
 /* The tab's assistant panel toggle, at the right end of the tab bar: Ask on
    Overview, Agent and Review, the Preview agent on Preview. */
 .tm-detail__assistant { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; height: var(--h-toolbar); margin-left: auto; padding: 0 10px; border-radius: var(--r-sm); color: var(--text-soft); font-size: var(--t-help); font-weight: var(--w-medium); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
-.tm-detail__assistant svg { color: var(--accent-ink); }
+.tm-detail__assistant svg { color: var(--muted); }
+.tm-detail__assistant:is(:hover, [aria-pressed='true']) svg { color: inherit; }
 .tm-detail__assistant:hover { background-color: var(--hover); color: var(--text); }
 .tm-detail__assistant[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
 .tm-detail__assistant-dot { position: absolute; top: 5px; left: 21px; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }

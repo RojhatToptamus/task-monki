@@ -59,6 +59,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   top?: ReactNode;
   /** Opens a place to choose files from in place of the file dialog. */
   onAdd?: { label: string; onOpen(): void };
+  autoFocus?: boolean;
   /** The model that takes the files, where the field has no choice of one. */
   fileModel?: AgentModel;
   /** The words sent last, which the arrow up brings back into an empty field. */
@@ -168,7 +169,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
           {files.items.map((item) => <AttachmentChip key={item.clientId} item={item} disabled={files.removeBlocked} onRemove={() => void files.remove(item.clientId)} />)}
         </ul>
       ) : null}
-      <textarea ref={area} rows={1} value={text} aria-label={props.label} placeholder={props.placeholder} spellCheck maxLength={CHAT_MESSAGE_MAX_LENGTH}
+      <textarea ref={area} rows={1} autoFocus={props.autoFocus} value={text} aria-label={props.label} placeholder={props.placeholder} spellCheck maxLength={CHAT_MESSAGE_MAX_LENGTH}
         {...(word && !emptyMenu ? { role: 'combobox', 'aria-expanded': true, 'aria-controls': menuId, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': option } : {})}
         aria-describedby={problem ? errorId : undefined}
         onFocus={() => host.writing?.warm?.()}
