@@ -1,6 +1,6 @@
 # Agent Review Workflow Lifecycle
 
-Date: 2026-10-10
+Date: 2026-12-25
 
 Status: authoritative for review, follow-up, stale-review, and review
 interruption behavior.
@@ -38,7 +38,8 @@ The important product rule is:
 - `Task.workflowPhase`
   - Board-level state: Ready, In Progress, Review, Done, etc.
 - `Task.currentRunId`
-  - The current implementation, follow-up, or retry run.
+  - The current implementation or follow-up run: the last turn of the task's main
+    chat.
   - Detached review runs do not replace this as the source implementation run.
 - `Task.projection.agentRun`
   - The active or terminal state for the current implementation-side run.
@@ -66,7 +67,7 @@ The important product rule is:
     the person's request after this review settles, with whether an item waits
     on the person's decision and which items the agent left to them; it stops
     waiting once the person accepts each of those answers, and is cleared when
-    the next turn starts.
+    the next turn of the main chat starts.
   - `requestItemDecisions`: the person's decisions on the agent's answers to
     their requests after this review, in order (`REVIEW_REQUEST_ITEM_DECIDED`):
     `ACCEPT` settles an item and `REOPEN` takes that back
@@ -81,41 +82,46 @@ The important product rule is:
     A new review keeps a stored one, which names its own review, as earlier
     context until its own outcome replaces it.
 - `RunRecord.mode`
-  - `IMPLEMENTATION`, `FOLLOW_UP`, and `RETRY` modify the task worktree.
-  - `REVIEW` inspects a diff and must use read-only settings.
-  - `SIDE_QUESTION` answers a question in Ask, on the same read-only lane. It
-    never changes workflow, `currentRunId`, `projection.agentRun` or the review
-    gate, and never makes a review stale.
+  - `IMPLEMENTATION` and `FOLLOW_UP` are turns of the main chat and can modify the
+    task worktree.
+  - `REVIEW` inspects a diff and must use read-only settings. A review is not a
+    chat.
+  - `SIDE_QUESTION` and `PREVIEW` are turns of side chats and of the Preview's chat.
+    They read a copy of the worktree. They never change workflow, `currentRunId`,
+    `projection.agentRun` or the review gate, and never make a review stale.
 - `AgentSessionRecord`
-  - Primary sessions back implementation/follow-up/retry runs.
+  - Primary sessions back implementation and follow-up runs.
   - Review sessions use `role: "REVIEW"` and one ordinary read-only turn.
 
 ## State flow
 
 ### Initial implementation
 
-1. User selects a base, prepares the worktree, and starts a task.
-2. `TaskManagerService.startRun` verifies the prepared worktree.
-3. `AgentOrchestrator.startTurn` creates a run with `mode: "IMPLEMENTATION"`.
-4. Reducer moves the task to `IN_PROGRESS`.
-5. A successfully completed implementation run keeps the task `IN_PROGRESS`
-   until Task Monki records its Git outcome from the post-run snapshot:
-   `IMPLEMENTATION_OUTCOME_READY` moves it to `REVIEW`, and
-   `IMPLEMENTATION_OUTCOME_BLOCKED` keeps it `IN_PROGRESS` with its cause.
-   Failed, interrupted, lost, and recovery-required runs stay in
-   `IN_PROGRESS` until the owner retries or continues them.
+1. The first message of the task's chat prepares the worktree and starts a turn
+   (`docs/workflows/CHAT.md`).
+2. `AgentOrchestrator.startTurn` creates a run with `mode: "IMPLEMENTATION"`.
+   Later turns have `mode: "FOLLOW_UP"`.
+3. Reducer moves the task to `IN_PROGRESS`.
+4. A completed turn keeps the task `IN_PROGRESS` until Task Monki records its Git
+   outcome from the post-run snapshot. When the worktree differs from the task's
+   base, `IMPLEMENTATION_OUTCOME_READY` moves the task to `REVIEW`. Without a change
+   nothing is recorded, and the task stays `IN_PROGRESS`.
+   Failed, interrupted, and lost turns move nothing.
+
+A message to a task in Review, In Review or Done moves nothing by itself. When its
+turn changes the first file, `TURN_FILES_CHANGED` moves the task to `IN_PROGRESS`,
+and the turn's Git outcome brings it back to `REVIEW`. A message that carries a
+review request moves the task as its turn starts.
 
 Expected UI:
 
 - Board column: In Progress while active.
 - Card chip: Running, needs approval, needs input, failed, etc.
-- After successful completion: Review column.
-- After an interrupted, lost, or recovery-required run: In Progress with
-  Continue work as the primary action; review is unavailable.
-- After a definitive failure or a provider-completed run whose refused command
-  changed nothing: In Progress with Retry implementation as the primary action;
-  review is unavailable. After a completed turn that left no change, Send leads
-  and Retry implementation stays available.
+- After a completed turn with changes: Review column.
+- After a turn that was stopped, failed or lost its agent: Continue work on the
+  Overview and the next message in the chat; review is unavailable.
+- After a completed turn that changed no file: "No files changed yet"; the next
+  message goes on.
 - Review gate: `NOT_RUN` unless a previous review exists.
 
 ### Starting agent review
@@ -125,8 +131,9 @@ Expected UI:
    an idle imported task, or a pull request opened as a task, in In Progress
    before its first coding run.
 2. `TaskManagerService.startReview` rejects active implementation-side runs.
-3. The current source run must be the latest successfully completed
-   implementation-side run. Failed and superseded runs are rejected.
+3. The source run must be the task's current implementation-side run, and it must
+   have ended. Superseded runs are rejected. The page offers a review only while
+   that run is a completed one.
    Imported work, and a pull request opened as a task, can omit the source run
    before its first implementation.
    Git and runtime admission checks must pass. Review still creates no primary
@@ -319,26 +326,21 @@ The person can change what a current review asks for. Every change is an
   deferred one alone; and, as a re-review, reports new findings only at BLOCKER
   or MAJOR.
 
-### Ask
+### Questions in side chats
 
 The agent is the only conversation; the reviewer is a fresh, read-only reporter.
-Questions about the task go to Ask, on Overview, Agent and Review.
+Questions about a review go to a side chat, on Overview, Agent and Review.
 
-1. The person asks in the Ask panel (`askSideQuestion`, idempotent by message
-   id). A question can carry a subject: a finding of the current review
-   (`FINDING`, refused once that review is no longer current) or lines of the
-   diff (`LINES`). It is stored as a `TaskInstruction` with `role: "SIDE"`, its
-   thread and its subject.
-2. A `SIDE_QUESTION` run answers it in a fresh read-only session on the task's
-   runtime, reading the recent conversation, the current review with its
-   findings and decisions, the subject with its diff, and the thread's earlier
-   exchanges. While the implementation agent works, it reads a snapshot of the
-   worktree taken when the question was asked.
-3. One answer runs at a time on a task. A question reads the live worktree while
-   no run can change it, and holds other work until it ends or is stopped.
-4. Nothing reaches the agent unless the person uses an answer: Use in follow-up
-   puts it in the agent's composer, and on Review, Add to request adds it to the
-   request's note.
+1. A question can carry a subject: a finding of the current review (`FINDING`,
+   refused once that review is no longer current), lines of the diff (`LINES`), a
+   section of the walkthrough (`STAGE`), a changed file (`FILE`) or a pull request
+   discussion (`THREAD`). The message stores it (`ChatMessage.subject`), and the
+   agent gets it as a block after the words, with the code or the words around it.
+2. The side chat reads a copy of the worktree, so neither the main chat nor
+   delivery waits for it (`docs/workflows/CHAT.md`).
+3. Nothing reaches the agent of the main chat unless the person uses an answer: Add
+   to chat puts it in the main chat's field, and on Review, Add to request adds it to
+   the request's note.
 
 ### Requesting changes after review
 
@@ -360,20 +362,14 @@ Questions about the task go to Ask, on Overview, Agent and Review.
    context the agent must leave alone, and asks the agent to end its reply with
    a `task-monki-review-response` block answering every item: `FIXED`,
    `NOT_CHANGED` (and why) or `NEEDS_DECISION` (and the question).
-3. `TaskManagerService.continueRun` starts a `mode: "FOLLOW_UP"` run from the
-   source implementation run. The follow-up message carries the request item by
-   item (`TaskInstruction.reviewRequest`, validated by
-   `assertReviewRequestRecord`), so the Agent conversation shows it as a card of
-   those items rather than the instruction text. Before the task's first turn,
-   such as on an opened pull request, `startRun` takes the request with its
-   instruction and records it as that turn's `FOLLOW_UP` message, so it reads
-   and is answered the same way. The instruction that starts the first coding
-   turn on existing work is recorded the same way, so later turns read it from
-   the task's instructions. It is recorded before the turn starts and kept with
-   a turn that failed to start, so a retry still carries it; a start refused
-   before any run exists records nothing. A discussion the request sent shows as Sent,
-   or with the agent's answer, until someone other than the person writes on it
-   again.
+3. The request is a message in the task's main chat (`sendChatMessage`). It carries
+   the request item by item (`ChatMessage.reviewRequest`, validated by
+   `assertReviewRequestRecord`), so the chat shows it as a card of those items
+   rather than the instruction text. A message with a request never joins a running
+   turn. On an opened pull request or an imported checkout without a turn, it opens
+   the first one. A message that was not sent, or that is held, does not count as
+   sent (`reviewRequestSent`). A discussion the request sent shows as Sent, or with
+   the agent's answer, until someone other than the person writes on it again.
 4. Reducer moves the task to `IN_PROGRESS`.
 5. The review stays as it was: a follow-up continues the reviewed work, and only
    a diff that differs from the reviewed one makes the review stale.
@@ -398,10 +394,8 @@ Expected UI while follow-up is active:
   stated once beside the actions instead of replacing the button.
 - Header and evidence-side delivery actions are also disabled while review
   actions are paused, so Commit/Create PR cannot bypass the active follow-up.
-- Active agent controls remain available:
-  - add instruction
-  - answer approval/input prompts
-  - interrupt the active follow-up run
+- The chat remains available: write a message, answer approval/input prompts, and
+  stop the active run.
 
 This avoids the misleading state where a task looks reviewable while the agent
 is still changing the implementation.
@@ -460,11 +454,10 @@ and the board card name it in one of four words (`describeTaskAttention`):
 - Needs changes: the review asks for changes and the person decides what to
   send.
 
-If the follow-up fails, is interrupted, is lost, or requires recovery, it stays
-in `IN_PROGRESS`. Retry the implementation after a definitive failure, or
-continue unfinished work after interruption, loss, or ambiguous recovery,
-before a fresh review is allowed; the previous review remains stale context
-only.
+If the follow-up fails, is interrupted, or is lost, the task stays in
+`IN_PROGRESS`. The next message goes on from there. A fresh review needs a completed
+turn; until then the previous review is context, current or stale as the last Git
+snapshot decided.
 
 ## Staleness rules
 
@@ -473,11 +466,11 @@ An agent review becomes stale when:
 - a new Git snapshot has a different head SHA or dirty fingerprint than the
   reviewed diff, except when a Task Monki delivery commit records the
   still-current reviewed worktree into Git; or
-- a non-review run that is not an implementation turn (analysis, compaction)
-  starts after a terminal review result, leaving the review with no
+- a run that is neither a turn of the main chat, a side chat's, nor the Preview's
+  (compaction) starts after a terminal review result, leaving the review with no
   implementation run to belong to.
 
-A follow-up or retry starting never makes a review stale by itself. A Git
+A follow-up starting never makes a review stale by itself. A Git
 snapshot that matches the reviewed head SHA and dirty fingerprint again makes a
 stale review with a result current again, with its decisions intact.
 
@@ -487,8 +480,9 @@ current diff before marking done or sending more review-derived changes.
 
 ## Cancellation and interruption
 
-Task Monki interruption uses `TaskManagerService.cancelRun` ->
-`AgentOrchestrator.interruptRun` -> provider `turn/interrupt`.
+Stop review uses `TaskManagerService.cancelRun` ->
+`AgentOrchestrator.interruptRun` -> provider `turn/interrupt`. Stop in a chat uses
+`stopChat`, which first holds the messages that wait and then takes the same path.
 
 Expected behavior:
 
@@ -498,8 +492,7 @@ Expected behavior:
     reconciled.
   - Task stays in Review.
 - Follow-up running:
-  - Interrupt controls belong to the active agent controls, not the review
-    panel.
+  - Stop belongs to the chat, not the review panel.
   - The task stays In Progress until the interruption is terminally recorded.
   - Terminal interruption keeps it In Progress; the review gate is whatever the
     last Git snapshot decided.
@@ -530,14 +523,11 @@ Provider edge cases:
 
 Implementation/follow-up:
 
-- Usually uses the primary provider session.
-- `continueRun` starts a new turn on the same session and sets
-  `continuedFromRunId`.
-- If the provider thread is missing, the orchestrator can recreate the provider
-  session and retry starting the turn.
-- Fork alternatives do not reuse or fork this provider session. They create a
-  separate task and start a fresh implementation session in that task's own
-  worktree.
+- Uses the session of the task's main chat. `docs/workflows/CHAT.md` says when a
+  turn starts a new one, what that one gets, and how branches copy it.
+- Each turn after the first sets `continuedFromRunId`.
+- If the provider's session is missing, the orchestrator starts another one with the
+  chat's story in the same turn.
 
 Agent review:
 
@@ -557,27 +547,22 @@ implementation work.
 
 Use these as invariants:
 
-- Running implementation/follow-up/retry:
-  - `workflowPhase: IN_PROGRESS`
-  - board: In Progress
+- Running implementation/follow-up:
+  - `workflowPhase: IN_PROGRESS`, or the finished phase it was written in until its
+    turn changes a file
   - card: Running or Fixing review feedback
 - Running agent review:
   - `agentReview.status: RUNNING`
   - board: Review, even if workflow data is stale
   - card: Reviewing
-- Successfully completed implementation/follow-up/retry from In Progress:
+- Completed implementation/follow-up from In Progress, with changes against the
+  base:
   - `workflowPhase: REVIEW`
   - board: Review
-- Failed, interrupted, lost, or recovery-required implementation/follow-up/retry:
-  - `workflowPhase: IN_PROGRESS`
-  - board: In Progress
-  - primary recovery action:
-    - Retry implementation for a definitive failure
-    - Continue work for interruption, loss, or ambiguous recovery
+- Failed, interrupted, lost, or recovery-required implementation/follow-up:
+  - the workflow phase stays as it is
+  - Continue work on the Overview; the next message in the chat
   - agent review unavailable
-  - store initialization repairs a persisted `REVIEW` mismatch back to
-    `IN_PROGRESS` when the current implementation-side run has one of these
-    unsuccessful states
 - Terminal review:
   - workflow phase remains Review
   - card reflects review gate result
@@ -585,13 +570,11 @@ Use these as invariants:
   - board: Review after follow-up completes
   - card: Needs re-review
   - old findings: context only
-- Historical review after newer non-implementation work:
-  - a completed analysis or compaction run remains the exact current run
-  - board: In Progress; the historical review remains visible as read-only context
-  - no review or review-derived follow-up action may target the older implementation
-  - store initialization must not promote the task to Review from that older
-    review; only the exact current completed implementation-side run is a valid
-    review source
+- Historical review after newer work:
+  - it remains visible as read-only context
+  - no review or review-derived follow-up action may target the older
+    implementation; only the exact current completed implementation-side run is a
+    valid review source
 
 ## Debugging checklist
 
@@ -600,7 +583,8 @@ When the UI shows the wrong state:
 1. Check `Task.workflowPhase`.
 2. Check `Task.currentRunId`.
 3. Check the current run's `mode`, `status`, `sessionId`, `providerTurnId`,
-   `continuedFromRunId`, and `retryOfRunId`.
+   `continuedFromRunId`, and `retryOfRunId` (set only where a missing provider
+   session was replaced).
 4. Check `Task.projection.agentRun`.
 5. Check `Task.projection.agentReview.status`, `runId`, `sourceRunId`,
    `reviewedHeadSha`, and `reviewedDirtyFingerprint`.
@@ -609,7 +593,7 @@ When the UI shows the wrong state:
 8. Check audit events around:
    - `AGENT_RUN_STARTED`
    - `AGENT_RUN_COMPLETED`
-   - `IMPLEMENTATION_OUTCOME_READY` and `IMPLEMENTATION_OUTCOME_BLOCKED`
+   - `IMPLEMENTATION_OUTCOME_READY` and `TURN_FILES_CHANGED`
    - `AGENT_RUN_FAILED`
    - `AGENT_RUN_INTERRUPTED`
    - `AGENT_MUTATION_AMBIGUOUS`
@@ -627,7 +611,7 @@ When the UI shows the wrong state:
   with Request changes.
 - Comments can be written whenever the current diff is shown, including while
   a review runs; only sending waits for the review.
-- Keep `SIDE_QUESTION` runs and `SIDE` messages in Ask, out of the Agent tab
+- Keep the runs and messages of side chats out of the main chat, the task's history
   and the task's run selection (`partitionAgentRecords`).
 - Show a reply to a review request as its prose, with the
   `task-monki-review-response` block taken out and shown as the answer list.
