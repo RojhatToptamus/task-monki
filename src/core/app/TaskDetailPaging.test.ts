@@ -13,11 +13,8 @@ function taskWith(runs: number, items: number, itemBytes = 100): TaskDetailSnaps
   })));
   return {
     task: { id: 'task-1', title: 'Paged task', currentIterationId: 'iteration-1' },
-    // A follow-up is sent during one run and starts the next; the last one is queued, not started yet.
-    taskInstructions: [
-      ...runRecords.slice(1).map((run, index) => ({ id: `${run.id}-instruction`, runId: run.id, sourceRunId: runRecords[index]!.id })),
-      { id: 'queued-instruction', sourceRunId: runRecords.at(-1)!.id }
-    ],
+    // Each message opened its run; the last one waits, so no run carries it yet.
+    chatMessages: [...runRecords.map((run) => ({ id: `${run.id}-message`, runId: run.id })), { id: 'waiting-message' }],
     runs: [...runRecords].reverse(),
     agentSessions: [{ id: 'session-1' }],
     agentItems,
@@ -56,23 +53,25 @@ describe('paged task detail', () => {
     }
   });
 
-  it('keeps what the task\'s controls act on, however many side runs came after it: the current run, the review before the current one, the queue, review rounds and replies', () => {
+  it('keeps what the task\'s controls act on, however many side runs came after it: the current run, the review before the current one, unsent messages, review rounds and replies', () => {
     const task = taskWith(12, 1);
     // Run 1 is the turn under way; runs 2 to 11 are side questions, previews and subagents since. Runs 0
     // and 3 were reviews; 3 is the current one.
     task.task = { ...task.task, currentRunId: 'run-1', projection: { agentReview: { status: 'CURRENT', runId: 'run-3' } } } as never;
     task.runs = task.runs.map((run) => (run.id === 'run-0' || run.id === 'run-3' ? { ...run, mode: 'REVIEW' } : run)) as never;
-    // A message queued during run 0, and one that answered a review, started in run 2.
-    task.taskInstructions = [
-      { id: 'held-message', sourceRunId: 'run-0' },
-      { id: 'answered-review', runId: 'run-2', sourceRunId: 'run-1', reviewRequest: { reviewRunId: 'run-0', items: [] } }
+    // One waits, one's start was refused, one asked for a review's changes, and one is only old.
+    task.chatMessages = [
+      { id: 'held-message' },
+      { id: 'refused-message', runId: 'run-without-record' },
+      { id: 'review-request', runId: 'run-2', reviewRequest: { reviewRunId: 'run-0', items: [] } },
+      { id: 'old-message', runId: 'run-4' }
     ] as never;
     const newer = Array.from({ length: 300 }, (_, index) => ({ id: `newer-${index}`, type: 'TASK_UPDATED' }));
     task.events = [{ id: 'replied', type: 'PR_REPLIES_POSTED' }, ...task.events.filter((event) => event.runId), ...newer] as never;
 
     const latest = pageTaskDetail(task);
     expect(ids(latest.detail.runs)).toEqual(expect.arrayContaining(['run-1', 'run-3', 'run-0']));
-    expect(ids(latest.detail.taskInstructions).sort()).toEqual(['answered-review', 'held-message']);
+    expect(ids(latest.detail.chatMessages)).toEqual(['held-message', 'refused-message', 'review-request']);
     expect(ids(latest.detail.events)).toContain('replied');
     expect(latest.paging).toMatchObject({ includedRuns: 5, olderBeforeRunId: 'run-7' });
   });
@@ -83,8 +82,7 @@ describe('paged task detail', () => {
     expect(ids(latest.detail.runs).sort()).toEqual(['run-10', 'run-11', 'run-7', 'run-8', 'run-9']);
     expect(latest.detail.agentItems).toHaveLength(15);
     expect(new Set(latest.detail.agentItems.map((item) => item.runId))).toEqual(new Set(ids(latest.detail.runs)));
-    // Each run's instruction stays with the run it started, though it was sent during the run before.
-    expect(ids(latest.detail.taskInstructions).sort()).toEqual(['queued-instruction', 'run-10-instruction', 'run-11-instruction', 'run-7-instruction', 'run-8-instruction', 'run-9-instruction']);
+    expect(ids(latest.detail.chatMessages).sort()).toEqual(['run-10-message', 'run-11-message', 'run-7-message', 'run-8-message', 'run-9-message', 'waiting-message']);
     expect(ids(latest.detail.agentPlanRevisions)).toHaveLength(5);
     // The worktree as it is now comes with the page, though no run recorded it.
     expect(ids(latest.detail.gitSnapshots).sort()).toEqual(['git-10', 'git-11', 'git-12', 'git-13', 'git-7', 'git-8', 'git-9']);

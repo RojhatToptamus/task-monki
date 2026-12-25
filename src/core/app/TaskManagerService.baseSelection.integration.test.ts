@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { WorktreeBaseOption } from '../../shared/contracts';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
 import { git } from '../git/gitCli';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(() => scenarios.dispose());
@@ -37,7 +38,6 @@ describe('Explicit worktree base selection', () => {
   it('requires a new confirmation when a branch moves and keeps one bound base after repeated or conflicting requests', async () => {
     const scenario = await scenarios.create();
     const task = await scenario.createTask();
-    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow('Prepare the worktree first');
     await expect(scenario.service.prepareWorktree({ taskId: task.id } as never)).rejects.toThrow('explicit CREATE or RECOVER');
     const inspection = await scenario.service.inspectWorktreePreparation({ taskId: task.id });
     if (inspection.mode !== 'CREATE') throw new Error('Expected base selection.');
@@ -94,7 +94,7 @@ describe('Explicit worktree base selection', () => {
     expect(detail.worktrees.find((worktree) => worktree.id === prepared.worktree.id)?.status).toBe('REMOVED');
 
     // After a turn, the base stays: archive and create the task again instead.
-    const run = await scenario.service.startRun({ taskId: task.id });
+    const run = await sendTurn(scenario.service, { taskId: task.id });
     await scenario.completeRun(run.id, 'Done.');
     expect(await scenario.service.inspectWorktreePreparation({ taskId: task.id })).toMatchObject({ mode: 'RECOVER' });
     const main = again.bases.find((base) => base.refName === `refs/heads/${sourceBranch}`)!;
@@ -142,7 +142,7 @@ describe('Explicit worktree base selection', () => {
     expect((await scenario.store.snapshot()).runs).toHaveLength(0);
   }, 20_000);
 
-  it.each(['unregistered', 'registered'] as const)('restores a %s missing checkout at the last verified commit, refuses a conflicting branch, and never recreates from Start', async (registration) => {
+  it.each(['unregistered', 'registered'] as const)('restores a %s missing checkout at the last verified commit for the next message, and refuses a conflicting branch', async (registration) => {
     const scenario = await scenarios.create();
     const task = await scenario.createTask();
     const inspection = await scenario.service.inspectWorktreePreparation({ taskId: task.id });
@@ -152,7 +152,7 @@ describe('Explicit worktree base selection', () => {
     if (prepared.outcome !== 'PREPARED') throw new Error('Expected a prepared worktree.');
     const worktree = prepared.worktree;
     await git(worktree.worktreePath, ['checkout', '-b', 'manually-switched']);
-    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow('on another branch');
+    await expect(sendTurn(scenario.service, { taskId: task.id })).rejects.toThrow('on another branch');
     expect((await scenario.store.snapshot()).runs).toHaveLength(0);
     await git(worktree.worktreePath, ['checkout', worktree.branchName]);
     await fs.writeFile(path.join(worktree.worktreePath, 'progress.txt'), 'saved work\n');
@@ -162,16 +162,18 @@ describe('Explicit worktree base selection', () => {
     const savedSha = (await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim();
     if (registration === 'registered') await fs.rm(worktree.worktreePath, { recursive: true });
     else await git(scenario.repositoryPath, ['worktree', 'remove', worktree.worktreePath]);
-    await expect(scenario.service.startRun({ taskId: task.id })).rejects.toThrow(/moved or deleted/i);
     await expect(fs.access(worktree.worktreePath)).rejects.toThrow();
     await expect(scenario.service.prepareWorktree(createInput(task.id, base))).resolves.toMatchObject({ outcome: 'BASE_ALREADY_BOUND' });
-    await expect(scenario.service.prepareWorktree({ taskId: task.id, intent: 'RECOVER' })).resolves.toMatchObject({
-      outcome: 'PREPARED', worktree: { id: worktree.id, headSha: savedSha }
-    });
+    const run = await sendTurn(scenario.service, { taskId: task.id });
+    expect(run.worktreeId).toBe(worktree.id);
+    expect((await git(worktree.worktreePath, ['rev-parse', 'HEAD'])).trim()).toBe(savedSha);
     await expect(fs.readFile(path.join(worktree.worktreePath, 'progress.txt'), 'utf8')).resolves.toBe('saved work\n');
+    await scenario.completeRun(run.id);
+    await scenario.waitForSnapshot((state) => Boolean(state.runs[0]?.afterGitSnapshotId));
     await git(scenario.repositoryPath, ['worktree', 'remove', worktree.worktreePath]);
     await git(scenario.repositoryPath, ['branch', '-f', worktree.branchName, base.sha]);
     await expect(scenario.service.prepareWorktree({ taskId: task.id, intent: 'RECOVER' })).rejects.toThrow('moved outside Task Monki');
+    await expect(sendTurn(scenario.service, { taskId: task.id, text: 'Go on.' })).rejects.toThrow('moved outside Task Monki');
     await expect(fs.access(worktree.worktreePath)).rejects.toThrow();
     expect((await scenario.store.snapshot()).iterations).toHaveLength(1);
   }, 20_000);

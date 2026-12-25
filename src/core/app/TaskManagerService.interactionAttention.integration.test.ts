@@ -8,6 +8,7 @@ import { taskManagerPersistenceOptions } from '../../testSupport/persistenceFixt
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { deterministicAcpEnvironment, deterministicAcpRuntimes } from '../../testSupport/deterministicAcpHost';
 import { TaskManagerService } from './TaskManagerService';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const cleanups: Array<() => Promise<void>> = [];
 
@@ -53,7 +54,7 @@ describe('a task whose ACP agent waits for the person', () => {
       agentSettings: asking
     });
     await prepareTestWorktree(service, task.id);
-    const run = await service.startRun({ taskId: task.id });
+    const run = await sendTurn(service, { taskId: task.id });
 
     const pending = await vi.waitFor(async () => {
       const interaction = (await service.getTaskDetail(task.id)).interactionRequests.find(

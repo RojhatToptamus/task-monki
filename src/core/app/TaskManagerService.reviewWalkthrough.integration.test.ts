@@ -11,6 +11,7 @@ import { ReviewSnapshotStore } from '../git/ReviewSnapshotStore';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 
@@ -46,7 +47,7 @@ function reviewOf(state: TaskSnapshot, taskId: string) {
 async function implemented(s: TaskMonkiScenario) {
   const task = await s.createTask({ title: 'Retries', prompt: 'Retry failed calls.' });
   const worktree = await prepareTestWorktree(s.service, task.id);
-  const implementation = await s.service.startRun({ taskId: task.id });
+  const implementation = await sendTurn(s.service, { taskId: task.id });
   await fs.writeFile(path.join(worktree.worktreePath, 'retry.ts'), 'export function retry() {\n  return backoff();\n}\n');
   await fs.writeFile(path.join(worktree.worktreePath, 'notes.md'), 'Retries.\n');
   await s.completeRun(implementation.id, 'Added retries.');

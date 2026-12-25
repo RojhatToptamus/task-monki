@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { RunRecord, Task, TaskSnapshot } from '../../shared/contracts';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 
@@ -33,7 +34,7 @@ async function reviewedTask(name: string): Promise<{
   const s = await scenarios.create({ name });
   const task = await s.createTask({ title: 'Review decisions', prompt: 'Add the feature module.' });
   const worktree = await prepareTestWorktree(s.service, task.id);
-  const implementation = await s.service.startRun({ taskId: task.id });
+  const implementation = await sendTurn(s.service, { taskId: task.id });
   await fs.writeFile(path.join(worktree.worktreePath, 'feature.ts'), 'export const value = 1;\nwindow.addEventListener("x", () => {});\n');
   await s.completeRun(implementation.id, 'Implemented the feature module.');
   s.agent.nextRuntimeTurnResult = { output: REVIEW_OUTPUT };

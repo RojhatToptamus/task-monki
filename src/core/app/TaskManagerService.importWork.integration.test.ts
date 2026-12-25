@@ -7,7 +7,7 @@ import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { git } from '../git/gitCli';
 import * as gitCli from '../git/gitCli';
 import { AGENT_RUNTIME_LIMITS } from '../../shared/agentRuntime';
-import { startedTurn } from '../../testSupport/startedTurn';
+import { sendTurn } from '../../testSupport/chatTurn';
 import { UserFacingError } from '../../shared/userFacingError';
 
 const scenarios = new TaskMonkiScenarioRegistry();
@@ -423,82 +423,46 @@ describe('Import existing work', () => {
     expect(s.agent.startedTurns).toEqual([]);
   }, 20_000);
 
-  it('requires explicit coding intent, retains it on retry, and starts a fresh session after reconnect', async () => {
+  it('tells the agent once whose checkout it works in, and starts a new session where the checkout moved to', async () => {
     const s = await scenarios.create();
     const checkout = path.join(s.rootDir, 'external');
     const moved = path.join(s.rootDir, 'moved');
     await git(s.repositoryPath, ['worktree', 'add', '-b', 'feature', checkout]);
     const task = await s.service.importTask(await importRequest(s, checkout));
-    await expect(s.service.startRun({ taskId: task.id })).rejects.toThrow('Say what the agent should do');
-    await expect(s.service.startRun({ taskId: task.id, instruction: 'x'.repeat(AGENT_RUNTIME_LIMITS.maxArtifactBytes) })).rejects.toThrow('prompt limit');
-    expect((await s.store.snapshot()).agentSessions).toEqual([]);
+    const session = async (id: string) => (await s.taskRuntime.getAgentSession(id))!;
     const instruction = 'Fix only the imported null-handling regression. Preserve the existing public behavior.';
-    const run = await s.service.startRun({ taskId: task.id, instruction });
-    const initialPrompt = await s.runtimeStore.readArtifact(run.promptArtifactId);
-    expect(initialPrompt).toContain(instruction);
-    expect(initialPrompt).toContain("user's original imported checkout");
-    expect(initialPrompt).not.toContain('Perform this task in an isolated Git worktree.');
+    const run = await sendTurn(s.service, { taskId: task.id, text: instruction });
+    expect(s.agent.startedTurns.at(-1)!.prompt).toBe(instruction);
+    expect((await session(run.sessionId)).standingRules).toContain("user's original imported checkout");
     await s.transitionRun(run.id, { status: 'FAILED', terminalReason: 'Provider stopped.' });
     await expect(s.service.startReview({ taskId: task.id })).rejects.toThrow('did not finish');
-    const retry = await startedTurn(s.service, s.service.retryRun({
-      taskId: task.id, runId: run.id, strategy: 'SAME_SESSION', instruction: 'Add the missing boundary test.'
-    }));
-    const retryPrompt = await s.runtimeStore.readArtifact(retry.promptArtifactId);
-    // The first request is the task's recorded message, read once; no earlier prompt is nested inside.
-    expect(occurrences(retryPrompt, instruction)).toBe(1);
-    expect(occurrences(retryPrompt, 'Always-applicable Task Monki execution boundary')).toBe(1);
-    expect(retryPrompt).toContain('Add the missing boundary test.');
-    expect(retryPrompt).toContain("user's original imported checkout");
-    expect(retryPrompt).not.toContain('Continue in the existing isolated task worktree.');
-    expect(retry.sessionId).toBe(run.sessionId);
-    await s.completeRun(retry.id);
-    await s.waitForSnapshot((state) => Boolean(state.runs.find((candidate) => candidate.id === retry.id)?.afterGitSnapshotId));
+    const next = await sendTurn(s.service, { taskId: task.id, text: 'Add the missing boundary test.' });
+    expect(next.sessionId).toBe(run.sessionId);
+    expect(s.agent.startedTurns.at(-1)!.prompt).toBe('Add the missing boundary test.');
+    await s.completeRun(next.id, 'Added it.');
+    await s.waitForSnapshot((state) => Boolean(state.runs.find((candidate) => candidate.id === next.id)?.afterGitSnapshotId));
+
     await git(s.repositoryPath, ['worktree', 'move', checkout, moved]);
     await s.service.reconnectWorktree({ taskId: task.id, worktreePath: moved });
-    const followUp = await startedTurn(s.service, s.service.continueRun({ taskId: task.id, runId: retry.id, instruction: 'Check the remaining boundary case.' }));
+    const followUp = await sendTurn(s.service, { taskId: task.id, text: 'Check the remaining boundary case.' });
     expect(followUp.sessionId).not.toBe(run.sessionId);
-    const state = await s.store.snapshot();
-    expect(state.agentSessions.find((session) => session.id === run.sessionId)?.worktreePath).toBe(await fs.realpath(s.repositoryPath).then((root) => path.join(path.dirname(root), 'external')));
-    expect(state.agentSessions.find((session) => session.id === followUp.sessionId)?.worktreePath).toBe(await fs.realpath(moved));
-    expect((await s.store.getTask(task.id))?.prompt).toBe(task.prompt);
-    await s.completeRun(followUp.id);
-    const alternative = await startedTurn(s.service, s.service.retryRun({
-      taskId: task.id, runId: followUp.id, strategy: 'FORK', instruction: 'Try the minimal alternative.'
-    }));
-    const alternativePrompt = await s.runtimeStore.readArtifact(alternative.promptArtifactId);
-    for (const authored of [instruction, 'Add the missing boundary test.', 'Check the remaining boundary case.', 'Try the minimal alternative.']) {
-      expect(occurrences(alternativePrompt, authored)).toBe(1);
+    const canonicalRoot = path.dirname(await fs.realpath(s.repositoryPath));
+    expect((await session(run.sessionId)).worktreePath).toBe(path.join(canonicalRoot, 'external'));
+    expect(await session(followUp.sessionId)).toMatchObject({
+      worktreePath: await fs.realpath(moved), standingRules: expect.stringContaining(await fs.realpath(moved))
+    });
+    // The new session has the chat's story: each earlier message once.
+    const prompt = s.agent.startedTurns.at(-1)!.prompt;
+    expect(prompt.startsWith('Check the remaining boundary case.\n\n')).toBe(true);
+    for (const said of [instruction, 'Add the missing boundary test.', 'Check the remaining boundary case.', 'Added it.']) {
+      expect(occurrences(prompt, said)).toBe(1);
     }
-    expect(alternative.taskId).not.toBe(task.id);
-    expect((await s.store.getTask(task.id))?.prompt).toBe(task.prompt);
-    await s.completeRun(alternative.id);
+    await s.completeRun(followUp.id);
     await s.service.shutdown();
     await s.persistence.close();
     const reopened = await openTestPersistence(path.join(s.rootDir, 'profile'));
-    try { expect((await reopened.tasks.snapshot()).agentSessions).toHaveLength(3); }
+    try { expect((await reopened.tasks.snapshot()).agentSessions).toHaveLength(2); }
     finally { await reopened.close(); }
-  }, 20_000);
-
-  it('keeps the first request with a turn that fails to start, so a retry sends it once', async () => {
-    const s = await scenarios.create();
-    const checkout = path.join(s.rootDir, 'external');
-    await git(s.repositoryPath, ['worktree', 'add', '-b', 'feature', checkout]);
-    const task = await s.service.importTask(await importRequest(s, checkout));
-    const instruction = 'Fix only the imported null-handling regression.';
-    // Refused before a run is admitted: no turn carries the request, so no message is left to send again.
-    vi.spyOn(s.agent, 'resolveExecution').mockRejectedValueOnce(new Error('The model is unavailable.'));
-    await expect(s.service.startRun({ taskId: task.id, instruction })).rejects.toThrow('The model is unavailable.');
-    expect((await s.store.getTaskDetail(task.id)).taskInstructions).toEqual([]);
-    // Admitted, then refused by the provider: the failed run still carries its request.
-    vi.spyOn(s.agent, 'startTurn').mockRejectedValueOnce(new Error('Provider refused the turn.'));
-    await expect(s.service.startRun({ taskId: task.id, instruction })).rejects.toThrow('Provider refused the turn.');
-    const failed = (await s.store.snapshot()).runs.find((run) => run.taskId === task.id)!;
-    expect(failed.status).toBe('FAILED');
-    expect((await s.store.getTaskDetail(task.id)).taskInstructions).toEqual([expect.objectContaining({
-      text: instruction, mode: 'FOLLOW_UP', status: 'SUBMITTED', runId: failed.id, sessionId: failed.sessionId
-    })]);
-    const retry = await startedTurn(s.service, s.service.retryRun({ taskId: task.id, runId: failed.id, strategy: 'SAME_SESSION' }));
-    expect(occurrences(await s.runtimeStore.readArtifact(retry.promptArtifactId), instruction)).toBe(1);
   }, 20_000);
 });
 
