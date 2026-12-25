@@ -83,7 +83,11 @@ export interface RemoteChatMessageRefInput { taskId: string; id: string; editing
  */
 export interface RemoteChatMessageEditInput { taskId: string; id: string; expected?: string; text?: string; delivery?: ChatDelivery; attachmentDraftId?: string; attachmentIds?: string[] }
 export interface RemoteStopChatInput extends RemoteChatInput { force?: boolean }
-export interface RemoteUpdateChatInput extends RemoteChatInput { draft?: string; draftAttachmentId?: string | null; read?: boolean; title?: string }
+/**
+ * `choice`: the agent and model that the main chat goes on with, which the operator must allow;
+ * null, the task's own. `fresh`: its next message starts without the earlier words.
+ */
+export interface RemoteUpdateChatInput extends RemoteChatInput { draft?: string; draftAttachmentId?: string | null; read?: boolean; title?: string; choice?: TaskModelChoice | null; fresh?: boolean }
 export interface RemoteSideChatInput { taskId: string; chatId: string }
 export interface RemoteChatPlaceInput { taskId: string; messageId: string }
 export interface RemoteGoBackInput extends RemoteChatPlaceInput { id: string; text: string; restoreFiles?: boolean }
@@ -270,8 +274,6 @@ export interface AttachmentPage {
 export interface RemoteReviewDraftInput { taskId: string; draft: TaskReviewDraft }
 /** A provider session's control as the driver sets it; the runner takes only the model, within its operator's policy. */
 export interface RemoteNativeSessionInput { taskId: string; sessionId: string; controlId: string; value: string | boolean; revision: string }
-/** The task's prompt before its first turn: its words, and the sender's own staged files. */
-export interface RemotePromptInput { taskId: string; prompt: string; draftOnly?: boolean; attachmentDraftId?: string }
 /** On a runner a worktree starts from a branch of the remote, by its name and the commit the driver read. */
 export type RemotePrepareWorktreeInput =
   | { taskId: string; intent: 'CREATE'; baseRef: string; expectedBaseSha: string }

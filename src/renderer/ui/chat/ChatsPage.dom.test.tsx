@@ -54,6 +54,18 @@ const rows = () => [...document.querySelectorAll<HTMLButtonElement>('.tm-chats__
 const press = (button: HTMLElement) => act(async () => { fireEvent.click(button); });
 const list = () => within(screen.getByRole('navigation', { name: 'Chats' }));
 
+it('deletes a chat without a task only after a second yes, and goes to a new one', async () => {
+  const deleteTask = vi.fn(async () => ({ taskId: talk.id, removedWorktree: false }));
+  const { place } = show({ listChats: async () => [], getTaskDetail: async () => started, deleteTask }, { taskId: talk.id });
+  fireEvent.keyDown(await screen.findByRole('button', { name: 'More' }), { key: 'ArrowDown' });
+  await press(await screen.findByRole('menuitem', { name: 'Delete chat' }));
+  expect(deleteTask).not.toHaveBeenCalled();
+  await press(within(screen.getByRole('dialog', { name: 'Delete chat?' })).getByRole('button', { name: 'Delete chat' }));
+  // The repository's own folder is never a worktree to remove.
+  expect(deleteTask).toHaveBeenCalledWith({ taskId: talk.id, removeWorktree: false });
+  expect(place()).toEqual({});
+});
+
 describe('the list of chats', () => {
   const entries = [
     entry('a', 'Round the tax', { unread: true }),

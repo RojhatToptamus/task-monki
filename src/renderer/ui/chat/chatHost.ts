@@ -61,6 +61,8 @@ export interface ChatHost {
   taskId: string;
   /** The agents' names and models; absent where the host chooses. */
   agents?: ChatAgents;
+  /** The host answers side chats with its operator's choice of model, so they offer none. */
+  answersSideChats?: true;
   writing?: ChatWriting;
   /** The main chat is another person's: this one reads it, and writes in side chats alone. */
   mainIsRead?: boolean;

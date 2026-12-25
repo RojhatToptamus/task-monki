@@ -6,6 +6,7 @@ import { taskGoal } from '../../../shared/promptTemplates';
 import type { HostClient } from '../../api/hostClient';
 import { taskDetailRecords } from '../../model/taskDetailRecords';
 import { ActionMenu } from '../ActionMenu';
+import { ConfirmDialog } from '../ConfirmDialog';
 import { failureMessage } from '../ErrorDetail';
 import { HostContext } from '../hostContext';
 import { LiveOutputContext } from '../liveOutputContext';
@@ -125,6 +126,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
   const step = useAction<'task' | 'start'>();
   const act = useChatStep();
   const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const sideToggle = useRef<HTMLButtonElement>(null);
   const task = detail?.task;
   const talk = task?.kind === 'TALK';
@@ -135,6 +137,12 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
     setRenaming(false);
     if (title.trim() && title.trim() !== task?.title) await client.ops.renameTask({ taskId, title });
     await read.refresh();
+  };
+  const remove = async () => {
+    setDeleting(false);
+    await client.ops.deleteTask({ taskId, removeWorktree: false });
+    onPlace({});
+    await onEffect({ kind: 'changed' });
   };
   const bar = titlebarSlot && task ? createPortal(
     <div className="tm-chats__bar">
@@ -150,7 +158,8 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
       <ActionMenu label="More" tooltip="More" trigger={<Ellipsis size={16} aria-hidden="true" />} align="start" items={[
         { id: 'rename', label: 'Rename', onSelect: () => setRenaming(true) },
         ...(talk ? [] : [{ id: 'open', label: 'Open task', onSelect: () => onOpenTask(taskId) }]),
-        { id: 'clear', label: 'Start the next message fresh', onSelect: () => act(chat?.update({ chatId: taskId, fresh: true })) }
+        { id: 'clear', label: 'Start the next message fresh', onSelect: () => act(chat?.update({ chatId: taskId, fresh: true })) },
+        ...(talk ? [{ id: 'delete', label: 'Delete chat', danger: true, separated: true, onSelect: () => setDeleting(true) }] : [])
       ]} />
       <span className="tm-chats__repo">{repositoryName(task.repositoryId)}</span>
       <span className="tm-chat-tools__space" />
@@ -187,6 +196,8 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
             }), 'start') }} />} />
       ) : read.error ? <p className="tm-error tm-error--page">{read.error}</p> : null}
       {modal}
+      <Presence>{deleting ? <ConfirmDialog title="Delete chat?" body="Its messages are deleted with it. This can't be undone." confirmLabel="Delete chat"
+        onCancel={() => setDeleting(false)} onConfirm={() => act(remove(), 'The chat was not deleted.')} /> : null}</Presence>
       <Presence key={String(layout.docked)}>{side && !layout.docked ? <FloatingSidePanel>{side}</FloatingSidePanel> : null}</Presence>
     </main>
     <Presence key={String(layout.docked)}>{side && layout.docked ? (

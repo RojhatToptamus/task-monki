@@ -61,8 +61,8 @@ export interface ChatTurnsOptions {
   withTask<T>(taskId: string, label: string, action: () => Promise<T>): Promise<T>;
   /** Waits for an agent's program that is still being downloaded. */
   awaitProgram(runtimeId: string, connectionId: string | undefined): Promise<void>;
-  /** Refuses an agent that is turned off or cannot run here. */
-  assertAgent(runtimeId: string): Promise<void>;
+  /** Refuses an agent that is turned off, cannot run here, or cannot answer in the Preview's chat. */
+  assertAgent(runtimeId: string, kind?: 'PREVIEW'): Promise<void>;
   /** Takes the task out of the archive, to the state it was archived from. */
   reopen(task: Task): Promise<Task>;
   /** The task's worktree, made or restored where it is missing. */
@@ -76,8 +76,8 @@ export interface ChatTurnsOptions {
   subject(detail: TaskDetailSnapshot, subject: AskSubject): Promise<AskSubjectContext>;
   chatFacts(chatId: string): Promise<string | undefined>;
   preview: SideChatKind;
-  /** Whether agents may find, read and ask other chats. */
-  chatTools(): boolean;
+  /** Whether this agent may find, read and ask other chats; one that only `reads` here can be without the tools. */
+  chatTools(runtimeId: string, reads: boolean): Promise<boolean>;
   /** When the last turn's agent said its limit ends, and whether it has to sign in again. */
   pauseAfter(run: RunRecord): Omit<ChatPause, 'at'>;
 }
@@ -229,6 +229,7 @@ export class ChatTurns implements ChatTurnPort {
     // A chat without a task only reads; what it may do once it is a task stays the person's choice.
     task = await this.options.store.setTaskAgent(task.id, runtimeId, withoutConnection(talk ? this.settings(task, chat, last, false) : settings));
     const git = await this.options.refreshEvidence(task.id);
+    const chatTools = await this.options.chatTools(runtimeId, talk);
     const detail = await this.options.store.getTaskDetail(task.id);
     const session = task.currentAgentSessionId ? detail.agentSessions.find((item) => item.id === task.currentAgentSessionId) : undefined;
     const start = chat.startsFrom;
@@ -243,7 +244,7 @@ export class ChatTurns implements ChatTurnPort {
         : await readChatConversation(detail, chat.id, this.options.readArtifact, { beforeMessageId: message.id });
       const handover = handoverBlock({
         task, git, facts: await readHandoverFacts(detail, worktree.worktreePath, git), conversation,
-        ...(this.options.chatTools() ? { chatId: chat.id } : {}), why
+        ...(chatTools ? { chatId: chat.id } : {}), why
       });
       return {
         prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, handover.text]),
@@ -265,8 +266,8 @@ export class ChatTurns implements ChatTurnPort {
     if (last?.status === 'RECOVERY_REQUIRED') await this.options.agents.resolveRecoveryRunForReplacement(last.id);
     const changes = await this.filesBefore(worktree, task.id, message.runId!);
     const standingRules = talk
-      ? talkStandingRules({ folder: worktree.worktreePath, chatTools: this.options.chatTools() })
-      : taskStandingRules({ task, worktree, chatTools: this.options.chatTools() });
+      ? talkStandingRules({ folder: worktree.worktreePath, chatTools })
+      : taskStandingRules({ task, worktree, chatTools });
     return this.options.agents.startTurn({
       runId: message.runId!,
       chatId: chat.id,
@@ -296,7 +297,7 @@ export class ChatTurns implements ChatTurnPort {
       ...(kind ? { approvalPolicy: 'on-request' } : {})
     };
     const runtimeId = settings.runtimeId!;
-    await this.options.assertAgent(runtimeId);
+    await this.options.assertAgent(runtimeId, kind ? 'PREVIEW' : undefined);
     // Another side chat of the task can be at work in its own copy.
     const reading = new Set(detail.runs.filter((run) => isTurnUnderWay(run.status) && run.chatId).map((run) => run.chatId!));
     const copy = await this.options.copies.prepare(task.id, chat.id, worktree, reading);

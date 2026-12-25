@@ -216,8 +216,10 @@ export function hubChatHost(input: {
     taskId, writing, ...input.drafts, ...(input.agents ? { agents: input.agents } : {}),
     ...(input.away ? { away: input.away } : {}), ...(input.answersWith ? { answersWith: input.answersWith } : {}),
     ...(driving ? {} : { mainIsRead: true }), ...input.kept, ...(input.mayChange ? { mayChange: input.mayChange } : {}),
-    update: async ({ settings: _settings, fresh: _fresh, ...change }) => {
-      await command('updateChat', () => remote.updateChat({ taskId, ...change }));
+    answersSideChats: true,
+    update: async ({ settings, ...change }) => {
+      const choice = settings ? input.choice(settings) : settings;
+      await command('updateChat', () => remote.updateChat({ taskId, ...change, ...(choice !== undefined ? { choice } : {}) }));
       if (change.draft === undefined) await input.refresh();
     },
     removeChat: (chatId) => read('removeChat', () => remote.removeChat({ taskId, chatId })),

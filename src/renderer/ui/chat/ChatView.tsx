@@ -331,7 +331,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                     settings={settings} {...(fills !== undefined ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
                     {...(detail.chatDrafts[chatId] ? { draftFiles: detail.chatDrafts[chatId] } : {})}
                     working={thread.working} choosesWhen={thread.working && !back && !editing && thread.requests.length === 0} agent={agent}
-                    withAccess={main && task.kind !== 'TALK'} withEffort={main}
+                    withAccess={main && task.kind !== 'TALK'} withEffort={main} picksAgent={chat.kind !== 'SIDE' || !host.answersSideChats}
+                    {...(chat.kind === 'PREVIEW' ? { agentsFor: 'PREVIEW_AGENT' as const } : {})}
                     {...(props.before ? { before: props.before } : {})}
                     {...(back || editing ? { after: <button type="button" className="ghost-button button--sm" onClick={back ? leaveBack : leaveEdit}>Cancel</button> } : {})}
                     {...(lastWords ? { lastWords } : {})}

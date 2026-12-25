@@ -2502,36 +2502,6 @@ export class SqliteTaskStore {
     });
   }
 
-  async saveTaskPrompt(input: import('../../shared/contracts').SaveTaskPromptRequest): Promise<void> {
-    return this.serializeMutation(async () => {
-      await this.init();
-      const task = this.state.tasks.find((record) => record.id === input.taskId);
-      if (!task || task.kind !== 'NORMAL') throw new Error('Task not found.');
-      await this.refreshAgentRuntimeProjectionInternal();
-      if (this.state.runs.some((run) => run.taskId === task.id)) {
-        throw new UserFacingError('This task has already run. Send a follow-up instead.');
-      }
-      // A task opened from an issue or a pull request has a goal without a request of its own, as at creation.
-      if (typeof input.prompt !== 'string' || input.prompt.length > 65_536 || (!input.draftOnly && !input.prompt.trim() && !task.remoteSource)) {
-        throw new UserFacingError('Enter a prompt of at most 65,536 characters.');
-      }
-      await this.withMessageAttachments(task.id, input.draftOnly ? undefined : input.attachmentDraftId, (addedIds) => {
-        const selectedIds = input.attachmentIds ?? task.initialAttachmentIds;
-        if (!selectedIds || selectedIds.some((id) => !this.state.attachments.some((file) => file.taskId === task.id && file.id === id))) {
-          throw new Error('An initial prompt attachment does not belong to this task.');
-        }
-        this.assertMessageAttachmentLimits([...selectedIds, ...addedIds]);
-        this.state = { ...this.state, tasks: this.state.tasks.map((record) => record.id !== task.id ? record : {
-          ...record,
-          ...(input.draftOnly ? { promptDraft: input.prompt } : {
-            prompt: input.prompt.trim(), promptDraft: undefined, initialAttachmentIds: [...new Set([...selectedIds, ...addedIds])]
-          }),
-          updatedAt: new Date().toISOString()
-        }) };
-      });
-    });
-  }
-
   /** Saves the person's unsent review with the task; an empty draft clears it. */
   async saveTaskReviewDraft(taskId: string, draft: TaskReviewDraft): Promise<void> {
     return this.serializeMutation(async () => {
@@ -2637,7 +2607,7 @@ export class SqliteTaskStore {
       await this.init();
       if (!this.state.tasks.some((task) => task.id === taskId && task.prompt !== prompt)) return;
       this.state = { ...this.state, tasks: this.state.tasks.map((task) =>
-        task.id === taskId ? { ...task, prompt, promptDraft: undefined, updatedAt: new Date().toISOString() } : task) };
+        task.id === taskId ? { ...task, prompt, updatedAt: new Date().toISOString() } : task) };
       await this.persistSnapshot();
     });
   }

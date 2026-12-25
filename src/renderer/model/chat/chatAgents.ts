@@ -1,4 +1,5 @@
 import type { AgentExecutionPolicyPreset, AgentExecutionSettings, AgentModel, AgentRuntimeState } from '../../../shared/contracts';
+import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../../shared/connections';
 import { formatReasoningEffort, resolveReasoningEffort, selectModel } from '../agentExecutionSettings';
@@ -61,7 +62,7 @@ function readiness(catalog: AgentCatalog, runtime: AgentRuntimeState) {
 }
 
 /** Each agent's models under the agent's name, or under the provider's where the agent serves several. */
-export function modelGroups(catalog: AgentCatalog, query = ''): ModelGroup[] {
+export function modelGroups(catalog: AgentCatalog, query = '', work?: 'PREVIEW_AGENT'): ModelGroup[] {
   const wanted = query.trim().toLocaleLowerCase();
   return catalog.runtimes.flatMap((runtime): ModelGroup[] => {
     const { id, displayName } = runtime.preflight.runtime;
@@ -83,7 +84,8 @@ export function modelGroups(catalog: AgentCatalog, query = ''): ModelGroup[] {
       });
       groups.set(key, group);
     }
-    const note = view.canStart ? undefined : view.detail;
+    const support = work && projectAgentExecutionSupport(runtime.preflight.capabilities, work);
+    const note = !view.canStart ? view.detail : support && !support.supported ? support.reason : undefined;
     const unread = !note && own.length <= 1 && runtime.preflight.capabilities.modelCatalog.activation === 'EXPLICIT';
     const listed = [...groups.values()].map((group) => ({ ...group, ...(note ? { note, rows: [] } : {}), ...(unread ? { unread } : {}) }));
     if (listed.length) return listed;
