@@ -454,14 +454,16 @@ describe('mounted New task on This computer\'s connections', () => {
   const codexLogin: ConnectionSummary = { id: 'system:codex', kind: 'system', runtimeId: 'codex', place, state: 'expired', runningTurns: 0, forgettable: false };
   const chatgpt: ConnectionSummary = { id: 'conn-chatgpt', kind: 'chatgpt-plan', runtimeId: 'codex', place, state: 'disconnected', runningTurns: 0, forgettable: false };
 
-  it('says to connect an AI account when nothing on This computer can run, and Go to Settings leaves New task for Connections', async () => {
+  it('says to connect an AI account when nothing on This computer can run, and Connect an agent keeps what is written here', async () => {
     const openConnections = vi.fn();
     const onCreate = vi.fn(async () => undefined);
     render(<OpenConnectionsContext.Provider value={openConnections}>{panel({ connections: [chatgpt, codexLogin], onCreate })}</OpenConnectionsContext.Provider>);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Sync badge' } });
     expect(screen.getByText('Connect an AI account to start.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create task in project' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Go to Settings' }));
-    expect(openConnections).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an agent' }));
+    expect(openConnections).toHaveBeenCalledExactlyOnceWith('codex');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Title' }).value).toBe('Sync badge');
     expect(onCreate).not.toHaveBeenCalled();
   });
 

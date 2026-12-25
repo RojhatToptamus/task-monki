@@ -434,8 +434,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     listModels: (launch) => this.runtimeRoot().listConnectionModels(launch),
     signOut: (launch) => this.runtimeRoot().signOutConnection(launch),
     stopConnection: (connectionId) => this.runtimeRoot().stopConnection(connectionId),
-    ownInstall: () => this.runtimeRoot().readOwnInstall(),
-    missingPrograms: () => this.runtimeRoot().missingPrograms()
+    ownInstall: () => this.runtimeRoot().readOwnInstall()
   };
   /** The connection this adapter's App Server serves. */
   private readonly connectionId: string;
@@ -3007,7 +3006,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   /** The download that Codex needs: none where a named path or one on this computer runs, or where a named path does not. */
-  private async missingPrograms(): Promise<ProgramName[]> {
+  async missingPrograms(): Promise<ProgramName[]> {
     const { downloadedExecutable } = this.supervisorOptions;
     if (!downloadedExecutable || downloadedExecutable() || this.supervisor.currentClient) return [];
     return (await this.supervisor.needsDownload()) ? ['codex'] : [];

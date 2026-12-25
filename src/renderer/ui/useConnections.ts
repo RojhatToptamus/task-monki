@@ -18,12 +18,12 @@ export function useConnections(store: ConnectionsStore | undefined, reads = true
   return state;
 }
 
-/**
- * Opens Settings at Agents, where the app has Settings: the picker's and New task's link for a
- * connection that is not connected. Absent, they offer no link.
- */
-export const OpenConnectionsContext = createContext<(() => void) | undefined>(undefined);
+/** Shows This computer's agents where the person is, `runtimeId`'s open: the step for one that is not connected or not downloaded. */
+export type OpenConnections = (runtimeId?: string) => void;
 
-export function useOpenConnections(): (() => void) | undefined {
+/** Absent where no agent can be connected: then no such step is offered. */
+export const OpenConnectionsContext = createContext<OpenConnections | undefined>(undefined);
+
+export function useOpenConnections(): OpenConnections | undefined {
   return useContext(OpenConnectionsContext);
 }

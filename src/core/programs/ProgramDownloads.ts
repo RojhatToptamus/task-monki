@@ -4,13 +4,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { createZstdDecompress } from 'node:zlib';
 import type { ProgramDownload } from '../../shared/programs';
 import { execFileOwnedPortable } from '../process/ownedProcess';
 import programs from './programs.json';
 
 export type ProgramName = keyof typeof programs;
 
-/** One system's archive of a program: a `.tgz` or `.zip` with one folder, and the file in it that the app starts or loads. */
+/** One system's file of a program: a `.tgz` or `.zip` with one folder, or the program alone as `.zst`; and the file in it that the app starts or loads. */
 interface ProgramFile {
   url: string;
   /** Its hash as `<algorithm>-<base64>`. */
@@ -229,9 +230,11 @@ export class ProgramDownloads {
     await remove(staging);
     await fs.mkdir(staging, { mode: 0o700 });
     try {
+      const entry = path.join(staging, ...file.entry.split('/'));
+      if (file.url.endsWith('.zst')) await pipeline(createReadStream(archive), createZstdDecompress(), createWriteStream(entry), { signal });
       // Every supported system has it, and it keeps each file inside the folder it unpacks to.
-      await execFileOwnedPortable(TAR, ['-xf', archive, '-C', staging, '--strip-components', '1'], { signal, timeout: UNPACK_TIMEOUT_MS });
-      await fs.chmod(path.join(staging, ...file.entry.split('/')), 0o755);
+      else await execFileOwnedPortable(TAR, ['-xf', archive, '-C', staging, '--strip-components', '1'], { signal, timeout: UNPACK_TIMEOUT_MS });
+      await fs.chmod(entry, 0o755);
       signal.throwIfAborted();
       await fs.mkdir(path.dirname(folder), { recursive: true, mode: 0o700 });
       await renameFolder(staging, folder);

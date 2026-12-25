@@ -33,8 +33,8 @@ export function createDownloadsStore({ ops, onEvent }: {
   const read = async () => {
     const started = ++reads;
     const next = await ops.listProgramDownloads().catch(() => undefined);
-    // A later read answers what this one was asked for.
-    if (!next || started !== reads) return;
+    // A later read answers what this one was asked for, and one that found nothing new says nothing.
+    if (!next || started !== reads || JSON.stringify(next) === JSON.stringify(state)) return;
     state = next;
     for (const listener of listeners) listener();
   };

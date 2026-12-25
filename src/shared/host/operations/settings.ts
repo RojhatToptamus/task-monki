@@ -8,6 +8,8 @@ export const SETTINGS_OPERATIONS = {
   getAppSettings: query<void, import('../../agent').TaskManagerAppSettings>({ parse: none }),
   updateAppSettings: command<UpdateAppSettingsRequest, import('../../agent').TaskManagerAppSettings>({ parse: object('the request') }),
   getExternalToolStatus: query<void, ExternalToolStatusReport>({ parse: none }),
+  /** Opens the system's own installer for Git (`ExternalToolInstall`); `tool.updated` says when Git runs. */
+  installGit: command<void, void>({ parse: none }),
   testExternalTool: query<TestExternalToolRequest, ExternalToolProbeResult>({ parse: object('the request') }),
   /**
    * Through a hub, a `create` call on the runner: the runtimes a new task there may take, for New

@@ -130,6 +130,18 @@ describe('ExternalToolResolver', () => {
     });
   });
 
+  it.runIf(process.platform === 'darwin')('takes the Git that Apple\'s missing tools leave behind as none, without running it', async () => {
+    const resolver = new ExternalToolResolver({ cwd: os.tmpdir(), env: { PATH: '/usr/bin', DEVELOPER_DIR: '/missing/tools' } });
+    expect(await resolver.probe('git', autoSettings)).toMatchObject({ status: 'missing', install: { kind: 'SYSTEM_DIALOG' } });
+  });
+
+  it.runIf(process.platform === 'linux')('gives the command of the package manager this computer has for a missing Git', async () => {
+    const dir = await testDirectory('task-monki-tools-manager-');
+    await writeOutputExecutable(dir, 'dnf', 'dnf');
+    const resolver = new ExternalToolResolver({ cwd: dir, env: { PATH: dir } });
+    expect(await resolver.probe('git', autoSettings)).toMatchObject({ status: 'missing', install: { kind: 'PAGE', command: 'sudo dnf install -y git' } });
+  });
+
   it('tells an executable that is not there from one that fails, without throwing', async () => {
     const resolver = new ExternalToolResolver({ cwd: os.tmpdir(), env: { PATH: '' } });
     const missing = await resolver.probe('git', { ...autoSettings, gitExecutablePath: '/missing/git' });

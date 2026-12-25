@@ -1678,6 +1678,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // A runner's task has no runtime state here; its agent is the one the runtimes list names.
   const taskAgent = (props.runtimeState ?? props.runtimes?.find((candidate) => candidate.preflight.runtime.id === task.runtimeId))?.preflight.runtime;
   const runtimeName = taskAgent?.displayName ?? task.runtimeId;
+  const openConnections = useOpenConnections();
   // What the agent did with the comments it was last sent, while its fixes are not on the pull request yet.
   const unpushedAnswersLine = (() => {
     const round = requestRounds.at(-1);
@@ -1705,7 +1706,9 @@ export function TaskDetail(props: TaskDetailProps) {
     turnRuntime && !turnRuntime.preflight.readiness.canStart
       ? turnRuntime.preflight.readiness.detail ?? turnRuntime.preflight.readiness.summary
       : undefined;
-  const openConnections = useOpenConnections();
+  // An agent that cannot run, signed out or not downloaded, is connected right here: a turn waits for that step alone.
+  const connectAgent: SlotAction | undefined = runtimeBlockedReason && openConnections
+    ? { label: `Connect ${runtimeName}`, note: runtimeBlockedReason, onClick: () => openConnections(task.runtimeId) } : undefined;
   const conversationAction: SlotAction = { label: 'Open conversation', onClick: () => setTab('agent') };
   // A failure stands under the slot's actions, which stay available.
   const startTaskAction = (step: 'start' | 'retry' | 'continue', action: () => Promise<void>) => ({
@@ -1733,10 +1736,7 @@ export function TaskDetail(props: TaskDetailProps) {
           ...startTaskAction('continue', async () => { await drive?.onContinue(recovery.id); })
         }
       : undefined;
-    // Its account signed out, a turn waits for the sign-in: that step stands in place of two that cannot run.
-    const signIn: SlotAction | undefined = runtimeBlockedReason && turnConnection && turnConnection.state !== 'connected' && openConnections
-      ? { label: 'Go to Settings', onClick: openConnections } : undefined;
-    const [primary, other] = signIn ? [signIn] : state.primaryRecoveryAction === 'retry' ? [retry, resume] : [resume, retry];
+    const [primary, other] = connectAgent ? [connectAgent] : state.primaryRecoveryAction === 'retry' ? [retry, resume] : [resume, retry];
     return (
       <DecisionSlot>
         <SlotContent
@@ -1957,7 +1957,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
   const importStartAction: SlotAction | undefined =
     importedBeforeFirstRun && primaryAction
-      ? {
+      ? connectAgent && !primaryAction.held ? connectAgent : {
           label: primaryAction.label,
           disabled: primaryAction.disabled || Boolean(primaryAction.held ?? runtimeBlockedReason),
           reason: primaryAction.held ?? runtimeBlockedReason,
@@ -2606,6 +2606,7 @@ export function TaskDetail(props: TaskDetailProps) {
           sessions={sessions} items={props.items} plans={planRevisions} interactions={interactions}
           instructions={props.agentInstructions} retryCause={retryCause} failure={runFailure}
           runtimeUnavailable={runtimeBlockedReason}
+          {...(connectAgent ? { onConnectAgent: connectAgent } : {})}
           // Another person's running turn is stopped or queued behind, never added to.
           steeringSupported={activeTurnSteeringSupported && !ownership?.othersTurn} draft={props.agentDraft} draftError={props.agentDraftError}
           worktreeHeld={questionHoldsWorktree ? 'Wait for the answer in Ask, or stop it.' : undefined}

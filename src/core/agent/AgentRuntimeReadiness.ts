@@ -1,5 +1,5 @@
 import {
-  updateAgentWords,
+  unsupportedAgentWords,
   type AgentPreflight,
   type AgentRuntimeDescriptor,
   type AgentRuntimeDiagnostic,
@@ -56,13 +56,13 @@ export function createRuntimeReadiness(
   return { ...common, status, canStart: false };
 }
 
-/** An agent older than Task Monki runs: found, and nothing starts until the person updates it. */
+/** The executable a person named is older than Task Monki runs: found, and nothing starts until they name another. */
 export function tooOldReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeReadiness {
-  const words = `${updateAgentWords(agent)}.`;
+  const words = unsupportedAgentWords(agent.displayName, 'older');
   return createRuntimeReadiness('INCOMPATIBLE', words, {
     checks: { discovery: 'FOUND', compatibility: 'INCOMPATIBLE', initialization: 'NOT_STARTED' },
     diagnostics: [errorDiagnostic('RUNTIME_TOO_OLD', 'COMPATIBILITY', words)],
-    nextAction: { kind: 'UPDATE', label: `Update ${agent.displayName}`, ...(agent.updateCommand ? { command: agent.updateCommand } : {}) }
+    nextAction: { kind: 'CONFIGURE', label: 'Choose another executable' }
   });
 }
 

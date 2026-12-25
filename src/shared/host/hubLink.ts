@@ -104,7 +104,7 @@ export type PersonalKeyAvailability = (typeof PERSONAL_KEY_AVAILABILITY)[number]
  * An agent as its adapter declares it: its runtime, its name, whom it bills, and its ways. A
  * runner's `facts` name those whose connections it keeps, with the ways a person may use there.
  */
-export type DeclaredAgent = Pick<AgentRuntimeDescriptor, 'id' | 'displayName' | 'billing' | 'updateCommand' | 'ways'>;
+export type DeclaredAgent = Pick<AgentRuntimeDescriptor, 'id' | 'displayName' | 'billing' | 'ways'>;
 
 /**
  * What a runner's `facts` say of people's connections there: whether it keeps their keys,

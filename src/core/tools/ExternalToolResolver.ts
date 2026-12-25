@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { ExternalExecutablePathSettings } from '../../shared/agent';
 import type {
   ExternalToolId,
+  ExternalToolInstall,
   ExternalToolProbeResult,
   ExternalToolResolutionSource,
   ExternalToolStatusReport,
@@ -89,6 +90,11 @@ export async function probeExecutable(input: {
   let resolvedPath: string | null = null;
   try {
     resolvedPath = await resolveExecutablePath(input.executable, input.env);
+    // Without Apple's tools, `/usr/bin/git` is a stub that opens their installer: it is not run to ask.
+    if (resolvedPath === APPLE_GIT && !(await hasAppleTools(input.env))) {
+      resolvedPath = null;
+      throw Object.assign(new Error('Git is not installed.'), { code: 'ENOENT' });
+    }
     const { stdout, stderr } = await execFileOwnedPortable(
       resolvedPath ?? input.executable,
       input.versionArgs,
@@ -122,9 +128,42 @@ export async function probeExecutable(input: {
       resolvedPath,
       status: isMissing(error) ? 'missing' : 'error',
       version: null,
-      error: describeProbeError(error, input.executable)
+      error: describeProbeError(error, input.executable),
+      ...(isMissing(error) && input.source === 'auto' ? { install: await gitInstall(input.env) } : {})
     };
   }
+}
+
+const APPLE_GIT = process.platform === 'darwin' ? '/usr/bin/git' : undefined;
+const GIT_PAGE = 'https://git-scm.com/downloads';
+const LINUX_PACKAGE_COMMANDS = [
+  ['apt-get', 'sudo apt-get install -y git'],
+  ['dnf', 'sudo dnf install -y git'],
+  ['pacman', 'sudo pacman -S --noconfirm git'],
+  ['zypper', 'sudo zypper install -y git']
+] as const;
+
+/** Whether Apple's command line tools are there, which hold the Git that `/usr/bin/git` starts. */
+async function hasAppleTools(env: NodeJS.ProcessEnv): Promise<boolean> {
+  const { stdout } = await execFileOwnedPortable('/usr/bin/xcode-select', ['-p'], { env, timeout: 10_000 }).catch(() => ({ stdout: '' }));
+  return stdout.trim() !== '' && fs.access(stdout.trim()).then(() => true, () => false);
+}
+
+/** Opens Apple's installer for its command line tools, Git among them. */
+export async function openAppleToolsInstaller(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  await execFileOwnedPortable('/usr/bin/xcode-select', ['--install'], { env, timeout: 30_000 }).catch((error: unknown) => {
+    throw new Error('The installer did not open. Run xcode-select --install in Terminal.', { cause: error });
+  });
+}
+
+async function gitInstall(env: NodeJS.ProcessEnv): Promise<ExternalToolInstall> {
+  if (process.platform === 'darwin') return { kind: 'SYSTEM_DIALOG' };
+  if (process.platform === 'linux') {
+    for (const [manager, command] of LINUX_PACKAGE_COMMANDS) {
+      if (await resolveExecutablePath(manager, env)) return { kind: 'PAGE', url: GIT_PAGE, command };
+    }
+  }
+  return { kind: 'PAGE', url: GIT_PAGE };
 }
 
 function isMissing(error: unknown): boolean {

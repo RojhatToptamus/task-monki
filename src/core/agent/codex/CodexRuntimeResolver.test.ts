@@ -124,7 +124,7 @@ describe('Codex runtime resolution', () => {
     ).rejects.toMatchObject({ code: 'RUNTIME_TOO_OLD' });
   });
 
-  // The person updates it with its maker's own command; nothing of it but its version runs.
+  // Nothing of it but its version runs.
   it('refuses a Codex older than the bindings in one sentence, starting no App Server', async () => {
     const dir = await testDirectory('task-monki-codex-old-');
     const runRecord = path.join(dir, 'app-server-runs.log');
@@ -133,7 +133,7 @@ describe('Codex runtime resolution', () => {
       cwd: dir, environment: process.env, pathEntries: [path.dirname(old)], appBundleCandidates: [], extensionRoots: []
     })).rejects.toMatchObject({
       code: 'RUNTIME_TOO_OLD',
-      message: 'Run codex update to use Codex.',
+      message: 'This Codex is older than Task Monki supports. Choose another executable in Settings › Agents.',
       foundVersion: `${CODEX_PROTOCOL_RUNTIME_VERSION}-alpha.1`
     });
     await expect(fs.readFile(runRecord, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });

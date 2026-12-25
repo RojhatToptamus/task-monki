@@ -693,16 +693,16 @@ describe('the bundled Claude Agent ACP', () => {
     const system = { connectionId: 'system:claude-agent-acp', kind: 'system' as const };
     const { sdk } = fixture.downloaded;
     delete fixture.downloaded.sdk;
-    expect(await connections.missingPrograms!()).toEqual(['claude-agent-sdk', 'claude-code']);
+    expect(await fixture.adapter.missingPrograms()).toEqual(['claude-agent-sdk', 'claude-code']);
     fixture.downloaded.sdk = sdk!;
-    expect(await connections.missingPrograms!()).toEqual(['claude-code']);
+    expect(await fixture.adapter.missingPrograms()).toEqual(['claude-code']);
     expect(await connections.ownInstall()).toEqual({ found: true, version: '2.1.300' });
     await expect(connections.readAccount(system)).rejects.toThrow('Claude is not downloaded yet.');
     expect(fixture.launches).toEqual([]);
 
     // The own login and a plan both run on the download, until the person updates their own.
     fixture.downloaded.claudeCode = path.join(path.dirname(fixture.personalRan), 'downloaded-claude');
-    expect(await connections.missingPrograms!()).toEqual([]);
+    expect(await fixture.adapter.missingPrograms()).toEqual([]);
     for (const connectionId of [undefined, 'conn-plan']) {
       const run = await fixture.startTurn(await fixture.createTask(connectionId ?? 'own', connectionId), '[agent-test:env] Report.');
       await waitFor(async () => (await fixture.runStatus(run)) === 'COMPLETED');

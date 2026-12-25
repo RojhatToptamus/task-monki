@@ -1,19 +1,20 @@
-import { updateAgentWords, type AgentRuntimeDescriptor } from '../../shared/agent';
+import { unsupportedAgentWords, type AgentRuntimeDescriptor } from '../../shared/agent';
 
-/** An agent older than Task Monki runs. No turn starts on it, and its one sentence names the update. */
+/** The executable a person named for an agent is older than Task Monki runs. No turn starts on it. */
 export class AgentTooOldError extends Error {
   override readonly name = 'AgentTooOldError';
   /** A connection's error code. */
   readonly code = 'RUNTIME_TOO_OLD';
   constructor(agent: AgentRuntimeDescriptor, readonly foundVersion: string) {
-    super(`${updateAgentWords(agent)}.`);
+    super(unsupportedAgentWords(agent.displayName, 'older'));
   }
 }
 
 /** An agent that this computer still has to download, where none of the person's own runs. */
 export class AgentNotDownloadedError extends Error {
   override readonly name = 'AgentNotDownloadedError';
-  constructor(agent: AgentRuntimeDescriptor) {
+  /** `ownVersion`: the person's own, which is too old to run. */
+  constructor(agent: AgentRuntimeDescriptor, readonly ownVersion?: string) {
     super(`${agent.displayName} is not downloaded yet.`);
   }
 }

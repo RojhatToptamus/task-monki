@@ -2,6 +2,7 @@ import { Columns3, Inbox, Monitor, Palette } from 'lucide-react';
 import { SettingsPane, SettingsRow, SettingsSubsection, SettingsSwitch } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { ExecutableSetting } from './ExecutableSetting';
+import { GitInstall } from './GitInstall';
 import { TeamRepositorySections } from './team/TeamRepositories';
 import { TeamSettings, type TeamSettingsProps } from './team/TeamSettings';
 import { useHubAccount } from './team/useHubAccount';
@@ -101,6 +102,7 @@ export interface LocalSettingsProps extends AgentProfilesSettingsActions, Reposi
   onDownloadSoftwareUpdate(): Promise<void>;
   onInstallSoftwareUpdate(): Promise<void>;
   externalToolStatus?: ExternalToolStatusReport;
+  onInstallGit(): Promise<void>;
   agentRuntimesLoading: boolean;
   onRefreshExternalTools(): Promise<void>;
   onRefreshAgentRuntimes(): Promise<void>;
@@ -216,8 +218,14 @@ function AgentsPane({ local, session, identities }: {
     ...(teams ? { teams } : {}),
     ...(connections ? { connections } : {})
   } : undefined;
-  // This computer's connections, where the platform has it; the browser asks it nothing.
-  const thisComputer: ThisComputerAgents | undefined = local ? {
+  // The browser has no This computer and asks it nothing.
+  const thisComputer = local ? thisComputerAgents(local) : undefined;
+  return <AgentsSettings {...(thisComputer ? { local: thisComputer } : {})} {...(team ? { team } : {})} />;
+}
+
+/** This computer's agents, as each place that connects one shows them. */
+export function thisComputerAgents(local: LocalSettingsProps): ThisComputerAgents {
+  return {
     store: connectionsStore(local.host),
     downloads: downloadsStore(local.host),
     ops: local.host.ops,
@@ -229,8 +237,7 @@ function AgentsPane({ local, session, identities }: {
     settings: local.appSettings,
     onSetAppSettings: local.onSetAppSettings,
     onRecheck: local.onRefreshAgentRuntimes
-  } : undefined;
-  return <AgentsSettings {...(thisComputer ? { local: thisComputer } : {})} {...(team ? { team } : {})} />;
+  };
 }
 
 /** A section kept by This computer while its engine is not ready: its head, and the engine's line or block. */
@@ -620,10 +627,13 @@ function ToolSettings({
   appSettings,
   onSetAppSettings,
   externalToolStatus,
+  onInstallGit,
   onRefreshExternalTools,
   onTestExternalTool
 }: LocalSettingsProps) {
   const recheck = useAction();
+  const install = externalToolStatus?.tools.git.install;
+  const installGit = useAction();
 
   return (
     <SettingsPane
@@ -640,9 +650,11 @@ function ToolSettings({
           label="Git executable"
           value={appSettings.externalExecutables.gitExecutablePath}
           test={{ tool: 'git', ...(externalToolStatus?.tools.git ? { status: externalToolStatus.tools.git } : {}), run: onTestExternalTool }}
+          {...(install ? { install: <GitInstall install={install} action={installGit} onInstall={onInstallGit} /> } : {})}
           onSetPath={(gitExecutablePath) => onSetAppSettings({ externalExecutables: { gitExecutablePath } })}
         />
       </div>
+      <ActionError error={installGit.error} />
     </SettingsPane>
   );
 }

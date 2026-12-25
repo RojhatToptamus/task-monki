@@ -490,9 +490,8 @@ The version of the generated bindings (`CODEX_PROTOCOL_RUNTIME_VERSION`) is the
 oldest Codex that runs. An older one starts no App Server, and a newer one runs
 when it passes the probe. The downloaded Codex takes the place of one that does
 not run. A named one has no such replacement: it is refused with
-`RUNTIME_TOO_OLD` ("Run codex update to use Codex.") or, where it lacks a method
-the adapter calls, `RUNTIME_TOO_NEW` ("Your Codex is newer than Task Monki
-supports."). Regenerating the bindings is a change of its own.
+`RUNTIME_TOO_OLD` or, where it lacks a method the adapter calls,
+`RUNTIME_TOO_NEW`. Both say to choose another executable in Settings › Agents. Regenerating the bindings is a change of its own.
 
 Automatic discovery does not fail on the first stale binary. Each candidate is
 probed with `--version`, then with an isolated temporary `CODEX_HOME` and

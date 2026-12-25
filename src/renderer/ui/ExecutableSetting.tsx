@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ExternalToolId, ExternalToolProbeResult, TestExternalToolRequest } from '../../shared/contracts';
 import { buildExecutableTestRequest, selectExecutableDisplayStatus } from '../model/executableSettings';
 import type { SettingFact } from '../model/toolFacts';
@@ -17,6 +17,7 @@ export function ExecutableSetting({
   label,
   value,
   test,
+  install,
   onSetPath
 }: {
   title: string;
@@ -27,6 +28,8 @@ export function ExecutableSetting({
   value: string | null;
   /** A tool's Test, and what its last check found. */
   test?: { tool: ExternalToolId; status?: ExternalToolProbeResult; run(input: TestExternalToolRequest): Promise<ExternalToolProbeResult> };
+  /** The step for one that is missing. */
+  install?: ReactNode;
   onSetPath(path: string | null): void;
 }) {
   const savedPath = value ?? '';
@@ -110,6 +113,7 @@ export function ExecutableSetting({
         {test ? (
           <ActionButton action={testing} className="outline-button" label="Test" onRun={() => runTest(test)} />
         ) : null}
+        {install}
       </div>
     </SettingsRow>
   );

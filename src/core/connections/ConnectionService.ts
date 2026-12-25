@@ -268,7 +268,7 @@ export class ConnectionService {
     const { downloads, runtimes } = this.options;
     if (!downloads) return;
     await Promise.allSettled(runtimes.list().map(async (adapter) => {
-      const missing = await adapter.connections?.missingPrograms?.();
+      const missing = await adapter.missingPrograms?.();
       if (missing) downloads.needs(adapter.descriptor.id, missing);
     }));
   }
@@ -280,6 +280,17 @@ export class ConnectionService {
   /** Downloads what a runtime misses, and starts and checks its connections on it. Rejects when the download failed or was cancelled. */
   download(runtimeId: string): Promise<void> {
     return this.options.downloads?.download(runtimeId, () => this.downloaded(runtimeId)) ?? Promise.resolve();
+  }
+
+  /**
+   * Before a turn takes any lock: where the connection it runs on is connected and only its agent's
+   * program is missing, downloads it and waits. One that fails leaves the refusal to `admitTurn`.
+   */
+  async awaitProgram(runtimeId: string, named?: string): Promise<void> {
+    await this.init();
+    if (!this.options.downloads?.state(runtimeId)) return;
+    const record = await this.stored(effectiveConnectionId(runtimeId, await this.sourceFor(runtimeId, named)));
+    if (record?.state === 'connected') await this.download(runtimeId).catch(() => undefined);
   }
 
   private async downloaded(runtimeId: string): Promise<void> {
@@ -710,6 +721,8 @@ export class ConnectionService {
    */
   readiness(summary: Pick<ConnectionSummary, 'kind' | 'runtimeId' | 'state' | 'error'>): ConnectionReadiness {
     const download = this.options.downloads?.state(summary.runtimeId);
+    // A turn on what is connected waits for the download (`awaitProgram`).
+    if (download && summary.state === 'connected') return { startable: true };
     if (download) return { startable: false, unavailableReason: notDownloadedWords(this.runtimeName(summary.runtimeId), download) };
     if (summary.kind === 'system') return { startable: true };
     if (summary.state === 'connected') return { startable: true };
@@ -770,6 +783,15 @@ export class ConnectionService {
     const adapter = this.adapterOf(record);
     const support = adapter?.connections;
     const own = record.kind === 'system';
+    if (this.needsDownload(record.runtimeId)) {
+      if (own) this.ownInstalls.set(record.id, await support?.ownInstall().catch(() => undefined) ?? { found: false });
+      // Kept in `error` until its runtime reads it, so the key is not asked for again.
+      if (options.keyAdded) await this.apply(record.id, { type: 'FAILED', code: 'RUNTIME_UNAVAILABLE' });
+      this.emit(record.id);
+      // A connected runtime whose program is gone, as after an update of the app, downloads it again.
+      if (options.keyAdded || record.state === 'connected') void this.download(record.runtimeId).catch(() => undefined);
+      return;
+    }
     if (!support) {
       if (options.keyAdded) await this.apply(record.id, { type: 'FAILED', code: 'RUNTIME_UNAVAILABLE' });
       // An agent that signs in nowhere but itself: its own login is what its runtime found.
@@ -787,15 +809,6 @@ export class ConnectionService {
       // A key its provider refused stays refused until a new key is added: a runtime may read a key
       // as signed in without asking its provider. The system connection is read again.
       if (record.errorCode === 'KEY_REFUSED' && !options.keyAdded) return;
-    }
-    if (this.needsDownload(record.runtimeId)) {
-      if (own) this.ownInstalls.set(record.id, await support.ownInstall());
-      // Kept in `error` until its runtime reads it, so the key is not asked for again.
-      if (options.keyAdded) await this.apply(record.id, { type: 'FAILED', code: 'RUNTIME_UNAVAILABLE' });
-      this.emit(record.id);
-      // A connected runtime whose program is gone, as after an update of the app, downloads it again.
-      if (options.keyAdded || record.state === 'connected') void this.download(record.runtimeId).catch(() => undefined);
-      return;
     }
     const launch = await this.launchOf(record);
     const disconnects = this.disconnects.get(record.id) ?? 0;
@@ -1113,7 +1126,7 @@ export class ConnectionService {
     return this.agentOf(runtimeId).displayName;
   }
 
-  private agentOf(runtimeId: string): Pick<AgentRuntimeDescriptor, 'displayName' | 'updateCommand'> {
+  private agentOf(runtimeId: string): Pick<AgentRuntimeDescriptor, 'displayName'> {
     return this.options.runtimes.has(runtimeId) ? this.options.runtimes.require(runtimeId).descriptor : { displayName: runtimeId };
   }
 

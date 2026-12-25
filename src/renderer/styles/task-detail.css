@@ -1414,6 +1414,18 @@
   font-size: var(--t-heading);
 }
 
+/* The agents of Settings › Agents over another page: their rows keep that pane's line length. */
+.tm-modal__panel.tm-agents-dialog {
+  width: min(720px, 100%);
+  max-height: calc(100vh - max(48px, 10vh) - 24px);
+  overflow-y: auto;
+}
+
+.tm-agents-dialog h2 {
+  margin: 0 0 16px;
+  font-size: var(--t-heading);
+}
+
 .tm-modal__panel h3 {
   margin: 0 0 8px;
   color: var(--text);

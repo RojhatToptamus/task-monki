@@ -159,27 +159,21 @@ describe('Settings › Agents', () => {
     expect(runner.queryAllByRole('switch')).toEqual([]);
   });
 
-  it('offers the person\'s own login as its check found it: signed out still chosen, too new or too old disabled with why', async () => {
-    const tooNew = summary({ id: 'system:codex', kind: 'system', runtimeId: 'codex', state: 'error', forgettable: false,
-      error: { code: 'RUNTIME_TOO_NEW', message: '' }, own: { found: true, version: '0.200.0', usable: false, reason: 'TOO_NEW' } });
+  it('offers the person\'s own login as its check found it: signed out still chosen, one that could not run disabled with why', async () => {
+    const failed = summary({ id: 'system:codex', kind: 'system', runtimeId: 'codex', state: 'error', forgettable: false,
+      error: { code: 'RUNTIME_UNAVAILABLE', message: '' }, own: { found: true, version: '0.200.0', usable: false, reason: 'FAILED' } });
     const signedOut = summary({ ...CLAUDE_LOGIN, own: { found: true, version: '2.1.328', usable: false, reason: 'SIGNED_OUT' } });
-    const host = thisComputer([tooNew, OPENAI_KEY, CHATGPT, CLAUDE, signedOut], { codex: CHATGPT.id, 'claude-agent-acp': signedOut.id });
+    const host = thisComputer([failed, OPENAI_KEY, CHATGPT, CLAUDE, signedOut], { codex: CHATGPT.id, 'claude-agent-acp': signedOut.id });
     render(<AgentsSettings local={host.local({ keys: host.keys })} />);
     const own = (await cardShown('Codex')).getByRole<HTMLButtonElement>('button', { name: 'Codex on this computer' });
     expect(own.disabled).toBe(true);
     expect(own.getAttribute('aria-pressed')).toBe('false');
-    expect(document.getElementById(own.getAttribute('aria-describedby')!)?.textContent).toBe('Codex 0.200.0Newer than Task Monki supports');
+    expect(document.getElementById(own.getAttribute('aria-describedby')!)?.textContent).toBe('Codex 0.200.0Could not run');
     expect(ways(card('Codex'))[0]).toEqual(['ChatGPT plan', true]);
     // Signed out, it stays chosen, the row in the waiting ink, and the chosen source's line says what to do.
     expect(ways(card('Claude'))[1]).toEqual(['Claude on this computer', true]);
     expect(rowState('Claude')).toBe('Claude on this computer not connected');
-    expect(card('Claude').getByText('Your Claude is signed out. Sign in to it, or choose another option.')).toBeTruthy();
-    cleanup();
-    const tooOld = summary({ ...tooNew, error: { code: 'RUNTIME_TOO_OLD', message: '' }, own: { found: true, version: '0.150.0', usable: false, reason: 'TOO_OLD' } });
-    render(<AgentsSettings local={thisComputer([tooOld, OPENAI_KEY, CHATGPT], { codex: CHATGPT.id }).local()} />);
-    const held = (await cardShown('Codex')).getByRole<HTMLButtonElement>('button', { name: 'Codex on this computer' });
-    expect(held.disabled).toBe(true);
-    expect(document.getElementById(held.getAttribute('aria-describedby')!)?.textContent).toBe('Codex 0.150.0Run codex update to use Codex');
+    expect(card('Claude').getByText('Your Claude is signed out. Choose Claude plan to sign in here.')).toBeTruthy();
   });
 
   it('says what an agent downloads before its sign-in, how far it is, and why it ended', async () => {
@@ -206,9 +200,12 @@ describe('Settings › Agents', () => {
     fireEvent.click(codex.getByRole('button', { name: 'Cancel' }));
     expect(host.ops.cancelConnectionSignIn).toHaveBeenCalledWith({ signInId: 'sign-in-1' });
 
-    await host.updated(CHATGPT);
+    // The download's end is read before the sign-in's: the row and its line say one thing in between.
     await host.downloading('codex', { ...missing, error: 'DISK_FULL' });
     expect(codex.getByText('Codex needs 536 MB of free space.')).toBeTruthy();
+    expect(rowState('Codex')).toBe('ChatGPT plan not connected');
+    await host.updated(CHATGPT);
+    expect(rowState('Codex')).toBe('ChatGPT plan not connected');
     expect(await codex.findByRole('button', { name: 'Try again' })).toBeTruthy();
 
     // An own Codex too old to run is a way again: the download runs with its login.
@@ -221,9 +218,7 @@ describe('Settings › Agents', () => {
   it('shows an agent with one way by its state alone, one not found as such with its Options, and one off with its switch', async () => {
     const openCode = summary({ id: 'system:opencode', kind: 'system', runtimeId: 'opencode', state: 'connected', forgettable: false,
       own: { found: true, version: '1.2.3', usable: true } });
-    // This agent's plan and key run on its own install, so they are no choices while that install is not found.
-    const grok: AgentRuntimeDescriptor = { ...OPENCODE_RUNTIME_DESCRIPTOR, id: 'grok-acp', displayName: 'Grok', ownInstallOnly: true, billing: { provider: 'xAI', plan: 'SuperGrok' },
-      ways: [{ kind: 'grok-plan', way: 'PLAN', signIn: ['DEVICE_CODE'] }, { kind: 'xai-key', way: 'KEY' }, { kind: 'system', way: 'OWN_LOGIN' }] };
+    const grok: AgentRuntimeDescriptor = { ...OPENCODE_RUNTIME_DESCRIPTOR, id: 'grok-acp', displayName: 'Grok' };
     const missing = summary({ id: 'system:grok-acp', kind: 'system', runtimeId: 'grok-acp', state: 'error', forgettable: false,
       error: { code: 'RUNTIME_UNAVAILABLE', message: '' }, own: { found: false, usable: false, reason: 'NOT_FOUND' } });
     const host = thisComputer([CODEX_LOGIN, OPENAI_KEY, CHATGPT, openCode, missing]);
@@ -239,10 +234,14 @@ describe('Settings › Agents', () => {
     expect(card('Codex').queryByText('Options')).toBeNull();
     fireEvent.click(card('Codex').getByRole('switch', { name: 'Codex' }));
     await waitFor(() => expect(host.onSetAppSettings).toHaveBeenCalledWith({ disabledRuntimeIds: [] }));
-    // Not found: no ways, and Options to name it.
+    // Not found, with nothing to download here: Options to name it. Where there is a download, that is its step.
     expect(rowState('Grok')).toBe('Not found');
-    expect(card('Grok').queryByRole('group', { name: /connects$/u })).toBeNull();
     expect(card('Grok').getByText('Options')).toBeTruthy();
+    await host.downloading('grok-acp', { bytes: 150_000_000, diskBytes: 480_000_000 });
+    expect(rowState('Grok')).toBe('Not downloaded');
+    expect(card('Grok').getByText('Downloads 150 MB')).toBeTruthy();
+    fireEvent.click(card('Grok').getByRole('button', { name: 'Download Grok' }));
+    expect(host.downloadOps.startProgramDownload).toHaveBeenCalledWith({ id: 'grok-acp' });
   });
 
   it('offers a plan and a key where the person has no install of their own', async () => {

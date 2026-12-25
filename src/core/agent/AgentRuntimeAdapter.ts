@@ -209,8 +209,6 @@ export interface AgentRuntimeConnectionSupport {
    * last start found it, and the version it runs or refused. Its connection's state says the rest.
    */
   ownInstall(): Promise<OwnInstall>;
-  /** What the runtime still has to download before any of its connections runs; absent where Task Monki downloads nothing for it. */
-  missingPrograms?(): Promise<readonly ProgramName[]>;
   /** Stops the connection's provider processes, as Disconnect needs once its turns stopped. */
   stopConnection(connectionId: string): Promise<void>;
   /**
@@ -222,6 +220,8 @@ export interface AgentRuntimeConnectionSupport {
 }
 
 export interface AgentRuntimeAdapter {
+  /** What the runtime still has to download before anything runs on it; none where it has all, or where the person named an executable. */
+  missingPrograms?(): Promise<readonly ProgramName[]>;
   /** Sign-in and account reading for this runtime's connections; absent where it has none. */
   readonly connections?: AgentRuntimeConnectionSupport;
   readonly descriptor: AgentRuntimeDescriptor;

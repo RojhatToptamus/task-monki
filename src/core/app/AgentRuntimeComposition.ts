@@ -27,7 +27,7 @@ export interface BuiltInAgentRuntimeOptions {
    * home or key from the host's connections.
    */
   connectionResolver?: (runtimeId: string) => AgentConnectionResolver;
-  /** What the app downloads: Codex, the Agent SDK and Claude Code. */
+  /** The agents' programs that the app downloads. */
   downloads?: Pick<ProgramDownloads, 'entry'>;
   /** The Claude adapter that ships with the app. */
   claudeAdapter?: BundledClaudeAdapter;
@@ -43,22 +43,25 @@ export function createBuiltInAgentRuntimes(
   events: AppEventBus,
   options: BuiltInAgentRuntimeOptions
 ): AgentRuntimeAdapter[] {
+  const { claudeAdapter, downloads } = options;
   const codex = new CodexAppServerAdapter(store, taskRuntime, runtimeStore, events, codexAdapterOptions(options));
   const openCode = new OpenCodeAdapter(taskRuntime, runtimeStore, events, {
     cwd: options.cwd,
     executable: options.openCodeExecutable ?? process.env.TASK_MONKI_OPENCODE_BIN,
+    ...(downloads ? { downloadedExecutable: () => downloads.entry('opencode') } : {}),
     designSkillRoot: options.designSkillRoot,
     clientToolBridge: options.clientToolBridge
   });
   const acp = ACP_RUNTIME_PROFILES.map((profile) => {
     // A runtime that declares plans or keys runs their connections; Claude's adapter ships with the app.
     const connects = profile.descriptor.ways.some((way) => way.way !== 'OWN_LOGIN');
-    const { claudeAdapter, downloads } = options;
+    const { program } = profile;
     const connections = {
       ...(connects && options.connectionResolver ? { connectionResolver: options.connectionResolver(profile.descriptor.id) } : {}),
       ...(profile === CLAUDE_AGENT_ACP_PROFILE && claudeAdapter && downloads
         ? { bundled: { ...claudeAdapter, sdk: () => downloads.entry('claude-agent-sdk'), claudeCode: () => downloads.entry('claude-code') } }
-        : {})
+        : {}),
+      ...(program && downloads ? { downloadedExecutable: () => downloads.entry(program) } : {})
     };
     return new AcpRuntimeAdapter(taskRuntime, runtimeStore, events, profile, {
       cwd: options.cwd,

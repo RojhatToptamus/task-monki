@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentRuntimeState } from '../../shared/contracts';
-import { createRuntimeReadiness, tooOldReadiness } from '../../core/agent/AgentRuntimeReadiness';
+import { createRuntimeReadiness, notDownloadedReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import {
   runtimeExecutionUnavailableReason,
   runtimeFact,
@@ -202,14 +202,12 @@ describe('runtimeFact', () => {
     expect(runtimeFact(ready)).toEqual({ text: 'Test 0.48.0', blocked: false });
     expect(runtimeFact(state(createRuntimeReadiness('NOT_INSTALLED', 'codex: command not found'))))
       .toEqual({ text: 'Test was not found', blocked: true, title: 'codex: command not found' });
-    expect(runtimeFact(state(tooOldReadiness({ ...ready.preflight.runtime, updateCommand: 'test update' }), 'test update')))
-      .toEqual({ text: 'Run test update to use Test', blocked: true });
+    expect(runtimeFact(state(notDownloadedReadiness(ready.preflight.runtime)))).toEqual({ text: 'Test is not downloaded yet', blocked: true });
   });
 });
 
 function state(
-  readiness: AgentRuntimeState['preflight']['readiness'],
-  updateCommand?: string
+  readiness: AgentRuntimeState['preflight']['readiness']
 ): AgentRuntimeState {
   return {
     preflight: {
@@ -219,8 +217,7 @@ function state(
         kind: 'ACP_AGENT',
         transport: 'STDIO',
         lifecycleScope: 'APPLICATION',
-        ways: [{ kind: 'system', way: 'OWN_LOGIN' }],
-        ...(updateCommand ? { updateCommand } : {})
+        ways: [{ kind: 'system', way: 'OWN_LOGIN' }]
       },
       readiness,
       capabilities: {

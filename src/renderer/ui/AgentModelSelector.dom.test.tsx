@@ -346,8 +346,8 @@ describe('AgentModelSelector grouped by agent', () => {
     expect(screen.getAllByRole('option', { name: /^GPT-5 via Codex/u })).toHaveLength(1);
     expect(screen.getByRole('option', { name: 'GPT-5 via Codex' }).getAttribute('aria-selected')).toBe('true');
 
-    fireEvent.click(screen.getByRole('option', { name: 'Connect Claude. Open Settings, Agents' }));
-    expect(openConnections).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('option', { name: 'Connect Claude' }));
+    expect(openConnections).toHaveBeenCalledExactlyOnceWith('claude-agent-acp');
   });
 
   it('chooses a model on its provider\'s active source, naming no connection', () => {

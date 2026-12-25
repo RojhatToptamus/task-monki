@@ -14,7 +14,7 @@ import { PlusIcon } from './AppNavigation';
 import { Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
 import { inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
-import { SettingsView, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
+import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
 import type { TeamSettingsProps } from './team/TeamSettings';
 import type { RunnerIdentities } from '../api/runnerConnections';
 import { FirstLaunchSetup } from './FirstLaunchSetup';
@@ -38,7 +38,7 @@ export interface LocalColumnProps {
   onArchive?(taskId: string): void;
   onRequestDelete?(taskId: string): void;
   repositorySetupState: RepositorySetupState;
-  setup: Omit<ComponentProps<typeof FirstLaunchSetup>, 'state'>;
+  setup: Omit<ComponentProps<typeof FirstLaunchSetup>, 'state' | 'agents'>;
   settings: Omit<LocalSettingsProps, 'host'>;
 }
 
@@ -163,7 +163,7 @@ export function MainColumn({
       {wait && 'notice' in wait && view !== 'settings' ? wait.notice : null}
       {error ? <div className="tm-error tm-error--page">{error}</div> : null}
 
-      {showRepositorySetup && local && setupState ? <FirstLaunchSetup state={setupState} {...local.setup} /> : null}
+      {showRepositorySetup && local && setupState ? <FirstLaunchSetup state={setupState} {...local.setup} agents={thisComputerAgents({ ...local.settings, host: local.host })} /> : null}
       {setupStands && waitContent ? waitContent : null}
       {!setupStands && tasksPage ? (
         <div className="tm-main__panel" id="tasks-view-panel" role="tabpanel" aria-labelledby={tasksTabId(view, board)} aria-busy={reading || undefined}>

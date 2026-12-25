@@ -8,6 +8,7 @@ import {
   GROK_ACP_PROFILE,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
+import { AgentNotDownloadedError } from '../agentVersion';
 import { TEST_ACP_PROFILE } from '../../../testSupport/acpRuntimeProfile';
 import {
   AcpRuntimeResolutionError,
@@ -126,17 +127,22 @@ describe('ACP runtime resolution', () => {
     ]);
   });
 
-  it('runs no Grok older than the oldest one supported, and names the update', async () => {
+  it('runs the downloaded Grok only where none on this computer is new enough, and never in place of a named one', async () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'task-monki-acp-resolver-'));
     temporaryDirectories.push(directory);
-    const executable = await writeNodeExecutable(directory, 'grok', exactProbeScript(
-      GROK_ACP_PROFILE, 'grok 1.0.46 (5e9a58528b76) [stable]', 'Run the agent over stdio\n\nUsage: grok agent stdio [OPTIONS]'
+    const grok = (folder: string, version: string) => writeNodeExecutable(path.join(directory, folder), 'grok', exactProbeScript(
+      GROK_ACP_PROFILE, version, 'Run the agent over stdio\n\nUsage: grok agent stdio [OPTIONS]'
     ));
+    const [old, own, downloaded] = await Promise.all([grok('old', 'grok 1.0.46 (5e9a58528b76) [stable]'), grok('own', 'grok 99.0.0'), grok('download', 'grok 99.0.0')]);
+    const on = (executableCandidates: string[]) => ({ ...GROK_ACP_PROFILE, executableCandidates });
+    const options = { cwd: directory, downloadedExecutable: () => downloaded };
 
-    await expect(resolveAcpRuntime(GROK_ACP_PROFILE, { cwd: directory, executable })).rejects.toMatchObject({
+    await expect(resolveAcpRuntime(on([old]), options)).resolves.toMatchObject({ executable: downloaded });
+    await expect(resolveAcpRuntime(on([old, own]), options)).resolves.toMatchObject({ executable: own });
+    await expect(resolveAcpRuntime(on([old]), { cwd: directory, downloadedExecutable: () => undefined })).rejects.toBeInstanceOf(AgentNotDownloadedError);
+    await expect(resolveAcpRuntime(on([own]), { ...options, executable: old })).rejects.toMatchObject({
       code: 'RUNTIME_TOO_OLD',
-      foundVersion: '1.0.46',
-      message: 'Run grok update --channel unified to use Grok.'
+      message: 'This Grok is older than Task Monki supports. Choose another executable in Settings › Agents.'
     });
   });
 

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { zstdCompressSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { testDirectory } from '../../testSupport/testDirectory';
 import { ProgramDownloads, type ProgramList } from './ProgramDownloads';
@@ -91,6 +92,20 @@ describe('program downloads', () => {
     await right.download(AGENT);
     expect(ranges.at(-1)).toBeNull();
     expect(right.entry('codex')).toBeDefined();
+  });
+
+  it('unpacks a program that its maker serves alone, as one compressed file', async () => {
+    const directory = await testDirectory('task-monki-programs-');
+    const made = zstdCompressSync(Buffer.from('program '.repeat(500)));
+    const file = { url: 'https://programs.test/agent-host.zst', integrity: `sha512-${createHash('sha512').update(made).digest('base64')}`, size: made.length, unpackedSize: 4000, entry: 'grok' };
+    const downloads = new ProgramDownloads({
+      root: path.join(directory, 'programs'),
+      list: { grok: { version: '2.0.0', files: { any: file } } } as Partial<ProgramList> as ProgramList,
+      fetch: async () => new Response(new Uint8Array(made))
+    });
+    downloads.needs(AGENT, ['grok']);
+    await downloads.download(AGENT);
+    expect(await fs.readFile(downloads.entry('grok')!, 'utf8')).toBe('program '.repeat(500));
   });
 
   it('removes what a crash left half unpacked, and earlier versions, as the app starts', async () => {

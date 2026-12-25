@@ -50,7 +50,8 @@ agent sends beside them.
 | `claude-agent-acp` | `claude-agent-acp`, or the bundled adapter through its loader | bridge-specific `--cli --help` delegation identifies the Claude bridge; the bundled one is not probed | `anthropic` | `task-monki/claude-agent-acp-environment@v3` |
 
 Task Monki does not run `npx`, self-update providers, or silently fall back to
-another runtime. Grok is installed by the person. Each profile owns a versioned, exact environment-variable contract for
+another runtime. It downloads Grok and Claude's programs on request
+(`docs/architecture/AGENT_RUNTIME_ARCHITECTURE.md`, Downloads). Each profile owns a versioned, exact environment-variable contract for
 its credentials and supported cloud configuration. Authentication itself
 remains provider-owned. The profile also owns its `TASK_MONKI_*_ACP_BIN`
 executable-override key, so adding a runtime does not require a second central
@@ -102,8 +103,8 @@ session pins stay behind the contract's `claudeCode` field.
 
 Grok's contract uses the folder as both `GROK_HOME`, where Grok Build keeps its
 sign-in (`auth.json`), and `HOME`, where it would read the MCP servers of the
-person's other tools. A plan signs in by
-`grok login --device-auth` (`DEVICE_CODE`); the account is the first line of
+person's other tools. A plan signs in at the address that
+`grok login --device-auth` prints (`BROWSER`), with no code; the account is the first line of
 `grok models`. An added xAI key is checked with xAI's model list
 (`checkKeyByModelList`): a 401 or 403 refuses it, and any other failure leaves
 its first turn to prove it.

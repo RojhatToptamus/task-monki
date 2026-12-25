@@ -61,6 +61,8 @@ import { previewAgentConversation, type PreviewAgentSource } from '../previewAge
 import { previewProposalActions, usePreviewProposal } from '../usePreviewProposal';
 import { PreviewsPage, type PreviewsPageState } from '../PreviewsPage';
 import { SoftwareUpdateNotice } from '../SoftwareUpdateNotice';
+import { ProgramDownloadNotices } from '../ProgramDownloadNotices';
+import { downloadsStore } from '../../api/downloads';
 import type { DetailTab } from '../TaskDetail';
 import type { TaskRef } from '../useTaskActions';
 import { useTaskDeletion } from '../useTaskDeletion';
@@ -424,6 +426,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       const selectedDesignId = selectedDesignIdRef.current;
       if (event.scope.kind === 'DESIGN' || (event.scope.kind === 'TASK' && event.scope.taskId === selectedDesignId)) return;
       if (event.type === 'runtime.updated') runtimeCatalogRefresh.request();
+      if (event.type === 'tool.updated') void refreshExternalToolStatus().catch(() => undefined);
       if (taskDataRefreshPlan(event, { open: false }).board) boardRefresh.request();
     });
     return () => {
@@ -868,9 +871,10 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     ...(error ? { error } : {}),
     repositoryOptions,
     rail: { discourseCount: discourseAttentionCount, showDesigns },
-    railNotice: (
+    railNotice: <>
+      <ProgramDownloadNotices store={downloadsStore(host)} runtimes={runtimeCatalog?.runtimes ?? []} />
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
-    ),
+    </>,
     page: () => <HostContext.Provider value={host}>{previewsPage}</HostContext.Provider>,
     designs: { workspace: designsWorkspace, host },
     discourse: {
@@ -898,13 +902,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       }),
       repositorySetupState,
       setup: {
-        appSettings,
         externalToolStatus,
-        models: enabledRuntimeModels,
-        runtimes: enabledRuntimes,
-        ...(connections ? { connections } : {}),
-        ...(connectionCatalogs ? { connectionCatalogs } : {}),
-        activeConnections,
+        onInstallGit: ops.installGit,
         repositories: snapshot.repositories,
         addingRepository: isAddingRepository,
         onAddRepository: addRepository,
@@ -924,6 +923,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         onDeleteAgentProfile: async (profileId) => {
           setAppSettings(await ops.deleteAgentProfile(profileId));
         },
+        onInstallGit: ops.installGit,
         softwareUpdateState,
         onCheckForSoftwareUpdates: checkForSoftwareUpdates,
         onDownloadSoftwareUpdate: downloadSoftwareUpdate,

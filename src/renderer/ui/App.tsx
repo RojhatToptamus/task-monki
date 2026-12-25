@@ -33,7 +33,9 @@ import { offersTeam, useHubAccount } from './team/useHubAccount';
 import { HubSessionContext, useHubSession, type HubSession } from './team/useHubSession';
 import { applyThemeToRoot, resolveThemePreset, type ThemePreset } from './theme';
 import { useInputModality } from './useInputModality';
-import { OpenConnectionsContext } from './useConnections';
+import { AgentsDialog } from './AgentsDialog';
+import { thisComputerAgents } from './SettingsView';
+import { OpenConnectionsContext, type OpenConnections } from './useConnections';
 import type { TaskPageEffect, TaskRef } from './useTaskActions';
 import { Presence } from './presence';
 
@@ -444,7 +446,10 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     shared.showView('settings');
     shared.setSettingsRequest((request) => ({ section, count: (request?.count ?? 0) + 1 }));
   };
-  const openConnections = () => openSettingsAt('agents');
+  // This computer's agents open over the page; without This computer, Settings has the runners'.
+  const [agentsShown, setAgentsShown] = useState<{ runtimeId?: string | undefined }>();
+  const agentsHere = local?.column ? thisComputerAgents({ ...local.column.settings, host: local.column.host }) : undefined;
+  const openConnections: OpenConnections = (runtimeId) => (agentsHere ? setAgentsShown({ runtimeId }) : openSettingsAt('agents'));
   const openRepositories = () => openSettingsAt('repositories');
   const openNewTask = () => {
     newTaskReturnFocusRef.current = refs.newTaskButtonRef.current;
@@ -512,7 +517,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     }
   };
 
-  const appModalOpen = Boolean(local?.modalOpen || shared.boardEditor);
+  const appModalOpen = Boolean(local?.modalOpen || shared.boardEditor || agentsShown);
   const backgroundModalOpen = appModalOpen || shared.taskModalOpen;
   // While This computer's engine is not ready only its parts say so, under their own heads: its
   // tasks' pages, its own pages and settings, and the lists, where the team's tasks stay usable.
@@ -600,6 +605,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
         />
       ) : null}</Presence>
       {local?.overlays}
+      <Presence>{agentsShown && agentsHere ? (
+        <AgentsDialog local={agentsHere} runtimeId={agentsShown.runtimeId} onClose={() => setAgentsShown(undefined)} />
+      ) : null}</Presence>
       <Presence>{shared.boardEditor ? (
         <BoardEditorModal
           key={shared.boardEditor === 'new' ? 'new' : shared.boardEditor.id}

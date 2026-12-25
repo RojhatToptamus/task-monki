@@ -1641,8 +1641,8 @@ toast, wherever the person is.
 - **The picker** groups by agent, "Codex" and "Claude", each group titled by
   the agent's name alone, offering its active source's models. The agents whose
   source is not connected share one last row, "Connect Claude" for one or
-  "Connect an agent" for several, which opens Settings at Agents (closing New
-  task first). What a source bills is never said in the picker. A
+  "Connect an agent" for several, which opens the agents of Settings › Agents
+  in a dialog over the page, that agent's row open. What a source bills is never said in the picker. A
   choice names no connection. In a composer the model chip leads with Lucide
   `Brain`, and a narrow composer shows that mark alone; a task's Agent property
   leads its name with the `ProviderMark`. With no model chosen, the chip names
@@ -1650,9 +1650,9 @@ toast, wherever the person is.
   chip is not marked red too (6.6).
 - **Whom a turn billed** is said where the account is chosen, in Settings ›
   Agents. New task with nothing to run says "Connect an AI account to start."
-  where Create task waits, and its primary is Go to Settings. A task whose turn
-  failed while its account is signed out offers Go to Settings in place of Retry
-  and Continue, which come back with the sign-in.
+  where Create task waits, and its primary is Connect an agent. A task whose
+  agent is signed out or missing offers that step, such as Connect Codex, in
+  place of Retry and Continue, which come back once the agent can run.
 
 **This computer while its engine is not ready.** Only this computer's
 parts say so, in place, under their own heads: its tasks' pages (with the

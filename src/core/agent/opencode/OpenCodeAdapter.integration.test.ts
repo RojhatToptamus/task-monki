@@ -3905,6 +3905,16 @@ describe('OpenCodeAdapter', () => {
       prompt: fixture.task.prompt,
       settings: SETTINGS
     });
+    const asking = {
+      id: 'msg_unfinished_question', sessionID: session.providerSessionId!, role: 'assistant' as const,
+      parentID: turn.providerTurnId, time: { created: Date.now() }
+    };
+    const thought = {
+      id: 'prt_ended_thought', sessionID: session.providerSessionId!, messageID: asking.id,
+      type: 'reasoning', text: 'The scope is not clear.', time: { start: Date.now(), end: Date.now() }
+    };
+    await fixture.harness.emit({ type: 'message.updated', properties: { info: asking } });
+    await fixture.harness.emit({ type: 'message.part.updated', properties: { part: thought } });
     await fixture.harness.emit({
       type: 'question.asked',
       properties: {
@@ -3932,14 +3942,9 @@ describe('OpenCodeAdapter', () => {
         parts: []
       },
       {
-        info: {
-          id: 'msg_unfinished_question',
-          sessionID: session.providerSessionId!,
-          role: 'assistant',
-          parentID: turn.providerTurnId,
-          time: { created: Date.now() }
-        },
+        info: asking,
         parts: [
+          thought,
           {
             id: 'prt_unfinished_question',
             sessionID: session.providerSessionId!,
@@ -3970,6 +3975,14 @@ describe('OpenCodeAdapter', () => {
       async () => (await fixture.runtime.getRun(run.id))?.status === 'RECOVERY_REQUIRED'
     );
     await fixture.adapter.shutdown();
+
+    // Each start finds the turn still lost, and reads it again on its own server.
+    for (let start = 0; start < 3; start += 1) {
+      const again = createAdapterForFixture(fixture);
+      await again.initialize();
+      expect((await again.preflight()).readiness.canStart).toBe(true);
+      await again.shutdown();
+    }
 
     const replacement = createAdapterForFixture(fixture);
     await expect(replacement.initialize()).resolves.toBeUndefined();

@@ -113,7 +113,6 @@ export const CODEX_RUNTIME_DESCRIPTOR: AgentRuntimeDescriptor = {
   lifecycleScope: 'APPLICATION',
   startupPolicy: 'EAGER',
   billing: { provider: 'OpenAI', plan: 'ChatGPT' },
-  updateCommand: 'codex update',
   ways: [
     { kind: 'chatgpt-plan', way: 'PLAN', signIn: ['BROWSER', 'DEVICE_CODE'] },
     { kind: 'openai-key', way: 'KEY' },
