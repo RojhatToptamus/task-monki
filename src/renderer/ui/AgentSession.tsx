@@ -50,7 +50,6 @@ interface AgentSessionBase {
   plans: AgentPlanRevisionRecord[];
   interactions: InteractionRequestRecord[];
   instructions: TaskInstruction[];
-  /** Why Task Monki's Git outcome blocked the current turn, if it did. */
   steeringSupported: boolean;
   runtimeUnavailable?: string;
   /** The step for that agent: it is connected or downloaded over the conversation. */
