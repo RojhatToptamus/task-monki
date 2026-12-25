@@ -4,43 +4,47 @@ import type { ChatMessage, ChatWaitCause } from '../../../shared/chat';
 import { causeWords } from '../../model/chat/chatThread';
 import { Tooltip } from '../Tooltip';
 import type { ChatHost, GoingBack } from './chatHost';
+import { useChatStep } from './useChatStep';
 
 /**
  * What waits, on one ground with the field: each message under its cause, and beside the cause the
  * one step that ends the wait.
  */
-export function ChatTray({ waiting, chatId, host, agent, time, onEdit, onChooseAgent }: {
+export function ChatTray({ waiting, chatId, host, agent, agentName, time, onEdit, onChooseAgent }: {
   waiting: ReadonlyArray<{ message: ChatMessage; cause: ChatWaitCause }>;
   chatId: string;
   host: ChatHost;
+  /** The agent that works now, or the chosen one. */
   agent: string;
+  agentName(runtimeId: string): string;
   time(at: string): string;
   onEdit(message: ChatMessage): void;
   onChooseAgent(): void;
 }) {
   const { writing } = host;
+  const act = useChatStep();
   let before = '';
   return <>{waiting.map(({ message, cause }) => {
-    const { words, needsPerson } = causeWords(cause, agent, { time });
+    const { words, needsPerson } = causeWords(cause, agentName, agent, { time });
     const first = words !== before;
     before = words;
-    const step = first && writing ? stepFor(cause, { host, chatId, onChooseAgent }) : undefined;
+    const steps = first && writing ? stepsFor(cause, { host, chatId, onChooseAgent, act }) : [];
     return (
       <div key={message.id} className="tm-chat-wait">
         {first ? (
           <div className="tm-chat-wait__cause">
             <span className={needsPerson ? 'tm-chat-needs' : undefined}>{words}</span>
-            {step ? <button type="button" className="outline-button button--sm" onClick={step.act}>{step.label}</button> : null}
+            {steps.map((step) => <button key={step.label} type="button" className="outline-button button--sm" onClick={step.act}>{step.label}</button>)}
           </div>
         ) : null}
         <div className="tm-chat-wait__row">
           <span className="tm-chat-wait__words">{message.sender ? `${message.sender.title}: ` : message.author && !host.mayChange?.(message) ? `${message.author.displayName}: ` : ''}{message.text || 'Files'}</span>
-          {writing && message.needsYes ? <button type="button" className="outline-button button--sm" onClick={() => void writing.allow(message.id)}>Allow</button> : null}
+          {writing && message.needsYes ? <button type="button" className="outline-button button--sm" onClick={() => act(writing.allow(message.id))}>Allow</button> : null}
           {writing && !message.sender && (host.mayChange?.(message) ?? true) ? (
             <Tooltip label="Edit"><button type="button" className="tm-iconbtn" aria-label="Edit" onClick={() => onEdit(message)}><Pencil size={16} aria-hidden="true" /></button></Tooltip>
           ) : null}
           {writing && (host.mayChange?.(message) ?? true) ? (
-            <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => void writing.edit({ id: message.id })}><X size={16} aria-hidden="true" /></button></Tooltip>
+            <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => act(writing.edit({ id: message.id }))}><X size={16} aria-hidden="true" /></button></Tooltip>
           ) : null}
         </div>
       </div>
@@ -48,14 +52,16 @@ export function ChatTray({ waiting, chatId, host, agent, time, onEdit, onChooseA
   })}</>;
 }
 
-function stepFor(cause: ChatWaitCause, context: { host: ChatHost; chatId: string; onChooseAgent(): void }): { label: string; act(): void } | undefined {
-  const { host, chatId, onChooseAgent } = context;
+/** What ends the wait: the step its cause asks for, and Resume for one who took it elsewhere. */
+function stepsFor(cause: ChatWaitCause, context: { host: ChatHost; chatId: string; onChooseAgent(): void; act(work: Promise<unknown>): void }): Array<{ label: string; act(): void }> {
+  const { host, chatId, onChooseAgent, act } = context;
   const writing = host.writing!;
-  if (cause.kind === 'CAPACITY') return { label: 'Start now', act: () => void writing.startNow(chatId) };
-  if (cause.kind !== 'PAUSED') return undefined;
-  if (cause.pause?.cause === 'SIGNED_OUT' && host.signIn) return { label: 'Sign in', act: host.signIn };
-  if (cause.pause?.cause === 'LIMIT') return { label: 'Use another agent', act: onChooseAgent };
-  return { label: 'Resume', act: () => void writing.resume(chatId) };
+  if (cause.kind === 'CAPACITY') return [{ label: 'Start now', act: () => act(writing.startNow(chatId)) }];
+  if (cause.kind !== 'PAUSED') return [];
+  const resume = { label: 'Resume', act: () => act(writing.resume(chatId)) };
+  if (cause.pause?.cause === 'SIGNED_OUT' && host.signIn) return [{ label: 'Sign in', act: host.signIn }, resume];
+  if (cause.pause?.cause === 'LIMIT') return [{ label: 'Use another agent', act: onChooseAgent }, resume];
+  return [resume];
 }
 
 /** Before old words are sent again: what goes to an older version, and whether the files go back too. */

@@ -382,7 +382,8 @@ function Questions({ request: record, answer, enabled, respond, card, agentDecid
         <span><span>{option.label}</span>{option.description ? <small>{option.description}</small> : null}</span>
         {index < QUICK_KEYS ? <kbd aria-hidden="true">{IS_MAC ? '⌘' : 'Ctrl+'}{index + 1}</kbd> : null}
       </button>
-    ))}</>;
+    ))}
+    {agentDecides && only!.isOther ? <button type="button" className="tm-chat-choice" disabled={!enabled} onClick={() => choose('Decide for me')}><span>Decide for me</span></button> : null}</>;
   }
   // One open question without choices is answered in the field below.
   if (only && !only.options?.length) return null;

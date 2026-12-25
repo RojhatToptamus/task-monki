@@ -187,6 +187,10 @@ describe('several questions', () => {
     await click('Decide the rest');
     expect(onRespond.mock.lastCall![1]).toMatchObject({ answers: { 'question-1': ['Everyone'], 'question-2': ['Decide for me'] } });
     document.body.replaceChildren();
+    const one = show([makeQuestionRequest([{ question: 'For whom?', options }])], { agentDecides: true });
+    await click('Decide for me');
+    expect(one.onRespond.mock.lastCall![1]).toMatchObject({ answers: { 'question-1': ['Decide for me'] } });
+    document.body.replaceChildren();
     show([makeQuestionRequest([{ question: 'For whom?', options }, { question: 'Which flow?', options, isOther: false }])], { agentDecides: true });
     expect(screen.queryByRole('button', { name: /^Decide/u })).toBeNull();
   });

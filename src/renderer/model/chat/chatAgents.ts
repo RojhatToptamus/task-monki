@@ -136,9 +136,10 @@ export function withModel(catalog: AgentCatalog, current: AgentExecutionSettings
   delete next.connectionId;
   if (choice.runtimeId === current.runtimeId) return next;
   const presets = accessPresets(catalog, choice.runtimeId);
-  const wanted = inferAgentPermissionMode(current);
-  const preset = matchingExecutionPolicyPreset(presets, current) ??
-    presets.find((candidate) => inferAgentPermissionMode(settingsForExecutionPolicyPreset(candidate)) === wanted) ??
+  // The access that reads the same to the person, whatever each agent calls it.
+  const wanted = accessWords(current, acceptsEdits(accessPresets(catalog, current.runtimeId ?? '')));
+  const preset = presets.find((candidate) => accessWords(settingsForExecutionPolicyPreset(candidate), acceptsEdits(presets)) === wanted) ??
+    matchingExecutionPolicyPreset(presets, current) ??
     presets.find((candidate) => candidate.sandbox !== 'DANGER_FULL_ACCESS' && candidate.repositoryMutation === 'ALLOW') ?? presets[0];
   return preset ? { ...next, ...settingsForExecutionPolicyPreset(preset, { networkAccess: current.networkAccess }) } : next;
 }
@@ -151,6 +152,11 @@ function accessPresets(catalog: Pick<AgentCatalog, 'runtimes'>, runtimeId: strin
   return catalog.runtimes.find((runtime) => runtime.preflight.runtime.id === runtimeId)?.preflight.capabilities.executionPolicy.presets ?? [];
 }
 
+/** Whether the agent can take edits without asking, which is what "Can edit" says then. */
+function acceptsEdits(presets: readonly AgentExecutionPolicyPreset[]): boolean {
+  return presets.some((preset) => preset.approvalPolicy === 'auto-accept-edits');
+}
+
 export interface AccessChoice {
   key: string;
   label: string;
@@ -161,7 +167,7 @@ export interface AccessChoice {
 /** What the agent may do in this chat, in the person's words: only what the agent offers. */
 export function accessChoices(catalog: Pick<AgentCatalog, 'runtimes'>, settings: AgentExecutionSettings): AccessChoice[] {
   const presets = accessPresets(catalog, settings.runtimeId ?? '');
-  const accepts = presets.some((preset) => preset.approvalPolicy === 'auto-accept-edits');
+  const accepts = acceptsEdits(presets);
   const current = matchingExecutionPolicyPreset(presets, settings);
   const seen = new Set<string>();
   return presets.flatMap((preset) => {

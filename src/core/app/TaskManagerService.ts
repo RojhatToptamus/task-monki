@@ -7171,8 +7171,8 @@ function chatPauseAfter(run: RunRecord): Omit<ChatPause, 'at'> {
   const words = failure?.detail ? { detail: failure.detail } : {};
   switch (failure?.cause) {
     case 'STOPPED': return { cause: 'STOPPED' };
-    case 'LIMIT': return { cause: 'LIMIT', ...words, ...(failure.until ? { until: failure.until } : {}) };
-    case 'SIGNED_OUT': return { cause: 'SIGNED_OUT', ...words };
+    case 'LIMIT': return { cause: 'LIMIT', runtimeId: run.runtimeId, ...words, ...(failure.until ? { until: failure.until } : {}) };
+    case 'SIGNED_OUT': return { cause: 'SIGNED_OUT', runtimeId: run.runtimeId, ...words };
     case 'APP_CLOSED': return { cause: 'APP_CLOSED' };
     default: return { cause: 'FAILED', ...words };
   }

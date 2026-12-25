@@ -14,6 +14,7 @@ import { ChatContext, type ChatViewContext } from './chatContext';
 import { AsideNote, ChatTurnView, PersonMessage } from './ChatTurnView';
 import { ChatTray, GoingBackStrip, KeptMessages } from './ChatTray';
 import { questionInField, RequestCard } from './RequestCard';
+import { useChatStep } from './useChatStep';
 import { useThreadScroll } from './useThreadScroll';
 
 /** Two presses of Escape within this time stop the agent. */
@@ -178,7 +179,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
 
   // What waits, held, is the next step then: one button for it is enough.
   const held = thread.waiting.some(({ message }) => message.held);
-  const continueWork = useCallback(() => void writing?.send({ chatId, id: crypto.randomUUID(), text: 'Continue' }), [writing, chatId]);
+  const act = useChatStep();
+  const continueWork = useCallback(() => act(writing?.send({ chatId, id: crypto.randomUUID(), text: 'Continue' }), 'The message was not sent.'), [act, writing, chatId]);
   const chooseAgent = useCallback(() => field.current?.openModels(), []);
   const context = useMemo<ChatViewContext>(() => ({
     host, chatId, side: !main, agentName: nameOf, attachments: detail.attachments, time, hold,
@@ -215,7 +217,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     props.onSubjectSent?.();
     props.quoted?.onSent();
   };
-  const stop = () => void writing?.stop(chatId).catch(() => undefined);
+  const stop = () => act(writing?.stop(chatId), 'The agent could not be stopped.');
   const stopping = thread.turn?.run.status === 'INTERRUPTING';
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
@@ -271,7 +273,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
             <div className="tm-chat__column">
               {stuck && writing ? (
                 <div className="tm-chat-note"><span>{agent} does not stop.</span>
-                  <button type="button" className="tm-chat-step" onClick={() => void writing.stop(chatId, { force: true })}>End it</button></div>
+                  <button type="button" className="tm-chat-step" onClick={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>End it</button></div>
               ) : null}
               {props.above}
               {thread.requests.length ? (
@@ -280,18 +282,22 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                   onRespond={async (request, decision, reason) => {
                     await writing?.answer(request, decision);
                     // The reason stands in the chat, and is the next thing the agent reads after the refusal.
-                    if (reason) await writing?.send({ chatId, id: crypto.randomUUID(), text: reason });
+                    // One that was not sent stays in the field: the No itself was taken.
+                    if (reason) act(writing?.send({ chatId, id: crypto.randomUUID(), text: reason }).catch((caught: unknown) => {
+                      host.onDraft(chatId, reason);
+                      throw caught;
+                    }), 'Your reason was not sent.');
                     field.current?.focus();
                   }} />
               ) : null}
               <div className="tm-chat-stack">
                 {back?.going ? <GoingBackStrip going={back.going} restore={back.restore} onRestore={(restore) => setBack({ ...back, restore })} />
-                  : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id)} chatId={chatId} host={host} agent={agent} time={time} onEdit={edit} onChooseAgent={chooseAgent} />}
+                  : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id)} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} onEdit={edit} onChooseAgent={chooseAgent} />}
                 {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
                 {writing ? (
                   <ChatField ref={field} host={host} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
                     placeholder={question ? 'Or write your own answer' : main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat'}
-                    settings={settings} onSettings={(next: AgentExecutionSettings) => void host.update({ chatId, settings: next })}
+                    settings={settings} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
                     {...(detail.chatDrafts[chatId] ? { draftFiles: detail.chatDrafts[chatId] } : {})}
                     working={thread.working} choosesWhen={thread.working && !back && !editing && thread.requests.length === 0} agent={agent}
                     withAccess={main && task.kind !== 'TALK'} withEffort={main}
@@ -299,11 +305,11 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                     {...(back || editing ? { after: <button type="button" className="ghost-button button--sm" onClick={back ? leaveBack : leaveEdit}>Cancel</button> } : {})}
                     {...(lastWords ? { lastWords } : {})}
                     onSend={send} onStop={stop}
-                    onOwnCommand={(name) => { if (name === 'clear') void host.update({ chatId, fresh: true }); }} />
+                    onOwnCommand={(name) => { if (name === 'clear') act(host.update({ chatId, fresh: true })); }} />
                 ) : props.foot ?? null}
               </div>
               {chat.fresh ? <p className="tm-chat-note tm-chat-note--under"><span>The next message starts without the earlier words.</span>
-                <button type="button" className="tm-chat-step" onClick={() => void host.update({ chatId, fresh: false })}>Keep them</button></p> : null}
+                <button type="button" className="tm-chat-step" onClick={() => act(host.update({ chatId, fresh: false }))}>Keep them</button></p> : null}
             </div>
             <Tooltip label="Go to the end" side="top">
               <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><ArrowDown size={16} aria-hidden="true" /></button>

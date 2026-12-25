@@ -146,11 +146,13 @@ export class ChatTurns implements ChatTurnPort {
   }
 
   async start(chat: Chat, message: ChatMessage, stopped: () => boolean): Promise<RunRecord> {
+    let runtimeId: string | undefined;
     try {
       const chosen = message.settings ?? chat.settings;
       const known = await this.requireTask(chat.taskId);
+      runtimeId = chosen?.runtimeId ?? known.runtimeId;
       // Outside the task's lock: the program's own start needs the lock that the turn takes next.
-      await this.options.awaitProgram(chosen?.runtimeId ?? known.runtimeId, chosen?.connectionId ?? known.agentSettings?.connectionId);
+      await this.options.awaitProgram(runtimeId, chosen?.connectionId ?? known.agentSettings?.connectionId);
       const run = await this.options.withTask(chat.taskId, START_LABEL, async () => {
         if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
         const task = await this.requireTask(chat.taskId);
@@ -163,7 +165,7 @@ export class ChatTurns implements ChatTurnPort {
       if (error instanceof ChatStartDeferred || error instanceof ChatDeliveryUnknown) throw error;
       // Its place was taken meanwhile: the message keeps waiting for the next one.
       if (error instanceof TurnCapacityError) throw new ChatStartDeferred();
-      if (error instanceof ConnectionRefusedError) throw new ChatStartDeferred({ cause: 'SIGNED_OUT', detail: error.message });
+      if (error instanceof ConnectionRefusedError) throw new ChatStartDeferred({ cause: 'SIGNED_OUT', detail: error.message, ...(runtimeId ? { runtimeId } : {}) });
       if (error instanceof AgentMutationAmbiguousError || (error instanceof AgentRuntimeDeliveryError && error.delivery === 'AMBIGUOUS')) {
         throw new ChatDeliveryUnknown(error.message);
       }

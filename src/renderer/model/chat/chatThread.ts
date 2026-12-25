@@ -260,7 +260,9 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
 }
 
 /** The words of a cause above the field, with the agent's name where it is about the agent. */
-export function causeWords(cause: ChatWaitCause, agent: string, options: { time(at: string): string }): { words: string; needsPerson: boolean } {
+export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => string, agent: string, options: { time(at: string): string }): { words: string; needsPerson: boolean } {
+  // Who ran into it can be another agent than the one chosen since.
+  const stopped = cause.kind === 'PAUSED' && cause.pause?.runtimeId ? nameOf(cause.pause.runtimeId) : agent;
   switch (cause.kind) {
     case 'AFTER_TURN':
     case 'EARLIER':
@@ -271,8 +273,8 @@ export function causeWords(cause: ChatWaitCause, agent: string, options: { time(
     case 'REVIEW': return { words: 'After the review', needsPerson: false };
     case 'CAPACITY': return { words: `${pluralize(cause.working, 'agent')} ${cause.working === 1 ? 'works' : 'work'} now`, needsPerson: false };
     case 'PAUSED': switch (cause.pause?.cause) {
-      case 'SIGNED_OUT': return { words: `${agent} is signed out`, needsPerson: true };
-      case 'LIMIT': return { words: cause.pause.until ? `${agent}’s limit ends at ${options.time(cause.pause.until)}` : `${agent} reached its limit`, needsPerson: true };
+      case 'SIGNED_OUT': return { words: `${stopped} is signed out`, needsPerson: true };
+      case 'LIMIT': return { words: cause.pause.until ? `${stopped}’s limit ends at ${options.time(cause.pause.until)}` : `${stopped} reached its limit`, needsPerson: true };
       case 'APP_CLOSED': return { words: 'Task Monki was closed', needsPerson: false };
       case 'FAILED': return { words: 'Held after the failure', needsPerson: false };
       default: return { words: 'Paused', needsPerson: false };

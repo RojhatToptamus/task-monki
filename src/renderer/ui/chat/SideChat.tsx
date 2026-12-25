@@ -11,6 +11,7 @@ import { useSideSheetExpansion } from '../TaskSidePanel';
 import { Tooltip } from '../Tooltip';
 import type { ChatHost } from './chatHost';
 import { ChatView, type ChatViewHandle } from './ChatView';
+import { useChatStep } from './useChatStep';
 
 /**
  * A chat beside the page: it reads and answers with the memory of the main chat and never changes
@@ -39,6 +40,7 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, o
 }) {
   const root = useRef<HTMLElement>(null);
   const view = useRef<ChatViewHandle>(null);
+  const act = useChatStep();
   const sheet = useSideSheetExpansion();
   const closeOrCollapse = () => (sheet.expanded ? sheet.setExpanded(false, false) : onClose());
   useDialogFocusBoundary({ dialogRef: root, fallbackReturnFocusRef: returnFocusRef, trapFocus: false, busy: false, onClose: closeOrCollapse, active: !docked });
@@ -73,7 +75,7 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, o
                 id: 'delete', label: 'Delete this side chat', danger: true, onSelect: () => {
                   const next = others.find((other) => other.id !== chat.id);
                   onChat(next?.id);
-                  void host.removeChat(chat.id);
+                  act(host.removeChat(chat.id));
                 }
               }] : [])
             ]} />

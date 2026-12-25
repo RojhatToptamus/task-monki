@@ -10,10 +10,12 @@ import {
 import type { ChatRecords } from '../../model/chat/chatThread';
 import { ChatView, type ChatViewProps } from './ChatView';
 import type { ChatHost } from './chatHost';
+import { NotifyProvider } from '../NotifyContext';
 
 afterEach(() => vi.useRealTimers());
 
 const render = renderWithHost(testHost({}));
+const notify = vi.fn();
 const task = makeTaskRecord();
 const run = (overrides: Partial<RunRecord> = {}) => makeRunRecord({ chatId: task.id, providerTurnId: 'turn-1', ...overrides });
 const opened = makeChatMessage({ runId: 'run-1', text: 'Round the total.' });
@@ -28,7 +30,9 @@ const answered = (overrides: Partial<ChatRecords> = {}) => makeChatRecords({
 function show(detail: ChatRecords, { host: overrides = {}, draft, ...props }: Partial<Omit<ChatViewProps, 'host'>> & { host?: Partial<ChatHost>; draft?: string } = {}) {
   const host: TestChatHost = testChatHost(overrides);
   const page = (records: ChatRecords) => (
-    <ChatPageHost host={host} {...(draft ? { drafts: { [task.id]: draft } } : {})}>{(kept) => <ChatView detail={records} chatId={task.id} host={kept} label="Chat" {...props} />}</ChatPageHost>
+    <NotifyProvider value={notify}>
+      <ChatPageHost host={host} {...(draft ? { drafts: { [task.id]: draft } } : {})}>{(kept) => <ChatView detail={records} chatId={task.id} host={kept} label="Chat" {...props} />}</ChatPageHost>
+    </NotifyProvider>
   );
   const view = render(page(detail));
   return { host, writing: host.writing, read: (records: ChatRecords) => view.rerender(page(records)) };
@@ -113,18 +117,25 @@ describe('the messages that wait above the field', () => {
     expect(writing.edit).toHaveBeenCalledExactlyOnceWith({ id: later.id });
   });
 
-  it('are resumed by the person after a stop, a failure or a restart', async () => {
+  it('are resumed by the person after a stop, a failure or a restart, and a refusal says why', async () => {
     const { writing } = show(held({ cause: 'STOPPED', at: task.createdAt }));
+    writing.resume.mockRejectedValueOnce(new Error('Another turn is starting.'));
     await click('Resume');
-    expect(writing.resume).toHaveBeenCalledExactlyOnceWith(task.id);
+    expect(notify).toHaveBeenCalledWith('Another turn is starting.', 'error', undefined);
+    await click('Resume');
+    expect(writing.resume).toHaveBeenCalledTimes(2);
   });
 
   it('lead to the step that ends the wait where resuming alone would fail again', async () => {
     const signIn = vi.fn();
-    show(held({ cause: 'SIGNED_OUT', at: task.createdAt }), { host: { signIn } });
-    expect(screen.getByText('Codex is signed out')).toBeTruthy();
+    const { writing } = show(held({ cause: 'SIGNED_OUT', runtimeId: 'claude-agent-acp', at: task.createdAt }), { host: { signIn } });
+    // The one that stopped is named, not the one chosen since.
+    expect(screen.getByText('Claude is signed out')).toBeTruthy();
     await click('Sign in');
     expect(signIn).toHaveBeenCalledOnce();
+    // Signed in elsewhere, or with another agent chosen, the person lets them go.
+    await click('Resume');
+    expect(writing.resume).toHaveBeenCalledExactlyOnceWith(task.id);
   });
 
   it('can start at once where only the agents of other tasks hold them back, which the host alone knows', async () => {
@@ -313,6 +324,16 @@ describe('what the agent asks', () => {
     expect(writing.answer).toHaveBeenCalledExactlyOnceWith(request, { interactionType: 'COMMAND_APPROVAL', action: 'DECLINE' });
     expect(writing.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: 'Use pnpm here.' }));
     expect(writing.answer.mock.invocationCallOrder[0]).toBeLessThan(writing.send.mock.invocationCallOrder[0]!);
+  });
+
+  it('stays refused where only the reason was not sent, which then stands in the field', async () => {
+    const { writing } = show(working({ interactionRequests: [makeInteractionRequest()] }));
+    writing.send.mockRejectedValueOnce(new Error('The runner is away.'));
+    await click('No, because…');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reason' }), { target: { value: 'Use pnpm here.' } });
+    await click('Send no');
+    expect(notify).toHaveBeenCalledWith('The runner is away.', 'error', undefined);
+    expect(field().value).toBe('Use pnpm here.');
   });
 });
 

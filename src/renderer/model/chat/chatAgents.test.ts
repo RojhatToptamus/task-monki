@@ -97,6 +97,16 @@ describe('what the next turn runs with', () => {
   });
 });
 
+it('keeps the access that reads the same to the person when another agent takes over', () => {
+  for (const [from, to] of [[CLAUDE_ID, { runtimeId: 'codex', model: 'gpt-5.5' }], ['codex', { runtimeId: CLAUDE_ID, model: 'opus' }]] as const) {
+    for (const label of ['Can edit', 'Full access']) {
+      const chosen = accessChoices(catalog, { runtimeId: from }).find((choice) => choice.label === label)!;
+      const next = withModel(catalog, { runtimeId: from, ...chosen.settings }, to);
+      expect(accessChoices(catalog, next).find((choice) => choice.selected)?.label).toBe(label);
+    }
+  }
+});
+
 it('offers only the access the agent has, each once, and marks the one in use', () => {
   const codex = accessChoices(catalog, { runtimeId: 'codex', sandbox: 'READ_ONLY', approvalPolicy: 'never', approvalsReviewer: 'user', networkAccess: false });
   expect(codex.map((choice) => choice.label)).toEqual(['Can read', 'Can edit, never asks', 'Can edit', 'Can edit, a reviewer approves', 'Full access']);

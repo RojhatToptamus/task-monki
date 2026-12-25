@@ -1430,7 +1430,7 @@ export function validateChat(chat: Record<string, unknown>): void {
   if (chat.pause !== undefined) {
     const pause = persistedRecord(chat.pause, collection);
     enumField(pause, 'cause', ['STOPPED', 'FAILED', 'SIGNED_OUT', 'LIMIT', 'APP_CLOSED'] as const, collection);
-    optionalStrings(pause, collection, ['detail']);
+    optionalStrings(pause, collection, ['detail', 'runtimeId']);
     optionalTimestamp(pause, 'until', collection);
     timestamp(pause, 'at', collection);
   }

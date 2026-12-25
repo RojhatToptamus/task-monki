@@ -22,6 +22,7 @@ import { ChatView } from './ChatView';
 import { NewChat } from './NewChat';
 import { SideChat } from './SideChat';
 import { TaskStart } from './TaskStart';
+import { useChatStep } from './useChatStep';
 import { useChatList } from './useChatList';
 
 /** Below this width the list floats over the chat; below the second one a side chat takes the list's place. */
@@ -122,6 +123,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
   const effect = useCallback((asked: TaskPageEffect) => (asked.kind === 'open' ? onPlace({ taskId: asked.taskId }) : onEffect(asked)), [onEffect, onPlace]);
   const { chat, modal } = useTaskActions(client, taskId, { read, ...(detail ? { detail } : {}), ...(records ? { records } : {}), onEffect: effect, fallbackFocus, covered: false });
   const step = useAction<'task' | 'start'>();
+  const act = useChatStep();
   const [renaming, setRenaming] = useState(false);
   const sideToggle = useRef<HTMLButtonElement>(null);
   const task = detail?.task;
@@ -139,7 +141,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
       {listToggle}
       {renaming ? (
         <input className="tm-chats__name" aria-label="Name" defaultValue={task.title} autoFocus maxLength={200} onFocus={(event) => event.target.select()}
-          onBlur={(event) => void rename(event.target.value)}
+          onBlur={(event) => act(rename(event.target.value))}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.currentTarget.blur();
             if (event.key === 'Escape') { event.stopPropagation(); setRenaming(false); }
@@ -148,7 +150,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
       <ActionMenu label="More" tooltip="More" trigger={<Ellipsis size={16} aria-hidden="true" />} align="start" items={[
         { id: 'rename', label: 'Rename', onSelect: () => setRenaming(true) },
         ...(talk ? [] : [{ id: 'open', label: 'Open task', onSelect: () => onOpenTask(taskId) }]),
-        { id: 'clear', label: 'Start the next message fresh', onSelect: () => void chat?.update({ chatId: taskId, fresh: true }) }
+        { id: 'clear', label: 'Start the next message fresh', onSelect: () => act(chat?.update({ chatId: taskId, fresh: true })) }
       ]} />
       <span className="tm-chats__repo">{repositoryName(task.repositoryId)}</span>
       <span className="tm-chat-tools__space" />

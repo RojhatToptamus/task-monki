@@ -13,6 +13,7 @@ import { Tooltip } from '../Tooltip';
 import { UserInputSummary } from '../UserInputSummary';
 import { TurnDiff } from './TurnDiff';
 import { useBilledTo } from '../billingReader';
+import { useChatStep } from './useChatStep';
 import { useClock } from './useClock';
 import { WorkingMark } from './WorkingMark';
 import { OpenLine, useChatContext } from './chatContext';
@@ -56,6 +57,7 @@ function Words({ text, from }: { text: string; from?: string }) {
 /** What the person wrote, or an agent of another chat, with what it still says of its delivery. */
 export function PersonMessage({ message, from, starting = false }: { message: ChatMessage; from?: string; starting?: boolean }) {
   const { host, attachments, onEditFrom, chatId } = useChatContext();
+  const act = useChatStep();
   const files = attachments.filter((file) => message.attachmentIds?.includes(file.id));
   const status = starting ? undefined : messageStatus(message);
   const unsent = message.state === 'NOT_SENT' || message.state === 'NOT_KNOWN';
@@ -84,8 +86,8 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
           {status}{message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}
         </span> : null}
         {unsent && writing ? <>
-          <button type="button" className="tm-chat-step" onClick={() => void writing.resend(message.id)}>Send again</button>
-          <button type="button" className="tm-chat-step" onClick={() => void writing.edit({ id: message.id }).then(() => host.onDraft(chatId, message.text))}>Edit</button>
+          <button type="button" className="tm-chat-step" onClick={() => act(writing.resend(message.id))}>Send again</button>
+          <button type="button" className="tm-chat-step" onClick={() => act(writing.edit({ id: message.id }).then(() => host.onDraft(chatId, message.text)))}>Edit</button>
         </> : null}
         {!status && !starting && words ? <span className="tm-chat-me__acts">
           {onEditFrom && writing?.versions ? (
@@ -114,6 +116,7 @@ function Part({ part, run, request }: { part: ChatPart; run: RunRecord; request?
 
 function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> }) {
   const { host } = useChatContext();
+  const act = useChatStep();
   return (
     <div className="tm-chat-me">
       <h3 className={part.from ? 'tm-chat-me__from' : 'tm-visually-hidden'}>{part.from ?? 'You'}</h3>
@@ -121,7 +124,7 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
       <div className="tm-chat-me__under">
         {part.status ? <span role="status">{part.status}</span> : <span className="tm-chat-me__acts"><CopyButton text={part.text} label="Copy" /></span>}
         {part.status === 'Perhaps not received' && part.messageId && host.writing ? (
-          <button type="button" className="tm-chat-step" onClick={() => void host.writing!.resend(part.messageId!)}>Send again</button>
+          <button type="button" className="tm-chat-step" onClick={() => act(host.writing!.resend(part.messageId!))}>Send again</button>
         ) : null}
       </div>
     </div>
@@ -188,6 +191,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
  */
 function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: boolean }) {
   const { host, time, onContinue, onChooseAgent, onBranch, answerStep } = useChatContext();
+  const act = useChatStep();
   const [shown, setShown] = useState<'output' | 'files'>();
   const outputId = useId();
   const filesId = useId();
@@ -211,7 +215,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
               </>
                 : answer ? <span className="tm-chat-end__acts">
                   <CopyButton text={answer} label="Copy the answer" />
-                  {branch ? <Tooltip label="Branch into a new task"><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" onClick={() => void onBranch(run.id)}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
+                  {branch ? <Tooltip label="Branch into a new task"><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" onClick={() => act(onBranch(run.id), 'The branch could not be made.')}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
                 </span> : null}
         </span>
         {!working && answer && answerStep ? answerStep(answer) : null}
@@ -251,11 +255,12 @@ function LiveOutput({ id, open, output }: { id: string; open: boolean; output?: 
 
 export function AsideNote({ count, version }: { count: number; version: string }) {
   const { host } = useChatContext();
+  const act = useChatStep();
   const versions = host.writing?.versions;
   return (
     <div className="tm-chat-note">
       <span>{pluralize(count, 'message')} in an older version</span>
-      {versions ? <button type="button" className="tm-chat-step" onClick={() => void versions.returnTo(version)}><RotateCcw size={13} aria-hidden="true" />Return to it</button> : null}
+      {versions ? <button type="button" className="tm-chat-step" onClick={() => act(versions.returnTo(version))}><RotateCcw size={13} aria-hidden="true" />Return to it</button> : null}
     </div>
   );
 }
