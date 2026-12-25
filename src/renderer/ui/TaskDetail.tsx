@@ -1468,6 +1468,8 @@ export function TaskDetail(props: TaskDetailProps) {
     }
   };
 
+  const mainChat = props.detail?.chats.find((candidate) => candidate.id === task.id);
+  const chatOrigin = mainChat?.cameFrom;
   // The task's request is the first message of its chat, with its files.
   const startWork = () => tell(taskGoal(task), task.initialAttachmentIds?.length ? { attachmentIds: task.initialAttachmentIds } : {});
   const primaryAction = getPrimaryAction({
@@ -2262,8 +2264,6 @@ export function TaskDetail(props: TaskDetailProps) {
   // (rendered into this slot by the Preview).
   // What the driver pointed at in the preview goes with their next message.
   const pointed = team && drives && team.preview.window.pointed ? { element: team.preview.window.pointed, onDismiss: team.preview.onDismissPointed } : undefined;
-  const mainChat = detail?.chats.find((candidate) => candidate.id === task.id);
-  const chatOrigin = mainChat?.cameFrom;
   const conflictNotices = mainChat?.conflicts?.map((conflict) => (
     <div key={conflict.chatId} className="tm-chat-conflict" role="status">
       <span><span className="tm-chat-needs">Conflicts with {conflict.title}</span> in <span className="tm-mono">{conflict.files.slice(0, 2).join(', ')}</span>{conflict.files.length > 2 ? ` and ${conflict.files.length - 2} more` : ''}</span>
