@@ -203,7 +203,7 @@ With scoped filesystem access, shell discovery such as `command -v node` can
 fail even when Codex permits a command that invokes Node. Tool verification must
 observe the actual command result, not infer availability from that lookup.
 Shared read-only turns (agent reviews, reviewer and side questions, prompt
-refinement, Preview recipe generation and Discourse) additionally isolate home
+refinement and Preview recipe generation) additionally isolate home
 and XDG configuration inside their working directory. Their task checkout roots,
 including a side question's read-only snapshot, which is a registered worktree
 of the same repository, get the validated common Git directory read-only;
@@ -224,7 +224,7 @@ Multi-agent V1/V2 and memories are disabled in both configurations. Runtime
 discovery proves the custom-profile surface with a disposable ephemeral thread
 before selecting a Codex binary.
 
-Review, prompt refinement, the Preview agent, and Discourse use Task Monki's
+Review, Ask, prompt refinement, and the Preview agent use Task Monki's
 read-only policy.
 A Full access implementation selection does not make a review unrestricted.
 The review uses the isolated read-only profile plus the validated Git common directory.
@@ -237,10 +237,10 @@ Attachment reads need no separate permission escalation or path expansion flow.
 Before each read-only thread starts or resumes, the adapter finds each enabled
 MCP server and disables it in that thread. If discovery fails, the turn does not start.
 
-Codex review, prompt refinement, Preview agent turns, and Discourse use ordinary
+Codex review, Ask, prompt refinement, and Preview agent turns use ordinary
 `turn/start` requests.
 The adapter does not expose separate review or refinement workflow methods.
-For review, prompt refinement, and Discourse, `AgentOrchestrator` records
+For review, Ask, and prompt refinement, `AgentOrchestrator` records
 repository state before delivery. It compares that state after terminal output
 and fails a changed or unreadable turn. Task Monki leaves detected repository
 changes in place as evidence. Preview agent turns run in the task worktree as
@@ -415,7 +415,7 @@ availability because the detail owns the compact cross-task route catalog.
 The browser uses polling only while its EventSource connection is unavailable;
 native EventSource reconnect remains active, and a reopened stream stops the
 poller.
-Only direct-render events such as Preview recipe progress and Discourse deltas
+Only direct-render events, such as a Design's progress and the agent's own words,
 retain their bounded payloads in the client event projection.
 
 ## Settings
@@ -556,8 +556,8 @@ Codex protocol detail:
   thread and turn settings as other ordinary Codex turns.
 - Prompt refinement requests `ephemeral: true`. The adapter checks the returned
   flag before it sends a prompt. These disposable threads do not retain Codex
-  rollout history. Tasks, Designs, Preview conversations, reviews, and Discourse
-  keep persistent threads for continuation.
+  rollout history. Tasks, Designs, Preview conversations, reviews, and questions in
+  Ask keep persistent threads.
   Ephemeral threads retain the same model, permissions, and cancellation rules.
 
 Disposable turns still use Task Monki's runtime records during execution.

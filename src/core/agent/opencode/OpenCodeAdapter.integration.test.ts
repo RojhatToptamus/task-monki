@@ -731,11 +731,7 @@ describe('OpenCodeAdapter', () => {
       modelSettings: SETTINGS,
       clientOperationId: 'runtime-context'
     });
-    const owner = {
-      kind: 'DISCOURSE' as const,
-      conversationId: 'conversation-1',
-      stableParticipantId: 'participant-1'
-    };
+    const owner = { kind: 'PROMPT_REFINEMENT' as const, requestId: 'request-1' };
     expect(context.modelSettings.approvalPolicy).toBe('NEVER');
     const session = await fixture.runtimeStore.createSession({
       id: 'runtime-session',
@@ -761,17 +757,10 @@ describe('OpenCodeAdapter', () => {
     let run = await fixture.runtimeStore.createRun({
       id: 'runtime-run',
       owner,
-      scope: {
-        kind: 'DISCOURSE',
-        conversationId: 'conversation-1',
-        waveId: 'wave-1',
-        jobId: 'job-1',
-        contextSnapshotId: 'snapshot-1',
-        attemptId: 'attempt-1'
-      },
+      scope: owner,
       sessionId: session.id,
       sessionAccessEpoch: 1,
-      purpose: 'DISCOURSE_ANSWER',
+      purpose: 'PROMPT_REFINEMENT',
       generationKey: 'runtime-generation',
       clientOperationId: 'runtime-run-create',
       requestedSettings: context.modelSettings,
@@ -5925,16 +5914,7 @@ async function createOwnerNeutralRuntimeFixture(
     clientOperationId: 'runtime-context-denial',
     attachments
   });
-  const owner = withAttachment
-    ? {
-        kind: 'PROMPT_REFINEMENT' as const,
-        requestId: 'refinement-attachment'
-      }
-    : {
-        kind: 'DISCOURSE' as const,
-        conversationId: 'conversation-denial',
-        stableParticipantId: 'participant-denial'
-      };
+  const owner = { kind: 'PROMPT_REFINEMENT' as const, requestId: 'refinement-denial' };
   const session = await fixture.runtimeStore.createSession({
     id: 'runtime-session-denial',
     owner,
@@ -5959,19 +5939,10 @@ async function createOwnerNeutralRuntimeFixture(
   let run = await fixture.runtimeStore.createRun({
     id: 'runtime-run-denial',
     owner,
-    scope: withAttachment
-      ? { kind: 'PROMPT_REFINEMENT', requestId: 'refinement-attachment' }
-      : {
-          kind: 'DISCOURSE',
-          conversationId: 'conversation-denial',
-          waveId: 'wave-denial',
-          jobId: 'job-denial',
-          contextSnapshotId: 'snapshot-denial',
-          attemptId: 'attempt-denial'
-        },
+    scope: owner,
     sessionId: session.id,
     sessionAccessEpoch: 1,
-    purpose: withAttachment ? 'PROMPT_REFINEMENT' : 'DISCOURSE_ANSWER',
+    purpose: 'PROMPT_REFINEMENT',
     generationKey: 'runtime-generation-denial',
     clientOperationId: 'runtime-run-denial-create',
     requestedSettings: context.modelSettings,

@@ -9,7 +9,7 @@ import { HostDispatcher, type GitHostAccess } from './dispatcher';
 export type ServiceOptions = NonNullable<ConstructorParameters<typeof TaskManagerService>[3]>;
 
 /** What composeHost gives every service itself: the stores of its persistence and its executables. */
-type ComposedOptions = 'appSettingsStore' | 'agentRuntimeStore' | 'taskRuntimeAccess' | 'discourseStore' | 'previewHost'
+type ComposedOptions = 'appSettingsStore' | 'agentRuntimeStore' | 'taskRuntimeAccess' | 'previewHost'
   | 'clientToolMcpExecutablePath' | 'clientToolMcpServerPath' | 'connectionStore';
 
 export interface HostServiceContext {
@@ -77,7 +77,6 @@ export async function createHost(config: HostConfig): Promise<Host> {
       appSettingsStore: persistence.settings,
       agentRuntimeStore: persistence.agentRuntime,
       taskRuntimeAccess: persistence.taskRuntime,
-      discourseStore: persistence.discourse,
       connectionStore: persistence.connections,
       previewHost: config.executables.previewHost,
       clientToolMcpExecutablePath: config.executables.clientToolMcp.executable,

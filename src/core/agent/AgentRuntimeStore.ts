@@ -489,7 +489,6 @@ export interface AgentRuntimeStore extends AgentProviderRuntimeStore {
         | 'observedSettings'
         | 'terminalReason'
         | 'providerTerminalSource'
-        | 'contextFreshnessAtCompletion'
         | 'repositoryIntegrity'
         | 'finalArtifactId'
         | 'startedAt'
@@ -577,14 +576,6 @@ export interface AgentRuntimeStore extends AgentProviderRuntimeStore {
     expectedRevision: number,
     operationId: string
   ): Promise<AgentSchedulerQueueEntry>;
-  purgeDiscourseConversation(
-    conversationId: string
-  ): Promise<{
-    sessionCount: number;
-    runCount: number;
-    artifactCount: number;
-    queueEntryCount: number;
-  }>;
   purgeTask(taskId: string): Promise<{
     sessionCount: number;
     runCount: number;

@@ -59,13 +59,8 @@ export function assertAgentOwnerScope(scope: AgentOwnerScope): void {
     assertBoundedIdentifier(scope.requestId, 'prompt-refinement request id');
     return;
   }
-  if (scope.kind === 'PREVIEW_RECIPE_GENERATION') {
-    assertBoundedIdentifier(scope.taskId, 'preview-recipe task id');
-    assertBoundedIdentifier(scope.generationId, 'preview-recipe generation id');
-    return;
-  }
-  assertBoundedIdentifier(scope.conversationId, 'conversation owner id');
-  assertBoundedIdentifier(scope.stableParticipantId, 'participant owner id');
+  assertBoundedIdentifier(scope.taskId, 'preview-recipe task id');
+  assertBoundedIdentifier(scope.generationId, 'preview-recipe generation id');
 }
 
 export function assertAgentRunScope(
@@ -86,16 +81,8 @@ export function assertAgentRunScope(
     assertBoundedIdentifier(scope.requestId, 'prompt-refinement request id');
     return;
   }
-  if (scope.kind === 'PREVIEW_RECIPE_GENERATION') {
-    assertBoundedIdentifier(scope.taskId, 'preview-recipe task id');
-    assertBoundedIdentifier(scope.generationId, 'preview-recipe generation id');
-    return;
-  }
-  assertBoundedIdentifier(scope.conversationId, 'discourse conversation id');
-  assertBoundedIdentifier(scope.waveId, 'discourse wave id');
-  assertBoundedIdentifier(scope.jobId, 'discourse job id');
-  assertBoundedIdentifier(scope.contextSnapshotId, 'discourse context snapshot id');
-  assertBoundedIdentifier(scope.attemptId, 'discourse attempt id');
+  assertBoundedIdentifier(scope.taskId, 'preview-recipe task id');
+  assertBoundedIdentifier(scope.generationId, 'preview-recipe generation id');
 }
 
 export function assertAgentRuntimePurposeScope(
@@ -135,11 +122,7 @@ export function assertAccessEpochMatches(input: {
 
 export function assertReadOnlyExecutionContext(context: AgentExecutionContext): void {
   normalizedExecutionDescriptor({
-    owner: {
-      kind: 'DISCOURSE',
-      conversationId: 'validation-conversation',
-      stableParticipantId: 'validation-participant'
-    },
+    owner: { kind: 'PROMPT_REFINEMENT', requestId: 'validation-request' },
     runtimeId: 'validation-runtime',
     model: 'validation-model',
     executionContext: context

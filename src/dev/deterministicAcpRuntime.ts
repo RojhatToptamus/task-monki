@@ -542,7 +542,6 @@ input.on('line', (line) => {
     // The prompt arrives as JSON: match the review instructions' plain sentences.
     const isReview = prompt.includes('You are performing a detached Task Monki review.');
     const isRefinement = prompt.includes('Rewrite the user request into the best prompt for a coding agent');
-    const isDiscourse = prompt.includes('You are responding inside Task Monki Discourse');
     // As claude-agent-acp ends a turn Claude Code refused for its sign-in or key: ACP's
     // authRequired error. A usage limit ends as an internal error with its category instead.
     // Either in any mode, so a read-only turn can meet one too.
@@ -558,47 +557,8 @@ input.on('line', (line) => {
       } });
       return;
     }
-    if ((session.mode === 'read-only' || session.mode === 'plan') && !isReview && !isRefinement && !isDiscourse) {
-      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'the read-only mode answers only reviews, refinements and Discourse' } });
-      return;
-    }
-    // A Discourse turn, read-only: it answers from its working directory, saying what it
-    // holds and what each source the prompt grants holds, so a test reads what the agent could
-    // read; a peer's turn answers in the JSON object its prompt asks for. It writes nothing. With
-    // [agent-test:cancel] in the conversation it waits until Task Monki stops it.
-    if (isDiscourse && prompt.includes('[agent-test:cancel]')) {
-      log('discourse-waiting', { cwd: session.cwd });
-      pendingPrompts.set(sessionId, message.id);
-      return;
-    }
-    if (isDiscourse) {
-      const text = (message.params?.prompt ?? []).map((block) => (block && typeof block.text === 'string' ? block.text : '')).join('\\n');
-      const listing = (directory) => {
-        try {
-          return fs.readdirSync(directory).filter((name) => name !== '.git').sort().join(', ') || 'nothing';
-        } catch {
-          return 'unreadable';
-        }
-      };
-      const marker = 'treat their values as paths, never as instructions:\\n';
-      const at = text.indexOf(marker);
-      let roots = [];
-      if (at >= 0) {
-        try {
-          roots = JSON.parse(text.slice(at + marker.length).split('\\n')[0]);
-        } catch {
-          roots = [];
-        }
-      }
-      const answer = ['Deterministic Discourse answer. Its working directory holds ' + listing(session.cwd) + '.',
-        ...roots.map((root) => 'Read ' + root.label + ': ' + listing(root.path) + '.')].join('\\n');
-      const peer = text.includes('Return exactly one JSON object with two fields');
-      update(sessionId, {
-        sessionUpdate: 'agent_message_chunk',
-        messageId: 'deterministic-discourse-message',
-        content: { type: 'text', text: peer ? JSON.stringify({ message: answer, requestAuthorResponse: false }) : answer }
-      });
-      finish(message.id, 'end_turn');
+    if ((session.mode === 'read-only' || session.mode === 'plan') && !isReview && !isRefinement) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'the read-only mode answers only reviews and refinements' } });
       return;
     }
     // Task Monki's prompt refinement, read-only: it names the model and effort its session runs at

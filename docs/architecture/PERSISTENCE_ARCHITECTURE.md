@@ -23,7 +23,6 @@ not restarted; the lease of a host that died is reclaimed by the next one.
 | --- | --- | --- |
 | Tasks, boards, repositories, workflow, worktree records, local evidence, Design metadata, task agent drafts and authored instructions | Task Monki domain stores | Normalized SQLite tables |
 | Provider servers, sessions, runs, items, interactions, queues, usage, telemetry, operation receipts, and recovery records | The Task Monki runtime store owns its records. Providers remain authoritative for external runtime state. | Normalized SQLite tables |
-| Discourse conversations, participants, messages, context, waves, jobs, drafts, and tombstones | Task Monki Discourse store | Normalized SQLite tables |
 | Application settings | Task Monki settings store | One revisioned SQLite record |
 | Attachment and artifact bytes | SQLite owns identity, reachability, size, digest, and media metadata. `ManagedFileStore` owns byte publication and verification. | Immutable files below `storage/files` |
 | Application previews and secrets | Previewhost owns runtime records, retained data, and encrypted secret storage. | Profile-local `preview-runtime` directory, outside Task Monki's SQLite backup |
@@ -36,7 +35,7 @@ Many SQLite records retain a complete JSON payload and typed columns for
 relationships and indexes. For these tables, the payload is the logical record.
 The columns are constrained projections. The Task and runtime mappers verify
 their indexed columns and joins against each payload. A disagreement stops the
-load. Discourse loaders verify their focused relationship and integrity rules.
+load.
 Runtime records are not duplicated into Task-owned tables. `SqliteTaskStore`
 joins the runtime projection for existing callers without persisting
 that projection.
@@ -45,7 +44,7 @@ Runtime events are a bounded recent diagnostic stream, not the durable owner of
 operation idempotency. The runtime store retains at most 200,000 events and
 compacts the oldest row in the same transaction that appends a new one. Event
 ordinals remain monotonic. `operation_receipts` owns replay and conflict
-detection independently of that retention window. Task-, Discourse-, and
+detection independently of that retention window. Task- and
 prompt-refinement-owned receipts remain until their owner is purged. The two
 application-wide streams (shutdown state and ownerless telemetry) each use an
 independent bounded receipt window.
@@ -53,7 +52,7 @@ independent bounded receipt window.
 The renderer is not an application-data store. Its only `localStorage` record
 is `task-monki.workspace-layout.v1`, which contains collapsible-panel, panel
 width, and Design layout preferences. Tasks, settings, workflow, runtime,
-Discourse, Preview, artifacts, and attachments remain main-process data.
+Preview, artifacts, and attachments remain main-process data.
 
 ### Task agent instructions
 
@@ -108,9 +107,8 @@ Managed Design repositories are durable. Registered-repository Design commits
 remain in the registered Git repository; profile backups do not include that
 external repository or uncommitted worktree edits. The host keeps ordinary task
 worktrees outside this persistence root, in `~/.task-monki/worktrees`
-(`taskWorktreeRoot`), a folder that no system cleanup empties. Preview runtime data and Discourse
-execution workspaces are also outside this root. SQLite stores their durable
-identities and outcomes where required.
+(`taskWorktreeRoot`), a folder that no system cleanup empties. Preview runtime
+data is also outside this root.
 
 `review-snapshots` is derived data: backups leave it out, and a review whose
 tree is missing compares the changed files instead of the exact code.
@@ -183,13 +181,12 @@ reconciliation:
    version, or creates the schema in a new file. Then it runs SQLite integrity checks.
 5. The runtime store loads and verifies its records and artifacts. It retries
    garbage collection and reconciles retained protocol journals. The settings
-   store initializes. The Discourse store verifies database access.
+   store initializes.
 6. The service loads and verifies Design drafts. It registers retained
    attachment drafts. Then the Task store loads and verifies its records and
    managed files. It retries garbage collection and reconciles owned files.
-7. The service uses the recovery order in `CRASH_RECOVERY.md`. It verifies
-   lazily loaded Discourse records before use. Previewhost reconciles its own
-   runtime records and validates secret storage independently.
+7. The service uses the recovery order in `CRASH_RECOVERY.md`. Previewhost
+   reconciles its own runtime records and validates secret storage independently.
 
 A missing database is valid only for a new profile or an empty first-start
 directory skeleton. Startup preserves all suspicious residue and fails closed.
@@ -302,7 +299,7 @@ worktree, iteration, and evidence updates. Historical observation and run paths 
 
 SQLite `PRAGMA application_id` identifies a Task Monki database and
 `PRAGMA user_version` identifies its schema. `DatabaseSchema.ts` holds one
-complete schema, number 1. A new file gets it in one immediate transaction, with
+complete schema, number 2. A new file gets it in one immediate transaction, with
 an integrity check before the version is written. No step changes an existing
 schema: Task Monki refuses a file with another number, a conflicting application
 id, or unidentified application tables, and leaves it unchanged.
@@ -323,8 +320,7 @@ runtime's system connection. `runtime_sessions.connection_id` and `account_hash`
 and `runtime_runs.connection_id` stand beside their payloads, which hold the same
 values: a session's connection and the account it started with, fixed for its
 life, and a run's billing (its connection, kind and plan at its start), so
-"Billed to" survives a later sign-out. A Discourse job records its run's billing
-as it is linked to its run, once, in its payload.
+"Billed to" survives a later sign-out.
 
 ## Backup And Restore
 
@@ -370,9 +366,8 @@ re-verifies that backup and the prepared root, then resumes activation under the
 profile lease. Startup never resumes restore automatically.
 
 Backups exclude ordinary user repositories, task worktrees, and Design
-worktrees. They also exclude Preview runtime objects,
-and Discourse execution workspaces. Provider history and external Git or GitHub
-state are external authority. These items are not application persistence.
+worktrees. They also exclude Preview runtime objects. Provider history and
+external Git or GitHub state are external authority. These items are not application persistence.
 
 These backups are exact local, same-profile recovery sets, not portable exports.
 Previewhost's encrypted keystore and retained application data are outside this

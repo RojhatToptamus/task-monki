@@ -153,34 +153,11 @@ untracked, or ignored files. The repository and branch remain available.
 
 First-launch defaults, New Task, and Settings use the same runtime/model
 selector. Implementation defaults can use every enabled runtime.
-Prompt refinement, review, and Discourse use one shared read-only support projection.
+Prompt refinement, review, and Ask use one shared read-only support projection.
 All ready runtimes and models can use this path. The Preview agent is a
 task-bound read-only conversation that every enabled runtime and model can run.
 An unavailable or unauthenticated runtime remains visible with its exact readiness reason.
 Reasoning choices come from the selected model's native catalog.
-
-## Discourse
-
-Discourse is a global technical conversation workspace beside task workflow.
-It offers Notes without agents and Chat with one main agent and an optional peer.
-A requested peer check addresses a selected answer. The author responds once
-when the peer raises a substantive point. Further exchanges need a user request;
-there is no judge or automatic consensus. Discourse
-never creates a hidden task or treats an agent response as Git,
-test, GitHub, workflow, or acceptance evidence.
-
-Task and repository context is explicit per message or explicitly pinned.
-Agent turns use immutable context snapshots and a clear instruction not to modify files.
-Adapters also apply their provider-native restrictions when available.
-Task Monki grants no app-owned external tools for these turns and compares repository state after the turn.
-Provider-owned tools remain subject to the selected native policy.
-Runtime and model identity remain frozen in participant revisions.
-A reply is never silently rerouted to the current default runtime.
-All ready runtimes and models are offered.
-Unavailable runtimes remain visible with their reason instead of falling back.
-
-See `docs/workflows/GENERAL_AGENT_DISCOURSE_LIFECYCLE.md` for response policies,
-waiting, review/correction, stale context, cancellation, recovery, and limits.
 
 Provider catalogs keep their native scope. Claude model discovery begins only
 after the user selects Claude and its current ACP process has no cached catalog.

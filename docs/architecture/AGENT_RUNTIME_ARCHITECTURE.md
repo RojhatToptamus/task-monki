@@ -34,7 +34,7 @@ Domain stores remain authoritative for product state.
 3. Register one ACP adapter instance for each ACP agent product.
 4. Use `AgentOrchestrator` for shared session and turn behavior.
 5. Store all provider sessions and runs through `SqliteAgentRuntimeStore`.
-6. Keep Task, Design, and Discourse state in their domain owners.
+6. Keep Task and Design state in their domain owners.
 7. Keep attachment bytes in the managed-file store and attachment records in SQLite.
 8. Keep provider protocol mapping inside provider adapters.
 9. Select workflows by effective capabilities, not provider names.
@@ -54,7 +54,6 @@ Domain stores remain authoritative for product state.
 | Provider process, stream, and protocol state | The selected adapter |
 | Task workflow and Git evidence | `SqliteTaskStore` and Task services |
 | Design conversation and Ready state | Design services and `SqliteTaskStore` |
-| Discourse conversation and wave state | Discourse services and `SqliteDiscourseStore` |
 | Attachment bytes and managed paths | `ManagedFileStore` and the owning attachment store |
 | Per-turn attachment selection | The runtime run record |
 | Preview processes and routes | Previewhost, embedded by `ApplicationPreviewService` |
@@ -111,12 +110,11 @@ connection's turns are its runtime's to decide: the person signs it in outside
 Task Monki. Each
 connection's catalog says whether a turn can start on it (`state`, `startable`,
 `unavailableReason`) from its own state, so a connected plan starts while the
-person's own login is signed out; Discourse reads each agent's runtime as its
-connection is ready, with that connection's models. A turn is admitted until its run is recorded:
+person's own login is signed out. A turn is admitted until its run is recorded:
 Disconnect closes admission at once and stops every turn on the connection,
 admitted ones included. Each provider has one active source (
-`provider_active_sources`, by owner): a turn, review, Ask, refinement, Preview agent turn or
-Discourse job that names no connection runs on it, and with none set on the
+`provider_active_sources`, by owner): a turn, review, Ask, refinement or Preview agent turn
+that names no connection runs on it, and with none set on the
 system connection; switching it applies from each task's next turn, in a new
 session, since a session keeps its connection. Each adapter resolves a
 connection's launch (home, or a key borrowed from
@@ -192,7 +190,7 @@ Task Monki must inspect local evidence before workflow state changes.
 
 ### Read-only workflows
 
-Review, prompt refinement, and Discourse use the same read-only turn path.
+Review, Ask, and prompt refinement use the same read-only turn path.
 Each workflow still owns its prompt, parsing, budget, queue, and result state.
 
 Every ready runtime and model can use the shared path.
@@ -336,7 +334,7 @@ pass its credential redaction, carry included: a run's first words after a
 quiet interval at once, the rest within 50 ms together (`LiveRunOutput`,
 `src/core/agent/runOutput.ts`). They are live telemetry. The
 run's output artifact keeps the same redacted text in batches, apart from
-them, and is what Ask history, Discourse answers and runtime turns read after
+them, and is what Ask history and runtime turns read after
 the turn.
 
 ### Session record
@@ -360,7 +358,7 @@ It also contains the ordered attachment selection and path-free delivery evidenc
 A run records what it was billed to as it starts: its connection, kind,
 plan and account hash then, never the account's name, which outlive a later
 sign-out. A
-refinement's answer and a Discourse job carry their run's billing too.
+refinement's answer carries its run's billing too.
 
 Read-only runs keep repository integrity evidence.
 Design runs keep exact app-owned tool grants.
@@ -742,13 +740,13 @@ Application shutdown follows this order:
 
 1. Stop new runtime and workflow admission.
 2. Drain admitted Task, control, and runtime operations.
-3. Stop Discourse and Design coordinators.
+3. Stop the Design coordinator.
 4. Stop the shared agent orchestrator.
 5. Revoke Design tool grants and stop the bridge.
 6. Drain post-run evidence work.
 7. Stop Preview processes.
 8. Remove the provider event listener.
-9. Close Discourse, runtime, and Task stores.
+9. Close the runtime and Task stores.
 
 Cleanup is best effort.
 One failure must not prevent later owners from closing.

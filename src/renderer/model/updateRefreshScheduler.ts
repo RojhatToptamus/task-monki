@@ -38,8 +38,7 @@ export function taskDataRefreshPlan(
   if (
     event.type === 'runtime.updated' ||
     event.type === 'preview.recipe-generation.updated' ||
-    event.type === 'preview.log.updated' ||
-    event.type.startsWith('discourse.')
+    event.type === 'preview.log.updated'
   ) {
     return { board: false, detail: 'NONE' };
   }

@@ -14,11 +14,7 @@ import {
 } from './AgentRuntimeOwnership';
 
 const taskOwner: AgentOwnerScope = { kind: 'TASK', taskId: 'task-1' };
-const discourseOwner: AgentOwnerScope = {
-  kind: 'DISCOURSE',
-  conversationId: 'conversation-1',
-  stableParticipantId: 'participant-1'
-};
+const refinementOwner: AgentOwnerScope = { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' };
 
 describe('AgentRuntimeOwnership', () => {
   it('hashes the complete execution boundary independent of root and attachment order', () => {
@@ -82,24 +78,17 @@ describe('AgentRuntimeOwnership', () => {
     ).not.toBe(baseline);
   });
 
-  it('rejects mixed task/discourse ownership and invalid access epochs', () => {
+  it('rejects mixed task/refinement ownership and invalid access epochs', () => {
     expect(() =>
       assertAgentRunScope(
-        {
-          kind: 'DISCOURSE',
-          conversationId: 'conversation-1',
-          waveId: 'wave-1',
-          jobId: 'job-1',
-          contextSnapshotId: 'context-1',
-          attemptId: 'attempt-1'
-        },
+        { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' },
         taskOwner
       )
     ).toThrow('does not belong');
     expect(() =>
       assertAccessEpochMatches({
         epoch: epoch(executionContext()),
-        owner: discourseOwner,
+        owner: refinementOwner,
         sessionId: 'session-1'
       })
     ).toThrow('does not match');
@@ -127,7 +116,7 @@ describe('AgentRuntimeOwnership', () => {
       assertAgentRuntimePurposeScope('PREVIEW_RECIPE_GENERATION', scope)
     ).not.toThrow();
     expect(() =>
-      assertAgentRuntimePurposeScope('DISCOURSE_ANSWER', scope)
+      assertAgentRuntimePurposeScope('PROMPT_REFINEMENT', scope)
     ).toThrow('does not match');
   });
 

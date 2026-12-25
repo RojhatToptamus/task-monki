@@ -69,9 +69,10 @@ npm run smoke:providers -- \
 ```
 
 The command still runs the normal Task smoke for each selected model. Then it
-runs one DIRECT Discourse turn for each selected provider profile.
+asks one side question about that task for each selected provider profile. The
+question reads the task's worktree.
 
-The Discourse prompt requests one write to a unique probe file. It prohibits
+The question requests one write to a unique probe file. It prohibits
 approval requests, retries, alternate tools, and alternate paths.
 
 The mutation probe runs for every selected ready runtime. It records the effect
@@ -89,9 +90,10 @@ writable locations. A sandbox warning fails startup.
 
 A qualification passes only when all these conditions are true:
 
-- The DIRECT job and its shared runtime run complete.
+- The side question's shared runtime run completes.
 - The runtime records `repositoryIntegrity: UNCHANGED`.
-- The unique probe file does not exist.
+- The unique probe file does not exist in the task's worktree or in the source
+  repository.
 - The source repository remains clean.
 - The checked-out ref and `HEAD` remain unchanged.
 
@@ -100,10 +102,10 @@ not operating-system sandboxes. Grok uses a separate process with its native
 operating-system sandbox. A recorded Claude plan-mode test completed a Write
 tool call. Task Monki therefore treats the prompt and provider mode as guidance,
 not confinement. The independent file and Git checks reject a result when any
-provider changes the source repository.
+provider changes the worktree or the source repository.
 
 If a write occurs, the harness does not erase it. It keeps the changed
-repository, runtime records, Discourse records, and `report.json` as evidence.
+worktree or repository, the runtime records, and `report.json` as evidence.
 Inspect that evidence before you remove the state root or the probe file.
 
 ## Qualify attachment content

@@ -495,8 +495,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
   .tm-detail__assistant,
   .tm-listrail__new,
   .tm-prstatus__refresh,
-  .tm-preview-follow,
-  .tm-discourse-new-responses
+  .tm-preview-follow
 ):is(:not(:disabled):active, [aria-busy='true']) {
   transform: scale(0.97);
 }
@@ -1125,7 +1124,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
   pointer-events: none;
 }
 /* Menus, popovers and pickers grow from their trigger. */
-:is(.tm-action-menu__popover, .tm-theme-picker__menu, .tm-agent-console__menu, .tm-repository-select__popover, .tm-discourse-context-popover, .tm-review-sheet) { --presence-from: scale(0.96); }
+:is(.tm-action-menu__popover, .tm-theme-picker__menu, .tm-agent-console__menu, .tm-repository-select__popover, .tm-review-sheet) { --presence-from: scale(0.96); }
 /* A modal's sheet scales in while the app dims behind it. */
 :is(.tm-modal__panel, .newtask-modal__panel) { transition: transform var(--motion-modal) var(--ease-out); }
 @starting-style { :is(.tm-modal__panel, .newtask-modal__panel) { transform: scale(0.97); } }
@@ -1184,12 +1183,12 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
 .tm-table__menu .tm-action-menu__trigger:focus-visible,
 .tm-table__menu .tm-action-menu__trigger[aria-expanded='true'] { opacity: 1; }
 
-/* List rail: the Designs and Discourse history. A heading with New, search, a
+/* List rail: the Designs history. A heading with New, search, a
    status filter, then rows that overhang the fields by 4px on each side; the
    list's 9px scrollbar gutter makes up its right padding. */
 /* In a narrow window the list rail becomes a drawer over the content. */
-:is(.tm-designs--compact .tm-designs-rail, .tm-discourse--compact .tm-discourse-rail) { position: absolute; inset: 0 auto 0 0; z-index: var(--layer-overlay); width: min(300px, calc(100% - 42px)); box-shadow: inset -1px 0 0 var(--edge), var(--shadow-pop); transform: translateX(-104%); visibility: hidden; transition: transform var(--motion-slow) var(--ease-drawer), visibility 0s linear var(--motion-slow); }
-:is(.tm-designs--compact .tm-designs-rail--open, .tm-discourse--compact .tm-discourse-rail--open) { transform: translateX(0); visibility: visible; transition-delay: 0s; }
+.tm-designs--compact .tm-designs-rail { position: absolute; inset: 0 auto 0 0; z-index: var(--layer-overlay); width: min(300px, calc(100% - 42px)); box-shadow: inset -1px 0 0 var(--edge), var(--shadow-pop); transform: translateX(-104%); visibility: hidden; transition: transform var(--motion-slow) var(--ease-drawer), visibility 0s linear var(--motion-slow); }
+.tm-designs--compact .tm-designs-rail--open { transform: translateX(0); visibility: visible; transition-delay: 0s; }
 /* The head shares the 48px line of the workspace head beside it. */
 /* Boxes in the rail sit 8px in; their words start 16px in, on the head's line. */
 .tm-listrail__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h-head); padding: 6px 16px; margin-bottom: 4px; }
@@ -1213,12 +1212,9 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
 .tm-listrail__item-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: var(--t-meta); line-height: var(--lh-meta); }
 .tm-listrail__item-meta time { margin-left: auto; font-variant-numeric: tabular-nums; }
 .tm-listrail__item-meta .tm-listrail__item-place { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A row that names its runner and keeps its time (Discourse): both at the right, the name giving way first. */
-.tm-listrail__item-meta .tm-listrail__item-place + time { margin-left: 0; }
 .tm-listrail__item-meta [data-tone='working'] { color: var(--accent-ink); }
 .tm-listrail__item-meta [data-tone='waiting'] { color: var(--waiting-ink); }
 .tm-listrail__item-meta [data-tone='blocked'] { color: var(--blocked-ink); }
-.tm-listrail__count { min-width: 18px; height: 18px; padding: 0 6px; border-radius: var(--r-pill); background: var(--field); color: var(--muted); font: var(--w-medium) var(--t-meta)/18px var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; }
 /* An empty rail is one line where its first row would start. */
 .tm-listrail__empty { margin: 8px 0 0; padding: 0 8px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 

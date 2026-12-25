@@ -62,7 +62,7 @@ main.tsx ─> Renderer platform (api/platform) ─> Renderer API
   in its own chunk that `LocalWorkspaceLoader` loads only when the platform
   has `local`: its board snapshot, settings,
   runtimes and tools, software updates and first launch, repositories,
-  Designs, Previews and Discourse, and its engine's screen. It gives `App` its
+  Designs and Previews, and its engine's screen. It gives `App` its
   parts (rail items, pages, settings sections, New task's This computer part,
   dialogs), each against This computer's host, and the `LocalWorkspaceContext`
   a task's page on This computer reads; the loader renders the frame in one
@@ -111,9 +111,7 @@ its reason. The check also names a file in `src/core` that the app does not reac
 | --- | --- | --- |
 | Durable task, run, evidence, and workflow truth | `src/core` | Provider output is telemetry until independently verified. |
 | Provider process/session/turn protocol | `src/core/agent/<provider>` | Keep provider-specific rules local; do not introduce a common adapter base merely to align file shapes. |
-| Discourse conversation/runtime state | `src/core/discourse`, `src/core/storage/sqlite/SqliteDiscourseStore.ts` | Runtime state and curated conversation state remain separately attributable. |
 | Application persistence composition | `src/core/storage/sqlite/ApplicationPersistence.ts` | One profile lease, SQLite connection, managed-file owner, and backup/recovery boundary. |
-| Discourse runtime composition | `src/core/app/DiscourseRuntimeHost.ts` | Owns scheduler, recovery, scoped routing, and shutdown without moving durable conversation truth out of its store. |
 | Provider composition | `src/core/app/AgentRuntimeComposition.ts` | Wires built-in adapters and scoped routers; provider protocol behavior stays in each adapter. |
 | GitHub and GitLab work | `src/core/remote` (identity, objects-only fetch, delivery boundary), `src/core/github`, `src/core/gitlab` | Platforms own their records; each is reached only through its API with a lent token (`GitHubApi`, `GitLabApi`). Remote text is untrusted and reaches agents only as a quoted snapshot. |
 | Git host credentials | `src/core/githost`, `src/core/git/gitHostCredentials.ts` | Every host gets a token only from a `GitHostLender`, for one operation (`GitHostOperation`), and releases it when that operation ends (`withGitHostLoan`, the only opener of a scope). This computer's lender asks Electron main, which holds the person's links (`src/host/desktop/desktopGitHostLender.ts`, `src/electron/gitHostLinks.ts`). Git outside a loan has no credential. |

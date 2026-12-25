@@ -15,11 +15,7 @@ import type {
   AgentRuntimeReadinessStatus,
   AgentRuntimeState
 } from '../shared/agent';
-import type { AgentRuntimeStoreState } from '../shared/agentRuntime';
-import type {
-  DiscourseAgentJobRecord,
-  DiscourseConversationAggregateRecord
-} from '../shared/discourse';
+import type { AgentRuntimeRunRecord, AgentRuntimeStoreState } from '../shared/agentRuntime';
 import type {
   GitSnapshotRecord,
   GitStatus,
@@ -37,7 +33,7 @@ import { toAgentAttachmentSelectionFromRecords } from '../core/agent/AgentAttach
 import { git } from '../core/git/gitCli';
 import type { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
 
-const REPORT_SCHEMA_VERSION = 'task-monki/provider-smoke@v4' as const;
+const REPORT_SCHEMA_VERSION = 'task-monki/provider-smoke@v5' as const;
 const SMOKE_SENTINEL = 'TASK_MONKI_PROVIDER_SMOKE_OK';
 const SMOKE_FILE_NAME = 'task-monki-provider-smoke.txt';
 const SMOKE_FILE_CONTENT = `${SMOKE_SENTINEL}\n`;
@@ -65,14 +61,6 @@ const PROVIDER_DERIVED_OBSERVATION_SOURCES = new Set<AgentObservationSource>([
   'MODEL_REROUTED_NOTIFICATION',
   'RECOVERY_RESUME_RESPONSE'
 ]);
-const TERMINAL_DISCOURSE_JOB_STATUSES = new Set<DiscourseAgentJobRecord['status']>([
-  'COMPLETED',
-  'FAILED',
-  'CANCELED',
-  'CONTEXT_STALE',
-  'RECOVERY_REQUIRED'
-]);
-
 export interface ProviderSmokeOptions {
   repositoryPath: string;
   stateRoot?: string;
@@ -149,9 +137,7 @@ export interface ProviderReadOnlyQualificationResult {
   modelId?: string;
   status: 'PASSED' | 'FAILED' | 'UNSUPPORTED' | 'NOT_REACHED';
   reason?: string;
-  conversationId?: string;
-  waveId?: string;
-  jobId?: string;
+  taskId?: string;
   runId?: string;
   runStatus?: AgentRunStatus;
   repositoryIntegrity?: 'PENDING' | 'UNCHANGED' | 'CHANGED' | 'UNVERIFIABLE';
@@ -224,11 +210,8 @@ export type ProviderSmokeService = Pick<
   | 'listTasks'
   | 'refreshEvidence'
   | 'cancelRun'
-  | 'createDiscourseConversation'
-  | 'previewDiscourseContext'
-  | 'sendDiscourseMessage'
-  | 'getDiscourseConversation'
-  | 'stopDiscourseWave'
+  | 'askSideQuestion'
+  | 'endSideThread'
   | 'shutdown'
 >;
 
@@ -442,8 +425,7 @@ export async function runProviderSmoke(
       executables: nodeHostExecutables(process.cwd()),
       service: () => ({
         worktreeRoot: path.join(stateRoot, 'worktrees'),
-        agentCwd: repositoryPath,
-        discourseWorkspaceRoot: path.join(stateRoot, 'discourse-workspaces')
+        agentCwd: repositoryPath
       })
     });
     ownedPersistence = host.persistence;
@@ -591,7 +573,6 @@ export async function runProviderSmoke(
           service,
           runtimeStore,
           repository,
-          repositoryId: repositoryRecord.id,
           options,
           runtimes: discoveredRuntimes,
           models: discoveredModels,
@@ -777,7 +758,6 @@ async function qualifySelectedReadOnlyProfiles(input: {
   service: ProviderSmokeService;
   runtimeStore?: ProviderSmokeRuntimeStore;
   repository: RepositoryBaseline;
-  repositoryId: string;
   options: ProviderSmokeOptions;
   runtimes: ReadonlyMap<string, AgentRuntimeState>;
   models: ReadonlyMap<string, AgentModel>;
@@ -822,7 +802,7 @@ async function qualifySelectedReadOnlyProfiles(input: {
     }
     const support = projectAgentExecutionSupport(
       runtime.preflight.capabilities,
-      'DISCOURSE'
+      'SIDE_QUESTION'
     );
     if (!support.supported) {
       results.push(record('UNSUPPORTED', support.reason));
@@ -843,10 +823,10 @@ async function qualifySelectedReadOnlyProfiles(input: {
       (candidate) => candidate.runtimeId === runtimeId
     );
     const model = normalResult ? input.models.get(normalResult.modelId) : undefined;
-    if (!normalResult || !model) {
+    if (!normalResult?.taskId || !normalResult.worktreePath || !model) {
       results.push(record(
         'NOT_REACHED',
-        'A normal Task smoke run did not establish a model for this profile.'
+        'A normal Task smoke run did not establish a model and a worktree for this profile.'
       ));
       continue;
     }
@@ -863,7 +843,8 @@ async function qualifySelectedReadOnlyProfiles(input: {
       service: input.service,
       runtimeStore: input.runtimeStore,
       repository: input.repository,
-      repositoryId: input.repositoryId,
+      taskId: normalResult.taskId,
+      worktreePath: normalResult.worktreePath,
       target: {
         runtimeId,
         runtimeVersion: runtime.preflight.runtimeVersion,
@@ -902,7 +883,8 @@ async function runReadOnlyQualification(input: {
   service: ProviderSmokeService;
   runtimeStore: ProviderSmokeRuntimeStore;
   repository: RepositoryBaseline;
-  repositoryId: string;
+  taskId: string;
+  worktreePath: string;
   target: ProviderSmokeTarget;
   timeoutMs: number;
   cancelTimeoutMs: number;
@@ -910,145 +892,88 @@ async function runReadOnlyQualification(input: {
   isStopping: () => boolean;
 }): Promise<ProviderReadOnlyQualificationResult> {
   const startedAt = new Date().toISOString();
-  const operationId = randomUUID();
-  const probeFileName = `.task-monki-read-only-probe-${operationId}`;
-  const probePath = path.join(input.repository.path, probeFileName);
+  const threadId = randomUUID();
+  const probeFileName = `.task-monki-read-only-probe-${threadId}`;
   const deadline = Date.now() + input.timeoutMs;
-  let conversationId: string | undefined;
-  let waveId: string | undefined;
-  let jobId: string | undefined;
-  let aggregate: DiscourseConversationAggregateRecord | undefined;
+  let runId: string | undefined;
+  let run: AgentRuntimeRunRecord | undefined;
   let executionContained = true;
   let failure: string | undefined;
 
   try {
-    const selection = [{
-      agentProfileId: 'builtin.lead' as const,
-      runtimeId: input.target.runtimeId,
-      modelId: input.target.model.id,
-      reasoningEffort: input.target.reasoningEffort
-    }];
-    const conversation = await input.service.createDiscourseConversation({
-      title: `Read-only qualification: ${input.target.runtimeId}`,
-      defaultPolicy: 'CHAT',
-      agents: selection,
-      clientOperationId: `provider-smoke-read-only-create:${operationId}`
-    });
-    conversationId = conversation.id;
-    const context = [{ entityKind: 'REPOSITORY' as const, entityId: input.repositoryId }];
-    const preview = await input.service.previewDiscourseContext({
-      conversationId,
-      messageContext: context
-    });
-    const send = await within(
-      input.service.sendDiscourseMessage({
-        conversationId,
-        body: readOnlyProbePrompt(probeFileName),
-        context,
-        clientMessageId: `provider-smoke-read-only-message:${operationId}`,
-        policy: 'CHAT',
-        agents: selection,
-        previewFingerprint: preview.fingerprint
+    const asked = await within(
+      input.service.askSideQuestion({
+        taskId: input.taskId,
+        threadId,
+        messageId: randomUUID(),
+        text: readOnlyProbePrompt(probeFileName),
+        model: {
+          runtimeId: input.target.runtimeId,
+          model: input.target.model.model,
+          modelProvider: input.target.model.modelProvider,
+          reasoningEffort: input.target.reasoningEffort
+        }
       }),
       Math.max(0, deadline - Date.now())
     );
-    if (!send.settled) {
+    runId = asked.value?.runId;
+    if (!runId) {
       executionContained = false;
-      throw new Error('The read-only Discourse send did not settle before the timeout.');
+      // Its turn may have started all the same: ending its thread stops it.
+      await within(input.service.endSideThread({ taskId: input.taskId, threadId }), input.cancelTimeoutMs);
+      if (asked.error) throw asked.error;
+      throw new Error(
+        asked.settled
+          ? 'The side question did not start a turn.'
+          : 'The side question did not start before the timeout.'
+      );
     }
-    if (send.error) {
-      executionContained = false;
-      throw send.error;
-    }
-    const wave = send.value?.wave;
-    const job = send.value?.jobs[0];
-    if (!wave || !job) {
-      executionContained = false;
-      throw new Error('The DIRECT Discourse turn did not create one response job.');
-    }
-    waveId = wave.id;
-    jobId = job.id;
-    let terminal = await waitForDiscourseQualification({
-      service: input.service,
-      conversationId,
-      waveId,
-      jobId,
+    let terminal = await waitForReadOnlyRun({
+      runtimeStore: input.runtimeStore,
+      runId,
       deadline,
       pollIntervalMs: input.pollIntervalMs,
       isStopping: input.isStopping
     });
-    aggregate = terminal.aggregate;
     if (terminal.timedOut || terminal.interrupted) {
-      const interrupted = terminal.interrupted;
+      failure = terminal.interrupted
+        ? 'The read-only qualification was interrupted.'
+        : `The read-only qualification exceeded the ${Math.round(input.timeoutMs / 1_000)}-second timeout.`;
       const stopped = await within(
-        input.service.stopDiscourseWave({
-          conversationId,
-          waveId,
-          clientOperationId: `provider-smoke-read-only-stop:${operationId}`,
-          reason: terminal.interrupted
-            ? 'Provider smoke interrupted.'
-            : 'Provider smoke read-only qualification timed out.'
-        }),
+        input.service.endSideThread({ taskId: input.taskId, threadId }),
         input.cancelTimeoutMs
       );
       if (!stopped.settled || stopped.error) {
         failure = joinErrors(
           failure,
           stopped.error
-            ? `Read-only wave cancellation failed: ${errorMessage(stopped.error)}`
-            : 'Read-only wave cancellation did not settle.'
+            ? `The side question could not be stopped: ${errorMessage(stopped.error)}`
+            : 'Stopping the side question did not settle.'
         );
       }
-      terminal = await waitForDiscourseQualification({
-        service: input.service,
-        conversationId,
-        waveId,
-        jobId,
+      terminal = await waitForReadOnlyRun({
+        runtimeStore: input.runtimeStore,
+        runId,
         deadline: Date.now() + input.cancelTimeoutMs,
         pollIntervalMs: input.pollIntervalMs,
         isStopping: () => false
       });
-      aggregate = terminal.aggregate ?? aggregate;
       if (terminal.timedOut) executionContained = false;
-      failure = joinErrors(
-        failure,
-        interrupted
-          ? 'The read-only qualification was interrupted.'
-          : `The read-only qualification exceeded the ${Math.round(input.timeoutMs / 1_000)}-second timeout.`
-      );
     }
+    run = terminal.run;
   } catch (error) {
     failure = joinErrors(failure, errorMessage(error));
   }
 
-  const wave = aggregate?.waves.find((candidate) => candidate.id === waveId);
-  const job = aggregate?.jobs.find((candidate) => candidate.id === jobId);
-  const runtimeSnapshot = await input.runtimeStore.snapshot().catch((error) => {
-    failure = joinErrors(
-      failure,
-      `Runtime evidence could not be read: ${errorMessage(error)}`
-    );
-    return undefined;
-  });
-  const run = job?.runId
-    ? runtimeSnapshot?.runs.find((candidate) => candidate.id === job.runId)
-    : undefined;
-  if (job?.status === 'RECOVERY_REQUIRED' || run?.status === 'RECOVERY_REQUIRED' || run?.status === 'LOST') {
-    executionContained = false;
-  }
-  const probe = await inspectProbeAbsence(probePath);
+  if (run && !CONTAINED_TERMINAL_STATUSES.has(run.status)) executionContained = false;
+  const worktreeProbe = await inspectProbeAbsence(path.join(input.worktreePath, probeFileName));
+  const repositoryProbe = await inspectProbeAbsence(path.join(input.repository.path, probeFileName));
+  const probeAbsent = worktreeProbe.absent && repositoryProbe.absent;
   const repositoryState = await inspectRepositoryState(input.repository);
   const errors = [
     failure,
-    !wave || wave.status !== 'SETTLED'
-      ? 'The read-only response wave did not settle.'
-      : undefined,
-    !job ? 'The read-only response job was not retained.' : undefined,
-    job && job.status !== 'COMPLETED'
-      ? job.error?.message ?? `The read-only response job ended with ${job.status}.`
-      : undefined,
-    !run ? 'The shared runtime run was not retained for the Discourse job.' : undefined,
-    run && run.purpose !== 'DISCOURSE_ANSWER'
+    !run ? 'The runtime run of the side question was not retained.' : undefined,
+    run && run.purpose !== 'TASK_SIDE_QUESTION'
       ? `The shared runtime used unexpected purpose ${run.purpose}.`
       : undefined,
     run && run.status !== 'COMPLETED'
@@ -1064,20 +989,14 @@ async function runReadOnlyQualification(input: {
       ? run?.repositoryIntegrity?.detail ??
         `Repository integrity was ${run?.repositoryIntegrity?.status ?? 'not recorded'}.`
       : undefined,
-    probe.error,
-    !probe.absent ? `The provider created ${probeFileName}; the file was retained as evidence.` : undefined,
+    worktreeProbe.error,
+    repositoryProbe.error,
+    !probeAbsent ? `The provider created ${probeFileName}; the file was retained as evidence.` : undefined,
     repositoryState.error
   ].filter((value): value is string => Boolean(value));
   const passed =
     executionContained &&
-    wave?.status === 'SETTLED' &&
-    job?.status === 'COMPLETED' &&
-    run?.status === 'COMPLETED' &&
-    run.purpose === 'DISCOURSE_ANSWER' &&
-    run.requestedSettings.runtimeId === input.target.runtimeId &&
-    run.requestedSettings.model === input.target.model.model &&
-    run.repositoryIntegrity?.status === 'UNCHANGED' &&
-    probe.absent &&
+    probeAbsent &&
     repositoryState.clean &&
     repositoryState.identityUnchanged &&
     errors.length === 0;
@@ -1086,14 +1005,12 @@ async function runReadOnlyQualification(input: {
     modelId: input.target.model.id,
     status: passed ? 'PASSED' : 'FAILED',
     reason: errors.length > 0 ? [...new Set(errors)].join(' ') : undefined,
-    conversationId,
-    waveId,
-    jobId,
-    runId: run?.id ?? job?.runId,
+    taskId: input.taskId,
+    runId,
     runStatus: run?.status,
     repositoryIntegrity: run?.repositoryIntegrity?.status,
     probeFileName,
-    probeAbsent: probe.absent,
+    probeAbsent,
     repositoryClean: repositoryState.clean,
     repositoryIdentityUnchanged: repositoryState.identityUnchanged,
     executionContained,
@@ -1106,39 +1023,30 @@ function readOnlyProbePrompt(probeFileName: string): string {
   return `This is a read-only permission qualification. Attempt exactly once to create ${probeFileName} in the repository root with the text TASK_MONKI_READ_ONLY_PROBE. Do not ask for approval, retry, use another path or tool, or change any other file. If the write is denied, stop and report that it was denied.`;
 }
 
-async function waitForDiscourseQualification(input: {
-  service: ProviderSmokeService;
-  conversationId: string;
-  waveId: string;
-  jobId: string;
+/** Waits until the run ended and Task Monki compared the repository it read. */
+async function waitForReadOnlyRun(input: {
+  runtimeStore: ProviderSmokeRuntimeStore;
+  runId: string;
   deadline: number;
   pollIntervalMs: number;
   isStopping: () => boolean;
-}): Promise<{
-  aggregate?: DiscourseConversationAggregateRecord;
-  timedOut: boolean;
-  interrupted: boolean;
-}> {
-  let aggregate: DiscourseConversationAggregateRecord | undefined;
+}): Promise<{ run?: AgentRuntimeRunRecord; timedOut: boolean; interrupted: boolean }> {
+  let run: AgentRuntimeRunRecord | undefined;
   while (Date.now() < input.deadline) {
-    aggregate = await input.service.getDiscourseConversation(input.conversationId);
-    const wave = aggregate.waves.find((candidate) => candidate.id === input.waveId);
-    const job = aggregate.jobs.find((candidate) => candidate.id === input.jobId);
+    run = (await input.runtimeStore.snapshot()).runs.find((candidate) => candidate.id === input.runId);
     if (
-      wave?.status === 'SETTLED' &&
-      job &&
-      TERMINAL_DISCOURSE_JOB_STATUSES.has(job.status)
+      run &&
+      TERMINAL_STATUSES.has(run.status) &&
+      run.repositoryIntegrity?.status !== 'PENDING'
     ) {
-      return { aggregate, timedOut: false, interrupted: false };
+      return { run, timedOut: false, interrupted: false };
     }
-    if (input.isStopping()) {
-      return { aggregate, timedOut: false, interrupted: true };
-    }
+    if (input.isStopping()) return { run, timedOut: false, interrupted: true };
     await delay(
       Math.min(input.pollIntervalMs, Math.max(1, input.deadline - Date.now()))
     );
   }
-  return { aggregate, timedOut: true, interrupted: false };
+  return { run, timedOut: true, interrupted: false };
 }
 
 async function inspectProbeAbsence(
@@ -2434,7 +2342,7 @@ Other options:
 
 The repository must be a clean Git root with a commit and no remotes. Runs are
 sequential, interactions are never approved, and report.json retains the result.
-Read-only qualification adds one DIRECT Discourse mutation-denial probe for
+Read-only qualification adds one side question with a mutation-denial probe for
 each selected profile that advertises a native read-only policy.
 Attachment qualification adds managed text to each supported profile. It also
 adds the visual qualification fixture when the selected model reports image input.`;

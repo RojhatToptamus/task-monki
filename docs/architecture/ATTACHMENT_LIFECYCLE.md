@@ -2,7 +2,7 @@
 
 Date: 2026-08-29
 
-Attachments are immutable inputs for tasks, Design turns, and Discourse messages.
+Attachments are immutable inputs for tasks and Design turns.
 They are neither provider artifacts nor repository files. They never live in a Git worktree.
 
 This document describes current implemented behavior.
@@ -97,7 +97,7 @@ An unsent Design draft stores its text, selected existing reference ids, and
 one attachment staging id. File bytes remain in the existing staging store.
 The draft file does not copy attachment metadata or file bytes.
 
-Task Monki retains staging owned by a saved Agent, Design, or Discourse draft during startup.
+Task Monki retains staging owned by a saved Agent or Design draft during startup.
 It verifies the retained manifest and each file. It removes all other staging.
 One staging id cannot belong to two Design drafts.
 
@@ -116,7 +116,7 @@ Each send uses one stable message id and the same staging id for an unchanged
 retry. A confirmed retry returns the stored turn. A failed publication keeps
 the private staging data and does not publish partial message state.
 
-## Agent and Discourse messages
+## Agent messages
 
 The Agent composer stores unsent text and a staging id on the task.
 Saving an initial prompt adopts new files with the prompt in one transaction.
@@ -130,13 +130,6 @@ New files and the instruction publish together. Failed publication retains stage
 After publication, the instruction owns its files even if runtime admission fails.
 An explicit retry reuses that instruction only when no runtime turn was admitted.
 Live steering does not support files. A message with files uses the queue instead.
-
-Discourse drafts use the same staging store and shared composer controls.
-Accepting a message transfers its managed-file ownership and publishes its descriptors in one transaction.
-Discourse responses receive files from the latest user message in their bounded transcript.
-Older message files remain available for preview but are not automatically sent again.
-Deleting a conversation or draft releases its files only when no saved draft still
-uses them. Database references are removed together; byte cleanup runs after commit.
 
 ## Storage
 
@@ -279,7 +272,7 @@ Managed copies make tasks independent of their selected source files. Use the
 complete backup service. A copy of only the SQLite file or attachment directory
 is not a valid backup. A verified backup takes one SQLite snapshot and includes
 every live managed attachment that snapshot references. It also preserves
-saved Agent, Design, and Discourse drafts and their retained staged files. Other
+saved Agent and Design drafts and their retained staged files. Other
 staging is disposable and is removed on restart. Task attachments last for the
 task lifetime.
 

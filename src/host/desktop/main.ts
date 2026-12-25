@@ -142,7 +142,6 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
         previewRoot: path.join(userDataDir, 'preview-runtime'),
         previewOpenHost: { openExternal: (url: string) => native({ method: 'openExternal', args: [url] }) },
         designSkillRoot: resolveDesignSkillPackRoot(app),
-        discourseWorkspaceRoot: path.join(userDataDir, 'discourse-workspaces'),
         reviewSnapshotRoot: path.join(userDataDir, 'review-snapshots'),
         clientToolCredentialRoot: path.join(userDataDir, 'client-tool-credentials'),
         ...(configuration.designCanvas

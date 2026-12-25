@@ -44,17 +44,13 @@ external state in this order:
 3. Interrupted branch publication is compared with the exact remote branch ref.
    Interrupted PR creation performs a read-only lookup for the task branch.
 4. Enabled provider adapters reconcile persisted servers, sessions, runs, and
-   interactions. A refinement, a Preview recipe generation or a conversation's
-   agent turn (Discourse) that an earlier process left unfinished, and that is
-   `RECOVERY_REQUIRED` once its runtime has reconciled, is then recorded lost
-   with a fixed reason and its queue entry settled. Its records are purged once
-   its session is released: no screen offers to recover one, and its provider
-   process is an owned child that ended with that process. Its leased entry would
-   otherwise keep the agent scheduler shut after every restart, refusing every
-   Ask, refinement and conversation turn. One a runtime still holds in another
-   state, or whose server runs now, is left to that runtime. A conversation's
-   turn so ended finishes its job and settles its wave in fixed words, and a stop
-   of one whose provider process is gone ends it the same way.
+   interactions. A refinement or a Preview recipe generation that an earlier
+   process left unfinished, and that is `RECOVERY_REQUIRED` once its runtime has
+   reconciled, is then recorded lost with a fixed reason and its queue entry
+   settled, which would otherwise stay leased after every restart. Its records are
+   purged once its session is released: no screen offers to recover one, and its
+   provider process is an owned child that ended with that process. One a runtime
+   still holds in another state, or whose server runs now, is left to that runtime.
    Connections do not gate recovery: every runtime with unfinished runs starts,
    whatever its connections' states, and each adapter starts the process of each
    connection that has one (its home, or a key it borrows from main for that
@@ -127,12 +123,11 @@ Task deletion stops only Task Monki-owned resources and cannot remove an externa
 Persisted ownership remains recoverable for `QUEUED`, `STARTING`, `RUNNING`,
 `AWAITING_APPROVAL`, `AWAITING_USER_INPUT`, `INTERRUPTING`, and
 `RECOVERY_REQUIRED` runs, including when an earlier server record is already
-terminal. The agent scheduler, shut as Task Monki stops, opens at startup only
-once no queue entry is leased: a turn a person can recover (a task's, a side
-question's) keeps it shut until they do, and a transient one is ended at
-startup (step 4). Each adapter reconciles the provider it owns and applies its
-existing no-resend rules. A prompt, approval, answer, interrupt, review request, or other
-ambiguous mutation is never replayed automatically. A request the person can
+terminal. A turn a person can recover (a task's, a side question's) waits for
+them, and a transient one is ended at startup (step 4). Each adapter reconciles
+the provider it owns and applies its existing no-resend rules. A prompt,
+approval, answer, interrupt, review request, or other ambiguous mutation is
+never replayed automatically. A request the person can
 answer commits with the task's record of its wait, so a crash cannot leave
 one without the other.
 
@@ -142,7 +137,7 @@ sign-in or key is `FAILED` as not delivered, in the connection's fixed words;
 either holds the task's queued messages and is never retried on another
 connection. Disconnect closes the connection's admission at once and deletes a
 key connection's key, stops every turn on it as its owner's Stop does (a
-task's as the task's Stop, a refinement's by its cancel, a Discourse or Preview
+task's as the task's Stop, a refinement's by its cancel, a Preview
 recipe turn by its runtime turn's interruption; one admitted but not yet
 recorded once it is), asks a turn still running again, stays `revoked` until
 they have ended, then signs out and stops the connection's process, asking
@@ -163,11 +158,6 @@ walkthrough artifact its run already holds instead of writing a second.
 Graceful runtime shutdown first removes adapter event producers. It then drains
 events that Task Monki already accepted before it stops the adapters. Store
 shutdown cannot race a previously accepted provider terminal event.
-
-Discourse deletion checks the conversation's revision first, then
-releases each loaded provider session before it writes the conversation
-tombstone or purges runtime evidence. If release is not confirmed, deletion
-stops and keeps the records for an explicit retry.
 
 Long-lived provider processes, external-tool and provider probes, mutating or
 remote-inspection Git commands, GitHub commands, and Docker/Compose CLI

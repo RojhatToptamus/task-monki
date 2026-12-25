@@ -15,7 +15,7 @@ describe('projectAgentExecutionSupport', () => {
     expect(
       projectAgentExecutionSupport(capabilities, 'PREVIEW_AGENT')
     ).toEqual({ supported: true });
-    expect(projectAgentExecutionSupport(capabilities, 'DISCOURSE')).toEqual({
+    expect(projectAgentExecutionSupport(capabilities, 'SIDE_QUESTION')).toEqual({
       supported: true
     });
     expect(
@@ -39,7 +39,7 @@ describe('projectAgentExecutionSupport', () => {
     for (const operation of [
       'PROMPT_REFINEMENT',
       'REVIEW',
-      'DISCOURSE'
+      'SIDE_QUESTION'
     ] as const) {
       expect(projectAgentExecutionSupport(capabilities, operation)).toEqual({
         supported: true
@@ -87,7 +87,7 @@ describe('projectAgentExecutionSupport', () => {
     expect(projectAgentExecutionSupport(refused, 'REVIEW')).toEqual({ supported: true });
   });
 
-  it('requires the complete current Design contract and uses the read-only turn capability for Discourse', () => {
+  it('requires the complete current Design contract, which the read-only workflows do not', () => {
     const capabilities = supportedCapabilities();
 
     expect(
@@ -162,7 +162,7 @@ describe('projectAgentExecutionSupport', () => {
             ]
           }
         }),
-        'DISCOURSE'
+        'SIDE_QUESTION'
       )
     ).toEqual({ supported: true });
   });

@@ -338,10 +338,10 @@ async function computeDirtyFingerprint(worktreePath: string, statusOutput: strin
 }
 
 /**
- * Captures the live Git working-tree generation used by immutable discourse
- * context. Unlike the workflow snapshot helper above, inspection failures are
- * not converted into an apparently stable empty fingerprint: context
- * freshness must fail closed when Git evidence cannot be observed.
+ * Captures the live Git working tree that a read-only turn must leave unchanged.
+ * Unlike the workflow snapshot helper above, inspection failures are not
+ * converted into an apparently stable empty fingerprint: the check must fail
+ * closed when Git evidence cannot be observed.
  */
 export async function inspectGitWorkingTreeFingerprint(worktreePath: string): Promise<string> {
   const [statusOutput, unstaged, staged] = await Promise.all([

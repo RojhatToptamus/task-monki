@@ -96,11 +96,6 @@ export type AgentRuntimeTurnEvent =
  * their own prompts, queues, projections, and user-visible state.
  */
 export interface AgentRuntimeCoordinator {
-  /**
-   * Whether a turn on `connectionId` leaves `session`'s connection or the account it started with,
-   * and so starts a new session.
-   */
-  connectionMovesSession?(session: AgentRuntimeSessionRecord, connectionId: string | undefined): Promise<boolean>;
   hasRuntime(runtimeId: string): boolean;
   buildExecutionContext(
     runtimeId: string,
@@ -124,6 +119,5 @@ export interface AgentRuntimeCoordinator {
   ): Promise<AgentRuntimeRunRecord>;
   /** Settles scheduler state and releases provider resources for a terminal turn. */
   finishRuntimeTurn(runId: string): Promise<void>;
-  releaseRuntimeSession(sessionId: string): Promise<void>;
   subscribe(listener: (event: AgentRuntimeTurnEvent) => void): () => void;
 }

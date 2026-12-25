@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Columns3,
   Inbox,
-  MessagesSquare,
   Monitor,
   Palette,
   PanelLeft,
@@ -89,10 +88,6 @@ export function DesignIcon() {
 
 export function PreviewIcon() {
   return <UiLucideIcon component={Monitor} />;
-}
-
-export function DiscourseIcon() {
-  return <UiLucideIcon component={MessagesSquare} />;
 }
 
 export function SettingsIcon() {

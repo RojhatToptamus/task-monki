@@ -1,10 +1,8 @@
-export type FocusedWorkspace = 'designs' | 'discourse';
+export type FocusedWorkspace = 'designs';
 export type FocusedPanel =
   | 'task-side-panel'
   | 'design-history'
   | 'design-conversation'
-  | 'discourse-history'
-  | 'discourse-inspector'
   | 'preview-agent';
 export type SavedDesignLayout = 'chat' | 'split' | 'canvas';
 
@@ -41,15 +39,12 @@ function readPreferences(storage: LayoutStorage | undefined): WorkspaceLayoutPre
       historyCollapsed: {
         ...(typeof parsed.historyCollapsed.designs === 'boolean'
           ? { designs: parsed.historyCollapsed.designs }
-          : {}),
-        ...(typeof parsed.historyCollapsed.discourse === 'boolean'
-          ? { discourse: parsed.historyCollapsed.discourse }
           : {})
       },
       panelWidths: Object.fromEntries(
         Object.entries(parsed.panelWidths ?? {}).filter(
           (entry): entry is [FocusedPanel, number] =>
-            ['task-side-panel', 'design-history', 'design-conversation', 'discourse-history', 'discourse-inspector', 'preview-agent']
+            ['task-side-panel', 'design-history', 'design-conversation', 'preview-agent']
               .includes(entry[0]) &&
             typeof entry[1] === 'number' &&
             Number.isFinite(entry[1])

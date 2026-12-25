@@ -21,7 +21,7 @@ export function statusGlyphFor(tone: Tone, inFlight: boolean): StatusGlyphKind |
   return inFlight ? 'working' : undefined;
 }
 
-export type StatusGlyphKind = 'working' | 'waiting' | 'blocked' | 'verified' | 'idle';
+type StatusGlyphKind = 'working' | 'waiting' | 'blocked' | 'verified' | 'idle';
 
 export function StatusGlyph({
   kind,

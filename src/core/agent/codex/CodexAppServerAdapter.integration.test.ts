@@ -61,21 +61,15 @@ afterAll(() => fs.rm(path.join(os.tmpdir(), 'task-monki-isolated-home'), { recur
 describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, () => {
   it.each([
     {
-      workflow: 'Discourse',
-      owner: {
-        kind: 'DISCOURSE' as const,
-        conversationId: 'conversation-1',
-        stableParticipantId: 'participant-1'
-      },
+      workflow: 'Side question',
+      owner: { kind: 'TASK' as const, taskId: 'task-1' },
       scope: {
-        kind: 'DISCOURSE' as const,
-        conversationId: 'conversation-1',
-        waveId: 'wave-1',
-        jobId: 'job-1',
-        contextSnapshotId: 'context-1',
-        attemptId: 'attempt-1'
+        kind: 'TASK' as const,
+        taskId: 'task-1',
+        iterationId: 'iteration-1',
+        worktreeId: 'worktree-1'
       },
-      purpose: 'DISCOURSE_ANSWER' as const
+      purpose: 'TASK_SIDE_QUESTION' as const
     },
     {
       workflow: 'Prompt refinement',
@@ -175,6 +169,9 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         executionContext,
         clientOperationId: 'create-scoped-session',
         runtimeId: 'codex',
+        ...(scope.kind === 'TASK'
+          ? { taskContext: { iterationId: scope.iterationId, worktreeId: scope.worktreeId, worktreePath: workspace } }
+          : {}),
         role: 'PRIMARY',
         relationshipState: 'ROOT',
         status: 'NOT_MATERIALIZED',
@@ -276,7 +273,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         cwd: workspace,
         approvalPolicy: 'never',
         approvalsReviewer: 'user',
-        ephemeral: purpose !== 'DISCOURSE_ANSWER',
+        ephemeral: purpose !== 'TASK_SIDE_QUESTION',
         dynamicTools: []
       });
       expect(threadStart?.params).toMatchObject({
@@ -329,19 +326,19 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       expect(readOutboundMessages(releasedJournal).filter(
         (message) => message.method === 'thread/unsubscribe'
       )).toHaveLength(1);
-      if (scope.kind === 'DISCOURSE') {
+      if (scope.kind === 'TASK') {
         const saved = (await runtime.getSession(session.id))!;
         const followup = await runtime.prepareRuntimeTurn({
           session: { id: saved.id, expectedRevision: saved.recordRevision },
           run: {
-            id: 'scoped-run-2', owner, scope: { ...scope, jobId: 'job-2' },
+            id: 'scoped-run-2', owner, scope,
             sessionId: saved.id, sessionAccessEpoch: saved.accessEpoch.epoch,
             purpose, generationKey: 'generation-2', clientOperationId: 'create-scoped-run-2',
             requestedSettings: executionContext.modelSettings,
             promptArtifactId: 'scoped-prompt-2', outputArtifactId: 'scoped-output-2',
             diagnosticArtifactId: 'scoped-diagnostic-2', attachmentSelection: [attachment]
           },
-          prompt: 'Respond to the objection.', priority: 'DISCOURSE_RESPONSE',
+          prompt: 'Respond to the objection.', priority: 'TASK_FOREGROUND',
           queueOperationId: 'enqueue-scoped-run-2'
         });
         const nextStarting = await runtime.updateRun(followup.run.id, followup.run.recordRevision,
@@ -1058,11 +1055,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     });
     try {
       await adapter.initialize();
-      const owner = {
-        kind: 'DISCOURSE' as const,
-        conversationId: 'conversation-attachment-preflight',
-        stableParticipantId: 'participant-attachment-preflight'
-      };
+      const owner = { kind: 'PROMPT_REFINEMENT' as const, requestId: 'refinement-attachment-preflight' };
       const sessionId = 'scoped-session-attachment-preflight';
       const executionContext = await adapter.buildExecutionContext({
         sessionId,
@@ -1104,17 +1097,10 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       let run = await runtime.createRun({
         id: 'scoped-run-attachment-preflight',
         owner,
-        scope: {
-          kind: 'DISCOURSE',
-          conversationId: owner.conversationId,
-          waveId: 'wave-attachment-preflight',
-          jobId: 'job-attachment-preflight',
-          contextSnapshotId: 'context-attachment-preflight',
-          attemptId: 'attempt-attachment-preflight'
-        },
+        scope: owner,
         sessionId: session.id,
         sessionAccessEpoch: session.accessEpoch.epoch,
-        purpose: 'DISCOURSE_ANSWER',
+        purpose: 'PROMPT_REFINEMENT',
         generationKey: 'generation-attachment-preflight',
         clientOperationId: 'create-scoped-attachment-preflight-run',
         requestedSettings: executionContext.modelSettings,
@@ -1162,38 +1148,37 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     }
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
-  it.each(([
+  it.each([
     {
       name: 'confirms a scoped interruption by stopping Codex when no terminal arrives',
       mode: 'scoped-interrupt-no-terminal',
       action: 'interrupt',
+      purpose: 'TASK_SIDE_QUESTION',
       terminalStatus: 'INTERRUPTED'
     },
     {
       name: 'persists a scoped interruption that races with the acknowledgement checkpoint',
       mode: 'scoped-interrupt-terminal-race',
       action: 'interrupt',
+      purpose: 'TASK_SIDE_QUESTION',
       terminalStatus: 'INTERRUPTED'
     },
     {
       name: 'does not resend an interrupt when a model reroute races with cancellation',
       mode: 'scoped-interrupt-model-reroute',
       action: 'interrupt',
+      purpose: 'TASK_SIDE_QUESTION',
       terminalStatus: 'FAILED'
     },
     {
       name: 'settles a scoped owner through the canonical server-loss sweep',
       mode: 'scoped-interrupt-no-terminal',
       action: 'process-loss',
-      terminalStatus: 'RECOVERY_REQUIRED'
+      // Work that is simply asked again is interrupted once its process is known to have ended.
+      purpose: 'PROMPT_REFINEMENT',
+      terminalStatus: 'INTERRUPTED'
     }
-  ] as const).flatMap((scenario) => [
-    { ...scenario, purpose: 'DISCOURSE_ANSWER' as const },
-    // Only a lost process ends otherwise by owner: work that is simply asked again is interrupted.
-    ...(scenario.action === 'process-loss'
-      ? [{ ...scenario, purpose: 'PROMPT_REFINEMENT' as const, terminalStatus: 'INTERRUPTED' as const }]
-      : [])
-  ]))('$name ($purpose)', async ({ mode, action, terminalStatus, purpose }) => {
+  ] as const)('$name ($purpose)', async ({ mode, action, terminalStatus, purpose }) => {
     const dir = await testDirectory('task-monki-scoped-interrupt-');
     const executable = await writeFakeCodexExecutable(dir, mode);
     const workspacePath = path.join(dir, 'read-only-workspace');
@@ -1213,19 +1198,10 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     try {
       await adapter.initialize();
       const interruptRuntimeTurn = vi.spyOn(adapter, 'interruptRuntimeTurn');
-      const owner = purpose === 'DISCOURSE_ANSWER'
-        ? {
-            kind: 'DISCOURSE' as const,
-            conversationId: 'conversation-interrupt',
-            stableParticipantId: 'participant-interrupt'
-          }
-        : purpose === 'PROMPT_REFINEMENT'
-          ? { kind: 'PROMPT_REFINEMENT' as const, requestId: 'refinement-interrupt' }
-          : {
-              kind: 'PREVIEW_RECIPE_GENERATION' as const,
-              taskId: 'task-interrupt',
-              generationId: 'generation-interrupt'
-            };
+      const taskContext = { iterationId: 'iteration-interrupt', worktreeId: 'worktree-interrupt' };
+      const owner = purpose === 'TASK_SIDE_QUESTION'
+        ? { kind: 'TASK' as const, taskId: 'task-interrupt' }
+        : { kind: 'PROMPT_REFINEMENT' as const, requestId: 'refinement-interrupt' };
       const sessionId = 'scoped-session-interrupt';
       const executionContext = await adapter.buildExecutionContext({
         sessionId,
@@ -1258,6 +1234,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         executionContext,
         clientOperationId: 'create-scoped-interrupt-session',
         runtimeId: 'codex',
+        ...(owner.kind === 'TASK' ? { taskContext: { ...taskContext, worktreePath: workspace } } : {}),
         role: 'PRIMARY',
         relationshipState: 'ROOT',
         status: 'NOT_MATERIALIZED',
@@ -1267,14 +1244,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       let run = await runtime.createRun({
         id: 'scoped-run-interrupt',
         owner,
-        scope: owner.kind === 'DISCOURSE' ? {
-          kind: 'DISCOURSE',
-          conversationId: owner.conversationId,
-          waveId: 'wave-interrupt',
-          jobId: 'job-interrupt',
-          contextSnapshotId: 'context-interrupt',
-          attemptId: 'attempt-interrupt'
-        } : owner,
+        scope: owner.kind === 'TASK' ? { ...owner, ...taskContext } : owner,
         sessionId: session.id,
         sessionAccessEpoch: session.accessEpoch.epoch,
         purpose,
@@ -1388,7 +1358,11 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         // A transport loss is not proof that the owned process stopped.
         supervisor.events.emit('exit', supervisor.currentServer!, true, false);
         await waitForRuntimeRunStatus(runtime, run.id, 'RECOVERY_REQUIRED');
-        await expect(runtime.getRun(run.id)).resolves.toMatchObject({ delivery: 'AMBIGUOUS' });
+        await expect(runtime.getRun(run.id)).resolves.toMatchObject({
+          delivery: 'AMBIGUOUS',
+          recoveryState: 'REQUIRES_USER_ACTION',
+          providerTerminalSource: 'PROVIDER_PROCESS_LOSS'
+        });
         await expect(adapter.releaseSession({ localSessionId: session.id })).rejects.toThrow('Cannot release');
         await expect(runtime.readArtifact(run.promptArtifactId)).resolves.toContain('Keep this response');
         await supervisor.terminateUnresponsive('Injected scoped process loss.');
@@ -1400,20 +1374,13 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       }
 
       await expect(runtime.getRun(run.id)).resolves.toMatchObject(
-        action === 'process-loss' && purpose !== 'DISCOURSE_ANSWER'
+        action === 'process-loss'
           ? {
               status: 'INTERRUPTED',
               delivery: 'TERMINAL',
               recoveryState: 'NONE',
               terminalReason: expect.stringContaining('was not retried'),
               providerTerminalSource: 'CONFIRMED_STOP_AFTER_DISPOSABLE_RUNTIME_LOSS'
-            }
-          : action === 'process-loss'
-          ? {
-              status: 'RECOVERY_REQUIRED',
-              delivery: 'AMBIGUOUS',
-              recoveryState: 'REQUIRES_USER_ACTION',
-              providerTerminalSource: 'PROVIDER_PROCESS_LOSS'
             }
           : {
               status:
@@ -1440,7 +1407,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       const outbound = readOutboundMessages(journal);
       expect(outbound.filter((message) => message.method === 'turn/start')).toHaveLength(1);
       expect(outbound.filter((message) => message.method === 'thread/resume')).toHaveLength(0);
-      if (action === 'process-loss' && purpose !== 'DISCOURSE_ANSWER') {
+      if (action === 'process-loss') {
         await adapter.shutdown();
         const restarted = createCodexAdapter(store, new AppEventBus(), {
           cwd: dir,
@@ -1546,11 +1513,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           .spyOn(supervisor, 'terminateUnresponsive')
           .mockRejectedValue(new Error('injected unconfirmed process stop'));
       }
-      const owner = {
-        kind: 'DISCOURSE' as const,
-        conversationId: `conversation-${mode}`,
-        stableParticipantId: 'participant-unexpected-request'
-      };
+      const owner = { kind: 'PROMPT_REFINEMENT' as const, requestId: `refinement-${mode}` };
       const sessionId = `session-${mode}`;
       const executionContext = await orchestrator.buildExecutionContext('codex', {
         sessionId,
@@ -1572,21 +1535,14 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         sessionId,
         runId: `run-${mode}`,
         owner,
-        scope: {
-          kind: 'DISCOURSE',
-          conversationId: owner.conversationId,
-          waveId: 'wave-unexpected-request',
-          jobId: 'job-unexpected-request',
-          contextSnapshotId: 'context-unexpected-request',
-          attemptId: 'attempt-unexpected-request'
-        },
+        scope: owner,
         runtimeId: 'codex',
         model: 'fake-model',
-        purpose: 'DISCOURSE_ANSWER',
+        purpose: 'PROMPT_REFINEMENT',
         generationKey: `generation-${mode}`,
         executionContext,
         prompt: 'Inspect this repository without changing it.',
-        priority: 'DISCOURSE_RESPONSE',
+        priority: 'TASK_FOREGROUND',
         clientOperationId: `unexpected-request-run-${mode}`,
         createdAt: new Date().toISOString()
       });

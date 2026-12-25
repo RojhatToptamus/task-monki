@@ -12,8 +12,7 @@ export type AgentExecutionOperation =
   | 'PREVIEW_AGENT'
   | 'REVIEW'
   | 'SIDE_QUESTION'
-  | 'DESIGN'
-  | 'DISCOURSE';
+  | 'DESIGN';
 
 export interface AgentExecutionSupportContext {
   model?: Pick<AgentModel, 'inputModalities' | 'designSupport'>;
@@ -114,10 +113,6 @@ export function projectAgentExecutionSupport(
           );
         }
       }
-      return supported();
-    }
-
-    case 'DISCOURSE': {
       return supported();
     }
   }

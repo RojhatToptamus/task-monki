@@ -63,7 +63,6 @@ export function LocalWorkspaceLoader({ children, ...props }: LocalWorkspaceProps
     newTaskWait,
     repositoryOptions: [],
     rail: {
-      discourseCount: 0,
       showDesigns: () => {
         designsRequested.current = true;
         navigation.showView('designs');

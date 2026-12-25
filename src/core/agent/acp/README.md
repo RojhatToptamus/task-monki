@@ -334,7 +334,7 @@ Grok ACP may offer only `allow_once` and `reject_once`; Task Monki displays thos
 exact choices and does not manufacture `allow_always` or a rule scope.
 
 Grok Build on macOS uses a second, adapter-owned ACP process for review,
-prompt refinement, and Discourse. That process starts with Grok's native
+prompt refinement, and side questions. That process starts with Grok's native
 read-only sandbox. It denies edit, write, and MCP tools and refuses shared
 leader routing. Normal Task and Design sessions stay on the writable process.
 Both processes use the same adapter, registry, runtime store, cancellation,

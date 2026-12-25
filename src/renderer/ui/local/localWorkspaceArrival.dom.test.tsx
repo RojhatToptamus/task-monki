@@ -26,7 +26,6 @@ it('keeps the frame, the focus, and Designs asked for, as This computer\'s works
     getAppSettings: async () => DEFAULT_TASK_MANAGER_APP_SETTINGS,
     getExternalToolStatus: async () => ({ tools: {}, refreshedAt: '2026-10-31T00:00:00.000Z' }),
     getBoardSnapshot: async () => ({ schemaVersion: TASK_STORE_SCHEMA_VERSION, repositories: [], boards: [], tasks: [], interactionRequests: [] }),
-    listDiscourseConversations: async () => ({ conversations: [] }),
     listDesigns: vi.fn(async () => []),
     getDesignDraft: async () => null
   });

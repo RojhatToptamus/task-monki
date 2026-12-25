@@ -79,23 +79,6 @@
   text-underline-offset: 2px;
 }
 
-.tm-message-header {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  min-height: 20px;
-  margin-bottom: 8px;
-}
-.tm-message-header__author { color: var(--muted); font-size: var(--t-help); }
-.tm-message-header__meta { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; margin-left: auto; }
-.tm-message-header__meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tm-message-header__meta time { flex-shrink: 0; color: var(--muted); font: var(--t-meta) var(--font-ui); font-variant-numeric: tabular-nums; }
-.tm-message-header__status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--t-meta); }
-.tm-message-header__status[data-tone='working'] { color: var(--accent-ink); }
-.tm-message-header__status[data-tone='waiting'] { color: var(--waiting-ink); }
-.tm-message-header__status[data-tone='blocked'] { color: var(--blocked-ink); }
-
 .tm-message-content { min-width: 0; overflow-wrap: anywhere; color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-prose); }
 .tm-message-content--user,
 .tm-message--user > .tm-message-content { padding: 10px 12px; border-radius: var(--r-md); background: var(--field); }

@@ -325,20 +325,20 @@ describe('SqliteAgentRuntimeStore', () => {
     const fixture = await storeFixture();
     const session = sessionInput(
       'prepared-session',
-      discourseOwner,
+      refinementOwner,
       'prepare-turn:session'
     );
     const run = genericRunInput(
       'prepared-run',
       session,
-      discourseScope,
+      refinementScope,
       'prepare-turn:run'
     );
     const request = {
       session,
       run,
-      prompt: 'Answer the discussion.',
-      priority: 'DISCOURSE_RESPONSE' as const,
+      prompt: 'Refine this prompt.',
+      priority: 'TASK_FOREGROUND' as const,
       queueOperationId: 'prepare-turn:enqueue'
     };
 
@@ -372,28 +372,28 @@ describe('SqliteAgentRuntimeStore', () => {
 
   it('prepares a turn on a saved session atomically without changing ownership or admitting overlapping work', async () => {
     const fixture = await storeFixture();
-    const input = sessionInput('continued-session', discourseOwner, 'continued-session');
+    const input = sessionInput('continued-session', refinementOwner, 'continued-session');
     const session = await fixture.store.createSession(input);
     await fixture.store.close();
     const store = fixture.openStore();
-    const run = genericRunInput('continued-run', input, discourseScope, 'continued-run');
+    const run = genericRunInput('continued-run', input, refinementScope, 'continued-run');
     const request = {
       session: { id: session.id, expectedRevision: session.recordRevision }, run,
-      prompt: 'Continue the discussion.', priority: 'DISCOURSE_RESPONSE' as const,
+      prompt: 'Refine it again.', priority: 'TASK_FOREGROUND' as const,
       queueOperationId: 'continued-enqueue'
     };
     await expect(store.prepareRuntimeTurn({ ...request,
       session: { ...request.session, expectedRevision: session.recordRevision + 1 }
     })).rejects.toThrow('session changed');
     await expect(store.prepareRuntimeTurn({ ...request,
-      run: { ...run, owner: { kind: 'DISCOURSE', conversationId: 'conversation-1', stableParticipantId: 'another-agent' } }
+      run: { ...run, owner: { kind: 'PROMPT_REFINEMENT', requestId: 'another-request' } }
     })).rejects.toThrow();
     expect((await store.snapshot()).runs).toHaveLength(0);
     expect((await store.snapshot()).artifacts).toHaveLength(0);
     const prepared = await store.prepareRuntimeTurn(request);
     await expect(store.prepareRuntimeTurn(request)).resolves.toEqual(prepared);
     await expect(store.prepareRuntimeTurn({ ...request,
-      run: genericRunInput('overlapping-run', input, discourseScope, 'overlapping-run'),
+      run: genericRunInput('overlapping-run', input, refinementScope, 'overlapping-run'),
       queueOperationId: 'overlapping-enqueue'
     })).rejects.toThrow('unfinished work');
     const snapshot = await store.snapshot();
@@ -678,7 +678,7 @@ describe('SqliteAgentRuntimeStore', () => {
       fixture.store.recordTelemetry({
         ...request,
         id: 'telemetry-wrong-owner',
-        owner: discourseOwner,
+        owner: refinementOwner,
         clientOperationId: 'telemetry-wrong-owner-operation'
       })
     ).rejects.toThrow('invalid session owner');
@@ -780,28 +780,27 @@ describe('SqliteAgentRuntimeStore', () => {
     });
   });
 
-  it('persists task and discourse owners without fabricated cross-scope fields', async () => {
+  it('persists task and refinement owners without fabricated cross-scope fields', async () => {
     const fixture = await storeFixture();
     const taskSession = await fixture.store.createSession(
       sessionInput('task-session', taskOwner, 'task-session-operation')
     );
-    const discourseSession = await fixture.store.createSession(
-      sessionInput('discourse-session', discourseOwner, 'discourse-session-operation')
+    const refinementSession = await fixture.store.createSession(
+      sessionInput('refinement-session', refinementOwner, 'refinement-session-operation')
     );
     await fixture.store.createRun(
       runInput('task-run', taskSession, taskScope, 'task-run-operation')
     );
     await fixture.store.createRun(
-      runInput('discourse-run', discourseSession, discourseScope, 'discourse-run-operation')
+      runInput('refinement-run', refinementSession, refinementScope, 'refinement-run-operation')
     );
 
     const reloaded = fixture.openStore();
     const snapshot = await reloaded.snapshot();
-    expect(snapshot.runs.map((run) => run.owner.kind)).toEqual(['TASK', 'DISCOURSE']);
+    expect(snapshot.runs.map((run) => run.owner.kind)).toEqual(['TASK', 'PROMPT_REFINEMENT']);
     expect(snapshot.runs[1]?.scope).toMatchObject({
-      kind: 'DISCOURSE',
-      conversationId: 'conversation-1',
-      jobId: 'job-1'
+      kind: 'PROMPT_REFINEMENT',
+      requestId: 'request-1'
     });
     expect(snapshot.runs[1]).not.toHaveProperty('taskId');
   });
@@ -988,7 +987,7 @@ describe('SqliteAgentRuntimeStore', () => {
     );
     await expect(
       fixture.store.createRun(
-        runInput('run-1', session, discourseScope, 'run-operation')
+        runInput('run-1', session, refinementScope, 'run-operation')
       )
     ).rejects.toThrow('does not belong');
 
@@ -1038,10 +1037,10 @@ describe('SqliteAgentRuntimeStore', () => {
   it('keeps provider session identity and materialization monotonic', async () => {
     const fixture = await storeFixture();
     const first = await fixture.store.createSession(
-      sessionInput('session-1', discourseOwner, 'session-operation-1')
+      sessionInput('session-1', refinementOwner, 'session-operation-1')
     );
     const second = await fixture.store.createSession(
-      sessionInput('session-2', discourseOwner, 'session-operation-2')
+      sessionInput('session-2', refinementOwner, 'session-operation-2')
     );
     const owned = await fixture.store.updateSession(
       first.id,
@@ -1116,10 +1115,10 @@ describe('SqliteAgentRuntimeStore', () => {
   it('tracks interrupt delivery independently from start delivery', async () => {
     const fixture = await storeFixture();
     const session = await fixture.store.createSession(
-      sessionInput('session-1', discourseOwner, 'session-operation')
+      sessionInput('session-1', refinementOwner, 'session-operation')
     );
     const queued = await fixture.store.createRun(
-      runInput('run-1', session, discourseScope, 'run-operation')
+      runInput('run-1', session, refinementScope, 'run-operation')
     );
     const starting = await fixture.store.updateRun(
       queued.id,
@@ -1196,22 +1195,22 @@ describe('SqliteAgentRuntimeStore', () => {
   it('durably queues, leases, settles, cancels, and latches shutdown', async () => {
     const fixture = await storeFixture();
     const session = await fixture.store.createSession(
-      sessionInput('session-1', discourseOwner, 'session-operation')
+      sessionInput('session-1', refinementOwner, 'session-operation')
     );
     const firstRun = await fixture.store.createRun(
-      runInput('run-1', session, discourseScope, 'run-operation-1')
+      runInput('run-1', session, refinementScope, 'run-operation-1')
     );
     const secondRun = await fixture.store.createRun(
       runInput(
         'run-2',
         session,
-        discourseScopeFor('job-2', 'attempt-2'),
+        refinementScope,
         'run-operation-2'
       )
     );
     const [first, second] = await Promise.all([
-      fixture.store.enqueueRun(firstRun.id, 'DISCOURSE_RESPONSE', 'enqueue-1'),
-      fixture.store.enqueueRun(secondRun.id, 'DISCOURSE_RESPONSE', 'enqueue-2')
+      fixture.store.enqueueRun(firstRun.id, 'TASK_FOREGROUND', 'enqueue-1'),
+      fixture.store.enqueueRun(secondRun.id, 'TASK_FOREGROUND', 'enqueue-2')
     ]);
     expect(new Set([first.enqueueOrdinal, second.enqueueOrdinal]).size).toBe(2);
     const leased = await fixture.store.leaseQueueEntry(
@@ -1255,16 +1254,16 @@ describe('SqliteAgentRuntimeStore', () => {
       runInput(
         'run-3',
         session,
-        discourseScopeFor('job-3', 'attempt-3'),
+        refinementScope,
         'run-operation-3'
       )
     );
     await expect(
-      fixture.store.enqueueRun(thirdRun.id, 'DISCOURSE_RESPONSE', 'enqueue-3')
+      fixture.store.enqueueRun(thirdRun.id, 'TASK_FOREGROUND', 'enqueue-3')
     ).rejects.toThrow('shut down');
     await fixture.store.setShutdownLatched(false, 'restart-reconciled');
     await expect(
-      fixture.store.enqueueRun(thirdRun.id, 'DISCOURSE_RESPONSE', 'enqueue-3')
+      fixture.store.enqueueRun(thirdRun.id, 'TASK_FOREGROUND', 'enqueue-3')
     ).resolves.toMatchObject({ status: 'QUEUED' });
   });
 
@@ -1273,14 +1272,14 @@ describe('SqliteAgentRuntimeStore', () => {
     vi.spyOn(AGENT_RUNTIME_LIMITS, 'maxEvents', 'get').mockReturnValue(1_000 as never);
     const fixture = await storeFixture();
     const session = await fixture.store.createSession(
-      sessionInput('retention-session', discourseOwner, 'retention-session-create')
+      sessionInput('retention-session', refinementOwner, 'retention-session-create')
     );
     const run = await fixture.store.createRun(
-      runInput('retention-run', session, discourseScope, 'retention-run-create')
+      runInput('retention-run', session, refinementScope, 'retention-run-create')
     );
     const queued = await fixture.store.enqueueRun(
       run.id,
-      'DISCOURSE_RESPONSE',
+      'TASK_FOREGROUND',
       'retention-enqueue'
     );
     const leased = await fixture.store.leaseQueueEntry(
@@ -1360,14 +1359,14 @@ describe('SqliteAgentRuntimeStore', () => {
       runInput(
         'retention-run-next',
         session,
-        discourseScopeFor('retention-job-next', 'retention-attempt-next'),
+        refinementScope,
         'retention-run-next-create'
       )
     );
     await expect(
       restarted.enqueueRun(
         nextRun.id,
-        'DISCOURSE_RESPONSE',
+        'TASK_FOREGROUND',
         'retention-enqueue-next'
       )
     ).resolves.toMatchObject({ status: 'QUEUED' });
@@ -1537,10 +1536,10 @@ describe('SqliteAgentRuntimeStore', () => {
   it('stores bounded runtime artifacts as verified immutable file revisions', async () => {
     const fixture = await storeFixture();
     const session = await fixture.store.createSession(
-      sessionInput('session-1', discourseOwner, 'session-operation')
+      sessionInput('session-1', refinementOwner, 'session-operation')
     );
     const run = await fixture.store.createRun(
-      runInput('run-1', session, discourseScope, 'run-operation')
+      runInput('run-1', session, refinementScope, 'run-operation')
     );
     const prompt = await fixture.store.createArtifact({
       id: run.promptArtifactId,
@@ -1593,13 +1592,13 @@ describe('SqliteAgentRuntimeStore', () => {
     await expect(fixture.openStore().snapshot()).rejects.toThrow(/managed file|integrity/i);
   });
 
-  it('purges only settled discourse runtime records and their artifact files', async () => {
+  it('purges only settled task runtime records and their artifact files', async () => {
     const fixture = await storeFixture();
     const session = await fixture.store.createSession(
-      sessionInput('session-1', discourseOwner, 'session-operation')
+      sessionInput('session-1', taskOwner, 'session-operation')
     );
     const run = await fixture.store.createRun(
-      runInput('run-1', session, discourseScope, 'run-operation')
+      runInput('run-1', session, taskScope, 'run-operation')
     );
     const prompt = await fixture.store.createArtifact({
       id: run.promptArtifactId,
@@ -1609,9 +1608,9 @@ describe('SqliteAgentRuntimeStore', () => {
       clientOperationId: 'create-prompt',
       content: 'Scoped prompt'
     });
-    await fixture.store.enqueueRun(run.id, 'DISCOURSE_RESPONSE', 'enqueue-run');
+    await fixture.store.enqueueRun(run.id, 'TASK_FOREGROUND', 'enqueue-run');
     await expect(
-      fixture.store.purgeDiscourseConversation('conversation-1')
+      fixture.store.purgeTask('task-1')
     ).rejects.toThrow('still needs settlement');
 
     const currentRun = (await fixture.store.getRun(run.id))!;
@@ -1629,17 +1628,14 @@ describe('SqliteAgentRuntimeStore', () => {
     await fixture.store.cancelQueueEntry(
       queue.id,
       queue.recordRevision,
-      'Conversation deleted.',
+      'Task deleted.',
       'cancel-queue'
     );
     expect(
-      await runtimeReceiptCount(
-        fixture.database,
-        'discourse:conversation-1:participant-1'
-      )
+      await runtimeReceiptCount(fixture.database, 'task:task-1')
     ).toBeGreaterThan(0);
     await expect(
-      fixture.store.purgeDiscourseConversation('conversation-1')
+      fixture.store.purgeTask('task-1')
     ).resolves.toEqual({
       sessionCount: 1,
       runCount: 1,
@@ -1647,10 +1643,7 @@ describe('SqliteAgentRuntimeStore', () => {
       queueEntryCount: 1
     });
     expect(
-      await runtimeReceiptCount(
-        fixture.database,
-        'discourse:conversation-1:participant-1'
-      )
+      await runtimeReceiptCount(fixture.database, 'task:task-1')
     ).toBe(0);
     expect(await fixture.store.snapshot()).toMatchObject({
       sessions: [],
@@ -1662,7 +1655,7 @@ describe('SqliteAgentRuntimeStore', () => {
       fs.stat(path.join(fixture.managedFiles.rootPath, prompt.storageKey))
     ).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(
-      fixture.store.purgeDiscourseConversation('conversation-1')
+      fixture.store.purgeTask('task-1')
     ).resolves.toEqual({
       sessionCount: 0,
       runCount: 0,
@@ -1865,36 +1858,14 @@ describe('SqliteAgentRuntimeStore', () => {
 });
 
 const taskOwner: AgentOwnerScope = { kind: 'TASK', taskId: 'task-1' };
-const discourseOwner: AgentOwnerScope = {
-  kind: 'DISCOURSE',
-  conversationId: 'conversation-1',
-  stableParticipantId: 'participant-1'
-};
+const refinementOwner: AgentOwnerScope = { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' };
 const taskScope: AgentRunScope = {
   kind: 'TASK',
   taskId: 'task-1',
   iterationId: 'iteration-1',
   worktreeId: 'worktree-1'
 };
-const discourseScope: AgentRunScope = {
-  kind: 'DISCOURSE',
-  conversationId: 'conversation-1',
-  waveId: 'wave-1',
-  jobId: 'job-1',
-  contextSnapshotId: 'context-1',
-  attemptId: 'attempt-1'
-};
-
-function discourseScopeFor(jobId: string, attemptId: string): AgentRunScope {
-  return {
-    kind: 'DISCOURSE',
-    conversationId: 'conversation-1',
-    waveId: 'wave-1',
-    jobId,
-    contextSnapshotId: 'context-1',
-    attemptId
-  };
-}
+const refinementScope: AgentRunScope = { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' };
 
 async function createServerWithJournal(
   store: SqliteAgentRuntimeStore,
@@ -2075,7 +2046,7 @@ function runInput(
     scope,
     sessionId: session.id,
     sessionAccessEpoch: session.accessEpoch.epoch,
-    purpose: scope.kind === 'TASK' ? 'TASK_IMPLEMENTATION' : 'DISCOURSE_ANSWER',
+    purpose: scope.kind === 'TASK' ? 'TASK_IMPLEMENTATION' : 'PROMPT_REFINEMENT',
     generationKey: `${scope.kind.toLowerCase()}-generation`,
     clientOperationId,
     requestedSettings: session.requestedSettings,
@@ -2097,7 +2068,7 @@ function genericRunInput(
     scope,
     sessionId: session.id,
     sessionAccessEpoch: session.accessEpoch.epoch,
-    purpose: scope.kind === 'TASK' ? 'TASK_IMPLEMENTATION' : 'DISCOURSE_ANSWER',
+    purpose: scope.kind === 'TASK' ? 'TASK_IMPLEMENTATION' : 'PROMPT_REFINEMENT',
     generationKey: `${scope.kind.toLowerCase()}-generation`,
     clientOperationId,
     requestedSettings: session.requestedSettings,

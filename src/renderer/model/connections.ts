@@ -11,7 +11,7 @@ import {
   type ConnectionSignInStep,
   type ConnectionSummary
 } from '../../shared/connections';
-import type { AgentModel, AgentRuntimeCatalog, AgentRuntimeState, RunRecord, TaskManagerAppSettings } from '../../shared/contracts';
+import type { AgentModel, AgentRuntimeState, RunRecord, TaskManagerAppSettings } from '../../shared/contracts';
 import type { DeclaredAgent } from '../../shared/host/hubLink';
 import { downloadWords, type ProgramDownload } from '../../shared/programs';
 import { clockOrDay } from './formatting';
@@ -412,17 +412,6 @@ export function runtimesOnActiveSources(
     const source = activeSource(connections, active, runtime.preflight.runtime.id);
     return source ? connectionRuntimeState(runtime, source, catalogs?.find((catalog) => catalog.connectionId === source.id)) : runtime;
   });
-}
-
-/** A host's catalog as work that names no connection meets it: Discourse's agents, on their active sources. */
-export function catalogOnActiveSources<T extends { runtimeCatalog: AgentRuntimeCatalog }>(
-  catalog: T,
-  connections: readonly ConnectionSummary[] | undefined,
-  active: ActiveConnections,
-  catalogs: readonly ConnectionCatalog[] | undefined
-): T {
-  if (!connections) return catalog;
-  return { ...catalog, runtimeCatalog: { ...catalog.runtimeCatalog, runtimes: runtimesOnActiveSources(catalog.runtimeCatalog.runtimes, connections, active, catalogs) } };
 }
 
 /**

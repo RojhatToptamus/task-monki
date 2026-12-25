@@ -25,7 +25,7 @@ Task implementation, retries, and follow-ups receive the saved instructions.
 Design creation and refinement turns receive the same saved instructions.
 Forked tasks and duplicated Designs inherit the source's saved selection.
 
-Profiles are not selected in task details, agent reviews, or Discourse.
+Profiles are not selected in task details or agent reviews.
 Imported work and prompt refinement retain their existing behavior without profiles.
 
 ## Runtime and persistence

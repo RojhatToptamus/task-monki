@@ -222,8 +222,6 @@ interface RuntimeOwnerRecord {
   task_id: string | null;
   generation_id: string | null;
   request_id: string | null;
-  conversation_id: string | null;
-  stable_participant_id: string | null;
 }
 
 interface RuntimeOperationReceiptRow {
@@ -248,10 +246,6 @@ interface RuntimeOperationReceiptInput extends RuntimeOperationReceiptResult {
   requestFingerprint: string;
   createdAt: string;
 }
-
-type RuntimeReceiptOwnerSelector =
-  | { kind: 'EXACT'; ownerId: string }
-  | { kind: 'PREFIX'; ownerIdPrefix: string };
 
 export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
   private readonly protocolJournal: AgentProtocolJournal;
@@ -1437,16 +1431,12 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
            AND coalesce(task_id, '') = ?
            AND coalesce(generation_id, '') = ?
            AND coalesce(request_id, '') = ?
-           AND coalesce(conversation_id, '') = ?
-           AND coalesce(stable_participant_id, '') = ?
            AND client_operation_id = ?`,
         [
           owner.owner_kind ?? 'APP',
           owner.task_id ?? '',
           owner.generation_id ?? '',
           owner.request_id ?? '',
-          owner.conversation_id ?? '',
-          owner.stable_participant_id ?? '',
           input.clientOperationId
         ]
       );
@@ -1524,11 +1514,11 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
 
       transaction.run(
         `INSERT INTO runtime_telemetry (
-           id, kind, owner_kind, task_id, generation_id, request_id, conversation_id,
-           stable_participant_id, session_id, run_id, server_instance_id,
+           id, kind, owner_kind, task_id, generation_id, request_id,
+           session_id, run_id, server_instance_id,
            provider_identity, client_operation_id, request_fingerprint,
            observed_at, created_at, payload_json
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           record.id,
           record.kind,
@@ -1536,8 +1526,6 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
           owner.task_id,
           owner.generation_id,
           owner.request_id,
-          owner.conversation_id,
-          owner.stable_participant_id,
           record.sessionId ?? null,
           record.runId ?? null,
           record.serverInstanceId ?? null,
@@ -1621,7 +1609,6 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
         | 'observedSettings'
         | 'terminalReason'
         | 'providerTerminalSource'
-        | 'contextFreshnessAtCompletion'
         | 'repositoryIntegrity'
         | 'finalArtifactId'
         | 'startedAt'
@@ -3039,21 +3026,6 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
     return this.transitionQueueEntry(entryId, expectedRevision, operationId, 'SETTLED');
   }
 
-  async purgeDiscourseConversation(conversationId: string): Promise<{
-    sessionCount: number;
-    runCount: number;
-    artifactCount: number;
-    queueEntryCount: number;
-  }> {
-    requireSafeId(conversationId, 'conversation id');
-    return this.purgeRuntimeOwner(
-      (owner) =>
-        owner?.kind === 'DISCOURSE' && owner.conversationId === conversationId,
-      'conversation',
-      { kind: 'PREFIX', ownerIdPrefix: `discourse:${conversationId}:` }
-    );
-  }
-
   async purgeTask(taskId: string): Promise<{
     sessionCount: number;
     runCount: number;
@@ -3064,7 +3036,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
     return this.purgeRuntimeOwner(
       (owner) => owner?.kind === 'TASK' && owner.taskId === taskId,
       'task',
-      { kind: 'EXACT', ownerId: `task:${taskId}` }
+      `task:${taskId}`
     );
   }
 
@@ -3079,7 +3051,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
       (owner) =>
         owner?.kind === 'PROMPT_REFINEMENT' && owner.requestId === requestId,
       'prompt refinement',
-      { kind: 'EXACT', ownerId: `prompt-refinement:${requestId}` }
+      `prompt-refinement:${requestId}`
     );
   }
 
@@ -3100,17 +3072,14 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
         owner.taskId === taskId &&
         owner.generationId === generationId,
       'preview-recipe generation',
-      {
-        kind: 'EXACT',
-        ownerId: `preview-recipe-generation:${taskId}:${generationId}`
-      }
+      `preview-recipe-generation:${taskId}:${generationId}`
     );
   }
 
   private async purgeRuntimeOwner(
     owns: (owner: AgentOwnerScope | undefined) => boolean,
     label: string,
-    receiptOwner: RuntimeReceiptOwnerSelector
+    receiptOwnerId: string
   ): Promise<{
     sessionCount: number;
     runCount: number;
@@ -3165,7 +3134,7 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
           !(event.queueEntryId && queueEntryIds.has(event.queueEntryId)) &&
           !(event.artifactId && artifactIds.has(event.artifactId))
       );
-      deleteRuntimeOperationReceipts(transaction, receiptOwner);
+      deleteRuntimeOperationReceipts(transaction, receiptOwnerId);
       return {
         sessionCount: sessions.length,
         runCount: runs.length,
@@ -4210,12 +4179,6 @@ function validateState(state: AgentRuntimeStoreState): void {
     ) {
       throw new Error('Agent runtime run generation key is invalid.');
     }
-    if (
-      run.contextFreshnessAtCompletion &&
-      (run.scope.kind !== 'DISCOURSE' || run.status !== 'COMPLETED')
-    ) {
-      throw new Error('Only a completed discourse runtime run may carry context freshness.');
-    }
     if (Boolean(run.taskReviewTarget) !== (run.purpose === 'TASK_REVIEW')) {
       throw new Error('Agent runtime task review metadata does not match its purpose.');
     }
@@ -5022,7 +4985,7 @@ function taskModeFromPurpose(
     case 'TASK_PREVIEW': return 'PREVIEW';
     case 'TASK_COMPACTION': return 'COMPACTION';
     case 'PROVIDER_SUBAGENT': return 'SUBAGENT';
-    default: throw new Error(`Cannot project Discourse purpose ${purpose} as a Task run.`);
+    default: throw new Error(`Cannot project ${purpose} as a Task run.`);
   }
 }
 
@@ -5734,19 +5697,11 @@ function pruneGlobalRuntimeOperationReceiptsForInsert(
 
 function deleteRuntimeOperationReceipts(
   transaction: AppDatabaseTransaction,
-  selector: RuntimeReceiptOwnerSelector
+  ownerId: string
 ): void {
-  if (selector.kind === 'EXACT') {
-    transaction.run(
-      'DELETE FROM operation_receipts WHERE domain = ? AND owner_id = ?',
-      [RUNTIME_RECEIPT_DOMAIN, selector.ownerId]
-    );
-    return;
-  }
   transaction.run(
-    `DELETE FROM operation_receipts
-     WHERE domain = ? AND substr(owner_id, 1, length(?)) = ?`,
-    [RUNTIME_RECEIPT_DOMAIN, selector.ownerIdPrefix, selector.ownerIdPrefix]
+    'DELETE FROM operation_receipts WHERE domain = ? AND owner_id = ?',
+    [RUNTIME_RECEIPT_DOMAIN, ownerId]
   );
 }
 
@@ -5896,9 +5851,7 @@ function runtimeOwnerColumns(owner: AgentOwnerScope | undefined): RuntimeOwnerRe
       owner_kind: null,
       task_id: null,
       generation_id: null,
-      request_id: null,
-      conversation_id: null,
-      stable_participant_id: null
+      request_id: null
     };
   }
   return {
@@ -5909,10 +5862,7 @@ function runtimeOwnerColumns(owner: AgentOwnerScope | undefined): RuntimeOwnerRe
         : null,
     generation_id:
       owner.kind === 'PREVIEW_RECIPE_GENERATION' ? owner.generationId : null,
-    request_id: owner.kind === 'PROMPT_REFINEMENT' ? owner.requestId : null,
-    conversation_id: owner.kind === 'DISCOURSE' ? owner.conversationId : null,
-    stable_participant_id:
-      owner.kind === 'DISCOURSE' ? owner.stableParticipantId : null
+    request_id: owner.kind === 'PROMPT_REFINEMENT' ? owner.requestId : null
   };
 }
 
@@ -5945,7 +5895,7 @@ function assertTelemetryReferencesInDatabase(
   }
   if (input.sessionId) {
     const session = transaction.get<RuntimeOwnerRecord>(
-      `SELECT owner_kind, task_id, generation_id, request_id, conversation_id, stable_participant_id
+      `SELECT owner_kind, task_id, generation_id, request_id
        FROM runtime_sessions WHERE id = ?`,
       [input.sessionId]
     );
@@ -5955,8 +5905,7 @@ function assertTelemetryReferencesInDatabase(
   }
   if (input.runId) {
     const run = transaction.get<RuntimeOwnerRecord & { session_id: string }>(
-      `SELECT owner_kind, task_id, generation_id, request_id, conversation_id,
-              stable_participant_id, session_id
+      `SELECT owner_kind, task_id, generation_id, request_id, session_id
        FROM runtime_runs WHERE id = ?`,
       [input.runId]
     );
@@ -5977,9 +5926,7 @@ function sameRuntimeOwnerColumns(
     left.owner_kind === right.owner_kind &&
     left.task_id === right.task_id &&
     left.generation_id === right.generation_id &&
-    left.request_id === right.request_id &&
-    left.conversation_id === right.conversation_id &&
-    left.stable_participant_id === right.stable_participant_id
+    left.request_id === right.request_id
   );
 }
 

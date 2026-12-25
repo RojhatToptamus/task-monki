@@ -35,7 +35,7 @@ describe('Agent runtime persistence across restarts and transactions', () => {
       session,
       run,
       prompt: 'Keep this prompt durable.',
-      priority: 'DISCOURSE_RESPONSE',
+      priority: 'TASK_FOREGROUND',
       queueOperationId: 'prepare-restart:queue'
     });
     await fixture.store.appendArtifact(
@@ -88,7 +88,7 @@ describe('Agent runtime persistence across restarts and transactions', () => {
       session,
       run,
       prompt: 'preserve the committed revision',
-      priority: 'DISCOURSE_RESPONSE',
+      priority: 'TASK_FOREGROUND',
       queueOperationId: 'artifact-rollback:queue'
     });
     const previous = await fixture.store.snapshot();
@@ -242,7 +242,7 @@ describe('Agent runtime persistence across restarts and transactions', () => {
       session,
       run,
       prompt: 'prompt',
-      priority: 'DISCOURSE_RESPONSE',
+      priority: 'TASK_FOREGROUND',
       queueOperationId: 'replace:queue'
     });
     const before = await fixture.store.getArtifact(run.outputArtifactId);
@@ -315,7 +315,7 @@ describe('Agent runtime persistence across restarts and transactions', () => {
       session,
       run,
       prompt: 'verified prompt',
-      priority: 'DISCOURSE_RESPONSE',
+      priority: 'TASK_FOREGROUND',
       queueOperationId: 'corrupt:queue'
     });
     const artifact = await fixture.store.getArtifact(run.promptArtifactId);
@@ -345,7 +345,7 @@ describe('Agent runtime persistence across restarts and transactions', () => {
       session,
       run,
       prompt: 'indexed metadata is authoritative only when consistent',
-      priority: 'DISCOURSE_RESPONSE',
+      priority: 'TASK_FOREGROUND',
       queueOperationId: 'index-tamper:queue'
     });
     await fixture.database.write((transaction) => {
@@ -367,7 +367,7 @@ describe('Agent runtime persistence across restarts and transactions', () => {
       session,
       run,
       prompt: 'managed ownership must match the artifact',
-      priority: 'DISCOURSE_RESPONSE',
+      priority: 'TASK_FOREGROUND',
       queueOperationId: 'managed-tamper:queue'
     });
     await fixture.database.write((transaction) => {
@@ -440,20 +440,9 @@ async function createFixture(): Promise<RuntimeFixture> {
   return fixture;
 }
 
-const owner: AgentOwnerScope = {
-  kind: 'DISCOURSE',
-  conversationId: 'conversation-1',
-  stableParticipantId: 'participant-1'
-};
+const owner: AgentOwnerScope = { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' };
 
-const scope: AgentRunScope = {
-  kind: 'DISCOURSE',
-  conversationId: 'conversation-1',
-  waveId: 'wave-1',
-  jobId: 'job-1',
-  contextSnapshotId: 'context-1',
-  attemptId: 'attempt-1'
-};
+const scope: AgentRunScope = { kind: 'PROMPT_REFINEMENT', requestId: 'request-1' };
 
 function executionContext(clientOperationId: string): AgentExecutionContext {
   const primaryCwd = path.join(path.parse(process.cwd()).root, 'tmp', 'runtime-primary');
@@ -517,7 +506,7 @@ function runInput(
     scope,
     sessionId: session.id,
     sessionAccessEpoch: session.accessEpoch.epoch,
-    purpose: 'DISCOURSE_ANSWER',
+    purpose: 'PROMPT_REFINEMENT',
     generationKey: `${id}:generation`,
     clientOperationId,
     requestedSettings: session.requestedSettings,

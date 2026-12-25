@@ -1083,7 +1083,7 @@ optional shortcut, never information the decision needs.
 **Segmented vs menu.** Segmented for 2–4 options whose labels fit on one line at
 the narrowest width the container reaches; a dropdown for anything longer or
 open-ended. A wrapping segmented control is a bug. There is one segmented
-control (`.segmented`); a list column's status filter (Designs, Discourse) adds
+control (`.segmented`); a list column's status filter (Designs) adds
 `.segmented--fill` so its options share the column's width.
 
 **Selects.** A native `<select>` draws the same chevron as the custom pickers —
@@ -1129,10 +1129,10 @@ is unrecoverable, and then name the object in the button ("Delete branch", not
 are `tm-osection__link`: accent ink, no fill, at the right of
 the header of the section they belong to.
 
-**List rails** (the Designs and Discourse history) share the `.tm-listrail__*`
+**A list rail** (the Designs history) uses the `.tm-listrail__*`
 elements: the heading centred on a 28px New, a 32px search field, the status filter, then
 48px rows, 2px apart, that overhang the fields by 4px on each side. A row is the title and
-one meta line — a status word in its tone, a neutral unread count, the time at
+one meta line — a status word in its tone, the time or the runner's name at
 the right. An empty rail is one line.
 
 ---
@@ -1149,9 +1149,9 @@ the right. An empty rail is one line.
    beside an 880 reading column of tables and `--hair`-separated rows (§10).
 4. **Workspace** — a persistent working surface with its own toolbar and one
    focused artefact; side panels are collapsible and their state persists per
-   user. Discourse and design review are this archetype: the conversation or
-   artefact holds the centre at full height, context collapses, and nothing about
-   the shell changes when you enter or leave.
+   user. Design review is this archetype: the artefact holds the centre at full
+   height, context collapses, and nothing about the shell changes when you enter
+   or leave.
 
 Every page has exactly one header: title at `--t-title`/500, at most one line of
 context under it in `--muted` (only when it says something the page does not),
@@ -1181,7 +1181,7 @@ it. A tab's weight never changes and a tab never carries a count.
   L-shaped frame. Every page is one sheet inset 8px from the window's right and
   bottom edges, on `--surface` with `--r-md` corners and a `--hair` seam.
 - **The rail is permanent and icon-only:** Inbox, Tasks, Designs, Previews,
-  Discourse, then the update control and Settings at the foot. It never
+  then the update control and Settings at the foot. It never
   expands; names are tooltips. Something waiting on the user is a 7px accent
   dot at the icon's corner, ringed in the ground; how many is in the tooltip
   ("Inbox, 20 waiting") and on the page itself, never a number over the icon. Repositories are managed in Settings; New task opens on the
@@ -1191,7 +1191,7 @@ it. A tab's weight never changes and a tab never carries a count.
   head. The title row is the title at 13/500 `--text` (48vw at most, the full
   title in its tooltip), then the task's ⋯, then Go to request and any step as
   `button--sm` secondary buttons. A workspace whose 48px head never leaves the
-  view (Designs, New Design, Discourse) keeps its title there.
+  view (Designs, New Design) keeps its title there.
 - Every boundary between two panels is a resize handle: an 8px hit area on the
   boundary's `--hair` seam that draws a 2px `--edge` line on hover and focus, with a
   keyboard-reachable equivalent. A handle on the edge of a
@@ -1659,7 +1659,7 @@ toast, wherever the person is.
 
 **This computer while its engine is not ready.** Only this computer's
 parts say so, in place, under their own heads: its tasks' pages (with the
-task's title), Designs, Previews, Discourse, its Settings sections and the
+task's title), Designs, Previews, its Settings sections and the
 lists. The frame, the rail and New task's place stay usable. The words name
 this computer, never its engine.
 
@@ -2194,9 +2194,9 @@ chips in a row of their own under the fields.
   becomes the one step that resolves it (Choose folder), or goes when none does.
 - **Inside a notice**, a ghost action such as Retry takes the notice's ink.
 
-A list-detail workspace (Designs, New Design, Discourse) has a 48px head: the
+A list-detail workspace (Designs, New Design) has a 48px head: the
 panel toggle, a 15/500 title with its state beside it on the same line, then the
-actions. Side panels and the Discourse settings share that 48px line, so every
+actions. Side panels share that 48px line, so every
 hairline under a head lines up. New Design is one composer; what it
 starts from is a chip in its toolbar, as the model is.
 
