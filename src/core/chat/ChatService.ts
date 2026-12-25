@@ -413,6 +413,8 @@ export class ChatService {
     try {
       const claimed = await this.change(message, { runId });
       const run = await this.options.turns.start(chat, claimed, () => entry.stopped);
+      // Stopped before its agent got the words, which wait again.
+      if (run.status === 'INTERRUPTED' && !run.providerTurnId) throw new ChatStartDeferred({ cause: 'STOPPED', detail: STOPPED_BEFORE_START });
       await this.change(message, { state: 'READ', runId: run.id, sessionId: run.sessionId }, run);
       if (entry.stopped) await this.options.turns.stop(run, false).catch((error: unknown) => this.log(chat.id, 'Stop', error));
       return true;
