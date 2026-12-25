@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ChatPageHost, testChatHost } from '../../../testSupport/chatTestKit';
+import type { AttachmentContent, AttachmentDraftSnapshot } from '../../../shared/attachments';
+import { makeModel } from '../../../testSupport/agentCatalog';
+import { chatAgents, ChatPageHost, testChatHost } from '../../../testSupport/chatTestKit';
+import { TEST_NOW } from '../../../testSupport/rendererRecords';
 import { ChatField, type FieldMessage } from './ChatField';
-import type { ChatHost } from './chatHost';
+import type { ChatHost, ChatWriting } from './chatHost';
 
 type Props = Partial<React.ComponentProps<typeof ChatField>>;
 
@@ -122,6 +125,75 @@ describe('the button', () => {
     write('/compact');
     expect((await choose(/^Send now/u)).getAttribute('aria-disabled')).toBe('true');
     expect(sent(onSend)).toMatchObject([{ text: 'Start over.', stopFirst: true }, { text: 'Then lint.', delivery: 'AFTER_TURN', stopFirst: false }]);
+  });
+});
+
+describe('the files of a message', () => {
+  const chosen = (name: string, type = 'text/plain') => {
+    const file = new File(['words'], name, { type });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => new TextEncoder().encode('words').buffer });
+    return file;
+  };
+  const kept = (names: string[], kind: 'text' | 'image'): AttachmentDraftSnapshot => ({
+    id: 'draft-1', createdAt: TEST_NOW, updatedAt: TEST_NOW, attachments: names.map((name, ordinal) => ({
+      id: name, draftId: 'draft-1', ordinal, displayName: name, kind, mediaType: kind === 'image' ? 'image/png' : 'text/plain', byteCount: 5, sha256: 'a'.repeat(64), createdAt: TEST_NOW
+    }))
+  });
+  const staging = (overrides: Partial<NonNullable<ChatWriting['files']>> = {}) => ({
+    onStageBatch: vi.fn(async (_input: object) => kept([], 'text')), onDiscard: vi.fn(async () => undefined),
+    readDraft: vi.fn(async (attachmentId: string, _draftId: string | undefined): Promise<AttachmentContent> => ({
+      attachmentId, displayName: attachmentId, kind: attachmentId.endsWith('.png') ? 'image' : 'text', mediaType: attachmentId.endsWith('.png') ? 'image/png' : 'text/plain',
+      byteCount: 5, bytes: new Uint8Array(5).buffer
+    } as AttachmentContent)),
+    ...overrides
+  });
+  const withFiles = (files: ReturnType<typeof staging>): Partial<ChatHost> => ({ writing: { ...testChatHost().writing, files } });
+
+  it('are staged once and go with the message, however soon it is sent', async () => {
+    let stage: () => void = () => undefined;
+    const files = staging({ onStageBatch: vi.fn((_input: object) => new Promise<AttachmentDraftSnapshot>((resolve) => { stage = () => resolve(kept(['notes.txt'], 'text')); })) });
+    const { onSend } = renderField({}, withFiles(files));
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [chosen('notes.txt')] } });
+    write('Read this.');
+    await press('Enter');
+    await act(async () => stage());
+    await waitFor(() => expect(sent(onSend)).toMatchObject([{ text: 'Read this.', attachmentDraftId: 'draft-1' }]));
+    expect(files.onStageBatch).toHaveBeenCalledOnce();
+    // The message holds them now: they are not thrown away under it, and leave the field.
+    expect(files.onDiscard).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Files of this message' })).toBeNull());
+  });
+
+  it('come back with the chat, read one at a time as the host allows', async () => {
+    let reading = 0;
+    const read = staging().readDraft;
+    const readDraft = vi.fn(async (id: string, _draftId: string | undefined) => {
+      if (reading) throw new Error('Too many attachment operations are in progress.');
+      reading += 1;
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      reading -= 1;
+      return read(id, 'draft-1');
+    });
+    renderField({ draftFiles: kept(['one.txt', 'two.txt', 'three.txt'], 'text') }, withFiles(staging({ readDraft })));
+    for (const name of ['one.txt', 'two.txt', 'three.txt']) expect(await screen.findByRole('button', { name })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('hold a message whose picture the chosen model does not take', async () => {
+    const { onSend } = renderField({ draftFiles: kept(['shot.png'], 'image') }, withFiles(staging()));
+    expect(await screen.findByRole('button', { name: 'shot.png' })).toBeTruthy();
+    await press('Enter');
+    expect(onSend).not.toHaveBeenCalled();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/image/iu);
+  });
+
+  it('may be pictures where the agent runs on its own default model, which the chat does not name', async () => {
+    const seeing = { ...makeModel('codex', 'gpt-5.5', { isDefault: true }), inputModalities: ['text', 'image'] };
+    const { onSend } = renderField({ settings: { runtimeId: 'codex' }, draftFiles: kept(['shot.png'], 'image') }, { ...withFiles(staging()), agents: { ...chatAgents(), models: [seeing] } });
+    expect(await screen.findByRole('button', { name: 'shot.png' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await press('Enter');
+    expect(sent(onSend)).toMatchObject([{ attachmentDraftId: 'draft-1' }]);
   });
 });
 
