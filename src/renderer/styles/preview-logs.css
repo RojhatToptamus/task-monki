@@ -6,10 +6,6 @@
 /* Toolbar — one row at --h-toolbar; secondary controls overflow into the trailing menu. */
 .tm-preview-logs__toolbar { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--h-toolbar); }
 .tm-preview-logs__toolbar > .field { margin: 0; }
-.tm-preview-log-menu { display: inline-flex; flex: 0 1 auto; min-width: 0; }
-.tm-preview-log-menu__trigger { max-width: 200px; padding: 0 6px 0 8px; gap: 4px; color: var(--text-soft); font-weight: var(--w-medium); }
-.tm-preview-log-menu__trigger > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.tm-preview-log-menu__trigger > svg { flex: 0 0 auto; color: var(--muted); }
 .tm-preview-log-search { flex: 1 1 240px; min-width: 140px; max-width: 360px; margin-left: 4px; }
 .tm-preview-log-search > svg { top: calc((var(--h-toolbar) - 16px) / 2); left: 9px; }
 .tm-preview-log-search > input { height: var(--h-toolbar); padding-left: 32px; font-size: var(--t-help); }
@@ -17,12 +13,6 @@
 .tm-preview-logs__tools { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: auto; }
 .tm-preview-logs__matches { display: flex; align-items: center; gap: 2px; margin-right: 10px; }
 .tm-preview-log-count { padding: 0 6px; color: var(--muted); font-size: var(--t-meta); font-feature-settings: 'tnum'; white-space: nowrap; }
-.tm-preview-log-icon { width: var(--h-icon); min-width: var(--h-icon); height: var(--h-icon); padding: 0; }
-.tm-preview-log-icon--compact { width: var(--h-compact); min-width: var(--h-compact); height: var(--h-compact); }
-.tm-preview-logs .ghost-button[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
-.tm-preview-logs .ghost-button[aria-disabled='true'] { background: transparent; color: var(--text-disabled); }
-.tm-preview-log-more { display: inline-flex; flex: 0 0 auto; }
-.tm-preview-log-more__trigger { width: var(--h-icon); min-width: var(--h-icon); height: var(--h-icon); padding: 0; }
 .tm-preview-logs__error { display: flex; align-items: center; gap: 8px; margin: 0; }
 
 /* Surface — one well; side-by-side panes are columns inside it, split by --hair seams. */

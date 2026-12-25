@@ -115,33 +115,3 @@ export function SettingsSubsection({ title, action, children }: { title: string;
     </section>
   );
 }
-
-/** A setting's switch, applied on change; disabled with its reason tied by `describedBy` (DESIGN.md 6.1). */
-export function SettingsSwitch({
-  label,
-  checked,
-  disabled = false,
-  describedBy,
-  onChange
-}: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  describedBy?: string;
-  onChange(checked: boolean): void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`network-toggle__switch ${checked ? 'network-toggle__switch--on' : ''}`}
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      aria-describedby={describedBy}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-    >
-      <span />
-    </button>
-  );
-}

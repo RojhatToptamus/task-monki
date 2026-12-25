@@ -5,6 +5,7 @@ import type { PreviewAgentChat, PreviewProposalActions } from './preview/Preview
 import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
+import { Select } from './Select';
 
 /**
  * Repository selection belongs to creation; application setup belongs to Preview. The Design's
@@ -27,6 +28,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
   const root = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [routeId, setRouteId] = useState(project.task.designPreviewTarget?.routeId ?? 'app');
   const setup = project.repositorySetup;
   const spec = setup?.description?.spec;
   const services = spec?.type === 'environment' ? Object.entries(spec.services).filter(([, value]) => ['static', 'command', 'attach', 'preview'].includes(value.type)).map(([id]) => id)
@@ -66,9 +68,8 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
     {spec ? <section className="tm-design-repository-setup__application" aria-labelledby="design-application-title">
       <h3 id="design-application-title" className="tm-panel__title">Design target</h3>
       <form key={JSON.stringify(project.task.designPreviewTarget)} className="field-grid tm-design-repository-fields" onSubmit={event => void selectTarget(event)}>
-        <label className="field"><span>Application</span><select name="routeId" defaultValue={project.task.designPreviewTarget?.routeId ?? 'app'} disabled={busy || active}>
-          <option value="app">Primary application</option>{services.filter(id => id !== 'app').map(id => <option key={id}>{id}</option>)}
-        </select></label>
+        <label className="field"><span>Application</span><Select label="Application" name="routeId" fills value={routeId} onChange={setRouteId} disabled={busy || active}
+          options={[{ value: 'app', label: 'Primary application' }, ...services.filter((id) => id !== 'app').map((id) => ({ value: id, label: id }))]} /></label>
         <label className="field"><span>Entry path</span><input name="entryPath" defaultValue={project.task.designPreviewTarget?.entryPath ?? '/'} required disabled={busy || active} /></label>
         <button className="outline-button" disabled={busy || active}>Select application</button>
       </form>

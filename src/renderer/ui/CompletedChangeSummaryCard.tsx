@@ -151,7 +151,7 @@ export function CompletedChangeSummaryCard({
         {note ? <span className="tm-changes__note" title={historical
           ? snapshot ? `As of ${formatCaptureTime(snapshot.capturedAt)}` : undefined
           : undefined}>{note}</span> : null}
-        {onViewDiff ? <button type="button" className="tm-osection__link tm-changes__action" onClick={onViewDiff}>View diff</button> : null}
+        {onViewDiff ? <button type="button" className="ghost-button button--sm tm-osection__link" onClick={onViewDiff}>View diff</button> : null}
       </header>
       <div className="tm-changes__files">
         {summary.previewFiles.map((file) => <ChangeFileRow key={file.path} file={file} />)}

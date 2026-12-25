@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { PreviewStatus } from 'previewhost';
-import { Icon } from '../Icon';
 import type { ApplicationPreviewSnapshot, PreviewDiagnosis, PreviewProjectFact } from '../../../shared/applicationPreview';
 import type { WorktreeRecord } from '../../../shared/contracts';
 import { previewFolderUsage, previewSecretsToResolve, type PreviewWorktreeAvailability } from '../../model/applicationPreviewPanel';
@@ -148,7 +147,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
                   end={
                     !connectsFolders ? undefined : missing ? (
                       <button
-                        className="outline-button tm-preview-row-button"
+                        className="outline-button button--sm"
                         disabled={busy}
                         onClick={() =>
                           void run(async () => {
@@ -161,7 +160,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
                       </button>
                     ) : (
                       <button
-                        className="outline-button tm-preview-row-button"
+                        className="outline-button button--sm"
                         disabled={busy}
                         onClick={() =>
                           void run(() => ops.connectApplicationPreviewSource({ taskId, service: source.service, directory, expected: expected(status) }))
@@ -189,7 +188,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
             <GroupLabel>Secrets</GroupLabel>
             {missingSecrets.length >= 2 && !storageNeeded && previewSecrets ? (
               <button
-                className="ghost-button tm-preview-row-button"
+                className="ghost-button button--sm"
                 aria-expanded={sequence}
                 onClick={() => {
                   const references = missingSecrets.map((secret) => secret.id);
@@ -209,7 +208,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
                 expansion={secretReferences?.length === 0 ? secretForm : undefined}
                 detail={<span title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storage?.state === 'new' ? `Not set up on ${previewSecrets ? 'this computer' : facts.name}` : 'Locked'}{storageNeeds ? `, needed for ${storageNeeds}` : ''}</span>}
                 end={previewSecrets ? (
-                  <button className="outline-button tm-preview-row-button" onClick={() => onSecretReferences([])}>
+                  <button className="outline-button button--sm" onClick={() => onSecretReferences([])}>
                     {storage?.state === 'new' ? 'Set up' : 'Unlock'}
                   </button>
                 ) : undefined}
@@ -221,14 +220,14 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
                 className="tm-preview-row--line"
                 name={<code title={secret.id}>{secret.id}</code>}
                 detail={<span className="tm-preview-row__muted" title={recipients(secret)}>{recipients(secret)}</span>}
-                end={previewSecrets ? <button className="outline-button tm-preview-row-button" aria-label={`Add value for ${secret.id}`} aria-expanded={openSecret === secret.id} onClick={() => onSecretReferences([secret.id])}>Add</button> : undefined}
+                end={previewSecrets ? <button className="outline-button button--sm" aria-label={`Add value for ${secret.id}`} aria-expanded={openSecret === secret.id} onClick={() => onSecretReferences([secret.id])}>Add</button> : undefined}
                 expansion={openSecret === secret.id && inlineSecret ? secretForm : undefined}
               />
             ))}
           </div>
           {!previewSecrets && missingSecrets.length ? <p className="tm-preview-help">An owner or admin adds missing secrets in Settings, in the repository’s setup.</p> : null}
           {shownSecrets.length < missingSecrets.length ? (
-            <button className="ghost-button tm-preview-more" onClick={() => setAllSecrets(true)}>Show {missingSecrets.length - shownSecrets.length} more</button>
+            <button className="ghost-button button--sm tm-preview-more" onClick={() => setAllSecrets(true)}>Show {missingSecrets.length - shownSecrets.length} more</button>
           ) : null}
           {secretReferences && !inlineSecret ? secretForm : null}
         </div>
@@ -238,7 +237,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
           <GroupLabel>Connections</GroupLabel>
           <div className="tm-preview-rows">
             {requirements.connections.map((service) => (
-              <Row key={service} name={service} detail="Needs its address" end={<button className="outline-button tm-preview-row-button" disabled={busy} aria-describedby={heldBy} onClick={onEditFile}>Set address</button>} />
+              <Row key={service} name={service} detail="Needs its address" end={<button className="outline-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={onEditFile}>Set address</button>} />
             ))}
           </div>
         </div>
@@ -282,7 +281,7 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
       kind={restart ? 'Approve this restart' : 'Approve this run'}
       tone="action"
       summary={restart ? 'The app stops until the new version is ready.' : undefined}
-      actions={restart && !changes ? <button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View changes</button> : undefined}
+      actions={restart && !changes ? <button className="ghost-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View changes</button> : undefined}
     >
       {restart && changes ? (
         <>
@@ -290,10 +289,10 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
           <div className="tm-preview-rows">
             {changes.length ? (
               changes.map((change, i) => (
-                <Row key={i} name={change.service} detail={change.change} end={change.concealed ? 'value concealed' : <button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
+                <Row key={i} name={change.service} detail={change.change} end={change.concealed ? 'value concealed' : <button className="ghost-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
               ))
             ) : (
-              <Row name="preview.yaml" detail="Only comments or formatting changed." end={<button className="ghost-button" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
+              <Row name="preview.yaml" detail="Only comments or formatting changed." end={<button className="ghost-button button--sm" disabled={busy} aria-describedby={heldBy} onClick={onViewChanges}>View</button>} />
             )}
           </div>
         </>
@@ -343,16 +342,16 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
       summary={diagnosis.summary}
       actions={primary ? (
         <>
-          <button className="outline-button" disabled={primary.disabled} title={primary.disabledReason} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button>
-          {secondary ? <button className="ghost-button" disabled={secondary.disabled} title={secondary.disabledReason} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button> : null}
-          {more?.length ? <ActionMenu label="More steps" trigger={<>More<Icon name="chevron-down" size={13} /></>} items={more} /> : null}
+          <button className="outline-button button--sm" disabled={primary.disabled} title={primary.disabledReason} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button>
+          {secondary ? <button className="ghost-button button--sm" disabled={secondary.disabled} title={secondary.disabledReason} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button> : null}
+          {more?.length ? <ActionMenu look="chip" label="More steps" trigger="More" items={more} /> : null}
         </>
       ) : undefined}
       details={
         <ul className="tm-preview-facts">
           <li><span className="tm-preview-facts__key">Error</span><span>{diagnosis.observed}</span></li>
           <li><span className="tm-preview-facts__key">Check</span><span>{diagnosis.unknown}</span></li>
-          {!diagnosis.excerpt ? <li><span className="tm-preview-facts__key">Logs</span><span><button className="ghost-button" onClick={onOpenLogs}>Open in Logs</button></span></li> : null}
+          {!diagnosis.excerpt ? <li><span className="tm-preview-facts__key">Logs</span><span><button className="ghost-button button--sm" onClick={onOpenLogs}>Open in Logs</button></span></li> : null}
         </ul>
       }
     >
@@ -360,7 +359,7 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
         <div className="tm-preview-excerpt">
           <div className="tm-preview-excerpt__bar">
             <span>{diagnosis.service ? `Last output from ${diagnosis.service}` : 'Last output'}</span>
-            <button className="ghost-button" onClick={onOpenLogs}>Open in Logs</button>
+            <button className="ghost-button button--sm" onClick={onOpenLogs}>Open in Logs</button>
           </div>
           <pre>{diagnosis.excerpt}</pre>
         </div>

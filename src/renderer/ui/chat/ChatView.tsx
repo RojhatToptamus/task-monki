@@ -324,7 +324,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
               {props.earlier?.loading ? <p className="tm-chat-note">Reading earlier messages</p> : null}
               {props.cameFrom && !props.earlier ? (
                 <p className="tm-chat-note"><span>This chat goes on from an answer in {props.cameFrom.title}</span>
-                  {props.cameFrom.onOpen ? <button type="button" className="tm-chat-step" onClick={props.cameFrom.onOpen}>Open</button> : null}</p>
+                  {props.cameFrom.onOpen ? <button type="button" className="link-button" onClick={props.cameFrom.onOpen}>Open</button> : null}</p>
               ) : null}
               {thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom ? props.empty : null}
               {thread.blocks.map((block, index) => (
@@ -340,7 +340,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
             <div className="tm-chat__column">
               {stuck && writing ? (
                 <div className="tm-chat-note"><span>{agent} does not stop.</span>
-                  <button type="button" className="tm-chat-step" onClick={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>End it</button></div>
+                  <button type="button" className="link-button" onClick={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>End it</button></div>
               ) : null}
               {main && chat.conflicts ? <ConflictNotices conflicts={chat.conflicts} onOpen={host.openChat} /> : null}
               {props.above}
@@ -379,7 +379,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                 ) : props.foot ?? null}
               </div>
               {chat.fresh ? <p className="tm-chat-note tm-chat-note--under"><span>The next message starts without the earlier words.</span>
-                {writing ? <button type="button" className="tm-chat-step" onClick={() => act(host.update({ chatId, fresh: false }))}>Keep them</button> : null}</p> : null}
+                {writing ? <button type="button" className="link-button" onClick={() => act(host.update({ chatId, fresh: false }))}>Keep them</button> : null}</p> : null}
             </div>
             <Tooltip label="Go to the end" side="top">
               <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><Icon name="down" /></button>

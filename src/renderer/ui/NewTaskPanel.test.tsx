@@ -135,7 +135,7 @@ describe('NewTaskPanel', () => {
     expect(failedAttachment).toContain('aria-label="Remove query.sql"');
   });
 
-  it('offers retry for an explicitly activated catalog that already failed', () => {
+  it('does not start an agent for its models while it only renders', () => {
     const discoverModels = vi.fn(async () => undefined);
     const capabilities = codexCapabilities();
     const html = renderToStaticMarkup(
@@ -203,8 +203,7 @@ describe('NewTaskPanel', () => {
     );
 
     expect(discoverModels).not.toHaveBeenCalled();
-    expect(html).toContain('Load models again');
-    expect(html).not.toContain('>Load models<');
+    expect(html).toContain('aria-label="Model: ');
   });
 
   it('shows task-level controls and the attachment composer without raw Codex fields', () => {
@@ -349,11 +348,7 @@ describe('NewTaskPanel', () => {
     expect(html).toContain('<strong id="new-task-heading">New task</strong>');
     expect(html).toContain('aria-label="Access: Can edit, a reviewer approves"');
     expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain('aria-label="Repository: project, /tmp/project"');
-    expect(html).toContain('<strong>project</strong>');
-    expect(html).toContain('title="/tmp/project"');
-    expect(html).not.toContain('aria-label="Search repositories"');
-    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toMatch(/role="combobox"[^>]*aria-label="Repository"/u);
     expect(html).not.toContain('type="radio"');
     expect(html).not.toContain('role="radiogroup"');
     expect(html).toContain('aria-label="Create task in project"');
@@ -364,10 +359,6 @@ describe('NewTaskPanel', () => {
     expect(html).not.toContain('After validation, Task Monki stores');
     // Model and access are chips in the description's toolbar, not a settings section.
     expect(html).not.toContain('<details');
-    expect(html).toContain('aria-label="Search models"');
-    expect(html).toContain('aria-label="Models by provider"');
-    expect(html).toContain('OpenCode');
-    expect(html).toContain('OpenCode-only model');
     // New Task is a focused modal: a dialog over the app, not a resizable side panel.
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
@@ -418,9 +409,6 @@ describe('NewTaskPanel', () => {
         }
       ]
     });
-    expect(fallbackHtml).toContain(
-      'aria-label="Repository: available-project, /tmp/available-project"'
-    );
     expect(fallbackHtml).toContain('aria-label="Create task in available-project"');
     expect(fallbackHtml).not.toContain('Create task in old-project');
   });

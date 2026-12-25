@@ -741,7 +741,7 @@ it('saves and replaces a concealed value under the required reference without st
   fireEvent.keyDown(screen.getByRole('button', { name: 'More preview actions' }), { key: 'ArrowDown' });
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Manage required secrets' }));
   await screen.findByRole('form', { name: 'Replace secret' });
-  expect(screen.getByLabelText('Name')).toHaveProperty('value', reference);
+  expect(screen.getByRole('combobox', { name: 'Name' }).textContent).toBe(reference);
   const update = vi.fn(async () => true);
   keystore.current!.update = update;
   fireEvent.change(screen.getByLabelText('TOKEN'), { target: { value: 'SYNTHETIC_replacement_with_at_least_32_characters' } });
@@ -866,7 +866,7 @@ it('names the model that the agent goes on with before its catalog loads, and le
   view.rerender(<AgentPreview taskId="task" worktree={worktree('PRESENT')} agent={{ ...agent, host: { ...agent.host, agents } }} />);
   fireEvent.click(model());
   expect(screen.getByText('Connection unavailable.')).toBeTruthy();
-  expect(screen.getByRole('option', { name: 'Opus' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Opus in Claude' })).toBeTruthy();
 });
 
 it('selects the exact log run when two attempts have the same displayed time', async () => {

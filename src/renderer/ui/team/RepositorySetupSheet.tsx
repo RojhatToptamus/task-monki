@@ -148,7 +148,7 @@ function SetupForm({ setup, saving, onSave, onClose, secrets }: {
               );
             })}
             <div className="tm-repository-setup__add">
-              <button type="button" className="ghost-button" disabled={busy || rows.length >= REPOSITORY_SETUP_LIMITS.variables}
+              <button type="button" className="ghost-button button--sm" disabled={busy || rows.length >= REPOSITORY_SETUP_LIMITS.variables}
                 onClick={() => setRows((current) => [...current, { key: nextKey.current++, name: '', value: '' }])}>
                 <Icon name="plus" />
                 Add variable
@@ -299,7 +299,7 @@ function SecretsEditor({ secrets, busy, onSet, onRemove }: {
             onSave={(value, name) => act(() => onSet({ name: name!, value }), 'save')} onProblem={setProblem} />
         ) : (
           <div className="tm-repository-setup__add">
-            <button type="button" className="ghost-button" disabled={held || secrets.length >= REPOSITORY_SECRET_LIMITS.secrets} onClick={() => open({})}>
+            <button type="button" className="ghost-button button--sm" disabled={held || secrets.length >= REPOSITORY_SECRET_LIMITS.secrets} onClick={() => open({})}>
               <Icon name="plus" />
               Add secret
             </button>

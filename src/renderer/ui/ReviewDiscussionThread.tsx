@@ -90,7 +90,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
   const verdict = discussion.kind === 'REVIEW' ? reviewVerdictWords(discussion.reviewState) : undefined;
   const openLink = discussion.url ? (
     <Tooltip label={`Open on ${platform}`}>
-      <a className="tm-iconbtn tm-review__mini" href={discussion.url} target="_blank" rel="noreferrer" aria-label={`Open on ${platform}`}>
+      <a className="tm-iconbtn tm-iconbtn--sm" href={discussion.url} target="_blank" rel="noreferrer" aria-label={`Open on ${platform}`}>
         <Icon name="outside" size={13} />
       </a>
     </Tooltip>
@@ -138,7 +138,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
             {/* An answered thread goes in the request again from under the answer, in the person's words. */}
             {onToggleInclude && !discussion.resolved && (!answered?.onRequestAgain || inRequest) ? (
               <Tooltip label={inRequest ? 'Take out of the request' : 'Add to the request'} shortcut="F">
-                <button type="button" className="ghost-button tm-review-thread__include" aria-pressed={inRequest} onClick={() => {
+                <button type="button" className="ghost-button button--sm tm-review-thread__include" aria-pressed={inRequest} onClick={() => {
                   onToggleInclude(discussion.id);
                   // Out of the request, a thread that starts as one line folds again.
                   if (inRequest && foldedByDefault && !opened) keepKeys();
@@ -149,7 +149,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
             ) : null}
             {onAsk ? (
               <Tooltip label="Ask about this discussion">
-                <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Ask about this discussion" onClick={onAsk}>
+                <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Ask about this discussion" onClick={onAsk}>
                 </button>
               </Tooltip>
             ) : null}
@@ -158,7 +158,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
               <Tooltip label={discussion.resolved ? 'Reopen thread' : 'Resolve thread'}>
                 <button
                   type="button"
-                  className="tm-iconbtn tm-review__mini tm-review-thread__resolve-toggle"
+                  className="tm-iconbtn tm-iconbtn--sm tm-review-thread__resolve-toggle"
                   aria-label="Resolve thread"
                   aria-pressed={discussion.resolved}
                   disabled={!resolution.running && Boolean(held)}
@@ -173,7 +173,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
             {openLink}
             {foldedByDefault && !inRequest ? (
               <Tooltip label="Fold">
-                <button type="button" className="tm-iconbtn tm-review__mini tm-review-thread__fold-toggle" aria-expanded={true} aria-label="Fold"
+                <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-thread__fold-toggle" aria-expanded={true} aria-label="Fold"
                   onClick={() => { setOpened(false); keepKeys(); }}>
                   <DisclosureChevron />
                 </button>

@@ -46,7 +46,7 @@ export function GitHostRow({ provider, links }: { provider: RemoteProvider; link
             <button type="button" className="outline-button" data-next-step="" onClick={() => setAsked(true)}>{view.tokenField}</button>
           ) : null}
           {view.manage ? (
-            <ActionMenu className="tm-settings__more" label={`More for ${host}`} tooltip="More" side="bottom"
+            <ActionMenu label={`More for ${host}`} tooltip="More" side="bottom"
               trigger={<Icon name="more" />}
               items={[{ label: `Manage on ${host}`, onSelect: () => void window.open(view.manage, '_blank', 'noopener,noreferrer') }]} />
           ) : null}
@@ -56,7 +56,7 @@ export function GitHostRow({ provider, links }: { provider: RemoteProvider; link
         <div className="tm-settings__open-line">
           <p id={lineId} className={tone ? `tm-settings__line tm-settings__line--${tone}` : 'tm-settings__line'} role="status">
             {line?.map((part, index) => (typeof part === 'string' ? part : 'code' in part ? <code key={index}>{part.code}</code>
-              : <a key={index} className="tm-osection__link" href={part.url} target="_blank" rel="noopener noreferrer">{part.text}</a>))}
+              : <a key={index} className="link-button" href={part.url} target="_blank" rel="noopener noreferrer">{part.text}</a>))}
           </p>
           {field ? (
             <div className="tm-settings__steps">

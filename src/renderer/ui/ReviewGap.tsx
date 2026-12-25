@@ -38,14 +38,14 @@ export function ReviewGap({ row, onReveal }: { row: GapRow; onReveal?(from: numb
       <span className="tm-review-gap__steps">
         {steps.up ? (
           <Tooltip label="Expand up">
-            <button type="button" className="tm-iconbtn tm-review__mini tm-review-gap__step" aria-label="Expand up" onClick={reveal(steps.up)}>
+            <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-gap__step" aria-label="Expand up" onClick={reveal(steps.up)}>
               <Icon name="lines-above" size={13} />
             </button>
           </Tooltip>
         ) : null}
         {steps.down ? (
           <Tooltip label="Expand down">
-            <button type="button" className="tm-iconbtn tm-review__mini tm-review-gap__step tm-review-gap__step--down" aria-label="Expand down" onClick={reveal(steps.down)}>
+            <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-gap__step tm-review-gap__step--down" aria-label="Expand down" onClick={reveal(steps.down)}>
               <Icon name="lines-below" size={13} />
             </button>
           </Tooltip>

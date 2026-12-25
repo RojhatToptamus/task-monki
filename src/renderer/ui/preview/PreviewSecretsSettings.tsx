@@ -9,6 +9,7 @@ import { SettingsPane } from '../SettingsPane';
 import { ActionMenu } from '../ActionMenu';
 import { Presence } from '../presence';
 import { ActionButton, ActionError, useAction } from '../useAction';
+import { SearchField } from '../SearchField';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 type SecretPage = Awaited<ReturnType<RendererOperations['listPreviewSecrets']>>;
@@ -133,7 +134,7 @@ export function PreviewSecretsSettings() {
             </p>
             <button
               ref={primaryAction}
-              className="primary-button"
+              className="primary-button button--sm"
               disabled={busy}
               onClick={() => {
                 setError(undefined);
@@ -155,23 +156,13 @@ export function PreviewSecretsSettings() {
               setSearch(query);
             }}
           >
-            <label className="field field--search">
-              <Icon name="search" />
-              <input
-                aria-label="Search secrets"
-                type="search"
-                placeholder="Search secrets"
-                value={query}
-                maxLength={128}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  if (!event.target.value) {
-                    setCursors([undefined]);
-                    setSearch('');
-                  }
-                }}
-              />
-            </label>
+            <SearchField label="Search secrets" value={query} onChange={(next) => {
+              setQuery(next);
+              if (!next) {
+                setCursors([undefined]);
+                setSearch('');
+              }
+            }} />
             <button className="outline-button button--sm" disabled={busy || loading}>
               Search
             </button>
@@ -241,7 +232,7 @@ export function PreviewSecretsSettings() {
           <div className="tm-application-preview__toolbar">
             {cursors.length > 1 ? (
               <button
-                className="outline-button"
+                className="outline-button button--sm"
                 disabled={busy || loading}
                 onClick={() => setCursors((value) => value.slice(0, -1))}
               >
@@ -250,7 +241,7 @@ export function PreviewSecretsSettings() {
             ) : null}
             {page.next ? (
               <button
-                className="outline-button"
+                className="outline-button button--sm"
                 disabled={busy || loading}
                 onClick={() => setCursors((value) => [...value, page.next])}
               >
@@ -270,7 +261,7 @@ export function PreviewSecretsSettings() {
         <p role="alert" className="tm-application-preview__error">
           {error}{' '}
           <button
-            className="ghost-button"
+            className="ghost-button button--sm"
             disabled={busy || loading}
             onClick={() => setRefresh((value) => value + 1)}
           >
@@ -295,7 +286,7 @@ export function PreviewSecretsSettings() {
           footer={
             <>
               <button
-                className="outline-button"
+                className="outline-button button--sm"
                 disabled={busy}
                 onClick={closeRemoval}
               >

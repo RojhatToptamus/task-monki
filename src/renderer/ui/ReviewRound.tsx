@@ -1,5 +1,4 @@
 import { type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { Icon } from './Icon';
 import {
   remoteProviderName,
   type ReviewRequestItem,
@@ -176,7 +175,7 @@ export function ReopenAnswer({ answer }: { answer: ItemAnswer }) {
   if (!answer.onDecide) return null;
   return (
     <>
-      <button type="button" className="ghost-button tm-review-thread__undo" disabled={!decision.state('REOPEN').busy && Boolean(answer.held)}
+      <button type="button" className="ghost-button button--sm tm-review-thread__undo" disabled={!decision.state('REOPEN').busy && Boolean(answer.held)}
         aria-busy={decision.state('REOPEN').busy || undefined} aria-describedby={answer.held?.id} onClick={(event) => decide('REOPEN', event)}>
         Reopen
       </button>

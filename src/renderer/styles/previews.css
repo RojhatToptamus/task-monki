@@ -11,12 +11,6 @@
   box-shadow: inset 0 -1px 0 var(--hair);
 }
 
-.tm-previews__toolbar .field--search {
-  width: 280px;
-  min-width: 160px;
-  margin-left: auto;
-}
-
 .tm-previews__toolbar .tm-tabs {
   flex-shrink: 0;
 }

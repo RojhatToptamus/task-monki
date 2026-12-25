@@ -33,7 +33,7 @@ export function TaskActionsMenu({
   onRequestDelete,
   onOpenDebug,
   steps = [],
-  className = '',
+  className,
   align = 'end'
 }: TaskActionsMenuProps) {
   const [open, setOpen] = useState(false);
@@ -41,16 +41,18 @@ export function TaskActionsMenu({
   const openTargetItems = useOpenTargetMenuItems(openTarget, open, (message) => notify(message, 'error'));
   const items: ActionMenuItem[] = [
     ...openTargetItems,
-    ...(onOpenDebug ? [{ id: 'debug', label: 'Debug', separated: true, onSelect: onOpenDebug }] : []),
-    ...steps,
-    ...(archived && onReopen ? [{ id: 'reopen', label: 'Reopen', separated: true, onSelect: () => onReopen(taskId) }]
-      : onArchive ? [{ id: 'archive', label: 'Archive', separated: true, disabled: archived, onSelect: () => onArchive(taskId) }] : []),
-    ...(onRequestDelete ? [{ id: 'delete', label: 'Delete…', danger: true, separated: true, onSelect: () => onRequestDelete(taskId) }] : [])
+    ...[
+      ...(onOpenDebug ? [{ id: 'debug', label: 'Debug', onSelect: onOpenDebug }] : []),
+      ...steps,
+      ...(archived && onReopen ? [{ id: 'reopen', label: 'Reopen', onSelect: () => onReopen(taskId) }]
+        : onArchive ? [{ id: 'archive', label: 'Archive', disabled: archived, onSelect: () => onArchive(taskId) }] : []),
+      ...(onRequestDelete ? [{ id: 'delete', label: 'Delete…', danger: true, onSelect: () => onRequestDelete(taskId) }] : [])
+    ].map((item, index) => ({ ...item, separated: index === 0 }))
   ];
   if (!items.length) return null;
   return (
     <ActionMenu
-      className={`tm-taskmenu ${className}`.trim()}
+      {...(className ? { className } : {})}
       label={`Task options for ${title}`}
       tooltip="Task options"
       side="bottom"

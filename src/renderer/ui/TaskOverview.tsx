@@ -172,7 +172,6 @@ export function SlotActions({
         ))}
         {overflow.length > 0 ? (
           <ActionMenu
-            className="tm-slot-more"
             label="More actions"
             tooltip="More actions"
             side="bottom"

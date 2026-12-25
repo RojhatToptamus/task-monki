@@ -220,7 +220,7 @@ describe('mounted Design workspace', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'New Design' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Model: Luna via Codex/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Model: Luna in Codex/ })).toBeTruthy();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Brief' }), {
       target: { value: '  Build a calm project portfolio.  ' }
@@ -336,11 +336,9 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Model: Luna via Codex/ }));
-    const unavailableOption = screen.getByRole('option', {
-      name: `Unsupported via Codex, unavailable. ${reason}`
-    });
-    expect(unavailableOption.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Model: Luna in Codex/ }));
+    const unavailableOption = screen.getByRole('option', { name: 'Unsupported in Codex' });
+    expect([unavailableOption.getAttribute('aria-disabled'), unavailableOption.textContent]).toEqual(['true', `Unsupported${reason}`]);
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Brief' }), {
       target: { value: 'Build with the supported model.' }
@@ -378,7 +376,7 @@ describe('mounted Design workspace', () => {
       target: { value: 'Build after the agent catalog is ready.' }
     });
     expect(
-      (screen.getByRole('button', { name: 'Create Design' }) as HTMLButtonElement).disabled
+      screen.getByRole('button', { name: 'Create Design' }).getAttribute('aria-disabled') === 'true'
     ).toBe(true);
 
     view.rerender(
@@ -389,9 +387,9 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    expect(screen.getByRole('button', { name: /Model: Luna via Codex/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Model: Luna in Codex/ })).toBeTruthy();
     const create = screen.getByRole('button', { name: 'Create Design' });
-    expect((create as HTMLButtonElement).disabled).toBe(false);
+    expect(create.getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(create);
     await waitFor(() =>
       expect(onCreateDesign).toHaveBeenCalledWith(
@@ -583,7 +581,7 @@ describe('mounted Design workspace', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Connection lost.');
 
     expect(screen.getByRole('textbox', { name: 'Brief' })).toHaveProperty('readOnly', true);
-    expect(screen.getByRole('button', { name: /Model: Luna via Codex/ })).toHaveProperty(
+    expect(screen.getByRole('button', { name: /Model: Luna in Codex/ })).toHaveProperty(
       'disabled',
       true
     );

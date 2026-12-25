@@ -1,4 +1,3 @@
-import { Icon } from './Icon';
 import type { AgentExecutionPolicyPreset } from '../../shared/contracts';
 import { ActionMenu } from './ActionMenu';
 
@@ -19,15 +18,12 @@ export function AccessMenu({ presets, selected, networkOn, disabled = false, onP
   const summary = `${selected?.label ?? 'Own access'}${networkOn ? ', network on' : ''}`;
   return (
     <ActionMenu
-      className="tm-composer-chip"
+      look="chip"
       label={`Access: ${summary}`}
       side="top"
       align="start"
       disabled={disabled || presets.length === 0}
-      trigger={<>
-        <span>{summary}</span>
-        <Icon name="chevron-down" size={13} />
-      </>}
+      trigger={summary}
       items={[
         ...presets.map((preset) => ({
           id: preset.id,

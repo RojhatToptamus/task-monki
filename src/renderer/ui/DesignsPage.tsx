@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
-import { Icon } from './Icon';
 import type { HostClient } from '../api/hostClient';
 import type { DesignFrames } from '../api/platform/platform';
 import { listedDesigns, runnerDesignRights, type RunnerDesignRights } from '../model/runnerDesigns';

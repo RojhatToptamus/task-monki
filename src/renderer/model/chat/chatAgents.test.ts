@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PREVIEW_AGENT_EXTENSION } from '../../../shared/agentExecutionSupport';
-import type { AgentExecutionSettings } from '../../../shared/contracts';
+import type { AgentExecutionSettings, AgentRuntimeState } from '../../../shared/contracts';
 import { CLAUDE_ID, claudeState, codexState, makeModel } from '../../../testSupport/agentCatalog';
-import { accessChoices, chosenSettings, modelGroups, modelWords, withModel, type AgentCatalog } from './chatAgents';
+import { accessChoices, chosenSettings, modelGroups, modelLabel, modelWords, withModel, type AgentCatalog } from './chatAgents';
 
 const catalog: AgentCatalog = {
   runtimes: [codexState(), claudeState()],
@@ -12,14 +11,11 @@ const catalog: AgentCatalog = {
     makeModel(CLAUDE_ID, 'opus', { displayName: 'Opus', supportedReasoningEfforts: ['low', 'medium'], defaultReasoningEffort: 'medium' })
   ]
 };
-const labels = (groups: ReturnType<typeof modelGroups>) => groups.map((group) => [group.name, group.rows.map((row) => row.label), group.note]);
+const labels = (groups: ReturnType<typeof modelGroups>) => groups.map((group) => [group.name, group.models.map((model) => modelLabel(model).label), group.note]);
 
 describe('the models a message can go to', () => {
-  it('stand under their agents, without the hidden ones, and are found by agent or model', () => {
+  it('stand under their agents, without the hidden ones', () => {
     expect(labels(modelGroups(catalog))).toEqual([['Codex', ['GPT-5.5'], undefined], ['Claude', ['Opus'], undefined]]);
-    expect(labels(modelGroups(catalog, ' CLAUDE '))).toEqual([['Claude', ['Opus'], undefined]]);
-    expect(labels(modelGroups(catalog, 'gpt'))).toEqual([['Codex', ['GPT-5.5'], undefined]]);
-    expect(modelGroups(catalog, 'nothing like it')).toEqual([]);
   });
 
   it('stand under their provider where one agent serves several, so equal names stay apart', () => {
@@ -31,7 +27,7 @@ describe('the models a message can go to', () => {
     const groups = modelGroups(several).filter((group) => group.runtimeId === 'codex');
     // The provider stands once, over its models, and the agent's own name is not said twice.
     expect(labels(groups).map(([name, rows]) => [name, rows])).toEqual([['Codex, Anthropic', ['Sonnet']], ['Codex, GitHub Copilot', ['Sonnet']], ['Codex', ['Own']]]);
-    expect(new Set(groups.flatMap((group) => group.rows.map((row) => row.key))).size).toBe(3);
+    expect(new Set(groups.map((group) => group.key)).size).toBe(3);
     expect(modelWords(several, { runtimeId: 'codex', model: 'sonnet', modelProvider: 'anthropic' }).shown).toBe('Sonnet from Anthropic');
     expect(modelWords(several, { runtimeId: 'codex', model: 'own' }).shown).toBe('Own');
   });
@@ -40,17 +36,12 @@ describe('the models a message can go to', () => {
     const signedOut = { ...catalog, runtimes: [codexState('Sign in to Codex first.'), claudeState()] };
     expect(labels(modelGroups(signedOut))[0]).toEqual(['Codex', [], 'Sign in to Codex first.']);
     // An agent that names no models yet still has its place.
-    expect(labels(modelGroups({ ...catalog, models: [] }))[0]).toEqual(['Codex', [], 'No models yet']);
+    expect(labels(modelGroups({ ...catalog, models: [] }))[0]).toEqual(['Codex', [], undefined]);
   });
 
   it('leave out an agent that cannot do the work, and say why', () => {
-    const { preflight } = claudeState();
-    const reads = { ...claudeState(), preflight: { ...preflight, capabilities: { ...preflight.capabilities, extensions: {
-      ...preflight.capabilities.extensions, [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: 'Claude has no tools there.' }
-    } } } };
-    const some = { ...catalog, runtimes: [codexState(), reads] };
-    expect(labels(modelGroups(some, '', 'PREVIEW_AGENT'))).toEqual([['Codex', ['GPT-5.5'], undefined], ['Claude', [], 'Claude has no tools there.']]);
-    expect(labels(modelGroups(some))[1]).toEqual(['Claude', ['Opus'], undefined]);
+    const limits = { agent: (runtime: AgentRuntimeState) => (runtime.preflight.runtime.id === CLAUDE_ID ? 'Claude has no tools there.' : undefined) };
+    expect(labels(modelGroups(catalog, limits))).toEqual([['Codex', ['GPT-5.5'], undefined], ['Claude', [], 'Claude has no tools there.']]);
   });
 
   it('come from the connection the person uses, and wait for its sign-in, not for another one\'s', () => {

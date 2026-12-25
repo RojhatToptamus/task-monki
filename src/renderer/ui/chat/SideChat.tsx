@@ -64,8 +64,8 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, o
     <aside ref={root} className="tm-side-conversation" aria-label={title ?? 'Side chat'} tabIndex={-1} onKeyDown={onKeyDown}>
       <header className="tm-side-conversation__head">
         {onChat && others.length ? (
-          <ActionMenu triggerClassName="tm-chat-tool tm-side-conversation__title" align="start" selection="single" label="Side chats"
-            trigger={<><span className="tm-chat-tool__words">{name}</span><Icon name="chevron-down" size={13} /></>}
+          <ActionMenu look="chip" className="tm-side-conversation__title" align="start" selection="single" label="Side chats"
+            trigger={name}
             items={[
               ...others.map((other) => ({
                 id: other.id, label: other.title ?? (other.draft ? chatTitleFrom(other.draft) : 'Side chat'), pressed: other.id === chatId, ...(working(other.id) ? { meta: 'Works' } : {}), onSelect: () => onChat(other.id)
@@ -95,7 +95,7 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, o
           {subject && subjectNames ? (
             <p className="tm-ask__subject">
               <span>About {askSubjectLabel(subject, subjectNames)}</span>
-              <button type="button" className="tm-iconbtn" aria-label="Ask about the whole task" onClick={() => onSubjectChange?.(undefined)}><Icon name="close" size={13} /></button>
+              <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Ask about the whole task" onClick={() => onSubjectChange?.(undefined)}><Icon name="close" size={13} /></button>
             </p>
           ) : null}
         </>} />

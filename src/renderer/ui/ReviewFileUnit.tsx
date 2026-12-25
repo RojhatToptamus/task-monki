@@ -378,7 +378,7 @@ function FileMenu({ file, worktree, canComment, askable, wholeFile }: {
   if (!items.length) return null;
   return (
     <ActionMenu
-      className="tm-review-file__menu"
+      look="icon-sm"
       label={`Options for ${file.path}`}
       tooltip="File options"
       side="bottom"

@@ -221,7 +221,7 @@ export function ApplicationLogStream({
       {!follow && newLines > 0 ? (
         <button
           type="button"
-          className="tm-preview-follow ghost-button"
+          className="tm-preview-follow ghost-button button--sm"
           onClick={() => onFollow(true)}
         >
           <Icon name="down" size={13} />

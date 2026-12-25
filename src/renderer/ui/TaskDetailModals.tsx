@@ -9,6 +9,7 @@ import { useDialogFocusBoundary } from './dialogFocus';
 import { usePresenceProps } from './presence';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { failureMessage } from './ErrorDetail';
+import { Select } from './Select';
 
 export function ExistingWorkModal({
   mode, worktree, onListCheckouts, onSubmit, onCancel, fallbackReturnFocusRef
@@ -71,15 +72,11 @@ export function ExistingWorkModal({
             </label>
           ) : (
             <label className="field"><span id="checkout-reconnect-label">Checkout for {worktree.branchName}</span>
-              <select aria-labelledby="checkout-reconnect-label" aria-describedby="checkout-reconnect-help"
-                value={value} disabled={busy || !checkouts} onChange={(event) => setValue(event.target.value)}>
-                <option value="">{checkouts ? 'Select a checkout' : 'Loading checkouts…'}</option>
-                {checkouts?.filter((item) => item.branchName === worktree.branchName).map((item) => (
-                  <option key={item.worktreePath} value={item.worktreePath} disabled={Boolean(item.unavailableReason)}>
-                    {item.worktreePath}{item.unavailableReason ? `: ${item.unavailableReason}` : ''}
-                  </option>
-                ))}
-              </select>
+              <Select label={`Checkout for ${worktree.branchName}`} describedBy="checkout-reconnect-help" fills value={value} disabled={busy || !checkouts} onChange={setValue}
+                placeholder={checkouts ? 'Select a checkout' : 'Loading checkouts…'}
+                options={(checkouts ?? []).filter((item) => item.branchName === worktree.branchName).map((item) => ({
+                  value: item.worktreePath, label: item.worktreePath, ...(item.unavailableReason ? { blocked: item.unavailableReason } : {})
+                }))} />
               <small id="checkout-reconnect-help">It must be on the same branch of this repository.</small>
             </label>
           )}

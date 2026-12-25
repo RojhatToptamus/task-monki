@@ -1,5 +1,4 @@
 import { useCallback, useState, type ReactElement, type RefObject } from 'react';
-import { Icon } from './Icon';
 import { remoteProviderName, type AgentReviewResolvedFinding, type ReviewComment } from '../../shared/contracts';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
@@ -9,6 +8,8 @@ import type { ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
 import type { ReviewModel } from './useReviewModel';
+import { Icon } from './Icon';
+import { SearchField } from './SearchField';
 
 export type ReviewRail = 'files' | 'feedback';
 
@@ -49,31 +50,12 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
       </div>
       {rail === 'files' ? (
         <>
-          <div className="tm-filefilter__search tm-review__filter">
-            <Icon name="search" size={13} className="tm-filefilter__search-icon" />
-            <input
-              ref={filterRef}
-              type="search"
-              value={query}
-              placeholder="Filter files"
-              aria-label="Filter files"
-              aria-keyshortcuts="/"
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                // Enter goes to the first file that matches; Escape clears the filter, then hands the keys back to the code.
-                if (event.key === 'Enter' && matches[0]) { event.preventDefault(); openFile(matches[0].file.id); }
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  if (query) setQuery('');
-                  else actions.scroller()?.focus({ preventScroll: true });
-                }
-              }}
-            />
-            {query ? (
-              <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Clear filter" onClick={() => { setQuery(''); filterRef.current?.focus(); }}>
-                <Icon name="close" size={13} />
-              </button>
-            ) : null}
+          <div className="tm-review__filter">
+            <SearchField ref={filterRef} label="Filter files" value={query} onChange={setQuery} onKeyDown={(event) => {
+              // Enter goes to the first file that matches; Escape clears the filter, then hands the keys back to the code.
+              if (event.key === 'Enter' && matches[0]) { event.preventDefault(); openFile(matches[0].file.id); }
+              if (event.key === 'Escape' && !query) { event.preventDefault(); actions.scroller()?.focus({ preventScroll: true }); }
+            }} />
           </div>
           <nav className="tm-review__index" aria-label="Files">
             {matches.length ? (

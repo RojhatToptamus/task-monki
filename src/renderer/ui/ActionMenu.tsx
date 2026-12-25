@@ -1,26 +1,40 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { useLayerContainer } from './layerContainer';
 import { usePresence, usePresenceProps } from './presence';
 import { Tooltip } from './Tooltip';
 
+/** The look of the button that opens a menu: one of the shared buttons (DESIGN.md 10). */
+const LOOKS = {
+  icon: 'tm-iconbtn',
+  'icon-sm': 'tm-iconbtn tm-iconbtn--sm',
+  chip: 'tm-chip',
+  field: 'tm-select',
+  outline: 'outline-button',
+  'outline-sm': 'outline-button button--sm',
+  ghost: 'ghost-button button--sm'
+} as const;
+
 export interface ActionMenuItem {
   id?: string;
   label: string;
+  /** What the step does, in one sentence under its words, where the words cannot say it. */
   description?: string;
   danger?: boolean;
   disabled?: boolean;
   disabledReason?: string;
   pressed?: boolean;
-  /** A short value on the label's line, right-aligned and muted, such as a state word. */
+  /** A quiet word at the right edge, such as a state. */
   meta?: string;
   metaTone?: 'blocked';
-  /** A short muted value before the label, such as a step's number. */
+  /** The keys that do the same. */
+  shortcut?: string;
+  /** A short quiet value before the words, such as a step's number. */
   lead?: string;
-  /** Where the person is now, such as the stage being read: it takes the selected plane. */
+  /** Where the person is now, such as the stage being read. */
   current?: boolean;
-  /** Starts a new group: a separator is drawn before this item. */
+  /** Another kind of step than the one above it: a line divides them. */
   separated?: boolean;
   /** A submenu ("Open with"): the item opens these instead of acting. */
   items?: ActionMenuItem[];
@@ -37,6 +51,10 @@ interface MenuBodyOptions {
   container?: HTMLElement;
 }
 
+function MenuBody({ children }: { children: ReactNode }) {
+  return <div className="tm-menu__body"><div className="tm-menu__scroll">{children}</div></div>;
+}
+
 /** Items, groups and submenus, shared by the button menu and the context menu. */
 function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuBodyOptions }) {
   const { id, selection, closeOnSelect } = options;
@@ -45,32 +63,36 @@ function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuB
   const renderItem = (item: ActionMenuItem, index: number) => {
     const key = `${id}-${index}`;
     const description = item.disabled ? item.disabledReason ?? item.description : item.description;
+    const note = item.meta ?? item.shortcut;
     const describedBy = [item.meta ? `${key}-meta` : '', description ? key : ''].filter(Boolean).join(' ');
-    const copy = <span className="tm-action-menu__copy">
-      {item.meta ? <span className="tm-action-menu__line"><span>{item.label}</span>
-        <span className="tm-action-menu__meta" id={`${key}-meta`} data-tone={item.metaTone}>{item.meta}</span></span> : <span>{item.label}</span>}
-      {description ? <small id={key}>{description}</small> : null}
-    </span>;
-    const separator = item.separated && index > 0 ? <DropdownMenu.Separator className="tm-action-menu__separator" /> : null;
+    const words = description
+      ? <span className="tm-menu__copy"><span>{item.label}</span><small id={key}>{description}</small></span>
+      : <span className="tm-menu__words">{item.label}</span>;
+    const content = <>
+      {item.lead !== undefined ? <span className="tm-menu__lead" aria-hidden="true">{item.lead}</span> : null}
+      {words}
+      {note ? <span className="tm-menu__note" id={`${key}-meta`} data-tone={item.metaTone} aria-hidden={item.meta ? undefined : true}>{note}</span> : null}
+    </>;
+    const separator = item.separated && index > 0 ? <DropdownMenu.Separator className="tm-menu__line" /> : null;
     if (item.items) {
       return <Fragment key={item.id ?? item.label}>
         {separator}
         <DropdownMenu.Sub>
-          <DropdownMenu.SubTrigger className="tm-action-menu__item tm-action-menu__subtrigger" disabled={item.disabled}
-            aria-describedby={describedBy || undefined} textValue={item.label}>
-            {copy}
-            <Icon name="chevron-right" className="tm-action-menu__subchevron" size={13} />
+          <DropdownMenu.SubTrigger className="tm-menu__row" disabled={item.disabled} aria-describedby={describedBy || undefined} textValue={item.label}>
+            {content}
+            <Icon name="chevron-right" className="tm-menu__more" size={13} />
           </DropdownMenu.SubTrigger>
           <DropdownMenu.Portal container={options.container}>
-            <DropdownMenu.SubContent className="tm-action-menu__popover tm-action-menu__popover--sub" sideOffset={4} alignOffset={-4} collisionPadding={8}>
-              <MenuItems items={item.items} options={{ ...options, id: key }} />
+            <DropdownMenu.SubContent className="tm-menu tm-menu--sub" sideOffset={4} alignOffset={-4} collisionPadding={8}>
+              <MenuBody><MenuItems items={item.items} options={{ ...options, id: key }} /></MenuBody>
             </DropdownMenu.SubContent>
           </DropdownMenu.Portal>
         </DropdownMenu.Sub>
       </Fragment>;
     }
     const props = {
-      className: `tm-action-menu__item${item.danger ? ' tm-action-menu__danger' : ''}`,
+      className: 'tm-menu__row',
+      'data-danger': item.danger ? true : undefined,
       disabled: item.disabled,
       'aria-label': item.label,
       'aria-describedby': describedBy || undefined,
@@ -81,14 +103,10 @@ function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuB
         item.onSelect?.();
       }
     };
-    const content = <>
-      {item.lead !== undefined ? <span className="tm-action-menu__lead" aria-hidden="true">{item.lead}</span> : null}
-      {copy}
-      {item.pressed !== undefined ? <span className="tm-action-menu__check" aria-hidden="true">{item.pressed ? <Icon name="check" size={13} /> : null}</span> : null}
-    </>;
+    const checked = <>{content}{item.pressed ? <Icon name="check" size={13} className="tm-menu__check" /> : null}</>;
     const element = item.pressed === undefined ? <DropdownMenu.Item {...props}>{content}</DropdownMenu.Item>
-      : selection === 'single' ? <DropdownMenu.RadioItem value={item.id ?? item.label} {...props}>{content}</DropdownMenu.RadioItem>
-      : <DropdownMenu.CheckboxItem checked={item.pressed} {...props}>{content}</DropdownMenu.CheckboxItem>;
+      : selection === 'single' ? <DropdownMenu.RadioItem value={item.id ?? item.label} {...props}>{checked}</DropdownMenu.RadioItem>
+      : <DropdownMenu.CheckboxItem checked={item.pressed} {...props}>{checked}</DropdownMenu.CheckboxItem>;
     return <Fragment key={item.id ?? item.label}>{separator}{element}</Fragment>;
   };
   if (selection === 'multiple') return <>{items.map(renderItem)}</>;
@@ -114,33 +132,32 @@ function MenuItems({ items, options }: { items: ActionMenuItem[]; options: MenuB
   return <>{rendered}</>;
 }
 
-function MenuNote({ id, note }: { id: string; note: string }) {
-  return <>
-    <DropdownMenu.Separator className="tm-action-menu__separator" />
-    <p className="tm-action-menu__note" id={`${id}-note`}>{note}</p>
-  </>;
-}
-
-/** shadcn's Radix menu foundation, styled with Task Monki's shared tokens. */
-export function ActionMenu({ className = 'tm-action-menu', triggerClassName, selection = 'multiple', choices, align = 'end', side = 'top', wide = false, disabled, label, tooltip, trigger, items, note, open, closeOnSelect = true, onOpenChange }: {
+/**
+ * The one menu of steps (DESIGN.md 10), on Radix: a button and what it opens. A menu of choices that a
+ * person searches is a `Picker`.
+ */
+export function ActionMenu({ className, look = 'icon', selection = 'multiple', choices, align = 'end', side = 'top', wide = false, disabled, label, tooltip, trigger, icon, items, note, open, closeOnSelect = true, onOpenChange }: {
+  /** Places the button in its row; its look is `look`. */
   className?: string;
-  /** A trigger that is a labelled button takes that button's own class (`outline-button`). */
-  triggerClassName?: string;
+  look?: keyof typeof LOOKS;
   selection?: 'single' | 'multiple';
   /** With a single selection beside other items, the choices' name ("Access"). */
   choices?: string;
   align?: 'start' | 'end';
   /** Preferred side; Radix flips it when the window has no room. */
   side?: 'top' | 'bottom';
-  /** The widest menu, for labels such as titles that wrap to a second line rather than being cut. */
+  /** The wider menu, for names of any length. */
   wide?: boolean;
   disabled?: boolean;
   label: string;
   /** Names an icon-only trigger; a trigger that shows its value needs none. */
   tooltip?: string;
+  /** What the button shows. A chip and a field show a value, and get their arrow here. */
   trigger: ReactNode;
+  /** A chip's sign for what its value is, where the value alone does not say it. */
+  icon?: IconName;
   items: ActionMenuItem[];
-  /** One muted line after the items that explains a limit shared by several of them, or an error. */
+  /** One quiet line under the items that explains a limit shared by several of them, or an error. */
   note?: string;
   open?: boolean;
   closeOnSelect?: boolean;
@@ -153,19 +170,19 @@ export function ActionMenu({ className = 'tm-action-menu', triggerClassName, sel
   const shown = open ?? ownOpen;
   const presence = usePresence(shown);
   const button = <DropdownMenu.Trigger asChild>
-    <button ref={anchor} type="button" className={triggerClassName ?? `tm-action-menu__trigger ${className.split(' ')[0]}__trigger`} aria-label={label} disabled={disabled}>{trigger}</button>
+    <button ref={anchor} type="button" className={className ? `${LOOKS[look]} ${className}` : LOOKS[look]} aria-label={label} disabled={disabled} data-fills={look === 'field' ? true : undefined}>
+      {look === 'chip' || look === 'field' ? <>{icon ? <Icon name={icon} /> : null}<span className="tm-chip__words">{trigger}</span><Icon name="chevron-down" size={13} /></> : trigger}
+    </button>
   </DropdownMenu.Trigger>;
   return <DropdownMenu.Root modal={false} open={shown} onOpenChange={(next) => { setOwnOpen(next); onOpenChange?.(next); }}>
-    <div className={className}>
-      {tooltip ? <Tooltip label={tooltip}>{button}</Tooltip> : button}
-    </div>
+    {tooltip ? <Tooltip label={tooltip}>{button}</Tooltip> : button}
     {presence.mounted ? <DropdownMenu.Portal forceMount container={container}>
       {/* 4px off the trigger, as a submenu is: the insets a trigger keeps in its bar (6, 8) would set the menu's edge on the bar's line. */}
-      <DropdownMenu.Content forceMount className={`tm-action-menu__popover${wide ? ' tm-action-menu__popover--wide' : ''}`} aria-label={label}
+      <DropdownMenu.Content forceMount className="tm-menu" data-width={wide ? 'wide' : undefined} aria-label={label}
         aria-describedby={note ? `${id}-note` : undefined} side={side} align={align} sideOffset={4} collisionPadding={8}
         {...presence.props}>
-        <MenuItems items={items} options={{ id, selection, closeOnSelect, ...(choices ? { choices } : {}), ...(container ? { container } : {}) }} />
-        {note ? <MenuNote id={id} note={note} /> : null}
+        <MenuBody><MenuItems items={items} options={{ id, selection, closeOnSelect, ...(choices ? { choices } : {}), ...(container ? { container } : {}) }} /></MenuBody>
+        {note ? <p className="tm-menu__foot" id={`${id}-note`}>{note}</p> : null}
       </DropdownMenu.Content>
     </DropdownMenu.Portal> : null}
   </DropdownMenu.Root>;
@@ -186,7 +203,7 @@ export function ActionContextMenu({ label, position, items, onClose }: {
   const presence = usePresenceProps();
   useEffect(() => {
     const onScroll = (event: Event) => {
-      if (!(event.target instanceof Element && event.target.closest('.tm-action-menu__popover'))) onClose();
+      if (!(event.target instanceof Element && event.target.closest('.tm-menu'))) onClose();
     };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onClose);
@@ -197,12 +214,12 @@ export function ActionContextMenu({ label, position, items, onClose }: {
   }, [onClose]);
   return <DropdownMenu.Root modal={false} open={presence['data-state'] === 'open'} onOpenChange={(next) => { if (!next) onClose(); }}>
     <DropdownMenu.Trigger asChild>
-      <span className="tm-action-menu__anchor" aria-hidden="true" style={{ left: position.x, top: position.y }} />
+      <span className="tm-menu-anchor" aria-hidden="true" style={{ left: position.x, top: position.y }} />
     </DropdownMenu.Trigger>
     <DropdownMenu.Portal forceMount>
-      <DropdownMenu.Content forceMount className="tm-action-menu__popover" aria-label={label} side="bottom" align="start" sideOffset={2} collisionPadding={8}
+      <DropdownMenu.Content forceMount className="tm-menu" aria-label={label} side="bottom" align="start" sideOffset={2} collisionPadding={8}
         {...presence}>
-        <MenuItems items={items} options={{ id, selection: 'multiple', closeOnSelect: true }} />
+        <MenuBody><MenuItems items={items} options={{ id, selection: 'multiple', closeOnSelect: true }} /></MenuBody>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>;

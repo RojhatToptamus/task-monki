@@ -312,7 +312,7 @@ it('opens New task on Implementation\'s agent while it is off, holding Create wi
   expect(document.getElementById(create.getAttribute('aria-describedby')!)?.textContent).toBe('Codex is off');
 
   fireEvent.click(model);
-  fireEvent.click(screen.getByRole('option', { name: 'Sonnet via Claude' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Sonnet in Claude' }));
   await waitFor(() => expect(create.disabled).toBe(false));
   fireEvent.click(create);
   await waitFor(() => expect(createTask).toHaveBeenCalledOnce());

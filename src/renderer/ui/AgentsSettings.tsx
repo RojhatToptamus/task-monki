@@ -21,11 +21,13 @@ import { CopyIconButton } from './CopyIconButton';
 import { DisclosureChevron } from './DisclosureChevron';
 import { ExecutableSetting } from './ExecutableSetting';
 import { FactLine } from './FactLine';
-import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSubsection, SettingsSwitch } from './SettingsPane';
+import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSubsection } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { TeamConnectionsSection, type TeamConnections } from './TeamConnections';
 import { useConnections } from './useConnections';
 import { failureMessage } from './ErrorDetail';
+import { Select } from './Select';
+import { Switch } from './Switch';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {
@@ -80,16 +82,14 @@ function ChatSettings({ local: { settings, onSetAppSettings } }: { local: ThisCo
     <SettingsSubsection title="Chats">
       <div className="tm-settings__list">
         <SettingsRow label="Agents at once" description="One more waits until another is done.">
-          <select className="tm-settings__select tm-settings__select--compact" aria-label="Agents at once" value={settings.concurrentAgents}
-            onChange={(event) => void onSetAppSettings({ concurrentAgents: Number(event.target.value) })}>
-            {Array.from({ length: MAX_CONCURRENT_AGENTS }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
-          </select>
+          <Select label="Agents at once" value={String(settings.concurrentAgents)} onChange={(count) => void onSetAppSettings({ concurrentAgents: Number(count) })}
+            options={Array.from({ length: MAX_CONCURRENT_AGENTS }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))} />
         </SettingsRow>
         <SettingsRow label="Agents use other chats" description="An agent can read and ask the other chats of its repository. What it writes there waits for your yes.">
-          <SettingsSwitch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />
+          <Switch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />
         </SettingsRow>
         <SettingsRow label="Notifications" description="When an agent needs you or is done, and you look elsewhere.">
-          <SettingsSwitch label="Notifications" checked={settings.chatNotifications} onChange={(chatNotifications) => void onSetAppSettings({ chatNotifications })} />
+          <Switch label="Notifications" checked={settings.chatNotifications} onChange={(chatNotifications) => void onSetAppSettings({ chatNotifications })} />
         </SettingsRow>
       </div>
     </SettingsSubsection>
@@ -271,7 +271,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
         {on ? <AgentOptions runtime={runtime} agent={agent} executable={executable} open={Boolean(executable && blocked)} local={local} /> : <span />}
         <div className="tm-settings__steps">
           {held ? <span id={heldId} className="tm-settings__state">{held}</span> : null}
-          <SettingsSwitch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
+          <Switch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
             onChange={(enabled) => void turn(enabled)} />
         </div>
       </div>
@@ -312,13 +312,11 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
           return (
             <SettingsRow key={option.id} label={option.label} {...(description ? { description } : {})}>
               {option.type === 'switch'
-                ? <SettingsSwitch label={option.label} checked={values[option.id] === 'on'} disabled={Boolean(held)} {...(held ? { describedBy: reasonId } : {})}
+                ? <Switch label={option.label} checked={values[option.id] === 'on'} disabled={Boolean(held)} {...(held ? { describedBy: reasonId } : {})}
                   onChange={(checked) => void set(option, checked ? 'on' : 'off')} />
                 : (
-                  <select className="tm-settings__select tm-settings__select--compact" aria-label={option.label} value={values[option.id]}
-                    disabled={Boolean(held)} aria-describedby={held ? reasonId : undefined} onChange={(event) => void set(option, event.target.value)}>
-                    {(option.choices ?? []).map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-                  </select>
+                  <Select label={option.label} value={values[option.id] ?? ''} options={option.choices ?? []} disabled={Boolean(held)}
+                    {...(held ? { describedBy: reasonId } : {})} onChange={(value) => void set(option, value)} />
                 )}
             </SettingsRow>
           );

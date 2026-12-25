@@ -230,7 +230,7 @@ function TasksHead({
         </div>
         {status ? <HeadStatus status={status} /> : null}
         {board && onEditBoard ? (
-          <button type="button" className="ghost-button tm-main__head-action" onClick={() => onEditBoard(board)}>
+          <button type="button" className="ghost-button button--sm tm-main__head-action" onClick={() => onEditBoard(board)}>
             Edit view
           </button>
         ) : null}

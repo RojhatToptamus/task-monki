@@ -107,7 +107,7 @@ function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
                 {tasks === 1 ? '1 task' : `${tasks} tasks`}
               </p>
               <div className="tm-settings__steps">
-                <ActionMenu className="tm-settings__more" label={`Actions for ${row.name}`} tooltip="More actions" side="bottom"
+                <ActionMenu label={`Actions for ${row.name}`} tooltip="More actions" side="bottom"
                   trigger={<Icon name="more" />} items={rowActions(repository, actions)} />
               </div>
             </div>

@@ -330,13 +330,13 @@ function DesignReferenceRow({
       <div className="tm-design-reference-row__actions">
         {!assetPath && !importDisabled ? (
           <Tooltip label="Copy into the project, for the agent to edit">
-            <button type="button" className="tm-iconbtn" aria-label="Import" disabled={held && !importing} aria-busy={importing || undefined} onClick={onImport}>
+            <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Import" disabled={held && !importing} aria-busy={importing || undefined} onClick={onImport}>
               <Icon name="import" size={13} />
             </button>
           </Tooltip>
         ) : null}
         <Tooltip label="Remove">
-          <button type="button" className="tm-iconbtn" aria-label="Remove" disabled={held && !removing} aria-busy={removing || undefined} onClick={onRemove}>
+          <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Remove" disabled={held && !removing} aria-busy={removing || undefined} onClick={onRemove}>
             <Icon name="close" size={13} />
           </button>
         </Tooltip>

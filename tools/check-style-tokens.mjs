@@ -44,6 +44,16 @@ const blockRules = [
   { test: (selector, body) => /:hover/.test(selector) && /--shadow-(?:pop|modal)/.test(body), message: 'hover crossing shadow tiers (DESIGN.md §7.5)' }
 ];
 
+// The shared controls are drawn in controls.css alone (DESIGN.md §10). A page places one; its height, padding, fill,
+// corner and type are the control's.
+const CONTROL = /\.(?:(?:primary|outline|danger|ghost|link)-button|button--sm|tm-(?:iconbtn(?:--sm)?|chip|send|select|search|input|menu|switch|choices))(?![\w-])/;
+const DRAWS = /(?:^|;)\s*((?:min-|max-)?height|padding(?:-\w+)*|background(?:-\w+)*|color|border(?:-\w+)*|box-shadow|font(?:-\w+)*|gap|line-height)\s*:/;
+const drawsControl = (selector, body) => selector.split(/,(?![^(]*\))/).some((part) => {
+  // Only the element that the rule draws counts, not the one it stands in.
+  const subject = part.replace(/::[\w-]+/g, '').trim().split(/[\s>+~]+(?![^(]*\))/).pop() ?? '';
+  return CONTROL.test(subject.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, ''));
+}) && DRAWS.test(body);
+
 // Ratchets: counted, compared with the baseline, never allowed to grow.
 const ratchets = {
   'line-height-literal': { pattern: /line-height:\s*(?!\s)(?!var\(--lh-|1\s*[;}]|normal|inherit)[^;}]+|font:[^;{}]*var\(--t-[\w-]+\)\s*\/\s*(?!var\()[^;\s]+/g, message: 'literal line-height; use --lh-meta, --lh-ui, --lh-body, --lh-title or --lh-prose' },
@@ -65,6 +75,7 @@ for (const filename of readdirSync(stylesDirectory).filter((name) => name.endsWi
   }
   for (const block of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const [selector, body] = [block[1], block[2]];
+    if (!['controls.css', 'foundation.css'].includes(filename) && drawsControl(selector, body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} draws a shared control; place it only (DESIGN.md §10): ${selector.trim().split('\n').pop()}`);
     for (const { test, message } of blockRules) {
       if (test(selector, body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} ${message}: ${selector.trim().split('\n').pop()}`);
     }

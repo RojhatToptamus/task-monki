@@ -544,11 +544,6 @@
   padding-right: 54px;
 }
 
-.tm-design-reference-row__actions .tm-iconbtn {
-  width: var(--h-compact);
-  height: var(--h-compact);
-  border-radius: var(--r-xs);
-}
 
 .tm-design-reference-history {
   margin-top: 8px;

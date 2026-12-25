@@ -32,6 +32,7 @@ import { usePreviewData } from './previewData';
 import { PanelResizeHandle } from '../PanelResizeHandle';
 import { Tooltip } from '../Tooltip';
 import { message } from './previewPresentation';
+import { SearchField } from '../SearchField';
 
 const TERMINAL_MARKERS = new Set([
   'failed',
@@ -540,12 +541,12 @@ function RunLogs({
       <div ref={toolbar} className="tm-preview-logs__toolbar">
         {attempts.length > 1 ? (
           <ActionMenu
-            className="tm-preview-log-menu"
+            look="chip"
             label="Log run"
             selection="single"
             align="start"
             side="bottom"
-            trigger={<><span>{attempt.id === status?.active?.id ? 'Current run' : runTime(attempt.startedAt)}</span><Icon name="chevron-down" size={13} /></>}
+            trigger={attempt.id === status?.active?.id ? 'Current run' : runTime(attempt.startedAt)}
             items={attempts.map((item) => ({
               id: item.id,
               label: runTime(item.startedAt),
@@ -558,13 +559,13 @@ function RunLogs({
         ) : null}
         {sources.length > 1 ? (
           <ActionMenu
-            className="tm-preview-log-menu"
+            look="chip"
             label="Log sources"
             align="start"
             side="bottom"
             closeOnSelect={false}
             note={atPaneLimit ? 'Side by side shows up to four sources.' : undefined}
-            trigger={<><span>{chosen.length === sources.length ? 'All sources' : chosen.length === 1 ? displayName(chosen[0]!) : `${chosen.length} sources`}</span><Icon name="chevron-down" size={13} /></>}
+            trigger={chosen.length === sources.length ? 'All sources' : chosen.length === 1 ? displayName(chosen[0]!) : `${chosen.length} sources`}
             items={[
               {
                 label: 'All sources',
@@ -585,36 +586,22 @@ function RunLogs({
             ]}
           />
         ) : null}
-        <label className="field field--search tm-preview-log-search">
-          <Icon name="search" />
-          <input
-            ref={search}
-            type="search"
-            aria-label="Search logs"
-            placeholder="Search logs"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setMatchesOnly(false);
-              setMatchIndex(-1);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                navigateMatch(event.shiftKey ? -1 : 1);
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                setQuery('');
-                setMatchesOnly(false);
-                setMatchIndex(-1);
-                panel.current
-                  ?.querySelector<HTMLElement>('.tm-preview-stream')
-                  ?.focus();
-              }
-            }}
-          />
-        </label>
+        <div className="tm-preview-log-search">
+          <SearchField ref={search} label="Search logs" value={query} onChange={(next) => {
+            setQuery(next);
+            setMatchesOnly(false);
+            setMatchIndex(-1);
+          }} onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              navigateMatch(event.shiftKey ? -1 : 1);
+            }
+            if (event.key === 'Escape' && !query) {
+              event.preventDefault();
+              panel.current?.querySelector<HTMLElement>('.tm-preview-stream')?.focus();
+            }
+          }} />
+        </div>
         <div className="tm-preview-logs__tools">
           {query ? (
             <span className="tm-preview-logs__matches">
@@ -625,7 +612,7 @@ function RunLogs({
               </span>
               <Tooltip label="Previous match" shortcut="Shift+Enter"><button
                 type="button"
-                className="ghost-button tm-preview-log-icon"
+                className="tm-iconbtn"
                 aria-label="Previous log match"
                 onClick={() => navigateMatch(-1)}
                 disabled={!matches.length}
@@ -634,7 +621,7 @@ function RunLogs({
               </button></Tooltip>
               <Tooltip label="Next match" shortcut="Enter"><button
                 type="button"
-                className="ghost-button tm-preview-log-icon"
+                className="tm-iconbtn"
                 aria-label="Next log match"
                 onClick={() => navigateMatch(1)}
                 disabled={!matches.length}
@@ -644,7 +631,7 @@ function RunLogs({
               {full ? (
                 <button
                   type="button"
-                  className="ghost-button"
+                  className="ghost-button button--sm"
                   aria-pressed={matchesOnly}
                   onClick={() => setMatchesOnly((value) => !value)}
                 >
@@ -656,7 +643,7 @@ function RunLogs({
           {full && sources.length > 1 ? (
             <Tooltip label={sideBySideAvailable ? 'Side by side' : SIDE_BY_SIDE_REASON}><button
               type="button"
-              className="ghost-button tm-preview-log-icon"
+              className="tm-iconbtn"
               aria-pressed={side}
               aria-disabled={!sideBySideAvailable || undefined}
               aria-label="Side by side"
@@ -667,7 +654,7 @@ function RunLogs({
           ) : null}
           <Tooltip label={followLabel}><button
             type="button"
-            className="ghost-button tm-preview-log-icon"
+            className="tm-iconbtn"
             aria-label={followLabel}
             onClick={() => followAll(followKeys, allPaused)}
           >
@@ -676,7 +663,7 @@ function RunLogs({
           {full ? (
             <Tooltip label={copied ? 'Copied' : 'Copy visible logs'}><button
               type="button"
-              className="ghost-button tm-preview-log-icon"
+              className="tm-iconbtn"
               aria-label="Copy visible logs"
               onClick={copyVisible}
             >
@@ -685,7 +672,6 @@ function RunLogs({
           ) : null}
           {more.length ? (
             <ActionMenu
-              className="tm-preview-log-more"
               label="More log actions"
               tooltip="More actions"
               side="bottom"
@@ -703,7 +689,7 @@ function RunLogs({
               {' '}
               <button
                 type="button"
-                className="ghost-button"
+                className="ghost-button button--sm"
                 disabled={!active}
                 onClick={() => setRetry((value) => value + 1)}
               >
@@ -747,7 +733,7 @@ function RunLogs({
                     </span>
                     <Tooltip label={paused.includes(source) ? 'Resume logs' : 'Pause logs'}><button
                       type="button"
-                      className="ghost-button tm-preview-log-icon tm-preview-log-icon--compact"
+                      className="tm-iconbtn"
                       aria-label={`${paused.includes(source) ? 'Resume' : 'Pause'} ${displayName(source)} logs`}
                       onClick={() => follow(source, paused.includes(source))}
                     >

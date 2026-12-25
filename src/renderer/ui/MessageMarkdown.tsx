@@ -150,7 +150,7 @@ function CodeBlock({ value, language }: { value: string; language?: string }) {
       <pre tabIndex={0} role="group" aria-label="Code">{lines.map((line, index) => (
         <Fragment key={index}>{index ? '\n' : ''}<SyntaxCode text={line} tokens={tokens?.[index]} /></Fragment>
       ))}</pre>
-      <CopyButton text={value} label="Copy code" />
+      <span className="tm-message-markdown__copy"><CopyButton text={value} label="Copy code" /></span>
     </div>
   );
 }

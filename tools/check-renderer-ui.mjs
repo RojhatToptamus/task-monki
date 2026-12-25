@@ -31,6 +31,18 @@ const rules = [
   { pattern: /\bsize=\{(?!(?:12|13|16|18)\})\d+\}/g, message: 'icon size outside 13, 16, 18 (12 inside a 16px mark)' },
   { pattern: /\b(?:strokeWidth|absoluteStrokeWidth)=/g, message: 'icon stroke set on the component; the line is --icon-line' }
 ];
+// Each shared control has one component that draws it (DESIGN.md §10). Anywhere else its element is a copy.
+const owners = [
+  { pattern: /<select\b/g, owner: undefined, message: 'a native select; use Select' },
+  { pattern: /type="search"/g, owner: 'SearchField.tsx', message: 'a search field of its own; use SearchField' },
+  { pattern: /role="(?:listbox|option)"/g, owner: 'ChoiceList.tsx', message: 'a list of choices of its own; use Select or Picker' },
+  { pattern: /role="(?:menu|menuitem\w*)"/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
+  { pattern: /@radix-ui\/react-dropdown-menu/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
+  { pattern: /@radix-ui\/react-popover/g, owner: 'Picker.tsx', message: 'a panel of its own; use Picker' },
+  { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
+];
+const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'segmented__btn']);
+const BUTTON_CLASS = /(?<![\w-])[a-z][\w-]*?(?:btn|button)(?:--[\w-]+)?(?![\w-])/g;
 const ratchets = {
   'native-title-on-button': { pattern: /<button\b[^>]*\btitle=/g, message: 'native title on a button; name it with Tooltip and state a disabled reason beside the actions (DESIGN.md §4, §10)' }
 };
@@ -58,6 +70,15 @@ for (const file of sourceFiles(uiDirectory, '.tsx')) {
   const lineOf = (index) => source.slice(0, index).split('\n').length;
   // One component draws the set; a drawing anywhere else is an icon that does not belong to it.
   if (name !== 'Icon.tsx' && source.includes('<svg')) failures.push(`${name}:${lineOf(source.indexOf('<svg'))} a drawing of its own; use Icon (DESIGN.md §8.3)`);
+  for (const { pattern, owner, message } of owners) {
+    if (name === owner) continue;
+    for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message} (DESIGN.md §10)`);
+  }
+  for (const [, words] of source.matchAll(/class(?:Name)?=(?:\{?["'`])([^"'`]*)/gi)) {
+    for (const [found] of words.matchAll(BUTTON_CLASS)) {
+      if (!BUTTONS.has(found)) failures.push(`${name} ${found} is no shared button; use one of ${[...BUTTONS].join(', ')} (DESIGN.md §10)`);
+    }
+  }
   for (const { pattern, message } of rules) {
     for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message}: ${match[0].trim().slice(0, 60)}`);
   }

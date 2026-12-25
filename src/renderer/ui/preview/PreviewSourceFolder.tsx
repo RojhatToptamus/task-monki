@@ -32,7 +32,7 @@ export function SourceFolderActions({ source, target }: { source: string; target
   return (
     <>
       {error ? <span className="tm-application-preview__error" role="alert">{error}</span> : null}
-      <button type="button" className="ghost-button" disabled={opening}
+      <button type="button" className="ghost-button button--sm" disabled={opening}
         aria-label={`Open folder ${name}`} aria-busy={opening} onClick={() => void openFolder()}>
         Open folder
       </button>

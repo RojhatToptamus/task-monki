@@ -66,6 +66,7 @@ import {
   persistFocusedPanelWidth,
   savedDesignLayout
 } from '../model/workspaceLayout';
+import { SearchField } from './SearchField';
 
 export interface DesignsWorkspaceProps {
   onUpdateProject?(project: DesignProjectDetail): void;
@@ -427,17 +428,7 @@ export function DesignsWorkspace({
           </div>
         </header>
 
-        <label className="tm-listrail__search">
-          <Icon name="search" size={13} />
-          <span className="tm-visually-hidden">Search Designs</span>
-          <input
-            ref={historySearchRef}
-            type="search"
-            value={historyQuery}
-            placeholder="Search Designs"
-            onChange={(event) => setHistoryQuery(event.target.value)}
-          />
-        </label>
+        <SearchField ref={historySearchRef} label="Search Designs" value={historyQuery} onChange={setHistoryQuery} />
         <div className="segmented segmented--fill tm-listrail__filter" role="group" aria-label="Design status">
           {(['active', 'all', 'archived'] as const).map((filter) => (
             <button

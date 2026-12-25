@@ -1,4 +1,4 @@
-import { SettingsPane, SettingsRow, SettingsSubsection, SettingsSwitch } from './SettingsPane';
+import { SettingsPane, SettingsRow, SettingsSubsection } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { ExecutableSetting } from './ExecutableSetting';
 import { GitInstall } from './GitInstall';
@@ -13,10 +13,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
-  type FocusEvent,
   type ReactNode
 } from 'react';
 import { Icon } from './Icon';
@@ -54,7 +52,7 @@ import {
 } from '../model/runtimeReadiness';
 import { RepositorySettings, type RepositorySettingsActions } from './RepositorySettings';
 import { toolFact } from '../model/toolFacts';
-import { AgentModelSelector } from './AgentModelSelector';
+import { ModelMenu } from './ModelMenu';
 import {
   resolveTheme,
   resolveThemePreset,
@@ -63,8 +61,9 @@ import {
   themeTokens,
   type ThemePreset
 } from './theme';
-import { usePresence } from './presence';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
+import { Picker } from './Picker';
+import { Switch } from './Switch';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 
@@ -325,10 +324,9 @@ function ModelSettings({
   const picker = {
     runtimes: enabledRuntimes,
     models: connectionModels,
-    ...(connections ? { connections, activeConnections: active, ...(catalogs ? { catalogs } : {}) } : {})
+    ...(connections ? { connections, activeConnections: active, ...(catalogs ? { connectionCatalogs: catalogs } : {}) } : {}),
+    ...(onDiscoverAgentRuntimeModels ? { discover: onDiscoverAgentRuntimeModels } : {})
   };
-  const modelFor = (runtimeId: string, modelId: string) =>
-    connectionModels.find((candidate) => candidate.runtimeId === runtimeId && candidate.id === modelId) ?? selectModel(enabledModels, undefined, runtimeId);
   // The agents the roles run on that cannot start on their active source, each said once (DESIGN.md 5).
   const onSources = runtimesOnActiveSources(enabledRuntimes, connections, active, catalogs);
   const roleRuntimeIds = [
@@ -367,25 +365,21 @@ function ModelSettings({
         <div className="tm-model-row">
           {input.reset ? <button type="button" className="ghost-button button--sm" onClick={input.reset.onReset}>{input.reset.label}</button> : null}
           <div className="tm-model-row__picker">
-            <AgentModelSelector
+            <ModelMenu
               label={input.label}
-              showRuntimeLabel={false}
-              // The agent's state is the notice's, above the rows: the trigger does not mark it again.
-              runtimeStated
-              runtimeId={input.runtimeId}
-              modelId={input.model?.id ?? ''}
-              {...(input.effort !== undefined ? { reasoningEffort: input.effort } : {})}
-              {...(fallback ? { fallbackSummary: fallback } : {})}
-              {...picker}
-              {...(input.operation ? {
-                runtimeUnavailableReason: (runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!),
-                modelUnavailableReason: (model: AgentModel, runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!, { model })
-              } : {})}
-              onDiscoverModels={onDiscoverAgentRuntimeModels}
-              onSelectionChange={(runtimeId, modelId, kept) => input.onSelect(modelFor(runtimeId, modelId), runtimeId, kept)}
-              {...(input.onEffort ? { onReasoningEffortChange: input.onEffort } : {})}
+              look="field"
+              side="bottom"
+              agents={picker}
+              value={{ runtimeId: input.runtimeId, ...(input.model ? { model: input.model.model, modelProvider: input.model.modelProvider } : {}), reasoningEffort: input.effort }}
+              {...(fallback ? { none: fallback } : {})}
+              {...(input.operation ? { limits: {
+                agent: (runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!),
+                model: (model: AgentModel, runtime: AgentRuntimeState) => runtimeExecutionUnavailableReason(runtime, input.operation!, { model })
+              } } : {})}
+              onChange={(choice, model, effort) => input.onSelect(model ?? selectModel(enabledModels, undefined, choice.runtimeId), choice.runtimeId, effort)}
+              {...(input.onEffort ? { onEffort: input.onEffort } : {})}
             />
-            {note ? <small className="tm-agent-console__selection-error" role="status">{note}</small> : null}
+            {note ? <small className="tm-model-row__note" role="status">{note}</small> : null}
           </div>
         </div>
       </SettingsRow>
@@ -663,7 +657,7 @@ function UpdateSettings({
           </SettingsRow>
         ) : null}
         <SettingsRow label="Install on quit" description="Install a downloaded update when Task Monki closes normally.">
-          <SettingsSwitch
+          <Switch
             label="Automatically install downloaded updates when Task Monki quits"
             checked={appSettings.autoInstallUpdatesOnQuit}
             onChange={(autoInstallUpdatesOnQuit) =>
@@ -769,146 +763,23 @@ function ThemePresetPicker({
   onChange(value: ThemePreset): void | Promise<unknown>;
 }) {
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState<ThemePreset>(value);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const optionRefs = useRef(new Map<ThemePreset, HTMLButtonElement>());
-  const selected = themePresetDefinition(value);
-  const groups = ['Authored', 'Catalog'] as const;
-  const orderedPresets = THEME_PRESETS.map((preset) => preset.id);
-
-  const focusOption = (themePreset: ThemePreset) => {
-    queueMicrotask(() => optionRefs.current.get(themePreset)?.focus());
-  };
-
-  const previewOption = (themePreset: ThemePreset) => {
-    setActive(themePreset);
-    onPreview(themePreset);
-  };
-
-  const openPicker = (themePreset = value) => {
-    setOpen(true);
-    setActive(themePreset);
-    focusOption(themePreset);
-  };
-
-  const cancelPreview = (restoreFocus = false) => {
-    setOpen(false);
-    setActive(value);
-    onPreview(null);
-    if (restoreFocus) {
-      window.requestAnimationFrame(() => triggerRef.current?.focus());
-    }
-  };
-
-  const moveActiveOption = (offset: number) => {
-    const currentIndex = Math.max(0, orderedPresets.indexOf(active));
-    const nextIndex = (currentIndex + offset + orderedPresets.length) % orderedPresets.length;
-    const next = orderedPresets[nextIndex]!;
-    previewOption(next);
-    focusOption(next);
-  };
-
-  const commit = async (themePreset: ThemePreset) => {
-    setOpen(false);
-    try {
-      await onChange(themePreset);
-    } finally {
-      onPreview(null);
-      window.requestAnimationFrame(() => triggerRef.current?.focus());
-    }
-  };
-
+  const preview = useCallback((preset: string | undefined) => onPreview(preset as ThemePreset), [onPreview]);
   useEffect(() => () => onPreview(null), [onPreview]);
-  const menu = usePresence(open);
-
-  const closeWhenFocusLeaves = (event: FocusEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) cancelPreview();
-  };
-
+  const dot = (preset: ThemePreset) => <span className="tm-theme-dot" style={{ '--theme-option-accent': themeTokens(preset, mode)['--accent'] } as CSSProperties} />;
   return (
-    <div
-      className="tm-theme-picker"
-      onBlur={closeWhenFocusLeaves}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
-          event.preventDefault();
-          event.stopPropagation();
-          cancelPreview(true);
-          return;
-        }
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault();
-          if (!open) {
-            openPicker();
-            return;
-          }
-          moveActiveOption(event.key === 'ArrowDown' ? 1 : -1);
-          return;
-        }
-        if (open && (event.key === 'Home' || event.key === 'End')) {
-          event.preventDefault();
-          const next = event.key === 'Home' ? orderedPresets[0]! : orderedPresets.at(-1)!;
-          previewOption(next);
-          focusOption(next);
-          return;
-        }
-        if (open && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault();
-          void commit(active);
-        }
-      }}
-    >
-      <button
-        ref={triggerRef}
-        type="button"
-        className="tm-theme-picker__trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => {
-          if (open) cancelPreview();
-          else openPicker();
-        }}
-      >
-        <span
-          className="tm-theme-picker__dot"
-          style={{ '--theme-option-accent': themeTokens(value, mode)['--accent'] } as CSSProperties}
-        />
-        <span>{selected.label}</span>
-        <Icon name="chevron-down" size={13} />
-      </button>
-      {menu.mounted ? (
-        <div className="tm-theme-picker__menu" {...menu.props} role="listbox" aria-label="Theme preset">
-          {groups.map((group) => (
-            <div key={group} className="tm-theme-picker__group" role="group" aria-label={group}>
-              <div className="tm-theme-picker__group-label">{group}</div>
-              {THEME_PRESETS.filter((preset) => preset.group === group).map((preset) => (
-                <button
-                  key={preset.id}
-                  ref={(element) => {
-                    if (element) optionRefs.current.set(preset.id, element);
-                    else optionRefs.current.delete(preset.id);
-                  }}
-                  type="button"
-                  role="option"
-                  aria-selected={preset.id === value}
-                  data-previewed={preset.id === active || undefined}
-                  className="tm-theme-picker__option"
-                  onFocus={() => previewOption(preset.id)}
-                  onClick={() => void commit(preset.id)}
-                >
-                  <span
-                    className="tm-theme-picker__dot"
-                    style={{ '--theme-option-accent': themeTokens(preset.id, mode)['--accent'] } as CSSProperties}
-                  />
-                  <span>{preset.label}</span>
-                  {preset.id === value ? <Icon name="check" size={13} /> : null}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </div>
+    <Picker label="Theme" open={open} align="end" onHighlight={preview}
+      onOpenChange={(next) => { setOpen(next); if (!next) onPreview(null); }}
+      groups={(['Authored', 'Catalog'] as const).map((group) => ({
+        key: group, label: group,
+        choices: THEME_PRESETS.filter((preset) => preset.group === group).map((preset) => ({ value: preset.id, label: preset.label, lead: dot(preset.id), chosen: preset.id === value }))
+      }))}
+      onChoose={(preset) => { void Promise.resolve(onChange(preset as ThemePreset)).finally(() => onPreview(null)); }}
+      trigger={
+        <button type="button" className="tm-select" aria-label={`Theme: ${themePresetDefinition(value).label}`} aria-expanded={open}>
+          {dot(value)}<span className="tm-select__value" data-widest={THEME_PRESETS.reduce((left, right) => (right.label.length > left.label.length ? right : left)).label}><span>{themePresetDefinition(value).label}</span></span>
+          <Icon name="chevron-down" size={13} />
+        </button>
+      } />
   );
 }
 

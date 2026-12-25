@@ -1,5 +1,6 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ChatReference } from '../../../shared/chat';
+import { ChoiceList, type Choice, type ChoiceListHandle } from '../ChoiceList';
 import type { ChatSuggestions } from './chatHost';
 
 /** The word at the caret that opens a menu: a command at the start of the message, or something to point at. */
@@ -20,12 +21,8 @@ export function suggestWord(text: string, caret: number): SuggestWord | undefine
   return { kind, query: match[2]!, start, end: caret };
 }
 
-interface Suggestion {
-  key: string;
+interface Suggestion extends Choice {
   group: string;
-  words: string;
-  folder?: string;
-  note?: string;
   insert: string;
   reference?: ChatReference;
   own?: string;
@@ -33,7 +30,7 @@ interface Suggestion {
 
 export interface SuggestMenuHandle {
   /** Whether the menu took the key. */
-  key(event: { key: string; preventDefault(): void }): boolean;
+  key(event: Parameters<ChoiceListHandle['key']>[0]): boolean;
 }
 
 /** The menu of `/` and `@`, above the field, which keeps the focus. */
@@ -47,57 +44,37 @@ export const SuggestMenu = forwardRef<SuggestMenuHandle, {
   onEmpty(empty: boolean): void;
 }>(function SuggestMenu({ id, word, chatId, suggest, onChoose, onActive, onEmpty }, ref) {
   const [found, setFound] = useState<{ word: string; items: Suggestion[] }>({ word: '', items: [] });
-  const [at, setAt] = useState(0);
-  const root = useRef<HTMLDivElement>(null);
+  const list = useRef<ChoiceListHandle>(null);
   const asked = `${word.kind}${word.query}`;
   useEffect(() => {
     let current = true;
-    void search(suggest, word, chatId).then((items) => {
-      if (!current) return;
-      setFound({ word: asked, items });
-      setAt(0);
-    }, () => { if (current) setFound({ word: asked, items: [] }); });
+    void search(suggest, word, chatId).then((items) => { if (current) setFound({ word: asked, items }); }, () => { if (current) setFound({ word: asked, items: [] }); });
     return () => { current = false; };
   }, [asked, chatId, suggest, word]);
   const { items } = found;
   useEffect(() => { onEmpty(items.length === 0); }, [items.length, onEmpty]);
-  useEffect(() => { onActive(items.length ? `${id}-${at}` : undefined); }, [at, id, items.length, onActive]);
-  useLayoutEffect(() => { root.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }); }, [at]);
-  const choose = (index: number) => {
-    const item = items[index];
-    if (item) onChoose(item.insert, word, { ...(item.reference ? { reference: item.reference } : {}), ...(item.own ? { own: item.own } : {}) });
-  };
   useImperativeHandle(ref, () => ({
     key: (event) => {
       if (!items.length) return false;
-      if (found.word !== asked && (event.key === 'Enter' || event.key === 'Tab')) {
+      const chooses = event.key === 'Enter' || event.key === 'Tab';
+      if (found.word !== asked && chooses) {
         // What shows was found for other letters: nothing of it is chosen, and nothing is sent.
         event.preventDefault();
         return true;
       }
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') setAt((now) => (now + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
-      else if (event.key === 'Enter' || event.key === 'Tab') choose(at);
-      else return false;
-      event.preventDefault();
-      return true;
+      return list.current?.key(chooses ? { key: 'Enter', altKey: false, metaKey: false, ctrlKey: false, preventDefault: () => event.preventDefault() } : event) ?? false;
     }
   }));
   if (!items.length) return null;
-  const groups = [...new Set(items.map((item) => item.group))];
   return (
-    <div ref={root} id={id} className="tm-chat-menu tm-chat-menu--words" role="listbox" aria-label={word.kind === '/' ? 'Commands' : 'Files and chats'}>
-      {groups.map((group) => (
-        <div key={group} role="group" aria-label={group || undefined}>
-          {group ? <p className="tm-chat-menu__group" role="presentation"><span>{group}</span></p> : null}
-          {items.map((item, index) => (item.group !== group ? null : (
-            <button key={item.key} id={`${id}-${index}`} type="button" role="option" tabIndex={-1} className="tm-chat-option" aria-selected={index === at} data-active={index === at}
-              onPointerMove={() => setAt(index)} onPointerDown={(event) => event.preventDefault()} onClick={() => choose(index)}>
-              <span className="tm-chat-option__words">{item.folder ? <span className="tm-chat-file__folder">{item.folder}</span> : null}{item.words}</span>
-              {item.note ? <span className="tm-chat-option__note">{item.note}</span> : null}
-            </button>
-          )))}
-        </div>
-      ))}
+    <div className="tm-menu tm-chat-suggest" data-width="wide">
+      {/* Other letters begin at the first row again. */}
+      <ChoiceList key={found.word} ref={list} id={id} driven label={word.kind === '/' ? 'Commands' : 'Files and chats'} onActive={onActive}
+        groups={[...new Set(items.map((item) => item.group))].map((group) => ({ key: group, ...(group ? { label: group } : {}), choices: items.filter((item) => item.group === group) }))}
+        onChoose={(value) => {
+          const item = items.find((candidate) => candidate.value === value)!;
+          onChoose(item.insert, word, { ...(item.reference ? { reference: item.reference } : {}), ...(item.own ? { own: item.own } : {}) });
+        }} />
     </div>
   );
 });
@@ -110,7 +87,7 @@ async function search(suggest: ChatSuggestions, word: SuggestWord, chatId: strin
       .sort((left, right) => Number(!left.name.toLocaleLowerCase().startsWith(wanted)) - Number(!right.name.toLocaleLowerCase().startsWith(wanted)))
       .slice(0, 40)
       .map((command) => ({
-        key: command.name, group: '', words: `/${command.name}`, ...(command.description ? { note: command.description } : {}),
+        value: command.name, group: '', label: `/${command.name}`, ...(command.description ? { note: command.description } : {}),
         insert: `/${command.name} `, ...(command.own ? { own: command.name } : {})
       }));
   }
@@ -118,10 +95,10 @@ async function search(suggest: ChatSuggestions, word: SuggestWord, chatId: strin
   return [
     ...files.slice(0, 8).map((path) => {
       const cut = path.lastIndexOf('/') + 1;
-      return { key: `file:${path}`, group: 'Files', folder: path.slice(0, cut), words: path.slice(cut), insert: `@${path} `, reference: { kind: 'FILE' as const, path } };
+      return { value: `file:${path}`, group: 'Files', before: path.slice(0, cut), label: path.slice(cut), insert: `@${path} `, reference: { kind: 'FILE' as const, path } };
     }),
     ...chats.slice(0, 5).map((chat) => ({
-      key: `chat:${chat.chatId}`, group: 'Chats', words: chat.title, insert: `@${chat.title} `,
+      value: `chat:${chat.chatId}`, group: 'Chats', label: chat.title, insert: `@${chat.title} `,
       reference: { kind: 'CHAT' as const, chatId: chat.chatId, title: chat.title }
     }))
   ];

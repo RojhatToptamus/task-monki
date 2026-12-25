@@ -11,10 +11,9 @@ import {
   type RemoteWorkSummary
 } from '../../shared/contracts';
 import { ActionMenu } from './ActionMenu';
-import { StatusGlyph } from './StatusBadge';
-import { Tooltip } from './Tooltip';
 import { formatStatusValue } from './display';
 import { formatShortAge } from '../model/timeAgo';
+import { ChoiceList, type ChoiceListHandle } from './ChoiceList';
 
 /**
  * Open issues or pull requests of the checkout's remote repository: one list,
@@ -42,8 +41,7 @@ export function RemoteWorkFields({
   onRetry?(): void;
   repositoryName?: string;
 }) {
-  const searchRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const list = useRef<ChoiceListHandle>(null);
   const existingButtonRef = useRef<HTMLButtonElement>(null);
   const provider = listing?.remote?.provider ?? checkoutProvider;
   const label = remoteWorkLabel(provider, kind);
@@ -58,7 +56,7 @@ export function RemoteWorkFields({
   // Picking another item swaps the existing task for the search, which takes the focus once it is back.
   useEffect(() => {
     if (selected?.existingTaskId) existingButtonRef.current?.focus();
-    return () => { searchRef.current?.focus(); };
+    return () => { list.current?.focus(); };
   }, [selected?.existingTaskId]);
 
   if (selected?.existingTaskId) {
@@ -84,9 +82,8 @@ export function RemoteWorkFields({
     <span className="field__header remote-work__header">
       <span>{label}</span>
       {remote && repositories.length > 1 ? (
-        <ActionMenu className="tm-composer-chip" selection="single" side="bottom" align="end" label="Remote repository"
-          disabled={locked}
-          trigger={<><span>{remote.path}</span><Icon name="chevron-down" size={13} /></>}
+        <ActionMenu look="chip" selection="single" side="bottom" align="end" label="Remote repository"
+          disabled={locked} trigger={remote.path}
           items={repositories.map((option) => ({
             id: `${option.host}/${option.path}`,
             label: option.path,
@@ -96,76 +93,30 @@ export function RemoteWorkFields({
           }))} />
       ) : remote ? <small>{remote.path}</small> : null}
     </span>
-    <div className="import-work__picker">
-      <div className="import-work__search">
-        <Icon name="search" />
-        <input ref={searchRef} value={query} aria-label={`Search ${label.toLowerCase()}s`} placeholder="Search or paste a link"
-          disabled={locked || searchCannotHelp} onChange={(event) => onQuery(event.target.value)} onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault();
-              listRef.current?.querySelector<HTMLButtonElement>('[role="option"]')?.focus();
-            }
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              if (items.length === 1) onSelect(items[0]);
-            }
-          }} />
-        {query ? <Tooltip label="Clear search">
-          <button type="button" className="tm-iconbtn" aria-label="Clear search" disabled={locked}
-            onClick={() => { onQuery(''); searchRef.current?.focus(); }}><Icon name="close" size={13} /></button>
-        </Tooltip> : null}
-      </div>
-      {/* A listbox like the checkout list: arrows move focus; Space, Enter or a click selects. */}
-      <div ref={listRef} className="import-work__list" role="listbox" aria-label={label} aria-busy={loading}
-        onKeyDown={(event) => {
-          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-          event.preventDefault();
-          const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]'));
-          const index = rows.indexOf(document.activeElement as HTMLButtonElement);
-          const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1
-            : (index + (event.key === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length;
-          rows[next]?.focus();
-        }}>
-        {items.map((item, index) => {
-          const number = formatRemoteWorkNumber(provider, kind, item.ref.number);
-          const forkOwner = item.crossRepository ? item.headRepositoryPath?.split('/')[0] : undefined;
-          const isSelected = Boolean(selected && sameRemoteRepository(selected.ref.repository, item.ref.repository) && selected.ref.number === item.ref.number);
-          return <button key={`${item.ref.repository.path}${number}`} type="button" role="option"
-            className="import-work__checkout" aria-selected={isSelected}
-            aria-label={`${number} ${item.title}${item.checks ? `, ${CHECK_WORDS[item.checks].toLowerCase()}` : ''}`} disabled={locked}
-            tabIndex={selected ? (isSelected ? 0 : -1) : index === 0 ? 0 : -1}
-            onClick={() => onSelect(item)}>
-            <span className="import-work__radio" aria-hidden="true" />
-            <span className="remote-work__identity">
-              <span className="remote-work__title" title={item.title}><span className="remote-work__number">{number}</span>{item.title}</span>
-              <small className="remote-work__meta">
-                {/* A fork's head reads as the platform writes it, owner:branch; that names the fork. */}
-                {kind === 'PULL_REQUEST' && item.headRefName ? <code>{forkOwner ? `${forkOwner}:` : ''}{item.headRefName}</code> : null}
-                {item.author ? <span>{item.author}</span> : null}
-                {item.updatedAt ? <span>{formatShortAge(item.updatedAt)}</span> : null}
-                {/* How its head's checks ended, a mark and its word among its facts, as a check row reads; the word at the row's end is for its reviews. */}
-                {item.checks ? <>
-                  <span className="remote-work__checks">
-                    <StatusGlyph kind={item.checks === 'FAILING' ? 'blocked' : item.checks === 'PENDING' ? 'working' : 'verified'} />
-                  </span>
-                  <span>{CHECK_WORDS[item.checks]}</span>
-                </> : null}
-              </small>
-            </span>
-            <span className="import-work__kind" data-tone={!item.existingTaskId && !item.draft ? REVIEW_TONES[item.review ?? ''] : undefined}>
-              {item.existingTaskId ? 'Has task' : item.draft ? 'Draft' : item.review ? REVIEW_WORDS[item.review]
-                : item.crossRepository && !forkOwner ? 'Fork' : ''}
-            </span>
-          </button>;
-        })}
-        {problem ? <div id={problemId} className="tm-error remote-work__problem" role="alert">
+    <div className="tm-choices">
+      <ChoiceList ref={list} label={label} disabled={locked || searchCannotHelp} busy={loading} onChoose={(key) => onSelect(items.find((item) => keyOf(item) === key))}
+        search={{ placeholder: 'Search or paste a link', query, onQuery }}
+        empty={problem ? <span id={problemId} className="remote-work__problem" role="alert">
           <span>{problem}</span>
           {retryable ? <button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button> : null}
-        </div>
-          : loading && items.length === 0 ? <p className="import-work__empty" role="status">Loading {label.toLowerCase()}s…</p>
-          : !loading && items.length === 0 ? <p className="import-work__empty">{query.trim() ? `No ${label.toLowerCase()} matches` : `No open ${label.toLowerCase()}s`}</p>
-          : null}
-      </div>
+        </span> : loading ? `Loading ${label.toLowerCase()}s…` : query.trim() ? `No ${label.toLowerCase()} matches` : `No open ${label.toLowerCase()}s`}
+        groups={[{ key: 'items', choices: problem ? [] : items.map((item) => {
+          const number = formatRemoteWorkNumber(provider, kind, item.ref.number);
+          const forkOwner = item.crossRepository ? item.headRepositoryPath?.split('/')[0] : undefined;
+          const note = item.existingTaskId ? 'Has task' : item.draft ? 'Draft' : item.review ? REVIEW_WORDS[item.review] : item.crossRepository && !forkOwner ? 'Fork' : '';
+          return {
+            value: keyOf(item), before: `${number} `, label: item.title, spoken: `${number} ${item.title}${item.checks ? `, ${CHECK_WORDS[item.checks].toLowerCase()}` : ''}`,
+            chosen: Boolean(selected && sameRemoteRepository(selected.ref.repository, item.ref.repository) && selected.ref.number === item.ref.number),
+            ...(note ? { note } : {}), ...(!item.existingTaskId && !item.draft && item.review ? { noteTone: item.review === 'APPROVED' ? 'done' as const : 'blocked' as const } : {}),
+            detail: <span className="remote-work__meta">
+              {/* A fork's head reads as the platform writes it, owner:branch; that names the fork. */}
+              {kind === 'PULL_REQUEST' && item.headRefName ? <span>{forkOwner ? `${forkOwner}:` : ''}{item.headRefName}</span> : null}
+              {item.author ? <span>{item.author}</span> : null}
+              {item.updatedAt ? <span>{formatShortAge(item.updatedAt)}</span> : null}
+              {item.checks ? <span>{CHECK_WORDS[item.checks]}</span> : null}
+            </span>
+          };
+        }) }]} />
     </div>
   </div>;
 }
@@ -179,4 +130,4 @@ const REVIEW_WORDS: Record<NonNullable<RemoteWorkSummary['review']>, string> = {
   CHANGES_REQUESTED: 'Changes requested',
   APPROVED: 'Approved'
 };
-const REVIEW_TONES: Record<string, string | undefined> = { CHANGES_REQUESTED: 'error', APPROVED: 'success' };
+const keyOf = (item: RemoteWorkSummary) => `${item.ref.repository.path}#${item.ref.number}`;

@@ -931,10 +931,10 @@ These are settled. Use the value, don't re-derive it.
 | Row | 28 in rails, indexes and menus · 36 in content lists and table heads · 48 two-line and table rows · 60 Inbox items (title, detail and inline approvals) |
 | Button | 32 tall with 12 horizontal pad and 64 min width; `button--sm` 28 tall with 10 pad |
 | Icon button | 28 square (24 compact, `--h-compact`), 16 glyph (13 compact) |
-| Single-line field | 32 tall, 12 horizontal pad, value text 13/400 on `--lh-body` (field-style triggers too; a composer chip is 12/400, the ghost label size) |
+| Single-line field | 32 tall, 12 horizontal pad, value text 13/400 on `--lh-body` (field-style triggers and chips too) |
 | Textarea / composer in a form | 88 min body plus the 42 toolbar, 10–12 pad, text on `--lh-body` |
 | Message field of a chat | one line at rest, grows with its text to 320 (40% of a low window) |
-| Popover / menu | 220–280 wide, 4 pad, rows at least 28 (4×8 padding around a 20 line; a two-line row grows) |
+| Menu | 240 wide, 320 to 360 for long names, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
 | Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--card` with the `--edge` ring and `--shadow-pop` |
 | Modal | 440 confirm · 560 form · 640 creation (880 and the modal's full height when New task is expanded; remembered) · 720 payload |
@@ -956,19 +956,21 @@ copy.
 **Shared components.**
 
 - Buttons: `primary-button`, `outline-button`, `ghost-button`, `danger-button`,
-  `tm-iconbtn`, sized with `button--sm`; icon-only controls wrap in `Tooltip`.
-- Menus: `ActionMenu` (`ActionContextMenu` at the pointer). Badges: `Chip`.
-  Comparable lists: the `tm-table` container. Modals: `tm-modal` with
+  `link-button` and `tm-iconbtn`, on the lower height with `button--sm` and
+  `tm-iconbtn--sm`; icon-only controls wrap in `Tooltip`. `SendControl` sends and stops.
+- Menus of steps: `ActionMenu` (`ActionContextMenu` at the pointer). Choices: `Select`,
+  or a `Picker` where the control is not a field, both on `ChoiceList`; `.segmented`
+  (`.segmented--fill` in a list column) for a few. Search: `SearchField`. On or off:
+  `Switch`, and the native checkbox in a form.
+- Badges: `Chip`. Comparable lists: the `tm-table` container. Modals: `tm-modal` with
   `useDialogFocusBoundary`.
-- Choices: `.segmented` (`.segmented--fill` in a list column); native selects
-  take the shared chevron, so colour them with `background-color`.
 - Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`.
 - Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedSidePanel` or
   `FloatingSidePanel`. A Design uses the same parts (`ChatField`, `RequestCard`,
   the turns).
 - A chat's field: `ChatField` with `ModelMenu`, the access menu and `SuggestMenu`.
-  Forms: `AttachmentComposerShell`, with the chips (`AgentModelSelector` compact,
-  `AccessMenu`, `AgentProfileSelect`).
+  Forms: `AttachmentComposerShell`, with the chips (`ModelMenu`, `AccessMenu`,
+  `AgentProfileSelect`).
 - Activity: `StatusGlyph` "working" is still; live text takes `.tm-shimmer`.
   Never a spinner. A first load: `Skeleton` around the surface's own layout,
   with `Bone` where its content goes.
@@ -997,16 +999,24 @@ copy.
 
 A list of cards is almost always a list of rows wearing costumes.
 
-**Buttons — four families, no fifth.** Primary (`--primary` fill, `--on-primary`
+**One drawing of each control.** `controls.css` draws every button, field, select,
+search, menu, switch and check. A page places one, and never gives it a height, a
+padding, a fill, a corner or a type size. If a place needs something else, the shared
+control learns it, for everyone. `npm run check:themes` refuses a native select, a search
+field, a menu, a list of choices or a button class of a page's own, and a page's style
+that draws a shared control.
+
+**Buttons: four looks on two heights, no fifth.** Primary (`--primary` fill, `--on-primary`
 ink; one per surface), secondary (`--field` fill with the `--field-edge` rim),
-ghost (transparent, `--hover` on hover; the compact toolbar family, 28 tall),
-destructive (soft tint, never a filled red block). Labels are 13/500 at the
-decision height and 12/500 on `button--sm` and ghost (`--t-help`). Primary,
-secondary and destructive share the decision geometry so a pair aligns;
-`button--sm` puts any of them on the toolbar height. Choose button emphasis by
-action priority, not by whether the button contains an icon or a label.
-Icon-only buttons (`tm-iconbtn`, 28 square) use a 16px glyph and always carry an
-`aria-label` and a `Tooltip`, never a native `title`. Every button settles to
+ghost (no fill until the pointer, for tools and for the step at the end of a
+heading), destructive (soft tint, never a filled red block). 32 tall with 13/500
+labels where a decision is made, 28 with 12/500 on `button--sm` in a bar. Choose the
+look by the step's priority, not by whether the button contains an icon or a label.
+A step inside a sentence or a line of facts is a `link-button`: words with a quiet
+underline. Icon-only buttons are 28 square with a 16px glyph, 24 inside a row, and
+always carry an `aria-label` and a `Tooltip`, never a native `title`. A control that shows
+a value in a row of tools is a chip (`tm-chip`): the value, then a small chevron,
+and no fill until the pointer. Every button settles to
 `scale(0.97)` while pressed, and holds it while its step runs: a busy control is
 marked busy, never disabled, and refuses another press (§6.5, §12); a menu
 trigger does not, because its menu is already open beside it.
@@ -1062,19 +1072,16 @@ the agent works and nothing is written; it has no words and is never the filled
 button of the page. Enter sends, and Shift+Enter makes a line. While an agent
 works, Enter gives the message to its next step, and Cmd+Enter keeps it until the
 turn ends. The field's menus open above it and never cover its text, or below it
-where it stands in the middle of an empty page. A list of up to 12 choices needs no
-search box, because typing filters it. A longer one has the box and the choices
-used last on top. Waiting messages stand above the field on its ground, each under
+where it stands in the middle of an empty page. Waiting messages stand above the field on its ground, each under
 its cause.
 
 **Composers in forms** (New task, a new Design) are one more field and take the
 field fill like the inputs beside them. One toolbar anatomy
 (`AttachmentComposerShell`): Add files, a plus as an icon button with a tooltip, then
-the chips — model (`AgentModelSelector` compact), access (`AccessMenu`, which holds
+the chips — model (`ModelMenu`), access (`AccessMenu`, which holds
 network access too), profile (`AgentProfileSelect`, shown only when profiles
-exist) — then the reason sending is blocked when it is, then the actions. A chip
-has no fill or rim until hovered or open (`.tm-composer-chip`); the same chips
-outside a composer sit in a `.tm-chip-row`. No other hint (§5).
+exist) — then the reason sending is blocked when it is, then the actions. The same
+chips outside a composer sit in a `.tm-chip-row`. No other hint (§5).
 
 Every field keeps its draft and its files through navigation, a failure and a
 restart.
@@ -1135,16 +1142,35 @@ open-ended. A wrapping segmented control is a bug. There is one segmented
 control (`.segmented`); a list column's status filter (Designs) adds
 `.segmented--fill` so its options share the column's width.
 
-**Selects.** A native `<select>` draws the same chevron as the custom pickers —
-two 1.5px `--muted` strokes, 10px from the right edge — from one rule in
-`base-components.css`. A rule that colours a select sets `background-color`,
-never the `background` shorthand, which would erase the chevron.
+**Menus.** Every menu, select and list of suggestions is one panel (`tm-menu`):
+`--overlay` with the `--edge-raised` rim and `--shadow-pop`, `--r-md`.
 
-**Menus and popovers.** `ActionMenu` (Radix): `--card` + `--edge` ring +
-`--shadow-pop`, `--r`, 4px pad, 28px rows with `--r-xs` items in `--text`,
-group labels per §8. Destructive item last, separated by a `--hair`. Escape
-closes, arrow keys move, focus returns to the trigger. A new menu uses
-`ActionMenu`; hand-built menus are legacy.
+- One inset of 4px on all sides. The highlight fills a row inside it, and its corner is
+  the panel's corner less the inset.
+- One left edge for all words: rows, group labels and the search. An icon stands
+  before the words in every row of a menu or in none.
+- One highlight, which the pointer and the keys share, one neutral step above the
+  panel. Under it the words take full ink; the others are a little quieter. What is
+  chosen has a check at the right edge and no fill.
+- Rows are 28 tall. A quiet note, such as "Default" or a shortcut, ends at the right
+  edge on the same line.
+- Groups of one kind are parted by space and a quiet label. One hairline, from edge
+  to edge, parts things of another kind, and a menu rarely needs a second.
+- A list of more than 12 choices has a search on top: only words, with a line under
+  them. In a shorter one, typing goes to the row. The panel keeps its width while the
+  person searches.
+- A long list shows what most people pick first, in the order its source gives, and
+  the rest behind one quiet row ("More models"). The search finds all of them.
+- The scroll bar lies over the inset, and a list that goes on fades at that edge.
+- What cannot be chosen says why in place of its note. The destructive step is last.
+- Escape clears the search, then closes. The focus returns to the control at once.
+
+**Selects.** A select is a field that shows its value. Beside a label in a row it is as wide as
+its widest option, so a choice moves nothing. In a form it fills the field.
+
+**Search.** The search of a page is a quiet field without a rim; its placeholder
+names what it searches. Focus is one step lighter with the caret. Escape clears it
+first and then leaves it.
 
 **Settings row.** A setting is a row, not a card: label left, control right,
 optional one-line description under the label (`SettingsRow`). Rows are
@@ -1174,9 +1200,9 @@ already names the act. A character count appears only near the limit.
 is unrecoverable, and then name the object in the button ("Delete branch", not
 "OK") and put the cancel first.
 
-**Links to another tab** ("Open conversation", "Open review", "View diff")
-are `tm-osection__link`: accent ink, no fill, at the right of
-the header of the section they belong to.
+**The step of a section** ("Open conversation", "Open review", "View diff") is a
+small ghost button at the end of its heading's line (`tm-osection__link`), and its
+words end on the section's edge.
 
 **A list rail** (the Designs history) uses the `.tm-listrail__*`
 elements: the heading centred on a 28px New, a 32px search field, the status filter, then

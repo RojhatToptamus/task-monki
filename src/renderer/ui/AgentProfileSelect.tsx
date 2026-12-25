@@ -1,4 +1,3 @@
-import { Icon } from './Icon';
 import type { CustomAgentProfile } from '../../shared/agentProfiles';
 import { ActionMenu } from './ActionMenu';
 
@@ -22,16 +21,13 @@ export function AgentProfileSelect({
   const summary = selected?.name ?? (value ? 'Unavailable profile' : 'No profile');
   return (
     <ActionMenu
-      className="tm-composer-chip"
+      look="chip"
       label={`Agent profile: ${summary}`}
       selection="single"
       side="top"
       align="end"
       disabled={disabled}
-      trigger={<>
-        <span>{summary}</span>
-        <Icon name="chevron-down" size={13} />
-      </>}
+      trigger={summary}
       items={[
         { id: '', label: 'No profile', pressed: !value, onSelect: () => onChange(undefined) },
         ...profiles.map((profile) => ({

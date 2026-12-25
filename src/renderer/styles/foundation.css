@@ -288,13 +288,7 @@ summary,
   input:not([type='checkbox']):not([type='radio']),
   textarea,
   select,
-  .tm-composer,
-  .tm-listrail__search,
-  .tm-filefilter__search,
-  .tm-agent-console__search,
-  .import-work__search,
-  .tm-theme-picker__trigger
-) {
+  .tm-composer) {
   transition:
     background-color var(--motion-fast) var(--ease-out),
     box-shadow var(--motion-fast) var(--ease-out);
@@ -332,9 +326,7 @@ summary,
   .danger-button,
   .ghost-button,
   .tm-iconbtn,
-  .tm-detail__assistant,
   .tm-listrail__new,
-  .tm-prstatus__refresh,
   .task-attachment__remove,
   .tm-preview-follow,
   .tm-rail__item,
@@ -383,35 +375,17 @@ summary,
 
 /* Text entry is exempt from modality suppression: on a dark theme a caret alone
    does not show which field holds it. */
-.app-shell :where(input:not([type='checkbox']):not([type='radio']):not(.tm-chat-menu__find, .tm-chat-find > input), textarea:not(.tm-composer textarea, .tm-chat-field > textarea), select):focus,
-.app-shell :where(
-  .tm-listrail__search,
-  .tm-filefilter__search,
-  .tm-agent-console__search
-):focus-within,
-.app-shell :where(
-  .tm-theme-picker__trigger,
-  .tm-agent-console__trigger,
-  .tm-repository-select__trigger
-):focus {
+.app-shell :where(input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input, .tm-chat-find > input), textarea:not(.tm-composer textarea, .tm-chat-field > textarea), .tm-select):is(:focus, [aria-expanded='true']) {
   outline: 0;
   background-color: var(--field-focus);
   box-shadow: inset 0 0 0 1px var(--field-edge-focus);
 }
 
 .app-shell[data-input-modality='keyboard'] :where(
-  input:not([type='checkbox']):not([type='radio']):not(.tm-chat-menu__find, .tm-chat-find > input),
+  input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input, .tm-chat-find > input),
   textarea:not(.tm-composer textarea, .tm-chat-field > textarea),
-  select,
-  .tm-theme-picker__trigger,
-  .tm-agent-console__trigger,
-  .tm-repository-select__trigger
-):focus,
-.app-shell[data-input-modality='keyboard'] :where(
-  .tm-listrail__search,
-  .tm-filefilter__search,
-  .tm-agent-console__search
-):focus-within {
+  .tm-select
+):focus {
   outline: 0;
   background-color: var(--field-focus);
   box-shadow:
@@ -420,7 +394,7 @@ summary,
 }
 
 .app-shell[data-input-modality='keyboard'] :where(
-  button,
+  button:not(.tm-select),
   a,
   summary,
   [role='menu'],
@@ -431,7 +405,7 @@ summary,
 }
 
 /* Controls that rest on a rim keep it under the halo. */
-.app-shell[data-input-modality='keyboard'] :where(.outline-button, .tm-slot-more__trigger):focus {
+.app-shell[data-input-modality='keyboard'] :where(.outline-button):focus {
   box-shadow: inset 0 0 0 1px var(--field-edge), var(--focus-halo);
 }
 

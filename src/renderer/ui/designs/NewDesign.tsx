@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Icon } from '../Icon';
 import type { CustomAgentProfile } from '../../../shared/agentProfiles';
 import type { ClipboardAttachmentImage, AttachmentDraftSnapshot, DiscardTaskAttachmentDraftRequest, StageTaskAttachmentBatchRequest } from '../../../shared/attachments';
 import { isWorkRepository, type AgentExecutionSettings, type AgentModel, type AgentRuntimeState, type CreateDesignRequest, type DesignRepositoryInspection, type Repository } from '../../../shared/contracts';
@@ -13,7 +12,7 @@ import { runnerAwayWords, runnerPresenceWord } from '../../model/team';
 import { emptyRepositoriesNote, teamRepositoryRows } from '../../model/teamRepositories';
 import { creationRequiresUnchangedRetry } from '../../model/taskAttachmentComposer';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
-import { AgentModelSelector } from '../AgentModelSelector';
+import { ModelMenu } from '../ModelMenu';
 import { AgentProfileSelect } from '../AgentProfileSelect';
 import { AttachmentComposerShell } from '../AttachmentComposerShell';
 import { useTeamRepositories } from '../team/useTeamRepositories';
@@ -225,13 +224,8 @@ export function NewDesign({ head, local, runners }: {
     void inspectRepository('');
   };
   const placeChip = (local ? 1 : 0) + places.length > 1 ? (
-    <ActionMenu className="tm-composer-chip" selection="single" side="top" align="start" disabled={locked}
-      label={`Place: ${runner?.name ?? 'This computer'}`}
-      trigger={<>
-        {runner ? <Icon name="runner" size={13} /> : null}
-        <span>{runner?.name ?? 'This computer'}</span>
-        <Icon name="chevron-down" size={13} />
-      </>}
+    <ActionMenu look="chip" selection="single" side="top" align="start" disabled={locked}
+      label={`Place: ${runner?.name ?? 'This computer'}`} trigger={runner?.name ?? 'This computer'} {...(runner ? { icon: 'runner' as const } : {})}
       items={[
         ...(local ? [{ id: LOCAL, label: 'This computer', pressed: !runner, onSelect: () => choosePlace(LOCAL) }] : []),
         ...places.map((candidate): ActionMenuItem => ({
@@ -252,13 +246,8 @@ export function NewDesign({ head, local, runners }: {
         pressed: option.id === repositoryId, onSelect: () => void inspectRepository(option.id) }))];
   const repositoryName = runner ? teamRow?.repository.name : localOptions.find((option) => option.id === repositoryId)?.name ?? 'Blank';
   const repositoryChip = repositoryItems.length > 1 || (runner && teamRow) ? (
-    <ActionMenu className="tm-composer-chip" selection="single" side="top" align="start" disabled={locked}
-      label={`Repository: ${repositoryName ?? ''}`}
-      trigger={<>
-        <Icon name="folder" size={13} />
-        <span>{repositoryName}</span>
-        <Icon name="chevron-down" size={13} />
-      </>}
+    <ActionMenu look="chip" icon="folder" selection="single" side="top" align="start" disabled={locked}
+      label={`Repository: ${repositoryName ?? ''}`} trigger={repositoryName}
       items={repositoryItems} />
   ) : null;
 
@@ -276,25 +265,16 @@ export function NewDesign({ head, local, runners }: {
             {placeChip}
             {repositoryChip}
             {local && !runner ? <>
-              <AgentModelSelector
-                label="Model"
-                runtimeId={runtimeId}
-                modelId={model?.id ?? ''}
-                reasoningEffort={reasoningEffort}
-                models={models}
-                runtimes={runtimes}
+              <ModelMenu
+                agents={{ models, runtimes, ...(local.onDiscoverAgentRuntimeModels ? { discover: local.onDiscoverAgentRuntimeModels } : {}) }}
+                value={{ runtimeId, ...(model ? { model: model.model, modelProvider: model.modelProvider } : {}), reasoningEffort }}
                 disabled={locked}
-                presentation="compact"
                 // The composer's reason says why no agent can make a Design.
-                runtimeStated
-                runtimeUnavailableReason={(candidate) => designRuntimeUnavailableReason(candidate, models)}
-                modelUnavailableReason={(candidate, owner) => designModelUnavailableReason(owner, candidate)}
-                onDiscoverModels={local.onDiscoverAgentRuntimeModels}
-                defaultReasoningEffort={designReasoningDefault}
+                limits={{ agent: (candidate) => designRuntimeUnavailableReason(candidate, models), model: (candidate, owner) => designModelUnavailableReason(owner, candidate) }}
+                defaultEffort={designReasoningDefault}
                 // None kept: the new model's default (`reasoningEffort` above).
-                onSelectionChange={(nextRuntimeId, nextModelId, kept) => setChosen({ runtimeId: nextRuntimeId, modelId: nextModelId,
-                  ...(kept ? { reasoningEffort: kept } : {}) })}
-                onReasoningEffortChange={(next) => setChosen({ runtimeId, modelId: model?.id ?? '', reasoningEffort: next })}
+                onChange={(choice, next, effort) => setChosen({ runtimeId: choice.runtimeId, modelId: next?.id ?? '', ...(effort ? { reasoningEffort: effort } : {}) })}
+                onEffort={(next) => setChosen({ runtimeId, modelId: model?.id ?? '', reasoningEffort: next })}
               />
               <AgentProfileSelect profiles={local.agentProfiles} value={agentProfileId} disabled={locked} onChange={setAgentProfileId} />
             </> : null}

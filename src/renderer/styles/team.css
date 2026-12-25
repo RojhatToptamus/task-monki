@@ -120,11 +120,6 @@
   min-height: var(--h-compact);
 }
 
-.tm-pointed__row .tm-iconbtn {
-  width: var(--h-compact);
-  height: var(--h-compact);
-  border-radius: var(--r-xs);
-}
 
 .tm-pointed__toggle {
   display: flex;
@@ -275,18 +270,6 @@
 
 .tm-thread__head > .tm-thread__menu:not(.tm-thread__state + .tm-thread__menu) {
   margin-left: auto;
-}
-
-.tm-thread__menu .tm-action-menu__trigger {
-  width: var(--h-compact);
-  min-width: var(--h-compact);
-  height: var(--h-compact);
-  padding: 0;
-  border-radius: var(--r-xs);
-}
-
-.tm-thread:not(:hover, :focus-within) .tm-thread__menu .tm-action-menu__trigger:not([aria-expanded='true']) {
-  opacity: 0;
 }
 
 .tm-thread__body {

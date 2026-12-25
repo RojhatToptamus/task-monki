@@ -1,10 +1,8 @@
-import type { AgentInteractionDecision, AgentModel, AgentRuntimeState, InteractionRequestRecord } from '../../../shared/contracts';
+import type { AgentInteractionDecision, InteractionRequestRecord } from '../../../shared/contracts';
 import type { AttachmentContent } from '../../../shared/attachments';
-import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
-import type { ConnectionSummary } from '../../../shared/connections';
 import type { ChatCommand, ChatMessage, ChatRequest, ChatWaitCause, EditChatMessageRequest, GoingBackPreview, SendChatMessageRequest, UpdateChatRequest } from '../../../shared/chat';
-import type { ActiveConnections } from '../../model/connections';
 import type { FileReference } from '../../model/chat/markdownLinks';
+import type { ModelAgents } from '../ModelMenu';
 import type { AttachmentStaging } from '../useTaskAttachments';
 
 type Of<T> = Omit<T, 'taskId'>;
@@ -47,14 +45,7 @@ export interface ChatVersions {
 }
 
 /** The agents and models a message can go to. */
-export interface ChatAgents {
-  models: AgentModel[];
-  runtimes: AgentRuntimeState[];
-  connections?: readonly ConnectionSummary[];
-  connectionCatalogs?: readonly ConnectionCatalog[];
-  activeConnections?: ActiveConnections;
-  discover?(runtimeId: string): Promise<void>;
-}
+export type ChatAgents = ModelAgents;
 
 /** The chats of one task as a page shows them: what the person can do, and what the page reads beside the task's records. */
 export interface ChatHost {

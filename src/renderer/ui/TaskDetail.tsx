@@ -2248,11 +2248,11 @@ export function TaskDetail(props: TaskDetailProps) {
       subjectNames={askSubjectNames}
       // On Review an answer joins the request being written; elsewhere it goes to the main chat's field.
       answerStep={(answer) => (tab === 'review' && hasActionableReviewSource ? (
-        <button type="button" className="tm-chat-step" onClick={() => {
+        <button type="button" className="link-button" onClick={() => {
           props.onReviewDraftChange({ ...props.reviewDraft, note: appendToDraft(props.reviewDraft.note, answer) });
           setRequestSheetPending(true);
         }}>Add to request</button>
-      ) : drives ? <button type="button" className="tm-chat-step" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to chat</button> : null)}
+      ) : drives ? <button type="button" className="link-button" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to chat</button> : null)}
     />
   ) : null;
   // One assistant panel at a time: Ask, or the Preview agent on Preview
@@ -2331,7 +2331,7 @@ export function TaskDetail(props: TaskDetailProps) {
           <button
             ref={sideToggleRef}
             type="button"
-            className="tm-detail__assistant"
+            className="ghost-button button--sm tm-detail__assistant"
             aria-pressed={Boolean(sideChatId)}
             onClick={() => (sideChatId ? setSideChatId(undefined) : openAsk())}
           >
@@ -2343,7 +2343,7 @@ export function TaskDetail(props: TaskDetailProps) {
           <button
             ref={previewAgentToggleRef}
             type="button"
-            className="tm-detail__assistant"
+            className="ghost-button button--sm tm-detail__assistant"
             aria-pressed={previewAgentOpen}
             onClick={() => changePreviewAgentOpen(!previewAgentOpen, true)}
           >
@@ -2420,7 +2420,7 @@ export function TaskDetail(props: TaskDetailProps) {
                     aside={
                       // The Now panel already offers the conversation while it holds a run's step.
                       nowOffersConversation ? undefined : (
-                        <button type="button" className="tm-osection__link" onClick={() => setTab('agent')}>
+                        <button type="button" className="ghost-button button--sm tm-osection__link" onClick={() => setTab('agent')}>
                           Open conversation
                         </button>
                       )
@@ -2481,7 +2481,7 @@ export function TaskDetail(props: TaskDetailProps) {
                 title="Details"
                 inset
                 aside={checkout && externalWork && worktree?.status === 'PRESENT' ? (
-                  <button type="button" className="tm-osection__link"
+                  <button type="button" className="ghost-button button--sm tm-osection__link"
                     disabled={reviewActionsPaused || reviewActionBusy}
                     title={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}
                     onClick={() => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'checkout')}>

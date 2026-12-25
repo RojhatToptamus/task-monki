@@ -59,13 +59,12 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
           <ChatField host={host} chatId={id} label="New chat" placeholder="Ask a question or describe a change" settings={settings} onSettings={setChoice}
             working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus
             before={available.length > 1 ? (
-              <ActionMenu triggerClassName="tm-chat-tool" selection="single" align="start" label={`Repository: ${repository.name}`}
-                trigger={<><Icon name="folder" /><span className="tm-chat-tool__words">{repository.name}</span><Icon name="chevron-down" size={13} /></>}
+              <ActionMenu look="chip" icon="folder" selection="single" align="start" label={`Repository: ${repository.name}`} trigger={repository.name}
                 items={available.map((candidate) => ({ id: candidate.id, label: candidate.name, pressed: candidate.id === repository.id, onSelect: () => {
                   setChosen(candidate.id);
                   keep(LAST_REPOSITORY, candidate.id);
                 } }))} />
-            ) : <span className="tm-chat-tool tm-chat-tool--still"><Icon name="folder" />{repository.name}</span>}
+            ) : <span className="tm-chip tm-chip--still"><Icon name="folder" />{repository.name}</span>}
             onSend={async (message) => {
               const { taskId } = await ops.startTalk({
                 repositoryId: repository.id, id, text: message.text, settings, ...(message.references.length ? { references: message.references } : {}),

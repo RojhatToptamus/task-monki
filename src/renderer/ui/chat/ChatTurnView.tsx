@@ -67,7 +67,7 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
     return (
       <div className="tm-chat-from">
         <h3 className="tm-chat-from__name">{host.openChat
-          ? <button type="button" className="tm-chat-step" onClick={() => host.openChat!(message.sender!.chatId)}>{message.sender.title}</button> : message.sender.title}</h3>
+          ? <button type="button" className="link-button" onClick={() => host.openChat!(message.sender!.chatId)}>{message.sender.title}</button> : message.sender.title}</h3>
         <MessageMarkdown text={message.text} />
       </div>
     );
@@ -87,9 +87,9 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
           {status}{message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}
         </span> : null}
         {unsent && writing ? <>
-          <button type="button" className="tm-chat-step" onClick={() => act(writing.resend(message.id))}>Send again</button>
-          {words && onEdit ? <button type="button" className="tm-chat-step" onClick={() => onEdit(message)}>Edit</button> : null}
-          <button type="button" className="tm-chat-step" onClick={() => act(writing.edit({ id: message.id }))}>Remove</button>
+          <button type="button" className="link-button" onClick={() => act(writing.resend(message.id))}>Send again</button>
+          {words && onEdit ? <button type="button" className="link-button" onClick={() => onEdit(message)}>Edit</button> : null}
+          <button type="button" className="link-button" onClick={() => act(writing.edit({ id: message.id }))}>Remove</button>
         </> : null}
         {!status && !starting && words ? <span className="tm-chat-me__acts">
           {onEditFrom && writing?.versions ? (
@@ -126,7 +126,7 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
       <div className="tm-chat-me__under">
         {part.status ? <span role="status">{part.status}</span> : <span className="tm-chat-me__acts"><CopyButton text={part.text} label="Copy" /></span>}
         {part.resendId && host.writing ? (
-          <button type="button" className="tm-chat-step" onClick={() => act(host.writing!.resend(part.resendId!))}>Send again</button>
+          <button type="button" className="link-button" onClick={() => act(host.writing!.resend(part.resendId!))}>Send again</button>
         ) : null}
       </div>
     </div>
@@ -179,7 +179,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
   return (
     <div className="tm-chat-note">
       <span>{goesOn}. {got}.</span>
-      {host.readArtifact ? <button type="button" className="tm-chat-step" aria-expanded={open} aria-controls={id} onClick={() => {
+      {host.readArtifact ? <button type="button" className="link-button" aria-expanded={open} aria-controls={id} onClick={() => {
         setOpen(!open);
         if (!text) void host.readArtifact!(run.promptArtifactId).then(setText, () => setText('The text could not be read.'));
       }}>{open ? 'Hide' : 'Show'}</button> : null}
@@ -271,7 +271,7 @@ export function AsideNote({ count, version }: { count: number; version: string }
   return (
     <div className="tm-chat-note">
       <span>{pluralize(count, 'message')} in an older version</span>
-      {versions ? <button type="button" className="tm-chat-step" onClick={() => act(versions.returnTo(version))}><Icon name="again" size={13} />Return to it</button> : null}
+      {versions ? <button type="button" className="link-button" onClick={() => act(versions.returnTo(version))}><Icon name="again" size={13} />Return to it</button> : null}
     </div>
   );
 }

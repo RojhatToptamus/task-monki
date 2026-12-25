@@ -1,16 +1,18 @@
 import { forwardRef, useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../Icon';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
+import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import type { AttachmentDraftSnapshot } from '../../../shared/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery, type ChatReference } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
-import { accessChoices, type AgentCatalog } from '../../model/chat/chatAgents';
+import { accessChoices, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { AttachmentChip } from '../AttachmentChip';
+import { SendControl } from '../SendControl';
 import { SUBMIT_SHORTCUT, Tooltip } from '../Tooltip';
 import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
 import type { ChatHost } from './chatHost';
-import { ModelMenu } from './ModelMenu';
+import { ModelMenu } from '../ModelMenu';
 import { SuggestMenu, suggestWord, type SuggestMenuHandle, type SuggestWord } from './SuggestMenu';
 
 /** Longer pasted text becomes a file of the message, so the field stays readable. */
@@ -23,6 +25,14 @@ export interface FieldMessage {
   attachmentDraftId?: string;
   references: ChatReference[];
 }
+
+/** Not every agent can do the Preview's work. */
+const PREVIEW_LIMITS: ModelLimits = {
+  agent: (runtime) => {
+    const support = projectAgentExecutionSupport(runtime.preflight.capabilities, 'PREVIEW_AGENT');
+    return support.supported ? undefined : support.reason;
+  }
+};
 
 interface Sending { delivery?: ChatDelivery; stopFirst?: boolean }
 
@@ -177,13 +187,13 @@ export const ChatField = forwardRef<ChatFieldHandle, {
     if (!field || !host.suggest) return;
     setWord(suggestWord(field.value, field.selectionStart));
   };
-  const shown = has ? 'send' : props.working ? 'stop' : 'off';
   const afterTurn = `When ${props.agent} is done`;
   const when: ActionMenuItem[] = [
-    { id: 'now', label: 'Send now', meta: '↵', disabled: isAgentCommand(text) || hasFiles, disabledReason: `Commands and files go ${afterTurn.toLowerCase()}`, onSelect: () => send() },
-    { id: 'after', label: afterTurn, meta: SUBMIT_SHORTCUT, onSelect: () => send({ delivery: 'AFTER_TURN' }) },
+    { id: 'now', label: 'Send now', shortcut: '↵', disabled: isAgentCommand(text) || hasFiles, disabledReason: `Commands and files go ${afterTurn.toLowerCase()}`, onSelect: () => send() },
+    { id: 'after', label: afterTurn, shortcut: SUBMIT_SHORTCUT, onSelect: () => send({ delivery: 'AFTER_TURN' }) },
     { id: 'stop', label: 'Stop and send', onSelect: () => send({ stopFirst: true }) }
   ];
+  const limits = props.agentsFor ? PREVIEW_LIMITS : undefined;
   const problem = error ?? files.overflowError ?? files.modelError ?? files.draftError ?? draft.error;
   return (
     <div className="tm-chat-field" data-dragging={files.isDragging || undefined}
@@ -253,28 +263,25 @@ export const ChatField = forwardRef<ChatFieldHandle, {
           </Tooltip>
         </> : null}
         {props.before}
-        {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} settings={settings} {...(props.agentsFor ? { work: props.agentsFor } : {})} onChange={props.onSettings} open={models} onOpenChange={setModels} withEffort={props.withEffort} fills={props.fills} /> : null}
+        {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(limits ? { limits } : {})}
+          onChange={(choice) => props.onSettings(withModel(host.agents!, settings, choice))} {...(props.withEffort === false ? {} : { onEffort: (reasoningEffort: string) => props.onSettings({ ...settings, reasoningEffort }) })}
+          {...(props.fills !== undefined ? { note: `This chat fills ${props.fills}% of the model’s context` } : {})} /> : null}
         {access.length > 1 ? (
-          <ActionMenu className="tm-chat-access" triggerClassName="tm-chat-tool" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
-            trigger={<><span className="tm-chat-tool__words">{access.find((choice) => choice.selected)?.label ?? 'Own access'}</span><Icon name="chevron-down" size={13} /></>}
+          <ActionMenu look="chip" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
+            trigger={access.find((choice) => choice.selected)?.label ?? 'Own access'}
             items={access.map((choice) => ({ id: choice.key, label: choice.label, pressed: choice.selected, onSelect: () => props.onSettings({ ...settings, ...choice.settings }) }))} />
         ) : null}
         <span className="tm-chat-tools__space" />
         {props.after}
         {props.choosesWhen && has ? (
-          <ActionMenu className="tm-chat-when" triggerClassName="tm-iconbtn" label="When to send" tooltip="When to send" trigger={<Icon name="chevron-down" />} items={when} />
+          <ActionMenu className="tm-chat-when" look="icon-sm" label="When to send" tooltip="When to send" trigger={<Icon name="chevron-down" />} items={when} />
         ) : null}
-        <Tooltip label={shown === 'stop' ? 'Stop' : 'Send'} shortcut={shown === 'stop' ? 'Esc Esc' : '↵'} side="top">
-          <button type="button" className="tm-chat-send" data-shows={shown} aria-label={shown === 'stop' ? 'Stop' : 'Send'} aria-disabled={shown === 'off' || (shown === 'send' && !can) || undefined}
-            onClick={(event) => {
-              if (shown === 'stop') props.onStop();
-              else if (shown === 'send') send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
-              area.current?.focus({ preventScroll: true });
-            }}>
-            <Icon name="send" />
-            <span className="tm-chat-send__stop" aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <SendControl state={!has && props.working ? 'stop' : 'send'} label="Send" shortcut="↵" stopShortcut="Esc Esc" disabled={!can && (has || !props.working)}
+          onStop={() => { props.onStop(); area.current?.focus({ preventScroll: true }); }}
+          onSend={(event) => {
+            send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
+            area.current?.focus({ preventScroll: true });
+          }} />
       </div>
       {problem ? <p id={errorId} className="tm-chat-field__error" role="alert">{problem}</p> : null}
       {props.away && has ? <p className="tm-chat-field__note">{props.away}</p> : null}

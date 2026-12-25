@@ -78,7 +78,7 @@ export function GoingBackStrip({ going, restore, onRestore }: { going: GoingBack
           <legend className="tm-visually-hidden">Files</legend>
           <label><input type="radio" name="going-back" checked={!restore} onChange={() => onRestore(false)} />Keep the files</label>
           <label><input type="radio" name="going-back" checked={restore} onChange={() => onRestore(true)} />Files go back too</label>
-          <button type="button" className="tm-chat-step" aria-expanded={listed} onClick={() => setListed(!listed)}>{going.files.length} {going.files.length === 1 ? 'file' : 'files'}</button>
+          <button type="button" className="link-button" aria-expanded={listed} onClick={() => setListed(!listed)}>{going.files.length} {going.files.length === 1 ? 'file' : 'files'}</button>
         </fieldset>
         {listed ? <ul className="tm-chat-back__files">{going.files.map((file) => <li key={file.path}><span className="tm-mono">{file.path}</span>{file.own ? <span className="tm-chat-needs">changed by you</span> : null}</li>)}</ul> : null}
         <p className="tm-chat-back__warning" role="status">{restore && own.length ? `Takes back your own ${own.length === 1 ? `change in ${own[0]!.path}` : `changes in ${own.length} files`}` : ''}</p>

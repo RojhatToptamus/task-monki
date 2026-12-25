@@ -107,7 +107,7 @@ export function CopyPath({ path }: { path: string }) {
   return (
     <button
       type="button"
-      className="ghost-button"
+      className="ghost-button button--sm"
       onClick={() =>
         void navigator.clipboard.writeText(path).then(
           () => notify('Path copied', 'success'),

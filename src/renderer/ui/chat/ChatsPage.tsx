@@ -199,7 +199,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
     </div>, titlebarSlot) : null;
   const side = place.sideChatId && chat && detail ? (
     <SideChat detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
-      answerStep={(answer) => <button type="button" className="tm-chat-step" onClick={() => chat.onDraft(taskId, appendToDraft(chat.draft(taskId).text, quotedAnswer(answer)))}>Add to chat</button>} />
+      answerStep={(answer) => <button type="button" className="link-button" onClick={() => chat.onDraft(taskId, appendToDraft(chat.draft(taskId).text, quotedAnswer(answer)))}>Add to chat</button>} />
   ) : null;
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>

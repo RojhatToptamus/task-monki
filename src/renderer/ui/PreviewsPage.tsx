@@ -8,6 +8,7 @@ import { Chip } from './StatusBadge';
 import { Tooltip } from './Tooltip';
 import { message } from './preview/previewPresentation';
 import { useHost } from './hostContext';
+import { SearchField } from './SearchField';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -121,11 +122,7 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
             panelId="previews-list" label={label} selected={state.filter === value}
             onSelect={() => onStateChange({ ...state, filter: value })} />)}
         </div>
-        <label className="field field--search">
-          <Icon name="search" />
-          <input ref={search} type="search" aria-label="Search previews" placeholder="Search previews"
-            value={state.query} onChange={(event) => onStateChange({ ...state, query: event.target.value })} />
-        </label>
+        <SearchField ref={search} label="Search previews" value={state.query} onChange={(query) => onStateChange({ ...state, query })} />
       </div>
       {readError ? <div className="tm-previews__error" role="alert">
         <span>{readError}{instances?.length ? ' This was the last known state.' : ''}</span>

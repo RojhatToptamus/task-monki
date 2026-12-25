@@ -5,6 +5,7 @@ import type { SettingFact } from '../model/toolFacts';
 import { SettingsRow } from './SettingsPane';
 import { ActionButton, useAction } from './useAction';
 import { failureMessage } from './ErrorDetail';
+import { Select } from './Select';
 
 /**
  * An executable's row (DESIGN.md 10, settings row): its name and what was found under it, and at the
@@ -82,24 +83,20 @@ export function ExecutableSetting({
   return (
     <SettingsRow label={title} {...(line ? { description: line } : {})}>
       <div className="tm-settings__steps tm-settings__steps--wrap">
-        <select
-          className="tm-settings__select tm-settings__select--compact"
+        <Select
+          label={`${label} mode`}
           value={mode}
-          aria-label={`${label} mode`}
-          onChange={(event) => {
-            const nextMode = event.target.value === 'custom' ? 'custom' : 'auto';
+          options={[{ value: 'auto', label: 'Auto' }, { value: 'custom', label: 'Custom' }]}
+          onChange={(nextMode) => {
             setMode(nextMode);
             setTestResult(undefined);
             setFeedback(undefined);
             if (nextMode === 'auto') setDraftPath('');
           }}
-        >
-          <option value="auto">Auto</option>
-          <option value="custom">Custom</option>
-        </select>
+        />
         {mode === 'custom' ? (
           <input
-            className="tm-settings__input"
+            className="tm-input tm-input--mono tm-settings__input"
             value={draftPath}
             placeholder="/path/to/executable"
             aria-label={`${label} path`}

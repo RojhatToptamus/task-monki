@@ -52,7 +52,7 @@ export function GuideStageSection({ scope, stage, count }: { scope: GuideScope; 
               <h2 id={titleId} className="tm-review-guide__title">{stage.title}</h2>
               {model.props.onAskAboutStage ? (
                 <Tooltip label="Ask about this intent">
-                  <button type="button" className="tm-iconbtn tm-review__mini tm-review-guide__ask" aria-label="Ask about this intent" onClick={() => actions.askAboutStage(stage.section)}>
+                  <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-guide__ask" aria-label="Ask about this intent" onClick={() => actions.askAboutStage(stage.section)}>
                   </button>
                 </Tooltip>
               ) : null}
@@ -97,12 +97,12 @@ function StageMenu({ model, stage, count }: { model: ReviewModel; stage: GuideSt
   ];
   return (
     <ActionMenu
-      className="tm-review-guide__stages"
+      look="chip"
       label={`Intent ${stage.section + 1} of ${count}`}
       side="bottom"
       align="start"
       wide
-      trigger={<><span>{stage.section + 1}/{count}</span><Icon name="chevron-down" size={13} /></>}
+      trigger={`${stage.section + 1}/${count}`}
       items={items}
     />
   );
@@ -119,11 +119,11 @@ function FilesMenu({ model, stage }: { model: ReviewModel; stage: GuideStage }) 
   });
   return (
     <ActionMenu
-      className="tm-review-guide__files-menu"
+      look="chip"
       label={label}
       side="bottom"
       align="start"
-      trigger={<><span>{label}</span><Icon name="chevron-down" size={13} /></>}
+      trigger={label}
       items={items}
     />
   );

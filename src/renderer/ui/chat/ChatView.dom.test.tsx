@@ -237,7 +237,7 @@ describe('a turn that ended badly', () => {
       const { host } = show(failed(reason));
       await click(step);
       const models = screen.getByRole('dialog', { name: 'Model' });
-      await act(async () => { fireEvent.click(within(models).getByRole('option', { name: 'Opus' })); });
+      await act(async () => { fireEvent.click(within(models).getByRole('option', { name: 'Opus in Claude' })); });
       expect(host.update).toHaveBeenCalledWith({ chatId: task.id, settings: expect.objectContaining({ runtimeId: 'claude-agent-acp', model: 'opus' }) });
     });
 

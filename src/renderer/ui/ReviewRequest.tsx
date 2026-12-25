@@ -202,7 +202,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
     <div ref={sheetRef} id={props.id} {...presence} className="tm-review-sheet" role="dialog" aria-label={verb}>
       <div className="tm-review-sheet__head">
         <h2>{verb}</h2>
-        <button type="button" className="tm-iconbtn" aria-label="Close" onClick={() => onSheetOpenChange(false)}><Icon name="close" size={13} /></button>
+        <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Close" onClick={() => onSheetOpenChange(false)}><Icon name="close" size={13} /></button>
       </div>
       <div className="tm-review-sheet__body">
         {findings.length ? (
@@ -217,7 +217,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                 <Tooltip label={isBlockingFinding(finding) ? 'Dismiss to leave it out' : 'Take out'}>
                   <button
                     type="button"
-                    className="tm-iconbtn"
+                    className="tm-iconbtn tm-iconbtn--sm"
                     aria-label={isBlockingFinding(finding) ? `Dismiss ${finding.title}` : `Take ${finding.title} out of the request`}
                     onClick={() => (isBlockingFinding(finding) ? props.onDismissFinding(finding.id) : props.onIncludeFinding(finding.id, false))}
                   >
@@ -242,7 +242,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                   <Tooltip label="Take out">
                     <button
                       type="button"
-                      className="tm-iconbtn"
+                      className="tm-iconbtn tm-iconbtn--sm"
                       aria-label={`Take the comment by ${discussionAuthor(discussion) ?? 'unknown'} out of the request`}
                       onClick={() => props.onIncludeDiscussion(discussion.id, false)}
                     >
@@ -263,7 +263,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                 <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowComment(comment.id)}>{comment.text}</button>
                 <code className="tm-review-sheet__loc">{formatCommentLocation(comment)}</code>
                 <Tooltip label="Delete comment">
-                  <button type="button" className="tm-iconbtn" aria-label="Delete comment" onClick={() => props.onDeleteComment(comment.id)}>
+                  <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Delete comment" onClick={() => props.onDeleteComment(comment.id)}>
                     <Icon name="close" size={13} />
                   </button>
                 </Tooltip>
@@ -279,7 +279,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                 <span className="tm-review-sheet__who">{discussionAuthor(discussion) ?? 'Unknown'}</span>
                 <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowDiscussion(discussion.id)}>{discussionSummary(discussion)}</button>
                 {formatDiscussionLocation(discussion) ? <code className="tm-review-sheet__loc">{formatDiscussionLocation(discussion)}</code> : <span />}
-                <button type="button" className="ghost-button" onClick={() => props.onIncludeDiscussion(discussion.id, true)}>Add</button>
+                <button type="button" className="ghost-button button--sm" onClick={() => props.onIncludeDiscussion(discussion.id, true)}>Add</button>
               </div>
             ))}
             {leftOut.map((finding) => (
@@ -288,7 +288,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                 <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowFinding(finding.id)}>{finding.title}</button>
                 <span className="tm-review-sheet__state">{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</span>
                 {finding.state === 'OPEN' ? (
-                  <button type="button" className="ghost-button" onClick={() => props.onIncludeFinding(finding.id, true)}>Add</button>
+                  <button type="button" className="ghost-button button--sm" onClick={() => props.onIncludeFinding(finding.id, true)}>Add</button>
                 ) : <span />}
               </div>
             ))}
@@ -304,7 +304,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
       {/* A disabled send states its reason once, in the foot below. */}
       <div className="tm-review-sheet__foot">
         <span className="tm-review-sheet__spacer" />
-        <button type="button" className="ghost-button" onClick={() => onSheetOpenChange(false)}>Cancel</button>
+        <button type="button" className="ghost-button button--sm" onClick={() => onSheetOpenChange(false)}>Cancel</button>
         {request ? (
           <button
             type="button"

@@ -221,7 +221,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
     // The plan is named by the way chosen beside it: its step is "Sign in".
     const label = download?.error && primary ? 'Try again' : step === 'SIGN_IN' ? 'Sign in' : actionLabel(step, agent);
     return (
-      <BusyButton key={step} className={primary ? 'primary-button' : step === 'USE_CODE' ? 'ghost-button' : 'outline-button'}
+      <BusyButton key={step} className={primary ? 'primary-button' : step === 'USE_CODE' ? 'ghost-button button--sm' : 'outline-button'}
         {...(primary ? { 'data-next-step': '' } : {})} state={action.state(step)} label={label} busyLabel={pendingLabel(step)} disabled={busy} onClick={() => run(step)} />
     );
   };
@@ -282,7 +282,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
         ) : null}
         {primary ? button(primary, true) : null}
         {forgets ? (
-          <ActionMenu className="tm-settings__more" label={`More for ${name}`} tooltip="More" side="bottom"
+          <ActionMenu label={`More for ${name}`} tooltip="More" side="bottom"
             trigger={<Icon name="more" />}
             items={[{ label: 'Forget…', danger: true, onSelect: () => onConfirm({
               title: `Forget ${name}?`, body: forgets.body, confirmLabel: `Forget ${name}`,

@@ -88,7 +88,7 @@ function DesignMenu({ label, items, compact = false, onOpenChange }: {
   label: string; items: readonly DesignMenuItem[]; compact?: boolean;
   onOpenChange?(open: boolean): void;
 }) {
-  return <ActionMenu className={compact ? 'tm-design-ready-menu' : 'tm-design-project-menu'} label={label}
+  return <ActionMenu label={label}
     tooltip={compact ? 'Version options' : 'Design options'}
     onOpenChange={onOpenChange}
     trigger={<Icon name="more" />}

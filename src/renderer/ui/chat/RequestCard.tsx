@@ -17,6 +17,7 @@ import { useHost } from '../hostContext';
 import { ActionButton, useAction, type Action } from '../useAction';
 import { IS_MAC, shortcut } from '../shortcut';
 import { WorkingMark } from './WorkingMark';
+import { Select } from '../Select';
 
 const QUICK_KEYS = 9;
 
@@ -160,7 +161,7 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
         <ActionButton action={answer} step="no" className="outline-button button--sm" label={no.label} disabled={!enabled} onRun={() => respond(no.decision)} />
       </> : null}
       {others.length ? (
-        <ActionMenu triggerClassName="tm-iconbtn" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
+        <ActionMenu label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
           items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
       ) : null}
       {yes ? <ActionButton action={answer} step="yes" className="primary-button button--sm" label={yes.label} disabled={!enabled} onRun={() => respond(yes.decision)} /> : null}
@@ -323,15 +324,23 @@ function SchemaForm({ schema, values, disabled, onChange }: {
     const options = enumValues(field);
     const many = field.type === 'array' && Boolean(options);
     const value = values[key];
+    if (many) {
+      const chosen = Array.isArray(value) ? value : [];
+      return (
+        <fieldset className="field" key={key} disabled={disabled}>
+          <legend>{label}</legend>
+          {options!.map((option) => <label key={option} className="tm-chat-request__check">
+            <input type="checkbox" checked={chosen.includes(option)} onChange={(event) => onChange(key, options!.filter((item) => (item === option ? event.target.checked : chosen.includes(item))))} /><span>{option}</span>
+          </label>)}
+          {typeof field.description === 'string' ? <small>{field.description}</small> : null}
+        </fieldset>
+      );
+    }
     return (
       <label className="field" key={key}>
         <span>{label}</span>
         {options ? (
-          <select multiple={many} disabled={disabled} value={many ? (Array.isArray(value) ? value : []) : String(value ?? '')}
-            onChange={(event) => onChange(key, many ? Array.from(event.target.selectedOptions, (option) => option.value) : event.target.value)}>
-            {many ? null : <option value="">Choose</option>}
-            {options.map((option) => <option key={option} value={option}>{option}</option>)}
-          </select>
+          <Select label={label} fills disabled={disabled} value={String(value ?? '')} options={options.map((option) => ({ value: option, label: option }))} onChange={(next) => onChange(key, next)} />
         ) : (
           <input type={field.type === 'number' || field.type === 'integer' ? 'number' : 'text'} disabled={disabled} value={String(value ?? '')} onChange={(event) => onChange(key, event.target.value)} />
         )}

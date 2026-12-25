@@ -174,7 +174,7 @@ export function RequestDecision(props: {
         onClick={() => props.onJudge(request, 'CONFIRMED', '')}>Confirm change</button>
   ];
   const viewDiff = props.onViewDiff && !noting
-    ? <button key="diff" type="button" className="tm-osection__link" onClick={props.onViewDiff}>View diff</button> : null;
+    ? <button key="diff" type="button" className="ghost-button button--sm tm-osection__link" onClick={props.onViewDiff}>View diff</button> : null;
   const field = noting ? <>
     <label className="tm-visually-hidden" htmlFor={fieldId}>{deciding ? `Reply to ${author}` : 'What is still wrong'}</label>
     <textarea id={fieldId} className="interaction-question__input" rows={2} value={note} maxLength={NOTE_CHARACTERS}
@@ -224,7 +224,7 @@ export function PointedContext(props: { pointed: PointedElement; onDismiss(): vo
         {failed && !open ? <span className="tm-pointed__fact">{failed === 1 ? '1 failed request' : `${failed} failed requests`}</span> : null}
         <CopyIconButton value={() => pointedSummary(pointed)} label="Copy pointed element" size={13} />
         <Tooltip label="Remove">
-          <button type="button" className="tm-iconbtn" aria-label="Remove pointed element" onClick={props.onDismiss}>
+          <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Remove pointed element" onClick={props.onDismiss}>
             <Icon name="close" size={13} />
           </button>
         </Tooltip>

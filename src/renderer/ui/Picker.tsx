@@ -1,0 +1,68 @@
+import { useRef, type ReactElement, type ReactNode } from 'react';
+import * as Popover from '@radix-ui/react-popover';
+import { ChoiceList, type ChoiceGroup, type ChoiceListHandle } from './ChoiceList';
+import { useLayerContainer } from './layerContainer';
+import { usePresence } from './presence';
+import { Tooltip } from './Tooltip';
+
+/**
+ * A control that opens the one list of choices under it. The panel keeps its width while the person
+ * searches, Escape clears the search and then closes, and the focus returns to the control.
+ */
+export function Picker({ label, open, onOpenChange, trigger, tooltip, groups, onChoose, search, empty, busy, keepsOpen, side = 'bottom', align = 'start', width, foot, onHighlight }: {
+  label: string;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** The control: one button, which gets its state and its keys here. */
+  trigger: ReactElement;
+  /** Said where the control cannot say it, such as why its choice cannot run. */
+  tooltip?: string;
+  groups: readonly ChoiceGroup[];
+  onChoose(value: string): void;
+  search?: Parameters<typeof ChoiceList>[0]['search'];
+  empty?: ReactNode;
+  busy?: boolean;
+  /** A choice after which the list stays, because it is a step inside it. */
+  keepsOpen?(value: string): boolean;
+  side?: 'top' | 'bottom';
+  align?: 'start' | 'end';
+  /** As wide as its control, for a field in a form; otherwise the width of every menu. */
+  width?: 'field' | 'wide';
+  /** Controls that belong to the choice, under the list. */
+  foot?: ReactNode;
+  /** The choice under the highlight, for a control that shows it before it is chosen. */
+  onHighlight?(value: string | undefined): void;
+}) {
+  const [container, anchor] = useLayerContainer();
+  const presence = usePresence(open);
+  const list = useRef<ChoiceListHandle>(null);
+  const place = useRef<HTMLSpanElement>(null);
+  /** The control has the focus again at once, not only when the panel has left. */
+  const close = () => {
+    onOpenChange(false);
+    place.current?.querySelector('button')?.focus({ preventScroll: true });
+  };
+  const control = <Popover.Trigger asChild aria-haspopup="listbox" onKeyDown={(event) => {
+    if (open || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+    event.preventDefault();
+    onOpenChange(true);
+  }}>{trigger}</Popover.Trigger>;
+  return (
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      <span ref={(element) => { place.current = element; anchor(element); }} className="tm-picker">{tooltip ? <Tooltip label={tooltip}>{control}</Tooltip> : control}</span>
+      {presence.mounted ? (
+        <Popover.Portal forceMount container={container}>
+          <Popover.Content forceMount className="tm-menu" data-width={width} aria-label={label} side={side} align={align} sideOffset={4} collisionPadding={8} {...presence.props}
+            onOpenAutoFocus={(event) => { event.preventDefault(); list.current?.focus(); }}
+            onEscapeKeyDown={(event) => { event.preventDefault(); if (!list.current?.clear()) close(); }}
+            // The surface around the control has its own Escape.
+            onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}>
+            <ChoiceList ref={list} label={label} groups={groups} {...(search ? { search } : {})} {...(empty !== undefined ? { empty } : {})} {...(busy ? { busy } : {})} {...(onHighlight ? { onActive: (_id: string | undefined, value: string | undefined) => onHighlight(value) } : {})}
+              onChoose={(value) => { onChoose(value); if (!keepsOpen?.(value)) close(); }} />
+            {foot}
+          </Popover.Content>
+        </Popover.Portal>
+      ) : null}
+    </Popover.Root>
+  );
+}

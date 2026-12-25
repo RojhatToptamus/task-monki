@@ -154,7 +154,7 @@ function ReviewCommentBand({ comment, about, answer }: { comment: ReviewComment;
         <span className="tm-review-thread__author">You</span>
         <span className="tm-review-thread__struck" title={comment.text}>{commentLine(comment)}</span>
         <span>Deleted</span>
-        <button type="button" className="ghost-button tm-review-thread__undo" onClick={() => actions.restoreComment(comment.id)}>
+        <button type="button" className="ghost-button button--sm tm-review-thread__undo" onClick={() => actions.restoreComment(comment.id)}>
           Restore
         </button>
       </div>
@@ -177,12 +177,12 @@ function ReviewCommentBand({ comment, about, answer }: { comment: ReviewComment;
           {!answer && canComment ? (
             <span className="tm-review-thread__actions tm-review-comment__actions">
               <Tooltip label="Edit">
-                <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Edit comment" onClick={() => actions.editComment(comment)}>
+                <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Edit comment" onClick={() => actions.editComment(comment)}>
                   <Icon name="edit" size={13} />
                 </button>
               </Tooltip>
               <Tooltip label="Delete">
-                <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Delete comment" onClick={() => actions.deleteComment(comment.id, { focus: true })}>
+                <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Delete comment" onClick={() => actions.deleteComment(comment.id, { focus: true })}>
                   <Icon name="delete" size={13} />
                 </button>
               </Tooltip>

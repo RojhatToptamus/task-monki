@@ -133,7 +133,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                   </span>
                 ) : null}
                 {heldReason}
-                <button type="button" className="ghost-button tm-review__bar-end" onClick={props.historical.onBack}>Back to current changes</button>
+                <button type="button" className="ghost-button button--sm tm-review__bar-end" onClick={props.historical.onBack}>Back to current changes</button>
               </>
             ) : (
               <>
@@ -187,15 +187,12 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                 {diffMode ? (
                   <>
                     <ActionMenu
-                      className="tm-review__scope"
+                      look="chip"
                       label="Changes to show"
                       selection="single"
                       side="bottom"
                       wide={numbered}
-                      trigger={<>
-                        <span className="tm-review__scope-label">{model.scopeChoices.find((choice) => sameScope(choice.scope, scope))?.label ?? 'All changes'}</span>
-                        <Icon name="chevron-down" size={13} />
-                      </>}
+                      trigger={model.scopeChoices.find((choice) => sameScope(choice.scope, scope))?.label ?? 'All changes'}
                       items={scopeItems}
                     />
                     {/* While a commit is read, the next and previous ones are a step away; after the menu, so they never move. */}
@@ -214,7 +211,6 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                       </span>
                     ) : null}
                     <ActionMenu
-                      className="tm-review__view"
                       label="View options"
                       tooltip="View"
                       side="bottom"

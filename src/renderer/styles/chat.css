@@ -20,8 +20,9 @@
 .tm-chat[data-kind='preview'] .tm-chat__thread { padding-top: 20px; }
 .tm-chat[data-new] { justify-content: center; padding-bottom: 12vh; }
 .tm-chat[data-new] .tm-chat__scroll { display: none; }
-/* The field stands in the middle here, with its space below it. */
-.tm-chat[data-new] .tm-chat-menu { top: calc(100% + 6px); bottom: auto; max-height: min(420px, 42vh); }
+/* The words being written keep the field; the menu stands over it, or under it on an empty page. */
+.tm-chat-suggest { position: absolute; bottom: calc(100% + 6px); left: 0; max-width: 100%; }
+.tm-chat[data-new] .tm-chat-suggest { top: calc(100% + 6px); bottom: auto; max-height: min(420px, 42vh); }
 
 /* What the person wrote */
 .tm-chat-me { display: flex; flex-direction: column; align-items: flex-end; }
@@ -54,8 +55,8 @@
 .tm-message-markdown__code { position: relative; margin-top: 12px; border-radius: var(--r); background: var(--well); overflow: hidden; }
 .tm-message-markdown .tm-message-markdown__code pre { margin: 0; padding: 12px 14px; border-radius: 0; background: none; font: var(--t-help)/var(--lh-code) var(--font-mono); }
 .tm-message-markdown .tm-message-markdown__code pre code { padding: 0; background: none; font-size: inherit; }
-.tm-message-markdown__code > .tm-iconbtn { position: absolute; top: 6px; right: 6px; background-color: var(--well); }
-.tm-message-markdown__code > .tm-iconbtn:hover { background-color: var(--card); }
+/* It stands on the code's own ground, so no code shows through it. */
+.tm-message-markdown__copy { position: absolute; top: 6px; right: 6px; border-radius: var(--r-sm); background: var(--well); }
 .tm-chat .tm-message-markdown hr { height: 0; margin: 24px 0; border: 0; border-top: 1px solid var(--hair); }
 .tm-chat .tm-message-markdown table { width: 100%; font-size: var(--t-body); line-height: var(--lh-body); }
 .tm-chat .tm-message-markdown :is(th, td) { padding: 8px 16px 8px 0; border-bottom: 0; white-space: nowrap; }
@@ -121,8 +122,6 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-note { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; min-height: var(--h-icon); margin: 0; color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
 .tm-chat-billed { margin: 2px 0 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); text-align: end; }
 .tm-chat-note--under { padding: 6px 14px 0; font-size: var(--t-help); }
-.tm-chat-step { display: inline-flex; align-items: center; gap: 6px; padding: 0; border-radius: var(--r-2xs); color: var(--text-soft); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
-.tm-chat-step:hover { color: var(--text); text-decoration-color: currentColor; }
 .tm-chat-needs { color: var(--waiting-ink); }
 
 /* The end of the page: what is asked, what waits, and the field */
@@ -205,54 +204,9 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-field__note { color: var(--muted); }
 .tm-chat-tools { display: flex; align-items: center; gap: 2px; padding: 4px 8px 8px; }
 .tm-chat-tools__space { flex: 1; min-width: 0; }
-.tm-chat-pick { position: relative; display: flex; min-width: 0; }
-.tm-chat-tool { display: flex; align-items: center; gap: 6px; min-width: 0; height: var(--h-icon); padding: 0 8px; border-radius: var(--r-sm); background: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
-.tm-chat-tool:is(:hover, [aria-expanded='true'], [data-state='open']) { background-color: var(--press); color: var(--text); }
-.tm-chat-tool > svg { flex: none; color: var(--muted); }
-.tm-chat-tool__words { overflow: hidden; text-overflow: ellipsis; }
-.tm-chat-tool__more { color: var(--muted); }
-.tm-chat-tool:is(:hover, [aria-expanded='true']) .tm-chat-tool__more { color: var(--text-soft); }
-.tm-chat-when .tm-iconbtn { width: 20px; min-width: 20px; margin-right: -4px; }
-.tm-chat-send { display: grid; flex: none; place-items: center; width: var(--h-icon); height: var(--h-icon); margin-left: 4px; border-radius: var(--r-sm); background-color: var(--press); color: var(--muted); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
-.tm-chat-send > * { grid-area: 1 / 1; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
-.tm-chat-send__stop { width: 10px; height: 10px; background: currentColor; clip-path: inset(0 round 2.5px); }
-.tm-chat-send:not([data-shows='stop']) > .tm-chat-send__stop,
-.tm-chat-send[data-shows='stop'] > svg { opacity: 0; transform: scale(0.7); }
-.tm-chat-send[data-shows='stop'] { color: var(--text); }
-.tm-chat-send[data-shows='stop']:hover { background-color: var(--edge-raised); }
-.tm-chat-send[data-shows='send']:not([aria-disabled]) { background-color: var(--primary); color: var(--on-primary); }
-.tm-chat-send[data-shows='send']:not([aria-disabled]):hover { background-color: var(--primary-hover); }
+.tm-chat-when { margin-right: -2px; }
 /* One primary button at a time: while the agent asks, it is the card's. */
-.tm-chat__dock:has(.tm-chat-request) .tm-chat-send[data-shows='send']:not([aria-disabled]) { background-color: var(--edge-raised); color: var(--text); }
 
-/* Menus of the field */
-.tm-chat-menu { position: absolute; z-index: var(--layer-menu); bottom: calc(100% + 6px); left: 0; width: 288px; max-width: calc(100vw - 32px); max-height: min(420px, 60vh); padding: 4px; overflow-y: auto; border-radius: var(--r-md); background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); font-size: var(--t-body); line-height: var(--lh-body); }
-.tm-chat-menu--words { left: 0; width: min(420px, 100%); }
-.tm-chat-menu--model { width: 320px; display: flex; flex-direction: column; overflow: hidden; }
-.tm-chat-menu__list { min-height: 0; overflow-y: auto; }
-.tm-chat-menu__find { flex: none; width: 100%; height: var(--h-control); padding: 0 10px; border: 0; outline: none; background: none; color: var(--text); font: inherit; }
-.tm-chat-menu__find::placeholder { color: var(--muted); }
-.tm-chat-menu__group { display: flex; align-items: center; gap: 8px; min-height: var(--h-icon); margin: 0; padding: 0 10px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
-.tm-chat-menu [role='group'] + [role='group'] .tm-chat-menu__group { margin-top: 6px; }
-.tm-chat-menu__group > :first-child { flex: none; }
-.tm-chat-menu__note { min-width: 0; margin-left: auto; overflow: hidden; text-align: end; text-overflow: ellipsis; white-space: nowrap; }
-.tm-chat-menu__fills { margin: 0; padding: 6px 10px 4px; color: var(--muted); font-size: var(--t-help); }
-.tm-chat-option--more { color: var(--muted); }
-.tm-chat-option--more:hover:not(:disabled) { background-color: var(--press); color: var(--text); }
-.tm-chat-menu__none { margin: 0; padding: 4px 10px 8px; color: var(--muted); }
-.tm-chat-option { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-icon); padding: 4px 10px; border-radius: var(--r-xs); color: var(--text); text-align: start; }
-.tm-chat-option[data-active='true'] { background-color: var(--press); }
-.tm-chat-option__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tm-chat-menu--words .tm-chat-option__words { flex: none; max-width: 70%; }
-.tm-chat-option__note { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-align: end; text-overflow: ellipsis; white-space: nowrap; }
-.tm-chat-menu--words .tm-chat-option__note { text-align: start; }
-.tm-chat-option[data-active='true'] .tm-chat-option__note { color: var(--text-soft); }
-.tm-chat-option > svg { flex: none; margin-left: auto; color: var(--muted); }
-.tm-chat-effort { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 8px; padding: 4px 4px 4px 10px; }
-.tm-chat-effort > span { margin-right: auto; color: var(--muted); }
-.tm-chat-effort > button { height: var(--h-compact); padding: 0 6px; white-space: nowrap; border-radius: var(--r-xs); color: var(--text-soft); }
-.tm-chat-effort > button:hover { background-color: var(--hover); color: var(--text); }
-.tm-chat-effort > button[aria-checked='true'] { background-color: var(--press); color: var(--text); }
 
 /* The mark of work: three tiles whose fourth place is free. Its light runs through the words beside it. */
 .tm-mark { position: relative; display: inline-block; flex: none; width: 18px; height: 18px; color: var(--text); transition: color var(--motion-standard) var(--ease-out); }
@@ -303,10 +257,6 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chats__bar > .tm-titlebar__title { margin-left: 4px; }
 .tm-chats__bar > .tm-chats__repo { max-width: 160px; }
 .tm-chats__name { width: min(320px, 40vw); height: var(--h-compact); padding: 0 6px; border: 0; border-radius: var(--r-xs); background: var(--field); color: var(--text); font: inherit; font-size: var(--t-label); }
-.tm-chat-tool--still:hover { background-color: transparent; color: var(--text-soft); }
 /* Finding a chat, over the page. */
 .tm-chat-jump { position: fixed; inset: 0; z-index: var(--layer-modal); background: var(--scrim); }
-.tm-chat-jump > .tm-chat-menu { top: 14%; bottom: auto; left: 50%; display: flex; flex-direction: column; width: min(520px, 100% - 32px); margin-left: calc(min(520px, 100% - 32px) / -2); padding: 6px; overflow: hidden; }
-.tm-chat-jump .tm-chat-menu__find { height: var(--h-bar); font-size: var(--t-read); }
-.tm-chat-jump .tm-chat-option { min-height: var(--h-row); }
-.tm-chat-jump .tm-chat-option__words { flex: none; max-width: 60%; }
+.tm-chat-jump > .tm-menu { position: absolute; top: 14%; left: 50%; width: min(520px, 100% - 32px); margin-left: calc(min(520px, 100% - 32px) / -2); }

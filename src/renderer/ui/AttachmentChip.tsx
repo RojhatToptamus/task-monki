@@ -161,7 +161,7 @@ function AttachmentPreviewDialog({ name, onClose, onOpenChange, children }: {
   return createPortal(<div {...presence} className="tm-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
     <div className="tm-modal__scrim" onClick={onClose} />
     <section ref={ref} tabIndex={-1} className="tm-modal__panel task-attachment-preview">
-      <header className="task-attachment-preview__header"><h3 id={titleId}>{name}</h3><button type="button" className="ghost-button" aria-label="Close preview" onClick={onClose}><CloseIcon /></button></header>
+      <header className="task-attachment-preview__header"><h3 id={titleId}>{name}</h3><button type="button" className="ghost-button button--sm" aria-label="Close preview" onClick={onClose}><CloseIcon /></button></header>
       <div className="task-attachment-preview__content">{children}</div>
     </section>
   </div>, document.body);

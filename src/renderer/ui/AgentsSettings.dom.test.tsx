@@ -13,6 +13,7 @@ import type { TeamRunner } from '../api/hubClient';
 import type { ProgramDownload, ProgramDownloadStates } from '../../shared/programs';
 import { RUNNER_CLAUDE, RUNNER_CODEX } from '../test/runnerIdentity';
 import { AgentsSettings } from './AgentsSettings';
+import { pick } from '../../testSupport/pick';
 
 const THIS_COMPUTER = { kind: 'THIS_COMPUTER' } as const;
 
@@ -142,7 +143,7 @@ describe('Settings › Agents', () => {
     expect(ways(card('Codex'))).toEqual([['ChatGPT plan', true], ['API key', false], ['Codex on this computer', false]]);
     // Not connected, the chosen plan's one step, with the code sign-in its runtime declares beside it as a quiet one.
     expect(card('Codex').getByRole('button', { name: 'Sign in' }).className).toBe('primary-button');
-    expect(card('Codex').getByRole('button', { name: 'Use a code instead' }).className).toBe('ghost-button');
+    expect(card('Codex').getByRole('button', { name: 'Use a code instead' }).className).toBe('ghost-button button--sm');
     expect(card('Codex').getByRole('switch', { name: 'Codex' }).getAttribute('aria-checked')).toBe('true');
     expect(ways(card('Claude')).map(([name]) => name)).toEqual(['Claude plan', 'API key', 'Claude on this computer']);
     expect(card('Claude').getByRole('button', { name: 'Sign in' })).toBeTruthy();
@@ -308,8 +309,8 @@ describe('Settings › Agents', () => {
     const host = thisComputer([CODEX_LOGIN, OPENAI_KEY, CHATGPT]);
     render(<AgentsSettings local={host.local({ runtimes: [restarting], settings: { runtimeOptions: { codex: { webSearch: 'cached' } } } })} />);
     const codex = await cardShown('Codex');
-    expect((codex.getByRole('combobox', { name: 'Internet access' }) as HTMLSelectElement).value).toBe('cached');
-    fireEvent.change(codex.getByRole('combobox', { name: 'Internet access' }), { target: { value: 'live' } });
+    expect(codex.getByRole('combobox', { name: 'Internet access' }).textContent).toBe('Cached search');
+    await pick(codex.getByRole('combobox', { name: 'Internet access' }), /^Live/u);
     fireEvent.click(codex.getByRole('switch', { name: 'MCP servers' }));
     await waitFor(() => expect(host.onSetAppSettings.mock.calls).toEqual([
       [{ runtimeOptions: { codex: { webSearch: 'live' } } }], [{ runtimeOptions: { codex: { mcpServers: 'on' } } }]

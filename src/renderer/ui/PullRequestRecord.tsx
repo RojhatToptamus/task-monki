@@ -35,7 +35,7 @@ export function PullRequestRefresh({ updated, reason, describedBy, disabled, sta
       {why ? <span id={reasonId} className="tm-prstatus__refreshtext" title={why}>{why}</span>
         : updated ? <span className="tm-prstatus__refreshtext">{updated}</span> : null}
       <Tooltip label={`Refresh ${noun}`}>
-        <button type="button" className="tm-prstatus__refresh" disabled={held} aria-busy={state?.busy || undefined} aria-label={`Refresh ${noun}`}
+        <button type="button" className="tm-iconbtn tm-iconbtn--sm" disabled={held} aria-busy={state?.busy || undefined} aria-label={`Refresh ${noun}`}
           aria-describedby={why ? reasonId : held ? describedBy : undefined} onClick={onRefresh}>
           <Icon name="again" size={13} />
         </button>
@@ -128,7 +128,7 @@ export function PullRequestRecord({
                   {/* A person who reviewed can be asked again; one already asked, or an app, cannot. */}
                   {onAskAgain && !reviewer.waiting && !reviewer.bot ? (
                     <Tooltip label={askHeld ?? `Ask ${reviewer.name} to review again`}>
-                      <button type="button" className="tm-iconbtn tm-prrecord__iconbtn tm-prrecord__ask" aria-label={`Ask ${reviewer.name} to review again`}
+                      <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-prrecord__ask" aria-label={`Ask ${reviewer.name} to review again`}
                         disabled={!ask.state(reviewer.name).busy && (Boolean(ask.running) || Boolean(askHeld))} aria-busy={ask.state(reviewer.name).busy || undefined}
                         onClick={() => void ask.run(() => onAskAgain(reviewer.name), reviewer.name)}>
                         <Icon name="again" size={13} />
@@ -145,7 +145,7 @@ export function PullRequestRecord({
         ) : null}
         {view.threads ? (
           <PropRow label="Threads" value={view.threads.unresolved > 0 ? (
-            <button type="button" className="tm-osection__link tm-prrecord__link" onClick={onOpenThreads}>{view.threads.word}</button>
+            <button type="button" className="link-button" onClick={onOpenThreads}>{view.threads.word}</button>
           ) : (
             <span className="tm-prrecord__word">{view.threads.word}</span>
           )} />
@@ -206,7 +206,7 @@ function CheckRow({ check }: { check: PullRequestRecordCheckRow }) {
       {check.duration ? <span className="tm-prrecord__duration">{check.duration}</span> : null}
       {check.link ? (
         <Tooltip label={`Open ${check.name}`}>
-          <a className="tm-iconbtn tm-prrecord__iconbtn" href={check.link} target="_blank" rel="noreferrer" aria-label={`Open ${check.name}`}>
+          <a className="tm-iconbtn tm-iconbtn--sm" href={check.link} target="_blank" rel="noreferrer" aria-label={`Open ${check.name}`}>
             <Icon name="outside" size={13} />
           </a>
         </Tooltip>
@@ -261,7 +261,7 @@ export function FailingChecks({
               </button>
               {check.link ? (
                 <Tooltip label={`Open ${check.name}`}>
-                  <a className="tm-iconbtn tm-prrecord__iconbtn" href={check.link} target="_blank" rel="noreferrer" aria-label={`Open ${check.name}`}>
+                  <a className="tm-iconbtn tm-iconbtn--sm" href={check.link} target="_blank" rel="noreferrer" aria-label={`Open ${check.name}`}>
                     <Icon name="outside" size={13} />
                   </a>
                 </Tooltip>
