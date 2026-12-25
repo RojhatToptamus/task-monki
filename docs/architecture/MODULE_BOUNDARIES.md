@@ -55,14 +55,16 @@ main.tsx ─> Renderer platform (api/platform) ─> Renderer API
   `AppProviders`. Every task opens in
   `TaskPage` with `(hostId, taskId)`; its actions live beside it
   (`useTaskActions`), bound to that host's client, and reach the app only
-  through `onEffect`. One function, `boardTasks`, builds the board.
+  through `onEffect`. One function, `boardTasks`, builds the board. Every chat uses the
+  parts in `src/renderer/ui/chat`; a page gives them a `ChatHost`, which
+  `chatHostBinding.ts` binds to This computer or to a hub.
   Availability comes from a capability being present, host facts, the
   person's rights and the task's state, never from which platform shows it.
 - `src/renderer/ui/local` is This computer's workspace (`LocalWorkspaceRoot`),
   in its own chunk that `LocalWorkspaceLoader` loads only when the platform
   has `local`: its board snapshot, settings,
   runtimes and tools, software updates and first launch, repositories,
-  Designs and Previews, and its engine's screen. It gives `App` its
+  Chats, Designs and Previews, and its engine's screen. It gives `App` its
   parts (rail items, pages, settings sections, New task's This computer part,
   dialogs), each against This computer's host, and the `LocalWorkspaceContext`
   a task's page on This computer reads; the loader renders the frame in one
@@ -110,6 +112,7 @@ its reason. The check also names a file in `src/core` that the app does not reac
 | Concern | Owner | Notes |
 | --- | --- | --- |
 | Durable task, run, evidence, and workflow truth | `src/core` | Provider output is telemetry until independently verified. |
+| Chats: messages, turns, copies, versions, exchanges | `src/core/chat`, with the pure rules in `src/shared/chat.ts` | The one place that decides when a message goes out. The renderer shows its causes. A provider adapter knows sessions and turns, never a chat's order or pauses. |
 | Provider process/session/turn protocol | `src/core/agent/<provider>` | Keep provider-specific rules local; do not introduce a common adapter base merely to align file shapes. |
 | Application persistence composition | `src/core/storage/sqlite/ApplicationPersistence.ts` | One profile lease, SQLite connection, managed-file owner, and backup/recovery boundary. |
 | Provider composition | `src/core/app/AgentRuntimeComposition.ts` | Wires built-in adapters and scoped routers; provider protocol behavior stays in each adapter. |
@@ -139,9 +142,6 @@ its reason. The check also names a file in `src/core` that the app does not reac
   behavior that depends on state updates, focus, events, or effects. Use seeded
   UI and browser inspection for layout, responsive behavior, visual hierarchy,
   and theme appearance.
-- Static style assertions load the ordered CSS import graph through
-  `src/testSupport/rendererStyles.ts`; they must not inspect only the root
-  import manifest.
 - Name test files for behavior or responsibility. Historical phase numbers do
   not communicate the invariant being protected.
 

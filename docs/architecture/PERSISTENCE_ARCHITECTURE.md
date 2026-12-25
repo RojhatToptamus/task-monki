@@ -305,7 +305,7 @@ id, or unidentified application tables, and leaves it unchanged.
 Where the number is lower than the app's, the desktop app offers **Start fresh**. It
 renames the whole `storage` folder to `storage.older-<time>-<id>` in the profile
 (`ApplicationPersistenceRecovery.setAsideOlderStorage`) and creates a new one. Nothing
-in that folder changes, and this version does not read it. What stands beside
+in that folder changes, and this version does not read it. What stands outside
 `storage` stays in place: connections and their keys, downloads, trees, Preview data
 and the folder of task worktrees. The new database has no record of them.
 

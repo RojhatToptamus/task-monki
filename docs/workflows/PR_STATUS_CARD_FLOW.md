@@ -492,7 +492,6 @@ GitHub delivery current for this task branch."
 ```text
 TaskDetail.onCreateDraftPr
   -> CreateDraftPrModal
-  -> runDeliveryAction(...)
   -> ops.createPullRequest({ taskId, title, baseBranch })
   -> TaskManagerService.createPullRequest(...)
   -> createPullRequestUnlocked(...)
@@ -645,7 +644,6 @@ An explicit retry can create the PR without repeating that push.
 
 ```text
 TaskDetail.onRefresh
-  -> runDeliveryAction(...)
   -> ops.refreshGitHub({ taskId })
   -> TaskManagerService.refreshGitHub(...)
   -> GitHubService.viewPullRequest(...)
@@ -708,7 +706,6 @@ agent each check's link.
 
 ```text
 TaskDetail.investigateFailingChecks
-  -> runDeliveryAction(...)
   -> ops.readPullRequestCheckLogs({ taskId })
   -> buildFailingChecksInvestigationPrompt(view, provider, { entries, boundary })
   -> ops.sendChatMessage({ taskId, chatId: taskId, id, text })
@@ -1444,8 +1441,9 @@ When review is `NOT_RUN` and another task action pauses review actions, the
 `Run review` remains in place, disabled, with the pause reason on
 the `tm-actiontitle` wrapper. Do not replace it with dangling explanatory text.
 
-The delivery `Commit` action uses `runDeliveryAction`, so PR Status and Finish
-pause consistently during local delivery commits.
+The delivery `Commit` action runs as a delivery action of the page
+(`delivery.run`), so PR Status and Finish pause consistently during local delivery
+commits.
 
 ## Board Card Pull Request
 

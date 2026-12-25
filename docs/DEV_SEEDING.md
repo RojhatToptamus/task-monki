@@ -74,8 +74,8 @@ states:
 - imported work: idle with committed and dirty changes, review findings before
   the first coding run, and a moved checkout that needs explicit reconnection
 - agent lifecycle: running, approval, user input with provider choices, a
-  custom choice, and free text, interrupted, runtime lost, ambiguous mutation,
-  stale interaction
+  custom choice, and free text, interrupted, failed, answered without a change,
+  runtime lost, ambiguous mutation, stale interaction
 - agent review: not run, running, passed, needs changes, inconclusive, failed,
   canceled, stale after follow-up, active follow-up
 - delivery without PR: Git not inspected, clean, dirty, conflicted,
@@ -87,7 +87,7 @@ states:
   branch diverged
 - completion policy: `MERGED_AND_VERIFIED` with failing, stale, and passing
   checks, plus `MANUAL` with a merged PR
-- terminal workflow: fork alternative, canceled, archived
+- terminal workflow: a task branched from another, canceled, archived
 - repository and saved-view behavior: global review filtering plus a
   repository-specific view containing a task from the secondary checkout
 - preview: missing recipe, approval required, preparing, ready, failed, stale,

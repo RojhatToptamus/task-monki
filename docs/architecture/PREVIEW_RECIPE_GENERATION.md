@@ -66,8 +66,7 @@ Before proposing a backend connection, the agent asks whether to use an external
 
 Questions use each runtime's native structured question tool (Codex
 `request_user_input`, ACP form elicitation). They arrive as
-`USER_INPUT` interaction requests and are answered in the chat; a pending question
-opens the panel.
+`USER_INPUT` interaction requests and are answered in the chat.
 
 ## App-owned tools
 
