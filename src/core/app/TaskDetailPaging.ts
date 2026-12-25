@@ -14,7 +14,7 @@ export interface TaskDetailPageOptions {
   taskEvents?: number;
 }
 
-const DEFAULT_RUNS = 5;
+const DEFAULT_RUNS = 12;
 const DEFAULT_MAX_BYTES = 1024 * 1024;
 const DEFAULT_TASK_EVENTS = 200;
 /** Task-level events the task page reads its state from, kept on every page whatever their age. */

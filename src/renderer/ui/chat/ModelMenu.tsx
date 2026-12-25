@@ -13,7 +13,7 @@ import { recentModels, rememberModel } from './recentModels';
  * The agent, its model and its effort in one control. A short list needs no search box: typing
  * filters it. A longer one gets the box and the models used last on top.
  */
-export function ModelMenu({ agents, settings, onChange, open, onOpenChange, withEffort = true, disabled = false }: {
+export function ModelMenu({ agents, settings, onChange, open, onOpenChange, withEffort = true, disabled = false, fills }: {
   agents: ChatAgents;
   settings: AgentExecutionSettings & { runtimeId: string };
   onChange(settings: AgentExecutionSettings): void;
@@ -21,6 +21,8 @@ export function ModelMenu({ agents, settings, onChange, open, onOpenChange, with
   onOpenChange(open: boolean): void;
   withEffort?: boolean;
   disabled?: boolean;
+  /** How much of the model's context the chat fills, in percent. */
+  fills?: number;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const presence = usePresence(open);
@@ -39,7 +41,7 @@ export function ModelMenu({ agents, settings, onChange, open, onOpenChange, with
         <ChevronDown size={13} aria-hidden="true" />
       </button>
       {presence.mounted ? (
-        <ModelList {...presence.props} agents={agents} settings={settings} withEffort={withEffort} trigger={trigger}
+        <ModelList {...presence.props} agents={agents} settings={settings} withEffort={withEffort} fills={fills} trigger={trigger}
           onChange={(next) => {
             rememberModel({ runtimeId: next.runtimeId!, model: next.model!, ...(next.modelProvider ? { modelProvider: next.modelProvider } : {}) });
             onChange(next);
@@ -49,10 +51,11 @@ export function ModelMenu({ agents, settings, onChange, open, onOpenChange, with
   );
 }
 
-function ModelList({ agents, settings, withEffort, trigger, onChange, onClose, ...presence }: {
+function ModelList({ agents, settings, withEffort, fills, trigger, onChange, onClose, ...presence }: {
   agents: ChatAgents;
   settings: AgentExecutionSettings & { runtimeId: string };
   withEffort: boolean;
+  fills?: number;
   trigger: React.RefObject<HTMLButtonElement | null>;
   onChange(settings: AgentExecutionSettings): void;
   onClose(focus: boolean): void;
@@ -150,6 +153,7 @@ function ModelList({ agents, settings, withEffort, trigger, onChange, onClose, .
       {withEffort && efforts.length > 1 ? (
         <EffortChoice efforts={efforts} value={settings.reasoningEffort} onChange={(reasoningEffort) => onChange({ ...settings, reasoningEffort })} />
       ) : null}
+      {fills !== undefined ? <p className="tm-chat-menu__fills">This chat fills {fills}% of the model’s context</p> : null}
     </div>
   );
 }

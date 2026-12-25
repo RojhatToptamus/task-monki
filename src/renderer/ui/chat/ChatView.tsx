@@ -4,11 +4,12 @@ import { carriedSettings, type AskSubject, type ChatMessage, type ChatWaitCause 
 import type { AgentExecutionSettings, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { agentName, chosenSettings } from '../../model/chat/chatAgents';
-import { chatThread, type ChatRecords, type ChatThread } from '../../model/chat/chatThread';
+import { chatThread, contextShare, type ChatRecords, type ChatThread } from '../../model/chat/chatThread';
 import { MarkdownFiles } from '../MessageMarkdown';
 import { Tooltip } from '../Tooltip';
 import { useLiveOutput } from '../liveOutputContext';
 import type { ChatHost, GoingBack } from './chatHost';
+import { ChatFind } from './ChatFind';
 import { ChatField, type ChatFieldHandle, type FieldMessage } from './ChatField';
 import { ChatContext, type ChatViewContext } from './chatContext';
 import { AsideNote, ChatTurnView, PersonMessage } from './ChatTurnView';
@@ -16,6 +17,10 @@ import { ChatTray, GoingBackStrip, KeptMessages } from './ChatTray';
 import { questionInField, RequestCard } from './RequestCard';
 import { useChatStep } from './useChatStep';
 import { useThreadScroll } from './useThreadScroll';
+
+function isFindKey(event: globalThis.KeyboardEvent): boolean {
+  return (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';
+}
 
 /** Two presses of Escape within this time stop the agent. */
 const ESCAPE_TWICE_MS = 600;
@@ -229,8 +234,31 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     return () => window.clearTimeout(timer);
   }, [stopping]);
 
+  const [finding, setFinding] = useState(false);
+  const find = useCallback(() => setFinding(true), []);
+  // The page's main chat takes the key where nothing holds the focus; a side chat only its own.
+  useEffect(() => {
+    if (!main) return undefined;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!isFindKey(event) || event.defaultPrevented || document.activeElement !== document.body) return;
+      event.preventDefault();
+      find();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [find, main]);
+  const stopFinding = () => {
+    setFinding(false);
+    field.current?.focus();
+  };
+
   const escapeAt = useRef(0);
   const onKeyDown = (event: React.KeyboardEvent) => {
+    if (isFindKey(event.nativeEvent)) {
+      event.preventDefault();
+      find();
+      return;
+    }
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     if (back || editing) {
       // Taken here, so a side chat does not close under the words.
@@ -247,11 +275,13 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const from = back ? thread.blocks.findIndex((block) => (block.kind === 'turn' ? block.turn.message?.id : block.key) === back.message.id) : -1;
   const lastTurnKey = [...thread.blocks].reverse().find((block) => block.kind === 'turn')?.key;
   const question = questionInField(thread.requests) !== undefined;
+  const fills = contextShare(detail, chatId);
   const lastWords = [...detail.chatMessages].filter((message) => message.chatId === chatId && !message.sender && !message.setAside).sort((left, right) => right.order - left.order)[0]?.text;
   return (
     <ChatContext.Provider value={context}>
       <MarkdownFiles.Provider value={host.openFile}>
         <div className="tm-chat" onKeyDown={onKeyDown} data-kind={chat.kind.toLowerCase()}>
+          {finding ? <ChatFind thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
           <div ref={scroller} className="tm-chat__scroll" tabIndex={0} role="region" aria-label={props.label} data-at-end={atEnd}>
             <div ref={content} className="tm-chat__thread">
               {props.earlier?.loading ? <p className="tm-chat-note">Reading earlier messages</p> : null}
@@ -297,7 +327,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                 {writing ? (
                   <ChatField ref={field} host={host} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
                     placeholder={question ? 'Or write your own answer' : main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat'}
-                    settings={settings} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
+                    settings={settings} {...(fills !== undefined ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
                     {...(detail.chatDrafts[chatId] ? { draftFiles: detail.chatDrafts[chatId] } : {})}
                     working={thread.working} choosesWhen={thread.working && !back && !editing && thread.requests.length === 0} agent={agent}
                     withAccess={main && task.kind !== 'TALK'} withEffort={main}

@@ -66,7 +66,8 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
   if (message.sender) {
     return (
       <div className="tm-chat-from">
-        <h3 className="tm-chat-from__name">{message.sender.title}</h3>
+        <h3 className="tm-chat-from__name">{host.openChat
+          ? <button type="button" className="tm-chat-step" onClick={() => host.openChat!(message.sender!.chatId)}>{message.sender.title}</button> : message.sender.title}</h3>
         <MessageMarkdown text={message.text} />
       </div>
     );

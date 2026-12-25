@@ -50,6 +50,8 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   working: boolean;
   /** The agent works and takes messages, so there is a choice of when. */
   choosesWhen: boolean;
+  /** How much of the model's context the chat fills, in percent. */
+  fills?: number;
   agent: string;
   withAccess: boolean;
   withEffort?: boolean;
@@ -212,7 +214,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
           </Tooltip>
         </> : null}
         {props.before}
-        {host.agents ? <ModelMenu agents={host.agents} settings={settings} onChange={props.onSettings} open={models} onOpenChange={setModels} withEffort={props.withEffort} /> : null}
+        {host.agents ? <ModelMenu agents={host.agents} settings={settings} onChange={props.onSettings} open={models} onOpenChange={setModels} withEffort={props.withEffort} fills={props.fills} /> : null}
         {access.length > 1 ? (
           <ActionMenu className="tm-chat-access" triggerClassName="tm-chat-tool" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
             trigger={<><span className="tm-chat-tool__words">{access.find((choice) => choice.selected)?.label ?? 'Own access'}</span><ChevronDown size={13} aria-hidden="true" /></>}

@@ -1,5 +1,5 @@
 import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
-import type { InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
+import type { AgentUsageSnapshotRecord, InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
 import type { ConnectionBilling } from '../../../shared/connections';
 import { startersOf } from '../../../shared/turnOwners';
 import { turnFailure, type TurnFailure } from '../../../shared/turnFailure';
@@ -19,7 +19,8 @@ export type ChatBlock =
 
 /** What a chat's page reads of its task. */
 export type ChatRecords = Pick<TaskDetailSnapshot,
-  'task' | 'chats' | 'chatMessages' | 'chatDrafts' | 'runs' | 'agentItems' | 'agentPlanRevisions' | 'agentSessions' | 'interactionRequests' | 'attachments' | 'worktrees' | 'events'>;
+  'task' | 'chats' | 'chatMessages' | 'chatDrafts' | 'runs' | 'agentItems' | 'agentPlanRevisions' | 'agentSessions' | 'interactionRequests' | 'attachments' | 'worktrees' | 'events'> &
+  Partial<Pick<TaskDetailSnapshot, 'agentUsageSnapshots'>>;
 
 export interface ChatTurn {
   run: RunRecord;
@@ -129,6 +130,18 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
     ...(last ? { turn: last } : {}),
     working: Boolean(active) || loose.some((message) => message.state === 'WAITING')
   };
+}
+
+/** How much of its model's context a chat fills, in percent, as its agent said last; undefined where it does not say. */
+export function contextShare(detail: ChatRecords, chatId: string): number | undefined {
+  const sessionId = detail.runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT')
+    .reduce<RunRecord | undefined>((last, run) => (!last || run.startedAt > last.startedAt ? run : last), undefined)?.sessionId;
+  const usage = detail.agentUsageSnapshots?.filter((item) => item.sessionId === sessionId && item.modelContextWindow)
+    .reduce<AgentUsageSnapshotRecord | undefined>((last, item) => (!last || item.observedAt >= last.observedAt ? item : last), undefined);
+  if (!usage) return undefined;
+  // An agent that reports each turn on its own names the last one; one that reports the context alone names it as the total.
+  const used = usage.last.totalTokens || usage.total.totalTokens;
+  return Math.min(100, Math.round((used / usage.modelContextWindow!) * 100));
 }
 
 const NO_WORDS: readonly LiveMessage[] = [];

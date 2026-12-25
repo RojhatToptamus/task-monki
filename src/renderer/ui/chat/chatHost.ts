@@ -78,6 +78,8 @@ export interface ChatHost {
   /** The unsent words of a chat as the person left them, and keeping them. */
   draft(chatId: string): { text: string; error?: string };
   onDraft(chatId: string, text: string): void;
+  /** Shows another chat of this host, by its task. */
+  openChat?(taskId: string): void;
   update(change: Of<UpdateChatRequest>): Promise<void>;
   removeChat(chatId: string): Promise<void>;
   /** Why messages wait for something this page cannot see, such as the agents of other tasks. */

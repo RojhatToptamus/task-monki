@@ -46,7 +46,7 @@ describe('paged task detail', () => {
     // Run 2 reviewed the worktree as git-3 recorded it; ten turns and a walkthrough later, it is still the review.
     task.task = { ...task.task, projection: { agentReview: { status: 'STALE', runId: 'run-2', reviewedGitSnapshotId: 'git-3' } } } as never;
     task.artifacts = [{ id: 'walkthrough', runId: 'run-2', kind: 'review-walkthrough' }, { id: 'old-output', runId: 'run-1', kind: 'agent-final' }] as never;
-    for (const page of [pageTaskDetail(task), pageTaskDetail(task, { beforeRunId: 'run-7' })]) {
+    for (const page of [pageTaskDetail(task, { runs: 5 }), pageTaskDetail(task, { beforeRunId: 'run-7', runs: 5 })]) {
       expect(ids(page.detail.runs)).toContain('run-2');
       expect(ids(page.detail.artifacts)).toEqual(['walkthrough']);
       expect(ids(page.detail.gitSnapshots)).toContain('git-3');
@@ -69,7 +69,7 @@ describe('paged task detail', () => {
     const newer = Array.from({ length: 300 }, (_, index) => ({ id: `newer-${index}`, type: 'TASK_UPDATED' }));
     task.events = [{ id: 'replied', type: 'PR_REPLIES_POSTED' }, ...task.events.filter((event) => event.runId), ...newer] as never;
 
-    const latest = pageTaskDetail(task);
+    const latest = pageTaskDetail(task, { runs: 5 });
     expect(ids(latest.detail.runs)).toEqual(expect.arrayContaining(['run-1', 'run-3', 'run-0']));
     expect(ids(latest.detail.chatMessages)).toEqual(['held-message', 'refused-message', 'review-request']);
     expect(ids(latest.detail.events)).toContain('replied');
@@ -78,7 +78,7 @@ describe('paged task detail', () => {
 
   it('holds whole runs, newest first, with what was recorded for them, and walks back to the first run', () => {
     const task = taskWith(12, 3);
-    const latest = pageTaskDetail(task);
+    const latest = pageTaskDetail(task, { runs: 5 });
     expect(ids(latest.detail.runs).sort()).toEqual(['run-10', 'run-11', 'run-7', 'run-8', 'run-9']);
     expect(latest.detail.agentItems).toHaveLength(15);
     expect(new Set(latest.detail.agentItems.map((item) => item.runId))).toEqual(new Set(ids(latest.detail.runs)));
@@ -92,7 +92,7 @@ describe('paged task detail', () => {
     const seen = new Set(ids(latest.detail.runs));
     let cursor = latest.paging.olderBeforeRunId;
     while (cursor) {
-      const page = pageTaskDetail(task, { beforeRunId: cursor });
+      const page = pageTaskDetail(task, { beforeRunId: cursor, runs: 5 });
       for (const run of page.detail.runs) {
         expect(seen.has(run.id)).toBe(false);
         seen.add(run.id);

@@ -119,6 +119,7 @@ export function localChatHost(input: {
     readAttachment: (attachmentId) => ops.readTaskAttachment({ attachmentId }),
     readArtifact: (artifactId) => ops.readArtifact({ taskId, artifactId }),
     readTurnDiff: async (runId) => (await ops.readTurnDiff({ taskId, runId })).diff,
+    openChat: input.openChat,
     ...(input.openFile ? { openFile: input.openFile } : {}),
     ...(input.signIn ? { signIn: input.signIn } : {}),
     suggest: {

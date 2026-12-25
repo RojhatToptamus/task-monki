@@ -9,6 +9,8 @@ import { ChatField } from './ChatField';
 
 const LAST_REPOSITORY = 'task-monki.new-chat.repository';
 const DRAFT = 'task-monki.new-chat.draft';
+/** What each repository's last chat began with: the next one begins so too. */
+const LAST_SETTINGS = 'task-monki.new-chat.settings';
 
 /** One field: the repository, the agent and the words. The agent reads and answers; a task can come of it later. */
 export function NewChat({ client, repositories, agents, defaultSettings, onStarted }: {
@@ -27,7 +29,9 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
   const [id] = useState(() => crypto.randomUUID());
   const words = useRef(text);
   words.current = text;
-  const settings = chosenSettings({ ...(choice ? { choice } : {}), task: defaultSettings, runtimeId: defaultSettings.runtimeId ?? 'codex' });
+  const [last] = useState(lastSettings);
+  const used = repository ? last[repository.id] : undefined;
+  const settings = chosenSettings({ ...(choice ?? used ? { choice: choice ?? used } : {}), task: defaultSettings, runtimeId: defaultSettings.runtimeId ?? 'codex' });
   const host = useMemo<ChatHost>(() => ({
     taskId: id,
     ...(agents ? { agents } : {}),
@@ -68,6 +72,8 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
                 ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {})
               });
               keep(DRAFT, '');
+              const { runtimeId, model, modelProvider, reasoningEffort } = settings;
+              keep(LAST_SETTINGS, JSON.stringify({ ...lastSettings(), [repository.id]: { runtimeId, model, modelProvider, reasoningEffort } }));
               onStarted(taskId);
             }}
             onStop={() => undefined} />
@@ -75,6 +81,15 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
       </div>
     </div>
   );
+}
+
+function lastSettings(): Record<string, AgentExecutionSettings | undefined> {
+  try {
+    const kept = JSON.parse(stored(LAST_SETTINGS) ?? '{}') as unknown;
+    return kept && typeof kept === 'object' && !Array.isArray(kept) ? kept as Record<string, AgentExecutionSettings> : {};
+  } catch {
+    return {};
+  }
 }
 
 function stored(key: string): string | undefined {
