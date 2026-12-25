@@ -83,6 +83,11 @@ export interface AgentOption {
   browserDev: boolean;
 }
 
+/** Each agent's name. A page without a list of the agents, such as a task on a runner, reads it here too. */
+export const AGENT_NAMES: Readonly<Record<AgentRuntimeId, string>> = {
+  codex: 'Codex', 'claude-agent-acp': 'Claude', opencode: 'OpenCode', 'grok-acp': 'Grok', 'antigravity-acp': 'Antigravity'
+};
+
 export interface AgentRuntimeDescriptor {
   id: AgentRuntimeId;
   /** The agent's name, the only one a person reads: "Codex", "Claude". */

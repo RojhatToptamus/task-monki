@@ -103,7 +103,6 @@ function findingSubject(detail: TaskDetailSnapshot, subject: Extract<AskSubject,
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const SUBJECT_TEXT_MAX_LENGTH = 1_000;
-const SUBJECT_LINE_MAX = 10_000_000;
 
 /**
  * A subject checked for shape; whether a finding, a walkthrough section or a thread
@@ -122,7 +121,7 @@ export function askSubject(value: unknown): AskSubject | undefined {
   const line = (key: string, required: boolean) => {
     const item = record[key];
     if (item === undefined && !required) return undefined;
-    if (typeof item !== 'number' || !Number.isInteger(item) || item < 1 || item > SUBJECT_LINE_MAX) throw invalid();
+    if (typeof item !== 'number' || !Number.isSafeInteger(item) || item < 1) throw invalid();
     return item;
   };
   const uuid = (key: string) => {

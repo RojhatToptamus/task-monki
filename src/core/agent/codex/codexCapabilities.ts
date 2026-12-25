@@ -1,4 +1,5 @@
 import {
+  AGENT_NAMES,
   CODEX_RUNTIME_ID,
   type AgentCapability,
   type AgentRuntimeCapabilities,
@@ -107,7 +108,7 @@ export function codexCapabilities(input: {
 
 export const CODEX_RUNTIME_DESCRIPTOR: AgentRuntimeDescriptor = {
   id: CODEX_RUNTIME_ID,
-  displayName: 'Codex',
+  displayName: AGENT_NAMES[CODEX_RUNTIME_ID]!,
   kind: 'APP_SERVER',
   transport: 'STDIO',
   lifecycleScope: 'APPLICATION',

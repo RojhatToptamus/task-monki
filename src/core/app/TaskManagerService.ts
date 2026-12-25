@@ -352,9 +352,9 @@ import { UserFacingError } from '../../shared/userFacingError';
 /** The change index a review was given, without the prompt's text: what its walkthrough is checked against. */
 type ReviewWalkthroughIndex = { status: 'READY'; files: Extract<ReviewChangeIndex, { status: 'READY' }>['files'] } | Extract<ReviewWalkthroughState, { status: 'UNAVAILABLE' }>;
 /** Reviews whose index is kept at once; more run together only past this many. */
+const MAX_KEPT_REVIEW_INDEXES = 8;
 /** How long going back waits for the stopped turn to end. */
 const CHAT_QUIET_WAIT_MS = 30_000;
-const MAX_KEPT_REVIEW_INDEXES = 8;
 /** Why a task on a Local only folder delivers nothing. */
 const LOCAL_ONLY_DELIVERY = 'This repository has no GitHub or GitLab remote.';
 
@@ -801,7 +801,7 @@ export class TaskManagerService {
         void this.chats.read(event.scope.taskId, chatId, messageId).catch(() => undefined);
       }
       // An agent that asks the person gives its place to the next one.
-      if (event.type === 'interaction.updated') void this.chats.pumpAll().catch(() => undefined);
+      if (event.type === 'interaction.updated') void this.chats.pumpAll();
       if (event.type === 'run.terminal' && event.runId) {
         this.trackPostRunEvidence(event.runId);
         void this.designUpdates?.handleRunTerminal(event.runId).catch(() => undefined);
@@ -1191,7 +1191,7 @@ export class TaskManagerService {
     return this.withControlAction(async () => {
       const settings = await this.updateAppSettingsInternal(input);
       // With more places, what waits for one goes out.
-      if (input.concurrentAgents !== undefined) void this.chats.pumpAll().catch(() => undefined);
+      if (input.concurrentAgents !== undefined) void this.chats.pumpAll();
       return settings;
     });
   }

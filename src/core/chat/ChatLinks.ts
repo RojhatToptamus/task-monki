@@ -29,11 +29,10 @@ export interface ChatLinksOptions {
 
 const ASK_WAIT_MS = 10 * 60_000;
 const ASK_LOOK_MS = 500;
+// One answer of a tool stays small enough to read; `before` leads to the page above it.
 const READ_PAGE = 12;
 const READ_ENTRY_LIMIT = 6_000;
 const FACT_ANSWER = 1_200;
-/** Trees of this many other tasks are compared after a turn. */
-const CONFLICT_TASKS = 24;
 
 type Facts = Awaited<ReturnType<SqliteTaskStore['readChatFacts']>>;
 
@@ -196,7 +195,7 @@ export class ChatLinks {
     const mine = await this.options.trees.capture(place.path);
     const myFiles = new Set((await this.options.trees.filesBetween(place.path, place.base, mine)).map((file) => file.path));
     const found: ChatConflict[] = [];
-    const others = this.neighbours(facts, own).filter((task) => ['IN_PROGRESS', 'REVIEW', 'IN_REVIEW'].includes(task.workflowPhase)).slice(0, CONFLICT_TASKS);
+    const others = this.neighbours(facts, own).filter((task) => ['IN_PROGRESS', 'REVIEW', 'IN_REVIEW'].includes(task.workflowPhase));
     for (const other of others) {
       const work = workOf(facts, other);
       if (!work) continue;

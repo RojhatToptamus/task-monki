@@ -134,6 +134,8 @@ export interface HandoverExtent {
   answersTotal: number;
 }
 
+// A handover stands in the new agent's first message, so it leaves most of a small model's memory for the work.
+// The rest is one tool call away: `read_chat`.
 export const HANDOVER_COMMIT_LIMIT = 20;
 const HANDOVER_MESSAGES_LIMIT = 32_000;
 const HANDOVER_LAST_ANSWER_LIMIT = 16_000;

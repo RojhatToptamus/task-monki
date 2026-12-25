@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   CHAT_MESSAGE_MAX_LENGTH,
+  CHAT_REFERENCE_LIMIT,
   CHAT_WAITING_LIMIT,
   chatTitleFrom,
   chatWaitCauses,
@@ -121,6 +122,7 @@ export class ChatService {
     const chatId = input.chatId ?? input.taskId;
     requireUuid(chatId, 'chat');
     const text = messageWords(input.text, Boolean(input.attachmentDraftId || input.attachmentIds?.length));
+    if ((input.references?.length ?? 0) > CHAT_REFERENCE_LIMIT) throw new UserFacingError(`A message can name ${CHAT_REFERENCE_LIMIT} files and chats.`);
     if (input.reviewRequest !== undefined) assertReviewRequestRecord(input.reviewRequest);
     const known = await this.options.store.getChat(input.taskId, chatId);
     if (!known && !input.side) throw new UserFacingError('This chat is gone.');
@@ -307,7 +309,7 @@ export class ChatService {
   /** Closes a side chat for good: its turn ends and its messages go. */
   async remove(input: { taskId: string; chatId: string }): Promise<void> {
     const chat = await this.requireChat(input);
-    await this.stop(input).catch(() => undefined);
+    await this.stop(input).catch((error: unknown) => this.log(chat.id, 'Stop', error));
     await this.options.store.removeChat(input.taskId, chat.id);
     this.changed(input.taskId, chat.id);
   }
@@ -361,7 +363,11 @@ export class ChatService {
   /** Looks again at every chat with waiting messages, the longest waiting first. */
   async pumpAll(): Promise<void> {
     if (this.closed) return;
-    for (const { taskId, chatId } of await this.options.store.listWaitingChats()) this.pump(taskId, chatId);
+    const waiting = await this.options.store.listWaitingChats().catch((error: unknown) => {
+      this.options.log?.(`The chats with waiting messages could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    });
+    for (const { taskId, chatId } of waiting) this.pump(taskId, chatId);
   }
 
   /** Holds what waits, with its cause. */
@@ -538,17 +544,18 @@ export class ChatService {
     } catch (error) {
       // Its end is settled here.
       this.settledTurns.set(chatId, runId);
+      const unsaved = (failed: unknown) => this.log(chatId, 'Saving what became of a message', failed);
       if (error instanceof ChatStartDeferred) {
-        await this.putBack(message, error.pause, error.pause?.cause === 'STOPPED' ? entry.stoppedAt : undefined).catch(() => undefined);
+        await this.putBack(message, error.pause, error.pause?.cause === 'STOPPED' ? entry.stoppedAt : undefined).catch(unsaved);
         return false;
       }
       if (entry.stoppedAt && !await this.options.store.getRun(runId)) {
-        await this.putBack(message, { cause: 'STOPPED', detail: STOPPED_BEFORE_START }, entry.stoppedAt).catch(() => undefined);
+        await this.putBack(message, { cause: 'STOPPED', detail: STOPPED_BEFORE_START }, entry.stoppedAt).catch(unsaved);
         return false;
       }
       const detail = error instanceof Error ? error.message : String(error);
-      await this.change(message, { state: error instanceof ChatDeliveryUnknown ? 'NOT_KNOWN' : 'NOT_SENT', detail }).catch(() => undefined);
-      await this.pause(taskId, chatId, { cause: 'FAILED', detail }).catch(() => undefined);
+      await this.change(message, { state: error instanceof ChatDeliveryUnknown ? 'NOT_KNOWN' : 'NOT_SENT', detail }).catch(unsaved);
+      await this.pause(taskId, chatId, { cause: 'FAILED', detail }).catch(unsaved);
       return false;
     } finally {
       this.starting.delete(chatId);

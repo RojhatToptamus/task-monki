@@ -3,6 +3,7 @@ import { appBlock, newestWithin } from '../chat/chatPrompts';
 import { readChatConversation } from '../chat/chatConversation';
 import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
 
+/** Room for a long chat's words beside the diff that a review reads. */
 const USER_CONTEXT_LIMIT = 64_000;
 
 /**

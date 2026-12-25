@@ -7136,7 +7136,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   private taskMonkiClientToolName(run: RunRecord, toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>): string | undefined {
     const toolSet = clientToolSetForMode(run.mode);
-    return toolSet ? taskMonkiClientToolName(this.descriptor.id, toolCall, toolSet) : undefined;
+    return toolSet ? taskMonkiClientToolName(this.profile, toolCall, toolSet) : undefined;
   }
 
   private async revokeDesignToolGrant(run: RunRecord): Promise<void> {
@@ -7688,43 +7688,22 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 }
 
-/**
- * The Task Monki tool an ACP tool call names, if any. Each agent spells MCP tool titles its own
- * way; only exact matches on the set's server name and a tool it defines count.
- */
-export function taskMonkiClientToolName(
-  runtimeId: string,
+/** The Task Monki tool that an ACP tool call names, if any: an exact match on the set's server and a tool it defines. */
+function taskMonkiClientToolName(
+  profile: AcpRuntimeProfile,
   toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>,
   toolSet: ClientToolSet
 ): string | undefined {
-  const rawInput = isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined;
-  if (!rawInput) return undefined;
-  const title = toolCall.title?.trim();
-  const claudeCode = isRecord(toolCall._meta?.claudeCode)
-    ? toolCall._meta.claudeCode
+  return isRecord(toolCall.rawInput)
+    ? toolSet.tools.find((tool) => profile.namesClientTool?.(toolCall, toolSet.mcpServerName, tool))
     : undefined;
-  return toolSet.tools.find((tool) => {
-    const grokName = `${toolSet.mcpServerName}__${tool}`;
-    const claudeName = `mcp__${toolSet.mcpServerName}__${tool}`;
-    return (
-      (runtimeId === 'grok-acp' &&
-        title === grokName &&
-        rawInput.tool_name === grokName &&
-        isRecord(rawInput.tool_input)) ||
-      (runtimeId === 'claude-agent-acp' &&
-        (title === claudeName || title === `${toolSet.mcpServerName}: ${tool}`) &&
-        claudeCode?.toolName === claudeName) ||
-      // OpenCode titles a command by its text and an edit by its path, so the title alone proves nothing.
-      (runtimeId === 'opencode' && toolCall.kind === 'other' && title === `${toolSet.mcpServerName}_${tool}`)
-    );
-  });
 }
 
 export function isTaskMonkiInspectDesignToolCall(
-  runtimeId: string,
+  profile: AcpRuntimeProfile,
   toolCall: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>
 ): boolean {
-  return taskMonkiClientToolName(runtimeId, toolCall, DESIGN_CLIENT_TOOLS) === INSPECT_DESIGN_TOOL_NAME;
+  return taskMonkiClientToolName(profile, toolCall, DESIGN_CLIENT_TOOLS) === INSPECT_DESIGN_TOOL_NAME;
 }
 
 function acpRuntimeDiagnostics(authenticationAdvertised: boolean): AgentRuntimeDiagnostic[] {

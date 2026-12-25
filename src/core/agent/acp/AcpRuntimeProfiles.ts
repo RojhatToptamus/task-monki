@@ -1,13 +1,15 @@
 import { PREVIEW_AGENT_EXTENSION } from '../../../shared/agentExecutionSupport';
 import type { ConnectionKind } from '../../../shared/connections';
 import { claudeAccountOfStatus, grokAccountOfModels, type AcpConnectionAccount } from './AcpConnectionAccounts';
-import type {
-  AgentCapability,
-  AgentModel,
-  AgentRuntimeCapabilities,
-  AgentRuntimeDescriptor,
-  AgentRuntimeId
+import {
+  AGENT_NAMES,
+  type AgentCapability,
+  type AgentModel,
+  type AgentRuntimeCapabilities,
+  type AgentRuntimeDescriptor,
+  type AgentRuntimeId
 } from '../../../shared/agent';
+import type { AcpToolCallUpdate } from './AcpProtocol';
 import {
   OPENCODE_ASKING_MODE,
   OPENCODE_ENVIRONMENT,
@@ -106,6 +108,8 @@ export interface AcpRuntimeProfile {
   copiesSessions?: true;
   /** For tasks alone: neither Design nor the Preview agent runs on it. */
   tasksOnly?: true;
+  /** Whether a call with input is `tool` of the MCP server `server`, by the exact names that this agent gives such a call. */
+  namesClientTool?(call: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>, server: string, tool: string): boolean;
   /** A prompt that starts with one of its slash commands ends its turn before the command's work: each is sent as plain words. */
   slashCommandsOutliveTurn?: true;
   /** For an agent with its own login alone: its command that ends with 0 where the person is signed in, and the one that signs in. */
@@ -191,11 +195,10 @@ const OWN_LOGIN_ONLY: AgentRuntimeDescriptor['ways'] = [{ kind: 'system', way: '
 
 const descriptor = (
   id: AgentRuntimeId,
-  displayName: string,
   declared: Pick<AgentRuntimeDescriptor, 'billing' | 'ways' | 'options'> = { ways: OWN_LOGIN_ONLY }
 ): AgentRuntimeDescriptor => ({
   id,
-  displayName,
+  displayName: AGENT_NAMES[id]!,
   kind: 'ACP_AGENT',
   transport: 'STDIO',
   lifecycleScope: 'APPLICATION',
@@ -231,7 +234,11 @@ export const GROK_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
 };
 
 export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('grok-acp', 'Grok', {
+  namesClientTool: ({ title, rawInput }, server, tool) => {
+    const input = rawInput as { tool_name?: unknown; tool_input?: unknown };
+    return title?.trim() === `${server}__${tool}` && input.tool_name === `${server}__${tool}` && typeof input.tool_input === 'object' && input.tool_input !== null;
+  },
+  descriptor: descriptor('grok-acp', {
     billing: { provider: 'xAI', plan: 'SuperGrok' },
     ways: [
       { kind: 'grok-plan', way: 'PLAN', signIn: ['BROWSER'] },
@@ -351,7 +358,10 @@ export const CLAUDE_CODE_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
 };
 
 export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('claude-agent-acp', 'Claude', {
+  namesClientTool: ({ title, _meta }, server, tool) =>
+    [`mcp__${server}__${tool}`, `${server}: ${tool}`].includes(title?.trim() ?? '') &&
+    (_meta?.claudeCode as { toolName?: unknown } | undefined)?.toolName === `mcp__${server}__${tool}`,
+  descriptor: descriptor('claude-agent-acp', {
     billing: { provider: 'Anthropic', plan: 'Claude' },
     ways: [
       { kind: 'claude-plan', way: 'PLAN', signIn: ['BROWSER'] },
@@ -455,7 +465,7 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
  * person's deny rules are not read there either, so it has no mode that answers for the person.
  */
 export const ANTIGRAVITY_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('antigravity-acp', 'Antigravity'),
+  descriptor: descriptor('antigravity-acp'),
   executableEnvironmentKey: 'TASK_MONKI_ANTIGRAVITY_BIN',
   executableCandidates: ['agy'],
   argv: ['acp', '--cli_dir_name', 'task-monki'],
@@ -492,7 +502,9 @@ export const ANTIGRAVITY_ACP_PROFILE: AcpRuntimeProfile = {
  * which its agents' own rules follow.
  */
 export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('opencode', 'OpenCode', { ways: OWN_LOGIN_ONLY }),
+  // It titles a command by its text and an edit by its path, so the title alone proves nothing.
+  namesClientTool: ({ title, kind }, server, tool) => kind === 'other' && title?.trim() === `${server}_${tool}`,
+  descriptor: descriptor('opencode', { ways: OWN_LOGIN_ONLY }),
   executableEnvironmentKey: 'TASK_MONKI_OPENCODE_BIN',
   executableCandidates: ['opencode'],
   argv: ['acp'],

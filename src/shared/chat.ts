@@ -175,8 +175,11 @@ export interface ChatMessage extends MessageAttachments {
   updatedAt: string;
 }
 
+/** Longer words are a file: an agent reads a file in parts, and a message only as a whole. */
 export const CHAT_MESSAGE_MAX_LENGTH = 200_000;
+/** Agents write to chats too, so a chat that nobody reads must not grow without end. */
 export const CHAT_WAITING_LIMIT = 50;
+/** Each stands as a block of text in the message. */
 export const CHAT_REFERENCE_LIMIT = 20;
 
 /** The main chat of a task that has stored nothing about it yet. */

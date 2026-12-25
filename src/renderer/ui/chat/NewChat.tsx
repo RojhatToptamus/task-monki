@@ -17,7 +17,7 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
   client: HostClient;
   repositories: readonly Repository[];
   agents: ChatAgents | undefined;
-  defaultSettings: AgentExecutionSettings;
+  defaultSettings: AgentExecutionSettings & { runtimeId: string };
   onStarted(taskId: string): void;
 }) {
   const { ops, native } = client;
@@ -31,7 +31,7 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
   words.current = text;
   const [last] = useState(lastSettings);
   const used = repository ? last[repository.id] : undefined;
-  const settings = chosenSettings({ ...(choice ?? used ? { choice: choice ?? used } : {}), task: defaultSettings, runtimeId: defaultSettings.runtimeId ?? 'codex' });
+  const settings = chosenSettings({ ...(choice ?? used ? { choice: choice ?? used } : {}), task: defaultSettings, runtimeId: defaultSettings.runtimeId });
   const host = useMemo<ChatHost>(() => ({
     taskId: id,
     ...(agents ? { agents } : {}),

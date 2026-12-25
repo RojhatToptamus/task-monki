@@ -44,7 +44,7 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
   client: HostClient;
   repositories: readonly Repository[];
   agents: ChatAgents | undefined;
-  defaultSettings: AgentExecutionSettings;
+  defaultSettings: AgentExecutionSettings & { runtimeId: string };
   place: ChatsPlace;
   onPlace(place: ChatsPlace): void;
   onOpenTask(taskId: string): void;
