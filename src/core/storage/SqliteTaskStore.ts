@@ -6248,6 +6248,7 @@ function validatePersistedRuntimeIdentity(state: StoreState): void {
     }
     serverIds.add(server.id);
   }
+  // A task's agent is the one its chat is with now: its earlier sessions and turns can be another's.
   for (const task of state.tasks) {
     if (!isRuntimeId(task.runtimeId) || task.agentSettings.runtimeId !== task.runtimeId) {
       throw new Error(
@@ -6260,8 +6261,6 @@ function validatePersistedRuntimeIdentity(state: StoreState): void {
     if (
       !task ||
       !isRuntimeId(session.runtimeId) ||
-      (session.runtimeId !== task.runtimeId &&
-        !belongsToDetachedLineage(session, sessions)) ||
       session.requestedSettings.runtimeId !== session.runtimeId ||
       (session.observedSettings?.runtimeId !== undefined &&
         session.observedSettings.runtimeId !== session.runtimeId)
@@ -6288,15 +6287,6 @@ function validatePersistedRuntimeIdentity(state: StoreState): void {
       !session ||
       !isRuntimeId(run.runtimeId) ||
       run.runtimeId !== session.runtimeId ||
-      (run.runtimeId !== task.runtimeId &&
-        !(
-          (run.mode === 'REVIEW' && session.role === 'REVIEW') ||
-          (run.mode === 'SIDE_QUESTION' && session.role === 'SIDE') ||
-          (run.mode === 'PREVIEW' && session.role === 'PREVIEW') ||
-          (run.mode === 'SUBAGENT' &&
-            session.role === 'SUBAGENT' &&
-            belongsToDetachedLineage(session, sessions))
-        )) ||
       run.requestedSettings.runtimeId !== run.runtimeId ||
       (run.observedSettings?.runtimeId !== undefined &&
         run.observedSettings.runtimeId !== run.runtimeId)
@@ -6446,7 +6436,7 @@ function validatePersistedRuntimeIdentity(state: StoreState): void {
   }
 }
 
-/** Reviews, questions in Ask and Preview conversations may run on another runtime than the task; their subagents inherit that. */
+/** A review, a side chat or the Preview's chat, or a subagent of one: work beside the task's own. */
 function belongsToDetachedLineage(
   session: AgentSessionRecord,
   sessions: ReadonlyMap<string, AgentSessionRecord>,

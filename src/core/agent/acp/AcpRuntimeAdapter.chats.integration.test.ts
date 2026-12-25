@@ -6,6 +6,7 @@ import type { AgentExecutionSettings } from '../../../shared/contracts';
 import { turnFailure } from '../../../shared/turnFailure';
 import { sendTurn, settledMessage } from '../../../testSupport/chatTurn';
 import { deterministicAcpEnvironment, deterministicAcpRuntimes, type DeterministicAcpEnvironment } from '../../../testSupport/deterministicAcpHost';
+import { deterministicAcpProfile } from '../../../dev/deterministicAcpRuntime';
 import { openTestPersistence, taskManagerPersistenceOptions } from '../../../testSupport/persistenceFixture';
 import { TaskManagerService } from '../../app/TaskManagerService';
 import { AppEventBus } from '../../runner/AppEventBus';
@@ -21,6 +22,8 @@ const SETTINGS: AgentExecutionSettings = {
   sandbox: 'DANGER_FULL_ACCESS', networkAccess: true, approvalPolicy: 'on-request', approvalsReviewer: 'user'
 };
 const TIMEOUT = 60_000;
+/** Another agent beside the first one. */
+const SECOND = { ...deterministicAcpProfile('').descriptor, id: 'second-acp', displayName: 'Second test runtime' };
 
 interface LogEntry {
   event: string;
@@ -30,13 +33,16 @@ interface LogEntry {
 }
 
 /** The app on the environment's profile, opened as often as a test starts it. */
-async function openHost(environment: DeterministicAcpEnvironment, profile: Partial<AcpRuntimeProfile> = {}) {
+async function openHost(environment: DeterministicAcpEnvironment, profile: Partial<AcpRuntimeProfile> = {}, { second = false } = {}) {
   const persistence = await openTestPersistence(path.join(environment.root, 'profile'));
   const events = new AppEventBus();
   const service = new TaskManagerService(persistence.tasks, environment.repository, events, {
     ...taskManagerPersistenceOptions(persistence),
     worktreeRoot: path.join(environment.root, 'worktrees'),
-    agentRuntimeAdapters: await deterministicAcpRuntimes(environment, { persistence, events }, profile),
+    agentRuntimeAdapters: [
+      ...await deterministicAcpRuntimes(environment, { persistence, events }, profile),
+      ...second ? await deterministicAcpRuntimes(environment, { persistence, events }, { descriptor: SECOND }) : []
+    ],
     codexPath: path.join(environment.root, 'codex-not-available')
   });
   let closed: Promise<void> | undefined;
@@ -46,9 +52,9 @@ async function openHost(environment: DeterministicAcpEnvironment, profile: Parti
 }
 
 /** A task of the app on a real ACP process that runs no model, which takes `profile` from a product's agent. */
-async function chatHost(profile: Partial<AcpRuntimeProfile> = {}) {
+async function chatHost(profile: Partial<AcpRuntimeProfile> = {}, options: { second?: boolean } = {}) {
   const environment = await deterministicAcpEnvironment();
-  const { service, close } = await openHost(environment, profile);
+  const { service, close } = await openHost(environment, profile, options);
   cleanups.push(close);
   const repositoryId = (await service.addRepository(environment.repository)).id;
   const task = await service.createTask({ title: 'A chat', prompt: 'Talk.', repositoryId, runtimeId: 'deterministic-acp', agentSettings: SETTINGS });
@@ -187,6 +193,23 @@ describe('a chat with an ACP agent', () => {
     const words = (await s.prompts()).at(-1)!.at(-1)!;
     expect(words.startsWith('[agent-test:answer] And now?')).toBe(true);
     expect(words).toContain(`Your folder is now ${worktrees[0]!.worktreePath}`);
+  }, TIMEOUT);
+
+  it('goes from one agent to another and back, each with what was said before it, also after the app was closed', async () => {
+    const s = await chatHost({}, { second: true });
+    const first = await s.turn('[agent-test:answer] What is here?');
+    await s.ended(first.id);
+    const other = { ...SETTINGS, runtimeId: SECOND.id };
+    const taken = await sendTurn(s.service, { taskId: s.task.id, text: '[agent-test:answer] And why?', settings: other });
+    await s.ended(taken.id);
+    expect(taken).toMatchObject({ runtimeId: SECOND.id, handover: { fromRuntimeId: 'deterministic-acp', messages: 1, answers: 1 } });
+    expect((await s.detail()).task.runtimeId).toBe(SECOND.id);
+    expect((await s.prompts()).at(-1)!.at(-1)).toContain('[agent-test:answer] What is here?');
+    await s.close();
+    const again = await openHost(s.environment, {}, { second: true });
+    cleanups.push(again.close);
+    const back = await sendTurn(again.service, { taskId: s.task.id, text: '[agent-test:answer] And now?', settings: SETTINGS });
+    expect(back).toMatchObject({ runtimeId: 'deterministic-acp', handover: { fromRuntimeId: SECOND.id, messages: 2 } });
   }, TIMEOUT);
 
   it('goes on with its agent after a line that is no message', async () => {
