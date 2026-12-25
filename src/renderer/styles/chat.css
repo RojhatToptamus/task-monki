@@ -1,6 +1,6 @@
 /* A chat (DESIGN.md §13): one column of what was said and done, and under it what waits, what is
    asked and the field. Every place a chat stands in uses these parts. */
-.tm-chat { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.tm-chat { --chat-ground: var(--surface); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .tm-chat__scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable both-edges; }
 .tm-chat__scroll:focus { outline: none; }
 .app-shell[data-input-modality='keyboard'] .tm-chat__scroll:focus-visible { border-radius: var(--r-md); box-shadow: var(--focus-halo-inset); }
@@ -11,6 +11,7 @@
 .tm-chat__thread { padding: 24px 0 12px; font-size: var(--t-read); line-height: var(--lh-read); user-select: text; }
 .tm-chat__block { min-width: 0; margin-top: 16px; }
 .tm-chat__block:first-child { margin-top: 0; }
+.tm-side-conversation .tm-chat { --chat-ground: var(--panel); }
 /* A turn out of sight costs no layout; its last size stands in for it. */
 .tm-chat__block:not(:nth-last-child(-n + 2)) { content-visibility: auto; contain-intrinsic-size: auto 320px; }
 /* While old words are changed, what goes to the older version stands back. */
@@ -47,7 +48,7 @@
 .tm-chat .tm-message-markdown > h3:first-child { margin-top: 0; }
 .tm-chat .tm-message-markdown :is(ul, ol) { padding-left: 22px; }
 .tm-chat .tm-message-markdown li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
-.tm-chat .tm-message-markdown code { padding: 1px 4px; background: var(--card); color: inherit; font-size: var(--t-body); }
+.tm-chat .tm-message-markdown code { padding: 1px 4px; color: inherit; font-size: var(--t-body); }
 .tm-chat .tm-message-markdown__path { padding: 0; border-radius: var(--r-2xs); background: none; color: var(--accent-ink); font: var(--t-body) var(--font-mono); overflow-wrap: anywhere; text-align: start; user-select: text; }
 .tm-chat .tm-message-markdown__path:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tm-message-markdown__code { position: relative; margin-top: 12px; border-radius: var(--r); background: var(--well); overflow: hidden; }
@@ -132,6 +133,9 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 ::highlight(tm-chat-find) { background-color: var(--accent-soft); }
 ::highlight(tm-chat-find-now) { background-color: var(--accent); color: var(--on-primary); }
 .tm-chat__dock { position: relative; flex: none; padding: 4px 0 16px; }
+/* The way back to the end stands on plain ground: the words fade out above what is docked. */
+.tm-chat__dock::before { content: ''; position: absolute; z-index: var(--layer-sticky); inset: -64px 14px auto 0; height: 64px; background: linear-gradient(to top, var(--chat-ground) 40px, transparent); opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out); }
+.tm-chat__dock:has(> .tm-chat-latest[data-shown='true'])::before { opacity: 1; }
 .tm-chat-latest { position: absolute; z-index: var(--layer-sticky); top: -40px; left: 50%; display: grid; place-items: center; width: var(--h-icon); height: var(--h-icon); margin-left: -14px; border-radius: var(--r-sm); background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); color: var(--text); opacity: 0; visibility: hidden; transition: opacity var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out), visibility 0s var(--motion-fast); }
 .tm-chat-latest[data-shown='true'] { opacity: 1; visibility: visible; transition: opacity var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out), visibility 0s; }
 .tm-chat-latest:hover { background-color: var(--overlay); }

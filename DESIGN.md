@@ -276,7 +276,7 @@ Copy is held to the same budget as colour. The best label is no label.
 | "In the request · blocks finishing" under a finding | nothing; the foot's summary counts what goes out | restates a known rule, with a middle dot |
 | "Nothing to send" beside a disabled Request changes | the foot shows the finishing step instead | disables a button to explain an absence |
 | "Starts a follow-up…" under Request changes | nothing | the verb already says it |
-| Composer hint "Paste or drop files" | the paperclip with its tooltip | explains a control |
+| Composer hint "Paste or drop files" | the plus with its tooltip | explains a control |
 | A side panel's empty state "Answers read the task without interrupting it." | the field, placeholder "Ask about this chat" | an instruction where a placeholder works |
 | "Ready for review" headline, a "Review" chip, a "Review" section label | the Now panel title alone; the track names the stage | one state, three carriers |
 | "Review ready, request changes or finish" | "Ready for review" and the two buttons | a state-plus-instruction headline |
@@ -818,22 +818,15 @@ model stands, its name is enough. Where two agents offer a model of the same nam
 the agent's name follows it: "<model> in <agent>". The accessible name always has
 both.
 
-**Provider marks, the one exception.** Where the provider itself is the
-subject (an agent's row in Settings › Agents, a sign-in, a task's
-Agent), `ProviderMark` leads the name with the official mark of
-the provider its adapter declares (`billing.provider`): OpenAI's Blossom
-for Codex, the Grok logomark for Grok. A person picks an agent by the
-company that makes it, and that company's own mark is how they recognise it;
-a generic or redrawn glyph says nothing and imitates a trademark. So these are
-the owners' files, unmodified, in the monochrome pair each owner publishes for
-light and dark surfaces, never recoloured to an ink, cropped or redrawn
-(`src/renderer/assets/provider-marks/README.md` records each source and its
-usage rules). A provider mark sits in an icon's box at 13 or 16, centred on the
-name's line, as far from the name as any icon from its label, on no tile, each
-at the same optical weight. An agent whose provider has no mark in that folder has its
-name alone. In a list of agents the mark's place stays empty then, so that every name
-starts at one edge. Choosing a model is not about the provider: the model picker, the model chip
-and a chat's model menu carry no provider mark.
+**Agents' marks, the one exception.** The list of agents (Settings › Agents and the
+first setup) leads each name with that agent's own mark (`ProviderMark`), because
+there a person looks for the company that makes it. Every agent has one, or the app
+does not compile. They are the owners' files, unmodified: never recoloured, cropped
+or redrawn, and in one ink where the owner publishes one
+(`src/renderer/assets/provider-marks/README.md` records each source and its rules).
+A mark sits in an icon's 16px box, centred on the name's line, 8px from the name, on
+no tile, each at the same optical weight, so all names start at one edge. Everywhere
+else an agent's name stands alone.
 
 Icons are decoration next to a label and information when alone: an icon-only
 control carries an `aria-label` and a `Tooltip`; a native `title` is not a
@@ -982,8 +975,7 @@ copy.
 - Entering and leaving: `Presence` around a surface its parent shows, or
   `usePresence` where the surface owns its open state.
 - Notices: `.tm-error` in its container, `.tm-error--page` on a page.
-- Agents: their name. `ProviderMark` only where the provider is the subject (8.3),
-  never in model selection.
+- Agents: their name. `ProviderMark` only in the list of agents (8.3).
 - Expand: `ExpandToggle`, at the end of a surface's head and before Close
   (named Expand and Collapse, or what it shows when the
   head's disclosure already owns those words), ⇧⌘F. Escape collapses before it
@@ -1077,7 +1069,7 @@ its cause.
 
 **Composers in forms** (New task, a new Design) are one more field and take the
 field fill like the inputs beside them. One toolbar anatomy
-(`AttachmentComposerShell`): the paperclip as an icon button with a tooltip, then
+(`AttachmentComposerShell`): Add files, a plus as an icon button with a tooltip, then
 the chips — model (`AgentModelSelector` compact), access (`AccessMenu`, which holds
 network access too), profile (`AgentProfileSelect`, shown only when profiles
 exist) — then the reason sending is blocked when it is, then the actions. A chip
@@ -1703,9 +1695,7 @@ toast, wherever the person is.
 - **One row per agent** in one settings list (`SettingsDisclosureRow`): its
   `ProviderMark`, its name, its state in a few words, one row open at a time.
   The open row holds the ways the adapter declares as a segmented control, the
-  chosen way's line and its step; the switch and Options sit at its foot. An
-  agent that needs the person's word before it starts shows that alone in place
-  of its ways: one sentence that says what changes, and one button.
+  chosen way's line and its step; the switch and Options sit at its foot.
 - **Models** keeps the five role defaults, each on its agent's active source.
   A role whose agent is off keeps it and says "{agent} is off" in the blocked
   ink under its picker (`roleReadiness`); nothing falls back, and its work is
@@ -1718,8 +1708,7 @@ toast, wherever the person is.
   "Connect an agent" for several, which opens the agents of Settings › Agents
   in a dialog over the page, that agent's row open. What a source bills is never said in the picker. A
   choice names no connection. In a composer the model chip is the model's
-  name; a task's Agent property leads its name with the `ProviderMark`. With no model chosen, the chip names
-  the agent. Where the form says why the agent or its source cannot run, the
+  name. With no model chosen, the chip names the agent. Where the form says why the agent or its source cannot run, the
   chip is not marked red too (6.6).
 - **Whom a turn billed** is said where the account is chosen, in Settings ›
   Agents. New task with nothing to run says "Connect an AI account to start."

@@ -500,7 +500,7 @@ describe('mounted Design workspace', () => {
     const file = attachmentFile('dropped.txt', 'text/plain', 'Dropped direction');
 
     fireEvent.dragEnter(composer, { dataTransfer: { types: ['Files'], files: [file] } });
-    expect(screen.getByText('Drop to attach')).toBeTruthy();
+    expect(screen.getByText('Drop to add')).toBeTruthy();
     fireEvent.drop(composer, { dataTransfer: { types: ['Files'], files: [file] } });
 
     expect(screen.getByText('dropped.txt')).toBeTruthy();

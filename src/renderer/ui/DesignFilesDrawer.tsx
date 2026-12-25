@@ -10,7 +10,6 @@ import {
 import type { DesignProjectDetail } from '../model/designs';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { AttachmentChip } from './AttachmentChip';
-import { PaperclipIcon } from './AttachmentComposerShell';
 import { DisclosureChevron } from './DisclosureChevron';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { Tooltip } from './Tooltip';
@@ -149,7 +148,7 @@ export function DesignFilesDrawer({
               disabled={attachments.interactionBlocked}
               onClick={() => attachments.inputRef.current?.click()}
             >
-              <PaperclipIcon />
+              <Icon name="plus" />
               <strong>Choose files</strong>
               <span>
                 {attachments.isReadingClipboardImage

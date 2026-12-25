@@ -89,7 +89,7 @@ export function AttachmentComposerShell({
                   else attachments.inputRef.current?.click();
                 }}
               >
-                <PaperclipIcon />
+                <Icon name="plus" />
               </button>
             </Tooltip>
           </> : null}
@@ -100,14 +100,10 @@ export function AttachmentComposerShell({
       </div>
       {attachments?.isDragging ? (
         <div className="task-attachment-drop" aria-hidden="true">
-          <PaperclipIcon />
-          <span>Drop to attach</span>
+          <Icon name="plus" />
+          <span>Drop to add</span>
         </div>
       ) : null}
     </div>
   );
-}
-
-export function PaperclipIcon() {
-  return <Icon name="attach" />;
 }

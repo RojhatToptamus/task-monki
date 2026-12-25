@@ -249,7 +249,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
         {host.writing?.files ? <>
           <input ref={files.inputRef} className="task-attachment-input" type="file" multiple tabIndex={-1} aria-hidden="true" onChange={files.selectFiles} />
           <Tooltip label={props.onAdd?.label ?? 'Add files'} side="top">
-            <button type="button" className="tm-iconbtn" aria-label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onClick={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())}><Icon name="attach" /></button>
+            <button type="button" className="tm-iconbtn" aria-label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onClick={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())}><Icon name="plus" /></button>
           </Tooltip>
         </> : null}
         {props.before}
