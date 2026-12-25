@@ -17,6 +17,17 @@ const CLIENT_TOOL_ACTIVITY_LABELS: Record<string, string> = {
   reply_to_chat: 'Answering another chat'
 };
 
+/** The same calls once they are over, inside a line such as "Read 2 files, asked another chat". */
+const DONE: ReadonlyMap<string, string> = new Map([
+  ['Checking the design', 'checked the design'], ['Reading the preview', 'read the preview'], ['Proposing a configuration', 'proposed a configuration'],
+  ['Looking for other chats', 'looked for other chats'], ['Reading another chat', 'read another chat'], ['Asking another chat', 'asked another chat'],
+  ['Writing to another chat', 'wrote to another chat'], ['Answering another chat', 'answered another chat']
+]);
+
+export function clientToolDoneLabel(activityLabel: string | undefined): string | undefined {
+  return activityLabel ? DONE.get(activityLabel) : undefined;
+}
+
 /** What a call to a Task Monki tool did, in the person's words; undefined for any other tool. */
 export function clientToolActivityLabel(tool: string | undefined): string | undefined {
   return tool ? CLIENT_TOOL_ACTIVITY_LABELS[tool] : undefined;

@@ -19,6 +19,8 @@
 .tm-chat[data-kind='preview'] .tm-chat__thread { padding-top: 20px; }
 .tm-chat[data-new] { justify-content: center; padding-bottom: 12vh; }
 .tm-chat[data-new] .tm-chat__scroll { display: none; }
+/* The field stands in the middle here, with its space below it. */
+.tm-chat[data-new] .tm-chat-menu { top: calc(100% + 6px); bottom: auto; max-height: min(420px, 42vh); }
 
 /* What the person wrote */
 .tm-chat-me { display: flex; flex-direction: column; align-items: flex-end; }
@@ -218,7 +220,7 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 /* Menus of the field */
 .tm-chat-menu { position: absolute; z-index: var(--layer-menu); bottom: calc(100% + 6px); left: 0; width: 288px; max-width: calc(100vw - 32px); max-height: min(420px, 60vh); padding: 4px; overflow-y: auto; border-radius: var(--r-md); background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); font-size: var(--t-body); line-height: var(--lh-body); }
 .tm-chat-menu--words { left: 0; width: min(420px, 100%); }
-.tm-chat-menu--model { display: flex; flex-direction: column; overflow: hidden; }
+.tm-chat-menu--model { width: 320px; display: flex; flex-direction: column; overflow: hidden; }
 .tm-chat-menu__list { min-height: 0; overflow-y: auto; }
 .tm-chat-menu__find { flex: none; width: 100%; height: var(--h-control); padding: 0 10px; border: 0; outline: none; background: none; color: var(--text); font: inherit; }
 .tm-chat-menu__find::placeholder { color: var(--muted); }
@@ -238,9 +240,9 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-menu--words .tm-chat-option__note { text-align: start; }
 .tm-chat-option[data-active='true'] .tm-chat-option__note { color: var(--text-soft); }
 .tm-chat-option > svg { flex: none; margin-left: auto; color: var(--muted); }
-.tm-chat-effort { display: flex; flex: none; align-items: center; gap: 2px; margin-top: 8px; padding: 4px 4px 4px 10px; }
+.tm-chat-effort { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 8px; padding: 4px 4px 4px 10px; }
 .tm-chat-effort > span { margin-right: auto; color: var(--muted); }
-.tm-chat-effort > button { height: var(--h-compact); padding: 0 8px; border-radius: var(--r-xs); color: var(--text-soft); }
+.tm-chat-effort > button { height: var(--h-compact); padding: 0 6px; white-space: nowrap; border-radius: var(--r-xs); color: var(--text-soft); }
 .tm-chat-effort > button:hover { background-color: var(--hover); color: var(--text); }
 .tm-chat-effort > button[aria-checked='true'] { background-color: var(--press); color: var(--text); }
 

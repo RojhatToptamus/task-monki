@@ -1,4 +1,5 @@
 import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
+import { clientToolDoneLabel } from '../../../shared/clientTools';
 import type { AgentUsageSnapshotRecord, InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
 import type { ConnectionBilling } from '../../../shared/connections';
 import { startersOf } from '../../../shared/turnOwners';
@@ -231,6 +232,8 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
   const ran: string[] = [];
   const declined: string[] = [];
   const used: string[] = [];
+  /** Task Monki's own tools, each named by what it did. */
+  const own = new Set<string>();
   const agents: string[] = [];
   let shortened = false;
   const order: string[] = [];
@@ -248,6 +251,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       else if (leaf.kind === 'context') { read.add(leaf.detail ?? leaf.key); seen('read'); }
       else if (leaf.category === 'subagent') { agents.push(leaf.key); seen('agents'); }
       else if (leaf.category === 'compaction') { shortened = true; seen('shortened'); }
+      else if (clientToolDoneLabel(leaf.detail)) { own.add(clientToolDoneLabel(leaf.detail)!); seen('own'); }
       else if (leaf.kind === 'tool') { used.push(object ?? 'a tool'); seen('used'); }
     }
   }
@@ -263,6 +267,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       case 'searched': return searched.length === 1 && searched[0] ? `searched for ${searched[0]}` : `searched ${searched.length === 1 ? 'the code' : `${searched.length} times`}`;
       case 'ran': return `ran ${one(ran, 'command')}`;
       case 'declined': return `declined ${one(declined, 'step')}`;
+      case 'own': return [...own].join(', ');
       case 'agents': return `asked ${pluralize(agents.length, 'more agent')}`;
       case 'shortened': return shortened ? 'shortened its memory' : '';
       default: return `used ${one(used, 'tool')}`;
