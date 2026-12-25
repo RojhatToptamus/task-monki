@@ -420,7 +420,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       openFile: (file) => void openChatFile(client, { taskId, worktreeId: worktree.id, folder: worktree.worktreePath }, file)
         .catch((caught: unknown) => reportActionError(caught, 'The file could not be opened.'))
     } : {}),
-    ...(openConnections ? { signIn: () => openConnections(detail.task.runtimeId) } : {})
+    ...(openConnections ? { signIn: () => openConnections(detail.chats.find((chat) => chat.id === taskId)?.settings?.runtimeId ?? detail.task.runtimeId) } : {})
   }) : read.content?.kind === 'FULL' ? hubChatHost({
     client: client as HubHostClient, taskId, detail, driving: Boolean(team?.driving), drafts: chatDrafts, agents: hubAgents, refresh: read.refresh,
     ...(awayWords ? { away: awayWords } : {}),

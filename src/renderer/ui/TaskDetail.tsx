@@ -53,7 +53,6 @@ import type {
   AgentSettingsObservationRecord,
   AgentSubagentObservationRecord,
   AgentUsageSnapshotRecord,
-  AgentExecutionSettings,
   AgentModel,
   AgentRuntimeState,
   AgentServerInstance,
@@ -91,6 +90,7 @@ import { withPointedElement } from '../../shared/pointedInstruction';
 import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
 import { ProviderMark } from './ProviderMark';
+import { chosenSettings } from '../model/chat/chatAgents';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
 import { isTurnUnderWay, type AskSubject, type ChatMessage } from '../../shared/chat';
@@ -508,7 +508,6 @@ export function TaskDetail(props: TaskDetailProps) {
   const [replyModalOpen, setReplyModalOpen] = useState(false);
   // The end of each failing check's log, read once per head when it is first asked for.
   const [checkLogs, setCheckLogs] = useState<{ attempt: string; status: 'loading' | 'ready' | 'error'; logs: PullRequestCheckLog[] }>();
-  const [draftSettings, setDraftSettings] = useState<{ taskId: string; settings: AgentExecutionSettings }>();
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [draftPrTitle, setDraftPrTitle] = useState('');
   const [loadedReviewOutput, setLoadedReviewOutput] = useState<string>();
@@ -1082,7 +1081,6 @@ export function TaskDetail(props: TaskDetailProps) {
     );
   }
 
-  const executionSettings = draftSettings?.taskId === task.id ? draftSettings.settings : task.agentSettings;
   // A repository This computer lost is reconnected before a start.
   const repositoryHeld = checkout && props.repository?.status !== 'AVAILABLE' ? 'Reconnect this repository first.' : undefined;
   // A new worktree's setup runs before the first turn.
@@ -1653,9 +1651,13 @@ export function TaskDetail(props: TaskDetailProps) {
       : undefined;
   // A turn runs on the connection the task names, its runtime's own login where it names none:
   // that connection's catalog gates the start, never the runtime's, which is the own login's.
-  const turnConnection = checkout ? namedConnection(props.connections, task.runtimeId, executionSettings.connectionId, props.activeConnections) : undefined;
-  const turnRuntime = props.runtimeState
-    ? connectionRuntimeState(props.runtimeState, turnConnection, props.connectionCatalogs?.find((catalog) => catalog.connectionId === turnConnection?.id))
+  // Its agent is the person's choice in the chat, which becomes the task's own as the turn starts.
+  const turnSettings = chosenSettings({ ...(mainChat?.settings ? { choice: mainChat.settings } : {}), task: task.agentSettings, runtimeId: task.runtimeId });
+  const turnConnection = checkout ? namedConnection(props.connections, turnSettings.runtimeId, turnSettings.connectionId, props.activeConnections) : undefined;
+  const turnAgent = turnSettings.runtimeId === task.runtimeId ? props.runtimeState
+    : checkout ? props.runtimes?.find((candidate) => candidate.preflight.runtime.id === turnSettings.runtimeId) : undefined;
+  const turnRuntime = turnAgent
+    ? connectionRuntimeState(turnAgent, turnConnection, props.connectionCatalogs?.find((catalog) => catalog.connectionId === turnConnection?.id))
     : undefined;
   const runtimeBlockedReason =
     turnRuntime && !turnRuntime.preflight.readiness.canStart
@@ -1663,7 +1665,7 @@ export function TaskDetail(props: TaskDetailProps) {
       : undefined;
   // An agent that cannot run, signed out or not downloaded, is connected right here: a turn waits for that step alone.
   const connectAgent: SlotAction | undefined = runtimeBlockedReason && openConnections
-    ? { label: `Connect ${runtimeName}`, note: runtimeBlockedReason, onClick: () => openConnections(task.runtimeId) } : undefined;
+    ? { label: `Connect ${turnAgent?.preflight.runtime.displayName ?? runtimeName}`, note: runtimeBlockedReason, onClick: () => openConnections(turnSettings.runtimeId) } : undefined;
   const conversationAction: SlotAction = { label: 'Open conversation', onClick: () => setTab('agent') };
   // A failure stands under the slot's actions, which stay available.
   const startTaskAction = (step: 'start' | 'continue', action: () => Promise<void>) => ({
@@ -3021,20 +3023,6 @@ function healthFindingTone(severity: Finding['severity']): Tone {
     case 'HEALTHY':
       return 'neutral';
   }
-}
-
-/**
- * Before a choice, a runner task's picker shows its catalog's default model and its effort, which
- * a start that names none runs on; this computer's shows the task's own settings.
- */
-function runnerDefaultShown(settings: AgentExecutionSettings, runnerModels: AgentModel[] | undefined): AgentExecutionSettings {
-  const fallback = runnerModels?.find((model) => model.isDefault);
-  if (!fallback || settings.model) return settings;
-  return {
-    ...settings, model: fallback.model,
-    ...(fallback.modelProvider ? { modelProvider: fallback.modelProvider } : {}),
-    ...(fallback.defaultReasoningEffort ? { reasoningEffort: fallback.defaultReasoningEffort } : {})
-  };
 }
 
 /** Start implementation prepares the task's worktree first: none is prepared yet, and the task may start. */
