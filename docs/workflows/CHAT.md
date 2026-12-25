@@ -150,16 +150,6 @@ After a turn that changed files, `ChatLinks.checkConflicts` merges the task's tr
 with the tree of each other open task of the repository, in memory. Both chats show
 a conflict, before either branch is merged.
 
-## Through a hub
-
-A person who drives a runner's task uses the same chat. The runner's host keeps the
-messages, and the hub keeps those that were sent while the runner was away. A
-teammate who does not drive reads the main chat and writes in side chats. The driver
-chooses the agent and the model where the runner's operator allows it. Access and the
-model of side chats are the operator's.
-Branching, making a task of a talk, renaming and the list of chats stay on This
-computer.
-
 ## Where it lives
 
 - `src/shared/chat.ts`: records, limits and the pure rules
@@ -168,7 +158,7 @@ computer.
 - `src/core/chat/chatPrompts.ts`: the standing rules and the blocks
 - `src/core/chat/ChatVersions.ts`, `ChatLinks.ts`, `TurnChangeCounter.ts`
 - `src/renderer/model/chat/`: what a chat shows, from the task's records
-- `src/renderer/ui/chat/`: its parts; `ChatHost` is what a page gives them, bound for
-  This computer and for a hub in `chatHostBinding.ts`
+- `src/renderer/ui/chat/`: its parts; `ChatHost` is what a page gives them,
+  bound in `chatHostBinding.ts`
 
 The look of a chat is in `DESIGN.md` §10 and §12.

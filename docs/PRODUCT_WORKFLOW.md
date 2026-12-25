@@ -90,10 +90,9 @@ tasks and Designs keep their saved instructions when the library changes.
 
 **Start work** creates the task and sends its goal to the agent as the first
 message of its chat. **Create task** only creates it. The keyboard shortcut starts
-the work. Both take new work and an issue on This computer. A pull request, a
-checkout and a runner's task have one button: Open, Import or Create task. New
-work needs a description. Its title is optional: without one, the task takes its
-name from the first words of the description.
+the work. Both take new work and an issue. A pull request and a checkout have one
+button: Open or Import. New work needs a description. Its title is optional:
+without one, the task takes its name from the first words of the description.
 
 New Task first asks which repository, from the folders that the person added.
 Any folder that is a Git checkout can be added, whatever its remote. The chosen
