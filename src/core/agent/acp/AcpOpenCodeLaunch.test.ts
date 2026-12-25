@@ -38,6 +38,6 @@ describe('the rules that Task Monki starts OpenCode with', () => {
 
   it('sets the configuration itself, never the host\'s', () => {
     expect(JSON.parse(OPENCODE_ENVIRONMENT.OPENCODE_CONFIG_CONTENT!)).toEqual(OPENCODE_CONFIG);
-    for (const key of ['OPENCODE_CONFIG_CONTENT', 'OPENCODE_DB']) expect(OPENCODE_ACP_PROFILE.environmentPolicy.allowedKeys).not.toContain(key);
+    expect(OPENCODE_ACP_PROFILE.environmentPolicy.allowedKeys).not.toContain('OPENCODE_CONFIG_CONTENT');
   });
 });

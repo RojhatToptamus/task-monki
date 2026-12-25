@@ -61,6 +61,7 @@
     "generate:themes": "node tools/build-themes.mjs",
     "check:themes": "node tools/build-themes.mjs --check && node tools/check-theme-control-rims.mjs && node tools/check-style-tokens.mjs && node tools/check-renderer-ui.mjs",
     "generate:programs": "node scripts/generate-programs.mjs",
+    "check:programs": "node scripts/generate-programs.mjs --check",
     "generate:codex-protocol": "node scripts/generate-codex-protocol.mjs",
     "check:codex-protocol": "node scripts/generate-codex-protocol.mjs --check",
     "verify:release-artifacts": "node scripts/verify-release-artifacts.mjs",
@@ -113,6 +114,7 @@
     "vitest": "^4.1.10"
   },
   "overrides": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "tar": "8.0.2"
   }
 }

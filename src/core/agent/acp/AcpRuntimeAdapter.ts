@@ -72,7 +72,6 @@ import {
 import { sensitiveEnvironmentValues } from '../ProviderEnvironmentPolicy';
 import {
   appendRuntimeDiagnostic,
-  consentRequiredReadiness,
   createRuntimeReadiness,
   errorDiagnostic,
   infoDiagnostic,
@@ -142,8 +141,7 @@ import {
   type PreparedAcpAttachmentDelivery
 } from './AcpAttachmentDelivery';
 import type { AcpNativeSessionState } from './AcpNativeSession';
-import { holdsOpenCode1Data } from './AcpOpenCodeData';
-import { AgentConsentRequiredError, AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from '../agentVersion';
+import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from '../agentVersion';
 import type { ProgramName } from '../../programs/ProgramDownloads';
 import { ConnectionProcesses, MAX_CONNECTION_PROCESSES, type ConnectionProcessLane } from '../connectionProcesses';
 import {
@@ -159,12 +157,14 @@ import {
 } from './AcpRuntimeProfiles';
 import {
   AcpRuntimeResolutionError,
+  OWN_ACP_SOURCE,
   ownAcpVersion,
   resolveAcpRuntime,
   type ResolveAcpRuntimeOptions,
   type ResolvedAcpRuntime
 } from './AcpRuntimeResolver';
 import {
+  AcpProtocolUnsupportedError,
   AcpStdioSupervisor,
   acpLaunchEnvironment,
   type AcpLaunchPreparation
@@ -471,8 +471,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   >();
   private readonly interruptCompletionTimeoutMs: number;
   private configuredExecutable?: string;
-  /** The person agreed to what the profile's `consent` names. */
-  private consented = false;
+  /** The person's own program that did not keep to the protocol as it started, until the runtime starts anew. */
+  private refusedExecutable?: string;
   private runtimeReconfigurationPending = false;
   private runtimeResetTimer?: NodeJS.Timeout;
   /** Its processes are being ended by the app, which cuts the turns that still run. */
@@ -1242,8 +1242,6 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     if (this.readOnlyLane) {
       await this.readOnlyLane.configureRuntime(input);
     }
-    const { consent } = this.profile;
-    if (consent && input.options) this.consented = input.options[consent.optionId] === 'on';
     await this.waitForRuntimeQuarantine();
     const executable = normalizeExecutableOverride(input.executable);
     const changed = executable !== this.configuredExecutable;
@@ -1489,15 +1487,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     return this.withClaudeCode(prepared);
   }
 
-  /** Every process of the runtime's own starts through here, so none starts before the consent it needs. */
-  private async systemLaunchPreparation(): Promise<AcpLaunchPreparation> {
-    if (this.needsConsent()) throw new AgentConsentRequiredError(this.descriptor);
+  private systemLaunchPreparation(): Promise<AcpLaunchPreparation> {
     return this.withClaudeCode({});
-  }
-
-  private needsConsent(): boolean {
-    const { consent } = this.profile;
-    return consent !== undefined && !this.consented && holdsOpenCode1Data(this.options.environment ?? process.env, this.options.cwd);
   }
 
   /** The bundled adapter runs the Claude Code that `CLAUDE_CODE_EXECUTABLE` names; one named in its place finds its own. */
@@ -3359,6 +3350,10 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     try {
       running = await supervisor.start();
     } catch (cause) {
+      if (cause instanceof Error && cause.cause instanceof AcpProtocolUnsupportedError && !supervisor.safetyFenceReason && this.replaceOwnExecutable()) {
+        this.supervisor = undefined;
+        return this.ensureClient();
+      }
       this.recordInitializationFailure(cause, supervisor);
       throw cause;
     }
@@ -3387,6 +3382,18 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     this.setConnectedPreflight();
     await this.inboundQueue;
     return running.client;
+  }
+
+  /** Whether the download runs from now on in place of the person's own program, which speaks another protocol than Task Monki. */
+  private replaceOwnExecutable(): boolean {
+    const runtime = this.resolvedRuntime;
+    if (!runtime || !this.options.downloadedExecutable || runtime.diagnostics.selectedSource !== OWN_ACP_SOURCE) return false;
+    // A lane runs what the runtime found.
+    for (const adapter of new Set([this, this.runtimeRoot()])) {
+      adapter.refusedExecutable = runtime.executable;
+      adapter.resolvedRuntime = undefined;
+    }
+    return true;
   }
 
   private recordInitializationFailure(
@@ -3442,7 +3449,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         executable: this.configuredExecutable,
         environment: this.options.environment,
         cwd: this.options.cwd,
-        ...(this.options.downloadedExecutable ? { downloadedExecutable: this.options.downloadedExecutable } : {})
+        ...(this.options.downloadedExecutable ? { downloadedExecutable: this.options.downloadedExecutable } : {}),
+        ...(this.refusedExecutable ? { refusedExecutable: this.refusedExecutable } : {})
       })
         .then((runtime) => {
           if (
@@ -3496,6 +3504,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     this.supervisor = undefined;
     this.initializeResponse = undefined;
     this.resolvedRuntime = undefined;
+    this.refusedExecutable = undefined;
     this.resolutionPromise = undefined;
     this.nativeSessions.clear();
     this.refreshModels();
@@ -3687,7 +3696,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private setDiscoveryPreflight(runtime: ResolvedAcpRuntime): void {
     this.preflightState = {
       runtime: this.descriptor,
-      readiness: this.needsConsent() ? consentRequiredReadiness(this.descriptor) : createRuntimeReadiness(
+      readiness: createRuntimeReadiness(
         'DISCOVERED',
         'The executable and ACP launch command were found. Live protocol, account, and model access are checked when the first session starts.',
         {
@@ -7750,7 +7759,6 @@ function acpFailureReadiness(
   sensitiveValues: readonly string[] = []
 ) {
   if (cause instanceof AgentNotDownloadedError) return notDownloadedReadiness(profile.descriptor, cause.ownVersion);
-  if (cause instanceof AgentConsentRequiredError) return consentRequiredReadiness(profile.descriptor);
   const message = redactCredentialText(errorMessage(cause), sensitiveValues);
   if (cause instanceof AcpRuntimeResolutionError) {
     const found = cause.code === 'ACP_RUNTIME_INCOMPATIBLE';

@@ -24,7 +24,7 @@ describe('AgentBrowserRuntime', () => {
     const root = await fixtureRoot();
     const execute = vi.fn(async (_executable: string, argv: string[]) =>
       argv[0] === '--version'
-        ? { stdout: 'agent-browser 0.34.0\n', stderr: '' }
+        ? { stdout: 'agent-browser 1.0.0\n', stderr: '' }
         : json(argv[1] === 'snapshot' ? 'page' : '(no output)')
     );
     const runtime = await runtimeFixture(root, execute);
@@ -74,7 +74,7 @@ describe('AgentBrowserRuntime', () => {
       calls.push(argv);
       if (options?.env) environments.push(options.env);
       if (argv[0] === '--version') {
-        return { stdout: 'agent-browser 0.34.0\n', stderr: '' };
+        return { stdout: 'agent-browser 1.0.0\n', stderr: '' };
       }
       const command = argv[1];
       if (command === 'snapshot') {
@@ -174,7 +174,7 @@ describe('AgentBrowserRuntime', () => {
       options?: { env?: NodeJS.ProcessEnv }
     ) => {
       if (argv[0] === '--version') {
-        return { stdout: 'agent-browser 0.34.0\n', stderr: '' };
+        return { stdout: 'agent-browser 1.0.0\n', stderr: '' };
       }
       if (argv[1] === 'open') {
         const pidPath = daemonPidPath(options?.env);
@@ -219,7 +219,7 @@ describe('AgentBrowserRuntime', () => {
       argv: string[],
       options?: { env?: NodeJS.ProcessEnv }
     ) => {
-      if (argv[0] === '--version') return { stdout: 'agent-browser 0.34.0\n', stderr: '' };
+      if (argv[0] === '--version') return { stdout: 'agent-browser 1.0.0\n', stderr: '' };
       if (argv[1] === 'open') {
         const pidPath = daemonPidPath(options?.env);
         await fs.mkdir(path.dirname(pidPath), { recursive: true });
@@ -371,7 +371,7 @@ describe('AgentBrowserRuntime', () => {
     const root = await fixtureRoot();
     let rejectClose = false;
     const execute = vi.fn(async (_executable: string, argv: string[]) => {
-      if (argv[0] === '--version') return { stdout: 'agent-browser 0.34.0\n', stderr: '' };
+      if (argv[0] === '--version') return { stdout: 'agent-browser 1.0.0\n', stderr: '' };
       if (argv[1] === 'close' && rejectClose) throw new Error('close failed');
       if (argv[1] === 'snapshot') return json('button [ref=e1]');
       return json('(no output)');
@@ -483,7 +483,7 @@ async function openScreenshotRuntime(
     options?: { env?: NodeJS.ProcessEnv }
   ) => {
     calls.push(argv);
-    if (argv[0] === '--version') return { stdout: 'agent-browser 0.34.0\n', stderr: '' };
+    if (argv[0] === '--version') return { stdout: 'agent-browser 1.0.0\n', stderr: '' };
     if (argv[1] === 'open') {
       const pidPath = daemonPidPath(options?.env);
       await fs.mkdir(path.dirname(pidPath), { recursive: true });

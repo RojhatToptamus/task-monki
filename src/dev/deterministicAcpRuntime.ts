@@ -71,7 +71,7 @@ export function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeP
 }
 
 /**
- * `openCode`: it reports its sessions as OpenCode 2 does. Its modes are a config option alone, and it takes no
+ * `openCode`: it reports its sessions as OpenCode does. Its modes are a config option alone, and it takes no
  * `session/set_mode`; each model's value and name lead with the provider that serves it, one model by two of them;
  * it reads its model list again as the first model is chosen, which takes one away and brings another; and its
  * question's fields are named as OpenCode names them.

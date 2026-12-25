@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ConnectionKind } from '../../../shared/connections';
 import type { AgentConnectionLaunch } from '../AgentRuntimeAdapter';
+import programs from '../../programs/programs.json';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
 import { AgentNotDownloadedError } from '../agentVersion';
 import type { ResolvedAcpRuntime } from './AcpRuntimeResolver';
@@ -91,7 +92,7 @@ export function profileArgvOfLaunch(argv: readonly string[]): readonly string[] 
  * The oldest Claude Code of the person's own that runs: the newest one in its maker's `stable`
  * channel, which an install that updates itself reaches whichever channel it follows.
  */
-export const OLDEST_CLAUDE_CODE_VERSION = '2.1.352';
+export const OLDEST_CLAUDE_CODE_VERSION = programs['claude-code'].oldest;
 
 /**
  * The person's own Claude Code, which the bundled adapter runs where it is new enough: the

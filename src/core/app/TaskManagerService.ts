@@ -1293,11 +1293,7 @@ export class TaskManagerService {
         // The setting is still saved; provider/tool status reports the runtime failure.
       }
     }
-    const consented = Object.entries(input.runtimeOptions ?? {}).filter(([runtimeId, options]) =>
-      this.runtimeRegistry.require(runtimeId).descriptor.options?.some((option) => option.type === 'consent' && option.id in options))
-      .map(([runtimeId]) => runtimeId);
-    const recheckedRuntimeIds = new Set([...Object.keys(input.runtimeExecutablePaths ?? {}), ...consented]);
-    await Promise.allSettled([...recheckedRuntimeIds].map((runtimeId) => this.connections.recheckRuntime(runtimeId)));
+    await Promise.allSettled(Object.keys(input.runtimeExecutablePaths ?? {}).map((runtimeId) => this.connections.recheckRuntime(runtimeId)));
     await this.initializeEnabledRuntimes(newlyEnabledRuntimeIds);
     if (affectsRuntimeAvailability || runtimeConfigurationChanged) {
       this.events.emit({

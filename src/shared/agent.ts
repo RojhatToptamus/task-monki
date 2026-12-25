@@ -71,16 +71,12 @@ export interface AgentWay {
   runner?: true;
 }
 
-/**
- * An option an agent takes, applied on change. A switch is `on` or `off`. A `consent` is `on` once the person
- * agreed to what `description` says: the agent's row asks for it with one button, `label`, while the agent's
- * readiness is `CONSENT_REQUIRED`, and it is no choice among the agent's options.
- */
+/** An option an agent takes, applied on change. A switch is `on` or `off`. */
 export interface AgentOption {
   id: string;
   label: string;
   description?: string;
-  type: 'switch' | 'choice' | 'consent';
+  type: 'switch' | 'choice';
   choices?: Array<{ value: string; label: string }>;
   default: string;
   /** Whether it may differ from its default under the browser development boundary. */
@@ -112,18 +108,13 @@ export function unsupportedAgentWords(displayName: string, age: 'older' | 'newer
 }
 
 /** Why the person's own agent does not run, where the download that replaces it is missing. */
-export function outdatedAgentWords(displayName: string, version: string): string {
-  return `Your ${displayName} ${version} is older than Task Monki supports.`;
+export function replacedAgentWords(displayName: string, version: string): string {
+  return `Your ${displayName} ${version} does not work with Task Monki.`;
 }
 
-/** An agent that this computer still has to download. `ownVersion`: the person's own, too old to run. */
+/** An agent that this computer still has to download. `ownVersion`: the person's own, which does not run. */
 export function notDownloadedAgentWords(displayName: string, ownVersion?: string): string {
-  return ownVersion ? `${outdatedAgentWords(displayName, ownVersion)} Download ${displayName} in Settings › Agents.` : `${displayName} is not downloaded yet.`;
-}
-
-/** An agent that starts nothing before the person agrees to what its `consent` option says. */
-export function consentRequiredWords(displayName: string): string {
-  return `${displayName} waits for your consent in Settings › Agents.`;
+  return ownVersion ? `${replacedAgentWords(displayName, ownVersion)} Download ${displayName} in Settings › Agents.` : `${displayName} is not downloaded yet.`;
 }
 
 /** An agent's options as stored: each declared option's value, its default where unset. */
@@ -902,8 +893,6 @@ export type AgentRuntimeReadinessStatus =
   | 'INCOMPATIBLE'
   | 'AUTHENTICATION_REQUIRED'
   | 'ACCOUNT_UNSUPPORTED'
-  /** Its `consent` option is not `on` yet, and it needs it: nothing of it starts. */
-  | 'CONSENT_REQUIRED'
   | 'DISCOVERED'
   | 'INITIALIZING'
   | 'READY'

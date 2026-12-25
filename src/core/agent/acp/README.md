@@ -48,7 +48,7 @@ option then sets them too.
 
 | Runtime ID | Native launch form | Non-mutating discovery proof | Default model provider | Child environment contract |
 | --- | --- | --- | --- | --- |
-| `opencode` | `opencode acp`, version 2 | `opencode acp --help` names the ACP server; the version refuses version 1 | each model names its own | `task-monki/opencode-environment@v2` |
+| `opencode` | `opencode acp` | `opencode acp --help` names the ACP server | each model names its own | `task-monki/opencode-environment@v2` |
 | `grok-acp` | `grok --no-auto-update --permission-mode default agent stdio` | the matching process-scoped `agent stdio --help` command identifies Grok's stdio agent | `xai` | `task-monki/grok-acp-environment@v1` |
 | `antigravity-acp` | `agy acp --cli_dir_name task-monki` | `agy acp --help` names the ACP server and the settings folder | `google` | `task-monki/antigravity-acp-environment@v1` |
 | `claude-agent-acp` | `claude-agent-acp`, or the bundled adapter through its loader | bridge-specific `--cli --help` delegation identifies the Claude bridge; the bundled one is not probed | `anthropic` | `task-monki/claude-agent-acp-environment@v3` |
@@ -59,9 +59,12 @@ another runtime. It downloads the agents' programs on request
 its credentials and supported cloud configuration. Authentication itself
 remains provider-owned. The profile also owns its `TASK_MONKI_*_ACP_BIN`
 executable-override key, so adding a runtime does not require a second central
-runtime-to-environment mapping. A profile can name the oldest version that runs
-(`oldestVersion`); an older executable starts nothing, and its words name the
-step: download the agent, or choose another executable. Catalog discovery, preflight, and execution
+runtime-to-environment mapping. The version in `programs.json` is the oldest that
+runs: an older executable starts nothing, and its words name the step: download
+the agent, or choose another executable. A newer one is never refused for its
+version. Where one of the person's own speaks another protocol as it starts,
+the download runs in its place until the runtime is checked again
+(`replaceOwnExecutable`). Catalog discovery, preflight, and execution
 resolution first probe and cache the installed executable. The long-lived ACP
 child starts lazily when the first session is created or attached, or when its
 models are requested. A persisted per-runtime executable override is
@@ -83,22 +86,6 @@ override variables are resolver inputs rather than child environment entries.
 This distinction prevents an unrelated executable from being treated as an ACP
 agent. Changing a saved executable invalidates discovery and safely restarts an idle runtime; an active
 or recovery-ambiguous prompt is never terminated to apply a settings change.
-
-## Consent
-
-A profile can need the person's word before its first process (`consent`): the
-descriptor's option of type `consent` holds the sentence and the button that the
-agent's row shows, and the stored option is `on` once the person agreed. Until
-then every start is refused (`systemLaunchPreparation`), whichever executable
-would run, and the readiness is `CONSENT_REQUIRED`. The version and help probes
-still run.
-
-OpenCode needs it. Version 2 converts version 1's database as its server starts,
-and nothing converts it back. `AcpOpenCodeData.ts` opens the database
-`opencode/opencode.db` in the data folder that the process would use, read only:
-a `session` table without version 2's `session_v2` is version 1's. A database
-that cannot be read counts as version 1's too. The environment contract leaves
-out `OPENCODE_DB`, so the process opens the database that was checked.
 
 ## Connections
 

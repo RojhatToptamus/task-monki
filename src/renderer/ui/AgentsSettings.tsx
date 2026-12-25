@@ -206,12 +206,10 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const sandbox = readiness.diagnostics.find((diagnostic) => diagnostic.code === 'SANDBOX_BLOCKED');
   // A provider-inert profile runs no agent, and a named executable that cannot run blocks every way.
   const blocked = readiness.status === 'DISABLED' ? readiness.detail : executable ? customExecutableWords(own) : undefined;
-  // What it needs the person's word for comes before any of its sources: nothing of it starts until then.
-  const consent = readiness.status === 'CONSENT_REQUIRED' ? agent.options?.find((option) => option.type === 'consent') : undefined;
   // Why the person's own does not run, beside the download that replaces it.
-  const outdated = download ? readiness.diagnostics.find((diagnostic) => diagnostic.code === 'RUNTIME_TOO_OLD') : undefined;
+  const replaced = download ? readiness.diagnostics.find((diagnostic) => diagnostic.code === 'RUNTIME_REPLACED') : undefined;
   const state: AgentSourceState = !on ? { text: 'Off' } : missing ? { text: 'Not found' }
-    : blocked ? { text: blocked, tone: 'blocked' } : consent ? { text: 'Waits for your consent', tone: 'waiting' }
+    : blocked ? { text: blocked, tone: 'blocked' }
       : agentSourceState(untouched ? undefined : chosen, agent, download);
   const choose = async (connection: ConnectionSummary) => {
     if (connection.id === chosen?.id) return;
@@ -257,11 +255,8 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const id = agentRowId(agent.id);
   return (
     <SettingsDisclosureRow name={agent.displayName} label={<AgentName agent={agent} />} state={state.text} tone={state.tone} open={rows.open === id} onToggle={() => rows.toggle(id)}>
-      {on && !missing && !blocked && outdated ? <p className="tm-settings__line tm-settings__line--waiting">{outdated.message}</p> : null}
-      {on && !missing && !blocked && consent
-        ? <ConsentStep option={consent} onAgree={async () => local.onSetAppSettings({ runtimeOptions: { [agent.id]: { [consent.id]: 'on' } } })} />
-        : null}
-      {on && !missing && !blocked && !consent && chosen
+      {on && !missing && !blocked && replaced ? <p className="tm-settings__line tm-settings__line--waiting">{replaced.message}</p> : null}
+      {on && !missing && !blocked && chosen
         ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />
         : null}
       {on && !missing && !blocked && heldOwn ? <p id={ownReasonId} className="tm-settings__line"><FactLine facts={heldOwn} /></p> : null}
@@ -284,21 +279,6 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   );
 }
 
-/** What an agent needs the person's word for before it starts, in one sentence and one button. */
-function ConsentStep({ option, onAgree }: { option: AgentOption; onAgree(): Promise<unknown> }) {
-  const agree = useAction();
-  const lineId = useId();
-  return <>
-    <div className="tm-settings__open-line">
-      <p id={lineId} className="tm-settings__line tm-settings__line--waiting">{option.description}</p>
-      <div className="tm-settings__steps">
-        <ActionButton action={agree} className="primary-button" label={option.label} busyLabel="Saving…" aria-describedby={lineId} onRun={onAgree} />
-      </div>
-    </div>
-    <ActionError error={agree.error} />
-  </>;
-}
-
 /**
  * Options, a disclosure at an open row's foot: the agent's executable and the options
  * its adapter declares, each applied on change. A restart an option waits for is said at its foot.
@@ -310,7 +290,7 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
   open: boolean;
   local: ThisComputerAgents;
 }) {
-  const declared = (runtime.preflight.runtime.options ?? []).filter((option) => option.type !== 'consent');
+  const declared = runtime.preflight.runtime.options ?? [];
   const values = agentOptionValues(runtime.preflight.runtime, local.settings.runtimeOptions[agent.id]);
   const restart = runtimeReadinessView(runtime).warnings.find((warning) => warning.code === 'RUNTIME_RESTART_REQUIRED');
   const set = (option: AgentOption, value: string) => local.onSetAppSettings({ runtimeOptions: { [agent.id]: { [option.id]: value } } });

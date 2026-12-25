@@ -26,7 +26,6 @@ import {
 } from '../ProviderEnvironmentPolicy';
 
 import type { ProgramName } from '../../programs/ProgramDownloads';
-import programs from '../../programs/programs.json';
 
 export interface AcpRuntimeProfile {
   descriptor: AgentRuntimeDescriptor;
@@ -35,12 +34,10 @@ export interface AcpRuntimeProfile {
   executableCandidates: readonly string[];
   argv: readonly string[];
   versionArgv: readonly string[];
-  /** The executable among the downloads. */
+  /** The executable among the downloads, whose version is the oldest that runs: nothing keeps an older one working. */
   program?: ProgramName;
   /** What each of its processes gets beside the host's environment. */
   environment?: Readonly<Record<string, string>>;
-  /** The oldest version of the executable that runs. */
-  oldestVersion?: string;
   /**
    * Non-mutating proof that this executable exposes the profile's exact ACP
    * launch entrypoint. A successful version command establishes only that an
@@ -109,11 +106,6 @@ export interface AcpRuntimeProfile {
   copiesSessions?: true;
   /** For tasks alone: neither Design nor the Preview agent runs on it. */
   tasksOnly?: true;
-  /**
-   * What the person agrees to once before its first process: its descriptor's `consent` option, needed while
-   * this computer holds what `over` names (`OPENCODE_1_DATA`: `holdsOpenCode1Data`).
-   */
-  consent?: { optionId: string; over: 'OPENCODE_1_DATA' };
   /** A prompt that starts with one of its slash commands ends its turn before the command's work: each is sent as plain words. */
   slashCommandsOutliveTurn?: true;
   /** For an agent with its own login alone: its command that ends with 0 where the person is signed in, and the one that signs in. */
@@ -253,7 +245,6 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
   argv: ['--no-auto-update', '--permission-mode', 'default', 'agent', 'stdio'],
   versionArgv: ['--version'],
   program: 'grok',
-  oldestVersion: programs.grok.version,
   launchContractProbe: {
     argv: [
       '--no-auto-update',
@@ -472,7 +463,6 @@ export const ANTIGRAVITY_ACP_PROFILE: AcpRuntimeProfile = {
   program: 'antigravity',
   // Nothing that Task Monki starts replaces the program under it.
   environment: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
-  oldestVersion: programs.antigravity.version,
   launchContractProbe: {
     argv: ['acp', '--help'],
     description: 'Antigravity ACP launch contract',
@@ -496,35 +486,19 @@ export const ANTIGRAVITY_ACP_PROFILE: AcpRuntimeProfile = {
   }
 };
 
-/** The consent that OpenCode 2 needs where OpenCode 1's data is still on this computer. */
-export const OPENCODE_CONSENT_OPTION = 'convert-opencode-1-data';
-
 /**
- * OpenCode, version 2 alone, by the ACP server of its CLI, on the providers that the person set up in it and
- * the models that it includes. OpenCode asks for nothing by itself, so each process gets Task Monki's rules
- * (`OPENCODE_ENVIRONMENT`), which its agents' own rules follow. Its server converts OpenCode 1's data as it
- * starts, which cannot be undone, so the person agrees first; its version and help commands start no server.
+ * OpenCode by the ACP server of its CLI, on the providers that the person set up in it and the models that it
+ * includes. OpenCode asks for nothing by itself, so each process gets Task Monki's rules (`OPENCODE_ENVIRONMENT`),
+ * which its agents' own rules follow.
  */
 export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('opencode', 'OpenCode', {
-    ways: OWN_LOGIN_ONLY,
-    options: [{
-      id: OPENCODE_CONSENT_OPTION,
-      type: 'consent',
-      label: 'Allow conversion',
-      description: 'As it starts, OpenCode 2 converts the sessions that OpenCode 1 keeps on this computer. This can\'t be undone.',
-      default: 'off',
-      browserDev: true
-    }]
-  }),
+  descriptor: descriptor('opencode', 'OpenCode', { ways: OWN_LOGIN_ONLY }),
   executableEnvironmentKey: 'TASK_MONKI_OPENCODE_BIN',
   executableCandidates: ['opencode'],
   argv: ['acp'],
   versionArgv: ['--version'],
   program: 'opencode',
   environment: OPENCODE_ENVIRONMENT,
-  oldestVersion: programs.opencode.version,
-  // Version 1 passes too, so that its version refuses it.
   launchContractProbe: {
     argv: ['acp', '--help'],
     description: 'OpenCode ACP launch contract',
@@ -533,7 +507,6 @@ export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
       { pattern: /\bAgent Client Protocol\b/iu, description: 'the ACP server' }
     ]
   },
-  consent: { optionId: OPENCODE_CONSENT_OPTION, over: 'OPENCODE_1_DATA' },
   askingModeId: OPENCODE_ASKING_MODE,
   defaultModel: 'default',
   approvalPolicies: ['on-request', 'never'],
@@ -551,8 +524,9 @@ export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
   slashCommandsOutliveTurn: true,
   environmentPolicy: {
     contractId: 'task-monki/opencode-environment@v2',
-    // Not `OPENCODE_CONFIG_CONTENT`, which Task Monki sets, nor `OPENCODE_DB`: `consent` reads the default place.
+    // Not `OPENCODE_CONFIG_CONTENT`, which Task Monki sets.
     allowedKeys: [
+      'OPENCODE_DB',
       'OPENCODE_CONFIG',
       'OPENCODE_CONFIG_DIR',
       'OPENAI_API_KEY',

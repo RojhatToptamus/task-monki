@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ANTIGRAVITY_ACP_PROFILE, OPENCODE_ACP_PROFILE, OPENCODE_CONSENT_OPTION } from '../../core/agent/acp/AcpRuntimeProfiles';
+import { ANTIGRAVITY_ACP_PROFILE, OPENCODE_ACP_PROFILE } from '../../core/agent/acp/AcpRuntimeProfiles';
 import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
-import { consentRequiredReadiness, createRuntimeReadiness, notDownloadedReadiness } from '../../core/agent/AgentRuntimeReadiness';
+import { createRuntimeReadiness, notDownloadedReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../../core/agent/codex/codexCapabilities';
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type AgentRuntimeDescriptor } from '../../shared/agent';
 import { type ConnectionSummary } from '../../shared/connections';
@@ -215,28 +215,15 @@ describe('Settings › Agents', () => {
     expect(host.downloadOps.startProgramDownload).toHaveBeenCalledWith({ id: 'codex' });
   });
 
-  it('asks once for what OpenCode changes on this computer, with one button, and says why an own OpenCode 1 does not run', async () => {
+  it('says why the person\'s own agent does not run, beside the download that replaces it', async () => {
     const descriptor = OPENCODE_ACP_PROFILE.descriptor;
     const waiting = summary({ id: 'system:opencode', kind: 'system', runtimeId: 'opencode', state: 'expired', forgettable: false, own: { found: true, usable: false, reason: 'SIGNED_OUT' } });
     const host = thisComputer([waiting]);
-    const { rerender } = render(<AgentsSettings local={host.local({ runtimes: [runtime(descriptor, notDownloadedReadiness(descriptor, '1.18.34'))] })} />);
+    render(<AgentsSettings local={host.local({ runtimes: [runtime(descriptor, notDownloadedReadiness(descriptor, '1.18.34'))] })} />);
     await screen.findByRole('group', { name: 'OpenCode' });
     await host.downloading('opencode', { bytes: 114_000_000, diskBytes: 349_000_000 });
-    expect(card('OpenCode').getByText('Your OpenCode 1.18.34 is older than Task Monki supports.')).toBeTruthy();
+    expect(card('OpenCode').getByText('Your OpenCode 1.18.34 does not work with Task Monki.')).toBeTruthy();
     expect(card('OpenCode').getByRole('button', { name: 'Download OpenCode' })).toBeTruthy();
-
-    await host.downloading('opencode');
-    rerender(<AgentsSettings local={host.local({ runtimes: [runtime(descriptor, consentRequiredReadiness(descriptor))] })} />);
-    expect(rowState('OpenCode')).toBe('Waits for your consent');
-    const row = card('OpenCode');
-    expect(row.queryByText(/signed out/u)).toBeNull();
-    const agree = row.getByRole('button', { name: 'Allow conversion' });
-    expect(document.getElementById(agree.getAttribute('aria-describedby')!)?.textContent)
-      .toBe('As it starts, OpenCode 2 converts the sessions that OpenCode 1 keeps on this computer. This can\'t be undone.');
-    // It is no option to turn on and off.
-    expect(row.queryByRole('switch', { name: 'Allow conversion' })).toBeNull();
-    fireEvent.click(agree);
-    await waitFor(() => expect(host.onSetAppSettings).toHaveBeenCalledWith({ runtimeOptions: { opencode: { [OPENCODE_CONSENT_OPTION]: 'on' } } }));
   });
 
   it('shows an agent with one way by its state alone, one not found as such with its Options, and one off with its switch', async () => {

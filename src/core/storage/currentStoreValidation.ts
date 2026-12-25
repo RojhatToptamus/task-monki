@@ -778,8 +778,7 @@ function validateInteractions(state: StoreState): void {
     if (request.requestRawMessage.direction !== 'INBOUND') invalid('interactionRequests');
     if (request.responseRawMessage !== undefined) {
       protocolReference(request.responseRawMessage, 'interactionRequests.responseRawMessage');
-      // The outbound protocol response. OpenCode 1 left its server's inbound
-      // acknowledgement here instead, and both stay valid response evidence.
+      if (request.responseRawMessage.direction !== 'OUTBOUND') invalid('interactionRequests');
     }
     timestamp(request, 'requestedAt', 'interactionRequests');
     optionalTimestamp(request, 'respondedAt', 'interactionRequests');

@@ -297,7 +297,7 @@ describe('validateCurrentStoreRecords', () => {
     );
   });
 
-  it('accepts an inbound provider acknowledgement as interaction response evidence', () => {
+  it('takes only a message that Task Monki sent as the evidence of an answer', () => {
     const state = createEmptyState();
     const interaction = validInteraction();
     interaction.responseRawMessage = {
@@ -306,7 +306,9 @@ describe('validateCurrentStoreRecords', () => {
       direction: 'INBOUND'
     };
     state.interactionRequests = [interaction];
+    expect(() => validateCurrentStoreRecords(state)).toThrow();
 
+    interaction.responseRawMessage.direction = 'OUTBOUND';
     expect(() => validateCurrentStoreRecords(state)).not.toThrow();
   });
 

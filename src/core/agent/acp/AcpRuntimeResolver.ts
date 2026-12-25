@@ -4,6 +4,7 @@ import { redactProcessDiagnostic } from '../../process/ProcessSupervisor';
 import { execFileOwnedPortable } from '../../process/ownedProcess';
 import { sensitiveEnvironmentValues } from '../ProviderEnvironmentPolicy';
 import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from '../agentVersion';
+import programs from '../../programs/programs.json';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
 
 const MAX_VERSION_OUTPUT_BYTES = 64 * 1024;
@@ -56,6 +57,8 @@ export interface ResolveAcpRuntimeOptions {
   executable?: string;
   /** The profile's program that Task Monki downloaded, once it has: what runs where none on this computer does. */
   downloadedExecutable?: () => string | undefined;
+  /** The person's own program that did not keep to the protocol as it started: the download runs in its place. */
+  refusedExecutable?: string;
   environment?: NodeJS.ProcessEnv;
   cwd: string;
   /** Tests shorten a probe's bound. */
@@ -86,7 +89,7 @@ export async function resolveAcpRuntime(
   const candidates = options.executable
     ? [{ executable: options.executable, source: 'explicit setting', explicit: true }]
     : [
-        ...profile.executableCandidates.map((executable) => ({ executable, source: 'runtime profile / PATH', explicit: false })),
+        ...profile.executableCandidates.map((executable) => ({ executable, source: OWN_ACP_SOURCE, explicit: false })),
         ...(downloaded ? [{ executable: downloaded, source: DOWNLOAD_SOURCE, explicit: false }] : [])
       ];
   const probes: AcpRuntimeProbe[] = [];
@@ -160,9 +163,14 @@ export async function resolveAcpRuntime(
     }
     // Only now is it known to be this agent, so its version says something.
     const number = acpVersionNumber(version);
-    if (profile.oldestVersion && number && compareAgentVersions(number, profile.oldestVersion) < 0) {
+    const oldest = profile.program && programs[profile.program].version;
+    if (oldest && number && compareAgentVersions(number, oldest) < 0) {
       if (candidate.explicit || !options.downloadedExecutable) throw new AgentTooOldError(profile.descriptor, number);
-      probes.push({ executable, source: candidate.source, explicit: false, compatible: false, version, detail: `It is older than ${profile.oldestVersion}.` });
+      probes.push({ executable, source: candidate.source, explicit: false, compatible: false, version, detail: `It is older than ${oldest}.` });
+      continue;
+    }
+    if (candidate.source === OWN_ACP_SOURCE && executable === options.refusedExecutable) {
+      probes.push({ executable, source: candidate.source, explicit: false, compatible: false, version, detail: 'It did not keep to the protocol as it started.' });
       continue;
     }
     const probe: AcpRuntimeProbe = {
@@ -196,6 +204,8 @@ export async function resolveAcpRuntime(
 }
 
 const DOWNLOAD_SOURCE = 'download';
+/** The person's own program, found by its name. */
+export const OWN_ACP_SOURCE = 'runtime profile / PATH';
 
 /** The version of the agent on this computer, never the downloaded one's; none where none was found. */
 export function ownAcpVersion(probes: readonly Pick<AcpRuntimeProbe, 'source' | 'version'>[]): string | undefined {
@@ -274,7 +284,7 @@ function diagnosticsForFailure(
   const fallback = candidates[0];
   return {
     selectedExecutable: selected?.executable ?? fallback?.executable ?? profile.executableCandidates[0],
-    selectedSource: selected?.source ?? fallback?.source ?? 'runtime profile / PATH',
+    selectedSource: selected?.source ?? fallback?.source ?? OWN_ACP_SOURCE,
     selectedVersion: selected?.version,
     selectedLaunchArgv: [...profile.argv],
     requiredCapabilities: [

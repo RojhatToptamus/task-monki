@@ -1,7 +1,6 @@
 import {
-  consentRequiredWords,
   notDownloadedAgentWords,
-  outdatedAgentWords,
+  replacedAgentWords,
   unsupportedAgentWords,
   type AgentPreflight,
   type AgentRuntimeDescriptor,
@@ -18,7 +17,6 @@ const DEFAULT_SUMMARIES: Record<AgentRuntimeReadinessStatus, string> = {
   INCOMPATIBLE: 'Incompatible',
   AUTHENTICATION_REQUIRED: 'Sign in required',
   ACCOUNT_UNSUPPORTED: 'Account unsupported',
-  CONSENT_REQUIRED: 'Consent required',
   DISCOVERED: 'Available to start',
   INITIALIZING: 'Initializing',
   READY: 'Ready',
@@ -70,25 +68,16 @@ export function tooOldReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeRead
   });
 }
 
-/** An agent that this computer still has to download: nothing starts until the person asks for it. `ownVersion`: their own, too old to run. */
+/** An agent that this computer still has to download: nothing starts until the person asks for it. `ownVersion`: their own, which does not run. */
 export function notDownloadedReadiness(agent: AgentRuntimeDescriptor, ownVersion?: string): AgentRuntimeReadiness {
   const words = notDownloadedAgentWords(agent.displayName, ownVersion);
   return createRuntimeReadiness('NOT_INSTALLED', words, {
     checks: { discovery: 'NOT_FOUND', initialization: 'NOT_STARTED' },
     diagnostics: [
       errorDiagnostic('RUNTIME_NOT_DOWNLOADED', 'DISCOVERY', words),
-      ...(ownVersion ? [errorDiagnostic('RUNTIME_TOO_OLD', 'COMPATIBILITY', outdatedAgentWords(agent.displayName, ownVersion))] : [])
+      ...(ownVersion ? [errorDiagnostic('RUNTIME_REPLACED', 'COMPATIBILITY', replacedAgentWords(agent.displayName, ownVersion))] : [])
     ],
     nextAction: { kind: 'DOWNLOAD', label: `Download ${agent.displayName}` }
-  });
-}
-
-/** An agent whose `consent` option the person has not agreed to: nothing starts until they do. */
-export function consentRequiredReadiness(agent: AgentRuntimeDescriptor): AgentRuntimeReadiness {
-  const words = consentRequiredWords(agent.displayName);
-  return createRuntimeReadiness('CONSENT_REQUIRED', words, {
-    checks: { discovery: 'FOUND', initialization: 'NOT_STARTED' },
-    diagnostics: [errorDiagnostic('RUNTIME_CONSENT_REQUIRED', 'CONFIGURATION', words)]
   });
 }
 
