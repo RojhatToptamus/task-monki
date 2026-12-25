@@ -72,7 +72,8 @@ export function taskDetailRecords(detail: TaskDetailSnapshot): TaskDetailRecords
   const conversations = partitionAgentRecords({
     runs: selectTaskRuns(detail, task.id),
     items: detail.agentItems,
-    instructions: detail.taskInstructions,
+    chats: detail.chats,
+    messages: detail.chatMessages,
     interactions: detail.interactionRequests,
     sessions: detail.agentSessions,
     plans: detail.agentPlanRevisions

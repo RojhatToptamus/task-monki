@@ -12,7 +12,6 @@ import type {
   TaskSnapshot,
   WorktreeRecord
 } from '../../shared/contracts';
-import { getImplementationRetryReason } from '../../shared/contracts';
 
 export function selectTaskRuns(snapshot: Pick<TaskSnapshot, 'runs'>, taskId: string): RunRecord[] {
   return snapshot.runs
@@ -118,8 +117,7 @@ export function canCreateDeliveryCommit(task: Task, worktree?: WorktreeRecord): 
   return (
     worktree?.ownership !== 'EXTERNAL' &&
     task.projection.worktree === 'PRESENT' &&
-    task.projection.git === 'DIRTY' &&
-    !getImplementationRetryReason(task)
+    task.projection.git === 'DIRTY'
   );
 }
 

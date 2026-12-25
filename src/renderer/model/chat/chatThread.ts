@@ -1,0 +1,284 @@
+import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
+import type { InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
+import { startersOf } from '../../../shared/turnOwners';
+import { turnFailure, type TurnFailure } from '../../../shared/turnFailure';
+import { sessionTurn, type LiveMessage, type SessionEntry, type SessionStep, type SessionTurn } from '../agentSession';
+import type { LiveOutput } from '../liveOutput';
+import { turnWorkingSince } from '../runProgress';
+import { pluralize } from '../formatting';
+import type { WorkingMarkState } from './workingMark';
+
+/** What stands in a chat, from the first words to the newest. */
+export type ChatBlock =
+  | { kind: 'turn'; key: string; turn: ChatTurn }
+  /** A message with no turn to stand in: it is on its way, it was not sent, or that is not known. */
+  | { kind: 'message'; key: string; message: ChatMessage; starting: boolean }
+  /** Messages the person left behind by going back, at the place where they stood. */
+  | { kind: 'aside'; key: string; version: string; count: number };
+
+export interface ChatTurn {
+  run: RunRecord;
+  /** The message that opened it. */
+  message?: ChatMessage;
+  opener?: SessionTurn['opener'];
+  parts: ChatPart[];
+  answer?: string;
+  /** What happens now; absent once the turn ended, and while it waits for the person. */
+  working?: ChatWorking;
+  failure?: TurnFailure;
+  /** Another person's turn, read as one row. */
+  summary?: SessionTurn['summary'];
+  durationMs?: number;
+}
+
+export type ChatPart =
+  | Exclude<SessionEntry, { kind: 'steps' }>
+  | { kind: 'steps'; key: string; at: string; words: string; failed: boolean; steps: SessionStep[] };
+
+export interface ChatWorking {
+  state: WorkingMarkState;
+  words: string;
+  since: string;
+  /** What the running step writes, the newest lines last. */
+  output?: string;
+}
+
+export interface ChatThread {
+  chat: Chat;
+  blocks: ChatBlock[];
+  /** The turn under way, or the last one. */
+  turn?: ChatTurn;
+  /** What the agent asks the person now. */
+  requests: InteractionRequestRecord[];
+  /** The messages above the field, each under its cause. */
+  waiting: Array<{ message: ChatMessage; cause: ChatWaitCause }>;
+  /** Something of the chat works now, so the field's button can stop it. */
+  working: boolean;
+}
+
+export interface ChatThreadOptions {
+  live: LiveOutput;
+  /** The agent takes a message at its next step. */
+  takesNextStep: boolean;
+  /** What the host said of the waiting messages that the page cannot see, such as agents that work in other tasks. */
+  hostCauses?: Readonly<Record<string, ChatWaitCause>>;
+  /** Another person's turns, read as one row each. */
+  summaryRunIds?: readonly string[];
+}
+
+export function chatOf(detail: Pick<TaskDetailSnapshot, 'chats' | 'task'>, chatId: string): Chat | undefined {
+  return detail.chats.find((chat) => chat.id === chatId);
+}
+
+export function chatThread(detail: TaskDetailSnapshot, chat: Chat, options: ChatThreadOptions): ChatThread {
+  const messages = detail.chatMessages.filter((message) => message.chatId === chat.id).sort((left, right) => left.order - right.order);
+  const asideRuns = new Set(messages.filter((message) => message.setAside && message.runId).map((message) => message.runId));
+  const runs = detail.runs
+    .filter((run) => run.chatId === chat.id && run.mode !== 'SUBAGENT' && run.mode !== 'COMPACTION' && !asideRuns.has(run.id))
+    .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
+  const worktreePath = detail.worktrees.find((worktree) => worktree.id === detail.task.currentWorktreeId)?.worktreePath;
+  const cwd = (run: RunRecord) => detail.agentSessions.find((session) => session.id === run.sessionId)?.worktreePath ?? worktreePath;
+  const starters = startersOf(detail.events);
+  const summarized = new Set(options.summaryRunIds);
+  const requests = detail.interactionRequests.filter((request) =>
+    ['PENDING', 'RESPONDING'].includes(request.status) && runs.some((run) => run.id === request.runId));
+  const turns = runs.map((run) => {
+    const starter = starters.get(run.id)?.displayName;
+    return chatTurn(run, sessionTurn(run, detail.agentItems, messages, {
+      cwd: cwd(run), plans: detail.agentPlanRevisions, interactions: detail.interactionRequests,
+      live: options.live.get(run.id) ?? NO_WORDS, summary: summarized.has(run.id), ...(starter ? { startedBy: starter } : {})
+    }), messages, requests.some((request) => request.runId === run.id));
+  });
+  const last = turns.at(-1);
+  const active = last && isTurnUnderWay(last.run.status) ? last : undefined;
+  const reviewed = detail.runs.some((run) => run.mode === 'REVIEW' && isTurnUnderWay(run.status));
+  const causes = chatWaitCauses({
+    messages, ...(chat.pause ? { pause: chat.pause } : {}),
+    ...(active ? { turn: active.run, asks: requests.length > 0 } : {}),
+    takesNextStep: options.takesNextStep,
+    ...(chat.kind === 'MAIN' && reviewed ? { blocker: { kind: 'REVIEW' as const } } : {})
+  });
+  for (const [id, cause] of Object.entries(options.hostCauses ?? {})) {
+    if (causes.get(id)?.kind === 'STARTING' && cause.kind === 'CAPACITY') causes.set(id, cause);
+  }
+  // A message that goes out now stands in the chat, not among those that wait.
+  const leaves = (message: ChatMessage) => Boolean(message.runId) || ['STARTING', 'NEXT_STEP'].includes(causes.get(message.id)?.kind ?? '');
+  const waiting = messages.filter((message) => message.state === 'WAITING' && !message.setAside && !leaves(message))
+    .map((message) => ({ message, cause: causes.get(message.id) ?? { kind: 'PAUSED' as const } }));
+  const known = new Set(runs.map((run) => run.id));
+  // A joined message whose turn is on the page stands inside that turn.
+  const loose = messages.filter((message) => !message.setAside && !(message.runId && known.has(message.runId) && message.state !== 'NOT_SENT') &&
+    (message.state !== 'WAITING' || leaves(message)) && message.state !== 'READ');
+  const blocks: Array<ChatBlock & { at: string }> = [
+    ...turns.filter((turn) => !unsentStart(turn, messages)).map((turn) => ({ kind: 'turn' as const, key: turn.run.id, turn, at: turn.message?.createdAt ?? turn.run.startedAt })),
+    ...loose.map((message) => ({ kind: 'message' as const, key: message.id, message, starting: message.state === 'WAITING', at: message.createdAt })),
+    ...asideNotes(messages)
+  ];
+  blocks.sort((left, right) => left.at.localeCompare(right.at));
+  return {
+    chat, blocks, requests, waiting,
+    ...(last ? { turn: last } : {}),
+    working: Boolean(active) || loose.some((message) => message.state === 'WAITING')
+  };
+}
+
+const NO_WORDS: readonly LiveMessage[] = [];
+
+/** A turn that failed before its agent had the words says so on the message, which stands alone. */
+function unsentStart(turn: ChatTurn, messages: readonly ChatMessage[]): boolean {
+  return !turn.run.providerTurnId && messages.some((message) => message.runId === turn.run.id && message.state === 'NOT_SENT');
+}
+
+function asideNotes(messages: readonly ChatMessage[]): Array<Extract<ChatBlock, { kind: 'aside' }> & { at: string }> {
+  const versions = new Map<string, { count: number; at: string }>();
+  for (const message of messages) {
+    if (!message.setAside) continue;
+    const known = versions.get(message.setAside.version);
+    if (known) known.count += 1;
+    else versions.set(message.setAside.version, { count: 1, at: message.createdAt });
+  }
+  return [...versions].map(([version, { count, at }]) => ({ kind: 'aside', key: `aside:${version}`, version, count, at }));
+}
+
+function chatTurn(run: RunRecord, turn: SessionTurn, messages: readonly ChatMessage[], asks: boolean): ChatTurn {
+  const message = messages.find((candidate) => candidate.runId === run.id && !candidate.joined);
+  const works = isTurnUnderWay(run.status) && run.status !== 'RECOVERY_REQUIRED';
+  const active = works ? activeStep(turn) : undefined;
+  const parts = turn.entries.flatMap((entry): ChatPart[] => {
+    if (entry.kind !== 'steps') return [entry];
+    // The step under way stands in the working line, and the files that Git counts stand in the last row.
+    const steps = entry.steps.filter((step) => step !== active?.step && !(step.kind === 'reasoning' && !step.text.trim()));
+    const words = stepsWords(steps, { countedFiles: Boolean(run.changes) });
+    if (!words) return [];
+    return [{
+      kind: 'steps', key: entry.key, at: entry.at, words, steps,
+      failed: steps.some((step) => step.kind === 'tool' && step.row.status === 'failed' && step.row.tone === 'error')
+    }];
+  });
+  const failure = works ? undefined : turnFailure(run);
+  return {
+    run, parts,
+    ...(message ? { message } : {}),
+    ...(turn.opener ? { opener: turn.opener } : {}),
+    ...(turn.answer !== undefined ? { answer: turn.answer } : {}),
+    ...(works && !asks ? { working: { ...active!.working, since: turnWorkingSince(run, messages) } } : {}),
+    ...(failure ? { failure } : {}),
+    ...(turn.summary ? { summary: turn.summary } : {}),
+    ...(turn.durationMs !== undefined ? { durationMs: turn.durationMs } : {})
+  };
+}
+
+/** What a working turn does now, and the step it does it in. */
+function activeStep(turn: SessionTurn): { step?: SessionStep; working: Omit<ChatWorking, 'since'> } {
+  const { run } = turn;
+  if (run.status === 'QUEUED' || run.status === 'STARTING') return { working: { state: 'thinking', words: 'Starting' } };
+  if (run.status === 'INTERRUPTING') return { working: { state: 'thinking', words: 'Stopping' } };
+  const last = turn.entries.at(-1);
+  if (last?.kind === 'message' && last.author === 'Agent') return { working: { state: 'writing', words: 'Writing' } };
+  const step = last?.kind === 'steps' ? last.steps.at(-1) : undefined;
+  if (step?.kind !== 'tool' || step.row.status !== 'active') return { working: { state: 'thinking', words: 'Thinking' } };
+  const { row } = step;
+  const object = objectOf(row.detail, row.detailKind);
+  const output = row.execution?.output;
+  switch (row.kind) {
+    case 'command': return { step, working: { state: 'running', words: `Running ${object ?? 'a command'}`, ...(output ? { output } : {}) } };
+    case 'context': return { step, working: { state: 'reading', words: `${row.label} ${object ?? 'files'}` } };
+    case 'file': return { step, working: { state: 'running', words: `Changing ${object ?? 'files'}` } };
+    default: return { step, working: { state: 'running', words: object ? `Using ${object}` : 'Using a tool' } };
+  }
+}
+
+const OBJECT_LIMIT = 60;
+
+/** The object of a step as a line can hold it: a command's first line, without the way to its folder. */
+function objectOf(detail: string | undefined, kind: string | undefined): string | undefined {
+  let text = detail?.split('\n')[0]?.trim();
+  if (!text) return undefined;
+  if (kind === 'command') text = text.replace(/^cd\s+\S+\s*&&\s*/u, '');
+  return text.length > OBJECT_LIMIT ? `${text.slice(0, OBJECT_LIMIT - 1).trimEnd()}…` : text;
+}
+
+/**
+ * What a group of finished steps did, on one line: "Read 5 files, ran npm test". One thing of a kind
+ * is named, several are counted. Changed files are left to the turn's last row where Git counts them.
+ */
+export function stepsWords(steps: readonly SessionStep[], options: { countedFiles: boolean }): string {
+  const read = new Set<string>();
+  const changed = new Set<string>();
+  const searched: string[] = [];
+  const ran: string[] = [];
+  const declined: string[] = [];
+  const used: string[] = [];
+  const agents: string[] = [];
+  let shortened = false;
+  const order: string[] = [];
+  const seen = (kind: string) => { if (!order.includes(kind)) order.push(kind); };
+  for (const step of steps) {
+    if (step.kind === 'reasoning') continue;
+    const { row } = step;
+    for (const leaf of row.children?.length ? row.children : [row]) {
+      const object = objectOf(leaf.detail, leaf.detailKind);
+      if (leaf.label === 'Declined') { declined.push(object ?? 'a step'); seen('declined'); }
+      else if (leaf.kind === 'command') { ran.push(object ?? 'a command'); seen('ran'); }
+      else if (leaf.kind === 'file') { changed.add(leaf.detail ?? leaf.key); if (!options.countedFiles) seen('changed'); }
+      else if (leaf.kind === 'context' && leaf.category === 'search') { searched.push(object ?? ''); seen('searched'); }
+      else if (leaf.kind === 'context') { read.add(leaf.detail ?? leaf.key); seen('read'); }
+      else if (leaf.category === 'subagent') { agents.push(leaf.key); seen('agents'); }
+      else if (leaf.category === 'compaction') { shortened = true; seen('shortened'); }
+      else if (leaf.kind === 'tool') { used.push(object ?? 'a tool'); seen('used'); }
+    }
+  }
+  const one = (items: readonly string[] | ReadonlySet<string>, noun: string) => {
+    const [first] = items;
+    const count = Array.isArray(items) ? items.length : (items as ReadonlySet<string>).size;
+    return count === 1 && first ? objectOf(first, 'path')! : pluralize(count, noun);
+  };
+  const phrases = order.map((kind) => {
+    switch (kind) {
+      case 'read': return `read ${one(read, 'file')}`;
+      case 'changed': return `changed ${one(changed, 'file')}`;
+      case 'searched': return searched.length === 1 && searched[0] ? `searched for ${searched[0]}` : `searched ${searched.length === 1 ? 'the code' : `${searched.length} times`}`;
+      case 'ran': return `ran ${one(ran, 'command')}`;
+      case 'declined': return `declined ${one(declined, 'step')}`;
+      case 'agents': return `asked ${pluralize(agents.length, 'more agent')}`;
+      case 'shortened': return shortened ? 'shortened its memory' : '';
+      default: return `used ${one(used, 'tool')}`;
+    }
+  }).filter(Boolean);
+  const text = phrases.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The words of a cause above the field, with the agent's name where it is about the agent. */
+export function causeWords(cause: ChatWaitCause, agent: string, options: { time(at: string): string }): { words: string; needsPerson: boolean } {
+  switch (cause.kind) {
+    case 'AFTER_TURN':
+    case 'EARLIER':
+    case 'NEXT_STEP':
+    case 'STARTING': return { words: `When ${agent} is done`, needsPerson: false };
+    case 'AFTER_ANSWER': return { words: 'After your answer', needsPerson: false };
+    case 'REVIEW': return { words: 'After the review', needsPerson: false };
+    case 'CAPACITY': return { words: `${pluralize(cause.working, 'agent')} ${cause.working === 1 ? 'works' : 'work'} now`, needsPerson: false };
+    case 'PAUSED': switch (cause.pause?.cause) {
+      case 'SIGNED_OUT': return { words: `${agent} is signed out`, needsPerson: true };
+      case 'LIMIT': return { words: cause.pause.until ? `${agent}’s limit ends at ${options.time(cause.pause.until)}` : `${agent} reached its limit`, needsPerson: true };
+      case 'APP_CLOSED': return { words: 'Task Monki was closed', needsPerson: false };
+      case 'FAILED': return { words: 'Held after the failure', needsPerson: false };
+      default: return { words: 'Paused', needsPerson: false };
+    }
+  }
+}
+
+/** What stands in a turn's last row when it ended badly, and the one step that helps. */
+export function failureWords(failure: TurnFailure, agent: string, options: { time(at: string): string }): { words: string; step?: 'CONTINUE' | 'SIGN_IN' | 'MODEL' | 'AGENT'; detail?: string } {
+  switch (failure.cause) {
+    case 'STOPPED': return { words: 'Stopped' };
+    case 'LIMIT': return { words: failure.until ? `${agent}’s limit ends at ${options.time(failure.until)}` : `${agent} reached its limit`, step: 'AGENT', detail: failure.detail };
+    case 'SIGNED_OUT': return { words: `${agent} is signed out`, step: 'SIGN_IN' };
+    case 'MODEL_NOT_FOUND': return { words: 'This model does not exist any more', step: 'MODEL' };
+    case 'NO_NETWORK': return { words: 'No connection to the internet', step: 'CONTINUE', detail: failure.detail };
+    case 'AGENT_CLOSED': return { words: `${agent} stopped unexpectedly`, step: 'CONTINUE', detail: failure.detail };
+    case 'APP_CLOSED': return { words: 'Task Monki closed during this turn', step: 'CONTINUE' };
+    case 'OTHER': return { words: `${agent} failed`, step: 'CONTINUE', detail: failure.detail };
+  }
+}

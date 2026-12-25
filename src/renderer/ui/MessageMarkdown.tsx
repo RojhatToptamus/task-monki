@@ -5,6 +5,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import type { Definition, List, Nodes, Root, RootContent, Table } from 'mdast';
 import { codeLanguagePath, fileReference, type FileReference } from '../model/chat/markdownLinks';
+import { SyntaxCode } from './SyntaxCode';
 import { Tooltip } from './Tooltip';
 import { useSyntaxLines } from './useSyntaxLines';
 
@@ -146,25 +147,12 @@ function CodeBlock({ value, language }: { value: string; language?: string }) {
   const tokens = useSyntaxLines(codeLanguagePath(language), lines);
   return (
     <div className="tm-message-markdown__code">
-      <pre tabIndex={0} role="group" aria-label="Code"><code>{lines.map((line, index) => (
-        <Fragment key={index}>{index ? '\n' : ''}{colored(line, tokens?.[index])}</Fragment>
-      ))}</code></pre>
+      <pre tabIndex={0} role="group" aria-label="Code">{lines.map((line, index) => (
+        <Fragment key={index}>{index ? '\n' : ''}<SyntaxCode text={line} tokens={tokens?.[index]} /></Fragment>
+      ))}</pre>
       <CopyButton text={value} label="Copy code" />
     </div>
   );
-}
-
-function colored(line: string, tokens: readonly { from: number; to: number; kind: string }[] | undefined): ReactNode {
-  if (!tokens?.length) return line;
-  const parts: ReactNode[] = [];
-  let at = 0;
-  for (const token of tokens) {
-    if (token.from > at) parts.push(line.slice(at, token.from));
-    parts.push(<span key={token.from} className={`tm-syntax-${token.kind}`}>{line.slice(token.from, token.to)}</span>);
-    at = token.to;
-  }
-  if (at < line.length) parts.push(line.slice(at));
-  return parts;
 }
 
 /** Copies text and shows that it did for a moment, at the same place. */
@@ -181,7 +169,7 @@ export function CopyButton({ text, label, className = '' }: { text: string | (()
   };
   return (
     <Tooltip label={copied ? 'Copied' : label}>
-      <button type="button" className={`tm-icon-button ${className}`.trim()} aria-label={copied ? 'Copied' : label} onClick={() => void copy()}>
+      <button type="button" className={`tm-iconbtn ${className}`.trim()} aria-label={copied ? 'Copied' : label} onClick={() => void copy()}>
         {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
       </button>
     </Tooltip>

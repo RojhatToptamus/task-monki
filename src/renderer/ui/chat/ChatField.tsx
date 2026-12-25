@@ -1,0 +1,251 @@
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { ArrowUp, ChevronDown, Plus } from 'lucide-react';
+import type { AgentExecutionSettings } from '../../../shared/contracts';
+import { ATTACHMENT_FILE_INPUT_ACCEPT, type AttachmentDraftSnapshot } from '../../../shared/attachments';
+import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery, type ChatReference } from '../../../shared/chat';
+import { accessChoices, findModel, type AgentCatalog } from '../../model/chat/chatAgents';
+import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
+import { AttachmentChip } from '../AttachmentChip';
+import { Tooltip } from '../Tooltip';
+import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
+import type { ChatHost } from './chatHost';
+import { ModelMenu } from './ModelMenu';
+import { SuggestMenu, suggestWord, type SuggestMenuHandle, type SuggestWord } from './SuggestMenu';
+
+/** Longer pasted text becomes a file of the message, so the field stays readable. */
+const PASTE_AS_FILE = 3_000;
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/u.test(navigator.userAgent);
+
+export interface FieldMessage {
+  text: string;
+  delivery: ChatDelivery;
+  stopFirst: boolean;
+  attachmentDraftId?: string;
+  references: ChatReference[];
+}
+
+export interface ChatFieldHandle {
+  focus(): void;
+  /** Puts words into the field and the caret after them. */
+  write(text: string, options?: { append?: boolean }): void;
+  openModels(): void;
+}
+
+/**
+ * Where a person writes. It takes words in every state: what the agent does now decides only when
+ * they go out, which the button's menu says. Its button is an arrow, or a square that stops the agent.
+ */
+export const ChatField = forwardRef<ChatFieldHandle, {
+  host: ChatHost;
+  chatId: string;
+  label: string;
+  placeholder: string;
+  settings: AgentExecutionSettings & { runtimeId: string };
+  onSettings(settings: AgentExecutionSettings): void;
+  draftFiles?: AttachmentDraftSnapshot;
+  /** The agent works, so the button stops it while the field is empty. */
+  working: boolean;
+  /** The agent works and takes messages, so there is a choice of when. */
+  choosesWhen: boolean;
+  agent: string;
+  withAccess: boolean;
+  withEffort?: boolean;
+  /** Controls of the place the field stands in: the repository of a new chat, Cancel while going back. */
+  before?: ReactNode;
+  after?: ReactNode;
+  /** The words sent last, which the arrow up brings back into an empty field. */
+  lastWords?: string;
+  onSend(message: FieldMessage): Promise<void>;
+  onStop(): void;
+  /** A command of the app's own, such as /clear. */
+  onOwnCommand?(name: string): void;
+}>(function ChatField(props, ref) {
+  const { host, chatId, settings } = props;
+  const draft = host.draft(chatId);
+  const text = draft.text;
+  const [models, setModels] = useState(false);
+  const [references, setReferences] = useState<ChatReference[]>([]);
+  const [word, setWord] = useState<SuggestWord>();
+  const [option, setOption] = useState<string>();
+  const [emptyMenu, setEmptyMenu] = useState(true);
+  const [error, setError] = useState<string>();
+  const area = useRef<HTMLTextAreaElement>(null);
+  const suggestions = useRef<SuggestMenuHandle>(null);
+  const menuId = useId();
+  const errorId = useId();
+  const catalog: AgentCatalog | undefined = host.agents;
+  const files = useTaskAttachments(fileOptions(host, chatId, props.draftFiles, catalog ? findModel(catalog, settings) : undefined));
+  const hasFiles = files.items.length > 0;
+  const has = Boolean(text.trim()) || hasFiles;
+  const can = has && !host.away && Boolean(host.writing) && !files.busy && !files.hasErrors;
+  const access = catalog && props.withAccess ? accessChoices(catalog, settings) : [];
+  const write = useCallback((next: string) => host.onDraft(chatId, next), [host, chatId]);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => area.current?.focus({ preventScroll: true }),
+    write: (next, options) => {
+      const whole = options?.append && text.trim() ? `${text.trimEnd()}\n\n${next}` : next;
+      write(whole);
+      requestAnimationFrame(() => {
+        area.current?.focus({ preventScroll: true });
+        area.current?.setSelectionRange(whole.length, whole.length);
+        if (area.current) area.current.scrollTop = area.current.scrollHeight;
+      });
+    },
+    openModels: () => setModels(true)
+  }));
+
+  const send = async (how: { delivery?: ChatDelivery; stopFirst?: boolean } = {}) => {
+    if (!can) return;
+    const words = text;
+    const kept = references.filter((reference) => words.includes(reference.kind === 'FILE' ? reference.path : reference.kind === 'CHAT' ? reference.title : String(reference.number)));
+    setWord(undefined);
+    setError(undefined);
+    try {
+      const attachmentDraftId = hasFiles ? await files.prepareForCreate() : undefined;
+      // The field empties at once. The host deletes its own copy of the draft with the message it stores.
+      write('');
+      setReferences([]);
+      await props.onSend({
+        text: words, delivery: how.delivery ?? 'NEXT_STEP', stopFirst: how.stopFirst ?? false, references: kept,
+        ...(attachmentDraftId ? { attachmentDraftId } : {})
+      });
+      if (attachmentDraftId) await files.finishAdoption();
+    } catch (caught) {
+      // Not stored: the words come back to where they were written.
+      if (!host.draft(chatId).text) write(words);
+      if (hasFiles) await files.markCreateFailed(true).catch(() => undefined);
+      setError(caught instanceof Error ? caught.message : String(caught));
+      requestAnimationFrame(() => area.current?.focus({ preventScroll: true }));
+    }
+  };
+  const look = () => {
+    const field = area.current;
+    if (!field || !host.suggest) return;
+    setWord(suggestWord(field.value, field.selectionStart));
+  };
+  const shown = has ? 'send' : props.working ? 'stop' : 'off';
+  const afterTurn = `When ${props.agent} is done`;
+  const when: ActionMenuItem[] = [
+    { id: 'now', label: 'Send now', meta: '↵', disabled: isAgentCommand(text) || hasFiles, disabledReason: `Commands and files go ${afterTurn.toLowerCase()}`, onSelect: () => void send() },
+    { id: 'after', label: afterTurn, meta: IS_MAC ? '⌘↵' : 'Ctrl+↵', onSelect: () => void send({ delivery: 'AFTER_TURN' }) },
+    { id: 'stop', label: 'Stop and send', onSelect: () => void send({ stopFirst: true }) }
+  ];
+  const problem = error ?? files.overflowError ?? files.modelError ?? files.draftError ?? draft.error;
+  return (
+    <div className="tm-chat-field" data-dragging={files.isDragging || undefined}
+      onDragEnter={files.dragEnter} onDragOver={files.dragOver} onDragLeave={files.dragLeave} onDrop={files.drop}>
+      {word && host.suggest ? (
+        <SuggestMenu ref={suggestions} id={menuId} word={word} chatId={chatId} suggest={host.suggest} onActive={setOption} onEmpty={setEmptyMenu}
+          onChoose={(insert, at, chosen) => {
+            setWord(undefined);
+            if (chosen.own && props.onOwnCommand) {
+              write('');
+              props.onOwnCommand(chosen.own);
+              return;
+            }
+            const next = `${text.slice(0, at.start)}${insert}${text.slice(at.end)}`;
+            write(next);
+            if (chosen.reference) setReferences((known) => [...known, chosen.reference!]);
+            const caret = at.start + insert.length;
+            requestAnimationFrame(() => {
+              area.current?.focus({ preventScroll: true });
+              area.current?.setSelectionRange(caret, caret);
+            });
+          }} />
+      ) : null}
+      {hasFiles ? (
+        <ul className="task-attachments" aria-label="Files of this message">
+          {files.items.map((item) => <AttachmentChip key={item.clientId} item={item} disabled={files.removeBlocked} onRemove={() => void files.remove(item.clientId)} />)}
+        </ul>
+      ) : null}
+      <textarea ref={area} rows={1} value={text} aria-label={props.label} placeholder={props.placeholder} spellCheck maxLength={CHAT_MESSAGE_MAX_LENGTH}
+        {...(word && !emptyMenu ? { role: 'combobox', 'aria-expanded': true, 'aria-controls': menuId, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': option } : {})}
+        aria-describedby={problem ? errorId : undefined}
+        onFocus={() => host.writing?.warm?.()}
+        onChange={(event) => { write(event.target.value); look(); }}
+        onSelect={look}
+        onBlur={() => setWord(undefined)}
+        onPaste={(event) => {
+          const pasted = event.clipboardData.getData('text/plain');
+          if (host.writing?.files && pasted.length > PASTE_AS_FILE && !event.clipboardData.files.length) {
+            event.preventDefault();
+            void addText(files, pasted);
+            return;
+          }
+          files.paste(event);
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (word && !emptyMenu && suggestions.current?.key(event)) return;
+          if (event.key === 'Escape' && word && !emptyMenu) {
+            event.stopPropagation();
+            setWord(undefined);
+            return;
+          }
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            void send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
+          } else if (event.key === 'ArrowUp' && !text && props.lastWords) {
+            event.preventDefault();
+            write(props.lastWords);
+          }
+        }} />
+      <div className="tm-chat-tools">
+        {host.writing?.files ? <>
+          <input ref={files.inputRef} className="task-attachment-input" type="file" multiple accept={ATTACHMENT_FILE_INPUT_ACCEPT} tabIndex={-1} aria-hidden="true" onChange={files.selectFiles} />
+          <Tooltip label="Add files" side="top">
+            <button type="button" className="tm-iconbtn" aria-label="Add files" disabled={files.interactionBlocked} onClick={() => files.inputRef.current?.click()}><Plus size={16} aria-hidden="true" /></button>
+          </Tooltip>
+        </> : null}
+        {props.before}
+        {host.agents ? <ModelMenu agents={host.agents} settings={settings} onChange={props.onSettings} open={models} onOpenChange={setModels} withEffort={props.withEffort} /> : null}
+        {access.length > 1 ? (
+          <ActionMenu className="tm-chat-access" triggerClassName="tm-chat-tool" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
+            trigger={<><span className="tm-chat-tool__words">{access.find((choice) => choice.selected)?.label ?? 'Own access'}</span><ChevronDown size={13} aria-hidden="true" /></>}
+            items={access.map((choice) => ({ id: choice.key, label: choice.label, pressed: choice.selected, onSelect: () => props.onSettings({ ...settings, ...choice.settings }) }))} />
+        ) : null}
+        <span className="tm-chat-tools__space" />
+        {props.after}
+        {props.choosesWhen && has ? (
+          <ActionMenu className="tm-chat-when" triggerClassName="tm-iconbtn" label="When to send" tooltip="When to send" trigger={<ChevronDown size={16} aria-hidden="true" />} items={when} />
+        ) : null}
+        <Tooltip label={shown === 'stop' ? 'Stop' : 'Send'} shortcut={shown === 'stop' ? 'Esc Esc' : '↵'} side="top">
+          <button type="button" className="tm-chat-send" data-shows={shown} aria-label={shown === 'stop' ? 'Stop' : 'Send'} aria-disabled={shown === 'off' || (shown === 'send' && !can) || undefined}
+            onClick={(event) => {
+              if (shown === 'stop') props.onStop();
+              else if (shown === 'send') void send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
+              area.current?.focus({ preventScroll: true });
+            }}>
+            <ArrowUp size={16} aria-hidden="true" />
+            <span className="tm-chat-send__stop" aria-hidden="true" />
+          </button>
+        </Tooltip>
+      </div>
+      {problem ? <p id={errorId} className="tm-chat-field__error" role="alert">{problem}</p> : null}
+      {host.away && has ? <p className="tm-chat-field__note">{host.away}</p> : null}
+    </div>
+  );
+});
+
+function fileOptions(host: ChatHost, chatId: string, initialDraft: AttachmentDraftSnapshot | undefined, model: ReturnType<typeof findModel>): UseTaskAttachmentsOptions {
+  const files = host.writing?.files;
+  if (!files) return { enabled: false, blocked: false };
+  return {
+    enabled: !host.away, blocked: false, ...(model ? { model } : {}), ...(initialDraft ? { initialDraft } : {}), preserveDraftOnClose: true,
+    onStageBatch: files.onStageBatch, onDiscard: files.onDiscard,
+    ...(files.readClipboardImage ? { onReadClipboardImage: files.readClipboardImage } : {}),
+    onReadDraftAttachment: (attachmentId) => files.readDraft(attachmentId, initialDraft?.id),
+    onPersistDraft: (draftId) => host.update({ chatId, draftAttachmentId: draftId ?? null })
+  };
+}
+
+/** Long pasted text as a file of the message, through the same way as a chosen file. */
+async function addText(files: ReturnType<typeof useTaskAttachments>, text: string): Promise<void> {
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([text], 'Pasted text.txt', { type: 'text/plain' }));
+  const input = files.inputRef.current;
+  if (!input) return;
+  input.files = transfer.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}

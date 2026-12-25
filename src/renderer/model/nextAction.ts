@@ -1,15 +1,10 @@
 import type {
   AgentRunStatus,
   AgentReviewGateStatus,
-  ImplementationRetryCause,
   RunRecord,
   Task
 } from '../../shared/contracts';
-import { implementationRetryTitle,
-  currentImplementationRetry,
-  getImplementationRetryReason,
-  isImplementationRunMode
-} from '../../shared/contracts';
+import { isImplementationRunMode } from '../../shared/contracts';
 import type { FinishEvidenceState } from './taskFinish';
 import { isMerged, isReviewPhase } from './taskPhase';
 
@@ -59,9 +54,9 @@ export interface NextActionInput {
   runInFlight: boolean;
   /** Current implementation-side run status, used to keep recovery ahead of review. */
   implementationRunStatus?: AgentRunStatus;
-  /** Provider completed, but Task Monki blocked review after independent evidence checks. */
-  implementationRetryCause?: ImplementationRetryCause;
-  /** The completed turn's Git outcome is still being captured: Review or a retry is not decided yet. */
+  /** The finished turn left no change against the task's base: there is nothing to review yet. */
+  nothingChanged?: boolean;
+  /** The completed turn's Git outcome is still being captured: whether there is something to review is not known yet. */
   outcomePending?: boolean;
 }
 
@@ -130,27 +125,6 @@ export function findCompletedCurrentImplementationRun(
   return runs.find((run) => isCompletedCurrentImplementationRun(task, run));
 }
 
-export function isImplementationRetryRequired(
-  task: Pick<Task, 'currentRunId' | 'workflowPhase' | 'projection'>,
-  run: Pick<RunRecord, 'id' | 'mode' | 'status'> | undefined
-): boolean {
-  return Boolean(implementationRetryCause(task, run));
-}
-
-/** Why Task Monki's Git outcome blocked the run, when it is the task's current completed implementation. */
-export function implementationRetryCause(
-  task: Pick<Task, 'currentRunId' | 'workflowPhase' | 'projection'>,
-  run: Pick<RunRecord, 'id' | 'mode' | 'status'> | undefined
-): ImplementationRetryCause | undefined {
-  return isCompletedCurrentImplementationRun(task, run) ? currentImplementationRetry(task)?.cause : undefined;
-}
-
-export function isImplementationOutcomeBlocked(
-  task: Parameters<typeof getImplementationRetryReason>[0]
-): boolean {
-  return Boolean(getImplementationRetryReason(task));
-}
-
 export function selectNextAction(input: NextActionInput): NextActionModel {
   const {
     task,
@@ -162,7 +136,7 @@ export function selectNextAction(input: NextActionInput): NextActionModel {
     awaitingMoveToReview,
     runInFlight,
     implementationRunStatus,
-    implementationRetryCause: retryCause,
+    nothingChanged,
     outcomePending
   } = input;
 
@@ -180,26 +154,24 @@ export function selectNextAction(input: NextActionInput): NextActionModel {
   }
 
   if (
-    retryCause ||
-    (implementationRunStatus &&
-      ['FAILED', 'INTERRUPTED', 'RECOVERY_REQUIRED', 'LOST'].includes(
-        implementationRunStatus
-      ))
+    implementationRunStatus &&
+    ['FAILED', 'INTERRUPTED', 'RECOVERY_REQUIRED', 'LOST'].includes(implementationRunStatus) &&
+    !isReviewPhase(task.workflowPhase)
   ) {
     return {
-      title: retryCause
-        ? implementationRetryTitle(retryCause)
-        : implementationRunStatus === 'FAILED'
-          ? 'Run failed'
-          : implementationRunStatus === 'INTERRUPTED'
-            ? 'Interrupted'
-            : 'Connection lost',
+      title: implementationRunStatus === 'FAILED' ? 'The agent failed'
+        : implementationRunStatus === 'INTERRUPTED' ? 'Stopped'
+          : 'The agent stopped unexpectedly',
       secondaries: []
     };
   }
 
   if (awaitingMoveToReview && outcomePending) {
     return { title: 'Reading the changes', secondaries: [] };
+  }
+
+  if (awaitingMoveToReview && nothingChanged) {
+    return { title: 'No files changed yet', secondaries: [] };
   }
 
   if (awaitingMoveToReview) {

@@ -1,9 +1,6 @@
 import type { RunRecord, Task, WorktreeRecord } from '../../shared/contracts';
 import { startsFromExistingWork } from '../../shared/promptTemplates';
-import {
-  isCompletedCurrentImplementationRun,
-  isImplementationRetryRequired
-} from './nextAction';
+import { isCompletedCurrentImplementationRun } from './nextAction';
 import { isClosedPhase, isReviewPhase } from './taskPhase';
 
 export function canReviewExistingWork(task: Task, worktree?: WorktreeRecord): boolean {
@@ -18,7 +15,6 @@ export function shouldShowMoveToReviewHeaderAction(
 ): boolean {
   return (
     isCompletedCurrentImplementationRun(task, run) &&
-    !isImplementationRetryRequired(task, run) &&
     !isReviewPhase(task.workflowPhase) &&
     !isClosedPhase(task.workflowPhase)
   );

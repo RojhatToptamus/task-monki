@@ -1,3 +1,4 @@
+import type { ChatMessage } from '../../shared/chat';
 import {
   acceptedRequestItems,
   discussionSummary,
@@ -9,8 +10,7 @@ import {
   type ReviewRequestItem,
   type ReviewResponseAnswer,
   type ReviewResponseOutcome,
-  type RunRecord,
-  type TaskInstruction
+  type RunRecord
 } from '../../shared/contracts';
 import { sessionTurn, type SessionTurn } from './agentSession';
 import { formatCommentLocation } from './formatting';
@@ -66,7 +66,7 @@ function turnAnswers(turn: SessionTurn): ReviewResponseAnswer[] {
  * change to its run, through `cache`.
  */
 export function reviewRequestRounds(
-  instructions: readonly TaskInstruction[],
+  instructions: readonly ChatMessage[],
   runs: readonly RunRecord[],
   items: AgentItemRecord[],
   cache: Map<string, { fingerprint: string; answers: ReviewResponseAnswer[] }> = new Map()
@@ -105,7 +105,7 @@ export interface ReviewRoundView extends ReviewRequestRound {
 }
 
 export function currentReviewRound(
-  messages: readonly Pick<TaskInstruction, 'id' | 'reviewRequest' | 'status' | 'order'>[],
+  messages: readonly Pick<ChatMessage, 'id' | 'reviewRequest' | 'state' | 'held' | 'setAside' | 'order'>[],
   rounds: readonly ReviewRequestRound[],
   gate: Pick<AgentReviewGateProjection, 'runId' | 'requestItemDecisions'> | undefined
 ): ReviewRoundView | undefined {

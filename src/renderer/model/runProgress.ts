@@ -1,4 +1,5 @@
-import type { RunRecord, TaskInstruction } from '../../shared/contracts';
+import type { RunRecord } from '../../shared/contracts';
+import type { ChatMessage } from '../../shared/chat';
 import { isImplementationRunMode } from '../../shared/contracts';
 
 /**
@@ -8,20 +9,11 @@ import { isImplementationRunMode } from '../../shared/contracts';
  */
 export function turnWorkingSince(
   run: Pick<RunRecord, 'id' | 'startedAt'> | undefined,
-  instructions: readonly Pick<TaskInstruction, 'runId' | 'createdAt'>[]
+  messages: readonly Pick<ChatMessage, 'runId' | 'createdAt' | 'joined'>[]
 ): string {
   if (!run) return '';
-  const sent = instructions.find((instruction) => instruction.runId === run.id)?.createdAt;
+  const sent = messages.find((message) => message.runId === run.id && !message.joined)?.createdAt;
   return sent && sent < run.startedAt ? sent : run.startedAt;
-}
-
-export function canStopTaskRun(run: RunRecord | undefined): boolean {
-  if (!run) return false;
-  if (run.status === 'QUEUED') return true;
-  return (
-    Boolean(run.providerTurnId) &&
-    ['RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT'].includes(run.status)
-  );
 }
 
 export function selectProgressRun(
