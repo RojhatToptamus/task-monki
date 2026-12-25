@@ -3,7 +3,8 @@ import { ArrowUp, ChevronDown, Plus } from 'lucide-react';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { ATTACHMENT_FILE_INPUT_ACCEPT, type AttachmentDraftSnapshot } from '../../../shared/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery, type ChatReference } from '../../../shared/chat';
-import { accessChoices, findModel, type AgentCatalog } from '../../model/chat/chatAgents';
+import { selectModel } from '../../model/agentExecutionSettings';
+import { accessChoices, type AgentCatalog } from '../../model/chat/chatAgents';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { AttachmentChip } from '../AttachmentChip';
 import { Tooltip } from '../Tooltip';
@@ -83,7 +84,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   const menuId = useId();
   const errorId = useId();
   const catalog: AgentCatalog | undefined = host.agents;
-  const files = useTaskAttachments(fileOptions(host, chatId, props.draftFiles, props.fileModel ?? (catalog ? findModel(catalog, settings) : undefined)));
+  const files = useTaskAttachments(fileOptions(host, chatId, props.draftFiles, props.fileModel ?? (catalog ? selectModel([...catalog.models], settings.model, settings.runtimeId, settings.modelProvider) : undefined)));
   const hasFiles = files.items.length > 0;
   const has = Boolean(text.trim()) || hasFiles;
   const can = has && !props.away && Boolean(host.writing) && !files.busy && !files.hasErrors && !files.modelError;
@@ -240,7 +241,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   );
 });
 
-function fileOptions(host: ChatHost, chatId: string, initialDraft: AttachmentDraftSnapshot | undefined, model: ReturnType<typeof findModel>): UseTaskAttachmentsOptions {
+function fileOptions(host: ChatHost, chatId: string, initialDraft: AttachmentDraftSnapshot | undefined, model: AgentModel | undefined): UseTaskAttachmentsOptions {
   const files = host.writing?.files;
   if (!files) return { enabled: false, blocked: false };
   return {
