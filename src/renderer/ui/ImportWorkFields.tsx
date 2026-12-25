@@ -41,9 +41,6 @@ export function ImportWorkFields({
     `${item.branchName ?? ''} ${item.worktreePath}`.toLowerCase().includes(normalizedQuery)) ?? [];
   const firstAvailablePath = filtered.find((item) => !item.unavailableReason)?.worktreePath;
   useEffect(() => {
-    if (checkouts && checkouts.items.length > 4) searchRef.current?.focus();
-  }, [checkouts]);
-  useEffect(() => {
     if (comparison === 'commit') commitInputRef.current?.focus();
   }, [comparison]);
   useEffect(() => {
