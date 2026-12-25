@@ -1533,6 +1533,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
   // The single "what next" model for the rail. Kept in one place so the header,
   // run surface, and rail all agree instead of each inventing an action.
+  const nothingChanged = Boolean(gitSnapshot && gitSnapshot.committedDiffFileCount + gitSnapshot.workingDiffFileCount === 0);
   const nextAction = selectNextAction({
     task,
     reviewStatus: reviewPending ? 'RUNNING' : effectiveReviewGateStatus(reviewGate),
@@ -1544,7 +1545,7 @@ export function TaskDetail(props: TaskDetailProps) {
     awaitingMoveToReview,
     runInFlight: Boolean(activeImplementationRun) || reviewPending,
     implementationRunStatus: run?.mode === 'REVIEW' ? undefined : run?.status,
-    nothingChanged: Boolean(gitSnapshot && gitSnapshot.committedDiffFileCount + gitSnapshot.workingDiffFileCount === 0),
+    nothingChanged,
     outcomePending: Boolean(run && props.postRunEvidencePendingRunIds?.includes(run.id))
   });
 
@@ -1924,7 +1925,9 @@ export function TaskDetail(props: TaskDetailProps) {
   // Finishing is titled with the board card's word, unless that would only
   // repeat the lifecycle stage. With no review section on the page, the
   // review's absence is stated among its facts: it is why done is an override.
-  const finishTitle = statusIsStage ? nextAction.title : headerState.label;
+  // A turn that changed no file finished nothing: its panel says that, and lists nothing to settle.
+  const unchanged = awaitingMoveToReview && nothingChanged && !nextAction.primary;
+  const finishTitle = statusIsStage || unchanged ? nextAction.title : headerState.label;
   const nowOffersConversation =
     decisionOwner === 'interaction' || decisionOwner === 'recovery' || (decisionOwner === 'running' && !reviewInSlot);
   const offersMarkDoneAnyway = [nextAction.primary, ...nextAction.secondaries].some(
@@ -2070,7 +2073,7 @@ export function TaskDetail(props: TaskDetailProps) {
       placement={placement}
       model={nextAction}
       title={finishTitle}
-      requirements={finishFacts}
+      requirements={unchanged ? [] : finishFacts}
       showReviewFact={!hasHistoricalReviewContext && offersMarkDoneAnyway}
       extraFacts={createPrFacts}
       onAction={onNextAction}

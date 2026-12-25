@@ -70,7 +70,9 @@ function ModelList({ agents, settings, withEffort, fills, trigger, onChange, onC
   const groups = withRecent(modelGroups(catalog, query), query);
   const rows = groups.flatMap((group) => group.rows.map((row) => `${group.key}|${row.key}`));
   const long = modelGroups(catalog).reduce((count, group) => count + group.rows.length, 0) > SHORT_MODEL_LIST;
-  const current = rows.find((id) => id.endsWith(`|${settings.runtimeId}/${settings.modelProvider ?? ''}/${settings.model ?? ''}`));
+  // A choice stored without its provider is still that model.
+  const chosen = (item: ModelRow) => item.runtimeId === settings.runtimeId && item.model === settings.model && (!settings.modelProvider || !item.modelProvider || item.modelProvider === settings.modelProvider);
+  const current = groups.flatMap((group) => group.rows.filter(chosen).map((item) => `${group.key}|${item.key}`))[0];
   const at = active && rows.includes(active) ? active : query ? rows[0] : current ?? rows[0];
   const row = (id: string | undefined) => groups.flatMap((group) => group.rows.map((item) => [`${group.key}|${item.key}`, item] as const)).find(([key]) => key === id)?.[1];
 
@@ -131,7 +133,7 @@ function ModelList({ agents, settings, withEffort, fills, trigger, onChange, onC
             </p>
             {group.rows.map((item) => {
               const id = `${group.key}|${item.key}`;
-              const selected = id.endsWith(`|${settings.runtimeId}/${settings.modelProvider ?? ''}/${settings.model ?? ''}`);
+              const selected = chosen(item);
               return (
                 <button key={id} id={optionId(listId, id)} type="button" role="option" tabIndex={-1} className="tm-chat-option" aria-selected={selected} data-active={id === at}
                   onPointerMove={() => setActive(id)} onClick={() => choose(item)}>
