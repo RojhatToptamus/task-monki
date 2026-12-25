@@ -262,7 +262,7 @@ import { CHAT_TOOL_DEFINITIONS } from '../chat/ChatToolContract';
 import { ChatVersions } from '../chat/ChatVersions';
 import { chatRuns } from '../chat/chatConversation';
 import { askSubject, ChatSubjects } from '../chat/ChatSubjects';
-import { ChatTurns } from '../chat/ChatTurns';
+import { ChatTurns, START_LABEL } from '../chat/ChatTurns';
 import { TurnChangeCounter } from '../chat/TurnChangeCounter';
 import { turnFailure } from '../../shared/turnFailure';
 import type {
@@ -398,8 +398,6 @@ export interface GitHostTarget {
   repository: { owner: string; name: string };
 }
 
-/** The label of a turn's start once the host holds its message: background work, as an observation is. */
-const TURN_START = 'Turn start';
 /** The label of a task's agent warm-up ahead of the person's next message: background work, like an observation. */
 const TASK_WARM = 'Agent warm-up';
 
@@ -6587,11 +6585,11 @@ export class TaskManagerService {
   private async withTaskAction<T>(
     taskId: string,
     label: string,
-    action: (background: () => void) => Promise<T>
+    action: () => Promise<T>
   ): Promise<T> {
     this.assertAcceptingWork();
     const observation = this.taskActionLocks.get(taskId);
-    if (observation && ['Git observation', 'Preview agent completion', TURN_START, TASK_WARM].includes(observation.label) && label !== observation.label) {
+    if (observation && ['Git observation', 'Preview agent completion', START_LABEL, TASK_WARM].includes(observation.label) && label !== observation.label) {
       // Background work must finish before the next user action, which revalidates its inputs
       // against its result: evidence checks, and the start of a turn whose message the host holds.
       await observation.work.catch(() => undefined);
@@ -6602,8 +6600,7 @@ export class TaskManagerService {
       throw new UserFacingError(`${current.label} is already running for this task.`);
     }
     const entry: TaskActionWork = { label, work: Promise.resolve() };
-    // What goes on once its caller has heard is background work: the next action waits for it.
-    const work = Promise.resolve().then(() => action(() => { entry.label = TURN_START; }));
+    const work = Promise.resolve().then(action);
     entry.work = work;
     this.taskActionLocks.set(taskId, entry);
     try {

@@ -475,6 +475,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private consented = false;
   private runtimeReconfigurationPending = false;
   private runtimeResetTimer?: NodeJS.Timeout;
+  /** Its processes are being ended by the app, which cuts the turns that still run. */
+  private shuttingDown = false;
   private runtimeQuarantinePromise?: Promise<void>;
   private clientReplacementFence?: {
     serverInstanceId: string;
@@ -739,6 +741,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       }
       return this.initializing;
     }
+    this.shuttingDown = false;
     this.initialized = true;
     this.initializing = this.initializeRuntime().finally(() => { this.initializing = undefined; });
     return this.initializing;
@@ -3031,6 +3034,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   async shutdown(): Promise<void> {
+    this.shuttingDown = true;
     const failures: unknown[] = [];
     this.liveOutput.close();
     const laneFailures: unknown[] = [];
@@ -5847,7 +5851,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       );
       // An agent whose request was refused can cancel its own turn. Nobody stopped it: what it said is its answer.
       const endedItself = prompt.stopReason === 'cancelled' && run.status !== 'INTERRUPTING';
-      terminal = failureDiagnostic ? 'failed' : endedItself && finalMessage ? 'completed' : mapAcpStopReason(prompt.stopReason);
+      const cutOff = endedItself && this.shuttingDown;
+      terminal = failureDiagnostic || cutOff ? 'failed' : endedItself && finalMessage ? 'completed' : mapAcpStopReason(prompt.stopReason);
       const type =
         terminal === 'completed'
           ? 'AGENT_RUN_COMPLETED'
@@ -5870,7 +5875,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           source: 'provider',
           payload: {
             terminalStatus: terminal,
-            terminalReason: endedItself && !finalMessage ? AGENT_ENDED_REASON : prompt.stopReason,
+            terminalReason: cutOff ? APP_CLOSED_REASON : endedItself && !finalMessage ? AGENT_ENDED_REASON : prompt.stopReason,
             ...(failureDiagnostic ? { error: failureDiagnostic } : {}),
             finalArtifactId: finalArtifact.id,
             agentReviewStatus: 'NOT_RUN'

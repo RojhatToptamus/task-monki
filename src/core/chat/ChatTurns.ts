@@ -95,7 +95,8 @@ function copyPlace(worktree: Pick<WorktreeRecord, 'worktreePath' | 'branchName'>
 
 const STOP_WAIT_MS = 30_000;
 const STOP_RETRY_MS = 250;
-const START_LABEL = 'Starting the agent';
+/** A task's action while a turn starts: background work, because the host holds the message. */
+export const START_LABEL = 'Starting the agent';
 
 /**
  * Starts, joins and stops the turns of every chat. A main chat works in its task's worktree, which

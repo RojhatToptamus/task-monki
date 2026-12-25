@@ -176,7 +176,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
     <main className="tm-detail tm-chats">
       {bar}
       {chat && detail && task ? (
-        <ChatView detail={detail} chatId={taskId} host={chat} label={`Chat: ${task.title}`} seen
+        <ChatView detail={detail} chatId={taskId} host={chat} label={`Chat: ${task.title}`} seen autoFocus
           {...(origin ? { cameFrom: { title: origin.title, onOpen: () => onPlace({ taskId: origin.chatId }) } } : {})}
           {...(read.earlier ? { earlier: read.earlier } : {})}
           empty={talk ? undefined : <TaskStart task={task} attachments={detail.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}

@@ -11,6 +11,8 @@ export type TurnFailureCause =
   | 'MODEL_NOT_FOUND'
   | 'NO_NETWORK'
   | 'AGENT_CLOSED'
+  /** The agent ended its own turn and said nothing. */
+  | 'NO_REPLY'
   /** Whether the agent works is not known; the person ends the turn. */
   | 'NO_ANSWER'
   | 'APP_CLOSED'
@@ -46,7 +48,8 @@ export function turnFailure(run: Pick<RunRecord, 'status' | 'terminalReason' | '
   if (!['FAILED', 'INTERRUPTED', 'LOST', 'RECOVERY_REQUIRED'].includes(run.status)) return undefined;
   const detail = run.terminalReason?.trim() || undefined;
   if (detail === APP_CLOSED_REASON) return { cause: 'APP_CLOSED' };
-  if (run.status === 'INTERRUPTED' && detail !== AGENT_ENDED_REASON) return { cause: 'STOPPED' };
+  if (detail === AGENT_ENDED_REASON) return { cause: 'NO_REPLY' };
+  if (run.status === 'INTERRUPTED') return { cause: 'STOPPED' };
   const words = { ...(detail ? { detail } : {}) };
   if (run.status === 'RECOVERY_REQUIRED') return { cause: 'NO_ANSWER', ...words };
   if (detail && LIMIT.test(detail)) return { cause: 'LIMIT', ...words, ...limitEnd(detail) };

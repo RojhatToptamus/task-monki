@@ -385,7 +385,7 @@ summary,
 
 /* Text entry is exempt from modality suppression: on a dark theme a caret alone
    does not show which field holds it. */
-.app-shell :where(input:not([type='checkbox']):not([type='radio']), textarea:not(.tm-composer textarea, .tm-chat-field > textarea), select):focus,
+.app-shell :where(input:not([type='checkbox']):not([type='radio']):not(.tm-chat-menu__find), textarea:not(.tm-composer textarea, .tm-chat-field > textarea), select):focus,
 .app-shell :where(
   .tm-listrail__search,
   .tm-filefilter__search,
@@ -402,7 +402,7 @@ summary,
 }
 
 .app-shell[data-input-modality='keyboard'] :where(
-  input:not([type='checkbox']):not([type='radio']),
+  input:not([type='checkbox']):not([type='radio']):not(.tm-chat-menu__find),
   textarea:not(.tm-composer textarea, .tm-chat-field > textarea),
   select,
   .tm-theme-picker__trigger,

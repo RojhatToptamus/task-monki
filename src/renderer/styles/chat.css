@@ -53,6 +53,7 @@
 .tm-message-markdown .tm-message-markdown__code pre code { padding: 0; background: none; font-size: inherit; }
 .tm-message-markdown__code > .tm-iconbtn { position: absolute; top: 6px; right: 6px; background-color: var(--well); }
 .tm-message-markdown__code > .tm-iconbtn:hover { background-color: var(--card); }
+.tm-chat .tm-message-markdown hr { height: 0; margin: 24px 0; border: 0; border-top: 1px solid var(--hair); }
 .tm-chat .tm-message-markdown table { width: 100%; font-size: var(--t-body); line-height: var(--lh-body); }
 .tm-chat .tm-message-markdown :is(th, td) { padding: 8px 16px 8px 0; border-bottom: 0; white-space: nowrap; }
 .tm-chat .tm-message-markdown tbody tr { border-top: 1px solid var(--hair); }
@@ -226,6 +227,7 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-option__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-chat-menu--words .tm-chat-option__words { flex: none; max-width: 70%; }
 .tm-chat-option__note { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-align: end; text-overflow: ellipsis; white-space: nowrap; }
+.tm-chat-menu--words .tm-chat-option__note { text-align: start; }
 .tm-chat-option[data-active='true'] .tm-chat-option__note { color: var(--text-soft); }
 .tm-chat-option > svg { flex: none; margin-left: auto; color: var(--muted); }
 .tm-chat-effort { display: flex; flex: none; align-items: center; gap: 2px; margin-top: 8px; padding: 4px 4px 4px 10px; }
