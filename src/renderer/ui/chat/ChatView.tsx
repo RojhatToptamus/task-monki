@@ -138,34 +138,43 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const writing = chat.kind !== 'SIDE' && host.mainIsRead ? undefined : host.writing;
 
   // Going back: the strip above the field, and everything from that message on stands back meanwhile.
+  // The words that stood in the field come back after.
   const [back, setBack] = useState<{ message: ChatMessage; going?: GoingBack; restore: boolean; kept: string }>();
-  const cancelBack = useCallback(() => setBack((current) => {
-    if (current) host.onDraft(chatId, current.kept);
-    return undefined;
-  }), [host, chatId]);
+  const latestBack = useRef(back);
+  latestBack.current = back;
+  const leaveBack = useCallback(() => {
+    if (!latestBack.current) return;
+    setBack(undefined);
+    host.onDraft(chatId, latestBack.current.kept);
+  }, [host, chatId]);
   const editFrom = useCallback((message: ChatMessage) => {
     if (!writing?.versions) return;
-    setBack({ message, restore: false, kept: host.draft(chatId).text });
+    setBack({ message, restore: false, kept: latestBack.current?.kept ?? host.draft(chatId).text });
     field.current?.write(message.text);
     void writing.versions.preview(message.id).then((going) => setBack((current) => (current?.message.id === message.id ? { ...current, going } : current)),
-      () => setBack((current) => (current?.message.id === message.id ? undefined : current)));
-  }, [chatId, host, writing]);
+      () => { if (latestBack.current?.message.id === message.id) leaveBack(); });
+  }, [chatId, host, writing, leaveBack]);
 
   // A waiting message goes back into the field to be changed; it and those behind it wait meanwhile.
-  const [editing, setEditing] = useState<ChatMessage>();
+  const [changing, setChanging] = useState<{ message: ChatMessage; kept: string }>();
+  const editing = changing?.message;
   const edit = (message: ChatMessage) => {
-    setEditing(message);
-    void writing?.hold({ id: message.id, editing: true });
+    setChanging({ message, kept: changing?.kept ?? host.draft(chatId).text });
     field.current?.write(message.text);
   };
   const leaveEdit = () => {
-    if (!editing) return;
-    void writing?.hold({ id: editing.id, editing: false });
-    setEditing(undefined);
-    host.onDraft(chatId, '');
+    if (!changing) return;
+    setChanging(undefined);
+    host.onDraft(chatId, changing.kept);
   };
   const editingId = editing?.id;
-  useEffect(() => () => { if (editingId) void writing?.hold({ id: editingId, editing: false }).catch(() => undefined); }, [editingId, writing]);
+  useEffect(() => {
+    if (!editingId || !writing) return undefined;
+    // One that went out meanwhile cannot be held: sending the change says so.
+    const hold = (editing: boolean) => void writing.hold({ id: editingId, editing }).catch(() => undefined);
+    hold(true);
+    return () => hold(false);
+  }, [editingId, writing]);
 
   // What waits, held, is the next step then: one button for it is enough.
   const held = thread.waiting.some(({ message }) => message.held);
@@ -180,14 +189,14 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const send = async (written: FieldMessage) => {
     if (!writing) return;
     const message = props.quoted && !editing ? { ...written, text: props.quoted.wrap(written.text) } : written;
-    if (editing) {
+    if (changing && editing) {
       await writing.edit({ id: editing.id, text: message.text, expected: editing.text, ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {}) });
-      setEditing(undefined);
+      leaveEdit();
       return;
     }
     if (back && writing.versions) {
       await writing.versions.goBack({ messageId: back.message.id, id: crypto.randomUUID(), text: message.text, restoreFiles: back.restore });
-      setBack(undefined);
+      leaveBack();
       toEnd();
       return;
     }
@@ -221,8 +230,11 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const escapeAt = useRef(0);
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
-    if (back) return cancelBack();
-    if (editing) return leaveEdit();
+    if (back || editing) {
+      // Taken here, so a side chat does not close under the words.
+      event.preventDefault();
+      return back ? leaveBack() : leaveEdit();
+    }
     if (!thread.working) return undefined;
     if (Date.now() - escapeAt.current < ESCAPE_TWICE_MS) stop();
     escapeAt.current = Date.now();
@@ -284,7 +296,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                     working={thread.working} choosesWhen={thread.working && !back && !editing && thread.requests.length === 0} agent={agent}
                     withAccess={main && task.kind !== 'TALK'} withEffort={main}
                     {...(props.before ? { before: props.before } : {})}
-                    {...(back || editing ? { after: <button type="button" className="ghost-button button--sm" onClick={back ? cancelBack : leaveEdit}>Cancel</button> } : {})}
+                    {...(back || editing ? { after: <button type="button" className="ghost-button button--sm" onClick={back ? leaveBack : leaveEdit}>Cancel</button> } : {})}
                     {...(lastWords ? { lastWords } : {})}
                     onSend={send} onStop={stop}
                     onOwnCommand={(name) => { if (name === 'clear') void host.update({ chatId, fresh: true }); }} />
