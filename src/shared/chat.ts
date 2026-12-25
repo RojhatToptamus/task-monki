@@ -1,0 +1,311 @@
+import type { AgentExecutionSettings, AgentRunStatus, AgentRuntimeId } from './agent';
+import type { PersonActor } from './collab/actor';
+import type { AskSubject } from './contracts';
+import type { ReviewRequestRecord } from './reviewRounds';
+
+/**
+ * A chat is one conversation between the person and an agent. MAIN is the one chat of a task that
+ * may change its files; its id is the task's. SIDE reads and answers beside it, with the memory the
+ * main chat had when it began. PREVIEW is the side chat that can read and propose the preview's
+ * configuration.
+ */
+export type ChatKind = 'MAIN' | 'SIDE' | 'PREVIEW';
+
+/** Why messages of a chat are held until the person resumes them. */
+export type ChatPauseCause =
+  | 'STOPPED'
+  | 'FAILED'
+  | 'SIGNED_OUT'
+  | 'LIMIT'
+  | 'APP_CLOSED';
+
+export interface ChatPause {
+  cause: ChatPauseCause;
+  /** What the agent or the app said, for a cause that has more to say. */
+  detail?: string;
+  /** When a limit ends, where the agent said so. */
+  until?: string;
+  at: string;
+}
+
+export interface Chat {
+  id: string;
+  taskId: string;
+  kind: ChatKind;
+  /** A side chat's name, from its first words; a main chat is named by its task. */
+  title?: string;
+  /** The person's choice of agent, model, effort and access for the next turn; absent, the task's. */
+  settings?: AgentExecutionSettings;
+  /** The agent's memory a side chat goes on in; a main chat's is the task's current session. */
+  sessionId?: string;
+  /** The next turn starts with an empty memory. */
+  fresh?: true;
+  pause?: ChatPause;
+  draft?: string;
+  draftAttachmentId?: string;
+  /** What the person has seen; a turn that ended after it is new. */
+  readAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Joins the turn at the agent's next step, or waits until the agent is done. */
+export type ChatDelivery = 'NEXT_STEP' | 'AFTER_TURN';
+
+/**
+ * WAITING is on disk and has a cause the app can name. HANDED_OVER is with the agent's program.
+ * READ has proof: it started its turn, the agent named it, or the turn that took it ended normally.
+ * NOT_SENT could not be delivered. NOT_KNOWN lost its answer, as in a crash: never sent again by itself.
+ */
+export type ChatMessageState = 'WAITING' | 'HANDED_OVER' | 'READ' | 'NOT_SENT' | 'NOT_KNOWN';
+
+/** Another chat's agent wrote it; it is never the person's word and approves nothing. */
+export interface ChatSender {
+  chatId: string;
+  title: string;
+}
+
+/** What a message points at. The agent gets each as a block of its own after the words. */
+export type ChatReference =
+  | { kind: 'CHAT'; chatId: string; title: string }
+  | { kind: 'FILE'; path: string }
+  | { kind: 'PULL_REQUEST'; number: number; title: string; url: string };
+
+export interface MessageAttachments {
+  attachmentDraftId?: string;
+  attachmentIds?: string[];
+}
+
+export interface ChatMessage extends MessageAttachments {
+  /** Made by its sender's side, so a repeat changes nothing. */
+  id: string;
+  chatId: string;
+  taskId: string;
+  order: number;
+  text: string;
+  /** Absent for the person's own words. */
+  sender?: ChatSender;
+  delivery: ChatDelivery;
+  state: ChatMessageState;
+  /** Waits until the person resumes the chat. */
+  held?: true;
+  /** It joined a turn that was already running. */
+  joined?: true;
+  /** Why it was not sent, or why that is not known. */
+  detail?: string;
+  /** The turn that carries it, reserved before it starts. */
+  runId?: string;
+  sessionId?: string;
+  /** Its own choice of agent and model; absent, the chat's. */
+  settings?: AgentExecutionSettings;
+  references?: ChatReference[];
+  /** What a side question is about, asked from a finding, lines, a file or a discussion. */
+  subject?: AskSubject;
+  /** A follow-up from the Review tab: the request item by item, which the agent answers by number. */
+  reviewRequest?: ReviewRequestRecord;
+  /** The message of an older version of the chat, set aside when the person went back to `at`. */
+  setAside?: { version: string };
+  /** The verified person whose words this is, where another person's request made it. */
+  author?: PersonActor;
+  /** The verified driver whose command passed a request on. */
+  sentBy?: PersonActor;
+  /** The hub request this message was made from. */
+  requestId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const CHAT_MESSAGE_MAX_LENGTH = 200_000;
+export const CHAT_WAITING_LIMIT = 50;
+export const CHAT_REFERENCE_LIMIT = 20;
+
+/** The main chat of a task that has stored nothing about it yet. */
+export function mainChat(task: { id: string; createdAt: string }): Chat {
+  return { id: task.id, taskId: task.id, kind: 'MAIN', createdAt: task.createdAt, updatedAt: task.createdAt };
+}
+
+/** A line that starts with "/" is the agent's own command, which agents run only at the start of a turn. */
+export function isAgentCommand(text: string): boolean {
+  return /^\/[A-Za-z0-9]/u.test(text);
+}
+
+const WORKING: ReadonlySet<AgentRunStatus> = new Set([
+  'QUEUED', 'STARTING', 'RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT', 'INTERRUPTING', 'RECOVERY_REQUIRED'
+]);
+
+/** Whether a turn in `status` still works, waits for the person, or has to be settled. */
+export function isTurnUnderWay(status: AgentRunStatus): boolean {
+  return WORKING.has(status);
+}
+
+/** What holds up a chat that is itself quiet. */
+export type ChatBlocker =
+  | { kind: 'REVIEW' }
+  /** As many agents work as the person allows. */
+  | { kind: 'CAPACITY'; working: number };
+
+export interface ChatSituation {
+  /** This chat's messages, in order. */
+  messages: readonly ChatMessage[];
+  pause?: ChatPause;
+  /** This chat's turn under way. */
+  turn?: { status: AgentRunStatus };
+  /** The agent asks the person something. */
+  asks?: boolean;
+  /** The agent takes a message at its next step, and says whether it read it. */
+  takesNextStep: boolean;
+  blocker?: ChatBlocker;
+}
+
+/** Why a waiting message waits, for its row above the field. */
+export type ChatWaitCause =
+  | { kind: 'PAUSED'; pause?: ChatPause }
+  | { kind: 'NEXT_STEP' }
+  | { kind: 'AFTER_TURN' }
+  | { kind: 'AFTER_ANSWER' }
+  | { kind: 'STARTING' }
+  | { kind: 'EARLIER' }
+  | ChatBlocker;
+
+export type ChatNextAction =
+  | { kind: 'NONE' }
+  | { kind: 'START'; message: ChatMessage }
+  | { kind: 'JOIN'; message: ChatMessage };
+
+const hasFiles = (message: ChatMessage) => Boolean(message.attachmentIds?.length || message.attachmentDraftId);
+
+/** Whether a message can join a turn: words without files, and no command of the agent's own. */
+export function canJoinTurn(message: ChatMessage): boolean {
+  return message.delivery === 'NEXT_STEP' && !message.sender && !hasFiles(message) && !message.reviewRequest &&
+    !message.settings && !isAgentCommand(message.text);
+}
+
+/** What waits and is not held, in the order it goes out: a message for the next step goes before one for later. */
+export function waitingInOrder(messages: readonly ChatMessage[]): ChatMessage[] {
+  const waiting = messages.filter((message) => message.state === 'WAITING' && !message.held && !message.setAside);
+  return waiting.sort((left, right) =>
+    Number(left.delivery === 'AFTER_TURN') - Number(right.delivery === 'AFTER_TURN') || left.order - right.order);
+}
+
+/** The one next thing to do for a chat's waiting messages. */
+export function nextChatAction(situation: ChatSituation): ChatNextAction {
+  const waiting = waitingInOrder(situation.messages);
+  if (waiting.length === 0) return { kind: 'NONE' };
+  if (situation.turn && WORKING.has(situation.turn.status)) {
+    if (situation.turn.status !== 'RUNNING' || situation.asks || !situation.takesNextStep) return { kind: 'NONE' };
+    // Order holds among those that can join: one that cannot, waits for the turn's end with those behind it.
+    const first = waiting[0]!;
+    return canJoinTurn(first) ? { kind: 'JOIN', message: first } : { kind: 'NONE' };
+  }
+  return situation.blocker ? { kind: 'NONE' } : { kind: 'START', message: waiting[0]! };
+}
+
+/** Why each waiting message waits now, by its id. */
+export function chatWaitCauses(situation: ChatSituation): Map<string, ChatWaitCause> {
+  const causes = new Map<string, ChatWaitCause>();
+  for (const message of situation.messages) {
+    if (message.state === 'WAITING' && message.held && !message.setAside) {
+      causes.set(message.id, { kind: 'PAUSED', ...(situation.pause ? { pause: situation.pause } : {}) });
+    }
+  }
+  const waiting = waitingInOrder(situation.messages);
+  const working = situation.turn && WORKING.has(situation.turn.status);
+  waiting.forEach((message, index) => {
+    if (working) {
+      const joins = situation.takesNextStep && canJoinTurn(message);
+      causes.set(message.id, !joins ? { kind: 'AFTER_TURN' } : situation.asks ? { kind: 'AFTER_ANSWER' } : { kind: 'NEXT_STEP' });
+    } else if (index > 0) causes.set(message.id, { kind: 'EARLIER' });
+    else causes.set(message.id, situation.blocker ?? { kind: 'STARTING' });
+  });
+  return causes;
+}
+
+/** A chat's name from its first words, on one line. */
+export function chatTitleFrom(text: string, limit = 60): string {
+  const line = text.replace(/\s+/gu, ' ').trim();
+  if (line.length <= limit) return line;
+  const cut = line.slice(0, limit);
+  const word = cut.lastIndexOf(' ');
+  return `${(word > limit / 2 ? cut.slice(0, word) : cut).trimEnd()}…`;
+}
+
+/**
+ * Sends the person's words. The host stores the message before it answers, and its turn starts or
+ * is joined after. An unknown `chatId` with `side` begins that side chat.
+ */
+export interface SendChatMessageRequest extends MessageAttachments {
+  taskId: string;
+  /** Absent for the task's main chat. */
+  chatId?: string;
+  side?: 'SIDE' | 'PREVIEW';
+  id: string;
+  text: string;
+  delivery?: ChatDelivery;
+  /** Stops the turn under way first; the message then starts the next one, before all that waits. */
+  stopFirst?: boolean;
+  /** The person's choice for this chat from now on. */
+  settings?: AgentExecutionSettings;
+  references?: ChatReference[];
+  subject?: AskSubject;
+  reviewRequest?: ReviewRequestRecord;
+}
+
+export interface EditChatMessageRequest extends MessageAttachments {
+  taskId: string;
+  id: string;
+  /** Omit to remove the message. */
+  text?: string;
+  /** Changes when a waiting message goes out. */
+  delivery?: ChatDelivery;
+  /** The words as the person who changes them read them: words changed since are left as they are. */
+  expected?: string;
+}
+
+/** Sends a message that was not sent, or whose delivery is not known, once more. */
+export interface ResendChatMessageRequest {
+  taskId: string;
+  id: string;
+}
+
+export interface ChatRequest {
+  taskId: string;
+  /** Absent for the task's main chat. */
+  chatId?: string;
+}
+
+export interface StopChatRequest extends ChatRequest {
+  /** Ends the agent's process where it does not answer a stop. */
+  force?: boolean;
+}
+
+/** What the person changes about a chat itself. `null` clears a value. */
+export interface UpdateChatRequest extends ChatRequest {
+  draft?: string;
+  draftAttachmentId?: string | null;
+  settings?: AgentExecutionSettings | null;
+  title?: string;
+  read?: boolean;
+  /** The next turn starts with an empty memory. */
+  fresh?: boolean;
+}
+
+/** What one turn changed, from the files before it and after it, as Task Monki reads them in Git. */
+export interface TurnChanges {
+  /** The files before the turn and, once counted, now or at its end: trees in the private store of snapshots. */
+  before: string;
+  after?: string;
+  files: number;
+  additions: number;
+  deletions: number;
+  at: string;
+}
+
+/** A turn that began with the chat's story, because its agent did not have it: how much of it it got. */
+export interface TurnHandover {
+  /** The agent that had the chat before, where another one goes on. */
+  fromRuntimeId?: AgentRuntimeId;
+  messages: number;
+  messagesTotal: number;
+  answers: number;
+  answersTotal: number;
+}

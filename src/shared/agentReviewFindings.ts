@@ -126,13 +126,13 @@ export type ReviewFindingDecision =
 
 /**
  * The agent's reply to the person's latest request after a review: which items
- * it left to them (`decisionItems`, of the request `instructionId`), and whether
+ * it left to them (`decisionItems`, of the request `messageId`), and whether
  * any of those still waits on them. Accepting each of those answers settles the
  * wait (`awaitsDecision`).
  */
 export interface ReviewRequestAnswerState {
   awaitingDecision: boolean;
-  instructionId: string;
+  messageId: string;
   decisionItems: number[];
 }
 
@@ -152,7 +152,7 @@ export interface ReviewRequestItemDecision {
   /** The review the request followed. */
   reviewRunId: string;
   /** The message that carried the request. */
-  instructionId: string;
+  messageId: string;
   /** The item's number in that request. */
   item: number;
   kind: ReviewRequestItemDecisionKind;
@@ -162,7 +162,7 @@ export interface ReviewRequestItemDecision {
 export interface DecideReviewRequestItemRequest {
   taskId: string;
   reviewRunId: string;
-  instructionId: string;
+  messageId: string;
   item: number;
   kind: ReviewRequestItemDecisionKind;
 }
@@ -170,11 +170,11 @@ export interface DecideReviewRequestItemRequest {
 /** The items of one request whose answer the person accepted, once every decision on it applies in order. */
 export function acceptedRequestItems(
   decisions: readonly ReviewRequestItemDecision[],
-  instructionId: string
+  messageId: string
 ): Set<number> {
   const accepted = new Set<number>();
   for (const decision of decisions) {
-    if (decision.instructionId !== instructionId) continue;
+    if (decision.messageId !== messageId) continue;
     if (decision.kind === 'ACCEPT') accepted.add(decision.item);
     else accepted.delete(decision.item);
   }
@@ -183,10 +183,10 @@ export function acceptedRequestItems(
 
 /** An answer the agent left to the person is not accepted yet, by the decisions recorded so far, whenever they came. */
 export function awaitsDecision(
-  answer: Pick<ReviewRequestAnswerState, 'instructionId' | 'decisionItems'>,
+  answer: Pick<ReviewRequestAnswerState, 'messageId' | 'decisionItems'>,
   decisions: readonly ReviewRequestItemDecision[]
 ): boolean {
-  const accepted = acceptedRequestItems(decisions, answer.instructionId);
+  const accepted = acceptedRequestItems(decisions, answer.messageId);
   return answer.decisionItems.some((item) => !accepted.has(item));
 }
 

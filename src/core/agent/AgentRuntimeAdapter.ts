@@ -278,6 +278,12 @@ export interface AgentRuntimeAdapter {
   startTurn(input: StartAgentTurn): Promise<AgentTurn>;
   steerTurn?(input: SteerAgentTurn): Promise<void>;
   interruptTurn?(input: InterruptAgentTurn): Promise<void>;
+  /**
+   * Ends the program that serves the session, where its agent does not answer a stop. The turns
+   * it ran end as stopped; the next turn starts it again.
+   */
+  endSessionProcess?(ref: AgentSessionRef): Promise<void>;
+  /** Begins `localSessionId` with the memory `sourceSession` has now, in the folder and with the rules its own record names. */
   forkSession?(input: ForkAgentSession): Promise<AgentSessionRecord>;
   respondToInteraction(input: AgentInteractionResponse): Promise<void>;
   /** Release runtime-owned processes/streams for a task after Task Monki proves no work is active. */

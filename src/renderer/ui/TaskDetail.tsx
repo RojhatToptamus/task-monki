@@ -649,7 +649,7 @@ export function TaskDetail(props: TaskDetailProps) {
   );
   const reviewPending = reviewStartPending && !reviewIsRunning;
   const reviewRoundAuthor = reviewRound
-    ? props.agentInstructions.find((instruction) => instruction.id === reviewRound.instructionId)?.author?.displayName
+    ? props.agentInstructions.find((instruction) => instruction.id === reviewRound.messageId)?.author?.displayName
     : undefined;
   const reviewRoundSender = reviewRoundAuthor ? personName(reviewRoundAuthor) : undefined;
   const provider = task ? deliveryProvider(task, props.repository) : 'GITHUB';
@@ -2747,7 +2747,7 @@ export function TaskDetail(props: TaskDetailProps) {
               } : undefined,
               // The answers to the last request stay until the next review reads them.
               round: reviewRound ? {
-                key: reviewRound.instructionId,
+                key: reviewRound.messageId,
                 request: reviewRound.request,
                 answers: reviewRound.answers,
                 accepted: reviewRound.accepted,
@@ -2805,7 +2805,7 @@ export function TaskDetail(props: TaskDetailProps) {
               agent: runtimeName,
               round: reviewRound,
               onDecide: drives && drive?.onDecideReviewRequestItem && reviewRound ? (item, kind) => drive!.onDecideReviewRequestItem!({
-                taskId: task.id, reviewRunId: reviewRound.reviewRunId, instructionId: reviewRound.instructionId, item, kind
+                taskId: task.id, reviewRunId: reviewRound.reviewRunId, messageId: reviewRound.messageId, item, kind
               }) : undefined
             }}
             moreDiscussionsUrl={pullRequestFeedback?.truncated ? pullRequest?.url : undefined}

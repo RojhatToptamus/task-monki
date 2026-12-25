@@ -86,15 +86,10 @@ import { connectionRefusalMarker, connectionRefusalOf, ConnectionRefusedError, t
 import { storedConnectionId, systemConnectionId, type ConnectionBilling } from '../../shared/connections';
 import { UserFacingError } from '../../shared/userFacingError';
 
-/** Agent turns a host runs at once, across its tasks. */
-export const MAX_CONCURRENT_TURNS = 2;
-/** The single item that carries a side question's answer. */
-const SIDE_ANSWER_ITEM_ID = 'task-monki:side-answer';
-const SIDE_ANSWER_FLUSH_MS = 300;
-// Keeps the item inside the runtime store's telemetry payload limit; the final
-// artifact keeps the complete answer.
-const SIDE_ANSWER_ITEM_MAX_CHARS = 60_000;
-const SIDE_ANSWER_ITEM_MAX_BYTES = 200 * 1024;
+/** Agents that work at once on a computer, unless the person sets another number. */
+export const DEFAULT_CONCURRENT_TURNS = 6;
+/** Side chats have places of their own, so a question never waits behind long work. */
+export const CONCURRENT_SIDE_TURNS = 2;
 const ACTIVE_RUN_STATUSES: RunRecord['status'][] = [
   'QUEUED',
   'STARTING',
@@ -119,7 +114,7 @@ function isReadOnlyRuntimePurpose(
 ): boolean {
   return (
     isTaskReadOnlyTurnPurpose(purpose) ||
-    purpose === 'TASK_PREVIEW' ||
+    isSideChatPurpose(purpose) ||
     purpose === 'PROMPT_REFINEMENT' ||
     purpose === 'PREVIEW_RECIPE_GENERATION' ||
     purpose.startsWith('DISCOURSE_')
@@ -155,14 +150,26 @@ function serverEnded(server: { status: string } | undefined): boolean {
 /** Why startup ended a transient turn an earlier process left unfinished. */
 export const ABANDONED_TRANSIENT_TURN_REASON = 'Task Monki closed before the agent finished.';
 
-/** A review and a question in Ask share the Task read-only turn projection on the shared runtime-turn lane. */
+/** A review runs on the shared runtime-turn lane and is projected into its task. */
 function isTaskReadOnlyTurnPurpose(
   purpose: import('../../shared/agentRuntime').AgentRuntimePurpose
 ): boolean {
-  return (
-    purpose === 'TASK_REVIEW' ||
-    purpose === 'TASK_SIDE_QUESTION'
-  );
+  return purpose === 'TASK_REVIEW';
+}
+
+/** A side chat's turn only reads: what it was given to read must be the same after it. */
+function isSideChatPurpose(purpose: import('../../shared/agentRuntime').AgentRuntimePurpose): boolean {
+  return purpose === 'TASK_SIDE_QUESTION' || purpose === 'TASK_PREVIEW';
+}
+
+/** Whether a turn may only read, whatever its settings say. */
+function isReadOnlyMode(mode: AgentRunMode): boolean {
+  return isSideChatMode(mode) || mode === 'ANALYSIS';
+}
+
+/** Whether a turn belongs to a side chat, which has its own places. */
+export function isSideChatMode(mode: AgentRunMode): boolean {
+  return mode === 'SIDE_QUESTION' || mode === 'PREVIEW';
 }
 
 /**
@@ -241,17 +248,20 @@ function taskExecutionContext(input: {
   sessionId: string;
   operationId: string;
   worktree: WorktreeRecord;
+  /** A read-only copy of the worktree that the turn reads in its place. */
+  copyPath?: string;
   settings: AgentExecutionSettings;
   allowDynamicTools: boolean;
   readOnly?: boolean;
 }): AgentExecutionContext {
+  const folder = input.copyPath ?? input.worktree.worktreePath;
   const managedAttachments: AgentExecutionContext['managedAttachments'] = [];
   const permissionProfileHash = createHash('sha256')
     .update(
       JSON.stringify({
         sessionId: input.sessionId,
         runtimeId: input.settings.runtimeId,
-        primaryCwd: input.worktree.worktreePath,
+        primaryCwd: folder,
         settings: input.settings,
         managedAttachments,
         allowDynamicTools: input.allowDynamicTools
@@ -260,12 +270,12 @@ function taskExecutionContext(input: {
     .digest('hex');
   return {
     attestation: { status: 'ATTESTED' },
-    primaryCwd: input.worktree.worktreePath,
+    primaryCwd: folder,
     repositoryAccess: input.readOnly ? 'READ_ONLY' : 'WRITE',
     readRoots: [
       {
-        canonicalPath: input.worktree.worktreePath,
-        kind: 'WORKTREE',
+        canonicalPath: folder,
+        kind: input.copyPath ? 'WORKTREE_SNAPSHOT' : 'WORKTREE',
         entityId: input.worktree.id
       }
     ],
@@ -283,14 +293,14 @@ function taskExecutionContext(input: {
   };
 }
 
-/** The host runs as many turns as it takes (`MAX_CONCURRENT_TURNS`); another waits for one to end. */
+/** The host runs as many turns as the person allows; another waits for one to end. */
 export class TurnCapacityError extends UserFacingError {
   override readonly name = 'TurnCapacityError';
 }
 
-/** Whether a run in `status` holds one of the host's turns (`MAX_CONCURRENT_TURNS`): one awaiting recovery holds none. */
+/** Whether a run in `status` takes one of the host's places: one that waits for the person, or for recovery, takes none. */
 export function holdsTurn(status: RunRecord['status']): boolean {
-  return ACTIVE_RUN_STATUSES.includes(status);
+  return ACTIVE_RUN_STATUSES.includes(status) && status !== 'AWAITING_APPROVAL' && status !== 'AWAITING_USER_INPUT';
 }
 
 export interface StartOrchestratedTurn {
@@ -302,11 +312,22 @@ export interface StartOrchestratedTurn {
   prompt: string;
   instructionProfile?: AgentInstructionProfile;
   settings: AgentExecutionSettings;
-  /** PRIMARY carries the task's work on the task runtime; PREVIEW is a detached conversation on the chosen runtime and model. */
-  role?: 'PRIMARY' | 'PREVIEW';
+  /** PRIMARY carries the task's work on the task runtime; SIDE and PREVIEW are side chats on the runtime of their settings. */
+  role?: 'PRIMARY' | 'SIDE' | 'PREVIEW';
+  chatId?: string;
+  /** The rules a new session starts with. */
+  standingRules?: string;
+  /** A read-only copy of the worktree that a side chat reads. */
+  copyPath?: string;
+  changes?: import('../../shared/chat').TurnChanges;
+  handover?: import('../../shared/chat').TurnHandover;
+  /** A new session begins as a native copy of this one, where the agent makes one; `withoutCopy` is its prompt where it does not. */
+  copyOf?: { sessionId: string; withoutCopy(): Promise<{ prompt: string; handover: import('../../shared/chat').TurnHandover }> };
+  /** The prompt with the chat's story, for an agent that lost the session it was to go on in. */
+  afterLoss?(): Promise<{ prompt: string; handover: import('../../shared/chat').TurnHandover }>;
   generationKey?: string;
   beforeGitSnapshotId?: string;
-  /** An existing session to continue. A PREVIEW turn names its session: this one or `createSessionId`. */
+  /** An existing session to continue. A side chat's turn names its session: this one or `createSessionId`. */
   sessionId?: string;
   /** The id of the session this turn creates, so the caller's receipts can name it before the provider confirms it. */
   createSessionId?: string;
@@ -404,20 +425,6 @@ export interface StartOrchestratedReview {
   reviewedCode?: { tree: string; changeIndex?: string };
 }
 
-export interface StartOrchestratedSideQuestion {
-  /** Reserved by the caller's message receipt before admission, with the fresh session it creates. */
-  runId: string;
-  sessionId: string;
-  task: Task;
-  iteration: TaskIteration;
-  worktree: WorktreeRecord;
-  /** The task's runtime, model and settings; the turn runs read-only with approval policy never. */
-  settings: AgentExecutionSettings;
-  prompt: string;
-  /** A read-only snapshot of the worktree to read instead of the live checkout. */
-  snapshotPath?: string;
-}
-
 export class AgentOrchestrator implements AgentRuntimeCoordinator {
   private startQueue: Promise<void> = Promise.resolve();
   private persistedServerOwnershipReconciled = false;
@@ -432,14 +439,8 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   private readonly refusingRuns = new Set<string>();
   private refusalWork: Promise<void> = Promise.resolve();
   private runtimeTurnEventQueue: Promise<void> = Promise.resolve();
-  /** Side questions this process started and has not settled; only their answers stream into items. */
-  private readonly sideAnswerRuns = new Set<string>();
   /** Why a read-only turn under way was stopped, when its stop said (`interruptRun`); gone once it ends. */
   private readonly readOnlyStopReasons = new Map<string, string>();
-  private readonly sideAnswerStreams = new Map<
-    string,
-    { text: string; flushedText: string; timer?: NodeJS.Timeout }
-  >();
 
   constructor(
     private readonly store: SqliteTaskStore,
@@ -450,7 +451,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       allowNetworkAccess?: boolean;
       providerStartupDisabledReason?: string;
       allowCandidateDesignModels?: boolean;
-      /** Whether a path is one of this profile's read-only snapshots; side questions read only those. */
+      /** How many agents may work at once. */
+      concurrentTurns?: () => number;
+      /** Whether a path is one of this profile's read-only snapshots; side chats read only those. */
       ownsReadOnlySnapshot?: (candidate: string) => boolean;
       /**
        * Checks the walkthrough a completed review wrote against the code it read
@@ -1486,10 +1489,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   private async projectTaskReadOnlyRuntimeEvent(
     event: AgentRuntimeTurnEvent
   ): Promise<void> {
-    if (event.type === 'DELTA') {
-      await this.bufferSideAnswer(event);
-      return;
-    }
+    if (event.type === 'DELTA') return;
     const runtimeRun = await this.runtimeStore.getRun(event.runId);
     if (
       !runtimeRun ||
@@ -1498,16 +1498,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     ) {
       return;
     }
-    const side = runtimeRun.purpose === 'TASK_SIDE_QUESTION';
     const run = await this.taskRuntime.getRun(runtimeRun.id);
     if (!run) return;
-    const streamedAnswer = side ? this.takeSideAnswerStream(run.id) : '';
     if (event.type === 'RECOVERY_REQUIRED') {
-      // The run is lost; a later terminal event settles the answer from its output artifact.
-      if (side) this.sideAnswerRuns.delete(run.id);
-      if (streamedAnswer.trim()) {
-        await this.upsertSideAnswerItem(run, streamedAnswer, 'IN_PROGRESS');
-      }
       await this.taskRuntime.applyTaskRuntimeEvent(
         createDomainEvent({
           type: 'AGENT_RUNTIME_LOST',
@@ -1535,10 +1528,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
 
     const output = await this.runtimeStore.readArtifact(runtimeRun.outputArtifactId);
-    if (side) {
-      this.sideAnswerRuns.delete(run.id);
-      await this.settleSideAnswer(run, output, event.status, streamedAnswer);
-    }
     // A turn stopped for a reason of its own ends saying it, not the provider's word for a stop.
     const stopReason = this.readOnlyStopReasons.get(run.id);
     this.readOnlyStopReasons.delete(run.id);
@@ -1548,7 +1537,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       run.id,
       output.trim() ||
         reason ||
-        (side ? 'The agent returned no answer.' : 'The review returned no final response.'),
+        'The review returned no final response.',
       `shared-review-final:${run.id}`
     );
     await this.taskRuntime.applyTaskRuntimeEvent(
@@ -1574,21 +1563,16 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         : event.status === 'interrupted'
           ? 'AGENT_RUN_INTERRUPTED'
           : 'AGENT_RUN_FAILED';
-    let outcome: Record<string, unknown>;
-    if (side) {
-      outcome = { mode: 'SIDE_QUESTION' };
-    } else {
-      const review = event.status === 'completed' ? parseAgentReviewOutput(output) : undefined;
-      // The walkthrough is checked and kept before the outcome is recorded, so both land together.
-      const walkthrough = review && this.options.reviewWalkthrough
-        ? await this.options.reviewWalkthrough(run, review)
-        : undefined;
-      outcome = {
-        agentReviewStatus: reviewGateStatusFromResult(review?.result),
-        agentReviewResult: review?.result,
-        ...(walkthrough ? { agentReviewWalkthrough: walkthrough } : {})
-      };
-    }
+    const review = event.status === 'completed' ? parseAgentReviewOutput(output) : undefined;
+    // The walkthrough is checked and kept before the outcome is recorded, so both land together.
+    const walkthrough = review && this.options.reviewWalkthrough
+      ? await this.options.reviewWalkthrough(run, review)
+      : undefined;
+    const outcome = {
+      agentReviewStatus: reviewGateStatusFromResult(review?.result),
+      agentReviewResult: review?.result,
+      ...(walkthrough ? { agentReviewWalkthrough: walkthrough } : {})
+    };
     await this.taskRuntime.applyTaskRuntimeEvent(
       createDomainEvent({
         type,
@@ -1623,113 +1607,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       worktreeId: run.worktreeId,
       payload: { status: event.status, finalArtifactId: finalArtifact.id },
       at: event.completedAt
-    });
-  }
-
-  /**
-   * The shared read-only lane streams text, not provider items. A side question's
-   * answer is projected as one AGENT_MESSAGE item, updated at most every
-   * SIDE_ANSWER_FLUSH_MS while it streams and settled with the run.
-   */
-  private async bufferSideAnswer(
-    event: Extract<AgentRuntimeTurnEvent, { type: 'DELTA' }>
-  ): Promise<void> {
-    // Other read-only workflows stream through their own listeners; skip them without a lookup.
-    if (!this.sideAnswerRuns.has(event.runId)) return;
-    let stream = this.sideAnswerStreams.get(event.runId);
-    if (!stream) {
-      stream = { text: '', flushedText: '' };
-      this.sideAnswerStreams.set(event.runId, stream);
-    }
-    if (stream.text.length < SIDE_ANSWER_ITEM_MAX_CHARS) {
-      stream.text = `${stream.text}${event.text}`.slice(0, SIDE_ANSWER_ITEM_MAX_CHARS);
-    }
-    if (stream.timer) return;
-    const runId = event.runId;
-    stream.timer = setTimeout(() => {
-      const current = this.sideAnswerStreams.get(runId);
-      if (current) current.timer = undefined;
-      // Flushes stay ordered with the run's other runtime events.
-      const flush = this.runtimeTurnEventQueue.then(() => this.flushSideAnswer(runId));
-      this.runtimeTurnEventQueue = flush.catch(() => undefined);
-    }, SIDE_ANSWER_FLUSH_MS);
-    stream.timer.unref?.();
-  }
-
-  private async flushSideAnswer(runId: string): Promise<void> {
-    const stream = this.sideAnswerStreams.get(runId);
-    if (!stream || !stream.text.trim() || stream.text === stream.flushedText) return;
-    const run = await this.taskRuntime.getRun(runId);
-    if (!run || isTerminalRuntimeRun(run.status)) return;
-    await this.upsertSideAnswerItem(run, stream.text, 'IN_PROGRESS');
-    stream.flushedText = stream.text;
-  }
-
-  /** Ends the answer's stream and returns everything it received. */
-  private takeSideAnswerStream(runId: string): string {
-    const stream = this.sideAnswerStreams.get(runId);
-    if (!stream) return '';
-    if (stream.timer) clearTimeout(stream.timer);
-    this.sideAnswerStreams.delete(runId);
-    return stream.text;
-  }
-
-  /** Settles the answer item with the run: its final text, or what streamed before it ended. */
-  private async settleSideAnswer(
-    run: RunRecord,
-    output: string,
-    status: Extract<AgentRuntimeTurnEvent, { type: 'TERMINAL' }>['status'],
-    streamedText: string
-  ): Promise<void> {
-    const items = await this.taskRuntime.getAgentItemsForRun(run.id);
-    const recorded = items.find((item) => item.providerItemId === SIDE_ANSWER_ITEM_ID);
-    // A replayed terminal event finds the answer it already settled.
-    if (recorded && recorded.status !== 'IN_PROGRESS') return;
-    const recordedText = (recorded?.payload as { text?: unknown } | undefined)?.text;
-    const text = output.trim() || streamedText.trim() ||
-      (typeof recordedText === 'string' ? recordedText.trim() : '');
-    if (!text) return;
-    await this.upsertSideAnswerItem(
-      run,
-      text,
-      status === 'completed' ? 'COMPLETED' : status === 'interrupted' ? 'INTERRUPTED' : 'FAILED'
-    );
-  }
-
-  private async upsertSideAnswerItem(
-    run: RunRecord,
-    value: string,
-    status: 'IN_PROGRESS' | 'COMPLETED' | 'INTERRUPTED' | 'FAILED'
-  ): Promise<void> {
-    let text = value.length > SIDE_ANSWER_ITEM_MAX_CHARS
-      ? `${value.slice(0, SIDE_ANSWER_ITEM_MAX_CHARS - 1)}…`
-      : value;
-    while (Buffer.byteLength(JSON.stringify(text), 'utf8') > SIDE_ANSWER_ITEM_MAX_BYTES) {
-      text = `${text.slice(0, Math.floor(text.length * 0.8))}…`;
-    }
-    const at = new Date().toISOString();
-    await this.taskRuntime.upsertAgentItem(
-      {
-        taskId: run.taskId,
-        iterationId: run.iterationId,
-        runId: run.id,
-        sessionId: run.sessionId,
-        providerItemId: SIDE_ANSWER_ITEM_ID,
-        type: 'AGENT_MESSAGE',
-        status,
-        payload: { text },
-        ...(status === 'IN_PROGRESS' ? {} : { providerCompletedAt: at })
-      },
-      `side-answer:${run.id}:${status}:${createHash('sha256').update(text).digest('hex')}`
-    );
-    this.events.emit({
-      type: 'run.activity',
-      taskId: run.taskId,
-      iterationId: run.iterationId,
-      runId: run.id,
-      worktreeId: run.worktreeId,
-      payload: { itemType: 'agentMessage', itemId: SIDE_ANSWER_ITEM_ID, status },
-      at
     });
   }
 
@@ -2291,13 +2168,17 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         candidate.role === role
     );
     let session: AgentSessionRecord | undefined;
+    if (input.copyPath !== undefined && !this.options.ownsReadOnlySnapshot?.(input.copyPath)) {
+      throw new Error('A side chat can read only a Task Monki copy of its worktree.');
+    }
+    const folder = input.copyPath ?? input.worktree.worktreePath;
     if (input.freshSession) {
-      if (role !== 'PRIMARY') throw new Error('Only the task\'s own conversation starts a session on another connection.');
+      // The chat starts a new session: its caller gives the story of the old one, or none.
     } else if (input.sessionId) {
       session = await this.requireSession(input.sessionId);
-    } else if (role === 'PREVIEW') {
-      // The Preview coordinator keys conversations by runtime and model and names the session.
-      if (!input.createSessionId) throw new Error('A Preview turn must name its session.');
+    } else if (role !== 'PRIMARY') {
+      // Side chats keep their own sessions apart and name each.
+      if (!input.createSessionId) throw new Error('A side chat\'s turn must name its session.');
     } else if (input.task.currentAgentSessionId) {
       session = ownSessions.find((candidate) => candidate.id === input.task.currentAgentSessionId);
       if (!session) {
@@ -2311,14 +2192,14 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         (role === 'PRIMARY' && session.runtimeId !== input.task.runtimeId))) {
       throw new Error('Selected agent session does not belong to this task iteration.');
     }
-    if (session && session.worktreePath !== input.worktree.worktreePath) {
+    if (session && session.worktreePath !== folder) {
       if (input.worktree.ownership !== 'EXTERNAL') throw new Error('Selected session checkout does not match this task.');
       // A reconnect changes future execution, never a historical session's cwd: the next turn starts a session.
       session = undefined;
     }
     const runtimeId =
       session?.runtimeId ??
-      (role === 'PREVIEW' ? (input.settings.runtimeId ?? input.task.runtimeId) : input.task.runtimeId);
+      (role === 'PRIMARY' ? input.task.runtimeId : (input.settings.runtimeId ?? input.task.runtimeId));
     if (input.settings.runtimeId && input.settings.runtimeId !== runtimeId) {
       throw new Error(
         `Task runtime ${runtimeId} cannot start work through ${input.settings.runtimeId}.`
@@ -2345,34 +2226,54 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     // A turn on another connection or account than its session's starts a new session, as a handoff does.
     const connectionMoved = Boolean(session && await this.connections.movesSession(session, admitted.connectionId));
     if (connectionMoved) session = undefined;
-    await this.assertCapacity();
+    await this.assertCapacity(isSideChatMode(input.mode));
+    let { prompt, handover } = input;
 
     if (!session) {
       const sessionId = input.createSessionId ?? randomUUID();
+      const source = input.copyOf ? await this.taskRuntime.getAgentSession(input.copyOf.sessionId) : undefined;
+      const copied = source?.providerSessionId && source.runtimeId === runtimeId && adapter.forkSession &&
+        !await this.connections.movesSession(source, admitted.connectionId) ? source : undefined;
       // A session at a reconnected worktree or on another connection is another request than the iteration's first.
-      const operationId = `task-session:${input.task.id}:${input.iteration.id}:${runtimeId}${input.worktree.ownership === 'EXTERNAL' || role === 'PREVIEW' || input.freshSession || connectionMoved ? `:${sessionId}` : ''}`;
+      const operationId = `task-session:${input.task.id}:${input.iteration.id}:${runtimeId}${input.worktree.ownership === 'EXTERNAL' || role !== 'PRIMARY' || input.freshSession || connectionMoved ? `:${sessionId}` : ''}`;
       session = await this.taskRuntime.createTaskSession({
         id: sessionId,
         taskId: input.task.id,
         iterationId: input.iteration.id,
         worktreeId: input.worktree.id,
-        worktreePath: input.worktree.worktreePath,
+        worktreePath: folder,
         runtimeId,
         role,
         requestedSettings: settings,
+        ...(copied ? { forkedFromSessionId: copied.id } : {}),
+        ...(input.standingRules ? { standingRules: input.standingRules } : {}),
         executionContext: taskExecutionContext({
           sessionId,
           operationId,
           worktree: input.worktree,
+          ...(input.copyPath ? { copyPath: input.copyPath } : {}),
           settings,
           allowDynamicTools: clientToolSetForMode(input.mode) !== undefined,
-          readOnly: input.mode === 'PREVIEW'
+          readOnly: isReadOnlyMode(input.mode)
         }),
         operationId,
         ...(admitted.connectionId ? { connectionId: admitted.connectionId } : {}),
         ...(admitted.accountHash ? { accountHash: admitted.accountHash } : {})
       });
       await this.store.recordAgentSessionCreated(session);
+      if (input.copyOf) {
+        const forked = copied ? await adapter.forkSession!({
+          sourceSession: { localSessionId: copied.id, providerSessionId: copied.providerSessionId },
+          localSessionId: session.id,
+          settings
+        }).catch((error: unknown) => {
+          // A copy changes nothing in its source: without one, the side chat starts from the chat's story.
+          if (error instanceof AgentMutationAmbiguousError) throw error;
+          return undefined;
+        }) : undefined;
+        if (forked) session = forked;
+        else ({ prompt, handover } = await input.copyOf.withoutCopy());
+      }
     }
     if (
       session.taskId !== input.task.id ||
@@ -2413,7 +2314,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       worktreeId: input.worktree.id,
       sessionId: session.id,
       mode: input.mode,
-      prompt: input.prompt,
+      prompt,
+      ...(input.chatId ? { chatId: input.chatId } : {}),
+      ...(input.changes ? { changes: input.changes } : {}),
+      ...(handover ? { handover } : {}),
       generationKey: input.generationKey,
       requestedSettings: settings,
       beforeGitSnapshotId: input.beforeGitSnapshotId,
@@ -2442,7 +2346,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           taskId: input.task.id,
           iterationId: input.iteration.id,
           worktreeId: input.worktree.id,
-          worktreePath: input.worktree.worktreePath,
+          worktreePath: folder,
           mode: input.mode,
           instructionProfile: input.instructionProfile,
           settings,
@@ -2455,7 +2359,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         adapter,
         run,
         session,
-        input,
+        { ...input, prompt },
         settings,
         attachments
       );
@@ -2603,96 +2507,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     });
   }
 
-  /**
-   * Starts one side question on the shared read-only lane: a fresh SIDE session on the
-   * task's own runtime and model, reading either the live worktree or a read-only
-   * snapshot of it, so the repository comparison applies to the checkout it reads.
-   */
-  startSideQuestion(input: StartOrchestratedSideQuestion): Promise<RunRecord> {
-    const operation = this.startQueue.then(() => this.startSideQuestionSerially(input));
-    this.startQueue = operation.then(
-      () => undefined,
-      () => undefined
-    );
-    return operation;
-  }
-
-  private async startSideQuestionSerially(
-    input: StartOrchestratedSideQuestion
-  ): Promise<RunRecord> {
-    this.assertProviderStartupAvailable();
-    if (input.task.kind !== 'NORMAL' || input.worktree.taskId !== input.task.id) {
-      throw new Error('A side question requires its task worktree.');
-    }
-    if (input.snapshotPath !== undefined && !this.options.ownsReadOnlySnapshot?.(input.snapshotPath)) {
-      throw new Error('A side question can read only a Task Monki read-only snapshot of its worktree.');
-    }
-    // The question runs on the runtime its request names, the task's by default.
-    const runtimeId = input.settings.runtimeId ?? input.task.runtimeId;
-    const adapter = this.runtimes.require(runtimeId);
-    const support = projectAgentExecutionSupport(await adapter.capabilities(), 'SIDE_QUESTION');
-    if (!support.supported) throw new UserFacingError(support.reason);
-    const connectionId = await this.resolveConnection(runtimeId, input.settings.connectionId);
-    const settings = withConnection(
-      await this.validateSettings(adapter, withConnection({ ...input.settings, runtimeId }, connectionId)),
-      connectionId
-    );
-    await this.assertCapacity();
-    const sessionId = input.sessionId;
-    if (await this.runtimeStore.getSession(sessionId)) {
-      throw new Error('Each side question needs a new session.');
-    }
-    const executionContext = await this.buildReadOnlyCheckoutContext(runtimeId, {
-      sessionId,
-      checkout: input.snapshotPath
-        ? { path: input.snapshotPath, kind: 'WORKTREE_SNAPSHOT', worktreeId: input.worktree.id }
-        : { path: input.worktree.worktreePath, kind: 'WORKTREE', worktreeId: input.worktree.id },
-      modelSettings: settings,
-      clientOperationId: `side-question-session:${input.task.id}:${sessionId}`,
-      attachments: []
-    });
-    const prepared = await this.prepareTurn({
-      sessionId,
-      runId: input.runId,
-      owner: { kind: 'TASK', taskId: input.task.id },
-      scope: {
-        kind: 'TASK',
-        taskId: input.task.id,
-        iterationId: input.iteration.id,
-        worktreeId: input.worktree.id
-      },
-      runtimeId,
-      model: settings.model ?? runtimeId,
-      purpose: 'TASK_SIDE_QUESTION',
-      generationKey: input.runId,
-      executionContext,
-      prompt: input.prompt,
-      priority: 'TASK_FOREGROUND',
-      clientOperationId: `side-question-run:${input.task.id}:${input.runId}`,
-      createdAt: new Date().toISOString(),
-      role: 'SIDE',
-      taskContext: {
-        iterationId: input.iteration.id,
-        worktreeId: input.worktree.id,
-        worktreePath: input.worktree.worktreePath
-      },
-      taskDetails: { eventCount: 0 },
-      attachmentSelection: []
-    });
-    this.sideAnswerRuns.add(prepared.run.id);
-    try {
-      return await this.startPreparedTaskReadOnlyTurn(prepared, {
-        startOperationId: `side-question-start:${prepared.run.id}`,
-        unconfirmedReason: 'It is not clear whether the question was sent. Ask again.',
-        attachments: async () => []
-      });
-    } catch (error) {
-      this.sideAnswerRuns.delete(prepared.run.id);
-      this.takeSideAnswerStream(prepared.run.id);
-      throw error;
-    }
-  }
-
   /** Publishes a prepared read-only Task turn to its Task owner, then delivers it. */
   private async startPreparedTaskReadOnlyTurn(
     prepared: PreparedAgentRuntimeTurn,
@@ -2744,50 +2558,34 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
   }
 
-  async steerRun(runId: string, instruction: string, clientMessageId: string = randomUUID()): Promise<void> {
+  /** Whether the run's agent takes a message at its next step and proves that it read it. */
+  async takesNextStep(run: RunRecord): Promise<boolean> {
+    if (run.status !== 'RUNNING' || !run.providerTurnId) return false;
+    const adapter = this.runtimes.require(run.runtimeId);
+    return Boolean(adapter.steerTurn) && projectAgentExecutionSupport(await adapter.capabilities(), 'ACTIVE_TURN_STEERING').supported;
+  }
+
+  /**
+   * Gives a message to the running turn. Resolves once its agent took it; a refusal leaves the
+   * turn as it was, and an answer that never came is `AgentMutationAmbiguousError`.
+   */
+  async steerRun(runId: string, prompt: string, clientMessageId: string): Promise<void> {
     this.assertProviderStartupAvailable();
-    const prompt = instruction.trim();
-    if (!prompt) {
-      throw new Error('An instruction is required.');
-    }
     const run = await this.taskRuntime.getRun(runId);
-    if (!run?.providerTurnId || run.status !== 'RUNNING') {
-      throw new Error('Only the current running turn can accept an instruction.');
-    }
+    if (!run || !await this.takesNextStep(run)) throw new UserFacingError('The agent takes no message now.');
     const session = await this.requireSession(run.sessionId);
     this.assertRunRuntimeOwnership(run, session);
     const adapter = this.runtimes.require(session.runtimeId);
-    const capabilities = await adapter.capabilities();
     if (this.options.allowNetworkAccess === false) {
-      assertBrowserDevRuntimeIsolation(adapter.descriptor, capabilities);
+      assertBrowserDevRuntimeIsolation(adapter.descriptor, await adapter.capabilities());
     }
-    const steeringSupport = projectAgentExecutionSupport(
-      capabilities,
-      'ACTIVE_TURN_STEERING'
-    );
-    if (!session.providerSessionId || !steeringSupport.supported || !adapter.steerTurn) {
-      throw new UserFacingError(
-        steeringSupport.supported
-          ? 'This agent takes no messages while it works. Queue the message instead.'
-          : steeringSupport.reason
-      );
-    }
-    try {
-      await adapter.steerTurn({
-        session: {
-          localSessionId: session.id,
-          providerSessionId: session.providerSessionId
-        },
-        providerTurnId: run.providerTurnId,
-        prompt,
-        clientMessageId
-      });
-    } catch (error) {
-      if (error instanceof AgentMutationAmbiguousError) {
-        await this.recordAmbiguousMutation(run, error);
-      }
-      throw error;
-    }
+    if (!session.providerSessionId) throw new UserFacingError('The agent takes no message now.');
+    await adapter.steerTurn!({
+      session: { localSessionId: session.id, providerSessionId: session.providerSessionId },
+      providerTurnId: run.providerTurnId!,
+      prompt,
+      clientMessageId
+    });
   }
 
   /**
@@ -2814,7 +2612,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       if (reason && !isTerminalRuntimeRun(canonical.status)) this.readOnlyStopReasons.set(run.id, reason);
       const interrupted = await this.interruptTurn(
         run.id,
-        reason ?? (canonical.purpose === 'TASK_SIDE_QUESTION' ? 'The question was stopped.' : 'The review was canceled.'),
+        reason ?? 'The review was canceled.',
         `cancel-shared-review:${run.id}`
       );
       if (interrupted.status === 'RECOVERY_REQUIRED') {
@@ -2961,6 +2759,19 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
   }
 
+  /** Ends the turn with its agent's program, for an agent that does not stop when it is asked to. */
+  async endRun(runId: string): Promise<void> {
+    const run = await this.taskRuntime.getRun(runId);
+    if (!run || isTerminalRuntimeRun(run.status)) return;
+    const session = await this.requireSession(run.sessionId);
+    const adapter = this.runtimes.require(session.runtimeId);
+    if (!adapter.endSessionProcess) throw new UserFacingError('This agent cannot be ended here.');
+    await adapter.endSessionProcess({ localSessionId: session.id, ...(session.providerSessionId ? { providerSessionId: session.providerSessionId } : {}) });
+    const after = await this.taskRuntime.getRun(runId);
+    // Its program is gone, so nothing of the turn goes on: the person ended it.
+    if (after?.status === 'RECOVERY_REQUIRED') await this.resolveRecoveryRun(after, 'You ended the agent.');
+  }
+
   async respondToInteraction(
     input: RespondToInteractionRequest
   ): Promise<InteractionRequestRecord> {
@@ -3004,33 +2815,30 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     for (const dispose of this.disposeRuntimeTurnListeners.splice(0)) dispose();
     await this.refusalWork;
     this.runtimeTurnListeners.clear();
-    this.sideAnswerRuns.clear();
     this.readOnlyStopReasons.clear();
-    for (const runId of [...this.sideAnswerStreams.keys()]) this.takeSideAnswerStream(runId);
     await this.runtimeTurnEventQueue;
     await this.runtimes.shutdownAll();
   }
 
-  /** Proposal acceptance uses the same observed repository boundary as other analysis turns. */
-  async assertPreviewRepositoryUnchanged(runId: string): Promise<void> {
+  /** A proposal is taken only where the copy that its agent read is unchanged. */
+  async assertSideChatFilesUnchanged(runId: string): Promise<void> {
     const run = await this.runtimeStore.getRun(runId);
-    if (!run || run.purpose !== 'TASK_PREVIEW') throw new Error('The Preview analysis run is unavailable.');
+    if (!run || !isSideChatPurpose(run.purpose)) throw new Error('The run of the side chat is unavailable.');
     const session = await this.runtimeStore.getSession(run.sessionId);
     const before = run.repositoryIntegrity?.beforeFingerprint;
     if (!session || !before) throw new UserFacingError('The files could not be checked. Ask the agent again.');
     if (await inspectReadOnlyRepositoryState(session.executionContext) !== before) {
-      throw new UserFacingError('Files changed while the Preview agent worked. Look at the changes, then ask again.');
+      throw new UserFacingError('Files changed while the agent only read them. Ask it again.');
     }
   }
 
   /**
-   * Ordinary task adapters publish terminal events; verify Preview before its queue advances.
-   * Returns why the worktree is not verified unchanged, after failing the run, or nothing when
-   * it is unchanged.
+   * Checks after a side chat's turn that what it read is unchanged. Returns why that is not so,
+   * after failing the run, or nothing.
    */
-  async verifyPreviewRepositoryBoundary(runId: string): Promise<string | undefined> {
+  async verifySideChatFiles(runId: string): Promise<string | undefined> {
     const run = await this.runtimeStore.getRun(runId);
-    if (!run || run.purpose !== 'TASK_PREVIEW' || !isTerminalRuntimeRun(run.status)) return undefined;
+    if (!run || !isSideChatPurpose(run.purpose) || !isTerminalRuntimeRun(run.status)) return undefined;
     const completedAt = run.endedAt ?? run.lastEventAt ?? run.createdAt;
     await this.verifyReadOnlyRuntimeBoundary({
       type: 'TERMINAL', runId, providerTurnId: run.providerTurnId ?? run.id,
@@ -3056,10 +2864,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   ): Promise<boolean> {
     assertAgentTurnAttachmentSelection(run.attachmentSelection, attachments);
     if (!(await this.claimTaskTurnSubmission(run.id))) return false;
-    if (input.mode === 'PREVIEW') {
+    if (isSideChatMode(input.mode)) {
       const runtimeSession = (await this.runtimeStore.getSession(session.id))!;
       const beforeFingerprint = await inspectReadOnlyRepositoryState(runtimeSession.executionContext);
-      if (!beforeFingerprint) throw new Error('The Preview analysis has no verifiable repository.');
+      if (!beforeFingerprint) throw new Error('The side chat has no files that can be checked.');
       // A resumed provider session can record activity for this run while the repository is
       // inspected; the baseline is independent of that, so it is written to the latest revision.
       for (let attempt = 1; ; attempt++) {
@@ -3067,7 +2875,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         try {
           await this.runtimeStore.updateRun(run.id, runtimeRun.recordRevision, {
             repositoryIntegrity: { status: 'PENDING', beforeFingerprint }
-          }, `preview-repository-before:${run.id}`);
+          }, `side-chat-files-before:${run.id}`);
           break;
         } catch (error) {
           const latest = await this.runtimeStore.getRun(run.id);
@@ -3150,6 +2958,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       `missing-provider-session-run:${current.id}`
     );
 
+    const lost = await input.input.afterLoss?.();
     const replacementSessionId = randomUUID();
     const replacementSessionOperation =
       `replacement-session:${input.sourceSession.id}:${current.id}`;
@@ -3158,10 +2967,11 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       taskId: input.input.task.id,
       iterationId: input.input.iteration.id,
       worktreeId: input.input.worktree.id,
-      worktreePath: input.input.worktree.worktreePath,
+      worktreePath: input.sourceSession.worktreePath,
       runtimeId: input.sourceSession.runtimeId,
       role: input.sourceSession.role,
       requestedSettings: input.settings,
+      ...(input.input.standingRules ? { standingRules: input.input.standingRules } : {}),
       parentSessionId: input.sourceSession.id,
       forkedFromSessionId:
         input.error.operation === 'thread/fork' && input.adapter.forkSession
@@ -3171,9 +2981,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         sessionId: replacementSessionId,
         operationId: replacementSessionOperation,
         worktree: input.input.worktree,
+        ...(input.input.copyPath ? { copyPath: input.input.copyPath } : {}),
         settings: input.settings,
         allowDynamicTools: clientToolSetForMode(input.input.mode) !== undefined,
-        readOnly: input.input.mode === 'PREVIEW'
+        readOnly: isReadOnlyMode(input.input.mode)
       }),
       operationId: replacementSessionOperation,
       // The replacement keeps its session's connection and account.
@@ -3189,7 +3000,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       worktreeId: input.input.worktree.id,
       sessionId: replacementSession.id,
       mode: input.input.mode,
-      prompt: input.input.prompt,
+      prompt: lost?.prompt ?? input.input.prompt,
+      ...(input.input.chatId ? { chatId: input.input.chatId } : {}),
+      ...(input.input.changes ? { changes: input.input.changes } : {}),
+      ...(lost ? { handover: lost.handover } : {}),
       generationKey: input.input.generationKey,
       requestedSettings: input.settings,
       beforeGitSnapshotId: input.input.beforeGitSnapshotId,
@@ -3276,7 +3090,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         input.adapter,
         replacementRun,
         replacementSession,
-        input.input,
+        { ...input.input, prompt: lost?.prompt ?? input.input.prompt },
         input.settings,
         replacementAttachments
       );
@@ -3520,14 +3334,22 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     }
   }
 
-  private async assertCapacity(): Promise<void> {
-    const snapshot = await this.taskRuntime.snapshot();
-    const activeRunCount = snapshot.runs.filter((run) => holdsTurn(run.status)).length;
-    if (activeRunCount >= MAX_CONCURRENT_TURNS) {
-      throw new TurnCapacityError(
-        `${MAX_CONCURRENT_TURNS} agents already work. Wait for one to finish.`
-      );
+  private async assertCapacity(side = false): Promise<void> {
+    const limit = side ? CONCURRENT_SIDE_TURNS : this.concurrentTurns();
+    if (await this.workingTurns(side) >= limit) {
+      throw new TurnCapacityError(`${limit} agents already work. Wait for one to finish.`);
     }
+  }
+
+  /** How many agents may work at once, as the person set it. */
+  concurrentTurns(): number {
+    return this.options.concurrentTurns?.() ?? DEFAULT_CONCURRENT_TURNS;
+  }
+
+  /** Turns that take a place now, of side chats or of everything else. */
+  async workingTurns(side: boolean): Promise<number> {
+    const snapshot = await this.taskRuntime.snapshot();
+    return snapshot.runs.filter((run) => holdsTurn(run.status) && isSideChatMode(run.mode) === side).length;
   }
 
   private async assertNoPendingInteractions(sessionId: string): Promise<void> {

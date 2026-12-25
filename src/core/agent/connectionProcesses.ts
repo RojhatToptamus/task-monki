@@ -1,9 +1,10 @@
-import { MAX_CONCURRENT_TURNS } from './AgentOrchestrator';
+import { MAX_CONCURRENT_AGENTS } from '../../shared/agent';
+import { CONCURRENT_SIDE_TURNS } from './AgentOrchestrator';
 
 /** How long a connection's provider process stays up with nothing to do. */
 export const CONNECTION_PROCESS_IDLE_MS = 5 * 60_000;
 /** The connections' processes one runtime runs at once: one for each turn the host runs, and two more. */
-export const MAX_CONNECTION_PROCESSES = MAX_CONCURRENT_TURNS + 2;
+export const MAX_CONNECTION_PROCESSES = MAX_CONCURRENT_AGENTS + CONCURRENT_SIDE_TURNS + 2;
 /** How soon a lane whose process must restart is tried again while its work goes on. */
 export const RETIRE_RETRY_MS = 500;
 

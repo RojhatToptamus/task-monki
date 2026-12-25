@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ReviewChangesResult } from '../../shared/contracts';
 import { changeIndexText, parseReviewedDiff, type ReviewedDiffFile } from '../review/ReviewedDiff';
-import { GIT_HOOKS_OFF_ENV, git, gitResult } from './gitCli';
+import { GIT_HOOKS_OFF_ENV, git, gitResult, isGitObjectId } from './gitCli';
 import { planUntrackedFiles } from './ReadOnlySnapshotService';
 import { boundedTreeDiff } from './treeDiff';
 
@@ -112,6 +112,88 @@ export class ReviewSnapshotStore {
     }
   }
 
+  /** Keeps a captured tree as the files before or after a turn. */
+  async pinTurn(worktreePath: string, taskId: string, runId: string, side: 'before' | 'after', tree: string): Promise<void> {
+    const store = await this.storeFor(worktreePath);
+    await this.serialize(store.dir, () => git(store.dir, ['update-ref', `refs/tasks/${taskId}/turns/${runId}/${side}`, tree], GIT_TIMEOUT_MS));
+  }
+
+  /** What changed between two kept trees: each file with its lines, renames as one file. */
+  async filesBetween(worktreePath: string, from: string, to: string): Promise<TreeFileChange[]> {
+    if (from === to) return [];
+    requireObjectIds(from, to);
+    const store = await this.storeFor(worktreePath);
+    const fields = (await git(worktreePath, ['diff-tree', '-r', '-M', '--numstat', '-z', '--no-ext-diff', from, to],
+      { timeout: GIT_TIMEOUT_MS, env: store.env })).split('\0');
+    const changes: TreeFileChange[] = [];
+    for (let index = 0; index < fields.length; index += 1) {
+      const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/u.exec(fields[index]!);
+      if (!match) continue;
+      const renamed = match[3] === '';
+      changes.push({
+        path: renamed ? fields[index + 2]! : match[3]!,
+        ...(renamed ? { previousPath: fields[index + 1]! } : {}),
+        additions: match[1] === '-' ? 0 : Number(match[1]),
+        deletions: match[2] === '-' ? 0 : Number(match[2])
+      });
+      if (renamed) index += 2;
+    }
+    return changes;
+  }
+
+  /** One diff between two kept trees, bounded. */
+  async diffBetween(worktreePath: string, from: string, to: string): Promise<string | { reason: 'TOO_LARGE' | 'UNREADABLE' }> {
+    const store = await this.storeFor(worktreePath);
+    return boundedTreeDiff(worktreePath, from, to, store.env);
+  }
+
+  /** Puts the files of a kept tree back into the worktree, only those that differ from `from`. */
+  async restore(worktreePath: string, from: string, to: string): Promise<void> {
+    if (from === to) return;
+    requireObjectIds(from, to);
+    const store = await this.storeFor(worktreePath);
+    await this.serialize(store.dir, async () => {
+      const index = path.join(store.dir, `index-${randomUUID()}`);
+      const env = { ...store.env, GIT_INDEX_FILE: index, ...GIT_HOOKS_OFF_ENV };
+      try {
+        const fields = (await git(worktreePath, ['diff-tree', '-r', '--no-renames', '--name-status', '-z', from, to], { timeout: GIT_TIMEOUT_MS, env })).split('\0');
+        const written: string[] = [];
+        const removed: string[] = [];
+        for (let at = 0; at + 1 < fields.length; at += 2) (fields[at] === 'D' ? removed : written).push(fields[at + 1]!);
+        await git(worktreePath, ['read-tree', to], { timeout: GIT_TIMEOUT_MS, env });
+        const root = (await git(worktreePath, ['rev-parse', '--show-toplevel'])).trim();
+        for (const file of removed) await fs.rm(path.join(root, file), { force: true });
+        if (written.length) {
+          await git(root, ['checkout-index', '--force', '-z', '--stdin'], { timeout: GIT_TIMEOUT_MS, env, stdin: written.join('\0') });
+        }
+      } finally {
+        await fs.rm(index, { force: true });
+      }
+    });
+  }
+
+  /** Files that cannot be joined by themselves when two states of a repository, both from `base`, come together. */
+  async conflictsBetween(worktreePath: string, base: string, left: string, right: string): Promise<string[]> {
+    requireObjectIds(base, left, right);
+    const store = await this.storeFor(worktreePath);
+    const env = {
+      ...store.env, ...GIT_HOOKS_OFF_ENV,
+      GIT_AUTHOR_NAME: 'Task Monki', GIT_AUTHOR_EMAIL: 'none@localhost', GIT_COMMITTER_NAME: 'Task Monki', GIT_COMMITTER_EMAIL: 'none@localhost'
+    };
+    const commit = async (tree: string) =>
+      (await git(worktreePath, ['commit-tree', '-p', base, '-m', 'state', tree], { timeout: GIT_TIMEOUT_MS, env })).trim();
+    try {
+      await git(worktreePath, ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', await commit(left), await commit(right)],
+        { timeout: GIT_TIMEOUT_MS, env });
+      return [];
+    } catch (error) {
+      // Git ends with 1 where files conflict, and names them after the tree.
+      const failed = error as { code?: unknown; stdout?: unknown };
+      if (failed.code !== 1 || typeof failed.stdout !== 'string') throw error;
+      return [...new Set(failed.stdout.split('\0').slice(1).filter(Boolean))];
+    }
+  }
+
   /** Lets go of every review tree of a task; the trees themselves go with the store's next prune. */
   async removeTask(worktreePath: string, taskId: string): Promise<void> {
     const store = await this.storeFor(worktreePath);
@@ -180,6 +262,19 @@ export class ReviewSnapshotStore {
     this.queues.set(key, next.catch(() => undefined));
     return next;
   }
+}
+
+/** One changed file between two trees. */
+export interface TreeFileChange {
+  path: string;
+  previousPath?: string;
+  additions: number;
+  deletions: number;
+}
+
+function requireObjectIds(...ids: string[]): void {
+  // Git reads an option anywhere among the revisions, so only object ids reach it.
+  if (!ids.every(isGitObjectId)) throw new Error('A snapshot of the files is unreadable.');
 }
 
 function reviewRef(taskId: string, reviewRunId: string): string {

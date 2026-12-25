@@ -1,12 +1,12 @@
 import { validateAgentProfile, type CustomAgentProfile } from '../../shared/agentProfiles';
 import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_TOTAL_BYTES } from '../../shared/attachments';
+import { isTurnUnderWay, mainChat, type Chat, type ChatMessage } from '../../shared/chat';
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {
-  TaskInstruction,
   AgentExecutionSettings,
   AgentItemRecord,
   AgentProtocolMessageReference,
@@ -92,7 +92,6 @@ import {
   completionPolicyRequiresMerge,
   completionPolicyRequiresPassingChecks,
   createInitialProjection,
-  getImplementationRetryReason,
   isDetachedRunMode,
   isDetachedSessionRole,
   isImplementationRunMode,
@@ -128,7 +127,8 @@ import {
   validateCurrentStoreRecords,
   validatePullRequestFeedbackSummary,
   validatePullRequestObservation,
-  validateTaskInstructionConversation,
+  validateChat,
+  validateChatMessage,
   validateTaskRemoteSource
 } from './currentStoreValidation';
 import {
@@ -334,8 +334,7 @@ function taskAllowsMergeCompletion(task: Task, git: GitSnapshotRecord | undefine
     (['READY', 'REVIEW', 'IN_REVIEW'].includes(task.workflowPhase) ||
       (task.workflowPhase === 'IN_PROGRESS' && MERGE_COMPLETION_SETTLED_RUNS.has(task.projection.agentRun))) &&
     !(git && holdsUnshippedWork(git, pullRequestHeadSha)) &&
-    task.projection.agentReview?.status !== 'RUNNING' &&
-    !getImplementationRetryReason(task)
+    task.projection.agentReview?.status !== 'RUNNING'
   );
 }
 
@@ -806,9 +805,7 @@ export class SqliteTaskStore {
       this.state.attachments,
       new Set([
         ...this.retainedAttachmentDraftIds,
-        ...this.state.tasks.flatMap((task) =>
-          task.agentAttachmentDraftId ? [task.agentAttachmentDraftId] : []
-        )
+        ...this.state.chats.flatMap((chat) => chat.draftAttachmentId ? [chat.draftAttachmentId] : [])
       ])
     );
     await this.stateMapper.retryPendingArtifactGarbageCollection();
@@ -1126,8 +1123,9 @@ export class SqliteTaskStore {
       repository: state.repositories.find(
         (repository) => repository.id === task.repositoryId
       ),
-      taskInstructions: taskRecords(state.taskInstructions),
-      agentAttachmentDraft: task.agentAttachmentDraftId ? await this.attachmentFiles.listDraft(task.agentAttachmentDraftId) : undefined,
+      chats: taskChats(state, task),
+      chatMessages: taskRecords(state.chatMessages),
+      chatDrafts: await this.chatDraftFiles(state.chats.filter((chat) => chat.taskId === taskId)),
       iterations: taskRecords(state.iterations),
       worktrees: taskRecords(state.worktrees),
       gitSnapshots: taskRecords(state.gitSnapshots),
@@ -1376,7 +1374,7 @@ export class SqliteTaskStore {
     if (task.kind === 'DESIGN' && input.mode === 'PREVIEW') return [];
     if (input.mode !== 'DESIGN') {
       const records = await this.getTaskAttachments(input.taskId);
-      const message = input.runId ? this.state.taskInstructions.find((item) => item.runId === input.runId && item.taskId === task.id) : undefined;
+      const message = input.runId ? this.state.chatMessages.find((item) => item.runId === input.runId && item.taskId === task.id) : undefined;
       if (!task.initialAttachmentIds) throw new Error('Task attachment selection is missing.');
       const ids = new Set([...task.initialAttachmentIds, ...(message?.attachmentIds ?? [])]);
       return records.filter((file) => ids.has(file.id));
@@ -2522,19 +2520,6 @@ export class SqliteTaskStore {
     });
   }
 
-  async saveTaskAgentDraft(taskId: string, text?: string, attachmentDraftId?: string | null): Promise<void> {
-    return this.serializeMutation(async () => {
-      await this.init();
-      if (text !== undefined && (typeof text !== 'string' || text.length > 65_536)) throw new UserFacingError('Instruction is too long.');
-      if (attachmentDraftId) await this.attachmentFiles.listDraft(attachmentDraftId);
-      const task = this.state.tasks.find((record) => record.id === taskId);
-      if (!task || task.kind !== 'NORMAL') throw new Error('Task not found.');
-      this.state = { ...this.state, tasks: this.state.tasks.map((record) =>
-        record.id === taskId ? { ...record, ...(text !== undefined ? { agentDraft: text } : {}), ...(attachmentDraftId !== undefined ? { agentAttachmentDraftId: attachmentDraftId ?? undefined } : {}) } : record) };
-      await this.persistSnapshot();
-    });
-  }
-
   /** Saves the person's unsent review with the task; an empty draft clears it. */
   async saveTaskReviewDraft(taskId: string, draft: TaskReviewDraft): Promise<void> {
     return this.serializeMutation(async () => {
@@ -2553,37 +2538,132 @@ export class SqliteTaskStore {
     });
   }
 
-  async updateTaskInstructions<T>(taskId: string, update: (records: TaskInstruction[], addedIds: string[]) => T,
-    clearDraft?: string, attachmentDraftId?: string): Promise<T> {
+  /** One chat of a task: its own record, or a main chat that has stored nothing about itself yet. */
+  async getChat(taskId: string, chatId: string = taskId): Promise<Chat | undefined> {
+    await this.init();
+    const stored = this.state.chats.find((chat) => chat.id === chatId && chat.taskId === taskId);
+    if (stored) return clone(stored);
+    const task = chatId === taskId ? this.state.tasks.find((candidate) => candidate.id === taskId) : undefined;
+    return task ? mainChat(task) : undefined;
+  }
+
+  async listChatMessages(chatId: string): Promise<ChatMessage[]> {
+    await this.init();
+    return clone(this.state.chatMessages.filter((message) => message.chatId === chatId));
+  }
+
+  /** Chats with a message that waits and is not held, whose dispatch may have something to do. */
+  async listWaitingChats(): Promise<Array<{ taskId: string; chatId: string; since: string }>> {
+    await this.init();
+    const waiting = new Map<string, { taskId: string; chatId: string; since: string }>();
+    for (const message of this.state.chatMessages) {
+      if (message.state !== 'WAITING' || message.held || message.setAside) continue;
+      const known = waiting.get(message.chatId);
+      if (!known || message.createdAt < known.since) waiting.set(message.chatId, { taskId: message.taskId, chatId: message.chatId, since: message.createdAt });
+    }
+    return [...waiting.values()].sort((left, right) => left.since.localeCompare(right.since));
+  }
+
+  /**
+   * Changes a chat and its messages in one transaction. `create` begins the chat where it does not
+   * exist; `attachmentDraftId` moves a draft's files to the task and hands their ids to `change`.
+   */
+  async updateChat<T>(
+    taskId: string,
+    chatId: string,
+    change: (draft: { chat: Chat; messages: ChatMessage[]; addedIds: string[] }) => T,
+    options: { create?: Chat; attachmentDraftId?: string } = {}
+  ): Promise<T> {
     return this.serializeMutation(async () => {
       await this.init();
-      const task = this.state.tasks.find((task) => task.id === taskId);
+      const task = this.state.tasks.find((candidate) => candidate.id === taskId);
       if (!task) throw new Error('Task not found.');
-      return this.withMessageAttachments(taskId, attachmentDraftId, (addedIds) => {
-        const records = clone(this.state.taskInstructions.filter((record) => record.taskId === taskId));
-        const result = update(records, addedIds);
-        if (task.kind === 'DESIGN' && records.some((record) => record.role !== 'PREVIEW')) {
-          throw new Error('A Design holds only Preview agent messages.');
-        }
-        for (const record of records) {
-          validateTaskInstructionConversation(record as unknown as Record<string, unknown>);
-        }
+      return this.withMessageAttachments(taskId, options.attachmentDraftId, (addedIds) => {
+        const stored = this.state.chats.find((chat) => chat.id === chatId);
+        if (stored && stored.taskId !== taskId) throw new Error('The chat does not belong to this task.');
+        const chat = clone(stored ?? options.create ?? (chatId === taskId ? mainChat(task) : undefined));
+        if (!chat || chat.id !== chatId) throw new UserFacingError('This chat is gone.');
+        const messages = clone(this.state.chatMessages.filter((message) => message.chatId === chatId));
+        const result = change({ chat, messages, addedIds });
+        const now = new Date().toISOString();
+        validateChat(chat as unknown as Record<string, unknown>);
         const availableIds = new Set(this.state.attachments.filter((file) => file.taskId === taskId).map((file) => file.id));
-        for (const record of records) {
-          if (record.attachmentIds?.some((id) => !availableIds.has(id))) throw new Error('A message attachment does not belong to this task.');
-          this.assertMessageAttachmentLimits(record.attachmentIds ?? []);
+        for (const message of messages) {
+          validateChatMessage(message as unknown as Record<string, unknown>);
+          if (message.chatId !== chatId || message.taskId !== taskId) throw new Error('A message does not belong to its chat.');
+          if (message.attachmentIds?.some((id) => !availableIds.has(id))) throw new Error('A message attachment does not belong to this task.');
+          this.assertMessageAttachmentLimits(message.attachmentIds ?? []);
         }
-        this.state = { ...this.state,
-          taskInstructions: [...this.state.taskInstructions.filter((record) => record.taskId !== taskId), ...records],
-          tasks: this.state.tasks.map((record) => record.id !== taskId ? record : {
-            ...record,
-            ...(clearDraft !== undefined && record.agentDraft?.trim() === clearDraft ? { agentDraft: '' } : {}),
-            ...(attachmentDraftId && record.agentAttachmentDraftId === attachmentDraftId ? { agentAttachmentDraftId: undefined } : {})
-          })
+        this.state = {
+          ...this.state,
+          chats: [...this.state.chats.filter((candidate) => candidate.id !== chatId), { ...chat, updatedAt: now }],
+          chatMessages: [...this.state.chatMessages.filter((message) => message.chatId !== chatId), ...messages]
         };
         return clone(result);
       });
     });
+  }
+
+  /** What the chat's agent does now, and whether the task is under review. Read often, so it copies only what it answers. */
+  async readChatWork(taskId: string, chatId: string): Promise<{ turn?: RunRecord; asks: boolean; review: boolean }> {
+    await this.init();
+    await this.refreshAgentRuntimeProjectionInternal();
+    const active = this.state.runs.filter((run) => run.taskId === taskId && isTurnUnderWay(run.status));
+    const turn = active.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT')
+      .sort((left, right) => right.startedAt.localeCompare(left.startedAt))[0];
+    return {
+      ...(turn ? { turn: clone(turn) } : {}),
+      asks: Boolean(turn) && this.state.interactionRequests.some((request) =>
+        request.runId === turn!.id && ['PENDING', 'RESPONDING'].includes(request.status)),
+      review: active.some((run) => run.mode === 'REVIEW')
+    };
+  }
+
+  /** The first message of a task is its goal. */
+  async setTaskGoal(taskId: string, prompt: string): Promise<void> {
+    return this.serializeMutation(async () => {
+      await this.init();
+      if (!this.state.tasks.some((task) => task.id === taskId && task.prompt !== prompt)) return;
+      this.state = { ...this.state, tasks: this.state.tasks.map((task) =>
+        task.id === taskId ? { ...task, prompt, promptDraft: undefined, updatedAt: new Date().toISOString() } : task) };
+      await this.persistSnapshot();
+    });
+  }
+
+  /** The agent, model and access the task's chat works with from now on. */
+  async setTaskAgent(taskId: string, runtimeId: string, settings: AgentExecutionSettings): Promise<Task> {
+    return this.serializeMutation(async () => {
+      await this.init();
+      const task = this.state.tasks.find((record) => record.id === taskId);
+      if (!task) throw new Error('Task not found.');
+      const agentSettings = { ...settings, runtimeId };
+      if (task.runtimeId === runtimeId && sameJsonValue(task.agentSettings, agentSettings)) return clone(task);
+      const updated = { ...task, runtimeId, agentSettings, updatedAt: new Date().toISOString() };
+      this.state = { ...this.state, tasks: this.state.tasks.map((record) => record.id === taskId ? updated : record) };
+      await this.persistSnapshot();
+      return clone(updated);
+    });
+  }
+
+  /** Removes a side chat with its messages. Its turns stay with the task's records. */
+  async removeChat(taskId: string, chatId: string): Promise<void> {
+    if (chatId === taskId) throw new Error('A task keeps its main chat.');
+    return this.serializeMutation(async () => {
+      await this.init();
+      this.state = {
+        ...this.state,
+        chats: this.state.chats.filter((chat) => chat.id !== chatId || chat.taskId !== taskId),
+        chatMessages: this.state.chatMessages.filter((message) => message.chatId !== chatId || message.taskId !== taskId)
+      };
+      await this.persistSnapshot();
+    });
+  }
+
+  /** The files that wait in each chat's unsent message. */
+  private async chatDraftFiles(chats: readonly Chat[]): Promise<Record<string, AttachmentDraftSnapshot>> {
+    const drafts = chats.filter((chat) => chat.draftAttachmentId);
+    return Object.fromEntries(await Promise.all(drafts.map(async (chat) =>
+      [chat.id, await this.attachmentFiles.listDraft(chat.draftAttachmentId!)] as const)));
   }
 
   private async withMessageAttachments<T>(taskId: string, draftId: string | undefined, update: (addedIds: string[]) => T): Promise<T> {
@@ -2592,8 +2672,8 @@ export class SqliteTaskStore {
     try {
       if (draftId) {
         prepared = await this.attachmentFiles.prepareDraftForExistingTask(draftId, taskId, this.state.attachments.filter((file) => file.taskId === taskId), 'MESSAGE');
-        this.state = { ...this.state, attachments: [...this.state.attachments, ...prepared.records], tasks: this.state.tasks.map((task) =>
-          task.id === taskId && task.agentAttachmentDraftId === draftId ? { ...task, agentAttachmentDraftId: undefined } : task) };
+        this.state = { ...this.state, attachments: [...this.state.attachments, ...prepared.records], chats: this.state.chats.map((chat) =>
+          chat.taskId === taskId && chat.draftAttachmentId === draftId ? { ...chat, draftAttachmentId: undefined } : chat) };
       }
       const result = update(prepared?.records.map((file) => file.id) ?? []);
       await this.persistSnapshot();
@@ -3487,7 +3567,8 @@ export class SqliteTaskStore {
       tasks: this.state.tasks
         .filter((candidate) => candidate.id !== taskId)
         .map((candidate) => removeTaskLink(candidate, taskId, now)),
-      taskInstructions: this.state.taskInstructions.filter((record) => record.taskId !== taskId),
+      chats: this.state.chats.filter((record) => record.taskId !== taskId),
+      chatMessages: this.state.chatMessages.filter((record) => record.taskId !== taskId),
       designTurns: this.state.designTurns.filter((turn) => turn.designId !== taskId),
       designReferences: this.state.designReferences.filter(
         (reference) => reference.designId !== taskId
@@ -3567,9 +3648,10 @@ export class SqliteTaskStore {
       };
       await this.database.write(async (transaction) => {
         await this.persistSnapshot();
-        const attachmentDraftId = task.agentAttachmentDraftId;
-        if (attachmentDraftId) {
-          const storageKeys = deleteUnownedDraftAttachments(transaction, [attachmentDraftId]);
+        const draftIds = previousState.chats.flatMap((chat) =>
+          chat.taskId === taskId && chat.draftAttachmentId ? [chat.draftAttachmentId] : []);
+        if (draftIds.length > 0) {
+          const storageKeys = deleteUnownedDraftAttachments(transaction, draftIds);
           transaction.afterCommitDeferred(async () => {
             await Promise.allSettled(storageKeys.map((storageKey) => this.managedFiles.deleteAfterReferenceCommit(storageKey)));
           });
@@ -4243,7 +4325,10 @@ export class SqliteTaskStore {
         await this.transitionTaskInternal(task.id, 'REVIEW', 'Agent review requested for existing work.', false);
       }
       const bindsCurrentTask = !isDetachedRunMode(run.mode);
-      const advancesWorkflow = bindsCurrentTask && run.mode !== 'DESIGN';
+      // A message alone does not move finished work (`TURN_FILES_CHANGED` does); a request from its review does.
+      const reviewRequest = this.state.chatMessages.some((message) => message.runId === run.id && message.reviewRequest);
+      const advancesWorkflow = bindsCurrentTask && run.mode !== 'DESIGN' &&
+        (reviewRequest || !['REVIEW', 'IN_REVIEW', 'DONE'].includes(task.workflowPhase));
       const now = new Date().toISOString();
       this.state = {
         ...this.state,
@@ -4305,6 +4390,7 @@ export class SqliteTaskStore {
           source: 'provider',
           payload: {
             mode: run.mode,
+            ...(reviewRequest ? { reviewRequest: true } : {}),
             generationKey: run.generationKey,
             requestedSettings: run.requestedSettings,
             beforeGitSnapshotId: run.beforeGitSnapshotId,
@@ -4335,7 +4421,7 @@ export class SqliteTaskStore {
   /** Records the person's decision on the agent's answer to a request item, against the task's messages and runs. */
   async recordReviewRequestItemDecision(
     taskId: string,
-    decide: (task: Task, messages: readonly TaskInstruction[], runs: readonly RunRecord[]) => ReviewRequestItemDecision
+    decide: (task: Task, messages: readonly ChatMessage[], runs: readonly RunRecord[]) => ReviewRequestItemDecision
   ): Promise<ReviewRequestItemDecision> {
     return this.recordReviewDecision(taskId, {
       type: 'REVIEW_REQUEST_ITEM_DECIDED',
@@ -4343,7 +4429,7 @@ export class SqliteTaskStore {
       limit: REVIEW_REQUEST_ITEM_DECISION_LIMIT,
       decide: (task) => decide(
         clone(task),
-        clone(this.state.taskInstructions.filter((message) => message.taskId === task.id)),
+        clone(this.state.chatMessages.filter((message) => message.taskId === task.id)),
         clone(this.state.runs.filter((run) => run.taskId === task.id))
       )
     });
@@ -4395,6 +4481,8 @@ export class SqliteTaskStore {
     worktreePath: string;
     baseRef?: string;
     baseSha: string;
+    ownership?: WorktreeRecord['ownership'];
+    headSha?: string;
   }): Promise<{ iteration: TaskIteration; worktree: WorktreeRecord }> {
     return this.serializeMutation(() =>
       this.createIterationAndWorktreeInternal(input)
@@ -5452,7 +5540,8 @@ function withoutTaskRuntimeProjection(state: StoreState): PersistedTaskState {
     repositories: state.repositories,
     boards: state.boards,
     tasks: state.tasks,
-    taskInstructions: state.taskInstructions,
+    chats: state.chats,
+    chatMessages: state.chatMessages,
     designTurns: state.designTurns,
     designReferences: state.designReferences,
     designRevisions: state.designRevisions,
@@ -5867,7 +5956,7 @@ function validatePersistedRelationships(state: StoreState): void {
     remoteKeys.add(key);
   }
 
-  const messages = new Map(state.taskInstructions.map((message) => [message.id, message]));
+  const messages = new Map(state.chatMessages.map((message) => [message.id, message]));
   for (const task of state.tasks) {
     const iteration = task.currentIterationId
       ? iterations.get(task.currentIterationId)
@@ -5909,7 +5998,7 @@ function assertAgentReviewOwnership(
   runs: ReadonlyMap<string, RunRecord>,
   artifacts: ReadonlyMap<string, ArtifactRecord>,
   gitSnapshots: ReadonlyMap<string, GitSnapshotRecord>,
-  messages: ReadonlyMap<string, TaskInstruction>,
+  messages: ReadonlyMap<string, ChatMessage>,
   task: Task
 ): void {
   const review = task.projection.agentReview;
@@ -5971,7 +6060,7 @@ function assertAgentReviewOwnership(
 
   // A decision on an answer names a request the task's own messages sent after this review, and one of its items.
   for (const decision of review.requestItemDecisions ?? []) {
-    const request = messages.get(decision.instructionId);
+    const request = messages.get(decision.messageId);
     if (
       !reviewRun ||
       decision.reviewRunId !== reviewRun.id ||
@@ -6858,11 +6947,14 @@ function projectDesignPreviewConversation(state: StoreState, designId: string): 
   const runIds = new Set(runs.map((run) => run.id));
   const ofRuns = <T extends { taskId: string; runId?: string }>(records: readonly T[]) =>
     records.filter((record) => record.taskId === designId && runIds.has(record.runId ?? ''));
+  const chats = state.chats.filter((chat) => chat.taskId === designId && chat.kind === 'PREVIEW');
+  const chatIds = new Set(chats.map((chat) => chat.id));
   return {
     runs,
     items: ofRuns(state.agentItems),
-    instructions: state.taskInstructions.filter((item) =>
-      item.taskId === designId && item.role === 'PREVIEW' && (!item.runId || runIds.has(item.runId) || item.status !== 'SUBMITTED')),
+    chats,
+    messages: state.chatMessages.filter((message) =>
+      chatIds.has(message.chatId) && (!message.runId || runIds.has(message.runId) || message.state !== 'READ')),
     interactions: ofRuns(state.interactionRequests),
     sessions: state.agentSessions.filter((session) => session.taskId === designId && session.role === 'PREVIEW'),
     plans: ofRuns(state.agentPlanRevisions)
@@ -7804,7 +7896,6 @@ function projectBoardTask(task: Task, state: StoreState): BoardTaskSummary {
       branchPublication: task.projection.branchPublication,
       health: task.projection.health,
       summary: task.projection.summary,
-      implementationRetry: task.projection.implementationRetry,
       updatedAt: task.projection.updatedAt,
       agentReview: {
         status: review?.status ?? 'NOT_RUN',
@@ -7873,4 +7964,12 @@ function assertAttachmentsOutsideWorktree(
       );
     }
   }
+}
+
+/** A task's chats, the main one first, which exists before anything was stored about it. */
+function taskChats(state: StoreState, task: Task): Chat[] {
+  const stored = state.chats.filter((chat) => chat.taskId === task.id);
+  return stored.some((chat) => chat.kind === 'MAIN')
+    ? [...stored].sort((left, right) => Number(right.kind === 'MAIN') - Number(left.kind === 'MAIN'))
+    : [mainChat(task), ...stored];
 }

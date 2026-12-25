@@ -34,7 +34,8 @@ export function createEmptyState(): StoreState {
     repositories: [],
     boards: [],
     tasks: [],
-    taskInstructions: [],
+    chats: [],
+    chatMessages: [],
     designTurns: [],
     designReferences: [],
     designRevisions: [],
@@ -70,7 +71,8 @@ export function applyEventToState(state: StoreState, event: DomainEvent): StoreS
     repositories: [...state.repositories],
     boards: [...state.boards],
     tasks: [...state.tasks],
-    taskInstructions: [...state.taskInstructions],
+    chats: [...state.chats],
+    chatMessages: [...state.chatMessages],
     designTurns: [...state.designTurns],
     designReferences: [...state.designReferences],
     designRevisions: [...state.designRevisions],
@@ -159,7 +161,7 @@ function isAgentRunScopedEvent(eventType: DomainEvent['type']): boolean {
   return (
     eventType.startsWith('AGENT_') ||
     eventType === 'IMPLEMENTATION_OUTCOME_READY' ||
-    eventType === 'IMPLEMENTATION_OUTCOME_BLOCKED' ||
+    eventType === 'TURN_FILES_CHANGED' ||
     eventType === 'ARTIFACT_CREATED' ||
     eventType === 'CANCEL_REQUESTED'
   );
@@ -314,8 +316,14 @@ function reduceWorkflowPhase(task: Task, event: DomainEvent, run?: RunRecord): T
         return task.workflowPhase;
       }
       return (getString(event.payload, 'toPhase') as Task['workflowPhase'] | undefined) ?? 'IN_PROGRESS';
+    // A message alone does not move finished work: a question about it leaves it where it stands.
+    // A request from a review does, and so does the first file a turn changes.
     case 'AGENT_RUN_STARTED':
-      return isDetachedRunEvent(task, event, run) ? task.workflowPhase : 'IN_PROGRESS';
+      return isDetachedRunEvent(task, event, run) ||
+        (FINISHED_WORK_PHASES.has(task.workflowPhase) && getBoolean(event.payload, 'reviewRequest') !== true)
+        ? task.workflowPhase : 'IN_PROGRESS';
+    case 'TURN_FILES_CHANGED':
+      return FINISHED_WORK_PHASES.has(task.workflowPhase) ? 'IN_PROGRESS' : task.workflowPhase;
     // A provider's completion, or a reconciliation that finds one, is telemetry: the turn keeps
     // the phase until Task Monki's own Git outcome decides it. A stopped implementation is not
     // review-ready either, so Continue work or Retry implementation stays the next action.
@@ -332,6 +340,8 @@ function reduceWorkflowPhase(task: Task, event: DomainEvent, run?: RunRecord): T
       return task.workflowPhase;
   }
 }
+
+const FINISHED_WORK_PHASES: ReadonlySet<Task['workflowPhase']> = new Set(['REVIEW', 'IN_REVIEW', 'DONE']);
 
 const CONVERSATION_RUN_MODES: ReadonlySet<string> = new Set(['PREVIEW', 'SIDE_QUESTION']);
 
@@ -360,10 +370,7 @@ export function reduceProjection(
   run?: RunRecord
 ): StatusProjection {
   const current = projection ?? createInitialProjection(event.receivedAt);
-  const base =
-    event.type === 'AGENT_RUN_STARTED' && run && isImplementationRunMode(run.mode)
-      ? { ...current, implementationRetry: undefined }
-      : current;
+  const base = current;
   const findings = mergeFindings(base.findings, findingsForEvent(event, run));
   if (isAgentReviewProjectionEvent(base, event, run)) {
     return reduceReviewProjection(base, event, run, findings);
@@ -699,26 +706,6 @@ export function reduceProjection(
         findings,
         updatedAt: event.receivedAt
       };
-    case 'IMPLEMENTATION_OUTCOME_BLOCKED': {
-      const reason =
-        getString(event.payload, 'reason') ??
-        'The agent changed no files.';
-      return {
-        ...base,
-        requestedAction: 'FAILED',
-        health: 'WARNING',
-        summary: reason,
-        implementationRetry: event.runId
-          ? {
-              runId: event.runId,
-              reason,
-              cause: getString(event.payload, 'cause') === 'EXECUTION_REFUSED' ? 'EXECUTION_REFUSED' : 'NO_CHANGE'
-            }
-          : base.implementationRetry,
-        findings,
-        updatedAt: event.receivedAt
-      };
-    }
     case 'ARTIFACT_CREATED':
       return getString(event.payload, 'kind') === 'agent-final'
         ? {
@@ -1046,7 +1033,7 @@ function reduceAgentReview(
       return {
         ...base,
         requestItemDecisions,
-        ...(answer?.instructionId === decision.instructionId
+        ...(answer?.messageId === decision.messageId
           ? { requestAnswer: { ...answer, awaitingDecision: awaitsDecision(answer, requestItemDecisions) } }
           : {})
       };
@@ -1061,11 +1048,11 @@ function reduceAgentReview(
     // already, while the reply's evidence was still being captured: the wait counts every decision recorded.
     // `needsDecision`, the count of the items, is for the task's activity.
     case 'REVIEW_REQUEST_ANSWERED': {
-      const instructionId = getString(event.payload, 'instructionId');
+      const messageId = getString(event.payload, 'messageId');
       const items = (event.payload as Record<string, unknown>).decisionItems;
-      if (base.runId !== getString(event.payload, 'reviewRunId') || !instructionId || !Array.isArray(items) ||
+      if (base.runId !== getString(event.payload, 'reviewRunId') || !messageId || !Array.isArray(items) ||
         !items.every((item) => Number.isSafeInteger(item) && item > 0)) return base;
-      const answer = { instructionId, decisionItems: items as number[] };
+      const answer = { messageId, decisionItems: items as number[] };
       return {
         ...base,
         requestAnswer: { ...answer, awaitingDecision: awaitsDecision(answer, base.requestItemDecisions ?? []) },
@@ -1183,7 +1170,7 @@ function getReviewRequestItemDecision(payload: unknown): ReviewRequestItemDecisi
   const decision = value as ReviewRequestItemDecision;
   return typeof decision.id === 'string' &&
     typeof decision.reviewRunId === 'string' &&
-    typeof decision.instructionId === 'string' &&
+    typeof decision.messageId === 'string' &&
     Number.isInteger(decision.item) &&
     (decision.kind === 'ACCEPT' || decision.kind === 'REOPEN')
     ? structuredClone(decision)

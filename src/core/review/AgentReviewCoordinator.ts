@@ -84,7 +84,7 @@ export class AgentReviewCoordinator {
       throw new Error('An answer can only be accepted or reopened.');
     }
     const reviewRunId = requireId(input.reviewRunId, 'review run');
-    const instructionId = requireId(input.instructionId, 'request');
+    const messageId = requireId(input.messageId, 'request');
     if (!Number.isInteger(input.item) || input.item < 1 || input.item > REVIEW_REQUEST_ITEM_LIMIT) {
       throw new Error('A valid request item is required.');
     }
@@ -94,17 +94,17 @@ export class AgentReviewCoordinator {
       if (!gate?.runId || gate.status === 'NOT_RUN') throw new UserFacingError('This task has no completed review.');
       if (gate.runId !== reviewRunId) throw new UserFacingError('This review is no longer the task’s current review.');
       const request = latestReviewRequest(messages, reviewRunId);
-      if (!request || request.id !== instructionId) throw new Error('Only the latest request after the review takes decisions.');
+      if (!request || request.id !== messageId) throw new Error('Only the latest request after the review takes decisions.');
       if (runs.find((run) => run.id === request.runId)?.status !== 'COMPLETED') {
         throw new UserFacingError('Wait for the agent to answer the request.');
       }
       if (!request.reviewRequest!.items.some((item) => item.number === input.item)) {
         throw new Error('This item is not part of the request.');
       }
-      const accepted = acceptedRequestItems(gate.requestItemDecisions ?? [], instructionId).has(input.item);
+      const accepted = acceptedRequestItems(gate.requestItemDecisions ?? [], messageId).has(input.item);
       if (input.kind === 'ACCEPT' && accepted) throw new UserFacingError('This answer is already accepted.');
       if (input.kind === 'REOPEN' && !accepted) throw new Error('Only an accepted answer can be reopened.');
-      return { id: randomUUID(), reviewRunId, instructionId, item: input.item, kind: input.kind, createdAt: new Date().toISOString() };
+      return { id: randomUUID(), reviewRunId, messageId, item: input.item, kind: input.kind, createdAt: new Date().toISOString() };
     });
     this.options.events.emit({ type: 'task.updated', taskId: input.taskId, payload: { reviewAnswersDecided: true }, at: new Date().toISOString() });
     return decision;

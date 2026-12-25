@@ -132,12 +132,8 @@ export type AgentRunMode =
   | 'ANALYSIS'
   | 'IMPLEMENTATION'
   | 'FOLLOW_UP'
-  | 'RETRY'
   | 'REVIEW'
-  /**
-   * A person's side question to the task's implementation agent, answered read-only in a
-   * fresh session on the task's runtime and model. It never joins the main conversation.
-   */
+  /** A question in a side chat, answered read-only beside the main chat with its memory. */
   | 'SIDE_QUESTION'
   | 'DESIGN'
   | 'PREVIEW'
@@ -145,7 +141,7 @@ export type AgentRunMode =
   | 'SUBAGENT';
 
 /** Stable Task Monki instruction sets that adapters map to a high-priority provider role. */
-export type AgentInstructionProfile = 'DESIGN' | 'PREVIEW';
+export type AgentInstructionProfile = 'DESIGN';
 
 /** Modes that run beside the task's work and never bind or advance its workflow. */
 export function isDetachedRunMode(mode: AgentRunMode): boolean {
@@ -159,7 +155,7 @@ export function isDetachedSessionRole(role: AgentSessionRole): boolean {
 
 /** Modes whose successful completion produces implementation work for review. */
 export function isImplementationRunMode(mode: AgentRunMode): boolean {
-  return mode === 'IMPLEMENTATION' || mode === 'FOLLOW_UP' || mode === 'RETRY';
+  return mode === 'IMPLEMENTATION' || mode === 'FOLLOW_UP';
 }
 
 export type AgentRunOrigin = 'TASK_MONKI' | 'PROVIDER_SUBAGENT';
@@ -283,6 +279,9 @@ export function isTaskManagerThemePreset(value: unknown): value is TaskManagerTh
 
 export const TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION = 1 as const;
 
+/** The most agents a person may let work at once. */
+export const MAX_CONCURRENT_AGENTS = 20;
+
 export interface TaskManagerAppSettings {
   schemaVersion: typeof TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION;
   theme: TaskManagerThemePreference;
@@ -307,7 +306,13 @@ export interface TaskManagerAppSettings {
   reviewRuntimeId?: AgentRuntimeId;
   reviewModelProvider?: AgentModelProviderId;
   reviewReasoningEffort?: string;
-  /** The side questions' default model and effort; unset follows the implementation default. */
+  /** Agents that work at once on this computer, 1 to 20. One that waits for the person takes no place. */
+  concurrentAgents: number;
+  /** Whether agents may find, read and ask other chats of their repository. */
+  agentsUseChats: boolean;
+  /** Whether the computer tells the person when a chat out of sight needs them, failed or finished. */
+  chatNotifications: boolean;
+  /** The side chats' default model and effort; unset follows the main chat. */
   sideQuestionModel?: string;
   sideQuestionRuntimeId?: AgentRuntimeId;
   sideQuestionModelProvider?: AgentModelProviderId;
@@ -344,6 +349,9 @@ export const DEFAULT_TASK_MANAGER_APP_SETTINGS: TaskManagerAppSettings = {
   theme: 'dark',
   themePreset: 'graphite',
   autoInstallUpdatesOnQuit: true,
+  concurrentAgents: 6,
+  agentsUseChats: true,
+  chatNotifications: true,
   firstLaunchSetupCompleted: false,
   disabledRuntimeIds: [],
   agentProfiles: [],
@@ -509,6 +517,8 @@ export interface AgentSessionRecord {
   connectionId?: string;
   /** The account it started with, opaque. */
   accountHash?: string;
+  /** The rules it started with, which its agent holds apart from the messages. */
+  standingRules?: string;
   ownership: 'TASK_MONKI';
   createdAt: string;
   updatedAt: string;

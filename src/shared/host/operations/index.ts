@@ -1,4 +1,5 @@
 import { ATTACHMENTS_OPERATIONS } from './attachments';
+import { CHATS_OPERATIONS } from './chats';
 import { CONNECTIONS_OPERATIONS } from './connections';
 import { DEBUG_OPERATIONS } from './debug';
 import { DELIVERY_OPERATIONS } from './delivery';
@@ -15,7 +16,6 @@ import { SECRETS_OPERATIONS, type PREVIEW_SECRETS_METHODS } from './secrets';
 import { SETTINGS_OPERATIONS } from './settings';
 import { SHARED_TASK_OPERATIONS } from './sharedTasks';
 import { SHELL_OPERATIONS } from './shell';
-import { SIDE_QUESTIONS_OPERATIONS } from './sideQuestions';
 import type { OperationSpec } from './spec';
 import { TASKS_OPERATIONS } from './tasks';
 import { WORKTREES_OPERATIONS } from './worktrees';
@@ -23,6 +23,7 @@ import { WORKTREES_OPERATIONS } from './worktrees';
 /** Every operation a host serves, by name: one catalogue for every transport. */
 export const HOST_OPERATIONS = {
   ...ATTACHMENTS_OPERATIONS,
+  ...CHATS_OPERATIONS,
   ...CONNECTIONS_OPERATIONS,
   ...DEBUG_OPERATIONS,
   ...DELIVERY_OPERATIONS,
@@ -39,7 +40,6 @@ export const HOST_OPERATIONS = {
   ...SETTINGS_OPERATIONS,
   ...SHARED_TASK_OPERATIONS,
   ...SHELL_OPERATIONS,
-  ...SIDE_QUESTIONS_OPERATIONS,
   ...TASKS_OPERATIONS,
   ...WORKTREES_OPERATIONS
 } as const;

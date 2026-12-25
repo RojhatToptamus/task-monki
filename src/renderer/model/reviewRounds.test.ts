@@ -8,13 +8,13 @@ const request = (reviewRunId: string): ReviewRequestRecord => ({ reviewRunId, it
 ] });
 const message = (id: string, order: number, status: TaskInstruction['status'] = 'SUBMITTED', reviewRunId = 'review-1') =>
   ({ id, order, status, reviewRequest: request(reviewRunId) });
-const round = (instructionId: string, answeredAt?: string) => ({
-  instructionId, at: '2026-10-10T10:00:00.000Z', request: request('review-1'),
+const round = (messageId: string, answeredAt?: string) => ({
+  messageId, at: '2026-10-10T10:00:00.000Z', request: request('review-1'),
   answers: [{ item: 1, outcome: 'FIXED' as const }, { item: 2, outcome: 'NOT_CHANGED' as const }],
   ...(answeredAt ? { answeredAt } : {})
 });
-const decision = (instructionId: string, item: number, kind: 'ACCEPT' | 'REOPEN'): ReviewRequestItemDecision =>
-  ({ id: `${instructionId}:${item}:${kind}`, reviewRunId: 'review-1', instructionId, item, kind, createdAt: '2026-10-10T11:00:00.000Z' });
+const decision = (messageId: string, item: number, kind: 'ACCEPT' | 'REOPEN'): ReviewRequestItemDecision =>
+  ({ id: `${messageId}:${item}:${kind}`, reviewRunId: 'review-1', messageId, item, kind, createdAt: '2026-10-10T11:00:00.000Z' });
 
 describe('the round the Review tab shows answers for', () => {
   it('is the latest request sent after the gate\'s review, once its reply finished, with the items the person accepted there', () => {
@@ -24,7 +24,7 @@ describe('the round the Review tab shows answers for', () => {
     const decisions = [decision('second', 1, 'ACCEPT'), decision('first', 2, 'ACCEPT'), decision('second', 2, 'ACCEPT'), decision('second', 2, 'REOPEN')];
 
     const view = currentReviewRound(messages, rounds, { runId: 'review-1', requestItemDecisions: decisions });
-    expect(view).toMatchObject({ instructionId: 'second', reviewRunId: 'review-1', answeredAt: '2026-10-10T10:20:00.000Z' });
+    expect(view).toMatchObject({ messageId: 'second', reviewRunId: 'review-1', answeredAt: '2026-10-10T10:20:00.000Z' });
     expect(view?.accepted).toEqual(new Set([1]));
 
     // While the latest reply runs, no earlier request stands in for it; another review has none of these.

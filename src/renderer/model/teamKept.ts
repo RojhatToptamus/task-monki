@@ -92,9 +92,9 @@ const CHANGES = {
 export function keptChanges(kept: KeptCommands): Record<string, string> {
   const changes: Record<string, string> = {};
   for (const command of kept.waiting) {
-    const instructionId = field(command, 'id');
+    const messageId = field(command, 'id');
     const change = queueChange(command);
-    if (instructionId && change) changes[instructionId] = CHANGES[change];
+    if (messageId && change) changes[messageId] = CHANGES[change];
   }
   return changes;
 }

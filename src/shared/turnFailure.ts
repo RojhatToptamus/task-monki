@@ -1,0 +1,57 @@
+import type { RunRecord } from './contracts';
+
+/**
+ * Why a turn ended badly, by the words its agent or the app left on it. Each cause has one step
+ * for the person, which the chat offers; `OTHER` shows the words as they are.
+ */
+export type TurnFailureCause =
+  | 'STOPPED'
+  | 'LIMIT'
+  | 'SIGNED_OUT'
+  | 'MODEL_NOT_FOUND'
+  | 'NO_NETWORK'
+  | 'AGENT_CLOSED'
+  | 'APP_CLOSED'
+  | 'OTHER';
+
+export interface TurnFailure {
+  cause: TurnFailureCause;
+  /** The words of the agent or the app, where they say more than the cause. */
+  detail?: string;
+  /** When a limit ends, where the words name it. */
+  until?: string;
+}
+
+/** Said on a turn whose program was gone when the app started again. */
+export const APP_CLOSED_REASON = 'Task Monki closed during this turn.';
+/** Said on a turn whose agent's program ended under it. */
+export const AGENT_CLOSED_REASON = 'The agent stopped unexpectedly.';
+
+const LIMIT = /(?:usage|rate|session|weekly|daily|hourly|5-hour|request|token) limit|limit (?:reached|exceeded|will reset|resets)|hit your .{0,20}limit|quota (?:exceeded|exhausted)|too many requests|insufficient_quota|\b429\b/iu;
+const SIGNED_OUT = /sign(?:ed)? ?in again|not signed in|signed out|please (?:run )?\/?log ?in|not logged in|authenticat|unauthori[sz]ed|invalid api key|key was refused|sign-in was refused|token (?:has )?expired|\b401\b/iu;
+const MODEL = /model[^.\n]{0,80}(?:not found|does not exist|not supported|is not available|unknown|no longer)|(?:unknown|invalid|unsupported) model|no such model/iu;
+const NETWORK = /ENOTFOUND|ECONNRE(?:SET|FUSED)|ETIMEDOUT|EAI_AGAIN|network (?:error|is unreachable)|could not connect|connection (?:error|lost|reset)|fetch failed|offline|stream disconnected/iu;
+const CLOSED = /(?:process|program|server|agent) (?:exited|ended|closed|stopped|crashed|was lost)|stopped unexpectedly|SIGKILL|SIGTERM|connection closed/iu;
+
+/** Undefined for a turn that ended well or still works. */
+export function turnFailure(run: Pick<RunRecord, 'status' | 'terminalReason' | 'recoveryState'>): TurnFailure | undefined {
+  if (!['FAILED', 'INTERRUPTED', 'LOST', 'RECOVERY_REQUIRED'].includes(run.status)) return undefined;
+  const detail = run.terminalReason?.trim() || undefined;
+  if (detail === APP_CLOSED_REASON) return { cause: 'APP_CLOSED' };
+  if (run.status === 'INTERRUPTED') return { cause: 'STOPPED' };
+  const words = { ...(detail ? { detail } : {}) };
+  if (detail && LIMIT.test(detail)) return { cause: 'LIMIT', ...words, ...limitEnd(detail) };
+  if (detail && MODEL.test(detail)) return { cause: 'MODEL_NOT_FOUND', ...words };
+  if (detail && SIGNED_OUT.test(detail)) return { cause: 'SIGNED_OUT', ...words };
+  if (detail && NETWORK.test(detail)) return { cause: 'NO_NETWORK', ...words };
+  if (run.status === 'LOST' || run.status === 'RECOVERY_REQUIRED' || (detail && CLOSED.test(detail))) return { cause: 'AGENT_CLOSED', ...words };
+  return { cause: 'OTHER', ...words };
+}
+
+/** The end of a limit as a time, from a Unix time or a timestamp in the words. A clock time without a day stays words. */
+function limitEnd(detail: string): { until?: string } {
+  const stamp = /\b(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2}))/u.exec(detail)?.[1];
+  const unix = /(?:\||resets?(?:_at)?["\s:=]+)(\d{10})\b/iu.exec(detail)?.[1];
+  const time = stamp ? Date.parse(stamp) : unix ? Number(unix) * 1000 : Number.NaN;
+  return Number.isFinite(time) ? { until: new Date(time).toISOString() } : {};
+}

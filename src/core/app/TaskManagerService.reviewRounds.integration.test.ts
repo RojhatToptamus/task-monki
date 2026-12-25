@@ -161,8 +161,8 @@ describe('TaskManagerService review rounds', () => {
         JSON.stringify([{ item: 1, outcome: 'FIXED', note: 'Removed on close.' }, { item: 2, outcome: 'NOT_CHANGED', note: 'The name is fine.' }]), '```'].join('\n'));
       await s.waitForSnapshot((state) => Boolean(reviewOf(state, task.id)?.requestAnswer));
     };
-    const decide = (instructionId: string, item: number, kind: 'ACCEPT' | 'REOPEN', reviewRunId = reviewed.id) =>
-      s.service.decideReviewRequestItem({ taskId: task.id, reviewRunId, instructionId, item, kind });
+    const decide = (messageId: string, item: number, kind: 'ACCEPT' | 'REOPEN', reviewRunId = reviewed.id) =>
+      s.service.decideReviewRequestItem({ taskId: task.id, reviewRunId, messageId, item, kind });
 
     const first = await send(implementation.id, 'Name the handler?');
     await expect(decide(first.message.id, 1, 'ACCEPT')).rejects.toThrow('Wait for the agent to answer the request.');
@@ -191,7 +191,7 @@ describe('TaskManagerService review rounds', () => {
     await s.persistence.close();
     const reopened = await openTestPersistence(path.join(s.rootDir, 'profile'));
     const restored = reviewOf(await reopened.tasks.snapshot(), task.id)?.requestItemDecisions ?? [];
-    expect(restored.map((decision) => [decision.instructionId === first.message.id ? 'first' : 'second', decision.item, decision.kind])).toEqual([
+    expect(restored.map((decision) => [decision.messageId === first.message.id ? 'first' : 'second', decision.item, decision.kind])).toEqual([
       ['first', 1, 'ACCEPT'], ['first', 1, 'REOPEN'], ['first', 2, 'ACCEPT'], ['second', 1, 'ACCEPT']
     ]);
     expect(acceptedRequestItems(restored, second.message.id)).toEqual(new Set([1]));

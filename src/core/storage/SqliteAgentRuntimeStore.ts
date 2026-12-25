@@ -2436,7 +2436,8 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
         worktreePath: input.worktreePath
       },
       ...(input.connectionId ? { connectionId: input.connectionId } : {}),
-      ...(input.accountHash ? { accountHash: input.accountHash } : {})
+      ...(input.accountHash ? { accountHash: input.accountHash } : {}),
+      ...(input.standingRules ? { standingRules: input.standingRules } : {})
     });
     return projectTaskSession(session);
   }
@@ -2503,6 +2504,9 @@ export class SqliteAgentRuntimeStore implements AgentRuntimeStore {
           attachmentSelection: input.attachmentSelection,
           ...(input.billing ? { billing: clone(input.billing) } : {}),
           taskDetails: {
+            ...(input.chatId ? { chatId: input.chatId } : {}),
+            ...(input.changes ? { changes: clone(input.changes) } : {}),
+            ...(input.handover ? { handover: clone(input.handover) } : {}),
             retryOfRunId: input.retryOfRunId,
             continuedFromRunId: input.continuedFromRunId,
             beforeGitSnapshotId: input.beforeGitSnapshotId,
@@ -4711,6 +4715,7 @@ function projectTaskSession(session: AgentRuntimeSessionRecord): AgentSessionRec
     observedSettings: clone(session.observedSettings),
     ...(session.connectionId ? { connectionId: session.connectionId } : {}),
     ...(session.accountHash ? { accountHash: session.accountHash } : {}),
+    ...(session.standingRules ? { standingRules: session.standingRules } : {}),
     ownership: 'TASK_MONKI',
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
@@ -4740,6 +4745,9 @@ function projectTaskRun(
     origin: run.purpose === 'PROVIDER_SUBAGENT' ? 'PROVIDER_SUBAGENT' : 'TASK_MONKI',
     parentRunId: run.parentRunId,
     generationKey: run.generationKey,
+    chatId: run.taskDetails?.chatId,
+    changes: clone(run.taskDetails?.changes),
+    handover: clone(run.taskDetails?.handover),
     retryOfRunId: run.taskDetails?.retryOfRunId,
     continuedFromRunId: run.taskDetails?.continuedFromRunId,
     status: run.status,
@@ -4941,6 +4949,7 @@ function runtimeRunUpdate(
   const taskDetails = { ...(existing.taskDetails ?? { eventCount: 0 }) };
   let taskDetailsChanged = false;
   for (const [taskKey, runtimeKey] of [
+    ['changes', 'changes'],
     ['retryOfRunId', 'retryOfRunId'],
     ['continuedFromRunId', 'continuedFromRunId'],
     ['beforeGitSnapshotId', 'beforeGitSnapshotId'],
@@ -4998,7 +5007,6 @@ function taskPurposeFromMode(mode: AgentRunMode): AgentRuntimeRunRecord['purpose
     case 'ANALYSIS': return 'TASK_ANALYSIS';
     case 'IMPLEMENTATION': return 'TASK_IMPLEMENTATION';
     case 'FOLLOW_UP': return 'TASK_FOLLOW_UP';
-    case 'RETRY': return 'TASK_RETRY';
     case 'REVIEW': return 'TASK_REVIEW';
     case 'SIDE_QUESTION': return 'TASK_SIDE_QUESTION';
     case 'DESIGN': return 'TASK_DESIGN';
@@ -5015,7 +5023,6 @@ function taskModeFromPurpose(
     case 'TASK_ANALYSIS': return 'ANALYSIS';
     case 'TASK_IMPLEMENTATION': return 'IMPLEMENTATION';
     case 'TASK_FOLLOW_UP': return 'FOLLOW_UP';
-    case 'TASK_RETRY': return 'RETRY';
     case 'TASK_REVIEW': return 'REVIEW';
     case 'TASK_SIDE_QUESTION': return 'SIDE_QUESTION';
     case 'TASK_DESIGN': return 'DESIGN';

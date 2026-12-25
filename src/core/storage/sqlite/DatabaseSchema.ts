@@ -2,7 +2,7 @@
 export const APP_DATABASE_APPLICATION_ID = 0x544d4b49;
 
 /** A database holds this schema or is refused: no step changes an existing one. */
-export const APP_DATABASE_SCHEMA_VERSION = 1;
+export const APP_DATABASE_SCHEMA_VERSION = 2;
 
 /**
  * Every table of the application database. A connection's row holds its identity and state, the
@@ -65,7 +65,7 @@ CREATE TABLE board_workflow_phases (
 
 CREATE TABLE tasks (
   id TEXT PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('NORMAL', 'DESIGN')),
+  kind TEXT NOT NULL CHECK (kind IN ('NORMAL', 'DESIGN', 'TALK')),
   runtime_id TEXT NOT NULL,
   title TEXT NOT NULL,
   prompt TEXT NOT NULL,
@@ -153,13 +153,29 @@ CREATE INDEX worktrees_task_status_idx ON worktrees(task_id, status, updated_at 
 
 CREATE INDEX worktrees_repository_status_idx ON worktrees(repository_id, status, updated_at DESC);
 
-CREATE TABLE task_instructions (
+CREATE TABLE chats (
   id TEXT PRIMARY KEY,
   task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-  instruction_order INTEGER NOT NULL CHECK (instruction_order > 0),
+  kind TEXT NOT NULL CHECK (kind IN ('MAIN', 'SIDE', 'PREVIEW')),
   payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
-  UNIQUE(task_id, instruction_order)
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 ) STRICT;
+
+CREATE INDEX chats_task_idx ON chats(task_id, created_at, id);
+
+CREATE TABLE chat_messages (
+  id TEXT PRIMARY KEY,
+  chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  message_order INTEGER NOT NULL CHECK (message_order > 0),
+  state TEXT NOT NULL CHECK (state IN ('WAITING', 'HANDED_OVER', 'READ', 'NOT_SENT', 'NOT_KNOWN')),
+  run_id TEXT,
+  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+  UNIQUE(chat_id, message_order)
+) STRICT;
+
+CREATE INDEX chat_messages_task_idx ON chat_messages(task_id, message_order, id);
 
 CREATE TABLE task_domain_events (
   id TEXT PRIMARY KEY,

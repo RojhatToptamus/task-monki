@@ -4,7 +4,6 @@ import {
   ARTIFACT_KINDS,
   ATTACHMENT_MAX_COUNT,
   DOMAIN_EVENT_TYPES,
-  IMPLEMENTATION_RETRY_CAUSES,
   REVIEW_FINDING_DECISION_LIMIT,
   REVIEW_FINDING_DISMISS_REASONS,
   REVIEW_FINDING_TEXT_MAX_LENGTH,
@@ -15,6 +14,7 @@ import {
   reviewDraftProblem
 } from '../../shared/contracts';
 import type { AgentRunMode, AgentSessionRole } from '../../shared/agent';
+import { CHAT_MESSAGE_MAX_LENGTH, CHAT_REFERENCE_LIMIT } from '../../shared/chat';
 import { PULL_REQUEST_FEEDBACK_LIMITS, PULL_REQUEST_REVIEWER_STATES } from '../../shared/pullRequestFeedback';
 import { parseRemoteRepositoryUrl } from '../../shared/remoteWork';
 import { assertReviewRequestRecord } from '../../shared/reviewRounds';
@@ -33,7 +33,7 @@ const COMPLETION_POLICIES = [
 ] as const;
 // Records keyed by the contract unions, so a new mode or role cannot be left out.
 const RUN_MODES = Object.keys({
-  ANALYSIS: true, IMPLEMENTATION: true, FOLLOW_UP: true, RETRY: true, REVIEW: true,
+  ANALYSIS: true, IMPLEMENTATION: true, FOLLOW_UP: true, REVIEW: true,
   SIDE_QUESTION: true, DESIGN: true, PREVIEW: true, COMPACTION: true, SUBAGENT: true
 } satisfies Record<AgentRunMode, true>);
 const RUN_STATUSES = [
@@ -164,16 +164,12 @@ export function validateCurrentStoreRecords(state: StoreState): void {
       if (task.kind !== 'NORMAL' || task.forkedFromTaskId !== undefined) invalid('tasks');
       validateTaskRemoteSource(task.remoteSource);
     }
-    if (task.agentDraft !== undefined) {
-      stringField(task, 'agentDraft', 'tasks', true);
-      if (task.agentDraft.length > 65_536) throw new Error('Task draft is too long.');
-    }
     if (task.agentProfile !== undefined) {
       validateAgentProfile(task.agentProfile);
     }
     if (task.reviewDraft !== undefined && reviewDraftProblem(task.reviewDraft)) invalid('tasks');
     uuidFields(task, 'tasks', ['id', 'repositoryId']);
-    enumField(task, 'kind', ['NORMAL', 'DESIGN'] as const, 'tasks');
+    enumField(task, 'kind', ['NORMAL', 'DESIGN', 'TALK'] as const, 'tasks');
     enumField(task, 'workflowPhase', WORKFLOW_PHASES, 'tasks');
     enumField(task, 'resolution', RESOLUTIONS, 'tasks');
     enumField(task, 'completionPolicy', COMPLETION_POLICIES, 'tasks');
@@ -191,24 +187,25 @@ export function validateCurrentStoreRecords(state: StoreState): void {
     projection(task.projection);
   });
 
-  validateCollection(state.taskInstructions, 'taskInstructions', (instruction) => {
-    uuidFields(instruction, 'taskInstructions', ['id', 'taskId', 'iterationId', 'worktreeId', 'sourceRunId', 'sessionId']);
-    optionalUuidFields(instruction, 'taskInstructions', ['runId']);
-    strings(instruction, 'taskInstructions', ['text']);
-    if (instruction.text.length > 65_536) throw new Error('Task instruction is too long.');
-    integer(instruction, 'order', 'taskInstructions', 1);
-    enumField(instruction, 'mode', ['QUEUE', 'FOLLOW_UP', 'RETRY', 'STEER'], 'taskInstructions');
-    enumField(instruction, 'status', ['QUEUED', 'HELD', 'SENDING', 'SUBMITTED', 'FAILED', 'UNCERTAIN'], 'taskInstructions');
-    optionalStrings(instruction, 'taskInstructions', ['detail']);
-    validateTaskInstructionConversation(instruction);
-    timestamp(instruction, 'createdAt', 'taskInstructions');
-    timestamp(instruction, 'updatedAt', 'taskInstructions');
-    // A Design's messages belong only to its Preview conversation.
-    if (!state.tasks.some((task) => task.id === instruction.taskId && (task.kind === 'NORMAL' || instruction.role === 'PREVIEW')) ||
-        !state.iterations.some((iteration) => iteration.id === instruction.iterationId && iteration.taskId === instruction.taskId) ||
-        !state.worktrees.some((worktree) => worktree.id === instruction.worktreeId && worktree.taskId === instruction.taskId)) {
-      throw new Error('Task instruction owner is missing.');
+  validateCollection(state.chats, 'chats', (chat) => {
+    uuidFields(chat, 'chats', ['id', 'taskId']);
+    optionalUuidFields(chat, 'chats', ['sessionId']);
+    enumField(chat, 'kind', ['MAIN', 'SIDE', 'PREVIEW'], 'chats');
+    timestamp(chat, 'createdAt', 'chats');
+    timestamp(chat, 'updatedAt', 'chats');
+    validateChat(chat);
+    if (!state.tasks.some((task) => task.id === chat.taskId) || (chat.kind === 'MAIN') !== (chat.id === chat.taskId)) {
+      throw new Error('A chat does not belong to its task.');
     }
+  });
+  const chatTasks = new Map(state.chats.map((chat) => [chat.id, chat.taskId]));
+  validateCollection(state.chatMessages, 'chatMessages', (message) => {
+    uuidFields(message, 'chatMessages', ['id', 'chatId', 'taskId']);
+    integer(message, 'order', 'chatMessages', 1);
+    timestamp(message, 'createdAt', 'chatMessages');
+    timestamp(message, 'updatedAt', 'chatMessages');
+    validateChatMessage(message);
+    if (chatTasks.get(message.chatId) !== message.taskId) throw new Error('A message does not belong to a chat of its task.');
   });
 
   validateCollection(state.iterations, 'iterations', (iteration) => {
@@ -1264,12 +1261,6 @@ function projection(value: unknown): void {
   enumField(record, 'health', HEALTH_STATUSES, 'tasks.projection');
   optionalInteger(record, 'githubPullRequestNumber', 'tasks.projection', 1);
   optionalStrings(record, 'tasks.projection', ['githubPullRequestUrl']);
-  if (record.implementationRetry !== undefined) {
-    const retry = persistedRecord(record.implementationRetry, 'tasks.projection');
-    uuidField(retry, 'runId', 'tasks.projection');
-    stringField(retry, 'reason', 'tasks.projection', true);
-    enumField(retry, 'cause', IMPLEMENTATION_RETRY_CAUSES, 'tasks.projection');
-  }
   timestamp(record, 'updatedAt', 'tasks.projection');
   if (!Array.isArray(record.findings)) invalid('tasks.projection');
   for (const finding of record.findings) {
@@ -1293,7 +1284,7 @@ function projection(value: unknown): void {
     if (review.requestAnswer !== undefined) {
       const answer = persistedRecord(review.requestAnswer, 'tasks.projection');
       booleanField(answer, 'awaitingDecision', 'tasks.projection');
-      uuidField(answer, 'instructionId', 'tasks.projection');
+      uuidField(answer, 'messageId', 'tasks.projection');
       if (!Array.isArray(answer.decisionItems) ||
         answer.decisionItems.some((item) => !Number.isSafeInteger(item) || (item as number) < 1 || (item as number) > REVIEW_REQUEST_ITEM_LIMIT)) {
         invalid('tasks.projection');
@@ -1386,45 +1377,71 @@ function validateReviewFindingDecision(value: unknown, collection: string): void
 /** A decision on an answer names its review, the message that carried the request, and the item's number. */
 function validateReviewRequestItemDecision(value: unknown, collection: string): void {
   const decision = persistedRecord(value, collection);
-  if (Object.keys(decision).some((key) => !['id', 'reviewRunId', 'instructionId', 'item', 'kind', 'createdAt'].includes(key))) {
+  if (Object.keys(decision).some((key) => !['id', 'reviewRunId', 'messageId', 'item', 'kind', 'createdAt'].includes(key))) {
     invalid(collection);
   }
-  uuidFields(decision, collection, ['id', 'reviewRunId', 'instructionId']);
+  uuidFields(decision, collection, ['id', 'reviewRunId', 'messageId']);
   integer(decision, 'item', collection, 1);
   if ((decision.item as number) > REVIEW_REQUEST_ITEM_LIMIT) invalid(collection);
   enumField(decision, 'kind', ['ACCEPT', 'REOPEN'] as const, collection);
   timestamp(decision, 'createdAt', collection);
 }
 
-/**
- * Only a side question (Ask) names its thread, when it read one its worktree
- * snapshot, and when it was asked about one its subject.
- */
-export function validateTaskInstructionConversation(instruction: Record<string, unknown>): void {
-  optionalEnumField(instruction, 'role', ['PREVIEW', 'SIDE'] as const, 'taskInstructions');
-  if (instruction.role === 'SIDE') {
-    uuidField(instruction, 'threadId', 'taskInstructions');
-    optionalTimestamp(instruction, 'snapshotTakenAt', 'taskInstructions');
-    optionalInteger(instruction, 'snapshotOmittedFileCount', 'taskInstructions', 1);
-    if (instruction.snapshotOmittedFileCount !== undefined && instruction.snapshotTakenAt === undefined) {
-      invalid('taskInstructions');
-    }
-    if (instruction.subject !== undefined) askSubject(instruction.subject);
-  } else if (
-    instruction.threadId !== undefined ||
-    instruction.snapshotTakenAt !== undefined ||
-    instruction.snapshotOmittedFileCount !== undefined ||
-    instruction.subject !== undefined
-  ) {
-    invalid('taskInstructions');
+/** A chat's own fields, checked again at each change of it. */
+export function validateChat(chat: Record<string, unknown>): void {
+  const collection = 'chats';
+  optionalStrings(chat, collection, ['title', 'draftAttachmentId']);
+  if (chat.draft !== undefined) {
+    stringField(chat, 'draft', collection, true);
+    if ((chat.draft as string).length > CHAT_MESSAGE_MAX_LENGTH) invalid(collection);
   }
-  // A review request is a follow-up to the task's own agent.
-  if (instruction.reviewRequest !== undefined) {
-    if (instruction.role !== undefined || instruction.mode !== 'FOLLOW_UP') invalid('taskInstructions');
+  if (chat.settings !== undefined) settings(chat.settings, 'chats.settings');
+  if (chat.fresh !== undefined && chat.fresh !== true) invalid(collection);
+  optionalTimestamp(chat, 'readAt', collection);
+  if (chat.pause !== undefined) {
+    const pause = persistedRecord(chat.pause, collection);
+    enumField(pause, 'cause', ['STOPPED', 'FAILED', 'SIGNED_OUT', 'LIMIT', 'APP_CLOSED'] as const, collection);
+    optionalStrings(pause, collection, ['detail']);
+    optionalTimestamp(pause, 'until', collection);
+    timestamp(pause, 'at', collection);
+  }
+}
+
+/** A message's own fields, checked again at each change of it. */
+export function validateChatMessage(message: Record<string, unknown>): void {
+  const collection = 'chatMessages';
+  stringField(message, 'text', collection, true);
+  if ((message.text as string).length > CHAT_MESSAGE_MAX_LENGTH) invalid(collection);
+  enumField(message, 'delivery', ['NEXT_STEP', 'AFTER_TURN'] as const, collection);
+  enumField(message, 'state', ['WAITING', 'HANDED_OVER', 'READ', 'NOT_SENT', 'NOT_KNOWN'] as const, collection);
+  optionalUuidFields(message, collection, ['runId', 'sessionId']);
+  optionalStrings(message, collection, ['detail']);
+  // Only a waiting message can be held, and what an agent has names the turn that carried it.
+  if (message.held !== undefined && (message.held !== true || message.state !== 'WAITING')) invalid(collection);
+  if (['HANDED_OVER', 'READ', 'NOT_KNOWN'].includes(message.state as string) && message.runId === undefined) invalid(collection);
+  if (message.settings !== undefined) settings(message.settings, 'chatMessages.settings');
+  if (message.sender !== undefined) {
+    const sender = persistedRecord(message.sender, collection);
+    uuidField(sender, 'chatId', collection);
+    stringField(sender, 'title', collection);
+  }
+  if (message.subject !== undefined) askSubject(message.subject);
+  if (message.setAside !== undefined) uuidField(persistedRecord(message.setAside, collection), 'version', collection);
+  if (message.references !== undefined) {
+    if (!Array.isArray(message.references) || message.references.length > CHAT_REFERENCE_LIMIT) invalid(collection);
+    for (const value of message.references as unknown[]) {
+      const reference = persistedRecord(value, collection);
+      enumField(reference, 'kind', ['CHAT', 'FILE', 'PULL_REQUEST'] as const, collection);
+      if (reference.kind === 'CHAT') { uuidField(reference, 'chatId', collection); stringField(reference, 'title', collection); }
+      else if (reference.kind === 'FILE') stringField(reference, 'path', collection);
+      else { integer(reference, 'number', collection, 1); stringField(reference, 'title', collection); stringField(reference, 'url', collection); }
+    }
+  }
+  if (message.reviewRequest !== undefined) {
     try {
-      assertReviewRequestRecord(instruction.reviewRequest);
+      assertReviewRequestRecord(message.reviewRequest);
     } catch {
-      invalid('taskInstructions');
+      invalid(collection);
     }
   }
 }
@@ -1434,7 +1451,7 @@ export function validateTaskInstructionConversation(instruction: Record<string, 
  * a review's walkthrough, a changed file, or a thread of the pull request.
  */
 function askSubject(value: unknown): void {
-  const collection = 'taskInstructions';
+  const collection = 'chatMessages';
   const subject = persistedRecord(value, collection);
   enumField(subject, 'kind', ['FINDING', 'LINES', 'STAGE', 'FILE', 'THREAD'] as const, collection);
   const keys: Record<string, readonly string[]> = {

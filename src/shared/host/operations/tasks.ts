@@ -1,8 +1,8 @@
 import { command, id, none, object, query } from './spec';
-import type { RemoteAgentDraftInput, RemoteCreateTaskInput, RemotePromptInput, RemoteRefinePromptInput, RemoteRefinementInput, RemoteReviewDraftInput, RemoteTransitionInput, TaskInput } from './remoteInputs';
+import type { RemoteCreateTaskInput, RemotePromptInput, RemoteRefinePromptInput, RemoteRefinementInput, RemoteReviewDraftInput, RemoteTransitionInput, TaskInput } from './remoteInputs';
 import { refinementResult, type TaskDetailInput } from './remoteInputs';
 import type { TaskDetailRead } from '../../taskDetailPage';
-import type { Board, BoardSnapshot, CancelPromptRefinementRequest, CreateBoardRequest, CreateTaskRequest, DeleteTaskRequest, DeleteTaskResult, ImportPreview, ImportTaskRequest, PreviewImportRequest, RefinePromptRequest, RefinePromptResponse, ReopenTaskRequest, SaveTaskAgentDraftRequest, SaveTaskPromptRequest, Task, TransitionTaskRequest, UpdateBoardRequest } from '../../contracts';
+import type { Board, BoardSnapshot, CancelPromptRefinementRequest, CreateBoardRequest, CreateTaskRequest, DeleteTaskRequest, DeleteTaskResult, ImportPreview, ImportTaskRequest, PreviewImportRequest, RefinePromptRequest, RefinePromptResponse, ReopenTaskRequest, SaveTaskPromptRequest, Task, TransitionTaskRequest, UpdateBoardRequest } from '../../contracts';
 import type { SaveTaskReviewDraftRequest } from '../../reviewDraft';
 import { exactKeys, record, uuid } from '../validation';
 
@@ -57,10 +57,6 @@ export const TASKS_OPERATIONS = {
    * A person's own drafts on the task: through a hub its sender's, read back only by them;
    * a member who reads the repository keeps one, whoever drives.
    */
-  saveTaskAgentDraft: command<SaveTaskAgentDraftRequest, void, RemoteAgentDraftInput>({
-    parse: object('the request'),
-    remote: { access: 'readCode', delivery: 'live' }
-  }),
   saveTaskReviewDraft: command<SaveTaskReviewDraftRequest, void, RemoteReviewDraftInput>({
     parse: object('the request'),
     remote: { access: 'readCode', delivery: 'live' }

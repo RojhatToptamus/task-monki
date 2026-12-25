@@ -1,0 +1,514 @@
+import { randomUUID } from 'node:crypto';
+import {
+  CHAT_MESSAGE_MAX_LENGTH,
+  CHAT_WAITING_LIMIT,
+  chatTitleFrom,
+  chatWaitCauses,
+  nextChatAction,
+  type Chat,
+  type ChatBlocker,
+  type ChatMessage,
+  type ChatPause,
+  type ChatRequest,
+  type ChatSender,
+  type ChatWaitCause,
+  type EditChatMessageRequest,
+  type ResendChatMessageRequest,
+  type SendChatMessageRequest,
+  type StopChatRequest,
+  type UpdateChatRequest
+} from '../../shared/chat';
+import type { PersonActor } from '../../shared/collab/actor';
+import type { RunRecord } from '../../shared/contracts';
+import { assertReviewRequestRecord } from '../../shared/reviewRounds';
+import { UserFacingError } from '../../shared/userFacingError';
+import type { AppEventBus } from '../runner/AppEventBus';
+import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
+
+/** What the chat's agent does now. */
+export interface ChatTurnState {
+  /** The turn under way. */
+  turn?: RunRecord;
+  asks: boolean;
+  takesNextStep: boolean;
+  blocker?: ChatBlocker;
+}
+
+/** A start that put the message back: it goes out later by itself, or once the person did something. */
+export class ChatStartDeferred extends Error {
+  constructor(readonly pause?: Omit<ChatPause, 'at'>) {
+    super(pause?.detail ?? 'The message waits.');
+    this.name = 'ChatStartDeferred';
+  }
+}
+
+/** The turn took no message: it ended, or its agent does not take one now. */
+export class ChatJoinRefused extends Error {
+  override readonly name = 'ChatJoinRefused';
+}
+
+/** It is not clear whether the agent got the message. */
+export class ChatDeliveryUnknown extends Error {
+  override readonly name = 'ChatDeliveryUnknown';
+}
+
+/** How the chats start, join and stop their agents' turns. */
+export interface ChatTurnPort {
+  state(chat: Chat): Promise<ChatTurnState>;
+  /** Refuses files that the message cannot carry, before anything is stored. */
+  assertFiles(chat: Chat, message: Pick<ChatMessage, 'attachmentDraftId' | 'attachmentIds' | 'settings'>): Promise<void>;
+  /** Starts the turn that the message opens, under the run reserved in it. `stopped` turns true when the person stops it before it runs. */
+  start(chat: Chat, message: ChatMessage, stopped: () => boolean): Promise<RunRecord>;
+  join(run: RunRecord, message: ChatMessage): Promise<void>;
+  stop(run: RunRecord, force: boolean): Promise<void>;
+  /** Why a turn that ended badly holds what waits. */
+  pauseAfter(run: RunRecord): Omit<ChatPause, 'at'>;
+}
+
+export interface ChatServiceOptions {
+  store: Pick<SqliteTaskStore, 'getChat' | 'listChatMessages' | 'listWaitingChats' | 'updateChat' | 'removeChat' | 'getRun' | 'snapshot'>;
+  turns: ChatTurnPort;
+  events: Pick<AppEventBus, 'emit'>;
+  log?: (line: string) => void;
+}
+
+/** Who sends a message, where it is not the person at this computer. */
+export interface ChatMessageOrigin {
+  sender?: ChatSender;
+  author?: PersonActor;
+  sentBy?: PersonActor;
+  requestId?: string;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const EDIT_HOLD_MS = 10 * 60_000;
+const STOPPED_BEFORE_START = 'Stopped before the agent started.';
+
+/**
+ * Every message of every chat, from the moment it is stored until its agent read it. A message is
+ * never refused for what the agent does now: it is stored first, waits for a cause the app can
+ * name, and goes out by itself when the cause ends. One dispatcher per chat keeps the order.
+ */
+export class ChatService {
+  /** The dispatcher at work for each chat, and whether something changed since it looked. */
+  private readonly pumps = new Map<string, { again: boolean; done: Promise<void> }>();
+  /** Chats whose turn is being started, with whether the person stopped it meanwhile. */
+  private readonly starting = new Map<string, { stopped: boolean }>();
+  /** Messages the person is changing: they and what stands behind them wait. */
+  private readonly editing = new Map<string, number>();
+  /** Turns that refused a message: it waits for their end. */
+  private readonly refusedBy = new Map<string, string>();
+  private closed = false;
+
+  constructor(private readonly options: ChatServiceOptions) {}
+
+  /** Stores the message and answers; its turn starts after. A repeated id returns the stored message. */
+  async send(input: SendChatMessageRequest, origin: ChatMessageOrigin = {}): Promise<ChatMessage> {
+    requireUuid(input.id, 'message');
+    const chatId = input.chatId ?? input.taskId;
+    requireUuid(chatId, 'chat');
+    const text = messageWords(input.text, Boolean(input.attachmentDraftId || input.attachmentIds?.length));
+    if (input.reviewRequest !== undefined) assertReviewRequestRecord(input.reviewRequest);
+    const known = await this.options.store.getChat(input.taskId, chatId);
+    if (!known && !input.side) throw new UserFacingError('This chat is gone.');
+    const now = new Date().toISOString();
+    const create: Chat = known ?? {
+      id: chatId, taskId: input.taskId, kind: input.side!, title: chatTitleFrom(text), createdAt: now, updatedAt: now
+    };
+    const stored = (await this.options.store.listChatMessages(chatId)).find((message) => message.id === input.id);
+    if (stored) {
+      if (stored.text !== text) throw new Error('This message ID has already been used for different content.');
+      return stored;
+    }
+    await this.options.turns.assertFiles({ ...create, ...(input.settings ? { settings: input.settings } : {}) }, input);
+    if (input.stopFirst) await this.pause(input.taskId, chatId, { cause: 'STOPPED' });
+    const message = await this.options.store.updateChat(input.taskId, chatId, ({ chat, messages, addedIds }) => {
+      if (messages.some((item) => item.id === input.id)) throw new Error('The message is stored already.');
+      if (messages.filter((item) => item.state === 'WAITING').length >= CHAT_WAITING_LIMIT) {
+        throw new UserFacingError(`${CHAT_WAITING_LIMIT} messages wait here. Remove one before you add another.`);
+      }
+      const files = [...(input.attachmentIds ?? []), ...addedIds];
+      const record: ChatMessage = {
+        id: input.id, chatId, taskId: input.taskId, order: nextOrder(messages), text,
+        delivery: input.delivery ?? 'NEXT_STEP', state: 'WAITING',
+        ...(files.length ? { attachmentIds: files } : {}),
+        ...(input.references?.length ? { references: input.references } : {}),
+        ...(input.subject ? { subject: input.subject } : {}),
+        ...(input.reviewRequest ? { reviewRequest: input.reviewRequest } : {}),
+        ...origin, createdAt: now, updatedAt: now
+      };
+      messages.push(record);
+      if (input.settings) chat.settings = input.settings;
+      if (!origin.sender) {
+        if (chat.draft?.trim() === text) delete chat.draft;
+        if (chat.draftAttachmentId === input.attachmentDraftId) delete chat.draftAttachmentId;
+        chat.readAt = now;
+      }
+      if (!messages.some((item) => item.held)) delete chat.pause;
+      return record;
+    }, { create, ...(input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {}) });
+    this.changed(input.taskId, chatId);
+    if (input.stopFirst) await this.interrupt(create, false).catch((error: unknown) => this.log(chatId, 'Stop', error));
+    this.pump(input.taskId, chatId);
+    return message;
+  }
+
+  /** Changes or removes a message that no agent has. */
+  async edit(input: EditChatMessageRequest): Promise<void> {
+    const chat = await this.chatOf(input.taskId, input.id);
+    const text = input.text === undefined ? undefined : messageWords(input.text, Boolean(input.attachmentDraftId || input.attachmentIds?.length));
+    await this.options.store.updateChat(input.taskId, chat.id, ({ messages, addedIds }) => {
+      const index = messages.findIndex((item) => item.id === input.id);
+      const message = messages[index];
+      if (!message || !['WAITING', 'NOT_SENT', 'NOT_KNOWN'].includes(message.state) || (message.state === 'WAITING' && message.runId)) {
+        throw new UserFacingError('The agent has this message already.');
+      }
+      if (input.expected !== undefined && message.text !== input.expected) throw new UserFacingError('The message changed since you read it.');
+      if (input.attachmentIds?.some((id) => !(message.attachmentIds ?? []).includes(id))) throw new Error('A message keeps only its own files.');
+      if (text === undefined && !input.delivery) {
+        messages.splice(index, 1);
+        return;
+      }
+      const files = [...(input.attachmentIds ?? message.attachmentIds ?? []), ...addedIds];
+      Object.assign(message, {
+        ...(text !== undefined ? { text } : {}),
+        ...(input.delivery ? { delivery: input.delivery } : {}),
+        attachmentIds: files.length ? files : undefined,
+        updatedAt: new Date().toISOString()
+      });
+    }, input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {});
+    this.editing.delete(input.id);
+    this.changed(input.taskId, chat.id);
+    this.pump(input.taskId, chat.id);
+  }
+
+  /** While the person changes a waiting message, it and what stands behind it stay. */
+  async holdForEdit(input: { taskId: string; id: string; editing: boolean }): Promise<void> {
+    const chat = await this.chatOf(input.taskId, input.id);
+    if (input.editing) this.editing.set(input.id, Date.now() + EDIT_HOLD_MS);
+    else if (this.editing.delete(input.id)) this.pump(input.taskId, chat.id);
+  }
+
+  /** Sends a message again that was not sent, or perhaps not received. Its words go as a new delivery. */
+  async resend(input: ResendChatMessageRequest): Promise<void> {
+    const chat = await this.chatOf(input.taskId, input.id);
+    await this.options.store.updateChat(input.taskId, chat.id, ({ messages }) => {
+      const message = messages.find((item) => item.id === input.id);
+      if (!message || !['NOT_SENT', 'NOT_KNOWN'].includes(message.state)) throw new UserFacingError('The agent has this message already.');
+      const { runId: _run, sessionId: _session, joined: _joined, detail: _detail, held: _held, ...rest } = message;
+      messages.splice(messages.indexOf(message), 1, {
+        ...rest, state: 'WAITING', delivery: 'NEXT_STEP', order: nextOrder(messages), updatedAt: new Date().toISOString()
+      });
+    });
+    this.changed(input.taskId, chat.id);
+    this.pump(input.taskId, chat.id);
+  }
+
+  /** Everything that was held goes out again, in its order. */
+  async resume(input: ChatRequest): Promise<void> {
+    const chat = await this.requireChat(input);
+    await this.options.store.updateChat(input.taskId, chat.id, ({ chat: current, messages }) => {
+      delete current.pause;
+      for (const message of messages) delete message.held;
+    });
+    this.changed(input.taskId, chat.id);
+    this.pump(input.taskId, chat.id);
+  }
+
+  /** Stops the turn under way and holds what waits. It never waits behind other work. */
+  async stop(input: StopChatRequest): Promise<void> {
+    const chat = await this.requireChat(input);
+    await this.pause(input.taskId, chat.id, { cause: 'STOPPED' });
+    await this.interrupt(chat, input.force === true);
+  }
+
+  async update(input: UpdateChatRequest): Promise<void> {
+    const chat = await this.requireChat(input);
+    await this.options.store.updateChat(input.taskId, chat.id, ({ chat: current }) => {
+      if (input.draft !== undefined) {
+        if (input.draft.length > CHAT_MESSAGE_MAX_LENGTH) throw new UserFacingError('The message is too long.');
+        if (input.draft) current.draft = input.draft;
+        else delete current.draft;
+      }
+      if (input.draftAttachmentId === null) delete current.draftAttachmentId;
+      else if (input.draftAttachmentId !== undefined) current.draftAttachmentId = input.draftAttachmentId;
+      if (input.settings === null) delete current.settings;
+      else if (input.settings !== undefined) current.settings = input.settings;
+      if (input.title !== undefined) current.title = chatTitleFrom(input.title, 120);
+      if (input.fresh !== undefined) {
+        if (input.fresh) current.fresh = true;
+        else delete current.fresh;
+      }
+      if (input.read !== undefined) {
+        if (input.read) current.readAt = new Date().toISOString();
+        else delete current.readAt;
+      }
+    });
+    // A draft is the composer's own; everything else is worth a look elsewhere.
+    if (input.settings !== undefined || input.title !== undefined || input.read !== undefined || input.fresh !== undefined) this.changed(input.taskId, chat.id);
+  }
+
+  /** Closes a side chat for good: its turn ends and its messages go. */
+  async remove(input: { taskId: string; chatId: string }): Promise<void> {
+    const chat = await this.requireChat(input);
+    await this.stop(input).catch(() => undefined);
+    await this.options.store.removeChat(input.taskId, chat.id);
+    this.changed(input.taskId, chat.id);
+  }
+
+  /** Why each waiting message waits now, by its id. */
+  async waitCauses(taskId: string, chatId: string = taskId): Promise<Record<string, ChatWaitCause>> {
+    const chat = await this.options.store.getChat(taskId, chatId);
+    if (!chat) return {};
+    const [messages, state] = await Promise.all([this.options.store.listChatMessages(chatId), this.options.turns.state(chat)]);
+    return Object.fromEntries(chatWaitCauses({ messages, ...(chat.pause ? { pause: chat.pause } : {}), ...state }));
+  }
+
+  /** The agent named the message in its own record: it read it. */
+  async read(taskId: string, chatId: string, messageId: string): Promise<void> {
+    await this.options.store.updateChat(taskId, chatId, ({ messages }) => {
+      const message = messages.find((item) => item.id === messageId);
+      if (message?.state === 'HANDED_OVER') Object.assign(message, { state: 'READ', updatedAt: new Date().toISOString() });
+    });
+    this.changed(taskId, chatId);
+  }
+
+  /** A turn ended: what it took is settled, and what waits goes on or is held with the cause. */
+  async turnEnded(run: RunRecord, chatId: string): Promise<void> {
+    const chat = await this.options.store.getChat(run.taskId, chatId);
+    if (!chat) return;
+    const completed = run.status === 'COMPLETED';
+    await this.options.store.updateChat(run.taskId, chatId, ({ chat: current, messages }) => {
+      const now = new Date().toISOString();
+      for (const message of messages) {
+        if (message.runId !== run.id || message.state !== 'HANDED_OVER') continue;
+        Object.assign(message, completed ? { state: 'READ', updatedAt: now } : { state: 'NOT_KNOWN', updatedAt: now });
+      }
+      if (completed) return;
+      // The person's own Stop held what waited then. What they wrote since goes out.
+      if (current.pause?.cause === 'STOPPED' && current.pause.at >= run.startedAt) return;
+      hold(current, messages, this.options.turns.pauseAfter(run), now);
+    });
+    for (const [message, runId] of this.refusedBy) if (runId === run.id) this.refusedBy.delete(message);
+    this.changed(run.taskId, chatId);
+    this.pump(run.taskId, chatId);
+  }
+
+  /** Looks again at every chat with waiting messages, the longest waiting first. */
+  async pumpAll(): Promise<void> {
+    if (this.closed) return;
+    for (const { taskId, chatId } of await this.options.store.listWaitingChats()) this.pump(taskId, chatId);
+  }
+
+  /** Holds what waits, with its cause. */
+  async pause(taskId: string, chatId: string, pause: Omit<ChatPause, 'at'>): Promise<void> {
+    await this.options.store.updateChat(taskId, chatId, ({ chat, messages }) => hold(chat, messages, pause, new Date().toISOString()));
+    this.changed(taskId, chatId);
+  }
+
+  /** After a restart nothing goes out by itself: what waited is held, and what was on its way is settled by the stored run. */
+  async recover(): Promise<void> {
+    const state = await this.options.store.snapshot();
+    const runs = new Map(state.runs.map((run) => [run.id, run]));
+    const chats = new Set(state.chatMessages
+      .filter((message) => message.state === 'HANDED_OVER' || (message.state === 'WAITING' && (!message.held || message.runId)))
+      .map((message) => message.chatId));
+    for (const chatId of chats) {
+      const taskId = state.chatMessages.find((message) => message.chatId === chatId)!.taskId;
+      await this.options.store.updateChat(taskId, chatId, ({ chat, messages }) => {
+        const now = new Date().toISOString();
+        for (const message of messages) {
+          const run = message.runId ? runs.get(message.runId) : undefined;
+          if (message.state === 'WAITING' && message.runId) {
+            // The turn was starting: a provider that knows the turn has the words.
+            if (run?.providerTurnId) Object.assign(message, { state: 'READ', sessionId: run.sessionId, updatedAt: now });
+            else if (run && !['QUEUED', 'STARTING'].includes(run.status)) Object.assign(message, { state: 'NOT_KNOWN', updatedAt: now });
+            else delete message.runId;
+          } else if (message.state === 'HANDED_OVER') {
+            Object.assign(message, { state: run?.status === 'COMPLETED' ? 'READ' : 'NOT_KNOWN', updatedAt: now });
+          }
+        }
+        hold(chat, messages, { cause: 'APP_CLOSED' }, now);
+      });
+    }
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    await Promise.allSettled([...this.pumps.values()].map((pump) => pump.done));
+  }
+
+  /** Whether a turn of the chat is being started. */
+  isStarting(chatId: string): boolean {
+    return this.starting.has(chatId);
+  }
+
+  /** Runs the chat's dispatcher, or tells the one at work to look again. */
+  pump(taskId: string, chatId: string): void {
+    if (this.closed) return;
+    const current = this.pumps.get(chatId);
+    if (current) {
+      current.again = true;
+      return;
+    }
+    const entry = { again: true, done: Promise.resolve() };
+    this.pumps.set(chatId, entry);
+    entry.done = (async () => {
+      while (entry.again && !this.closed) {
+        entry.again = false;
+        if (await this.step(taskId, chatId)) entry.again = true;
+      }
+    })().catch((error: unknown) => this.log(chatId, 'The dispatcher', error)).finally(() => {
+      this.pumps.delete(chatId);
+      if (entry.again && !this.closed) this.pump(taskId, chatId);
+    });
+  }
+
+  /** The dispatcher's work for a chat, for tests and an orderly close. */
+  async settled(chatId: string): Promise<void> {
+    while (this.pumps.has(chatId)) await this.pumps.get(chatId)!.done;
+  }
+
+  /** Does the one next thing for a chat; whether to look again at once. */
+  private async step(taskId: string, chatId: string): Promise<boolean> {
+    const chat = await this.options.store.getChat(taskId, chatId);
+    if (!chat) return false;
+    const messages = await this.options.store.listChatMessages(chatId);
+    const state = await this.options.turns.state(chat);
+    const action = nextChatAction({ messages, ...(chat.pause ? { pause: chat.pause } : {}), ...state });
+    if (action.kind === 'NONE' || this.isEdited(action.message.id)) return false;
+    if (action.kind === 'JOIN') {
+      if (this.refusedBy.get(action.message.id) === state.turn!.id) return false;
+      return this.join(chat, action.message, state.turn!);
+    }
+    return this.start(chat, action.message);
+  }
+
+  private async join(chat: Chat, message: ChatMessage, run: RunRecord): Promise<boolean> {
+    await this.change(message, { state: 'HANDED_OVER', joined: true, runId: run.id, sessionId: run.sessionId });
+    try {
+      await this.options.turns.join(run, message);
+      return true;
+    } catch (error) {
+      if (error instanceof ChatDeliveryUnknown) return true;
+      // It takes its old place again and opens the next turn, or is tried with the one after.
+      this.refusedBy.set(message.id, run.id);
+      await this.change(message, { state: 'WAITING', joined: undefined, runId: undefined, sessionId: undefined });
+      if (!(error instanceof ChatJoinRefused)) this.log(chat.id, 'Joining the turn', error);
+      return true;
+    }
+  }
+
+  private async start(chat: Chat, message: ChatMessage): Promise<boolean> {
+    const runId = randomUUID();
+    const entry = { stopped: false };
+    this.starting.set(chat.id, entry);
+    try {
+      const claimed = await this.change(message, { runId });
+      const run = await this.options.turns.start(chat, claimed, () => entry.stopped);
+      await this.change(message, { state: 'READ', runId: run.id, sessionId: run.sessionId }, run);
+      if (entry.stopped) await this.options.turns.stop(run, false).catch((error: unknown) => this.log(chat.id, 'Stop', error));
+      return true;
+    } catch (error) {
+      if (error instanceof ChatStartDeferred) {
+        await this.change(message, { runId: undefined }).catch(() => undefined);
+        if (error.pause) await this.pause(chat.taskId, chat.id, error.pause);
+        return false;
+      }
+      if (entry.stopped && !await this.options.store.getRun(runId)) {
+        await this.change(message, { runId: undefined }).catch(() => undefined);
+        await this.pause(chat.taskId, chat.id, { cause: 'STOPPED', detail: STOPPED_BEFORE_START });
+        return false;
+      }
+      const detail = error instanceof Error ? error.message : String(error);
+      await this.change(message, { state: error instanceof ChatDeliveryUnknown ? 'NOT_KNOWN' : 'NOT_SENT', detail }).catch(() => undefined);
+      await this.pause(chat.taskId, chat.id, { cause: 'FAILED', detail });
+      return false;
+    } finally {
+      this.starting.delete(chat.id);
+      this.changed(chat.taskId, chat.id);
+    }
+  }
+
+  /** Stops the turn under way, or the one that is being started. */
+  private async interrupt(chat: Chat, force: boolean): Promise<void> {
+    const starting = this.starting.get(chat.id);
+    if (starting) starting.stopped = true;
+    const { turn } = await this.options.turns.state(chat);
+    if (turn) await this.options.turns.stop(turn, force);
+  }
+
+  private async change(message: ChatMessage, update: Partial<ChatMessage>, run?: RunRecord): Promise<ChatMessage> {
+    const stored = await this.options.store.updateChat(message.taskId, message.chatId, ({ chat, messages }) => {
+      const current = messages.find((item) => item.id === message.id);
+      if (!current) throw new UserFacingError('The message was removed.');
+      Object.assign(current, update, { updatedAt: new Date().toISOString() });
+      for (const key of Object.keys(update) as Array<keyof ChatMessage>) if (current[key] === undefined) delete current[key];
+      if (run) {
+        if (chat.kind !== 'MAIN') chat.sessionId = run.sessionId;
+        delete chat.fresh;
+      }
+      return current;
+    });
+    this.changed(message.taskId, message.chatId);
+    return stored;
+  }
+
+  private isEdited(messageId: string): boolean {
+    const until = this.editing.get(messageId);
+    if (until === undefined) return false;
+    if (until > Date.now()) return true;
+    this.editing.delete(messageId);
+    return false;
+  }
+
+  private async requireChat(input: ChatRequest): Promise<Chat> {
+    const chat = await this.options.store.getChat(input.taskId, input.chatId ?? input.taskId);
+    if (!chat) throw new UserFacingError('This chat is gone.');
+    return chat;
+  }
+
+  private async chatOf(taskId: string, messageId: string): Promise<Chat> {
+    const message = (await this.options.store.snapshot()).chatMessages.find((item) => item.id === messageId && item.taskId === taskId);
+    const chat = message ? await this.options.store.getChat(taskId, message.chatId) : undefined;
+    if (!chat) throw new UserFacingError('This message is gone.');
+    return chat;
+  }
+
+  private changed(taskId: string, chatId: string): void {
+    this.options.events.emit({ type: 'chat.updated', taskId, payload: { chatId }, at: new Date().toISOString() });
+  }
+
+  private log(chatId: string, what: string, error: unknown): void {
+    this.options.log?.(`${what} failed in chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function hold(chat: Chat, messages: ChatMessage[], pause: Omit<ChatPause, 'at'>, at: string): void {
+  let held = false;
+  for (const message of messages) {
+    if (message.state !== 'WAITING' || message.runId || message.setAside) continue;
+    message.held = true;
+    held = true;
+  }
+  if (held || pause.cause === 'STOPPED') chat.pause = { ...pause, at };
+}
+
+function nextOrder(messages: readonly ChatMessage[]): number {
+  return messages.reduce((last, message) => Math.max(last, message.order), 0) + 1;
+}
+
+function messageWords(text: unknown, withFiles: boolean): string {
+  if (typeof text !== 'string') throw new Error('A message needs its text.');
+  if (text.length > CHAT_MESSAGE_MAX_LENGTH) {
+    throw new UserFacingError(`A message can have ${CHAT_MESSAGE_MAX_LENGTH.toLocaleString('en-US')} characters. Attach the rest as a file.`);
+  }
+  // Only the empty lines around the words go: indentation at the start of code is the person's.
+  const words = text.replace(/^(?:[^\S\n]*\n)+/u, '').trimEnd();
+  if (!words.trim() && !withFiles) throw new UserFacingError('Write a message first.');
+  return words;
+}
+
+function requireUuid(value: unknown, label: string): void {
+  if (typeof value !== 'string' || !UUID.test(value)) throw new Error(`A valid ${label} ID is required.`);
+}

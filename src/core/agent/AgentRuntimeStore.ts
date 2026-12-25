@@ -245,6 +245,8 @@ export interface CreateTaskRuntimeSessionInput {
   requestedSettings: AgentExecutionSettings;
   executionContext: AgentExecutionContext;
   operationId: string;
+  /** The rules the session starts with. */
+  standingRules?: string;
   parentSessionId?: string;
   forkedFromSessionId?: string;
   /** The connection the session runs on and the account it starts with; none, the system connection. */
@@ -260,6 +262,9 @@ export interface CreateTaskRuntimeRunInput {
   sessionId: string;
   mode: AgentRunMode;
   prompt: string;
+  chatId?: string;
+  changes?: import('../../shared/chat').TurnChanges;
+  handover?: import('../../shared/chat').TurnHandover;
   generationKey?: string;
   requestedSettings?: AgentExecutionSettings;
   beforeGitSnapshotId?: string;

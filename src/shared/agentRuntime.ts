@@ -193,6 +193,8 @@ export interface AgentRuntimeSessionRecord {
   createdAt: string;
   updatedAt: string;
   lastAttachedAt?: string;
+  /** The rules the session started with, which its agent holds apart from the messages. */
+  standingRules?: string;
   /** Task-only identity needed to project the existing task session contract. */
   taskContext?: {
     iterationId: string;
@@ -205,7 +207,6 @@ export type AgentRuntimePurpose =
   | 'TASK_ANALYSIS'
   | 'TASK_IMPLEMENTATION'
   | 'TASK_FOLLOW_UP'
-  | 'TASK_RETRY'
   | 'TASK_REVIEW'
   | 'TASK_SIDE_QUESTION'
   | 'TASK_DESIGN'
@@ -268,6 +269,10 @@ export interface AgentRuntimeRunRecord {
   clientToolGrants?: string[];
   /** Task-owned projection details that do not apply to Discourse runs. */
   taskDetails?: {
+    /** The chat the turn belongs to; absent for a review. */
+    chatId?: string;
+    changes?: import('./chat').TurnChanges;
+    handover?: import('./chat').TurnHandover;
     retryOfRunId?: string;
     continuedFromRunId?: string;
     beforeGitSnapshotId?: string;

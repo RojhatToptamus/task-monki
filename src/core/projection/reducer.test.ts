@@ -117,7 +117,7 @@ describe('projection reducer', () => {
       id, reviewRunId, findingId: 'leak', kind: 'DISMISS' as const, dismissReason: 'ACCEPTED' as const, createdAt: now
     });
     const acceptance = (id: string, reviewRunId: string) => ({
-      id, reviewRunId, instructionId: 'request', item: 1, kind: 'ACCEPT' as const, createdAt: now
+      id, reviewRunId, messageId: 'request', item: 1, kind: 'ACCEPT' as const, createdAt: now
     });
     const task = createTask({
       workflowPhase: 'REVIEW',
@@ -171,11 +171,11 @@ describe('projection reducer', () => {
     });
     const state = { ...createEmptyState(), tasks: [task], runs: [createRun({ id: 'review-run', mode: 'REVIEW', status: 'COMPLETED' })] };
     const decide = (current: typeof state, id: string, item: number, kind: 'ACCEPT' | 'REOPEN') => applyEventToState(current, {
-      ...createEvent('REVIEW_REQUEST_ITEM_DECIDED', { decision: { id, reviewRunId: 'review-run', instructionId: 'request', item, kind, createdAt: now } }),
+      ...createEvent('REVIEW_REQUEST_ITEM_DECIDED', { decision: { id, reviewRunId: 'review-run', messageId: 'request', item, kind, createdAt: now } }),
       id, runId: undefined
     });
     const answered = (current: typeof state) => applyEventToState(current, {
-      ...createEvent('REVIEW_REQUEST_ANSWERED', { reviewRunId: 'review-run', instructionId: 'request', needsDecision: 2, decisionItems: [2, 3] }),
+      ...createEvent('REVIEW_REQUEST_ANSWERED', { reviewRunId: 'review-run', messageId: 'request', needsDecision: 2, decisionItems: [2, 3] }),
       runId: undefined
     });
     const waiting = answered(state);

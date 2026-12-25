@@ -13,6 +13,7 @@ import type {
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   isTaskManagerThemePreset,
+  MAX_CONCURRENT_AGENTS,
   TASK_MANAGER_APP_SETTINGS_SCHEMA_VERSION
 } from '../../shared/agent';
 import type { UpdateAppSettingsRequest } from '../../shared/contracts';
@@ -228,6 +229,9 @@ export function normalizeAppSettings(value: unknown): TaskManagerAppSettings {
     theme: record.theme,
     themePreset: record.themePreset,
     autoInstallUpdatesOnQuit: record.autoInstallUpdatesOnQuit,
+    concurrentAgents: record.concurrentAgents,
+    agentsUseChats: record.agentsUseChats,
+    chatNotifications: record.chatNotifications,
     firstLaunchSetupCompleted: record.firstLaunchSetupCompleted,
     disabledRuntimeIds: [...record.disabledRuntimeIds],
     defaultRuntimeId: record.defaultRuntimeId,
@@ -274,6 +278,12 @@ export function mergeAppSettings(
   if (input.themePreset !== undefined) {
     patch.themePreset = normalizeThemePreset(input.themePreset);
   }
+  if (input.concurrentAgents !== undefined) {
+    if (!isAgentCount(input.concurrentAgents)) throw new UserFacingError(`Choose 1 to ${MAX_CONCURRENT_AGENTS} agents.`);
+    patch.concurrentAgents = input.concurrentAgents;
+  }
+  if (input.agentsUseChats !== undefined) patch.agentsUseChats = requireBoolean(input.agentsUseChats, 'agentsUseChats');
+  if (input.chatNotifications !== undefined) patch.chatNotifications = requireBoolean(input.chatNotifications, 'chatNotifications');
   if (input.autoInstallUpdatesOnQuit !== undefined) {
     patch.autoInstallUpdatesOnQuit = requireBoolean(
       input.autoInstallUpdatesOnQuit,
@@ -468,6 +478,10 @@ function validateDiscourseDefaults(value: unknown): void {
   }
 }
 
+function isAgentCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_CONCURRENT_AGENTS;
+}
+
 function requireBoolean(value: unknown, name: string): boolean {
   if (typeof value !== 'boolean') throw new Error(`${name} must be a boolean.`);
   return value;
@@ -483,6 +497,9 @@ function isCurrentAppSettingsRecord(
     'theme',
     'themePreset',
     'autoInstallUpdatesOnQuit',
+    'concurrentAgents',
+    'agentsUseChats',
+    'chatNotifications',
     'firstLaunchSetupCompleted',
     'disabledRuntimeIds',
     'defaultRuntimeId',
@@ -535,6 +552,9 @@ function isCurrentAppSettingsRecord(
     (record.theme === 'light' || record.theme === 'dark' || record.theme === 'device') &&
     isTaskManagerThemePreset(record.themePreset) &&
     typeof record.autoInstallUpdatesOnQuit === 'boolean' &&
+    isAgentCount(record.concurrentAgents) &&
+    typeof record.agentsUseChats === 'boolean' &&
+    typeof record.chatNotifications === 'boolean' &&
     typeof record.firstLaunchSetupCompleted === 'boolean' &&
     Array.isArray(record.agentProfiles) &&
     Array.isArray(record.disabledRuntimeIds) &&

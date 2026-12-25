@@ -4,7 +4,6 @@ import type { PreviewHostLaunch } from '../preview/PreviewHost';
 import { DesignPreviewService } from '../design/DesignPreviewService';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { readHandoffEvidence } from '../prompt/HandoffEvidence';
 import { readTaskUserContext } from '../prompt/TaskUserContext';
 import { validateDesignPreviewTarget, type InspectDesignRepositoryRequest, type UpdateDesignPreviewTargetRequest } from '../../shared/design';
 import {
@@ -14,12 +13,6 @@ import {
 import type {
   DomainEvent,
   GitHubCheckDetailRecord,
-  TaskInstruction,
-  InstructionAttachments,
-  QueueTaskInstructionRequest,
-  EditTaskInstructionRequest,
-  SendTaskInstructionRequest,
-  SaveTaskAgentDraftRequest,
   SaveTaskReviewDraftRequest,
   SaveTaskPromptRequest,
   Board,
@@ -29,7 +22,6 @@ import type {
   CancelRunRequest,
   CancelDesignTurnRequest,
   CancelPromptRefinementRequest,
-  ContinueRunRequest,
   CreateDeliveryCommitRequest,
   CreateBoardRequest,
   CreateTaskRequest,
@@ -64,10 +56,6 @@ import type {
   DecideReviewRequestItemRequest,
   ReviewFindingDecision,
   ReviewRequestItemDecision,
-  AskSideQuestionRequest,
-  SideQuestionModelChoice,
-  EndSideThreadRequest,
-  StopSideQuestionRequest,
   PrepareWorktreeRequest,
   InspectWorktreePreparationRequest,
   PrepareWorktreeResult,
@@ -85,9 +73,8 @@ import type {
   RepositoryImpact,
   RepositoryPreflight,
   RunRecord,
-  TurnReceipt,
-  StartRunRequest,
   Task,
+  TaskIteration,
   TaskDetailSnapshot,
   TaskSnapshot,
   TransitionTaskRequest,
@@ -97,7 +84,6 @@ import type {
   CreatePullRequestRequest,
   RefreshGitHubRequest,
   RespondToInteractionRequest,
-  RetryRunRequest,
   RestartDesignPreviewRequest,
   RestoreDesignRevisionRequest,
   DuplicateDesignRequest,
@@ -106,7 +92,6 @@ import type {
   ListDesignConversationRequest,
   SaveDesignDraftRequest,
   StartReviewRequest,
-  SteerRunRequest,
   SubmitDesignTurnRequest,
   AgentExecutionSettings,
   AgentRunMode,
@@ -122,7 +107,6 @@ import type {
   ReadWorktreeFileRequest,
   WorktreeFileRead,
   InteractionRequestRecord,
-  ImplementationRetryCause,
   OpenTargetInspection,
   OpenTargetRef,
   ExecuteOpenTargetActionRequest,
@@ -141,13 +125,10 @@ import type {
   StageTaskAttachmentBatchRequest
 } from '../../shared/contracts';
 import {
-  TASK_INSTRUCTION_MAX_LENGTH,
-  TASK_INSTRUCTION_QUEUE_LIMIT,
   ATTACHMENT_MAX_COUNT,
   ATTACHMENT_MAX_TOTAL_BYTES,
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
   effectiveReviewFindings,
-  getImplementationRetryReason,
   isImplementationRunMode,
   normalizePullRequestTitle,
   GUARDED_TRANSITION_REASON,
@@ -261,12 +242,6 @@ import {
   type TaskRemoteSource
 } from '../../shared/remoteWork';
 import {
-  buildContinuationPrompt,
-  buildForkAlternativeTaskPrompt,
-  buildHandoffPrompt,
-  buildInitialRunPrompt,
-  buildRetryPrompt,
-  buildSteerInstruction,
   startsFromExistingWork
 } from '../../shared/promptTemplates';
 import { inspectExistingWorktree, listGitWorktrees, WorktreeService } from '../worktree/WorktreeService';
@@ -277,7 +252,7 @@ import { AppEventBus } from '../runner/AppEventBus';
 import { createDomainEvent } from '../storage/domainEvent';
 import { SqliteTaskStore, TaskCreationRequestError, type CreateTaskStoreInput } from '../storage/SqliteTaskStore';
 import { redactCredentialText } from '../agent/AgentCredentialRedaction';
-import { AgentOrchestrator } from '../agent/AgentOrchestrator';
+import { AgentOrchestrator, isSideChatMode } from '../agent/AgentOrchestrator';
 import { AgentMutationAmbiguousError, type AgentRuntimeAdapter } from '../agent/AgentRuntimeAdapter';
 import { AgentRuntimeRegistry } from '../agent/AgentRuntimeRegistry';
 import type {
@@ -293,16 +268,27 @@ import { ExternalToolResolver, openAppleToolsInstaller } from '../tools/External
 import { OpenTargetService, type OpenTargetHost } from '../open/OpenTargetService';
 import type { DesignPreviewContext } from '../design/DesignPreviewService';
 import { PreviewRecipeGenerationService } from '../preview/generation/PreviewRecipeGenerationService';
-import {
-  PreviewAgentCoordinator,
-  resolvePreviewAgentExecution
-} from '../preview/agent/PreviewAgentCoordinator';
+import { PreviewAgent, resolvePreviewAgentExecution } from '../preview/agent/PreviewAgent';
 import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
-import { SideQuestionCoordinator } from '../sideQuestion/SideQuestionCoordinator';
+import { ChatService, type ChatMessageOrigin } from '../chat/ChatService';
+import { askSubject, ChatSubjects } from '../chat/ChatSubjects';
+import { ChatTurns } from '../chat/ChatTurns';
+import { TurnChangeCounter } from '../chat/TurnChangeCounter';
+import { turnFailure } from '../../shared/turnFailure';
+import type {
+  ChatMessage,
+  ChatPause,
+  ChatRequest,
+  ChatWaitCause,
+  EditChatMessageRequest,
+  ResendChatMessageRequest,
+  SendChatMessageRequest,
+  StopChatRequest,
+  UpdateChatRequest
+} from '../../shared/chat';
 import { ReadOnlySnapshotService } from '../git/ReadOnlySnapshotService';
-import { runHoldsTaskWorktree, TASK_MESSAGE_HISTORY_LIMIT } from '../../shared/sideQuestions';
 import { assertReviewRequestRecord, latestReviewRequest, parseReviewResponse, type ReadReviewChangesRequest, type ReviewChangesResult, type ReviewRequestRecord, type ReviewResponseAnswer } from '../../shared/reviewRounds';
 import type { ReviewWalkthroughState } from '../../shared/reviewWalkthrough';
 import type {
@@ -324,9 +310,6 @@ import {
   hasBrowserDevRuntimeIsolation
 } from '../agent/BrowserDevAgentBoundary';
 import {
-  assertContinuable,
-  assertForkable,
-  assertRetryable,
   followUpSettings,
   mergeRunSettings,
   portableSecuritySettings,
@@ -459,7 +442,7 @@ export class TaskManagerService {
   /** Looks for Git while the system's installer is open for it. */
   private gitWatch?: NodeJS.Timeout;
   private readonly clientToolBridge: ClientToolBridge;
-  private readonly previewAgent: PreviewAgentCoordinator;
+  private readonly previewAgent: PreviewAgent;
   private readonly reviews: AgentReviewCoordinator;
   private readonly snapshots: ReadOnlySnapshotService;
   private readonly reviewSnapshots: ReviewSnapshotStore;
@@ -469,7 +452,10 @@ export class TaskManagerService {
    * none says why. A few at most; one not here (an app restarted mid-review) is read again.
    */
   private readonly reviewIndexes = new Map<string, { base?: string; tree?: string; index: ReviewWalkthroughIndex }>();
-  private readonly sideQuestions: SideQuestionCoordinator;
+  /** Every message of every chat, from its storage to its agent. */
+  private readonly chats: ChatService;
+  private readonly chatTurns: ChatTurns;
+  private readonly turnChanges: TurnChangeCounter;
   private readonly designDrafts?: DesignDraftStore;
   /** Each Git host's delivery, by the host a repository's record names. */
   private readonly delivery: Readonly<Record<RemoteProvider, PullRequestDelivery>>;
@@ -623,24 +609,15 @@ export class TaskManagerService {
     }
     this.previewRecipeGenerator =
       options.previewRecipeGenerator ?? new PreviewRecipeGenerationService();
-    // The coordinator and the bridge are wired before the orchestrator exists; they reach it lazily.
-    this.previewAgent = new PreviewAgentCoordinator({
+    // The Preview agent and the bridge are wired before the orchestrator exists; they reach it lazily.
+    this.previewAgent = new PreviewAgent({
       store,
-      agents: {
-        startTurn: (input) => this.agents.startTurn(input),
-        interruptRun: (runId) => this.agents.interruptRun(runId),
-        assertPreviewRepositoryUnchanged: (runId) => this.agents.assertPreviewRepositoryUnchanged(runId)
-      },
-      runtimes: { require: (runtimeId) => this.runtimeRegistry.require(runtimeId) },
+      agents: { assertSideChatFilesUnchanged: (runId) => this.agents.assertSideChatFilesUnchanged(runId) },
       events,
       applications: this.applications,
       proposals: this.previewRecipeGenerator,
       requireContext: (taskId) => this.requireTaskPreviewContext(taskId),
-      defaultSettings: () => this.previewAgentDefaultSettings(),
-      assertRuntimeUsable: async (adapter) => {
-        this.assertRuntimeEnabled(adapter.descriptor.id);
-        await this.assertRuntimeAllowedInCurrentSurface(adapter);
-      }
+      defaultSettings: () => this.previewAgentDefaultSettings()
     });
     this.reviews = new AgentReviewCoordinator({ store, events });
     this.downloads = options.programsRoot ? new ProgramDownloads({
@@ -716,16 +693,13 @@ export class TaskManagerService {
         providerStartupDisabledReason: options.agentProviderStartupDisabledReason,
         allowCandidateDesignModels: this.allowCandidateDesignModels,
         ownsReadOnlySnapshot: (candidate) => this.snapshots.owns(candidate),
+        concurrentTurns: () => this.appSettings.concurrentAgents,
         reviewWalkthrough: (run, review) => this.keepReviewWalkthrough(run, review),
         connections: {
           resolveConnectionId: (runtimeId, named) => this.connections.sourceFor(runtimeId, named),
-          admitTurn: (input) => this.admitTurnConnection(input),
+          admitTurn: (input) => this.connections.admitTurn(input),
           movesSession: (session, connectionId) => this.connections.movesSession(session, connectionId),
-          turnRefused: async (input) => {
-            const refused = await this.connections.turnRefused(input);
-            if (input.taskId) await this.holdTaskQueue(input.taskId, refused.message).catch(() => undefined);
-            return refused;
-          }
+          turnRefused: (input) => this.connections.turnRefused(input)
         }
       }
     );
@@ -762,24 +736,45 @@ export class TaskManagerService {
     this.reviewSnapshots = new ReviewSnapshotStore(
       options.reviewSnapshotRoot ?? path.join(this.worktrees.getRootDir(), 'review-snapshots', store.getStoreIdentity().slice(0, 16))
     );
-    this.sideQuestions = new SideQuestionCoordinator({
+    const subjects = new ChatSubjects((artifactId) => this.readArtifact({ artifactId }));
+    this.chatTurns = new ChatTurns({
       store,
-      agents: {
-        startSideQuestion: (input) => this.agents.startSideQuestion(input),
-        interruptRun: (runId) => this.withRuntimeOperation(() => this.agents.interruptRun(runId))
-      },
-      snapshots: this.snapshots,
+      agents: this.agents,
+      copies: this.snapshots,
+      trees: this.reviewSnapshots,
       readArtifact: (artifactId) => this.readArtifact({ artifactId }),
-      events,
-      questionSettings: (detail, choice) => this.sideQuestionSettings(detail, choice),
-      assertRuntimeEnabled: (runtimeId) => this.assertRuntimeEnabled(runtimeId),
-      withTaskLock: (taskId, action) =>
-        this.withQueuedTaskAction(taskId, 'Side question', () =>
-          this.withRuntimeOperation(async () => {
-            await this.assertAgentRuntimeAvailable();
-            return action();
-          }))
+      withTask: (taskId, label, action) => this.withQueuedTaskAction(taskId, label, () => this.withRuntimeOperation(action)),
+      awaitProgram: (runtimeId, connectionId) => this.connections.awaitProgram(runtimeId, connectionId),
+      assertAgent: async (runtimeId) => {
+        await this.assertAgentRuntimeAvailable();
+        this.assertRuntimeEnabled(runtimeId);
+        await this.assertRuntimeAllowedInCurrentSurface(this.runtimeRegistry.require(runtimeId));
+      },
+      reopen: (task) => this.reopenForMessage(task),
+      prepareWorktree: (task) => this.prepareChatWorktree(task),
+      prepareRepository: (task) => this.prepareChatRepository(task),
+      refreshEvidence: (taskId) => this.refreshEvidenceInternal({ taskId }),
+      settleLastTurn: (runId) => this.ensurePostRunEvidence(runId),
+      leavesSession: (sessionId, settings) => this.leavesSession(sessionId, settings),
+      subject: (detail, subject) => subjects.read(detail, subject),
+      chatFacts: async () => undefined,
+      preview: this.previewAgent,
+      chatTools: () => false,
+      pauseAfter: (run) => chatPauseAfter(run)
     });
+    this.turnChanges = new TurnChangeCounter({
+      trees: this.reviewSnapshots,
+      getRun: (runId) => store.getRun(runId),
+      worktreePath: async (worktreeId) => (await store.getWorktree(worktreeId))?.worktreePath,
+      store: async (runId, changes) => {
+        const run = await this.taskRuntime.updateRun(runId, { changes }, `turn-changes:${runId}:${changes.after}`);
+        this.events.emit({ type: 'run.state.updated', taskId: run.taskId, iterationId: run.iterationId, runId, worktreeId: run.worktreeId,
+          payload: { changes }, at: changes.at });
+      },
+      changed: (run) => this.recordTurnFilesChanged(run),
+      ...(options.log ? { log: options.log } : {})
+    });
+    this.chats = new ChatService({ store, turns: this.chatTurns, events, ...(options.log ? { log: options.log } : {}) });
     if (designOwners) {
       this.designWorktrees = new WorktreeService(designOwners.worktreeRoot);
       this.designSource = new DesignSourceService({
@@ -816,11 +811,12 @@ export class TaskManagerService {
     this.delivery = { GITHUB: new GitHubService(), GITLAB: new GitLabService() };
     this.remoteWork = new RemoteWorkService({ GITHUB: new GitHubRemoteWork(), GITLAB: new GitLabRemoteWork() });
     this.disposeAgentEventListener = this.events.on((event) => {
+      if (event.type === 'run.activity' && event.runId) this.turnChanges.touched(event.runId);
+      // An agent that asks the person gives its place to the next one.
+      if (event.type === 'interaction.updated') void this.chats.pumpAll().catch(() => undefined);
       if (event.type === 'run.terminal' && event.runId) {
         this.trackPostRunEvidence(event.runId);
-        void this.sideQuestions.handleRunTerminal(event.runId).catch(() => undefined);
         void this.designUpdates?.handleRunTerminal(event.runId).catch(() => undefined);
-        void this.dispatchPreviewAgentQueue(event.runId);
         this.scheduleDeferredCodexRuntimeRestart(event.runId);
       }
     });
@@ -876,7 +872,7 @@ export class TaskManagerService {
     this.assertInitializing();
     await this.store.init();
     this.assertInitializing();
-    await this.recoverTaskInstructions();
+    await this.chats.recover();
     this.assertInitializing();
     await this.reconcileOrphanedTaskRuntime();
     this.assertInitializing();
@@ -945,7 +941,8 @@ export class TaskManagerService {
     // Every completed turn whose Git outcome the last process did not record is decided now.
     const undecidedImplementationRuns = recovered.tasks.flatMap((task) => {
       const run = recovered.runs.find((candidate) => candidate.id === task.currentRunId);
-      return run && awaitsImplementationOutcome(task, run) ? [run.id] : [];
+      return run && isImplementationRunMode(run.mode) && run.status === 'COMPLETED' && task.workflowPhase === 'IN_PROGRESS' &&
+        !recovered.events.some((event) => event.runId === run.id && event.type === 'IMPLEMENTATION_OUTCOME_READY') ? [run.id] : [];
     });
     await Promise.allSettled(
       undecidedImplementationRuns.map((runId) =>
@@ -1645,17 +1642,6 @@ export class TaskManagerService {
    * A turn's connection, admitted before anything starts. A refused one holds the task's
    * queued messages, as an expired connection does: none would reach the agent.
    */
-  private async admitTurnConnection(input: { runtimeId: string; connectionId?: string; taskId?: string }) {
-    try {
-      return await this.connections.admitTurn(input);
-    } catch (error) {
-      if (error instanceof ConnectionRefusedError && input.taskId) {
-        await this.holdTaskQueue(input.taskId, error.message).catch(() => undefined);
-      }
-      throw error;
-    }
-  }
-
   /**
    * Whether a turn's connection or account is not its session's: such a turn starts a new session,
    * and its prompt is the handoff's. A switched active source applies from each task's next turn this way.
@@ -3646,521 +3632,150 @@ export class TaskManagerService {
     }
   }
 
-  async startRun(input: StartRunRequest): Promise<RunRecord> {
-    return this.withTaskAction(input.taskId, 'Agent run', async () => {
-      await this.awaitAgentProgram(input.taskId, input.settings?.connectionId);
-      return this.startRunUnlocked(input);
-    });
-  }
-
-  private startRunUnlocked(input: StartRunRequest): Promise<RunRecord> {
-    return this.withRuntimeOperation(
-      async () => {
-        await this.assertAgentRuntimeAvailable();
-        let task = await this.requireTask(input.taskId);
-        this.assertNormalTask(task, 'Agent work');
-        // IPC input is untrusted even though the TypeScript contract excludes review.
-        const mode = (input.mode ?? 'IMPLEMENTATION') as AgentRunMode;
-        if (mode === 'REVIEW') {
-          throw new UserFacingError('Start a code review with the review action.');
-        }
-        if (input.reviewRequest !== undefined) {
-          if (mode !== 'IMPLEMENTATION' || !input.instruction?.trim()) throw new Error('A review request starts implementation with its instruction.');
-          assertReviewRequestRecord(input.reviewRequest);
-        }
-        if (task.currentRunId) {
-          if (isImplementationRunMode(mode)) {
-            await this.awaitPostRunEvidence(task.currentRunId);
-          } else {
-            await this.ensurePostRunEvidence(task.currentRunId);
-          }
-          task = await this.requireTask(input.taskId);
-        }
-        const retryReason = getImplementationRetryReason(task);
-        if (retryReason && !isImplementationRunMode(mode)) {
-          throw new UserFacingError(retryReason);
-        }
-        this.assertRuntimeEnabled(task.runtimeId);
-        const snapshot = await this.store.snapshot();
-        this.assertNoActiveTaskRun(snapshot, task.id, 'starting agent work');
-        const existingWorktree = await this.store.getCurrentWorktree(task.id);
-        if (!existingWorktree) {
-          throw new UserFacingError('Prepare the worktree first.');
-        }
-        if (existingWorktree.repositoryId !== task.repositoryId) {
-          throw new Error('The prepared worktree repository does not match its task.');
-        }
-        const repository = await this.requireAvailableRepository(task.repositoryId);
-        const verifiedWorktree = await this.worktrees.verify(
-          existingWorktree,
-          repository.path
-        );
-        const worktree = await this.store.updateWorktree(
-          verifiedWorktree,
-          'WORKTREE_VERIFIED'
-        );
-        if (worktree.status !== 'PRESENT') {
-          throw new UserFacingError(
-            worktree.error ??
-              'Prepare or restore the worktree first.'
-          );
-        }
-        return this.startPreparedRun({
-          task,
-          worktree,
-          mode,
-          settings: input.settings,
-          instruction: input.instruction,
-          reviewRequest: input.reviewRequest
-        });
+  /**
+   * Sends the person's words to a chat. The message is stored before this answers; its turn starts
+   * after, or joins the one under way. The first message of a task is its goal.
+   */
+  async sendChatMessage(input: SendChatMessageRequest, origin?: ChatMessageOrigin): Promise<ChatMessage> {
+    return this.withControlAction(async () => {
+      this.assertAgentProviderAvailable();
+      const task = await this.requireTask(input.taskId);
+      if (task.kind === 'DESIGN' && input.side !== 'PREVIEW' && (input.chatId ?? task.id) === task.id) {
+        throw new Error('A Design takes its messages with its own updates.');
       }
-    );
-  }
-
-  /**
-   * The request that starts a turn on existing work, or one sent from the Review
-   * tab before the task's first turn, is that turn's authored message: later
-   * turns read it from the task's instructions, a review request's items read as
-   * a request card, and the agent's answers are read like any follow-up's. It is
-   * recorded before the turn starts, under the run ID the turn is admitted with,
-   * so a run whose turn then fails to start still carries it. A start refused
-   * before any run was admitted leaves no message: no turn carries it, and the
-   * request stays where the person wrote it.
-   */
-  private async startTurnWithMessage(turn: Parameters<AgentOrchestrator['startTurn']>[0], text: string,
-    reviewRequest?: ReviewRequestRecord): Promise<RunRecord> {
-    const runId = randomUUID();
-    const sessionId = randomUUID();
-    const record = await this.addInstruction(randomUUID(), turn.task,
-      { id: runId, iterationId: turn.iteration.id, worktreeId: turn.worktree.id, sessionId, requestedSettings: turn.settings },
-      text, 'FOLLOW_UP', 'SENDING', undefined, undefined, reviewRequest, runId);
-    let run: RunRecord;
-    try {
-      run = await this.agents.startTurn({ ...turn, runId, createSessionId: sessionId });
-    } catch (error) {
-      await this.store.getRun(runId)
-        .then((admitted) => this.settleTurnMessage(record, admitted, error instanceof Error ? error.message : String(error)))
-        .catch(() => undefined);
-      throw error;
-    }
-    await this.settleTurnMessage(record, run).catch(() => undefined);
-    return run;
-  }
-
-  /**
-   * The message belongs to the run that was admitted, in the session it runs in;
-   * without a run, nothing carries it. A receipt that cannot be written leaves the
-   * message sending, which restart recovery settles by the stored run.
-   */
-  private async settleTurnMessage(record: TaskInstruction, run: RunRecord | undefined, detail?: string): Promise<void> {
-    await this.store.updateTaskInstructions(record.taskId, (records) => {
-      const index = records.findIndex((item) => item.id === record.id);
-      const current = records[index];
-      if (!current) throw new Error('Instruction receipt is missing.');
-      if (!run) records.splice(index, 1);
-      else Object.assign(current, { status: 'SUBMITTED', detail, runId: run.id, sessionId: run.sessionId, updatedAt: new Date().toISOString() });
+      if (input.side === 'PREVIEW') this.assertPreviewEnabled();
+      if (input.subject !== undefined) input = { ...input, subject: askSubject(input.subject) };
+      const first = (input.chatId ?? task.id) === task.id && (await this.store.listChatMessages(task.id)).length === 0;
+      if (first && task.kind === 'NORMAL' && !origin?.sender) {
+        const attachmentIds = input.attachmentIds ?? task.initialAttachmentIds ?? [];
+        input = { ...input, attachmentIds };
+        if (input.text.trim() && !task.remoteSource) await this.store.setTaskGoal(task.id, input.text.trim());
+      }
+      return this.chats.send(input, origin);
     });
-    this.emitInstructionUpdate(record.taskId);
   }
 
-  private async startPreparedRun(input: {
-    task: Task;
-    worktree: WorktreeRecord;
-    mode?: Exclude<AgentRunMode, 'REVIEW'>;
-    settings?: AgentExecutionSettings;
-    instruction?: string;
-    reviewRequest?: ReviewRequestRecord;
-  }): Promise<RunRecord> {
-    await this.assertAgentRuntimeAvailable();
-    const { task, worktree } = input;
-    this.assertRuntimeEnabled(task.runtimeId);
-    const iteration = await this.store.getCurrentIteration(task.id);
-    if (!iteration) {
-      throw new Error('Task iteration was not created.');
-    }
-    if (iteration.id !== worktree.iterationId) {
-      throw new Error('Prepared worktree does not match the current task iteration.');
-    }
-    const snapshot = await this.refreshEvidenceInternal({ taskId: task.id });
-    const mode = input.mode ?? 'IMPLEMENTATION';
-    const readOnlyMode = mode === 'ANALYSIS';
-    const settings = mergeRunSettings({
-      readOnly: readOnlyMode,
-      settings: [task.agentSettings, input.settings]
+  /** A question in a side chat. The first one begins it, with the memory the main chat has now. */
+  async sendSideChatMessage(input: SendChatMessageRequest & { side: 'SIDE' }): Promise<ChatMessage> {
+    if (!input.chatId || input.chatId === input.taskId) throw new Error('A side chat has its own ID.');
+    const known = await this.store.getChat(input.taskId, input.chatId);
+    const { sideQuestionRuntimeId: runtimeId, sideQuestionModel: model, sideQuestionModelProvider: modelProvider, sideQuestionReasoningEffort: reasoningEffort } = this.appSettings;
+    // The person's own default for side chats, until they choose another agent in this one.
+    const settings = input.settings ?? (!known && runtimeId && model ? { runtimeId, model, modelProvider, reasoningEffort } : undefined);
+    return this.sendChatMessage({ ...input, side: 'SIDE', ...(settings ? { settings } : {}) });
+  }
+
+  stopSideChat(input: ChatRequest & { chatId: string }): Promise<void> {
+    return this.stopChat(input);
+  }
+
+  editChatMessage(input: EditChatMessageRequest): Promise<void> {
+    return this.withControlAction(() => this.chats.edit(input));
+  }
+
+  holdChatMessage(input: { taskId: string; id: string; editing: boolean }): Promise<void> {
+    return this.withControlAction(() => this.chats.holdForEdit(input));
+  }
+
+  resendChatMessage(input: ResendChatMessageRequest): Promise<void> {
+    return this.withControlAction(() => this.chats.resend(input));
+  }
+
+  resumeChat(input: ChatRequest): Promise<void> {
+    return this.withControlAction(() => this.chats.resume(input));
+  }
+
+  /** Stop is never behind anything: it takes no lock. */
+  stopChat(input: StopChatRequest): Promise<void> {
+    return this.withControlAction(() => this.chats.stop(input));
+  }
+
+  /** Starts what waits for a free place now, past the limit of agents at once. */
+  startChatNow(input: ChatRequest): Promise<void> {
+    return this.withControlAction(async () => {
+      const chatId = input.chatId ?? input.taskId;
+      this.chatTurns.startBeyondLimit(chatId);
+      this.chats.pump(input.taskId, chatId);
     });
-    // An opened pull request may start from the request the person saved for it;
-    // an imported checkout always takes the instruction confirmed with its warning.
-    const explicitRequest = input.instruction?.trim() || (worktree.ownership === 'EXTERNAL' ? '' : task.prompt.trim());
-    if (startsFromExistingWork(task, worktree) && !readOnlyMode && !explicitRequest) {
-      throw new UserFacingError('Say what the agent should do.');
+  }
+
+  updateChat(input: UpdateChatRequest): Promise<void> {
+    return this.withControlAction(() => this.chats.update(input));
+  }
+
+  removeChat(input: { taskId: string; chatId: string }): Promise<void> {
+    return this.withControlAction(async () => {
+      await this.chats.remove(input);
+      await this.snapshots.remove(input.taskId, input.chatId).catch(() => undefined);
+    });
+  }
+
+  readChatWaits(input: ChatRequest): Promise<Record<string, ChatWaitCause>> {
+    return this.chats.waitCauses(input.taskId, input.chatId);
+  }
+
+  /** The task's worktree for its next turn: verified, restored where it is missing, or made from the current branch. */
+  private async prepareChatWorktree(task: Task): Promise<{ iteration: TaskIteration; worktree: WorktreeRecord }> {
+    const found = await this.store.getCurrentWorktree(task.id);
+    const existing = found && !['REMOVED', 'REMOVING'].includes(found.status) ? found : undefined;
+    let result: PrepareWorktreeResult;
+    if (existing) result = await this.prepareWorktreeUnlocked({ taskId: task.id, intent: 'RECOVER' });
+    else {
+      const { bases } = await this.inspectNewWorktreePreparation(task, await this.requireAvailableRepository(task.repositoryId));
+      const base = bases.find((candidate) => candidate.current) ?? bases[0]!;
+      result = await this.prepareWorktreeUnlocked({ taskId: task.id, intent: 'CREATE', baseRef: base.refName, expectedBaseSha: base.sha });
     }
-    // A turn on another connection or account than the task's open session.
-    const handoff = await this.leavesSession(task.currentAgentSessionId, settings);
-    const userContext = await readTaskUserContext(this.store, task.id);
-    const prompt = handoff
-      ? buildHandoffPrompt({
-        task, worktree, gitSnapshot: snapshot, evidence: await readHandoffEvidence(this.store, task, worktree, snapshot),
-        readOnlyMode, instruction: input.instruction, userContext
-      })
-      : buildInitialRunPrompt({ task, worktree, settings, readOnlyMode, instruction: input.instruction, userContext });
-    assertCompleteRunPrompt(prompt);
-    const turn = {
-      task,
-      iteration,
-      worktree,
-      mode,
-      prompt,
-      settings,
-      generationKey: snapshot.dirtyFingerprint,
-      beforeGitSnapshotId: snapshot.id,
-      ...(handoff ? { freshSession: true } : {})
-    };
-    return input.instruction?.trim() && (input.reviewRequest || startsFromExistingWork(task, worktree))
-      ? this.startTurnWithMessage(turn, input.instruction, input.reviewRequest)
-      : this.agents.startTurn(turn);
+    if (result.outcome === 'BASE_CHANGED') throw new UserFacingError('The branch moved while the worktree was made. Send the message again.');
+    return this.chatWorkspace(task.id, result.worktree);
+  }
+
+  /** A chat without a task reads the repository's own folder, whatever branch it is on. */
+  private async prepareChatRepository(task: Task): Promise<{ iteration: TaskIteration; worktree: WorktreeRecord }> {
+    const repository = await this.requireAvailableRepository(task.repositoryId);
+    const existing = await this.store.getCurrentWorktree(task.id);
+    if (existing) return this.chatWorkspace(task.id, existing);
+    const { bases } = await this.inspectNewWorktreePreparation(task, repository);
+    const current = bases.find((candidate) => candidate.current) ?? bases[0]!;
+    const created = await this.store.createIterationAndWorktree({
+      task, branchName: current.displayName, worktreePath: repository.path, baseSha: current.sha, ownership: 'EXTERNAL', headSha: current.sha
+    });
+    return created;
+  }
+
+  private async chatWorkspace(taskId: string, worktree: WorktreeRecord): Promise<{ iteration: TaskIteration; worktree: WorktreeRecord }> {
+    if (worktree.status !== 'PRESENT') throw worktreeNotReady(worktree);
+    const iteration = await this.store.getCurrentIteration(taskId);
+    if (!iteration || iteration.id !== worktree.iterationId) throw new Error('The worktree does not match the current state of the task.');
+    return { iteration, worktree };
+  }
+
+  /** A message to an archived task takes it out of the archive, to the state it was archived from. */
+  private async reopenForMessage(task: Task): Promise<Task> {
+    const toPhase = phaseArchivedFrom((await this.store.snapshot()).events.filter((event) => event.taskId === task.id)) ?? 'IN_PROGRESS';
+    const reopened = await this.store.transitionTask(task.id, toPhase, GUARDED_TRANSITION_REASON);
+    this.events.emit({ type: 'task.updated', taskId: task.id, payload: reopened, at: new Date().toISOString() });
+    return reopened;
   }
 
   async saveTaskPrompt(input: SaveTaskPromptRequest): Promise<void> {
     return this.withTaskAction(input.taskId, 'Save task prompt', async () => {
       await this.store.saveTaskPrompt(input);
-      this.emitInstructionUpdate(input.taskId);
+      this.events.emit({ type: 'task.updated', taskId: input.taskId, payload: {}, at: new Date().toISOString() });
     });
-  }
-
-  async saveTaskAgentDraft(input: SaveTaskAgentDraftRequest): Promise<void> {
-    return this.withControlAction(() => this.store.saveTaskAgentDraft(input.taskId, input.text, input.attachmentDraftId));
   }
 
   async saveTaskReviewDraft(input: SaveTaskReviewDraftRequest): Promise<void> {
     return this.withControlAction(() => this.store.saveTaskReviewDraft(input.taskId, input.draft));
   }
 
-  async queueTaskInstruction(input: QueueTaskInstructionRequest): Promise<TaskInstruction> {
-    return this.withTaskAction(input.taskId, 'Queue instruction', async () => {
-      const existing = await this.existingInstruction(input.id, input.taskId, input.instruction, 'QUEUE', input);
-      if (existing) return existing;
-      const { task, run } = await this.requireInstructionTarget(input.taskId, input.runId);
-      if (run.status !== 'RUNNING') {
-        throw new UserFacingError('The run changed. Review the current action before sending.');
-      }
-      const instruction = await this.addInstruction(input.id, task, run, input.instruction, 'QUEUE', 'QUEUED', input);
-      this.emitInstructionUpdate(task.id);
-      return instruction;
-    });
-  }
-
-  async editTaskInstruction(input: EditTaskInstructionRequest): Promise<void> {
-    return this.withTaskAction(input.taskId, 'Edit queued instruction', async () => {
-      const text = input.instruction === undefined ? undefined : this.instructionText(input.instruction);
-      const detail = await this.store.getTaskDetail(input.taskId);
-      const instruction = detail.taskInstructions.find((record) => record.id === input.id);
-      if (!instruction || !await this.isPendingInstruction(instruction)) {
-        throw new UserFacingError('This message was already sent or removed.');
-      }
-      // An edit keeps some of the message's own files, never another message's.
-      if (input.attachmentIds?.some((id) => !(instruction.attachmentIds ?? []).includes(id))) {
-        throw new Error('A message keeps only its own files.');
-      }
-      if (text !== undefined) {
-        await this.validateInstructionAttachments(detail.task,
-          detail.runs.find((run) => run.id === instruction.sourceRunId), {
-            attachmentDraftId: input.attachmentDraftId,
-            attachmentIds: input.attachmentIds ?? instruction.attachmentIds
-          });
-      }
-      await this.store.updateTaskInstructions(input.taskId, (records, addedIds) => {
-        const index = records.findIndex((record) => record.id === input.id);
-        const instruction = records[index];
-        if (!instruction || !['QUEUED', 'HELD', 'FAILED'].includes(instruction.status)) {
-          throw new UserFacingError('This message was already sent or removed.');
-        }
-        if (input.expected !== undefined && instruction.text !== input.expected) throw new UserFacingError('The message changed since it was read.');
-        if (text === undefined) records.splice(index, 1);
-        else records[index] = { ...instruction, text, attachmentIds: [...(input.attachmentIds ?? instruction.attachmentIds ?? []), ...addedIds], attachmentDraftId: input.attachmentDraftId ?? instruction.attachmentDraftId, updatedAt: new Date().toISOString() };
-      }, undefined, input.attachmentDraftId);
-      this.emitInstructionUpdate(input.taskId);
-    });
-  }
-
-  async sendTaskInstruction(input: SendTaskInstructionRequest): Promise<TurnReceipt> {
-    return this.withAdmittedTurn(input.taskId, 'Send held instruction', (admit) => this.withRuntimeOperation(async () => {
-      const record = (await this.store.getTaskDetail(input.taskId)).taskInstructions.find((item) => item.id === input.id);
-      if (!record) throw new UserFacingError('That message is gone.');
-      // A Preview message goes to the read-only Preview agent, never to the task's agent.
-      if (record.role === 'PREVIEW') throw new UserFacingError('Send this message from the Preview agent.');
-      if (!await this.isPendingInstruction(record)) return this.instructionRun(record);
-      const { task, run } = await this.requireInstructionTarget(input.taskId, input.runId);
-      assertContinuable(run);
-      if (record.iterationId !== task.currentIterationId || record.worktreeId !== task.currentWorktreeId) {
-        throw new UserFacingError('This message was for an earlier worktree. Remove it and write a new one.');
-      }
-      await this.holdTaskQueue(task.id, 'Send the other messages when you are ready.');
-      const claimed = await this.claimInstruction(record, run, false);
-      this.emitInstructionUpdate(task.id);
-      admit({ taskId: task.id, runId: claimed.runId! });
-      return this.deliverInstruction(claimed, () => claimed.mode === 'RETRY'
-        ? this.retryRunUnlocked({ taskId: task.id, runId: run.id, instruction: claimed.text, strategy: 'SAME_SESSION' }, claimed.runId)
-        : this.continueRunUnlocked({ taskId: task.id, runId: run.id, instruction: claimed.text }, claimed.runId));
-    }));
-  }
-
-  private async isPendingInstruction(record: TaskInstruction): Promise<boolean> {
-    // Questions in Ask are answered by their own runs; they never become instructions
-    // for the task's agent.
-    if (record.role === 'SIDE') return false;
-    return ['QUEUED', 'HELD'].includes(record.status) ||
-      (record.status === 'FAILED' && record.mode !== 'STEER' && record.runId !== undefined && !await this.store.getRun(record.runId));
-  }
-
-  private async validateInstructionAttachments(task: Task, run: Pick<RunRecord, 'requestedSettings'> | undefined, files: InstructionAttachments,
-    settings?: AgentExecutionSettings): Promise<void> {
-    const records = await this.store.getTaskAttachments(task.id);
-    const selectedIds = new Set([...(task.initialAttachmentIds ?? []), ...(files.attachmentIds ?? [])]);
-    const selected = records.filter((file) => selectedIds.has(file.id));
-    if (selected.length !== selectedIds.size) throw new Error('A selected attachment does not belong to this task.');
-    const draft = files.attachmentDraftId ? await this.store.listAttachmentDraft(files.attachmentDraftId) : undefined;
-    const attachments = [...selected, ...(draft?.attachments ?? [])];
-    if (attachments.length > ATTACHMENT_MAX_COUNT || attachments.reduce((sum, file) => sum + file.byteCount, 0) > ATTACHMENT_MAX_TOTAL_BYTES) {
-      throw new UserFacingError('The message and initial prompt can include at most 10 files, totaling no more than 20 MB.');
-    }
-    if (attachments.length === 0) return;
-    await prepareTaskCreationSettings(this.runtimeRegistry.require(task.runtimeId),
-      { ...task.agentSettings, ...run?.requestedSettings, ...settings, runtimeId: task.runtimeId }, attachments,
-      this.browserDevAgentBoundary);
-  }
-
-  private instructionText(text: string): string {
-    if (typeof text !== 'string' || !text.trim() || text.length > TASK_INSTRUCTION_MAX_LENGTH) {
-      throw new UserFacingError(`Write an instruction of at most ${TASK_INSTRUCTION_MAX_LENGTH.toLocaleString()} characters.`);
-    }
-    return text.trim();
-  }
-
-  private async requireInstructionTarget(taskId: string, runId: string) {
-    const task = await this.requireNormalTask(taskId, 'Agent instruction');
-    const run = await this.requireRunForTask(runId, taskId);
-    if (!isImplementationRunMode(run.mode) || task.currentRunId !== run.id ||
-        task.currentIterationId !== run.iterationId || task.currentWorktreeId !== run.worktreeId ||
-        ['DONE', 'CANCELED', 'ARCHIVED'].includes(task.workflowPhase)) {
-      throw new UserFacingError('The task changed. Open its current implementation before sending.');
-    }
-    return { task, run };
-  }
-
-  private async existingInstruction(id: string, taskId: string, text: string, mode: TaskInstruction['mode'], files?: import('../../shared/contracts').InstructionAttachments) {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(id)) {
-      throw new Error('A valid instruction ID is required.');
-    }
-    const record = (await this.store.getTaskDetail(taskId)).taskInstructions.find((item) => item.id === id);
-    if (record && (record.text !== this.instructionText(text) || record.mode !== mode || record.attachmentDraftId !== files?.attachmentDraftId)) {
-      throw new Error('This instruction ID has already been used for different content.');
-    }
-    return record;
-  }
-
-  /**
-   * Adds a message written against `run`. One being sent names the run that carries
-   * it: a live instruction joins `run`, and any other message starts a new run,
-   * under `reservedRunId` when the caller reserved one.
-   */
-  private async addInstruction(id: string, task: Task, run: Pick<RunRecord, 'id' | 'iterationId' | 'worktreeId' | 'sessionId' | 'requestedSettings'>,
-    text: string, mode: TaskInstruction['mode'], status: TaskInstruction['status'], files?: InstructionAttachments, settings?: AgentExecutionSettings,
-    reviewRequest?: ReviewRequestRecord, reservedRunId?: string): Promise<TaskInstruction> {
-    const trimmed = this.instructionText(text);
-    if (files?.attachmentDraftId || files?.attachmentIds?.length) await this.validateInstructionAttachments(task, run, files, settings);
-    return this.store.updateTaskInstructions(task.id, (records, addedIds) => {
-      if (records.some((item) => item.id === id)) throw new Error('Instruction already exists.');
-      if (status === 'QUEUED' && records.filter((item) => ['QUEUED', 'HELD'].includes(item.status)).length >= TASK_INSTRUCTION_QUEUE_LIMIT) {
-        throw new UserFacingError(`Keep at most ${TASK_INSTRUCTION_QUEUE_LIMIT} queued messages.`);
-      }
-      if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) {
-        throw new UserFacingError('This task holds no more messages. Start a new task.');
-      }
-      const now = new Date().toISOString();
-      const record: TaskInstruction = {
-        id, taskId: task.id, iterationId: run.iterationId, worktreeId: run.worktreeId,
-        sourceRunId: run.id, sessionId: run.sessionId,
-        order: Math.max(0, ...records.map((item) => item.order)) + 1,
-        attachmentDraftId: files?.attachmentDraftId, attachmentIds: [...(files?.attachmentIds ?? []), ...addedIds],
-        text: trimmed, mode, status, createdAt: now, updatedAt: now,
-        ...(reviewRequest ? { reviewRequest } : {}),
-        ...(status === 'SENDING' ? { runId: reservedRunId ?? (mode === 'STEER' ? run.id : randomUUID()) } : {})
-      };
-      records.push(record);
-      return record;
-    }, status === 'QUEUED' ? trimmed : undefined, files?.attachmentDraftId);
-  }
-
-  private async claimInstruction(record: TaskInstruction, source: RunRecord, automatic: boolean): Promise<TaskInstruction> {
-    return this.store.updateTaskInstructions(record.taskId, (records) => {
-      const pending = records.find((item) => item.id === record.id);
-      if (!pending || !(automatic ? pending.status === 'QUEUED' : ['QUEUED', 'HELD', 'FAILED'].includes(pending.status))) {
-        throw new UserFacingError('That message is no longer queued.');
-      }
-      const runId = pending.status === 'FAILED' ? pending.runId! : randomUUID();
-      Object.assign(pending, { status: 'SENDING', sourceRunId: source.id, runId,
-        detail: undefined, updatedAt: new Date().toISOString() });
-      // Advance only the same FIFO chain. Other queues stay held under their original owner.
-      if (automatic) for (const next of records) {
-        if (next.status === 'QUEUED' && next.sourceRunId === source.id && next.sessionId === source.sessionId) {
-          next.sourceRunId = runId;
-          next.updatedAt = pending.updatedAt;
-        }
-      }
-      return pending;
-    });
-  }
-
-  private async instructionRun(record: TaskInstruction): Promise<RunRecord> {
-    const run = record.runId ? await this.store.getRun(record.runId) : undefined;
-    if (!run) throw new UserFacingError(record.detail ?? 'This message was not sent. Write it again.');
-    return run;
-  }
-
-  private async deliverInstruction(record: TaskInstruction, deliver: () => Promise<RunRecord>): Promise<RunRecord> {
-    try {
-      const run = await deliver();
-      await this.setInstructionReceipt(record, 'SUBMITTED', undefined, run.id);
-      if (run.id !== record.runId || run.sessionId !== record.sessionId) {
-        await this.holdTaskQueue(record.taskId, 'The conversation changed. Check the queued messages.');
-      }
-      return run;
-    } catch (error) {
-      const admitted = record.runId ? await this.store.getRun(record.runId) : undefined;
-      await this.setInstructionReceipt(record, admitted ? 'SUBMITTED' : 'FAILED', (error instanceof Error ? error.message : String(error)), record.runId, false);
-      await this.holdTaskQueue(record.taskId, 'The message could not be sent. Check the queued messages.');
-      throw error;
-    }
-  }
-
-  private async setInstructionReceipt(record: TaskInstruction, status: TaskInstruction['status'], detail?: string, runId = record.runId, clearDraft = true) {
-    await this.store.updateTaskInstructions(record.taskId, (records) => {
-      const current = records.find((item) => item.id === record.id);
-      if (!current) throw new Error('Instruction receipt is missing.');
-      Object.assign(current, { status, detail, runId, updatedAt: new Date().toISOString() });
-    }, clearDraft && status === 'SUBMITTED' && record.mode !== 'QUEUE' ? record.text : undefined);
-    this.emitInstructionUpdate(record.taskId);
-  }
-
-  private async holdTaskQueue(taskId: string, detail: string): Promise<void> {
-    const pending = (await this.store.getTaskDetail(taskId)).taskInstructions.some((item) => item.role !== 'PREVIEW' && item.status === 'QUEUED');
-    if (!pending) return;
-    await this.store.updateTaskInstructions(taskId, (records) => {
-      for (const record of records) if (record.role !== 'PREVIEW' && record.status === 'QUEUED') {
-        Object.assign(record, { status: 'HELD', detail, updatedAt: new Date().toISOString() });
-      }
-    });
-    this.emitInstructionUpdate(taskId);
-  }
-
-  private emitInstructionUpdate(taskId: string): void {
-    this.events.emit({ type: 'task.updated', taskId, payload: { instructionsChanged: true }, at: new Date().toISOString() });
-  }
-
-  private async recoverTaskInstructions(): Promise<void> {
-    const snapshot = await this.store.snapshot();
-    const taskIds = new Set(snapshot.taskInstructions.filter((item) => ['QUEUED', 'SENDING'].includes(item.status)).map((item) => item.taskId));
-    for (const taskId of taskIds) {
-      await this.store.updateTaskInstructions(taskId, (records) => {
-        for (const record of records) {
-          if (record.status === 'QUEUED') {
-            Object.assign(record, { status: 'HELD', detail: 'Task Monki restarted. Send this message when you are ready.' });
-          } else if (record.status === 'SENDING') {
-            const admitted = snapshot.runs.some((run) => run.id === record.runId);
-            Object.assign(record, record.mode === 'STEER'
-              ? { status: 'UNCERTAIN', detail: 'Task Monki closed while sending. Check the conversation before you send it again.' }
-              : { status: admitted ? 'SUBMITTED' : 'FAILED', detail: admitted ? undefined : 'Task Monki closed before this message was sent.' });
-          }
-        }
-      });
-    }
-  }
-
-  private async dispatchTaskQueue(runId: string): Promise<void> {
-    const run = await this.store.getRun(runId);
-    if (!run || !isImplementationRunMode(run.mode)) return;
-    const waiting = (await this.store.getTaskDetail(run.taskId)).taskInstructions.some((item) => item.status === 'QUEUED' && item.sourceRunId === runId);
-    if (!waiting) return;
-    try {
-      await this.withRuntimeOperation(async () => {
-        await this.withQueuedTaskAction(run.taskId, 'Queued instruction', async () => {
-          await this.ensurePostRunEvidence(runId);
-          const detail = await this.store.getTaskDetail(run.taskId);
-          const next = detail.taskInstructions.filter((item) => item.status === 'QUEUED' && item.sourceRunId === runId).sort((a, b) => a.order - b.order)[0];
-          if (!next) return;
-          const current = detail.runs.find((item) => item.id === runId);
-          if (!current || current.status !== 'COMPLETED' || !current.afterGitSnapshotId ||
-              current.recoveryState === 'REQUIRES_USER_ACTION' || next.sourceRunId !== runId ||
-              next.sessionId !== current.sessionId || next.iterationId !== detail.task.currentIterationId ||
-              next.worktreeId !== detail.task.currentWorktreeId || detail.task.currentRunId !== runId ||
-              getImplementationRetryReason(detail.task) || !['IN_PROGRESS', 'REVIEW'].includes(detail.task.workflowPhase) ||
-              detail.runs.some((item) =>
-                ACTIVE_AGENT_RUN_STATUSES.has(item.status) && runHoldsTaskWorktree(item, detail.taskInstructions)) ||
-              detail.interactionRequests.some((item) => ['PENDING', 'RESPONDING'].includes(item.status))) {
-            await this.holdTaskQueue(run.taskId, 'The run stopped. Send each message when you are ready.');
-            return;
-          }
-          const claimed = await this.claimInstruction(next, current, true);
-          await this.deliverInstruction(claimed, () => this.continueRunUnlocked({
-            taskId: run.taskId, runId, instruction: claimed.text
-          }, claimed.runId));
-        });
-      });
-    } catch (error) {
-      await this.holdTaskQueue(run.taskId, (error instanceof Error ? error.message : String(error))).catch(() => undefined);
-    }
-  }
-
+  /** Stops one run by its id, such as a review. A chat's turn stops with its chat (`stopChat`). */
   async cancelRun(input: CancelRunRequest): Promise<void> {
-    return this.withRuntimeOperation(async () => {
+    return this.withControlAction(async () => {
       const run = await this.store.getRun(input.runId);
       if (!run) return;
-      await this.holdTaskQueue(run.taskId, 'Stopped. Send each message when you are ready.');
-      const cancelCurrentRun = async () => {
-        const current = await this.store.getRun(input.runId);
-        if (!current || current.taskId !== run.taskId) return;
-        await this.agents.interruptRun(current.id);
-      };
-      const activeTaskAction = this.taskActionLocks.get(run.taskId);
-      if (
-        activeTaskAction &&
-        (run.status === 'QUEUED' || run.status === 'STARTING')
-      ) {
-        await cancelCurrentRun();
-        return;
-      }
-      return this.withTaskAction(run.taskId, 'Agent cancellation', async () => {
-        await cancelCurrentRun();
-      });
+      if (run.chatId && run.mode !== 'DESIGN') return this.chats.stop({ taskId: run.taskId, chatId: run.chatId });
+      return this.withRuntimeOperation(() => this.agents.interruptRun(run.id));
     });
-  }
-
-  async steerRun(input: SteerRunRequest): Promise<void> {
-    if (input.attachmentDraftId || input.attachmentIds?.length) throw new UserFacingError('Files cannot join a running response. Queue the message instead.');
-    return this.withTaskAction(input.taskId, 'Agent steering', () => this.withRuntimeOperation(async () => {
-      const id = input.clientMessageId ?? randomUUID();
-      const existing = await this.existingInstruction(id, input.taskId, input.instruction, 'STEER');
-      if (existing) {
-        if (existing.status === 'SUBMITTED') return;
-        throw new UserFacingError(existing.detail ?? 'It is not clear whether the agent got this. Check the conversation before you send it again.');
-      }
-      const { task, run } = await this.requireInstructionTarget(input.taskId, input.runId);
-      if (run.status !== 'RUNNING') throw new UserFacingError('The agent is no longer working.');
-      const snapshot = await this.store.snapshot();
-      const worktree = snapshot.worktrees.find((candidate) => candidate.id === run.worktreeId);
-      const record = await this.addInstruction(id, task, run, input.instruction, 'STEER', 'SENDING');
-      try {
-        await this.agents.steerRun(run.id, buildSteerInstruction({
-          instruction: record.text, worktreePath: worktree?.worktreePath
-        }), id);
-      } catch (error) {
-        await this.setInstructionReceipt(record, error instanceof AgentMutationAmbiguousError ? 'UNCERTAIN' : 'FAILED',
-          error instanceof Error ? error.message : String(error));
-        if (error instanceof AgentMutationAmbiguousError) await this.holdTaskQueue(task.id, 'The message may not have arrived.');
-        throw error;
-      }
-      await this.setInstructionReceipt(record, 'SUBMITTED');
-    }));
   }
 
   /**
@@ -4170,11 +3785,11 @@ export class TaskManagerService {
    */
   private async reviewRound(taskId: string, reviewRunId: string): Promise<{ record: ReviewRequestRecord; answers: ReviewResponseAnswer[] } | undefined> {
     const detail = await this.store.getTaskDetail(taskId);
-    const instruction = latestReviewRequest(detail.taskInstructions, reviewRunId);
-    if (!instruction?.reviewRequest) return undefined;
-    const run = detail.runs.find((candidate) => candidate.id === instruction.runId);
+    const message = latestReviewRequest(detail.chatMessages, reviewRunId);
+    if (!message?.reviewRequest) return undefined;
+    const run = detail.runs.find((candidate) => candidate.id === message.runId);
     const reply = run?.status === 'COMPLETED' ? await runReplyText(run, (id) => this.agentRuntimeStore.readArtifact(id)) : '';
-    return { record: instruction.reviewRequest, answers: reply ? parseReviewResponse(reply, instruction.reviewRequest).answers : [] };
+    return { record: message.reviewRequest, answers: reply ? parseReviewResponse(reply, message.reviewRequest).answers : [] };
   }
 
   /**
@@ -4191,223 +3806,11 @@ export class TaskManagerService {
       const { task } = detail;
       const run = detail.runs.find((candidate) => candidate.id === task.currentRunId);
       if (task.kind !== 'NORMAL' || !run || ACTIVE_AGENT_RUN_STATUSES.has(run.status)) return;
-      if (await this.leavesSession(run.sessionId, followUpSettings(task, run, undefined, false))) return;
+      const chat = await this.store.getChat(task.id);
+      const next = chat?.settings ?? task.agentSettings;
+      if (chat?.fresh || (next?.runtimeId ?? run.runtimeId) !== run.runtimeId || await this.leavesSession(run.sessionId, followUpSettings(task, run, next, false))) return;
       await this.agents.warmSession(run.runtimeId, run.sessionId);
     })).catch((error: unknown) => this.log?.(`Warming task ${input.taskId}'s agent did not finish: ${error instanceof Error ? error.message : String(error)}`));
-  }
-
-  async continueRun(input: ContinueRunRequest): Promise<TurnReceipt> {
-    return this.withAdmittedTurn(input.taskId, 'Agent follow-up', (admit) => this.withRuntimeOperation(() =>
-      this.submitAuthoredTurn(input, 'FOLLOW_UP', (runId) => this.continueRunUnlocked(input, runId), admit)));
-  }
-
-  private async continueRunUnlocked(input: ContinueRunRequest, reservedRunId?: string): Promise<RunRecord> {
-    await this.assertAgentRuntimeAvailable();
-    await this.awaitPostRunEvidence(input.runId);
-    const { task, run, iteration, worktree } = await this.requireContinuationContext(
-      input.taskId,
-      input.runId
-    );
-    this.assertNormalTask(task, 'Agent follow-up');
-    this.assertRuntimeEnabled(task.runtimeId);
-    const snapshot = await this.store.snapshot();
-    assertContinuable(run);
-    this.assertNoActiveTaskRun(snapshot, task.id, 'starting follow-up work', {
-      exceptRunId: run.id
-    });
-    const gitSnapshot = await this.refreshEvidenceInternal({ taskId: task.id });
-    const settings = followUpSettings(task, run, input.settings, false);
-    const handoff = await this.leavesSession(run.sessionId, settings);
-    const userContext = await readTaskUserContext(this.store, task.id);
-    const prompt = handoff
-      ? buildHandoffPrompt({
-        task, worktree, gitSnapshot, evidence: await readHandoffEvidence(this.store, task, worktree, gitSnapshot), instruction: input.instruction, userContext
-      })
-      : buildContinuationPrompt({ userContext, task, worktree, run, gitSnapshot, instruction: input.instruction });
-    assertCompleteRunPrompt(prompt);
-    await this.agents.resolveRecoveryRunForReplacement(run.id);
-    return this.agents.startTurn({
-      runId: reservedRunId,
-      task,
-      iteration,
-      worktree,
-      ...(handoff ? { freshSession: true } : { sessionId: run.sessionId }),
-      mode: 'FOLLOW_UP',
-      prompt,
-      settings,
-      generationKey: gitSnapshot.dirtyFingerprint,
-      beforeGitSnapshotId: gitSnapshot.id,
-      continuedFromRunId: run.id
-    });
-  }
-
-  async retryRun(input: RetryRunRequest): Promise<TurnReceipt> {
-    if (input.strategy === 'FORK' && (input.attachmentDraftId || input.attachmentIds?.length)) throw new UserFacingError('Send these files in a message first.');
-    return this.withAdmittedTurn(input.taskId, 'Agent retry', (admit) => this.withRuntimeOperation(async () => {
-      if (input.strategy === 'FORK') {
-        await this.holdTaskQueue(input.taskId, 'A fork was started. Check the queued messages.');
-        return this.retryRunUnlocked(input);
-      }
-      return this.submitAuthoredTurn(input, 'RETRY', (runId) => this.retryRunUnlocked(input, runId), admit);
-    }));
-  }
-
-  private async retryRunUnlocked(input: RetryRunRequest, reservedRunId?: string): Promise<RunRecord> {
-    await this.assertAgentRuntimeAvailable();
-    await this.awaitPostRunEvidence(input.runId);
-    const { task, run, iteration, worktree } = await this.requireContinuationContext(
-      input.taskId,
-      input.runId
-    );
-    this.assertNormalTask(task, 'Agent retry');
-    this.assertRuntimeEnabled(task.runtimeId);
-    const snapshot = await this.store.snapshot();
-    this.assertNoActiveTaskRun(snapshot, task.id, 'retrying agent work', {
-      exceptRunId: run.id
-    });
-    if (input.strategy === 'FORK') {
-      assertForkable(run);
-      await this.agents.resolveRecoveryRunForReplacement(run.id);
-      return this.startForkedAlternative({
-        sourceTaskId: task.id,
-        sourceRun: run,
-        sourceWorktree: worktree,
-        instruction: input.instruction,
-        settings: input.settings
-      });
-    }
-    assertRetryable(run, Boolean(getImplementationRetryReason(task)));
-    const gitSnapshot = await this.refreshEvidenceInternal({ taskId: task.id });
-    const settings = followUpSettings(task, run, input.settings, false);
-    const handoff = await this.leavesSession(run.sessionId, settings);
-    const userContext = await readTaskUserContext(this.store, task.id);
-    // A retry's guidance is its message.
-    const prompt = handoff
-      ? buildHandoffPrompt({
-        task, worktree, gitSnapshot, evidence: await readHandoffEvidence(this.store, task, worktree, gitSnapshot), instruction: input.instruction, userContext
-      })
-      : buildRetryPrompt({ userContext, task, worktree, run, gitSnapshot, instruction: input.instruction });
-    assertCompleteRunPrompt(prompt);
-    await this.agents.resolveRecoveryRunForReplacement(run.id);
-    return this.agents.startTurn({
-      runId: reservedRunId,
-      task,
-      iteration,
-      worktree,
-      ...(handoff ? { freshSession: true } : { sessionId: run.sessionId }),
-      mode: 'RETRY',
-      prompt,
-      settings,
-      generationKey: gitSnapshot.dirtyFingerprint,
-      beforeGitSnapshotId: gitSnapshot.id,
-      retryOfRunId: run.id
-    });
-  }
-
-  private async submitAuthoredTurn(input: ContinueRunRequest, mode: 'FOLLOW_UP' | 'RETRY',
-    start: (reservedRunId?: string) => Promise<RunRecord>, admit: (receipt: TurnReceipt) => void): Promise<RunRecord> {
-    const id = input.clientMessageId ?? randomUUID();
-    if ((input.attachmentDraftId || input.attachmentIds?.length) && !input.instruction?.trim()) throw new UserFacingError('Write a message to send with these files.');
-    if (input.reviewRequest !== undefined) {
-      if (mode !== 'FOLLOW_UP' || !input.instruction?.trim()) throw new Error('A review request is sent as a follow-up message.');
-      assertReviewRequestRecord(input.reviewRequest);
-    }
-    const existing = input.instruction?.trim()
-      ? await this.existingInstruction(id, input.taskId, input.instruction, mode, input)
-      : undefined;
-    if (existing && (existing.status !== 'FAILED' || (existing.runId && await this.store.getRun(existing.runId)))) {
-      return this.instructionRun(existing);
-    }
-    const { task, run } = await this.requireInstructionTarget(input.taskId, input.runId);
-    if (existing && (!existing.runId || existing.sourceRunId !== run.id || existing.sessionId !== run.sessionId ||
-        existing.iterationId !== task.currentIterationId || existing.worktreeId !== task.currentWorktreeId)) {
-      throw new UserFacingError('This message was for an earlier conversation. Write a new one.');
-    }
-    await this.holdTaskQueue(task.id, 'A new turn was requested. Send the other messages when you are ready.');
-    if (!input.instruction?.trim()) return start();
-    // A failed admission has no provider turn to replay; reuse its owned files and reserved run ID.
-    const record = existing ? await this.store.updateTaskInstructions(task.id, (records) => {
-      const current = records.find((item) => item.id === existing.id)!;
-      Object.assign(current, { status: 'SENDING', detail: undefined, updatedAt: new Date().toISOString() });
-      return current;
-    }) : await this.addInstruction(id, task, run, input.instruction, mode, 'SENDING', input, input.settings, input.reviewRequest);
-    // The message is the host's now: every client shows it while its turn starts, and its sender hears.
-    this.emitInstructionUpdate(task.id);
-    admit({ taskId: task.id, runId: record.runId! });
-    return this.deliverInstruction(record, () => start(record.runId));
-  }
-
-  private async startForkedAlternative(input: {
-    sourceTaskId: string;
-    sourceRun: RunRecord;
-    sourceWorktree: WorktreeRecord;
-    instruction?: string;
-    settings?: AgentExecutionSettings;
-  }): Promise<RunRecord> {
-    const sourceTask = await this.requireTask(input.sourceTaskId);
-    const alternativeNumber = (sourceTask.forkedAlternativeTaskIds?.length ?? 0) + 1;
-    const runtimeId = input.settings?.runtimeId ?? sourceTask.runtimeId;
-    this.assertRuntimeEnabled(runtimeId);
-    // An alternative continues the turn it forks, as a retry does: on that turn's model and effort.
-    const alternativeSettings: AgentExecutionSettings = {
-      ...followUpSettings(sourceTask, input.sourceRun, input.settings, false),
-      runtimeId
-    };
-    const adapter = this.runtimeRegistry.require(runtimeId);
-    await this.assertRuntimeAllowedInCurrentSurface(adapter);
-    const sourceAttachments = (await this.store.getTaskAttachments(sourceTask.id)).filter((attachment) =>
-      input.sourceRun.attachmentSelection.some((selected) => selected.attachmentId === attachment.id));
-    const resolvedAlternativeSettings = await prepareTaskCreationSettings(
-      adapter,
-      alternativeSettings,
-      sourceAttachments,
-      this.browserDevAgentBoundary
-    );
-    const alternativePrompt = buildForkAlternativeTaskPrompt({
-      userContext: await readTaskUserContext(this.store, sourceTask.id, { throughRunId: input.sourceRun.id }),
-      task: sourceTask,
-      run: input.sourceRun,
-      worktree: input.sourceWorktree,
-      instruction: input.instruction
-    });
-    assertCompleteRunPrompt(alternativePrompt);
-    const alternativeTask = await this.store.createForkedAlternativeTask({
-      title: `Alternative #${alternativeNumber}: ${sourceTask.title}`,
-      prompt: alternativePrompt,
-      repositoryId: sourceTask.repositoryId,
-      runtimeId,
-      agentSettings: resolvedAlternativeSettings,
-      sourceTaskId: sourceTask.id,
-      sourceRunId: input.sourceRun.id
-    });
-    try {
-      const spec = this.worktrees.buildSpecFromBase(alternativeTask, {
-        baseRef: input.sourceWorktree.baseRef,
-        baseSha: input.sourceWorktree.baseSha
-      });
-      const alternativeWorktree = await this.createAndPrepareWorktree(alternativeTask, spec);
-      return await this.startPreparedRun({
-        task: alternativeTask,
-        worktree: alternativeWorktree,
-        mode: 'IMPLEMENTATION',
-        settings: resolvedAlternativeSettings
-      });
-    } catch (error) {
-      await this.markForkedAlternativeSetupFailed(alternativeTask.id, error);
-      throw error;
-    }
-  }
-
-  private async markForkedAlternativeSetupFailed(
-    taskId: string,
-    error: unknown
-  ): Promise<void> {
-    const reason = `Fork alternative setup failed: ${error instanceof Error ? error.message : String(error)}`;
-    try {
-      await this.store.transitionTask(taskId, 'BLOCKED', reason);
-    } catch {
-      // Preserve the original setup failure for the caller.
-    }
   }
 
   /**
@@ -4572,10 +3975,6 @@ export class TaskManagerService {
         const runId = input.runId ?? task.currentRunId;
         if (runId) await this.ensurePostRunEvidence(runId);
         task = await this.requireTask(input.taskId);
-        const implementationRetryReason = getImplementationRetryReason(task);
-        if (implementationRetryReason) {
-          throw new UserFacingError(implementationRetryReason);
-        }
         const snapshot = await this.store.snapshot();
         this.assertNoActiveTaskRun(snapshot, task.id, 'starting a review');
         const run = runId ? await this.requireRunForTask(runId, task.id) : undefined;
@@ -4659,7 +4058,6 @@ export class TaskManagerService {
             tree: reviewedTree,
             index: changeIndex?.status === 'READY' ? { status: 'READY', files: changeIndex.files } : changeIndex ?? { status: 'UNAVAILABLE', reason: 'NOT_RECORDED' }
           });
-          await this.holdTaskQueue(task.id, 'The review started. Check the queued messages.');
           const previousReview = task.projection.agentReview;
           const previousRequest = previousReview?.runId ? await this.reviewRound(task.id, previousReview.runId) : undefined;
           return await this.agents.startReview({
@@ -4848,45 +4246,6 @@ export class TaskManagerService {
     return this.withTaskAction(input.taskId, 'Review answer decision', async () => {
       await this.requireNormalTask(input.taskId, 'Review answer decision');
       return this.reviews.decideRequestItem(input);
-    });
-  }
-
-  askSideQuestion(input: AskSideQuestionRequest): Promise<TaskInstruction> {
-    this.assertAgentProviderAvailable();
-    // A control action, not a task action: preparing a snapshot must not hold the task
-    // lock, so the implementation agent stays controllable meanwhile.
-    return this.withControlAction(async () => {
-      await this.requireNormalTask(input.taskId, 'Side question');
-      return this.sideQuestions.ask(input);
-    });
-  }
-
-  stopSideQuestion(input: StopSideQuestionRequest): Promise<void> {
-    return this.withControlAction(() => this.sideQuestions.stop(input));
-  }
-
-  endSideThread(input: EndSideThreadRequest): Promise<void> {
-    return this.withControlAction(() => this.sideQuestions.endThread(input));
-  }
-
-  /**
-   * A side question goes to the task's own runtime and model: the task settings with
-   * the latest implementation run's selection, made read-only with approval policy never.
-   */
-  private sideQuestionSettings(detail: TaskDetailSnapshot, choice?: SideQuestionModelChoice): AgentExecutionSettings {
-    // A chosen model answers on its own terms: nothing of the task's model carries over.
-    if (choice) return mergeRunSettings({ readOnly: true, settings: [choice] });
-    const latestImplementation = detail.runs
-      .filter((run) => isImplementationRunMode(run.mode) && run.runtimeId === detail.task.runtimeId)
-      .sort((left, right) => left.startedAt.localeCompare(right.startedAt))
-      .at(-1);
-    return mergeRunSettings({
-      readOnly: true,
-      settings: [
-        detail.task.agentSettings,
-        latestImplementation ? withoutConnection(latestImplementation.requestedSettings) : undefined,
-        { runtimeId: detail.task.runtimeId }
-      ]
     });
   }
 
@@ -5165,55 +4524,13 @@ export class TaskManagerService {
     return this.previewRecipeGenerator.get(input.taskId);
   }
 
-  sendPreviewAgentMessage(input: SendPreviewAgentMessageRequest): Promise<TaskInstruction> {
-    this.assertPreviewEnabled();
-    this.assertAgentProviderAvailable();
-    return this.withTaskAction(input.taskId, 'Preview agent message', () =>
-      this.withRuntimeOperation(async () => {
-        const task = await this.requireRepositoryPreviewTask(input.taskId, 'Preview agent');
-        // A Design turn edits the workspace the read-only analysis compares against.
-        if (task.kind === 'DESIGN' && designRunActive(task.currentRunId ? await this.store.getRun(task.currentRunId) : undefined)) {
-          throw new UserFacingError('Wait for the Design turn to finish.');
-        }
-        return this.previewAgent.send(input);
-      })
-    );
-  }
-
-  stopPreviewAgent(input: StopPreviewAgentRequest): Promise<void> {
-    this.assertPreviewEnabled();
-    return this.withTaskAction(input.taskId, 'Preview agent stop', () =>
-      this.withRuntimeOperation(() => this.previewAgent.stop(input.taskId))
-    );
-  }
-
-  /**
-   * Sends the next queued Preview message once its turn has ended. A turn that changed the
-   * worktree, or could not be checked, fails and holds the queue with the reason, as does
-   * any error here: no message waits behind a finished turn.
-   */
-  private async dispatchPreviewAgentQueue(runId: string): Promise<void> {
-    const run = await this.store.getRun(runId).catch(() => undefined);
-    if (!run || run.mode !== 'PREVIEW') return;
-    try {
-      await this.withRuntimeOperation(async () => {
-        await this.withQueuedTaskAction(run.taskId, 'Preview agent completion', async () => {
-          const integrityFailure = await this.agents.verifyPreviewRepositoryBoundary(runId);
-          if (integrityFailure) {
-            this.previewRecipeGenerator.discard(run.taskId);
-            this.events.emit({ type: 'preview.recipe-generation.updated', taskId: run.taskId,
-              payload: this.previewRecipeGenerator.get(run.taskId), at: new Date().toISOString() });
-            await this.previewAgent.hold(run.taskId, `${integrityFailure} Send each message when you are ready.`);
-          } else {
-            await this.previewAgent.dispatch(runId);
-          }
-          this.events.emit({ type: 'run.state.updated', taskId: run.taskId, runId, payload: {}, at: new Date().toISOString() });
-        });
-      });
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      await this.previewAgent.hold(run.taskId, `${reason} Send each message when you are ready.`).catch(() => undefined);
-    }
+  /** After a side chat's turn: what it read must be unchanged, or the turn failed and its proposal goes. */
+  private async settleSideChatTurn(run: RunRecord): Promise<void> {
+    const failure = await this.agents.verifySideChatFiles(run.id);
+    if (!failure || run.mode !== 'PREVIEW') return;
+    this.previewRecipeGenerator.discard(run.taskId);
+    this.events.emit({ type: 'preview.recipe-generation.updated', taskId: run.taskId,
+      payload: this.previewRecipeGenerator.get(run.taskId), at: new Date().toISOString() });
   }
 
   async validatePreviewRecipeDraft(
@@ -5236,7 +4553,7 @@ export class TaskManagerService {
         throw new UserFacingError('Wait for the Preview agent to finish before saving its proposal.');
       }
       const latest = previewRuns.sort((left, right) => right.startedAt.localeCompare(left.startedAt))[0];
-      if (latest) await this.agents.assertPreviewRepositoryUnchanged(latest.id);
+      if (latest) await this.agents.assertSideChatFilesUnchanged(latest.id);
       const context = await this.requirePreviewContext(input.taskId);
       const recipePath = await this.previewRecipeGenerator.writeAcceptedRecipe({
         taskId: input.taskId,
@@ -5457,7 +4774,6 @@ export class TaskManagerService {
   ): Promise<GitSnapshotRecord> {
     const task = await this.requireTaskWithPostRunEvidence(input.taskId);
     this.assertNormalTask(task, 'Delivery');
-    this.assertImplementationOutcomeReady(task);
     const snapshot = await this.store.snapshot();
     this.assertNoActiveTaskRun(snapshot, task.id, 'creating a delivery commit');
     const worktree = await this.requireWorktree(task);
@@ -5565,7 +4881,6 @@ export class TaskManagerService {
   private async publishBranchUnlocked(input: PublishBranchRequest, known?: PullRequestDelivery) {
     const task = await this.requireTaskWithPostRunEvidence(input.taskId);
     this.assertNormalTask(task, 'Delivery');
-    this.assertImplementationOutcomeReady(task);
     // A pull request task publishes only to its pull request's branch, through Push update.
     if (task.remoteSource?.kind === 'PULL_REQUEST') throw new UserFacingError('Use Push update to publish to the pull request.');
     const snapshot = await this.store.snapshot();
@@ -5666,7 +4981,6 @@ export class TaskManagerService {
   ): Promise<PullRequestSnapshotRecord> {
     const task = await this.requireTaskWithPostRunEvidence(input.taskId);
     this.assertNormalTask(task, 'Delivery');
-    this.assertImplementationOutcomeReady(task);
     if (task.remoteSource?.kind === 'PULL_REQUEST') return this.pushPullRequestUpdate(task);
     const activeSnapshot = await this.store.snapshot();
     this.assertNoActiveTaskRun(activeSnapshot, task.id, 'opening a pull request');
@@ -6122,8 +5436,7 @@ export class TaskManagerService {
         : await fetchedBranchTip(repository.path, remote, latest.baseRefName).catch(() => undefined);
       // The worktree's own work goes in first, committed as Push update commits it, so the merge holds it.
       if (before.stagedCount || before.unstagedCount || before.untrackedCount) {
-        this.assertImplementationOutcomeReady(task);
-        await this.commitWorktree(task, worktree, 'TASK');
+            await this.commitWorktree(task, worktree, 'TASK');
       }
       const options = await this.commitOptions(task, worktree);
       // What is merged is recorded first: Push update finishes a merge Git stops on, and reads this
@@ -6294,13 +5607,7 @@ export class TaskManagerService {
       }
       const snapshot = await this.store.snapshot();
       this.assertNoActiveTaskRun(snapshot, task.id, 'changing this task');
-      if (
-        input.toPhase === 'ARCHIVED' &&
-        snapshot.runs.some((run) =>
-          run.taskId === task.id && run.mode === 'SIDE_QUESTION' && ACTIVE_AGENT_RUN_STATUSES.has(run.status))
-      ) {
-        throw new UserFacingError('Wait for the answer in Ask, or stop it, before archiving this task.');
-      }
+      if (input.toPhase === 'ARCHIVED') await this.stopSideChats(snapshot, task.id);
       const latestGit = snapshot.gitSnapshots
         .filter((candidate) => candidate.taskId === task.id && candidate.iterationId === task.currentIterationId)
         .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))[0];
@@ -6322,6 +5629,7 @@ export class TaskManagerService {
         worktreeOwnership: currentWorktree?.ownership,
         currentRun,
         hasGitSnapshot: Boolean(latestGit),
+        ...(latestGit ? { hasTaskChanges: latestGit.committedDiffFileCount + latestGit.workingDiffFileCount > 0 } : {}),
         gitStatus: latestGit?.status ?? task.projection.git,
         gitHeadSha: latestGit?.headSha,
         gitDirtyFingerprint: latestGit?.dirtyFingerprint,
@@ -6340,17 +5648,22 @@ export class TaskManagerService {
         throw new UserFacingError(blockedReason);
       }
 
-      await this.holdTaskQueue(task.id, 'The task moved on. Check the queued messages.');
       const transitioned = await this.store.transitionTask(task.id, input.toPhase, GUARDED_TRANSITION_REASON);
       if (input.toPhase === 'ARCHIVED') {
         await this.stopArchivedTaskWork(task, currentWorktree);
         // Startup and shutdown sweeps retry a removal that fails here.
-        await this.sideQuestions.removeTask(task.id).catch(() => undefined);
+        await this.snapshots.remove(task.id).catch(() => undefined);
       }
       // Whoever follows the task hears that it moved, as another window does.
       this.events.emit({ type: 'task.updated', taskId: task.id, payload: transitioned, at: new Date().toISOString() });
       return transitioned;
     });
+  }
+
+  /** Ends the turns of a task's side chats, which hold nothing of the task. */
+  private async stopSideChats(snapshot: TaskSnapshot, taskId: string): Promise<void> {
+    const working = snapshot.runs.filter((run) => run.taskId === taskId && isSideChatMode(run.mode) && ACTIVE_AGENT_RUN_STATUSES.has(run.status));
+    await Promise.all(working.map((run) => this.chats.stop({ taskId, chatId: run.chatId! })));
   }
 
   /**
@@ -6405,7 +5718,7 @@ export class TaskManagerService {
         this.previewRecipeGenerator.clearTask(task.id);
         await this.agents.releaseTask(task.id);
         // Startup and shutdown sweeps retry a removal that fails here.
-        await this.sideQuestions.removeTask(task.id).catch(() => undefined);
+        await this.snapshots.remove(task.id).catch(() => undefined);
         // The code its reviews read goes with the task.
         for (const repositoryId of new Set(snapshot.worktrees.filter((worktree) => worktree.taskId === task.id).map((worktree) => worktree.repositoryId))) {
           const repository = snapshot.repositories.find((candidate) => candidate.id === repositoryId);
@@ -6559,10 +5872,11 @@ export class TaskManagerService {
     const run = await this.store.getRun(runId);
     if (
       !run ||
-      !['IMPLEMENTATION', 'FOLLOW_UP', 'RETRY', 'REVIEW', 'DESIGN'].includes(run.mode)
+      !['IMPLEMENTATION', 'FOLLOW_UP', 'REVIEW', 'DESIGN'].includes(run.mode)
     ) {
       return;
     }
+    if (isImplementationRunMode(run.mode)) await this.turnChanges.settle(run.id);
     const snapshot = await this.refreshEvidenceInternal({ taskId: run.taskId });
     await this.taskRuntime.updateRun(
       run.id,
@@ -6578,9 +5892,9 @@ export class TaskManagerService {
   /** A finished reply to a review request, with the items whose answer the agent left to the person. */
   private async recordReviewRequestAnswer(run: RunRecord): Promise<void> {
     const detail = await this.store.getTaskDetail(run.taskId);
-    const instruction = detail.taskInstructions.find((item) => item.runId === run.id && item.reviewRequest);
-    const request = instruction?.reviewRequest;
-    if (!instruction || !request?.reviewRunId) return;
+    const message = detail.chatMessages.find((item) => item.runId === run.id && item.reviewRequest);
+    const request = message?.reviewRequest;
+    if (!message || !request?.reviewRunId) return;
     const completed = detail.runs.find((candidate) => candidate.id === run.id) ?? run;
     const reply = await runReplyText(completed, (id) => this.agentRuntimeStore.readArtifact(id));
     const { answers } = parseReviewResponse(reply, request);
@@ -6595,7 +5909,7 @@ export class TaskManagerService {
         source: 'provider',
         payload: {
           reviewRunId: request.reviewRunId,
-          instructionId: instruction.id,
+          messageId: message.id,
           needsDecision: answers.filter((answer) => answer.outcome === 'NEEDS_DECISION').length,
           decisionItems: answers.filter((answer) => answer.outcome === 'NEEDS_DECISION').map((answer) => answer.item)
         }
@@ -6605,8 +5919,8 @@ export class TaskManagerService {
 
   /**
    * Task Monki's Git outcome of a completed implementation turn, decided once from its post-run
-   * snapshot: the task enters Review, or stays In Progress blocked with its cause. A provider's
-   * completion leaves the phase alone, so a turn waits In Progress until this is recorded.
+   * snapshot: with changes against its base the task enters Review, without any it stays where it
+   * is. A provider's completion leaves the phase alone.
    */
   private async reconcileImplementationOutcome(
     run: RunRecord,
@@ -6629,41 +5943,45 @@ export class TaskManagerService {
   ): Promise<void> {
     const state = await this.store.snapshot();
     const task = state.tasks.find((candidate) => candidate.id === run.taskId);
-    if (!task || !awaitsImplementationOutcome(task, run)) {
+    if (!task || task.currentRunId !== run.id || run.status !== 'COMPLETED' ||
+        state.events.some((event) => event.runId === run.id && event.type === 'IMPLEMENTATION_OUTCOME_READY')) {
       return;
     }
-    const before = state.gitSnapshots.find(
-      (candidate) => candidate.id === run.beforeGitSnapshotId
-    );
-    if (!before) {
-      throw new Error(`Run ${run.id} is missing its pre-run Git evidence.`);
-    }
-    const blocker = implementationOutcomeBlocker(
-      before,
-      after,
-      state.interactionRequests.find((interaction) => isRejectedExecutionInteraction(interaction, run.id))
-    );
+    const before = state.gitSnapshots.find((candidate) => candidate.id === run.beforeGitSnapshotId);
+    if (!before) throw new Error(`Run ${run.id} is missing its pre-run Git evidence.`);
+    const turnChanged = before.headSha !== after.headSha || before.dirtyFingerprint !== after.dirtyFingerprint;
+    if (turnChanged) await this.recordTurnFilesChanged(run);
+    // A turn that only answered moves nothing: there is still nothing to review, or it was reviewable before.
+    const current = await this.requireTask(task.id);
+    if (current.workflowPhase !== 'IN_PROGRESS' || (after.committedDiffFileCount === 0 && after.workingDiffFileCount === 0)) return;
     await this.store.appendEvent(
       createDomainEvent({
-        type: blocker ? 'IMPLEMENTATION_OUTCOME_BLOCKED' : 'IMPLEMENTATION_OUTCOME_READY',
+        type: 'IMPLEMENTATION_OUTCOME_READY',
         taskId: task.id,
         iterationId: run.iterationId,
         runId: run.id,
         worktreeId: run.worktreeId,
         agentSessionId: run.sessionId,
         source: 'git',
-        payload: {
-          ...blocker,
-          beforeGitSnapshotId: before.id,
-          afterGitSnapshotId: after.id,
-          // Whether this turn changed the worktree, whatever the outcome: History names a turn by it.
-          turnChanged: before.headSha !== after.headSha || before.dirtyFingerprint !== after.dirtyFingerprint
-        }
+        // Whether this turn changed the worktree: History names a turn by it.
+        payload: { beforeGitSnapshotId: before.id, afterGitSnapshotId: after.id, turnChanged }
       })
     );
     // Every reader learns the phase the outcome set, whichever path decided it.
     const decided = await this.store.getTask(task.id);
     if (decided) this.events.emit({ type: 'task.updated', taskId: decided.id, payload: decided, at: new Date().toISOString() });
+  }
+
+  /** Work that was finished is worked on again: a turn changed its files. */
+  private async recordTurnFilesChanged(run: RunRecord): Promise<void> {
+    const task = await this.requireTask(run.taskId);
+    if (task.currentRunId !== run.id || !['REVIEW', 'IN_REVIEW', 'DONE'].includes(task.workflowPhase)) return;
+    await this.store.appendEvent(createDomainEvent({
+      type: 'TURN_FILES_CHANGED', taskId: task.id, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+      agentSessionId: run.sessionId, source: 'git', payload: {}
+    }));
+    const moved = await this.store.getTask(task.id);
+    if (moved) this.events.emit({ type: 'task.updated', taskId: moved.id, payload: moved, at: new Date().toISOString() });
   }
 
   private scheduleDeferredCodexRuntimeRestart(runId: string): void {
@@ -6709,7 +6027,17 @@ export class TaskManagerService {
       }
     })().catch(() => undefined);
     this.postRunEvidenceTasks.set(runId, pending);
-    void pending.then(() => this.dispatchTaskQueue(runId)).catch(() => undefined);
+    void pending.then(() => this.chatTurnEnded(runId)).catch((error: unknown) => this.log?.(`The chat of run ${runId} did not go on: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
+  /** Settles the messages of a turn that ended, and lets the chats that wait look again. */
+  private async chatTurnEnded(runId: string): Promise<void> {
+    const run = await this.store.getRun(runId);
+    if (!run || this.runtimeOperations.isClosing) return;
+    if (isSideChatMode(run.mode)) await this.settleSideChatTurn(run);
+    if (run.chatId && run.mode !== 'DESIGN') await this.chats.turnEnded((await this.store.getRun(runId)) ?? run, run.chatId);
+    // Its place is free, and a review that ended lets its task's chat go on.
+    await this.chats.pumpAll();
   }
 
   private async awaitPostRunEvidence(runId: string): Promise<void> {
@@ -6764,13 +6092,6 @@ export class TaskManagerService {
       task = await this.requireTask(taskId);
     }
     return task;
-  }
-
-  private assertImplementationOutcomeReady(task: Task): void {
-    const reason = getImplementationRetryReason(task);
-    if (reason) {
-      throw new UserFacingError(reason);
-    }
   }
 
   private async drainPostRunEvidence(): Promise<void> {
@@ -7315,36 +6636,6 @@ export class TaskManagerService {
     }
   }
 
-  /**
-   * A person's message as a task action: its caller hears once `admit` says the host holds the
-   * message, and its turn goes on starting under the task's lock, as background work the next action
-   * waits for. A start that fails lands on the message (`deliverInstruction`), not on the caller.
-   * Where nothing is admitted (Continue without words, a message already sent, a fork), the caller
-   * hears when the work ends.
-   */
-  private withAdmittedTurn(taskId: string, label: string,
-    work: (admit: (receipt: TurnReceipt) => void) => Promise<RunRecord>): Promise<TurnReceipt> {
-    return new Promise((resolve, reject) => {
-      let admitted = false;
-      this.withTaskAction(taskId, label, async (background) => {
-        await this.awaitAgentProgram(taskId);
-        return work((receipt) => {
-          admitted = true;
-          background();
-          resolve(receipt);
-        });
-      }).then((run) => resolve({ taskId: run.taskId, runId: run.id }), (error: unknown) => {
-        if (!admitted) reject(error);
-      });
-    });
-  }
-
-  /** Waits for the download of a connected agent whose program is missing: its restart needs the lock that the turn takes next. */
-  private async awaitAgentProgram(taskId: string, connectionId?: string): Promise<void> {
-    const task = await this.store.getTask(taskId);
-    if (task) await this.connections.awaitProgram(task.runtimeId, connectionId ?? task.agentSettings?.connectionId);
-  }
-
   /** A task action that waits for the task's current action instead of refusing. */
   private async withQueuedTaskAction<T>(
     taskId: string,
@@ -7433,22 +6724,19 @@ export class TaskManagerService {
     action: string,
     options: { exceptRunId?: string } = {}
   ): void {
-    // A side question that reads a snapshot leaves the live worktree to other work.
+    // A side chat reads a copy of the worktree, so it leaves the files to other work.
     const activeRun = snapshot.runs.find(
       (run) =>
         run.taskId === taskId &&
         run.id !== options.exceptRunId &&
         ACTIVE_AGENT_RUN_STATUSES.has(run.status) &&
-        runHoldsTaskWorktree(run, snapshot.taskInstructions)
+        !isSideChatMode(run.mode)
     );
     if (!activeRun) {
       return;
     }
     if (activeRun.mode === 'REVIEW') {
       throw new UserFacingError(`Wait for the agent review to finish before ${action}.`);
-    }
-    if (activeRun.mode === 'SIDE_QUESTION') {
-      throw new UserFacingError(`Wait for the answer in Ask, or stop it, before ${action}.`);
     }
     throw new UserFacingError(`Stop or let the active agent run finish before ${action}.`);
   }
@@ -7959,36 +7247,15 @@ async function validFolder(folderPath: string): Promise<RepositoryPreflight> {
   return preflight;
 }
 
-/**
- * Why a completed implementation turn is not ready for review, by Task Monki's own Git evidence:
- * a worktree with no change against its base has nothing to review, whatever the agent said;
- * a run that changed nothing after a refused command did not do its work.
- */
-function implementationOutcomeBlocker(
-  before: GitSnapshotRecord,
-  after: GitSnapshotRecord,
-  rejectedExecution: InteractionRequestRecord | undefined
-): { reason: string; cause: ImplementationRetryCause } | undefined {
-  if (rejectedExecution && before.headSha === after.headSha && before.dirtyFingerprint === after.dirtyFingerprint) {
-    const outcome = rejectedExecution.status === 'CANCELED' ? 'canceled' : 'declined';
-    return {
-      reason: `A command was ${outcome}, and no files changed.`,
-      cause: 'EXECUTION_REFUSED'
-    };
+/** What holds the waiting messages of a chat whose turn ended badly. */
+function chatPauseAfter(run: RunRecord): Omit<ChatPause, 'at'> {
+  const failure = turnFailure(run);
+  const words = failure?.detail ? { detail: failure.detail } : {};
+  switch (failure?.cause) {
+    case 'STOPPED': return { cause: 'STOPPED' };
+    case 'LIMIT': return { cause: 'LIMIT', ...words, ...(failure.until ? { until: failure.until } : {}) };
+    case 'SIGNED_OUT': return { cause: 'SIGNED_OUT', ...words };
+    case 'APP_CLOSED': return { cause: 'APP_CLOSED' };
+    default: return { cause: 'FAILED', ...words };
   }
-  return after.committedDiffFileCount === 0 && after.workingDiffFileCount === 0
-    ? { reason: 'The agent finished without changing any files.', cause: 'NO_CHANGE' }
-    : undefined;
-}
-
-/**
- * A completed current implementation turn whose Git outcome is not recorded yet: its task is still
- * In Progress and not blocked. Its post-run capture is pending, failed, or was cut short by a stop.
- */
-function awaitsImplementationOutcome(task: Task, run: Pick<RunRecord, 'id' | 'mode' | 'status'>): boolean {
-  return task.currentRunId === run.id &&
-    isImplementationRunMode(run.mode) &&
-    run.status === 'COMPLETED' &&
-    task.workflowPhase === 'IN_PROGRESS' &&
-    !getImplementationRetryReason(task);
 }

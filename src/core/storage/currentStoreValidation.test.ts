@@ -94,7 +94,7 @@ describe('validateCurrentStoreRecords', () => {
 
   it('accepts durable decisions on the agent\'s answers and rejects decisions outside their contract', () => {
     const reviewRunId = randomUUID();
-    const accept = { id: randomUUID(), reviewRunId, instructionId: randomUUID(), item: 2, kind: 'ACCEPT' as const, createdAt: NOW };
+    const accept = { id: randomUUID(), reviewRunId, messageId: randomUUID(), item: 2, kind: 'ACCEPT' as const, createdAt: NOW };
     const withDecisions = (decisions: unknown[]) => {
       const task = validTask();
       task.projection.agentReview = { status: 'STALE', runId: reviewRunId, requestItemDecisions: decisions as never };
@@ -108,7 +108,7 @@ describe('validateCurrentStoreRecords', () => {
       { ...accept, kind: 'DONE' },
       { ...accept, item: 0 },
       { ...accept, item: 101 },
-      { ...accept, instructionId: 'request' },
+      { ...accept, messageId: 'request' },
       { ...accept, note: 'A decision takes no note.' }
     ]) {
       expect(() => validateCurrentStoreRecords(withDecisions([malformed]))).toThrow('tasks.projection contains a malformed record');
@@ -122,8 +122,8 @@ describe('validateCurrentStoreRecords', () => {
       state.tasks[0]!.projection.agentReview = { status: 'STALE', runId: reviewRunId, requestAnswer: requestAnswer as never };
       return state;
     };
-    expect(() => validateCurrentStoreRecords(withAnswer({ awaitingDecision: true, instructionId: accept.instructionId, decisionItems: [2] }))).not.toThrow();
-    expect(() => validateCurrentStoreRecords(withAnswer({ awaitingDecision: true, instructionId: accept.instructionId })))
+    expect(() => validateCurrentStoreRecords(withAnswer({ awaitingDecision: true, messageId: accept.messageId, decisionItems: [2] }))).not.toThrow();
+    expect(() => validateCurrentStoreRecords(withAnswer({ awaitingDecision: true, messageId: accept.messageId })))
       .toThrow('tasks.projection contains a malformed record');
 
     const eventState = createEmptyState();

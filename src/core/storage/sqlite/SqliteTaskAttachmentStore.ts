@@ -579,7 +579,7 @@ export function deleteUnownedDraftAttachments(transaction: AppDatabaseTransactio
       `SELECT id FROM attachment_drafts WHERE id = ?
          AND NOT EXISTS (SELECT 1 FROM discourse_drafts WHERE json_extract(payload_json, '$.attachmentDraftId') = ?)
          AND NOT EXISTS (SELECT 1 FROM design_drafts WHERE attachment_draft_id = ?)
-         AND NOT EXISTS (SELECT 1 FROM tasks WHERE json_extract(payload_json, '$.agentAttachmentDraftId') = ?)`,
+         AND NOT EXISTS (SELECT 1 FROM chats WHERE json_extract(payload_json, '$.draftAttachmentId') = ?)`,
       [draftId, draftId, draftId, draftId]
     );
     return unowned ? deleteAttachmentDraftRecords(transaction, draftId) : [];
