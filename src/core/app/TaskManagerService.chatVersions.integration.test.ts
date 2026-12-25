@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
+import type { CreateAgentSession, ForkAgentSession } from '../agent/AgentRuntimeAdapter';
 import type { ChatLinks } from '../chat/ChatLinks';
 
 const scenarios = new TaskMonkiScenarioRegistry();
@@ -35,8 +36,17 @@ async function scenario() {
   const links = () => (s.service as unknown as { chatLinks: ChatLinks }).chatLinks;
   const tool = async (runId: string, name: string, input: unknown) =>
     (await links().handlers().find((handler) => handler.definition.name === name)!.call({ runId, arguments: input })).text;
-  return { ...s, worked, links, tool };
+  /** An agent that copies its own sessions, as some do. */
+  const copies = () => {
+    const forkSession = vi.fn((input: ForkAgentSession) => s.agent.createSession(input as unknown as CreateAgentSession));
+    Object.assign(s.agent, { forkSession });
+    return forkSession;
+  };
+  return { ...s, worked, links, tool, copies };
 }
+type Worked = Awaited<ReturnType<Awaited<ReturnType<typeof scenario>>['worked']>>;
+/** The words that stand in the chat, in the order they were written. */
+const standing = async (chat: Worked) => (await chat.detail()).chatMessages.filter((message) => !message.setAside).sort((left, right) => left.order - right.order).map((message) => message.text);
 
 describe('Going back in a chat', () => {
   it('starts again from an old message with the files of that time, and returns to the newer version with nothing lost', async () => {
@@ -92,6 +102,96 @@ describe('Going back in a chat', () => {
     expect(prompt).not.toContain('Write two.');
     expect(await chat.read('a.txt')).toBe('two\n');
   }, TIMEOUT);
+
+  it('begins a branch again at the answer it came from, and goes on alone where that chat is gone', async () => {
+    const s = await scenario();
+    const chat = await s.worked('Write one.', 'a.txt', 'one\n');
+    const [first, second] = [await s.service.branchChat({ taskId: chat.task.id, runId: chat.run.id }), await s.service.branchChat({ taskId: chat.task.id, runId: chat.run.id })];
+    const run = await sendTurn(s.service, { taskId: first.taskId, text: 'Write another two.' });
+    await s.completeRun(run.id);
+    await s.waitForSnapshot((state) => Boolean(state.runs.find((candidate) => candidate.id === run.id)?.afterGitSnapshotId));
+    const opened = (await s.store.getTaskDetail(first.taskId)).chatMessages[0]!;
+    const id = randomUUID();
+    await s.service.goBackInChat({ taskId: first.taskId, messageId: opened.id, id, text: 'Write a third.', restoreFiles: false });
+    await settledMessage(s.service, first.taskId, id);
+    const prompt = s.agent.startedTurns.at(-1)!.prompt;
+    expect(prompt).toContain('Write one.');
+    expect(prompt).not.toContain('Write another two.');
+
+    await s.service.deleteTask({ taskId: chat.task.id, removeWorktree: false });
+    const alone = await sendTurn(s.service, { taskId: second.taskId, text: 'Go on.' });
+    expect(alone.status).not.toBe('FAILED');
+    expect(s.agent.startedTurns.at(-1)!.prompt).toContain('which is gone with its words');
+  }, TIMEOUT);
+
+  it('ends the copied memory with the last turn that the agent had, not with a start that failed', async () => {
+    const s = await scenario();
+    const chat = await s.worked('Write one.', 'a.txt', 'one\n');
+    vi.spyOn(s.agent, 'startTurn').mockRejectedValueOnce(new Error('It broke.'));
+    const failed = await s.service.sendChatMessage({ taskId: chat.task.id, id: randomUUID(), text: 'Write two.' });
+    expect((await settledMessage(s.service, chat.task.id, failed.id)).state).toBe('NOT_SENT');
+    await s.service.resendChatMessage({ taskId: chat.task.id, id: failed.id });
+    const sent = await settledMessage(s.service, chat.task.id, failed.id);
+    expect(sent.state).toBe('READ');
+    await s.completeRun(sent.runId!);
+    await s.waitForSnapshot((state) => Boolean(state.runs.find((candidate) => candidate.id === sent.runId)?.afterGitSnapshotId));
+    const forkSession = s.copies();
+    const id = randomUUID();
+    await s.service.goBackInChat({ taskId: chat.task.id, messageId: failed.id, id, text: 'Write zwei.', restoreFiles: false });
+    await settledMessage(s.service, chat.task.id, id);
+    expect(forkSession).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ throughProviderTurnId: chat.run.providerTurnId }));
+  }, TIMEOUT);
+
+  it('follows the turns, whichever message was written first', async () => {
+    const s = await scenario();
+    const chat = await s.worked('Write one.', 'a.txt', 'one\n');
+    const running = await sendTurn(s.service, { taskId: chat.task.id, text: 'Write two.' });
+    const later = await s.service.sendChatMessage({ taskId: chat.task.id, id: randomUUID(), text: 'Then lint.', delivery: 'AFTER_TURN' });
+    await s.service.stopChat({ taskId: chat.task.id });
+    await s.waitForSnapshot((state) => state.runs.find((run) => run.id === running.id)!.status === 'INTERRUPTED');
+    const instead = await chat.turn('Write three.');
+    await s.service.resumeChat({ taskId: chat.task.id });
+    await s.completeRun((await settledMessage(s.service, chat.task.id, later.id)).runId!);
+    const messageOf = async (runId: string) => (await chat.detail()).chatMessages.find((message) => message.runId === runId)!;
+    // "Then lint." was written before "Write three." and ran after it, so it goes with it.
+    const from = await messageOf(instead.id);
+    expect((await s.service.previewGoingBack({ taskId: chat.task.id, messageId: from.id })).messages).toBe(2);
+    const id = randomUUID();
+    await s.service.goBackInChat({ taskId: chat.task.id, messageId: from.id, id, text: 'Write drei.', restoreFiles: false });
+    await settledMessage(s.service, chat.task.id, id);
+    expect(await standing(chat)).toEqual(['Write one.', 'Write two.', 'Write drei.']);
+  }, TIMEOUT);
+
+  it('brings an older version back as it stood, with what was held in it, whatever was left since', async () => {
+    const s = await scenario();
+    const chat = await s.worked('One.', 'a.txt', 'one\n');
+    const two = await chat.turn('Two.');
+    await chat.turn('Three.');
+    const four = await chat.turn('Four.');
+    const waiting = await s.service.sendChatMessage({ taskId: chat.task.id, id: randomUUID(), text: 'Five.' });
+    await settledMessage(s.service, chat.task.id, waiting.id);
+    const held = await s.service.sendChatMessage({ taskId: chat.task.id, id: randomUUID(), text: 'Six.', delivery: 'AFTER_TURN' });
+    await s.service.stopChat({ taskId: chat.task.id });
+    const back = async (runId: string, text: string) => {
+      const message = (await chat.detail()).chatMessages.find((item) => item.runId === runId && !item.joined)!;
+      const id = randomUUID();
+      await s.service.goBackInChat({ taskId: chat.task.id, messageId: message.id, id, text, restoreFiles: false });
+      const sent = await settledMessage(s.service, chat.task.id, id);
+      await s.completeRun(sent.runId!);
+      await s.waitForSnapshot((state) => Boolean(state.runs.find((run) => run.id === sent.runId)?.afterGitSnapshotId));
+    };
+    await back(four.id, 'Vier.');
+    await back(two.id, 'Zwei.');
+    expect(await standing(chat)).toEqual(['One.', 'Zwei.']);
+    const [first] = (await chat.detail()).chats.find((item) => item.id === chat.task.id)!.versions!;
+    await s.service.returnToChatVersion({ taskId: chat.task.id, version: first!.id });
+    expect(await standing(chat)).toEqual(['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.']);
+    // It waits for Resume as it did, also when another chat makes this one look again.
+    await s.service.updateAppSettings({ concurrentAgents: 5 });
+    const detail = await chat.detail();
+    expect(detail.chatMessages.find((message) => message.id === held.id)).toMatchObject({ state: 'WAITING', held: true });
+    expect(detail.chats.find((item) => item.id === chat.task.id)!.pause).toMatchObject({ cause: 'STOPPED' });
+  }, TIMEOUT);
 });
 
 describe('A chat without a task', () => {
@@ -116,6 +216,22 @@ describe('A chat without a task', () => {
     const next = await sendTurn(s.service, { taskId, text: 'Do it.' });
     expect(next.worktreeId).toBe(worktree.id);
     expect(s.agent.startedTurns.at(-1)!.prompt).toContain('How does sync work?');
+    expect(s.agent.startedTurns.at(-1)!.prompt).toContain('This chat has a task now');
+  }, TIMEOUT);
+
+  it('tells an agent that remembers the chat where its new folder is', async () => {
+    const s = await scenario();
+    s.copies();
+    const id = randomUUID();
+    const { taskId } = await s.service.startTalk({ repositoryId: s.repositoryId, id, text: 'How does sync work?' });
+    await s.completeRun((await settledMessage(s.service, taskId, id)).runId!);
+    await s.service.makeTalkTask({ taskId });
+    await sendTurn(s.service, { taskId, text: 'Do it.' });
+    const worktree = (await s.store.getCurrentWorktree(taskId))!;
+    const prompt = s.agent.startedTurns.at(-1)!.prompt;
+    expect(prompt).toContain('This chat has a task now, so you can change files.');
+    expect(prompt).toContain(worktree.worktreePath);
+    expect(prompt).not.toContain('went back');
   }, TIMEOUT);
 });
 

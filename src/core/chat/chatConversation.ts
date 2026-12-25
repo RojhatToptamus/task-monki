@@ -1,4 +1,5 @@
 import type { AgentUserInputRequest } from '../../shared/agent';
+import { isTurnUnderWay } from '../../shared/chat';
 import type { RunRecord, TaskDetailSnapshot } from '../../shared/contracts';
 import { HANDOVER_COMMIT_LIMIT, type HandoverConversation, type HandoverFacts } from './chatPrompts';
 import { listTaskCommits } from '../git/TaskCommits';
@@ -46,8 +47,10 @@ export async function readChatConversation(
 
 /** A chat's turns, oldest first, without those that were set aside by going back. */
 export function chatRuns(detail: Pick<TaskDetailSnapshot, 'runs' | 'chatMessages'>, chatId: string): RunRecord[] {
+  // A start that failed before its agent had the words left nothing in any memory.
+  const reached = (run: RunRecord) => Boolean(run.providerTurnId) || isTurnUnderWay(run.status);
   const aside = new Set(detail.chatMessages.filter((message) => message.chatId === chatId && message.setAside && message.runId).map((message) => message.runId));
-  return detail.runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT' && run.mode !== 'COMPACTION' && !aside.has(run.id))
+  return detail.runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT' && run.mode !== 'COMPACTION' && !aside.has(run.id) && reached(run))
     .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
 }
 

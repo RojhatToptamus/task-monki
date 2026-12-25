@@ -82,15 +82,31 @@ export interface ChatTurnsOptions {
   pauseAfter(run: RunRecord): Omit<ChatPause, 'at'>;
 }
 
+/** How a session begins that is not the one of the chat's last turn. */
+type Beginning = 'NEW' | 'WENT_BACK' | 'BECAME_TASK' | 'BRANCHED' | 'BRANCH_ALONE';
+
+const WHY: Readonly<Record<Beginning, string>> = {
+  NEW: 'This chat goes on in a new session. You had it before, without its memory now.',
+  WENT_BACK: 'The person went back to this place in the chat. You go on from here, without what came after it.',
+  BECAME_TASK: 'This chat has a task now, with a branch and files of its own. You go on from here.',
+  BRANCHED: 'This chat was branched from another one and goes on by itself, with its own branch and files.',
+  BRANCH_ALONE: 'This chat was branched from another one, which is gone with its words. It goes on by itself, with its own branch and files.'
+};
+
 /** What an agent whose memory was copied cannot know: where it works now, and that the files moved on without it. */
-function copyPlace(worktree: Pick<WorktreeRecord, 'worktreePath' | 'branchName'>, sameChat: boolean): string {
-  return sameChat
-    ? appBlock('The person went back to this place in the chat, and what came after it is gone. Files can differ from what you saw: read a file again before you change it.')
-    : appBlock(
-      'This chat was branched from the one that you remember, and goes on by itself.',
-      `Your folder is now ${worktree.worktreePath}, on the branch ${worktree.branchName}. It holds the files as they were at your last answer.`,
-      'Read and change files only there. The folder that you worked in before belongs to the other chat.'
-    );
+function copyPlace(worktree: Pick<WorktreeRecord, 'worktreePath' | 'branchName'>, beginning: Beginning): string {
+  if (beginning === 'WENT_BACK') {
+    return appBlock('The person went back to this place in the chat, and what came after it is gone. Files can differ from what you saw: read a file again before you change it.');
+  }
+  const folder = `Your folder is now ${worktree.worktreePath}, on the branch ${worktree.branchName}.`;
+  return beginning === 'BECAME_TASK' ? appBlock(
+    'This chat has a task now, so you can change files.', folder,
+    'Read and change files only there. The folder that you read before is the person\'s own.'
+  ) : appBlock(
+    'This chat was branched from the one that you remember, and goes on by itself.',
+    `${folder} It holds the files as they were at your last answer.`,
+    'Read and change files only there. The folder that you worked in before belongs to the other chat.'
+  );
 }
 
 const STOP_WAIT_MS = 30_000;
@@ -115,9 +131,10 @@ export class ChatTurns implements ChatTurnPort {
 
   async state(chat: Chat): Promise<ChatTurnState> {
     const work = await this.options.store.readChatWork(chat.taskId, chat.id);
-    const { turn } = work;
+    const { turn, ended } = work;
     return {
       ...(turn ? { turn } : {}),
+      ...(ended ? { ended } : {}),
       asks: work.asks,
       takesNextStep: Boolean(turn) && chat.kind !== 'PREVIEW' && await this.options.agents.takesNextStep(turn!) &&
         !choiceMoved(chat.settings, turn!, await this.openedWith(turn!, chat)),
@@ -163,7 +180,7 @@ export class ChatTurns implements ChatTurnPort {
       const run = await this.options.withTask(chat.taskId, START_LABEL, async () => {
         if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
         const task = await this.requireTask(chat.taskId);
-        if (chat.kind !== 'MAIN') return this.startSide(task, chat, message, beyondLimit);
+        if (chat.kind !== 'MAIN') return this.startSide(task, chat, message, beyondLimit, stopped);
         return this.startMain(task, chat, message, beyondLimit, stopped);
       });
       this.beyondLimit.delete(chat.id);
@@ -233,15 +250,19 @@ export class ChatTurns implements ChatTurnPort {
     const detail = await this.options.store.getTaskDetail(task.id);
     const session = task.currentAgentSessionId ? detail.agentSessions.find((item) => item.id === task.currentAgentSessionId) : undefined;
     const start = chat.startsFrom;
+    // The task that a branch came from can be gone, and its words and its memory with it.
+    const source = start && start.chatId !== chat.id ? await this.options.store.getTaskDetail(start.taskId).catch(() => undefined) : detail;
+    const beginning: Beginning = !start ? 'NEW' : !source ? 'BRANCH_ALONE' : start.chatId !== chat.id ? 'BRANCHED'
+      : source.agentSessions.find((item) => item.id === start.sessionId)?.worktreePath === worktree.worktreePath ? 'WENT_BACK' : 'BECAME_TASK';
     const goesOn = session && !chat.fresh && !start && last && session.id === last.sessionId && session.runtimeId === runtimeId && session.worktreePath === worktree.worktreePath &&
       session.worktreeId === worktree.id && !await this.options.leavesSession(session.id, settings);
     const blocks = await this.blocks(detail, message);
     const words = message.text.trim() || taskGoal(task);
     const story = async (why: string): Promise<{ prompt: string; handover: TurnHandover }> => {
       // A branch goes on from the words of the chat it left.
-      const conversation = start && start.chatId !== chat.id
-        ? await readChatConversation(await this.options.store.getTaskDetail(start.taskId), start.chatId, this.options.readArtifact, { throughRunId: start.runId })
-        : await readChatConversation(detail, chat.id, this.options.readArtifact, { beforeMessageId: message.id });
+      const conversation = beginning === 'BRANCH_ALONE' ? { messages: [], answers: [] }
+        : start && beginning === 'BRANCHED' ? await readChatConversation(source!, start.chatId, this.options.readArtifact, { throughRunId: start.runId })
+          : await readChatConversation(detail, chat.id, this.options.readArtifact, { beforeMessageId: message.id });
       const handover = handoverBlock({
         task, git, facts: await readHandoverFacts(detail, worktree.worktreePath, git), conversation,
         ...(chatTools ? { chatId: chat.id } : {}), why
@@ -252,19 +273,18 @@ export class ChatTurns implements ChatTurnPort {
       };
     };
     // A first turn has no story yet, and after /clear the agent gets the facts and no old words.
-    const why = !start ? 'This chat goes on in a new session. You had it before, without its memory now.'
-      : start.chatId === chat.id ? 'The person went back to this place in the chat. You go on from here, without what came after it.'
-        : 'This chat was branched from another one and goes on by itself, with its own branch and files.';
-    const copyOf = start && !chat.fresh ? { sessionId: start.sessionId, throughRunId: start.runId, withoutCopy: () => story(why) } : undefined;
+    const why = WHY[beginning];
+    const copyOf = start && source && !chat.fresh ? { sessionId: start.sessionId, throughRunId: start.runId, withoutCopy: () => story(why) } : undefined;
     const opening = goesOn ? { prompt: messageText(words, blocks) }
-      : copyOf ? { prompt: messageText(words, [copyPlace(worktree, start!.chatId === chat.id), ...blocks]), copyOf }
-      : !last ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks]) }
+      : copyOf ? { prompt: messageText(words, [copyPlace(worktree, beginning), ...blocks]), copyOf }
+      : !last && !start ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks]) }
       : chat.fresh ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, this.factsOnly(task, git)]) }
       : await story(formerRuntimeId !== runtimeId
         ? 'You take over this chat from another agent.'
         : why);
     if (last?.status === 'RECOVERY_REQUIRED') await this.options.agents.resolveRecoveryRunForReplacement(last.id);
     const changes = await this.filesBefore(worktree, task.id, message.runId!);
+    if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
     const standingRules = talk
       ? talkStandingRules({ folder: worktree.worktreePath, chatTools })
       : taskStandingRules({ task, worktree, chatTools });
@@ -286,7 +306,7 @@ export class ChatTurns implements ChatTurnPort {
     });
   }
 
-  private async startSide(task: Task, chat: Chat, message: ChatMessage, beyondLimit: boolean): Promise<RunRecord> {
+  private async startSide(task: Task, chat: Chat, message: ChatMessage, beyondLimit: boolean, stopped: () => boolean): Promise<RunRecord> {
     const { iteration, worktree } = task.kind === 'TALK' ? await this.options.prepareRepository(task) : await this.sideWorktree(task);
     const detail = await this.options.store.getTaskDetail(task.id);
     const last = chatRuns(detail, chat.id).at(-1);
@@ -340,6 +360,8 @@ export class ChatTurns implements ChatTurnPort {
       ...(goesOn ? { sessionId: session.id } : { createSessionId: randomUUID() }),
       afterLoss: story
     };
+    // The copy of the files can take a while, and the person can close the chat meanwhile.
+    if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
     return this.options.agents.startTurn(turn);
   }
 

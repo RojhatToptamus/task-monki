@@ -29,6 +29,8 @@ import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
 export interface ChatTurnState {
   /** The turn under way. */
   turn?: RunRecord;
+  /** The last turn, where none is under way. */
+  ended?: RunRecord;
   asks: boolean;
   takesNextStep: boolean;
   blocker?: ChatBlocker;
@@ -86,6 +88,8 @@ export interface ChatMessageOrigin {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const EDIT_HOLD_MS = 10 * 60_000;
+/** Turns whose Stop is remembered: an agent can refuse a message long after it. */
+const STOPS_KEPT = 200;
 const STOPPED_BEFORE_START = 'Stopped before the agent started.';
 
 /**
@@ -96,10 +100,15 @@ const STOPPED_BEFORE_START = 'Stopped before the agent started.';
 export class ChatService {
   /** The dispatcher at work for each chat, and whether something changed since it looked. */
   private readonly pumps = new Map<string, { again: boolean; done: Promise<void> }>();
-  /** Chats whose turn is being started, with whether the person stopped it meanwhile. */
-  private readonly starting = new Map<string, { stopped: boolean }>();
-  /** Messages the person is changing: they and what stands behind them wait. */
-  private readonly editing = new Map<string, number>();
+  /** Chats whose turn is being started, with when the person stopped it meanwhile. */
+  private readonly starting = new Map<string, { stoppedAt?: string }>();
+  /** Turns that the person stopped, with when: what they wrote since is not held. */
+  private readonly stops = new Map<string, string>();
+  /** The last turn of each chat whose end is settled. A turn that ended before this service began has no end to settle. */
+  private readonly settledTurns = new Map<string, string>();
+  private readonly since = new Date().toISOString();
+  /** Messages the person is changing, each until the timer looks again: they and what stands behind them wait. */
+  private readonly editing = new Map<string, NodeJS.Timeout>();
   /** Turns that refused a message: it waits for their end. */
   private readonly refusedBy = new Map<string, string>();
   private closed = false;
@@ -115,7 +124,9 @@ export class ChatService {
     if (input.reviewRequest !== undefined) assertReviewRequestRecord(input.reviewRequest);
     const known = await this.options.store.getChat(input.taskId, chatId);
     if (!known && !input.side) throw new UserFacingError('This chat is gone.');
-    const now = new Date().toISOString();
+    const stoppedAt = new Date().toISOString();
+    // After the Stop that goes with it, so it is not held by it.
+    const now = input.stopFirst ? new Date(Date.parse(stoppedAt) + 1).toISOString() : stoppedAt;
     const create: Chat = known ?? {
       id: chatId, taskId: input.taskId, kind: input.side!, title: chatTitleFrom(text), createdAt: now, updatedAt: now
     };
@@ -155,7 +166,7 @@ export class ChatService {
     }, { create, ...(input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {}) });
     if (!origin.sender) this.options.personWrote?.();
     this.changed(input.taskId, chatId);
-    if (input.stopFirst) await this.interrupt(create, false).catch((error: unknown) => this.log(chatId, 'Stop', error));
+    if (input.stopFirst) await this.interrupt(create, false, stoppedAt).catch((error: unknown) => this.log(chatId, 'Stop', error));
     this.pump(input.taskId, chatId);
     return message;
   }
@@ -184,16 +195,23 @@ export class ChatService {
         updatedAt: new Date().toISOString()
       });
     }, input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {});
-    this.editing.delete(input.id);
+    this.leaveEdit(input.id);
     this.changed(input.taskId, chat.id);
     this.pump(input.taskId, chat.id);
   }
 
-  /** While the person changes a waiting message, it and what stands behind it stay. */
+  /** While the person changes a waiting message, it and what stands behind it stay, but not for good. */
   async holdForEdit(input: { taskId: string; id: string; editing: boolean }): Promise<void> {
     const chat = await this.chatOf(input.taskId, input.id);
-    if (input.editing) this.editing.set(input.id, Date.now() + EDIT_HOLD_MS);
-    else if (this.editing.delete(input.id)) this.pump(input.taskId, chat.id);
+    const known = this.leaveEdit(input.id);
+    if (input.editing && !this.closed) {
+      const timer = setTimeout(() => {
+        this.editing.delete(input.id);
+        this.pump(input.taskId, chat.id);
+      }, EDIT_HOLD_MS);
+      timer.unref?.();
+      this.editing.set(input.id, timer);
+    } else if (known) this.pump(input.taskId, chat.id);
   }
 
   /** Sends a message again that was not sent, or perhaps not received. Its words go as a new delivery. */
@@ -237,8 +255,19 @@ export class ChatService {
   /** Stops the turn under way and holds what waits. It never waits behind other work. */
   async stop(input: StopChatRequest): Promise<void> {
     const chat = await this.requireChat(input);
+    const at = new Date().toISOString();
     await this.pause(input.taskId, chat.id, { cause: 'STOPPED' });
-    await this.interrupt(chat, input.force === true);
+    await this.interrupt(chat, input.force === true, at);
+  }
+
+  /** Nothing of the task's chats goes on by itself: their turns end, and what waits is held. */
+  async rest(taskId: string): Promise<void> {
+    const state = await this.options.store.snapshot();
+    const busy = new Set([
+      ...state.chatMessages.filter((message) => message.taskId === taskId && message.state === 'WAITING' && !message.setAside).map((message) => message.chatId),
+      ...state.chats.filter((chat) => chat.taskId === taskId && this.starting.has(chat.id)).map((chat) => chat.id)
+    ]);
+    for (const chatId of busy) await this.stop({ taskId, chatId });
   }
 
   async update(input: UpdateChatRequest): Promise<void> {
@@ -304,21 +333,29 @@ export class ChatService {
   async turnEnded(run: RunRecord, chatId: string): Promise<void> {
     const chat = await this.options.store.getChat(run.taskId, chatId);
     if (!chat) return;
+    if (this.settledTurns.get(chatId) !== run.id) await this.settle(run, chatId);
+    this.pump(run.taskId, chatId);
+  }
+
+  /** The dispatcher settles the last turn itself where it looks before the turn's end arrived here, so nothing goes out in between. */
+  private isSettled(chatId: string, run: RunRecord): boolean {
+    return !run.endedAt || run.endedAt < this.since || this.settledTurns.get(chatId) === run.id;
+  }
+
+  private async settle(run: RunRecord, chatId: string): Promise<void> {
     const completed = run.status === 'COMPLETED';
     await this.options.store.updateChat(run.taskId, chatId, ({ chat: current, messages }) => {
       const now = new Date().toISOString();
       for (const message of messages) {
         if (message.runId !== run.id || message.state !== 'HANDED_OVER') continue;
-        Object.assign(message, completed ? { state: 'READ', updatedAt: now } : { state: 'NOT_KNOWN', updatedAt: now });
+        Object.assign(message, { state: completed ? 'READ' : 'NOT_KNOWN', updatedAt: now });
       }
-      if (completed) return;
-      // The person's own Stop held what waited then. What they wrote since goes out.
-      if (current.pause?.cause === 'STOPPED' && current.pause.at >= run.startedAt) return;
-      hold(current, messages, this.options.turns.pauseAfter(run), now);
+      // The person's own Stop held what waited then. What they wrote since goes out, also after a failure.
+      if (!completed && !this.stops.has(run.id)) hold(current, messages, this.options.turns.pauseAfter(run), now, run.endedAt ?? now);
     });
+    this.settledTurns.set(chatId, run.id);
     for (const [message, runId] of this.refusedBy) if (runId === run.id) this.refusedBy.delete(message);
     this.changed(run.taskId, chatId);
-    this.pump(run.taskId, chatId);
   }
 
   /** Looks again at every chat with waiting messages, the longest waiting first. */
@@ -348,13 +385,18 @@ export class ChatService {
           const run = message.runId ? runs.get(message.runId) : undefined;
           if (message.state === 'WAITING' && message.runId) {
             // The turn was starting: a provider that knows the turn has the words.
-            if (run?.providerTurnId) Object.assign(message, { state: 'READ', sessionId: run.sessionId, updatedAt: now });
+            if (run?.providerTurnId) {
+              Object.assign(message, { state: 'READ', sessionId: run.sessionId, updatedAt: now });
+              begun(chat, run);
+            }
             // A turn is on its way to the agent as soon as it is starting; only one that still waited there was surely not sent.
             else if (run && run.status !== 'QUEUED') Object.assign(message, { state: 'NOT_KNOWN', updatedAt: now });
             else delete message.runId;
           } else if (message.state === 'HANDED_OVER') {
             Object.assign(message, { state: run?.status === 'COMPLETED' ? 'READ' : 'NOT_KNOWN', updatedAt: now });
           }
+          // Only what waits is held.
+          if (message.state !== 'WAITING') delete message.held;
         }
         hold(chat, messages, { cause: 'APP_CLOSED' }, now);
       });
@@ -363,6 +405,8 @@ export class ChatService {
 
   async close(): Promise<void> {
     this.closed = true;
+    for (const timer of this.editing.values()) clearTimeout(timer);
+    this.editing.clear();
     await Promise.allSettled([...this.pumps.values()].map((pump) => pump.done));
   }
 
@@ -400,8 +444,7 @@ export class ChatService {
   /** A turn that the person stopped takes nothing more, though its agent may work until it hears the stop. */
   private async state(chat: Chat): Promise<ChatTurnState> {
     const state = await this.options.turns.state(chat);
-    const stopping = state.turn && chat.pause?.cause === 'STOPPED' && chat.pause.at >= state.turn.startedAt;
-    return stopping ? { ...state, takesNextStep: false } : state;
+    return state.turn && this.stops.has(state.turn.id) ? { ...state, takesNextStep: false } : state;
   }
 
   /** Does the one next thing for a chat; whether to look again at once. */
@@ -410,69 +453,125 @@ export class ChatService {
     if (!chat) return false;
     const messages = await this.options.store.listChatMessages(chatId);
     const state = await this.state(chat);
+    if (state.ended && !this.isSettled(chatId, state.ended)) {
+      await this.settle(state.ended, chatId);
+      return true;
+    }
     const action = nextChatAction({ messages, ...(chat.pause ? { pause: chat.pause } : {}), ...state });
-    if (action.kind === 'NONE' || this.isEdited(action.message.id)) return false;
+    if (action.kind === 'NONE' || this.editing.has(action.message.id)) return false;
     if (action.kind === 'JOIN') {
       if (this.refusedBy.get(action.message.id) === state.turn!.id) return false;
-      return this.join(chat, action.message, state.turn!);
+      return this.join(action.message, state.turn!);
     }
-    return this.start(chat, action.message);
+    return this.start(action.message);
   }
 
-  private async join(chat: Chat, message: ChatMessage, run: RunRecord): Promise<boolean> {
-    await this.change(message, { state: 'HANDED_OVER', joined: true, runId: run.id, sessionId: run.sessionId });
+  /**
+   * Takes a waiting message for its delivery, as it stands at that moment. Undefined where it does
+   * not wait any more: the person stopped, changed, removed or set it aside since the dispatcher read it.
+   */
+  private async claim(message: ChatMessage, update: Partial<ChatMessage>): Promise<{ chat: Chat; message: ChatMessage } | undefined> {
+    const claimed = await this.options.store.updateChat(message.taskId, message.chatId, ({ chat, messages }) => {
+      const current = messages.find((item) => item.id === message.id);
+      if (!current || current.state !== 'WAITING' || current.held || current.needsYes || current.setAside || current.runId || this.editing.has(current.id)) return undefined;
+      Object.assign(current, update);
+      return { chat, message: current };
+    });
+    if (claimed) this.changed(message.taskId, message.chatId);
+    return claimed;
+  }
+
+  /** The agent does not have it after all: it takes its old place again. With a cause, it and what waited at `before` are held. */
+  private async putBack(message: ChatMessage, pause?: Omit<ChatPause, 'at'>, before?: string): Promise<void> {
+    await this.options.store.updateChat(message.taskId, message.chatId, ({ chat, messages }) => {
+      const current = messages.find((item) => item.id === message.id);
+      if (!current) return;
+      current.state = 'WAITING';
+      delete current.joined;
+      delete current.runId;
+      delete current.sessionId;
+      if (pause) hold(chat, messages, pause, new Date().toISOString(), before);
+    });
+    this.changed(message.taskId, message.chatId);
+  }
+
+  private async join(message: ChatMessage, run: RunRecord): Promise<boolean> {
+    const claimed = await this.claim(message, { state: 'HANDED_OVER', joined: true, runId: run.id, sessionId: run.sessionId });
+    if (!claimed) return true;
     try {
-      await this.options.turns.join(run, message);
+      await this.options.turns.join(run, claimed.message);
       return true;
     } catch (error) {
       if (error instanceof ChatDeliveryUnknown) return true;
-      // It takes its old place again and opens the next turn, or is tried with the one after.
+      // It takes its old place again and opens the next turn, or is tried with the one after. A Stop meanwhile holds it.
       this.refusedBy.set(message.id, run.id);
-      await this.change(message, { state: 'WAITING', joined: undefined, runId: undefined, sessionId: undefined });
-      if (!(error instanceof ChatJoinRefused)) this.log(chat.id, 'Joining the turn', error);
+      const stoppedAt = this.stops.get(run.id);
+      await this.putBack(claimed.message, stoppedAt ? { cause: 'STOPPED' } : undefined, stoppedAt);
+      if (!(error instanceof ChatJoinRefused)) this.log(message.chatId, 'Joining the turn', error);
       return true;
     }
   }
 
-  private async start(chat: Chat, message: ChatMessage): Promise<boolean> {
+  private async start(message: ChatMessage): Promise<boolean> {
+    const { taskId, chatId } = message;
     const runId = randomUUID();
-    const entry = { stopped: false };
-    this.starting.set(chat.id, entry);
+    const entry: { stoppedAt?: string } = {};
+    this.starting.set(chatId, entry);
     try {
-      const claimed = await this.change(message, { runId });
-      const run = await this.options.turns.start(chat, claimed, () => entry.stopped);
+      const claimed = await this.claim(message, { runId });
+      if (!claimed) return true;
+      const run = await this.options.turns.start(claimed.chat, claimed.message, () => entry.stoppedAt !== undefined);
       // Stopped before its agent got the words, which wait again.
       if (run.status === 'INTERRUPTED' && !run.providerTurnId) throw new ChatStartDeferred({ cause: 'STOPPED', detail: STOPPED_BEFORE_START });
-      await this.change(message, { state: 'READ', runId: run.id, sessionId: run.sessionId, ...(chat.settings ? { settings: chat.settings } : {}) }, run);
-      if (entry.stopped) await this.options.turns.stop(run, false).catch((error: unknown) => this.log(chat.id, 'Stop', error));
+      if (entry.stoppedAt) this.remember(run.id, entry.stoppedAt);
+      try {
+        await this.change(message, {
+          state: 'READ', runId: run.id, sessionId: run.sessionId, ...(claimed.chat.settings ? { settings: claimed.chat.settings } : {})
+        }, run);
+      } catch (error) {
+        // The chat was removed meanwhile: nobody could stop this turn any more.
+        await this.options.turns.stop(run, false).catch((failed: unknown) => this.log(chatId, 'Stop', failed));
+        throw error;
+      }
+      if (entry.stoppedAt) await this.options.turns.stop(run, false).catch((error: unknown) => this.log(chatId, 'Stop', error));
       return true;
     } catch (error) {
+      // Its end is settled here.
+      this.settledTurns.set(chatId, runId);
       if (error instanceof ChatStartDeferred) {
-        await this.change(message, { runId: undefined }).catch(() => undefined);
-        if (error.pause) await this.pause(chat.taskId, chat.id, error.pause);
+        await this.putBack(message, error.pause, error.pause?.cause === 'STOPPED' ? entry.stoppedAt : undefined).catch(() => undefined);
         return false;
       }
-      if (entry.stopped && !await this.options.store.getRun(runId)) {
-        await this.change(message, { runId: undefined }).catch(() => undefined);
-        await this.pause(chat.taskId, chat.id, { cause: 'STOPPED', detail: STOPPED_BEFORE_START });
+      if (entry.stoppedAt && !await this.options.store.getRun(runId)) {
+        await this.putBack(message, { cause: 'STOPPED', detail: STOPPED_BEFORE_START }, entry.stoppedAt).catch(() => undefined);
         return false;
       }
       const detail = error instanceof Error ? error.message : String(error);
       await this.change(message, { state: error instanceof ChatDeliveryUnknown ? 'NOT_KNOWN' : 'NOT_SENT', detail }).catch(() => undefined);
-      await this.pause(chat.taskId, chat.id, { cause: 'FAILED', detail });
+      await this.pause(taskId, chatId, { cause: 'FAILED', detail }).catch(() => undefined);
       return false;
     } finally {
-      this.starting.delete(chat.id);
-      this.changed(chat.taskId, chat.id);
+      this.starting.delete(chatId);
+      this.changed(taskId, chatId);
     }
   }
 
   /** Stops the turn under way, or the one that is being started. */
-  private async interrupt(chat: Chat, force: boolean): Promise<void> {
+  private async interrupt(chat: Chat, force: boolean, at: string): Promise<void> {
     const starting = this.starting.get(chat.id);
-    if (starting) starting.stopped = true;
+    if (starting) starting.stoppedAt ??= at;
     const { turn } = await this.options.turns.state(chat);
-    if (turn) await this.options.turns.stop(turn, force);
+    if (!turn) return;
+    this.remember(turn.id, at);
+    await this.options.turns.stop(turn, force);
+  }
+
+  private remember(runId: string, stoppedAt: string): void {
+    this.stops.set(runId, stoppedAt);
+    for (const known of this.stops.keys()) {
+      if (this.stops.size <= STOPS_KEPT) break;
+      this.stops.delete(known);
+    }
   }
 
   private async change(message: ChatMessage, update: Partial<ChatMessage>, run?: RunRecord): Promise<ChatMessage> {
@@ -481,23 +580,19 @@ export class ChatService {
       if (!current) throw new UserFacingError('The message was removed.');
       Object.assign(current, update, { updatedAt: new Date().toISOString() });
       for (const key of Object.keys(update) as Array<keyof ChatMessage>) if (current[key] === undefined) delete current[key];
-      if (run) {
-        if (chat.kind !== 'MAIN') chat.sessionId = run.sessionId;
-        delete chat.fresh;
-        delete chat.startsFrom;
-      }
+      // Only what waits is held.
+      if (current.state !== 'WAITING') delete current.held;
+      if (run) begun(chat, run);
       return current;
     });
     this.changed(message.taskId, message.chatId);
     return stored;
   }
 
-  private isEdited(messageId: string): boolean {
-    const until = this.editing.get(messageId);
-    if (until === undefined) return false;
-    if (until > Date.now()) return true;
-    this.editing.delete(messageId);
-    return false;
+  /** Ends the hold of a message that the person changed; whether there was one. */
+  private leaveEdit(messageId: string): boolean {
+    clearTimeout(this.editing.get(messageId));
+    return this.editing.delete(messageId);
   }
 
   private async requireChat(input: ChatRequest): Promise<Chat> {
@@ -527,14 +622,22 @@ function isBare(chat: Chat, messages: readonly ChatMessage[]): boolean {
   return chat.kind !== 'MAIN' && !messages.length && !chat.draft && !chat.draftAttachmentId && !chat.settings && !chat.fresh;
 }
 
-function hold(chat: Chat, messages: ChatMessage[], pause: Omit<ChatPause, 'at'>, at: string): void {
+/** A turn of the chat began: the next one goes on in its session. */
+function begun(chat: Chat, run: RunRecord): void {
+  if (chat.kind !== 'MAIN') chat.sessionId = run.sessionId;
+  delete chat.fresh;
+  delete chat.startsFrom;
+}
+
+/** Holds what waits with its cause: with `before`, only what the person did not write or change since. */
+function hold(chat: Chat, messages: ChatMessage[], pause: Omit<ChatPause, 'at'>, at: string, before?: string): void {
   let held = false;
   for (const message of messages) {
-    if (message.state !== 'WAITING' || message.runId || message.setAside || message.needsYes) continue;
+    if (message.state !== 'WAITING' || message.runId || message.setAside || message.needsYes || (before !== undefined && message.updatedAt > before)) continue;
     message.held = true;
     held = true;
   }
-  if (held || pause.cause === 'STOPPED') chat.pause = { ...pause, at };
+  if (held || (pause.cause === 'STOPPED' && before === undefined)) chat.pause = { ...pause, at };
 }
 
 function nextOrder(messages: readonly ChatMessage[]): number {

@@ -39,12 +39,14 @@ export interface ChatStart {
   runId: string;
 }
 
-/** The messages that stood after a place in the chat when the person went back to it. */
+/** The chat as it was when the person went back, or returned to another version of it. */
 export interface ChatVersion {
   id: string;
   at: string;
-  /** The order of the last message that both versions share. */
-  after: number;
+  /** Every message that stood then: returning brings back these, and no other. */
+  stood: string[];
+  /** Why messages of it were held. */
+  pause?: ChatPause;
   /** The session that holds its memory. */
   sessionId?: string;
   /** Its files when it was set aside, where the files went back too. */
@@ -71,6 +73,8 @@ export interface Chat {
   fresh?: true;
   /** The next turn starts a session with the memory of this one, as it was after a turn: the person went back, branched, or made a talk a task. */
   startsFrom?: ChatStart;
+  /** The answer that this chat was branched from: before its own first message stands nothing else. */
+  origin?: ChatStart;
   /** What was set aside when the person went back, newest last. */
   versions?: ChatVersion[];
   /** Another chat whose branch cannot be joined with this one by itself, as Git found it. */

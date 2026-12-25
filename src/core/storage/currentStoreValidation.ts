@@ -1397,8 +1397,9 @@ export function validateChat(chat: Record<string, unknown>): void {
   if (chat.settings !== undefined) settings(chat.settings, 'chats.settings');
   if (chat.fresh !== undefined && chat.fresh !== true) invalid(collection);
   optionalTimestamp(chat, 'readAt', collection);
-  if (chat.startsFrom !== undefined) {
-    const start = persistedRecord(chat.startsFrom, collection);
+  for (const from of ['startsFrom', 'origin'] as const) {
+    if (chat[from] === undefined) continue;
+    const start = persistedRecord(chat[from], collection);
     for (const key of ['taskId', 'chatId', 'sessionId', 'runId']) uuidField(start, key, collection);
   }
   for (const key of ['cameFrom', 'askedBy'] as const) {
@@ -1413,7 +1414,8 @@ export function validateChat(chat: Record<string, unknown>): void {
       const version = persistedRecord(value, collection);
       uuidField(version, 'id', collection);
       timestamp(version, 'at', collection);
-      integer(version, 'after', collection, 0);
+      if (!Array.isArray(version.stood) || version.stood.some((id) => typeof id !== 'string')) invalid(collection);
+      if (version.pause !== undefined) validateChatPause(version.pause, collection);
       optionalUuidFields(version, collection, ['sessionId']);
       optionalStrings(version, collection, ['tree']);
     }
@@ -1427,13 +1429,15 @@ export function validateChat(chat: Record<string, unknown>): void {
       if (!Array.isArray(conflict.files) || conflict.files.some((file) => typeof file !== 'string')) invalid(collection);
     }
   }
-  if (chat.pause !== undefined) {
-    const pause = persistedRecord(chat.pause, collection);
-    enumField(pause, 'cause', ['STOPPED', 'FAILED', 'SIGNED_OUT', 'LIMIT', 'APP_CLOSED'] as const, collection);
-    optionalStrings(pause, collection, ['detail', 'runtimeId']);
-    optionalTimestamp(pause, 'until', collection);
-    timestamp(pause, 'at', collection);
-  }
+  if (chat.pause !== undefined) validateChatPause(chat.pause, collection);
+}
+
+function validateChatPause(value: unknown, collection: 'chats'): void {
+  const pause = persistedRecord(value, collection);
+  enumField(pause, 'cause', ['STOPPED', 'FAILED', 'SIGNED_OUT', 'LIMIT', 'APP_CLOSED'] as const, collection);
+  optionalStrings(pause, collection, ['detail', 'runtimeId']);
+  optionalTimestamp(pause, 'until', collection);
+  timestamp(pause, 'at', collection);
 }
 
 /** A message's own fields, checked again at each change of it. */

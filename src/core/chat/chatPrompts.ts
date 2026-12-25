@@ -24,9 +24,9 @@ const BLOCK_RULE =
 const CHAT_TOOLS_RULE =
   'With the tools of Task Monki you can find other chats of this repository (list_chats), read one (read_chat), ask a copy of one a question without disturbing it (ask_chat), and write into one (write_to_chat).';
 
-/** Words that only the app may start a block with, taken out of everyone else's text. */
+/** Words that only the app may start a block with, taken out of everyone else's text, however often they stand in a row. */
 export function withoutMarker(text: string): string {
-  return text.replace(/\[\s*From Task Monki/giu, '[');
+  return text.replace(/\[(?:\s*From Task Monki)+/giu, '[');
 }
 
 /** One block of the app's own words after a message. What it quotes opens no other block. */
@@ -142,10 +142,11 @@ const HANDOVER_EARLIER_ANSWERS = 4;
 const HANDOVER_DIFF_STAT_LIMIT = 4_000;
 const HANDOVER_FAILING_CHECK_LIMIT = 20;
 
-/** The first message and the newest ones that fit, never a silent gap between them. */
+/** The first message, of which a very long one takes no more than half the room, and the newest ones that fit, never a silent gap between them. */
 export function newestWithin<T extends { text: string }>(messages: readonly T[], limit: number): { kept: T[]; omitted: number } {
   if (messages.length === 0) return { kept: [], omitted: 0 };
-  const [first, ...rest] = messages as [T, ...T[]];
+  const [opening, ...rest] = messages as [T, ...T[]];
+  const first = rest.length ? { ...opening, text: bounded(opening.text, limit / 2) } : opening;
   let room = limit - first.text.length;
   const newest: T[] = [];
   for (const message of [...rest].reverse()) {
