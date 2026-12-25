@@ -1,5 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, RefreshCw } from 'lucide-react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Check, ChevronDown } from 'lucide-react';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
 import {
   effortWords, findModel, modelGroups, modelWords, RECENT_MODELS, SHORT_MODEL_LIST, withModel,
@@ -72,6 +72,14 @@ function ModelList({ agents, settings, withEffort, trigger, onChange, onClose, .
   const row = (id: string | undefined) => groups.flatMap((group) => group.rows.map((item) => [`${group.key}|${item.key}`, item] as const)).find(([key]) => key === id)?.[1];
 
   useEffect(() => { find.current?.focus({ preventScroll: true }); }, []);
+  // The chosen agent's models are read as the menu opens, where it lists them only on request.
+  const unread = groups.some((group) => group.runtimeId === settings.runtimeId && group.unread);
+  const discover = useEffectEvent(() => {
+    if (!unread || !agents.discover) return;
+    setReading(settings.runtimeId);
+    void agents.discover(settings.runtimeId).catch(() => undefined).finally(() => setReading(undefined));
+  });
+  useEffect(() => { discover(); }, []);
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -116,14 +124,7 @@ function ModelList({ agents, settings, withEffort, trigger, onChange, onClose, .
           <div key={group.key} role="group" aria-label={group.name}>
             <p className="tm-chat-menu__group" role="presentation">
               <span>{group.name}</span>
-              {group.note ? <span className="tm-chat-menu__note">{group.note}</span> : null}
-              {group.note && agents.discover ? (
-                <button type="button" className="tm-iconbtn" aria-label={`Read the models of ${group.name} again`} disabled={reading === group.runtimeId}
-                  onClick={() => {
-                    setReading(group.runtimeId);
-                    void agents.discover!(group.runtimeId).finally(() => setReading(undefined));
-                  }}><RefreshCw size={13} aria-hidden="true" /></button>
-              ) : null}
+              {group.note ? <span className="tm-chat-menu__note" title={group.note}>{group.note}</span> : null}
             </p>
             {group.rows.map((item) => {
               const id = `${group.key}|${item.key}`;
@@ -136,6 +137,12 @@ function ModelList({ agents, settings, withEffort, trigger, onChange, onClose, .
                 </button>
               );
             })}
+            {group.unread && agents.discover && !query ? (
+              <button type="button" className="tm-chat-option tm-chat-option--more" disabled={reading === group.runtimeId} onClick={() => {
+                setReading(group.runtimeId);
+                void agents.discover!(group.runtimeId).catch(() => undefined).finally(() => setReading(undefined));
+              }}>{reading === group.runtimeId ? 'Reading its models…' : 'Show its models'}</button>
+            ) : null}
           </div>
         ))}
         {rows.length === 0 && query ? <p className="tm-chat-menu__none">Nothing found</p> : null}

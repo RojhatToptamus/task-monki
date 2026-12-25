@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentExecutionSettings } from '../../shared/agent';
-import type { Chat, ChatBlocker, ChatMessage, ChatPause, TurnChanges, TurnHandover } from '../../shared/chat';
+import { carriedSettings, type Chat, type ChatBlocker, type ChatMessage, type ChatPause, type TurnChanges, type TurnHandover } from '../../shared/chat';
 import type {
   AskSubject,
   GitSnapshotRecord,
@@ -203,7 +203,8 @@ export class ChatTurns implements ChatTurnPort {
     if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
     const formerRuntimeId = task.runtimeId;
     // The task's agent is the one its chat is with; reviews and the board read it from the task.
-    task = await this.options.store.setTaskAgent(task.id, runtimeId, withoutConnection(settings));
+    // A chat without a task only reads; what it may do once it is a task stays the person's choice.
+    task = await this.options.store.setTaskAgent(task.id, runtimeId, withoutConnection(talk ? this.settings(task, chat, message, last, false) : settings));
     const git = await this.options.refreshEvidence(task.id);
     const detail = await this.options.store.getTaskDetail(task.id);
     const session = task.currentAgentSessionId ? detail.agentSessions.find((item) => item.id === task.currentAgentSessionId) : undefined;
@@ -325,7 +326,7 @@ export class ChatTurns implements ChatTurnPort {
     const choice = message.settings ?? chat.settings;
     const runtimeId = choice?.runtimeId ?? defaults?.runtimeId ?? (chat.kind === 'MAIN' ? task.runtimeId : last?.runtimeId ?? task.runtimeId);
     // Another agent's model means nothing to this one, so only its own last choice carries over.
-    const own = last?.runtimeId === runtimeId ? withoutConnection(last.requestedSettings) : undefined;
+    const own = last?.runtimeId === runtimeId ? withoutConnection(readOnly ? last.requestedSettings : carriedSettings(last)) : undefined;
     const ofTask = task.runtimeId === runtimeId ? task.agentSettings : undefined;
     return {
       ...mergeRunSettings({ readOnly, settings: [ofTask, own, defaults, choice].filter(Boolean) as AgentExecutionSettings[] }),

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown } from 'lucide-react';
-import type { ChatMessage, ChatWaitCause } from '../../../shared/chat';
+import { carriedSettings, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, AskSubject, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { agentName, chosenSettings } from '../../model/chat/chatAgents';
@@ -74,7 +74,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const lastRun = useMemo(() => detail.runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT')
     .reduce<RunRecord | undefined>((last, run) => (!last || run.startedAt >= last.startedAt ? run : last), undefined), [detail.runs, chatId]);
   const settings = useMemo(() => chosenSettings({
-    ...(chat.settings ? { choice: chat.settings } : {}), ...(lastRun ? { last: lastRun.requestedSettings } : {}),
+    ...(chat.settings ? { choice: chat.settings } : {}), ...(lastRun ? { last: carriedSettings(lastRun) } : {}),
     task: task.agentSettings, runtimeId: lastRun?.runtimeId ?? task.runtimeId
   }), [chat.settings, lastRun, task.agentSettings, task.runtimeId]);
   const workingRuntime = lastRun?.runtimeId ?? settings.runtimeId;
@@ -167,10 +167,10 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const continueWork = useCallback(() => void writing?.send({ chatId, id: crypto.randomUUID(), text: 'Continue' }), [writing, chatId]);
   const chooseAgent = useCallback(() => field.current?.openModels(), []);
   const context = useMemo<ChatViewContext>(() => ({
-    host, chatId, agentName: nameOf, attachments: detail.attachments, time, hold,
-    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(writing ? { onContinue: continueWork, onChooseAgent: chooseAgent } : {}),
+    host, chatId, side: !main, agentName: nameOf, attachments: detail.attachments, time, hold,
+    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(main && task.kind === 'NORMAL' && writing?.versions?.branch ? { onBranch: writing.versions.branch } : {}), ...(writing ? { onContinue: continueWork, onChooseAgent: chooseAgent } : {}),
     ...(props.answerStep ? { answerStep: props.answerStep } : {})
-  }), [host, chatId, nameOf, detail.attachments, time, hold, main, writing, editFrom, continueWork, chooseAgent, props.answerStep]);
+  }), [host, chatId, nameOf, detail.attachments, time, hold, main, task.kind, writing, editFrom, continueWork, chooseAgent, props.answerStep]);
 
   const send = async (written: FieldMessage) => {
     if (!writing) return;

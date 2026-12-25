@@ -20,12 +20,16 @@ import type { ChatHost } from './chatHost';
 export interface ChatViewContext {
   host: ChatHost;
   chatId: string;
+  /** It stands beside a main chat. */
+  side: boolean;
   agentName(runtimeId: string): string;
   attachments: readonly TaskAttachmentRecord[];
   time(at: string): string;
   /** Keeps what was pressed where it is while something opens or closes beside it. */
   hold(element: HTMLElement): () => void;
   onEditFrom?(message: ChatMessage): void;
+  /** A new task that goes on from a turn's answer. */
+  onBranch?(runId: string): Promise<void>;
   onContinue?(): void;
   onChooseAgent?(): void;
   /** What a side chat offers on its answers. */
@@ -201,11 +205,13 @@ function StepLine({ step }: { step: SessionStep }) {
 }
 
 function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
-  const { host, agentName } = useChatContext();
+  const { host, agentName, side } = useChatContext();
   const [text, setText] = useState<string>();
   const [open, setOpen] = useState(false);
   const id = useId();
   const handover = run.handover!;
+  // A side chat always begins with the main chat's story; only a part of it is worth a word.
+  if (side && handover.messages === handover.messagesTotal && handover.answers === handover.answersTotal) return null;
   const goesOn = handover.fromRuntimeId ? `${agent} goes on from here, after ${agentName(handover.fromRuntimeId)}` : `${agent} started a new session here`;
   const got = `It got ${handover.messages} of your ${pluralize(handover.messagesTotal, 'message')} and ${handover.answers} of ${pluralize(handover.answersTotal, 'answer')}`;
   return (
@@ -225,7 +231,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
  * Copy. On its right stand the files as Git counts them, which open the diff and never move.
  */
 function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: boolean }) {
-  const { host, time, onContinue, onChooseAgent, answerStep } = useChatContext();
+  const { host, time, onContinue, onChooseAgent, onBranch, answerStep } = useChatContext();
   const [shown, setShown] = useState<'output' | 'files'>();
   const outputId = useId();
   const filesId = useId();
@@ -235,7 +241,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
   const step = words?.step === 'CONTINUE' && onContinue ? { label: 'Continue', act: onContinue }
     : words?.step === 'SIGN_IN' && host.signIn ? { label: 'Sign in', act: host.signIn }
       : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
-  const branch = host.writing?.versions?.branch && !working && answer;
+  const branch = onBranch && !working && answer;
   if (!working && !words && !answer && !changes) return null;
   return (
     <div className="tm-chat-end" data-last={last || undefined}>
@@ -249,7 +255,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
               </>
                 : answer ? <span className="tm-chat-end__acts">
                   <CopyButton text={answer} label="Copy the answer" />
-                  {branch ? <Tooltip label="Branch into a new task"><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" onClick={() => void host.writing!.versions!.branch!(run.id)}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
+                  {branch ? <Tooltip label="Branch into a new task"><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" onClick={() => void onBranch(run.id)}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
                 </span> : null}
         </span>
         {!working && answer && answerStep ? answerStep(answer) : null}

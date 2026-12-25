@@ -32,8 +32,10 @@ export interface ModelGroup {
   /** Whose models these are: the agent, and under it the provider where one agent serves several. */
   name: string;
   runtimeId: string;
-  /** Said on the heading's line: why the agent cannot run, or that its models are not read yet. */
+  /** Said on the heading's line: why the agent cannot run. */
   note?: string;
+  /** The agent names its models only when asked, and was not asked yet. */
+  unread?: true;
   rows: ModelRow[];
 }
 
@@ -46,7 +48,9 @@ export function agentName(catalog: Pick<AgentCatalog, 'runtimes'> | undefined, r
 }
 
 /** For a chat whose agents the page has not read. */
-const KNOWN_NAMES: Readonly<Record<string, string>> = { codex: 'Codex', claude: 'Claude', opencode: 'OpenCode', grok: 'Grok', antigravity: 'Antigravity' };
+const KNOWN_NAMES: Readonly<Record<string, string>> = {
+  codex: 'Codex', 'claude-agent-acp': 'Claude', opencode: 'OpenCode', 'grok-acp': 'Grok', 'antigravity-acp': 'Antigravity'
+};
 
 function readiness(catalog: AgentCatalog, runtime: AgentRuntimeState) {
   const id = runtime.preflight.runtime.id;
@@ -80,7 +84,8 @@ export function modelGroups(catalog: AgentCatalog, query = ''): ModelGroup[] {
       groups.set(key, group);
     }
     const note = view.canStart ? undefined : view.detail;
-    const listed = [...groups.values()].map((group) => ({ ...group, ...(note ? { note, rows: [] } : {}) }));
+    const unread = !note && own.length <= 1 && runtime.preflight.capabilities.modelCatalog.activation === 'EXPLICIT';
+    const listed = [...groups.values()].map((group) => ({ ...group, ...(note ? { note, rows: [] } : {}), ...(unread ? { unread } : {}) }));
     if (listed.length) return listed;
     return wanted ? [] : [{ key: id, name: displayName, runtimeId: id, rows: [], note: note ?? 'No models yet' }];
   });
@@ -105,7 +110,8 @@ export function findModel(catalog: Pick<AgentCatalog, 'models'>, choice: Pick<Ag
  */
 export function modelWords(catalog: AgentCatalog, choice: Pick<AgentExecutionSettings, 'runtimeId' | 'model' | 'modelProvider'>): { shown: string; spoken: string } {
   const agent = agentName(catalog, choice.runtimeId ?? '');
-  const label = findModel(catalog, choice)?.displayName ?? choice.model ?? 'Default model';
+  const known = findModel(catalog, choice) ?? (choice.model ? undefined : catalog.models.find((model) => model.runtimeId === choice.runtimeId && model.isDefault));
+  const label = known?.displayName ?? choice.model ?? `${agent}, its default`;
   const twins = new Set(catalog.models.filter((model) => (model.displayName || model.model) === label).map((model) => model.runtimeId));
   return { shown: twins.size > 1 ? `${label} in ${agent}` : label, spoken: `${label} in ${agent}` };
 }

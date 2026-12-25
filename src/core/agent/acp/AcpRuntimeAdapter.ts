@@ -212,7 +212,7 @@ import type { ClientToolSet } from '../clientTools/ClientToolContract';
 import { clientToolSetForMode, DESIGN_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
 import type { AgentRunMode } from '../../../shared/agent';
 import type { ChatCommand } from '../../../shared/chat';
-import { AGENT_CLOSED_REASON, APP_CLOSED_REASON } from '../../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON } from '../../../shared/turnFailure';
 import { INSPECT_DESIGN_TOOL_NAME } from '../../design/DesignClientToolContract';
 import {
   acpInitializeNativeView,
@@ -5843,7 +5843,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         finalArtifactContent,
         acpRuntimeOperationId('artifact/final', run.id, prompt.stopReason, finalArtifactContent)
       );
-      terminal = failureDiagnostic ? 'failed' : mapAcpStopReason(prompt.stopReason);
+      // An agent whose request was refused can cancel its own turn. Nobody stopped it: what it said is its answer.
+      const endedItself = prompt.stopReason === 'cancelled' && run.status !== 'INTERRUPTING';
+      terminal = failureDiagnostic ? 'failed' : endedItself && finalMessage ? 'completed' : mapAcpStopReason(prompt.stopReason);
       const type =
         terminal === 'completed'
           ? 'AGENT_RUN_COMPLETED'
@@ -5866,7 +5868,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           source: 'provider',
           payload: {
             terminalStatus: terminal,
-            terminalReason: prompt.stopReason,
+            terminalReason: endedItself && !finalMessage ? AGENT_ENDED_REASON : prompt.stopReason,
             ...(failureDiagnostic ? { error: failureDiagnostic } : {}),
             finalArtifactId: finalArtifact.id,
             agentReviewStatus: 'NOT_RUN'

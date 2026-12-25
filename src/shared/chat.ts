@@ -1,4 +1,4 @@
-import type { AgentExecutionSettings, AgentRunStatus, AgentRuntimeId } from './agent';
+import type { AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId } from './agent';
 import type { PersonActor } from './collab/actor';
 import type { AskSubject } from './contracts';
 import type { ReviewRequestRecord } from './reviewRounds';
@@ -164,6 +164,16 @@ export const CHAT_REFERENCE_LIMIT = 20;
 /** The main chat of a task that has stored nothing about it yet. */
 export function mainChat(task: { id: string; createdAt: string }): Chat {
   return { id: task.id, taskId: task.id, kind: 'MAIN', createdAt: task.createdAt, updatedAt: task.createdAt };
+}
+
+/**
+ * What the next turn takes over from the last one. A turn that only read passes on its model and
+ * effort, never its access.
+ */
+export function carriedSettings(run: { mode: AgentRunMode; requestedSettings: AgentExecutionSettings }): AgentExecutionSettings {
+  if (run.mode !== 'ANALYSIS') return run.requestedSettings;
+  const { runtimeId, model, modelProvider, reasoningEffort } = run.requestedSettings;
+  return { runtimeId, model, modelProvider, reasoningEffort };
 }
 
 /** A line that starts with "/" is the agent's own command, which agents run only at the start of a turn. */

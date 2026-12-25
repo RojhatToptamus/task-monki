@@ -27,6 +27,9 @@ export const APP_CLOSED_REASON = 'Task Monki closed during this turn.';
 /** Said on a turn whose agent's program ended under it. */
 export const AGENT_CLOSED_REASON = 'The agent stopped unexpectedly.';
 
+/** Said on a turn that its agent ended by itself, with nothing said and nobody's stop. */
+export const AGENT_ENDED_REASON = 'The agent ended its turn without an answer.';
+
 const LIMIT = /(?:usage|rate|session|weekly|daily|hourly|5-hour|request|token) limit|limit (?:reached|exceeded|will reset|resets)|hit your .{0,20}limit|quota (?:exceeded|exhausted)|too many requests|insufficient_quota|\b429\b/iu;
 const SIGNED_OUT = /sign(?:ed)? ?in again|not signed in|signed out|please (?:run )?\/?log ?in|not logged in|authenticat|unauthori[sz]ed|invalid api key|key was refused|sign-in was refused|token (?:has )?expired|\b401\b/iu;
 const MODEL = /model[^.\n]{0,80}(?:not found|does not exist|not supported|is not available|unknown|no longer)|(?:unknown|invalid|unsupported) model|no such model/iu;
@@ -38,7 +41,7 @@ export function turnFailure(run: Pick<RunRecord, 'status' | 'terminalReason' | '
   if (!['FAILED', 'INTERRUPTED', 'LOST', 'RECOVERY_REQUIRED'].includes(run.status)) return undefined;
   const detail = run.terminalReason?.trim() || undefined;
   if (detail === APP_CLOSED_REASON) return { cause: 'APP_CLOSED' };
-  if (run.status === 'INTERRUPTED') return { cause: 'STOPPED' };
+  if (run.status === 'INTERRUPTED' && detail !== AGENT_ENDED_REASON) return { cause: 'STOPPED' };
   const words = { ...(detail ? { detail } : {}) };
   if (detail && LIMIT.test(detail)) return { cause: 'LIMIT', ...words, ...limitEnd(detail) };
   if (detail && MODEL.test(detail)) return { cause: 'MODEL_NOT_FOUND', ...words };

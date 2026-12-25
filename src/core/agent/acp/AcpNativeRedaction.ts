@@ -186,9 +186,12 @@ export function acpInitializeNativeView(
           capabilities.sessionCapabilities?.additionalDirectories
         ),
         resume: Boolean(capabilities.sessionCapabilities?.resume),
-        close: Boolean(capabilities.sessionCapabilities?.close)
+        close: Boolean(capabilities.sessionCapabilities?.close),
+        fork: Boolean(capabilities.sessionCapabilities?.fork)
       }
     },
+    // Announced outside the standard's own fields: a message can reach the running turn.
+    steering: announcesSteering(initialize),
     authMethods: initialize.authMethods.map(schemaSelectedAuthMethod)
   }, sensitiveValues);
 }
@@ -206,6 +209,7 @@ export function sanitizeAcpInitializeResponse(
       mcpCapabilities: { http: boolean; sse: boolean };
       sessionCapabilities: Record<string, boolean>;
     };
+    steering: boolean;
     authMethods: unknown[];
   };
   const sessions = view.agentCapabilities.sessionCapabilities;
@@ -222,11 +226,18 @@ export function sanitizeAcpInitializeResponse(
         ...(sessions.delete ? { delete: {} } : {}),
         ...(sessions.additionalDirectories ? { additionalDirectories: {} } : {}),
         ...(sessions.resume ? { resume: {} } : {}),
-        ...(sessions.close ? { close: {} } : {})
+        ...(sessions.close ? { close: {} } : {}),
+        ...(sessions.fork ? { fork: {} } : {})
       },
       auth: {}
-    }
+    },
+    ...(view.steering ? { _meta: { steering: { supported: true } } } : {})
   };
+}
+
+function announcesSteering(initialize: AcpInitializeResponse): boolean {
+  const steering = initialize._meta?.steering;
+  return typeof steering === 'object' && steering !== null && 'supported' in steering && steering.supported === true;
 }
 
 export function redactNativeString(
