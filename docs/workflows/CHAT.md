@@ -71,7 +71,9 @@ had already left. Only a message whose run still waited here waits again.
 
 A turn whose agent's program ended is over. The adapter says so with
 `TURN_LOST_EVENT`, and `AgentOrchestrator` ends the run as failed with the reason.
-The turn's last row then offers **Continue**. A turn that the agent does not
+Where Task Monki itself was closed, the reason says that, also when the agent later
+calls the turn interrupted. The turn's last row then offers **Continue**. Where it is
+not known whether the turn's own message arrived, only **Send again** stands. A turn that the agent does not
 confirm any more stays `RECOVERY_REQUIRED` until the person presses Stop, or until
 the next start finds it.
 
@@ -90,7 +92,8 @@ outside the app cannot open such a block.
 
 The standing rules go into a session once: into the agent's own field for them
 where it has one, and otherwise as a block before its first words. They name the
-folder, the branch and what the agent leaves to the person.
+folder, the branch and what the agent leaves to the person. They also ask it to make a
+change before it ends its turn, and to claim only what it did.
 
 A new session of the same chat gets the chat's story: the person's messages, the
 agent's answers and what Git shows, each up to a limit (`handoverBlock`). The turn
@@ -106,8 +109,9 @@ Another model of the same agent goes on in the same session.
 The agent's own report of its edits is only a trigger to count again. The turn's
 last row shows the count and opens the diff.
 
-A message carries its own files. A session that starts with the chat's story also
-gets the text files of the earlier messages, up to the limit of one message.
+A message carries its own files, of any kind (`docs/architecture/ATTACHMENT_LIFECYCLE.md`).
+A session that starts with the chat's story also gets the files of the earlier messages
+but no pictures, up to the limit of one message.
 
 ## Copies, versions and branches
 

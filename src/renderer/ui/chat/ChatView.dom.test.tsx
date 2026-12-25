@@ -249,6 +249,13 @@ describe('a turn that ended badly', () => {
     expect(writing.resume).toHaveBeenCalledExactlyOnceWith(task.id);
   });
 
+  it('sends the words again where they perhaps never arrived, and does not go on without them', async () => {
+    const { writing } = show({ ...failed('Task Monki closed during this turn.'), chatMessages: [{ ...opened, state: 'NOT_KNOWN' }] });
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    await click('Send again');
+    expect(writing.resend).toHaveBeenCalledExactlyOnceWith(opened.id);
+  });
+
   it('that the person stopped is no failure', () => {
     show(failed('Stopped by the person.', 'INTERRUPTED'));
     expect(screen.getByText('Stopped')).toBeTruthy();
