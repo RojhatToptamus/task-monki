@@ -1545,6 +1545,7 @@ export function TaskDetail(props: TaskDetailProps) {
     awaitingMoveToReview,
     runInFlight: Boolean(activeImplementationRun) || reviewPending,
     implementationRunStatus: run?.mode === 'REVIEW' ? undefined : run?.status,
+    nothingChanged: Boolean(gitSnapshot && gitSnapshot.committedDiffFileCount + gitSnapshot.workingDiffFileCount === 0),
     outcomePending: Boolean(run && props.postRunEvidencePendingRunIds?.includes(run.id))
   });
 
