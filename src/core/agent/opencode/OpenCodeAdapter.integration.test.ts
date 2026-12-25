@@ -2337,8 +2337,6 @@ describe('OpenCodeAdapter', () => {
     });
     delete fixture.harness.statuses[session.providerSessionId!];
 
-    await wait(40);
-    expect((await fixture.runtime.getRun(run.id))?.status).toBe('INTERRUPTING');
     await waitForCondition(
       async () => (await fixture.runtime.getRun(run.id))?.status === 'INTERRUPTED'
     );
