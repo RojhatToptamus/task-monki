@@ -627,6 +627,9 @@ In Progress:
   start that is refused leaves the message above the composer, marked not sent,
   with its cause, Retry, Edit and Remove. It stays there after the page is left
   and until the person acts, whichever turns were loaded.
+- Six agents can work at once, across tasks, reviews, Ask and the Preview agent.
+  One that waits for the person's answer does not count, and goes on once it is
+  answered. A seventh start is refused with that reason, and its message stays.
 - Persist drafts per task. Clear matching draft text only when its instruction is
   accepted; keep text when sending fails.
 - A native structured question from Codex, OpenCode, or an ACP form puts the exact active run
