@@ -108,7 +108,7 @@ export function MergePullRequestModal({
       <form ref={panelRef} className="tm-modal__panel tm-merge-modal" tabIndex={-1} onSubmit={submit} aria-busy={reading || undefined}>
         <h3 id="merge-pr-title">Merge {noun}</h3>
         <p className="tm-merge-modal__branches">
-          {reading ? <Skeleton><Bone size="short" /><span aria-hidden="true">→</span><Bone size="short" /></Skeleton> : null}
+          {reading ? <Skeleton><code><Bone size="short" /></code><span aria-hidden="true">→</span><code><Bone size="short" /></code></Skeleton> : null}
           {options?.head ? <code>{options.head}</code> : null}
           {options?.head && options.base ? <span aria-hidden="true">→</span> : null}
           {options?.base ? <code>{options.base}</code> : null}
@@ -117,8 +117,8 @@ export function MergePullRequestModal({
         <div className="tm-samesize">
         {/* Every choice the platform may allow holds the dialog's size, whatever it then allows. */}
         <div className="tm-samesize__holds" aria-hidden="true">
-          <div className="segmented tm-merge-modal__methods"><span className="segmented__btn"><Bone size="short" /></span></div>
-          {ownBranch ? <div className="tm-modal__check"><Bone size="medium" /></div> : null}
+          <div className="segmented tm-merge-modal__methods"><span className="segmented__btn">{words.MERGE.segment}</span></div>
+          {ownBranch ? <div className="tm-modal__check"><span>Delete <code>branch</code></span></div> : null}
         </div>
         <div>
         {held ? (
@@ -148,7 +148,7 @@ export function MergePullRequestModal({
         <ActionError error={merge.error} />
         <div className="tm-modal__actions">
           <button type="button" className="outline-button" disabled={busy} onClick={onCancel}>Cancel</button>
-          <ActionButton action={merge} type="submit" className="primary-button" label={method ? words[method].action : 'Merge'} busyLabel="Merging…"
+          <ActionButton action={merge} type="submit" className="primary-button" label={method ? words[method].action : 'Merge'} busyLabel="Merging…" otherLabels={Object.values(words).map(({ action }) => action)}
             disabled={!method || Boolean(held)} />
         </div>
       </form>

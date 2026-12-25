@@ -23,6 +23,14 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
   const nearTop = useRef(options.onNearTop);
   nearTop.current = options.onNearTop;
   const height = useRef(0);
+  // The first block in view and where it stands there: what the reader reads from.
+  const reading = useRef<{ block: HTMLElement; top: number }>(undefined);
+  const mark = useCallback(() => {
+    const view = scroller.current;
+    const block = view && [...(content.current?.children ?? [])].find((child): child is HTMLElement =>
+      child instanceof HTMLElement && child.classList.contains('tm-chat__block') && child.offsetTop + child.offsetHeight > view.scrollTop);
+    reading.current = view && block ? { block, top: block.offsetTop - view.scrollTop } : undefined;
+  }, []);
 
   const toEnd = useCallback(() => {
     const view = scroller.current;
@@ -49,6 +57,8 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
       if (grown > 0 && kept > REST_SPACE) inner.style.paddingBottom = `${Math.max(REST_SPACE, kept - grown)}px`;
       height.current = inner.offsetHeight;
       if (pinned.current) view.scrollTop = view.scrollHeight;
+      // What came before, read above the reader, moves nothing they read.
+      else if (reading.current?.block.isConnected) view.scrollTop += reading.current.block.offsetTop - view.scrollTop - reading.current.top;
       // Nothing can be scrolled to ask for what came before, so the next page is read as well.
       if (view.scrollHeight <= view.clientHeight) nearTop.current?.();
     };
@@ -58,6 +68,7 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
     const onScroll = () => {
       pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < AT_END;
       setAtEnd(pinned.current);
+      mark();
       if (view.scrollTop < view.clientHeight) nearTop.current?.();
     };
     view.addEventListener('scroll', onScroll, { passive: true });
@@ -95,7 +106,8 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
       height.current = inner.offsetHeight;
       pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < AT_END;
       setAtEnd(pinned.current);
+      mark();
     };
-  }, []);
+  }, [mark]);
   return { scroller, content, atEnd, toEnd, hold };
 }

@@ -17,6 +17,9 @@ import { useAction } from '../useAction';
 import { useHostTask } from '../useHostTask';
 import { useTaskActions, type TaskPageEffect } from '../useTaskActions';
 import { quotedAnswer, appendToDraft } from '../../model/sideQuestions';
+import type { ChatListEntry } from '../../../shared/chat';
+import { ChatSkeleton } from '../ChatSkeleton';
+import { Skeleton } from '../Skeleton';
 import type { ChatAgents } from './chatHost';
 import { ChatList } from './ChatList';
 import { ChatView } from './ChatView';
@@ -42,7 +45,8 @@ export interface ChatsPlace {
  */
 export function ChatsPage({ client, repositories, agents, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, titlebarSlot, fallbackFocus }: {
   client: HostClient;
-  repositories: readonly Repository[];
+  /** Undefined until they are read. */
+  repositories: readonly Repository[] | undefined;
   agents: ChatAgents | undefined;
   defaultSettings: AgentExecutionSettings;
   place: ChatsPlace;
@@ -79,7 +83,7 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
     return () => document.removeEventListener('keydown', onKey);
   }, [onPlace, place, toggleList]);
   const several = new Set(entries?.map((entry) => entry.repositoryId)).size > 1;
-  const nameOf = (id: string) => repositories.find((repository) => repository.id === id)?.name;
+  const nameOf = (id: string) => repositories?.find((repository) => repository.id === id)?.name;
   const listToggle = (
     <Tooltip label={listShown ? 'Hide the list' : 'Show the list'} shortcut="⌘B">
       <button type="button" className="tm-iconbtn" aria-label={listShown ? 'Hide the list of chats' : 'Show the list of chats'} aria-pressed={listShown} onClick={toggleList}><PanelLeft size={16} aria-hidden="true" /></button>
@@ -93,7 +97,7 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
       </div>
     ) : null}
     {place.taskId ? (
-      <OpenChat key={place.taskId} client={client} taskId={place.taskId} listToggle={listToggle} repositoryName={nameOf} place={place} onPlace={onPlace} layout={layout}
+      <OpenChat key={place.taskId} client={client} taskId={place.taskId} listed={entries?.find((entry) => entry.taskId === place.taskId)} listToggle={listToggle} repositoryName={nameOf} place={place} onPlace={onPlace} layout={layout}
         onOpenTask={onOpenTask} onEffect={onEffect} titlebarSlot={titlebarSlot} fallbackFocus={fallbackFocus} />
     ) : (
       <main className="tm-detail tm-chats">
@@ -104,9 +108,11 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
   </HostContext.Provider>;
 }
 
-function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, layout, onOpenTask, onEffect, titlebarSlot, fallbackFocus }: {
+function OpenChat({ client, taskId, listed, listToggle, repositoryName, place, onPlace, layout, onOpenTask, onEffect, titlebarSlot, fallbackFocus }: {
   client: HostClient;
   taskId: string;
+  /** What the list says of the chat, while the rest of it is read. */
+  listed: Pick<ChatListEntry, 'title' | 'repositoryId'> | undefined;
   listToggle: ReactNode;
   repositoryName(id: string): string | undefined;
   place: ChatsPlace;
@@ -177,6 +183,12 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
             onClick={() => (place.sideChatId ? onPlace({ taskId }) : openSide(sides[0]?.id))}><PanelRight size={16} aria-hidden="true" /></button>
         </Tooltip>
       ) : null}
+    </div>, titlebarSlot) : titlebarSlot ? createPortal(
+    <div className="tm-chats__bar">
+      {listToggle}
+      <h1 className="tm-titlebar__title" title={listed?.title}>{listed?.title}</h1>
+      <button type="button" className="tm-iconbtn" disabled aria-hidden="true"><Ellipsis size={16} /></button>
+      <span className="tm-chats__repo">{listed ? repositoryName(listed.repositoryId) : null}</span>
     </div>, titlebarSlot) : null;
   const side = place.sideChatId && chat && detail ? (
     <SideChat detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
@@ -184,7 +196,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
   ) : null;
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>
-    <main className="tm-detail tm-chats">
+    <main className="tm-detail tm-chats" aria-busy={detail || read.error ? undefined : true}>
       {bar}
       {chat && detail && task ? (
         <ChatView detail={detail} chatId={taskId} host={chat} label={`Chat: ${task.title}`} seen autoFocus
@@ -194,7 +206,7 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
             action={{ label: 'Start work', busyLabel: 'Starting…', disabled: false, state: step.state('start'), onClick: () => void step.run(() => chat.writing!.send({
               chatId: taskId, id: crypto.randomUUID(), text: taskGoal(task), ...(task.initialAttachmentIds?.length ? { attachmentIds: task.initialAttachmentIds } : {})
             }), 'start') }} />} />
-      ) : read.error ? <p className="tm-error tm-error--page">{read.error}</p> : null}
+      ) : read.error ? <p className="tm-error tm-error--page">{read.error}</p> : <Skeleton><ChatSkeleton placeholder="Write a message" /></Skeleton>}
       {modal}
       <Presence>{deleting ? <ConfirmDialog title="Delete chat?" body="Its messages are deleted with it. This can't be undone." confirmLabel="Delete chat"
         onCancel={() => setDeleting(false)} onConfirm={() => act(remove(), 'The chat was not deleted.')} /> : null}</Presence>

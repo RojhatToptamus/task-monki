@@ -4,9 +4,12 @@ import { isWorkRepository, type AgentExecutionSettings, type Repository } from '
 import type { HostClient } from '../../api/hostClient';
 import { chosenSettings } from '../../model/chat/chatAgents';
 import { ActionMenu } from '../ActionMenu';
+import { ChatSkeleton } from '../ChatSkeleton';
+import { Skeleton } from '../Skeleton';
 import type { ChatAgents, ChatHost } from './chatHost';
 import { ChatField } from './ChatField';
 
+const PLACEHOLDER = 'Ask a question or describe a change';
 const LAST_REPOSITORY = 'task-monki.new-chat.repository';
 const DRAFT = 'task-monki.new-chat.draft';
 /** What each repository's last chat began with: the next one begins so too. */
@@ -15,13 +18,14 @@ const LAST_SETTINGS = 'task-monki.new-chat.settings';
 /** One field: the repository, the agent and the words. The agent reads and answers; a task can come of it later. */
 export function NewChat({ client, repositories, agents, defaultSettings, onStarted }: {
   client: HostClient;
-  repositories: readonly Repository[];
+  /** Undefined until they are read. */
+  repositories: readonly Repository[] | undefined;
   agents: ChatAgents | undefined;
   defaultSettings: AgentExecutionSettings;
   onStarted(taskId: string): void;
 }) {
   const { ops, native } = client;
-  const available = repositories.filter((repository) => repository.status === 'AVAILABLE' && isWorkRepository(repository));
+  const available = (repositories ?? []).filter((repository) => repository.status === 'AVAILABLE' && isWorkRepository(repository));
   const [chosen, setChosen] = useState(() => stored(LAST_REPOSITORY));
   const repository = available.find((candidate) => candidate.id === chosen) ?? available[0];
   const [text, setText] = useState(() => stored(DRAFT) ?? '');
@@ -51,12 +55,13 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
       }
     }
   }), [agents, id, native, ops]);
+  if (!repositories) return <><Skeleton /><ChatSkeleton starts placeholder={PLACEHOLDER} /></>;
   if (!repository) return <div className="tm-chat" data-new=""><div className="tm-chat__column"><p className="tm-chat-note">Add a repository in Settings first.</p></div></div>;
   return (
     <div className="tm-chat" data-new="">
       <div className="tm-chat__dock">
         <div className="tm-chat__column">
-          <ChatField host={host} chatId={id} label="New chat" placeholder="Ask a question or describe a change" settings={settings} onSettings={setChoice}
+          <ChatField host={host} chatId={id} label="New chat" placeholder={PLACEHOLDER} settings={settings} onSettings={setChoice}
             working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus
             before={available.length > 1 ? (
               <ActionMenu triggerClassName="tm-chat-tool" selection="single" align="start" label={`Repository: ${repository.name}`}

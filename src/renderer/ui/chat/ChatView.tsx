@@ -284,7 +284,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
           {finding ? <ChatFind thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
           <div ref={scroller} className="tm-chat__scroll" tabIndex={0} role="region" aria-label={props.label} data-at-end={atEnd}>
             <div ref={content} className="tm-chat__thread">
-              {props.earlier?.loading ? <p className="tm-chat-note">Reading earlier messages</p> : null}
+              {/* It keeps its line while there are earlier messages, so nothing moves as they are read. */}
+              {props.earlier ? <p className="tm-chat-note">{props.earlier.loading ? 'Reading earlier messages' : null}</p> : null}
               {props.cameFrom && !props.earlier ? (
                 <p className="tm-chat-note"><span>This chat goes on from an answer in {props.cameFrom.title}</span>
                   {props.cameFrom.onOpen ? <button type="button" className="tm-chat-step" onClick={props.cameFrom.onOpen}>Open</button> : null}</p>

@@ -746,6 +746,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     host,
     settings: appSettings,
     ...(runtimeCatalog ? { catalog: runtimeCatalog } : {}),
+    agentsReading: runtimesReading,
     discoverModels: discoverAgentRuntimeModels,
     refreshCatalog: async () => setRuntimeCatalog(await ops.getAgentRuntimeCatalog()),
     agentDrafts,
@@ -868,7 +869,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
     page: (view, frame) => (view === 'chats' ? (
-      <ChatsPage client={host} repositories={snapshot.repositories} agents={designAgents} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
+      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} agents={designAgents} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
           onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={() => setFindingChat(true)} titlebarSlot={frame?.titlebarSlot} fallbackFocus={nav.root}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();

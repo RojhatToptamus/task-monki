@@ -52,14 +52,12 @@
   --h-bar: 40px;
   --h-head: 48px;
 
-  /* A person's message stands at most this wide. A skeleton's text bones come
-     in three lengths. */
-  --w-message: min(80%, 560px);
   /* A chat: its reading column, the list of chats, and the side chat beside it. */
   --w-read: 640px;
   --w-chats: 248px;
   /* A person's words stand on this ground: a step from the sheet in both modes. */
   --bubble: var(--field);
+  /* A skeleton's text bones come in three lengths. */
   --w-bone-short: 6em;
   --w-bone-medium: 14em;
   --w-bone-long: 24em;

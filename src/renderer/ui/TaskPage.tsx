@@ -85,9 +85,12 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
     });
     return () => window.cancelAnimationFrame(frame);
   }, [shown, shows, heading]);
-  const listed = useLocalWorkspace()?.listed(taskId);
+  const local = useLocalWorkspace();
+  const listed = local?.listed(taskId);
+  // The page says what the agent can do now, so it waits for the agents as it does for the task.
+  const reading = shared ? !team : !read.error && (!records || Boolean(local?.agentsReading));
 
-  if ((shared && !team) || (!shared && !records && !read.error)) return <TaskPageSkeleton tab={props.initialTab} listed={listed} titlebarSlot={props.titlebarSlot} />;
+  if (reading) return <TaskPageSkeleton tab={props.initialTab} listed={listed} titlebarSlot={props.titlebarSlot} />;
   if (!shared && !records) {
     return (
       <main className="tm-main" aria-live="polite">

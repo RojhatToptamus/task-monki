@@ -112,14 +112,22 @@ it('lays the board out while it is read, whatever the agents and tools take, and
   let answer: (snapshot: BoardSnapshot) => void = () => undefined;
   const getBoardSnapshot = vi.fn(() => new Promise<BoardSnapshot>((resolve) => { answer = resolve; }));
   const never = () => new Promise(() => undefined);
+  let agents: (catalog: unknown) => void = () => undefined;
+  const getAgentRuntimeCatalog = () => new Promise((resolve) => { agents = resolve; });
   const getTaskDetail = vi.fn(async () => page);
-  renderApp(localTestPlatform(localHost({ getBoardSnapshot, getTaskDetail, getAgentRuntimeCatalog: never, getExternalToolStatus: never })));
+  const host = localHost({ getBoardSnapshot, getTaskDetail, getAgentRuntimeCatalog, getExternalToolStatus: never });
+  const platform = localTestPlatform(host);
+  renderApp({ ...platform, preferences: { ...platform.preferences!, known: () => ({ theme: 'dark', themePreset: 'graphite' }) } });
   const lanes = (await screen.findAllByRole('heading', { level: 2 })).map((lane) => lane.textContent);
   expect(lanes).toContain('In progress');
   await waitFor(() => expect(getBoardSnapshot).toHaveBeenCalled());
   await act(async () => answer(board));
   expect(screen.getAllByRole('heading', { level: 2 }).map((lane) => lane.textContent)).toEqual(lanes);
   fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  // What the task can do next turns on its agent, so the page says nothing of it before the agents answer.
+  await act(async () => undefined);
+  expect(screen.queryByRole('region', { name: 'Current step' })).toBeNull();
+  await act(async () => agents({ runtimes: [], models: [], defaultRuntimeId: 'codex', refreshedAt: TEST_NOW }));
   await screen.findByRole('region', { name: 'Current step' });
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   getTaskDetail.mockImplementation(never as never);

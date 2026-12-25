@@ -1,26 +1,29 @@
-import { AttachmentComposerShell } from './AttachmentComposerShell';
-import { Message, MessageContent } from './Message';
-import { SendControl } from './SendControl';
+import { ArrowUp } from 'lucide-react';
 import { Bone } from './Skeleton';
 
-/** A conversation's exchanges, in the shared message anatomy: the person's words, then the answer. */
-export function ConversationSkeleton() {
-  return <>
-    {[0, 1].map((exchange) => (
-      <div key={exchange} className="tm-turn" aria-hidden="true">
-        <Message from="user"><MessageContent user><Bone size="long" /></MessageContent></Message>
-        <Message from="agent"><MessageContent><Bone /><Bone /><Bone size="medium" /></MessageContent></Message>
-      </div>
-    ))}
-  </>;
-}
-
 /**
- * The shared composer, empty, with its surface's own class and field class: its field and toolbar at
- * their own heights, and its send control waiting.
+ * A chat while it is read, in the chat's own frame: what was said as bones, and its field at its
+ * place, waiting. `starts`: a new chat, which has only its field.
  */
-export function ComposerSkeleton({ className, field = 'tm-composer__input' }: { className?: string; field?: string }) {
-  return <AttachmentComposerShell className={className} toolbarAction={<SendControl state="send" label="Send" disabled />}>
-    <div className={field} />
-  </AttachmentComposerShell>;
+export function ChatSkeleton({ placeholder, starts = false }: { placeholder: string; starts?: boolean }) {
+  return (
+    <div className="tm-chat" inert aria-hidden="true" data-new={starts ? '' : undefined}>
+      <div className="tm-chat__scroll"><div className="tm-chat__thread">
+        {[0, 1].map((turn) => (
+          <div key={turn} className="tm-chat__block">
+            <div className="tm-chat-me"><div className="tm-chat-me__text tm-unframed"><Bone size="long" /></div></div>
+            <div className="tm-chat-said"><Bone /><Bone /><Bone size="medium" /></div>
+          </div>
+        ))}
+      </div></div>
+      <div className="tm-chat__dock"><div className="tm-chat__column"><div className="tm-chat-field">
+        <textarea rows={1} disabled placeholder={placeholder} />
+        <div className="tm-chat-tools">
+          <span className="tm-chat-tool"><Bone size="short" /></span>
+          <span className="tm-chat-tools__space" />
+          <button type="button" className="tm-chat-send" aria-disabled="true"><ArrowUp size={16} aria-hidden="true" /></button>
+        </div>
+      </div></div></div>
+    </div>
+  );
 }

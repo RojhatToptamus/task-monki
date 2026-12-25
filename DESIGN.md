@@ -320,8 +320,21 @@ review; a scope with no files is not offered. An empty section is not rendered.
   both labels in one grid cell and show one.
 - Actions revealed on hover hold their space at rest (`opacity`, never
   `display`).
-- Loading reserves the loaded size. Content arriving above the reading position
-  does not move what the user is reading.
+- **A surface opens at its loaded size**, in its first frame. What is known stands
+  for real from then on: titles, tabs, labels, fields and buttons. A field that
+  does not depend on the answer takes input while it is read. Only what is unknown
+  waits, in its place.
+- **Read before it is asked for, and keep what was read.** A surface opened again
+  shows what it last showed and is read again in place. Nothing waits for an
+  answer it does not show.
+- **A part whose size is not known yet draws no frame**, and what stands under it
+  in its column comes with it. A list that scrolls inside a dialog has one height,
+  whatever it holds. Choices that an answer may bring hold their space.
+- An empty state, an error and its Retry stand in the loaded state's frame. A read
+  the person did not ask for never adds a notice that moves the page: its failure
+  takes the place of the reading's time.
+- Content arriving above the reading position does not move what the user is
+  reading.
 
 ### 6.4 One truth
 
@@ -394,10 +407,10 @@ a state on its own. When two surfaces disagree, fix the selector, not the copy.
   approval waits on the person, it does not count. The shimmer
   clears the glyphs with the text fill colour, so a label's own ink or a hover
   never paints over it; reduced motion leaves the words still in that ink.
-  A surface read for the first time shows its skeleton after the pending
-  delay: its own layout, built from its own components, and only what is
-  known to come. A skeleton draws known chrome for real, waiting, and bones
-  only for data still on its way. Bones sit one neutral step off
+  A surface read for the first time is its own layout from the first frame,
+  built from its own components, and only what is known to come (§6.3). Bones
+  stand only for data still on its way, and show after the pending delay, so a
+  quick read never shows one. Bones sit one neutral step off
   their surface and breathe once per `--motion-pulse`, slower than live work,
   still under reduced motion; content replaces them in place. The region is
   busy and says "Loading" once; its bones are hidden from assistive
@@ -963,7 +976,10 @@ copy.
   `AccessMenu`, `AgentProfileSelect`).
 - Activity: `StatusGlyph` "working" is still; live text takes `.tm-shimmer`.
   Never a spinner. A first load: `Skeleton` around the surface's own layout,
-  with `Bone` where its content goes.
+  with `Bone` where its content goes and `RowsSkeleton` for a list. What only
+  stands in takes `.tm-wait`; a panel of unknown size, `.tm-unframed`; a part
+  that holds back what is under it, `data-reading` in a `.tm-flow` column. The
+  last answer to a read: `useKept`.
 - Entering and leaving: `Presence` around a surface its parent shows, or
   `usePresence` where the surface owns its open state.
 - Notices: `.tm-error` in its container, `.tm-error--page` on a page.
@@ -1719,9 +1735,11 @@ task's title), Designs, Previews, its Settings sections and the
 lists. The frame, the rail and New task's place stay usable. The words name
 this computer, never its engine.
 
-- **Starting and restarting** are one still, muted line where the content
-  goes, "Starting…" or "Restarting…", shown only after the pending delay, so
-  a quick start shows nothing.
+- **Starting** is a first read like any other: each page stands in its own
+  layout and its reads wait for the engine. On the very first start nothing is
+  known, not even which page comes, so the sheet stays empty until it is.
+- **Restarting** is one still, muted line where the content goes,
+  "Restarting…", shown only after the pending delay.
 - **Stopped** is one title in the state's words ("Task Monki could not start
   on this computer", "Task Monki keeps stopping on this computer", "Another
   Task Monki is using this computer's data", "Another version of Task Monki

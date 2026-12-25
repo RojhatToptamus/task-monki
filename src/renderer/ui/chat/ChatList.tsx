@@ -2,6 +2,7 @@ import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { MessageCirclePlus, Search } from 'lucide-react';
 import type { ChatListEntry } from '../../../shared/chat';
 import { chatListGroups, needsWords } from '../../model/chat/chatList';
+import { RowsSkeleton, Skeleton } from '../Skeleton';
 import { Tooltip } from '../Tooltip';
 import { useClock } from './useClock';
 
@@ -45,9 +46,10 @@ export function ChatList({ entries, chosen, repositoryOf, onChoose, onNew, onFin
         <Tooltip label="Find a chat" shortcut="⌘K"><button type="button" className="tm-iconbtn" aria-label="Find a chat" onClick={onFind}><Search size={16} aria-hidden="true" /></button></Tooltip>
         <Tooltip label="New chat" shortcut="⌘N"><button type="button" className="tm-iconbtn" aria-label="New chat" onClick={onNew}><MessageCirclePlus size={16} aria-hidden="true" /></button></Tooltip>
       </div>
-      <div className="tm-chats__rows">
+      <div className="tm-chats__rows" aria-busy={entries ? undefined : true}>
         {needs.length ? <><h3>Needs you</h3>{rows(needs)}</> : null}
         {recent.length ? <>{needs.length ? <h3>Recent</h3> : null}{rows(recent)}</> : null}
+        {entries ? null : <Skeleton><RowsSkeleton row="tm-chats__row" rows={6} /></Skeleton>}
         {entries && !entries.length ? <p>No chats yet</p> : null}
       </div>
     </nav>

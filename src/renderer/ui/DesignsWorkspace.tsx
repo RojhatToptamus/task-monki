@@ -53,7 +53,7 @@ import { DesignFilesDrawer } from './DesignFilesDrawer';
 import { NewDesign, type CreateDesignInput, type RunnerDesignPlaces } from './designs/NewDesign';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { Presence, usePresence, usePresenceProps } from './presence';
-import { ComposerSkeleton, ConversationSkeleton } from './ChatSkeleton';
+import { ChatSkeleton } from './ChatSkeleton';
 import { Bone, ListRailRowsSkeleton, Skeleton } from './Skeleton';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { DesignProjectMenu } from './DesignActionsMenu';
@@ -806,12 +806,7 @@ function DesignContentSkeleton({ layout }: { layout: DesignWorkspaceLayoutMode }
       <div className={`tm-designs-split tm-designs-split--${layout}`}>
         {layout !== 'canvas' ? (
           <div className="tm-designs-split__conversation">
-            <section className="tm-design-conversation">
-              <div className="tm-conversation tm-design-conversation__log"><div className="tm-conversation__viewport"><div className="tm-conversation__content">
-                <div className="tm-design-conversation__transcript"><ConversationSkeleton /></div>
-              </div></div></div>
-              <div className="tm-design-composer"><ComposerSkeleton /></div>
-            </section>
+            <ChatSkeleton placeholder="Describe the next change" />
           </div>
         ) : null}
         {layout === 'split' ? <span /> : null}

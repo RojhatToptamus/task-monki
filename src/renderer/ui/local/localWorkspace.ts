@@ -19,6 +19,8 @@ export interface LocalWorkspace {
   host: HostClient;
   settings: TaskManagerAppSettings;
   catalog?: AgentRuntimeCatalog;
+  /** The agents have not answered yet: what a task can do now, and why not, is not known. */
+  agentsReading?: boolean;
   discoverModels(runtimeId: string): Promise<void>;
   /** Reads the runtimes again, after a change to a provider's session. */
   refreshCatalog(): Promise<void>;

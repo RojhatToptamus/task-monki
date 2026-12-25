@@ -212,16 +212,6 @@
   border-right: 0;
 }
 
-/* Conversation */
-
-.tm-design-conversation {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-}
-
 /* The toolbar under a head is 40px (DESIGN.md 9.1): 28px controls, words from
    the 16px edge of the stage below. */
 .tm-design-canvas__toolbar {
@@ -235,18 +225,6 @@
   border-bottom: 1px solid var(--hair);
   background: var(--surface);
   overflow: hidden;
-}
-
-.tm-design-conversation__log { flex: 1; min-height: 0; }
-.tm-design-conversation__transcript {
-  min-height: 0;
-  padding: 20px 16px 24px;
-}
-
-.tm-design-conversation__transcript > * {
-  width: min(640px, 100%);
-  margin-right: auto;
-  margin-left: auto;
 }
 
 .tm-design-technical-details {
@@ -275,42 +253,6 @@
 .tm-design-technical-details[open] > summary .tm-disclosure__chevron,
 .tm-design-reference-history[open] > summary .tm-disclosure__chevron {
   transform: rotate(90deg);
-}
-
-/* Like every composer, it ends 16px above the sheet; the composer's own edge
-   separates it from the transcript, so no rule runs above it. */
-.tm-design-composer {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 12px 16px 16px;
-  background: var(--surface);
-}
-
-.tm-design-composer > * {
-  width: min(640px, 100%);
-  margin-right: auto;
-  margin-left: auto;
-}
-
-/* The shell is a .tm-composer, which clears the textarea's own fill and rim. */
-.tm-design-composer textarea {
-  width: 100%;
-  min-height: 88px;
-  padding: 12px 12px 4px;
-  resize: none;
-  color: var(--text);
-  font: var(--t-body)/var(--lh-body) var(--font-ui);
-}
-
-.tm-design-composer > .task-attachment-message {
-  margin-top: 8px;
-}
-
-.tm-design-composer .tm-composer__toolbar > button:not(.tm-iconbtn, .tm-send) {
-  flex-shrink: 0;
-  height: var(--h-toolbar);
-  padding: 0 10px;
-  font-size: var(--t-help);
 }
 
 .tm-design-create__error,

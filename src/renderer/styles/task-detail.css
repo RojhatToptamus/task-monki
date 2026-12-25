@@ -2838,7 +2838,8 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
 }
 
 .tm-merge-modal__branches .tm-merge-modal__sha {
-  margin-left: 6px;
+  /* At the line's end, where the branches' names do not move it. */
+  margin-left: auto;
   color: var(--muted);
 }
 

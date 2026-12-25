@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 import type { BoardTaskSummary } from '../../shared/contracts';
 import { describeTaskLifecycle } from '../model/taskLifecycle';
-import { ComposerSkeleton, ConversationSkeleton } from './ChatSkeleton';
+import { ChatSkeleton } from './ChatSkeleton';
 import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import { TaskMasthead, TaskNav, TaskRepository, type DetailTab } from './TaskHead';
 import { TaskLifecycleTrack } from './TaskLifecycleTrack';
@@ -31,20 +31,6 @@ export function OverviewSkeleton() {
         <OverviewSection title={<Bone size="short" />} inset className="tm-unframed"><div className="tm-props"><RowsSkeleton row="tm-props__row" /></div></OverviewSection>
       </div>
     </div>
-  );
-}
-
-/** The Agent tab while the task is read: its conversation and its composer, in the session's own columns. */
-function AgentSkeleton() {
-  return (
-    <section className="tm-agent-session" aria-hidden="true">
-      <div className="tm-conversation tm-agent-session__conversation">
-        <div className="tm-conversation__viewport"><div className="tm-conversation__content">
-          <div className="tm-agent-session__column"><ConversationSkeleton /></div>
-        </div></div>
-      </div>
-      <div className="tm-agent-session__dock"><div className="tm-agent-session__footer"><ComposerSkeleton /></div></div>
-    </section>
   );
 }
 
@@ -79,7 +65,7 @@ export function TaskPageSkeleton({ tab = 'overview', listed, titlebarSlot }: {
           <TaskNav tab={tab} inert onSelect={() => undefined} />
         </div>
         <div className={`tm-detail__body${reading ? '' : ' tm-detail__body--pane'}`}>
-          {reading ? <OverviewSkeleton /> : tab === 'agent' ? <AgentSkeleton /> : null}
+          {reading ? <OverviewSkeleton /> : tab === 'agent' ? <ChatSkeleton placeholder="Write a message" /> : null}
         </div>
       </Skeleton>
     </main>

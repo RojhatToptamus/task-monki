@@ -3,6 +3,7 @@ import type { HostClient } from '../../api/hostClient';
 import { needsWords } from '../../model/chat/chatList';
 import { useDialogFocusBoundary } from '../dialogFocus';
 import { usePresenceProps } from '../presence';
+import { RowsSkeleton, Skeleton } from '../Skeleton';
 import { useChatList } from './useChatList';
 
 const SHOWN = 30;
@@ -11,7 +12,8 @@ const SHOWN = 30;
 export function ChatJump({ client, onChoose, onClose }: { client: HostClient; onChoose(taskId: string): void; onClose(): void }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const found = (useChatList(client, query) ?? []).slice(0, SHOWN);
+  const chats = useChatList(client, query);
+  const found = (chats ?? []).slice(0, SHOWN);
   const dialog = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const listId = useId();
@@ -47,7 +49,8 @@ export function ChatJump({ client, onChoose, onClose }: { client: HostClient; on
               <span className={`tm-chat-option__note${chat.needs ? ' tm-chat-needs' : ''}`}>{chat.match || needsWords(chat) || (chat.state === 'WORKING' ? 'Works' : '')}</span>
             </button>
           ))}
-          {query && !found.length ? <p className="tm-chat-menu__none">Nothing found</p> : null}
+          {chats ? null : <Skeleton><RowsSkeleton row="tm-chat-option" rows={6} /></Skeleton>}
+          {query && chats && !found.length ? <p className="tm-chat-menu__none">Nothing found</p> : null}
         </div>
       </div>
     </div>

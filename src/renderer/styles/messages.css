@@ -79,31 +79,8 @@
   text-underline-offset: 2px;
 }
 
-.tm-message-content { min-width: 0; overflow-wrap: anywhere; color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-prose); }
-.tm-message-content--user,
-.tm-message--user > .tm-message-content { padding: 10px 12px; border-radius: var(--r-md); background: var(--field); }
-.tm-message--user > .tm-message-content { max-width: var(--w-message); }
-.tm-message-content > p { margin: 0; white-space: pre-wrap; }
-
-/* Conversation log — one scrolling body; the jump back sits centred above the composer. */
-.tm-conversation { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
-.tm-conversation__viewport { flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable; }
-/* The history is a scroll region: it never shows the browser outline, and from
-   the keyboard it shows the token ring inside its own edge. */
-.tm-conversation__viewport:focus { outline: none; }
-.app-shell[data-input-modality='keyboard'] .tm-conversation__viewport:focus-visible { box-shadow: var(--focus-halo-inset); }
-.tm-conversation__content { min-width: 0; }
-
-/* Message anatomy — the user's words in a right-aligned bubble, agent prose on the sheet. */
-.tm-message { display: flex; flex-direction: column; min-width: 0; }
-.tm-message--user { align-items: flex-end; }
-.tm-message--user > .task-attachments { justify-content: flex-end; max-width: var(--w-message); margin-top: 8px; }
-.tm-message-content .task-attachments { margin-top: 8px; }
-.tm-message-content,
 .tm-message-markdown,
 .task-attachment-preview__content { user-select: text; }
-.tm-message__meta { display: flex; align-items: center; gap: 8px; min-height: 18px; margin-top: 4px; color: var(--muted); font-size: var(--t-meta); }
-.tm-message__meta time { font-variant-numeric: tabular-nums; }
 
 /* Opening a disclosure fades its content in; the height changes at once
    (DESIGN.md 12 animates opacity, never layout). Radix skips this when a

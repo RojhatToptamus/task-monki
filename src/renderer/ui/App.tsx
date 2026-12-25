@@ -3,6 +3,7 @@ import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type Board, type CreateBoardRequest 
 import { unanswered } from '../api/hubHost';
 import { hubStores } from '../api/hubPreferences';
 import type { AppPlace, Appearance, Platform, Preferences, SavedViews } from '../api/platform/platform';
+import { engineWait } from '../model/localEngine';
 import { newTaskEntry } from '../model/newTaskEntry';
 import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
@@ -18,6 +19,7 @@ import { MainColumn, type ListsWait } from './MainColumn';
 import { NewTaskPanel, type NewTaskTextDraft } from './NewTaskPanel';
 import { TaskPageSkeleton } from './TaskPageSkeleton';
 import { PageHead } from './PageHead';
+import { Skeleton } from './Skeleton';
 import { useNotify } from './NotifyContext';
 import type { SettingsSection } from './SettingsView';
 import { GitHostLinksProvider } from './gitHostLinks';
@@ -359,6 +361,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const taskDetailHeadingRef = useRef<HTMLHeadingElement>(null);
   const newTaskReturnFocusRef = useRef<HTMLElement | null>(null);
   const appModalOpenRef = useRef(false);
+  // With nothing kept from before, whether the lists or this computer's setup comes is not known yet.
+  const [neverRead] = useState(() => Boolean(platform.local) && !shared.appearance);
   const localHostId = platform.local?.host.facts.hostId;
 
   // One list: This computer's tasks and, while the team is signed in, its runners'.
@@ -561,7 +565,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   // their skeleton until their first read answers: This computer's, or where it is not on the page,
   // the team's. The team's tasks, once listed, stay usable while This computer starts.
   const listsWait: ListsWait | undefined = engine ? (session ? engine.mixed : { content: engine.content })
-    : local?.loading && session?.loaded ? { status: 'This computer is starting…' }
+    : local?.loading && session?.loaded ? { status: engineWait({ state: 'starting' }).mixed }
       : (local ? local.loading : session && !session.loaded) ? { reading: true } : undefined;
   const showsView = !openTask;
   // Designs where a host offers them: This computer, or a runner of the person's team.
@@ -643,6 +647,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     )
   ) : shown ? (
     <TaskPageSkeleton tab={shown.tab} titlebarSlot={taskTitlebarSlot} />
+  ) : neverRead && local?.loading && !engine && view !== 'settings' && !isLocalView(view) ? (
+    <main className="tm-main" aria-busy="true"><Skeleton /></main>
   ) : view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns) ? (
     <DesignsPage
       thisComputer={Boolean(platform.local)}
