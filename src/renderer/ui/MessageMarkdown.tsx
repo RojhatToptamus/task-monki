@@ -1,182 +1,191 @@
-import { memo, type ReactNode } from 'react';
+import { createContext, Fragment, memo, useContext, useMemo, useState, type ReactNode } from 'react';
+import { Check, Copy } from 'lucide-react';
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { gfmFromMarkdown } from 'mdast-util-gfm';
+import { gfm } from 'micromark-extension-gfm';
+import type { Definition, List, Nodes, Root, RootContent, Table } from 'mdast';
+import { codeLanguagePath, fileReference, type FileReference } from '../model/chat/markdownLinks';
+import { Tooltip } from './Tooltip';
+import { useSyntaxLines } from './useSyntaxLines';
 
-type MarkdownBlock =
-  | { kind: 'paragraph' | 'quote'; text: string }
-  | { kind: 'heading'; level: number; text: string }
-  | { kind: 'list'; ordered: boolean; items: string[] }
-  | { kind: 'code'; text: string }
-  | { kind: 'table'; header: string[]; rows: string[][] };
+/** Opens a file that an answer names, in the chat's own folder; absent where a message has no files to open. */
+export const MarkdownFiles = createContext<((file: FileReference) => void) | undefined>(undefined);
 
 /** Parsed again only when its text changes: threads and conversations render it for every message. */
 export const MessageMarkdown = memo(function MessageMarkdown({ text }: { text: string }) {
+  const { blocks, definitions } = useMemo(() => parse(text), [text]);
   return (
     <div className="tm-message-markdown">
-      {parseBlocks(text).map((block, index) => <Block key={`${block.kind}:${index}`} block={block} />)}
+      {blocks.map((block) => <Block key={block.start} source={block.source} node={block.node} definitions={definitions} />)}
     </div>
   );
 });
 
-/** One block, rendered again only when it changed: while words stream in, the finished blocks above stay as they are. */
-const Block = memo(function Block({ block }: { block: MarkdownBlock }) {
-  switch (block.kind) {
-    case 'heading':
-      return block.level <= 2 ? <h3>{renderInline(block.text)}</h3> : <h4>{renderInline(block.text)}</h4>;
-    case 'list': {
-      const Tag = block.ordered ? 'ol' : 'ul';
-      return <Tag>{block.items.map((item, itemIndex) => <li key={itemIndex}>{renderInline(item)}</li>)}</Tag>;
+type Definitions = ReadonlyMap<string, Definition>;
+
+interface ParsedBlock {
+  node: RootContent;
+  start: number;
+  source: string;
+}
+
+function parse(text: string): { blocks: ParsedBlock[]; definitions: Definitions } {
+  const root: Root = fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+  const definitions = new Map<string, Definition>();
+  const blocks: ParsedBlock[] = [];
+  for (const node of root.children) {
+    if (node.type === 'definition') {
+      definitions.set(node.identifier, node);
+      continue;
     }
-    case 'quote':
-      return <blockquote>{renderInline(block.text)}</blockquote>;
-    case 'code':
-      return <pre><code>{block.text}</code></pre>;
-    case 'paragraph':
-      return <p>{renderInline(block.text)}</p>;
-    case 'table':
-      // A wide table scrolls inside its own frame rather than widening the message.
-      return (
-        <div className="tm-message-markdown__table">
-          <table>
-            <thead><tr>{block.header.map((cell, cellIndex) => <th key={cellIndex}>{renderInline(cell)}</th>)}</tr></thead>
-            <tbody>
-              {block.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>{block.header.map((_cell, cellIndex) => <td key={cellIndex}>{renderInline(row[cellIndex] ?? '')}</td>)}</tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
+    const start = node.position?.start.offset ?? 0;
+    blocks.push({ node, start, source: text.slice(start, node.position?.end.offset) });
   }
-}, (previous, next) => JSON.stringify(previous.block) === JSON.stringify(next.block));
+  return { blocks, definitions };
+}
 
-function parseBlocks(text: string): MarkdownBlock[] {
-  const lines = text.replace(/\r\n?/gu, '\n').split('\n');
-  const blocks: MarkdownBlock[] = [];
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index]!;
-    if (!line.trim()) {
-      index += 1;
-      continue;
+/** One block, drawn again only when its own words changed: while an answer streams in, the finished blocks above stay as they are. */
+const Block = memo(function Block({ node, definitions }: { node: RootContent; source: string; definitions: Definitions }) {
+  return <>{render(node, definitions)}</>;
+}, (previous, next) => previous.source === next.source && sameDefinitions(previous.definitions, next.definitions));
+
+function sameDefinitions(left: Definitions, right: Definitions): boolean {
+  return left.size === right.size && [...left].every(([key, value]) => right.get(key)?.url === value.url);
+}
+
+function children(node: { children: readonly Nodes[] }, definitions: Definitions): ReactNode {
+  return node.children.map((child, index) => <Fragment key={index}>{render(child, definitions)}</Fragment>);
+}
+
+function render(node: Nodes, definitions: Definitions): ReactNode {
+  switch (node.type) {
+    case 'paragraph': return <p>{children(node, definitions)}</p>;
+    case 'heading': return node.depth <= 2 ? <h3>{children(node, definitions)}</h3> : <h4>{children(node, definitions)}</h4>;
+    case 'text': return node.value;
+    case 'strong': return <strong>{children(node, definitions)}</strong>;
+    case 'emphasis': return <em>{children(node, definitions)}</em>;
+    case 'delete': return <del>{children(node, definitions)}</del>;
+    case 'break': return <br />;
+    case 'thematicBreak': return <hr />;
+    case 'blockquote': return <blockquote>{children(node, definitions)}</blockquote>;
+    case 'inlineCode': return <InlineCode value={node.value} />;
+    case 'code': return <CodeBlock value={node.value} language={node.lang ?? undefined} />;
+    case 'list': return <MarkdownList node={node} definitions={definitions} />;
+    case 'table': return <MarkdownTable node={node} definitions={definitions} />;
+    case 'link': return <MarkdownLink url={node.url}>{children(node, definitions)}</MarkdownLink>;
+    case 'linkReference': {
+      const target = definitions.get(node.identifier);
+      return target ? <MarkdownLink url={target.url}>{children(node, definitions)}</MarkdownLink> : <>{children(node, definitions)}</>;
     }
-    if (/^```/u.test(line.trimStart())) {
-      const code: string[] = [];
-      index += 1;
-      while (index < lines.length && !/^```\s*$/u.test(lines[index]!.trimStart())) {
-        code.push(lines[index]!);
-        index += 1;
-      }
-      if (index < lines.length) index += 1;
-      blocks.push({ kind: 'code', text: code.join('\n') });
-      continue;
+    // A picture is never loaded from an answer: its address would tell someone else that it was read.
+    case 'image': return <MarkdownLink url={node.url}>{node.alt || node.url}</MarkdownLink>;
+    case 'imageReference': {
+      const target = definitions.get(node.identifier);
+      return target ? <MarkdownLink url={target.url}>{node.alt || target.url}</MarkdownLink> : node.alt ?? null;
     }
-    // A GitHub table: a row of cells, then its separator row.
-    if (isTableRow(line) && isTableSeparator(lines[index + 1] ?? '')) {
-      const header = tableCells(line);
-      const rows: string[][] = [];
-      index += 2;
-      while (index < lines.length && isTableRow(lines[index]!)) {
-        rows.push(tableCells(lines[index]!));
-        index += 1;
-      }
-      blocks.push({ kind: 'table', header, rows });
-      continue;
-    }
-    const heading = /^(#{1,4})\s+(.+)$/u.exec(line);
-    if (heading) {
-      blocks.push({ kind: 'heading', level: heading[1]!.length, text: heading[2]! });
-      index += 1;
-      continue;
-    }
-    const quote = /^>\s?(.*)$/u.exec(line);
-    if (quote) {
-      const quoted = [quote[1]!];
-      index += 1;
-      while (index < lines.length) {
-        const next = /^>\s?(.*)$/u.exec(lines[index]!);
-        if (!next) break;
-        quoted.push(next[1]!);
-        index += 1;
-      }
-      blocks.push({ kind: 'quote', text: quoted.join(' ') });
-      continue;
-    }
-    const unordered = /^[-*+]\s+(.+)$/u.exec(line);
-    const ordered = /^\d+[.)]\s+(.+)$/u.exec(line);
-    if (unordered || ordered) {
-      const isOrdered = Boolean(ordered);
-      const items = [(ordered ?? unordered)![1]!];
-      index += 1;
-      while (index < lines.length) {
-        const next = isOrdered
-          ? /^\d+[.)]\s+(.+)$/u.exec(lines[index]!)
-          : /^[-*+]\s+(.+)$/u.exec(lines[index]!);
-        if (!next) break;
-        items.push(next[1]!);
-        index += 1;
-      }
-      blocks.push({ kind: 'list', ordered: isOrdered, items });
-      continue;
-    }
-    const paragraph = [line];
-    index += 1;
-    while (index < lines.length && lines[index]!.trim() && !startsBlock(lines[index]!)) {
-      paragraph.push(lines[index]!);
-      index += 1;
-    }
-    blocks.push({ kind: 'paragraph', text: paragraph.join(' ') });
+    // HTML in an answer is text, as the agent wrote it.
+    case 'html': return node.value;
+    default: return 'children' in node ? children(node as { children: readonly Nodes[] }, definitions) : null;
   }
-  return blocks;
 }
 
-function isTableRow(line: string): boolean {
-  return /^\s*\|.*\|\s*$/u.test(line);
+function MarkdownList({ node, definitions }: { node: List; definitions: Definitions }) {
+  const items = node.children.map((item, index) => (
+    <li key={index} data-task={typeof item.checked === 'boolean' ? (item.checked ? 'done' : 'open') : undefined}>
+      {typeof item.checked === 'boolean'
+        ? <span className="tm-message-markdown__box" role="img" aria-label={item.checked ? 'Done' : 'Open'}>{item.checked ? <Check size={11} aria-hidden="true" /> : null}</span>
+        : null}
+      {/* A short item reads as one line; only an item of several blocks keeps its paragraphs. */}
+      {item.children.map((child, at) => (
+        <Fragment key={at}>{child.type === 'paragraph' && !node.spread && !item.spread ? children(child, definitions) : render(child, definitions)}</Fragment>
+      ))}
+    </li>
+  ));
+  return node.ordered ? <ol start={node.start ?? undefined}>{items}</ol> : <ul>{items}</ul>;
 }
 
-function isTableSeparator(line: string): boolean {
-  return /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/u.test(line);
+/** A wide table scrolls inside its own frame rather than widening the message. */
+function MarkdownTable({ node, definitions }: { node: Table; definitions: Definitions }) {
+  const [header, ...rows] = node.children;
+  const align = (index: number) => node.align?.[index] ?? undefined;
+  return (
+    <div className="tm-message-markdown__table" tabIndex={0} role="group" aria-label="Table">
+      <table>
+        {header ? <thead><tr>{header.children.map((cell, index) => <th key={index} align={align(index)}>{children(cell, definitions)}</th>)}</tr></thead> : null}
+        <tbody>{rows.map((row, at) => (
+          <tr key={at}>{row.children.map((cell, index) => <td key={index} align={align(index)}>{children(cell, definitions)}</td>)}</tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
 }
 
-/** A row's cells, an escaped pipe kept as text. */
-function tableCells(line: string): string[] {
-  return line.trim().replace(/^\|/u, '').replace(/\|$/u, '')
-    .split(/(?<!\\)\|/u)
-    .map((cell) => cell.replace(/\\\|/gu, '|').trim());
+function InlineCode({ value }: { value: string }) {
+  const file = fileReference(value);
+  return file ? <FileLink file={file}>{value}</FileLink> : <code>{value}</code>;
 }
 
-function startsBlock(line: string): boolean {
-  return /^```/u.test(line.trimStart()) ||
-    isTableRow(line) ||
-    /^(#{1,4})\s+/u.test(line) ||
-    /^>\s?/u.test(line) ||
-    /^[-*+]\s+/u.test(line) ||
-    /^\d+[.)]\s+/u.test(line);
+function MarkdownLink({ url, children: words }: { url: string; children: ReactNode }) {
+  if (isSafeLink(url)) return <a href={url} target="_blank" rel="noreferrer">{words}</a>;
+  const file = fileReference(url);
+  return file ? <FileLink file={file}>{words}</FileLink> : <>{words}</>;
 }
 
-function renderInline(text: string): ReactNode[] {
+function FileLink({ file, children: words }: { file: FileReference; children: ReactNode }) {
+  const open = useContext(MarkdownFiles);
+  if (!open) return <code>{words}</code>;
+  return (
+    <Tooltip label="Open the file">
+      <button type="button" className="tm-message-markdown__path" onClick={() => open(file)}>{words}</button>
+    </Tooltip>
+  );
+}
+
+function CodeBlock({ value, language }: { value: string; language?: string }) {
+  const lines = useMemo(() => value.split('\n'), [value]);
+  const tokens = useSyntaxLines(codeLanguagePath(language), lines);
+  return (
+    <div className="tm-message-markdown__code">
+      <pre tabIndex={0} role="group" aria-label="Code"><code>{lines.map((line, index) => (
+        <Fragment key={index}>{index ? '\n' : ''}{colored(line, tokens?.[index])}</Fragment>
+      ))}</code></pre>
+      <CopyButton text={value} label="Copy code" />
+    </div>
+  );
+}
+
+function colored(line: string, tokens: readonly { from: number; to: number; kind: string }[] | undefined): ReactNode {
+  if (!tokens?.length) return line;
   const parts: ReactNode[] = [];
-  const tokens = /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|\[[^\]\n]+\]\([^\s)\n]+\)|\*[^*\n]+\*|_[^_\n]+_)/gu;
-  let offset = 0;
-  for (const match of text.matchAll(tokens)) {
-    const start = match.index;
-    if (start > offset) parts.push(text.slice(offset, start));
-    const token = match[0];
-    const key = `${start}:${token}`;
-    if (token.startsWith('`')) {
-      parts.push(<code key={key}>{token.slice(1, -1)}</code>);
-    } else if (token.startsWith('**') || token.startsWith('__')) {
-      parts.push(<strong key={key}>{token.slice(2, -2)}</strong>);
-    } else if (token.startsWith('[')) {
-      const link = /^\[([^\]]+)\]\(([^)]+)\)$/u.exec(token)!;
-      parts.push(isSafeLink(link[2]!)
-        ? <a key={key} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>
-        : link[1]);
-    } else {
-      parts.push(<em key={key}>{token.slice(1, -1)}</em>);
-    }
-    offset = start + token.length;
+  let at = 0;
+  for (const token of tokens) {
+    if (token.from > at) parts.push(line.slice(at, token.from));
+    parts.push(<span key={token.from} className={`tm-syntax-${token.kind}`}>{line.slice(token.from, token.to)}</span>);
+    at = token.to;
   }
-  if (offset < text.length) parts.push(text.slice(offset));
+  if (at < line.length) parts.push(line.slice(at));
   return parts;
+}
+
+/** Copies text and shows that it did for a moment, at the same place. */
+export function CopyButton({ text, label, className = '' }: { text: string | (() => string | Promise<string>); label: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(typeof text === 'string' ? text : await text());
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1_500);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <Tooltip label={copied ? 'Copied' : label}>
+      <button type="button" className={`tm-icon-button ${className}`.trim()} aria-label={copied ? 'Copied' : label} onClick={() => void copy()}>
+        {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+      </button>
+    </Tooltip>
+  );
 }
 
 function isSafeLink(value: string): boolean {
