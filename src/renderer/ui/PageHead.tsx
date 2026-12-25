@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pending } from './pending';
 
 /**
@@ -5,7 +6,7 @@ import { Pending } from './pending';
  * to the page (This computer starting) stands on the title's line, so nothing below it moves, and
  * shows only once the wait passes the pending delay (DESIGN.md 6.3, 6.5).
  */
-export function PageHead({ title, subtitle, status }: { title: string; subtitle?: string | undefined; status?: string | undefined }) {
+export function PageHead({ title, subtitle, status }: { title: string; subtitle?: ReactNode; status?: string | undefined }) {
   return (
     <div className="tm-main__head">
       <div className="tm-main__head-copy">

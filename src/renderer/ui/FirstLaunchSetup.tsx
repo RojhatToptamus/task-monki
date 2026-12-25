@@ -7,6 +7,7 @@ import { abbreviateHomePath, type RepositorySetupState } from '../model/reposito
 import { toolFact, type SettingFact } from '../model/toolFacts';
 import { GitInstall } from './GitInstall';
 import { SettingsRow, SettingsState, SettingsSubsection } from './SettingsPane';
+import { Bone } from './Skeleton';
 import { AgentRows, agentRowId, useOpenRow, type ThisComputerAgents } from './AgentsSettings';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { StatusGlyph } from './StatusBadge';
@@ -58,7 +59,7 @@ export function FirstLaunchSetup({
   const repository = repositories[0];
 
   return (
-    <div className="tm-setup">
+    <div className="tm-setup tm-flow">
       <SettingsSubsection title="This computer" action={(
         <ActionButton action={recheck} className="outline-button button--sm" label="Recheck" busyLabel="Checking…"
           onRun={() => Promise.all([onRefreshExternalTools(), onRefreshAgentRuntimes()])} />
@@ -97,9 +98,10 @@ export function FirstLaunchSetup({
 const CHECKING: SettingFact = { text: 'Checking…', blocked: false };
 
 /** A row's state in its ink, blocked when it keeps tasks from starting, with a check once it is ready. */
-function Fact({ id, fact }: { id?: string; fact: SettingFact }) {
-  // A fact that is still being read, or never was, is no check.
-  const ready = !fact.blocked && fact.text !== CHECKING.text && fact.text !== 'Not checked';
+function Fact({ id, fact }: { id?: string; fact?: SettingFact | undefined }) {
+  if (!fact) return <span className="tm-settings__state"><Bone size="short" /></span>;
+  // A fact that is being read again is no check.
+  const ready = !fact.blocked && fact.text !== CHECKING.text;
   return (
     <>
       <span id={id} className={fact.blocked ? 'tm-settings__state tm-settings__state--blocked' : 'tm-settings__state'} title={fact.title}>{fact.text}</span>

@@ -1,4 +1,3 @@
-import { Pending } from './pending';
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { agentOptionValues, MAX_CONCURRENT_AGENTS, type AgentOption } from '../../shared/agent';
 import { systemConnectionId, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
@@ -21,7 +20,7 @@ import { CopyIconButton } from './CopyIconButton';
 import { DisclosureChevron } from './DisclosureChevron';
 import { ExecutableSetting } from './ExecutableSetting';
 import { FactLine } from './FactLine';
-import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSubsection, SettingsSwitch } from './SettingsPane';
+import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection, SettingsSwitch } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { TeamConnectionsSection, type TeamConnections } from './TeamConnections';
 import { useConnections } from './useConnections';
@@ -129,9 +128,7 @@ export function AgentRows({ local, rows }: { local: ThisComputerAgents; rows: Op
     };
   }, [keys]);
   const body = local.cover ?? (!connections || (runtimes.length === 0 && local.runtimesLoading)
-    // A quick read shows nothing; a slow one says so after the pending delay (DESIGN.md 6.5).
-    ? readError ? <p className="tm-settings__empty" role="alert">{readError}</p>
-      : <Pending><p className="tm-settings__empty" role="status">Checking agents…</p></Pending>
+    ? readError ? <p className="tm-settings__empty" role="alert">{readError}</p> : <SettingsSkeleton />
     : (
       <div className="tm-settings__list">
         {runtimes.map((runtime) => (

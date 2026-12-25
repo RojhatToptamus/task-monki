@@ -4,7 +4,7 @@ import type { TeamHubPage } from '../../../shared/teamHub';
 import type { TeamMember } from '../../api/hubClient';
 import type { HubAccount } from '../../api/platform/platform';
 import { accessOf, orderedTeams, ROLE_LABELS, teamLabel, type TeamSection } from '../../model/teamAdmin';
-import { SettingsPane, SettingsRow, SettingsSubsection } from '../SettingsPane';
+import { SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from '../SettingsPane';
 import { ActionButton, ActionError, useAction } from '../useAction';
 import { TeamDevices } from './TeamDevices';
 import { GitHubAccountRow, TeamGitHub, type OpenHubPage } from './TeamGitHub';
@@ -75,11 +75,14 @@ export function TeamSettings({ hub, session, section, focusRequest = 0, openAgen
   const member = session?.member;
   const membership = member?.memberships.find((candidate) => candidate.organizationId === organizationId);
   const github = team ? teamGitHostOf(team, 'GITHUB') : undefined;
+  // What is left to set up stands first, and turns on the team's repositories: one read, one frame.
+  const listed = team?.role === 'member' || !github?.connection || Boolean(repositories.lists ?? repositories.error);
   const name = membership ? teamLabel(membership) : team?.organizationName ?? '';
   // Keyed by its team, so what one team's section holds never shows on another's.
   return (
     <SettingsPane key={section} ref={pane} id={`team-${organizationId}`} title={name}>
-      {admin && member && session && team ? <>
+      {!admin || (team && !listed && !admin.error) ? <SettingsSkeleton /> : null}
+      {admin && member && session && team && listed ? <>
         {setup && setupOpen(setup) ? <TeamSetup rows={setup} team={team} paneRef={pane} openHubPage={openHubPage} {...(openAgents ? { openAgents } : {})} /> : null}
         <TeamPeople team={team} personId={member.user.id} change={admin.change} />
         <TeamRunners team={team} session={session} change={admin.change} />

@@ -8,6 +8,7 @@ import { discussionStateWord } from '../model/reviewRounds';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
+import { RowsSkeleton, Skeleton } from './Skeleton';
 import type { ReviewModel } from './useReviewModel';
 
 export type ReviewRail = 'files' | 'feedback';
@@ -40,7 +41,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
       <div className="segmented segmented--fill tm-review__rail-switch" role="group" aria-label="Show">
         <button type="button" className="segmented__btn" aria-pressed={rail === 'files'} onClick={() => onRailChange('files')}>
           Files<span className="tm-review__rail-count">
-            {viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span className="tm-visually-hidden">{viewedCount} of {fileCount} viewed</span></> : fileCount}
+            {model.reading ? null : viewedCount ? <><span aria-hidden="true">{viewedCount}/{fileCount}</span><span className="tm-visually-hidden">{viewedCount} of {fileCount} viewed</span></> : fileCount}
           </span>
         </button>
         <button type="button" className="segmented__btn" aria-pressed={rail === 'feedback'} onClick={() => onRailChange('feedback')}>
@@ -90,7 +91,7 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
                   />
                 ))}
               </ReviewFileList>
-            ) : fileCount ? <p className="tm-review__index-empty">No files match</p> : null}
+            ) : model.reading ? <Skeleton><RowsSkeleton row="tm-review__index-file" /></Skeleton> : fileCount ? <p className="tm-review__index-empty">No files match</p> : null}
           </nav>
         </>
       ) : (

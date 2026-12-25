@@ -39,6 +39,8 @@ import { expected, message, PreviewDialog } from './previewPresentation';
 import { useNotify } from '../NotifyContext';
 import { usePreviewData } from './previewData';
 import { useHost } from '../hostContext';
+import { useKept } from '../kept';
+import { Bone, Skeleton } from '../Skeleton';
 import { serves } from '../../api/hostClient';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
@@ -50,7 +52,7 @@ const STATIC_DRAFT = '# Describe the services this project needs.\nname: applica
  */
 function usePreviewReading(taskId: string, enabled: boolean, heard?: TaskPreviewState) {
   const source = usePreviewData();
-  const [reading, setReading] = useState<PreviewReading>();
+  const [reading, setReading] = useKept<PreviewReading>(useHost(), `preview ${taskId}`);
   const [error, setError] = useState<string>();
   const readNow = useRef<() => void>(() => undefined);
   // A run that starts moves on without the hub hearing of each step: it is read sooner.
@@ -98,7 +100,7 @@ function usePreviewReading(taskId: string, enabled: boolean, heard?: TaskPreview
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [taskId, enabled, source, heard]);
+  }, [taskId, enabled, source, heard, setReading]);
   return { reading, snapshot: reading?.snapshot ?? undefined, error, refresh: () => readNow.current() };
 }
 
@@ -124,8 +126,10 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
 }) {
   const { ops } = useHost();
   const reasonId = useId();
-  const { snapshot, error } = usePreviewReading(taskId, runner ? runner.online && runner.state !== 'UNAVAILABLE' : true, runner?.state);
+  const reads = runner ? runner.online && runner.state !== 'UNAVAILABLE' : true;
+  const { reading, snapshot, error } = usePreviewReading(taskId, reads, runner?.state);
   const notify = useNotify();
+  if (reads && !reading && !error) return <div aria-busy="true" data-reading=""><Skeleton><Bone size="medium" /></Skeleton></div>;
   if (!snapshot?.status && !error) return null;
   // A runner's preview read before it went away, or before its setup went, is not where it stands now.
   if (runner && (!runner.online || runner.state === 'UNAVAILABLE')) return null;
@@ -816,7 +820,7 @@ export function ApplicationPreviewPanel({
               <strong title={projectName ?? 'Application'}>{projectName ?? 'Application'}</strong>
               {chipShown ? (
                 <span role="status" tabIndex={-1}>
-                  <Chip tone={row.chip.tone} label={row.chip.label} />
+                  {row.chip ? <Chip tone={row.chip.tone} label={row.chip.label} /> : <Bone size="short" />}
                 </span>
               ) : null}
               {controls && opensAddresses && row.url && serving && primaryAddress ? (

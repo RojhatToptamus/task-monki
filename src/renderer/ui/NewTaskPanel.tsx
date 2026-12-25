@@ -74,7 +74,7 @@ import {
 } from './AgentModelSelector';
 import { failureMessage } from './ErrorDetail';
 import { AttachmentComposerShell } from './AttachmentComposerShell';
-import { Bone, Skeleton } from './Skeleton';
+import { Bone } from './Skeleton';
 import { useTaskAttachments } from './useTaskAttachments';
 import { ImportWorkFields, branchTaskTitle } from './ImportWorkFields';
 import { RemoteWorkFields } from './RemoteWorkFields';
@@ -89,7 +89,7 @@ import { runnerTaskBlock, type RunnerPlace } from '../model/runnerTask';
 import { emptyRepositoriesNote, type EmptyStep } from '../model/teamRepositories';
 import type { RemoteRefinePromptInput } from '../../shared/host/operations/remoteInputs';
 import { TASK_DESCRIPTION_PLACEHOLDER, TaskPlaceField, TaskRepositoryField } from './team/RunnerTaskFields';
-import { useTeamRepositories } from './team/useTeamRepositories';
+import { creatableTeams, useTeamRepositories } from './team/useTeamRepositories';
 import { useRunnerHub } from './team/useRunnerHub';
 import { useRunnerCatalog } from './team/useRunnerCatalog';
 import { readRunnerConnectionsAgain, useRunnerConnections } from './team/hubRunnerConnections';
@@ -258,8 +258,7 @@ export function NewTaskPanel({
   const [ownCreation] = useState(() => runnerTaskCreation(unanswered));
   const runnerHub = useRunnerHub(hubSession, runner?.creation ?? ownCreation);
   // The repositories of the teams the person may create a task in.
-  const creatingTeams = hubSession?.member?.memberships.filter((membership) => membership.canDrive && membership.repositoryRead)
-    .map((membership) => membership.organizationId) ?? [];
+  const creatingTeams = creatableTeams(hubSession?.member?.memberships);
   // Read once the hub said who the person is, so a team not yet known is not read as none.
   const teamLists = useTeamRepositories(hubSession?.member ? hubSession.client : undefined, creatingTeams);
   // This computer's folders, and the teams' repositories.
@@ -347,12 +346,14 @@ export function NewTaskPanel({
       hubSession?.member?.memberships.some((membership) => membership.organizationId === organizationId && membership.role !== 'member') ?? false);
   const emptySettings = emptyNote?.step && emptyNote.step.kind !== 'RETRY' ? emptyNote.step : undefined;
   const goesToSettings = Boolean(runnerSignIn || emptySettings);
-  // The fields show once the repositories are known, so where a task runs is known (a draft can be
-  // written meanwhile), with what a chosen runner offers, so its model row never moves them.
-  const fieldsShown = Boolean(rowsSettled && shownRows.length > 0 && (!onRunner || (runnerClient && runnerCatalogSettled)));
-  const runnerFields = onRunner && fieldsShown;
-  // New work's fields wait in place while a runner's offer, or the repositories, are read.
-  const fieldsWait = !fieldsShown && source === 'new' && !runnerSignIn && !empty;
+  // Opened while the teams' lists were read, the form keeps its size and the place's field, whatever they then offer.
+  const [placeHeld] = useState(() => Boolean(hubSession && !teamsSettled));
+  // The form stands from the start, for the person to write in: only creating waits for the
+  // repositories, and for what a chosen runner offers.
+  // With nothing to create in, a form already open stays, and its foot says why.
+  const fieldsShown = !runnerSignIn && (!empty || placeHeld);
+  const placeRead = Boolean(fieldsShown && rowsSettled && shownRows.length > 0 && (!onRunner || (runnerClient && runnerCatalogSettled)));
+  const runnerRead = onRunner && placeRead;
   // Why the runners, or the teams' repositories, could not be read; Retry reads what failed again.
   const runnerProblem = runnerHub.error ?? teamLists.error;
   const retryRunner = () => {
@@ -363,7 +364,7 @@ export function NewTaskPanel({
   const remoteKind = source === 'issue' ? 'ISSUE' as const : source === 'pull' ? 'PULL_REQUEST' as const : undefined;
   // A runner lists, opens and refines through the hub, on the runner chosen for the task;
   // a runner that is away does none of them, and the form's reason says so.
-  const runnerReachable = Boolean(runnerFields && placeRunner?.state === 'ONLINE');
+  const runnerReachable = Boolean(runnerRead && placeRunner?.state === 'ONLINE');
   // The team's repository by its id and the `owner/name` its list shows, as the hub checks it.
   const runnerRepositoryName = runnerRow ? gitHubFullName(runnerRow.repository) : '';
   const listWork = onRunner ? (runnerReachable && placeRunner ? ({ repositoryId, kind, query }: ListRemoteWorkRequest) => runnerHub.listWork(placeRunner.hostId, {
@@ -425,7 +426,7 @@ export function NewTaskPanel({
   // Runner's description is written as New work's is, so it takes the same writing size while
   // its form shows; a Runner with nothing to fill in has nothing to expand, but keeps the size the
   // person chose until they collapse it.
-  const expandable = source === 'new' && repositories.length > 0 && (!onRunner || runnerFields);
+  const expandable = source === 'new' && repositories.length > 0 && fieldsShown;
   const expanded = expandedPreference && source === 'new';
   const panelRef = useRef<HTMLFormElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -448,7 +449,8 @@ export function NewTaskPanel({
   }>();
   const [restorable, setRestorable] = useState<string>();
 
-  useEffect(() => {
+  // Chosen before the frame that shows it, so its chip never draws one model and then another.
+  useLayoutEffect(() => {
     const availableRuntimeIds = new Set(
       runtimes.map((runtime) => runtime.preflight.runtime.id)
     );
@@ -506,7 +508,7 @@ export function NewTaskPanel({
     ) ??
     permissionPresets[0];
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const defaultPresetId =
       executionPolicy?.defaultPresetId ?? permissionPresets[0]?.id ?? '';
     if (
@@ -562,7 +564,6 @@ export function NewTaskPanel({
   useEffect(() => {
     if (!importing || !selectedRepositoryId || !onListExistingWorktrees) return;
     let canceled = false;
-    setCheckouts(undefined);
     void onListExistingWorktrees(selectedRepositoryId).then(
       (items) => {
         if (!canceled) {
@@ -1090,7 +1091,7 @@ export function NewTaskPanel({
   };
 
   const createDisabled = onRunner
-    ? isSubmitting || !runnerFields || (!(runnerRow && placeRunner) && !creationOutcomeUnknown) || Boolean(runnerReason) || !runnerHub.connected || Boolean(runnerProblem)
+    ? isSubmitting || !runnerRead || (!(runnerRow && placeRunner) && !creationOutcomeUnknown) || Boolean(runnerReason) || !runnerHub.connected || Boolean(runnerProblem)
     : importing
     ? localClosed || isSubmitting || Boolean(importDisabledReason)
     : source === 'pull'
@@ -1114,7 +1115,7 @@ export function NewTaskPanel({
   // A runner starts work from its repository's GitHub issues and pull requests too, never a checkout
   // of This computer's; This computer reads them where the folder has a host it delivers to, and imports a
   // checkout from a folder it works.
-  const sources: TaskSource[] = onRunner ? (runnerFields ? ['new', 'issue', 'pull'] : ['new']) : [
+  const sources: TaskSource[] = onRunner ? (fieldsShown ? ['new', 'issue', 'pull'] : ['new']) : [
     'new',
     ...(folderProvider && onListRemoteWork ? ['issue' as const] : []),
     ...(folderProvider && onListRemoteWork && onOpenPullRequest ? ['pull' as const] : []),
@@ -1182,7 +1183,7 @@ export function NewTaskPanel({
   // The model and access chips: in the description's toolbar for new work, in
   // their own row for imported work, which has no description.
   const runChips = <>
-    {onRunner && models.length === 0 ? null : <AgentModelSelector
+    {onRunner && !runnerCatalogSettled ? <Bone size="short" /> : onRunner && models.length === 0 ? null : <AgentModelSelector
       label="Model"
       presentation="compact"
       runtimeId={runtimeId}
@@ -1300,11 +1301,11 @@ export function NewTaskPanel({
         </header>
 
         <div className="newtask-modal__body">
-          <section className="newtask-section" aria-label="Task essentials" aria-busy={fieldsWait || undefined}>
+          <section className="newtask-section" aria-label="Task essentials" aria-busy={(fieldsShown && !placeRead) || undefined}>
             {runnerSignIn ? <p className="newtask-runner__note">
               {runnerSignIn.state === 'SIGNING_IN' && runnerSignIn.signIn
                 ? `Waiting for approval on ${new URL(runnerSignIn.signIn.verificationUrl).host}` : 'Not signed in'}
-            </p> : emptyNote ? <p className="newtask-runner__note">{emptyNote.words}</p> : <>
+            </p> : emptyNote && !fieldsShown ? <p className="newtask-runner__note">{emptyNote.words}</p> : <>
               {runnerProblem && hubSession ? <div id="runner-task-problem" className="tm-error tm-error--action" role="alert">
                 <span>{runnerProblem}</span>
                 <button type="button" className="ghost-button button--sm" onClick={retryRunner}>Retry</button>
@@ -1313,10 +1314,9 @@ export function NewTaskPanel({
               {!(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
                 <TaskRepositoryField idPrefix="new-task" rows={shownRows} {...(runnerHub.teams ? { teams: runnerHub.teams } : {})}
                   rowKey={rowKey} disabled={locked || !rowsSettled} onRowChange={changeRow}
-                  {...(runnerRow ? { sharedWith: runnerHub.teams?.get(runnerRow.organizationId) } : {})} />
-                {rowsSettled ? <TaskPlaceField idPrefix="new-task" places={places} placeKey={chosenPlace} disabled={locked} onPlaceChange={changePlace} /> : null}
+                  {...(!onRunner ? {} : { sharedWith: (runnerRow && runnerHub.teams?.get(runnerRow.organizationId)) ?? (teamsSettled ? undefined : <Bone size="short" />) })} />
+                <TaskPlaceField idPrefix="new-task" places={places} placeKey={chosenPlace} held={placeHeld} disabled={locked || places.length === 0} onPlaceChange={changePlace} />
               </> : null}
-              {!fieldsShown ? (fieldsWait ? <TaskFieldsSkeleton /> : null) : <>
             {remoteFields}
             {pullTitle}
             {importing ? (
@@ -1422,7 +1422,6 @@ export function NewTaskPanel({
               {source === 'new' ? proposalShown : null}
             </div>
             </> : null}
-              </>}
             </>}
           </section>
 
@@ -1470,7 +1469,8 @@ export function NewTaskPanel({
         </div>
 
         <footer className="newtask-modal__footer">
-          {onRunner ? runnerFields && !runnerProblem ? listingHeld ? null : runnerReason ? <p id="runner-task-reason" className="tm-form-reason" role="status">
+          {emptyNote && fieldsShown ? <p className="tm-form-reason" role="status">{emptyNote.words}</p>
+          : onRunner ? runnerRead && !runnerProblem ? listingHeld ? null : runnerReason ? <p id="runner-task-reason" className="tm-form-reason" role="status">
             {runnerReason}
           </p> : remoteKind && remoteSelected?.existingTaskId ? null
             : source === 'pull' && !creationOutcomeUnknown ? <p className="tm-form-reason" role="status">{pullOpens}</p>
@@ -1541,25 +1541,6 @@ export function NewTaskPanel({
       </form>
     </div>
   );
-}
-
-/**
- * New work's title and description while what the place offers is read (DESIGN.md §6.6): their
- * fields as they are, waiting, and a bone where the model chip goes, so nothing moves when they come.
- */
-function TaskFieldsSkeleton() {
-  return <Skeleton>
-    <div className="field" inert>
-      <span className="field__header"><span className="field__label">Title</span></span>
-      <input disabled />
-    </div>
-    <div className="field field--prompt" inert>
-      <span className="field__header"><span className="field__label">Description</span></span>
-      <AttachmentComposerShell toolbarStart={<Bone size="short" />}>
-        <textarea placeholder={TASK_DESCRIPTION_PLACEHOLDER} disabled />
-      </AttachmentComposerShell>
-    </div>
-  </Skeleton>;
 }
 
 export function refinementInputFingerprint(input: {

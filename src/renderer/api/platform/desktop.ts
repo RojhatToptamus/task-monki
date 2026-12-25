@@ -1,6 +1,6 @@
 import { createHostClient } from '../hostClient';
 import { createMessagePortHostTransport } from '../hostTransports';
-import { storedPreferencesCache } from './preferencesCache';
+import { LOCAL_PREFERENCES_KEY, storedPreferencesCache } from './preferencesCache';
 import { hostStores } from './hostStore';
 import { noHubAccount } from './hubAccounts';
 import { pageWindow, type DesktopWindow } from './desktopWindow';
@@ -24,7 +24,7 @@ export function createDesktopPlatform(win: DesktopWindow = pageWindow()): Platfo
   };
   // Main opens a link the trusted page asks for in the system browser; its clipboard reader serves runner tasks too.
   const native: NativeAdapters = { openExternal: (url) => void win.open(url, '_blank', 'noopener,noreferrer'), readClipboardImage: machine.readClipboardImage };
-  const { host, views, preferences } = hostStores(createHostClient(transport, machine, { previewSecrets: true }));
+  const { host, views, preferences } = hostStores(createHostClient(transport, machine, { previewSecrets: true }), storedPreferencesCache(win, LOCAL_PREFERENCES_KEY));
   // The diagnostic handle on This computer's host, which checks drive.
   win.taskMonkiHost = host.ops;
   return {

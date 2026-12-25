@@ -1,5 +1,6 @@
 import { Children, useId, type ReactNode, type Ref } from 'react';
 import { DisclosureChevron } from './DisclosureChevron';
+import { RowsSkeleton, Skeleton } from './Skeleton';
 
 /** One Settings section: a heading, an optional action on its line, then rows or a table. */
 export function SettingsPane({
@@ -16,7 +17,7 @@ export function SettingsPane({
   children: ReactNode;
 }) {
   return (
-    <section ref={ref} id={`settings-panel-${id}`} className="tm-settings__pane" aria-labelledby={`settings-heading-${id}`}>
+    <section ref={ref} id={`settings-panel-${id}`} className="tm-settings__pane tm-flow" aria-labelledby={`settings-heading-${id}`}>
       <header className="tm-settings__pane-head">
         <h2 id={`settings-heading-${id}`}>{title}</h2>
         {action}
@@ -46,6 +47,11 @@ export function SettingsRow({ ref, label, description, name, children }: {
       {children}
     </div>
   );
+}
+
+/** The rows of a list while it is read for the first time. */
+export function SettingsSkeleton() {
+  return <div aria-busy="true" data-reading=""><Skeleton><RowsSkeleton row="tm-settings__row" lines={2} /></Skeleton></div>;
 }
 
 /** A row's state at its right, in muted ink, or the tone of a step the person owes or a failure. */

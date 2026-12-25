@@ -8,6 +8,8 @@ import { Chip } from './StatusBadge';
 import { Tooltip } from './Tooltip';
 import { message } from './preview/previewPresentation';
 import { useHost } from './hostContext';
+import { useKept } from './kept';
+import { RowsSkeleton, Skeleton } from './Skeleton';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -25,8 +27,9 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   scrollPosition: RefObject<number>;
   onOpen(instance: ApplicationPreviewInstance, trigger: HTMLElement): void;
 }) {
-  const { ops } = useHost();
-  const [instances, setInstances] = useState<ApplicationPreviewInstance[]>();
+  const host = useHost();
+  const { ops } = host;
+  const [instances, setInstances] = useKept<ApplicationPreviewInstance[]>(host, 'previews');
   const [readError, setReadError] = useState<string>();
   const [reading, setReading] = useState(false);
   const [openingId, setOpeningId] = useState<string>();
@@ -131,10 +134,10 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
         <span>{readError}{instances?.length ? ' This was the last known state.' : ''}</span>
         <button type="button" className="outline-button" disabled={reading} onClick={() => refresh.current()}>Retry</button>
       </div> : null}
-      <div ref={scroll} className="tm-previews__list" id="previews-list" role="tabpanel"
+      <div ref={scroll} className="tm-previews__list" id="previews-list" role="tabpanel" aria-busy={!loaded && !readError ? true : undefined}
         aria-labelledby={`previews-${state.filter}`}
         onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
-        {!loaded && !readError ? <p className="tm-previews__empty" role="status">Loading previews…</p>
+        {!loaded && !readError ? <Skeleton><RowsSkeleton lines={2} /></Skeleton>
           : !instances?.length && !readError ? <p className="tm-previews__empty">No previews</p> : !visible.length && loaded ? <div className="tm-previews__empty">
             <p>No previews match</p>
             <button type="button" className="outline-button" onClick={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</button>

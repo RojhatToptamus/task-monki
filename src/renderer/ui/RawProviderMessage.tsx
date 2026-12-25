@@ -3,6 +3,7 @@ import type { AgentProtocolMessageReference } from '../../shared/contracts';
 import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
+import { Bone, Skeleton } from './Skeleton';
 
 export function RawProviderMessage({
   taskId,
@@ -47,7 +48,7 @@ export function RawProviderMessage({
         <DisclosureChevron /><span>Raw provider event #{reference.sequence}</span>
       </summary>
       {error ? <p className="form-error">{error}</p> : null}
-      <pre>{loading ? 'Loading…' : raw ?? 'Open to load the journal entry.'}</pre>
+      <pre>{raw ?? <Skeleton><Bone size="medium" /></Skeleton>}</pre>
     </details>
   );
 }

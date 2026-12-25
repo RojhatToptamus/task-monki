@@ -107,6 +107,26 @@ it('names the task as its board lists it while its page reads the rest', async (
   expect(within(loading).getByRole('heading', { name: task.title })).toBeTruthy();
 });
 
+// A page that lays itself out only once its read answers grows and jumps under the person.
+it('lays the board out while it is read, whatever the agents and tools take, and shows a task opened again at once', async () => {
+  let answer: (snapshot: BoardSnapshot) => void = () => undefined;
+  const getBoardSnapshot = vi.fn(() => new Promise<BoardSnapshot>((resolve) => { answer = resolve; }));
+  const never = () => new Promise(() => undefined);
+  const getTaskDetail = vi.fn(async () => page);
+  renderApp(localTestPlatform(localHost({ getBoardSnapshot, getTaskDetail, getAgentRuntimeCatalog: never, getExternalToolStatus: never })));
+  const lanes = (await screen.findAllByRole('heading', { level: 2 })).map((lane) => lane.textContent);
+  expect(lanes).toContain('In progress');
+  await waitFor(() => expect(getBoardSnapshot).toHaveBeenCalled());
+  await act(async () => answer(board));
+  expect(screen.getAllByRole('heading', { level: 2 }).map((lane) => lane.textContent)).toEqual(lanes);
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  await screen.findByRole('region', { name: 'Current step' });
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  getTaskDetail.mockImplementation(never as never);
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${task.title}` }));
+  expect(screen.getByRole('region', { name: 'Current step' })).toBeTruthy();
+});
+
 it('says once why archiving failed: in a toast, since the menu it was chosen in has closed', async () => {
   const transitionTask = vi.fn(async () => { throw new Error('Stop the running turn before archiving.'); });
   renderApp(localTestPlatform(localHost({ transitionTask })));

@@ -20,11 +20,6 @@
 .tm-review-guide__column { position: sticky; top: 0; min-width: 0; max-height: 100cqb; margin: 0 -4px; padding: 32px 4px 0; overflow-y: auto; overscroll-behavior: contain; }
 .tm-review-guide__code { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 24px; }
 .tm-review-guide__stage--overview .tm-review-guide__code { gap: 0; padding-top: 32px; }
-/* While a walkthrough is read, its summary and first files hold their places. */
-.tm-review-guide__placeholder { display: block; height: 8px; margin-top: 12px; border-radius: var(--r-2xs); background: var(--field-disabled); }
-.tm-review-guide__column > .tm-review-guide__placeholder:nth-of-type(2) { width: 88%; }
-.tm-review-guide__column > .tm-review-guide__placeholder:nth-of-type(3) { width: 64%; }
-.tm-review-guide__placeholder--file { height: var(--h-row); margin-top: 0; border-radius: var(--r-sm); }
 
 /* The column: the title with Ask beside it, the counter that opens the menu of
    stages, the explanation, attention, the files. */

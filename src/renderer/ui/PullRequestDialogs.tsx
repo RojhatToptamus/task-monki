@@ -114,6 +114,13 @@ export function MergePullRequestModal({
           {options?.base ? <code>{options.base}</code> : null}
           <code className="tm-merge-modal__sha" title={headSha}>{headSha.slice(0, 7)}</code>
         </p>
+        <div className="tm-samesize">
+        {/* Every choice the platform may allow holds the dialog's size, whatever it then allows. */}
+        <div className="tm-samesize__holds" aria-hidden="true">
+          <div className="segmented tm-merge-modal__methods"><span className="segmented__btn"><Bone size="short" /></span></div>
+          {ownBranch ? <div className="tm-modal__check"><Bone size="medium" /></div> : null}
+        </div>
+        <div>
         {held ? (
           <p className="tm-merge-modal__held" role="status">
             {held}{url ? <> <a href={url} target="_blank" rel="noreferrer">Open on {platform}</a></> : null}
@@ -135,6 +142,8 @@ export function MergePullRequestModal({
             <span>Delete <code>{options.head}</code></span>
           </label>
         ) : null}
+        </div>
+        </div>
         {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
         <ActionError error={merge.error} />
         <div className="tm-modal__actions">

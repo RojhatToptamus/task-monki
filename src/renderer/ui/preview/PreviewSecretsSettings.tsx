@@ -10,7 +10,8 @@ import type { RendererOperations } from '../../../shared/host/operations';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { PreviewDialog, message } from './previewPresentation';
 import { DisclosureChevron } from '../DisclosureChevron';
-import { SettingsPane } from '../SettingsPane';
+import { SettingsPane, SettingsSkeleton } from '../SettingsPane';
+import { useKept } from '../kept';
 import { ActionMenu } from '../ActionMenu';
 import { Presence } from '../presence';
 import { ActionButton, ActionError, useAction } from '../useAction';
@@ -18,12 +19,15 @@ import { ActionButton, ActionError, useAction } from '../useAction';
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 type SecretPage = Awaited<ReturnType<RendererOperations['listPreviewSecrets']>>;
 
+const NO_SECRETS: SecretPage = { ids: [], usage: {} };
+
 export function PreviewSecretsSettings() {
   const host = useHost();
   // The keystore is This computer's alone: absent on the development host.
   const api = host.previewSecrets ? host.ops : undefined;
-  const [status, setStatus] = useState<VaultStatus>();
-  const [page, setPage] = useState<SecretPage>({ ids: [], usage: {} });
+  const [read, setRead] = useKept<{ status: VaultStatus; page: SecretPage }>(host, 'secrets');
+  const status = read?.status;
+  const page = read?.page ?? NO_SECRETS;
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [cursors, setCursors] = useState<Array<string | undefined>>([
@@ -52,8 +56,7 @@ export function PreviewSecretsSettings() {
             ? await api.listPreviewSecrets({ query: search, after })
             : { ids: [], usage: {} };
         if (!disposed) {
-          setStatus(next);
-          setPage(result);
+          setRead({ status: next, page: result });
           setError(undefined);
         }
       } catch (cause) {
@@ -66,7 +69,7 @@ export function PreviewSecretsSettings() {
     return () => {
       disposed = true;
     };
-  }, [api, search, after, refresh]);
+  }, [api, search, after, refresh, setRead]);
   const run = (step: 'lock' | 'remember' | 'forget', work: () => Promise<unknown>) => action.run(async () => {
     await work();
     setRefresh((value) => value + 1);
@@ -126,7 +129,7 @@ export function PreviewSecretsSettings() {
       {!api ? (
         <p className="tm-settings__empty">Secrets open only in the desktop app.</p>
       ) : !status ? (
-        <p className="tm-settings__empty" role="status">Loading…</p>
+        <SettingsSkeleton />
       ) : status.state !== 'unlocked' ? (
         <div className="tm-settings__list">
           <div className="tm-application-secrets__empty">
@@ -181,7 +184,7 @@ export function PreviewSecretsSettings() {
               Search
             </button>
             <span className="tm-application-preview__muted" role="status">
-              {loading ? 'Loading…' : `${page.ids.length} shown`}
+              {`${page.ids.length} shown`}
             </span>
           </form>
           <div className="tm-settings__list" aria-busy={loading}>
@@ -288,7 +291,7 @@ export function PreviewSecretsSettings() {
         fallbackReturnFocusRef={primaryAction}
         references={unlocking ? [] : editing?.create ? undefined : [editing!.id]}
         onClose={() => { setUnlocking(false); setEditing(undefined); }}
-        onSaved={async () => { setStatus(await api.getPreviewSecretsStatus()); setUnlocking(false); setEditing(undefined); setRefresh(value => value + 1); }}
+        onSaved={async () => { setRead({ status: await api.getPreviewSecretsStatus(), page }); setUnlocking(false); setEditing(undefined); setRefresh(value => value + 1); }}
       /> : null}</Presence>
       <Presence>{removing && api ? (
         <PreviewDialog

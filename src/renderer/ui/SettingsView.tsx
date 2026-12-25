@@ -1,5 +1,5 @@
 import { Columns3, Inbox, Monitor, Palette } from 'lucide-react';
-import { SettingsPane, SettingsRow, SettingsSubsection, SettingsSwitch } from './SettingsPane';
+import { SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection, SettingsSwitch } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { ExecutableSetting } from './ExecutableSetting';
 import { GitInstall } from './GitInstall';
@@ -313,6 +313,7 @@ function ModelSettings({
   onDiscoverAgentRuntimeModels,
   models,
   runtimes,
+  agentRuntimesLoading,
   openAgents
 }: LocalSettingsProps & { openAgents(): void }) {
   const disabledRuntimeIds = useMemo(() => new Set(appSettings.disabledRuntimeIds), [appSettings.disabledRuntimeIds]);
@@ -320,7 +321,7 @@ function ModelSettings({
   const enabledRuntimeIds = new Set(enabledRuntimes.map((runtime) => runtime.preflight.runtime.id));
   const enabledModels = models.filter((model) => enabledRuntimeIds.has(model.runtimeId));
   const selected = selectSettingsModels(enabledModels, runtimes, appSettings);
-  const { connections, catalogs, active = NO_ACTIVE_SOURCES } = useConnections(connectionsStore(host));
+  const { connections, catalogs, active = NO_ACTIVE_SOURCES, error: connectionsError } = useConnections(connectionsStore(host));
   const connectionModels = connections ? withConnectionModels(enabledModels, catalogs) : enabledModels;
   // Each picker groups by agent, on its active source, which Settings › Agents chooses.
   const picker = {
@@ -398,6 +399,8 @@ function ModelSettings({
   const previewGone = Boolean((appSettings.previewRecipeGenerationModel || appSettings.previewRecipeGenerationModelProvider)
     && !selected.selectedPreviewRecipeGenerationModel
     && (!previewRuntime || (previewRuntime.preflight.readiness.canStart && previewRuntime.preflight.readiness.checks.modelCatalog !== 'UNKNOWN')));
+  // The agents say what each role shows, and whether a notice stands above them.
+  if (agentRuntimesLoading || (!connections && !connectionsError)) return coveredPane('models', <SettingsSkeleton />);
   return (
     <SettingsPane id="models" title="Models">
       {cannotRun.length ? (

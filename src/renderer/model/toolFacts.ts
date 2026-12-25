@@ -13,8 +13,8 @@ export interface SettingFact {
  * where none was found, "Could not run" when one was found and did not answer. A tool tasks need
  * reads in blocked ink when it is not there; an optional one stays quiet.
  */
-export function toolFact(status: ExternalToolProbeResult | undefined): SettingFact {
-  if (!status) return { text: 'Not checked', blocked: false };
+export function toolFact(status: ExternalToolProbeResult | undefined): SettingFact | undefined {
+  if (!status) return undefined;
   if (status.status === 'ok') {
     return { text: toolVersion(status.version) ?? 'Found', blocked: false, ...(status.version ? { title: status.version } : {}) };
   }

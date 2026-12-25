@@ -179,7 +179,7 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
       <DesignsWorkspace {...local.workspace} {...shared} canvasOccluded={occluded || Boolean(local.workspace.canvasOccluded)} />
     </HostContext.Provider>
   ) : (
-    <DesignsWorkspace {...UNSELECTED} {...shared} models={[]} runtimes={[]} desktopCanvasAvailable={false} />
+    <DesignsWorkspace {...UNSELECTED} {...shared} models={[]} runtimes={[]} desktopCanvasAvailable={false} loading={thisComputer} />
   );
   return (
     <>

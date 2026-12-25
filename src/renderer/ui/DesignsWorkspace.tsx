@@ -53,8 +53,8 @@ import { DesignFilesDrawer } from './DesignFilesDrawer';
 import { NewDesign, type CreateDesignInput, type RunnerDesignPlaces } from './designs/NewDesign';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { Presence, usePresence, usePresenceProps } from './presence';
-import { Pending } from './pending';
-import { Bone, ComposerSkeleton, ConversationSkeleton, ListRailRowsSkeleton, Skeleton } from './Skeleton';
+import { ComposerSkeleton, ConversationSkeleton } from './ChatSkeleton';
+import { Bone, ListRailRowsSkeleton, Skeleton } from './Skeleton';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { DesignProjectMenu } from './DesignActionsMenu';
 import { StatusGlyph } from './StatusBadge';
@@ -377,7 +377,7 @@ export function DesignsWorkspace({
   const showCreate = Boolean(onCreateDesign || runnerDesigns) &&
     (creatingBlank || (!loading && !error && designs.length === 0 && !project));
   // The page stands as its skeleton while it is read, and says so.
-  const reading = !showCreate && !error && loading;
+  const reading = !showCreate && !error && loading && !project;
 
   return (
     <main
@@ -461,7 +461,7 @@ export function DesignsWorkspace({
 
         <nav className="tm-listrail__list" aria-label="Recent Designs" aria-busy={loading && designs.length === 0 ? true : undefined}>
           {visibleDesigns.length === 0 && loading && designs.length === 0 ? (
-            <Pending><ListRailRowsSkeleton /></Pending>
+            <Skeleton><ListRailRowsSkeleton /></Skeleton>
           ) : visibleDesigns.length === 0 ? (
             <p className="tm-listrail__empty">
               {designs.length === 0 ? 'No Designs' : 'No Designs match this view'}
@@ -572,7 +572,7 @@ export function DesignsWorkspace({
           <>
             {/* Until the list is read, no Design is known to open: only the history toggle stands. */}
             {activeDesignId ? (
-              <DesignHeader historyCollapsed={historyCollapsed} layout={renderedLayout} availableLayouts={contentLayout.availableModes}
+              <DesignHeader listed={designs.find((design) => design.id === activeDesignId)} historyCollapsed={historyCollapsed} layout={renderedLayout} availableLayouts={contentLayout.availableModes}
                 filesOpen={filesOpen} {...(onHistoryCollapsedChange ? { onHistoryCollapsedChange } : {})} onLayoutChange={() => undefined}
                 onToggleFiles={() => undefined} onDuplicate={() => undefined} onArchive={() => undefined} onMenuOpenChange={setProjectMenuOpen} />
             ) : (
@@ -833,6 +833,7 @@ function DesignContentSkeleton({ layout }: { layout: DesignWorkspaceLayoutMode }
 
 function DesignHeader({
   project,
+  listed,
   historyCollapsed,
   layout,
   availableLayouts,
@@ -848,8 +849,9 @@ function DesignHeader({
   onMenuOpenChange,
   extra
 }: {
-  /** The Design; while it is read, its title and status stand as bones and its controls wait. */
+  /** The Design; while it is read, what the list says of it stands and its controls wait. */
   project?: DesignProjectDetail;
+  listed?: Pick<DesignProjectSummary, 'title' | 'status'> | undefined;
   historyCollapsed: boolean;
   layout: DesignWorkspaceLayoutMode;
   availableLayouts: readonly DesignWorkspaceLayoutMode[];
@@ -865,7 +867,8 @@ function DesignHeader({
   onMenuOpenChange(open: boolean): void;
   extra?: ReactNode;
 }) {
-  const status = project ? designStatusView(designProjectStatus(project)) : undefined;
+  const known = project?.design ?? listed;
+  const status = project ? designStatusView(designProjectStatus(project)) : listed ? designStatusView(listed.status) : undefined;
   const revision = project?.revisions.at(-1)?.ordinal;
   const activeReferenceCount = project?.references.filter((reference) => reference.state === 'ACTIVE').length;
   return (
@@ -875,8 +878,8 @@ function DesignHeader({
           collapsed={historyCollapsed}
           onChange={onHistoryCollapsedChange}
         />
-        {project && status ? <div className="tm-designs-header__identity">
-          <h1>{project.design.title}</h1>
+        {known && status ? <div className="tm-designs-header__identity">
+          <h1>{known.title}</h1>
           <p>
             <span className="tm-design-status" data-tone={status.tone}>
               <StatusGlyph kind={status.tone} />
@@ -884,7 +887,7 @@ function DesignHeader({
             </span>
             {revision ? <span>Revision {revision}</span> : null}
           </p>
-        </div> : <Pending><div className="tm-designs-header__identity" aria-hidden="true"><h1><Bone size="medium" /></h1><p><Bone size="short" /></p></div></Pending>}
+        </div> : <div className="tm-designs-header__identity" aria-hidden="true"><h1><Bone size="medium" /></h1><p><Bone size="short" /></p></div>}
       </div>
       {/* Known before the Design is read, its controls stand from the start and wait for it. */}
       <div className="tm-designs-header__actions" inert={project ? undefined : true}>
@@ -1074,15 +1077,12 @@ function WorkspaceState({
   historyCollapsed: boolean;
   onHistoryCollapsedChange?(collapsed: boolean): void;
 }) {
-  return (
+  return <>
+    <header className="tm-designs-header">
+      <div className="tm-designs-header__leading"><DesignHistoryToggle collapsed={historyCollapsed} onChange={onHistoryCollapsedChange} /></div>
+    </header>
     <div className="tm-designs-state">
-      <div className="tm-designs-state__title">
-        <DesignHistoryToggle
-          collapsed={historyCollapsed}
-          onChange={onHistoryCollapsedChange}
-        />
-        <strong>{title}</strong>
-      </div>
+      <strong>{title}</strong>
       <p>{detail}</p>
       {action ? (
         <button type="button" className="outline-button" onClick={action.onClick}>
@@ -1090,7 +1090,7 @@ function WorkspaceState({
         </button>
       ) : null}
     </div>
-  );
+  </>;
 }
 
 export function DesignHistoryToggle({

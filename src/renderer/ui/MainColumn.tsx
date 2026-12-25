@@ -11,9 +11,9 @@ import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
 import { AccessibleTab } from './AccessibleTabs';
 import { PlusIcon } from './AppNavigation';
-import { Skeleton } from './Skeleton';
+import { Bone, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
-import { inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
+import { InboxSkeleton, inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
 import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type SettingsSection, type LocalSettingsProps } from './SettingsView';
 import type { TeamSettingsProps } from './team/TeamSettings';
 import type { RunnerIdentities } from '../api/runnerConnections';
@@ -157,7 +157,7 @@ export function MainColumn({
           {...(onEditBoard ? { onEditBoard } : {})}
         />
       ) : view === 'inbox' ? (
-        <PageHead title="Inbox" subtitle={waitContent || reading ? undefined : inboxSubtitle(items, personId)} status={waitStatus} />
+        <PageHead title="Inbox" subtitle={waitContent ? undefined : reading ? <Bone size="short" /> : inboxSubtitle(items, personId)} status={waitStatus} />
       ) : null}
 
       {wait && 'notice' in wait && view !== 'settings' ? wait.notice : null}
@@ -171,7 +171,7 @@ export function MainColumn({
         </div>
       ) : null}
       {!setupStands && view === 'inbox' && waitContent ? waitContent : null}
-      {!setupStands && reading && view === 'inbox' ? <div aria-busy="true"><Skeleton>{null}</Skeleton></div> : null}
+      {!setupStands && reading && view === 'inbox' ? <InboxSkeleton /> : null}
       {!setupStands && !waitContent && !reading && view === 'inbox' ? (
         <TaskInbox
           items={items}

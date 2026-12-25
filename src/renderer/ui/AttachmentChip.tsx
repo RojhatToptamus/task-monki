@@ -7,6 +7,7 @@ import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { Presence, usePresenceProps } from './presence';
 import { failureMessage } from './ErrorDetail';
+import { Bone, Skeleton } from './Skeleton';
 
 export function AttachmentChip({
   item,
@@ -136,7 +137,7 @@ function AttachmentPreview({ name, read, disabled, onOpenChange }: {
       void open();
     }}>{name}</button>
     <Presence>{preview ? <AttachmentPreviewDialog name={name} onClose={close} onOpenChange={onOpenChange}>
-      {preview.loading ? <p role="status">Loading preview…</p> : null}
+      {preview.loading ? <Skeleton><Bone size="long" /><Bone size="medium" /></Skeleton> : null}
       {preview.error ? <p role="alert" className="tm-error">{preview.error}</p> : null}
       {preview.image ? <img className="task-attachment-preview__image" src={preview.image} alt={name} /> : null}
       {preview.text !== undefined ? <pre className="task-attachment-preview__text">{preview.text}</pre> : null}

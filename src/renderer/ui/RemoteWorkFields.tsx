@@ -12,6 +12,7 @@ import {
 } from '../../shared/contracts';
 import { ActionMenu } from './ActionMenu';
 import { StatusGlyph } from './StatusBadge';
+import { RowsSkeleton, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
 import { formatStatusValue } from './display';
 import { formatShortAge } from '../model/timeAgo';
@@ -162,7 +163,7 @@ export function RemoteWorkFields({
           <span>{problem}</span>
           {retryable ? <button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button> : null}
         </div>
-          : loading && items.length === 0 ? <p className="import-work__empty" role="status">Loading {label.toLowerCase()}s…</p>
+          : loading && items.length === 0 ? <Skeleton><RowsSkeleton row="import-work__checkout" /></Skeleton>
           : !loading && items.length === 0 ? <p className="import-work__empty">{query.trim() ? `No ${label.toLowerCase()} matches` : `No open ${label.toLowerCase()}s`}</p>
           : null}
       </div>

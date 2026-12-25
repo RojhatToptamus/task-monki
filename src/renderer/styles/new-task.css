@@ -927,8 +927,11 @@
 
 .import-work__list {
   display: grid;
-  max-height: 156px;
+  align-content: start;
+  /* One height whatever it holds: reading, filtering and choosing move nothing under it. */
+  height: 156px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   border-top: 1px solid var(--hair);
 }
 
@@ -1102,7 +1105,9 @@
 .task-attachment-preview__header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
 .task-attachment-preview__header h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .task-attachment-preview__header button { flex: 0 0 auto; }
-.task-attachment-preview__content { max-height: 65vh; overflow: auto; }
+/* One size whatever the file, so the dialog stands still while it is read. */
+.task-attachment-preview__content { display: grid; align-content: safe center; height: 65vh; overflow: auto; }
+.task-attachment-preview__content > :not(img) { align-self: start; }
 .task-attachment-preview__image { display: block; max-width: 100%; max-height: 65vh; margin: auto; object-fit: contain; }
 .task-attachment-preview__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-help); }
 

@@ -27,6 +27,7 @@ import { TaskPage } from './TaskPage';
 import { Tooltip } from './Tooltip';
 import { taskNavigationReturnTarget } from './taskNavigationFocus';
 import { offersTeam, useHubAccount } from './team/useHubAccount';
+import { creatableTeams, useTeamRepositories } from './team/useTeamRepositories';
 import { HubSessionContext, useHubSession, type HubSession } from './team/useHubSession';
 import { applyThemeToRoot, resolveThemePreset, type ThemePreset } from './theme';
 import { useInputModality } from './useInputModality';
@@ -51,12 +52,13 @@ const NO_BOARDS: Board[] = [];
 const UNREAD_APPEARANCE: Appearance = { theme: DEFAULT_TASK_MANAGER_APP_SETTINGS.theme, themePreset: DEFAULT_TASK_MANAGER_APP_SETTINGS.themePreset };
 
 /**
- * The saved views over the lists, wherever they are kept, as their store last listed them: read
+ * The saved views over the lists, wherever they are kept: what the store knows at once, then as it last listed them, read
  * again when they change elsewhere, and after the person saves or deletes one (`reload`, which
  * resolves once that newest list shows). Another store's list never shows as this one's.
  */
 function useSavedViews(views: SavedViews | undefined) {
   const [listed, setListed] = useState<{ views?: SavedViews; boards: Board[] }>({ boards: NO_BOARDS });
+  const known = useMemo(() => views?.known?.() ?? NO_BOARDS, [views]);
   const reads = useRef(0);
   const reload = useCallback(async () => {
     if (!views) return;
@@ -78,7 +80,7 @@ function useSavedViews(views: SavedViews | undefined) {
       stop();
     };
   }, [reload, views]);
-  return { boards: listed.views === views ? listed.boards : NO_BOARDS, reload };
+  return { boards: listed.views === views ? listed.boards : known, reload };
 }
 
 /**
@@ -369,6 +371,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     () => selectBoardItems(listedTasks, view === 'board' ? selectedBoard : undefined),
     [listedTasks, selectedBoard, view]
   );
+  // The teams' repositories are read as the session starts, so New task has them as it opens.
+  useTeamRepositories(session?.member ? session.client : undefined, creatableTeams(session?.member?.memberships));
   const personId = session?.member?.user.id;
   const invitations = session?.member?.invitations.length ?? 0;
   const navCounts = listCounts(listedTasks, personId);
@@ -396,7 +400,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   // New task offers This computer while it can create, and Runner where the person may create on one
   // of the team's runners.
   const newTaskOffer = newTaskEntry({
-    loading: local?.loading ?? false,
+    loading: Boolean(local?.loading || local?.newTaskReading),
     localCanCreate: Boolean(local?.newTask?.onCreate),
     teamCanCreate: Boolean(session?.runners.length)
   });
@@ -553,11 +557,12 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       </div>
     </main>
   );
-  // The lists hold only This computer's tasks while no hub session lists the team's. With no engine
-  // to wait for, they stand as their skeleton until their first read answers: This computer's, or
-  // where it is not on the page, the team's.
+  // The lists hold only This computer's tasks while no hub session lists the team's. They stand as
+  // their skeleton until their first read answers: This computer's, or where it is not on the page,
+  // the team's. The team's tasks, once listed, stay usable while This computer starts.
   const listsWait: ListsWait | undefined = engine ? (session ? engine.mixed : { content: engine.content })
-    : (local ? local.loading : session && !session.loaded) ? { reading: true } : undefined;
+    : local?.loading && session?.loaded ? { status: 'This computer is starting…' }
+      : (local ? local.loading : session && !session.loaded) ? { reading: true } : undefined;
   const showsView = !openTask;
   // Designs where a host offers them: This computer, or a runner of the person's team.
   const runnersOfferDesigns = Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
@@ -637,7 +642,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
         covered={appModalOpen || shared.newTaskOpen || Boolean(local?.busy)} />
     )
   ) : shown ? (
-    <TaskPageSkeleton tab={shown.tab} />
+    <TaskPageSkeleton tab={shown.tab} titlebarSlot={taskTitlebarSlot} />
   ) : view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns) ? (
     <DesignsPage
       thisComputer={Boolean(platform.local)}

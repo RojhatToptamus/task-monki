@@ -622,7 +622,7 @@ describe('Pull request feedback', () => {
 
   it('offers to address what reviewers left unresolved, and shows the request before anything is sent', async () => {
     const props = feedbackDetail(1);
-    const slot = screen.getByRole('region', { name: 'Current step' });
+    const slot = await screen.findByRole('region', { name: 'Current step' });
     expect(within(slot).getByText('alice requested changes, 1 unresolved thread')).toBeDefined();
     // What was asked is read before it is sent: each comment by who wrote it and where.
     const asked = await within(slot).findByRole('list', { name: 'Comments' });
@@ -647,7 +647,7 @@ describe('Pull request feedback', () => {
       configured.reviewRollup = { ...configured.reviewRollup!, feedback: { ...configured.reviewRollup!.feedback!,
         lastOtherCommentAt: '2026-07-07T10:00:00.000Z', lastViewerCommentAt: '2026-07-07T11:00:00.000Z' } };
     });
-    const slot = screen.getByRole('region', { name: 'Current step' });
+    const slot = await screen.findByRole('region', { name: 'Current step' });
     expect(within(slot).getByText('Waiting for review')).toBeDefined();
     expect(within(slot).getByText('Waiting on alice')).toBeDefined();
     // The thread was never sent, but the person answered after alice: it is hers to read now.
@@ -662,7 +662,7 @@ describe('Pull request feedback', () => {
         reviewers: [{ name: 'alice', state: 'CHANGES_REQUESTED' }, { name: 'ci-review', state: 'CHANGES_REQUESTED', bot: true }] } };
       configured.onReplyToPullRequest = vi.fn(async () => ({ posted: 0, resolved: 0, requested: ['alice'], failed: [] }));
     });
-    const record = screen.getByText('Pull request', { selector: 'h3' }).closest('section')!;
+    const record = (await screen.findByText('Pull request', { selector: 'h3' })).closest('section')!;
     expect(within(record).queryByRole('button', { name: 'Ask ci-review to review again' })).toBeNull();
     fireEvent.click(within(record).getByRole('button', { name: 'Ask alice to review again' }));
     await waitFor(() => expect(props.onReplyToPullRequest).toHaveBeenCalledWith('task-1', [], ['alice']));
@@ -775,7 +775,7 @@ describe('Pull request feedback', () => {
   it('holds a request with more items than one can carry, and says why before anything is sent', async () => {
     const props = feedbackDetail(REVIEW_REQUEST_ITEM_LIMIT + 1);
     // A hundred comments are a page of buttons whose names jsdom computes slowly, so the controls are found by their words.
-    fireEvent.click(await within(screen.getByRole('region', { name: 'Current step' })).findByText('Address comments', { selector: 'button' }));
+    fireEvent.click(await within(await screen.findByRole('region', { name: 'Current step' })).findByText('Address comments', { selector: 'button' }));
     const send = within(await screen.findByRole('dialog', { name: 'Address comments' })).getByText('Address comments', { selector: 'button' });
     expect((send as HTMLButtonElement).disabled).toBe(true);
     expect(document.getElementById(send.getAttribute('aria-describedby')!)?.textContent).toBe(`${REVIEW_REQUEST_ITEM_LIMIT + 1} items, ${REVIEW_REQUEST_ITEM_LIMIT} at most`);
@@ -809,7 +809,7 @@ describe('Pull request steps', () => {
     const row = within(slot).getByRole('button', { name: 'test log' });
     fireEvent.click(row);
     expect(row.getAttribute('aria-expanded')).toBe('true');
-    expect(within(slot).getByText('Reading the log…')).toBeDefined();
+    expect(within(slot).getByText('Loading')).toBeDefined();
     await act(async () => resolveLogs([{ name: 'test', link: firstRun.link, text: 'FAIL src/app.test.ts', truncated: false }]));
     expect(within(slot).getByText('FAIL src/app.test.ts')).toBeDefined();
     fireEvent.click(row);

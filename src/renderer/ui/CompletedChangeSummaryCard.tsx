@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { FilePlus2 } from 'lucide-react';
 import type {
   ArtifactDescriptor,
@@ -15,6 +15,7 @@ import {
 } from '../model/completedChangeSummary';
 import { DiffStat } from './DiffStat';
 import { DisclosureChevron } from './DisclosureChevron';
+import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import { useDiffArtifact } from './useDiffArtifact';
 import { plural, pluralize } from '../model/formatting';
 
@@ -62,12 +63,16 @@ export function CompletedChangeSummaryPanel({
     [run, gitSnapshots]
   );
   const diff = useDiffArtifact(snapshot?.diffArtifactId, artifacts);
-  const loaded = !diff.missing && !diff.loading && !diff.error;
+  // While a newer capture of the same run is read, what the last one held stays.
+  const last = useRef<{ runId: string | undefined; inspection: typeof diff.inspection }>(undefined);
+  if (snapshot && !diff.missing && !diff.loading && !diff.error) last.current = { runId: run?.id, inspection: diff.inspection };
+  const inspection = diff.loading && last.current && last.current.runId === run?.id ? last.current.inspection : diff.loading ? undefined : diff.inspection;
+  const loaded = !diff.missing && !diff.error && inspection !== undefined;
   const summary = useMemo(
-    () => (loaded ? buildCompletedChangeSummary(diff.inspection.files) : undefined),
-    [loaded, diff.inspection.files]
+    () => (loaded ? buildCompletedChangeSummary(inspection.files) : undefined),
+    [loaded, inspection]
   );
-  const completeness = loaded ? diff.inspection.completeness : undefined;
+  const completeness = loaded ? inspection.completeness : undefined;
 
   if (!run || run.status !== 'COMPLETED') {
     return null;
@@ -134,6 +139,7 @@ export function CompletedChangeSummaryCard({
   historical?: boolean;
   onViewDiff?(): void;
 }) {
+  if (captureStatus === 'LOADING') return <ChangesSkeleton />;
   if (compact) {
     if (captureStatus === 'NOT_CAPTURED') return null;
     // A finished run that changed nothing is worth saying, not an empty list.
@@ -229,6 +235,14 @@ export function CompletedChangeSummaryCard({
   );
 }
 
+/** The changed files while they are read, which their column's next parts wait for. */
+function ChangesSkeleton() {
+  return <div className="tm-changes" aria-busy="true" data-reading=""><Skeleton>
+    <div className="tm-changes__head" aria-hidden="true"><Bone size="short" /></div>
+    <RowsSkeleton row="tm-change-summary__file" rows={1} />
+  </Skeleton></div>;
+}
+
 function CaptureStatusMessage({
   status,
   incomplete,
@@ -245,8 +259,6 @@ function CaptureStatusMessage({
     message = away;
   } else if (incomplete) {
     message = 'The changes could not be read.';
-  } else if (status === 'LOADING') {
-    message = 'Loading changes…';
   } else if (status === 'CAPTURE_PENDING') {
     message = 'Reading the changes…';
   } else if (status === 'NOT_CAPTURED') {

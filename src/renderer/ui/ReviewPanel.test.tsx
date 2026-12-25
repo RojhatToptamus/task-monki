@@ -156,7 +156,7 @@ describe('ReviewPanel', () => {
 
     expect(excerptHtml).toContain('Raw review output excerpt');
     expect(excerptHtml).toContain('Displayed 131,072 of 186,130 bytes.');
-    expect(excerptHtml).toContain('Loading…');
+    expect(excerptHtml).toContain('aria-busy="true"');
     expect(excerptHtml).toContain('Artifact read failed.');
 
     const loadedHtml = renderToStaticMarkup(

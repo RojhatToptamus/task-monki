@@ -1,6 +1,7 @@
 import { GeneralBands } from './ReviewBands';
 import { ReviewBrief, ReviewCommitBrief } from './ReviewBrief';
 import { ReviewFileUnit, fileUnitProps } from './ReviewFileUnit';
+import { CodeSkeleton, Skeleton } from './Skeleton';
 import type { ReviewModel } from './useReviewModel';
 
 /**
@@ -14,6 +15,7 @@ export function ReviewDiff({ model }: { model: ReviewModel }) {
     <div className="tm-review__diff">
       {model.commit ? <ReviewCommitBrief {...model.commit} /> : null}
       {model.brief ? <ReviewBrief content={model.brief} folded={model.briefFolded} onFoldedChange={model.actions.foldBrief} /> : null}
+      {model.reading ? <div aria-busy="true"><Skeleton><CodeSkeleton /></Skeleton></div> : null}
       {model.emptyText ? <p className="tm-review__empty">{model.emptyText}</p> : null}
       <GeneralBands findings={anchors.findings.general} discussions={anchors.discussions.general} />
       {model.ordered.map((entry) => {

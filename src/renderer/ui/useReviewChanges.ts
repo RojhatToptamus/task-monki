@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReviewChangesResult } from '../../shared/contracts';
 import { inspectGitDiffEvidence, type DiffFile } from '../model/diffEvidence';
 import type { ReviewData } from '../api/reviewReads';
+import { useHost } from './hostContext';
+import { useKept } from './kept';
 import { useReviewData } from './reviewData';
 
 export interface ReviewChangesView {
@@ -34,22 +36,28 @@ function readReviewChanges(data: ReviewData, key: string, taskId: string, review
  * whenever the worktree's capture changes (`refreshKey`).
  */
 export function useReviewChanges(taskId: string, reviewRunId: string | undefined, refreshKey: string | undefined): ReviewChangesView {
-  const [result, setResult] = useState<{ key: string; value?: ReviewChangesResult }>();
   const key = reviewRunId ? `${taskId}\u0000${reviewRunId}\u0000${refreshKey ?? ''}` : undefined;
   const data = useReviewData();
+  // Two captures compared never change, so the answer to a key stands.
+  const [value, take] = useKept<ReviewChangesResult>(useHost(), `changes ${key ?? ''}`);
+  const [failed, setFailed] = useState<string>();
+  const known = Boolean(value) || (key !== undefined && failed === key);
 
   useEffect(() => {
-    if (!key || !reviewRunId) return;
+    if (!key || !reviewRunId || known) return;
     let canceled = false;
-    void readReviewChanges(data, key, taskId, reviewRunId).then((value) => { if (!canceled) setResult({ key, value }); });
+    void readReviewChanges(data, key, taskId, reviewRunId).then((value) => { 
+      if (canceled) return;
+      if (value) take(value);
+      else setFailed(key);
+    });
     return () => { canceled = true; };
-  }, [key, reviewRunId, taskId, data]);
+  }, [key, known, reviewRunId, take, taskId, data]);
 
-  const current = result?.key === key ? result : undefined;
   const files = useMemo(
     // Named for what it is, its blocks never share an id with the Diff's or the walkthrough's of the same file.
-    () => (current?.value?.status === 'READY' ? inspectGitDiffEvidence(current.value.diff, 'Since the review').files : undefined),
-    [current]
+    () => (value?.status === 'READY' ? inspectGitDiffEvidence(value.diff, 'Since the review').files : undefined),
+    [value]
   );
-  return { loading: Boolean(key) && !current, files };
+  return { loading: Boolean(key) && !known, files };
 }

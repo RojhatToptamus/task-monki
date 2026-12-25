@@ -214,10 +214,10 @@ function RawReviewOutput({
             <button
               type="button"
               className="outline-button"
-              disabled={loading}
-              onClick={onLoad}
+              aria-busy={loading || undefined}
+              onClick={loading ? undefined : onLoad}
             >
-              {loading ? 'Loading…' : 'Show all of it'}
+              Show all of it
             </button>
           ) : textExcerpt.availableContent.kind === 'NOT_AVAILABLE' ? (
             <p>The rest was not kept.</p>

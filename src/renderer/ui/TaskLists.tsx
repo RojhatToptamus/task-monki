@@ -43,7 +43,7 @@ import { PullRequestStateIcon } from './PullRequestIcon';
 import { Chip } from './StatusBadge';
 import { TaskActionsMenu } from './TaskActionsMenu';
 import { HostContext } from './hostContext';
-import { Bone } from './Skeleton';
+import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import type { HostClient } from '../api/hostClient';
 
 /** A task to open, and where it lives: this computer opens its own page, a runner the hub's view. */
@@ -161,10 +161,10 @@ export function TaskBoard({
   );
 }
 
-/** A card while its task is not read: the card's own frame, its title and one fact as bones. */
+/** A card while its task is not read: its title and one fact as bones. */
 function CardSkeleton() {
   return (
-    <article className="tm-card" aria-hidden="true">
+    <article className="tm-card tm-unframed" aria-hidden="true">
       <div className="tm-card__body">
         <div className="tm-card__titlerow"><span className="tm-card__title"><Bone /></span></div>
         <div className="tm-card__fact"><Bone size="short" /></div>
@@ -339,6 +339,15 @@ export function inboxSubtitle(items: readonly ListedTask[], personId: string | u
 /** A Runner task's place in an Inbox row, as its card names it. */
 function runnerTagOf(place: RunnerPlaceVM | undefined): ReactNode {
   return place ? <RunnerTag name={place.name} {...(place.state ? { state: place.state } : {})} /> : undefined;
+}
+
+/** The Inbox while its tasks are read, in its own list's place. */
+export function InboxSkeleton() {
+  return (
+    <div className="tm-inbox" aria-busy="true"><div className="tm-inbox__inner">
+      <Skeleton><RowsSkeleton row="tm-inbox-row" lines={2} /></Skeleton>
+    </div></div>
+  );
 }
 
 /**

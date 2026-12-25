@@ -321,7 +321,7 @@ export function OverviewSection({
   className = '',
   children
 }: {
-  title: string;
+  title: ReactNode;
   aside?: ReactNode;
   inset?: boolean;
   className?: string;
@@ -341,7 +341,7 @@ export function OverviewSection({
 }
 
 /** One fact of a record, in its `tm-props` list: the name, then the value. */
-export function PropRow({ label, value }: { label: string; value: ReactNode }) {
+export function PropRow({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
     <div className="tm-props__row">
       <dt>{label}</dt>

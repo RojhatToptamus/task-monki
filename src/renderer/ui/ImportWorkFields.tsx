@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, GitCompareArrows, Search, X } from 'lucide-react';
 import type { ExistingWorktree, ImportPreview } from '../../shared/contracts';
 import { abbreviateHomePath } from '../model/repositories';
+import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
 import { formatStatusValue } from './display';
 
@@ -85,6 +86,7 @@ export function ImportWorkFields({
     </div>;
   }
 
+  const comparing = Boolean(selected && !preview && !previewError && (comparison !== 'commit' || commitRef.trim()));
   const previewMessage = !selected ? 'Choose a checkout to see its changes.'
     : comparison === 'commit' && !commitRef.trim() ? 'Enter a branch or commit to compare.'
     : previewError ?? preview?.unavailableReason
@@ -94,7 +96,7 @@ export function ImportWorkFields({
 
   return <>
     <div className="field import-work__checkouts">
-      <span className="field__header"><span>Checkout</span><small>{checkouts ? `${filtered.length} of ${checkouts.items.length}` : ''}</small></span>
+      <span className="field__header remote-work__header"><span>Checkout</span><small>{checkouts ? `${filtered.length} of ${checkouts.items.length}` : ''}</small></span>
       <div className="import-work__picker">
         <div className="import-work__search">
           <Search size={16} aria-hidden="true" />
@@ -118,7 +120,7 @@ export function ImportWorkFields({
         {/* A listbox, not a radio group: selecting a checkout loads its
             comparison and can open an existing task, so arrows only move focus
             and Space, Enter or a click selects. */}
-        <div ref={listRef} className="import-work__list" role="listbox" aria-label="Checkout" onKeyDown={(event) => {
+        <div ref={listRef} className="import-work__list" role="listbox" aria-label="Checkout" aria-busy={!checkouts} onKeyDown={(event) => {
           if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
           event.preventDefault();
           const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)'));
@@ -138,7 +140,7 @@ export function ImportWorkFields({
             <span className="import-work__kind">{item.unavailableReason ? 'Unavailable' : item.isPrimary ? 'Primary' : 'Worktree'}</span>
             {item.unavailableReason ? <small className="import-work__unavailable">{item.unavailableReason}</small> : null}
           </button>)}
-          {!checkouts ? <p className="import-work__empty" role="status">Loading checkouts…</p> : checkouts.error ?
+          {!checkouts ? <Skeleton><RowsSkeleton row="import-work__checkout" /></Skeleton> : checkouts.error ?
             <p className="import-work__empty form-error" role="alert">{checkouts.error}</p> : !filtered.length ?
               <p className="import-work__empty">{checkouts.items.length ? 'No checkout matches' : 'No checkouts'}</p> : null}
         </div>
@@ -164,11 +166,11 @@ export function ImportWorkFields({
       {comparison === 'commit' ? <input ref={commitInputRef} aria-label="Branch or commit" className="import-work__commit"
         placeholder="Branch or commit id" value={commitRef} disabled={locked}
         aria-invalid={Boolean(previewError)} onChange={(event) => onCommitRef(event.target.value)} /> : null}
-      <div className="import-work__preview" aria-busy={Boolean(selected && !preview && !previewError && (comparison !== 'commit' || commitRef.trim()))}>
+      <div className="import-work__preview" aria-busy={comparing}>
         <div className="import-work__preview-summary">
           <GitCompareArrows size={16} aria-hidden="true" />
           <div><p role={previewError || preview?.unavailableReason ? 'alert' : 'status'}>{previewMessage}</p>
-            {preview ? <code title={preview.baseSha}>{preview.baseRef.replace(/^refs\/heads\//, '')} {preview.baseSha.slice(0, 8)} → {preview.headSha.slice(0, 8)}</code> : null}</div>
+            {preview ? <code title={preview.baseSha}>{preview.baseRef.replace(/^refs\/heads\//, '')} {preview.baseSha.slice(0, 8)} → {preview.headSha.slice(0, 8)}</code> : comparing ? <code><Bone size="medium" /></code> : null}</div>
           {preview?.unavailableReason ? <button className="ghost-button" type="button" disabled={locked} onClick={onRetry}>Refresh</button> :
             preview && (preview.commitCount > 0 || preview.fileCount > 0) ? <button className="ghost-button" type="button"
             aria-expanded={expanded} aria-controls="import-change-list" onClick={() => setExpanded(!expanded)}>

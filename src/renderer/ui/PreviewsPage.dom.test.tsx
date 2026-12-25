@@ -115,7 +115,8 @@ it('restores the exact row after returning to a delayed inventory without steali
   const name = 'Open task: Stock alerts (earlier/alerts)';
   fireEvent.click(await screen.findByRole('button', { name }));
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  expect(screen.queryByRole('button', { name })).toBeNull();
+  // What was read before stands at once, with its row focused, while the inventory is read again.
+  expect(document.activeElement).toBe(screen.getByRole('button', { name }));
   await act(async () => finishRead(instances));
   expect(document.activeElement).toBe(screen.getByRole('button', { name }));
 

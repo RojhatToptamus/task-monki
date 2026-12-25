@@ -230,6 +230,14 @@ body {
   }
 }
 
+/* What stands in for content still being read keeps its place from the first frame
+   and shows only once the read has lasted --motion-wait (.tm-wait, .tm-bone). */
+@keyframes tm-wait {
+  from {
+    visibility: hidden;
+  }
+}
+
 /* A skeleton's bones fade to two thirds and back once per --motion-pulse. */
 @keyframes tm-bone-pulse {
   50% {
@@ -470,6 +478,12 @@ summary,
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
+  }
+
+  /* The wait is a delay, not a movement, so it stays. */
+  .tm-wait,
+  .tm-bone {
+    animation: tm-wait 0.01ms var(--motion-wait) backwards !important;
   }
 
   /* The shimmer's still fallback lives beside .tm-shimmer in

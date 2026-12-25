@@ -5,6 +5,7 @@ import { runnerAwayWords } from '../model/team';
 import { useHost } from './hostContext';
 import { useReviewData } from './reviewData';
 import { failureMessage } from './ErrorDetail';
+import { keep, kept } from './kept';
 
 type LoadState =
   | { status: 'IDLE' }
@@ -30,11 +31,13 @@ export function useDiffArtifact(artifactId: string | undefined, artifacts: reado
   const artifact = artifactId ? artifacts.find((candidate) => candidate.id === artifactId) : undefined;
   const [load, setLoad] = useState<LoadState>({ status: 'IDLE' });
   const data = useReviewData();
-  const { facts } = useHost();
+  const host = useHost();
+  const { facts } = host;
   const away = runnerAwayWords({ name: facts.name, ...facts.presence });
   const key = artifact ? `${artifact.id}\u0000${artifact.byteCount}\u0000${artifact.updatedAt}` : undefined;
-  // Read as it stands, it is not read again from a new source, such as a runner come back; a failure is.
-  const held = load.status === 'LOADED' && load.key === key;
+  // Read as it stands, it is not read again: by another surface, or from a new source, such as a runner come back; a failure is.
+  const known = key ? (load.status === 'LOADED' && load.key === key ? load.text : kept<string>(host, `diff ${key}`)) : undefined;
+  const held = known !== undefined;
   // Not held, it waits while its runner is away, and is read when the runner is back.
   const waiting = Boolean(artifact && !held && away);
 
@@ -47,14 +50,17 @@ export function useDiffArtifact(artifactId: string | undefined, artifacts: reado
     if (held || waiting) return;
     setLoad({ status: 'LOADING', artifactId: artifact.id });
     void data.readArtifact({ taskId: artifact.taskId, artifactId: artifact.id })
-      .then((text) => { if (!canceled) setLoad({ status: 'LOADED', artifactId: artifact.id, key: key!, text }); })
+      .then((text) => {
+        keep(host, `diff ${key!}`, text);
+        if (!canceled) setLoad({ status: 'LOADED', artifactId: artifact.id, key: key!, text });
+      })
       .catch((error: unknown) => {
         if (!canceled) setLoad({ status: 'FAILED', artifactId: artifact.id, error: failureMessage(error, 'The changes could not be read.') });
       });
     return () => { canceled = true; };
-  }, [key, held, waiting, data]);
+  }, [host, key, held, waiting, data]);
 
-  const text = load.status === 'LOADED' && load.artifactId === artifact?.id ? load.text : '';
+  const text = known ?? '';
   const inspection = useMemo(() => (text ? inspectGitDiffEvidence(text) : EMPTY_INSPECTION), [text]);
   const filesByScope = useMemo(() => ({
     all: inspection.files,
@@ -63,8 +69,8 @@ export function useDiffArtifact(artifactId: string | undefined, artifacts: reado
   }), [inspection.files, text]);
 
   return {
-    loading: Boolean(artifact) && !waiting && !((load.status === 'LOADED' || load.status === 'FAILED') && load.artifactId === artifact?.id),
-    error: !waiting && load.status === 'FAILED' && load.artifactId === artifact?.id ? load.error : undefined,
+    loading: Boolean(artifact) && !waiting && !held && !(load.status === 'FAILED' && load.artifactId === artifact?.id),
+    error: !waiting && !held && load.status === 'FAILED' && load.artifactId === artifact?.id ? load.error : undefined,
     ...(waiting ? { away } : {}),
     missing: !artifact,
     inspection,

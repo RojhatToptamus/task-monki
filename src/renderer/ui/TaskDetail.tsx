@@ -16,7 +16,7 @@ import {
   type RefObject
 } from 'react';
 import { createPortal } from 'react-dom';
-import { FolderGit2, GitBranch, PanelRight, ShipWheel } from 'lucide-react';
+import { GitBranch, PanelRight, ShipWheel } from 'lucide-react';
 import {
   EMPTY_REVIEW_DRAFT,
   formatRemoteWorkNumber,
@@ -96,6 +96,7 @@ import { taskGoal } from '../../shared/promptTemplates';
 import { DockedSidePanel, FloatingSidePanel, useTaskSidePanelLayout } from './TaskSidePanel';
 import { Presence } from './presence';
 import { OverviewSkeleton } from './TaskPageSkeleton';
+import { TaskMasthead, TaskNav, TaskRepository, type DetailTab } from './TaskHead';
 import { Skeleton } from './Skeleton';
 import { InteractionAuditPanel } from './InteractionAuditPanel';
 import { ProviderActivityPanel } from './ProviderActivityPanel';
@@ -157,7 +158,6 @@ import { selectProgressRun } from '../model/runProgress';
 import { buildReviewActivityViewModel, REVIEW_START_PENDING_TIMEOUT_MS } from '../model/reviewActivity';
 import { isAgentNetworkAccessEnabled } from '../model/agentPermissions';
 import { accessWords, modelWords } from '../model/chat/chatAgents';
-import { AccessibleTab } from './AccessibleTabs';
 import {
   ReviewPanel,
   type ReviewActionPauseReason
@@ -385,7 +385,7 @@ interface HeadAction {
 type ReviewKey = 'review' | 'request' | 'stop' | 'start' | 'retry' | 'continue' | 'check' | 'checkout' | 'move';
 type DeliveryKey = 'sync' | 'push' | 'pull' | 'base' | 'fix' | 'rerun' | 'ready' | 'commit';
 
-export type DetailTab = 'agent' | 'overview' | 'review' | 'preview' | 'debug' | 'requests';
+export type { DetailTab };
 
 export function TaskDetail(props: TaskDetailProps) {
   const {
@@ -414,14 +414,14 @@ export function TaskDetail(props: TaskDetailProps) {
   const readable = !props.safe;
   // A runner reads out its review records through the hub, a pull request's feedback
   // among them; a source's snapshot is read where the checkout is.
-  const remoteSnapshot = useArtifactReading(task?.id, task?.remoteSource?.snapshotArtifactId, checkout ? props.onReadArtifact : undefined,
+  const { value: remoteSnapshot, reading: remoteReading } = useArtifactReading(task?.id, task?.remoteSource?.snapshotArtifactId, checkout ? props.onReadArtifact : undefined,
     (text) => sourceNumber === undefined ? undefined : parseRemoteWorkSnapshot(text, sourceNumber));
   // What people said on the pull request, with what the person already sent the agent and its answers.
   const feedbackNumber = reviewRollup?.pullRequestNumber;
-  const feedbackReading = useArtifactReading(reviewRollup?.taskId, feedbackNumber === undefined ? undefined : reviewRollup?.feedback?.artifactId,
+  const { value: feedback, reading: feedbackReading } = useArtifactReading(reviewRollup?.taskId, feedbackNumber === undefined ? undefined : reviewRollup?.feedback?.artifactId,
     props.onReadArtifact, (text) => feedbackNumber === undefined ? undefined : parsePullRequestFeedback(text, feedbackNumber));
   // While the next pull request's reading loads, the last one stays only for the same pull request.
-  const pullRequestFeedback = feedbackReading?.number === feedbackNumber ? feedbackReading : undefined;
+  const pullRequestFeedback = feedback?.number === feedbackNumber ? feedback : undefined;
   // A finished turn's answers do not change, so live items of a running turn do not re-read them.
   const roundAnswers = useRef(new Map<string, { fingerprint: string; answers: ReviewResponseAnswer[] }>());
   const requestRounds = useMemo(
@@ -515,6 +515,8 @@ export function TaskDetail(props: TaskDetailProps) {
   // request holds no other step, here as on its host; one read with the worktree (a task opened from a
   // pull request, an imported checkout) holds the task's steps there, and here (PR_STATUS_CARD_FLOW.md).
   const prRead = useAction();
+  // The page's own read, as the task opens: its failure stands on the reading's line, never as a notice the person did not ask for.
+  const [readByPage, setReadByPage] = useState(false);
   const readHoldsTask = task?.remoteSource?.kind === 'PULL_REQUEST' || worktree?.ownership === 'EXTERNAL';
   const reviewActionBusy = Boolean(review.running);
   const deliveryActionBusy = Boolean(delivery.running) || (readHoldsTask && Boolean(prRead.running));
@@ -919,16 +921,8 @@ export function TaskDetail(props: TaskDetailProps) {
    * The page's head: its title, the steps and menu on its line, where the task stands, and what
    * follows. The same head with the task's detail and, for a shared task, without it.
    */
-  const masthead = (head: { title: string; actions?: ReactNode; context?: ReactNode; after?: ReactNode }) => (
-    <div className="tm-detail__masthead" inert={taskDetailModalOpen ? true : undefined} aria-hidden={taskDetailModalOpen ? true : undefined}>
-      <div className="tm-detail__row">
-        <h1 ref={setHeadTitle} className="tm-detail__title" tabIndex={-1}>{head.title}</h1>
-        {head.actions ? <div className="tm-detail__titleactions">{head.actions}</div> : null}
-      </div>
-      {head.context ? <div className="tm-detail__context">{head.context}</div> : null}
-      {head.after}
-    </div>
-  );
+  const masthead = (head: { title: string; actions?: ReactNode; context?: ReactNode; after?: ReactNode }) =>
+    <TaskMasthead {...head} titleRef={setHeadTitle} inert={taskDetailModalOpen} />;
   /** The task's menu: in its head and the top bar, and on a shared task's page without its detail. */
   const menu = (place: 'head' | 'titlebar', subject: {
     id: string; title: string; archived: boolean; repositoryId?: string; projection?: Task['projection'];
@@ -1040,6 +1034,8 @@ export function TaskDetail(props: TaskDetailProps) {
               <div className="tm-detail__meta">{runnerPlace}</div>
             </>
           })}
+          {/* The task is on its way: its tabs stand where they will be. */}
+          {!shared.removed && !props.safe && !error && !stranded && online && shared.readsCode ? <TaskNav tab={tab} requests inert onSelect={() => undefined} /> : null}
         </div>
         {shared.removed ? <p className="tm-error tm-error--page" role="alert">This task is no longer shared with you.</p> : <>
           {teamErrors([error])}
@@ -1848,7 +1844,12 @@ export function TaskDetail(props: TaskDetailProps) {
     );
   };
 
-  const readPullRequest = () => void prRead.run(async () => { await drive?.onRefreshGitHub(task.id); });
+  const readPullRequest = (byPage = false) => {
+    setReadByPage(byPage);
+    void prRead.run(async () => { await drive?.onRefreshGitHub(task.id); });
+  };
+  const { error: prReadError, ...prReadRunning } = prRead.state();
+  const prReadState: ActionState = { ...prReadRunning, ...(prReadError && !readByPage ? { error: prReadError } : {}) };
   // PR Status reads the pull request once as its task opens, for its driver, where the read holds no
   // other step, Refresh can go, and the last reading is older than `PULL_REQUEST_OPEN_READ_AGE_MS`.
   // A merged one has nothing left to read.
@@ -1863,8 +1864,8 @@ export function TaskDetail(props: TaskDetailProps) {
       {...(ownPush ? { pushYourself: ownPush } : {})}
       onConnect={gitHostLinks?.openSettings}
       onCreateDraftPr={openDraftPrModal}
-      refreshState={prRead.state()}
-      onRefresh={readPullRequest}
+      refreshState={prReadState}
+      onRefresh={() => readPullRequest()}
     />
   );
 
@@ -1946,7 +1947,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const steps = ([
       // Evidence from an earlier head is refreshed before anything acts on it.
       prStatus.kind === 'STALE' ? { action: { label: 'Refresh', disabled: prActionState.refreshDisabled, reason: prActionState.refreshReason,
-        onClick: readPullRequest, state: prRead.state() }, fact: prStatus.freshnessFact } : undefined,
+        onClick: () => readPullRequest(), state: prReadState }, fact: prStatus.freshnessFact } : undefined,
       props.onSyncPullRequest && prStatus.canSyncBranch ? { action: { label: 'Sync branch', disabled: prActionState.syncDisabled, reason: prActionState.syncReason,
         ...deliver('sync', async () => { await props.onSyncPullRequest?.(task.id); }) }, fact: prStatus.freshnessFact } : undefined,
       // A merge in progress is what Push update finishes, so it is the fact before the agent's answers.
@@ -2184,13 +2185,7 @@ export function TaskDetail(props: TaskDetailProps) {
     context: <>
       <TaskLifecycleTrack steps={lifecycle} />
       <div id={repositoryContextId} className="tm-detail__meta">
-        <span className="tm-detail__repo">
-          <FolderGit2 size={13} aria-hidden="true" />
-          <span>{props.repository?.name ?? 'Unknown repository'}</span>
-          {repositoryUnavailable ? (
-            <span className="tm-detail__repostate">{humanizeEnum(props.repository!.status)}</span>
-          ) : null}
-        </span>
+        <TaskRepository name={props.repository?.name ?? 'Unknown repository'} state={repositoryUnavailable ? humanizeEnum(props.repository!.status) : undefined} />
         {worktree?.branchName ? (
           <span className="tm-detail__branch" title={worktree.branchName}>
             <GitBranch size={13} aria-label="Branch" />
@@ -2287,47 +2282,10 @@ export function TaskDetail(props: TaskDetailProps) {
   const titleRowRequest = Boolean(pendingInteraction) && !['overview', 'agent', 'review'].includes(tab);
 
   const taskNav = (
-        <div className="tm-detail__nav" inert={taskDetailModalOpen ? true : undefined} aria-hidden={taskDetailModalOpen ? true : undefined}>
-        <div className="tm-tabs" role="tablist" aria-label="Task sections">
-          <AccessibleTab
-            id="task-detail-tab-overview"
-            panelId="task-detail-panel"
-            label="Overview"
-            selected={tab === 'overview'}
-            onSelect={() => setTab('overview')}
-          />
-          <AccessibleTab id="task-detail-tab-agent" panelId="task-detail-panel" label="Agent"
-            selected={tab === 'agent'} onSelect={() => setTab('agent')} />
-          <AccessibleTab
-            id="task-detail-tab-review"
-            panelId="task-detail-panel"
-            label="Review"
-            selected={tab === 'review'}
-            onSelect={() => {
-              setEvidenceGitSnapshotId(undefined);
-              setTab('review');
-            }}
-          />
-          <AccessibleTab
-            id="task-detail-tab-preview"
-            panelId="task-detail-panel"
-            label="Preview"
-            selected={tab === 'preview'}
-            onSelect={() => setTab('preview')}
-          />
-          {team ? <AccessibleTab id="task-detail-tab-requests" panelId="task-detail-panel" label="Requests"
-            selected={tab === 'requests'} onSelect={() => setTab('requests')} /> : null}
-          {/* Debug opens from the task menu and from History; it joins the bar only while open. */}
-          {tab === 'debug' ? (
-            <AccessibleTab
-              id="task-detail-tab-debug"
-              panelId="task-detail-panel"
-              label="Debug"
-              selected
-              onSelect={() => setTab('debug')}
-            />
-          ) : null}
-        </div>
+      <TaskNav tab={tab} requests={Boolean(team)} inert={taskDetailModalOpen} onSelect={(next) => {
+        if (next === 'review') setEvidenceGitSnapshotId(undefined);
+        setTab(next);
+      }}>
         {askOpensHere && askAvailable ? (
           <button
             ref={sideToggleRef}
@@ -2355,7 +2313,7 @@ export function TaskDetail(props: TaskDetailProps) {
               : null}
           </button>
         ) : null}
-      </div>
+      </TaskNav>
   );
 
   // The title row in the window's top bar. On a working tab its title is the
@@ -2400,7 +2358,8 @@ export function TaskDetail(props: TaskDetailProps) {
           <ActionError key={failure.message} error={failure} className="tm-error--page" />
         ))}
 
-        {tab === 'overview' ? (
+        {/* The step and the request turn on what was said on the pull request and in the issue. */}
+        {tab === 'overview' && (remoteReading || feedbackReading) ? <Skeleton><OverviewSkeleton /></Skeleton> : tab === 'overview' ? (
           <div className="tm-overview">
             {/* The story: the step the task needs now, what was asked, what came of it. */}
             <div className="tm-overview__main">
@@ -2453,7 +2412,7 @@ export function TaskDetail(props: TaskDetailProps) {
             </div>
 
             {/* The record: how the task runs, its preview, and what happened. */}
-            <div className="tm-overview__side">
+            <div className="tm-overview__side tm-flow">
               <h2 className="tm-visually-hidden">Details and history</h2>
               {prRecord ? (
                 <PullRequestRecord
@@ -2462,8 +2421,9 @@ export function TaskDetail(props: TaskDetailProps) {
                     updated: prStatus.refreshedLine ? `Updated ${prStatus.refreshedLine}` : undefined,
                     disabled: prActionState.refreshDisabled,
                     reason: prActionState.refreshReason,
-                    state: prRead.state(),
-                    onRefresh: readPullRequest
+                    state: prReadState,
+                    ...(prReadError && readByPage ? { failed: prReadError.message } : {}),
+                    onRefresh: () => readPullRequest()
                   } : undefined}
                   onAskAgain={provider === 'GITHUB' && pullRequestOpen && props.onReplyToPullRequest ? async (reviewer) => {
                     const result = await props.onReplyToPullRequest!(task.id, [], [reviewer]);
@@ -2827,7 +2787,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
       {/* Docking or floating as the window changes moves the panel at once; closing it, it leaves. */}
       <Presence key={String(sidePanelLayout.docked)}>{sidePanel && !sidePanelLayout.docked ? <FloatingSidePanel>{sidePanel.element}</FloatingSidePanel> : null}</Presence>
-      <ReadOnOpen taskId={task.id} due={readsOnOpen} lastRead={pullRequest?.observedAt} onRead={readPullRequest} />
+      <ReadOnOpen taskId={task.id} due={readsOnOpen} lastRead={pullRequest?.observedAt} onRead={() => readPullRequest(true)} />
     </main>,
     <Presence key={String(sidePanelLayout.docked)}>{sidePanel && sidePanelLayout.docked ? (
       <DockedSidePanel width={sidePanelLayout.width} maxWidth={sidePanelLayout.maxWidth} onWidthChange={sidePanelLayout.setWidth} label={sidePanel.label}>{sidePanel.element}</DockedSidePanel>
@@ -2837,7 +2797,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
 export function TaskWorkPanels({ children }: { children: ReactNode }) {
   return (
-    <section className="tm-workpanels" aria-labelledby="task-work-panels-title">
+    <section className="tm-workpanels tm-flow" aria-labelledby="task-work-panels-title">
       <h2 id="task-work-panels-title" className="tm-visually-hidden">
         Current work
       </h2>

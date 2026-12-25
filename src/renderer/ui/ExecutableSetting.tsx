@@ -3,6 +3,7 @@ import type { ExternalToolId, ExternalToolProbeResult, TestExternalToolRequest }
 import { buildExecutableTestRequest, selectExecutableDisplayStatus } from '../model/executableSettings';
 import type { SettingFact } from '../model/toolFacts';
 import { SettingsRow } from './SettingsPane';
+import { Bone } from './Skeleton';
 import { ActionButton, useAction } from './useAction';
 import { failureMessage } from './ErrorDetail';
 
@@ -23,7 +24,7 @@ export function ExecutableSetting({
 }: {
   title: string;
   /** What its check found: the version, "Not found" or "Could not run". */
-  fact?: SettingFact;
+  fact?: SettingFact | undefined;
   /** Its controls' accessible name, such as "Git executable". */
   label: string;
   value: string | null;
@@ -77,7 +78,7 @@ export function ExecutableSetting({
       {fact ? <span className={fact.blocked ? 'tm-settings__description--blocked' : undefined} title={fact.title}>{fact.text}</span> : null}
       {resolvedPath ? <span className="tm-settings__path" title={resolvedPath}>{resolvedPath}</span> : null}
     </span>
-  ) : undefined;
+  ) : test ? <Bone size="medium" /> : undefined;
 
   return (
     <SettingsRow label={title} {...(line ? { description: line } : {})}>

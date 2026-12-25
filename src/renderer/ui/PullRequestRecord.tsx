@@ -8,6 +8,7 @@ import { PullRequestStateIcon } from './PullRequestIcon';
 import { StatusGlyph } from './StatusBadge';
 import { OverviewSection, PropRow } from './TaskOverview';
 import { Tooltip } from './Tooltip';
+import { CodeSkeleton, Skeleton } from './Skeleton';
 import { ActionError, useAction, type ActionState } from './useAction';
 
 /**
@@ -16,8 +17,10 @@ import { ActionError, useAction, type ActionState } from './useAction';
  * the control so the keyboard reaches it too; a reason the card already states
  * elsewhere is tied by its id instead.
  */
-export function PullRequestRefresh({ updated, reason, describedBy, disabled, state, noun, onRefresh }: {
+export function PullRequestRefresh({ updated, failed, reason, describedBy, disabled, state, noun, onRefresh }: {
   updated?: string;
+  /** Why the page's own read failed: the reading shown is older. */
+  failed?: string;
   reason?: string;
   /** The id of the disabled reason when the card states it beside another action. */
   describedBy?: string;
@@ -32,11 +35,12 @@ export function PullRequestRefresh({ updated, reason, describedBy, disabled, sta
   const why = held ? reason : undefined;
   return (
     <span className="tm-prstatus__refreshline">
-      {why ? <span id={reasonId} className="tm-prstatus__refreshtext" title={why}>{why}</span>
+      {failed ? <span id={reasonId} className="tm-prstatus__refreshtext" data-tone="error" title={failed}>Not updated</span>
+        : why ? <span id={reasonId} className="tm-prstatus__refreshtext" title={why}>{why}</span>
         : updated ? <span className="tm-prstatus__refreshtext">{updated}</span> : null}
       <Tooltip label={`Refresh ${noun}`}>
         <button type="button" className="tm-prstatus__refresh" disabled={held} aria-busy={state?.busy || undefined} aria-label={`Refresh ${noun}`}
-          aria-describedby={why ? reasonId : held ? describedBy : undefined} onClick={onRefresh}>
+          aria-describedby={failed || why ? reasonId : held ? describedBy : undefined} onClick={onRefresh}>
           <RefreshCw aria-hidden="true" size={13} />
         </button>
       </Tooltip>
@@ -59,7 +63,7 @@ export function PullRequestRecord({
 }: {
   view: PullRequestRecordView;
   /** `describedBy`: the id of the reason, when the step beside the record states it. */
-  refresh?: { updated?: string; disabled: boolean; reason?: string; describedBy?: string; state?: ActionState; onRefresh(): void };
+  refresh?: { updated?: string; failed?: string; disabled: boolean; reason?: string; describedBy?: string; state?: ActionState; onRefresh(): void };
   /** When it was last read, for someone who cannot read it again here. */
   updated?: string;
   /** Opens the discussions where they are read and answered. */
@@ -272,21 +276,15 @@ export function FailingChecks({
       </ul>
       {rows.length > shown.length ? <p className="tm-slot__meta">{rows.length - shown.length} more failed</p> : null}
       {openCheck ? (
-        logs?.status === 'loading' ? (
-          // Reading holds the open log's height, so nothing below moves when it arrives.
-          <div id={logId} className="tm-prstep__log tm-prstep__log--loading">
-            <p className="tm-prstep__lognote">Reading the log…</p>
-          </div>
-        ) : logs?.status === 'error' ? (
-          <p id={logId} className="tm-prstep__lognote">Log could not be read</p>
-        ) : log ? (
-          <>
-            {log.truncated ? <p className="tm-prstep__lognote">Earlier lines left out</p> : null}
-            <div id={logId} className="tm-prstep__log">
-              <pre ref={logRef} tabIndex={0} aria-label={`End of the ${openCheck.name} log`}>{log.text}</pre>
-            </div>
-          </>
-        ) : <p id={logId} className="tm-prstep__lognote">No log for this check</p>
+        // One height whatever it holds, so nothing below moves when the log arrives.
+        <div id={logId} className="tm-prstep__log" aria-busy={logs?.status === 'loading' || undefined}>
+          {logs?.status === 'loading' ? <Skeleton><CodeSkeleton /></Skeleton>
+            : logs?.status === 'error' ? <p className="tm-prstep__lognote">Log could not be read</p>
+              : log ? <>
+                {log.truncated ? <p className="tm-prstep__lognote">Earlier lines left out</p> : null}
+                <pre ref={logRef} tabIndex={0} aria-label={`End of the ${openCheck.name} log`}>{log.text}</pre>
+              </> : <p className="tm-prstep__lognote">No log for this check</p>}
+        </div>
       ) : null}
     </div>
   );

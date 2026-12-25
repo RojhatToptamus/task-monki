@@ -948,8 +948,27 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
 
 /* A skeleton's bone (DESIGN.md §6.6): the height of the text it stands in, centred in that text's
    line (inline, so stacked lines keep the text's rhythm). One neutral step off any surface, one slow
-   breath while it waits; reduced motion ends the breath at full ink (foundation.css). */
-.tm-bone { display: inline-block; vertical-align: top; flex: 0 0 auto; width: 100%; max-width: 100%; height: 1em; margin-block: calc((1lh - 1em) / 2); border-radius: var(--r-xs); background: var(--press); animation: tm-bone-pulse var(--motion-pulse) var(--ease-breathe) infinite; }
+   breath while it waits; reduced motion ends the breath at full ink (foundation.css). It holds its
+   place from the first frame and shows only once the read has lasted --motion-wait, as does
+   anything else that only stands in for content (.tm-wait). */
+/* A panel, card or bubble whose size waits for its content: its first lines stand where they will be,
+   and its fill and edge come with the content (DESIGN.md §6.6). */
+.tm-unframed.tm-unframed.tm-unframed { border-color: transparent; background: none; box-shadow: none; }
+/* What a read may bring holds the size of what it does bring, in one cell, unseen: the part around
+   it never grows or shrinks when the answer comes. */
+.tm-samesize { display: grid; }
+.tm-samesize > * { grid-area: 1 / 1; min-width: 0; }
+.tm-samesize > .tm-samesize__holds { visibility: hidden; }
+.tm-rowbones { display: flex; align-items: center; min-height: var(--h-row-tall); padding-block: 4px; }
+/* A column's part that is still read (data-reading) may end anywhere, so what stands under it in the
+   column comes with it. */
+.tm-flow > :is([data-reading], :has([data-reading])) ~ * { visibility: hidden; }
+/* On the diff's own line box, under a file's head. */
+.tm-codeskeleton { display: grid; padding: 8px 12px; font-size: var(--t-help); line-height: var(--lh-body); }
+.tm-codeskeleton > :first-child { margin-bottom: 16px; }
+.tm-bonelines { grid-column: 1 / -1; display: grid; flex: 1 1 auto; min-width: 0; }
+.tm-wait { animation: tm-wait 0.01ms var(--motion-wait) backwards; }
+.tm-bone { display: inline-block; vertical-align: top; flex: 0 0 auto; width: 100%; max-width: 100%; height: 1em; margin-block: calc((1lh - 1em) / 2); border-radius: var(--r-xs); background: var(--press); animation: tm-wait 0.01ms var(--motion-wait) backwards, tm-bone-pulse var(--motion-pulse) var(--ease-breathe) infinite; }
 .tm-bone[data-size='short'] { width: var(--w-bone-short); }
 .tm-bone[data-size='medium'] { width: var(--w-bone-medium); }
 .tm-bone[data-size='long'] { width: var(--w-bone-long); }

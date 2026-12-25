@@ -5,6 +5,7 @@ import { DiffStat } from './DiffStat';
 import { GeneralBands } from './ReviewBands';
 import { GuideFileUnit, GuideStageSection, type GuideScope } from './ReviewGuideStage';
 import { GuideAttentionList, GuideByline, GuideInlines } from './ReviewGuideParts';
+import { Bone, CodeSkeleton, Skeleton } from './Skeleton';
 import type { ReviewModel } from './useReviewModel';
 import { BusyButton } from './useAction';
 
@@ -115,8 +116,8 @@ function GuideBeforeWalkthrough({ scope }: { scope: GuideScope }) {
             </>
           ) : (
             <>
-              {/* Without files, why: the capture is still read, could not be read, or holds none. */}
-              {model.ordered.length === 0 && model.emptyText ? <p className="tm-review-guide__facts">{model.emptyText}</p> : (
+              {/* Without files, why: the capture could not be read, or holds none. */}
+              {model.reading ? <p className="tm-review-guide__facts"><Bone size="short" /></p> : model.ordered.length === 0 && model.emptyText ? <p className="tm-review-guide__facts">{model.emptyText}</p> : (
                 <p className="tm-review-guide__facts">
                   <span>{pluralize(model.ordered.length, 'file')} changed</span>
                   <DiffStat additions={totals.additions} deletions={totals.deletions} />
@@ -154,14 +155,10 @@ function GuideReading({ author }: { author?: string }) {
       <section className="tm-review-guide__stage" aria-label="Reading the walkthrough">
         <div className="tm-review-guide__column">
           <GuideByline author={author} />
-          <span className="tm-review-guide__placeholder" />
-          <span className="tm-review-guide__placeholder" />
-          <span className="tm-review-guide__placeholder" />
+          <Skeleton><Bone /><Bone /><Bone size="medium" /></Skeleton>
         </div>
         <div className="tm-review-guide__code">
-          <span className="tm-review-guide__placeholder tm-review-guide__placeholder--file" />
-          <span className="tm-review-guide__placeholder tm-review-guide__placeholder--file" />
-          <span className="tm-review-guide__placeholder tm-review-guide__placeholder--file" />
+          <CodeSkeleton />
         </div>
       </section>
     </div>

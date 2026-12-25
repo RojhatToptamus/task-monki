@@ -1,5 +1,5 @@
 import { Component, lazy, memo, Suspense, useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { engineView, StoppedBlock, StoppedNotice, type EngineView } from '../EngineStatus';
+import { StoppedBlock, StoppedNotice, type EngineView } from '../EngineStatus';
 import { LocalWorkspaceContext } from './localWorkspace';
 import type { LocalParts, LocalWorkspaceProps, LocalWorkspaceState } from './LocalWorkspaceRoot';
 
@@ -37,9 +37,8 @@ function workspaceStore() {
 
 /**
  * This computer's workspace, loaded where the platform has This computer. The app's frame
- * renders here, at one place for the page's life: while the workspace's code loads, with what the
- * app shows while This computer's host starts (its pages in the rail, the engine's starting line
- * in place of its parts); then with the workspace's own parts. Code that did not load says so in
+ * renders here, at one place for the page's life: while the workspace's code loads, with its pages
+ * in the rail and each surface as one still read; then with the workspace's own parts. Code that did not load says so in
  * their place, with Reload, and New task still takes a runner task. Any other failure is not this
  * loader's to catch.
  */
@@ -55,11 +54,12 @@ export function LocalWorkspaceLoader({ children, ...props }: LocalWorkspaceProps
     return requested;
   }, []);
   const { navigation } = props;
-  const standIn = (cover: EngineView, loading: boolean, newTaskWait: string): LocalParts => ({
+  const standIn = (newTaskWait: string, cover?: EngineView): LocalParts => ({
     tasks: NO_TASKS,
-    loading,
+    loading: !cover,
+    newTaskReading: !cover,
     refresh: async () => undefined,
-    engine: cover,
+    ...(cover ? { engine: cover } : {}),
     newTaskWait,
     repositoryOptions: [],
     rail: {
@@ -75,12 +75,7 @@ export function LocalWorkspaceLoader({ children, ...props }: LocalWorkspaceProps
     modalOpen: false,
     busy: false
   });
-  const parts = given?.parts ?? (failure
-    ? standIn(loadFailed(failure), false, LOAD_FAILED)
-    : standIn(props.local.engine
-      ? engineView({ state: 'starting' }, { engine: props.local.engine })
-      // Development has no engine to wait for: its page waits as a task's does.
-      : { content: <div aria-busy="true" />, mixed: { status: '' } }, true, 'This computer is starting'));
+  const parts = given?.parts ?? (failure ? standIn(LOAD_FAILED, loadFailed(failure)) : standIn('This computer is starting'));
   return (
     <>
       {failure ? null : (

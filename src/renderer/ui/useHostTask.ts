@@ -7,6 +7,7 @@ import { earlierPage, mergeTaskPages, summaryRunIds, withNewestPage } from '../m
 import { createUpdateRefreshScheduler, taskDataRefreshPlan, type UpdateRefreshScheduler } from '../model/updateRefreshScheduler';
 import { liveAfterRead, NO_LIVE_OUTPUT, withLiveOutput, type LiveOutput } from '../model/liveOutput';
 import { failureMessage } from './ErrorDetail';
+import { keep, kept } from './kept';
 
 /** A change is read at once; a turn's streamed activity once a second, on every host. */
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;
@@ -41,6 +42,8 @@ interface Held {
   error?: string;
 }
 
+const heldKey = (taskId: string | undefined) => `task ${taskId ?? ''}`;
+
 /**
  * One open task, read from its host: its newest page, read again as its events say it
  * changed and everything again after a reconnect, and the older pages the person loads. A host
@@ -49,12 +52,16 @@ interface Held {
  * `taskId` (a task no longer shared), nothing is read or followed.
  */
 export function useHostTask(client: HostClient, taskId: string | undefined): HostTask {
-  const [held, setHeld] = useState<Held>({ taskId: taskId ?? '', pages: [] });
+  // Opened again, the task shows what it showed while it is read again.
+  const [held, setHeld] = useState<Held>(() => kept<Held>(client, heldKey(taskId)) ?? { taskId: taskId ?? '', pages: [] });
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   // Apart from the read, so streamed words re-project only the turns, not the whole detail.
   const [live, setLive] = useState<{ taskId: string; output: LiveOutput }>({ taskId: taskId ?? '', output: NO_LIVE_OUTPUT });
   const heldNow = useRef(held);
   heldNow.current = held;
+  useEffect(() => {
+    if (held.taskId && !held.error && (held.safe || held.pages.length)) keep(client, heldKey(held.taskId), held);
+  }, [client, held]);
   const changeLive = useCallback((change: (output: LiveOutput) => LiveOutput) => setLive((previous) => {
     const output = change(previous.taskId === taskId ? previous.output : NO_LIVE_OUTPUT);
     return previous.taskId === taskId && output === previous.output ? previous : { taskId: taskId ?? '', output };

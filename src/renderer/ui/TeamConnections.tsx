@@ -1,4 +1,4 @@
-import { Pending } from './pending';
+import { Bone, Skeleton } from './Skeleton';
 import { useEffect, useState, type ReactNode } from 'react';
 import { RUNNER_CONNECTION_WORDS, type ConnectionSummary } from '../../shared/connections';
 import type { SealedValue, SealPurpose } from '../../shared/seal';
@@ -12,7 +12,7 @@ import type { DeclaredAgent } from '../model/connections';
 import { refusalFailure, runnerCard, runnerFailureWords, sealBlocked, type RunnerCard, type RunnerFailure, type RunnerKeyFacts, type Sealing } from '../model/runnerConnections';
 import { runnerStateWords } from '../model/team';
 import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
-import { SettingsDisclosureRow, SettingsRow, SettingsState, SettingsSubsection } from './SettingsPane';
+import { SettingsDisclosureRow, SettingsRow, SettingsSkeleton, SettingsState, SettingsSubsection } from './SettingsPane';
 import { useConnections } from './useConnections';
 
 /** The person's own connections on their team's runners, as the hub carries them. */
@@ -62,8 +62,7 @@ export function TeamConnectionsSection({ team, alone, rows }: { team: TeamConnec
           <button type="button" className="ghost-button button--sm" onClick={unread.retry}>Try again</button>
         </div>
       ) : !runners
-        // A quick read shows nothing; a slow one says so after the pending delay (DESIGN.md 6.5).
-        ? <Pending><p className="tm-settings__empty" role="status">Checking agents…</p></Pending>
+        ? <SettingsSkeleton />
         : runners.length === 0 ? (alone ? <p className="tm-settings__empty">No runners</p> : null) : runners.map((runner) => (
           <RunnerGroup key={runner.hostId} runner={runner} {...(team.teams?.[runner.organizationId] ? { teamName: team.teams[runner.organizationId] } : {})}
             {...(team.connections ? { access: team.connections } : {})} rows={rows} onConfirm={setConfirm} />
@@ -280,8 +279,7 @@ function RunnerAgentRow({ agent, runner, card, steps, rows, onConfirm, onError, 
           {steps ? <button type="button" className="outline-button" onClick={() => void steps.reads.store.refresh({ check: true })}>Try again</button> : null}
         </div>
       ) : card.kind === 'CHECKING'
-        // A quick read shows nothing; a slow one says so after the pending delay (DESIGN.md 6.5).
-        ? <Pending><span className="tm-settings__state" role="status">Checking…</span></Pending>
+        ? <span className="tm-settings__state"><Skeleton><Bone size="short" /></Skeleton></span>
         : <SettingsState text={RUNNER_CONNECTION_WORDS.teamAccount} />}
     </SettingsRow>
   );
