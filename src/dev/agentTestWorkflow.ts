@@ -41,6 +41,7 @@ import {
   type DevApiTokenLease
 } from './devApiSecurity';
 import { createDevHttpServer } from './devHttpServer';
+import { sendTurn } from './chatTurn';
 
 const REPORT_SCHEMA_VERSION = 'task-monki/agent-test-workflow@v1' as const;
 const STRESS_REPORT_SCHEMA_VERSION = 'task-monki/agent-resource-stress@v2' as const;
@@ -423,7 +424,7 @@ export async function runAgentResourceStressWorkflow(
       )
     );
     const concurrentRuns = await Promise.all(
-      concurrentTasks.map(({ task }) => environment.service.startRun({ taskId: task.id }))
+      concurrentTasks.map(({ task }) => sendTurn(environment.service, { taskId: task.id }))
     );
     let concurrentSnapshot: TaskSnapshot | undefined = await waitForSnapshot(environment.store, (snapshot) =>
       concurrentRuns.every((run) => {
@@ -501,7 +502,7 @@ export async function runAgentResourceStressWorkflow(
       '[agent-stress:disappear] Provider disappearance',
       '[agent-stress:disappear] Wait for the owned provider process to disappear.'
     );
-    const disappearanceRun = await environment.service.startRun({
+    const disappearanceRun = await sendTurn(environment.service, {
       taskId: disappearanceTask.task.id
     });
     const runningSnapshot = await waitForSnapshot(environment.store, (snapshot) =>
@@ -781,7 +782,7 @@ async function runPreparedDeterministicTask(
     title,
     prompt
   );
-  const started = await environment.service.startRun({ taskId: prepared.task.id });
+  const started = await sendTurn(environment.service, { taskId: prepared.task.id });
   const snapshot = await waitForSnapshot(environment.store, (candidate) => {
     const run = candidate.runs.find((record) => record.id === started.id);
     return Boolean(run && TERMINAL_STATUSES.has(run.status) && run.afterGitSnapshotId);
@@ -926,7 +927,7 @@ async function exerciseBoundedSoak(
       )
     );
     const runs = await Promise.all(
-      prepared.map(({ task }) => environment.service.startRun({ taskId: task.id }))
+      prepared.map(({ task }) => sendTurn(environment.service, { taskId: task.id }))
     );
     if (cancelCycle) {
       const cancelSnapshot = await waitForSnapshot(environment.store, (snapshot) =>
@@ -1311,7 +1312,7 @@ async function runStressUiWorkflow(options: StressOptions): Promise<void> {
       )
     );
     const runs = await Promise.all(
-      prepared.map(({ task }) => environment.service.startRun({ taskId: task.id }))
+      prepared.map(({ task }) => sendTurn(environment.service, { taskId: task.id }))
     );
     const runningSnapshot = await waitForSnapshot(environment.store, (snapshot) =>
       runs.every((run) =>
@@ -1568,9 +1569,9 @@ async function exerciseRepresentativeScenarios(
       task = await environment.service.createTask(input);
       worktree = await prepareDeterministicWorktree(environment, task.id);
     }
-    const started = await environment.service.startRun({
+    const started = await sendTurn(environment.service, {
       taskId: task.id,
-      instruction: kind === 'import' ? '[agent-test:complete] Create the known test output in the imported checkout.' : undefined
+      ...(kind === 'import' ? { text: '[agent-test:complete] Create the known test output in the imported checkout.' } : {})
     });
     if (kind === 'cancel') {
       await waitForSnapshot(environment.store, (snapshot) => {
@@ -1587,15 +1588,15 @@ async function exerciseRepresentativeScenarios(
           TERMINAL_STATUSES.has(run.status) &&
           run.afterGitSnapshotId &&
           // A completed implementation's Git outcome is written after its snapshot.
-          candidate.tasks.find((record) => record.id === task.id && (run.status !== 'COMPLETED' ||
-            record.workflowPhase !== 'IN_PROGRESS' || record.projection.implementationRetry?.runId === run.id))
+          candidate.tasks.some((record) => record.id === task.id &&
+            (run.status !== 'COMPLETED' || record.workflowPhase !== 'IN_PROGRESS'))
       );
     });
     reports.push(
       await buildScenarioReport(kind, task.id, worktree, started.id, snapshot)
     );
-    const prompt = await environment.service.readArtifact({ artifactId: started.promptArtifactId });
-    assert(prompt.includes(profile.instructions) === (kind !== 'import'), 'Run prompt did not preserve its creation profile.');
+    const rules = snapshot.agentSessions.find((session) => session.id === started.sessionId)?.standingRules ?? '';
+    assert(rules.includes(profile.instructions) === (kind !== 'import'), 'The session did not get the profile of its task.');
   }
   assert((await fs.readFile(environment.providerLogPath, 'utf8')).includes('"event":"profile-guidance-received"'), 'The ACP process did not receive custom profile guidance.');
   return reports;

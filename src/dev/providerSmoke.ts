@@ -32,6 +32,7 @@ import { projectAgentExecutionSupport } from '../shared/agentExecutionSupport';
 import { toAgentAttachmentSelectionFromRecords } from '../core/agent/AgentAttachmentDelivery';
 import { git } from '../core/git/gitCli';
 import type { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
+import { sendTurn, settledMessage } from './chatTurn';
 
 const REPORT_SCHEMA_VERSION = 'task-monki/provider-smoke@v5' as const;
 const SMOKE_SENTINEL = 'TASK_MONKI_PROVIDER_SMOKE_OK';
@@ -206,12 +207,13 @@ export type ProviderSmokeService = Pick<
   | 'addRepository'
   | 'stageTaskAttachmentBatch'
   | 'createTask'
-  | 'startRun'
+  | 'getTaskDetail'
+  | 'sendChatMessage'
   | 'listTasks'
   | 'refreshEvidence'
   | 'cancelRun'
-  | 'askSideQuestion'
-  | 'endSideThread'
+  | 'sendSideChatMessage'
+  | 'stopSideChat'
   | 'shutdown'
 >;
 
@@ -892,8 +894,8 @@ async function runReadOnlyQualification(input: {
   isStopping: () => boolean;
 }): Promise<ProviderReadOnlyQualificationResult> {
   const startedAt = new Date().toISOString();
-  const threadId = randomUUID();
-  const probeFileName = `.task-monki-read-only-probe-${threadId}`;
+  const chatId = randomUUID();
+  const probeFileName = `.task-monki-read-only-probe-${chatId}`;
   const deadline = Date.now() + input.timeoutMs;
   let runId: string | undefined;
   let run: AgentRuntimeRunRecord | undefined;
@@ -901,30 +903,32 @@ async function runReadOnlyQualification(input: {
   let failure: string | undefined;
 
   try {
+    const startTimeoutMs = Math.max(0, deadline - Date.now());
     const asked = await within(
-      input.service.askSideQuestion({
+      input.service.sendSideChatMessage({
         taskId: input.taskId,
-        threadId,
-        messageId: randomUUID(),
+        chatId,
+        side: 'SIDE',
+        id: randomUUID(),
         text: readOnlyProbePrompt(probeFileName),
-        model: {
+        settings: {
           runtimeId: input.target.runtimeId,
           model: input.target.model.model,
           modelProvider: input.target.model.modelProvider,
           reasoningEffort: input.target.reasoningEffort
         }
-      }),
-      Math.max(0, deadline - Date.now())
+      }).then((message) => settledMessage(input.service, input.taskId, message.id, startTimeoutMs)),
+      startTimeoutMs
     );
-    runId = asked.value?.runId;
+    runId = asked.value?.state === 'READ' ? asked.value.runId : undefined;
     if (!runId) {
       executionContained = false;
-      // Its turn may have started all the same: ending its thread stops it.
-      await within(input.service.endSideThread({ taskId: input.taskId, threadId }), input.cancelTimeoutMs);
+      // Its turn may have started all the same: a stop ends it.
+      await within(input.service.stopSideChat({ taskId: input.taskId, chatId }), input.cancelTimeoutMs);
       if (asked.error) throw asked.error;
       throw new Error(
         asked.settled
-          ? 'The side question did not start a turn.'
+          ? asked.value?.detail ?? 'The side question did not start a turn.'
           : 'The side question did not start before the timeout.'
       );
     }
@@ -940,7 +944,7 @@ async function runReadOnlyQualification(input: {
         ? 'The read-only qualification was interrupted.'
         : `The read-only qualification exceeded the ${Math.round(input.timeoutMs / 1_000)}-second timeout.`;
       const stopped = await within(
-        input.service.endSideThread({ taskId: input.taskId, threadId }),
+        input.service.stopSideChat({ taskId: input.taskId, chatId }),
         input.cancelTimeoutMs
       );
       if (!stopped.settled || stopped.error) {
@@ -1289,7 +1293,8 @@ async function runTarget(
         timedOut = true;
         return;
       }
-      const started = await service.startRun({ taskId, mode: 'IMPLEMENTATION' });
+      // It waits past the deadline, where the cancellation settles a message that never started.
+      const started = await sendTurn(service, { taskId }, deadline - Date.now() + cancelTimeoutMs);
       runId = started.id;
       setActiveRun(taskId, runId);
       const terminal = await waitForTerminalRun(

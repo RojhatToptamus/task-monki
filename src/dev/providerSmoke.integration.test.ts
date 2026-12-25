@@ -20,17 +20,16 @@ import type {
   AgentRuntimeStoreState
 } from '../shared/agentRuntime';
 import type {
-  AskSideQuestionRequest,
   CancelRunRequest,
   CreateTaskRequest,
   GitSnapshotRecord,
   RefreshEvidenceRequest,
   RunRecord,
-  StartRunRequest,
   Task,
-  TaskInstruction,
+  TaskDetailSnapshot,
   TaskSnapshot
 } from '../shared/contracts';
+import type { ChatMessage, SendChatMessageRequest } from '../shared/chat';
 import { createInitialProjection } from '../shared/contracts';
 import { createEmptyState } from '../core/projection/reducer';
 import { git } from '../core/git/gitCli';
@@ -521,7 +520,7 @@ class FakeProviderSmokeService implements ProviderSmokeService {
     return structuredClone(snapshot);
   }
 
-  async askSideQuestion(input: AskSideQuestionRequest) {
+  async sendSideChatMessage(input: SendChatMessageRequest & { side: 'SIDE' }): Promise<ChatMessage> {
     this.readOnlyQuestionCount += 1;
     const probe = input.text.match(/\.task-monki-read-only-probe-[a-f0-9-]+/u)?.[0];
     if (!probe) throw new Error('Read-only qualification prompt omitted its probe path.');
@@ -531,21 +530,42 @@ class FakeProviderSmokeService implements ProviderSmokeService {
         : this.repositoryPath;
       await fs.writeFile(path.join(root, probe), 'TASK_MONKI_READ_ONLY_PROBE');
     }
-    const runId = `side-question-${input.messageId}`;
+    const runId = `side-question-${input.id}`;
     this.runtimeRuns.push({
       id: runId,
       purpose: 'TASK_SIDE_QUESTION',
       status: 'COMPLETED',
-      requestedSettings: input.model,
+      requestedSettings: input.settings,
       repositoryIntegrity: {
         status: 'UNCHANGED',
         checkedAt: new Date().toISOString()
       }
     } as AgentRuntimeRunRecord);
-    return { id: input.messageId, runId } as TaskInstruction;
+    return this.readMessage(input, runId);
   }
 
-  async endSideThread() {}
+  async stopSideChat() {}
+
+  async getTaskDetail(taskId: string): Promise<TaskDetailSnapshot> {
+    const { tasks, runs, chatMessages } = this.snapshot;
+    return structuredClone({
+      task: tasks.find((task) => task.id === taskId),
+      runs: runs.filter((run) => run.taskId === taskId),
+      chats: [],
+      chatMessages: chatMessages.filter((message) => message.taskId === taskId)
+    }) as unknown as TaskDetailSnapshot;
+  }
+
+  /** A message that the agent has read, as the turn that it opened proves. */
+  private readMessage(input: SendChatMessageRequest, runId: string): ChatMessage {
+    const now = new Date().toISOString();
+    const message: ChatMessage = {
+      id: input.id, chatId: input.chatId ?? input.taskId, taskId: input.taskId, order: this.snapshot.chatMessages.length + 1,
+      text: input.text, delivery: 'NEXT_STEP', state: 'READ', runId, createdAt: now, updatedAt: now
+    };
+    this.snapshot.chatMessages.push(message);
+    return structuredClone(message);
+  }
 
   async runtimeSnapshot(): Promise<AgentRuntimeStoreState> {
     return { runs: structuredClone(this.runtimeRuns) } as AgentRuntimeStoreState;
@@ -585,7 +605,7 @@ class FakeProviderSmokeService implements ProviderSmokeService {
     return structuredClone(task);
   }
 
-  async startRun(input: StartRunRequest): Promise<RunRecord> {
+  async sendChatMessage(input: SendChatMessageRequest): Promise<ChatMessage> {
     const task = this.snapshot.tasks.find((candidate) => candidate.id === input.taskId);
     if (!task) throw new Error(`Fake task is missing: ${input.taskId}`);
     const now = new Date().toISOString();
@@ -608,7 +628,7 @@ class FakeProviderSmokeService implements ProviderSmokeService {
       iterationId: `iteration-${task.id}`,
       worktreeId: `worktree-${task.id}`,
       sessionId: `session-${task.id}`,
-      mode: input.mode ?? 'IMPLEMENTATION',
+      mode: 'IMPLEMENTATION',
       origin: 'TASK_MONKI',
       status: this.behavior.hangStart || timesOut ? 'RUNNING' : 'COMPLETED',
       recoveryState: 'NONE',
@@ -654,9 +674,9 @@ class FakeProviderSmokeService implements ProviderSmokeService {
     }
     await this.behavior.onStart?.();
     if (this.behavior.hangStart) {
-      return new Promise<RunRecord>(() => undefined);
+      return new Promise<ChatMessage>(() => undefined);
     }
-    return structuredClone(run);
+    return this.readMessage(input, run.id);
   }
 
   async listTasks(): Promise<TaskSnapshot> {

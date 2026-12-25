@@ -22,6 +22,7 @@ import {
 import { DEV_SEED_SCENARIOS } from './seedScenarios';
 import { DEV_SEED_AGENTS_DISABLED_REASON } from '../shared/devSeed';
 import { deterministicDevSeedProviderDisabledReason } from './devSeedEnvironment';
+import { sendTurn } from '../testSupport/chatTurn';
 
 describe('Task Monki development seed data', () => {
   let rootDir: string;
@@ -207,7 +208,7 @@ describe('Task Monki development seed data', () => {
       }
 
       const readyTask = taskForScenario(manifest, after, 'board-ready');
-      await expect(service.startRun({ taskId: readyTask.id })).rejects.toThrow(
+      await expect(sendTurn(service, { taskId: readyTask.id })).rejects.toThrow(
         disabledReason
       );
       const runningTask = taskForScenario(manifest, after, 'agent-running');
