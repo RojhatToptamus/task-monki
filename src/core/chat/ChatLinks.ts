@@ -113,7 +113,8 @@ export class ChatLinks {
         const others = this.neighbours(facts, own);
         return others.length ? others.map((task) => `${task.title} (${task.id})\n${this.stateLine(facts, task)}`).join('\n\n') : 'There is no other chat in this repository.';
       }
-      case 'read_chat': return this.read(this.requireOther(facts, own, input.chat), input.before);
+      // Its own chat too: an agent that took it over has only a part of its story.
+      case 'read_chat': return this.read(input.chat === own.id ? own : this.requireOther(facts, own, input.chat), input.before);
       case 'ask_chat': return this.ask(this.requireOther(facts, own, input.chat), text(input.question, 8_000), own);
       case 'write_to_chat': {
         const target = this.requireOther(facts, own, input.chat);

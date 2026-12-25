@@ -156,6 +156,36 @@ describe('A task’s chat', () => {
     await vi.waitFor(async () => expect(await s.service.readChatWaits({ taskId: two.id })).toEqual({ [waiting.id]: { kind: 'CAPACITY', working: 1 } }));
     await s.completeRun(first.id);
     expect((await settledMessage(s.service, two.id, waiting.id)).state).toBe('READ');
+    // The person does not have to wait for a place: the third works beside the limit, and only this once.
+    const three = await s.createTask({ prompt: 'Three.' });
+    const now = await s.service.sendChatMessage({ taskId: three.id, id: randomUUID(), text: 'Three.' });
+    await vi.waitFor(async () => expect(await s.service.readChatWaits({ taskId: three.id })).toEqual({ [now.id]: { kind: 'CAPACITY', working: 1 } }));
+    await s.service.startChatNow({ taskId: three.id });
+    const started = await settledMessage(s.service, three.id, now.id);
+    expect(started.state).toBe('READ');
+    await s.completeRun(started.runId!);
+    const next = await s.service.sendChatMessage({ taskId: three.id, id: randomUUID(), text: 'And more.' });
+    await vi.waitFor(async () => expect(await s.service.readChatWaits({ taskId: three.id })).toEqual({ [next.id]: { kind: 'CAPACITY', working: 1 } }));
+  }, TIMEOUT);
+
+  it('gives words to the running turn only while the person keeps its agent, model, effort and access', async () => {
+    const s = await started();
+    const choose = async (change: object) => {
+      const { chats, runs } = await s.detail();
+      const run = runs.find((item) => item.id === s.run.id)!;
+      await s.service.updateChat({ taskId: s.task.id, settings: { ...run.requestedSettings, ...chats[0]!.settings, ...change } });
+    };
+    await choose({ reasoningEffort: 'high' });
+    const later = await s.send('With more thought.');
+    expect(await s.service.readChatWaits({ taskId: s.task.id })).toEqual({ [later.id]: { kind: 'AFTER_TURN' } });
+    expect(s.agent.steeredTurns).toHaveLength(0);
+    await s.completeRun(s.run.id);
+    const opened = await settledMessage(s.service, s.task.id, later.id);
+    const run = (await s.detail()).runs.find((item) => item.id === opened.runId)!;
+    expect(run.requestedSettings.reasoningEffort).toBe('high');
+    // The turn has the choice now, so the next words join it.
+    await s.send('And this.');
+    await vi.waitFor(() => expect(s.agent.steeredTurns).toHaveLength(1));
   }, TIMEOUT);
 });
 
@@ -180,12 +210,20 @@ describe('A side chat', () => {
     const second = await ask('And why now?');
     expect((await s.detail()).runs.find((item) => item.id === second.runId)!.sessionId).toBe(run.sessionId);
     expect(s.agent.startedTurns.at(-1)!.prompt).toBe('And why now?');
+    // A second side chat has files of its own, and the first keeps those it reads.
+    const other = await s.service.sendSideChatMessage({ taskId: s.task.id, chatId: randomUUID(), side: 'SIDE', id: randomUUID(), text: 'Which file?' });
+    const beside = await settledMessage(s.service, s.task.id, other.id);
+    expect(beside.state).toBe('READ');
+    const folders = (await s.detail()).agentSessions.filter((item) => item.role === 'SIDE').map((item) => item.worktreePath);
+    expect(new Set(folders).size).toBe(2);
+    for (const folder of folders) expect(await fs.readFile(path.join(folder, 'parser.ts'), 'utf8')).toBe('half done\n');
+    await s.completeRun(beside.runId!);
     // The main chat never stopped, and its task did not move.
     expect((await s.detail()).runs.find((item) => item.id === s.run.id)!.status).toBe('RUNNING');
     expect((await s.detail()).task.currentRunId).toBe(s.run.id);
     await s.completeRun(second.runId!, 'Because you asked.');
     await s.service.removeChat({ taskId: s.task.id, chatId });
-    expect((await s.detail()).chats.map((chat) => chat.id)).toEqual([s.task.id]);
+    expect((await s.detail()).chats.map((chat) => chat.id)).toEqual([s.task.id, beside.chatId]);
     await expect(fs.access(session.worktreePath)).rejects.toThrow();
   }, TIMEOUT);
 

@@ -217,9 +217,7 @@ import {
   type SyncPullRequestRequest,
   type TaskRemoteSource
 } from '../../shared/remoteWork';
-import {
-  startsFromExistingWork
-} from '../../shared/promptTemplates';
+import { startsFromExistingWork, taskGoal } from '../../shared/promptTemplates';
 import { inspectExistingWorktree, listGitWorktrees, WorktreeService } from '../worktree/WorktreeService';
 import { inspectImportPreview } from '../git/ImportPreview';
 import { inspectRepositoryWorktreePreparation, requireValidRepository, validateRepositoryPath } from '../repository/RepositoryPreflight';
@@ -3656,7 +3654,8 @@ export class TaskManagerService {
       if (task.kind !== 'NORMAL' || run?.status !== 'COMPLETED' || !source) throw new UserFacingError('A branch starts at a finished answer of a task.');
       await this.requireAvailableRepository(task.repositoryId);
       const branch = await this.store.createForkedAlternativeTask({
-        title: branchTitle(task.title, (await this.store.snapshot()).tasks.map((other) => other.title)), prompt: task.prompt, repositoryId: task.repositoryId, runtimeId: run.runtimeId,
+        title: branchTitle(task.title, (await this.store.snapshot()).tasks.map((other) => other.title)), prompt: taskGoal(task).trim() || task.title,
+        repositoryId: task.repositoryId, runtimeId: run.runtimeId,
         agentSettings: withoutConnection(run.requestedSettings), completionPolicy: task.completionPolicy, sourceTaskId: task.id, sourceRunId: run.id
       });
       await this.withQueuedTaskAction(branch.id, 'Making the branch', () => this.withRuntimeOperation(async () => {
@@ -4248,6 +4247,8 @@ export class TaskManagerService {
     const promptRefinementShutdown = this.promptRefiner.beginShutdown();
     this.previewRecipeGenerator.shutdown();
     clearInterval(this.gitWatch);
+    const chatsShutdown = this.chats.close();
+    this.turnChanges.close();
     const downloadsShutdown = this.downloads?.shutdown() ?? Promise.resolve();
     const pendingInitialization = this.initWork;
     const pendingTaskActions = [...this.taskActionLocks.values()].map(
@@ -4261,7 +4262,7 @@ export class TaskManagerService {
       pendingTaskActions,
       pendingControlActions,
       pendingRuntimeLifecycle,
-      [...pendingRuntimeOperations, downloadsShutdown],
+      [...pendingRuntimeOperations, downloadsShutdown, chatsShutdown],
       promptRefinementShutdown
     )
       .finally(() => {

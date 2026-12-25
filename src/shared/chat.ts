@@ -152,7 +152,7 @@ export interface ChatMessage extends MessageAttachments {
   /** The turn that carries it, reserved before it starts. */
   runId?: string;
   sessionId?: string;
-  /** Its own choice of agent and model; absent, the chat's. */
+  /** The person's choice of agent, model, effort and access that the turn it opened went out with. */
   settings?: AgentExecutionSettings;
   references?: ChatReference[];
   /** What a side question is about, asked from a finding, lines, a file or a discussion. */
@@ -239,12 +239,26 @@ export type ChatNextAction =
   | { kind: 'START'; message: ChatMessage }
   | { kind: 'JOIN'; message: ChatMessage };
 
+const WHO = ['runtimeId', 'connectionId', 'model', 'modelProvider', 'reasoningEffort'] as const;
+const ACCESS = ['sandbox', 'networkAccess', 'approvalPolicy', 'approvalsReviewer'] as const;
+
+/**
+ * Whether the person chose another agent, model, effort or access since the turn began: `opened` is
+ * the choice it went out with. Its running turn keeps what it has, so new words then open the next one.
+ */
+export function choiceMoved(choice: AgentExecutionSettings | undefined, turn: { requestedSettings: AgentExecutionSettings; mode: AgentRunMode }, opened: AgentExecutionSettings | undefined): boolean {
+  if (!choice) return false;
+  // What only reads has its access from the app, whatever was chosen.
+  const keys = turn.mode === 'IMPLEMENTATION' || turn.mode === 'FOLLOW_UP' ? [...WHO, ...ACCESS] : WHO;
+  return keys.some((key) => choice[key] !== undefined && choice[key] !== (opened?.[key] ?? turn.requestedSettings[key]));
+}
+
 const hasFiles = (message: ChatMessage) => Boolean(message.attachmentIds?.length || message.attachmentDraftId);
 
 /** Whether a message can join a turn: words that need nothing with them, and no command of the agent's own. */
 export function canJoinTurn(message: ChatMessage): boolean {
   return message.delivery === 'NEXT_STEP' && !message.sender && !hasFiles(message) && !message.reviewRequest &&
-    !message.subject && !message.settings && !isAgentCommand(message.text);
+    !message.subject && !isAgentCommand(message.text);
 }
 
 /** What waits and is not held, in the order it goes out: a message for the next step goes before one for later. */

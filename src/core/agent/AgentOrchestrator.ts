@@ -327,6 +327,8 @@ export interface StartOrchestratedTurn {
   continuedFromRunId?: string;
   /** The turn starts a new provider session though the task has one open, whose connection or account it leaves. The old session stays. */
   freshSession?: boolean;
+  /** The person starts it now, beside as many agents as work already. */
+  beyondLimit?: boolean;
 }
 
 /**
@@ -2143,13 +2145,15 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
 
   private async startAdmittedTurn(input: StartOrchestratedTurn, admissions: Array<() => void>): Promise<RunRecord> {
     this.assertProviderStartupAvailable();
-    const taskAttachments = await this.store.getTurnAttachments({
+    // An agent that gets the chat's story gets the text files of its earlier messages with it.
+    const attachmentsOf = (withEarlier: boolean) => this.store.getTurnAttachments({
       taskId: input.task.id,
       mode: input.mode,
       generationKey: input.generationKey,
       runId: input.runId,
-      withEarlier: Boolean(input.handover)
+      withEarlier
     });
+    let taskAttachments = await attachmentsOf(Boolean(input.handover));
     const taskRuntimeSnapshot = await this.taskRuntime.snapshot();
     const role = input.role ?? 'PRIMARY';
     const byAge = (left: AgentSessionRecord, right: AgentSessionRecord) =>
@@ -2220,7 +2224,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     // A turn on another connection or account than its session's starts a new session, as a handoff does.
     const connectionMoved = Boolean(session && await this.connections.movesSession(session, admitted.connectionId));
     if (connectionMoved) session = undefined;
-    await this.assertCapacity(isSideChatMode(input.mode));
+    if (!input.beyondLimit) await this.assertCapacity(isSideChatMode(input.mode));
     let { prompt, handover } = input;
 
     if (!session) {
@@ -2269,7 +2273,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           return undefined;
         }) : undefined;
         if (forked) session = forked;
-        else ({ prompt, handover } = await input.copyOf.withoutCopy());
+        else {
+          ({ prompt, handover } = await input.copyOf.withoutCopy());
+          taskAttachments = await attachmentsOf(true);
+        }
       }
     }
     if (
@@ -2372,7 +2379,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           sourceRun: run,
           input,
           settings,
-          attachmentRecords: taskAttachments,
+          attachmentRecords: input.afterLoss ? await attachmentsOf(true) : taskAttachments,
           attachments,
           error,
           billing: admitted.billing

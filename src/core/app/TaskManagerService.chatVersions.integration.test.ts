@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
 import type { ChatLinks } from '../chat/ChatLinks';
+import { git } from '../git/gitCli';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(() => scenarios.dispose());
@@ -91,6 +92,21 @@ describe('Going back in a chat', () => {
     expect(prompt).toContain('Write one.');
     expect(prompt).not.toContain('Write two.');
     expect(await chat.read('a.txt')).toBe('two\n');
+  }, TIMEOUT);
+
+  it('branches where the task has no description of its own', async () => {
+    const s = await scenario();
+    const checkout = path.join(s.rootDir, 'external');
+    await git(s.repositoryPath, ['worktree', 'add', '-b', 'feature', checkout]);
+    const task = await s.service.importTask({
+      title: 'Existing feature', prompt: '', repositoryId: s.repositoryId, worktreePath: checkout, branchName: 'feature',
+      baseRef: (await git(s.repositoryPath, ['rev-list', '--max-parents=0', 'HEAD'])).trim(), agentSettings: { model: 'scenario-model' }
+    });
+    const run = await sendTurn(s.service, { taskId: task.id, text: 'Say what is here.' });
+    await s.completeRun(run.id);
+    await s.waitForSnapshot((state) => Boolean(state.runs.find((candidate) => candidate.id === run.id)?.afterGitSnapshotId));
+    const branch = await s.service.branchChat({ taskId: task.id, runId: run.id });
+    expect(await s.store.getTask(branch.taskId)).toMatchObject({ kind: 'NORMAL', prompt: 'Existing feature' });
   }, TIMEOUT);
 });
 
