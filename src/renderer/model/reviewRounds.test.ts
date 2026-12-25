@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { ReviewRequestItemDecision, ReviewRequestRecord, TaskInstruction } from '../../shared/contracts';
+import type { ChatMessage } from '../../shared/chat';
+import type { ReviewRequestItemDecision, ReviewRequestRecord } from '../../shared/contracts';
 import { currentReviewRound, requestItemQuote } from './reviewRounds';
 
 const request = (reviewRunId: string): ReviewRequestRecord => ({ reviewRunId, items: [
   { number: 1, kind: 'FINDING', findingId: 'leak', severity: 'MAJOR', title: 'Listener leaks', path: 'feature.ts', line: 1 },
   { number: 2, kind: 'COMMENT', path: 'feature.ts', side: 'NEW', line: 1, text: 'Name the handler?\nIt reads as x.' }
 ] });
-const message = (id: string, order: number, status: TaskInstruction['status'] = 'SUBMITTED', reviewRunId = 'review-1') =>
-  ({ id, order, status, reviewRequest: request(reviewRunId) });
+const message = (id: string, order: number, overrides: Partial<ChatMessage> = {}) =>
+  ({ id, order, state: 'READ' as const, reviewRequest: request('review-1'), ...overrides });
 const round = (messageId: string, answeredAt?: string) => ({
   messageId, at: '2026-10-10T10:00:00.000Z', request: request('review-1'),
   answers: [{ item: 1, outcome: 'FIXED' as const }, { item: 2, outcome: 'NOT_CHANGED' as const }],
@@ -18,8 +19,11 @@ const decision = (messageId: string, item: number, kind: 'ACCEPT' | 'REOPEN'): R
 
 describe('the round the Review tab shows answers for', () => {
   it('is the latest request sent after the gate\'s review, once its reply finished, with the items the person accepted there', () => {
-    // A request that failed to send was never a round, however late.
-    const messages = [message('first', 1), message('second', 2), message('failed', 3, 'FAILED')];
+    // A request that did not reach the agent, is held, or was left behind by going back was never a round, however late.
+    const messages = [
+      message('first', 1), message('second', 2), message('failed', 3, { state: 'NOT_SENT' }),
+      message('held', 4, { state: 'WAITING', held: true }), message('aside', 5, { setAside: { version: 'version-1' } })
+    ];
     const rounds = [round('first', '2026-10-10T10:10:00.000Z'), round('second', '2026-10-10T10:20:00.000Z')];
     const decisions = [decision('second', 1, 'ACCEPT'), decision('first', 2, 'ACCEPT'), decision('second', 2, 'ACCEPT'), decision('second', 2, 'REOPEN')];
 

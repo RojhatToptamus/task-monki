@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendToDraft, askSubjectLabel, discussionSubjectName, sideQuestionFollowUp, sideQuestionSnapshotNote } from './sideQuestions';
+import { appendToDraft, askSubjectLabel, discussionSubjectName, quotedAnswer } from './sideQuestions';
 
 describe('what a question is about', () => {
   it('names an intent by its title and a discussion by its author and first line, and says when either is gone', () => {
@@ -16,28 +16,18 @@ describe('what a question is about', () => {
   });
 });
 
-describe('side question follow-up', () => {
-  it('introduces the answer with the question it answers, on one line', () => {
-    expect(sideQuestionFollowUp({
-      opener: { kind: 'prompt', key: 'q', text: 'Why does the limiter\nuse a Map?', at: '2026-10-10T10:00:00.000Z' },
-      answer: '  Buckets are per process.  '
-    })).toBe('From a side question, “Why does the limiter use a Map?”:\n\nBuckets are per process.');
+describe('an answer taken into the main message', () => {
+  it('stands as a quotation the person writes under, and never swallows the draft it joins', () => {
+    const quoted = quotedAnswer('  Buckets are per process.\n\nUse one map.  ');
+    // Every line is quoted, so none reads as the person's own words.
+    expect(quoted).toBe('> Buckets are per process.\n>\n> Use one map.\n\n');
+    expect(appendToDraft('Fix the limiter.\n', quoted)).toBe(`Fix the limiter.\n\n${quoted}`);
+    expect(appendToDraft('', quoted)).toBe(quoted);
   });
 
-  it('offers nothing until there is an answer', () => {
-    expect(sideQuestionFollowUp({ opener: { kind: 'prompt', key: 'q', text: 'Why?', at: '' }, answer: '  ' })).toBeUndefined();
-  });
-
-  it('adds to the draft a blank line apart and never pads an empty one', () => {
-    expect(appendToDraft('Fix the limiter.\n', 'Context')).toBe('Fix the limiter.\n\nContext');
-    expect(appendToDraft('', 'Context')).toBe('Context');
-  });
-});
-
-describe('side question snapshot note', () => {
-  it('says how fresh a snapshot answer is and what it left out', () => {
-    const note = sideQuestionSnapshotNote({ snapshotTakenAt: '2026-10-10T14:02:00.000Z', snapshotOmittedFileCount: 2 });
-    expect(note).toMatch(/^As of .+, without 2 large untracked files$/);
-    expect(sideQuestionSnapshotNote({ snapshotTakenAt: undefined })).toBeUndefined();
+  it('cuts an answer too long to quote, and says so', () => {
+    const quoted = quotedAnswer('x'.repeat(9_000)).trimEnd();
+    expect(quoted.length).toBeLessThan(4_100);
+    expect(quoted.endsWith('…')).toBe(true);
   });
 });
