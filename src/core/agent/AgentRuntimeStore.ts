@@ -263,8 +263,8 @@ export interface CreateTaskRuntimeRunInput {
   mode: AgentRunMode;
   prompt: string;
   chatId?: string;
-  changes?: import('../../shared/chat').TurnChanges;
-  handover?: import('../../shared/chat').TurnHandover;
+  changes?: import('../../shared/turnFacts').TurnChanges;
+  handover?: import('../../shared/turnFacts').TurnHandover;
   generationKey?: string;
   requestedSettings?: AgentExecutionSettings;
   beforeGitSnapshotId?: string;

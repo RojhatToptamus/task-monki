@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown, X } from 'lucide-react';
-import type { AskSubject } from '../../../shared/contracts';
+import type { AskSubject } from '../../../shared/chat';
 import type { ChatRecords } from '../../model/chat/chatThread';
 import { isTurnUnderWay } from '../../../shared/chat';
 import { askSubjectLabel, type AskSubjectNames } from '../../model/sideQuestions';

@@ -701,6 +701,16 @@ input.on('line', (line) => {
       pendingPrompts.set(sessionId, message.id);
       return;
     }
+    if (prompt.includes('[agent-test:crash]')) {
+      // An agent whose program ends in the middle of a turn, after its first words.
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-crash-message',
+        content: { type: 'text', text: 'I begin.' }
+      });
+      setTimeout(() => process.exit(1), 50);
+      return;
+    }
     if (prompt.includes('[agent-test:leave-process]')) {
       // An agent that starts a server in the background from a shell that then exits, as a
       // real agent did: the server is orphaned, in a session of its own. As after a real tool

@@ -212,7 +212,7 @@ import type { ClientToolSet } from '../clientTools/ClientToolContract';
 import { clientToolSetForMode, DESIGN_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
 import type { AgentRunMode } from '../../../shared/agent';
 import type { ChatCommand } from '../../../shared/chat';
-import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON } from '../../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, AGENT_ENDED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
 import { INSPECT_DESIGN_TOOL_NAME } from '../../design/DesignClientToolContract';
 import {
   acpInitializeNativeView,
@@ -6522,6 +6522,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         ownSessions.has(candidate.sessionId) &&
         this.ownsConnection(sessionConnections.get(candidate.sessionId))
     );
+    // A turn whose delivery was in doubt when its process was stopped is lost with it.
+    const doubtfulRuns = snapshot.runs.filter((candidate) =>
+      candidate.runtimeId === this.descriptor.id && candidate.status === 'RECOVERY_REQUIRED' &&
+      candidate.serverInstanceId === serverInstanceId && !runtimeSessionIds.has(candidate.sessionId) &&
+      ownSessions.has(candidate.sessionId) && this.ownsConnection(sessionConnections.get(candidate.sessionId)));
+    for (const run of doubtfulRuns) this.emitTurnLost(run, reason);
     const unloadedTaskSessionIds = new Set<string>();
     for (const run of affectedRuns) {
       await this.flushRunContent(run.id, true);
@@ -6547,19 +6553,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         acpRuntimeOperationId('session/runtime-lost', run.sessionId, serverInstanceId, run.id)
       );
       unloadedTaskSessionIds.add(run.sessionId);
-      this.appEvents.emit({
-        type: 'run.state.updated',
-        taskId: run.taskId,
-        iterationId: run.iterationId,
-        runId: run.id,
-        worktreeId: run.worktreeId,
-        payload: {
-          eventType: 'runtime/lost',
-          recoveryState: 'RECOVERY_REQUIRED',
-          automaticReplay: false
-        },
-        at: new Date().toISOString()
-      });
+      this.emitTurnLost(run, reason);
     }
     // Every native session in an application-scoped ACP process becomes
     // unloaded when that process is fenced, including idle sessions without an
@@ -6626,6 +6620,20 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     }
     this.emitRuntimeUpdate();
     this.schedulePendingRuntimeReset();
+  }
+
+  /** Nothing will find this turn again: its process ended, and a prompt is never sent twice. */
+  private emitTurnLost(run: RunRecord, reason: string): void {
+    this.appEvents.emit({
+      type: 'run.state.updated',
+      taskId: run.taskId,
+      iterationId: run.iterationId,
+      runId: run.id,
+      worktreeId: run.worktreeId,
+      // Its own events keep the technical words.
+      payload: { eventType: TURN_LOST_EVENT, reason: reason === APP_CLOSED_REASON ? reason : AGENT_CLOSED_REASON },
+      at: new Date().toISOString()
+    });
   }
 
   private async recoverPersistedRuntimeLosses(): Promise<void> {

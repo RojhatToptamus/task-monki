@@ -9,6 +9,7 @@ import type { TaskReviewDraft } from './reviewDraft';
 import type { ReviewRequestRecord } from './reviewRounds';
 import type { RecordActor } from './collab/actor';
 import type { Chat, ChatMessage, MessageAttachments } from './chat';
+import type { TurnChanges, TurnHandover } from './turnFacts';
 import type {
   AgentExecutionSettings,
   AgentItemRecord,
@@ -598,8 +599,8 @@ export interface RunRecord {
   /** The chat the turn belongs to; absent for a review. */
   chatId?: string;
   /** What this turn changed, counted by Task Monki. */
-  changes?: import('./chat').TurnChanges;
-  handover?: import('./chat').TurnHandover;
+  changes?: TurnChanges;
+  handover?: TurnHandover;
   origin: import('./agent').AgentRunOrigin;
   parentRunId?: string;
   generationKey?: string;
@@ -1173,20 +1174,6 @@ export interface StartReviewRequest {
   target?: AgentReviewTarget;
   settings?: AgentExecutionSettings;
 }
-
-/**
- * What a side question is about: a finding of the task's current review; a line
- * range of the current diff (the old side's numbers on removed lines); a section
- * of the review gate's walkthrough, by its index; a changed file; or a thread
- * of the task's pull request.
- */
-export type AskSubject =
-  | { kind: 'FINDING'; reviewRunId: string; findingId: string }
-  | { kind: 'LINES'; path: string; side: 'NEW' | 'OLD'; line: number; endLine?: number }
-  | { kind: 'STAGE'; reviewRunId: string; section: number }
-  | { kind: 'FILE'; path: string }
-  | { kind: 'THREAD'; discussionId: string };
-
 
 export interface UpdateAgentNativeSessionRequest {
   taskId: string;

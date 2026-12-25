@@ -1,4 +1,5 @@
 import type { ChatCommand } from '../../shared/chat';
+import { AGENT_CLOSED_REASON, TURN_LOST_EVENT } from '../../shared/turnFailure';
 import { HostError } from '../../shared/host/errors';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
@@ -310,12 +311,12 @@ export interface StartOrchestratedTurn {
   standingRules?: string;
   /** A read-only copy of the worktree that a side chat reads. */
   copyPath?: string;
-  changes?: import('../../shared/chat').TurnChanges;
-  handover?: import('../../shared/chat').TurnHandover;
+  changes?: import('../../shared/turnFacts').TurnChanges;
+  handover?: import('../../shared/turnFacts').TurnHandover;
   /** A new session begins as a native copy of this one, where the agent makes one; `withoutCopy` is its prompt where it does not. */
-  copyOf?: { sessionId: string; throughRunId?: string; withoutCopy(): Promise<{ prompt: string; handover: import('../../shared/chat').TurnHandover }> };
+  copyOf?: { sessionId: string; throughRunId?: string; withoutCopy(): Promise<{ prompt: string; handover: import('../../shared/turnFacts').TurnHandover }> };
   /** The prompt with the chat's story, for an agent that lost the session it was to go on in. */
-  afterLoss?(): Promise<{ prompt: string; handover: import('../../shared/chat').TurnHandover }>;
+  afterLoss?(): Promise<{ prompt: string; handover: import('../../shared/turnFacts').TurnHandover }>;
   generationKey?: string;
   beforeGitSnapshotId?: string;
   /** An existing session to continue. A side chat's turn names its session: this one or `createSessionId`. */
@@ -429,6 +430,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   /** Turns a provider refused for their connection after they started, while their refusal is recorded. */
   private readonly refusingRuns = new Set<string>();
   private refusalWork: Promise<void> = Promise.resolve();
+  private lostTurnWork: Promise<void> = Promise.resolve();
   private runtimeTurnEventQueue: Promise<void> = Promise.resolve();
   /** Why a read-only turn under way was stopped, when its stop said (`interruptRun`); gone once it ends. */
   private readonly readOnlyStopReasons = new Map<string, string>();
@@ -483,6 +485,41 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         .then(() => this.endRefusedTurn(runId, reason))
         .then(() => undefined, () => undefined);
     }));
+    // A turn whose program is gone is over. Its chat goes on from there; nothing is sent again.
+    this.disposeRuntimeTurnListeners.push(events.on((event) => {
+      if (event.type !== 'run.state.updated' || !event.runId) return;
+      const { eventType, reason } = (event.payload ?? {}) as { eventType?: unknown; reason?: unknown };
+      if (eventType !== TURN_LOST_EVENT) return;
+      const runId = event.runId;
+      this.lostTurnWork = this.lostTurnWork.then(() => this.endLostTurn(runId, typeof reason === 'string' ? reason : undefined)).then(() => undefined, () => undefined);
+    }));
+  }
+
+  /** Ends a turn as failed after its program ended under it, with the reason its adapter recorded. */
+  private async endLostTurn(runId: string, reason?: string): Promise<void> {
+    const run = await this.taskRuntime.getRun(runId);
+    if (!run || !['RECOVERY_REQUIRED', 'LOST'].includes(run.status)) return;
+    if (run.status === 'RECOVERY_REQUIRED') {
+      const terminalReason = reason ?? run.terminalReason ?? AGENT_CLOSED_REASON;
+      const finalArtifact = await this.taskRuntime.writeFinalArtifact(
+        run.taskId, run.id, `# The turn was lost\n\n${terminalReason}\n`, `lost-turn-final:${run.id}`
+      );
+      const ended = await this.taskRuntime.applyTaskRuntimeEventIfRunStatus(
+        createDomainEvent({
+          type: 'AGENT_RUN_FAILED',
+          taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+          agentSessionId: run.sessionId, serverInstanceId: run.serverInstanceId, source: 'provider',
+          payload: { terminalReason, finalArtifactId: finalArtifact.id }
+        }),
+        ['RECOVERY_REQUIRED'],
+        `lost-turn:${run.id}`
+      );
+      if (!ended) return;
+    }
+    this.events.emit({
+      type: 'run.terminal', taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+      payload: { status: 'failed' }, at: new Date().toISOString()
+    });
   }
 
   /**
@@ -2782,6 +2819,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   async shutdown(): Promise<void> {
     for (const dispose of this.disposeRuntimeTurnListeners.splice(0)) dispose();
     await this.refusalWork;
+    await this.lostTurnWork;
     this.runtimeTurnListeners.clear();
     this.readOnlyStopReasons.clear();
     await this.runtimeTurnEventQueue;
@@ -2795,7 +2833,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const session = await this.runtimeStore.getSession(run.sessionId);
     const before = run.repositoryIntegrity?.beforeFingerprint;
     if (!session || !before) throw new UserFacingError('The files could not be checked. Ask the agent again.');
-    if (await inspectReadOnlyRepositoryState(session.executionContext) !== before) {
+    const now = await inspectReadOnlyRepositoryState(session.executionContext).catch(() => {
+      throw new UserFacingError('The files that the agent read are gone. Ask it again.');
+    });
+    if (now !== before) {
       throw new UserFacingError('Files changed while the agent only read them. Ask it again.');
     }
   }

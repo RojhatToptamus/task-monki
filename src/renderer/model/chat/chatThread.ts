@@ -283,6 +283,7 @@ export function failureWords(failure: TurnFailure, agent: string, options: { tim
     case 'MODEL_NOT_FOUND': return { words: 'This model does not exist any more', step: 'MODEL' };
     case 'NO_NETWORK': return { words: 'No connection to the internet', step: 'CONTINUE', detail: failure.detail };
     case 'AGENT_CLOSED': return { words: `${agent} stopped unexpectedly`, step: 'CONTINUE', detail: failure.detail };
+    case 'NO_ANSWER': return { words: `${agent} does not answer. Stop the turn to go on.`, detail: failure.detail };
     case 'APP_CLOSED': return { words: 'Task Monki closed during this turn', step: 'CONTINUE' };
     case 'OTHER': return { words: `${agent} failed`, step: 'CONTINUE', detail: failure.detail };
   }

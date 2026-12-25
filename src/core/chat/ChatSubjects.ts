@@ -3,9 +3,9 @@ import {
   effectiveReviewFindings,
   parsePullRequestFeedback,
   parseReviewWalkthrough,
-  type AskSubject,
   type TaskDetailSnapshot
 } from '../../shared/contracts';
+import type { AskSubject } from '../../shared/chat';
 import type { AskSubjectContext } from '../../shared/promptTemplates';
 import { UserFacingError } from '../../shared/userFacingError';
 import { parseReviewedDiff, reviewedDiffExcerpt } from '../review/ReviewedDiff';

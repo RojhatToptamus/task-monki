@@ -1,4 +1,4 @@
-import type { TurnChanges } from '../../shared/chat';
+import type { TurnChanges } from '../../shared/turnFacts';
 import type { RunRecord } from '../../shared/contracts';
 import type { ReviewSnapshotStore } from '../git/ReviewSnapshotStore';
 

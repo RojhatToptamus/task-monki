@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentExecutionSettings } from '../../shared/agent';
-import { carriedSettings, type Chat, type ChatBlocker, type ChatMessage, type ChatPause, type TurnChanges, type TurnHandover } from '../../shared/chat';
+import { carriedSettings, type Chat, type ChatBlocker, type ChatMessage, type ChatPause } from '../../shared/chat';
+import type { TurnChanges, TurnHandover } from '../../shared/turnFacts';
 import type {
-  AskSubject,
   GitSnapshotRecord,
   RunRecord,
   Task,
@@ -10,6 +10,7 @@ import type {
   TaskIteration,
   WorktreeRecord
 } from '../../shared/contracts';
+import type { AskSubject } from '../../shared/chat';
 import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_TOTAL_BYTES } from '../../shared/attachments';
 import { buildRemoteWorkContext, taskGoal, type AskSubjectContext } from '../../shared/promptTemplates';
 import { parseRemoteWorkSnapshot } from '../../shared/remoteWork';

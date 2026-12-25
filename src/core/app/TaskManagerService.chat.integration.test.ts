@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AskSubject } from '../../shared/contracts';
+import type { AskSubject } from '../../shared/chat';
 import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
 import type { AgentOrchestrator } from '../agent/AgentOrchestrator';

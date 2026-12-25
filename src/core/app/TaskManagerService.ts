@@ -254,7 +254,7 @@ import { PreviewAgent, resolvePreviewAgentExecution } from '../preview/agent/Pre
 import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
-import { chatTitleFrom } from '../../shared/chat';
+import { chatTitleFrom, isTurnUnderWay } from '../../shared/chat';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
 import { ChatLinks } from '../chat/ChatLinks';
 import { ChatService, type ChatMessageOrigin } from '../chat/ChatService';
@@ -3983,14 +3983,12 @@ export class TaskManagerService {
         }
         const importedBeforeFirstRun = startsFromExistingWork(task, worktree) && !task.currentRunId && !run;
         if (
-          (run && (run.id !== task.currentRunId || !isImplementationRunMode(run.mode) || run.status !== 'COMPLETED')) ||
+          (run && (run.id !== task.currentRunId || !isImplementationRunMode(run.mode) || isTurnUnderWay(run.status))) ||
           // Both review phases hold a review: In review is Review with a pull request open.
           (task.workflowPhase !== 'REVIEW' && task.workflowPhase !== 'IN_REVIEW' &&
             !(importedBeforeFirstRun && task.workflowPhase === 'IN_PROGRESS'))
         ) {
-          throw new UserFacingError(
-            'The last run did not finish. Continue or retry it first.'
-          );
+          throw new UserFacingError('Move the task to Review first.');
         }
         const gitSnapshot = await this.refreshEvidenceInternal({ taskId: task.id });
         if (importedBeforeFirstRun) {

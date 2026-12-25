@@ -14,54 +14,7 @@ import { UserInputSummary } from '../UserInputSummary';
 import { TurnDiff } from './TurnDiff';
 import { useClock } from './useClock';
 import { WorkingMark } from './WorkingMark';
-import type { ChatHost } from './chatHost';
-
-/** What every part of a thread reads of its chat. */
-export interface ChatViewContext {
-  host: ChatHost;
-  chatId: string;
-  /** It stands beside a main chat. */
-  side: boolean;
-  agentName(runtimeId: string): string;
-  attachments: readonly TaskAttachmentRecord[];
-  time(at: string): string;
-  /** Keeps what was pressed where it is while something opens or closes beside it. */
-  hold(element: HTMLElement): () => void;
-  onEditFrom?(message: ChatMessage): void;
-  /** A new task that goes on from a turn's answer. */
-  onBranch?(runId: string): Promise<void>;
-  onContinue?(): void;
-  onChooseAgent?(): void;
-  /** What a side chat offers on its answers. */
-  answerStep?(answer: string): ReactNode;
-}
-
-export const ChatContext = createContext<ChatViewContext | undefined>(undefined);
-
-export function useChatContext(): ChatViewContext {
-  const context = useContext(ChatContext);
-  if (!context) throw new Error('A part of a chat needs its chat.');
-  return context;
-}
-
-/** A line that opens what stands under it, keeping itself where it is. */
-export function OpenLine({ className = '', open, onToggle, controls, children, label }: {
-  className?: string; open: boolean; onToggle(): void; controls: string; children: ReactNode; label?: string;
-}) {
-  const { hold } = useChatContext();
-  const button = useRef<HTMLButtonElement>(null);
-  return (
-    <button ref={button} type="button" className={`tm-chat-line ${className}`.trim()} aria-expanded={open} aria-controls={controls} aria-label={label}
-      onClick={() => {
-        const keep = button.current ? hold(button.current) : undefined;
-        onToggle();
-        if (keep) requestAnimationFrame(keep);
-      }}>
-      {children}
-      <ChevronRight className="tm-chat-line__chevron" size={13} aria-hidden="true" />
-    </button>
-  );
-}
+import { OpenLine, useChatContext } from './chatContext';
 
 export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: ChatTurn; last: boolean }) {
   const context = useChatContext();

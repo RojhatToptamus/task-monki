@@ -11,6 +11,8 @@ export type TurnFailureCause =
   | 'MODEL_NOT_FOUND'
   | 'NO_NETWORK'
   | 'AGENT_CLOSED'
+  /** Whether the agent works is not known; the person ends the turn. */
+  | 'NO_ANSWER'
   | 'APP_CLOSED'
   | 'OTHER';
 
@@ -30,6 +32,9 @@ export const AGENT_CLOSED_REASON = 'The agent stopped unexpectedly.';
 /** Said on a turn that its agent ended by itself, with nothing said and nobody's stop. */
 export const AGENT_ENDED_REASON = 'The agent ended its turn without an answer.';
 
+/** The `eventType` of a `run.state.updated` that says an agent's program is gone and nothing will find its turn again. */
+export const TURN_LOST_EVENT = 'runtime/lost';
+
 const LIMIT = /(?:usage|rate|session|weekly|daily|hourly|5-hour|request|token) limit|limit (?:reached|exceeded|will reset|resets)|hit your .{0,20}limit|quota (?:exceeded|exhausted)|too many requests|insufficient_quota|\b429\b/iu;
 const SIGNED_OUT = /sign(?:ed)? ?in again|(?:sign in (?:to|with)|add your) [^.\n]{1,80}, then retry|not signed in|signed out|please (?:run )?\/?log ?in|not logged in|authenticat|unauthori[sz]ed|invalid api key|key was refused|sign-in was refused|token (?:has )?expired|\b401\b/iu;
 const MODEL = /model[^.\n]{0,80}(?:not found|does not exist|not supported|is not available|unknown|no longer)|(?:unknown|invalid|unsupported) model|no such model/iu;
@@ -43,11 +48,12 @@ export function turnFailure(run: Pick<RunRecord, 'status' | 'terminalReason' | '
   if (detail === APP_CLOSED_REASON) return { cause: 'APP_CLOSED' };
   if (run.status === 'INTERRUPTED' && detail !== AGENT_ENDED_REASON) return { cause: 'STOPPED' };
   const words = { ...(detail ? { detail } : {}) };
+  if (run.status === 'RECOVERY_REQUIRED') return { cause: 'NO_ANSWER', ...words };
   if (detail && LIMIT.test(detail)) return { cause: 'LIMIT', ...words, ...limitEnd(detail) };
   if (detail && MODEL.test(detail)) return { cause: 'MODEL_NOT_FOUND', ...words };
   if (detail && SIGNED_OUT.test(detail)) return { cause: 'SIGNED_OUT', ...words };
   if (detail && NETWORK.test(detail)) return { cause: 'NO_NETWORK', ...words };
-  if (run.status === 'LOST' || run.status === 'RECOVERY_REQUIRED' || (detail && CLOSED.test(detail))) return { cause: 'AGENT_CLOSED', ...words };
+  if (run.status === 'LOST' || (detail && CLOSED.test(detail))) return { cause: 'AGENT_CLOSED', ...words };
   return { cause: 'OTHER', ...words };
 }
 

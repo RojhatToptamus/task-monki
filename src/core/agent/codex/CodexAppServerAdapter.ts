@@ -1,5 +1,5 @@
 import type { ChatCommand } from '../../../shared/chat';
-import { AGENT_CLOSED_REASON, APP_CLOSED_REASON } from '../../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, TURN_LOST_EVENT } from '../../../shared/turnFailure';
 import { newestTextPayload } from '../storedMessagePayload';
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -2751,10 +2751,34 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       }
     }
 
+    // The program that ran these turns is gone, and the new one does not know them.
+    if (!targetRunIds) await this.emitTurnsLost(runs.map((run) => run.id));
     return {
       reconciledSessionIds: [...reconciledSessionIds],
       recoveryRequiredSessionIds: [...recoveryRequiredSessionIds]
     };
+  }
+
+  private async emitTurnsLost(runIds: readonly string[]): Promise<void> {
+    for (const runId of runIds) {
+      const run = await this.taskRuntime.getRun(runId);
+      if (!run || !['RECOVERY_REQUIRED', 'LOST'].includes(run.status)) continue;
+      this.appEvents.emit({
+        type: 'run.state.updated',
+        taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+        payload: { eventType: TURN_LOST_EVENT },
+        at: new Date().toISOString()
+      });
+    }
+  }
+
+  /** No program comes back to look for the turns it lost. */
+  private async giveUpLostTurns(): Promise<void> {
+    const lost: string[] = [];
+    for (const run of await this.taskRuntime.getRunsRequiringRecovery({ includeQueued: false, runtimeId: this.descriptor.id })) {
+      if (run.status === 'RECOVERY_REQUIRED' && (await this.ownsSession(run.sessionId))) lost.push(run.id);
+    }
+    await this.emitTurnsLost(lost);
   }
 
   async shutdown(): Promise<void> {
@@ -6567,11 +6591,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   private scheduleRestart(): void {
-    if (
-      this.inboundMaterializationRecoveryFailure ||
-      this.restartTimer ||
-      this.restartAttempt >= this.restartDelaysMs.length
-    ) {
+    if (this.restartTimer) return;
+    if (this.inboundMaterializationRecoveryFailure || this.restartAttempt >= this.restartDelaysMs.length) {
+      if (!this.shuttingDown) void this.giveUpLostTurns().catch(() => undefined);
       return;
     }
     const delay = this.restartDelaysMs[this.restartAttempt++];

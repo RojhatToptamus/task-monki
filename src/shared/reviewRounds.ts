@@ -1,5 +1,4 @@
 import { AGENT_REVIEW_FINDING_SEVERITIES, type AgentReviewFindingSeverity } from './agentReviewFindings';
-import type { ChatMessage } from './chat';
 import type { RemoteProvider } from './remoteWork';
 
 /**
@@ -65,7 +64,13 @@ export function reviewRequestSent(message: ReviewRequestMessage): boolean {
   return Boolean(message.reviewRequest) && message.state !== 'NOT_SENT' && !message.held && !message.setAside;
 }
 
-type ReviewRequestMessage = Pick<ChatMessage, 'reviewRequest' | 'state' | 'held' | 'setAside'>;
+/** What a chat's message says of a request it carries. */
+interface ReviewRequestMessage {
+  reviewRequest?: ReviewRequestRecord;
+  state: string;
+  held?: unknown;
+  setAside?: unknown;
+}
 
 /**
  * The person's latest request after a review, among the task's messages: the

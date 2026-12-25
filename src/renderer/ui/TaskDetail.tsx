@@ -28,7 +28,6 @@ import {
   worktreeBaseChangeBlocker,
   remoteWorkNoun,
   REVIEW_REQUEST_ITEM_LIMIT,
-  type AskSubject,
   type DecideReviewFindingRequest,
   type DecideReviewRequestItemRequest,
   type ReviewRequestRecord,
@@ -95,7 +94,7 @@ import { AgentMark } from './UiIcons';
 import { ProviderMark } from './ProviderMark';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
-import { isTurnUnderWay, type ChatMessage } from '../../shared/chat';
+import { isTurnUnderWay, type AskSubject, type ChatMessage } from '../../shared/chat';
 import { taskGoal } from '../../shared/promptTemplates';
 import { DockedSidePanel, FloatingSidePanel, useTaskSidePanelLayout } from './TaskSidePanel';
 import { Presence } from './presence';

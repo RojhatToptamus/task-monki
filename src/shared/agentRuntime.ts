@@ -25,6 +25,7 @@ import type {
   AgentAttachmentSelection,
   AttachmentSubmissionRecord
 } from './attachments';
+import type { TurnChanges, TurnHandover } from './turnFacts';
 
 export const AGENT_RUNTIME_STORE_SCHEMA_VERSION = 1 as const;
 
@@ -254,8 +255,8 @@ export interface AgentRuntimeRunRecord {
   taskDetails?: {
     /** The chat the turn belongs to; absent for a review. */
     chatId?: string;
-    changes?: import('./chat').TurnChanges;
-    handover?: import('./chat').TurnHandover;
+    changes?: TurnChanges;
+    handover?: TurnHandover;
     retryOfRunId?: string;
     continuedFromRunId?: string;
     beforeGitSnapshotId?: string;

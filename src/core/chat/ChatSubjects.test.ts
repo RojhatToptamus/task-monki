@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { boundPullRequestFeedback, type AskSubject, type TaskDetailSnapshot } from '../../shared/contracts';
+import type { AskSubject } from '../../shared/chat';
+import { boundPullRequestFeedback, type TaskDetailSnapshot } from '../../shared/contracts';
 import { REVIEW_WALKTHROUGH_SCHEMA } from '../../shared/reviewWalkthrough';
 import { subjectBlock } from './chatPrompts';
 import { askSubject, ChatSubjects } from './ChatSubjects';

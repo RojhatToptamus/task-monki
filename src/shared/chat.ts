@@ -1,6 +1,5 @@
 import type { AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId } from './agent';
 import type { PersonActor } from './collab/actor';
-import type { AskSubject } from './contracts';
 import type { ReviewRequestRecord } from './reviewRounds';
 
 /**
@@ -96,6 +95,19 @@ export type ChatDelivery = 'NEXT_STEP' | 'AFTER_TURN';
  * NOT_SENT could not be delivered. NOT_KNOWN lost its answer, as in a crash: never sent again by itself.
  */
 export type ChatMessageState = 'WAITING' | 'HANDED_OVER' | 'READ' | 'NOT_SENT' | 'NOT_KNOWN';
+
+/**
+ * What a side question is about: a finding of the task's current review; a line
+ * range of the current diff (the old side's numbers on removed lines); a section
+ * of the review gate's walkthrough, by its index; a changed file; or a thread
+ * of the task's pull request.
+ */
+export type AskSubject =
+  | { kind: 'FINDING'; reviewRunId: string; findingId: string }
+  | { kind: 'LINES'; path: string; side: 'NEW' | 'OLD'; line: number; endLine?: number }
+  | { kind: 'STAGE'; reviewRunId: string; section: number }
+  | { kind: 'FILE'; path: string }
+  | { kind: 'THREAD'; discussionId: string };
 
 /** Another chat's agent wrote it; it is never the person's word and approves nothing. */
 export interface ChatSender {
@@ -340,27 +352,6 @@ export interface UpdateChatRequest extends ChatRequest {
   read?: boolean;
   /** The next turn starts with an empty memory. */
   fresh?: boolean;
-}
-
-/** What one turn changed, from the files before it and after it, as Task Monki reads them in Git. */
-export interface TurnChanges {
-  /** The files before the turn and, once counted, now or at its end: trees in the private store of snapshots. */
-  before: string;
-  after?: string;
-  files: number;
-  additions: number;
-  deletions: number;
-  at: string;
-}
-
-/** A turn that began with the chat's story, because its agent did not have it: how much of it it got. */
-export interface TurnHandover {
-  /** The agent that had the chat before, where another one goes on. */
-  fromRuntimeId?: AgentRuntimeId;
-  messages: number;
-  messagesTotal: number;
-  answers: number;
-  answersTotal: number;
 }
 
 /** What going back to before a message would change. */

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
+import { turnFailure } from '../../../shared/turnFailure';
 import { sendTurn, settledMessage } from '../../../testSupport/chatTurn';
 import { deterministicAcpEnvironment, deterministicAcpRuntimes } from '../../../testSupport/deterministicAcpHost';
 import { openTestPersistence, taskManagerPersistenceOptions } from '../../../testSupport/persistenceFixture';
@@ -99,6 +100,22 @@ describe('a chat with an ACP agent', () => {
     expect(prompts[1]).toEqual(['[agent-test:answer] And why?']);
     expect(prompts[2]![0]).toBe((await s.session(anew.sessionId)).standingRules);
     expect((await s.received('session/new')).map((entry) => entry.meta)).toEqual([undefined, undefined]);
+  }, TIMEOUT);
+
+  it('ends a turn whose agent died, holds what waited behind it, and goes on with the person\'s next word', async () => {
+    const s = await chatHost();
+    const run = await s.turn('[agent-test:crash] Begin.');
+    const behind = await s.service.sendChatMessage({ taskId: s.task.id, id: randomUUID(), text: '[agent-test:answer] And this.', delivery: 'AFTER_TURN' });
+    await vi.waitFor(async () => {
+      const { runs, chatMessages } = await s.detail();
+      const ended = runs.find((candidate) => candidate.id === run.id)!;
+      expect(ended).toMatchObject({ status: 'FAILED', terminalReason: 'The agent stopped unexpectedly.' });
+      expect(turnFailure(ended)?.cause).toBe('AGENT_CLOSED');
+      expect(chatMessages.find((message) => message.id === behind.id)).toMatchObject({ state: 'WAITING', held: true });
+    }, { timeout: 10_000, interval: 25 });
+    const next = await s.turn('[agent-test:answer] Go on.');
+    expect((await s.ended(next.id)).status).toBe('COMPLETED');
+    expect((await s.detail()).chatMessages.find((message) => message.id === behind.id)).toMatchObject({ state: 'WAITING', held: true });
   }, TIMEOUT);
 
   it('hands a message to the running turn, and opens the next turn with one that came as it ended', async () => {

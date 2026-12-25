@@ -15,8 +15,8 @@ import {
   type TaskTransitionPhase
 } from '../../collab/domain';
 import type { PreviewConfigurationFile } from '../../applicationPreview';
-import type { ChatDelivery } from '../../chat';
-import { type AskSubject, type DesignDetailSnapshot, type RefinePromptResponse, type ReviewRequestRecord } from '../../contracts';
+import type { AskSubject, ChatDelivery } from '../../chat';
+import { type DesignDetailSnapshot, type RefinePromptResponse, type ReviewRequestRecord } from '../../contracts';
 import { HostError } from '../errors';
 import { type DesignDraftSaved } from '../../design';
 import {

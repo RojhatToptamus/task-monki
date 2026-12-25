@@ -1,4 +1,5 @@
-import type { AskSubject, PullRequestDiscussion } from '../../shared/contracts';
+import type { PullRequestDiscussion } from '../../shared/contracts';
+import type { AskSubject } from '../../shared/chat';
 import { formatCommentLocation } from './formatting';
 import { discussionAuthor, discussionSummary } from './pullRequestFeedback';
 

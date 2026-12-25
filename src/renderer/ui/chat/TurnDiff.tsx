@@ -5,7 +5,7 @@ import type { TokenLine } from '../../model/syntaxHighlight';
 import { failureMessage } from '../ErrorDetail';
 import { SyntaxCode } from '../SyntaxCode';
 import { useDiffSyntax } from '../useSyntaxLines';
-import { OpenLine, useChatContext } from './ChatTurnView';
+import { OpenLine, useChatContext } from './chatContext';
 
 /** What one turn changed, file by file, as Git has it: the first file open. */
 export function TurnDiff({ run }: { run: RunRecord }) {
