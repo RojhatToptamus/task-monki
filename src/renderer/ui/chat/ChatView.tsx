@@ -286,7 +286,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
               ) : null}
               <div className="tm-chat-stack">
                 {back?.going ? <GoingBackStrip going={back.going} restore={back.restore} onRestore={(restore) => setBack({ ...back, restore })} />
-                  : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id)} chatId={chatId} host={host} agent={nameOf(settings.runtimeId)} time={time} onEdit={edit} onChooseAgent={chooseAgent} />}
+                  : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id)} chatId={chatId} host={host} agent={agent} time={time} onEdit={edit} onChooseAgent={chooseAgent} />}
                 {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
                 {writing ? (
                   <ChatField ref={field} host={host} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
