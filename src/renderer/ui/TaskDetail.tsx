@@ -1813,13 +1813,13 @@ export function TaskDetail(props: TaskDetailProps) {
         <SlotContent
           headline={attention ? headerState.label : ready ? 'Worktree ready' : 'No worktree yet'}
           detail={attentionDetail}
-          primary={{
+          primary={chatOrigin && ready ? { label: 'Open the chat', onClick: () => setTab('agent') } : {
             label: setup.label,
             disabled: setup.disabled || Boolean(setup.held ?? blocked),
             reason: setup.held ?? blocked,
             ...startTaskAction('start', () => setup.onClick())
           }}
-          secondary={ready && !externalWork ? [{ label: 'Edit setup', onClick: () => setTab('agent') }] : []}
+          secondary={ready && !externalWork && !chatOrigin ? [{ label: 'Edit setup', onClick: () => setTab('agent') }] : []}
         />
       </DecisionSlot>
     );
@@ -2255,7 +2255,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // What the driver pointed at in the preview goes with their next message.
   const pointed = team && drives && team.preview.window.pointed ? { element: team.preview.window.pointed, onDismiss: team.preview.onDismissPointed } : undefined;
   const mainChat = detail?.chats.find((candidate) => candidate.id === task.id);
-  const chatOrigin = mainChat?.cameFrom?.title;
+  const chatOrigin = mainChat?.cameFrom;
   const conflictNotices = mainChat?.conflicts?.map((conflict) => (
     <div key={conflict.chatId} className="tm-chat-conflict" role="status">
       <span><span className="tm-chat-needs">Conflicts with {conflict.title}</span> in <span className="tm-mono">{conflict.files.slice(0, 2).join(', ')}</span>{conflict.files.length > 2 ? ` and ${conflict.files.length - 2} more` : ''}</span>
@@ -2518,9 +2518,9 @@ export function TaskDetail(props: TaskDetailProps) {
           <div className="tm-detail__chrome">{taskNav}</div>
           {chat && detail ? <ChatView
             key={task.id} detail={detail} chatId={task.id} host={chat} label="Conversation with the agent" seen focusToken={chatFocus}
+            {...(chatOrigin ? { cameFrom: { title: chatOrigin.title, ...(props.onOpenTask ? { onOpen: () => props.onOpenTask!(chatOrigin.chatId) } : {}) } } : {})}
             {...(props.earlier ? { earlier: props.earlier } : {})} {...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})}
             empty={<TaskStart task={task} attachments={props.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}
-              {...(chatOrigin ? { from: chatOrigin } : {})}
               {...(worktree?.setup ? { setup: { setup: worktree.setup, ...(drives && props.onRunWorktreeSetup ? { onRun: (intent: 'RUN' | 'SKIP') => props.onRunWorktreeSetup!(task.id, intent) } : {}) } } : {})}
               {...(connectAgent ? { connect: connectAgent } : {})}
               {...(primaryAction && drives ? { action: {

@@ -509,9 +509,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
         return;
       case 'open':
         // Another task in its place, such as an alternative a fork started.
-        if (!shows(effect.from)) return;
+        if (!shows(effect.from) && (openTask || view !== 'chats')) return;
         if (effect.hostId === localHostId) await local?.refresh();
-        shared.showTask({ hostId: effect.hostId, taskId: effect.taskId });
+        shared.showTask({ hostId: effect.hostId, taskId: effect.taskId, ...(effect.tab ? { tab: effect.tab } : {}) });
         return;
       case 'closed':
         if (!shows(effect)) return;

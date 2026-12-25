@@ -1,6 +1,6 @@
 import { Pending } from './pending';
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { agentOptionValues, type AgentOption } from '../../shared/agent';
+import { agentOptionValues, MAX_CONCURRENT_AGENTS, type AgentOption } from '../../shared/agent';
 import { systemConnectionId, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
 import type { AgentRuntimeState, TaskManagerAppSettings, UpdateAppSettingsRequest } from '../../shared/contracts';
 import type { ConnectionOperations, ConnectionsStore } from '../api/connections';
@@ -68,8 +68,31 @@ export function AgentsSettings({ local, team }: {
     ) : undefined}>
       <ActionError error={recheck.error} />
       {local ? <SettingsSubsection title="This computer"><AgentRows local={local} rows={rows} /></SettingsSubsection> : null}
+      {local && !local.cover ? <ChatSettings local={local} /> : null}
       {team ? <TeamConnectionsSection team={team} alone={!local} rows={rows} /> : null}
     </SettingsPane>
+  );
+}
+
+/** How many agents work at once, what they may do in each other's chats, and when the computer says something. */
+function ChatSettings({ local: { settings, onSetAppSettings } }: { local: ThisComputerAgents }) {
+  return (
+    <SettingsSubsection title="Chats">
+      <div className="tm-settings__list">
+        <SettingsRow label="Agents at once" description="One more waits until another is done.">
+          <select className="tm-settings__select tm-settings__select--compact" aria-label="Agents at once" value={settings.concurrentAgents}
+            onChange={(event) => void onSetAppSettings({ concurrentAgents: Number(event.target.value) })}>
+            {Array.from({ length: MAX_CONCURRENT_AGENTS }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
+          </select>
+        </SettingsRow>
+        <SettingsRow label="Agents use other chats" description="An agent can read and ask the other chats of its repository. What it writes there waits for your yes.">
+          <SettingsSwitch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />
+        </SettingsRow>
+        <SettingsRow label="Notifications" description="When an agent needs you or is done, and you look elsewhere.">
+          <SettingsSwitch label="Notifications" checked={settings.chatNotifications} onChange={(chatNotifications) => void onSetAppSettings({ chatNotifications })} />
+        </SettingsRow>
+      </div>
+    </SettingsSubsection>
   );
 }
 

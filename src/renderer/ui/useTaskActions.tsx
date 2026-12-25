@@ -72,7 +72,7 @@ export type TaskPageEffect =
   /** The task changed in a way the lists show: the root reads its board again. */
   | { kind: 'changed' }
   /** Another task to show in place of `from`: an alternative a fork started. */
-  | ({ kind: 'open'; from: TaskRef } & TaskRef)
+  | ({ kind: 'open'; from: TaskRef; tab?: 'agent' } & TaskRef)
   /** The task is gone: deleted from its page, or no longer listed. The root goes back to its lists. */
   | ({ kind: 'closed'; deleted: boolean } & TaskRef)
   /** A dialog over the task opened or closed: the root holds the rest of the window still. */
@@ -415,7 +415,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const chatHost = !detail ? undefined : owner ? localChatHost({
     client, taskId, detail, drafts: chatDrafts, agents: localAgents, refresh, track,
     warm: warmEvery(`${client.facts.hostId}:${taskId}`, () => ops.warmTask({ taskId })),
-    openTask: (id) => void effects.current({ kind: 'open', from: { hostId: client.facts.hostId, taskId }, hostId: client.facts.hostId, taskId: id }),
+    openChat: (id) => void effects.current({ kind: 'open', from: { hostId: client.facts.hostId, taskId }, hostId: client.facts.hostId, taskId: id, tab: 'agent' }),
     ...(worktree?.status === 'PRESENT' ? {
       openFile: (file) => void openChatFile(client, { taskId, worktreeId: worktree.id, folder: worktree.worktreePath }, file)
         .catch((caught: unknown) => reportActionError(caught, 'The file could not be opened.'))

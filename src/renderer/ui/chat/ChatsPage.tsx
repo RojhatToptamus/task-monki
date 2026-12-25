@@ -171,13 +171,15 @@ function OpenChat({ client, taskId, listToggle, repositoryName, place, onPlace, 
     <SideChat detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
       answerStep={(answer) => <button type="button" className="tm-chat-step" onClick={() => chat.onDraft(taskId, appendToDraft(chat.draft(taskId).text, quotedAnswer(answer)))}>Add to chat</button>} />
   ) : null;
+  const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>
     <main className="tm-detail tm-chats">
       {bar}
       {chat && detail && task ? (
-        <ChatView detail={detail} chatId={taskId} host={chat} label={`Chat: ${task.title}`} seen {...(read.earlier ? { earlier: read.earlier } : {})}
+        <ChatView detail={detail} chatId={taskId} host={chat} label={`Chat: ${task.title}`} seen
+          {...(origin ? { cameFrom: { title: origin.title, onOpen: () => onPlace({ taskId: origin.chatId }) } } : {})}
+          {...(read.earlier ? { earlier: read.earlier } : {})}
           empty={talk ? undefined : <TaskStart task={task} attachments={detail.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}
-            {...(detail.chats.find((candidate) => candidate.id === taskId)?.cameFrom ? { from: detail.chats.find((candidate) => candidate.id === taskId)!.cameFrom!.title } : {})}
             action={{ label: 'Start work', busyLabel: 'Starting…', disabled: false, state: step.state('start'), onClick: () => void step.run(() => chat.writing!.send({
               chatId: taskId, id: crypto.randomUUID(), text: taskGoal(task), ...(task.initialAttachmentIds?.length ? { attachmentIds: task.initialAttachmentIds } : {})
             }), 'start') }} />} />

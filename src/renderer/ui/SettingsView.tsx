@@ -334,7 +334,7 @@ function ModelSettings({
   const onSources = runtimesOnActiveSources(enabledRuntimes, connections, active, catalogs);
   const roleRuntimeIds = [
     selected.defaultRuntimeId, selected.promptRefinementRuntimeId, selected.previewRecipeGenerationRuntimeId,
-    ...(selected.selectedReviewModel ? [selected.reviewRuntimeId] : []), selected.sideQuestionRuntimeId
+    ...(selected.selectedReviewModel ? [selected.reviewRuntimeId] : [])
   ];
   const cannotRun = [...new Set(roleRuntimeIds)].flatMap((runtimeId) => {
     const runtime = onSources.find((candidate) => candidate.preflight.runtime.id === runtimeId);
@@ -465,27 +465,6 @@ function ModelSettings({
           }),
           onEffort: (reasoningEffort) => void onSetAppSettings({ reviewReasoningEffort: reasoningEffort || null })
         })}
-        {/* Ask starts here; each question can still pick another model in its panel. */}
-        {row({
-          label: 'Ask',
-          runtimeId: selected.sideQuestionRuntimeId,
-          model: selected.selectedSideQuestionModel,
-          effort: selected.selectedSideQuestionEffort,
-          operation: 'SIDE_QUESTION',
-          onSelect: (model, runtimeId, effort) => void onSetAppSettings({
-            sideQuestionRuntimeId: runtimeId,
-            sideQuestionModel: model?.model ?? null,
-            sideQuestionModelProvider: model?.modelProvider ?? null,
-            sideQuestionReasoningEffort: resolveReasoningEffort(model, effort) ?? null
-          }),
-          // Choosing an effort makes the whole selection explicit, so it stops following the implementation default.
-          onEffort: (reasoningEffort) => void onSetAppSettings({
-            sideQuestionRuntimeId: selected.sideQuestionRuntimeId,
-            sideQuestionModel: selected.selectedSideQuestionModel?.model ?? null,
-            sideQuestionModelProvider: selected.selectedSideQuestionModel?.modelProvider ?? null,
-            sideQuestionReasoningEffort: reasoningEffort || null
-          })
-        })}
       </div>
     </SettingsPane>
   );
@@ -496,15 +475,12 @@ interface SelectedSettingsModels {
   promptRefinementRuntimeId: string;
   previewRecipeGenerationRuntimeId: string;
   reviewRuntimeId: string;
-  sideQuestionRuntimeId: string;
   selectedDefaultModel?: AgentModel;
   selectedPromptRefinementModel?: AgentModel;
   selectedPreviewRecipeGenerationModel?: AgentModel;
   selectedReviewModel?: AgentModel;
-  selectedSideQuestionModel?: AgentModel;
   selectedDefaultEffort: string;
   selectedReviewEffort: string;
-  selectedSideQuestionEffort: string;
 }
 
 export function selectSettingsModels(
@@ -539,7 +515,6 @@ export function selectSettingsModels(
     );
   const promptRefinementRuntimeIds = supportedRuntimeIds('PROMPT_REFINEMENT');
   const reviewRuntimeIds = supportedRuntimeIds('REVIEW');
-  const sideQuestionRuntimeIds = supportedRuntimeIds('SIDE_QUESTION');
   const promptRefinementRuntimeId =
     appSettings.promptRefinementRuntimeId &&
     availableRuntimeIds.has(appSettings.promptRefinementRuntimeId)
@@ -555,24 +530,11 @@ export function selectSettingsModels(
       : reviewRuntimeIds.has(defaultRuntimeId)
         ? defaultRuntimeId
         : ([...reviewRuntimeIds][0] ?? defaultRuntimeId);
-  // Ask follows the implementation default until a model is chosen for it.
-  const sideQuestionChosen = Boolean(appSettings.sideQuestionRuntimeId && availableRuntimeIds.has(appSettings.sideQuestionRuntimeId));
-  const sideQuestionRuntimeId = sideQuestionChosen
-    ? appSettings.sideQuestionRuntimeId!
-    : sideQuestionRuntimeIds.has(defaultRuntimeId)
-      ? defaultRuntimeId
-      : ([...sideQuestionRuntimeIds][0] ?? defaultRuntimeId);
   const selectedDefaultModel = selectModel(
     models,
     appSettings.defaultModel,
     defaultRuntimeId,
     appSettings.defaultModelProvider
-  );
-  const selectedSideQuestionModel = selectModel(
-    models,
-    sideQuestionChosen ? appSettings.sideQuestionModel : appSettings.defaultModel,
-    sideQuestionRuntimeId,
-    sideQuestionChosen ? appSettings.sideQuestionModelProvider : appSettings.defaultModelProvider
   );
   const selectedPromptRefinementModel = selectModel(
     models,
@@ -605,21 +567,14 @@ export function selectSettingsModels(
     promptRefinementRuntimeId,
     previewRecipeGenerationRuntimeId,
     reviewRuntimeId,
-    sideQuestionRuntimeId,
     selectedDefaultModel,
     selectedPromptRefinementModel,
     selectedPreviewRecipeGenerationModel,
     selectedReviewModel,
-    selectedSideQuestionModel,
     selectedDefaultEffort:
       resolveReasoningEffort(selectedDefaultModel, appSettings.defaultReasoningEffort) ?? '',
     selectedReviewEffort:
-      resolveReasoningEffort(selectedReviewModel, appSettings.reviewReasoningEffort) ?? '',
-    selectedSideQuestionEffort:
-      resolveReasoningEffort(
-        selectedSideQuestionModel,
-        sideQuestionChosen ? appSettings.sideQuestionReasoningEffort : appSettings.defaultReasoningEffort
-      ) ?? ''
+      resolveReasoningEffort(selectedReviewModel, appSettings.reviewReasoningEffort) ?? ''
   };
 }
 

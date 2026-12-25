@@ -39,6 +39,8 @@ export interface ChatViewProps {
   onSubjectSent?(): void;
   /** Said in an empty chat. */
   empty?: ReactNode;
+  /** The chat this one was branched from, said above its first message. */
+  cameFrom?: { title: string; onOpen?(): void };
   /** Above the field, such as the subject of a side question or the preview's proposal. */
   above?: ReactNode;
   before?: ReactNode;
@@ -239,7 +241,11 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
           <div ref={scroller} className="tm-chat__scroll" tabIndex={0} role="region" aria-label={props.label} data-at-end={atEnd}>
             <div ref={content} className="tm-chat__thread">
               {props.earlier?.loading ? <p className="tm-chat-note">Reading earlier messages</p> : null}
-              {thread.blocks.length === 0 ? props.empty : null}
+              {props.cameFrom && !props.earlier ? (
+                <p className="tm-chat-note"><span>This chat goes on from an answer in {props.cameFrom.title}</span>
+                  {props.cameFrom.onOpen ? <button type="button" className="tm-chat-step" onClick={props.cameFrom.onOpen}>Open</button> : null}</p>
+              ) : null}
+              {thread.blocks.length === 0 && !props.cameFrom ? props.empty : null}
               {thread.blocks.map((block, index) => (
                 <div key={block.key} className="tm-chat__block" data-aside={from >= 0 && index >= from ? true : undefined} inert={from >= 0 && index >= from ? true : undefined}>
                   {block.kind === 'turn' ? <ChatTurnView turn={block.turn} last={block.key === lastTurnKey} />

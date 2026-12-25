@@ -68,7 +68,8 @@ export function localChatHost(input: {
   warm(): void;
   refresh(): Promise<unknown>;
   track<T>(work: () => Promise<T>): Promise<T>;
-  openTask(taskId: string): void;
+  /** Shows another task's chat. */
+  openChat(taskId: string): void;
   openFile?: ChatHost['openFile'];
   signIn?(): void;
 }): ChatHost {
@@ -99,7 +100,7 @@ export function localChatHost(input: {
       returnTo: (version) => step(() => ops.returnToChatVersion({ taskId, version })),
       branch: async (runId) => {
         const branch = await track(() => ops.branchChat({ taskId, runId }));
-        input.openTask(branch.taskId);
+        input.openChat(branch.taskId);
       }
     },
     warm: input.warm,

@@ -330,10 +330,6 @@ export interface TaskManagerAppSettings {
   /** Whether the computer tells the person when a chat out of sight needs them, failed or finished. */
   chatNotifications: boolean;
   /** The side chats' default model and effort; unset follows the main chat. */
-  sideQuestionModel?: string;
-  sideQuestionRuntimeId?: AgentRuntimeId;
-  sideQuestionModelProvider?: AgentModelProviderId;
-  sideQuestionReasoningEffort?: string;
   externalExecutables: ExternalExecutablePathSettings;
   /** Each agent's named executable; null where none is named. */
   runtimeExecutablePaths: Record<AgentRuntimeId, string | null>;

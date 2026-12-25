@@ -166,7 +166,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
   // A side chat always begins with the main chat's story; only a part of it is worth a word.
   if (side && handover.messages === handover.messagesTotal && handover.answers === handover.answersTotal) return null;
   const goesOn = handover.fromRuntimeId ? `${agent} goes on from here, after ${agentName(handover.fromRuntimeId)}` : `${agent} started a new session here`;
-  const got = `It got ${handover.messages} of your ${pluralize(handover.messagesTotal, 'message')} and ${handover.answers} of ${pluralize(handover.answersTotal, 'answer')}`;
+  const got = `It got ${handover.messages} of your ${pluralize(handover.messagesTotal, 'message')}${handover.answersTotal ? ` and ${handover.answers} of ${pluralize(handover.answersTotal, 'answer')}` : ''}`;
   return (
     <div className="tm-chat-note">
       <span>{goesOn}. {got}.</span>

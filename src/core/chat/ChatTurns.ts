@@ -82,6 +82,17 @@ export interface ChatTurnsOptions {
   pauseAfter(run: RunRecord): Omit<ChatPause, 'at'>;
 }
 
+/** What an agent whose memory was copied cannot know: where it works now, and that the files moved on without it. */
+function copyPlace(worktree: Pick<WorktreeRecord, 'worktreePath' | 'branchName'>, sameChat: boolean): string {
+  return sameChat
+    ? appBlock('The person went back to this place in the chat, and what came after it is gone. Files can differ from what you saw: read a file again before you change it.')
+    : appBlock(
+      'This chat was branched from the one that you remember, and goes on by itself.',
+      `Your folder is now ${worktree.worktreePath}, on the branch ${worktree.branchName}. It holds the files as they were at your last answer.`,
+      'Read and change files only there. The folder that you worked in before belongs to the other chat.'
+    );
+}
+
 const STOP_WAIT_MS = 30_000;
 const STOP_RETRY_MS = 250;
 const START_LABEL = 'Starting the agent';
@@ -234,7 +245,7 @@ export class ChatTurns implements ChatTurnPort {
         : 'This chat was branched from another one and goes on by itself, with its own branch and files.';
     const copyOf = start && !chat.fresh ? { sessionId: start.sessionId, throughRunId: start.runId, withoutCopy: () => story(why) } : undefined;
     const opening = goesOn ? { prompt: messageText(words, blocks) }
-      : copyOf ? { prompt: messageText(words, blocks), copyOf }
+      : copyOf ? { prompt: messageText(words, [copyPlace(worktree, start!.chatId === chat.id), ...blocks]), copyOf }
       : !last ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks]) }
       : chat.fresh ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, this.factsOnly(task, git)]) }
       : await story(formerRuntimeId !== runtimeId

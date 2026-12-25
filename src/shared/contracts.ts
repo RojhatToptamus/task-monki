@@ -1368,10 +1368,6 @@ export interface UpdateAppSettingsRequest {
   agentsUseChats?: boolean;
   /** Whether the computer tells the person when a chat out of sight needs them, failed or finished. */
   chatNotifications?: boolean;
-  sideQuestionModel?: string | null;
-  sideQuestionRuntimeId?: import('./agent').AgentRuntimeId | null;
-  sideQuestionModelProvider?: import('./agent').AgentModelProviderId | null;
-  sideQuestionReasoningEffort?: string | null;
   externalExecutables?: Partial<import('./agent').ExternalExecutablePathSettings>;
   runtimeExecutablePaths?: Record<import('./agent').AgentRuntimeId, string | null>;
   /** One agent's declared options, merged over those it has. */

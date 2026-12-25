@@ -20,7 +20,7 @@ export function useDesignPreviewChat(input: {
   const drafts = useChatDrafts(detail?.task.id ?? '', records, input.drafts);
   const host = useStableChatHost(records ? localChatHost({
     client, taskId: records.task.id, detail: records, drafts, agents: input.agents, refresh: input.refresh,
-    warm: () => undefined, track: (work) => work(), openTask: () => undefined
+    warm: () => undefined, track: (work) => work(), openChat: () => undefined
   }) : undefined);
   return useMemo(() => (host && records ? { host, detail: records } : undefined), [host, records]);
 }

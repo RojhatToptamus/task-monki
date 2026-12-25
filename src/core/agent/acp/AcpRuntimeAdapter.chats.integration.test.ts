@@ -176,6 +176,19 @@ describe('a chat with an ACP agent', () => {
     expect((await s.detail()).runs.find((run) => run.id === working.id)?.status).toBe('RUNNING');
   }, TIMEOUT);
 
+  it('tells an agent whose memory was copied into a branch which folder is its own now', async () => {
+    const s = await chatHost({ copiesSessions: true });
+    const main = await s.turn('[agent-test:complete] Write the file.');
+    await s.ended(main.id);
+    const branch = await s.service.branchChat({ taskId: s.task.id, runId: main.id });
+    await sendTurn(s.service, { taskId: branch.taskId, text: '[agent-test:answer] And now?' });
+    const { worktrees, agentSessions } = await s.service.getTaskDetail(branch.taskId);
+    expect(agentSessions[0]).toMatchObject({ forkedFromSessionId: main.sessionId, worktreePath: worktrees[0]!.worktreePath });
+    const words = (await s.prompts()).at(-1)!.at(-1)!;
+    expect(words.startsWith('[agent-test:answer] And now?')).toBe(true);
+    expect(words).toContain(`Your folder is now ${worktrees[0]!.worktreePath}`);
+  }, TIMEOUT);
+
   it('goes on with its agent after a line that is no message', async () => {
     const s = await chatHost();
     const first = await s.turn('[agent-test:answer] [agent-test:strange-line] What is here?');

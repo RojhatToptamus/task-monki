@@ -17,11 +17,9 @@ export interface TaskStartAction {
  * A task's chat before its first message: what was asked when the task was made, and the button that
  * sends it. The field below takes other words just as well.
  */
-export function TaskStart({ task, attachments, from, setup, connect, action, onReadAttachment }: {
+export function TaskStart({ task, attachments, setup, connect, action, onReadAttachment }: {
   task: Pick<Task, 'title' | 'prompt' | 'initialAttachmentIds'>;
   attachments: readonly TaskAttachmentRecord[];
-  /** The chat this one was branched from. */
-  from?: string;
   setup?: { setup: WorktreeSetup; onRun?(intent: 'RUN' | 'SKIP'): Promise<void> };
   /** An agent that cannot run yet is connected first. */
   connect?: { label: string; note?: string; onClick(): void };
@@ -29,7 +27,6 @@ export function TaskStart({ task, attachments, from, setup, connect, action, onR
   onReadAttachment?(id: string): Promise<AttachmentContent>;
 }) {
   const files = attachments.filter((file) => task.initialAttachmentIds?.includes(file.id));
-  if (from) return <p className="tm-chat-note">This chat goes on from an answer in {from}, with its own branch and files.</p>;
   return (
     <div className="tm-chat-start">
       <h3 className="tm-visually-hidden">What this task asks for</h3>

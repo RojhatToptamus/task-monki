@@ -3509,11 +3509,7 @@ export class TaskManagerService {
   /** A question in a side chat. The first one begins it, with the memory the main chat has now. */
   async sendSideChatMessage(input: SendChatMessageRequest & { side: 'SIDE' }): Promise<ChatMessage> {
     if (!input.chatId || input.chatId === input.taskId) throw new Error('A side chat has its own ID.');
-    const known = await this.store.getChat(input.taskId, input.chatId);
-    const { sideQuestionRuntimeId: runtimeId, sideQuestionModel: model, sideQuestionModelProvider: modelProvider, sideQuestionReasoningEffort: reasoningEffort } = this.appSettings;
-    // The person's own default for side chats, until they choose another agent in this one.
-    const settings = input.settings ?? (!known && runtimeId && model ? { runtimeId, model, modelProvider, reasoningEffort } : undefined);
-    return this.sendChatMessage({ ...input, side: 'SIDE', ...(settings ? { settings } : {}) });
+    return this.sendChatMessage({ ...input, side: 'SIDE' });
   }
 
   stopSideChat(input: ChatRequest & { chatId: string }): Promise<void> {
