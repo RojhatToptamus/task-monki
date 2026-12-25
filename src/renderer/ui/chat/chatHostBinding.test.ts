@@ -51,7 +51,7 @@ describe('the chats of a task on This computer', () => {
     const sendSideChatMessage = vi.fn(async () => undefined);
     const host = localChatHost({
       client: testHost({ sendChatMessage, sendSideChatMessage }), taskId: task.id, detail, drafts, agents: undefined,
-      warm: () => undefined, refresh: async () => undefined, track: (work) => work(), openTask: () => undefined
+      warm: () => undefined, refresh: async () => undefined, track: (work) => work(), openChat: () => undefined
     });
     await host.writing!.send(message(task.id));
     await host.writing!.send(message('side-1'));

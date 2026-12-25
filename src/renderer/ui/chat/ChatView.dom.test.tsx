@@ -224,6 +224,14 @@ describe('a turn that ended badly', () => {
       expect(host.update).toHaveBeenCalledWith({ chatId: task.id, settings: expect.objectContaining({ runtimeId: 'claude-agent-acp', model: 'opus' }) });
     });
 
+  it('offers one step where a message waits after it, not two that do the same', async () => {
+    const waits = makeChatMessage({ order: 2, text: 'Then lint.', state: 'WAITING', held: true });
+    const { writing } = show({ ...failed('The model gave no answer.'), chats: [{ ...mainChat(task), pause: { cause: 'FAILED', at: task.createdAt } }], chatMessages: [opened, waits] });
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    await click('Resume');
+    expect(writing.resume).toHaveBeenCalledExactlyOnceWith(task.id);
+  });
+
   it('that the person stopped is no failure', () => {
     show(failed('Stopped by the person.', 'INTERRUPTED'));
     expect(screen.getByText('Stopped')).toBeTruthy();

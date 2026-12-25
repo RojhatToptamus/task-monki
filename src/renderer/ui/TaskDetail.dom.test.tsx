@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import { EMPTY_REVIEW_DRAFT, REVIEW_REQUEST_ITEM_LIMIT, type AgentRuntimeState, type TaskDetailSnapshot } from '../../shared/contracts';
+import { mainChat } from '../../shared/chat';
 import type { PullRequestCheckLog } from '../../shared/pullRequestActions';
 import { ChatPageHost, testChatHost, type TestChatHost } from '../../testSupport/chatTestKit';
 import { makeAgentItemRecord, makeChatMessage, makeChatRecords, makeGitSnapshotRecord, makeInteractionRequest, makeRunRecord, makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
@@ -514,6 +515,19 @@ describe('Start work', () => {
     render(<Page {...props} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start work' })); });
     expect(told(props)).toEqual([expect.objectContaining({ text: expect.stringContaining('acme/widgets#12') })]);
+  });
+
+  it('is no step of a task that goes on from an answer in another chat: its chat is, which leads back to that one', () => {
+    const props = ready();
+    const cameFrom = { chatId: 'task-0', title: 'Round the tax' };
+    props.detail = makeChatRecords({ task: props.task!, chats: [{ ...mainChat(props.task!), cameFrom }] }) as unknown as TaskDetailSnapshot;
+    props.onOpenTask = vi.fn();
+    render(<Page {...props} />);
+    expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the chat' }));
+    expect(screen.getByText('This chat goes on from an answer in Round the tax')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(props.onOpenTask).toHaveBeenCalledExactlyOnceWith('task-0');
   });
 
   it('runs a failed setup again from the chat, or goes on without it', async () => {
