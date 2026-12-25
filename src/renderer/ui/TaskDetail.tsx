@@ -52,7 +52,6 @@ import type {
   AgentSettingsObservationRecord,
   AgentSubagentObservationRecord,
   AgentUsageSnapshotRecord,
-  AgentExecutionSettings,
   AgentModel,
   AgentRuntimeState,
   AgentServerInstance,
@@ -89,6 +88,7 @@ import { withPointedElement } from '../../shared/pointedInstruction';
 import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
 import { ProviderMark } from './ProviderMark';
+import { chosenSettings } from '../model/chat/chatAgents';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
 import { type AskSubject, type ChatMessage } from '../../shared/chat';
@@ -180,7 +180,7 @@ import {
 } from './TaskOverview';
 import { CompletedChangeSummaryPanel } from './CompletedChangeSummaryCard';
 import { conversationAnswer, conversationOwnership, conversationPreview, isActiveRunStatus, sessionTurn } from '../model/agentSession';
-import { conversationCaptureRunIds, selectCompletedRunChangeSnapshot } from '../model/completedChangeSummary';
+import { selectCompletedRunChangeSnapshot } from '../model/completedChangeSummary';
 import { ApplicationPreviewOverview, ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
 import { usePreviewProposalActions, type PreviewProposalSource } from './usePreviewProposal';
 import {
@@ -406,7 +406,6 @@ export function TaskDetail(props: TaskDetailProps) {
     reviewRollup,
     mergeSnapshot
   } = props;
-  const captureRunIds = useMemo(() => conversationCaptureRunIds(props.runs, gitSnapshots), [props.runs, gitSnapshots]);
   const remoteSource = task ? remoteSourceView(task, props.repository) : undefined;
   const sourceNumber = task?.remoteSource?.number;
   const { facts } = useHost();
@@ -465,6 +464,9 @@ export function TaskDetail(props: TaskDetailProps) {
   const deletingTask = confirmDeletion && Boolean(team?.admin);
   if (confirmDeletion && !deletingTask) setConfirmDeletion(false);
   const [agentAttentionRequest, setAgentAttentionRequest] = useState(0);
+  // Changes when a step elsewhere on the page wants the chat's field.
+  const [chatFocus, setChatFocus] = useState(0);
+  const openConnections = useOpenConnections();
   const [existingWorkModal, setExistingWorkModal] = useState<'instruction' | 'comparison' | 'reconnect'>();
   // Set by the Overview's Request changes and by Add to request in Ask; the Review tab opens its sheet once.
   const [requestSheetPending, setRequestSheetPending] = useState(false);
@@ -503,7 +505,6 @@ export function TaskDetail(props: TaskDetailProps) {
   const [replyModalOpen, setReplyModalOpen] = useState(false);
   // The end of each failing check's log, read once per head when it is first asked for.
   const [checkLogs, setCheckLogs] = useState<{ attempt: string; status: 'loading' | 'ready' | 'error'; logs: PullRequestCheckLog[] }>();
-  const [draftSettings, setDraftSettings] = useState<{ taskId: string; settings: AgentExecutionSettings }>();
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [draftPrTitle, setDraftPrTitle] = useState('');
   const [loadedReviewOutput, setLoadedReviewOutput] = useState<string>();
@@ -725,6 +726,12 @@ export function TaskDetail(props: TaskDetailProps) {
     }
   }, [tab]);
 
+  // Go to request ends at the request, on its first answer: a permission's Yes stands last.
+  useEffect(() => {
+    if (!agentAttentionRequest) return;
+    detailRootRef.current?.querySelector<HTMLElement>('.tm-chat-request :is(button, input, textarea):not(:disabled)')?.focus({ preventScroll: true });
+  }, [agentAttentionRequest]);
+
   // A reading tab's head scrolls with the page; once its title has left the
   // view, the title row stands in the window's top bar. The first report after
   // a tab or task opens states where the page already is, so it never animates.
@@ -764,10 +771,6 @@ export function TaskDetail(props: TaskDetailProps) {
 
     return () => window.clearTimeout(timeout);
   }, [reviewStartPending, task?.id]);
-
-  // Every hook runs before the empty state below returns, so a task that
-  // disappears while open never changes the hook order.
-  const summaryRunIds = useMemo(() => (props.summaryRunIds?.length ? new Set(props.summaryRunIds) : undefined), [props.summaryRunIds]);
   // A runner task's conversation as the person's own or another's.
   const ownership = task && team?.personId
     ? conversationOwnership({ task, runs: props.runs, events: props.events, ...(run ? { run } : {}), personId: team.personId }) : undefined;
@@ -776,7 +779,8 @@ export function TaskDetail(props: TaskDetailProps) {
       ? buildTaskActivityLedger({
         task,
         events: props.events,
-        runs: props.detail?.runs.filter((candidate) => !candidate.mode.startsWith('SIDE')) ?? props.runs,
+        // Every chat's runs: the ledger leaves out the turns of side chats and of the preview by them.
+        runs: props.detail?.runs ?? props.runs,
         provider
       })
       : undefined,
@@ -1070,7 +1074,6 @@ export function TaskDetail(props: TaskDetailProps) {
     );
   }
 
-  const executionSettings = draftSettings?.taskId === task.id ? draftSettings.settings : task.agentSettings;
   // A repository This computer lost is reconnected before a start.
   const repositoryHeld = checkout && props.repository?.status !== 'AVAILABLE' ? 'Reconnect this repository first.' : undefined;
   // A new worktree's setup runs before the first turn.
@@ -1193,7 +1196,6 @@ export function TaskDetail(props: TaskDetailProps) {
     setAgentAttentionRequest((value) => value + 1);
   };
   // The Agent tab with its field focused, to reply.
-  const [chatFocus, setChatFocus] = useState(0);
   const focusAgentDraft = () => {
     setTab('agent');
     setChatFocus((value) => value + 1);
@@ -1457,6 +1459,8 @@ export function TaskDetail(props: TaskDetailProps) {
     }
   };
 
+  const mainChat = props.detail?.chats.find((candidate) => candidate.id === task.id);
+  const chatOrigin = mainChat?.cameFrom;
   // The task's request is the first message of its chat, with its files.
   const startWork = () => tell(taskGoal(task), task.initialAttachmentIds?.length ? { attachmentIds: task.initialAttachmentIds } : {});
   const primaryAction = getPrimaryAction({
@@ -1540,6 +1544,7 @@ export function TaskDetail(props: TaskDetailProps) {
     awaitingMoveToReview,
     runInFlight: Boolean(activeImplementationRun) || reviewPending,
     implementationRunStatus: run?.mode === 'REVIEW' ? undefined : run?.status,
+    nothingChanged: Boolean(gitSnapshot && gitSnapshot.committedDiffFileCount + gitSnapshot.workingDiffFileCount === 0),
     outcomePending: Boolean(run && props.postRunEvidencePendingRunIds?.includes(run.id))
   });
 
@@ -1620,7 +1625,6 @@ export function TaskDetail(props: TaskDetailProps) {
   // A runner's task has no runtime state here; its agent is the one the runtimes list names.
   const taskAgent = (props.runtimeState ?? props.runtimes?.find((candidate) => candidate.preflight.runtime.id === task.runtimeId))?.preflight.runtime;
   const runtimeName = taskAgent?.displayName ?? task.runtimeId;
-  const openConnections = useOpenConnections();
   // What the agent did with the comments it was last sent, while its fixes are not on the pull request yet.
   const unpushedAnswersLine = (() => {
     const round = requestRounds.at(-1);
@@ -1640,9 +1644,13 @@ export function TaskDetail(props: TaskDetailProps) {
       : undefined;
   // A turn runs on the connection the task names, its runtime's own login where it names none:
   // that connection's catalog gates the start, never the runtime's, which is the own login's.
-  const turnConnection = checkout ? namedConnection(props.connections, task.runtimeId, executionSettings.connectionId, props.activeConnections) : undefined;
-  const turnRuntime = props.runtimeState
-    ? connectionRuntimeState(props.runtimeState, turnConnection, props.connectionCatalogs?.find((catalog) => catalog.connectionId === turnConnection?.id))
+  // Its agent is the person's choice in the chat, which becomes the task's own as the turn starts.
+  const turnSettings = chosenSettings({ ...(mainChat?.settings ? { choice: mainChat.settings } : {}), task: task.agentSettings, runtimeId: task.runtimeId });
+  const turnConnection = checkout ? namedConnection(props.connections, turnSettings.runtimeId, turnSettings.connectionId, props.activeConnections) : undefined;
+  const turnAgent = turnSettings.runtimeId === task.runtimeId ? props.runtimeState
+    : checkout ? props.runtimes?.find((candidate) => candidate.preflight.runtime.id === turnSettings.runtimeId) : undefined;
+  const turnRuntime = turnAgent
+    ? connectionRuntimeState(turnAgent, turnConnection, props.connectionCatalogs?.find((catalog) => catalog.connectionId === turnConnection?.id))
     : undefined;
   const runtimeBlockedReason =
     turnRuntime && !turnRuntime.preflight.readiness.canStart
@@ -1650,7 +1658,7 @@ export function TaskDetail(props: TaskDetailProps) {
       : undefined;
   // An agent that cannot run, signed out or not downloaded, is connected right here: a turn waits for that step alone.
   const connectAgent: SlotAction | undefined = runtimeBlockedReason && openConnections
-    ? { label: `Connect ${runtimeName}`, note: runtimeBlockedReason, onClick: () => openConnections(task.runtimeId) } : undefined;
+    ? { label: `Connect ${turnAgent?.preflight.runtime.displayName ?? runtimeName}`, note: runtimeBlockedReason, onClick: () => openConnections(turnSettings.runtimeId) } : undefined;
   const conversationAction: SlotAction = { label: 'Open conversation', onClick: () => setTab('agent') };
   // A failure stands under the slot's actions, which stay available.
   const startTaskAction = (step: 'start' | 'continue', action: () => Promise<void>) => ({
@@ -2251,8 +2259,6 @@ export function TaskDetail(props: TaskDetailProps) {
   // (rendered into this slot by the Preview).
   // What the driver pointed at in the preview goes with their next message.
   const pointed = team && drives && team.preview.window.pointed ? { element: team.preview.window.pointed, onDismiss: team.preview.onDismissPointed } : undefined;
-  const mainChat = detail?.chats.find((candidate) => candidate.id === task.id);
-  const chatOrigin = mainChat?.cameFrom;
   const conflictNotices = mainChat?.conflicts?.map((conflict) => (
     <div key={conflict.chatId} className="tm-chat-conflict" role="status">
       <span><span className="tm-chat-needs">Conflicts with {conflict.title}</span> in <span className="tm-mono">{conflict.files.slice(0, 2).join(', ')}</span>{conflict.files.length > 2 ? ` and ${conflict.files.length - 2} more` : ''}</span>
@@ -3010,20 +3016,6 @@ function healthFindingTone(severity: Finding['severity']): Tone {
     case 'HEALTHY':
       return 'neutral';
   }
-}
-
-/**
- * Before a choice, a runner task's picker shows its catalog's default model and its effort, which
- * a start that names none runs on; this computer's shows the task's own settings.
- */
-function runnerDefaultShown(settings: AgentExecutionSettings, runnerModels: AgentModel[] | undefined): AgentExecutionSettings {
-  const fallback = runnerModels?.find((model) => model.isDefault);
-  if (!fallback || settings.model) return settings;
-  return {
-    ...settings, model: fallback.model,
-    ...(fallback.modelProvider ? { modelProvider: fallback.modelProvider } : {}),
-    ...(fallback.defaultReasoningEffort ? { reasoningEffort: fallback.defaultReasoningEffort } : {})
-  };
 }
 
 /** Start implementation prepares the task's worktree first: none is prepared yet, and the task may start. */

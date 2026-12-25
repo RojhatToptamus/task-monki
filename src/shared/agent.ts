@@ -445,8 +445,6 @@ export type AgentReviewTarget =
   | { type: 'COMMIT'; sha: string; title?: string }
   | { type: 'CUSTOM'; instructions: string };
 
-export type AgentRetryStrategy = 'SAME_SESSION' | 'FORK';
-
 export type AgentJsonValue =
   | null
   | boolean

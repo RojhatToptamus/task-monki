@@ -91,7 +91,6 @@
     "previewhost": "0.6.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "use-stick-to-bottom": "^1.1.6",
     "yaml": "^2.9.0"
   },
   "devDependencies": {

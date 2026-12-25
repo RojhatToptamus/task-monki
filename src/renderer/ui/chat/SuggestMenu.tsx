@@ -70,6 +70,11 @@ export const SuggestMenu = forwardRef<SuggestMenuHandle, {
   useImperativeHandle(ref, () => ({
     key: (event) => {
       if (!items.length) return false;
+      if (found.word !== asked && (event.key === 'Enter' || event.key === 'Tab')) {
+        // What shows was found for other letters: nothing of it is chosen, and nothing is sent.
+        event.preventDefault();
+        return true;
+      }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') setAt((now) => (now + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
       else if (event.key === 'Enter' || event.key === 'Tab') choose(at);
       else return false;

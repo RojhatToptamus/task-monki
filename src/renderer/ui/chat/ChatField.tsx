@@ -3,7 +3,8 @@ import { ArrowUp, ChevronDown, Plus } from 'lucide-react';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { ATTACHMENT_FILE_INPUT_ACCEPT, type AttachmentDraftSnapshot } from '../../../shared/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery, type ChatReference } from '../../../shared/chat';
-import { accessChoices, findModel, type AgentCatalog } from '../../model/chat/chatAgents';
+import { selectModel } from '../../model/agentExecutionSettings';
+import { accessChoices, type AgentCatalog } from '../../model/chat/chatAgents';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { AttachmentChip } from '../AttachmentChip';
 import { Tooltip } from '../Tooltip';
@@ -83,10 +84,10 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   const menuId = useId();
   const errorId = useId();
   const catalog: AgentCatalog | undefined = host.agents;
-  const files = useTaskAttachments(fileOptions(host, chatId, props.draftFiles, props.fileModel ?? (catalog ? findModel(catalog, settings) : undefined)));
+  const files = useTaskAttachments(fileOptions(host, chatId, props.draftFiles, props.fileModel ?? (catalog ? selectModel([...catalog.models], settings.model, settings.runtimeId, settings.modelProvider) : undefined)));
   const hasFiles = files.items.length > 0;
   const has = Boolean(text.trim()) || hasFiles;
-  const can = has && !props.away && Boolean(host.writing) && !files.busy && !files.hasErrors;
+  const can = has && !props.away && Boolean(host.writing) && !files.busy && !files.hasErrors && !files.modelError;
   const access = catalog && props.withAccess ? accessChoices(catalog, settings) : [];
   const write = useCallback((next: string) => host.onDraft(chatId, next), [host, chatId]);
 
@@ -111,7 +112,8 @@ export const ChatField = forwardRef<ChatFieldHandle, {
     setWord(undefined);
     setError(undefined);
     try {
-      const attachmentDraftId = hasFiles ? await files.prepareForCreate() : undefined;
+      // The one staging that also keeps them with the draft, so a quick Enter makes no second copy.
+      const attachmentDraftId = hasFiles ? await files.flushDraft() : undefined;
       // The field empties at once. The host deletes its own copy of the draft with the message it stores.
       write('');
       setReferences([]);
@@ -121,8 +123,9 @@ export const ChatField = forwardRef<ChatFieldHandle, {
       });
       if (attachmentDraftId) await files.finishAdoption();
     } catch (caught) {
-      // Not stored: the words come back to where they were written.
-      if (!host.draft(chatId).text) write(words);
+      // Not stored: the words come back to where they were written, before any written since.
+      const since = host.draft(chatId).text;
+      write(since.trim() ? `${words}\n\n${since}` : words);
       if (hasFiles) await files.markCreateFailed(true).catch(() => undefined);
       setError(caught instanceof Error ? caught.message : String(caught));
       requestAnimationFrame(() => area.current?.focus({ preventScroll: true }));
@@ -238,7 +241,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   );
 });
 
-function fileOptions(host: ChatHost, chatId: string, initialDraft: AttachmentDraftSnapshot | undefined, model: ReturnType<typeof findModel>): UseTaskAttachmentsOptions {
+function fileOptions(host: ChatHost, chatId: string, initialDraft: AttachmentDraftSnapshot | undefined, model: AgentModel | undefined): UseTaskAttachmentsOptions {
   const files = host.writing?.files;
   if (!files) return { enabled: false, blocked: false };
   return {

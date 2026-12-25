@@ -121,42 +121,24 @@ describe('selectNextAction', () => {
     expect(selectNextAction(baseInput({ hasReviewSource: false })).primary).toBeUndefined();
   });
 
-  it('keeps failed implementation recovery ahead of the review gate', () => {
-    const model = selectNextAction(
-      baseInput({
-        implementationRunStatus: 'FAILED',
-        hasReviewSource: false
-      })
-    );
+  it('names how a turn ended badly before anything of the review, until the task is in review', () => {
+    const ended = (implementationRunStatus: NonNullable<NextActionInput['implementationRunStatus']>, workflowPhase: Task['workflowPhase'] = 'IN_PROGRESS') =>
+      selectNextAction(baseInput({ task: createTask({ workflowPhase }), implementationRunStatus }));
 
-    expect(model.primary).toBeUndefined();
-    expect(model.secondaries).toEqual([]);
-    expect(model.title).toBe('Run failed');
+    for (const [status, title] of [['FAILED', 'The agent failed'], ['INTERRUPTED', 'Stopped'], ['LOST', 'The agent stopped unexpectedly'], ['RECOVERY_REQUIRED', 'The agent stopped unexpectedly']] as const) {
+      expect(ended(status)).toEqual({ title, secondaries: [] });
+    }
+    // A question that failed in the Review phase takes nothing from the work that is reviewed there.
+    expect(ended('FAILED', 'REVIEW').primary?.id).toBe('run-review');
   });
 
-  it('keeps a locally blocked completed implementation ahead of the review gate', () => {
-    const model = selectNextAction(
-      baseInput({
-        implementationRunStatus: 'COMPLETED',
-        implementationRetryCause: 'EXECUTION_REFUSED',
-        awaitingMoveToReview: false,
-        hasReviewSource: false
-      })
-    );
-
-    expect(model.primary).toBeUndefined();
-    expect(model.title).toBe('Needs retry');
-  });
-
-  it('names a turn that changed nothing apart from a refused one, and offers Review only once its outcome is captured', () => {
-    expect(selectNextAction(baseInput({
-      implementationRunStatus: 'COMPLETED', implementationRetryCause: 'NO_CHANGE', awaitingMoveToReview: false, hasReviewSource: false
-    })).title).toBe('No files changed');
-    const pending = selectNextAction(baseInput({
-      implementationRunStatus: 'COMPLETED', awaitingMoveToReview: true, outcomePending: true, hasReviewSource: false
+  it('offers Review for a finished turn only once Git shows that it changed something', () => {
+    const finished = (evidence: Partial<NextActionInput>) => selectNextAction(baseInput({
+      task: createTask({ workflowPhase: 'IN_PROGRESS' }), implementationRunStatus: 'COMPLETED', awaitingMoveToReview: true, ...evidence
     }));
-    expect(pending).toMatchObject({ title: 'Reading the changes', secondaries: [] });
-    expect(pending.primary).toBeUndefined();
+    expect(finished({ outcomePending: true, nothingChanged: true })).toEqual({ title: 'Reading the changes', secondaries: [] });
+    expect(finished({ nothingChanged: true })).toEqual({ title: 'No files changed yet', secondaries: [] });
+    expect(finished({}).primary?.id).toBe('move-to-review');
   });
 
   it('does not offer review from an older completed run while the current run is interrupting', () => {

@@ -1,9 +1,8 @@
-import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord, type AgentReviewGateProjection, type ReviewRequestRecord, type ReviewResponseAnswer, type RunRecord, type Task, type InteractionRequestRecord, type DomainEvent } from '../../shared/contracts';
+import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord, type ReviewRequestRecord, type ReviewResponseAnswer, type RunRecord, type Task, type InteractionRequestRecord, type DomainEvent } from '../../shared/contracts';
 import type { ChatMessage } from '../../shared/chat';
 import { openSessionPerson, startersOf } from '../../shared/turnOwners';
 import { buildRunActivityProjection } from './runActivity';
 import { buildOverviewRunActivityRows, type OverviewActivityRow } from './overviewRunActivity';
-import { pluralize } from './formatting';
 
 export type SessionStep =
   | { key: string; at: string; kind: 'tool'; row: OverviewActivityRow }
@@ -239,73 +238,6 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
   return grouped;
 }
 
-export const HISTORY_PAGE = 80;
-
-/** The loaded history: whole turns from `first`, minus `clip` leading entries of that turn. */
-export interface HistoryWindow { first: number; clip: number }
-
-/**
- * Reveals about one page of earlier blocks, finishing a clipped turn before
- * reaching into the one before it. A turn's opener and outcome count as blocks,
- * and an outcome is never shown without at least the turn's last entry.
- */
-export function earlierHistory(turns: SessionTurn[], window: HistoryWindow, page = HISTORY_PAGE): HistoryWindow {
-  let { first, clip } = window;
-  let budget = page;
-  while (budget > 0) {
-    if (clip > 0) {
-      const shown = Math.min(clip, budget);
-      clip -= shown;
-      budget -= shown;
-      continue;
-    }
-    if (first === 0) break;
-    first -= 1;
-    budget -= 2;
-    clip = turns[first]!.entries.length;
-  }
-  return { first, clip: clampClip(turns[first], clip) };
-}
-
-export function clampClip(turn: SessionTurn | undefined, clip: number): number {
-  return Math.max(0, Math.min(clip, (turn?.entries.length ?? 0) - 1));
-}
-
-/** Names what a group of steps did, by kind, in the order the kinds first appeared. */
-export function stepsSummary(steps: SessionStep[]): string {
-  const counts = new Map<string, Set<string> | number>();
-  const add = (kind: string, id?: string) => {
-    if (id === undefined) counts.set(kind, ((counts.get(kind) as number | undefined) ?? 0) + 1);
-    else counts.set(kind, ((counts.get(kind) as Set<string> | undefined) ?? new Set<string>()).add(id));
-  };
-  for (const step of steps) {
-    if (step.kind === 'reasoning') { add('reasoning'); continue; }
-    const { row } = step;
-    if (row.kind === 'context') add(row.category);
-    else if (row.kind === 'file') add('file', row.detail ?? row.key);
-    else if (row.kind === 'command') add('command');
-    else if (row.kind === 'request') add(row.category);
-    else add('tool');
-  }
-  const size = (value: Set<string> | number) => typeof value === 'number' ? value : value.size;
-  const phrases = [...counts].filter(([kind]) => kind !== 'reasoning' || counts.size === 1).map(([kind, value]) => {
-    const count = size(value);
-    switch (kind) {
-      case 'read': return `read ${pluralize(count, 'file')}`;
-      case 'search': return count === 1 ? 'searched the code' : `searched ${count} times`;
-      case 'list': return count === 1 ? 'listed files' : `listed ${count} directories`;
-      case 'file': return `edited ${pluralize(count, 'file')}`;
-      case 'command': return `ran ${pluralize(count, 'command')}`;
-      case 'permission': return count === 1 ? 'requested approval' : `requested ${count} approvals`;
-      case 'question': return `asked ${pluralize(count, 'question')}`;
-      case 'reasoning': return reasoningLabel(steps.reduce((total, step) => total + (step.kind === 'reasoning' ? step.seconds ?? 0 : 0), 0) || undefined, false).toLowerCase();
-      default: return `used ${pluralize(count, 'tool')}`;
-    }
-  });
-  const text = phrases.join(', ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 export function reasoningLabel(seconds: number | undefined, active: boolean): string {
   if (active) return 'Thinking';
   if (seconds === undefined) return 'Reasoning';
@@ -342,35 +274,6 @@ function plainProse(text: string): string {
       .trim())
     .filter(Boolean)
     .join('\n');
-}
-
-/**
- * How an agent review turn ended, as the conversation states it. The latest
- * review names its verdict; an earlier one only how its run ended, because
- * its verdict is no longer recorded. A live review has no word here: the
- * working line beneath already says it.
- */
-export function reviewTurnOutcome(
-  turn: Pick<SessionTurn, 'state'> & { run: Pick<RunRecord, 'id'> },
-  review: Pick<AgentReviewGateProjection, 'runId' | 'status' | 'result'> | undefined
-): string | undefined {
-  if (turn.state === 'active') return undefined;
-  const latest = review?.runId === turn.run.id;
-  // The latest review's verdict, or its status when it recorded none (a review with no structured result).
-  switch (latest ? review.result?.verdict ?? review.status : undefined) {
-    case 'PASSED': return 'Passed';
-    case 'NEEDS_CHANGES': return 'Needs changes';
-    case 'INCONCLUSIVE': return 'Inconclusive';
-    case 'FAILED': return 'Failed';
-  }
-  switch (turn.state) {
-    case 'stopped': return 'Stopped';
-    case 'failed': return 'Failed';
-    case 'interrupted': return 'Interrupted';
-    // A later review replaced this one; its verdict is no longer recorded, so it says that much.
-    case 'completed': return review?.runId && !latest ? 'Earlier review' : undefined;
-    default: return undefined;
-  }
 }
 
 /**

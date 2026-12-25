@@ -1,12 +1,16 @@
 import {
   createInitialProjection,
   type AgentItemRecord,
+  type AgentUserInputRequest,
   type GitSnapshotRecord,
+  type InteractionRequestRecord,
   type RunRecord,
   type StatusProjection,
   type Task
 } from '../shared/contracts';
 import type { AgentProtocolMessageReference } from '../shared/agent';
+import { mainChat, type ChatMessage } from '../shared/chat';
+import type { ChatRecords } from '../renderer/model/chat/chatThread';
 
 export const TEST_NOW = '2026-07-19T12:00:00.000Z';
 
@@ -125,4 +129,76 @@ export function makeGitSnapshotRecord(
     capturedAt: TEST_NOW,
     ...overrides
   };
+}
+
+/** A message of the task's main chat that its agent read. */
+export function makeChatMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
+  const order = overrides.order ?? 1;
+  return {
+    id: `message-${order}`,
+    chatId: 'task-1',
+    taskId: 'task-1',
+    order,
+    text: 'Round the total.',
+    delivery: 'NEXT_STEP',
+    state: 'READ',
+    createdAt: TEST_NOW,
+    updatedAt: TEST_NOW,
+    ...overrides
+  };
+}
+
+/** The records of a task with one main chat and nothing said in it. */
+export function makeChatRecords(overrides: Partial<ChatRecords> = {}): ChatRecords {
+  const task = overrides.task ?? makeTaskRecord();
+  return {
+    task,
+    chats: [mainChat(task)],
+    chatMessages: [],
+    chatDrafts: {},
+    runs: [],
+    agentItems: [],
+    agentPlanRevisions: [],
+    agentSessions: [],
+    interactionRequests: [],
+    attachments: [],
+    worktrees: [],
+    events: [],
+    ...overrides
+  };
+}
+
+/** What an agent asks in `run-1`: leave to run a command, unless `overrides` asks something else. */
+export function makeInteractionRequest(overrides: Partial<InteractionRequestRecord> = {}): InteractionRequestRecord {
+  return {
+    id: 'request-1',
+    runtimeId: 'codex',
+    serverInstanceId: 'server-1',
+    providerRequestId: 1,
+    taskId: 'task-1',
+    iterationId: 'iteration-1',
+    runId: 'run-1',
+    sessionId: 'session-1',
+    type: 'COMMAND_APPROVAL',
+    status: 'PENDING',
+    request: { startedAtMs: 0, command: 'npm ci' },
+    allowedActions: ['ACCEPT', 'DECLINE'],
+    policyWarnings: [],
+    requestRawMessage: makeRawMessage(),
+    requestedAt: TEST_NOW,
+    ...overrides
+  };
+}
+
+/** An agent's questions, each with the given choices. */
+export function makeQuestionRequest(
+  questions: Array<Partial<AgentUserInputRequest['questions'][number]> & { question: string }>,
+  overrides: Partial<InteractionRequestRecord> = {}
+): InteractionRequestRecord {
+  return makeInteractionRequest({
+    type: 'USER_INPUT',
+    allowedActions: ['ANSWER'],
+    request: { questions: questions.map((question, index) => ({ id: `question-${index + 1}`, header: '', isOther: true, isSecret: false, ...question })) },
+    ...overrides
+  });
 }

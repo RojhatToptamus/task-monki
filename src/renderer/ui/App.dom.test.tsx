@@ -8,6 +8,7 @@ import {
   type PreviewRecipeGenerationDraft,
   type TaskDetailSnapshot
 } from '../../shared/contracts';
+import { mainChat } from '../../shared/chat';
 import type { TaskDetailPage } from '../../shared/taskDetailPage';
 import type { HostStatus } from '../../shared/host/desktopHost';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
@@ -38,13 +39,13 @@ const worktree = {
   createdAt: TEST_NOW, updatedAt: TEST_NOW
 };
 const board: BoardSnapshot = { schemaVersion: TASK_STORE_SCHEMA_VERSION, repositories: [repository], boards: [], tasks: [task], interactionRequests: [] } as unknown as BoardSnapshot;
-const none = Object.fromEntries(['taskInstructions', 'iterations', 'gitSnapshots', 'githubRepositories', 'branchPublications', 'pullRequests', 'ciRollups',
+const none = Object.fromEntries(['chatMessages', 'iterations', 'gitSnapshots', 'githubRepositories', 'branchPublications', 'pullRequests', 'ciRollups',
   'reviewRollups', 'mergeSnapshots', 'runs', 'agentServers', 'agentSessions', 'agentItems', 'agentPlanRevisions', 'agentUsageSnapshots',
   'agentSettingsObservations', 'agentSubagentObservations', 'interactionRequests', 'previewGenerations', 'events', 'artifacts', 'attachments', 'textExcerpts']
   .map((key) => [key, []]));
 const page: TaskDetailPage = {
   kind: 'FULL',
-  detail: { ...none, schemaVersion: TASK_STORE_SCHEMA_VERSION, task, repository, worktrees: [worktree] } as unknown as TaskDetailSnapshot,
+  detail: { ...none, chats: [mainChat(task)], chatDrafts: {}, schemaVersion: TASK_STORE_SCHEMA_VERSION, task, repository, worktrees: [worktree] } as unknown as TaskDetailSnapshot,
   paging: { totalRuns: 0, includedRuns: 0, olderBeforeRunId: null, omittedAgentItems: 0, omittedTaskEvents: 0, bytes: 1 }
 };
 
@@ -254,7 +255,7 @@ it('keeps a task New task created on This computer open on its page, though its 
     updateAppSettings: async (patch: object) => ({ ...settings, ...patch }),
     getBoardSnapshot: async () => ({ ...board, tasks }),
     createTask,
-    getTaskDetail: vi.fn(async () => ({ ...page, detail: { ...page.detail, task: created, worktrees: [] } })),
+    getTaskDetail: vi.fn(async () => ({ ...page, detail: { ...page.detail, task: created, chats: [mainChat(created)], worktrees: [] } })),
     getPreviewRecipeGeneration: async () => ({ taskId: created.id, status: 'EMPTY' })
   });
   renderApp(localTestPlatform(host));

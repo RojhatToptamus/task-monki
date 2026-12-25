@@ -135,7 +135,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const { read, detail, records, team, onEffect } = context;
   const notify = useNotify();
   const workspace = useLocalWorkspace();
-  const { ops, native } = client;
+  const { ops } = client;
   // The task's checkout and the host's own set-up are its owner's, where the page opens the checkout itself.
   const owner = serves(client.facts, 'inspectOpenTarget');
   // A runner task's drafts are the person's own on its host, written once they pause.
@@ -414,7 +414,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       openFile: (file) => void openChatFile(client, { taskId, worktreeId: worktree.id, folder: worktree.worktreePath }, file)
         .catch((caught: unknown) => reportActionError(caught, 'The file could not be opened.'))
     } : {}),
-    ...(openConnections ? { signIn: () => openConnections(detail.task.runtimeId) } : {})
+    ...(openConnections ? { signIn: () => openConnections(detail.chats.find((chat) => chat.id === taskId)?.settings?.runtimeId ?? detail.task.runtimeId) } : {})
   }) : read.content?.kind === 'FULL' ? hubChatHost({
     client: client as HubHostClient, taskId, detail, driving: Boolean(team?.driving), drafts: chatDrafts, agents: hubAgents, refresh: read.refresh,
     ...(awayWords ? { away: awayWords } : {}),
@@ -593,7 +593,6 @@ function runnerActions(
   const { remote } = client;
   const full = read.content?.kind === 'FULL' ? read.content : undefined;
   const task = records?.task;
-  const run = records?.run;
   const held = runnerAwayWords({ name: client.facts.name, ...client.facts.presence });
   /** One of the person's steps, as the runner's operation: what it did not apply is the step's error. */
   const command = async <T,>(op: OperationName, step: () => Promise<T>): Promise<T> => {

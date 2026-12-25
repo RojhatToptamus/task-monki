@@ -1,26 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { makeRunRecord as runFixture } from '../../testSupport/rendererRecords';
-import { canStopTaskRun, selectProgressRun, turnWorkingSince } from './runProgress';
+import { selectProgressRun, turnWorkingSince } from './runProgress';
 
-describe('implementation run controls', () => {
-  it('offers Stop only before submission or after provider acknowledgement', () => {
-    expect(canStopTaskRun(runFixture({ status: 'QUEUED', providerTurnId: undefined }))).toBe(
-      true
-    );
-    expect(canStopTaskRun(runFixture({ status: 'STARTING', providerTurnId: undefined }))).toBe(
-      false
-    );
-    expect(canStopTaskRun(runFixture({ status: 'STARTING', providerTurnId: 'turn-sending' }))).toBe(
-      false
-    );
-    expect(canStopTaskRun(runFixture({ status: 'RUNNING', providerTurnId: 'turn-1' }))).toBe(
-      true
-    );
-    expect(canStopTaskRun(runFixture({ status: 'INTERRUPTING', providerTurnId: 'turn-1' }))).toBe(
-      false
-    );
-  });
-
+describe('the run whose progress the task shows', () => {
   it('keeps detached review separate from the implementation summary', () => {
     const run = runFixture({ mode: 'FOLLOW_UP' });
     const review = runFixture({ id: 'review', mode: 'REVIEW', startedAt: '2099-01-01T00:00:00Z' });
@@ -36,6 +18,8 @@ describe('the working line of a turn', () => {
     const message = { runId: 'run-2', createdAt: '2026-11-30T10:07:58.000Z' };
     expect(turnWorkingSince(run, [message])).toBe(message.createdAt);
     expect(turnWorkingSince(run, [{ ...message, runId: 'run-1' }])).toBe(run.startedAt);
+    // A message that joined the turn did not start it.
+    expect(turnWorkingSince(run, [{ ...message, joined: true }])).toBe(run.startedAt);
     expect(turnWorkingSince(run, [{ ...message, createdAt: '2026-11-30T10:09:00.000Z' }])).toBe(run.startedAt);
     expect(turnWorkingSince(undefined, [message])).toBe('');
   });

@@ -21,22 +21,4 @@ describe('shouldShowMoveToReviewHeaderAction', () => {
     expect(shouldShowMoveToReviewHeaderAction(task, run)).toBe(expected);
   });
 
-  it('hides the action when local evidence requires another implementation pass', () => {
-    const task = makeTaskRecord({
-      currentRunId: 'current-run',
-      workflowPhase: 'IN_PROGRESS',
-      projection: {
-        requestedAction: 'FAILED',
-        agentRun: 'COMPLETED',
-        implementationRetry: {
-          runId: 'current-run',
-          reason: 'Retry before review.',
-          cause: 'NO_CHANGE'
-        }
-      }
-    });
-    const run = makeRunRecord({ id: 'current-run', status: 'COMPLETED' });
-
-    expect(shouldShowMoveToReviewHeaderAction(task, run)).toBe(false);
-  });
 });

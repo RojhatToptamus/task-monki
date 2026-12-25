@@ -5,12 +5,14 @@ import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../shared/connections';
-import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type AgentRuntimeState } from '../../shared/contracts';
+import { mainChat } from '../../shared/chat';
+import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type AgentExecutionSettings, type AgentRuntimeState, type TaskDetailSnapshot } from '../../shared/contracts';
 import { mockOperations, testHost } from '../../testSupport/hostTestKit';
-import { makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
+import { makeChatRecords, makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
 import { partitionAgentRecords } from '../model/agentRecords';
 import type { taskDetailRecords } from '../model/taskDetailRecords';
 import { LocalWorkspaceContext, type LocalWorkspace } from './local/localWorkspace';
+import { OpenConnectionsContext } from './useConnections';
 import { useTaskActions } from './useTaskActions';
 
 const place = { kind: 'THIS_COMPUTER' } as const;
@@ -33,7 +35,7 @@ function actions(connectionId?: string, onEffect: () => void | Promise<void> = v
   const task = makeTaskRecord({ agentSettings: { runtimeId: 'codex', ...(connectionId ? { connectionId } : {}) } });
   const records = {
     task, run: undefined, runs: [], worktree: undefined,
-    conversations: partitionAgentRecords({ runs: [], items: [], instructions: [], interactions: [], sessions: [], plans: [] })
+    conversations: partitionAgentRecords({ chats: [], runs: [], items: [], messages: [], interactions: [], sessions: [], plans: [] })
   } as unknown as ReturnType<typeof taskDetailRecords>;
   const drafts = { values: {}, errors: {}, save: vi.fn(), flush: vi.fn() } as unknown as LocalWorkspace['agentDrafts'];
   const workspace: LocalWorkspace = {
@@ -55,6 +57,21 @@ describe('a task\'s steps on a connection', () => {
     // On the person's own login, the review waits for its sign-in.
     expect(actions().reviewDisabledReason).toBe('Codex is signed out');
   });
+});
+
+it('leads to the sign-in of the agent chosen in the chat, which is not the task\'s own before its turn', () => {
+  const task = makeTaskRecord({ runtimeId: 'codex' });
+  const openConnections = vi.fn();
+  const signIn = (settings?: AgentExecutionSettings) => {
+    const detail = { ...makeChatRecords({ task, chats: [{ ...mainChat(task), ...(settings ? { settings } : {}) }] }), agentServers: [] } as unknown as TaskDetailSnapshot;
+    const wrapper = ({ children }: { children: ReactNode }) => <OpenConnectionsContext.Provider value={openConnections}>{children}</OpenConnectionsContext.Provider>;
+    renderHook(() => useTaskActions(testHost(mockOperations()), task.id, {
+      read: { refresh: vi.fn(async () => undefined), live: new Map() }, detail, onEffect: vi.fn(), fallbackFocus: { current: null }, covered: false
+    }), { wrapper }).result.current.chat!.signIn!();
+  };
+  signIn();
+  signIn({ runtimeId: 'grok-acp' });
+  expect(openConnections.mock.calls).toEqual([['codex'], ['grok-acp']]);
 });
 
 describe('a step on This computer', () => {

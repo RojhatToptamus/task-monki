@@ -31,7 +31,7 @@ export function ChatList({ entries, chosen, repositoryOf, onChoose, onNew, onFin
         <Row entry={entry} chosen={entry.taskId === chosen} repository={repositoryOf?.(entry.repositoryId)} onChoose={() => onChoose(entry.taskId)} />
         {entry.sides.filter((side) => side.state !== 'QUIET' || side.unread).map((side) => (
           <button key={side.chatId} type="button" className="tm-chats__row tm-chats__row--side" onClick={() => onChoose(entry.taskId, side.chatId)}>
-            <span className="tm-chats__title" data-unread={side.unread || undefined}>{side.title}</span>
+            <Title unread={side.unread}>{side.title}</Title>
             {side.state === 'NEEDS_PERSON' ? <span className="tm-chat-needs">Asks</span> : null}
           </button>
         ))}
@@ -58,11 +58,16 @@ function Row({ entry, chosen, repository, onChoose }: { entry: ChatListEntry; ch
   const needs = needsWords(entry);
   return (
     <button type="button" className="tm-chats__row" aria-current={chosen ? 'page' : undefined} onClick={onChoose}>
-      <span className="tm-chats__title" data-unread={(entry.unread && !chosen) || undefined}>{entry.title}</span>
+      <Title unread={entry.unread && !chosen}>{entry.title}</Title>
       {entry.state === 'WORKING' && entry.since ? <Working since={entry.since} /> : repository ? <span className="tm-chats__repo">{repository}</span> : null}
       {needs ? <span className="tm-chats__needs tm-chat-needs">{needs}</span> : null}
     </button>
   );
+}
+
+/** A chat's name; one with news is heavier, and says so where that is not seen. */
+function Title({ unread, children }: { unread: boolean; children: string }) {
+  return <span className="tm-chats__title" data-unread={unread || undefined}>{children}{unread ? <span className="tm-visually-hidden">, unread</span> : null}</span>;
 }
 
 function Working({ since }: { since: string }) {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { TaskInstruction, InteractionRequestRecord } from '../../shared/contracts';
+import type { ChatMessage } from '../../shared/chat';
+import type { InteractionRequestRecord } from '../../shared/contracts';
 import { makeAgentItemRecord, makeRunRecord } from '../../testSupport/rendererRecords';
-import { conversationPreview, earlierHistory, reviewTurnOutcome, sessionEntries, sessionTurn, stepsSummary, workedMs, type SessionEntry, type SessionTurn } from './agentSession';
+import { conversationPreview, sessionEntries, sessionTurn, workedMs, type SessionEntry } from './agentSession';
 
 describe('agent session history', () => {
   it('shows normalized agent messages once without exposing generated user-prompt echoes', () => {
@@ -82,7 +83,6 @@ describe('agent session history', () => {
       makeAgentItemRecord({ type: 'FILE_CHANGE', status: 'COMPLETED', payload: { tool: 'todowrite', state: { input: { todos: [] } } } })
     ], []);
     expect(toolRows(entries)).toEqual([expect.objectContaining({ kind: 'tool', label: 'Tool', detail: 'todowrite' })]);
-    expect(stepsSummary(entries[0]!.kind === 'steps' ? entries[0]!.steps : [])).toBe('Used 1 tool');
   });
 
   it('keeps tool starts between their surrounding messages when completion arrives later', () => {
@@ -98,79 +98,38 @@ describe('agent session history', () => {
     expect(toolRows([entries[3]!])).toEqual([expect.objectContaining({ detail: 'src/hello.py' })]);
   });
 
-  it('opens each turn with what the user actually sent and steers in arrival order', () => {
+  it('opens each turn with the message that began it, and puts the ones that joined where they were sent', () => {
     const first = makeRunRecord({ id: 'first', status: 'COMPLETED', startedAt: '2026-07-19T12:00:00Z', endedAt: '2026-07-19T12:02:30Z' });
     const items = [
       makeAgentItemRecord({ id: 'plan-note', runId: 'first', createdAt: '2026-07-19T12:00:10Z', payload: { text: 'Looking at the parser.' } }),
       makeAgentItemRecord({ id: 'read', runId: 'first', type: 'COMMAND_EXECUTION', createdAt: '2026-07-19T12:00:20Z', payload: { command: 'cat README.md', commandActions: [{ type: 'read', name: 'README.md', path: 'README.md' }] } }),
       makeAgentItemRecord({ id: 'done', runId: 'first', createdAt: '2026-07-19T12:02:00Z', payload: { text: 'The parser now accepts tabs.' } })
     ];
-    const steer = instruction({ id: 'steer', mode: 'STEER', runId: 'first', status: 'SUBMITTED', text: 'Also keep spaces.', createdAt: '2026-07-19T12:00:15Z' });
-    const turn = sessionTurn(first, items, [steer], { prompt: 'Fix the parser.' });
+    const opened = message({ id: 'opened', runId: 'first', text: 'Fix the parser.' });
+    const joined = message({ id: 'joined', runId: 'first', joined: true, text: 'Also keep spaces.', createdAt: '2026-07-19T12:00:15Z' });
+    const left = message({ id: 'left', runId: 'first', joined: true, text: 'Left behind.', setAside: { version: 'version-1' } });
+    const turn = sessionTurn(first, items, [joined, left, opened]);
     expect(turn.opener).toMatchObject({ kind: 'prompt', text: 'Fix the parser.' });
+    expect(turn.opener).not.toHaveProperty('from');
     expect(turn.entries.map((entry) => entry.kind === 'message' ? `${entry.author}: ${entry.text}` : entry.kind)).toEqual([
       'Agent: Looking at the parser.', 'You: Also keep spaces.', 'steps', 'Agent: The parser now accepts tabs.'
     ]);
     expect(turn).toMatchObject({ state: 'completed', durationMs: 150_000, answer: 'The parser now accepts tabs.' });
-    // An issue task without a request of its own starts from the issue, never from an empty message.
-    expect(sessionTurn(first, [], [], { prompt: '', openedFrom: 'Started from issue #42' }).opener)
-      .toMatchObject({ kind: 'marker', label: 'Started from issue #42' });
-    expect(sessionTurn(first, [], [], { prompt: 'Keep the API.', openedFrom: 'Started from issue #42' }).opener)
-      .toMatchObject({ kind: 'prompt', text: 'Keep the API.' });
-
-    const retry = makeRunRecord({ id: 'retry', mode: 'RETRY', status: 'FAILED', startedAt: '2026-07-19T12:05:00Z', finalMessage: 'Partial notes.' });
-    const retried = sessionTurn(retry, [], []);
-    expect(retried.opener).toMatchObject({ kind: 'marker', label: 'Retried' });
-    expect(retried.answer).toBeUndefined();
-    const followUp = makeRunRecord({ id: 'follow-up', mode: 'FOLLOW_UP', status: 'RUNNING', startedAt: '2026-07-19T12:06:00Z' });
-    expect(sessionTurn(followUp, [], [instruction({ id: 'ask', runId: 'follow-up', mode: 'FOLLOW_UP', text: 'Add a test.' })]).opener)
-      .toMatchObject({ kind: 'prompt', text: 'Add a test.' });
-    expect(sessionTurn(followUp, [], [instruction({ id: 'ask', runId: 'follow-up', mode: 'FOLLOW_UP', text: 'Add a test.' })]).opener)
-      .not.toHaveProperty('from');
+    // What a failed turn said last is no answer.
+    expect(sessionTurn({ ...first, status: 'FAILED' }, items, [opened]).answer).toBeUndefined();
   });
 
-  it('loads earlier history by page without leaving a turn outcome detached from its turn', () => {
-    const turns = [turnWith('a', 30), turnWith('b', 50), turnWith('c', 100)];
-    const latest = earlierHistory(turns, { first: turns.length, clip: 0 });
-    expect(latest).toEqual({ first: 2, clip: 22 });
-    // One page finishes the clipped turn, takes the whole turn before it, then starts the next.
-    const page = earlierHistory(turns, latest);
-    expect(page).toEqual({ first: 0, clip: 26 });
-    expect(earlierHistory(turns, page)).toEqual({ first: 0, clip: 0 });
-    // A page boundary that would show only an outcome keeps the turn's last entry with it.
-    expect(earlierHistory([turnWith('x', 10), turnWith('y', 77)], { first: 2, clip: 0 })).toEqual({ first: 0, clip: 9 });
-  });
-
-  it('names the latest review verdict in the conversation, and never claims one for an earlier review', () => {
-    const verdict = (value: 'PASSED' | 'NEEDS_CHANGES' | 'INCONCLUSIVE') => ({
-      runId: 'review-2', status: 'STALE' as const,
-      result: { schemaVersion: 'agent-review/v1' as const, verdict: value, summary: 'Summary.', findings: [] }
-    });
-    const turn = (id: string, state: SessionTurn['state']) => ({ state, run: { id } });
-
-    expect(reviewTurnOutcome(turn('review-2', 'completed'), verdict('PASSED'))).toBe('Passed');
-    // A verdict stays the verdict after follow-up work makes the review stale.
-    expect(reviewTurnOutcome(turn('review-2', 'completed'), verdict('NEEDS_CHANGES'))).toBe('Needs changes');
-    // An earlier review's verdict is no longer recorded: it is named as earlier, or by how it ended.
-    expect(reviewTurnOutcome(turn('review-1', 'completed'), verdict('PASSED'))).toBe('Earlier review');
-    expect(reviewTurnOutcome(turn('review-1', 'failed'), verdict('PASSED'))).toBe('Failed');
-    // A live review is announced by the working line, not twice.
-    expect(reviewTurnOutcome(turn('review-2', 'active'), verdict('PASSED'))).toBeUndefined();
-    // The latest review without a structured result says its status, never "Earlier review".
-    expect(reviewTurnOutcome(turn('review-2', 'completed'), { runId: 'review-2', status: 'INCONCLUSIVE' })).toBe('Inconclusive');
-    expect(reviewTurnOutcome(turn('review-2', 'completed'), { runId: 'review-2', status: 'FAILED' })).toBe('Failed');
+  it('says of a joined message only what is not settled yet: waiting to be read, or perhaps not received', () => {
+    const run = makeRunRecord({ status: 'RUNNING' });
+    const said = (state: ChatMessage['state']) => sessionEntries(run, [], [message({ joined: true, state })])[0];
+    expect(said('HANDED_OVER')).toMatchObject({ status: 'Waiting to be read' });
+    expect(said('NOT_KNOWN')).toMatchObject({ status: 'Perhaps not received', messageId: 'message-1' });
+    expect(said('READ')).not.toHaveProperty('status');
   });
 });
 
 function toolRows(entries: SessionEntry[]) {
   return entries.flatMap((entry) => entry.kind === 'steps' ? entry.steps.flatMap((step) => step.kind === 'tool' ? [step.row] : []) : []);
-}
-
-function turnWith(key: string, count: number): SessionTurn {
-  const run = makeRunRecord({ id: key, status: 'COMPLETED' });
-  return { key, run, state: 'completed', entries: Array.from({ length: count }, (_, index) => ({
-    key: `${key}-${index}`, at: run.startedAt, kind: 'message' as const, author: 'Agent' as const, text: `${index}`
-  })) };
 }
 
 describe('review rounds in the conversation', () => {
@@ -180,7 +139,7 @@ describe('review rounds in the conversation', () => {
       reviewRunId: 'review-1',
       items: [{ number: 1, kind: 'FINDING' as const, findingId: 'leak', severity: 'MAJOR' as const, title: 'Listener leaks' }]
     };
-    const sent = instruction({ id: 'request', runId: 'fix', mode: 'FOLLOW_UP', text: 'Address the review.', reviewRequest });
+    const sent = message({ id: 'request', runId: 'fix', text: 'Address the review.', reviewRequest });
     const reply = makeAgentItemRecord({ id: 'reply', runId: 'fix', payload: {
       text: 'Removed the listener.\n```task-monki-review-response\n[{"item": 1, "outcome": "FIXED"}]\n```'
     } });
@@ -194,10 +153,9 @@ describe('review rounds in the conversation', () => {
   });
 });
 
-function instruction(overrides: Partial<TaskInstruction>): TaskInstruction {
+function message(overrides: Partial<ChatMessage> = {}): ChatMessage {
   return {
-    id: 'instruction-1', taskId: 'task-1', iterationId: 'iteration-1', worktreeId: 'worktree-1', sourceRunId: 'run-1',
-    sessionId: 'session-1', order: 1, text: 'Next step.', mode: 'QUEUE', status: 'SUBMITTED',
+    id: 'message-1', chatId: 'task-1', taskId: 'task-1', order: 1, text: 'Next step.', delivery: 'NEXT_STEP', state: 'READ',
     createdAt: '2026-07-19T12:00:00Z', updatedAt: '2026-07-19T12:00:00Z', ...overrides
   };
 }

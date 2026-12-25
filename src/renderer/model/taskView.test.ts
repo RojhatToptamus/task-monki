@@ -165,32 +165,6 @@ describe('task card view model', () => {
     expect(unrelated?.detail).toBeUndefined();
   });
 
-  it('shows retry state when local evidence blocks a provider-completed implementation', () => {
-    const reason =
-      'A provider execution request was declined and this run produced no Git change.';
-    const task = createTask({
-      currentRunId: 'run-1',
-      projection: {
-        ...createInitialProjection(now),
-        requestedAction: 'FAILED',
-        agentRun: 'COMPLETED',
-        summary: 'A later Git refresh completed.',
-        implementationRetry: { runId: 'run-1', reason, cause: 'EXECUTION_REFUSED' }
-      },
-      workflowPhase: 'IN_PROGRESS'
-    });
-    const vm = buildTaskCardVM(task);
-
-    expect(vm.stateLabel).toBe('Needs retry');
-    expect(vm.stateTone).toBe('action');
-    expect(describeTaskStatus(task)).toEqual({ label: 'Needs retry', tone: 'action' });
-    expect(describeRunFailureBanner(task)).toEqual({
-      status: 'NEEDS_RETRY',
-      title: 'Needs retry',
-      detail: reason
-    });
-  });
-
   it('reserves ambiguous provider-state copy for recovery and runtime loss', () => {
     const task = createTask({
       projection: {

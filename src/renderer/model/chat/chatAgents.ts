@@ -87,7 +87,7 @@ export function modelGroups(catalog: AgentCatalog, query = ''): ModelGroup[] {
     const unread = !note && own.length <= 1 && runtime.preflight.capabilities.modelCatalog.activation === 'EXPLICIT';
     const listed = [...groups.values()].map((group) => ({ ...group, ...(note ? { note, rows: [] } : {}), ...(unread ? { unread } : {}) }));
     if (listed.length) return listed;
-    return wanted ? [] : [{ key: id, name: displayName, runtimeId: id, rows: [], note: note ?? 'No models yet' }];
+    return wanted ? [] : [{ key: id, name: displayName, runtimeId: id, rows: [], note: note ?? 'No models yet', ...(unread ? { unread } : {}) }];
   });
 }
 

@@ -286,7 +286,7 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chats__bar > .tm-titlebar__title { margin-left: 4px; }
 .tm-chats__bar > .tm-chats__repo { max-width: 160px; }
 .tm-chats__name { width: min(320px, 40vw); height: var(--h-compact); padding: 0 6px; border: 0; border-radius: var(--r-xs); background: var(--field); color: var(--text); font: inherit; font-size: var(--t-label); }
-.tm-chat-tool--still:hover { background: none; color: var(--text-soft); }
+.tm-chat-tool--still:hover { background-color: transparent; color: var(--text-soft); }
 /* Finding a chat, over the page. */
 .tm-chat-jump { position: fixed; inset: 0; z-index: var(--layer-modal); background: var(--scrim); }
 .tm-chat-jump > .tm-chat-menu { top: 14%; bottom: auto; left: 50%; display: flex; flex-direction: column; width: min(520px, 100% - 32px); margin-left: calc(min(520px, 100% - 32px) / -2); padding: 6px; overflow: hidden; }

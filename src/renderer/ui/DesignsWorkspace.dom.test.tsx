@@ -17,6 +17,7 @@ import { codexCapabilities } from '../../core/agent/codex/codexCapabilities';
 import type { DesignProjectDetail } from '../model/designs';
 import { DesignsWorkspace, type DesignsWorkspaceProps } from './DesignsWorkspace';
 import { localTestPlatform, mockOperations, renderApp, renderWithHost, testHost } from '../../testSupport/hostTestKit';
+import { makeChatMessage, makeQuestionRequest, makeRunRecord } from '../../testSupport/rendererRecords';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -97,10 +98,6 @@ describe('mounted Design workspace', () => {
       worktreePath: '/fixture/design', branchName: 'design/fixture', baseRef: 'main', baseSha: 'abcdef1234567890', status: 'PRESENT',
       createdAt: at, updatedAt: at
     } as NonNullable<DesignProjectDetail['currentWorktree']>;
-    const message = {
-      id: 'message-1', taskId: 'design-1', iterationId: 'iteration-1', worktreeId: 'worktree-1', sourceRunId: 'preview-run', sessionId: 'preview-session',
-      order: 1, text: 'Which backend does this app need?', mode: 'FOLLOW_UP', status: 'SUBMITTED', role: 'PREVIEW', runId: 'preview-run', createdAt: at, updatedAt: at
-    } as const;
     const project = designProject({
       design: designListItem({ status: 'NEEDS_ATTENTION' }),
       task: { ...designProject().task, workflowPhase: 'IN_PROGRESS', projection: createInitialProjection(at) },
@@ -111,10 +108,10 @@ describe('mounted Design workspace', () => {
       conversation: [{ ...designProject().conversation[0]!, turn: { ...designProject().conversation[0]!.turn, outcome: undefined }, assistantMessage: undefined, runStatus: undefined }],
       canvas: { state: 'EMPTY' } as DesignProjectDetail['canvas'],
       previewAgent: {
-        runs: [{ id: 'preview-run', runtimeId: 'codex', taskId: 'design-1', iterationId: 'iteration-1', worktreeId: 'worktree-1', sessionId: 'preview-session',
-          mode: 'PREVIEW', origin: 'USER', status: 'COMPLETED', recoveryState: 'NONE', requestedSettings: { runtimeId: 'codex', model: 'gpt-5.6-luna' },
-          startedAt: at, eventCount: 1, attachmentSelection: [] } as unknown as NonNullable<DesignProjectDetail['previewAgent']>['runs'][number]],
-        items: [], instructions: [message], interactions: [], sessions: [], plans: []
+        chats: [{ id: 'preview-chat', taskId: 'design-1', kind: 'PREVIEW', createdAt: at, updatedAt: at }],
+        runs: [makeRunRecord({ id: 'preview-run', taskId: 'design-1', chatId: 'preview-chat', mode: 'PREVIEW', status: 'COMPLETED', startedAt: at })],
+        messages: [makeChatMessage({ taskId: 'design-1', chatId: 'preview-chat', runId: 'preview-run', text: 'Which backend does this app need?' })],
+        items: [], interactions: [], sessions: [], plans: []
       }
     });
     project.turns = project.conversation.map((entry) => entry.turn);
@@ -133,7 +130,7 @@ describe('mounted Design workspace', () => {
     vi.spyOn(host.ops, 'getApplicationPreview').mockResolvedValue({ name: 'storefront', projectDirectory: worktree.worktreePath, hasConfigurationFile: false });
     vi.spyOn(host.ops, 'inspectApplicationPreviewSetup').mockResolvedValue({ projectDirectory: worktree.worktreePath, recommendations: [], facts: [] } as never);
     vi.spyOn(host.ops, 'readApplicationPreviewFile').mockResolvedValue({} as never);
-    const send = vi.spyOn(host.ops, 'sendPreviewAgentMessage').mockImplementation(async (input) => ({ ...message, id: input.id, text: input.text }));
+    const send = vi.spyOn(host.ops, 'sendChatMessage').mockResolvedValue(undefined as never);
     const accept = vi.spyOn(host.ops, 'acceptPreviewRecipeDraft').mockResolvedValue({ recipePath: 'preview.yaml' });
     vi.spyOn(host.ops, 'validatePreviewRecipeDraft').mockResolvedValue({ status: 'VALID' });
     const proposals = vi.spyOn(host.ops, 'getPreviewRecipeGeneration').mockResolvedValue({ taskId: 'design-1', status: 'EMPTY' });
@@ -150,8 +147,8 @@ describe('mounted Design workspace', () => {
     const setup = await screen.findByRole('region', { name: 'Preview configuration' });
     // The Design's own Preview conversation is shown beside its setup, apart from the Design chat.
     fireEvent.click(await within(setup).findByRole('button', { name: 'Draft with Preview agent' }));
-    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'design-1', settings: expect.objectContaining({ runtimeId: 'codex' }) })));
-    expect((await within(setup).findByRole('complementary', { name: 'Preview agent conversation' })).textContent).toContain('Which backend does this app need?');
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'design-1', chatId: 'preview-chat', side: 'PREVIEW' })));
+    expect((await within(setup).findByRole('complementary', { name: 'Preview agent' })).textContent).toContain('Which backend does this app need?');
 
     // A proposal for this Design opens for review once the host says it changed: the page reads it
     // from the host. Saving writes it and never starts or approves the application.
@@ -664,7 +661,7 @@ describe('mounted Design workspace', () => {
     expect(screen.queryByRole('heading', { name: 'Conversation' })).toBeNull();
     expect(screen.queryByText(/Codex\s*·\s*scenario-model\s*·\s*low/)).toBeNull();
     const composer = screen.getByRole('textbox', { name: 'Refine this Design' });
-    fireEvent.change(composer, { target: { value: '  Increase the title contrast.  ' } });
+    fireEvent.change(composer, { target: { value: 'Increase the title contrast.' } });
     const send = screen.getByRole('button', { name: 'Send' });
     fireEvent.click(send);
     fireEvent.click(send);
@@ -694,13 +691,13 @@ describe('mounted Design workspace', () => {
     );
 
     expect(screen.getByText('Build a calm project portfolio.')).toBeTruthy();
+    const composer = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Refine this Design' });
+    fireEvent.change(composer, { target: { value: 'Make it calmer.' } });
     expect(screen.getByText(reason)).toBeTruthy();
-    const composer = screen.getByRole('textbox', { name: 'Refine this Design' });
-    expect(composer).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty(
-      'disabled',
-      true
-    );
+    // The words are kept, and why they cannot go out stands under them.
+    fireEvent.keyDown(composer, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(composer.value).toBe('Make it calmer.');
     expect(onSubmitRefinement).not.toHaveBeenCalled();
   });
 
@@ -738,10 +735,9 @@ describe('mounted Design workspace', () => {
       expect(onDiscoverAgentRuntimeModels).toHaveBeenCalledWith('codex')
     );
     expect(screen.getByText('Build a calm project portfolio.')).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Refine this Design' })).toHaveProperty(
-      'disabled',
-      true
-    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Refine this Design' }), { target: { value: 'Make it calmer.' } });
+    const held = () => screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled');
+    expect(held()).toBe('true');
 
     view.rerender(
       <DesignsWorkspace
@@ -758,10 +754,7 @@ describe('mounted Design workspace', () => {
         runtimes={[explicitRuntime]}
       />
     );
-    expect(screen.getByRole('textbox', { name: 'Refine this Design' })).toHaveProperty(
-      'disabled',
-      false
-    );
+    expect(held()).toBeNull();
 
     view.rerender(
       <DesignsWorkspace
@@ -896,7 +889,7 @@ describe('mounted Design workspace', () => {
     const pasted = attachmentFile('pasted.png', 'image/png', 'pasted image');
     const dropped = attachmentFile('dropped.txt', 'text/plain', 'dropped copy');
     const textbox = screen.getByRole('textbox', { name: 'Refine this Design' });
-    const composer = view.container.querySelector<HTMLElement>('.tm-design-composer__shell');
+    const composer = view.container.querySelector<HTMLElement>('.tm-chat-field');
     if (!composer) throw new Error('The Design conversation attachment shell was not rendered.');
 
     fireEvent.paste(textbox, {
@@ -908,7 +901,7 @@ describe('mounted Design workspace', () => {
     fireEvent.dragEnter(composer, {
       dataTransfer: { types: ['Files'], files: [dropped] }
     });
-    expect(screen.getByText('Drop to attach')).toBeTruthy();
+    expect(composer.hasAttribute('data-dragging')).toBe(true);
     fireEvent.drop(composer, {
       dataTransfer: { types: ['Files'], files: [dropped] }
     });
@@ -999,7 +992,7 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /References/ }));
+    fireEvent.click(referencesButton());
     expect(screen.getByRole('dialog', { name: 'Files and references' })).toBeTruthy();
     expect(screen.getByText('brand-notes.txt')).toBeTruthy();
     fireEvent.click(screen.getByText('Project files'));
@@ -1050,7 +1043,7 @@ describe('mounted Design workspace', () => {
         })}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /References/ }));
+    fireEvent.click(referencesButton());
     const first = screen.getByRole('checkbox', { name: /first-direction.txt/ });
     const second = screen.getByRole('checkbox', { name: /second-direction.txt/ });
 
@@ -1120,7 +1113,7 @@ describe('mounted Design workspace', () => {
         {...workspaceProps({ onStageAttachmentBatch, onAddReferences, onHideCanvas })}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /References/ }));
+    fireEvent.click(referencesButton());
     const input = view.container.querySelector<HTMLInputElement>(
       '#design-files-drawer input[type="file"]'
     );
@@ -1150,7 +1143,7 @@ describe('mounted Design workspace', () => {
     await waitFor(() => expect(onAddReferences).toHaveBeenCalledWith('design-1', 'post-create-draft'));
   });
 
-  it('keeps pending messages in the composer queue and cancels only the selected message', async () => {
+  it('keeps messages that wait above the field, and takes back only the chosen one', async () => {
     const onStageAttachmentBatch = vi.fn<DesignsWorkspaceProps['onStageAttachmentBatch']>(
       async () => attachmentDraft('queued-message-draft')
     );
@@ -1188,10 +1181,8 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    const queue = screen.getByRole('list', { name: 'Pending messages' });
-    expect(within(queue).getByText('Add another theme.')).toBeTruthy();
+    expect(screen.getByText('When the agent is done')).toBeTruthy();
     expect(screen.getAllByText('Add another theme.')).toHaveLength(1);
-    expect(screen.queryByText('Queued')).toBeNull();
     const input = conversationReferenceInput(document.body);
     fireEvent.change(input, {
       target: { files: [attachmentFile('queued.txt', 'text/plain', 'Queued direction')] }
@@ -1199,7 +1190,7 @@ describe('mounted Design workspace', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Refine this Design' }), {
       target: { value: 'Reduce the chart density.' }
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() =>
       expect(onSubmitRefinement).toHaveBeenCalledWith(
         'design-1',
@@ -1212,16 +1203,15 @@ describe('mounted Design workspace', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Refine this Design' })));
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(onStopTurn).toHaveBeenCalledWith('design-1', 'turn-1');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop' }).hasAttribute('disabled')).toBe(false));
 
     const composer = screen.getByRole('textbox', { name: 'Refine this Design' });
     fireEvent.change(composer, { target: { value: 'Keep this unsent draft.' } });
     onStopTurn.mockRejectedValueOnce(new Error('Could not cancel the queued message.'));
-    fireEvent.click(within(queue).getByRole('button', { name: 'Remove message 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await screen.findByRole('alert');
     expect((composer as HTMLTextAreaElement).value).toBe('Keep this unsent draft.');
-    expect(within(queue).getByText('Add another theme.')).toBeTruthy();
-    fireEvent.click(within(queue).getByRole('button', { name: 'Remove message 1' }));
+    expect(screen.getByText('Add another theme.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(document.activeElement).toBe(composer));
     expect(onStopTurn).toHaveBeenLastCalledWith('design-1', 'turn-2');
     view.rerender(<DesignsWorkspace {...workspaceProps({
@@ -1234,7 +1224,7 @@ describe('mounted Design workspace', () => {
       },
       onStopTurn
     })} />);
-    expect(screen.queryByRole('list', { name: 'Pending messages' })).toBeNull();
+    expect(screen.queryByText('When the agent is done')).toBeNull();
     expect(screen.queryByText('Add another theme.')).toBeNull();
     expect(screen.getByText('Updating the page.')).toBeTruthy();
     expect((composer as HTMLTextAreaElement).value).toBe('Keep this unsent draft.');
@@ -1347,39 +1337,24 @@ describe('mounted Design workspace', () => {
     expect(onStageAttachmentBatch).not.toHaveBeenCalled();
   });
 
-  it('clears the sent draft before it accepts another message', async () => {
-    let finishDelete: (() => void) | undefined;
-    const onDeleteDraft = vi.fn(
-      () => new Promise<void>((resolve) => {
-        finishDelete = resolve;
-      })
-    );
-    render(
-      <DesignsWorkspace
-        {...workspaceProps({
-          draft: {
-            designId: 'design-1',
-            body: 'Send this saved thought',
-            referenceIds: [],
-            recordRevision: 2,
-            updatedAt: '2026-08-20T10:00:00.000Z'
-          },
-          onDeleteDraft
-        })}
-      />
-    );
-
+  it('drops the saved draft with the message it became, and keeps the next words as a new one', async () => {
+    const onDeleteDraft = vi.fn(async () => undefined);
+    const props = workspaceProps({
+      draft: { designId: 'design-1', body: 'Send this saved thought', referenceIds: [], recordRevision: 2, updatedAt: '2026-08-20T10:00:00.000Z' },
+      onDeleteDraft
+    });
+    const view = render(<DesignsWorkspace {...props} />);
+    const composer = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Refine this Design' });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-
-    // The field gives the words up at once; the control holds until the saved draft is cleared.
-    expect((screen.getByRole('textbox', { name: 'Refine this Design' }) as HTMLTextAreaElement).value).toBe('');
+    expect(composer.value).toBe('');
     await waitFor(() => expect(onDeleteDraft).toHaveBeenCalledWith('design-1', 2));
-    expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBe('true');
-    finishDelete?.();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.change(composer, { target: { value: 'The next thought' } });
+    view.unmount();
+    // The old record is gone, so the new one begins from none.
+    await waitFor(() => expect(props.onSaveDraft).toHaveBeenLastCalledWith('design-1', 'The next thought', [], undefined, 0));
   });
 
-  it('loads an earlier transcript page on demand', async () => {
+  it('reads the page before while the chat does not fill its place', () => {
     const onLoadEarlier = vi.fn(async () => undefined);
     render(
       <DesignsWorkspace
@@ -1390,60 +1365,45 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }));
-
-    expect(onLoadEarlier).toHaveBeenCalledWith('design-1');
+    // The chat is shorter than its place, so nothing can be scrolled to ask for the page before.
+    expect(onLoadEarlier).toHaveBeenCalledExactlyOnceWith('design-1');
   });
 
-  it('embeds one blocking provider response in the conversation', () => {
-    const onRespondToInteraction = vi.fn(async () => undefined);
-    const onSubmitRefinement = vi.fn(async () => undefined);
-    render(
-      <DesignsWorkspace
-        {...workspaceProps({
-          project: designProject({
-            design: designListItem({ status: 'NEEDS_INPUT' }),
-            interactions: [userInputInteraction()],
-            actions: {
-              canRefine: true,
-              queuedTurnCount: 0,
-              canStop: true,
-              stopTurnId: 'turn-1',
-              canRestart: false,
-              canRestore: false,
-              canDuplicate: false,
-              canArchive: false,
-              canDelete: false
-            }
-          }),
-          draft: { designId: 'design-1', body: 'Preserve this draft.', referenceIds: [], recordRevision: 1, updatedAt: '2026-08-20T10:00:00.000Z' },
-          onSubmitRefinement,
-          onRespondToInteraction
-        })}
-      />
-    );
+  describe('when the agent asks', () => {
+    const asked = (request: InteractionRequestRecord) => {
+      const props = workspaceProps({
+        project: designProject({
+          design: designListItem({ status: 'NEEDS_INPUT' }),
+          interactions: [request],
+          actions: { ...designProject().actions, canStop: true, stopTurnId: 'turn-1' }
+        }),
+        draft: { designId: 'design-1', body: 'Preserve this draft.', referenceIds: [], recordRevision: 1, updatedAt: '2026-08-20T10:00:00.000Z' }
+      });
+      render(<DesignsWorkspace {...props} />);
+      return props;
+    };
 
-    expect(screen.getAllByText('Needs input').length).toBeGreaterThan(0);
-    const composer = screen.getByRole('textbox', { name: 'Refine this Design' });
-    expect(composer).toHaveProperty('readOnly', false);
-    expect(composer).toHaveProperty('value', 'Preserve this draft.');
-    fireEvent.keyDown(composer, { key: 'Enter', ctrlKey: true });
-    expect(onSubmitRefinement).not.toHaveBeenCalled();
-    expect(composer.getAttribute('placeholder')).toBe('Answer above to continue');
-    expect(screen.queryByRole('button', { name: 'Queue' })).toBeNull();
-    const choices = screen.getByRole('group', { name: 'Which theme should the preview use?' });
-    fireEvent.click(within(choices).getByRole('radio', { name: /Light/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit answers' }));
+    it('takes one of its choices with one press, and keeps the words in the field', async () => {
+      const request = userInputInteraction();
+      const props = asked(request);
+      expect(screen.getAllByText('Needs input').length).toBeGreaterThan(0);
+      const card = screen.getByRole('region', { name: 'Which theme should the preview use?' });
+      await act(async () => { fireEvent.click(within(card).getByRole('button', { name: /^Light/u })); });
+      expect(props.onRespondToInteraction).toHaveBeenCalledExactlyOnceWith(request, { interactionType: 'USER_INPUT', action: 'ANSWER', answers: { theme: ['Light'] } });
+      expect(screen.getByRole('textbox', { name: 'Refine this Design' })).toHaveProperty('value', 'Preserve this draft.');
+    });
 
-    expect(onRespondToInteraction).toHaveBeenCalledOnce();
-    expect(onRespondToInteraction).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'interaction-1' }),
-      {
-        interactionType: 'USER_INPUT',
-        action: 'ANSWER',
-        answers: { theme: ['Light'] }
-      }
-    );
+    it.each([['without choices', []], ['with choices that do not fit', [{ label: 'Light', description: '' }]]])(
+      'takes the words of the field as the answer to a question %s, not as the next change', async (_name, options) => {
+        const request = makeQuestionRequest([{ question: 'Who is this for?', options }], { taskId: 'design-1' });
+        const props = asked(request);
+        const composer = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Refine this Design' });
+        fireEvent.change(composer, { target: { value: 'Local bakeries' } });
+        await act(async () => { fireEvent.keyDown(composer, { key: 'Enter' }); });
+        expect(props.onRespondToInteraction).toHaveBeenCalledExactlyOnceWith(request, { interactionType: 'USER_INPUT', action: 'ANSWER', answers: { 'question-1': ['Local bakeries'] } });
+        expect(props.onSubmitRefinement).not.toHaveBeenCalled();
+        expect(composer.value).toBe('');
+      });
   });
 
   it('confirms deletion and does not dispatch it twice', () => {
@@ -1593,7 +1553,7 @@ describe('mounted Design workspace', () => {
     );
 
     expect(screen.getByText('Copied from Original portfolio, version 3')).toBeTruthy();
-    expect(screen.getByText('Continue from this version')).toBeTruthy();
+    expect(screen.getByText('Describe the next change to this version.')).toBeTruthy();
   });
 
   it('keeps a repository copy usable while its own Preview approval is pending', () => {
@@ -1604,12 +1564,12 @@ describe('mounted Design workspace', () => {
       canvas: { state: 'EMPTY', detail: 'Review and approve the Preview configuration.' },
       origin: { designId: 'source-design', revisionId: 'source-revision', revisionOrdinal: 1 }
     }) })} />);
-    expect(screen.queryByText('This copy could not start')).toBeNull();
-    expect(screen.getByText('Continue from this version')).toBeTruthy();
+    expect(screen.queryByText(/This copy could not start/u)).toBeNull();
+    expect(screen.getByText('Describe the next change to this version.')).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'Refine this Design' }), {
       target: { value: 'Refine the product cards.' }
     });
-    expect(screen.getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBeNull();
   });
 
   it('shows the desktop-only canvas notice in a browser build', () => {
@@ -1723,7 +1683,7 @@ describe('mounted Design workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to preview' }));
 
     onHideCanvas.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: /References/ }));
+    fireEvent.click(referencesButton());
     expect(screen.getByRole('dialog', { name: 'Files and references' })).toBeTruthy();
     expect(screen.getByLabelText('Quiet portfolio preview')).toBeTruthy();
     expect(onHideCanvas).not.toHaveBeenCalled();
@@ -2335,6 +2295,11 @@ function attachmentFile(name: string, type: string, body: string): File {
   return file;
 }
 
+/** The head's way to the Design's files, which the field offers too while the conversation shows. */
+function referencesButton(): HTMLElement {
+  return screen.getAllByRole('button', { name: 'References' })[0]!;
+}
+
 function designReferenceInput(container: ParentNode): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>(
     '.tm-design-create input[type="file"]'
@@ -2345,7 +2310,7 @@ function designReferenceInput(container: ParentNode): HTMLInputElement {
 
 function conversationReferenceInput(container: ParentNode): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>(
-    '.tm-design-composer input[type="file"]'
+    '.tm-chat-field input[type="file"]'
   );
   if (!input) throw new Error('The Design conversation file input was not rendered.');
   return input;

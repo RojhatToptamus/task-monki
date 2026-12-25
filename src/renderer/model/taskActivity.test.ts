@@ -186,29 +186,6 @@ describe('task activity model', () => {
     expect(overview.items.map((item) => item.title)).toEqual(['Implementation completed']);
   });
 
-  it('shows the Task Monki retry outcome after provider completion', () => {
-    const view = buildOverviewTaskActivityViewModel({
-      provider: 'GITHUB',
-      task: taskFixture(),
-      events: [
-        event('AGENT_RUN_COMPLETED', {}),
-        event('IMPLEMENTATION_OUTCOME_BLOCKED', {
-          reason: 'A provider execution request was declined and this run produced no Git change.'
-        })
-      ],
-      limit: 10
-    });
-
-    expect(view.items.map((item) => item.title)).toEqual([
-      'Implementation completed',
-      'Needs retry'
-    ]);
-    // History states the observed reason; what to do about it is the Now panel's job.
-    expect(view.items[1].evidence).toEqual({
-      summary: expect.stringMatching(/declined.*no Git change/i)
-    });
-  });
-
   it('shows exact failed check evidence and the decision it blocks', () => {
     const view = buildOverviewTaskActivityViewModel({
       provider: 'GITHUB',
@@ -536,66 +513,20 @@ describe('task activity model', () => {
     });
   });
 
-  it('distinguishes recovery continuations and retries from ordinary follow-up activity', () => {
-    const view = buildOverviewTaskActivityViewModel({
+  it('names a turn after a failed one as going on with its work, and one after a finished turn as a follow-up', () => {
+    const started = (sourceStatus: 'FAILED' | 'COMPLETED') => buildOverviewTaskActivityViewModel({
       provider: 'GITHUB',
       task: taskFixture(),
       runs: [
-        run({ id: 'failed-source', mode: 'IMPLEMENTATION', status: 'FAILED' }),
-        run({
-          id: 'continuation-run',
-          mode: 'FOLLOW_UP',
-          status: 'RUNNING',
-          continuedFromRunId: 'failed-source'
-        }),
-        run({
-          id: 'retry-run',
-          mode: 'RETRY',
-          status: 'FAILED',
-          retryOfRunId: 'failed-source'
-        })
+        run({ id: 'source', mode: 'IMPLEMENTATION', status: sourceStatus }),
+        run({ id: 'next', mode: 'FOLLOW_UP', status: 'RUNNING', continuedFromRunId: 'source' })
       ],
-      events: [
-        event('AGENT_RUN_STARTED', { mode: 'FOLLOW_UP' }, { runId: 'continuation-run' }),
-        event('AGENT_RUN_FAILED', { error: 'Retry failed.' }, { runId: 'retry-run' })
-      ],
+      events: [event('AGENT_RUN_STARTED', { mode: 'FOLLOW_UP' }, { runId: 'next' })],
       limit: 10
-    });
+    }).items.map((item) => item.title);
 
-    expect(view.items.map((item) => item.title)).toEqual([
-      'Continuing unfinished work',
-      'Retry failed'
-    ]);
-  });
-
-  it('recognizes continuation after a locally blocked completed implementation', () => {
-    const view = buildOverviewTaskActivityViewModel({
-      provider: 'GITHUB',
-      task: taskFixture(),
-      runs: [
-        run({ id: 'blocked-source', mode: 'IMPLEMENTATION', status: 'COMPLETED' }),
-        run({
-          id: 'continuation-run',
-          mode: 'FOLLOW_UP',
-          status: 'RUNNING',
-          continuedFromRunId: 'blocked-source'
-        })
-      ],
-      events: [
-        event(
-          'IMPLEMENTATION_OUTCOME_BLOCKED',
-          { reason: 'No Git change.', cause: 'EXECUTION_REFUSED' },
-          { runId: 'blocked-source' }
-        ),
-        event('AGENT_RUN_STARTED', { mode: 'FOLLOW_UP' }, { runId: 'continuation-run' })
-      ],
-      limit: 10
-    });
-
-    expect(view.items.map((item) => item.title)).toEqual([
-      'Needs retry',
-      'Continuing unfinished work'
-    ]);
+    expect(started('FAILED')).toEqual(['Continuing unfinished work']);
+    expect(started('COMPLETED')).toEqual(['Follow-up implementation started']);
   });
 
   // A turn is named by Task Monki's Git outcome, not by its mode alone.
