@@ -467,6 +467,9 @@ export function TaskDetail(props: TaskDetailProps) {
   const deletingTask = confirmDeletion && Boolean(team?.admin);
   if (confirmDeletion && !deletingTask) setConfirmDeletion(false);
   const [agentAttentionRequest, setAgentAttentionRequest] = useState(0);
+  // Changes when a step elsewhere on the page wants the chat's field.
+  const [chatFocus, setChatFocus] = useState(0);
+  const openConnections = useOpenConnections();
   const [existingWorkModal, setExistingWorkModal] = useState<'instruction' | 'comparison' | 'reconnect'>();
   // Set by the Overview's Request changes and by Add to request in Ask; the Review tab opens its sheet once.
   const [requestSheetPending, setRequestSheetPending] = useState(false);
@@ -1195,7 +1198,6 @@ export function TaskDetail(props: TaskDetailProps) {
     setAgentAttentionRequest((value) => value + 1);
   };
   // The Agent tab with its field focused, to reply.
-  const [chatFocus, setChatFocus] = useState(0);
   const focusAgentDraft = () => {
     setTab('agent');
     setChatFocus((value) => value + 1);
@@ -1622,7 +1624,6 @@ export function TaskDetail(props: TaskDetailProps) {
   // A runner's task has no runtime state here; its agent is the one the runtimes list names.
   const taskAgent = (props.runtimeState ?? props.runtimes?.find((candidate) => candidate.preflight.runtime.id === task.runtimeId))?.preflight.runtime;
   const runtimeName = taskAgent?.displayName ?? task.runtimeId;
-  const openConnections = useOpenConnections();
   // What the agent did with the comments it was last sent, while its fixes are not on the pull request yet.
   const unpushedAnswersLine = (() => {
     const round = requestRounds.at(-1);
