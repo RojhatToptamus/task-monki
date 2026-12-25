@@ -33,7 +33,7 @@ function actions(connectionId?: string, onEffect: () => void | Promise<void> = v
   const task = makeTaskRecord({ agentSettings: { runtimeId: 'codex', ...(connectionId ? { connectionId } : {}) } });
   const records = {
     task, run: undefined, runs: [], worktree: undefined,
-    conversations: partitionAgentRecords({ runs: [], items: [], instructions: [], interactions: [], sessions: [], plans: [] })
+    conversations: partitionAgentRecords({ chats: [], runs: [], items: [], messages: [], interactions: [], sessions: [], plans: [] })
   } as unknown as ReturnType<typeof taskDetailRecords>;
   const drafts = { values: {}, errors: {}, save: vi.fn(), flush: vi.fn() } as unknown as LocalWorkspace['agentDrafts'];
   const workspace: LocalWorkspace = {
