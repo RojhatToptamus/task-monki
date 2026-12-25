@@ -404,7 +404,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   // New task offers This computer while it can create, and Runner where the person may create on one
   // of the team's runners.
   const newTaskOffer = newTaskEntry({
-    loading: Boolean(local?.loading || local?.newTaskReading),
+    loading: Boolean(local?.loading),
     localCanCreate: Boolean(local?.newTask?.onCreate),
     teamCanCreate: Boolean(session?.runners.length)
   });

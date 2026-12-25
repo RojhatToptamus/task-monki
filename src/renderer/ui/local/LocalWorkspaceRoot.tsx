@@ -141,8 +141,6 @@ export interface LocalParts {
   tasks: readonly BoardTaskSummary[];
   /** Its first read has not answered. */
   loading: boolean;
-  /** What New task offers here is still read, so it opens for nobody yet. */
-  newTaskReading: boolean;
   refresh(): Promise<void>;
   /** What stands for its parts while its engine is not ready, for whichever of them shows. */
   engine?: EngineView;
@@ -438,7 +436,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     firstLaunchSetupCompleted: appSettings.firstLaunchSetupCompleted
   });
   // New task lists the person's GitHub repositories and This computer's folders itself.
-  const canCreateTask = !runtimesReading && repositorySetupState === 'complete';
+  const canCreateTask = repositorySetupState === 'complete';
   const taskCounts = useMemo(() => repositoryTaskCounts(snapshot.tasks), [snapshot.tasks]);
 
   useEffect(() => {
@@ -508,14 +506,17 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   // New task opens on Implementation's agent even while that agent is off, when it lists no models:
   // an agent that is off holds Create while it is chosen, and nothing falls back.
   const defaultTaskSettings = useMemo(
-    () => resolveModelExecutionSettings(
+    // Until the agents answer, it is what Settings names.
+    () => runtimesReading ? {
+      runtimeId: appSettings.defaultRuntimeId, model: appSettings.defaultModel, modelProvider: appSettings.defaultModelProvider, reasoningEffort: appSettings.defaultReasoningEffort
+    } : resolveModelExecutionSettings(
       runtimeModels,
       appSettings.defaultModel,
       appSettings.defaultReasoningEffort,
       appSettings.defaultRuntimeId,
       appSettings.defaultModelProvider
     ) ?? { runtimeId: appSettings.defaultRuntimeId },
-    [appSettings.defaultModel, appSettings.defaultModelProvider, appSettings.defaultReasoningEffort, appSettings.defaultRuntimeId, runtimeModels]
+    [appSettings.defaultModel, appSettings.defaultModelProvider, appSettings.defaultReasoningEffort, appSettings.defaultRuntimeId, runtimeModels, runtimesReading]
   );
 
 
@@ -595,7 +596,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const designAgents = useMemo(() => localChatAgents({ catalog: runtimeCatalog, connections, connectionCatalogs, activeConnections, discover: discoverAgentRuntimeModels }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [runtimeCatalog, connections, connectionCatalogs, activeConnections]);
-  const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, drafts: agentDrafts, agents: designAgents, refresh });
+  const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, drafts: agentDrafts, agents: designAgents, agentsReading: runtimesReading, refresh });
   // The Chats page keeps its place while the person looks elsewhere.
   const [chatsPlace, setChatsPlace] = useState<ChatsPlace>({});
   const chatsPlaceRef = useRef(chatsPlace);
@@ -731,23 +732,24 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     setError(undefined);
   }, [ops]);
 
-  // Designs opens one way: at once while This computer's engine is ready, else as soon as it is,
-  // whether it was asked for while the engine was down or while this workspace's code loaded.
-  const engineReady = !engineScreen;
+  // Designs opens one way: at once while This computer's engine answers, or starts and answers
+  // what waits for it, else as soon as it does, whether Designs was asked for while the engine
+  // was down or while this workspace's code loaded.
+  const engineAnswers = !engineScreen;
   const designsPending = useRef(false);
   const openDesigns = designs.openDesignWorkspace;
   const showDesigns = () => {
     nav.showView('designs');
-    if (engineReady) void openDesigns();
+    if (engineAnswers) void openDesigns();
     else designsPending.current = true;
   };
   useEffect(() => {
     if (takeDesignsRequest()) designsPending.current = true;
-    if (!engineReady || !designsPending.current) return;
+    if (!engineAnswers || !designsPending.current) return;
     designsPending.current = false;
     const { view, openTask } = navRef.current.now();
     if (view === 'designs' && !openTask) void openDesigns();
-  }, [engineReady, openDesigns, takeDesignsRequest]);
+  }, [engineAnswers, openDesigns, takeDesignsRequest]);
   const modalOpen = Boolean(boardDeletion.open || repositoryDisconnect || designs.externalLinkRequest);
   const workspace: LocalWorkspace = {
     host,
@@ -858,13 +860,12 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     } : {})
   }) : undefined;
   const newTaskWait = canCreateTask && !engineScreen ? undefined : localNewTaskWait({
-    ...(engineScreen ? { engine: engineScreen } : isLoading || runtimesReading ? { engine: { state: 'starting' as const } } : {}),
+    ...(engineScreen ? { engine: engineScreen } : isLoading ? { engine: { state: 'starting' as const } } : {}),
     setup: repositorySetupState
   });
   const parts: LocalParts = {
     tasks: snapshot.tasks,
     loading: isLoading,
-    newTaskReading: runtimesReading && !engineScreen,
     refresh,
     ...(engineCover ? { engine: engineCover } : {}),
     ...(newTaskWait ? { newTaskWait } : {}),
@@ -876,7 +877,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
     page: (view, frame) => (view === 'chats' ? (
-      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} agents={designAgents} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
+      <ChatsPage client={host} repositories={isLoading ? undefined : snapshot.repositories} agents={designAgents} agentsReading={runtimesReading} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
           onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={() => setFindingChat(true)} titlebarSlot={frame?.titlebarSlot} fallbackFocus={nav.root}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
@@ -960,6 +961,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         // Its picker groups models by connection, with each connection's own.
         models: connections ? withConnectionModels(runtimeModels, connectionCatalogs) : runtimeModels,
         runtimes: runtimeCatalog?.runtimes ?? [],
+        agentsReading: runtimesReading,
         agentOff: (runtimeId: string) => agentOffReason(appSettings, runtimeCatalog?.runtimes ?? [], runtimeId),
         defaultAgentSettings: defaultTaskSettings,
         ...(connectionCatalogs ? { connectionCatalogs } : {}),

@@ -43,11 +43,12 @@ export interface ChatsPlace {
  * Every chat of This computer in one place: the list beside the rail, the chat in its sheet and a
  * side chat in a second one. A chat of a task is the same one that the task's page shows.
  */
-export function ChatsPage({ client, repositories, agents, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, titlebarSlot, fallbackFocus }: {
+export function ChatsPage({ client, repositories, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, titlebarSlot, fallbackFocus }: {
   client: HostClient;
   /** Undefined until they are read. */
   repositories: readonly Repository[] | undefined;
   agents: ChatAgents | undefined;
+  agentsReading: boolean;
   defaultSettings: AgentExecutionSettings;
   place: ChatsPlace;
   onPlace(place: ChatsPlace): void;
@@ -100,7 +101,7 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
     ) : (
       <main className="tm-detail tm-chats">
         {titlebarSlot ? createPortal(<div className="tm-chats__bar">{listToggle}<h1 className="tm-titlebar__title">New chat</h1></div>, titlebarSlot) : null}
-        <NewChat client={client} repositories={repositories} agents={agents} defaultSettings={defaultSettings} onStarted={(taskId) => onPlace({ taskId })} />
+        <NewChat client={client} repositories={repositories} agents={agents} agentsReading={agentsReading} defaultSettings={defaultSettings} onStarted={(taskId) => onPlace({ taskId })} />
       </main>
     )}
   </HostContext.Provider>;

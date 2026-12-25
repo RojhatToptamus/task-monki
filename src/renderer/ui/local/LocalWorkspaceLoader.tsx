@@ -57,7 +57,6 @@ export function LocalWorkspaceLoader({ children, ...props }: LocalWorkspaceProps
   const standIn = (newTaskWait: string, cover?: EngineView): LocalParts => ({
     tasks: NO_TASKS,
     loading: !cover,
-    newTaskReading: !cover,
     refresh: async () => undefined,
     ...(cover ? { engine: cover } : {}),
     newTaskWait,

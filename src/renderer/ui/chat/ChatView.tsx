@@ -221,7 +221,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     continuing.current = true;
     act(writing.send({ chatId, id: crypto.randomUUID(), text: 'Continue' }).finally(() => { continuing.current = false; }), 'The message was not sent.');
   }, [act, writing, chatId]);
-  const picksAgent = Boolean(host.agents) && (chat.kind !== 'SIDE' || !host.operated);
+  const picksAgent = Boolean(host.agents || host.agentsReading) && (chat.kind !== 'SIDE' || !host.operated);
   const chooseAgent = useCallback(() => field.current?.openModels(), []);
   const context = useMemo<ChatViewContext>(() => ({
     host, chatId, side: !main, agentName: nameOf, attachments: detail.attachments, time, hold,

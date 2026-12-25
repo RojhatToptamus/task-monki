@@ -18,6 +18,7 @@ import { useClampOverflow } from './useClampOverflow';
 import { ReportedQuote } from './ReportedQuote';
 import { MessageMarkdown } from './MessageMarkdown';
 import { BusyButton, ActionButton, ActionError, useAction, type ActionState } from './useAction';
+import { Bone } from './Skeleton';
 import { displayPlatformText } from '../../shared/remoteWork';
 import { abbreviateHomePath } from '../model/repositories';
 
@@ -48,6 +49,10 @@ export interface SlotAction {
   icon?: LucideIcon;
   /** The label while the step is under way, sharing the label's cell so the button keeps its width. */
   busyLabel?: string;
+  /** The label of the step that may take its place, once what decides it is read. */
+  otherLabels?: readonly string[];
+  /** The line kept for a reason not known yet; `kept` once it is known, so nothing below moves. */
+  reasonLine?: 'reading' | 'kept';
   /** Its control, while it runs and after it failed; another control's run holds it only where they conflict. */
   state?: ActionState;
 }
@@ -153,6 +158,7 @@ export function SlotActions({
   // stands where its reason would.
   const said = (action: SlotAction) => (action.disabled && !action.state?.busy ? action.reason : action.note);
   const reasons = [...new Set(actions.flatMap(({ action }) => said(action) ?? []))];
+  const kept = actions.flatMap(({ action }) => action.reasonLine ?? []).slice(reasons.length);
   const reasonId = (reason: string | undefined) =>
     reason && reasons.includes(reason) ? `${reasonPrefix}-${reasons.indexOf(reason)}` : undefined;
   // A step's failure stands under the actions, the ones under More too, until it runs again.
@@ -167,6 +173,7 @@ export function SlotActions({
             state={action.state}
             label={action.label}
             busyLabel={action.busyLabel}
+            otherLabels={action.otherLabels}
             icon={action.icon ? <action.icon size={16} aria-hidden="true" /> : null}
             disabled={action.disabled}
             aria-describedby={reasonId(said(action))}
@@ -195,6 +202,7 @@ export function SlotActions({
           {reason}
         </p>
       ))}
+      {kept.map((line, index) => <p key={index} className="tm-slot__reason" aria-hidden="true">{line === 'reading' ? <Bone size="long" /> : '\u00a0'}</p>)}
       {errors.map((error) => <ActionError key={error.message} error={error} />)}
     </div>
   );
@@ -340,10 +348,10 @@ export function OverviewSection({
   );
 }
 
-/** One fact of a record, in its `tm-props` list: the name, then the value. */
-export function PropRow({ label, value }: { label: ReactNode; value: ReactNode }) {
+/** One fact of a record, in its `tm-props` list: the name, then the value. `lines`: the height kept for a value not known at first. */
+export function PropRow({ label, value, lines }: { label: ReactNode; value: ReactNode; lines?: 2 }) {
   return (
-    <div className="tm-props__row">
+    <div className="tm-props__row" data-lines={lines}>
       <dt>{label}</dt>
       <dd>{value}</dd>
     </div>

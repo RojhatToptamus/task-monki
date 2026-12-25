@@ -140,6 +140,7 @@ const NO_ACTIVE: ActiveConnections = {};
 /** A runner that offers no model choice, or before its choices are read. */
 const NO_PICKER: RunnerPicker = { models: NO_MODELS, runtimes: NO_RUNTIMES };
 const NO_PRESETS: never[] = [];
+const CONNECT = 'Connect an agent';
 
 interface NewTaskPanelProps {
   agentProfiles?: readonly CustomAgentProfile[];
@@ -152,6 +153,8 @@ interface NewTaskPanelProps {
   repositories?: Repository[];
   models?: AgentModel[];
   runtimes?: AgentRuntimeState[];
+  /** This computer's agents have not answered yet: only the choice of one, and what it holds, waits for them. */
+  agentsReading?: boolean;
   defaultAgentSettings?: AgentExecutionSettings;
   /** This computer's connections, by which the picker groups models; once read. */
   connections?: readonly ConnectionSummary[];
@@ -205,7 +208,7 @@ interface NewTaskPanelProps {
 
 /** This computer's part of New task, given while it can create a task. */
 export type NewTaskLocalProps = Pick<NewTaskPanelProps,
-  | 'agentProfiles' | 'repositoryId' | 'repositories' | 'models' | 'runtimes' | 'defaultAgentSettings' | 'connections' | 'connectionCatalogs' | 'activeConnections' | 'refineDisabledReason' | 'agentOff'
+  | 'agentProfiles' | 'repositoryId' | 'repositories' | 'models' | 'runtimes' | 'agentsReading' | 'defaultAgentSettings' | 'connections' | 'connectionCatalogs' | 'activeConnections' | 'refineDisabledReason' | 'agentOff'
   | 'onCreate' | 'onImport' | 'onListExistingWorktrees' | 'onPreviewImport' | 'onOpenExistingTask' | 'onListRemoteWork'
   | 'onOpenPullRequest' | 'onRefinePrompt' | 'onCancelPromptRefinement' | 'onStageAttachmentBatch' | 'onDiscardAttachmentDraft'
   | 'onReadClipboardImage' | 'onDiscoverAgentRuntimeModels' | 'onAddRepository' | 'addingRepository'>;
@@ -216,6 +219,7 @@ export function NewTaskPanel({
   repositories = NO_REPOSITORIES,
   models: localModels = NO_MODELS,
   runtimes: localRuntimes = NO_RUNTIMES,
+  agentsReading: localAgentsReading = false,
   defaultAgentSettings: localDefaults,
   connections: localConnections,
   connectionCatalogs: localCatalogs,
@@ -338,6 +342,11 @@ export function NewTaskPanel({
     action={<BusyButton className="ghost-button button--sm" label="Retry" state={{ busy: modelsRetrying, pending: modelsRetryShown }} onClick={retryRunnerModels} />} /> : null;
   // A runner's picker opens on the model its operator marks default; the choice goes with the creation.
   const defaultAgentSettings = onRunner ? undefined : localDefaults;
+  const agentsReading = !onRunner && localAgentsReading;
+  // Opened before they answered, its buttons keep their places whatever the agents can do.
+  const [agentsAwaited] = useState(localAgentsReading);
+  // The agents open over New task, from the picker or the empty state: what is written here stays.
+  const openConnections = useOpenConnections();
   const empty = rowsSettled && teamsSettled && shownRows.length === 0 && !teamLists.error && !runnerSignIn;
   // Why nothing is listed and its one step: on This computer, choosing a folder; else as the hub knows it.
   const emptyNote: { words: string; step?: EmptyStep } | undefined = !empty ? undefined : thisComputer
@@ -452,6 +461,7 @@ export function NewTaskPanel({
 
   // Chosen before the frame that shows it, so its chip never draws one model and then another.
   useLayoutEffect(() => {
+    if (agentsReading) return;
     const availableRuntimeIds = new Set(
       runtimes.map((runtime) => runtime.preflight.runtime.id)
     );
@@ -485,7 +495,7 @@ export function NewTaskPanel({
       setModelId('');
       setReasoningEffort('');
     }
-  }, [defaultAgentSettings, modelId, models, runtimeId, runtimes]);
+  }, [agentsReading, defaultAgentSettings, modelId, models, runtimeId, runtimes]);
 
   // The runtime as a turn on the chosen connection meets it: that connection's own readiness.
   // A new task names no connection: it runs on its runtime's active source.
@@ -522,7 +532,8 @@ export function NewTaskPanel({
     }
   }, [executionPolicy?.defaultPresetId, permissionPresetId, permissionPresets, runtimeId]);
 
-  const runtimeSupportsAttachments = Boolean(
+  // One not read yet refuses none.
+  const runtimeSupportsAttachments = agentsReading || Boolean(
     selectedRuntime &&
       selectedRuntime.preflight.capabilities.attachmentDelivery.maturity !== 'unsupported'
   );
@@ -644,7 +655,8 @@ export function NewTaskPanel({
   const submitLabels: [string, string] = importing ? ['Import', 'Importing…']
     : source === 'pull' && !(onRunner && creationOutcomeUnknown) ? ['Open', 'Opening…']
       : startsHere ? ['Start work', 'Starting…'] : [creationOutcomeUnknown ? 'Retry creation' : 'Create task', 'Creating…'];
-  const submitLabel = <StackedLabel shown={submitPending ? submitLabels[1] : submitLabels[0]} labels={submitLabels} centred />;
+  const lastLabels = [...submitLabels, ...(agentsAwaited && startsHere && openConnections ? [CONNECT] : [])];
+  const submitLabel = <StackedLabel shown={submitPending ? submitLabels[1] : submitLabels[0]} labels={lastLabels} centred />;
   const chooseRemote = (item: RemoteWorkSummary | undefined) => {
     setRemoteSelected(item);
     setRemoteTitle(undefined);
@@ -712,7 +724,7 @@ export function NewTaskPanel({
   // This computer's own reasons, the text's in the words Runner uses for the same draft.
   // Nothing on This computer can run it: no connection, no system login and no other agent that is
   // on. The agent chosen, when it is off, holds Create with that reason.
-  const noConnection = !onRunner && (source === 'new' || source === 'issue')
+  const noConnection = !onRunner && !agentsReading && (source === 'new' || source === 'issue')
     && nothingToRun(connections, runtimes.filter((runtime) => !agentOff?.(runtime.preflight.runtime.id)), connectionCatalogs, activeConnections);
   const agentHeld = onRunner ? undefined : agentOff?.(runtimeId);
   const macReason = onRunner || isSubmitting || creationOutcomeUnknown || noConnection ? undefined
@@ -720,7 +732,7 @@ export function NewTaskPanel({
       source === 'new' ? { prompt } : undefined, {
         repositoryChosen: localOffered,
         refining: isRefining,
-        models: modelDiscoveryStatus !== 'idle' ? modelDiscoveryStatus : modelCatalogFailed ? 'failed' : 'idle',
+        models: agentsReading ? 'loading' : modelDiscoveryStatus !== 'idle' ? modelDiscoveryStatus : modelCatalogFailed ? 'failed' : 'idle',
         agentChosen: Boolean(runtimeId),
         modelSettled: Boolean(selectedModel) || canDeferModelSelection,
         attachments: attachmentsBusy ? 'busy' : attachmentsHaveErrors ? 'failed'
@@ -952,9 +964,6 @@ export function NewTaskPanel({
     closePanel();
     runner?.onGoToSettings(emptySettings?.kind === 'TEAM' ? `team:${emptySettings.organizationId}` : undefined);
   };
-  // The agents open over New task, from the picker or the empty state: what is written here stays.
-  const openConnections = useOpenConnections();
-
   // Another repository or place: what was chosen in the last one's lists is not the next one's.
   const forgetChoices = () => {
     setError(undefined);
@@ -1061,7 +1070,7 @@ export function NewTaskPanel({
     attachmentRevision: onRunner ? 0 : attachments.contentRevision
   });
   // Why Refine waits: This computer's reason, or a runner away.
-  const refineReason = onRunner ? (placeRunner?.state === 'OFFLINE' ? `${placeRunner.name} is offline` : undefined) : refineDisabledReason;
+  const refineReason = onRunner ? (placeRunner?.state === 'OFFLINE' ? `${placeRunner.name} is offline` : undefined) : agentsReading ? 'Loading models…' : refineDisabledReason;
   const currentProposal =
     proposal?.inputFingerprint === currentRefinementFingerprint ? proposal : undefined;
   const currentRefinementWarning =
@@ -1093,6 +1102,7 @@ export function NewTaskPanel({
 
   const createDisabled = onRunner
     ? isSubmitting || !runnerRead || (!(runnerRow && placeRunner) && !creationOutcomeUnknown) || Boolean(runnerReason) || !runnerHub.connected || Boolean(runnerProblem)
+    : agentsReading ? true
     : importing
     ? localClosed || isSubmitting || Boolean(importDisabledReason)
     : source === 'pull'
@@ -1184,7 +1194,7 @@ export function NewTaskPanel({
   // The model and access chips: in the description's toolbar for new work, in
   // their own row for imported work, which has no description.
   const runChips = <>
-    {onRunner && !runnerCatalogSettled ? <Bone size="short" /> : onRunner && models.length === 0 ? null : <AgentModelSelector
+    {agentsReading || (onRunner && !runnerCatalogSettled) ? <Bone size="short" /> : onRunner && models.length === 0 ? null : <AgentModelSelector
       label="Model"
       presentation="compact"
       runtimeId={runtimeId}
@@ -1514,10 +1524,8 @@ export function NewTaskPanel({
                 {submitLabel}
               </button>
             ) : null
-            : noConnection && openConnections ? (
-              <button type="button" className="primary-button" onClick={() => openConnections(runtimeId)}>Connect an agent</button>
-            ) : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
-            {startsHere ? (
+            : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
+            {startsHere && (agentsAwaited || !noConnection || !openConnections) ? (
               // Not a submit button: the first of a form is what Enter in one of its fields presses.
               <button type="button" className="outline-button" disabled={createDisabled || isSubmitting}
                 onClick={(event) => {
@@ -1528,7 +1536,9 @@ export function NewTaskPanel({
                 aria-describedby={macReason || noConnection ? 'new-task-reason' : undefined}
                 aria-label={row ? `Create task in ${row.name}` : 'Create task'}>Create task</button>
             ) : null}
-            <button
+            {noConnection && openConnections ? (
+              <button type="button" className="primary-button" onClick={() => openConnections(runtimeId)}><StackedLabel shown={CONNECT} labels={agentsAwaited ? lastLabels : [CONNECT]} centred /></button>
+            ) : <button
               className="primary-button"
               type="submit"
               disabled={createDisabled && !isSubmitting}
@@ -1542,7 +1552,7 @@ export function NewTaskPanel({
               }
             >
               {submitLabel}
-            </button></> : null}
+            </button>}</> : null}
           </div>
         </footer>
       </form>

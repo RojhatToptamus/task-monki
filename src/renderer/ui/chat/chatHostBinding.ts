@@ -60,6 +60,7 @@ export function localChatHost(input: {
   detail: ChatRecords | undefined;
   drafts: Pick<ChatHost, 'draft' | 'onDraft'>;
   agents: ChatHost['agents'];
+  agentsReading: boolean;
   warm(): void;
   refresh(): Promise<unknown>;
   track<T>(work: () => Promise<T>): Promise<T>;
@@ -107,7 +108,7 @@ export function localChatHost(input: {
     }
   };
   return {
-    taskId, writing, ...input.drafts, ...(input.agents ? { agents: input.agents } : {}),
+    taskId, writing, ...input.drafts, ...(input.agents ? { agents: input.agents } : {}), ...(input.agentsReading ? { agentsReading: true } : {}),
     update: (change) => step(() => ops.updateChat({ ...change, taskId })),
     removeChat: (chatId) => {
       // Its unsent words go with it, and are not written again after.

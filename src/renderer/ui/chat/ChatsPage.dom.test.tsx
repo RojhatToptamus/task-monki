@@ -43,7 +43,7 @@ function show(ops: OperationStubs, initial: ChatsPlace = {}) {
     places.push(place);
     return <>
       <header ref={setBar} />
-      <ChatsPage client={host} repositories={repositories} agents={chatAgents()} defaultSettings={{ runtimeId: 'codex', model: 'gpt-5.5' }} place={place} onPlace={setPlace}
+      <ChatsPage client={host} repositories={repositories} agents={chatAgents()} agentsReading={false} defaultSettings={{ runtimeId: 'codex', model: 'gpt-5.5' }} place={place} onPlace={setPlace}
         titlebarSlot={bar} fallbackFocus={{ current: null }} {...calls} />
     </>;
   }

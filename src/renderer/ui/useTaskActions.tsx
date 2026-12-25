@@ -407,7 +407,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const keptMessages = team?.kept.messages;
   const awayWords = owner ? undefined : runnerAwayWords({ name: client.facts.name, ...client.facts.presence });
   const chatHost = !detail ? undefined : owner ? localChatHost({
-    client, taskId, detail, drafts: chatDrafts, agents: localAgents, refresh, track,
+    client, taskId, detail, drafts: chatDrafts, agents: localAgents, agentsReading: Boolean(workspace?.agentsReading), refresh, track,
     warm: warmEvery(`${client.facts.hostId}:${taskId}`, () => ops.warmTask({ taskId })),
     openChat: (id) => void effects.current({ kind: 'open', from: { hostId: client.facts.hostId, taskId }, hostId: client.facts.hostId, taskId: id, tab: 'agent' }),
     ...(worktree?.status === 'PRESENT' ? {
@@ -537,7 +537,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     ...(workspace?.connections ? { connections: workspace.connections } : {}),
     ...(workspace?.connectionCatalogs ? { connectionCatalogs: workspace.connectionCatalogs } : {}),
     ...(workspace?.activeConnections ? { activeConnections: workspace.activeConnections } : {}),
-    ...(task && !reviewRuntime ? { reviewDisabledReason: reviewSelection.unavailableReason } : {}),
+    ...(workspace?.agentsReading ? { agentsReading: true } : task && !reviewRuntime ? { reviewDisabledReason: reviewSelection.unavailableReason } : {}),
     server: detail?.agentServers.find((candidate) => candidate.id === run?.serverInstanceId),
     postRunEvidencePendingRunIds: detail?.postRunEvidencePendingRunIds,
     previewProposals: { ops, track, refresh },

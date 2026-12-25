@@ -16,11 +16,12 @@ const DRAFT = 'task-monki.new-chat.draft';
 const LAST_SETTINGS = 'task-monki.new-chat.settings';
 
 /** One field: the repository, the agent and the words. The agent reads and answers; a task can come of it later. */
-export function NewChat({ client, repositories, agents, defaultSettings, onStarted }: {
+export function NewChat({ client, repositories, agents, agentsReading, defaultSettings, onStarted }: {
   client: HostClient;
   /** Undefined until they are read. */
   repositories: readonly Repository[] | undefined;
   agents: ChatAgents | undefined;
+  agentsReading: boolean;
   defaultSettings: AgentExecutionSettings;
   onStarted(taskId: string): void;
 }) {
@@ -38,7 +39,7 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
   const settings = chosenSettings({ ...(choice ?? used ? { choice: choice ?? used } : {}), task: defaultSettings, runtimeId: defaultSettings.runtimeId ?? 'codex' });
   const host = useMemo<ChatHost>(() => ({
     taskId: id,
-    ...(agents ? { agents } : {}),
+    ...(agents ? { agents } : {}), agentsReading,
     draft: () => ({ text: words.current }),
     onDraft: (_chat, next) => {
       setText(next);
@@ -54,7 +55,7 @@ export function NewChat({ client, repositories, agents, defaultSettings, onStart
         readDraft: (attachmentId, draftId) => ops.readTaskAttachment({ attachmentId, ...(draftId ? { draftId } : {}) })
       }
     }
-  }), [agents, id, native, ops]);
+  }), [agents, agentsReading, id, native, ops]);
   if (!repositories) return <><Skeleton /><ChatSkeleton starts placeholder={PLACEHOLDER} /></>;
   if (!repository) return <div className="tm-chat" data-new=""><div className="tm-chat__column"><p className="tm-chat-note">Add a repository in Settings first.</p></div></div>;
   return (

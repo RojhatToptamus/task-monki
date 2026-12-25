@@ -7,6 +7,7 @@ import { selectModel } from '../../model/agentExecutionSettings';
 import { accessChoices, type AgentCatalog } from '../../model/chat/chatAgents';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { AttachmentChip } from '../AttachmentChip';
+import { Bone } from '../Skeleton';
 import { Tooltip } from '../Tooltip';
 import { useTaskAttachments, type UseTaskAttachmentsOptions } from '../useTaskAttachments';
 import type { ChatHost } from './chatHost';
@@ -254,6 +255,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
           </Tooltip>
         </> : null}
         {props.before}
+        {host.agentsReading && props.picksAgent !== false ? <span className="tm-chat-tool"><Bone size="short" /></span> : null}
         {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} settings={settings} {...(props.agentsFor ? { work: props.agentsFor } : {})} onChange={props.onSettings} open={models} onOpenChange={setModels} withEffort={props.withEffort} fills={props.fills} /> : null}
         {access.length > 1 ? (
           <ActionMenu className="tm-chat-access" triggerClassName="tm-chat-tool" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}

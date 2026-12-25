@@ -87,8 +87,7 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
   }, [shown, shows, heading]);
   const local = useLocalWorkspace();
   const listed = local?.listed(taskId);
-  // The page says what the agent can do now, so it waits for the agents as it does for the task.
-  const reading = shared ? !team : !read.error && (!records || Boolean(local?.agentsReading));
+  const reading = shared ? !team : !read.error && !records;
 
   if (reading) return <TaskPageSkeleton tab={props.initialTab} listed={listed} titlebarSlot={props.titlebarSlot} />;
   if (!shared && !records) {

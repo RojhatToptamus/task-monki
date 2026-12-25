@@ -78,14 +78,14 @@ export function BusyButton({ state, label, busyLabel, otherLabels = [], icon, di
     label: string;
     busyLabel?: string | undefined;
     /** What its label may become while it stands, such as with another choice beside it: it keeps the width of the widest. */
-    otherLabels?: readonly string[];
+    otherLabels?: readonly string[] | undefined;
     icon?: ReactNode;
   }) {
   const busy = Boolean(state?.busy);
   return (
     <button type="button" {...button} disabled={disabled && !busy} aria-busy={busy || undefined}>
       {icon}
-      {busyLabel ? <StackedLabel shown={state?.pending ? busyLabel : label} labels={[...new Set([label, busyLabel, ...otherLabels])]} centred={!icon} /> : label}
+      {busyLabel || otherLabels.length ? <StackedLabel shown={state?.pending && busyLabel ? busyLabel : label} labels={[...new Set([label, ...(busyLabel ? [busyLabel] : []), ...otherLabels])]} centred={!icon} /> : label}
     </button>
   );
 }
