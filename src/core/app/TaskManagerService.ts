@@ -749,7 +749,9 @@ export class TaskManagerService {
       ...(options.log ? { log: options.log } : {})
     });
     this.chatVersions = new ChatVersions({
-      store, chats: this.chats, trees: this.reviewSnapshots,
+      store, trees: this.reviewSnapshots,
+      chats: { send: (input) => this.sendChatMessage(input), stop: (input) => this.chats.stop(input) },
+      goal: async (taskId, words) => this.keepGoal(await this.requireTask(taskId), words),
       quiet: (taskId) => this.untilChatIsQuiet(taskId),
       withTask: (taskId, label, action) => this.withQueuedTaskAction(taskId, label, action),
       filesChanged: async (taskId) => {
@@ -1186,7 +1188,12 @@ export class TaskManagerService {
   updateAppSettings(
     input: UpdateAppSettingsRequest
   ): Promise<TaskManagerAppSettings> {
-    return this.withControlAction(() => this.updateAppSettingsInternal(input));
+    return this.withControlAction(async () => {
+      const settings = await this.updateAppSettingsInternal(input);
+      // With more places, what waits for one goes out.
+      if (input.concurrentAgents !== undefined) void this.chats.pumpAll().catch(() => undefined);
+      return settings;
+    });
   }
 
   private async updateAppSettingsInternal(
@@ -3478,7 +3485,7 @@ export class TaskManagerService {
 
   /**
    * Sends the person's words to a chat. The message is stored before this answers; its turn starts
-   * after, or joins the one under way. The first message of a task is its goal.
+   * after, or joins the one under way. The first message that stands in a task's chat is its goal.
    */
   async sendChatMessage(input: SendChatMessageRequest, origin?: ChatMessageOrigin): Promise<ChatMessage> {
     return this.withControlAction(async () => {
@@ -3489,14 +3496,18 @@ export class TaskManagerService {
       }
       if (input.side === 'PREVIEW') this.assertPreviewEnabled();
       if (input.subject !== undefined) input = { ...input, subject: askSubject(input.subject) };
-      const first = (input.chatId ?? task.id) === task.id && (await this.store.listChatMessages(task.id)).length === 0;
+      const first = (input.chatId ?? task.id) === task.id && (await this.store.listChatMessages(task.id)).every((message) => message.setAside);
       if (first && task.kind === 'NORMAL' && !origin?.sender) {
         const attachmentIds = input.attachmentIds ?? task.initialAttachmentIds ?? [];
         input = { ...input, attachmentIds };
-        if (input.text.trim() && !task.remoteSource) await this.store.setTaskGoal(task.id, input.text.trim());
+        await this.keepGoal(task, input.text);
       }
       return this.chats.send(input, origin);
     });
+  }
+
+  private async keepGoal(task: Task, words: string): Promise<void> {
+    if (task.kind === 'NORMAL' && words.trim() && !task.remoteSource) await this.store.setTaskGoal(task.id, words.trim());
   }
 
   /** A question in a side chat. The first one begins it, with the memory the main chat has now. */
@@ -3668,7 +3679,8 @@ export class TaskManagerService {
         const tree = run.changes?.after ?? run.changes?.before;
         if (tree) await this.reviewSnapshots.restore(worktree.worktreePath, await this.reviewSnapshots.capture(worktree.worktreePath), tree);
         await this.store.updateChat(branch.id, branch.id, ({ chat }) => {
-          chat.startsFrom = { taskId: task.id, chatId: task.id, sessionId: run.sessionId, runId: run.id };
+          chat.origin = { taskId: task.id, chatId: task.id, sessionId: run.sessionId, runId: run.id };
+          chat.startsFrom = chat.origin;
           chat.cameFrom = { chatId: task.id, title: task.title };
         });
         await this.refreshEvidenceInternal({ taskId: branch.id });
@@ -3747,7 +3759,7 @@ export class TaskManagerService {
     return this.withControlAction(async () => {
       const run = await this.store.getRun(input.runId);
       if (!run) return;
-      if (run.chatId && run.mode !== 'DESIGN') return this.chats.stop({ taskId: run.taskId, chatId: run.chatId });
+      if (run.chatId && run.mode !== 'DESIGN' && await this.store.getChat(run.taskId, run.chatId)) return this.chats.stop({ taskId: run.taskId, chatId: run.chatId });
       return this.withRuntimeOperation(() => this.agents.interruptRun(run.id));
     });
   }
@@ -5613,6 +5625,8 @@ export class TaskManagerService {
         throw new UserFacingError(blockedReason);
       }
 
+      // A message that waits would open the task again by itself.
+      if (input.toPhase === 'ARCHIVED') await this.chats.rest(task.id);
       const transitioned = await this.store.transitionTask(task.id, input.toPhase, GUARDED_TRANSITION_REASON);
       if (input.toPhase === 'ARCHIVED') {
         await this.stopArchivedTaskWork(task, currentWorktree);
@@ -5628,7 +5642,7 @@ export class TaskManagerService {
   /** Ends the turns of a task's side chats, which hold nothing of the task. */
   private async stopSideChats(snapshot: TaskSnapshot, taskId: string): Promise<void> {
     const working = snapshot.runs.filter((run) => run.taskId === taskId && isSideChatMode(run.mode) && ACTIVE_AGENT_RUN_STATUSES.has(run.status));
-    await Promise.all(working.map((run) => this.chats.stop({ taskId, chatId: run.chatId! })));
+    await Promise.all(working.map((run) => this.cancelRun({ runId: run.id })));
   }
 
   /**

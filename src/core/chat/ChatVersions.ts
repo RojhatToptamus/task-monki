@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Chat, ChatMessage, GoBackInChatRequest, GoingBackPreview, ReturnToChatVersionRequest } from '../../shared/chat';
+import type { Chat, ChatMessage, ChatVersion, GoBackInChatRequest, GoingBackPreview, ReturnToChatVersionRequest, SendChatMessageRequest } from '../../shared/chat';
 import type { RunRecord, TaskDetailSnapshot, WorktreeRecord } from '../../shared/contracts';
 import { UserFacingError } from '../../shared/userFacingError';
 import type { ReviewSnapshotStore } from '../git/ReviewSnapshotStore';
@@ -9,7 +9,9 @@ import type { ChatService } from './ChatService';
 
 export interface ChatVersionsOptions {
   store: Pick<SqliteTaskStore, 'getTaskDetail' | 'updateChat' | 'setTaskSession'>;
-  chats: Pick<ChatService, 'send' | 'stop' | 'settled'>;
+  chats: Pick<ChatService, 'stop'> & { send(input: SendChatMessageRequest): Promise<ChatMessage> };
+  /** The first message that stands in the chat is what its task is about. */
+  goal(taskId: string, words: string): Promise<void>;
   trees: Pick<ReviewSnapshotStore, 'capture' | 'pinTurn' | 'filesBetween' | 'restore'>;
   /** Waits until no turn of the chat works. */
   quiet(taskId: string): Promise<void>;
@@ -29,7 +31,7 @@ export class ChatVersions {
   async preview(input: { taskId: string; messageId: string }): Promise<GoingBackPreview> {
     const detail = await this.options.store.getTaskDetail(input.taskId);
     const { message, run, own } = place(detail, input.messageId);
-    const messages = own.filter((candidate) => candidate.order >= message.order && !candidate.sender).length;
+    const messages = own.filter((candidate) => standsFrom(detail, message, run)(candidate) && !candidate.sender).length;
     const worktree = presentWorktree(detail);
     if (!worktree || !run.changes) return { messages, files: [] };
     const now = await this.options.trees.capture(worktree.worktreePath);
@@ -51,14 +53,17 @@ export class ChatVersions {
     await this.options.quiet(taskId);
     await this.options.withTask(taskId, 'Going back in the chat', async () => {
       const detail = await this.options.store.getTaskDetail(taskId);
-      const { run, before } = place(detail, input.messageId);
+      const { message: old, run, before } = place(detail, input.messageId);
       const version = randomUUID();
       const tree = input.restoreFiles ? await this.restore(detail, version, run.changes?.before) : undefined;
       await this.options.store.updateChat(taskId, taskId, ({ chat, messages }) => {
-        const after = messages.filter((candidate) => !candidate.setAside && candidate.order < message.order).reduce((last, candidate) => Math.max(last, candidate.order), 0);
-        setAside(chat, messages, { version, after, ...(detail.task.currentAgentSessionId ? { sessionId: detail.task.currentAgentSessionId } : {}), ...(tree ? { tree } : {}) });
+        setAside(chat, messages, { id: version, ...memoryOf(detail), ...(tree ? { tree } : {}) }, standsFrom(detail, old, run));
+        delete chat.pause;
         delete chat.startsFrom;
+        delete chat.fresh;
+        // Before the first message of a branch stands the answer that it was branched from.
         if (before) chat.startsFrom = { taskId, chatId: taskId, sessionId: before.sessionId, runId: before.id };
+        else if (chat.origin) chat.startsFrom = chat.origin;
         else chat.fresh = true;
       });
       if (tree) await this.options.filesChanged(taskId);
@@ -82,13 +87,19 @@ export class ChatVersions {
       const id = randomUUID();
       const tree = version.tree ? await this.restore(detail, id, version.tree) : undefined;
       await this.options.store.updateChat(taskId, taskId, ({ chat: current, messages }) => {
-        setAside(current, messages, { version: id, after: version.after, ...(detail.task.currentAgentSessionId ? { sessionId: detail.task.currentAgentSessionId } : {}), ...(tree ? { tree } : {}) });
-        for (const message of messages) if (message.setAside?.version === version.id) delete message.setAside;
+        const stood = new Set(version.stood);
+        setAside(current, messages, { id, ...memoryOf(detail), ...(tree ? { tree } : {}) }, (message) => !stood.has(message.id));
+        for (const message of messages) if (stood.has(message.id)) delete message.setAside;
         current.versions = current.versions?.filter((candidate) => candidate.id !== version.id);
+        // What was held then is held again, with its cause.
+        delete current.pause;
+        if (version.pause) current.pause = version.pause;
         delete current.startsFrom;
         delete current.fresh;
       });
       const returned = await this.options.store.getTaskDetail(taskId);
+      const first = returned.chatMessages.filter((message) => message.chatId === taskId && !message.setAside).sort((left, right) => left.order - right.order)[0];
+      if (first && !first.sender) await this.options.goal(taskId, first.text);
       const last = chatRuns(returned, taskId).at(-1);
       // Its session ends where the version ends, so its next turn goes on in it.
       if (last) await this.options.store.setTaskSession(taskId, last.sessionId, last.id);
@@ -107,15 +118,30 @@ export class ChatVersions {
   }
 }
 
-function setAside(chat: Chat, messages: ChatMessage[], version: { version: string; after: number; sessionId?: string; tree?: string }): void {
-  const { version: id, ...rest } = version;
-  for (const message of messages) {
-    if (message.setAside || message.order <= version.after) continue;
-    message.setAside = { version: id };
-    delete message.held;
-  }
-  chat.versions = [...(chat.versions ?? []), { id, at: new Date().toISOString(), ...rest }];
-  delete chat.pause;
+function memoryOf(detail: TaskDetailSnapshot): Pick<ChatVersion, 'sessionId'> {
+  return detail.task.currentAgentSessionId ? { sessionId: detail.task.currentAgentSessionId } : {};
+}
+
+/** Makes an older version of the chat as it stands, and takes out of it what does not go on. Where all of it goes on, there is nothing to return to. */
+function setAside(chat: Chat, messages: ChatMessage[], version: Pick<ChatVersion, 'id' | 'sessionId' | 'tree'>, leaves: (message: ChatMessage) => boolean): void {
+  const standing = messages.filter((message) => !message.setAside);
+  const stood = standing.map((message) => message.id);
+  const left = standing.filter(leaves);
+  if (!left.length) return;
+  for (const message of left) message.setAside = { version: version.id };
+  chat.versions = [...(chat.versions ?? []), { ...version, at: new Date().toISOString(), stood, ...(chat.pause ? { pause: chat.pause } : {}) }];
+}
+
+/**
+ * What stands from a turn on, as its agent lived it: turns can run in another order than their messages
+ * were written, and the agent's memory and the files follow the turns. What has no turn yet stands where it was written.
+ */
+function standsFrom(detail: TaskDetailSnapshot, message: ChatMessage, run: RunRecord): (candidate: ChatMessage) => boolean {
+  const started = new Map(detail.runs.map((candidate) => [candidate.id, candidate.startedAt]));
+  return (candidate) => {
+    const at = candidate.runId ? started.get(candidate.runId) : undefined;
+    return at === undefined ? candidate.order >= message.order : at >= run.startedAt;
+  };
 }
 
 /** The old message with the turn it opened, and the turn before it that still counts. */

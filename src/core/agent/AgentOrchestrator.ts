@@ -2230,7 +2230,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     if (!session) {
       const sessionId = input.createSessionId ?? randomUUID();
       const source = input.copyOf ? await this.taskRuntime.getAgentSession(input.copyOf.sessionId) : undefined;
-      const copied = source?.providerSessionId && source.runtimeId === runtimeId && adapter.forkSession &&
+      const through = input.copyOf?.throughRunId ? await this.taskRuntime.getRun(input.copyOf.throughRunId) : undefined;
+      // Without the turn that it ends with, a copy would hold what came after it too.
+      const ends = !input.copyOf?.throughRunId || Boolean(through?.providerTurnId);
+      const copied = ends && source?.providerSessionId && source.runtimeId === runtimeId && adapter.forkSession &&
         !await this.connections.movesSession(source, admitted.connectionId) ? source : undefined;
       // A session at a reconnected worktree or on another connection is another request than the iteration's first.
       const operationId = `task-session:${input.task.id}:${input.iteration.id}:${runtimeId}${input.worktree.ownership === 'EXTERNAL' || role !== 'PRIMARY' || input.freshSession || connectionMoved ? `:${sessionId}` : ''}`;
@@ -2260,7 +2263,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       });
       await this.store.recordAgentSessionCreated(session);
       if (input.copyOf) {
-        const through = input.copyOf.throughRunId ? await this.taskRuntime.getRun(input.copyOf.throughRunId) : undefined;
         const forked = copied ? await adapter.forkSession!({
           sourceSession: { localSessionId: copied.id, providerSessionId: copied.providerSessionId },
           localSessionId: session.id,

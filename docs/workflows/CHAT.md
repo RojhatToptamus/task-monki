@@ -20,6 +20,10 @@ person works there too: the count on the turn shows what changed meanwhile. **Ma
 it a task** gives it a branch and a worktree (`makeTalkTask`). The next message goes
 on there with the agent's memory. **Delete chat** removes it with its messages.
 
+A side chat begins on its host with the first thing that it keeps: an unsent word, a
+file, or a choice of agent (`updateChat` with `side`). Its first message gives it its
+name. One that keeps nothing any more is removed.
+
 A review is not a chat. Its run has no `chatId`.
 
 ## Messages
@@ -46,7 +50,10 @@ that starts takes it. A running turn keeps what it started with. While the choic
 differs from that (`choiceMoved`), new words wait for the end of the turn.
 
 `nextChatAction` in `src/shared/chat.ts` decides the one next thing for a chat.
-`ChatService` runs one dispatcher per chat and does that one thing.
+`ChatService` runs one dispatcher per chat and does that one thing. It claims a
+message in the same transaction that finds it waiting, so a Stop, a change or a
+removal in between always counts. Before it starts a message, it settles the last
+turn that ended.
 `chatWaitCauses` names why each message waits. The renderer shows these causes and
 decides nothing itself.
 
@@ -54,8 +61,9 @@ decides nothing itself.
 
 Stop, a failure, a limit, a sign-out and a restart hold what waits. The chat keeps
 the cause (`ChatPause`), and the agent that ran into it. Held messages go out only
-after **Resume**. What the person writes after a Stop goes out at once, before the
-held ones.
+after **Resume**. What the person writes after a Stop or a failure goes out at once,
+before the held ones. A Stop belongs to the turn that it ends, however long the agent
+takes. Archiving a task holds what waits in all its chats.
 
 After a restart nothing goes out by itself. What was on its way is settled by its
 stored run: read where the agent confirmed the turn, and not known where the words
@@ -108,13 +116,18 @@ as a native copy, with its whole memory. Another agent gets the story.
 
 **Edit and go back** sends changed words from the place of an old message.
 `ChatVersions` sets aside what stood after it as an older version, with the session
-and the files of that time. The person chooses whether the files go back too, and
-sees their own changes in the list first. **Return to it** brings the older version
-back. Nothing is lost on either way.
+and the files of that time. What stands after a place follows the order of the turns,
+as the agent's memory and the files do, not the order in which messages were written.
+The person chooses whether the files go back too, and sees their own changes in the
+list first. **Return to it** brings back every message that stood in the older
+version, and what was held in it. Nothing is lost on either way. The first message
+that stands in a task's chat is the task's goal.
 
 **Branch into a new task** makes a task from an answer, with its own branch, the
 files of that turn and the agent's memory until then. The first message tells the
-agent its new folder: its memory still names the old one.
+agent its new folder: its memory still names the old one. The same holds for a chat
+that becomes a task. The branch keeps its origin, so going back to its first message
+begins at that answer again.
 
 ## Chats of one repository
 

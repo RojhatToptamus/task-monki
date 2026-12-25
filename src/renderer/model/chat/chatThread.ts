@@ -87,8 +87,11 @@ export function chatOf(detail: Pick<TaskDetailSnapshot, 'chats' | 'task'>, chatI
 export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadOptions): ChatThread {
   const messages = detail.chatMessages.filter((message) => message.chatId === chat.id).sort((left, right) => left.order - right.order);
   const asideRuns = new Set(messages.filter((message) => message.setAside && message.runId).map((message) => message.runId));
+  // A start that failed stands with the message that names it. One that was sent again is named by none.
+  const named = new Set(messages.map((message) => message.runId));
   const runs = detail.runs
-    .filter((run) => run.chatId === chat.id && run.mode !== 'SUBAGENT' && run.mode !== 'COMPACTION' && !asideRuns.has(run.id))
+    .filter((run) => run.chatId === chat.id && run.mode !== 'SUBAGENT' && run.mode !== 'COMPACTION' && !asideRuns.has(run.id) &&
+      (run.providerTurnId || isTurnUnderWay(run.status) || named.has(run.id) || run.origin !== 'TASK_MONKI'))
     .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
   const worktreePath = detail.worktrees.find((worktree) => worktree.id === detail.task.currentWorktreeId)?.worktreePath;
   const cwd = (run: RunRecord) => detail.agentSessions.find((session) => session.id === run.sessionId)?.worktreePath ?? worktreePath;

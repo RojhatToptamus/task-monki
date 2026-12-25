@@ -2587,14 +2587,17 @@ export class SqliteTaskStore {
   }
 
   /** What the chat's agent does now, and whether the task is under review. Read often, so it copies only what it answers. */
-  async readChatWork(taskId: string, chatId: string): Promise<{ turn?: RunRecord; asks: boolean; review: boolean }> {
+  async readChatWork(taskId: string, chatId: string): Promise<{ turn?: RunRecord; ended?: RunRecord; asks: boolean; review: boolean }> {
     await this.init();
     await this.refreshAgentRuntimeProjectionInternal();
     const active = this.state.runs.filter((run) => run.taskId === taskId && isTurnUnderWay(run.status));
-    const turn = active.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT')
-      .sort((left, right) => right.startedAt.localeCompare(left.startedAt))[0];
+    const latest = (runs: readonly RunRecord[]) => runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT')
+      .reduce<RunRecord | undefined>((last, run) => (!last || run.startedAt >= last.startedAt ? run : last), undefined);
+    const turn = latest(active);
+    const ended = turn ? undefined : latest(this.state.runs.filter((run) => run.taskId === taskId));
     return {
       ...(turn ? { turn: clone(turn) } : {}),
+      ...(ended ? { ended: clone(ended) } : {}),
       asks: Boolean(turn) && this.state.interactionRequests.some((request) =>
         request.runId === turn!.id && ['PENDING', 'RESPONDING'].includes(request.status)),
       review: active.some((run) => run.mode === 'REVIEW')

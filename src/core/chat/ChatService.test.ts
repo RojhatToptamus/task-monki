@@ -21,13 +21,18 @@ function setup() {
     listWaitingChats: async () => [...messages].filter(([, list]) => list.some((item) => item.state === 'WAITING' && !item.held))
       .map(([chatId]) => ({ taskId: TASK, chatId, since: AT })),
     updateChat: async (taskId: string, id: string, change: (draft: { chat: Chat; messages: ChatMessage[]; addedIds: string[] }) => unknown, options: { create?: Chat } = {}) => {
+      if (!chats.has(id) && !options.create) throw new Error('This chat is gone.');
       const draft = { chat: structuredClone(chats.get(id) ?? options.create!), messages: structuredClone(messages.get(id) ?? []), addedIds: [] };
       const result = change(draft);
       chats.set(id, draft.chat);
       messages.set(id, draft.messages);
       return structuredClone(result);
     },
-    removeChat: async (_task: string, id: string) => { chats.delete(id); messages.delete(id); },
+    removeChat: async (_task: string, id: string, when?: (chat: Chat, list: ChatMessage[]) => boolean) => {
+      if (when && !when(chats.get(id)!, messages.get(id) ?? [])) return;
+      chats.delete(id);
+      messages.delete(id);
+    },
     getRun: async (id: string) => runs.get(id),
     snapshot: async () => ({ runs: [...runs.values()], chatMessages: [...messages.values()].flat() })
   };
@@ -40,9 +45,9 @@ function setup() {
   const turns = {
     state: vi.fn(async () => ({ ...state })),
     assertFiles: vi.fn(async () => undefined),
-    start: vi.fn(async (_chat: Chat, message: ChatMessage) => (state.turn = run(message.runId!))),
-    join: vi.fn(async () => undefined),
-    stop: vi.fn(async () => undefined),
+    start: vi.fn(async (_chat: Chat, message: ChatMessage, _stopped?: () => boolean) => (state.turn = run(message.runId!))),
+    join: vi.fn(async (_run: RunRecord, _message: ChatMessage) => undefined as void),
+    stop: vi.fn(async (_run: RunRecord, _force: boolean) => undefined),
     pauseAfter: vi.fn(() => ({ cause: 'FAILED' as const, detail: 'It broke.' }))
   } satisfies ChatTurnPort;
   const service = new ChatService({ store, turns, events: { emit: vi.fn() } } as unknown as ChatServiceOptions);
@@ -233,6 +238,155 @@ describe('ChatService', () => {
       await chat.service.recover();
       expect(chat.all().find((item) => item.id === message.id)!.state).toBe(state);
     }
+  });
+
+  /** Runs `step` once while the dispatcher, which read the messages already, asks what the agent does. */
+  const meanwhile = (chat: ReturnType<typeof setup>, step: () => Promise<unknown>) => {
+    chat.turns.state.mockImplementationOnce(async () => {
+      await step();
+      return { ...chat.state };
+    });
+  };
+
+  it('starts nothing that was stopped while it looked, and sends it once with Resume', async () => {
+    const chat = setup();
+    meanwhile(chat, () => chat.service.stop({ taskId: TASK }));
+    await chat.send('one');
+    expect(chat.states()).toEqual([['one', 'WAITING', 'held']]);
+    expect(chat.turns.start).not.toHaveBeenCalled();
+    await chat.service.resume({ taskId: TASK });
+    await chat.service.settled(TASK);
+    expect(chat.states()).toEqual([['one', 'READ']]);
+    expect(chat.turns.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a turn the words as they are when they go, and none that was taken back', async () => {
+    const chat = setup();
+    await chat.send('one');
+    const edited = randomUUID();
+    meanwhile(chat, () => chat.service.edit({ taskId: TASK, id: edited, text: 'two, better' }));
+    await chat.send('two', { id: edited });
+    expect(chat.turns.join).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ text: 'two, better' }));
+    const removed = randomUUID();
+    meanwhile(chat, () => chat.service.edit({ taskId: TASK, id: removed }));
+    await chat.send('three', { id: removed });
+    expect(chat.turns.join).toHaveBeenCalledTimes(1);
+    expect(chat.chats.get(TASK)!.pause).toBeUndefined();
+  });
+
+  it('holds what waits behind a failure, also when it looks again before the end of the turn arrived', async () => {
+    const chat = setup();
+    await chat.send('one');
+    await chat.send('two', { delivery: 'AFTER_TURN' });
+    const failed = { ...chat.state.turn!, status: 'FAILED' as const, endedAt: new Date().toISOString() };
+    chat.runs.set(failed.id, failed);
+    chat.state.turn = undefined;
+    chat.state.ended = failed;
+    // Another chat ended, or a request changed.
+    await chat.service.pumpAll();
+    await chat.service.settled(TASK);
+    expect(chat.states()).toEqual([['one', 'READ'], ['two', 'WAITING', 'held']]);
+    // What the person writes since goes out.
+    await new Promise((resolve) => { setTimeout(resolve, 2); });
+    await chat.send('three');
+    await chat.service.turnEnded(failed, TASK);
+    await chat.service.settled(TASK);
+    expect(chat.states()).toEqual([['one', 'READ'], ['two', 'WAITING', 'held'], ['three', 'READ']]);
+  });
+
+  it('sends what was written with or after a Stop, however long the agent takes to end', async () => {
+    const chat = setup();
+    await chat.send('one');
+    await chat.send('instead', { stopFirst: true });
+    expect(chat.turns.stop).toHaveBeenCalledTimes(1);
+    expect(chat.states()).toEqual([['one', 'READ'], ['instead', 'WAITING']]);
+    await chat.end('INTERRUPTED');
+    expect(chat.states()).toEqual([['one', 'READ'], ['instead', 'READ']]);
+    await chat.service.stop({ taskId: TASK });
+    await new Promise((resolve) => { setTimeout(resolve, 2); });
+    await chat.send('and this');
+    await chat.end('INTERRUPTED');
+    expect(chat.states().at(-1)).toEqual(['and this', 'READ']);
+  });
+
+  it('holds the message that was still starting when another one came with a Stop', async () => {
+    const chat = setup();
+    let begin!: () => void;
+    chat.turns.start.mockImplementationOnce(async (_chat, _message, stopped?: () => boolean) => {
+      await new Promise<void>((resolve) => { begin = resolve; });
+      if (stopped?.()) throw new ChatStartDeferred({ cause: 'STOPPED' });
+      throw new Error('It was not stopped.');
+    });
+    await chat.service.send({ taskId: TASK, id: randomUUID(), text: 'one' });
+    await vi.waitFor(() => expect(begin).toBeDefined());
+    await chat.service.send({ taskId: TASK, id: randomUUID(), text: 'instead', stopFirst: true });
+    begin();
+    await chat.service.settled(TASK);
+    expect(chat.states()).toEqual([['one', 'WAITING', 'held'], ['instead', 'READ']]);
+  });
+
+  it('holds a message that the stopped turn did not take after all', async () => {
+    const chat = setup();
+    await chat.send('one');
+    let refuse!: () => void;
+    chat.turns.join.mockImplementationOnce(() => new Promise((_resolve, reject) => { refuse = () => reject(new ChatJoinRefused('It ends.')); }));
+    await chat.service.send({ taskId: TASK, id: randomUUID(), text: 'two' });
+    await vi.waitFor(() => expect(refuse).toBeDefined());
+    await chat.service.stop({ taskId: TASK });
+    refuse();
+    await chat.end('INTERRUPTED');
+    expect(chat.states()).toEqual([['one', 'READ'], ['two', 'WAITING', 'held']]);
+    expect(chat.turns.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a turn whose chat was removed while it started, because nobody could stop it any more', async () => {
+    const chat = setup();
+    const side = randomUUID();
+    let begin!: () => void;
+    chat.turns.start.mockImplementationOnce(async (_chat, message) => {
+      await new Promise<void>((resolve) => { begin = resolve; });
+      return chat.run(message.runId!);
+    });
+    await chat.service.send({ taskId: TASK, chatId: side, side: 'SIDE', id: randomUUID(), text: 'Why?' });
+    await vi.waitFor(() => expect(begin).toBeDefined());
+    chat.chats.delete(side);
+    begin();
+    await chat.service.settled(side);
+    expect(chat.turns.stop).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 'RUNNING' }), false);
+  });
+
+  it('lets a message go that the person forgot in the field', async () => {
+    vi.useFakeTimers();
+    try {
+      const chat = setup();
+      await chat.send('one');
+      const waiting = await chat.send('two', { delivery: 'AFTER_TURN' });
+      await chat.service.holdForEdit({ taskId: TASK, id: waiting.id, editing: true });
+      await chat.end();
+      expect(chat.states().at(-1)).toEqual(['two', 'WAITING']);
+      await vi.advanceTimersByTimeAsync(11 * 60_000);
+      await chat.service.settled(TASK);
+      expect(chat.states().at(-1)).toEqual(['two', 'READ']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('begins a side chat with its first unsent word, names it by the first that goes out, and keeps no empty one', async () => {
+    const chat = setup();
+    const chatId = randomUUID();
+    const update = (change: object) => chat.service.update({ taskId: TASK, chatId, side: 'SIDE', ...change });
+    await update({ read: true });
+    expect(chat.chats.has(chatId)).toBe(false);
+    await update({ draft: 'Why' });
+    expect(chat.chats.get(chatId)).toMatchObject({ kind: 'SIDE', draft: 'Why' });
+    await update({ draft: '' });
+    expect(chat.chats.has(chatId)).toBe(false);
+    await update({ settings: { runtimeId: 'codex', model: 'small' } });
+    await chat.service.send({ taskId: TASK, chatId, side: 'SIDE', id: randomUUID(), text: 'Why a parser?' });
+    await chat.service.settled(chatId);
+    expect(chat.chats.get(chatId)).toMatchObject({ title: 'Why a parser?', settings: { model: 'small' } });
+    await expect(chat.service.update({ taskId: TASK, chatId: randomUUID(), draft: 'Lost' })).rejects.toThrow('This chat is gone.');
   });
 
   it('empties the stored draft with the message that it became', async () => {

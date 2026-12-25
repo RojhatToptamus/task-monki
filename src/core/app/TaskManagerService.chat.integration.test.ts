@@ -168,6 +168,32 @@ describe('A task’s chat', () => {
     await vi.waitFor(async () => expect(await s.service.readChatWaits({ taskId: three.id })).toEqual({ [next.id]: { kind: 'CAPACITY', working: 1 } }));
   }, TIMEOUT);
 
+  it('leaves an archived task closed when a place gets free', async () => {
+    const s = await scenarios.create({ name: 'archived' });
+    await s.service.updateAppSettings({ concurrentAgents: 1 });
+    const [one, two] = [await s.createTask({ prompt: 'One.' }), await s.createTask({ prompt: 'Two.' })];
+    const first = await sendTurn(s.service, { taskId: one.id });
+    const waiting = await s.service.sendChatMessage({ taskId: two.id, id: randomUUID(), text: 'Two.' });
+    await vi.waitFor(async () => expect(await s.service.readChatWaits({ taskId: two.id })).toEqual({ [waiting.id]: { kind: 'CAPACITY', working: 1 } }));
+    await s.service.transitionTask({ taskId: two.id, toPhase: 'ARCHIVED' });
+    await s.completeRun(first.id);
+    await s.waitForSnapshot((state) => Boolean(state.runs.find((run) => run.id === first.id)?.afterGitSnapshotId));
+    const detail = await s.store.getTaskDetail(two.id);
+    expect(detail.task.workflowPhase).toBe('ARCHIVED');
+    expect(detail.chatMessages[0]).toMatchObject({ state: 'WAITING', held: true });
+  }, TIMEOUT);
+
+  it('starts what waits as soon as the person allows more agents at once', async () => {
+    const s = await scenarios.create({ name: 'more' });
+    await s.service.updateAppSettings({ concurrentAgents: 1 });
+    const [one, two] = [await s.createTask({ prompt: 'One.' }), await s.createTask({ prompt: 'Two.' })];
+    await sendTurn(s.service, { taskId: one.id });
+    const waiting = await s.service.sendChatMessage({ taskId: two.id, id: randomUUID(), text: 'Two.' });
+    await vi.waitFor(async () => expect(await s.service.readChatWaits({ taskId: two.id })).toEqual({ [waiting.id]: { kind: 'CAPACITY', working: 1 } }));
+    await s.service.updateAppSettings({ concurrentAgents: 2 });
+    expect((await settledMessage(s.service, two.id, waiting.id)).state).toBe('READ');
+  }, TIMEOUT);
+
   it('gives words to the running turn only while the person keeps its agent, model, effort and access', async () => {
     const s = await started();
     const choose = async (change: object) => {
