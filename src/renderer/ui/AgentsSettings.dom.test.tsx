@@ -244,14 +244,23 @@ describe('Settings › Agents', () => {
     expect(host.downloadOps.startProgramDownload).toHaveBeenCalledWith({ id: 'grok-acp' });
   });
 
-  it('offers a plan and a key where the person has no install of their own', async () => {
+  it('stands ready to sign in on an agent\'s first way where nothing is chosen, and stores no choice for it', async () => {
     const none = summary({ ...CODEX_LOGIN, state: 'error', error: { code: 'RUNTIME_UNAVAILABLE', message: '' }, own: { found: false, usable: false, reason: 'NOT_FOUND' } });
-    render(<AgentsSettings local={thisComputer([none, OPENAI_KEY, CHATGPT], {}).local({
+    const host = thisComputer([none, OPENAI_KEY, CHATGPT], {});
+    render(<AgentsSettings local={host.local({
       runtimes: [runtime(CODEX_RUNTIME_DESCRIPTOR, createRuntimeReadiness('NOT_INSTALLED', 'Codex was not found.'))]
     })} />);
-    await cardShown('Codex');
+    await host.downloading('codex', { bytes: 147_801_584, diskBytes: 536_323_614 });
+    const codex = await cardShown('Codex');
     expect(rowState('Codex')).toBe('Not connected');
-    expect(ways(card('Codex')).map(([name]) => name)).toEqual(['ChatGPT plan', 'API key']);
+    expect(ways(codex)).toEqual([['ChatGPT plan', true], ['API key', false]]);
+    expect(codex.getByText('Downloads 148 MB')).toBeTruthy();
+    fireEvent.click(codex.getByRole('button', { name: 'Sign in' }));
+    expect(host.ops.startConnectionSignIn).toHaveBeenCalledWith({ connectionId: CHATGPT.id, method: 'BROWSER' });
+    expect(host.onChooseSource).not.toHaveBeenCalled();
+    await host.updated({ ...CHATGPT, state: 'connecting', signIn: { id: 'sign-in-1', startedAt: '' } });
+    await host.downloading('codex');
+    expect(rowState('Codex')).toBe('Signing in…');
   });
 
   it('holds the switch while turns run, says why beside it, and blocks every way while a named executable cannot run', async () => {
@@ -322,9 +331,9 @@ describe('Settings › Agents', () => {
   it('makes a chosen source its agent\'s active one, and shows its step at once', async () => {
     const host = thisComputer([CODEX_LOGIN, OPENAI_KEY, CHATGPT, CLAUDE_LOGIN, CLAUDE], {});
     render(<AgentsSettings local={host.local({ keys: host.keys })} />);
-    // Nothing chosen and the own login signed out: no source shows chosen, and the agent says so.
+    // Nothing chosen and the own login signed out: the first way stands ready, and the agent says it is not connected.
     const anthropic = await cardShown('Claude');
-    expect(ways(anthropic).some(([, chosen]) => chosen)).toBe(false);
+    expect(ways(anthropic)).toEqual([['Claude plan', true], ['Claude on this computer', false]]);
     expect(rowState('Claude')).toBe('Not connected');
     fireEvent.click((await cardShown('Codex')).getByRole('button', { name: 'API key' }));
     expect(ways(card('Codex'))[1]).toEqual(['API key', true]);

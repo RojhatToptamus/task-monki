@@ -161,8 +161,11 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const active = choosing ? { ...kept, [agent.id]: choosing } : kept;
   const mine = connections.filter((connection) => connection.runtimeId === agent.id);
   const own = connections.find((connection) => connection.id === systemConnectionId(agent.id))?.own;
-  // An agent with one way has nothing to choose: that way is its source, connected or not.
-  const chosen = chosenSource(mine, active, agent.id) ?? (agent.ways.length === 1 ? sourceOptions(mine, agent)[0] : undefined);
+  // Where nothing is chosen or connected, the first way stands ready with its step. The sign-in or the
+  // key makes it the agent's source, and until then the row says that nothing is connected.
+  const source = chosenSource(mine, active, agent.id);
+  const chosen = source ?? sourceOptions(mine, agent)[0];
+  const untouched = !source && chosen?.kind !== 'system' && chosen?.state === 'disconnected';
   // Its own login is a way only where one was found (or it is the source already); one found that
   // cannot run is offered disabled, with why under the ways.
   const options = sourceOptions(mine, agent).filter((connection) => connection.kind !== 'system' || connection.id === chosen?.id || connection.own?.reason !== 'NOT_FOUND');
@@ -180,7 +183,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   // A provider-inert profile runs no agent, and a named executable that cannot run blocks every way.
   const blocked = readiness.status === 'DISABLED' ? readiness.detail : executable ? customExecutableWords(own) : undefined;
   const state: AgentSourceState = !on ? { text: 'Off' } : missing ? { text: 'Not found' }
-    : blocked ? { text: blocked, tone: 'blocked' } : agentSourceState(chosen, agent, download);
+    : blocked ? { text: blocked, tone: 'blocked' } : agentSourceState(untouched ? undefined : chosen, agent, download);
   const choose = async (connection: ConnectionSummary) => {
     if (connection.id === chosen?.id) return;
     setChoosing(connection.id);
@@ -227,7 +230,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
     <SettingsDisclosureRow name={agent.displayName} label={<AgentName agent={agent} />} state={state.text} tone={state.tone} open={rows.open === id} onToggle={() => rows.toggle(id)}>
       {on && !missing && !blocked ? (chosen
         ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />
-        : ways ? <div className="tm-settings__open-line">{ways}</div> : null) : null}
+        : null) : null}
       {on && !missing && !blocked && heldOwn ? <p id={ownReasonId} className="tm-settings__line"><FactLine facts={heldOwn} /></p> : null}
       {on && !missing && !blocked && (chosen?.state !== 'connected' || download) ? <p className="tm-settings__line">You use your own account, under the provider's terms.</p> : null}
       {on && sandbox ? (
