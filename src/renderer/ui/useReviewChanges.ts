@@ -46,7 +46,7 @@ export function useReviewChanges(taskId: string, reviewRunId: string | undefined
   useEffect(() => {
     if (!key || !reviewRunId || known) return;
     let canceled = false;
-    void readReviewChanges(data, key, taskId, reviewRunId).then((value) => { 
+    void readReviewChanges(data, key, taskId, reviewRunId).then((value) => {
       if (canceled) return;
       if (value) take(value);
       else setFailed(key);
