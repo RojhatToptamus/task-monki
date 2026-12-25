@@ -1832,7 +1832,7 @@ and fact as its facts; the section is left out while every action is paused.
 request: the platform's state icon, the number in `--muted` and the title at
 `--t-body`/500 (two lines at most, a link to the platform), the branch and its
 base in mono `--t-help`, then one `tm-props` row per gate — Checks, Reviews (a
-line per reviewer: the state follows the name as Details sets a companion,
+line per reviewer: the state follows the name,
 muted unless it has a tone, and wraps beneath it whole when the pair does not
 fit; on a person who answered and is not asked yet, an icon to ask them to
 review again; a bot is never asked), Threads (a link to the Review tab while
@@ -1867,8 +1867,7 @@ reported, attributed, above the files Task Monki captured, or "No file changes"
 when the run left the worktree as it found it), and the agent review once one
 exists. A fixed
 300px record column beside it holds the pull request once one exists, then Details (one label and value per row; a
-setting's companion, such as the effort beside the model, follows in muted ink
-and wraps beneath rather than being cut off), the preview, and History: the date
+setting's companion, such as the model's effort, stands under it in muted ink), the preview, and History: the date
 once per day, then what happened with its time on the right and who recorded it
 beneath, with each entry's evidence left to the full ledger in Debug; Full history
 shows every entry in place. An empty section is never

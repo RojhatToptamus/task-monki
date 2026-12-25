@@ -2139,11 +2139,11 @@ export function TaskDetail(props: TaskDetailProps) {
         {team.entry.createdBy ? <PropRow label="Created by" value={nameOf(team.entry.createdBy)} /> : null}
       </> : null}
       <PropRow label="Agent" value={<span className="tm-agent-name"><ProviderMark agent={taskAgent} size={13} />{runtimeName}</span>} />
-      {/* A setting's companion (effort, network) follows it in muted ink. */}
+      {/* A setting's companion (effort, network) stands under it in muted ink. */}
       <PropRow label="Model" value={<>{model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
         <span className="tm-props__sub">{humanizeEnum(effort)} effort</span></>} />
       {/* A runner's operator sets a shared task's access; only this computer's is a choice. */}
-      {team ? null : <PropRow label="Access" value={<>{props.agentsReading ? <span><Bone size="medium" /></span> : (props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
+      {team ? null : <PropRow label="Access" value={<>{props.agentsReading ? <Bone size="medium" /> : (props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
         <span className="tm-props__sub">Network {isAgentNetworkAccessEnabled(displayedAgentSettings) ? 'on' : 'off'}</span></>} />}
       {worktree ? (
         <PropRow

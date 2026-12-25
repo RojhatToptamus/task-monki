@@ -763,15 +763,9 @@
   white-space: nowrap;
 }
 
-/* A setting's companion value (effort beside the model, network beside access)
-   wraps beneath it whole rather than being cut off. */
-.tm-props__row > dd:has(.tm-props__sub) {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 8px;
-}
-
+/* A setting's companion value (the model's effort, the access's network) stands on its own line. */
 .tm-props__sub {
+  display: block;
   color: var(--muted);
 }
 
