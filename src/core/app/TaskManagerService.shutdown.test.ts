@@ -19,6 +19,7 @@ describe('TaskManagerService shutdown coordination', () => {
       activeControlActions: Set<Promise<unknown>>;
       previewEnabled: boolean;
       store: { close(): Promise<void> };
+      chats: { close(): Promise<void> };
       promptRefiner: { beginShutdown(): Promise<void> };
       agents: { shutdown(): Promise<void> };
       clientToolBridge: { recover(): Promise<void>; shutdown(): Promise<void> };
@@ -33,6 +34,12 @@ describe('TaskManagerService shutdown coordination', () => {
     internals.promptRefiner = {
       async beginShutdown() {
         events.push('prompt-refinement-shutdown');
+      }
+    };
+    // No message starts a turn any more once the agents' programs end.
+    internals.chats = {
+      async close() {
+        events.push('chats-closed');
       }
     };
     internals.agents = {
@@ -60,6 +67,7 @@ describe('TaskManagerService shutdown coordination', () => {
     await previewStarted;
     expect(events).toEqual([
       'prompt-refinement-shutdown',
+      'chats-closed',
       'agent-started',
       'design-tool-shutdown',
       'preview-started'
@@ -68,6 +76,7 @@ describe('TaskManagerService shutdown coordination', () => {
     await shutdown;
     expect(events).toEqual([
       'prompt-refinement-shutdown',
+      'chats-closed',
       'agent-started',
       'design-tool-shutdown',
       'preview-started',
@@ -419,6 +428,8 @@ describe('TaskManagerService shutdown coordination', () => {
 
 function initializeRuntimeLifecycle(service: TaskManagerService): void {
   Object.assign(service as unknown as Record<string, unknown>, {
+    chats: { close: () => Promise.resolve() },
+    turnChanges: { close: () => undefined },
     runtimeOperations: new RuntimeOperationGate(),
     designPreviews: { shutdown: () => Promise.resolve() },
     snapshots: { sweep: () => Promise.resolve() },

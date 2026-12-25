@@ -11,13 +11,13 @@ const drafts = { draft: () => ({ text: '' }), onDraft: () => undefined };
 const message = (chatId?: string) => ({ id: 'message-1', text: 'Why?', ...(chatId ? { chatId } : {}) });
 
 describe('the chats of a runner\'s task', () => {
-  function bind(driving: boolean) {
+  function bind(driving: boolean, choice: Parameters<typeof hubChatHost>[0]['choice'] = () => undefined) {
     const called: Array<[string, unknown, unknown]> = [];
     const answer = (op: string) => vi.fn(async (input: unknown, options?: unknown) => { called.push([op, input, options]); });
     const remote = Object.fromEntries(['sendChatMessage', 'sendSideChatMessage', 'stopChat', 'stopSideChat', 'updateChat'].map((op) => [op, answer(op)]));
     const host = hubChatHost({
       client: { ops: {}, native: {}, remote } as unknown as HubHostClient, taskId: task.id, detail, driving, drafts, agents: undefined,
-      choice: () => undefined, warm: () => undefined, refresh: async () => undefined, command: (_op, work) => work()
+      choice, warm: () => undefined, refresh: async () => undefined, command: (_op, work) => work()
     });
     return { host, called };
   }
@@ -36,6 +36,16 @@ describe('the chats of a runner\'s task', () => {
     await host.writing!.send(message());
     await host.writing!.send(message('side-1'));
     expect(called.map(([, , options]) => options)).toEqual([{ commandId: 'message-1' }, { commandId: 'message-1' }]);
+  });
+
+  it('takes the driver\'s choice of model and a fresh start to the runner', async () => {
+    const { host, called } = bind(true, (settings) => (settings?.model ? { model: settings.model } : undefined));
+    await host.update({ chatId: task.id, settings: { runtimeId: 'codex', model: 'gpt-5.5', sandbox: 'DANGER_FULL_ACCESS' } });
+    await host.update({ chatId: task.id, fresh: true });
+    // Access stays the operator's.
+    expect(called.map(([, input]) => input)).toEqual([
+      { taskId: task.id, chatId: task.id, choice: { model: 'gpt-5.5' } }, { taskId: task.id, chatId: task.id, fresh: true }
+    ]);
   });
 
   it('gives someone who does not drive no way back, no files and nothing to point at', () => {

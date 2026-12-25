@@ -18,7 +18,6 @@ export type ReviewActionPauseReason =
   | 'review-starting'
   | 'review-running'
   | 'implementation-running'
-  | 'question-running'
   | 'delivery-running';
 
 export function ReviewPanel({

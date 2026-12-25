@@ -327,6 +327,8 @@ export interface StartOrchestratedTurn {
   continuedFromRunId?: string;
   /** The turn starts a new provider session though the task has one open, whose connection or account it leaves. The old session stays. */
   freshSession?: boolean;
+  /** The person starts it now, beside as many agents as work already. */
+  beyondLimit?: boolean;
 }
 
 /**
@@ -2143,13 +2145,15 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
 
   private async startAdmittedTurn(input: StartOrchestratedTurn, admissions: Array<() => void>): Promise<RunRecord> {
     this.assertProviderStartupAvailable();
-    const taskAttachments = await this.store.getTurnAttachments({
+    // An agent that gets the chat's story gets the text files of its earlier messages with it.
+    const attachmentsOf = (withEarlier: boolean) => this.store.getTurnAttachments({
       taskId: input.task.id,
       mode: input.mode,
       generationKey: input.generationKey,
       runId: input.runId,
-      withEarlier: Boolean(input.handover)
+      withEarlier
     });
+    let taskAttachments = await attachmentsOf(Boolean(input.handover));
     const taskRuntimeSnapshot = await this.taskRuntime.snapshot();
     const role = input.role ?? 'PRIMARY';
     const byAge = (left: AgentSessionRecord, right: AgentSessionRecord) =>
@@ -2220,7 +2224,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     // A turn on another connection or account than its session's starts a new session, as a handoff does.
     const connectionMoved = Boolean(session && await this.connections.movesSession(session, admitted.connectionId));
     if (connectionMoved) session = undefined;
-    await this.assertCapacity(isSideChatMode(input.mode));
+    if (!input.beyondLimit) await this.assertCapacity(isSideChatMode(input.mode));
     let { prompt, handover } = input;
 
     if (!session) {
@@ -2269,7 +2273,10 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           return undefined;
         }) : undefined;
         if (forked) session = forked;
-        else ({ prompt, handover } = await input.copyOf.withoutCopy());
+        else {
+          ({ prompt, handover } = await input.copyOf.withoutCopy());
+          taskAttachments = await attachmentsOf(true);
+        }
       }
     }
     if (
@@ -2373,6 +2380,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           input,
           settings,
           attachmentRecords: taskAttachments,
+          withEarlierFiles: () => attachmentsOf(true),
           attachments,
           error,
           billing: admitted.billing
@@ -2952,6 +2960,8 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     input: StartOrchestratedTurn;
     settings: AgentExecutionSettings;
     attachmentRecords: readonly TaskAttachmentRecord[];
+    /** The turn's files with the text files of the chat's earlier messages. */
+    withEarlierFiles(): Promise<TaskAttachmentRecord[]>;
     attachments: AgentTurnAttachment[];
     error: AgentProviderSessionMissingError;
     billing: ConnectionBilling;
@@ -2968,12 +2978,14 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       current.id,
       {
         status: 'FAILED',
-        terminalReason: `${input.adapter.descriptor.displayName} could not continue the earlier conversation, so a new one started.`
+        terminalReason: `${input.adapter.descriptor.displayName} could not continue the earlier conversation, so a new one started.`,
+        // The turn that replaces it carries the message: this one never reached the agent, and is no part of the chat.
+        chatId: undefined
       },
       `missing-provider-session-run:${current.id}`
     );
 
-    const lost = await input.input.afterLoss?.();
+    const forks = input.error.operation === 'thread/fork' && Boolean(input.adapter.forkSession) && Boolean(input.sourceSession.providerSessionId);
     const replacementSessionId = randomUUID();
     const replacementSessionOperation =
       `replacement-session:${input.sourceSession.id}:${current.id}`;
@@ -2988,10 +3000,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       requestedSettings: input.settings,
       ...(input.input.standingRules ? { standingRules: input.input.standingRules } : {}),
       parentSessionId: input.sourceSession.id,
-      forkedFromSessionId:
-        input.error.operation === 'thread/fork' && input.adapter.forkSession
-          ? input.sourceSession.id
-          : undefined,
+      ...(forks ? { forkedFromSessionId: input.sourceSession.id } : {}),
       executionContext: taskExecutionContext({
         sessionId: replacementSessionId,
         operationId: replacementSessionOperation,
@@ -3007,6 +3016,21 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       ...(input.sourceSession.accountHash ? { accountHash: input.sourceSession.accountHash } : {})
     });
     await this.store.recordAgentSessionCreated(replacementSession);
+    // The agent's own copy keeps its memory, so only a session without one gets the chat's story.
+    const copied = forks ? await input.adapter.forkSession!({
+      sourceSession: {
+        localSessionId: input.sourceSession.id,
+        providerSessionId: input.sourceSession.providerSessionId!
+      },
+      localSessionId: replacementSession.id,
+      settings: input.settings,
+      attachments: input.attachments
+    }).catch((error: unknown) => {
+      if (!(error instanceof AgentProviderSessionMissingError)) throw error;
+      return undefined;
+    }) : undefined;
+    const lost = copied ? undefined : await input.input.afterLoss?.();
+    const attachmentRecords = lost ? await input.withEarlierFiles() : input.attachmentRecords;
 
     const replacementRun = await this.taskRuntime.createTaskRun({
       id: randomUUID(),
@@ -3026,9 +3050,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       continuedFromRunId: input.input.continuedFromRunId,
       instructionProfile: input.input.instructionProfile,
       clientToolGrants: clientToolGrantsForMode(input.input.mode),
-      attachmentSelection: toAgentAttachmentSelectionFromRecords(
-        input.attachmentRecords
-      ),
+      attachmentSelection: toAgentAttachmentSelectionFromRecords(attachmentRecords),
       billing: input.billing,
       operationId: `replacement-run:${current.id}`
     });
@@ -3041,50 +3063,18 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           input.input.task.id
         )
       );
-      if (
-        input.error.operation === 'thread/fork' &&
-        input.adapter.forkSession &&
-        input.sourceSession.providerSessionId
-      ) {
-        try {
-          replacementSession = await input.adapter.forkSession({
-            sourceSession: {
-              localSessionId: input.sourceSession.id,
-              providerSessionId: input.sourceSession.providerSessionId
-            },
-            localSessionId: replacementSession.id,
-            settings: input.settings,
-            attachments: replacementAttachments
-          });
-        } catch (forkError) {
-          if (!(forkError instanceof AgentProviderSessionMissingError)) throw forkError;
-          replacementSession = await input.adapter.createSession({
-            runtimeId: replacementSession.runtimeId,
-            localSessionId: replacementSession.id,
-            taskId: replacementSession.taskId,
-            iterationId: replacementSession.iterationId,
-            worktreeId: replacementSession.worktreeId,
-            worktreePath: replacementSession.worktreePath,
-            mode: input.input.mode,
-            instructionProfile: input.input.instructionProfile,
-            settings: input.settings,
-            attachments: replacementAttachments
-          });
-        }
-      } else {
-        replacementSession = await input.adapter.createSession({
-          runtimeId: replacementSession.runtimeId,
-          localSessionId: replacementSession.id,
-          taskId: replacementSession.taskId,
-          iterationId: replacementSession.iterationId,
-          worktreeId: replacementSession.worktreeId,
-          worktreePath: replacementSession.worktreePath,
-          mode: input.input.mode,
-          instructionProfile: input.input.instructionProfile,
-          settings: input.settings,
-          attachments: replacementAttachments
-        });
-      }
+      replacementSession = copied ?? await input.adapter.createSession({
+        runtimeId: replacementSession.runtimeId,
+        localSessionId: replacementSession.id,
+        taskId: replacementSession.taskId,
+        iterationId: replacementSession.iterationId,
+        worktreeId: replacementSession.worktreeId,
+        worktreePath: replacementSession.worktreePath,
+        mode: input.input.mode,
+        instructionProfile: input.input.instructionProfile,
+        settings: input.settings,
+        attachments: replacementAttachments
+      });
       await this.taskRuntime.updateAgentSession(
         replacementSession.id,
         {

@@ -219,6 +219,22 @@ describe('ChatService', () => {
     expect(chat.turns.start).toHaveBeenCalledTimes(1);
   });
 
+  it('does not send words again by itself or by Resume that were on their way when the app closed', async () => {
+    const chat = setup();
+    // The host ends while the agent gets the words, or before they left.
+    for (const [status, state] of [['STARTING', 'NOT_KNOWN'], ['QUEUED', 'WAITING']] as const) {
+      const message = (await chat.service.send({ taskId: TASK, id: randomUUID(), text: status }));
+      await chat.service.settled(TASK);
+      const stored = chat.all().find((item) => item.id === message.id)!;
+      stored.state = 'WAITING';
+      stored.runId = randomUUID();
+      const { providerTurnId: _none, ...run } = chat.run(stored.runId, status);
+      chat.runs.set(run.id, run);
+      await chat.service.recover();
+      expect(chat.all().find((item) => item.id === message.id)!.state).toBe(state);
+    }
+  });
+
   it('empties the stored draft with the message that it became', async () => {
     const chat = setup();
     await chat.service.update({ taskId: TASK, draft: 'one ' });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { browserDevSettingsViolations } from '../../core/agent/BrowserDevAgentBoundary';
 import {
   isAgentNetworkAccessEnabled,
+  requestedEdits,
   matchingExecutionPolicyPreset,
   settingsForExecutionPolicyPreset
 } from './agentPermissions';
@@ -77,6 +78,17 @@ describe('agent permission settings', () => {
       approvalPolicy: 'on-request',
       approvalsReviewer: 'user'
     });
+  });
+
+  it('reads the lines that a tool call asks to change, with two around them', () => {
+    const edit = (oldText: string | null, newText: string) => requestedEdits({
+      commandActions: [{ kind: 'edit', content: [{ type: 'diff', path: 'a.ts', oldText, newText }] }]
+    });
+    expect(edit('one\ntwo\nthree\nfour\nfive\n', 'one\ntwo\nthree\n4\nfive\n')).toEqual([{ path: 'a.ts', diff: '  two\n  three\n- four\n+ 4\n  five' }]);
+    // A new file, and lines that repeat what stands beside them.
+    expect(edit(null, 'one\n')[0]!.diff).toBe('+ one');
+    expect(edit('a\na\n', 'a\na\na\n')[0]!.diff).toBe('  a\n  a\n+ a');
+    expect(requestedEdits({ commandActions: [{ kind: 'execute', content: [{ type: 'diff', path: 'a.ts', newText: '' }] }] })).toEqual([]);
   });
 
   it('reads full access as network access', () => {

@@ -60,7 +60,7 @@ Design works on macOS. The first time, **New Design** offers to download its bro
 
 An agent runs with your rights: it can run commands, use the network, and read, change, or delete your files, also outside its worktree. Only Codex runs its commands in a sandbox, and **Full access** turns that off.
 
-You choose for each task how the agent works. With **Ask for approval**, it asks before it acts outside its limits. With **Full access**, it does not ask. If a Linux computer blocks Codex's sandbox, no turn starts, and the agent's row says how to allow it.
+You choose for each task how the agent works. With **Can edit**, it asks before it acts outside its limits. With **Full access**, it does not ask. If a Linux computer blocks Codex's sandbox, no turn starts, and the agent's row says how to allow it.
 
 ## Connect GitHub or GitLab
 

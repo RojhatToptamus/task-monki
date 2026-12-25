@@ -1,4 +1,6 @@
 export const ATTACHMENT_MAX_COUNT = 10;
+/** What stands for the path of a file that the person attached, wherever an agent names it. */
+export const ATTACHMENT_PATH_OMITTED = '[Task Monki managed attachment path omitted]';
 export const ATTACHMENT_MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 export const ATTACHMENT_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const ATTACHMENT_MAX_TEXT_BYTES = 2 * 1024 * 1024;

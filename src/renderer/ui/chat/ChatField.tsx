@@ -45,6 +45,10 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   placeholder: string;
   settings: AgentExecutionSettings & { runtimeId: string };
   onSettings(settings: AgentExecutionSettings): void;
+  /** False where the host answers with its own choice of agent. */
+  picksAgent?: boolean;
+  /** What the agent is for, where not every agent can do it. */
+  agentsFor?: 'PREVIEW_AGENT';
   draftFiles?: AttachmentDraftSnapshot;
   /** The agent works, so the button stops it while the field is empty. */
   working: boolean;
@@ -214,7 +218,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
           </Tooltip>
         </> : null}
         {props.before}
-        {host.agents ? <ModelMenu agents={host.agents} settings={settings} onChange={props.onSettings} open={models} onOpenChange={setModels} withEffort={props.withEffort} fills={props.fills} /> : null}
+        {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} settings={settings} {...(props.agentsFor ? { work: props.agentsFor } : {})} onChange={props.onSettings} open={models} onOpenChange={setModels} withEffort={props.withEffort} fills={props.fills} /> : null}
         {access.length > 1 ? (
           <ActionMenu className="tm-chat-access" triggerClassName="tm-chat-tool" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
             trigger={<><span className="tm-chat-tool__words">{access.find((choice) => choice.selected)?.label ?? 'Own access'}</span><ChevronDown size={13} aria-hidden="true" /></>}

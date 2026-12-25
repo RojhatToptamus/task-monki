@@ -606,7 +606,7 @@ process, on every runtime and host, starts with `agentProcessEnvironment`
 - `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR` name
   `agent-git-host` in the app profile. The host makes it again, empty and not
   writable, at each start.
-- `GH_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITLAB_TOKEN` hold a placeholder no host
+- `GH_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITLAB_ACCESS_TOKEN` hold a placeholder no host
   takes. gh and glab read them before the system's keychain, which they
   otherwise ask even when their folder names no account.
 - The provider allowlist leaves out the person's own `GH_TOKEN`, `GITHUB_TOKEN`

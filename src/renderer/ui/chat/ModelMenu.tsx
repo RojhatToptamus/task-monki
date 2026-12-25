@@ -13,7 +13,7 @@ import { recentModels, rememberModel } from './recentModels';
  * The agent, its model and its effort in one control. A short list needs no search box: typing
  * filters it. A longer one gets the box and the models used last on top.
  */
-export function ModelMenu({ agents, settings, onChange, open, onOpenChange, withEffort = true, disabled = false, fills }: {
+export function ModelMenu({ agents, settings, onChange, open, onOpenChange, withEffort = true, disabled = false, fills, work }: {
   agents: ChatAgents;
   settings: AgentExecutionSettings & { runtimeId: string };
   onChange(settings: AgentExecutionSettings): void;
@@ -23,6 +23,8 @@ export function ModelMenu({ agents, settings, onChange, open, onOpenChange, with
   disabled?: boolean;
   /** How much of the model's context the chat fills, in percent. */
   fills?: number;
+  /** What the agent is for, where not every agent can do it. */
+  work?: 'PREVIEW_AGENT';
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const presence = usePresence(open);
@@ -41,7 +43,7 @@ export function ModelMenu({ agents, settings, onChange, open, onOpenChange, with
         <ChevronDown size={13} aria-hidden="true" />
       </button>
       {presence.mounted ? (
-        <ModelList {...presence.props} agents={agents} settings={settings} withEffort={withEffort} fills={fills} trigger={trigger}
+        <ModelList {...presence.props} agents={agents} settings={settings} withEffort={withEffort} fills={fills} work={work} trigger={trigger}
           onChange={(next) => {
             rememberModel({ runtimeId: next.runtimeId!, model: next.model!, ...(next.modelProvider ? { modelProvider: next.modelProvider } : {}) });
             onChange(next);
@@ -51,11 +53,12 @@ export function ModelMenu({ agents, settings, onChange, open, onOpenChange, with
   );
 }
 
-function ModelList({ agents, settings, withEffort, fills, trigger, onChange, onClose, ...presence }: {
+function ModelList({ agents, settings, withEffort, fills, work, trigger, onChange, onClose, ...presence }: {
   agents: ChatAgents;
   settings: AgentExecutionSettings & { runtimeId: string };
   withEffort: boolean;
   fills?: number;
+  work?: 'PREVIEW_AGENT';
   trigger: React.RefObject<HTMLButtonElement | null>;
   onChange(settings: AgentExecutionSettings): void;
   onClose(focus: boolean): void;
@@ -67,9 +70,9 @@ function ModelList({ agents, settings, withEffort, fills, trigger, onChange, onC
   const find = useRef<HTMLInputElement>(null);
   const listId = useId();
   const catalog: AgentCatalog = agents;
-  const groups = withRecent(modelGroups(catalog, query), query);
+  const groups = withRecent(modelGroups(catalog, query, work), query);
   const rows = groups.flatMap((group) => group.rows.map((row) => `${group.key}|${row.key}`));
-  const long = modelGroups(catalog).reduce((count, group) => count + group.rows.length, 0) > SHORT_MODEL_LIST;
+  const long = modelGroups(catalog, '', work).reduce((count, group) => count + group.rows.length, 0) > SHORT_MODEL_LIST;
   // A choice stored without its provider is still that model.
   const chosen = (item: ModelRow) => item.runtimeId === settings.runtimeId && item.model === settings.model && (!settings.modelProvider || !item.modelProvider || item.modelProvider === settings.modelProvider);
   const current = groups.flatMap((group) => group.rows.filter(chosen).map((item) => `${group.key}|${item.key}`))[0];

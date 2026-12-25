@@ -29,6 +29,7 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, time, onEdit
     const first = words !== before;
     before = words;
     const steps = first && writing ? stepsFor(cause, { host, chatId, onChooseAgent, act }) : [];
+    const from = message.sender?.title ?? (message.author && !host.mayChange?.(message) ? message.author.displayName : undefined);
     return (
       <div key={message.id} className="tm-chat-wait">
         {first ? (
@@ -37,8 +38,9 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, time, onEdit
             {steps.map((step) => <button key={step.label} type="button" className="outline-button button--sm" onClick={step.act}>{step.label}</button>)}
           </div>
         ) : null}
-        <div className="tm-chat-wait__row">
-          <span className="tm-chat-wait__words">{message.sender ? `${message.sender.title}: ` : message.author && !host.mayChange?.(message) ? `${message.author.displayName}: ` : ''}{message.text || 'Files'}</span>
+        {/* What waits for a yes is read in full before it is given. */}
+        <div className="tm-chat-wait__row" data-asks={message.needsYes || undefined}>
+          <span className="tm-chat-wait__words" tabIndex={message.needsYes ? 0 : undefined}>{from ? <span className="tm-chat-wait__from">{from}</span> : null}{message.text || 'Files'}</span>
           {writing && message.needsYes ? <button type="button" className="outline-button button--sm" onClick={() => act(writing.allow(message.id))}>Allow</button> : null}
           {writing && !message.sender && (host.mayChange?.(message) ?? true) ? (
             <Tooltip label="Edit"><button type="button" className="tm-iconbtn" aria-label="Edit" onClick={() => onEdit(message)}><Pencil size={16} aria-hidden="true" /></button></Tooltip>

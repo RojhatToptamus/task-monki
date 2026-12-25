@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatTitleFrom, chatWaitCauses, isAgentCommand, nextChatAction, type ChatMessage, type ChatSituation } from './chat';
+import { chatTitleFrom, chatWaitCauses, choiceMoved, isAgentCommand, nextChatAction, type ChatMessage, type ChatSituation } from './chat';
 
 let order = 0;
 function message(overrides: Partial<ChatMessage> = {}): ChatMessage {
@@ -31,7 +31,6 @@ describe('what happens to a waiting message', () => {
     ['a command of the agent', { text: '/compact' }],
     ['a message with a file', { attachmentIds: ['file'] }],
     ['a message of another chat’s agent', { sender: { chatId: 'other', title: 'Other' } }],
-    ['a message with its own agent', { settings: { runtimeId: 'codex' } }],
     ['a question about something in the app', { subject: { kind: 'FILE' as const, path: 'app.ts' } }]
   ])('keeps %s for the start of the next turn', (_label, overrides) => {
     const waits = message(overrides);
@@ -79,4 +78,18 @@ it('knows a command by its first characters only', () => {
 it('names a chat by its first words', () => {
   expect(chatTitleFrom('  why a cookie\n at all? ')).toBe('why a cookie at all?');
   expect(chatTitleFrom('The session must survive a reload of the page without a cookie of its own')).toBe('The session must survive a reload of the page without a…');
+});
+
+it('knows another choice of agent, model, effort or access from the one that the turn went out with', () => {
+  const access = { sandbox: 'WORKSPACE_WRITE', networkAccess: false, approvalPolicy: 'on-request', approvalsReviewer: 'user' } as const;
+  const turn = { mode: 'FOLLOW_UP' as const, requestedSettings: { runtimeId: 'codex', model: 'gpt', reasoningEffort: 'high', ...access } };
+  expect(choiceMoved(undefined, turn, undefined)).toBe(false);
+  expect(choiceMoved({ runtimeId: 'codex', model: 'gpt', ...access }, turn, undefined)).toBe(false);
+  for (const other of [{ runtimeId: 'claude' }, { model: 'other' }, { reasoningEffort: 'low' }, { sandbox: 'READ_ONLY' as const }]) {
+    expect(choiceMoved(other, turn, undefined)).toBe(true);
+  }
+  // What the agent made of a choice is not another choice.
+  expect(choiceMoved({ model: 'latest' }, turn, { model: 'latest' })).toBe(false);
+  // A side chat only reads, whatever access was chosen.
+  expect(choiceMoved({ sandbox: 'DANGER_FULL_ACCESS' }, { ...turn, mode: 'SIDE_QUESTION' }, undefined)).toBe(false);
 });

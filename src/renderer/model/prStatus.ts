@@ -44,8 +44,7 @@ export type PrStatusKind =
 export type PrStatusActionPauseReason =
   | 'review-starting'
   | 'review-running'
-  | 'implementation-running'
-  | 'question-running';
+  | 'implementation-running';
 
 export interface PrStatusViewModel {
   kind: PrStatusKind;
@@ -217,8 +216,6 @@ function prStatusPauseText(reason: PrStatusActionPauseReason | undefined): strin
       return 'Waits for the review';
     case 'implementation-running':
       return 'Waits for the agent';
-    case 'question-running':
-      return 'Waits for the answer in Ask';
     default:
       return undefined;
   }

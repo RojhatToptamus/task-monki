@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PREVIEW_AGENT_EXTENSION } from '../../../shared/agentExecutionSupport';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
 import { CLAUDE_ID, claudeState, codexState, makeModel } from '../../../testSupport/agentCatalog';
 import { accessChoices, chosenSettings, modelGroups, modelWords, withModel, type AgentCatalog } from './chatAgents';
@@ -40,6 +41,16 @@ describe('the models a message can go to', () => {
     expect(labels(modelGroups(signedOut))[0]).toEqual(['Codex', [], 'Sign in to Codex first.']);
     // An agent that names no models yet still has its place.
     expect(labels(modelGroups({ ...catalog, models: [] }))[0]).toEqual(['Codex', [], 'No models yet']);
+  });
+
+  it('leave out an agent that cannot do the work, and say why', () => {
+    const { preflight } = claudeState();
+    const reads = { ...claudeState(), preflight: { ...preflight, capabilities: { ...preflight.capabilities, extensions: {
+      ...preflight.capabilities.extensions, [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: 'Claude has no tools there.' }
+    } } } };
+    const some = { ...catalog, runtimes: [codexState(), reads] };
+    expect(labels(modelGroups(some, '', 'PREVIEW_AGENT'))).toEqual([['Codex', ['GPT-5.5'], undefined], ['Claude', [], 'Claude has no tools there.']]);
+    expect(labels(modelGroups(some))[1]).toEqual(['Claude', ['Opus'], undefined]);
   });
 
   it('come from the connection the person uses, and wait for its sign-in, not for another one\'s', () => {

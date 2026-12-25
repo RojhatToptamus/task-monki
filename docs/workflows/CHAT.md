@@ -10,13 +10,15 @@ turns and versions, and shows them with the same parts.
 | Kind | Reads or writes | Lives as long as |
 | --- | --- | --- |
 | `MAIN` | The task's worktree. Its id is the task's id. | The task |
-| `SIDE` | Reads a copy of the worktree that Task Monki made. It never waits for the main chat, and the main chat never waits for it. | The task, or until the person removes it |
+| `SIDE` | Reads a copy of the worktree that Task Monki made for it. It never waits for the main chat, and the main chat never waits for it. | The task, or until the person removes it |
 | `PREVIEW` | Reads the same kind of copy, with the Preview's tools. | The task |
 
 A chat without a task is a task of kind `TALK`. Its main chat reads the
-repository's own folder and changes nothing. **Make it a task** gives it a branch
-and a worktree (`makeTalkTask`). The next message goes on there with the agent's
-memory.
+repository's own folder. Its agent works in its read-only mode and is told to
+change nothing. Task Monki does not compare the folder after a turn, because the
+person works there too: the count on the turn shows what changed meanwhile. **Make
+it a task** gives it a branch and a worktree (`makeTalkTask`). The next message goes
+on there with the agent's memory. **Delete chat** removes it with its messages.
 
 A review is not a chat. Its run has no `chatId`.
 
@@ -36,8 +38,12 @@ makes its id, so a repeated send changes nothing.
 A message goes to the agent's next step (`NEXT_STEP`, Enter) or waits for the end
 of the turn (`AFTER_TURN`, Cmd+Enter). A message joins a running turn only where
 the agent confirms such a message. Otherwise it opens the next turn. A message
-with files, with a subject, with another agent or model, or with a command that
-starts with `/`, always opens a turn.
+with files, with a subject, with a review request, from another chat, or with a
+command that starts with `/`, always opens a turn.
+
+The choice of agent, model, effort and access belongs to the chat, and the next turn
+that starts takes it. A running turn keeps what it started with. While the choice
+differs from that (`choiceMoved`), new words wait for the end of the turn.
 
 `nextChatAction` in `src/shared/chat.ts` decides the one next thing for a chat.
 `ChatService` runs one dispatcher per chat and does that one thing.
@@ -52,7 +58,8 @@ after **Resume**. What the person writes after a Stop goes out at once, before t
 held ones.
 
 After a restart nothing goes out by itself. What was on its way is settled by its
-stored run: read, or not known.
+stored run: read where the agent confirmed the turn, and not known where the words
+had already left. Only a message whose run still waited here waits again.
 
 A turn whose agent's program ended is over. The adapter says so with
 `TURN_LOST_EVENT`, and `AgentOrchestrator` ends the run as failed with the reason.
@@ -62,9 +69,10 @@ the next start finds it.
 
 ## Agents at once
 
-As many main chats work as the person allows in Settings › Agents (six by default,
-one to twenty). A turn that asks the person something gives its place to the next
-one. Two more places belong to side chats. **Start now** passes the limit once.
+As many agents work as the person allows in Settings › Agents (six by default, one to
+twenty). Reviews and Design turns take these places too. A turn that asks the person
+something gives its place to the next one. Two more places belong to side chats and
+the Preview's chat. **Start now** passes the limit once.
 
 ## What the agent gets
 
@@ -90,8 +98,8 @@ Another model of the same agent goes on in the same session.
 The agent's own report of its edits is only a trigger to count again. The turn's
 last row shows the count and opens the diff.
 
-A message carries its own files. A new session also gets the text files of earlier
-messages.
+A message carries its own files. A session that starts with the chat's story also
+gets the text files of the earlier messages, up to the limit of one message.
 
 ## Copies, versions and branches
 
@@ -118,7 +126,8 @@ once. Between two messages of the person, agents exchange at most six questions 
 messages (`CHAT_EXCHANGE_LIMIT`).
 
 A message between chats carries its sender and approves nothing. A setting in
-Settings › Agents turns these tools off.
+Settings › Agents turns these tools off. An agent whose read-only process carries no
+tools of Task Monki has none in a chat without a task, and is not told of them.
 
 After a turn that changed files, `ChatLinks.checkConflicts` merges the task's tree
 with the tree of each other open task of the repository, in memory. Both chats show
@@ -128,7 +137,9 @@ a conflict, before either branch is merged.
 
 A person who drives a runner's task uses the same chat. The runner's host keeps the
 messages, and the hub keeps those that were sent while the runner was away. A
-teammate who does not drive reads the main chat and writes in side chats.
+teammate who does not drive reads the main chat and writes in side chats. The driver
+chooses the agent and the model where the runner's operator allows it. Access and the
+model of side chats are the operator's.
 Branching, making a task of a talk, renaming and the list of chats stay on This
 computer.
 

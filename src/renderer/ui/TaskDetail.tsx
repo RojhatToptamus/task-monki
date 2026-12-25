@@ -1380,7 +1380,6 @@ export function TaskDetail(props: TaskDetailProps) {
         'review-starting': 'Review is starting.',
         'review-running': 'Review is running.',
         'implementation-running': 'Implementation is running.',
-        'question-running': 'Waiting for the answer to a question.',
         'delivery-running': 'A pull request action is in progress.'
       }[reviewActionsPausedReason]
     : undefined;

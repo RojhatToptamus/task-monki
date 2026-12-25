@@ -200,7 +200,7 @@ export class ChatService {
     await this.options.store.updateChat(input.taskId, chat.id, ({ messages }) => {
       const message = messages.find((item) => item.id === input.id);
       if (!message || !['NOT_SENT', 'NOT_KNOWN'].includes(message.state)) throw new UserFacingError('The agent has this message already.');
-      const { runId: _run, sessionId: _session, joined: _joined, detail: _detail, held: _held, ...rest } = message;
+      const { runId: _run, sessionId: _session, joined: _joined, detail: _detail, held: _held, settings: _settings, ...rest } = message;
       messages.splice(messages.indexOf(message), 1, {
         ...rest, state: 'WAITING', delivery: 'NEXT_STEP', order: nextOrder(messages), updatedAt: new Date().toISOString()
       });
@@ -339,7 +339,8 @@ export class ChatService {
           if (message.state === 'WAITING' && message.runId) {
             // The turn was starting: a provider that knows the turn has the words.
             if (run?.providerTurnId) Object.assign(message, { state: 'READ', sessionId: run.sessionId, updatedAt: now });
-            else if (run && !['QUEUED', 'STARTING'].includes(run.status)) Object.assign(message, { state: 'NOT_KNOWN', updatedAt: now });
+            // A turn is on its way to the agent as soon as it is starting; only one that still waited there was surely not sent.
+            else if (run && run.status !== 'QUEUED') Object.assign(message, { state: 'NOT_KNOWN', updatedAt: now });
             else delete message.runId;
           } else if (message.state === 'HANDED_OVER') {
             Object.assign(message, { state: run?.status === 'COMPLETED' ? 'READ' : 'NOT_KNOWN', updatedAt: now });
@@ -432,7 +433,7 @@ export class ChatService {
       const run = await this.options.turns.start(chat, claimed, () => entry.stopped);
       // Stopped before its agent got the words, which wait again.
       if (run.status === 'INTERRUPTED' && !run.providerTurnId) throw new ChatStartDeferred({ cause: 'STOPPED', detail: STOPPED_BEFORE_START });
-      await this.change(message, { state: 'READ', runId: run.id, sessionId: run.sessionId }, run);
+      await this.change(message, { state: 'READ', runId: run.id, sessionId: run.sessionId, ...(chat.settings ? { settings: chat.settings } : {}) }, run);
       if (entry.stopped) await this.options.turns.stop(run, false).catch((error: unknown) => this.log(chat.id, 'Stop', error));
       return true;
     } catch (error) {

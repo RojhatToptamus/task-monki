@@ -444,17 +444,10 @@ export interface StatusProjection {
   updatedAt: string;
 }
 
-export interface SaveTaskPromptRequest extends MessageAttachments {
-  taskId: string;
-  prompt: string;
-  draftOnly?: boolean;
-}
-
 export interface Task {
   id: string;
   /** The person's unsent review: comments, chosen suggestions and the note. */
   reviewDraft?: TaskReviewDraft;
-  promptDraft?: string;
   initialAttachmentIds?: string[];
   /** TALK is a chat without a task: it reads the repository and has no worktree until it becomes a task. */
   kind: 'NORMAL' | 'DESIGN' | 'TALK';

@@ -146,6 +146,9 @@ describe('TaskManagerService remote work', () => {
     const second = await sendTurn(scenario.service, { taskId: task.id, text: 'Add a test for it.' });
     expect(scenario.agent.startedTurns.at(-1)!.prompt).toBe('Add a test for it.');
     await scenario.completeRun(second.id, 'Done.');
+    // The task has no words of its own, so a branch of it says what it is about.
+    const branch = await scenario.service.branchChat({ taskId: task.id, runId: second.id });
+    expect((await scenario.store.getTask(branch.taskId))!.prompt).toContain('#19');
     await scenario.service.updateChat({ taskId: task.id, fresh: true });
     await sendTurn(scenario.service, { taskId: task.id, text: 'Name the test after the bug.' });
     expect(quotes()).toBe(1);
@@ -631,11 +634,6 @@ describe('TaskManagerService remote work', () => {
     expect(again.id).toBe(task.id);
     expect((await scenario.service.listRemoteWork({ repositoryId: scenario.repositoryId, kind: 'ISSUE', query: '#12' })).items[0])
       .toMatchObject({ existingTaskId: task.id });
-    // The request saved for it can be cleared again: the issue is its goal, as at creation.
-    await scenario.service.saveTaskPrompt({ taskId: task.id, prompt: 'Fix only the second save.' });
-    await scenario.service.saveTaskPrompt({ taskId: task.id, prompt: '' });
-    expect((await scenario.store.getTask(task.id))?.prompt).toBe('');
-
     // Only Task Monki's capture names a task's source: a request that names one of its own holds none.
     const forged = await scenario.service.createTask({
       title: 'Forged', prompt: 'Do the work.', repositoryId: scenario.repositoryId,

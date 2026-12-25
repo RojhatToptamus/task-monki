@@ -13,7 +13,6 @@ import type {
   DomainEvent,
   GitHubCheckDetailRecord,
   SaveTaskReviewDraftRequest,
-  SaveTaskPromptRequest,
   Board,
   BoardSnapshot,
   AcceptPreviewRecipeDraftRequest,
@@ -217,9 +216,7 @@ import {
   type SyncPullRequestRequest,
   type TaskRemoteSource
 } from '../../shared/remoteWork';
-import {
-  startsFromExistingWork
-} from '../../shared/promptTemplates';
+import { startsFromExistingWork, taskGoal } from '../../shared/promptTemplates';
 import { inspectExistingWorktree, listGitWorktrees, WorktreeService } from '../worktree/WorktreeService';
 import { inspectImportPreview } from '../git/ImportPreview';
 import { inspectRepositoryWorktreePreparation, requireValidRepository, validateRepositoryPath } from '../repository/RepositoryPreflight';
@@ -707,10 +704,13 @@ export class TaskManagerService {
       readArtifact: (artifactId) => this.readArtifact({ artifactId }),
       withTask: (taskId, label, action) => this.withQueuedTaskAction(taskId, label, () => this.withRuntimeOperation(action)),
       awaitProgram: (runtimeId, connectionId) => this.connections.awaitProgram(runtimeId, connectionId),
-      assertAgent: async (runtimeId) => {
+      assertAgent: async (runtimeId, kind) => {
         await this.assertAgentRuntimeAvailable();
         this.assertRuntimeEnabled(runtimeId);
-        await this.assertRuntimeAllowedInCurrentSurface(this.runtimeRegistry.require(runtimeId));
+        const adapter = this.runtimeRegistry.require(runtimeId);
+        await this.assertRuntimeAllowedInCurrentSurface(adapter);
+        const support = kind === 'PREVIEW' ? projectAgentExecutionSupport(await adapter.capabilities(), 'PREVIEW_AGENT') : undefined;
+        if (support && !support.supported) throw new UserFacingError(`${support.reason} Choose another agent.`);
       },
       reopen: (task) => this.reopenForMessage(task),
       prepareWorktree: (task) => this.prepareChatWorktree(task),
@@ -721,7 +721,9 @@ export class TaskManagerService {
       subject: (detail, subject) => subjects.read(detail, subject),
       chatFacts: (chatId) => this.chatLinks.facts(chatId),
       preview: this.previewAgent,
-      chatTools: () => this.appSettings.agentsUseChats,
+      // An agent that reads in a process without the app's tools has none in a chat without a task, as in the Preview's.
+      chatTools: async (runtimeId, reads) => this.appSettings.agentsUseChats &&
+        (!reads || projectAgentExecutionSupport(await this.runtimeRegistry.require(runtimeId).capabilities(), 'PREVIEW_AGENT').supported),
       pauseAfter: (run) => chatPauseAfter(run)
     });
     this.turnChanges = new TurnChangeCounter({
@@ -3656,7 +3658,8 @@ export class TaskManagerService {
       if (task.kind !== 'NORMAL' || run?.status !== 'COMPLETED' || !source) throw new UserFacingError('A branch starts at a finished answer of a task.');
       await this.requireAvailableRepository(task.repositoryId);
       const branch = await this.store.createForkedAlternativeTask({
-        title: branchTitle(task.title, (await this.store.snapshot()).tasks.map((other) => other.title)), prompt: task.prompt, repositoryId: task.repositoryId, runtimeId: run.runtimeId,
+        title: branchTitle(task.title, (await this.store.snapshot()).tasks.map((other) => other.title)), prompt: taskGoal(task).trim() || task.title,
+        repositoryId: task.repositoryId, runtimeId: run.runtimeId,
         agentSettings: withoutConnection(run.requestedSettings), completionPolicy: task.completionPolicy, sourceTaskId: task.id, sourceRunId: run.id
       });
       await this.withQueuedTaskAction(branch.id, 'Making the branch', () => this.withRuntimeOperation(async () => {
@@ -3733,13 +3736,6 @@ export class TaskManagerService {
     const reopened = await this.store.transitionTask(task.id, toPhase, GUARDED_TRANSITION_REASON);
     this.events.emit({ type: 'task.updated', taskId: task.id, payload: reopened, at: new Date().toISOString() });
     return reopened;
-  }
-
-  async saveTaskPrompt(input: SaveTaskPromptRequest): Promise<void> {
-    return this.withTaskAction(input.taskId, 'Save task prompt', async () => {
-      await this.store.saveTaskPrompt(input);
-      this.events.emit({ type: 'task.updated', taskId: input.taskId, payload: {}, at: new Date().toISOString() });
-    });
   }
 
   async saveTaskReviewDraft(input: SaveTaskReviewDraftRequest): Promise<void> {
@@ -4248,6 +4244,8 @@ export class TaskManagerService {
     const promptRefinementShutdown = this.promptRefiner.beginShutdown();
     this.previewRecipeGenerator.shutdown();
     clearInterval(this.gitWatch);
+    const chatsShutdown = this.chats.close();
+    this.turnChanges.close();
     const downloadsShutdown = this.downloads?.shutdown() ?? Promise.resolve();
     const pendingInitialization = this.initWork;
     const pendingTaskActions = [...this.taskActionLocks.values()].map(
@@ -4261,7 +4259,7 @@ export class TaskManagerService {
       pendingTaskActions,
       pendingControlActions,
       pendingRuntimeLifecycle,
-      [...pendingRuntimeOperations, downloadsShutdown],
+      [...pendingRuntimeOperations, downloadsShutdown, chatsShutdown],
       promptRefinementShutdown
     )
       .finally(() => {

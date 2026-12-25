@@ -5,7 +5,7 @@ import type { SendChatMessageRequest } from '../../shared/chat';
 import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { createScriptedAgentRuntimeFixture, TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
-import { AgentProviderSessionMissingError } from '../agent/AgentRuntimeAdapter';
+import { AgentProviderSessionMissingError, type CreateAgentSession, type ForkAgentSession } from '../agent/AgentRuntimeAdapter';
 import { TaskManagerService } from './TaskManagerService';
 
 const scenarios = new TaskMonkiScenarioRegistry();
@@ -187,6 +187,29 @@ describe('a session that is gone', () => {
     const reviewPrompt = await s.runtimeStore.readArtifact(review.promptArtifactId);
     for (const said of ['Use French labels.', 'Only the Vienna warehouse.', 'Now add a filter.']) expect(reviewPrompt).toContain(said);
     expect(reviewPrompt).not.toContain('UNSENT');
+  }, TIMEOUT);
+
+  it('goes on in the agent’s own copy with its memory: no story, no attempt that failed, and nothing held', async () => {
+    const s = await running('Build a staff inventory page.');
+    await s.completeRun(s.run.id, 'Built.');
+    await s.waitForSnapshot((state) => Boolean(state.runs.find((run) => run.id === s.run.id)?.afterGitSnapshotId));
+    // An agent that allows exactly the files of one message copies its session for the next one's.
+    const forkSession = vi.fn((input: ForkAgentSession) => s.agent.createSession(input as unknown as CreateAgentSession));
+    Object.assign(s.agent, { forkSession });
+    vi.spyOn(s.agent, 'startTurn').mockRejectedValueOnce(new AgentProviderSessionMissingError('thread/fork', 'The permission scope changed.'));
+    const next = await s.send('Now add a filter.');
+    const later = await s.send('Then a test.', { delivery: 'AFTER_TURN' });
+    const read = await s.settled(next.id);
+    const run = (await s.store.getRun(read.runId!))!;
+    expect(forkSession).toHaveBeenCalledTimes(1);
+    expect(run.sessionId).not.toBe(s.run.sessionId);
+    expect(run.handover).toBeUndefined();
+    expect(s.agent.startedTurns.at(-1)!.prompt).toBe('Now add a filter.');
+    const detail = await s.detail();
+    expect(detail.runs.filter((item) => item.chatId === s.task.id).map((item) => item.status).sort()).toEqual(['COMPLETED', 'RUNNING']);
+    expect(detail.chats[0]!.pause).toBeUndefined();
+    await s.completeRun(run.id);
+    expect((await s.settled(later.id)).state).toBe('READ');
   }, TIMEOUT);
 });
 

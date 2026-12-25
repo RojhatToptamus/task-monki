@@ -1,4 +1,6 @@
-/** The OpenCode agent that Task Monki's reviews, refinements and Discourse run in: one that Task Monki adds. */
+import { CHAT_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
+
+/** The OpenCode agent that Task Monki's reviews, refinements, side chats and chats without a task run in: one that Task Monki adds. */
 export const OPENCODE_READ_ONLY_MODE = 'task-monki-read-only';
 /** OpenCode's own read-only agent, in which the Preview conversation runs: it can also ask the person. */
 export const OPENCODE_PREVIEW_MODE = 'plan';
@@ -41,10 +43,13 @@ const ASKING_RULES: readonly OpenCodePermissionRule[] = [
   ...rules('deny', ['subagent', 'execute', 'opencode_*', 'automation*', 'machine*', 'generate_*'])
 ];
 
-/** Nothing here asks: OpenCode ends a turn whose question is declined, and nobody answers one in these turns. */
+/**
+ * Nothing here asks: OpenCode ends a turn whose question is declined, and nobody answers one in these turns.
+ * A chat without a task has Task Monki's tools for other chats; no other of these turns gets one.
+ */
 const READ_ONLY_RULES: readonly OpenCodePermissionRule[] = [
   ...rules('deny', ['*']),
-  ...rules('allow', ['read', 'glob', 'grep', 'skill'])
+  ...rules('allow', ['read', 'glob', 'grep', 'skill', `${CHAT_CLIENT_TOOLS.mcpServerName}_*`])
 ];
 
 /** The person can answer in the Preview conversation: a question, a read outside the worktree, and Task Monki's own tools. */

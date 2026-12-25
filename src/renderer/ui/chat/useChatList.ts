@@ -3,7 +3,7 @@ import type { ChatListEntry } from '../../../shared/chat';
 import type { HostClient } from '../../api/hostClient';
 
 const READ_DELAY_MS = 250;
-const CHANGES = new Set(['chat.updated', 'run.state.updated', 'task.updated', 'interaction.updated', 'host.reconnected']);
+const CHANGES = new Set(['chat.updated', 'run.state.updated', 'task.updated', 'task.deleted', 'interaction.updated', 'host.reconnected']);
 
 /** The chats of This computer as the host lists them, read again a moment after something about one changed. */
 export function useChatList(client: HostClient | undefined, query = ''): ChatListEntry[] | undefined {

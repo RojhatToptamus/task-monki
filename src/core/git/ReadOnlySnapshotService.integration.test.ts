@@ -118,7 +118,7 @@ describe('ReadOnlySnapshotService', () => {
     expect(snapshot.omitted).toEqual([{ path: 'notes/untracked.md', reason: 'TOTAL_LIMIT_REACHED' }]);
   }, 30_000);
 
-  it('reuses an unchanged snapshot, replaces a stale one and keeps one per task', async () => {
+  it('reuses an unchanged snapshot, replaces a stale one, and takes no other away that an agent still reads', async () => {
     const { root, repository, live } = await taskWorktree();
     const snapshotRoot = path.join(root, 'snapshots');
     const snapshots = new ReadOnlySnapshotService({ root: snapshotRoot });
@@ -145,9 +145,13 @@ describe('ReadOnlySnapshotService', () => {
     }
     expect(await registeredUnder(repository, snapshotRoot)).toEqual([first.path]);
 
-    // Another thread of the same task replaces the task's snapshot.
+    // A second thread of the task leaves the first its files while an agent works there, and takes them away after.
+    const beside = await snapshots.prepare(taskId, randomUUID(), { worktreePath: live }, new Set([threadId]));
+    expect(await fs.readFile(path.join(first.path, 'unstaged.txt'), 'utf8')).toBe('changed again\n');
+    expect((await registeredUnder(repository, snapshotRoot)).sort()).toEqual([first.path, beside.path].sort());
     const otherThread = await snapshots.prepare(taskId, randomUUID(), { worktreePath: live });
     await expect(fs.access(first.path)).rejects.toThrow();
+    await expect(fs.access(beside.path)).rejects.toThrow();
     expect(await registeredUnder(repository, snapshotRoot)).toEqual([otherThread.path]);
 
     // Removing another thread's snapshot is a no-op; removing the owner's leaves no registration.
