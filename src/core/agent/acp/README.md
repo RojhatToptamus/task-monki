@@ -308,7 +308,7 @@ owns the remembered choice's scope and lifetime. Remembered rejection remains
 available when offered. Reserved Git/GitHub delivery commands,
 outside-worktree file scope, disabled-network requests, and execution requests
 that remain opaque after correlation fail closed. The user chooses among exact
-native choices under Ask for approval; no access mode ever automatically
+native choices where the access mode asks; no access mode ever automatically
 selects a remembered option. Task Monki never implements a provider grant by
 writing repository files or silently changing global configuration.
 Only `end_turn` completes a prompt successfully. `cancelled` interrupts it;
@@ -324,13 +324,14 @@ streams the whole turn into one message.
 ## Security and execution policy
 
 ACP does not attest an OS filesystem or network sandbox for the provider
-process. Claude and OpenCode therefore expose **Ask for approval** and
-**Full access**. Grok exposes **Ask for approval**, **Auto-accept edits**, and
-**Full access**. All run with `DANGER_FULL_ACCESS`, required network, and the user
-as reviewer. These policies control only responses to permission requests the
-provider sends: Ask for approval asks the user, Auto-accept edits chooses an
-exact `allow_once` only for verified in-worktree mutations, and Full access
-automatically chooses only an exact `allow_once`. Remembered options always
+process. Claude and OpenCode therefore expose `on-request` and `never`, which the
+app names **Can edit** and **Full access**. Grok exposes `on-request`,
+`auto-accept-edits` and `never`: **Asks first**, **Can edit** and **Full access**.
+All run with `DANGER_FULL_ACCESS`, required network, and the user as reviewer.
+These policies control only responses to permission requests the provider sends:
+`on-request` asks the user, `auto-accept-edits` chooses an exact `allow_once` only
+for verified in-worktree mutations, and `never` automatically chooses only an exact
+`allow_once`. Remembered options always
 require an explicit user choice and remain provider-owned. These modes do not
 claim process confinement.
 
@@ -369,7 +370,7 @@ Antigravity's own settings can turn its questions off in every mode
 (`toolPermission`, allow rules). `--cli_dir_name task-monki` gives its ACP server a
 settings folder without them, below the person's own, whose login and
 conversations it keeps. The person's deny rules are not read there either, so
-Antigravity offers **Ask for approval** alone. It runs tasks alone, on the login
+Antigravity offers `on-request` alone, as **Can edit**. It runs tasks alone, on the login
 that the person made in `agy`: `agy login --status` says whether there is one, and
 Task Monki starts no sign-in. It runs with
 `AGY_CLI_DISABLE_AUTO_UPDATE`, as Grok runs with `--no-auto-update`, and Settings shows
