@@ -3,9 +3,10 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR, codexCapabilities } from '../../core/agent/codex/codexCapabilities';
-import { EMPTY_REVIEW_DRAFT, REVIEW_REQUEST_ITEM_LIMIT, type AgentRuntimeState, type TaskDetailSnapshot } from '../../shared/contracts';
+import { EMPTY_REVIEW_DRAFT, REVIEW_REQUEST_ITEM_LIMIT, type AgentExecutionSettings, type AgentRuntimeState, type TaskDetailSnapshot } from '../../shared/contracts';
 import { mainChat } from '../../shared/chat';
 import type { PullRequestCheckLog } from '../../shared/pullRequestActions';
+import { CLAUDE_ID, claudeState, codexState } from '../../testSupport/agentCatalog';
 import { ChatPageHost, testChatHost, type TestChatHost } from '../../testSupport/chatTestKit';
 import { makeAgentItemRecord, makeChatMessage, makeChatRecords, makeGitSnapshotRecord, makeInteractionRequest, makeRunRecord, makeTaskRecord, TEST_NOW } from '../../testSupport/rendererRecords';
 import type { GitHostLinksBridge } from '../api/platform/platform';
@@ -515,6 +516,19 @@ describe('Start work', () => {
     render(<Page {...props} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start work' })); });
     expect(told(props)).toEqual([expect.objectContaining({ text: expect.stringContaining('acme/widgets#12') })]);
+  });
+
+  it('waits for the agent that the person chose in the chat, not for the task\'s own that is signed out', async () => {
+    const props = ready();
+    props.runtimeState = codexState('Sign in to Codex before starting a task.');
+    props.runtimes = [props.runtimeState, claudeState()];
+    const chosen = (settings?: AgentExecutionSettings) => makeChatRecords({
+      task: props.task!, chats: [{ ...mainChat(props.task!), ...(settings ? { settings } : {}) }]
+    }) as unknown as TaskDetailSnapshot;
+    const view = render(<Page {...props} detail={chosen()} />);
+    expect(start().disabled).toBe(true);
+    view.rerender(<Page {...props} detail={chosen({ runtimeId: CLAUDE_ID, model: 'opus' })} />);
+    expect(start().disabled).toBe(false);
   });
 
   it('is no step of a task that goes on from an answer in another chat: its chat is, which leads back to that one', () => {

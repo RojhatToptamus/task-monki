@@ -101,6 +101,12 @@ describe('the messages that wait above the field', () => {
     expect(field().value).toBe('Then format.');
   });
 
+  it('wait for the agent that works, also once another one is chosen for them', () => {
+    show(working({ chats: [{ ...mainChat(task), settings: { runtimeId: 'claude-agent-acp', model: 'opus' } }], chatMessages: [opened, later] }));
+    expect(screen.getByRole('button', { name: 'Model: Opus in Claude' })).toBeTruthy();
+    expect(screen.getByText('When Codex is done')).toBeTruthy();
+  });
+
   it('are taken back with Remove', async () => {
     const { writing } = show(working({ chatMessages: [opened, later] }));
     await click('Remove');
