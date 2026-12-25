@@ -624,7 +624,9 @@ In Progress:
 - A follow-up, a retry or a sent queued message answers once the host holds it
   (`SENDING`). Its turn then starts as the message's own work: the working line
   says **Starting…**, and the next message waits until the turn is there. A
-  start that fails marks the message failed, with Edit and Send.
+  start that is refused leaves the message above the composer, marked not sent,
+  with its cause, Retry, Edit and Remove. It stays there after the page is left
+  and until the person acts, whichever turns were loaded.
 - Persist drafts per task. Clear matching draft text only when its instruction is
   accepted; keep text when sending fails.
 - A native structured question from Codex, OpenCode, or an ACP form puts the exact active run

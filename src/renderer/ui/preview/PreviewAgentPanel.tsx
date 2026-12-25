@@ -136,7 +136,8 @@ export function PreviewAgentPanel({ agent, selection, onSelectionChange, proposa
         above: (
           <>
             <MessageQueue
-              items={pending.map((item) => ({ id: item.id, text: item.text, detail: item.detail, held: item.status !== 'QUEUED' }))}
+              items={pending.map((item) => ({ id: item.id, text: item.text, held: item.status !== 'QUEUED',
+                ...(item.status === 'FAILED' ? { error: item.detail ?? 'The message was not sent.' } : { detail: item.detail }) }))}
               editingId={editing?.id}
               disabled={busy || !!editing}
               continueDisabledReason={disabledReason ?? (active ? 'Wait for the current response.' : undefined)}

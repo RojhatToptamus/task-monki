@@ -89,6 +89,7 @@ function windowDetail(
     ...runs.flatMap((run) => [run.beforeGitSnapshotId, run.afterGitSnapshotId]),
     review?.reviewedGitSnapshotId
   ].filter(Boolean));
+  const taskRunIds = new Set(snapshot.runs.map((run) => run.id));
   const ofRun = <T extends { runId?: string | null }>(records: T[]) => records.filter((record) => !record.runId || runIds.has(record.runId));
   const ofSession = <T extends { sessionId?: string | null }>(records: T[]) =>
     records.filter((record) => !record.sessionId || sessionIds.has(record.sessionId));
@@ -116,10 +117,11 @@ function windowDetail(
     agentSubagentObservations: ofSession(snapshot.agentSubagentObservations),
     interactionRequests: ofRun(snapshot.interactionRequests),
     artifacts: ofRun(snapshot.artifacts),
-    // An instruction belongs to the run it started. One not started yet is the task's queue, and
-    // one that answered a review is a round of it: every page holds both.
+    // An instruction belongs to the page of the run that carries it. One no run carries (queued, or
+    // naming the run it is still being sent for or was refused before), and one that answered a
+    // review, belong to the task: every page holds them.
     taskInstructions: snapshot.taskInstructions.filter((instruction) =>
-      !instruction.runId || runIds.has(instruction.runId) || instruction.reviewRequest !== undefined
+      !instruction.runId || !taskRunIds.has(instruction.runId) || runIds.has(instruction.runId) || instruction.reviewRequest !== undefined
     ),
     gitSnapshots: snapshot.gitSnapshots.filter((git) => snapshotIds.has(git.id) || git === latestGitSnapshot),
     events

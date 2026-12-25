@@ -516,6 +516,7 @@ export function AgentSession(props: AgentSessionProps) {
             const withheld = !item.text && Boolean(author);
             return { id: item.id, text: withheld ? `Message from ${author}` : item.text, ...(withheld ? { withheld } : {}),
               detail: item.attachmentIds?.map((id) => props.attachments.find((file) => file.id === id)?.displayName).filter(Boolean).join(', '), held: item.status !== 'QUEUED',
+              ...(item.status === 'FAILED' ? { error: item.detail ?? 'The message was not sent.' } : {}),
               editable: props.canEditQueued?.(item) ?? true, sendable: props.canSendQueued?.(item) ?? true,
               ...(author && !withheld ? { author } : {}), ...(waiting ? { waiting } : {}) };
           }),

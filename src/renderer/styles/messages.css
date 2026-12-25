@@ -322,4 +322,4 @@
 
 /* A slot another row's action uses, kept so the actions line up down the queue. */
 .tm-queue__slot { visibility: hidden; }
-.tm-queue__error { color: var(--blocked-ink); }
+.tm-queue__error { color: var(--blocked-ink); white-space: normal; }
