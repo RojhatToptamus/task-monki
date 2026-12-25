@@ -216,7 +216,8 @@ export class ChatTurns implements ChatTurnPort {
     await this.options.assertAgent(runtimeId);
     const { iteration, worktree } = talk ? await this.options.prepareRepository(task) : await this.options.prepareWorktree(task);
     if (stopped()) throw new ChatStartDeferred({ cause: 'STOPPED' });
-    const formerRuntimeId = task.runtimeId;
+    // The agent of the last turn: a start that failed can have named the new one on the task already.
+    const formerRuntimeId = last?.runtimeId ?? task.runtimeId;
     // The task's agent is the one its chat is with; reviews and the board read it from the task.
     // A chat without a task only reads; what it may do once it is a task stays the person's choice.
     task = await this.options.store.setTaskAgent(task.id, runtimeId, withoutConnection(talk ? this.settings(task, chat, message, last, false) : settings));
