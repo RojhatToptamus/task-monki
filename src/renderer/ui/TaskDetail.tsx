@@ -414,24 +414,6 @@ type DeliveryKey = 'sync' | 'push' | 'pull' | 'base' | 'fix' | 'rerun' | 'ready'
 
 export type DetailTab = 'agent' | 'overview' | 'review' | 'preview' | 'debug' | 'requests';
 
-
-export function focusRequestedActivityHistory(
-  tab: DetailTab,
-  requested: { current: boolean },
-  target: Pick<HTMLElement, 'focus'> | null
-): boolean {
-  if (tab !== 'debug' || !requested.current) {
-    return false;
-  }
-  requested.current = false;
-  if (!target) {
-    return false;
-  }
-  target.focus();
-  return true;
-}
-
-
 export function TaskDetail(props: TaskDetailProps) {
   const {
     task,
@@ -618,8 +600,7 @@ export function TaskDetail(props: TaskDetailProps) {
     detailRootRef.current?.querySelector<HTMLElement>('.tm-slot__headline')?.focus({ preventScroll: true });
   });
   const bodyRef = useRef<HTMLDivElement>(null);
-  const debugActivityRef = useRef<HTMLElement>(null);
-  const focusActivityHistoryRef = useRef(false);
+  const [wholeHistory, setWholeHistory] = useState(false);
   const repositoryContextId = useId();
   const requestsReasonId = useId();
   const taskDetailModalOpen = Boolean(
@@ -750,16 +731,9 @@ export function TaskDetail(props: TaskDetailProps) {
     [props.onModalOpenChange]
   );
 
-  useLayoutEffect(() => {
-    focusRequestedActivityHistory(
-      tab,
-      focusActivityHistoryRef,
-      debugActivityRef.current
-    );
-  }, [tab]);
-
   useEffect(() => {
     setExistingWorkModal(undefined);
+    setWholeHistory(false);
     setReviewStartPending(false);
     endAskThread();
     setAskDraft('');
@@ -850,8 +824,8 @@ export function TaskDetail(props: TaskDetailProps) {
     [task, props.events, props.runs, props.previewAgent?.runs, provider]
   );
   const overviewActivity = useMemo(
-    () => taskActivityLedger && projectOverviewTaskActivity(taskActivityLedger),
-    [taskActivityLedger]
+    () => taskActivityLedger && projectOverviewTaskActivity(taskActivityLedger, wholeHistory ? { limit: Infinity } : {}),
+    [taskActivityLedger, wholeHistory]
   );
   const debugActivity = useMemo(
     () => taskActivityLedger && projectDebugTaskActivity(taskActivityLedger),
@@ -2612,10 +2586,8 @@ export function TaskDetail(props: TaskDetailProps) {
                 view={overviewActivity}
                 variant="overview"
                 {...(team ? { nameOf: named } : {})}
-                onViewAll={readable ? () => {
-                  focusActivityHistoryRef.current = true;
-                  setTab('debug');
-                } : undefined}
+                whole={wholeHistory}
+                onToggleWhole={wholeHistory || overviewActivity.hiddenCount > 0 ? () => setWholeHistory((shown) => !shown) : undefined}
               />
             </div>
           </div>
@@ -2885,7 +2857,6 @@ export function TaskDetail(props: TaskDetailProps) {
               view={debugActivity}
               variant="debug"
               rawEvents={props.events}
-              rootRef={debugActivityRef}
               {...(team ? { nameOf: named } : {})}
             />
             <TaskHealthFindings findings={task.projection.findings} />

@@ -56,7 +56,7 @@ describe('Activity Timeline timestamp formatting', () => {
     const html = renderToStaticMarkup(
       <TaskActivityPanel
         variant="overview"
-        onViewAll={() => {}}
+        onToggleWhole={() => {}}
         view={{
           hiddenCount: 2,
           totalCount: 4,

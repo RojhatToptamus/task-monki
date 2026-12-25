@@ -141,7 +141,7 @@ describe('task card view model', () => {
     });
   });
 
-  it('keeps a failed run\'s recorded reason as reported context, never the latest task event', () => {
+  it('quotes an ending as the agent\'s only where the agent reported it, and never the latest task event', () => {
     const task = createTask({
       currentRunId: 'run-1',
       projection: {
@@ -152,13 +152,13 @@ describe('task card view model', () => {
       workflowPhase: 'IN_PROGRESS'
     });
 
-    // The provider's message is attributed context, never Task Monki's own detail.
-    expect(describeRunFailureBanner(task, { id: 'run-1', terminalReason: 'Codex exited before the turn finished' }))
-      .toEqual({
-        status: 'FAILED',
-        title: 'Run failed',
-        reportedReason: 'Codex exited before the turn finished.'
-      });
+    expect(describeRunFailureBanner(task, { id: 'run-1', terminalReason: 'Usage limit reached', providerTerminalSource: 'TURN_COMPLETED_NOTIFICATION' }))
+      .toEqual({ status: 'FAILED', title: 'Run failed', reportedReason: 'Usage limit reached.' });
+    // Task Monki's own reason is its own detail.
+    expect(describeRunFailureBanner(task, { id: 'run-1', terminalReason: 'Task Monki closed before the agent finished.' }))
+      .toEqual({ status: 'FAILED', title: 'Run failed', detail: 'Task Monki closed before the agent finished.' });
+    expect(describeRunFailureBanner(task, { id: 'run-1', terminalReason: 'Codex stopped unexpectedly.', providerTerminalSource: 'PROVIDER_PROCESS_LOSS' }))
+      .toEqual({ status: 'FAILED', title: 'Run failed', detail: 'Codex stopped unexpectedly.' });
     // Neither an older run's reason nor the latest unrelated task event explains this failure.
     const unrelated = describeRunFailureBanner(task, { id: 'run-0', terminalReason: 'Old failure' });
     expect(unrelated?.reportedReason).toBeUndefined();
@@ -212,9 +212,10 @@ describe('task card view model', () => {
         { ...task, currentRunId: 'run-1' },
         { id: 'run-1', terminalReason: 'stdio transport closed' }
       )
-    ).toMatchObject({
-      detail: expect.stringMatching(/may not have finished/),
-      reportedReason: 'stdio transport closed.'
+    ).toEqual({
+      status: 'RECOVERY_REQUIRED',
+      title: 'Connection lost',
+      detail: 'stdio transport closed. The agent may not have finished. Check its changes before you continue.'
     });
   });
 

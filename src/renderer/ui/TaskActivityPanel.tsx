@@ -1,4 +1,4 @@
-import { createContext, useContext, type Ref } from 'react';
+import { createContext, useContext } from 'react';
 import type { DomainEvent } from '../../shared/contracts';
 import type {
   TaskActivityEvidence,
@@ -16,8 +16,10 @@ interface TaskActivityPanelProps {
   view: TaskActivityViewModel;
   variant: 'overview' | 'debug';
   rawEvents?: DomainEvent[];
-  onViewAll?: () => void;
-  rootRef?: Ref<HTMLElement>;
+  /** The Overview shows every entry, not the latest alone. */
+  whole?: boolean;
+  /** Given while there is more, or less, to show. */
+  onToggleWhole?: (() => void) | undefined;
   /** Names the person an entry was, where the page knows people: a Runner task's, "You" for the reader. */
   nameOf?: PersonNamer;
 }
@@ -28,15 +30,15 @@ export function TaskActivityPanel({
   view,
   variant,
   rawEvents = [],
-  onViewAll,
-  rootRef,
+  whole = false,
+  onToggleWhole,
   nameOf
 }: TaskActivityPanelProps) {
   return (
     <PersonNames.Provider value={nameOf}>
       {variant === 'overview'
-        ? <OverviewTaskActivity view={view} onViewAll={onViewAll} />
-        : <DebugTaskActivity view={view} rawEvents={rawEvents} rootRef={rootRef} />}
+        ? <OverviewTaskActivity view={view} whole={whole} onToggleWhole={onToggleWhole} />
+        : <DebugTaskActivity view={view} rawEvents={rawEvents} />}
     </PersonNames.Provider>
   );
 }
@@ -48,17 +50,19 @@ function Actor({ item, className }: { item: TaskActivityItem; className: string 
 }
 
 /**
- * The Overview's History: the latest consequential entries, in order, each as
+ * The Overview's History: the latest consequential entries, or all of them, in order, each as
  * what happened, when, and who recorded it, with the date stated once per day.
  * The evidence behind each entry, and the raw audit, stay in the full ledger in
  * Debug, so the Overview never repeats what its Now panel already says.
  */
 function OverviewTaskActivity({
   view,
-  onViewAll
+  whole,
+  onToggleWhole
 }: {
   view: TaskActivityViewModel;
-  onViewAll?: () => void;
+  whole: boolean;
+  onToggleWhole?: (() => void) | undefined;
 }) {
   if (!view.items.length) {
     return null;
@@ -69,9 +73,9 @@ function OverviewTaskActivity({
       inset
       className="tm-taskactivity-panel tm-taskactivity-panel--overview"
       aside={
-        onViewAll ? (
-          <button type="button" className="tm-osection__link" onClick={onViewAll}>
-            Full history
+        onToggleWhole ? (
+          <button type="button" className="tm-osection__link" aria-expanded={whole} onClick={onToggleWhole}>
+            {whole ? 'Show less' : 'Full history'}
           </button>
         ) : undefined
       }
@@ -112,17 +116,13 @@ function OverviewHistoryDays({ items }: { items: TaskActivityItem[] }) {
 
 function DebugTaskActivity({
   view,
-  rawEvents,
-  rootRef
+  rawEvents
 }: {
   view: TaskActivityViewModel;
   rawEvents: DomainEvent[];
-  rootRef?: Ref<HTMLElement>;
 }) {
   return (
     <section
-      ref={rootRef}
-      tabIndex={rootRef ? -1 : undefined}
       className="card card--activity tm-taskactivity-panel tm-taskactivity-panel--debug"
       aria-label="Task activity"
     >

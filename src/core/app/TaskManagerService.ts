@@ -1966,8 +1966,11 @@ export class TaskManagerService {
       const entries = await listGitWorktrees(repository.path);
       const gitCommonDir = await realpath(path.resolve(repository.path,
         (await git(repository.path, ['rev-parse', '--git-common-dir'])).trim()));
+      // A task's own worktree is no checkout to import: the task is there already.
+      const taskRoot = await realpath(this.worktrees.getRootDir()).catch(() => this.worktrees.getRootDir());
       const result: ExistingWorktree[] = [];
       for (const entry of entries) {
+        if (path.dirname(path.resolve(entry.path)) === taskRoot) continue;
         try {
           if (entry.bare || entry.detached || !entry.branch) throw new Error('Select a checkout on a named branch.');
           if (entry.locked || entry.prunable) throw new Error('Git has this checkout locked or cannot find it.');
