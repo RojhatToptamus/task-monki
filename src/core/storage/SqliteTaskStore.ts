@@ -4213,7 +4213,7 @@ export class SqliteTaskStore {
       return undefined;
     }
     if (
-      existing.kind !== 'NORMAL' ||
+      existing.kind === 'DESIGN' ||
       existing.creationRequestFingerprint !== metadata.fingerprint
     ) {
       throw new TaskCreationRequestError(
