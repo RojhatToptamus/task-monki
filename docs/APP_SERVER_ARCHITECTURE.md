@@ -1,6 +1,6 @@
 # Codex App Server Architecture
 
-Date: 2026-08-29
+Date: 2026-12-25
 
 This document describes the Codex runtime adapter. The provider-neutral runtime
 registry and cross-runtime invariants live in
@@ -34,7 +34,8 @@ interaction that was never created.
 
 ## Process topology
 
-Task Monki uses one Codex App Server process per running app process.
+Task Monki uses one Codex App Server process for the person's own login and one for
+each connected account (Runtime resolution, below).
 
 ```mermaid
 flowchart LR
@@ -57,7 +58,7 @@ flowchart LR
 Reasons:
 
 - App Server already supports many provider threads.
-- Authentication and model catalog are process-wide.
+- Authentication and model catalog belong to a process, so each account has its own.
 - Per-turn working directory, sandbox, approval, network, model, and reasoning
   settings keep task execution scoped.
 - One process makes request correlation and recovery easier.
@@ -88,12 +89,13 @@ observations, artifacts, and journal metadata.
   - A named saved filter containing repository IDs, workflow phases, and a
     presentation color. It does not contain task membership or workflow truth.
 - `RunRecord`
-  - One implementation, follow-up, retry, review, or provider-origin child run.
-    Fork alternatives are represented as a new `Task` with its own
-    implementation run, not as a run inside the source task.
+  - One turn: of a chat (`chatId`), a review, a Design, or a provider-origin child
+    run. A branch from an answer is a new `Task` with its own runs, not a run inside
+    the source task.
 - `AgentSessionRecord`
-  - Provider thread/session metadata. Primary sessions are used for
-    implementation-side work. Review sessions use `role: "REVIEW"`.
+  - Provider thread/session metadata. Primary sessions belong to the task's main
+    chat. Side chats, the Preview's chat and reviews use `SIDE`, `PREVIEW` and
+    `REVIEW`.
 - `AgentServerInstance`
   - Codex App Server process state, runtime version, schema hash, and status.
 - `AgentProtocolJournal`
@@ -145,7 +147,9 @@ The adapter must:
 - discover account, models, supported reasoning efforts, and settings;
 - create, attach, and read provider sessions;
 - map native thread fork only through the optional session-fork operation;
-- start implementation, follow-up, retry, and shared read-only turns;
+- start the turns of chats, Designs, and shared read-only turns;
+- give a message to the running turn, and report which message Codex read;
+- list the skills that a message can call;
 - correlate provider thread IDs, turn IDs, item IDs, and request IDs;
 - materialize useful provider events into Task Monki records;
 - keep structurally redacted protocol traffic in the journal;
@@ -202,11 +206,11 @@ directory also include those companion tools. Thread configuration preserves tha
 With scoped filesystem access, shell discovery such as `command -v node` can
 fail even when Codex permits a command that invokes Node. Tool verification must
 observe the actual command result, not infer availability from that lookup.
-Shared read-only turns (agent reviews, reviewer and side questions, prompt
-refinement and Preview recipe generation) additionally isolate home
-and XDG configuration inside their working directory. Their task checkout roots,
-including a side question's read-only snapshot, which is a registered worktree
-of the same repository, get the validated common Git directory read-only;
+Shared read-only turns (agent reviews, prompt refinement and Preview recipe
+generation) additionally isolate home
+and XDG configuration inside their working directory. Their task checkout roots
+get the validated common Git directory read-only, and so does the read-only copy
+that a side chat reads, which is a registered worktree of the same repository;
 implementation sessions retain their ordinary home environment so
 unrelated developer tools keep working. This avoids macOS `xcrun` cache
 failures and out-of-sandbox Git metadata access without adding writable roots.
@@ -224,8 +228,8 @@ Multi-agent V1/V2 and memories are disabled in both configurations. Runtime
 discovery proves the custom-profile surface with a disposable ephemeral thread
 before selecting a Codex binary.
 
-Review, Ask, prompt refinement, and the Preview agent use Task Monki's
-read-only policy.
+Reviews, side chats, chats without a task, prompt refinement, and the Preview agent
+use Task Monki's read-only policy.
 A Full access implementation selection does not make a review unrestricted.
 The review uses the isolated read-only profile plus the validated Git common directory.
 
@@ -237,16 +241,16 @@ Attachment reads need no separate permission escalation or path expansion flow.
 Before each read-only thread starts or resumes, the adapter finds each enabled
 MCP server and disables it in that thread. If discovery fails, the turn does not start.
 
-Codex review, Ask, prompt refinement, and Preview agent turns use ordinary
+Codex reviews, prompt refinement, and the turns of every chat use ordinary
 `turn/start` requests.
 The adapter does not expose separate review or refinement workflow methods.
-For review, Ask, and prompt refinement, `AgentOrchestrator` records
-repository state before delivery. It compares that state after terminal output
-and fails a changed or unreadable turn. Task Monki leaves detected repository
-changes in place as evidence. Preview agent turns run in the task worktree as
-a detached `PREVIEW` session with plan-mode developer instructions and the
-`inspect_preview` and `propose_preview_configuration` dynamic tools; proposals
-reach the project only through the reviewed draft.
+For reviews, side chats, the Preview's chat and prompt refinement,
+`AgentOrchestrator` records repository state before delivery. It compares that state
+after terminal output and fails a changed or unreadable turn. Task Monki leaves
+detected repository changes in place as evidence. Turns of the Preview's chat run in
+a read-only copy of the worktree with the `inspect_preview` and
+`propose_preview_configuration` dynamic tools; proposals reach the project only
+through the reviewed draft.
 
 An empty local Codex session can bind its first exact attachment scope before
 the first provider prompt. The store permits this only before materialization
@@ -294,19 +298,42 @@ transport resource limits are Task Monki responsibilities, not provider
 capabilities. They are defined in the attachment lifecycle document rather
 than inferred from Codex events.
 
+## Chats
+
+`docs/workflows/CHAT.md` describes chats for every runtime. This section holds what
+is Codex's own.
+
+- **Standing rules.** `thread/start`, `thread/resume` and `thread/fork` carry the
+  session's standing rules as `developerInstructions`. A message goes as its own
+  words.
+- **A message during a turn.** `turn/steer` takes the message under its Task Monki id
+  (`clientUserMessageId`). When Codex records a user message with that id, the
+  adapter emits `chat.message.read`: Codex read it. The Preview's chat takes no
+  message during a turn.
+- **Copies.** `thread/fork` with `lastTurnId` copies a thread as it was after any
+  finished turn. A side chat, a branch and going back use it. The source thread
+  stays loaded and goes on.
+- **Commands.** `/` lists the skills that `skills/list` finds for the session's
+  folder. Codex calls one by its name after a `$`.
+- **Tools.** A main chat gets the tools between chats as dynamic tools while the
+  person allows them (`CHAT_CLIENT_TOOLS`). The Preview's chat and Designs get
+  their own set. A side chat gets none.
+- **Stop.** An interrupt that Codex does not confirm ends the App Server at a
+  deadline. **End it** in the chat ends the App Server at once, and every turn on that
+  account ends with it.
+
 ## Turn modes
 
 - `IMPLEMENTATION`
-  - First coding run for a task.
+  - First turn of a task's main chat.
 - `FOLLOW_UP`
-  - A new turn in the current task and worktree. This includes ordinary
-    post-success follow-up, requested review changes, and explicit continuation
-    of unfinished work. User-facing activity derives the correct action from
-    the source run outcome rather than presenting every turn as a follow-up.
-- `RETRY`
-  - Another attempt at the authoritative original implementation goal after an
-    unsuccessful outcome. It reuses current state when safe, inspects Git and
-    external outcomes, and does not imply a clean worktree reset.
+  - Every later turn of that chat, a review request included.
+- `ANALYSIS`
+  - Turn of a chat without a task. It only reads.
+- `SIDE_QUESTION` and `PREVIEW`
+  - Turns of a side chat and of the Preview's chat. They read a copy.
+- `DESIGN`
+  - Turn of a Design.
 - `REVIEW`
   - Detached read-only quality gate. It inspects the current diff and stores
     `projection.agentReview`.
@@ -318,15 +345,6 @@ message recipients can be roots or siblings; later messages retain known
 lineage. Observations cannot change an app-owned session's role. A child's
 spawning run remains historical when a new App Server observes its status.
 
-Fork alternatives are intentionally not a `RunRecord.mode`. They are created by
-Task Monki as a new task with a separate worktree, branch, iteration, fresh
-provider session, and implementation run. The source task stores the alternative
-task id, and the alternative stores its source task/run ids for traceability.
-After creation, workflow and delivery actions on either task are independent.
-If worktree or run startup fails after the alternative task is stored, Task
-Monki leaves the alternative visible and blocked rather than silently hiding the
-partial candidate.
-
 Read `docs/workflows/AGENT_REVIEW_WORKFLOW_LIFECYCLE.md` before changing review
 mode or follow-up behavior.
 
@@ -334,7 +352,7 @@ mode or follow-up behavior.
 
 Preview execution is a separate Task Monki-owned domain. It is not an agent run
 mode, workflow transition, or provider-evidence stream. When a recipe is
-missing, Task Monki can use one transient shared read-only agent turn to propose
+missing, the Preview's chat can propose
 YAML. The provider output does not become Preview evidence and does not change
 Preview authority. The Preview manager, graph, native
 launcher, managed OCI and Compose runtimes, encrypted vault, loopback gateway,
@@ -444,6 +462,7 @@ and development hosts receive the same SQLite-backed `AppSettingsStore` from
 - first-launch setup completion;
 - default implementation, prompt-refinement, Preview-generation, and review models;
 - selected repository ID for the new-task default;
+- how many agents work at once, whether agents use other chats, and notifications;
 - automatic installation of a downloaded desktop update on normal quit;
 - Codex external tool modes for web search, MCP servers, and apps;
 - the external executable path preference for Git;
@@ -517,13 +536,12 @@ Codex protocol detail:
   is required for typed mid-turn questions. Task Monki's runtime capability
   catalog continues to report user-input requests as experimental; enabling
   the protocol family does not make unknown experimental requests supported.
-- Implementation, follow-up, and retry turns select Codex's interactive `plan`
+- The turns of every chat select Codex's interactive `plan`
   collaboration preset on `turn/start` because that is
-  the native surface that exposes `request_user_input`, while explicit
-  developer instructions keep the turn in implementation mode with normal file
-  and command work. The profile instructions of a Design or Preview run travel in
-  the same field. Shared read-only turns use the ordinary turn protocol
-  without interactive implementation controls.
+  the native surface that exposes `request_user_input`. Explicit developer
+  instructions say that the turn may work, or that it may read and has to answer.
+  The profile instructions of a Design run travel in the same field. Shared
+  read-only turns use the ordinary turn protocol without interactive controls.
 - `turn/start` has a first-class `effort` field.
 - `thread/start`, `thread/resume`, and `thread/fork` do not; they must pass
   `model_reasoning_effort` through the request `config` object.
@@ -556,8 +574,7 @@ Codex protocol detail:
   thread and turn settings as other ordinary Codex turns.
 - Prompt refinement requests `ephemeral: true`. The adapter checks the returned
   flag before it sends a prompt. These disposable threads do not retain Codex
-  rollout history. Tasks, Designs, Preview conversations, reviews, and questions in
-  Ask keep persistent threads.
+  rollout history. Chats, Designs and reviews keep persistent threads.
   Ephemeral threads retain the same model, permissions, and cancellation rules.
 
 Disposable turns still use Task Monki's runtime records during execution.
@@ -646,6 +663,13 @@ that loss sweep are diagnostic-only and do not recursively invoke notification
 recovery; a new application/runtime supervisor must reconcile the durable
 records later. Thus a dropped terminal write cannot leave a reusable provider
 generation silently running behind a local `RUNNING` record.
+
+A turn whose App Server ended gets one chance to be found. The next App Server
+resumes the thread and adopts a running turn or finalizes an ended one. For every
+other turn the adapter emits `TURN_LOST_EVENT`, and `AgentOrchestrator` ends the run
+as failed with the reason. A turn that no new App Server looked for, because the
+restarts are used up, stays `RECOVERY_REQUIRED` until the person presses Stop or the
+app starts again.
 
 Intentional shutdown uses the same serialized runtime-loss settlement before it
 returns. On application startup, active runs and actionable interactions are

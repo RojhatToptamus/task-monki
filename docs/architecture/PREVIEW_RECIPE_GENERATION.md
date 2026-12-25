@@ -1,59 +1,51 @@
 # Preview agent
 
-The Preview agent is a conversation in a task's Preview tab. It reads the task
-worktree, the configuration file, the runs and their logs, answers questions
+The Preview agent works in a chat of the task's Preview tab. It reads a copy of the
+task's worktree, the configuration file, the runs and their logs, answers questions
 about the preview, explains failures, and proposes `preview.yaml` changes. Its app-owned tools
 only inspect and propose: the person reviews, saves, and separately approves
 execution. Provider restrictions and their limits are described below. Previewhost remains
 the parser and runtime owner.
 
-## Conversation ownership
+## The chat
 
-A Preview conversation is an agent session with role `PREVIEW` on the task's
-current worktree. Each turn is a run with mode `PREVIEW`, purpose
-`TASK_PREVIEW`, and instruction profile `PREVIEW`. The session, runs, items,
-questions and messages belong to the task, but they are detached from its
-workflow: a Preview run never becomes the task's current run, never moves the
-workflow phase, and never binds the task's current session. The renderer splits
-them out of the Agent tab (`partitionPreviewAgentRecords`) and renders them in
-the Preview panel with the same turn, step, question and queue components.
+The Preview's chat has kind `PREVIEW`, one for each task or repository Design.
+`docs/workflows/CHAT.md` describes its messages, pauses, Stop and what a restart does.
+`PreviewAgent` adds only what is the Preview's own: its standing rules, its default
+settings, one block of preview state after each message, and its tools. This chat
+differs from a side chat in three points:
 
-A repository-backed Design has the same conversation on its own workspace. It
+- Its agent may ask the person before it reads a folder outside the copy.
+- A message never joins a running turn.
+- It never begins as a copy of the main session.
+
+Its session has role `PREVIEW`, and its runs have mode `PREVIEW` and purpose
+`TASK_PREVIEW`. They are detached from the task's workflow: a Preview run never becomes
+the task's current run, never moves the workflow phase, and never binds the task's
+current session. The renderer keeps them out of the main chat
+(`partitionAgentRecords`) and shows them with the chat's shared parts.
+
+A repository-backed Design has the same chat on its own workspace. It
 drafts the `preview.yaml` that the queued Design brief waits for. Its Preview runs
 are the only non-`DESIGN` runs a Design owns. They never become Design turns, bind
 the Design's current run or session, or appear in the Design conversation. The
-Design detail projects them separately as `previewAgent`. Messages are refused
-while a Design turn runs, and an active Preview turn blocks archiving. Saving a
+Design detail projects them separately as `previewAgent`. Saving a
 proposal also accepts the resulting workspace change, so the brief continues to
 the application-selection step.
 
-The conversation is keyed by runtime and model. The panel offers the full model
-catalog of the enabled runtimes; the Settings default (**Models → Preview
-agent**) is the starting selection. Choosing another runtime or model starts
-another session; earlier sessions stay in history. The selection is fixed while
-a turn runs. After relaunch, the last requested model remains selected even
-before the provider catalog loads; missing catalog entries never select a different model.
+The first turn uses the default from Settings (**Models → Preview agent**), and the
+person can choose another agent or model in the chat. Another agent starts another
+session with the chat's story. Settings refuses an agent that cannot run the Preview
+agent, or a model that its runtime would silently replace.
 
-`PreviewAgentCoordinator` owns the conversation. Messages are durable
-`TaskInstruction` records with `role: 'PREVIEW'`. A message sent while the agent
-is idle starts a turn at once (`FOLLOW_UP`, `SENDING` → `SUBMITTED` with its run
-id). A message sent during a turn waits in the queue (`QUEUE`, `QUEUED`) behind
-the active run and is sent when that run completes in the same session. Stop
-interrupts the run and holds the queue; a held or failed message is sent again
-by its id. Task Monki restarts hold queued messages like the task queue does.
-Messages are refused while a run that can write the worktree is active (the
-task's agent or a Design turn), because the turn's repository comparison would
-fail; a queued message is held instead of starting beside one. A runtime that
-was disabled or left the surface's boundary holds the queue at the next send.
-In the browser development server the Preview agent is unavailable: its folder
+The chat reads its own copy of the worktree, so it works beside the task's agent and
+beside a Design turn. A runtime that is turned off leaves the message not sent, with the
+reason. In the browser development server the Preview agent is unavailable: its folder
 requests need an escalatable approval policy that server refuses.
-Removing or editing a queued message uses the shared instruction editing.
 
-Each turn's prompt is the person's message followed by one line of preview
-state (`buildPreviewAgentTurnPrompt`); the agent's permanent instructions are
-`PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS`. Codex receives them as plan-mode
-developer instructions, ACP agents as a prompt prefix. Turns use each provider's read-only policy, with command and
-file-change approvals rejected. A read outside the worktree that the provider
+The permanent instructions are `PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS`, which go into a
+session once as its standing rules. Turns use each provider's read-only policy, with command and
+file-change approvals rejected. A read outside the copy that the provider
 asks about becomes an explicit read-only permission request for the exact folder
 or file; a file qualifies only when its folder would. Home directories, their
 ancestors, hidden folders (such as `~/.ssh` or `~/.codex`), application data
@@ -68,16 +60,14 @@ tools, allow reads and questions, and ask before external paths. Its
 process is not confined and keeps provider network access. Claude ACP uses plan
 mode. In live qualification it read a file outside the worktree without a
 permission request, so only the instructions limit those reads. Plan mode
-provides no OS sandbox or offline guarantee. The
-exact model selected must resolve or the message is refused before a record
-is written.
+provides no OS sandbox or offline guarantee.
 
 Before proposing a backend connection, the agent asks whether to use an external URL or a local backend repository, unless the person has already chosen. Project examples, a running port and earlier runs do not decide that preference. External services do not provide process logs; Preview-managed services do. The agent reads project facts before asking and keeps questions and summaries short.
 
 Questions use each runtime's native structured question tool (Codex
 `request_user_input`, ACP form elicitation). They arrive as
-`USER_INPUT` interaction requests and are answered through the shared
-`InteractionPanel` inside the Preview panel; a pending question opens the panel.
+`USER_INPUT` interaction requests and are answered in the chat; a pending question
+opens the panel.
 
 ## App-owned tools
 
@@ -99,19 +89,19 @@ one-time choice.
   requirements dialog before execution approval. `what: "logs"` returns
   the last lines of a run's output, optionally for one service. Logs are
   Previewhost's redacted output; file contents are not repeated because the
-  agent reads the worktree directly.
+  agent reads its copy of the worktree directly.
 - `propose_preview_configuration` submits a complete `preview.yaml` with a
   summary and notes. `PreviewRecipeGenerationService.propose` validates it and
   returns the exact problems when it is rejected, so the agent repairs and
   resubmits in the same turn. A valid proposal becomes the task's draft and the
   renderer opens it in Configuration with a diff.
 
-The agent reads the task worktree with its normal file tools, under the same
-read-only boundary as the task agent's analysis runs. The instructions forbid
+The agent reads the copy with its normal file tools, under the same
+read-only boundary as a side chat. The instructions forbid
 reading `.env` files and credential files; configuration values that are secret
 are always written as secret references. These file-reading instructions are
-not a filesystem access control: the provider can read files in its analysis
-scope. Task Monki does not supply stored secret values to its Preview tools.
+not a filesystem access control: the provider can read every file in the
+copy. Task Monki does not supply stored secret values to its Preview tools.
 
 ## Validation and acceptance
 
@@ -133,13 +123,18 @@ appeared or changed since the proposal refuses the save. Acceptance never
 approves or starts the application. Discarding, task deletion and shutdown drop
 the draft.
 
-Preview turns use the existing repository-integrity comparison before proposals are accepted and after the turn ends. A changed or unverifiable worktree fails the analysis, discards its proposal, and holds queued messages. Changes remain in place for inspection. This detects persistent repository changes; it does not provide filesystem confinement or undo external effects. Saving a proposal waits for the active turn to finish and rechecks the repository baseline.
+The copy must be unchanged when the agent proposes, when its turn ends, and when the
+person saves. A changed or unverifiable copy refuses the proposal, or fails the turn and
+discards it. This detects persistent changes in the copy; it does not provide filesystem
+confinement or undo external effects. Saving a proposal waits for the active turn to
+finish. The task's agent can change the worktree meanwhile without an effect on the
+proposal: only the configuration file itself is compared before it is replaced.
 
 ## Hosts
 
 The client-tool bridge is configured in every host
 (`clientToolMcpExecutablePath`, `clientToolMcpServerPath`,
 `clientToolCredentialRoot`); the packaged app ships
-`client-tool-mcp-server.mjs` beside its resources. Messages reach the main
-process through `preview:agent:send` and `preview:agent:stop`
-(`/api/preview/agent/send`, `/api/preview/agent/stop` in the development host).
+`client-tool-mcp-server.mjs` beside its resources. Messages go through the chat
+operations (`src/shared/host/operations/chats.ts`), and proposals through
+`previewAgent.ts` beside them.

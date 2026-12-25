@@ -1,8 +1,8 @@
 # Attachment Lifecycle
 
-Date: 2026-08-29
+Date: 2026-12-25
 
-Attachments are immutable inputs for tasks and Design turns.
+Attachments are immutable inputs for chats and Design turns.
 They are neither provider artifacts nor repository files. They never live in a Git worktree.
 
 This document describes current implemented behavior.
@@ -37,7 +37,7 @@ native-decoder-normalized image bytes before core admission.
 
 Limits are:
 
-- 10 files and 20 MiB per delivered selection, including the initial task files, or per Design reference collection;
+- 10 files and 20 MiB per message, or per Design reference collection;
 - 10 MiB per image and 2 MiB per text file;
 - 16 megapixels per selected image and 12 megapixels per native clipboard image;
 - 32 staging batches and 100 MiB of staged bytes;
@@ -91,13 +91,13 @@ adopts it.
 ## Design messages and drafts
 
 The same attachment composer is available for every Design message. This
-includes later refinements, queued messages, and reopened conversations.
+includes later refinements, waiting messages, and reopened conversations.
 
 An unsent Design draft stores its text, selected existing reference ids, and
 one attachment staging id. File bytes remain in the existing staging store.
 The draft file does not copy attachment metadata or file bytes.
 
-Task Monki retains staging owned by a saved Agent or Design draft during startup.
+Task Monki retains staging owned by a chat's or a Design's saved draft during startup.
 It verifies the retained manifest and each file. It removes all other staging.
 One staging id cannot belong to two Design drafts.
 
@@ -116,20 +116,26 @@ Each send uses one stable message id and the same staging id for an unchanged
 retry. A confirmed retry returns the stored turn. A failed publication keeps
 the private staging data and does not publish partial message state.
 
-## Agent messages
+## Chat messages
 
-The Agent composer stores unsent text and a staging id on the task.
-Saving an initial prompt adopts new files with the prompt in one transaction.
-Preparation and execution require an explicit save of pending prompt changes.
-The first run makes the initial prompt read-only. File saves validate ownership and
-limits locally; execution validates the selected model’s input capabilities.
+A chat stores its unsent words and the id of its staged files (`Chat.draft`,
+`Chat.draftAttachmentId`). Sending checks the number and size of the files first. Then
+one transaction adopts them to the task, stores the message, and empties the draft. A
+failed publication retains the staged files.
 
-Queued instructions and follow-ups store their selected attachment ids.
-A queue edit retains existing files unless the user removes them from that message.
-New files and the instruction publish together. Failed publication retains staged files.
-After publication, the instruction owns its files even if runtime admission fails.
-An explicit retry reuses that instruction only when no runtime turn was admitted.
-Live steering does not support files. A message with files uses the queue instead.
+A message carries its own files and no others. The first message of a task carries the
+files that the task was created with. A waiting message keeps its files until the
+person removes or changes it, and a message that was not sent keeps them for **Send
+again**.
+
+A message with files never joins a running turn; it opens one. Its turn checks the
+model's input capabilities as it starts. A model that does not take a file leaves the
+message not sent, with the reason.
+
+Where a chat's next message starts a new session with another agent or another account,
+that session also gets the text files of the chat's earlier messages, the newest
+first, up to 10 files in all. Pictures are left out, because the new model may not
+read them.
 
 ## Storage
 
@@ -180,7 +186,8 @@ The attachment store validates the complete draft or task selection against
 SQLite size, digest, ownership, order, and storage-key metadata before exposing
 verified paths or bytes.
 
-Fork alternatives receive independent task-owned copies. This intentionally
+A task branched from an answer receives independent task-owned copies of the files that
+the answer's turn carried. This intentionally
 avoids shared-reference accounting and garbage collection at the small bounded
 attachment sizes. Archiving retains attachments. Deleting a task publishes the
 record deletion first, then removes only that task's directory; startup removes
@@ -188,8 +195,9 @@ an orphan left by interrupted cleanup. Deletion is not secure erasure.
 
 ## Run, reload, review, and debugging
 
-Normal task runs use the initial files and the files selected for the current instruction.
-Queued files do not enter an earlier run. Each Design turn uses only its stored reference selection.
+A chat's turn uses the files of the message that opened it. Files of a waiting message
+do not enter an earlier run. A review uses the files that the task was created with.
+Each Design turn uses only its stored reference selection.
 The first Design turn selects the references adopted during creation.
 
 A task records its initial selection when it is created.
@@ -214,7 +222,7 @@ Delivery is selected by the owning runtime:
 - Codex uses `localImage` for images and exact managed paths for text.
   Runtime discovery rejects App Servers that cannot apply the required
   permission profile.
-- OpenCode, Grok ACP and Claude Agent ACP use an embedded text resource. They send admitted images as
+- Every ACP agent gets an embedded text resource. Admitted images go as
   native ACP image blocks when the connected agent advertises image input.
 
 The selected model and runtime must have effective image support. Codex
@@ -270,7 +278,7 @@ Managed copies make tasks independent of their selected source files. Use the
 complete backup service. A copy of only the SQLite file or attachment directory
 is not a valid backup. A verified backup takes one SQLite snapshot and includes
 every live managed attachment that snapshot references. It also preserves
-saved Agent and Design drafts and their retained staged files. Other
+saved drafts of chats and Designs and their retained staged files. Other
 staging is disposable and is removed on restart. Task attachments last for the
 task lifetime.
 

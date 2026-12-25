@@ -1,6 +1,6 @@
 # Provider Runtime Compatibility
 
-Date: 2026-08-31
+Date: 2026-12-25
 
 This document records the provider runtimes that Task Monki currently accepts,
 the integration depth of each runtime, and the operational and security limits
@@ -32,34 +32,42 @@ runtimes use stable ACP plus explicitly captured extensions.
 
 | Agent product | Runtime ID and launch contract | Tier | Current runtime coverage | Important limits and readiness conditions |
 | --- | --- | --- | --- | --- |
-| Codex App Server | `codex`; a resolver-selected native App Server stdio form | Native first-class | Native account and model discovery, threads, resume and fork, streamed turns, steering, interruption, approvals and typed user input, plans, usage, managed attachment delivery, shared read-only workflows, and native Design tool transport | Design uses the live Codex model catalog. Models that report image input are enabled. Text-only models stay disabled. Review, Ask, and prompt refinement use an attested read-only profile. Task Monki compares repository state after each read-only turn. Task Monki negotiates the experimental API family for generated `item/tool/requestUserInput` requests. It waits for `serverRequest/resolved` after each reply. True pause is unsupported. User input, terminal, and dynamic-tool protocol methods remain experimental. |
-| OpenCode ACP | `opencode`; `opencode acp`, version 2 alone | Registered ACP compatibility | The models of every provider that the person set up in OpenCode and those that it includes, each with its provider and its efforts; ACP streaming, tool calls and diffs, usage and cost context, permissions, form questions, cancellation, resume, modes, embedded text, image input, shared read-only workflows, and Design MCP transport | OpenCode 1 is refused. Where its data is still on the computer, the person agrees once before the first start, because version 2 converts that data and nothing converts it back. OpenCode reports image input for the agent, not for each model. Subagents and OpenCode's own slash commands do not run. Active steering, fork, true pause, and goals remain unsupported. |
-| Grok Build ACP | `grok-acp`; `grok --no-auto-update --permission-mode default agent stdio` | Registered ACP compatibility | ACP streaming, tool calls and diffs, plans, usage and cost context, permissions, cancellation, provider sessions, embedded text, image input, shared read-only workflows, and Design MCP transport | Design uses negotiated ACP image support. On macOS, read-only workflows use a separate process with Grok's native read-only launch contract. Task Monki denies edit, write, and MCP tools, checks repository state, and rejects roots in Grok's writable temp and state locations. Active steering, fork, goals, and standardized subagents remain unsupported. Structured user input is available only when Grok emits an ACP form elicitation. |
-| Antigravity ACP | `antigravity-acp`; `agy acp --cli_dir_name task-monki` | Registered ACP compatibility, tasks alone | ACP streaming, tool calls and diffs, permissions, cancellation, provider sessions, model and thinking level selection, embedded text and image input, on the login that the person made in `agy` | No review, prompt refinement, Preview agent or Design. **Ask for approval** alone: its ACP server reads a settings folder of its own, so neither the person's rules that allow nor those that deny apply |
-| Claude Agent ACP bridge | `claude-agent-acp`; the separate `claude-agent-acp` bridge executable | Registered ACP compatibility bridge | The bridge provides ACP streaming, tools, diffs, plans, permissions, form questions, cancellation, modes, model selection, embedded text, negotiated image input, shared read-only workflows, and Design MCP transport. | This is not a direct native integration with the `claude` CLI. Task Monki creates and closes one temporary ACP session when the user requests the model list. It uses that session's standard model selector, so current choices such as Haiku and Sonnet are not hardcoded. Models are enabled for Design when Claude advertises image input. Read-only prompts use plan mode, but a packaged probe showed that plan mode can still complete a Write tool call. Task Monki rejects a result if its final repository comparison finds a change. Claude advertises additional directories, so Design sessions receive the app-owned skill root. Its AskUserQuestion bridge uses ACP form elicitation and resumes the same provider turn after Task Monki returns the answer. |
+| Codex App Server | `codex`; a resolver-selected native App Server stdio form | Native first-class | Native account and model discovery, threads, resume and fork, streamed turns, messages during a turn, native copies of a session, skills, interruption, approvals and typed user input, plans, usage, managed attachment delivery, shared read-only workflows, and native Design tool transport | Design uses the live Codex model catalog. Models that report image input are enabled. Text-only models stay disabled. Reviews, side chats, and prompt refinement use an attested read-only profile. Task Monki negotiates the experimental API family for generated `item/tool/requestUserInput` requests. It waits for `serverRequest/resolved` after each reply. True pause is unsupported. User input, terminal, and dynamic-tool protocol methods remain experimental. |
+| OpenCode ACP | `opencode`; `opencode acp`, version 2 alone | Registered ACP compatibility | The models of every provider that the person set up in OpenCode and those that it includes, each with its provider and its efforts; ACP streaming, tool calls and diffs, usage and cost context, permissions, form questions, cancellation, resume, modes, embedded text, image input, shared read-only workflows, and Design MCP transport | OpenCode 1 is refused. Where its data is still on the computer, the person agrees once before the first start, because version 2 converts that data and nothing converts it back. OpenCode reports image input for the agent, not for each model. Subagents and OpenCode's own slash commands do not run. Messages during a turn, copies of a session, true pause, and goals remain unsupported. |
+| Grok Build ACP | `grok-acp`; `grok --no-auto-update --permission-mode default agent stdio` | Registered ACP compatibility | ACP streaming, tool calls and diffs, plans, usage and cost context, permissions, cancellation, provider sessions, embedded text, image input, shared read-only workflows, and Design MCP transport | Design uses negotiated ACP image support. On macOS, read-only workflows use a separate process with Grok's native read-only launch contract. Task Monki denies edit, write, and MCP tools, checks repository state, and rejects roots in Grok's writable temp and state locations. Messages during a turn, copies of a session, goals, and standardized subagents remain unsupported. Structured user input is available only when Grok emits an ACP form elicitation. |
+| Antigravity ACP | `antigravity-acp`; `agy acp --cli_dir_name task-monki` | Registered ACP compatibility, tasks alone | ACP streaming, tool calls and diffs, permissions, cancellation, provider sessions, model and thinking level selection, embedded text and image input, on the login that the person made in `agy` | No review, side chat, chat without a task, prompt refinement, Preview agent or Design. **Ask for approval** alone: its ACP server reads a settings folder of its own, so neither the person's rules that allow nor those that deny apply |
+| Claude Agent ACP bridge | `claude-agent-acp`; the separate `claude-agent-acp` bridge executable | Registered ACP compatibility bridge | The bridge provides ACP streaming, tools, diffs, plans, permissions, form questions, cancellation, modes, model selection, embedded text, negotiated image input, messages during a turn, copies of a session, shared read-only workflows, and Design MCP transport. | This is not a direct native integration with the `claude` CLI. Task Monki creates and closes one temporary ACP session when the user requests the model list. It uses that session's standard model selector, so current choices such as Haiku and Sonnet are not hardcoded. Models are enabled for Design when Claude advertises image input. Read-only prompts use plan mode, but a packaged probe showed that plan mode can still complete a Write tool call. Task Monki rejects a result if its final repository comparison finds a change. Claude advertises additional directories, so Design sessions receive the app-owned skill root. Its AskUserQuestion bridge uses ACP form elicitation and resumes the same provider turn after Task Monki returns the answer. |
 
 ## Workflow support
 
 | Workflow | Codex | OpenCode ACP | Grok ACP | Antigravity ACP | Claude ACP |
 | --- | --- | --- | --- | --- | --- |
-| Normal Task | Yes | Yes | Yes | Yes | Yes |
+| A task's main chat | Yes | Yes | Yes | Yes | Yes |
+| Message during a turn | Yes | No; it opens the next turn | No; it opens the next turn | No; it opens the next turn | Yes, where the bridge announces it |
+| Side chat and chat without a task | Yes | Yes | Yes on macOS | No | Yes; plan mode |
+| Side chat or branch as a native copy | Yes, after any finished turn | No; the chat's story | No; the chat's story | No; the chat's story | Yes, after the session's last turn; otherwise the chat's story |
+| Tools between chats, in a task's main chat | Yes; dynamic tools | Yes; MCP tools | Yes; MCP tools | Offered through MCP; Task Monki does not recognize the calls as its own | Yes; MCP tools |
+| Tools between chats, in a chat without a task | Yes; dynamic tools | No; its read-only agent denies them | No; its read-only process denies them | No | Yes; MCP tools |
 | Review | Yes | Yes | Yes on macOS | No | Yes; plan mode plus repository comparison |
 | Prompt refinement | Yes | Yes | Yes on macOS | No | Yes; plan mode plus repository comparison |
 | Preview agent | Yes; dynamic tools | Yes; MCP tools; external reads ask first | No; its read-only process denies MCP tools | No | Yes; plan mode plus MCP tools; external reads are not gated |
 | Managed attachments | Text and model-gated image | Text and negotiated image | Text and negotiated image | Text and negotiated image | Text and negotiated image |
 | Design | Catalog models that report image input | Session-catalog models when OpenCode advertises image input | Session-catalog models when Grok advertises image input | No | Session-catalog models when Claude advertises image input |
 
-Review, Ask, and prompt refinement use one shared read-only turn path.
-The Preview agent is a task-bound read-only session with app-owned tools; see
+Reviews and prompt refinement use one shared read-only turn path. Side chats, the
+Preview's chat and chats without a task are chat turns with read-only settings
+(`docs/workflows/CHAT.md`). The Preview's chat has app-owned tools; see
 `docs/architecture/PREVIEW_RECIPE_GENERATION.md`. It needs a read-only mode inside
-the task session, so a runtime whose read-only work runs only in a separate process
-(Grok Build) is refused before any message is recorded. OpenCode asks for consent
-before reading outside the worktree. Claude reads through its own tools without a
-permission request, so only the agent instructions keep it inside the worktree; that is not filesystem confinement.
-Every workflow prompt tells the agent not to modify files.
+the task session. Settings refuses a runtime whose read-only work runs only in a
+separate process (Grok Build) as the default of the Preview agent. OpenCode asks for
+consent before reading outside the worktree. Claude reads through its own tools
+without a permission request, so only the agent instructions keep it inside the
+worktree; that is not filesystem confinement.
+The prompt or the standing rules tell the agent not to modify files.
 Each adapter applies its provider-native restriction when one is available.
-Task Monki compares repository state before and after each applicable turn.
-It fails a changed or unreadable turn and leaves detected changes as evidence.
+Task Monki compares repository state before and after a review, a refinement, and a
+turn of a side chat or the Preview's chat. It fails a changed or unreadable turn and
+leaves detected changes as evidence. A chat without a task has no such comparison.
 
 Codex and OpenCode use provider policies, not operating-system
 sandboxes. Grok uses a separate provider process with an operating-system
@@ -71,7 +79,7 @@ The shared ownership and lifecycle rules are in
 This file records implemented protocol behavior.
 It does not make a runtime unavailable only because it lacks a Codex sandbox.
 Each workflow asks the adapter to qualify one concrete execution request.
-An unsupported read-only profile remains available for normal Tasks.
+A runtime without a read-only policy remains available for a task's main chat.
 Managed attachments and Design transport use the shared provider runtime.
 
 The Design row uses effective image capability from the live provider and model catalogs.
@@ -108,8 +116,9 @@ All registered ACP profiles share these implemented rules:
 - Claude plan mode allowed a native Write tool call during the packaged mutation
   probe. Read-only workflows still use plan mode, but Task Monki accepts their
   result only when the final repository comparison is unchanged.
-- Grok read-only turns use a separate process because its sandbox is
-  process-scoped. Normal Task and Design turns stay on the writable process.
+- Grok read-only turns, those of side chats and chats without a task included, use a
+  separate process because its sandbox is process-scoped. Turns of a task's main chat
+  and of a Design stay on the writable process.
 - Permission choices return the exact opaque option ID advertised by the
   provider after Task Monki applies its command, path, and network policy.
 - After Stop sends `session/cancel`, Task Monki answers a task turn's new
@@ -126,9 +135,10 @@ All registered ACP profiles share these implemented rules:
   ACP image delivery follows the negotiated provider capability. Models from a
   live provider catalog inherit this agent-level ACP fact because ACP v1 has no
   per-model image field.
-  Active steering,
-  true pause, native fork,
-  provider goals, general user input, and standardized subagents remain unsupported.
+- `_session/steering` and `session/fork` are extensions, used only where the profile
+  says so (`confirmsSteering`, `copiesSessions`): Claude's alone.
+- True pause, provider goals, general user input, and standardized subagents remain
+  unsupported.
 - Stable ACP session setup accepts stdio MCP servers.
   A Design session receives one narrow app-owned `inspect_design` bridge.
   The adapter supplies the same descriptor on create, load, and resume.
@@ -136,7 +146,8 @@ All registered ACP profiles share these implemented rules:
   `sessionCapabilities.additionalDirectories`.
   Claude's supported path requires the capability and receives the app-owned skill root.
   Task Monki disables Claude Design if a future handshake omits it.
-  Other session types receive no Design MCP server or Design directory.
+  The Preview's chat and a main chat receive a server with their own tools, by the
+  same rules. Other session types receive none, and none but Design a Design directory.
   Grok uses its exact packaged MCP tool identity.
   Claude uses the exact public title, operation input, and Claude tool-name metadata.
   Task Monki accepts each representation only from its owning ACP profile.
@@ -173,8 +184,8 @@ Claude never share a process, but one profile process may carry
 multiple loaded sessions for that profile. Because stable ACP session
 updates do not identify the originating Task Monki run, an ambiguous prompt,
 cancellation, permission response, or native-control mutation quarantines the
-whole profile process. Every attached session becomes unloaded; active work on
-that server requires explicit recovery, and no uncertain mutation is replayed.
+whole profile process. Every attached session becomes unloaded; the chat turns that
+ran on it end as failed, and no uncertain mutation is replayed.
 This blast radius is a known boundary of the ACP compatibility tier. It is not
 presented as native per-session lifecycle parity.
 
@@ -241,7 +252,8 @@ only when their live initialization and session checks succeed.
   It compares that state after the provider reaches terminal output.
   A changed or unreadable repository fails the turn.
   Task Monki preserves detected changes as evidence.
-- A task and provider session remain owned by their original runtime. Task
+- A provider session remains owned by its original runtime. A task's chat can go on
+  with another runtime when the person chooses it, in a new session. Task
   Monki does not migrate a session, silently fall back to another runtime, or
   automatically resend a prompt or interaction after ambiguous delivery.
 - Runtime callbacks are generation-fenced. Late Codex App Server callbacks or
