@@ -8566,8 +8566,9 @@ function isAcpReadOnlyRuntimeSession(
   profile: AcpRuntimeProfile
 ): boolean {
   const policy = profile.readOnlyTurnPolicy;
-  // Every chat uses ordinary task turns with their requests and tools, though it may only read.
-  if (!policy || session.runtimeId !== profile.descriptor.id || ['PRIMARY', 'SIDE', 'PREVIEW'].includes(session.role)) return false;
+  // Every chat of a task uses ordinary task turns with their requests and tools, though it may only read.
+  const isChat = session.owner.kind === 'TASK' && ['PRIMARY', 'SIDE', 'PREVIEW'].includes(session.role);
+  if (!policy || session.runtimeId !== profile.descriptor.id || isChat) return false;
   const native = session.executionContext.modelSettings.runtimeOptions?.[
     profile.descriptor.id
   ];

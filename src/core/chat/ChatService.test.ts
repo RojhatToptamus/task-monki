@@ -129,7 +129,10 @@ describe('ChatService', () => {
     await chat.send('one');
     await chat.send('two', { delivery: 'AFTER_TURN' });
     await chat.send('three', { delivery: 'AFTER_TURN' });
+    // Held before the agent hears the stop, so that nothing starts as its turn ends.
+    chat.turns.stop.mockImplementationOnce(async () => { expect(chat.all().slice(1).every((message) => message.held)).toBe(true); });
     await chat.service.stop({ taskId: TASK });
+    expect(chat.turns.stop).toHaveBeenCalledTimes(1);
     await chat.end('INTERRUPTED');
     expect(chat.states().slice(1)).toEqual([['two', 'WAITING', 'held'], ['three', 'WAITING', 'held']]);
     expect(chat.chats.get(TASK)!.pause?.cause).toBe('STOPPED');

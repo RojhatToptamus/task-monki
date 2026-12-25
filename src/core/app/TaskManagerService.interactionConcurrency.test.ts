@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { testServiceExecutables } from '../../testSupport/serviceExecutables';
 import os from 'node:os';
@@ -11,22 +12,21 @@ import {
   createTaskMonkiScenario
 } from '../../testSupport/taskMonkiScenario';
 import { TaskManagerService } from './TaskManagerService';
+import { settledMessage } from '../../testSupport/chatTurn';
 
 describe('TaskManagerService interaction and cancellation coordination', () => {
-  it('admits Stop while a normal Task start still owns the task action', async () => {
+  it('takes Stop while the agent is still starting, and keeps the words it never got', async () => {
     const scenario = await createTaskMonkiScenario({
       name: 'task-monki-cancel-queued-service'
     });
     let releaseSession = () => {};
-    let starting: Promise<unknown> | undefined;
     onTestFinished(async () => {
       releaseSession();
-      await starting?.catch(() => undefined);
       await scenario.dispose();
     });
     const task = await scenario.createTask({
       title: 'Cancel queued Task start',
-      prompt: 'This prompt must remain unsent after Stop.'
+      prompt: 'These words reach no agent before Stop.'
     });
     await prepareTestWorktree(scenario.service, task.id);
     const createSession = scenario.agent.createSession.bind(scenario.agent);
@@ -43,13 +43,8 @@ describe('TaskManagerService interaction and cancellation coordination', () => {
       return createSession(input);
     });
 
-    starting = scenario.service.startRun({ taskId: task.id });
-    await Promise.race([
-      sessionStarted,
-      starting.then(() => {
-        throw new Error('The run finished before it tried to create a provider session.');
-      })
-    ]);
+    const sent = await scenario.service.sendChatMessage({ taskId: task.id, id: randomUUID(), text: task.prompt });
+    await sessionStarted;
     const queued = (await scenario.store.snapshot()).runs.find(
       (candidate) => candidate.taskId === task.id
     )!;
@@ -61,12 +56,15 @@ describe('TaskManagerService interaction and cancellation coordination', () => {
     ).resolves.toBeUndefined();
     releaseSession();
 
-    await expect(starting).resolves.toMatchObject({
-      id: queued.id,
-      status: 'INTERRUPTED',
-      providerTurnId: undefined
-    });
+    const held = await settledMessage(scenario.service, task.id, sent.id);
+    expect(held).toMatchObject({ text: task.prompt, state: 'WAITING', held: true });
+    expect(held.runId).toBeUndefined();
+    expect((await scenario.store.getRun(queued.id))?.status).toBe('INTERRUPTED');
     expect(scenario.agent.startedTurns).toEqual([]);
+
+    await scenario.service.resumeChat({ taskId: task.id });
+    expect((await settledMessage(scenario.service, task.id, sent.id)).state).toBe('READ');
+    expect(scenario.agent.startedTurns.map((turn) => turn.prompt)).toEqual([task.prompt]);
   }, 20_000);
 
   it('does not deliver a positive approval while cancellation owns the task', async () => {
@@ -209,9 +207,7 @@ describe('TaskManagerService interaction and cancellation coordination', () => {
         action: 'ACCEPT' as const
       }
     };
-    await expect(service.respondToInteraction(approval)).rejects.toThrow(
-      'Agent cancellation is already running for this task.'
-    );
+    await expect(service.respondToInteraction(approval)).rejects.toThrow('cannot resume');
     expect(respond).not.toHaveBeenCalled();
 
     releaseCancellation();

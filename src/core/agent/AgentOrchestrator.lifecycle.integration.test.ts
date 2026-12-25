@@ -682,9 +682,9 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
       prompt: task.prompt,
       settings: task.agentSettings
     });
-    await orchestrator.steerRun(first.id, 'Focus on recovery first.');
-    expect(adapter.lastSteer?.providerTurnId).toBe(first.providerTurnId);
-    expect(adapter.lastSteer?.clientMessageId).toBeTruthy();
+    const messageId = randomUUID();
+    await orchestrator.steerRun(first.id, 'Focus on recovery first.', messageId);
+    expect(adapter.lastSteer).toMatchObject({ providerTurnId: first.providerTurnId, clientMessageId: messageId, prompt: 'Focus on recovery first.' });
 
     await terminal(runtime.task, first, 'AGENT_RUN_INTERRUPTED');
     const continued = await orchestrator.startTurn({
@@ -1150,7 +1150,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     expect(adapter.runtimeReleaseCount).toBe(1);
   });
 
-  it('keeps one terminal outcome per review and side question across restarts', async () => {
+  it('keeps one terminal outcome of a review across restarts', async () => {
     const dir = await testDirectory('task-monki-read-only-terminal-restart-');
     const repositoryDir = path.join(dir, 'repository');
     await fs.mkdir(repositoryDir);
@@ -1160,8 +1160,8 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     const adapter = new Phase4Adapter(runtime.task);
     const orchestrator = new AgentOrchestrator(store, runtime.store, new AppEventBus(), adapter);
     const task = await store.createTask({
-      title: 'Read-only lanes across restarts',
-      prompt: 'Record each read-only outcome once.',
+      title: 'A review across restarts',
+      prompt: 'Record its outcome once.',
       repositoryId: (await addTestRepository(store, repositoryDir)).id,
       agentSettings: { model: 'test-model', reasoningEffort: 'high' }
     });
@@ -1181,7 +1181,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     });
     await terminal(runtime.task, implementation, 'AGENT_RUN_COMPLETED');
     const readOnly = { ...task.agentSettings, sandbox: 'READ_ONLY' as const };
-    // Start failures record each outcome under their own operation, not the
+    // A start that failed records its outcome under its own operation, not the
     // completion time the startup check derives from the runtime record.
     adapter.readOnlyStartFailure = 'provider could not start the turn';
     await expect(orchestrator.startReview({
@@ -1192,19 +1192,10 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
       target: { type: 'UNCOMMITTED_CHANGES' },
       settings: readOnly
     })).rejects.toThrow('provider could not start the turn');
-    await expect(orchestrator.startSideQuestion({
-      runId: randomUUID(),
-      sessionId: randomUUID(),
-      task,
-      iteration,
-      worktree,
-      settings: task.agentSettings,
-      prompt: 'Where is the entry point?'
-    })).rejects.toThrow('provider could not start the turn');
     const readOnlyRunIds = (await store.snapshot()).runs
-      .filter((run) => ['REVIEW', 'SIDE_QUESTION'].includes(run.mode))
+      .filter((run) => run.mode === 'REVIEW')
       .map((run) => run.id);
-    expect(readOnlyRunIds).toHaveLength(2);
+    expect(readOnlyRunIds).toHaveLength(1);
     const outcomes = async (taskStore: SqliteTaskStore) =>
       (await taskStore.snapshot()).events.filter(
         (event) =>
@@ -1212,7 +1203,7 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
           ['AGENT_RUN_FAILED', 'ARTIFACT_CREATED'].includes(event.type)
       );
     const recorded = await outcomes(store);
-    expect(recorded.filter((event) => event.type === 'AGENT_RUN_FAILED')).toHaveLength(2);
+    expect(recorded.filter((event) => event.type === 'AGENT_RUN_FAILED')).toHaveLength(1);
     await orchestrator.shutdown();
     await persistenceByTaskStore.get(store)!.close();
 

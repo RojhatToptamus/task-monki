@@ -15,6 +15,7 @@ import {
 import type { Task } from '../../shared/contracts';
 import { TaskManagerService } from './TaskManagerService';
 import { addTestRepository } from '../../testSupport/repositoryFixture';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const exec = promisify(execFile);
 const scenarios = new TaskMonkiScenarioRegistry();
@@ -33,7 +34,7 @@ describe('TaskManagerService task deletion', () => {
       clientToken: randomUUID(), displayName: 'draft.txt', bytes: new TextEncoder().encode('Retained draft bytes').buffer
     }] });
     for (const task of [first, second]) {
-      await scenario.service.saveTaskAgentDraft({ taskId: task.id, attachmentDraftId: draft.id });
+      await scenario.service.updateChat({ taskId: task.id, draftAttachmentId: draft.id });
     }
     await scenario.service.deleteTask({ taskId: first.id });
     expect((await scenario.store.listAttachmentDraft(draft.id)).attachments).toHaveLength(1);
@@ -51,48 +52,34 @@ describe('TaskManagerService task deletion', () => {
     await expect(scenario.store.listAttachmentDraft(draft.id)).rejects.toMatchObject({ code: 'ATTACHMENT_DRAFT_NOT_FOUND' });
   });
 
-  it('serializes deletion against a concurrent run start before materialization', async () => {
+  it('starts no agent for a message sent while its task is being deleted', async () => {
     const scenario = await createTaskMonkiScenario({
       name: 'task-manager-delete-start-race'
     });
     const task = await scenario.createTask({
       title: 'Delete versus start',
-      prompt: 'Exercise the per-task action boundary.'
-    });
-    const originalDelete = scenario.store.deleteTask.bind(scenario.store);
-    let signalDeleteEntered!: () => void;
-    const deleteEntered = new Promise<void>((resolve) => {
-      signalDeleteEntered = resolve;
+      prompt: 'Reach no agent.'
     });
     let releaseDelete!: () => void;
-    const deleteGate = new Promise<void>((resolve) => {
-      releaseDelete = resolve;
-    });
-    const deleteTask = vi
-      .spyOn(scenario.store, 'deleteTask')
-      .mockImplementation(async (taskId) => {
-        signalDeleteEntered();
-        await deleteGate;
-        return originalDelete(taskId);
-      });
+    const deleteGate = new Promise<void>((resolve) => { releaseDelete = resolve; });
+    // The task's agent is let go within the deletion, before its records go.
+    const releaseTask = vi.fn(() => deleteGate);
+    Object.assign(scenario.agent, { releaseTask });
 
     const deletion = scenario.service.deleteTask({ taskId: task.id });
-    await deleteEntered;
-    try {
-      await expect(
-        scenario.service.startRun({ taskId: task.id })
-      ).rejects.toThrow('Task deletion is already running for this task.');
-      expect(scenario.agent.startedTurns).toHaveLength(0);
-    } finally {
-      releaseDelete();
-    }
+    await vi.waitFor(() => expect(releaseTask).toHaveBeenCalled());
+    const turn = expect(sendTurn(scenario.service, { taskId: task.id })).rejects.toThrow();
+    await vi.waitFor(async () => expect(await scenario.store.listChatMessages(task.id)).toHaveLength(1));
+    releaseDelete();
 
     await expect(deletion).resolves.toEqual({
       taskId: task.id,
       removedWorktree: false
     });
+    await turn;
+    expect(scenario.agent.startedTurns).toHaveLength(0);
+    expect((await scenario.store.snapshot()).chatMessages).toEqual([]);
     expect(await scenario.store.getTask(task.id)).toBeUndefined();
-    deleteTask.mockRestore();
   });
 
   it('keeps storage open until task deletion finishes', async () => {

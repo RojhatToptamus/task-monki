@@ -581,8 +581,8 @@ async function seedScenario(
       return { task: (await createAgentScenario(ctx, definition, 'interrupted')).task };
     case 'agent-failed':
       return { task: (await createAgentScenario(ctx, definition, 'failed')).task };
-    case 'agent-retry-required':
-      return { task: (await createAgentScenario(ctx, definition, 'retry-required')).task };
+    case 'agent-answered':
+      return { task: (await createAgentScenario(ctx, definition, 'answered')).task };
     case 'agent-runtime-lost':
       return { task: (await createAgentScenario(ctx, definition, 'runtime-lost')).task };
     case 'agent-ambiguous-mutation':
@@ -803,7 +803,7 @@ async function createAgentScenario(
     | 'user-input'
     | 'interrupted'
     | 'failed'
-    | 'retry-required'
+    | 'answered'
     | 'runtime-lost'
     | 'ambiguous'
     | 'interaction-stale'
@@ -858,19 +858,8 @@ async function createAgentScenario(
     await appendRunEvent(ctx, run, 'AGENT_RUN_FAILED', {
       error: 'Seeded provider process exited with a definitive failure.'
     });
-  } else if (variant === 'retry-required') {
-    await completeRun(
-      ctx,
-      run,
-      'The provider turn completed without producing the required implementation.',
-      state.gitSnapshot?.id
-    );
-    await appendRunEvent(ctx, run, 'IMPLEMENTATION_OUTCOME_BLOCKED', {
-      reason:
-        'The agent finished without changing any files.',
-      cause: 'NO_CHANGE',
-      turnChanged: false
-    }, 'git');
+  } else if (variant === 'answered') {
+    await completeRun(ctx, run, 'The panel reads the plan of the current turn. No file has to change for that.', state.gitSnapshot?.id);
   } else if (variant === 'runtime-lost') {
     await appendRunEvent(ctx, run, 'AGENT_RUNTIME_LOST', { reason: 'Seeded runtime loss.' });
   } else {

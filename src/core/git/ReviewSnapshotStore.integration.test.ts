@@ -141,4 +141,98 @@ describe('ReviewSnapshotStore', () => {
     await store.removeTask(repo, 'task-1');
     expect(await store.changesSince(repo, 'task-1', 'review-1')).toEqual({ status: 'UNAVAILABLE', reason: 'NOT_RECORDED' });
   });
+
+  it('counts what changed between the files before and after a turn, and shows it as one diff', async () => {
+    const { repo, store } = await repository();
+    await write(repo, 'src/old name.ts', 'one\ntwo\nthree\nfour\nfive\nsix\n');
+    await write(repo, 'gone.ts', 'gone 1\ngone 2\n');
+    await fs.writeFile(path.join(repo, 'logo.png'), Buffer.from([0, 1, 2]));
+    const before = await store.capture(repo);
+    expect(await store.filesBetween(repo, before, before)).toEqual([]);
+    await fs.rename(path.join(repo, 'src/old name.ts'), path.join(repo, 'src/new name.ts'));
+    await write(repo, 'src/new name.ts', 'one\ntwo\nthree\nfour\nFIVE\nsix\nseven\n');
+    await fs.rm(path.join(repo, 'gone.ts'));
+    await fs.writeFile(path.join(repo, 'logo.png'), Buffer.from([0, 3, 4]));
+    await write(repo, 'line\nbreak.md', 'new\n');
+    await write(repo, 'build/out.js', 'ignored\n');
+    const after = await store.capture(repo);
+
+    const files = await store.filesBetween(repo, before, after);
+    expect([...files].sort((left, right) => left.path.localeCompare(right.path))).toEqual([
+      { path: 'gone.ts', additions: 0, deletions: 2 },
+      { path: 'line\nbreak.md', additions: 1, deletions: 0 },
+      { path: 'logo.png', additions: 0, deletions: 0 },
+      { path: 'src/new name.ts', previousPath: 'src/old name.ts', additions: 2, deletions: 1 }
+    ]);
+    const diff = await store.diffBetween(repo, before, after);
+    expect(diff).toContain('-five\n+FIVE');
+    expect(diff).toContain('rename from src/old name.ts');
+    expect(diff).not.toContain('build/out.js');
+    // The files come from stored records: nothing else than a tree reaches Git's command line.
+    await expect(store.filesBetween(repo, '--output=x', after)).rejects.toThrow('unreadable');
+  });
+
+  it('puts the files of a turn back as they were before it, and leaves every other file and the index alone', async () => {
+    const { repo, store } = await repository();
+    await write(repo, 'kept.md', 'the person\'s own edit\n');
+    const before = await store.capture(repo);
+    await write(repo, 'app.js', 'rewritten by the turn\n');
+    await write(repo, 'src/added.ts', 'added by the turn\n');
+    await fs.rm(path.join(repo, '.gitignore'));
+    const after = await store.capture(repo);
+    // What came after the turn stays, though it was not there before it.
+    await write(repo, 'kept.md', 'edited again after the turn\n');
+    await write(repo, 'later.md', 'written after the turn\n');
+    await git(repo, ['add', 'later.md']);
+    const staged = await git(repo, ['diff', '--cached', '--name-status']);
+
+    await store.restore(repo, after, before);
+
+    const read = (file: string) => fs.readFile(path.join(repo, file), 'utf8');
+    expect(await read('app.js')).toBe('export const a = 1;\nexport const b = 2;\n');
+    expect(await read('.gitignore')).toBe('build/\n');
+    await expect(fs.access(path.join(repo, 'src/added.ts'))).rejects.toThrow();
+    expect(await read('kept.md')).toBe('edited again after the turn\n');
+    expect(await read('later.md')).toBe('written after the turn\n');
+    expect(await git(repo, ['diff', '--cached', '--name-status'])).toBe(staged);
+  });
+
+  it('names the files that two states of the same base change against each other, and changes neither', async () => {
+    const { repo, store } = await repository();
+    await write(repo, 'notes.md', 'one\ntwo\nthree\n');
+    await git(repo, ['add', '.']);
+    await git(repo, ['commit', '--quiet', '-m', 'notes']);
+    const base = (await git(repo, ['rev-parse', 'HEAD'])).trim();
+    await write(repo, 'app.js', 'left\n');
+    await write(repo, 'notes.md', 'ONE\ntwo\nthree\n');
+    const left = await store.capture(repo);
+    await write(repo, 'app.js', 'right\n');
+    await write(repo, 'notes.md', 'one\ntwo\nTHREE\n');
+    await write(repo, 'only-right.md', 'new\n');
+    const right = await store.capture(repo);
+    const status = await git(repo, ['status', '--porcelain=v1']);
+    const objects = await git(repo, ['count-objects', '-v']);
+
+    // Other lines of one file, and a file of one side alone, join by themselves.
+    expect(await store.conflictsBetween(repo, base, left, right)).toEqual(['app.js']);
+    expect(await store.conflictsBetween(repo, base, left, left)).toEqual([]);
+    expect(await git(repo, ['status', '--porcelain=v1'])).toBe(status);
+    expect(await git(repo, ['count-objects', '-v'])).toBe(objects);
+    expect((await git(repo, ['rev-parse', 'HEAD'])).trim()).toBe(base);
+  });
+
+  it('keeps the files of a turn through a cleanup of the store, until its task is deleted', async () => {
+    const { repo, store } = await repository();
+    await write(repo, 'turn.md', 'before\n');
+    const before = await store.capture(repo);
+    await store.pinTurn(repo, 'task-1', 'run-1', 'before', before);
+    await write(repo, 'turn.md', 'after\n');
+    const after = await store.capture(repo);
+    await store.pinTurn(repo, 'task-1', 'run-1', 'after', after);
+    // Another task's end prunes what nothing holds.
+    await store.removeTask(repo, 'task-2');
+    expect(await store.filesBetween(repo, before, after)).toEqual([{ path: 'turn.md', additions: 1, deletions: 1 }]);
+    await store.removeTask(repo, 'task-1');
+    await expect(store.filesBetween(repo, before, after)).rejects.toThrow();
+  });
 });

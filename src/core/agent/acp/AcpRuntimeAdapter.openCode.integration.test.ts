@@ -16,6 +16,7 @@ import { openCodeDatabasePath } from './AcpOpenCodeData';
 import { OPENCODE_CONFIG } from './AcpOpenCodeLaunch';
 import { AcpRuntimeAdapter } from './AcpRuntimeAdapter';
 import { OPENCODE_ACP_PROFILE, OPENCODE_CONSENT_OPTION } from './AcpRuntimeProfiles';
+import { sendTurn } from '../../../testSupport/chatTurn';
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -148,7 +149,7 @@ describe('OpenCode 2 through its ACP server', () => {
     });
     const task = await host.createTask(service, '[agent-test:complete] Write the file.');
     await expect(service.discoverAgentRuntimeModels('opencode')).rejects.toThrow('OpenCode waits for your consent in Settings › Agents.');
-    await expect(service.startRun({ taskId: task.id })).rejects.toThrow('OpenCode waits for your consent in Settings › Agents.');
+    await expect(sendTurn(service, { taskId: task.id })).rejects.toThrow('OpenCode waits for your consent in Settings › Agents.');
     // Its version and help alone ran, and neither they nor the check touched the data.
     expect(new Set(await host.starts())).toEqual(new Set(['--version', 'acp --help']));
     expect(await fs.readFile(host.database)).toEqual(before);
@@ -156,7 +157,7 @@ describe('OpenCode 2 through its ACP server', () => {
 
     await service.updateAppSettings({ runtimeOptions: { opencode: { [OPENCODE_CONSENT_OPTION]: 'on' } } });
     expect(await openCodeOf(service)).toMatchObject({ readiness: { canStart: true }, connection: { state: 'connected', own: { usable: true } } });
-    const run = await service.startRun({ taskId: task.id });
+    const run = await sendTurn(service, { taskId: task.id });
     await settled(service, task.id, run.id, 'COMPLETED');
     expect(await host.starts()).toContain('acp');
     await close();
@@ -183,20 +184,20 @@ describe('OpenCode 2 through its ACP server', () => {
     ]);
 
     const task = await host.createTask(service, '[agent-test:complete] Write the file.');
-    const run = await service.startRun({ taskId: task.id });
+    const run = await sendTurn(service, { taskId: task.id });
     await settled(service, task.id, run.id, 'COMPLETED');
     expect((await runOf(service, task.id, run.id))?.requestedSettings).toMatchObject({ modelProvider: 'zenith', model: 'deterministic' });
     await close();
 
     const { service: reopened } = await host.open();
-    const { runId } = await reopened.continueRun({ taskId: task.id, runId: run.id, instruction: '[agent-test:question] Which rounding?' });
-    const question = await pendingInteraction(reopened, task.id, runId!);
+    const { id: runId } = await sendTurn(reopened, { taskId: task.id, text: '[agent-test:question] Which rounding?' });
+    const question = await pendingInteraction(reopened, task.id, runId);
     expect(question).toMatchObject({ type: 'USER_INPUT', request: { questions: [{ id: 'q0', header: 'Rounding', isOther: true, options: [{ label: 'Half up' }, { label: 'Down' }] }] } });
     await reopened.respondToInteraction({
-      taskId: task.id, runId: runId!, interactionRequestId: question.id,
+      taskId: task.id, runId: runId, interactionRequestId: question.id,
       decision: { interactionType: 'USER_INPUT', action: 'ANSWER', answers: { q0: ['Down'] } }
     });
-    await settled(reopened, task.id, runId!, 'COMPLETED');
+    await settled(reopened, task.id, runId, 'COMPLETED');
     const { agentSessions } = await reopened.getTaskDetail(task.id);
     expect(agentSessions).toHaveLength(1);
     expect(agentSessions[0]?.observedSettings).toMatchObject({ modelProvider: 'zenith', model: 'deterministic', reasoningEffort: 'high', runtimeOptions: { opencode: { modeId: 'build' } } });
@@ -218,7 +219,7 @@ describe('OpenCode 2 through its ACP server', () => {
     const host = await openCodeHost();
     const { service } = await host.open();
     const task = await host.createTask(service, '[agent-test:approval] Write the file once allowed.');
-    const run = await service.startRun({ taskId: task.id });
+    const run = await sendTurn(service, { taskId: task.id });
     const approval = await pendingInteraction(service, task.id, run.id);
     expect(approval.request).toMatchObject({ providerOptions: [{ id: 'allow', action: 'ACCEPT' }, { id: 'reject', action: 'DECLINE' }] });
     await service.cancelRun({ runId: run.id });
@@ -248,7 +249,7 @@ describe('OpenCode 2 through its ACP server', () => {
       ...ids, id: randomUUID(), sessionId: session.id, mode: 'PREVIEW', prompt, generationKey: 'preview-run', requestedSettings: settings,
       clientToolGrants: ['inspect_preview', 'propose_preview_configuration'], operationId: 'preview-run'
     });
-    await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW', instructionProfile: 'PREVIEW', prompt, settings, attachments: [] });
+    await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW', prompt, settings, attachments: [] });
     expect(await pendingInteraction(service, task.id, run.id)).toMatchObject({ type: 'USER_INPUT' });
     expect((await host.log()).filter((entry) => entry.event === 'turn')).toEqual([expect.objectContaining({ mode: 'plan' })]);
   }, 90_000);

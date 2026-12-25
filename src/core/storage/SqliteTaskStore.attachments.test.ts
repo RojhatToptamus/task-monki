@@ -67,20 +67,20 @@ describe('SqliteTaskStore attachments', () => {
     ).toBe('{"scope":"task"}');
   });
 
-  it('retains unsaved initial-prompt files and text across restart without changing the saved prompt', async () => {
+  it('keeps a chat\'s unsent words and files across a restart', async () => {
     const dir = await temporaryDirectory();
     const store = await createStore(dir);
     const task = await store.createTask({ title: 'Edit before launch', prompt: 'Saved request',
       repositoryId: (await addTestRepository(store, dir)).id });
     const { draftId, attachmentId } = await stageText(store, 'draft.txt', 'Unsent context');
-    await store.saveTaskAgentDraft(task.id, undefined, draftId);
-    await store.saveTaskPrompt({ taskId: task.id, prompt: 'Unfinished request', draftOnly: true });
+    await store.updateChat(task.id, task.id, ({ chat }) => { Object.assign(chat, { draft: 'Unfinished request', draftAttachmentId: draftId }); });
     await closeStore(store);
 
     const reloaded = await createStore(dir);
     const detail = await reloaded.getTaskDetail(task.id);
-    expect(detail.task).toMatchObject({ prompt: 'Saved request', promptDraft: 'Unfinished request', agentAttachmentDraftId: draftId });
-    expect(detail.agentAttachmentDraft?.attachments.map((file) => file.id)).toEqual([attachmentId]);
+    expect(detail.task.prompt).toBe('Saved request');
+    expect(detail.chats).toEqual([expect.objectContaining({ kind: 'MAIN', draft: 'Unfinished request', draftAttachmentId: draftId })]);
+    expect(detail.chatDrafts[task.id]?.attachments.map((file) => file.id)).toEqual([attachmentId]);
     expect(new TextDecoder().decode((await reloaded.readDraftAttachment(draftId, attachmentId)).bytes)).toBe('Unsent context');
   });
 
@@ -103,22 +103,20 @@ describe('SqliteTaskStore attachments', () => {
           bytes: bytes(content)
         });
       }
-      await store.updateTaskInstructions(task.id, (records, attachmentIds) => {
+      await store.updateChat(task.id, task.id, ({ messages, addedIds }) => {
         const now = new Date().toISOString();
-        records.push({
-          id: randomUUID(), taskId: task.id, iterationId: run.iterationId,
-          worktreeId: run.worktreeId, sourceRunId: run.id, sessionId: run.sessionId,
-          order, text: `Read batch ${order}.`, mode: 'QUEUE', status: 'HELD',
-          attachmentIds, createdAt: now, updatedAt: now
+        messages.push({
+          id: randomUUID(), chatId: task.id, taskId: task.id, order, text: `Read batch ${order}.`,
+          delivery: 'AFTER_TURN', state: 'WAITING', held: true, attachmentIds: addedIds, createdAt: now, updatedAt: now
         });
-      }, undefined, draft.id);
+      }, { attachmentDraftId: draft.id });
     }
     await closeStore(store);
 
     const reloaded = await createStore(dir);
     const detail = await reloaded.getTaskDetail(task.id);
     expect(detail.attachments).toHaveLength(12);
-    expect(detail.taskInstructions.map((message) => message.attachmentIds?.length)).toEqual([6, 6]);
+    expect(detail.chatMessages.map((message) => message.attachmentIds?.length)).toEqual([6, 6]);
     expect(new TextDecoder().decode((await reloaded.readTaskAttachment(detail.attachments[11]!.id)).bytes)).toBe(content);
     expect((await reloaded.getRun(run.id))!.attachmentSelection).toEqual([]);
   });

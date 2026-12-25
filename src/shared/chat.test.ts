@@ -31,7 +31,8 @@ describe('what happens to a waiting message', () => {
     ['a command of the agent', { text: '/compact' }],
     ['a message with a file', { attachmentIds: ['file'] }],
     ['a message of another chat’s agent', { sender: { chatId: 'other', title: 'Other' } }],
-    ['a message with its own agent', { settings: { runtimeId: 'codex' } }]
+    ['a message with its own agent', { settings: { runtimeId: 'codex' } }],
+    ['a question about something in the app', { subject: { kind: 'FILE' as const, path: 'app.ts' } }]
   ])('keeps %s for the start of the next turn', (_label, overrides) => {
     const waits = message(overrides);
     expect(nextChatAction(working([waits]))).toEqual({ kind: 'NONE' });

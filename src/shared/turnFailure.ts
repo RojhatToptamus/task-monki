@@ -31,7 +31,7 @@ export const AGENT_CLOSED_REASON = 'The agent stopped unexpectedly.';
 export const AGENT_ENDED_REASON = 'The agent ended its turn without an answer.';
 
 const LIMIT = /(?:usage|rate|session|weekly|daily|hourly|5-hour|request|token) limit|limit (?:reached|exceeded|will reset|resets)|hit your .{0,20}limit|quota (?:exceeded|exhausted)|too many requests|insufficient_quota|\b429\b/iu;
-const SIGNED_OUT = /sign(?:ed)? ?in again|not signed in|signed out|please (?:run )?\/?log ?in|not logged in|authenticat|unauthori[sz]ed|invalid api key|key was refused|sign-in was refused|token (?:has )?expired|\b401\b/iu;
+const SIGNED_OUT = /sign(?:ed)? ?in again|(?:sign in (?:to|with)|add your) [^.\n]{1,80}, then retry|not signed in|signed out|please (?:run )?\/?log ?in|not logged in|authenticat|unauthori[sz]ed|invalid api key|key was refused|sign-in was refused|token (?:has )?expired|\b401\b/iu;
 const MODEL = /model[^.\n]{0,80}(?:not found|does not exist|not supported|is not available|unknown|no longer)|(?:unknown|invalid|unsupported) model|no such model/iu;
 const NETWORK = /ENOTFOUND|ECONNRE(?:SET|FUSED)|ETIMEDOUT|EAI_AGAIN|network (?:error|is unreachable)|could not connect|connection (?:error|lost|reset)|fetch failed|offline|stream disconnected/iu;
 const CLOSED = /(?:process|program|server|agent) (?:exited|ended|closed|stopped|crashed|was lost)|stopped unexpectedly|SIGKILL|SIGTERM|connection closed/iu;

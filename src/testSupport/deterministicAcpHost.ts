@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { AcpRuntimeAdapter } from '../core/agent/acp/AcpRuntimeAdapter';
+import type { AcpRuntimeProfile } from '../core/agent/acp/AcpRuntimeProfiles';
 import type { AppEventBus } from '../core/runner/AppEventBus';
 import type { ApplicationPersistence } from '../core/storage/sqlite/ApplicationPersistence';
 import { deterministicAcpProfile, deterministicAcpSource } from '../dev/deterministicAcpRuntime';
@@ -34,7 +35,9 @@ export async function deterministicAcpEnvironment(): Promise<DeterministicAcpEnv
 /** The deterministic ACP runtime, a real provider process that runs no model, as a service's only and default runtime. */
 export async function deterministicAcpRuntimes(
   environment: DeterministicAcpEnvironment,
-  context: { persistence: Pick<ApplicationPersistence, 'settings' | 'taskRuntime' | 'agentRuntime'>; events: AppEventBus }
+  context: { persistence: Pick<ApplicationPersistence, 'settings' | 'taskRuntime' | 'agentRuntime'>; events: AppEventBus },
+  /** What a test's agent does otherwise, as a product's profile says it. */
+  profile: Partial<AcpRuntimeProfile> = {}
 ): Promise<AcpRuntimeAdapter[]> {
   const { persistence, events } = context;
   const temporaryDir = path.join(environment.root, 'runtime', 'tmp');
@@ -48,7 +51,7 @@ export async function deterministicAcpRuntimes(
     persistence.taskRuntime,
     persistence.agentRuntime,
     events,
-    deterministicAcpProfile(environment.providerScriptPath),
+    { ...deterministicAcpProfile(environment.providerScriptPath), ...profile },
     {
       cwd: environment.root,
       environment: {

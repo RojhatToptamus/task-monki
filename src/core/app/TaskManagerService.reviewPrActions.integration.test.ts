@@ -1,13 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
-import type { RunRecord, StartRunRequest } from '../../shared/contracts';
+import type { RunRecord } from '../../shared/contracts';
 import { git } from '../git/gitCli';
 import {
   TaskMonkiScenarioRegistry,
   type TaskMonkiScenario
 } from '../../testSupport/taskMonkiScenario';
 import { serveCannedGitHub, type DesktopGitHostMain } from '../../testSupport/desktopGitHub';
-import { startedTurn } from '../../testSupport/startedTurn';
+import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 const createTaskMonkiScenario = scenarios.create.bind(scenarios);
@@ -19,25 +20,6 @@ afterEach(async () => {
 });
 
 describe('TaskManagerService review and PR action coordination', () => {
-  it('rejects review mode on the generic run entry point', async () => {
-    const scenario = await createTaskMonkiScenario({
-      name: 'task-monki-generic-review-guard'
-    });
-    const task = await scenario.createTask({
-      title: 'Review entry point guard',
-      prompt: 'Keep review work on the shared read-only path.'
-    });
-
-    await expect(
-      scenario.service.startRun({
-        taskId: task.id,
-        mode: 'REVIEW'
-      } as unknown as StartRunRequest)
-    ).rejects.toThrow('Start a code review with the review action.');
-    expect(scenario.agent.startedTurns).toHaveLength(0);
-    expect(scenario.agent.startedReviews).toHaveLength(0);
-  });
-
   it('rejects review for a failed implementation and keeps retry recovery in progress', async () => {
     const scenario = await createTaskMonkiScenario({
       name: 'task-monki-failed-run-review-guard'
@@ -47,7 +29,7 @@ describe('TaskManagerService review and PR action coordination', () => {
       prompt: 'Fail before implementation completes.'
     });
     await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id });
+    const run = await sendTurn(scenario.service, { taskId: task.id });
 
     await scenario.transitionRun(run.id, {
       status: 'FAILED',
@@ -72,9 +54,10 @@ describe('TaskManagerService review and PR action coordination', () => {
       prompt: 'Implement, open a pull request, then ask for a review.'
     });
     await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id });
+    const run = await sendTurn(scenario.service, { taskId: task.id });
     await scenario.editWorktree(task.id);
     await scenario.completeRun(run.id, 'Implementation finished.');
+    await scenario.waitForSnapshot((state) => state.tasks[0]?.workflowPhase === 'REVIEW');
     // An open pull request moves the task to In review, which is still the Review lane.
     await scenario.store.transitionTask(task.id, 'IN_REVIEW', 'A matching open pull request.');
 
@@ -84,52 +67,30 @@ describe('TaskManagerService review and PR action coordination', () => {
     expect((await scenario.store.getTask(task.id))?.workflowPhase).toBe('IN_REVIEW');
   });
 
-  it('keeps a historical review contextual after a completed ANALYSIS run', async () => {
-    const scenario = await createTaskMonkiScenario({
-      name: 'task-monki-historical-review'
-    });
-    const task = await scenario.createTask({
-      title: 'Historical review context',
-      prompt: 'Implement, review, then perform newer non-implementation work.'
-    });
+  it('keeps a review current through a question about the work, and takes a new one after it', async () => {
+    const scenario = await createTaskMonkiScenario({ name: 'task-monki-review-and-question' });
+    const task = await scenario.createTask({ title: 'Reviewed, then asked about' });
     await prepareTestWorktree(scenario.service, task.id);
-    const implementation = await scenario.service.startRun({ taskId: task.id });
+    const implementation = await sendTurn(scenario.service, { taskId: task.id });
     await scenario.editWorktree(task.id);
     await scenario.completeRun(implementation.id, 'Implementation finished.');
+    scenario.agent.nextRuntimeTurnResult = { output: 'Fine.\n```json\n' + JSON.stringify({
+      schemaVersion: 'agent-review/v1', verdict: 'PASSED', summary: 'Fine.', findings: []
+    }) + '\n```' };
+    const review = await scenario.service.startReview({ taskId: task.id, runId: implementation.id });
+    await scenario.waitForSnapshot((state) => state.tasks[0]?.projection.agentReview?.status === 'PASSED' &&
+      Boolean(state.runs.find((run) => run.id === review.id)?.afterGitSnapshotId));
 
-    const historicalReview = await scenario.service.startReview({
-      taskId: task.id,
-      runId: implementation.id
-    });
-    await scenario.completeRun(historicalReview.id, 'The historical review passed.');
-
-    const current = await scenario.service.startRun({ taskId: task.id, mode: 'ANALYSIS' });
-    await scenario.completeRun(current.id, 'Analysis finished.');
-
-    const currentTask = await scenario.store.getTask(task.id);
-    expect(currentTask).toMatchObject({
-      currentRunId: current.id,
-      workflowPhase: 'IN_PROGRESS',
-      projection: {
-        agentReview: {
-          runId: historicalReview.id,
-          sourceRunId: implementation.id,
-          status: 'STALE'
-        }
-      }
+    const question = await sendTurn(scenario.service, { taskId: task.id, text: 'Why this file?' });
+    await scenario.completeRun(question.id, 'It holds the change.');
+    await scenario.waitForSnapshot((state) => Boolean(state.runs.find((run) => run.id === question.id)?.afterGitSnapshotId));
+    expect(await scenario.store.getTask(task.id)).toMatchObject({
+      currentRunId: question.id, workflowPhase: 'REVIEW',
+      projection: { agentReview: { runId: review.id, sourceRunId: implementation.id, status: 'PASSED' } }
     });
 
-    await expect(
-      scenario.service.startReview({ taskId: task.id, runId: implementation.id })
-    ).rejects.toThrow(
-      'The last run did not finish. Continue or retry it first.'
-    );
-    await expect(
-      scenario.service.startReview({ taskId: task.id, runId: current.id })
-    ).rejects.toThrow(
-      'The last run did not finish. Continue or retry it first.'
-    );
-    expect(scenario.agent.startedReviews).toHaveLength(1);
+    await scenario.service.startReview({ taskId: task.id, runId: question.id });
+    expect(scenario.agent.startedReviews).toHaveLength(2);
   }, 15_000);
 
   it('makes review and PR actions deterministic around a running review', async () => {
@@ -177,16 +138,10 @@ describe('TaskManagerService review and PR action coordination', () => {
     await expect(
       scenario.service.startReview({ taskId: scenario.taskId, runId: scenario.run.id })
     ).rejects.toThrow('Wait for the agent review to finish before starting a review.');
-    await expect(
-      scenario.service.startRun({ taskId: scenario.taskId })
-    ).rejects.toThrow('Wait for the agent review to finish before starting agent work.');
-    await expect(
-      startedTurn(scenario.service, scenario.service.continueRun({
-        taskId: scenario.taskId,
-        runId: scenario.run.id,
-        instruction: 'Fix the failing checks.'
-      }))
-    ).rejects.toThrow('Wait for the agent review to finish before starting follow-up work.');
+    // The person's message is kept and names what it waits for; its turn starts once the review ends.
+    const waiting = await scenario.service.sendChatMessage({ taskId: scenario.taskId, id: randomUUID(), text: 'Fix the failing checks.' });
+    await vi.waitFor(async () =>
+      expect(await scenario.service.readChatWaits({ taskId: scenario.taskId })).toEqual({ [waiting.id]: { kind: 'REVIEW' } }));
     await expect(
       scenario.service.createDeliveryCommit({ taskId: scenario.taskId })
     ).rejects.toThrow('Wait for the agent review to finish before creating a delivery commit.');
@@ -212,6 +167,9 @@ describe('TaskManagerService review and PR action coordination', () => {
     expect(currentReview).toMatchObject({ mode: 'REVIEW', status: 'RUNNING' });
     expect(scenario.serviceHarness.agent.startedTurns).toHaveLength(1);
     expect(scenario.serviceHarness.agent.startedReviews).toHaveLength(1);
+
+    await scenario.service.cancelRun({ runId: review!.id });
+    expect((await settledMessage(scenario.service, scenario.taskId, waiting.id)).state).toBe('READ');
   }, 15_000);
 });
 
@@ -231,9 +189,9 @@ describe('a read of the task\'s own pull request', () => {
     closers.push(github.close);
     const scenario = await createScenarioWithCompletedRun('task-monki-pr-read-holds-nothing', github.main);
     await recordPullRequestForRun(scenario.serviceHarness, scenario.taskId, scenario.run);
-    const turn = await startedTurn(scenario.service, scenario.service.continueRun({
-      taskId: scenario.taskId, runId: scenario.run.id, instruction: 'Keep going.'
-    }));
+    const turn = await sendTurn(scenario.service, {
+      taskId: scenario.taskId, text: 'Keep going.'
+    });
     const agents = (scenario.service as unknown as { agents: { respondToInteraction(input: unknown): Promise<unknown> } }).agents;
     const answer = vi.spyOn(agents, 'respondToInteraction').mockResolvedValue({});
 
@@ -268,7 +226,7 @@ async function createScenarioWithCompletedRun(
     prompt: 'Exercise review and PR action coordination.'
   });
   await prepareTestWorktree(serviceHarness.service, task.id);
-  const run = await serviceHarness.service.startRun({ taskId: task.id });
+  const run = await sendTurn(serviceHarness.service, { taskId: task.id });
   await serviceHarness.editWorktree(task.id);
   await serviceHarness.completeRun(run.id, 'Implementation finished.');
   return {

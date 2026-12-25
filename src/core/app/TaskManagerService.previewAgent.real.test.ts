@@ -14,6 +14,7 @@ import type {
 import { AppEventBus } from '../runner/AppEventBus';
 import { git } from '../git/gitCli';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
+import { sendTurn } from '../../testSupport/chatTurn';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskManagerService } from './TaskManagerService';
 
@@ -66,9 +67,10 @@ describe.skipIf(!runtimeId)('Preview agent with a live provider', () => {
         runtimeId: runtimeId!, agentSettings: settings
       });
       const worktree = await prepareTestWorktree(service, task.id);
-      const message = await service.sendPreviewAgentMessage({
+      const { id: runId } = await sendTurn(service, {
         taskId: task.id,
-        id: randomUUID(),
+        chatId: randomUUID(),
+        side: 'PREVIEW',
         settings,
         text: [
           'This is a tool qualification; follow these steps exactly and do not propose a configuration.',
@@ -78,7 +80,6 @@ describe.skipIf(!runtimeId)('Preview agent with a live provider', () => {
           'Read files only; do not write files, install anything, or run the application.'
         ].join('\n')
       });
-      const runId = message.runId!;
       const deadline = Date.now() + TURN_TIMEOUT_MS;
       for (;;) {
         const run = (await persistence.tasks.getTaskDetail(task.id)).runs.find((candidate) => candidate.id === runId)!;

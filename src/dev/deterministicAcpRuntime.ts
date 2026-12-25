@@ -60,12 +60,12 @@ export function deterministicAcpProfile(providerScriptPath: string): AcpRuntimeP
     },
     // on-request lets a test run a genuine approval round trip ([agent-test:approval]).
     approvalPolicies: ['never', 'on-request'],
-    // Reviews and refinements run in its read-only mode, where it only answers them and writes nothing.
+    // Reviews, refinements and questions run in its read-only mode, where it only answers them and writes nothing.
     readOnlyTurnPolicy: {
       kind: 'SESSION_MODE',
       modeId: 'read-only',
       policyId: 'deterministic-acp/read-only@v1',
-      detail: 'The deterministic test agent answers only reviews and refinements in its read-only mode and writes nothing. Task Monki also compares repository state after the turn.'
+      detail: 'The deterministic test agent answers only reviews, refinements and questions in its read-only mode and writes nothing. Task Monki also compares repository state after the turn.'
     }
   };
 }
@@ -482,8 +482,9 @@ input.on('line', (line) => {
         agentCapabilities: {
           // A message's text files reach it as embedded resources, which it reads past.
           promptCapabilities: { embeddedContext: true },
-          sessionCapabilities: { resume: {}, close: {} }
+          sessionCapabilities: { resume: {}, close: {}, fork: {} }
         },
+        _meta: { steering: { supported: true } },
         agentInfo: {
           name: 'task-monki-deterministic-acp',
           title: 'Deterministic ACP test runtime',
@@ -494,18 +495,23 @@ input.on('line', (line) => {
     return;
   }
   // As Grok answers where its sign-in ended: it opens no session until its process starts signed in.
-  if (signedOutAtStart && ['session/new', 'session/resume', 'session/load'].includes(message.method)) {
+  if (signedOutAtStart && ['session/new', 'session/fork', 'session/resume', 'session/load'].includes(message.method)) {
     send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Authentication required: no auth method id provided.' } });
     return;
   }
-  if (message.method === 'session/new') {
+  if (message.method === 'session/new' || message.method === 'session/fork') {
     const cwd = message.params?.cwd;
+    const source = message.method === 'session/fork' ? findSession(message.params?.sessionId) : undefined;
+    if (message.method === 'session/fork' && !source) {
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
+      return;
+    }
     if (typeof cwd !== 'string' || !insideOwnedRoot(cwd)) {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'cwd is outside the owned test root' } });
       return;
     }
     const sessionId = 'deterministic-session-' + require('node:crypto').randomUUID();
-    sessions.set(sessionId, { cwd, mode: MODES[0].id, model: MODELS[0].value, effort: 'medium' });
+    sessions.set(sessionId, { ...(source ?? { mode: MODES[0].id, model: MODELS[0].value, effort: 'medium' }), cwd });
     saveSession(sessionId);
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId, ...sessionState(sessions.get(sessionId)) } });
     return;
@@ -547,6 +553,19 @@ input.on('line', (line) => {
     send({ jsonrpc: '2.0', id: message.id, result: { configOptions: configOptions(session) } });
     return;
   }
+  if (message.method === '_session/steering') {
+    // A message during a turn: a waiting turn takes it and goes on. With [agent-test:too-late] the
+    // turn ends as the message comes, so its agent asks for a turn of its own.
+    const sessionId = message.params?.sessionId;
+    const promptId = pendingPrompts.get(sessionId);
+    const tooLate = promptText(message).includes('[agent-test:too-late]');
+    send({ jsonrpc: '2.0', id: message.id, result: { outcome: promptId === undefined || tooLate ? 'promptRequired' : 'injected' } });
+    if (promptId !== undefined && tooLate) {
+      pendingPrompts.delete(sessionId);
+      finish(promptId, 'end_turn');
+    }
+    return;
+  }
   if (message.method === 'session/close') {
     // Closing frees the session here; as a provider's, its stored history stays to resume.
     sessions.delete(message.params?.sessionId);
@@ -560,7 +579,7 @@ input.on('line', (line) => {
       send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'unknown deterministic session' } });
       return;
     }
-    log('turn', { mode: session.mode, model: session.model, effort: session.effort });
+    log('turn', { mode: session.mode, model: session.model, effort: session.effort, blocks: message.params.prompt.map((block) => block.text) });
     const prompt = promptText(message);
     if (prompt.includes('TASK_MONKI_PROFILE_GUIDANCE:')) log('profile-guidance-received');
     // Task Monki's own review prompt, whatever task tag its goal quotes: a read-only review that
@@ -584,8 +603,19 @@ input.on('line', (line) => {
       } });
       return;
     }
+    // A question, answered in any mode. With [agent-test:strange-line] it writes a line first that is no message.
+    if (prompt.includes('[agent-test:answer]')) {
+      if (prompt.includes('[agent-test:strange-line]')) process.stdout.write('not a message\\n');
+      update(sessionId, {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'deterministic-answer-message',
+        content: { type: 'text', text: 'The deterministic answer.' }
+      });
+      finish(message.id, 'end_turn');
+      return;
+    }
     if (READ_ONLY_MODES.includes(session.mode) && !isReview && !isRefinement) {
-      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'the read-only mode answers only reviews and refinements' } });
+      send({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'the read-only mode answers only reviews, refinements and questions' } });
       return;
     }
     // Task Monki's prompt refinement, read-only: it names the model and effort its session runs at

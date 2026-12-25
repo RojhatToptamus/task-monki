@@ -131,7 +131,7 @@ function now(): string {
 
 /**
  * Resolves read-only analysis execution, allowing explicit folder inspection requests,
- * and never a silently substituted model. Settings validation and every turn use the same rule.
+ * and never a silently substituted model. Settings are checked with it.
  */
 export async function resolvePreviewAgentExecution(
   adapter: AgentRuntimeAdapter,

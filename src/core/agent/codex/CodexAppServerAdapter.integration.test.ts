@@ -61,7 +61,7 @@ afterAll(() => fs.rm(path.join(os.tmpdir(), 'task-monki-isolated-home'), { recur
 describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }, () => {
   it.each([
     {
-      workflow: 'Side question',
+      workflow: 'Review',
       owner: { kind: 'TASK' as const, taskId: 'task-1' },
       scope: {
         kind: 'TASK' as const,
@@ -69,7 +69,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         iterationId: 'iteration-1',
         worktreeId: 'worktree-1'
       },
-      purpose: 'TASK_SIDE_QUESTION' as const
+      purpose: 'TASK_REVIEW' as const
     },
     {
       workflow: 'Prompt refinement',
@@ -172,7 +172,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         ...(scope.kind === 'TASK'
           ? { taskContext: { iterationId: scope.iterationId, worktreeId: scope.worktreeId, worktreePath: workspace } }
           : {}),
-        role: 'PRIMARY',
+        role: scope.kind === 'TASK' ? 'REVIEW' : 'PRIMARY',
         relationshipState: 'ROOT',
         status: 'NOT_MATERIALIZED',
         materialized: false,
@@ -185,6 +185,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         sessionId: session.id,
         sessionAccessEpoch: session.accessEpoch.epoch,
         purpose,
+        ...(purpose === 'TASK_REVIEW' ? { taskReviewTarget: { type: 'UNCOMMITTED_CHANGES' as const } } : {}),
         generationKey: 'generation-1',
         clientOperationId: 'create-scoped-run',
         requestedSettings: executionContext.modelSettings,
@@ -273,7 +274,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         cwd: workspace,
         approvalPolicy: 'never',
         approvalsReviewer: 'user',
-        ephemeral: purpose !== 'TASK_SIDE_QUESTION',
+        ephemeral: purpose !== 'TASK_REVIEW',
         dynamicTools: []
       });
       expect(threadStart?.params).toMatchObject({
@@ -333,7 +334,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
           run: {
             id: 'scoped-run-2', owner, scope,
             sessionId: saved.id, sessionAccessEpoch: saved.accessEpoch.epoch,
-            purpose, generationKey: 'generation-2', clientOperationId: 'create-scoped-run-2',
+            purpose, taskReviewTarget: { type: 'UNCOMMITTED_CHANGES' }, generationKey: 'generation-2', clientOperationId: 'create-scoped-run-2',
             requestedSettings: executionContext.modelSettings,
             promptArtifactId: 'scoped-prompt-2', outputArtifactId: 'scoped-output-2',
             diagnosticArtifactId: 'scoped-diagnostic-2', attachmentSelection: [attachment]
@@ -1153,21 +1154,21 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       name: 'confirms a scoped interruption by stopping Codex when no terminal arrives',
       mode: 'scoped-interrupt-no-terminal',
       action: 'interrupt',
-      purpose: 'TASK_SIDE_QUESTION',
+      purpose: 'TASK_REVIEW',
       terminalStatus: 'INTERRUPTED'
     },
     {
       name: 'persists a scoped interruption that races with the acknowledgement checkpoint',
       mode: 'scoped-interrupt-terminal-race',
       action: 'interrupt',
-      purpose: 'TASK_SIDE_QUESTION',
+      purpose: 'TASK_REVIEW',
       terminalStatus: 'INTERRUPTED'
     },
     {
       name: 'does not resend an interrupt when a model reroute races with cancellation',
       mode: 'scoped-interrupt-model-reroute',
       action: 'interrupt',
-      purpose: 'TASK_SIDE_QUESTION',
+      purpose: 'TASK_REVIEW',
       terminalStatus: 'FAILED'
     },
     {
@@ -1199,7 +1200,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       await adapter.initialize();
       const interruptRuntimeTurn = vi.spyOn(adapter, 'interruptRuntimeTurn');
       const taskContext = { iterationId: 'iteration-interrupt', worktreeId: 'worktree-interrupt' };
-      const owner = purpose === 'TASK_SIDE_QUESTION'
+      const owner = purpose === 'TASK_REVIEW'
         ? { kind: 'TASK' as const, taskId: 'task-interrupt' }
         : { kind: 'PROMPT_REFINEMENT' as const, requestId: 'refinement-interrupt' };
       const sessionId = 'scoped-session-interrupt';
@@ -1235,7 +1236,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         clientOperationId: 'create-scoped-interrupt-session',
         runtimeId: 'codex',
         ...(owner.kind === 'TASK' ? { taskContext: { ...taskContext, worktreePath: workspace } } : {}),
-        role: 'PRIMARY',
+        role: owner.kind === 'TASK' ? 'REVIEW' : 'PRIMARY',
         relationshipState: 'ROOT',
         status: 'NOT_MATERIALIZED',
         materialized: false,
@@ -1248,6 +1249,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         sessionId: session.id,
         sessionAccessEpoch: session.accessEpoch.epoch,
         purpose,
+        ...(purpose === 'TASK_REVIEW' ? { taskReviewTarget: { type: 'UNCOMMITTED_CHANGES' as const } } : {}),
         generationKey: 'generation-interrupt',
         clientOperationId: 'create-scoped-interrupt-run',
         requestedSettings: executionContext.modelSettings,
@@ -2964,7 +2966,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     try {
       const { task, iteration, worktree } = await createTaskContext(store, dir);
       await orchestrator.startTurn({
-        task, iteration, worktree, mode: 'PREVIEW', instructionProfile: 'PREVIEW', role: 'PREVIEW',
+        task, iteration, worktree, mode: 'PREVIEW', role: 'PREVIEW',
         createSessionId: randomUUID(), runId: randomUUID(), prompt: 'Draft a preview configuration.',
         settings: { model: 'fake-model', reasoningEffort: 'high', sandbox: 'READ_ONLY', networkAccess: false, approvalPolicy: 'on-request', approvalsReviewer: 'user' }
       });
@@ -5165,6 +5167,94 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     expect(methods.lastIndexOf('thread/resume')).toBeLessThan(methods.lastIndexOf('turn/start'));
     await orchestrator.interruptRun(second.id);
     await waitForRunStatus(store, second.id, 'INTERRUPTED');
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  it('gives each thread its standing rules, and copies one up to a turn while the copied one goes on', async () => {
+    const dir = await testDirectory('task-monki-standing-rules-');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'live-thread'), requestTimeoutMs: 2_000, restartDelaysMs: []
+    });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const turn = async (input: Partial<Parameters<typeof orchestrator.startTurn>[0]>) => orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode: 'FOLLOW_UP', prompt: 'Go on.', settings: task.agentSettings, ...input
+    });
+    const runAndStop = async (run: RunRecord) => {
+      await waitForRunStatus(store, run.id, 'RUNNING');
+      await orchestrator.interruptRun(run.id);
+      await waitForRunStatus(store, run.id, 'INTERRUPTED');
+    };
+    const sent = async () => {
+      const server = (await store.snapshot()).agentServers.find((candidate) => candidate.status !== 'EXITED')!;
+      return readOutboundMessages(await fs.readFile(server.protocolJournalPath, 'utf8'));
+    };
+    const main = await turn({ mode: 'IMPLEMENTATION', standingRules: 'The main rules.' });
+    const { providerTurnId } = await waitForRunStatus(store, main.id, 'COMPLETED');
+
+    const withoutCopy = vi.fn();
+    const copy = await turn({
+      freshSession: true, standingRules: 'The rules of the copy.', copyOf: { sessionId: main.sessionId, throughRunId: main.id, withoutCopy }
+    });
+    expect(withoutCopy).not.toHaveBeenCalled();
+    expect((await store.getAgentSession(copy.sessionId))?.providerSessionId).toBe('thread-review');
+    await runAndStop(copy);
+    await runAndStop(await turn({ sessionId: main.sessionId }));
+    let outbound = await sent();
+    expect(outbound.filter((message) => message.method === 'thread/fork').map((message) => message.params)).toEqual([
+      expect.objectContaining({ threadId: 'thread-1', lastTurnId: providerTurnId, developerInstructions: 'The rules of the copy.' })
+    ]);
+    // The copied thread stayed loaded: its next turn needed no resume.
+    expect(outbound.map((message) => message.method)).not.toContain('thread/unsubscribe');
+    expect(outbound.map((message) => message.method)).not.toContain('thread/resume');
+
+    const client = (adapter as unknown as { boundClient?: CodexRpcClient }).boundClient!;
+    const closed = { method: 'thread/closed' as const, params: { threadId: 'thread-1' } };
+    client.events.emit('notification', closed,
+      await appendTestProtocolMessage(store, client.serverInstanceId, 'INBOUND', JSON.stringify(closed)));
+    await vi.waitFor(async () => expect((await store.getAgentSession(main.sessionId))?.status).toBe('NOT_LOADED'));
+    await runAndStop(await turn({ sessionId: main.sessionId }));
+    outbound = await sent();
+    for (const method of ['thread/start', 'thread/resume']) {
+      const opened = outbound.filter((message) => message.method === method).map((message) => (message.params as { developerInstructions?: string }).developerInstructions);
+      expect(opened.at(-1), method).toBe('The main rules.');
+    }
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  it('says that a message which joined a turn was read once Codex records it, and not the one that opened it', async () => {
+    const dir = await testDirectory('task-monki-message-read-');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir, executable: await writeFakeCodexExecutable(dir, 'live-thread'), requestTimeoutMs: 2_000, restartDelaysMs: []
+    });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const read: unknown[] = [];
+    events.on((event) => { if (event.type === 'chat.message.read') read.push(event.payload); });
+    const start = async (mode: 'IMPLEMENTATION' | 'FOLLOW_UP') => orchestrator.startTurn({
+      task: (await store.getTask(task.id))!, iteration, worktree, mode, chatId: task.id, prompt: task.prompt, settings: task.agentSettings
+    });
+    await waitForRunStatus(store, (await start('IMPLEMENTATION')).id, 'COMPLETED');
+    const run = await waitForRunStatus(store, (await start('FOLLOW_UP')).id, 'RUNNING');
+    const client = (adapter as unknown as { boundClient?: CodexRpcClient }).boundClient!;
+    const messageId = randomUUID();
+    for (const [id, clientId] of [['user-1', run.id], ['user-2', messageId]]) {
+      const recorded = { method: 'item/completed' as const, params: {
+        threadId: 'thread-1', turnId: run.providerTurnId!, completedAtMs: Date.now(),
+        item: { type: 'userMessage' as const, id: id!, clientId: clientId!, content: [{ type: 'text' as const, text: 'Words.', text_elements: [] }] }
+      } };
+      client.events.emit('notification', recorded,
+        await appendTestProtocolMessage(store, client.serverInstanceId, 'INBOUND', JSON.stringify(recorded)));
+    }
+    await vi.waitFor(() => expect(read).toEqual([{ chatId: task.id, messageId }]));
+    await orchestrator.interruptRun(run.id);
+    await waitForRunStatus(store, run.id, 'INTERRUPTED');
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 

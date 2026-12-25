@@ -7,7 +7,7 @@ import { git } from '../git/gitCli';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry, type TaskMonkiScenario } from '../../testSupport/taskMonkiScenario';
-import { startedTurn } from '../../testSupport/startedTurn';
+import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 
 const scenarioRegistry = new TaskMonkiScenarioRegistry();
 
@@ -40,6 +40,24 @@ function bridgeOf(scenario: TaskMonkiScenario): ClientToolBridge {
   return (scenario.service as unknown as { clientToolBridge: ClientToolBridge }).clientToolBridge;
 }
 
+/** The one Preview chat of a task: sends words to it, and answers their started run. */
+function previewChat(scenario: TaskMonkiScenario, taskId: string) {
+  const chatId = randomUUID();
+  const about = { taskId, chatId, side: 'PREVIEW' as const };
+  // A Design has no task page, so its chat is read from the store.
+  const host = {
+    sendChatMessage: scenario.service.sendChatMessage.bind(scenario.service),
+    getTaskDetail: scenario.store.getTaskDetail.bind(scenario.store)
+  };
+  return {
+    chatId,
+    turn: (text: string) => sendTurn(host, { ...about, text }),
+    send: (text: string) => scenario.service.sendChatMessage({ ...about, id: randomUUID(), text }),
+    record: async () => (await scenario.store.getTaskDetail(taskId)).chats.find((chat) => chat.id === chatId)!,
+    folder: async (sessionId: string) => (await scenario.taskRuntime.getAgentSession(sessionId))!.worktreePath
+  };
+}
+
 describe('TaskManagerService Preview agent', () => {
   it('gives the recovery agent the failing service output through the real runtime log API', async () => {
     const { scenario, task, worktree } = await previewScenario('preview-agent-failure-logs');
@@ -53,9 +71,10 @@ describe('TaskManagerService Preview agent', () => {
     await expect.poll(async () => (await scenario.service.getApplicationPreview({ taskId: task.id })).approval?.attemptId).toBe(attemptId);
     await scenario.service.approveApplicationPreview({ taskId: task.id, attemptId });
     await expect.poll(async () => (await scenario.service.getApplicationPreview({ taskId: task.id })).status?.latest?.state).toBe('failed');
-    const message = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Investigate the web failure.' });
+    const run = await previewChat(scenario, task.id).turn('Investigate the web failure.');
+    expect(scenario.agent.startedTurns.at(-1)!.prompt).toContain('last run failed');
     const logs = await bridgeOf(scenario).invoke({
-      tool: 'inspect_preview', runId: message.runId!, arguments: { what: 'logs', source: 'web', lines: 20 }
+      tool: 'inspect_preview', runId: run.id, arguments: { what: 'logs', source: 'web', lines: 20 }
     });
     expect(logs.text).toContain('Missing local setup for web');
     expect(logs.text).toContain('(failed,');
@@ -77,10 +96,10 @@ describe('TaskManagerService Preview agent', () => {
     const applications = (scenario.service as unknown as { applications: { close(): Promise<void>; init(): Promise<void> } }).applications;
     await applications.close();
     await applications.init();
-    const message = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Why did it fail?' });
-    const logs = await bridgeOf(scenario).invoke({ tool: 'inspect_preview', runId: message.runId!, arguments: { what: 'logs', lines: 20 } });
+    const run = await previewChat(scenario, task.id).turn('Why did it fail?');
+    const logs = await bridgeOf(scenario).invoke({ tool: 'inspect_preview', runId: run.id, arguments: { what: 'logs', lines: 20 } });
     expect(logs.text).toContain('expired when the Preview runtime restarted');
-    const status = await bridgeOf(scenario).invoke({ tool: 'inspect_preview', runId: message.runId!, arguments: { what: 'status' } });
+    const status = await bridgeOf(scenario).invoke({ tool: 'inspect_preview', runId: run.id, arguments: { what: 'status' } });
     expect(status.text).toContain(attemptId);
   }, 30_000);
 
@@ -103,11 +122,9 @@ describe('TaskManagerService Preview agent', () => {
       }
       return session;
     };
-    const message = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Check the setup.' });
+    const run = await previewChat(scenario, task.id).turn('Check the setup.');
     expect(landed).toBe(true);
-    expect(message).toMatchObject({ status: 'SUBMITTED' });
-    const run = (await store.getRun(message.runId!))!;
-    expect(run.repositoryIntegrity).toMatchObject({ status: 'PENDING', beforeFingerprint: expect.any(String) });
+    expect((await store.getRun(run.id))!.repositoryIntegrity).toMatchObject({ status: 'PENDING', beforeFingerprint: expect.any(String) });
     expect(scenario.agent.startedTurns.at(-1)).toMatchObject({ mode: 'PREVIEW' });
   });
 
@@ -118,8 +135,8 @@ describe('TaskManagerService Preview agent', () => {
     await git(backend, ['init', '-b', 'main']);
     await git(backend, ['-c', 'user.email=task-monki@example.invalid', '-c', 'user.name=Task Monki', 'commit', '--allow-empty', '-m', 'Initial commit']);
     await scenario.service.addRepository(backend);
-    const message = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Which backends can I use?' });
-    const status = JSON.parse((await bridgeOf(scenario).invoke({ tool: 'inspect_preview', runId: message.runId!, arguments: { what: 'status' } })).text);
+    const run = await previewChat(scenario, task.id).turn('Which backends can I use?');
+    const status = JSON.parse((await bridgeOf(scenario).invoke({ tool: 'inspect_preview', runId: run.id, arguments: { what: 'status' } })).text);
     expect(status.repositories).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'sibling-backend', configurationPath: '../sibling-backend' }),
       expect.objectContaining({ name: path.basename(scenario.repositoryPath), configurationPath: '.' })
@@ -134,18 +151,21 @@ describe('TaskManagerService Preview agent', () => {
       if (event.type === 'preview.recipe-generation.updated') proposalEvents.push(event.payload);
     });
 
-    const message = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Draft a preview configuration.' });
-    expect(message).toMatchObject({ role: 'PREVIEW', mode: 'FOLLOW_UP', status: 'SUBMITTED', text: 'Draft a preview configuration.' });
+    const chat = previewChat(scenario, task.id);
+    const run = await chat.turn('Draft a preview configuration.');
     const started = scenario.agent.startedTurns.at(-1)!;
-    expect(started).toMatchObject({ mode: 'PREVIEW', instructionProfile: 'PREVIEW' });
-    expect(started.prompt).toContain('Draft a preview configuration.');
-    expect(started.prompt).toContain('[Preview state: no configuration file; never run]');
+    expect(started.mode).toBe('PREVIEW');
+    expect(started.prompt.startsWith('Draft a preview configuration.\n\n')).toBe(true);
+    expect(started.prompt).toContain('[From Task Monki: preview state: no configuration file; never run]');
+    // It only reads, and may ask for a folder outside its copy.
     expect(started.settings).toMatchObject({ sandbox: 'READ_ONLY', networkAccess: false, approvalPolicy: 'on-request' });
 
     const detail = await scenario.store.getTaskDetail(task.id);
-    const run = detail.runs.find((candidate) => candidate.id === message.runId)!;
-    expect(run).toMatchObject({ mode: 'PREVIEW', status: 'RUNNING', sessionId: message.sessionId });
-    expect(detail.agentSessions.find((session) => session.id === run.sessionId)).toMatchObject({ role: 'PREVIEW' });
+    expect(run).toMatchObject({ mode: 'PREVIEW', status: 'RUNNING', chatId: chat.chatId });
+    const session = detail.agentSessions.find((candidate) => candidate.id === run.sessionId)!;
+    expect(session.role).toBe('PREVIEW');
+    expect(session.standingRules).toContain('propose_preview_configuration');
+    expect(session.standingRules).toContain(session.worktreePath);
     const after = (await scenario.store.getTask(task.id))!;
     expect([after.workflowPhase, after.currentRunId, after.currentAgentSessionId]).toEqual([before.workflowPhase, before.currentRunId, before.currentAgentSessionId]);
 
@@ -176,7 +196,14 @@ describe('TaskManagerService Preview agent', () => {
     await expect(bridgeOf(scenario).invoke({ tool: 'inspect_preview', runId: randomUUID(), arguments: { what: 'status' } }))
       .rejects.toThrow('only to the Preview agent');
 
+    // A message sent meanwhile waits for the answer, then goes on in the same session with the state as it is then.
+    const next = await chat.send('Explain the readiness check.');
+    expect(await scenario.service.readChatWaits({ taskId: task.id, chatId: chat.chatId })).toEqual({ [next.id]: { kind: 'AFTER_TURN' } });
     await scenario.completeRun(run.id, 'Proposed preview.yaml.');
+    const explained = (await settledMessage(scenario.service, task.id, next.id)).runId!;
+    expect((await scenario.store.getRun(explained))?.sessionId).toBe(run.sessionId);
+    expect(scenario.agent.startedTurns.at(-1)!.prompt).toContain('awaits the person\'s review');
+    await scenario.completeRun(explained, 'It checks the listener.');
     const saved = await scenario.service.acceptPreviewRecipeDraft({ taskId: task.id, draftId: generation.draft!.id, yaml: generation.draft!.yaml });
     expect(saved).toEqual({ recipePath: 'preview.yaml' });
     expect(await fs.readFile(path.join(worktree.worktreePath, 'preview.yaml'), 'utf8')).toBe(PROPOSAL_YAML);
@@ -185,94 +212,10 @@ describe('TaskManagerService Preview agent', () => {
     unsubscribe();
   });
 
-  it('queues messages behind the active turn, sends the next one when it completes, and holds the rest on Stop', async () => {
-    const { scenario, task } = await previewScenario('preview-agent-queue');
-    const first = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'First' });
-    const second = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Second' });
-    const third = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Third' });
-    expect(second).toMatchObject({ role: 'PREVIEW', mode: 'QUEUE', status: 'QUEUED', sourceRunId: first.runId, sessionId: first.sessionId });
-    expect(third).toMatchObject({ status: 'QUEUED', sourceRunId: first.runId });
-    expect(scenario.agent.startedTurns).toHaveLength(1);
-
-    await scenario.completeRun(first.runId!, 'Done with the first.');
-    await scenario.waitForSnapshot((snapshot) => snapshot.taskInstructions.some((item) => item.id === second.id && item.status === 'SUBMITTED'));
-    const detail = await scenario.store.getTaskDetail(task.id);
-    const sent = detail.taskInstructions.find((item) => item.id === second.id)!;
-    const waiting = detail.taskInstructions.find((item) => item.id === third.id)!;
-    expect(sent.runId).toBeDefined();
-    expect(sent.runId).not.toBe(first.runId);
-    expect(detail.runs.find((run) => run.id === sent.runId)).toMatchObject({ mode: 'PREVIEW', sessionId: first.sessionId, status: 'RUNNING' });
-    expect(waiting).toMatchObject({ status: 'QUEUED', sourceRunId: sent.runId });
-    expect(scenario.agent.startedTurns.at(-1)!.prompt).toContain('Second');
-
-    await scenario.service.stopPreviewAgent({ taskId: task.id });
-    await scenario.waitForSnapshot((snapshot) => snapshot.runs.some((run) => run.id === sent.runId && run.status === 'INTERRUPTED'));
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === third.id)).toMatchObject({
-      status: 'HELD', detail: 'Stopped. Send each message when you are ready.'
-    });
-
-    // Sending a held message by its id delivers it now.
-    const resent = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: third.id, text: 'Third' });
-    expect(resent).toMatchObject({ status: 'SUBMITTED', sessionId: first.sessionId });
-    expect(scenario.agent.startedTurns).toHaveLength(3);
-  });
-
-  it('keeps one conversation per runtime and model and refuses a silently substituted model', async () => {
-    const { scenario, task } = await previewScenario('preview-agent-models');
-    const first = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Hello' });
-    await scenario.completeRun(first.runId!);
-    const same = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Again', settings: { model: 'scenario-model' } });
-    expect(same.sessionId).toBe(first.sessionId);
-    await scenario.completeRun(same.runId!);
-    await expect(scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Other', settings: { model: 'other-model' } }))
-      .rejects.toThrow('did not resolve the selected Preview model');
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.filter((item) => item.role === 'PREVIEW' && item.status === 'FAILED')).toEqual([]);
+  it('refuses a default model for the Preview agent that its runtime would silently replace', async () => {
+    const { scenario } = await previewScenario('preview-agent-models');
     await expect(scenario.service.updateAppSettings({ previewRecipeGenerationRuntimeId: scenario.agent.descriptor.id, previewRecipeGenerationModel: 'other-model' }))
       .rejects.toThrow('did not resolve the selected Preview model');
-  });
-
-  it('refuses a Preview turn beside work that can change the worktree, and never hands a Preview message to the task agent', async () => {
-    const { scenario, task } = await previewScenario('preview-agent-worktree-writer');
-    const primary = await scenario.service.startRun({ taskId: task.id });
-    // The turn's repository comparison would fail as the task agent edits files.
-    await expect(scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Inspect the configuration.' }))
-      .rejects.toThrow('The task’s agent is working');
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.filter((item) => item.role === 'PREVIEW')).toEqual([]);
-    await scenario.completeRun(primary.id);
-
-    const preview = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Inspect the configuration.' });
-    const queued = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Explain the requirements.' });
-    await scenario.service.stopPreviewAgent({ taskId: task.id });
-    await scenario.waitForSnapshot((snapshot) => snapshot.runs.some((run) => run.id === preview.runId && run.status === 'INTERRUPTED'));
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === queued.id)?.status).toBe('HELD');
-    // A held Preview message is sent from the Preview agent only.
-    await expect(startedTurn(scenario.service, scenario.service.sendTaskInstruction({ taskId: task.id, id: queued.id, runId: primary.id })))
-      .rejects.toThrow('Send this message from the Preview agent');
-    expect(scenario.agent.startedTurns.filter((turn) => turn.prompt.includes('Explain the requirements.'))).toEqual([]);
-  });
-
-  it('holds the queue with the reason when the next turn cannot be sent', async () => {
-    const { scenario, task } = await previewScenario('preview-agent-dispatch-failure');
-    const first = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'First' });
-    const second = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Second' });
-    const third = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Third' });
-    // Disabled in Settings while the first turn runs: the queued turns must not use it.
-    const internals = scenario.service as unknown as { appSettings: Record<string, unknown>; agents: { verifyPreviewRepositoryBoundary(runId: string): Promise<unknown> } };
-    internals.appSettings = { ...internals.appSettings, disabledRuntimeIds: [scenario.agent.descriptor.id] };
-    await scenario.completeRun(first.runId!);
-    await scenario.waitForSnapshot((snapshot) => snapshot.taskInstructions.some((item) => item.id === second.id && item.status === 'HELD'));
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === second.id)?.detail).toMatch(/is off/);
-    expect(scenario.agent.startedTurns).toHaveLength(1);
-
-    // An error while checking the finished turn holds the queue too, instead of leaving it waiting.
-    internals.appSettings = { ...internals.appSettings, disabledRuntimeIds: [] };
-    const resent = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: second.id, text: 'Second' });
-    await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: third.id, text: 'Third' });
-    internals.agents.verifyPreviewRepositoryBoundary = async () => { throw new Error('The run record changed.'); };
-    await scenario.completeRun(resent.runId!);
-    await scenario.waitForSnapshot((snapshot) => snapshot.taskInstructions.some((item) => item.id === third.id && item.status === 'HELD'));
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === third.id)?.detail)
-      .toBe('The run record changed. Send each message when you are ready.');
   });
 
   it('accepts a Preview conversation on another runtime than the task and keeps the task readable', async () => {
@@ -287,45 +230,53 @@ describe('TaskManagerService Preview agent', () => {
     await expect(scenario.service.getBoardSnapshot()).resolves.toBeTruthy();
   });
 
-  it('refuses the Preview agent for a disabled runtime and keeps the message retryable', async () => {
+  it('keeps a message for an agent that is off, and sends it once the agent is on again', async () => {
     const { scenario, task } = await previewScenario('preview-agent-disabled-runtime');
     const internals = scenario.service as unknown as { appSettings: Record<string, unknown> };
     internals.appSettings = { ...internals.appSettings, disabledRuntimeIds: [scenario.agent.descriptor.id] };
-    const id = randomUUID();
-    await expect(scenario.service.sendPreviewAgentMessage({ taskId: task.id, id, text: 'Hello' })).rejects.toThrow('is off');
+    const chat = previewChat(scenario, task.id);
+    const sent = await chat.send('Hello');
+    expect(await settledMessage(scenario.service, task.id, sent.id)).toMatchObject({ text: 'Hello', state: 'NOT_SENT', detail: expect.stringContaining('is off') });
     expect(scenario.agent.startedTurns).toHaveLength(0);
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions).toEqual([]);
+    internals.appSettings = { ...internals.appSettings, disabledRuntimeIds: [] };
+    await scenario.service.resendChatMessage({ taskId: task.id, id: sent.id });
+    expect((await settledMessage(scenario.service, task.id, sent.id)).state).toBe('READ');
   });
 
   it('refuses the Preview agent in browser development with the reason instead of an approval policy the person cannot change', async () => {
     const scenario = await scenarioRegistry.create({ name: 'preview-agent-browser-boundary', previewEnabled: true, allowAgentNetworkAccess: false });
     const task = await scenario.createTask({ title: 'Preview agent in browser development' });
     await prepareTestWorktree(scenario.service, task.id);
-    const id = randomUUID();
-    await expect(scenario.service.sendPreviewAgentMessage({ taskId: task.id, id, text: 'Hello' }))
-      .rejects.toThrow('Use the Electron app for the Preview agent');
+    const sent = await previewChat(scenario, task.id).send('Hello');
+    expect(await settledMessage(scenario.service, task.id, sent.id)).toMatchObject({
+      state: 'NOT_SENT', detail: expect.stringMatching(/asks before reading folders.*Use the Electron app for the Preview agent/su)
+    });
     expect(scenario.agent.startedTurns).toHaveLength(0);
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === id))
-      .toMatchObject({ status: 'FAILED', detail: expect.stringContaining('asks before reading folders') });
   });
 
-  it('rejects proposals and holds the queue when files change during Preview analysis, preserving the changes', async () => {
+  it('proposes beside the task\'s agent and its edits, but never after its own copy of the files changed', async () => {
     const { scenario, task, worktree } = await previewScenario('preview-agent-changed-files');
-    const first = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Inspect only.' });
-    const queued = await scenario.service.sendPreviewAgentMessage({ taskId: task.id, id: randomUUID(), text: 'Then propose.' });
-    await fs.writeFile(path.join(worktree.worktreePath, 'server.mjs'), '// unexpected change\n');
-    await expect(bridgeOf(scenario).invoke({
-      tool: 'propose_preview_configuration', runId: first.runId!,
-      arguments: { yaml: PROPOSAL_YAML, summary: 'Runs the server.' }
-    })).rejects.toThrow(/changed while/i);
-    await scenario.completeRun(first.runId!);
-    await scenario.waitForSnapshot((snapshot) => snapshot.taskInstructions.some((item) => item.id === queued.id && item.status === 'HELD'));
-    expect((await scenario.store.getTaskDetail(task.id)).taskInstructions.find((item) => item.id === queued.id)?.detail)
-      .toContain('Files changed while the agent was only allowed to read.');
-    expect((await scenario.store.getRun(first.runId!))?.status).toBe('FAILED');
-    expect(scenario.agent.startedTurns).toHaveLength(1);
-    expect(await fs.readFile(path.join(worktree.worktreePath, 'server.mjs'), 'utf8')).toBe('// unexpected change\n');
+    await sendTurn(scenario.service, { taskId: task.id });
+    const chat = previewChat(scenario, task.id);
+    const run = await chat.turn('Inspect only.');
+    const propose = () => bridgeOf(scenario).invoke({
+      tool: 'propose_preview_configuration', runId: run.id, arguments: { yaml: PROPOSAL_YAML, summary: 'Runs the server.' }
+    });
+    await fs.writeFile(path.join(worktree.worktreePath, 'server.mjs'), '// the task\'s agent works on it\n');
+    expect((await propose()).text).toMatch(/^Accepted\./);
+
+    const waiting = await chat.send('Then propose.');
+    const copied = path.join(await chat.folder(run.sessionId), 'server.mjs');
+    await fs.chmod(copied, 0o600);
+    await fs.writeFile(copied, '// unexpected change\n');
+    await expect(propose()).rejects.toThrow(/changed while/i);
+    await scenario.completeRun(run.id);
+    // What it proposed goes with its turn, and what waits is held with the reason.
+    expect(await settledMessage(scenario.service, task.id, waiting.id)).toMatchObject({ state: 'WAITING', held: true });
+    expect((await chat.record()).pause).toMatchObject({ cause: 'FAILED', detail: expect.stringContaining('Files changed while the agent was only allowed to read.') });
+    expect((await scenario.store.getRun(run.id))?.status).toBe('FAILED');
     expect((await scenario.service.getPreviewRecipeGeneration({ taskId: task.id })).status).toBe('EMPTY');
+    expect(await fs.readFile(path.join(worktree.worktreePath, 'server.mjs'), 'utf8')).toBe('// the task\'s agent works on it\n');
   });
 
   it('lets a repository Design without preview.yaml draft and save one through its detached Preview conversation', async () => {
@@ -340,25 +291,23 @@ describe('TaskManagerService Preview agent', () => {
     expect(detail.repositorySetup?.blocker).toBe('Save a preview.yaml configuration before starting Design.');
     const before = detail.task;
 
-    const message = await scenario.service.sendPreviewAgentMessage({ taskId: designId, id: randomUUID(), text: 'Draft a preview configuration.' });
-    expect(message).toMatchObject({ role: 'PREVIEW', status: 'SUBMITTED' });
-    expect(scenario.agent.startedTurns.at(-1)).toMatchObject({ mode: 'PREVIEW', instructionProfile: 'PREVIEW' });
+    const chat = previewChat(scenario, designId);
+    const run = await chat.turn('Draft a preview configuration.');
     detail = await scenario.service.getDesign(designId);
     // The conversation is the Design's own, beside its work: no phase, run or session binding, and no Design turn.
     expect([detail.task.workflowPhase, detail.task.currentRunId, detail.task.currentAgentSessionId])
       .toEqual([before.workflowPhase, before.currentRunId, before.currentAgentSessionId]);
     expect(detail.turns).toHaveLength(1);
     expect([detail.turns[0]?.runId, detail.turns[0]?.outcome]).toEqual([undefined, undefined]);
-    expect(detail.previewAgent?.runs.map((run) => [run.id, run.mode])).toEqual([[message.runId, 'PREVIEW']]);
-    expect(detail.previewAgent?.instructions.map((item) => item.id)).toEqual([message.id]);
-    // Messages queue behind the turn and can be removed, as on a task.
-    const queued = await scenario.service.sendPreviewAgentMessage({ taskId: designId, id: randomUUID(), text: 'Then explain it.' });
-    expect(queued).toMatchObject({ status: 'QUEUED', sourceRunId: message.runId });
-    await scenario.service.editTaskInstruction({ taskId: designId, id: queued.id });
-    expect((await scenario.service.getDesign(designId)).previewAgent?.instructions.map((item) => item.id)).toEqual([message.id]);
+    expect(detail.previewAgent?.runs.map((candidate) => [candidate.id, candidate.mode])).toEqual([[run.id, 'PREVIEW']]);
+    // A message that waits can be removed, as in a task.
+    const waiting = await chat.send('Then explain it.');
+    const texts = async () => (await scenario.service.getDesign(designId)).previewAgent?.messages.map((item) => item.text);
+    expect(await texts()).toEqual(['Draft a preview configuration.', 'Then explain it.']);
+    await scenario.service.editChatMessage({ taskId: designId, id: waiting.id });
+    expect(await texts()).toEqual(['Draft a preview configuration.']);
 
     // The agent's question belongs to the Preview conversation, never to the Design conversation.
-    const run = (await scenario.store.getRun(message.runId!))!;
     const server = await scenario.runtimeStore.createAgentServer({ runtimeId: run.runtimeId, runtimeKind: 'APP_SERVER', transport: 'STDIO', executable: 'scenario', argv: [] });
     await scenario.transitionRun(run.id, { status: 'RUNNING', serverInstanceId: server.id });
     const question = await scenario.taskRuntime.createInteractionRequest({
@@ -377,11 +326,11 @@ describe('TaskManagerService Preview agent', () => {
     await scenario.transitionRun(run.id, { status: 'RUNNING' });
 
     const proposed = await bridgeOf(scenario).invoke({
-      tool: 'propose_preview_configuration', runId: message.runId!,
+      tool: 'propose_preview_configuration', runId: run.id,
       arguments: { yaml: PROPOSAL_YAML, summary: 'Runs the Node server.' }
     });
     expect(proposed.text).toMatch(/^Accepted\./);
-    await scenario.completeRun(message.runId!, 'Proposed preview.yaml.');
+    await scenario.completeRun(run.id, 'Proposed preview.yaml.');
     const generation = await scenario.service.getPreviewRecipeGeneration({ taskId: designId });
     expect(generation.status).toBe('READY');
     await expect(fs.access(path.join(workspace, 'preview.yaml'))).rejects.toThrow();
@@ -404,7 +353,7 @@ describe('TaskManagerService Preview agent', () => {
     await scenario.persistence.close();
     const reopened = await openTestPersistence(profileRoot);
     try {
-      expect((await reopened.tasks.getDesignDetail(designId)).previewAgent?.instructions.map((item) => item.id)).toEqual([message.id]);
+      expect((await reopened.tasks.getDesignDetail(designId)).previewAgent?.messages.map((item) => [item.text, item.state])).toEqual([['Draft a preview configuration.', 'READ']]);
     } finally {
       await reopened.close();
     }

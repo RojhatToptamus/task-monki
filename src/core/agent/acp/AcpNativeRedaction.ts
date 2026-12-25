@@ -196,6 +196,12 @@ export function acpInitializeNativeView(
   }, sensitiveValues);
 }
 
+/** An agent that takes a message during a turn says so in its `_meta`, of which nothing else is kept. */
+function announcesSteering(initialize: AcpInitializeResponse): boolean {
+  const steering = initialize._meta?.steering;
+  return typeof steering === 'object' && steering !== null && (steering as Record<string, unknown>).supported === true;
+}
+
 export function sanitizeAcpInitializeResponse(
   initialize: AcpInitializeResponse,
   sensitiveValues: readonly string[] = []
@@ -233,11 +239,6 @@ export function sanitizeAcpInitializeResponse(
     },
     ...(view.steering ? { _meta: { steering: { supported: true } } } : {})
   };
-}
-
-function announcesSteering(initialize: AcpInitializeResponse): boolean {
-  const steering = initialize._meta?.steering;
-  return typeof steering === 'object' && steering !== null && 'supported' in steering && steering.supported === true;
 }
 
 export function redactNativeString(

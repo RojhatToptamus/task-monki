@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { archiveHeld } from '../../renderer/model/teamDriving';
 import { prepareTestWorktree } from '../../testSupport/prepareWorktree';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
+import { sendTurn } from '../../testSupport/chatTurn';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 
@@ -31,7 +32,7 @@ describe('archiving a task', () => {
     const scenario = await scenarios.create({ name: 'task-archive-release' });
     const task = await scenario.createTask({ title: 'Archived after a turn' });
     await prepareTestWorktree(scenario.service, task.id);
-    const run = await scenario.service.startRun({ taskId: task.id });
+    const run = await sendTurn(scenario.service, { taskId: task.id });
     await scenario.completeRun(run.id, 'Done.');
     // The agent's runtime releases the task's sessions, stopping a process kept for them.
     const released = vi.fn(async () => undefined);
