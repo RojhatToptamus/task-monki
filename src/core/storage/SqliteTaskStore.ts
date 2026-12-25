@@ -1369,6 +1369,8 @@ export class SqliteTaskStore {
     mode: AgentRunMode;
     generationKey?: string;
     runId?: string;
+    /** The turn's agent has no memory of the chat: it gets the text files of its earlier messages too, the newest first within the limit. */
+    withEarlier?: boolean;
   }): Promise<TaskAttachmentRecord[]> {
     await this.init();
     const task = this.state.tasks.find((candidate) => candidate.id === input.taskId);
@@ -1378,7 +1380,15 @@ export class SqliteTaskStore {
       const records = await this.getTaskAttachments(input.taskId);
       const message = input.runId ? this.state.chatMessages.find((item) => item.runId === input.runId && item.taskId === task.id) : undefined;
       if (!task.initialAttachmentIds) throw new Error('Task attachment selection is missing.');
-      const ids = new Set([...task.initialAttachmentIds, ...(message?.attachmentIds ?? [])]);
+      // A turn that no message opened, such as a review, reads what the task was given.
+      const own = message ? message.attachmentIds ?? [] : task.initialAttachmentIds;
+      const earlier = message && input.withEarlier
+        ? this.state.chatMessages.filter((item) => item.chatId === message.chatId && item.order < message.order && !item.setAside)
+          .sort((left, right) => right.order - left.order).flatMap((item) => item.attachmentIds ?? [])
+        : [];
+      // Its model may read no pictures, which would refuse the whole turn.
+      const texts = earlier.filter((id) => !own.includes(id) && records.some((file) => file.id === id && file.kind === 'text'));
+      const ids = new Set([...own, ...texts.slice(0, Math.max(0, ATTACHMENT_MAX_COUNT - own.length))]);
       return records.filter((file) => ids.has(file.id));
     }
     if (task.kind !== 'DESIGN' || !input.generationKey) {

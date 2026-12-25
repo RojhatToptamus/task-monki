@@ -74,8 +74,11 @@ describe('the files of a chat’s messages', () => {
     expect((await s.store.getTaskDetail(task.id)).chatMessages).toEqual([]);
     expect((await s.store.listAttachmentDraft(ten)).attachments).toHaveLength(10);
 
-    await sendTurn(s.service, { taskId: task.id });
-    expect(s.agent.startedTurns.map((turn) => turn.attachments?.map((file) => file.displayName))).toEqual([['goal.txt']]);
+    const first = await sendTurn(s.service, { taskId: task.id });
+    await s.completeRun(first.id);
+    // The agent has it now: the next turn does not carry it again.
+    await sendTurn(s.service, { taskId: task.id, text: 'Go on.' });
+    expect(s.agent.startedTurns.map((turn) => turn.attachments?.map((file) => file.displayName) ?? [])).toEqual([['goal.txt'], []]);
   }, TIMEOUT);
 
   it('stay with a message that its model could not take, and go out when it is sent again', async () => {

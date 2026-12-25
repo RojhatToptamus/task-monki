@@ -2147,7 +2147,8 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       taskId: input.task.id,
       mode: input.mode,
       generationKey: input.generationKey,
-      runId: input.runId
+      runId: input.runId,
+      withEarlier: Boolean(input.handover)
     });
     const taskRuntimeSnapshot = await this.taskRuntime.snapshot();
     const role = input.role ?? 'PRIMARY';
