@@ -4192,7 +4192,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     const snapshot = await store.snapshot();
     const run = snapshot.runs.find((candidate) => candidate.taskId === task.id);
     expect(run).toMatchObject({
-      status: 'FAILED',
+      status: 'RECOVERY_REQUIRED',
       providerTurnId: 'turn-1'
     });
     expect(
@@ -5676,7 +5676,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       expect(startReplacement).toHaveBeenCalled();
       expect(durableOrder).toEqual(['item', 'runtime-loss', 'replacement']);
       expect(await waitForAgentItem(store, run.id, 'command-1')).toBeDefined();
-      await vi.waitFor(async () => expect(await store.getRun(run.id)).toMatchObject({ status: 'FAILED', serverInstanceId: oldServerId }));
+      expect(await store.getRun(run.id)).toMatchObject({ status: 'RECOVERY_REQUIRED', serverInstanceId: oldServerId });
       expect((await store.snapshot()).agentServers).toHaveLength(2);
     } finally {
       releaseMaterialization();

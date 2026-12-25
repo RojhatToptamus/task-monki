@@ -2772,15 +2772,6 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
   }
 
-  /** No program comes back to look for the turns it lost. */
-  private async giveUpLostTurns(): Promise<void> {
-    const lost: string[] = [];
-    for (const run of await this.taskRuntime.getRunsRequiringRecovery({ includeQueued: false, runtimeId: this.descriptor.id })) {
-      if (run.status === 'RECOVERY_REQUIRED' && (await this.ownsSession(run.sessionId))) lost.push(run.id);
-    }
-    await this.emitTurnsLost(lost);
-  }
-
   async shutdown(): Promise<void> {
     if (this.parentLane) {
       this.liveOutput.close();
@@ -6591,9 +6582,11 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   private scheduleRestart(): void {
-    if (this.restartTimer) return;
-    if (this.inboundMaterializationRecoveryFailure || this.restartAttempt >= this.restartDelaysMs.length) {
-      if (!this.shuttingDown) void this.giveUpLostTurns().catch(() => undefined);
+    if (
+      this.inboundMaterializationRecoveryFailure ||
+      this.restartTimer ||
+      this.restartAttempt >= this.restartDelaysMs.length
+    ) {
       return;
     }
     const delay = this.restartDelaysMs[this.restartAttempt++];
