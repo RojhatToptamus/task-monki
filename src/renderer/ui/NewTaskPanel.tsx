@@ -59,7 +59,7 @@ import { runtimeReadinessView } from '../model/runtimeReadiness';
 import { activeSource, connectionRuntimeState, nothingToRun, type ActiveConnections } from '../model/connections';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../shared/connections';
-import { OpenConnectionsContext, useOpenConnections } from './useConnections';
+import { useOpenConnections } from './useConnections';
 import {
   defaultPlace, placeKey, repositoryRows, rowPlaces, THIS_COMPUTER_PLACE, type RepositoryRow
 } from '../model/repositoryRows';
@@ -941,13 +941,8 @@ export function NewTaskPanel({
     closePanel();
     runner?.onGoToSettings(emptySettings?.kind === 'TEAM' ? `team:${emptySettings.organizationId}` : undefined);
   };
-  // Settings › Agents, from the picker or the empty state: New task closes first, as Go to Settings closes it for a runner.
+  // The agents open over New task, from the picker or the empty state: what is written here stays.
   const openConnections = useOpenConnections();
-  const goToConnections = openConnections ? () => {
-    returnFocusAfterCloseRef.current = false;
-    closePanel();
-    openConnections();
-  } : undefined;
 
   // Another repository or place: what was chosen in the last one's lists is not the next one's.
   const forgetChoices = () => {
@@ -1213,7 +1208,6 @@ export function NewTaskPanel({
     /> : null}
   </>;
   return (
-    <OpenConnectionsContext.Provider value={goToConnections}>
     <div {...presence} className={`tm-modal tm-modal--top newtask-modal${isClosing ? ' newtask-modal--closing' : ''}`} role="presentation">
       <button
         type="button"
@@ -1452,10 +1446,13 @@ export function NewTaskPanel({
           ) : null}
           {/* Creating still works; only starting waits for the runtime, so this is a warning. With no agent at all, the footer says it. */}
           {!onRunner && fieldsShown && !noConnection && (source === 'new' || source === 'issue') && selectedRuntime && !selectedRuntimeReadiness.canStart ? (
-            <p className="form-warning">
-              {selectedRuntimeReadiness.detail}
-              {selectedRuntimeReadiness.nextAction ? ` ${selectedRuntimeReadiness.nextAction}.` : ''}
-            </p>
+            <div className="form-warning form-warning--action">
+              <p>
+                {selectedRuntimeReadiness.detail}
+                {selectedRuntimeReadiness.nextAction && !openConnections ? ` ${selectedRuntimeReadiness.nextAction}.` : ''}
+              </p>
+              {openConnections ? <button type="button" className="outline-button button--sm" onClick={() => openConnections(runtimeId)}>{`Connect ${selectedRuntime.preflight.runtime.displayName}`}</button> : null}
+            </div>
           ) : null}
           {!onRunner && (source === 'new' || source === 'issue') && selectedRuntime?.preflight.readiness.status === 'DEGRADED' ? (
             <p className="form-warning">{selectedRuntimeReadiness.detail}</p>
@@ -1506,8 +1503,8 @@ export function NewTaskPanel({
                 {submitLabel}
               </button>
             ) : null
-            : noConnection && goToConnections ? (
-              <button type="button" className="primary-button" onClick={goToConnections}>Go to Settings</button>
+            : noConnection && openConnections ? (
+              <button type="button" className="primary-button" onClick={() => openConnections(runtimeId)}>Connect an agent</button>
             ) : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <button
               className="primary-button"
               type="submit"
@@ -1527,7 +1524,6 @@ export function NewTaskPanel({
         </footer>
       </form>
     </div>
-    </OpenConnectionsContext.Provider>
   );
 }
 

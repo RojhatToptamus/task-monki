@@ -61,10 +61,10 @@ packages.
 
 ## Programs that Task Monki downloads
 
-Desktop packages do not include Codex, the Claude Agent SDK, Claude Code,
-`agent-browser` or Chrome for Testing. When a person asks for one of them, Task
-Monki downloads the unchanged file from its publisher's address. The terms of
-the publisher apply, and each download contains them.
+Desktop packages do not include Codex, the Claude Agent SDK, Claude Code, Grok,
+OpenCode, `agent-browser` or Chrome for Testing. When a person asks for one of
+them, Task Monki downloads the unchanged file from its publisher's address. The
+publisher's terms apply.
 
 ## Main runtime dependencies
 

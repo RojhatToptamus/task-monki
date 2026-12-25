@@ -390,7 +390,7 @@ export function AgentModelSelector({
     if (option.unavailableReason) return;
     if (option.kind === 'connect') {
       closeMenu(false);
-      openConnections?.();
+      openConnections?.(option.runtime.preflight.runtime.id);
       return;
     }
     if (option.kind === 'discovery') {
@@ -622,8 +622,7 @@ export function AgentModelSelector({
                       aria-disabled={optionDisabled}
                       aria-busy={discoveryLoading || undefined}
                       disabled={optionDisabled}
-                      aria-label={option.kind === 'connect' ? `${optionLabel}${
-                        option.unavailableReason ? '' : '. Open Settings, Agents'}` : `${optionLabel} via ${group.label}${
+                      aria-label={option.kind === 'connect' ? optionLabel : `${optionLabel} via ${group.label}${
                         option.unavailableReason
                           ? `, unavailable. ${option.unavailableReason}`
                           : ''
@@ -933,7 +932,7 @@ function buildPickerGroups(input: {
     return [{ key, runtimeId, label, meta, options }];
   };
 
-  // The agents whose source is not connected share one last line, which opens Settings › Agents:
+  // The agents whose source is not connected share one last line, which opens the first one's row:
   // it names the one agent, or says "an agent" for several.
   const unconnected = input.runtimes.flatMap((runtime) => {
     const runtimeId = runtime.preflight.runtime.id;

@@ -1,9 +1,9 @@
-import { updateAgentWords, type AgentRuntimeDescriptor, type AgentWay } from '../../shared/agent';
+import { unsupportedAgentWords, type AgentRuntimeDescriptor, type AgentWay } from '../../shared/agent';
 import type { ConnectionErrorCode } from '../../shared/connections';
-import type { ProgramDownload } from '../../shared/programs';
+import { downloadWords, type ProgramDownload } from '../../shared/programs';
 
 /** A connection's error, in fixed words. */
-export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<AgentRuntimeDescriptor, 'displayName' | 'updateCommand'>): string {
+export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<AgentRuntimeDescriptor, 'displayName'>): string {
   switch (code) {
     case 'SIGN_IN_FAILED':
       return 'Sign-in did not finish.';
@@ -12,9 +12,9 @@ export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<Agen
     case 'KEY_REFUSED':
       return 'The key was refused.';
     case 'RUNTIME_TOO_NEW':
-      return `Your ${agent.displayName} is newer than Task Monki supports.`;
+      return unsupportedAgentWords(agent.displayName, 'newer');
     case 'RUNTIME_TOO_OLD':
-      return `${updateAgentWords(agent)}.`;
+      return unsupportedAgentWords(agent.displayName, 'older');
     case 'KEYCHAIN_UNAVAILABLE':
       return 'This computer has no keychain to keep the key in.';
   }
@@ -24,7 +24,8 @@ export function connectionErrorWords(code: ConnectionErrorCode, agent: Pick<Agen
 export const WAY_GONE_WORDS = 'Task Monki no longer offers this way to connect. Choose another in Settings › Agents.';
 
 /** A turn on an agent that this computer still has to download. */
-export function notDownloadedWords(agent: string, download: Pick<ProgramDownload, 'percent'>): string {
+export function notDownloadedWords(agent: string, download: ProgramDownload): string {
+  if (download.error) return downloadWords(agent, download);
   return download.percent === undefined ? `${agent} is not downloaded yet. Download it in Settings › Agents.` : `${agent} is still downloading. Try again when it is done.`;
 }
 

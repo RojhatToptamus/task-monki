@@ -167,8 +167,6 @@ export async function runConnectionCommand(
 const REJECTED_CODE_PATTERN =
   /invalid code|doesn't look like the full code|that's a web address|only works in a browser|looks like a verification code|not from this sign-in/iu;
 const PASTE_PROMPT_PATTERN = /paste code here/iu;
-/** A device code alone on its line, as OAuth's `user_code` is printed: upper-case letters and digits in dash-joined groups. */
-const DEVICE_CODE_PATTERN = /^[A-Z0-9]{3,12}(?:-[A-Z0-9]{3,12}){0,3}$/u;
 const SIGN_IN_ADDRESS_PATTERN = /https:\/\/[^\s"'<>\u0000-\u001f\u007f]+/u;
 /**
  * Terminal sequences Claude Code may print around the address even into a pipe: an OSC 8
@@ -180,8 +178,8 @@ const TERMINAL_SEQUENCE_PATTERN = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\
  * One plan sign-in, its CLI's sign-in run over plain pipes. Claude Code's `auth login --claudeai`
  * prints an address, which main opens, then asks for the code its sign-in page shows
  * (`PASTE_CODE`): a code goes only to this process, and one it refuses is said as `rejected` while
- * it keeps waiting. Grok prints an address and the code to enter there (`DEVICE_CODE`). Exit 0 ends
- * the sign-in, and the account is read.
+ * it keeps waiting. Grok's `login` prints its address on stderr, and the browser does the rest
+ * (`BROWSER`). Exit 0 ends the sign-in, and the account is read.
  */
 export class TerminalSignIn implements AgentConnectionSignIn {
   readonly id = randomUUID();
@@ -199,7 +197,6 @@ export class TerminalSignIn implements AgentConnectionSignIn {
   private readonly timer: NodeJS.Timeout;
   private readonly name: string;
   private readonly method: TerminalSignInMethod;
-  private readonly expiresAt: string;
 
   constructor(
     private readonly child: ChildProcessWithoutNullStreams,
@@ -209,8 +206,6 @@ export class TerminalSignIn implements AgentConnectionSignIn {
     this.name = options.name;
     this.method = options.method;
     const timeoutMs = options.timeoutMs;
-    // A device code's CLI says no end of its own: it lasts as long as this sign-in does.
-    this.expiresAt = new Date(Date.now() + timeoutMs).toISOString();
     this.done = new Promise<AgentConnectionSignInResult>((resolve) => {
       this.finish = resolve;
     });
@@ -270,11 +265,8 @@ export class TerminalSignIn implements AgentConnectionSignIn {
       return;
     }
     const text = chunk.toString('utf8');
-    // A device code may come on either stream: both are read as one.
-    if (this.method === 'DEVICE_CODE') {
-      this.stdout = withoutTerminalSequences(this.stdout + text);
-      this.readDeviceCode();
-    } else if (stream === 'stdout') {
+    // Nothing but the address is read of a browser sign-in, from either stream.
+    if (stream === 'stdout' || this.method === 'BROWSER') {
       this.stdout = withoutTerminalSequences(this.stdout + text);
       this.readStdout();
     } else {
@@ -299,21 +291,6 @@ export class TerminalSignIn implements AgentConnectionSignIn {
     // Only what follows the last line it read is kept.
     const lastLine = this.stdout.lastIndexOf('\n');
     if (lastLine >= 0 && this.address) this.stdout = this.stdout.slice(lastLine + 1);
-  }
-
-  /** The address, then the code on a line of its own after it, each once its line is whole. */
-  private readDeviceCode(): void {
-    if (this.step) return;
-    const lines = this.stdout.split('\n');
-    // The last piece has no line end yet.
-    const whole = lines.slice(0, -1).map((line) => line.trim());
-    const at = whole.findIndex((line) => SIGN_IN_ADDRESS_PATTERN.test(line));
-    if (at < 0) return;
-    const code = whole.slice(at + 1).find((line) => DEVICE_CODE_PATTERN.test(line));
-    if (!code) return;
-    this.address = SIGN_IN_ADDRESS_PATTERN.exec(whole[at]!)![0];
-    this.stdout = '';
-    this.emit({ kind: 'DEVICE_CODE', url: this.address, code, expiresAt: this.expiresAt });
   }
 
   private readStderr(): void {
@@ -352,9 +329,9 @@ export class TerminalSignIn implements AgentConnectionSignIn {
 
 /**
  * How a sign-in's CLI asks: an address to open, then a code to paste from it (`PASTE_CODE`, Claude's
- * terminal sign-in); or an address and a code to enter there (`DEVICE_CODE`).
+ * terminal sign-in); or an address alone (`BROWSER`, Grok's).
  */
-export type TerminalSignInMethod = 'PASTE_CODE' | 'DEVICE_CODE';
+export type TerminalSignInMethod = 'PASTE_CODE' | 'BROWSER';
 
 /** Starts a plan sign-in's process: the runtime's launch prefix, then the sign-in's CLI arguments. */
 export function spawnTerminalSignIn(launch: AcpCommandLaunch, cliArgs: readonly string[]): ChildProcessWithoutNullStreams {

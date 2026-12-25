@@ -89,7 +89,7 @@ export function profileArgvOfLaunch(argv: readonly string[]): readonly string[] 
 
 /**
  * The oldest Claude Code of the person's own that runs: the newest one in its maker's `stable`
- * channel, so `claude update` reaches it whichever channel an install follows.
+ * channel, which an install that updates itself reaches whichever channel it follows.
  */
 export const OLDEST_CLAUDE_CODE_VERSION = '2.1.352';
 

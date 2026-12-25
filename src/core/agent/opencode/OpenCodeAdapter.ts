@@ -71,6 +71,7 @@ import { assertReadOnlyExecutionContext } from '../AgentRuntimeOwnership';
 import {
   appendRuntimeDiagnostic,
   createRuntimeReadiness,
+  notDownloadedReadiness,
   errorDiagnostic,
   warningDiagnostic
 } from '../AgentRuntimeReadiness';
@@ -150,6 +151,7 @@ import {
   type DesignSkillPack
 } from '../../design/DesignSkillPack';
 import type { ClientToolBridge } from '../clientTools/ClientToolBridge';
+import type { ProgramName } from '../../programs/ProgramDownloads';
 import { CLIENT_TOOL_ENV_PREFIX, type ClientToolSet } from '../clientTools/ClientToolContract';
 import { clientToolSetForMode } from '../clientTools/ClientToolSets';
 
@@ -387,17 +389,13 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
     try {
       await this.prepareDesignSkillPack();
       await this.recoverPersistedRuntimeLosses();
-      this.runtime = await (this.options.runtimeResolver ?? resolveOpenCodeRuntime)({
-        ...this.options,
-        executable: this.configuredExecutable,
-        cwd: this.options.cwd
-      });
+      this.runtime = await this.resolveRuntime();
       await this.refreshCatalog();
       if (reconcilePersistedRuns) await this.reconcile();
     } catch (cause) {
       this.preflightState = {
         runtime: this.descriptor,
-        readiness: openCodeFailureReadiness(cause, this.sensitiveValues),
+        readiness: this.missesDownload(cause) ? notDownloadedReadiness(this.descriptor) : openCodeFailureReadiness(cause, this.sensitiveValues),
         capabilities: this.runtimeCapabilities(),
       };
       await this.shutdown().catch(() => undefined);
@@ -412,6 +410,23 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
 
   preflight(): Promise<AgentPreflight> {
     return Promise.resolve(structuredClone(this.preflightState));
+  }
+
+  /** OpenCode, where none on this computer runs. */
+  async missingPrograms(): Promise<ProgramName[]> {
+    if (this.configuredExecutable || this.runtime) return [];
+    return this.missesDownload(await this.resolveRuntime().then(() => undefined, (cause: unknown) => cause)) ? ['opencode'] : [];
+  }
+
+  private resolveRuntime(): Promise<ResolvedOpenCodeRuntime> {
+    return (this.options.runtimeResolver ?? resolveOpenCodeRuntime)({ ...this.options, executable: this.configuredExecutable, cwd: this.options.cwd });
+  }
+
+  /** Whether no OpenCode runs only because it is not downloaded: a named one that fails is the person's to repair. */
+  private missesDownload(cause: unknown): boolean {
+    const { downloadedExecutable } = this.options;
+    return downloadedExecutable !== undefined && !downloadedExecutable() && cause instanceof OpenCodeRuntimeResolutionError
+      && !cause.diagnostics.probes.some((probe) => probe.explicit);
   }
 
   capabilities(): Promise<AgentRuntimeCapabilities> {
@@ -4887,7 +4902,8 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
       );
       for (const part of message.parts) {
         const type = message.info.role === 'user' ? 'USER_MESSAGE' : mapOpenCodePartType(part);
-        const partStatus = terminal ? terminalPartStatus(part) : mapOpenCodePartStatus(part);
+        // A part that ended is complete, as its stream said, though its message goes on.
+        const partStatus = terminal || streamPartIsTerminal(part, mapOpenCodePartStatus(part)) ? terminalPartStatus(part) : mapOpenCodePartStatus(part);
         const payload = this.boundedItemPayload(part);
         const providerStartedAt = providerTimestamp(part.state?.time?.start);
         const providerCompletedAt = providerTimestamp(
@@ -6069,7 +6085,7 @@ export class OpenCodeAdapter implements AgentRuntimeAdapter {
         source: 'provider',
         payload: { status, recoveryState, terminal }
       }),
-      runtimeOperationId('event/reconciled', run.id, status, recoveryState, terminal)
+      runtimeOperationId('event/reconciled', run.id, run.serverInstanceId, status, recoveryState, terminal)
     );
     this.emitRunStateUpdate(run, {
       eventType: 'runtime/reconciled',

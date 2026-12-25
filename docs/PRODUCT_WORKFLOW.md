@@ -33,7 +33,8 @@ until the same repository ID is reconnected to a valid path.
 
 On first launch, when no repository has been configured, the main workflow area
 shows setup instead of an empty board. Setup is one list of what this computer
-needs (the repository, the agent that new tasks run, and Git) and Finish setup.
+needs (the repository and Git, then the agents with the rows of Settings › Agents)
+and Finish setup. An agent is connected and downloaded there, and a missing Git has its one step.
 Only Git is required: a folder and an agent can come later, and New task asks for
 them. It stays open until the user explicitly finishes
 setup before entering the board and creating tasks; meanwhile New task waits in
@@ -43,7 +44,9 @@ re-checks Git before the completion flag is saved. GitHub's and GitLab's links a
 Repositories connects them, and the steps that need one say when it is missing. A passively discovered on-demand runtime is startable but is not
 labeled Ready until its runtime-owned live check succeeds. Authentication,
 account incompatibility, and protocol failure remain distinct states, each
-said under the model in its own words.
+said under the model in its own words. New task and a task offer to connect an
+agent that cannot run: its row opens over the page, and what was typed stays. A turn on a
+connected agent whose program is missing waits for the download.
 
 New tasks default to the repository used for the last created or imported
 task (`selectedRepositoryId` in app settings). The composer selects a

@@ -1,6 +1,6 @@
 import { Pending } from './pending';
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { agentOptionValues, updateAgentWords, type AgentOption } from '../../shared/agent';
+import { agentOptionValues, type AgentOption } from '../../shared/agent';
 import { systemConnectionId, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
 import type { AgentRuntimeState, TaskManagerAppSettings, UpdateAppSettingsRequest } from '../../shared/contracts';
 import type { ConnectionOperations, ConnectionsStore } from '../api/connections';
@@ -58,8 +58,7 @@ export function AgentsSettings({ local, team }: {
   team?: TeamConnections;
 }) {
   const recheck = useAction();
-  const [open, setOpen] = useState<string>();
-  const rows: OpenRow = { open, toggle: (id) => setOpen((shown) => (shown === id ? undefined : id)) };
+  const rows = useOpenRow();
   return (
     <SettingsPane id="agents" title="Agents" action={local && !local.cover ? (
       // Recheck reads the runtimes again and checks every connection, as after installing a CLI.
@@ -67,13 +66,25 @@ export function AgentsSettings({ local, team }: {
         onRun={() => Promise.all([local.onRecheck(), local.store.refresh({ check: true })])} />
     ) : undefined}>
       <ActionError error={recheck.error} />
-      {local ? <ThisComputerSection local={local} rows={rows} /> : null}
+      {local ? <SettingsSubsection title="This computer"><AgentRows local={local} rows={rows} /></SettingsSubsection> : null}
       {team ? <TeamConnectionsSection team={team} alone={!local} rows={rows} /> : null}
     </SettingsPane>
   );
 }
 
-function ThisComputerSection({ local, rows }: { local: ThisComputerAgents; rows: OpenRow }) {
+/** One row of a list open at a time, `first` as it opens. */
+export function useOpenRow(first?: string): OpenRow {
+  const [open, setOpen] = useState(first);
+  return { open, toggle: (id) => setOpen((shown) => (shown === id ? undefined : id)) };
+}
+
+/** An agent's row on This computer, by its runtime. */
+export function agentRowId(runtimeId: string): string {
+  return `local:${runtimeId}`;
+}
+
+/** This computer's agents, one row each, wherever a person connects one: Settings › Agents, first launch, and the dialog that New task and a task open. */
+export function AgentRows({ local, rows }: { local: ThisComputerAgents; rows: OpenRow }) {
   const { store, keys, runtimes } = local;
   // The connections and each agent's active source, as one reading the host's `connection.updated` refreshes.
   const { connections, active = NO_ACTIVE_SOURCES, error: readError } = useConnections(local.cover ? undefined : store, false);
@@ -105,13 +116,11 @@ function ThisComputerSection({ local, rows }: { local: ThisComputerAgents; rows:
         ))}
       </div>
     ));
-  return (
-    <SettingsSubsection title="This computer">
-      {body}
-      {error ? <p className="tm-error" role="alert">{error}</p> : null}
-      <ConfirmStep confirm={confirm} onClose={() => setConfirm(undefined)} />
-    </SettingsSubsection>
-  );
+  return <>
+    {body}
+    {error ? <p className="tm-error" role="alert">{error}</p> : null}
+    <ConfirmStep confirm={confirm} onClose={() => setConfirm(undefined)} />
+  </>;
 }
 
 /** Why a named executable runs no way, from what its own login found of it. */
@@ -151,17 +160,16 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const [switching, setSwitching] = useState(false);
   const active = choosing ? { ...kept, [agent.id]: choosing } : kept;
   const mine = connections.filter((connection) => connection.runtimeId === agent.id);
-  const chosen = chosenSource(mine, active, agent.id);
   const own = connections.find((connection) => connection.id === systemConnectionId(agent.id))?.own;
+  // An agent with one way has nothing to choose: that way is its source, connected or not.
+  const chosen = chosenSource(mine, active, agent.id) ?? (agent.ways.length === 1 ? sourceOptions(mine, agent)[0] : undefined);
   // Its own login is a way only where one was found (or it is the source already); one found that
   // cannot run is offered disabled, with why under the ways.
   const options = sourceOptions(mine, agent).filter((connection) => connection.kind !== 'system' || connection.id === chosen?.id || connection.own?.reason !== 'NOT_FOUND');
-  const ownHeld = own?.reason === 'TOO_NEW' ? 'Newer than Task Monki supports' : own?.reason === 'TOO_OLD' ? updateAgentWords(agent)
-    : own?.reason === 'FAILED' ? 'Could not run' : undefined;
+  const ownHeld = own?.reason === 'FAILED' ? 'Could not run' : undefined;
   const heldOwn = ownHeld && options.some((connection) => connection.kind === 'system') ? [...(own?.version ? [`${agent.displayName} ${own.version}`] : []), ownHeld] : undefined;
-  // An agent not found where Task Monki looks, whose every way runs on the person's own install.
-  const missing = !executable && own?.reason === 'NOT_FOUND'
-    && (agent.ownInstallOnly || agent.ways.every((way) => way.way === 'OWN_LOGIN'));
+  // An agent not found where Task Monki looks, with nothing to download in its place; one downloaded that fails is found.
+  const missing = !executable && !download && own?.reason === 'NOT_FOUND' && runtime.preflight.readiness.status === 'NOT_INSTALLED' && agent.ways.every((way) => way.way === 'OWN_LOGIN');
   // Turning off an agent at work is refused: before the click, with its reason beside the switch
   // (DESIGN.md 6.1), while a turn runs or waits for its recovery, as the core refuses it.
   const running = mine.reduce((count, connection) => count + connection.runningTurns, 0);
@@ -212,16 +220,16 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
     ...(keys ? { saveKey: async (connectionId: string, key: string) => { await keys.save({ connectionId, key }); } } : {})
   };
   const ownReasonId = `${heldId}-own`;
-  const ways = <SourceWays agent={agent} options={options} chosenId={chosen?.id} onChoose={(connection) => void choose(connection)}
+  const ways = options.length < 2 ? undefined : <SourceWays agent={agent} options={options} chosenId={chosen?.id} onChoose={(connection) => void choose(connection)}
     {...(heldOwn ? { held: { connectionId: systemConnectionId(agent.id), reasonId: ownReasonId } } : {})} />;
-  const id = `local:${agent.id}`;
+  const id = agentRowId(agent.id);
   return (
     <SettingsDisclosureRow name={agent.displayName} label={<AgentName agent={agent} />} state={state.text} tone={state.tone} open={rows.open === id} onToggle={() => rows.toggle(id)}>
       {on && !missing && !blocked ? (chosen
         ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />
-        : <div className="tm-settings__open-line">{ways}</div>) : null}
+        : ways ? <div className="tm-settings__open-line">{ways}</div> : null) : null}
       {on && !missing && !blocked && heldOwn ? <p id={ownReasonId} className="tm-settings__line"><FactLine facts={heldOwn} /></p> : null}
-      {on && !missing && !blocked && chosen?.state !== 'connected' ? <p className="tm-settings__line">You use your own account, under the provider's terms.</p> : null}
+      {on && !missing && !blocked && (chosen?.state !== 'connected' || download) ? <p className="tm-settings__line">You use your own account, under the provider's terms.</p> : null}
       {on && sandbox ? (
         <div className="tm-settings__open-line">
           <p className="tm-settings__line tm-settings__line--waiting">{sandbox.message}{sandbox.detail ? <> <code>{sandbox.detail}</code></> : null}</p>

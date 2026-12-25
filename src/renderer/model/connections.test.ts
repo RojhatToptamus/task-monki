@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
-import { createRuntimeReadiness } from '../../core/agent/AgentRuntimeReadiness';
+import { createRuntimeReadiness, notDownloadedReadiness } from '../../core/agent/AgentRuntimeReadiness';
 import { codexCapabilities, CODEX_RUNTIME_DESCRIPTOR } from '../../core/agent/codex/codexCapabilities';
 import type { ConnectionModel } from '../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../shared/connections';
@@ -137,7 +137,7 @@ describe('the chosen source\'s line and step', () => {
     ].map(view)).toEqual([
       ['', 'USE_CODE,*SIGN_IN'],
       ['', '*SIGN_IN'],
-      ['Finish signing in in your browser.', 'CANCEL,USE_CODE'],
+      ['Finish the sign-in in your browser.', 'CANCEL,USE_CODE'],
       ['Enter this code at auth.openai.com/codex/device.', 'CANCEL'],
       ['That code didn\'t work. Paste it again.', 'CANCEL'],
       ['dana@example.com | Max', 'SIGN_OUT'],
@@ -151,10 +151,10 @@ describe('the chosen source\'s line and step', () => {
       ['Sign-out didn\'t finish.', 'SIGN_OUT_AGAIN'],
       // The person's own login is theirs: Task Monki never signs it in or out.
       ['dana@example.com | Plus', ''],
-      ['Your Codex is newer than Task Monki supports. Use your ChatGPT plan or an API key.', ''],
-      ['Run claude update to use Claude.', ''],
+      ['This Codex is newer than Task Monki supports. Choose another executable in Settings › Agents.', ''],
+      ['This Claude is older than Task Monki supports. Choose another executable in Settings › Agents.', ''],
       ['Couldn\'t start your Claude. Choose another option.', ''],
-      ['Your Claude is signed out. Sign in to it, or choose another option.', '']
+      ['Your Claude is signed out. Choose Claude plan to sign in here.', '']
     ]);
   });
 
@@ -188,6 +188,10 @@ describe('work on an active source', () => {
     expect(connectionRuntimeState(runtime('codex', true), plan, { ...catalogs[0]!, state: 'error', startable: false, unavailableReason: 'Codex could not start.' })
       .preflight.readiness).toMatchObject({ canStart: false, detail: 'Codex could not start.' });
     expect(connectionRuntimeState(signedOut, own, undefined)).toBe(signedOut);
+    // A connected own login that waits for its agent's download starts turns, which wait too.
+    const missing = { ...signedOut, preflight: { ...signedOut.preflight, readiness: notDownloadedReadiness(CODEX) } };
+    const listed = { ...catalogs[0]!, connectionId: own.id };
+    expect([true, false].map((startable) => connectionRuntimeState(missing, { ...own, state: 'connected' }, { ...listed, startable }).preflight.readiness.canStart)).toEqual([true, false]);
     expect(modelConnectionId({ id: 'codex:gpt-5', runtimeId: 'codex' } as AgentModel)).toBe('system:codex');
   });
 

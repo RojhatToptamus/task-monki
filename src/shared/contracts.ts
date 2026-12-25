@@ -1568,7 +1568,12 @@ export interface ExternalToolProbeResult {
   status: ExternalToolProbeStatus;
   version: string | null;
   error: string | null;
+  /** How this computer gets it, while it is missing. */
+  install?: ExternalToolInstall;
 }
+
+/** The system's own installer, which Task Monki opens; or the maker's page, with the package manager's command where one was found. */
+export type ExternalToolInstall = { kind: 'SYSTEM_DIALOG' } | { kind: 'PAGE'; url: string; command?: string };
 
 export interface ExternalToolStatusReport {
   tools: Record<ExternalToolId, ExternalToolProbeResult>;
@@ -1744,7 +1749,8 @@ export interface AppUpdateEvent {
     | 'discourse.job.updated'
     | 'discourse.delta'
     | 'connection.updated'
-    | 'download.updated';
+    | 'download.updated'
+    | 'tool.updated';
   scope: AppEventScope;
   iterationId?: string;
   runId?: string;

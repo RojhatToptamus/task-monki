@@ -136,6 +136,7 @@ class FakeSupport implements AgentRuntimeConnectionSupport {
 class FakeDownloads {
   missing = true;
   percent?: number;
+  private running?: Promise<void>;
   private settle?: { resolve(): void; reject(error: Error): void };
 
   needs(): void {}
@@ -149,11 +150,14 @@ class FakeDownloads {
       ? { bytes: 148, diskBytes: 540, ...(this.percent === undefined ? {} : { percent: this.percent }) } : undefined;
   }
 
-  async download(_id: string, use?: () => Promise<void>): Promise<void> {
+  download(_id: string, use?: () => Promise<void>): Promise<void> {
+    if (this.percent !== undefined) return this.running!;
     this.percent = 0;
-    await new Promise<void>((resolve, reject) => { this.settle = { resolve, reject }; });
-    await use?.();
-    this.percent = undefined;
+    this.running = new Promise<void>((resolve, reject) => { this.settle = { resolve, reject }; }).then(async () => {
+      await use?.();
+      this.percent = undefined;
+    });
+    return this.running;
   }
 
   async cancel(): Promise<void> {
@@ -475,7 +479,7 @@ describe('ConnectionService', () => {
     codex.own = { found: true, version: '0.150.0' };
     await service.list({ check: true });
     expect(await service.get('system:codex')).toMatchObject({
-      error: { code: 'RUNTIME_TOO_OLD', message: 'Run codex update to use Codex.' },
+      error: { code: 'RUNTIME_TOO_OLD', message: 'This Codex is older than Task Monki supports. Choose another executable in Settings › Agents.' },
       own: { found: true, version: '0.150.0', usable: false, reason: 'TOO_OLD' }
     });
     // Found, signed out: still the person's to choose.
@@ -541,7 +545,10 @@ describe('ConnectionService', () => {
     await second.service.startup();
     expect(updated.percent).toBe(0);
     await expect(second.service.admitTurn({ runtimeId: 'codex', connectionId: id })).rejects.toThrow('still downloading');
+    // A turn that waits for it, as its task starts, runs after it.
+    const turn = second.service.awaitProgram('codex', id).then(() => second.service.admitTurn({ runtimeId: 'codex', connectionId: id }));
     updated.end();
+    await expect(turn).resolves.toMatchObject({ connectionId: id });
     await vi.waitFor(async () => expect(second.codex.launches.some((launch) => launch.connectionId === id)).toBe(true));
     expect((await second.service.get(id)).state).toBe('connected');
   });

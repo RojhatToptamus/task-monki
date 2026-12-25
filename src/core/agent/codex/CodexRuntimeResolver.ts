@@ -13,7 +13,7 @@ import {
   execFileOwnedPortable,
   spawnOwnedPortable
 } from '../../process/ownedProcess';
-import { updateAgentWords } from '../../../shared/agent';
+import { unsupportedAgentWords } from '../../../shared/agent';
 import { compareAgentVersions } from '../agentVersion';
 import { CODEX_RUNTIME_DESCRIPTOR } from './codexCapabilities';
 import { CODEX_ENVIRONMENT_POLICY } from './CodexEnvironmentPolicy';
@@ -117,7 +117,7 @@ export class CodexRuntimeResolutionError extends Error {
   constructor(readonly diagnostics: CodexRuntimeProbeResult[]) {
     const own = diagnostics.find((result) => result.version);
     super(
-      own?.tooOld ? `${updateAgentWords(CODEX_RUNTIME_DESCRIPTOR)}.`
+      own?.tooOld ? unsupportedAgentWords(CODEX_RUNTIME_DESCRIPTOR.displayName, 'older')
         : own?.version && own.tooNew ? codexTooNewMessage(own.version)
           : formatResolutionError(diagnostics)
     );

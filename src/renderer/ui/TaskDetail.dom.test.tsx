@@ -309,11 +309,11 @@ describe('Overview decision slot', () => {
     const slot = within(screen.getByRole('region', { name: 'Current step' }));
     expect(slot.getByText('Sign in to ChatGPT again, then retry.', { exact: false })).toBeTruthy();
     expect(slot.queryByRole('button', { name: 'Retry implementation' })).toBeNull();
-    fireEvent.click(slot.getByRole('button', { name: 'Go to Settings' }));
-    expect(openConnections).toHaveBeenCalledTimes(1);
+    fireEvent.click(slot.getByRole('button', { name: 'Connect Codex' }));
+    expect(openConnections).toHaveBeenCalledExactlyOnceWith('codex');
     rerender(page('connected'));
     expect(slot.getByRole<HTMLButtonElement>('button', { name: 'Retry implementation' }).disabled).toBe(false);
-    expect(slot.queryByRole('button', { name: 'Go to Settings' })).toBeNull();
+    expect(slot.queryByRole('button', { name: 'Connect Codex' })).toBeNull();
   });
 
   it('offers Create draft PR exactly once, with the finishing actions, before a pull request exists', () => {

@@ -81,6 +81,7 @@ function renderSettings({
         onInstallSoftwareUpdate,
         agentRuntimesLoading: false,
         onRefreshExternalTools: async () => undefined,
+        onInstallGit: async () => undefined,
         onRefreshAgentRuntimes: async () => undefined,
         onDiscoverAgentRuntimeModels: async () => undefined,
         onTestExternalTool: async () => {

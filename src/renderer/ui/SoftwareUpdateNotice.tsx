@@ -20,21 +20,7 @@ export function SoftwareUpdateNotice({ state, onDownload, onInstall }: SoftwareU
   </>;
 
   if (notice.action === 'none') {
-    return (
-      <Tooltip label={label} side="right">
-        <div className="tm-rail__item tm-rail__update" data-tone={notice.tone} tabIndex={0} aria-label={label}>
-          {icon}
-          <span
-            className="tm-visually-hidden"
-            role="progressbar"
-            aria-label="Update download progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={notice.percent}
-          />
-        </div>
-      </Tooltip>
-    );
+    return <RailDownload label={label} progressLabel="Update download progress" percent={notice.percent} />;
   }
 
   return (
@@ -48,6 +34,19 @@ export function SoftwareUpdateNotice({ state, onDownload, onInstall }: SoftwareU
       >
         {icon}
       </button>
+    </Tooltip>
+  );
+}
+
+/** A download under way, in the rail: its icon with a dot, and what and how far in its tooltip. */
+export function RailDownload({ label, progressLabel, percent }: { label: string; progressLabel: string; percent: number }) {
+  return (
+    <Tooltip label={label} side="right">
+      <div className="tm-rail__item tm-rail__update" data-tone="downloading" tabIndex={0} aria-label={label}>
+        <UiLucideIcon component={Download} />
+        <span className="tm-rail__dot" aria-hidden="true" />
+        <span className="tm-visually-hidden" role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} />
+      </div>
     </Tooltip>
   );
 }

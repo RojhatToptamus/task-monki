@@ -16,7 +16,8 @@ export interface AgentSourceState {
 export function agentSourceState(chosen: ConnectionSummary | undefined, agent: DeclaredAgent, download?: ProgramDownload): AgentSourceState {
   if (download?.percent !== undefined) return { text: `Downloading, ${download.percent}%` };
   if (!chosen) return { text: 'Not connected', tone: 'waiting' };
-  if (download && chosen.state === 'connected') return { text: 'Not downloaded', tone: 'waiting' };
+  // A source that waits for its agent alone: nothing to sign in to first.
+  if (download && (chosen.state === 'connected' || chosen.kind === 'system')) return { text: 'Not downloaded', tone: 'waiting' };
   const team = isTeamSource(chosen);
   if (chosen.state === 'connected') {
     if (team) return { text: RUNNER_CONNECTION_WORDS.teamAccount };
@@ -25,7 +26,8 @@ export function agentSourceState(chosen: ConnectionSummary | undefined, agent: D
     return { text: chosen.place.kind === 'RUNNER' ? `Your ${name}` : name };
   }
   if (team) return { text: RUNNER_CONNECTION_WORDS.teamAccountDown, tone: 'blocked' };
-  if (chosen.state === 'connecting') return { text: 'Signing in…' };
+  // A sign-in ends with the download it waited for, as the row's line says: its own end is read a moment later.
+  if (chosen.state === 'connecting' && !download) return { text: 'Signing in…' };
   if (chosen.state === 'revoked' && !chosen.error) return { text: 'Signing out…' };
   // Which source is chosen, and that it does not run: never a bare state beside another that does.
   return { text: `${sourceName(chosen, agent)} not connected`, tone: 'waiting' };

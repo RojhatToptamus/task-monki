@@ -1,4 +1,4 @@
-import { updateAgentWords, type AgentWay } from '../../shared/agent';
+import { unsupportedAgentWords, type AgentWay } from '../../shared/agent';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
 import {
   isSystemConnectionId,
@@ -169,8 +169,8 @@ export function connectionErrorWords(code: ConnectionErrorCode, connection: Name
     case 'SIGN_IN_FAILED': return 'Sign-in didn\'t finish. Try again.';
     case 'KEY_REFUSED': return `${agent.billing?.provider ?? agent.displayName} refused this key. Enter a new one.`;
     case 'KEYCHAIN_UNAVAILABLE': return `This computer can't keep keys safely. Use your ${plan} instead.`;
-    case 'RUNTIME_TOO_NEW': return `Your ${agent.displayName} is newer than Task Monki supports. Use your ${plan} or an API key.`;
-    case 'RUNTIME_TOO_OLD': return `${updateAgentWords(agent)}.`;
+    case 'RUNTIME_TOO_NEW': return unsupportedAgentWords(agent.displayName, 'newer');
+    case 'RUNTIME_TOO_OLD': return unsupportedAgentWords(agent.displayName, 'older');
     case 'RUNTIME_UNAVAILABLE':
       return connection.kind === 'system' ? `Couldn't start your ${agent.displayName}. Choose another option.`
         : `Couldn't start ${agent.displayName}. Choose another option or reinstall Task Monki.`;
@@ -193,7 +193,7 @@ export function signInMethods(connection: Pick<ConnectionSummary, 'kind'>, agent
  */
 function signInLine(step: ConnectionSignInStep | undefined, opensPage: boolean): string[] {
   if (!step) return ['Signing in…'];
-  if (step.kind === 'BROWSER') return [opensPage ? 'Finish signing in in your browser.' : 'Open the sign-in page.'];
+  if (step.kind === 'BROWSER') return [opensPage ? 'Finish the sign-in in your browser.' : 'Open the sign-in page.'];
   if (step.kind === 'DEVICE_CODE') {
     const ends = clockOrDay(step.expiresAt)?.text;
     return [`Enter this code at ${addressWords(step.url)}.`, ...(ends ? [`Expires ${ends}`] : [])];
@@ -243,7 +243,9 @@ export function sourceView(connection: ConnectionSummary, agent: DeclaredAgent, 
   if (connection.kind === 'system') {
     if (connection.state === 'connected') return { ...none, line: accountLine(connection) };
     if (connection.state === 'error' && connection.error) return { ...none, line: [connectionErrorWords(connection.error.code, connection, agent)], tone: 'blocked' };
-    return { ...none, line: [`Your ${agent.displayName} is signed out. Sign in to it, or choose another option.`], tone: 'waiting' };
+    // Its own sign-in may be one that this version of it does not read, so the plan's sign-in here comes first.
+    const plan = agent.ways.some((way) => way.way === 'PLAN') ? `Choose ${agent.billing?.plan ?? agent.displayName} plan to sign in here.` : 'Sign in to it, then check again.';
+    return { ...none, line: [`Your ${agent.displayName} is signed out. ${plan}`], tone: 'waiting' };
   }
   switch (connection.state) {
     case 'disconnected':
@@ -363,7 +365,9 @@ export function connectionRuntimeState(
   connection: ConnectionSummary | undefined,
   catalog: ConnectionCatalog | undefined
 ): AgentRuntimeState {
-  if (!connection || connection.kind === 'system') return runtime;
+  if (!connection) return runtime;
+  // A system login is its runtime's own, except while a connected one waits for its agent's download: a turn on it starts, and waits too.
+  if (connection.kind === 'system' && !(catalog?.startable && runtime.preflight.readiness.nextAction?.kind === 'DOWNLOAD')) return runtime;
   const readiness = connectionReadiness(connection, catalog, runtime);
   const checks = { ...runtime.preflight.readiness.checks, modelCatalog: catalog?.error ? 'FAILED' as const : 'AVAILABLE' as const,
     authentication: readiness.startable ? 'AUTHENTICATED' as const : 'REQUIRED' as const };
@@ -381,14 +385,14 @@ export function connectionRuntimeState(
 
 /**
  * The runtimes as work on `connection` meets them: its runtime with the connection's own
- * readiness, every other as it is. A system login, or none, leaves them all as they are.
+ * readiness, every other as it is. None leaves them all as they are.
  */
 export function runtimesOnConnection(
   runtimes: readonly AgentRuntimeState[],
   connection: ConnectionSummary | undefined,
   catalogs: readonly ConnectionCatalog[] | undefined
 ): AgentRuntimeState[] {
-  if (!connection || connection.kind === 'system') return [...runtimes];
+  if (!connection) return [...runtimes];
   const catalog = catalogs?.find((candidate) => candidate.connectionId === connection.id);
   return runtimes.map((runtime) => runtime.preflight.runtime.id === connection.runtimeId ? connectionRuntimeState(runtime, connection, catalog) : runtime);
 }

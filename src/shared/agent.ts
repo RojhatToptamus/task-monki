@@ -97,18 +97,14 @@ export interface AgentRuntimeDescriptor {
    * The provider also picks the official mark beside the agent's name (`ProviderMark`).
    */
   billing?: { provider: string; plan?: string };
-  /** The maker's own command that updates it. */
-  updateCommand?: string;
-  /** Task Monki ships no copy of it: a plan and a key run on the person's own install too. */
-  ownInstallOnly?: true;
   /** Its ways of connecting, in the card's order. */
   ways: AgentWay[];
   options?: AgentOption[];
 }
 
-/** What a person does with an agent older than Task Monki runs, in one sentence. */
-export function updateAgentWords(agent: Pick<AgentRuntimeDescriptor, 'displayName' | 'updateCommand'>): string {
-  return `Run ${agent.updateCommand} to use ${agent.displayName}`;
+/** Why the executable a person named for an agent does not run: any other is replaced by the download. */
+export function unsupportedAgentWords(displayName: string, age: 'older' | 'newer'): string {
+  return `This ${displayName} is ${age} than Task Monki supports. Choose another executable in Settings › Agents.`;
 }
 
 /** An agent's options as stored: each declared option's value, its default where unset. */
@@ -929,7 +925,7 @@ export interface AgentRuntimeReadinessChecks {
 }
 
 export interface AgentRuntimeNextAction {
-  kind: 'INSTALL' | 'DOWNLOAD' | 'UPDATE' | 'AUTHENTICATE' | 'CONFIGURE' | 'RETRY' | 'VIEW_DETAILS';
+  kind: 'INSTALL' | 'DOWNLOAD' | 'AUTHENTICATE' | 'CONFIGURE' | 'RETRY' | 'VIEW_DETAILS';
   label: string;
   /** Informational command only. Task Monki never executes it implicitly. */
   command?: string;

@@ -4,6 +4,8 @@ import { constants as fsConstants } from 'node:fs';
 import type { AgentRuntimeResolutionDiagnostics } from '../../../shared/agent';
 import { sanitizeEnvironment } from '../../process/ProcessSupervisor';
 import { execFileOwnedPortable } from '../../process/ownedProcess';
+import programs from '../../programs/programs.json';
+import { compareAgentVersions } from '../agentVersion';
 
 export const OPENCODE_RUNTIME_ID = 'opencode' as const;
 export const TASK_MONKI_OPENCODE_BIN_ENV = 'TASK_MONKI_OPENCODE_BIN';
@@ -25,8 +27,13 @@ export const REQUIRED_OPENCODE_HTTP_CAPABILITIES = [
   'POST /question/{requestID}/reply'
 ] as const;
 
+/** The oldest OpenCode that runs: the one Task Monki downloads. */
+export const OLDEST_OPENCODE_VERSION = programs.opencode.version;
+
 export interface OpenCodeRuntimeResolverOptions {
   executable?: string;
+  /** The OpenCode that Task Monki downloaded, once it has: what runs where none on this computer does. */
+  downloadedExecutable?: () => string | undefined;
   cwd: string;
   environment?: NodeJS.ProcessEnv;
 }
@@ -34,7 +41,7 @@ export interface OpenCodeRuntimeResolverOptions {
 export interface ResolvedOpenCodeRuntime {
   executable: string;
   version: string;
-  source: 'config' | 'environment' | 'path';
+  source: 'config' | 'environment' | 'path' | 'download';
   diagnostics: AgentRuntimeResolutionDiagnostics;
 }
 
@@ -51,11 +58,15 @@ export async function resolveOpenCodeRuntime(
   const environment = options.environment ?? process.env;
   const configured = options.executable?.trim();
   const fromEnvironment = environment[TASK_MONKI_OPENCODE_BIN_ENV]?.trim();
+  const downloaded = options.downloadedExecutable?.();
   const candidates = configured
     ? [{ executable: configured, source: 'config' as const, explicit: true }]
     : fromEnvironment
       ? [{ executable: fromEnvironment, source: 'environment' as const, explicit: true }]
-      : await pathCandidates(environment);
+      : [
+          ...(await pathCandidates(environment)),
+          ...(downloaded ? [{ executable: downloaded, source: 'download' as const, explicit: false }] : [])
+        ];
   const probes: AgentRuntimeResolutionDiagnostics['probes'] = [];
 
   for (const candidate of candidates) {
@@ -65,6 +76,10 @@ export async function resolveOpenCodeRuntime(
         options.cwd,
         environment
       );
+      if (compareAgentVersions(version, OLDEST_OPENCODE_VERSION) < 0) {
+        probes.push({ ...candidate, compatible: false, version, detail: `OpenCode ${version} is older than ${OLDEST_OPENCODE_VERSION}.` });
+        continue;
+      }
       const help = await execFileOwnedPortable(candidate.executable, ['serve', '--help'], {
         cwd: options.cwd,
         env: sanitizeEnvironment(environment),

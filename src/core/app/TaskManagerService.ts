@@ -289,7 +289,7 @@ import {
   mergeAppSettings,
   type AppSettingsStorage
 } from '../settings/AppSettingsStore';
-import { ExternalToolResolver } from '../tools/ExternalToolResolver';
+import { ExternalToolResolver, openAppleToolsInstaller } from '../tools/ExternalToolResolver';
 import { OpenTargetService, type OpenTargetHost } from '../open/OpenTargetService';
 import type { DesignPreviewContext } from '../design/DesignPreviewService';
 import { PreviewRecipeGenerationService } from '../preview/generation/PreviewRecipeGenerationService';
@@ -455,6 +455,8 @@ export class TaskManagerService {
   private readonly designUpdates?: DesignUpdateCoordinator;
   private readonly designBrowser?: DesignBrowserOwner;
   private readonly downloads?: ProgramDownloads;
+  /** Looks for Git while the system's installer is open for it. */
+  private gitWatch?: NodeJS.Timeout;
   private readonly clientToolBridge: ClientToolBridge;
   private readonly previewAgent: PreviewAgentCoordinator;
   private readonly reviews: AgentReviewCoordinator;
@@ -1321,6 +1323,21 @@ export class TaskManagerService {
     return this.externalToolResolver.getStatus(this.appSettings.externalExecutables);
   }
 
+  /** Opens the system's installer for Git, and says with `tool.updated` once Git runs. Asked again, the watch under way goes on. */
+  async installGit(): Promise<void> {
+    if ((await this.getExternalToolStatus()).tools.git.install?.kind !== 'SYSTEM_DIALOG') return;
+    await openAppleToolsInstaller();
+    const ends = Date.now() + GIT_INSTALL_MS;
+    this.gitWatch ??= setInterval(() => void this.watchGit(ends), GIT_WATCH_MS).unref();
+  }
+
+  private async watchGit(ends: number): Promise<void> {
+    if (Date.now() < ends && (await this.getExternalToolStatus()).tools.git.status !== 'ok') return;
+    clearInterval(this.gitWatch);
+    this.gitWatch = undefined;
+    this.events.emit({ type: 'tool.updated', scope: { kind: 'APP' }, payload: null, at: new Date().toISOString() });
+  }
+
   async testExternalTool(input: TestExternalToolRequest): Promise<ExternalToolProbeResult> {
     this.appSettings = await this.appSettingsStore.get();
     return this.externalToolResolver.probe(
@@ -1530,14 +1547,16 @@ export class TaskManagerService {
       const connectionId = systemConnectionId(runtimeId);
       const own = summaries.find((summary) => summary.id === connectionId);
       const readiness = runtime.preflight.readiness;
+      // A turn on the own login, once connected, waits for its agent's download.
+      const waits = own?.state === 'connected' && this.downloads?.state(runtimeId) !== undefined;
       return [{
         connectionId,
         runtimeId,
         models: runtime.models.map((model) => ({ ...model, connectionId })),
         refreshedAt: runtime.refreshedAt,
         state: own?.state ?? (readiness.canStart ? 'connected' : 'disconnected'),
-        startable: readiness.canStart,
-        ...(readiness.canStart ? {} : { unavailableReason: readiness.detail ?? readiness.summary })
+        startable: readiness.canStart || waits,
+        ...(readiness.canStart || waits ? {} : { unavailableReason: readiness.detail ?? readiness.summary })
       }];
     });
     return [...managed, ...system];
@@ -3627,7 +3646,10 @@ export class TaskManagerService {
   }
 
   async startRun(input: StartRunRequest): Promise<RunRecord> {
-    return this.withTaskAction(input.taskId, 'Agent run', () => this.startRunUnlocked(input));
+    return this.withTaskAction(input.taskId, 'Agent run', async () => {
+      await this.awaitAgentProgram(input.taskId, input.settings?.connectionId);
+      return this.startRunUnlocked(input);
+    });
   }
 
   private startRunUnlocked(input: StartRunRequest): Promise<RunRecord> {
@@ -4889,6 +4911,7 @@ export class TaskManagerService {
     const runtimeDrain = this.runtimeOperations.close();
     const promptRefinementShutdown = this.promptRefiner.beginShutdown();
     this.previewRecipeGenerator.shutdown();
+    clearInterval(this.gitWatch);
     const downloadsShutdown = this.downloads?.shutdown() ?? Promise.resolve();
     const pendingInitialization = this.initWork;
     const pendingTaskActions = [...this.taskActionLocks.values()].map(
@@ -7304,14 +7327,23 @@ export class TaskManagerService {
     work: (admit: (receipt: TurnReceipt) => void) => Promise<RunRecord>): Promise<TurnReceipt> {
     return new Promise((resolve, reject) => {
       let admitted = false;
-      this.withTaskAction(taskId, label, (background) => work((receipt) => {
-        admitted = true;
-        background();
-        resolve(receipt);
-      })).then((run) => resolve({ taskId: run.taskId, runId: run.id }), (error: unknown) => {
+      this.withTaskAction(taskId, label, async (background) => {
+        await this.awaitAgentProgram(taskId);
+        return work((receipt) => {
+          admitted = true;
+          background();
+          resolve(receipt);
+        });
+      }).then((run) => resolve({ taskId: run.taskId, runId: run.id }), (error: unknown) => {
         if (!admitted) reject(error);
       });
     });
+  }
+
+  /** Waits for the download of a connected agent whose program is missing: its restart needs the lock that the turn takes next. */
+  private async awaitAgentProgram(taskId: string, connectionId?: string): Promise<void> {
+    const task = await this.store.getTask(taskId);
+    if (task) await this.connections.awaitProgram(task.runtimeId, connectionId ?? task.agentSettings?.connectionId);
   }
 
   /** A task action that waits for the task's current action instead of refusing. */
@@ -7883,6 +7915,11 @@ function fileList(files: readonly string[]): string {
   if (names.length <= 3) return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 }
+
+/** How often Git is looked for while the system's installer is open for it. */
+const GIT_WATCH_MS = 5_000;
+/** How long that installer is given, so one that was closed is not watched for. */
+const GIT_INSTALL_MS = 60 * 60_000;
 
 function createDesignBrowserRuntime({ downloads, scratchRoot, socketRoot }: {
   downloads?: ProgramDownloads;

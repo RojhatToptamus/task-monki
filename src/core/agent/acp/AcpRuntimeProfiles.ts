@@ -19,6 +19,9 @@ import {
   type ProviderEnvironmentPolicy
 } from '../ProviderEnvironmentPolicy';
 
+import type { ProgramName } from '../../programs/ProgramDownloads';
+import programs from '../../programs/programs.json';
+
 export interface AcpRuntimeProfile {
   descriptor: AgentRuntimeDescriptor;
   /** Debug-only executable override owned by this provider profile. */
@@ -26,6 +29,8 @@ export interface AcpRuntimeProfile {
   executableCandidates: readonly string[];
   argv: readonly string[];
   versionArgv: readonly string[];
+  /** The executable among the downloads. */
+  program?: ProgramName;
   /** The oldest version of the executable that runs. */
   oldestVersion?: string;
   /**
@@ -140,12 +145,12 @@ export interface AcpConnectionLaunchContract {
  * How a plan signs in, run with the connection's launch over plain pipes: `ACP_TERMINAL_AUTH`, the
  * CLI arguments the agent names for `methodId` in its `initialize` answer's terminal sign-in, taken
  * only as Claude Code's `--cli auth login` with flags (`claudeSubscriptionSignInArgs`); or
- * `DEVICE_CODE_COMMAND`, the CLI's own sign-in command, which prints an address and a code to enter
- * there and exits 0 once signed in.
+ * `BROWSER_COMMAND`, the CLI's own sign-in command, which prints an address and exits 0 once the
+ * person signed in there. `environment` keeps it from opening the address too.
  */
 export type AcpPlanSignIn =
   | { kind: 'ACP_TERMINAL_AUTH'; methodId: string }
-  | { kind: 'DEVICE_CODE_COMMAND'; argv: readonly string[] };
+  | { kind: 'BROWSER_COMMAND'; argv: readonly string[]; environment: Readonly<Record<string, string>> };
 
 export interface AcpImageInputSupport {
   advertised?: boolean;
@@ -161,7 +166,7 @@ const OWN_LOGIN_ONLY: AgentRuntimeDescriptor['ways'] = [{ kind: 'system', way: '
 const descriptor = (
   id: AgentRuntimeId,
   displayName: string,
-  declared: Pick<AgentRuntimeDescriptor, 'billing' | 'updateCommand' | 'ownInstallOnly' | 'ways'> = { ways: OWN_LOGIN_ONLY }
+  declared: Pick<AgentRuntimeDescriptor, 'billing' | 'ways'> = { ways: OWN_LOGIN_ONLY }
 ): AgentRuntimeDescriptor => ({
   id,
   displayName,
@@ -187,13 +192,13 @@ const ACP_IMAGE_MEDIA_TYPES = [
  * Grok Build's connection launch: its own folder as `GROK_HOME`, where it keeps its sign-in
  * (`auth.json`, never the Keychain), settings and sessions, and as `HOME`, since Grok Build reads
  * the MCP servers of the person's other tools from `HOME`, which may carry their tokens. A plan
- * signs in by device code (`grok login --device-auth`); `grok models` names the account on its
+ * signs in in the browser (`grok login`); `grok models` names the account on its
  * first line. A key's check is xAI's model list.
  */
 export const GROK_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
   folderVariables: ['GROK_HOME', 'HOME'],
   keyVariable: 'XAI_API_KEY',
-  planSignIn: { kind: 'DEVICE_CODE_COMMAND', argv: ['--no-auto-update', 'login', '--device-auth'] },
+  planSignIn: { kind: 'BROWSER_COMMAND', argv: ['--no-auto-update', 'login'], environment: { NO_OPEN_BROWSER: '1' } },
   commands: { account: ['--no-auto-update', 'models'], signOut: ['--no-auto-update', 'logout'] },
   account: grokAccountOfModels,
   keyCheck: { modelList: 'https://api.x.ai/v1/models' }
@@ -202,10 +207,8 @@ export const GROK_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
 export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
   descriptor: descriptor('grok-acp', 'Grok', {
     billing: { provider: 'xAI', plan: 'SuperGrok' },
-    updateCommand: 'grok update --channel unified',
-    ownInstallOnly: true,
     ways: [
-      { kind: 'grok-plan', way: 'PLAN', signIn: ['DEVICE_CODE'] },
+      { kind: 'grok-plan', way: 'PLAN', signIn: ['BROWSER'] },
       { kind: 'xai-key', way: 'KEY' },
       { kind: 'system', way: 'OWN_LOGIN' }
     ]
@@ -214,7 +217,8 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
   executableCandidates: ['grok'],
   argv: ['--no-auto-update', '--permission-mode', 'default', 'agent', 'stdio'],
   versionArgv: ['--version'],
-  oldestVersion: '2.0.25',
+  program: 'grok',
+  oldestVersion: programs.grok.version,
   launchContractProbe: {
     argv: [
       '--no-auto-update',
@@ -323,7 +327,6 @@ export const CLAUDE_CODE_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
 export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   descriptor: descriptor('claude-agent-acp', 'Claude', {
     billing: { provider: 'Anthropic', plan: 'Claude' },
-    updateCommand: 'claude update',
     ways: [
       { kind: 'claude-plan', way: 'PLAN', signIn: ['BROWSER'] },
       ...(process.platform === 'linux' ? [] : [{ kind: 'anthropic-key', way: 'KEY' as const }]),

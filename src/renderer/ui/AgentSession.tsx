@@ -1,3 +1,4 @@
+import type { SlotAction } from './TaskOverview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   AgentItemRecord, AgentPlanRevisionRecord, AgentSessionRecord, InteractionRequestRecord,
@@ -53,6 +54,8 @@ interface AgentSessionBase {
   retryCause?: ImplementationRetryCause;
   steeringSupported: boolean;
   runtimeUnavailable?: string;
+  /** The step for that agent: it is connected or downloaded over the conversation. */
+  onConnectAgent?: Pick<SlotAction, 'label' | 'onClick'>;
   /** Another conversation holds the live worktree, such as a side question reading it. */
   worktreeHeld?: string;
   /** Curated explanation of why the current implementation needs attention. */
@@ -482,7 +485,10 @@ export function AgentSession(props: AgentSessionProps) {
       {props.startsSession ? <p className="tm-agent-session__handoff">Your next message starts a new conversation.</p> : null}
       <form className="tm-agent-session__composer" aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (editing) saveEdit(); else void submit(); }}>
         <AttachmentComposerShell compact={questionPending} attachments={props.withFiles === false ? undefined : composerFiles} attachmentLabel="Message attachments"
-          hint={<span id={`agent-composer-note-${task.id}`}>{hint ?? props.sentNote ?? model}</span>}
+          hint={<>
+            <span id={`agent-composer-note-${task.id}`}>{hint ?? props.sentNote ?? model}</span>
+            {!sessionBlocked && !editing && props.onConnectAgent ? <button type="button" className="ghost-button button--sm" onClick={props.onConnectAgent.onClick}>{props.onConnectAgent.label}</button> : null}
+          </>}
           toolbarAction={<>
             {editing ? <button className="primary-button tm-composer__primary" type="submit" disabled={busy || editFiles.busy || !editing.text.trim() || editFiles.hasErrors || Boolean(editFiles.modelError)}>{busy ? 'Saving…' : 'Save'}</button> : <>
               {sessionMenu}

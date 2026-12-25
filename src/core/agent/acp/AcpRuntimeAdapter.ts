@@ -152,7 +152,7 @@ import {
 } from './AcpRuntimeProfiles';
 import {
   AcpRuntimeResolutionError,
-  acpVersionNumber,
+  ownAcpVersion,
   resolveAcpRuntime,
   type ResolveAcpRuntimeOptions,
   type ResolvedAcpRuntime
@@ -1458,10 +1458,14 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     return own?.version && compareAgentVersions(own.version, OLDEST_CLAUDE_CODE_VERSION) >= 0 ? own.executable : undefined;
   }
 
-  /** The bundled adapter's Agent SDK, and Claude Code where the person has none that is new enough. */
-  private async missingPrograms(): Promise<ProgramName[]> {
+  /** The bundled adapter's Agent SDK, and Claude Code where the person has none that is new enough; another profile's program where none runs. */
+  async missingPrograms(): Promise<ProgramName[]> {
     const { bundled } = this.options;
-    if (!bundled || this.configuredExecutable) return [];
+    if (this.configuredExecutable) return [];
+    if (!bundled) {
+      const missing = await this.ensureResolvedRuntime().then(() => false, (cause: unknown) => cause instanceof AgentNotDownloadedError);
+      return missing && this.profile.program ? [this.profile.program] : [];
+    }
     return [
       ...(bundled.sdk() ? [] : ['claude-agent-sdk' as const]),
       ...(bundled.claudeCode() || (await this.newEnoughClaudeCode()) ? [] : ['claude-code' as const])
@@ -3298,6 +3302,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         executable: this.configuredExecutable,
         environment: this.options.environment,
         cwd: this.options.cwd,
+        ...(this.options.downloadedExecutable ? { downloadedExecutable: this.options.downloadedExecutable } : {})
       })
         .then((runtime) => {
           if (
@@ -7157,8 +7162,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       signOut: (launch) => this.signOutConnection(launch),
       stopConnection: (connectionId) => this.stopConnection(connectionId),
       refreshConnection: (connectionId) => this.refreshConnection(connectionId),
-      ownInstall: () => this.readOwnInstall(),
-      missingPrograms: () => this.missingPrograms()
+      ownInstall: () => this.readOwnInstall()
     };
   }
 
@@ -7169,10 +7173,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private async readOwnInstall(): Promise<OwnInstall> {
     if (!this.profile.connections?.launch.claudeCode) {
       try {
-        const version = acpVersionNumber((await this.ensureResolvedRuntime()).version);
-        return { found: true, ...(version ? { version } : {}) };
+        const version = ownAcpVersion((await this.ensureResolvedRuntime()).diagnostics.probes);
+        return version ? { found: true, version } : { found: false };
       } catch (cause) {
-        return cause instanceof AgentTooOldError ? { found: true, version: cause.foundVersion } : { found: false };
+        const version = cause instanceof AgentTooOldError ? cause.foundVersion : cause instanceof AgentNotDownloadedError ? cause.ownVersion : undefined;
+        return version ? { found: true, version } : { found: false };
       }
     }
     const own = await this.ownClaudeCode();
@@ -7301,19 +7306,18 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   /**
    * A plan's sign-in, as the profile's contract says, run through Task Monki's own launch over
    * plain pipes with the connection's environment. `ACP_TERMINAL_AUTH`: the connection's agent,
-   * asked with `terminal-auth`, names its sign-in (Claude, which has no device code).
-   * `DEVICE_CODE_COMMAND`: the CLI's own sign-in command.
+   * asked with `terminal-auth`, names its sign-in (Claude).
+   * `BROWSER_COMMAND`: the CLI's own sign-in command (Grok). Neither has a device code.
    */
   private async startConnectionSignIn(
     launch: AgentConnectionLaunch,
     method: 'BROWSER' | 'DEVICE_CODE'
   ): Promise<AgentConnectionSignIn> {
     if (this.wayOf(launch.kind) !== 'PLAN') throw new Error(`Only a ${this.descriptor.displayName} plan connection signs in.`);
+    if (method !== 'BROWSER') throw new Error(`${this.descriptor.displayName} has no device code sign-in.`);
     const signIn = this.connectionContract().planSignIn;
-    const offered = signIn.kind === 'DEVICE_CODE_COMMAND' ? 'DEVICE_CODE' : 'BROWSER';
-    if (method !== offered) throw new Error(`${this.descriptor.displayName} has no ${method === 'DEVICE_CODE' ? 'device code' : 'browser'} sign-in.`);
     const command = await this.connectionCommand(launch);
-    const cliArgs = signIn.kind === 'DEVICE_CODE_COMMAND'
+    const cliArgs = signIn.kind === 'BROWSER_COMMAND'
       ? [...signIn.argv]
       : claudeSubscriptionSignInArgs(await readAcpAuthMethods(command, this.profile.argv), signIn.methodId);
     if (!cliArgs) throw new Error(`${this.descriptor.displayName} did not offer its plan sign-in.`);
@@ -7322,7 +7326,11 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       {
         ...command,
         // The CLI opens no browser itself: main opens the address it prints.
-        env: process.platform === 'win32' ? command.env : { ...command.env, BROWSER: NO_BROWSER_OPENER }
+        env: {
+          ...command.env,
+          ...(process.platform === 'win32' ? {} : { BROWSER: NO_BROWSER_OPENER }),
+          ...(signIn.kind === 'BROWSER_COMMAND' ? signIn.environment : {})
+        }
       },
       cliArgs
     );
@@ -7335,7 +7343,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     };
     return new TerminalSignIn(child, signedIn, {
       name: this.descriptor.displayName,
-      method: signIn.kind === 'DEVICE_CODE_COMMAND' ? 'DEVICE_CODE' : 'PASTE_CODE',
+      method: signIn.kind === 'BROWSER_COMMAND' ? 'BROWSER' : 'PASTE_CODE',
       // The connection service ends a sign-in at its method's time; this one ends no sooner.
       timeoutMs: this.options.signInTimeoutMs ?? SIGN_IN_TIMEOUT_MS[method]
     });

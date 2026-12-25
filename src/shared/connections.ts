@@ -37,7 +37,7 @@ export function effectiveConnectionId(runtimeId: string, connectionId: string | 
 
 /** What a sign-in in progress asks of the person, in the order the runtime gives it. */
 export type ConnectionSignInStep =
-  /** Finish signing in in the browser, which main opened at `url`. */
+  /** Finish the sign-in in the browser, which main opened at `url`. */
   | { kind: 'BROWSER'; url: string }
   /** Enter `code` at `url` before `expiresAt`. */
   | { kind: 'DEVICE_CODE'; url: string; code: string; expiresAt: string }

@@ -3,7 +3,7 @@ import type { AgentRuntimeResolutionDiagnostics } from '../../../shared/agent';
 import { redactProcessDiagnostic } from '../../process/ProcessSupervisor';
 import { execFileOwnedPortable } from '../../process/ownedProcess';
 import { sensitiveEnvironmentValues } from '../ProviderEnvironmentPolicy';
-import { AgentTooOldError, compareAgentVersions } from '../agentVersion';
+import { AgentNotDownloadedError, AgentTooOldError, compareAgentVersions } from '../agentVersion';
 import type { AcpRuntimeProfile } from './AcpRuntimeProfiles';
 
 const MAX_VERSION_OUTPUT_BYTES = 64 * 1024;
@@ -54,6 +54,8 @@ export interface ResolvedAcpRuntime {
 
 export interface ResolveAcpRuntimeOptions {
   executable?: string;
+  /** The profile's program that Task Monki downloaded, once it has: what runs where none on this computer does. */
+  downloadedExecutable?: () => string | undefined;
   environment?: NodeJS.ProcessEnv;
   cwd: string;
   /** Tests shorten a probe's bound. */
@@ -80,13 +82,13 @@ export async function resolveAcpRuntime(
   options: ResolveAcpRuntimeOptions
 ): Promise<ResolvedAcpRuntime> {
   const environment = options.environment ?? process.env;
+  const downloaded = options.downloadedExecutable?.();
   const candidates = options.executable
     ? [{ executable: options.executable, source: 'explicit setting', explicit: true }]
-    : profile.executableCandidates.map((executable) => ({
-        executable,
-        source: 'runtime profile / PATH',
-        explicit: false
-      }));
+    : [
+        ...profile.executableCandidates.map((executable) => ({ executable, source: 'runtime profile / PATH', explicit: false })),
+        ...(downloaded ? [{ executable: downloaded, source: DOWNLOAD_SOURCE, explicit: false }] : [])
+      ];
   const probes: AcpRuntimeProbe[] = [];
   let foundExecutable = false;
   const probeEnvironment = portableProbeEnvironment(environment);
@@ -159,7 +161,9 @@ export async function resolveAcpRuntime(
     // Only now is it known to be this agent, so its version says something.
     const number = acpVersionNumber(version);
     if (profile.oldestVersion && number && compareAgentVersions(number, profile.oldestVersion) < 0) {
-      throw new AgentTooOldError(profile.descriptor, number);
+      if (candidate.explicit || !options.downloadedExecutable) throw new AgentTooOldError(profile.descriptor, number);
+      probes.push({ executable, source: candidate.source, explicit: false, compatible: false, version, detail: `It is older than ${profile.oldestVersion}.` });
+      continue;
     }
     const probe: AcpRuntimeProbe = {
       executable,
@@ -179,12 +183,22 @@ export async function resolveAcpRuntime(
     };
   }
 
+  if (!options.executable && options.downloadedExecutable && !downloaded) {
+    throw new AgentNotDownloadedError(profile.descriptor, ownAcpVersion(probes));
+  }
   const failureDiagnostics = diagnosticsForFailure(profile, candidates, probes);
   throw new AcpRuntimeResolutionError(
     foundExecutable ? 'ACP_RUNTIME_INCOMPATIBLE' : 'ACP_RUNTIME_NOT_FOUND',
     failureDiagnostics,
     profile.descriptor.displayName
   );
+}
+
+const DOWNLOAD_SOURCE = 'download';
+
+/** The version of the agent on this computer, never the downloaded one's; none where none was found. */
+export function ownAcpVersion(probes: readonly Pick<AcpRuntimeProbe, 'source' | 'version'>[]): string | undefined {
+  return acpVersionNumber(probes.find((probe) => probe.version && probe.source !== DOWNLOAD_SOURCE)?.version);
 }
 
 /** The version in what an agent prints for it, such as `grok 2.0.25 (d45bc0d81417)`. */

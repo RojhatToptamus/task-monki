@@ -105,6 +105,100 @@
       }
     }
   },
+  "opencode": {
+    "version": "1.19.6",
+    "files": {
+      "darwin-arm64": {
+        "url": "https://registry.npmjs.org/opencode-darwin-arm64/-/opencode-darwin-arm64-1.19.6.tgz",
+        "integrity": "sha512-GZjEsOTlr/e8fUF+lsFtTJGNIyHfUZcN9+iN6uXAbsH6t1PJABZrWE+5Lu2raX7g/EUXXCCB9NJ9L0AyMcWkKA==",
+        "size": 64025014,
+        "unpackedSize": 182133711,
+        "entry": "bin/opencode"
+      },
+      "darwin-x64": {
+        "url": "https://registry.npmjs.org/opencode-darwin-x64/-/opencode-darwin-x64-1.19.6.tgz",
+        "integrity": "sha512-70AIcsjh9ywsh+cuRmSkMziKm/doJ0u9J/5BvU/ZCBpRYPWlKupGNWFRNua3xfjMqSjGuAmbQI2HjFpN+1OPyg==",
+        "size": 68832741,
+        "unpackedSize": 195440619,
+        "entry": "bin/opencode"
+      },
+      "linux-arm64": {
+        "url": "https://registry.npmjs.org/opencode-linux-arm64/-/opencode-linux-arm64-1.19.6.tgz",
+        "integrity": "sha512-WnlZe6BgxKMeauniWrfiKNSq2tkz4FGwAdsBMeN5WPwsxURVu6Qm2eQuv1SvmJYGEmNKxyVfX3m1worvcP+c9Q==",
+        "size": 78132480,
+        "unpackedSize": 212651141,
+        "entry": "bin/opencode"
+      },
+      "linux-x64": {
+        "url": "https://registry.npmjs.org/opencode-linux-x64/-/opencode-linux-x64-1.19.6.tgz",
+        "integrity": "sha512-SUQS023u46+2+wMUej1Cm8VSFpHUd2c6cO4m2r7suRaCgrdIjR1iXr7ebl31xb/gHzaYS65xnj1fxRqHpzhU1A==",
+        "size": 79341276,
+        "unpackedSize": 215845177,
+        "entry": "bin/opencode"
+      },
+      "win32-arm64": {
+        "url": "https://registry.npmjs.org/opencode-windows-arm64/-/opencode-windows-arm64-1.19.6.tgz",
+        "integrity": "sha512-vs0YKh09rQyDcr5bro3WL3MewGVT5EuPr990RtJFMk7o1fmUeGHAMlpMn42m50GsQpBEjRhG6JWbP5QEp7Mpvw==",
+        "size": 73529582,
+        "unpackedSize": 194561559,
+        "entry": "bin/opencode.exe"
+      },
+      "win32-x64": {
+        "url": "https://registry.npmjs.org/opencode-windows-x64/-/opencode-windows-x64-1.19.6.tgz",
+        "integrity": "sha512-qCh34hNhX4yaNmOfXZXjxbai5Y/HXgTgWKaTk/5TfDEAs+0QWr9OFiebJU/J3tvZnCLktjsEMAXJsoYwKI2mxg==",
+        "size": 79835475,
+        "unpackedSize": 213026323,
+        "entry": "bin/opencode.exe"
+      }
+    }
+  },
+  "grok": {
+    "version": "2.0.25",
+    "files": {
+      "darwin-arm64": {
+        "url": "https://x.ai/cli/unified/agent-host-2.0.25-macos-aarch64.zst",
+        "integrity": "sha512-HO1lqyaQub7BZbUP4plUR2xT3JWPDKZmKgiRPotU9OXcA6CE1T8rFi8OhIjtH7/VwWBRs57DMRjpfbgDDUhQxQ==",
+        "size": 150388150,
+        "unpackedSize": 328801296,
+        "entry": "grok"
+      },
+      "darwin-x64": {
+        "url": "https://x.ai/cli/unified/agent-host-2.0.25-macos-x86_64.zst",
+        "integrity": "sha512-yPJJIy7+d42RkFyBUZC2mF6WxUWH93CNq9rObT352ZUtgG2V8voxkS303FvkT5BVXUS42t1D/iQBkSgiXlM/JA==",
+        "size": 159161991,
+        "unpackedSize": 341545744,
+        "entry": "grok"
+      },
+      "linux-arm64": {
+        "url": "https://x.ai/cli/unified/agent-host-2.0.25-linux-aarch64.zst",
+        "integrity": "sha512-Uv6etpGpRZy0/08gGfCEK1iAHD3EIPvIsCSfvdmiIRI4I8MPzlcHQOUQGmR7/EZjReHg32Gn4frJ5h7NCODQ+g==",
+        "size": 159623297,
+        "unpackedSize": 305945920,
+        "entry": "grok"
+      },
+      "linux-x64": {
+        "url": "https://x.ai/cli/unified/agent-host-2.0.25-linux-x86_64.zst",
+        "integrity": "sha512-CUx6WnQMhOcs8M0k+h2gDFZtc9ekQgIu9dT+JpxmbZW9NHzHnvZOhfpTFES9R/4w9ckuRwKBhDeyV/BYfpc1OQ==",
+        "size": 165408425,
+        "unpackedSize": 339821208,
+        "entry": "grok"
+      },
+      "win32-arm64": {
+        "url": "https://x.ai/cli/unified/agent-host-2.0.25-windows-aarch64.exe.zst",
+        "integrity": "sha512-6hfPqJNouzM13QevAlz9MQXxQ/cmdJxw7Av/oTT4/sGfPJqTGT4w4baRjiJVSBzV+yOvEyGXOfnz7XzK0QxKgA==",
+        "size": 145313563,
+        "unpackedSize": 272300688,
+        "entry": "grok.exe"
+      },
+      "win32-x64": {
+        "url": "https://x.ai/cli/unified/agent-host-2.0.25-windows-x86_64.exe.zst",
+        "integrity": "sha512-QldSmzxfvhYV9WKbRU0SEF3KLSfgtktFleKWG8TtbZd3j4oDi5FzmVpuZh7slSsYDTV934lSK+hqIJbuVCLNIw==",
+        "size": 153447133,
+        "unpackedSize": 308365456,
+        "entry": "grok.exe"
+      }
+    }
+  },
   "agent-browser": {
     "version": "0.34.0",
     "files": {

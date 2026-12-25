@@ -1,78 +1,59 @@
-import { NO_ACTIVE_SOURCES, runtimesOnActiveSources, type ActiveConnections } from '../model/connections';
-import type { ConnectionCatalog } from '../../shared/connectionCatalog';
-import type { ConnectionSummary } from '../../shared/connections';
 import { useId } from 'react';
 import type {
-  AgentModel,
-  AgentRuntimeState,
   ExternalToolStatusReport,
-  Repository,
-  TaskManagerAppSettings
+  Repository
 } from '../../shared/contracts';
 import { abbreviateHomePath, type RepositorySetupState } from '../model/repositories';
-import { runtimeFact } from '../model/runtimeReadiness';
 import { toolFact, type SettingFact } from '../model/toolFacts';
+import { GitInstall } from './GitInstall';
 import { SettingsRow, SettingsState, SettingsSubsection } from './SettingsPane';
-import { selectSettingsModels } from './SettingsView';
+import { AgentRows, agentRowId, useOpenRow, type ThisComputerAgents } from './AgentsSettings';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { StatusGlyph } from './StatusBadge';
-import { useOpenConnections } from './useConnections';
 
 interface FirstLaunchSetupProps {
   state: RepositorySetupState;
-  appSettings: TaskManagerAppSettings;
   externalToolStatus?: ExternalToolStatusReport;
-  models: AgentModel[];
-  runtimes: AgentRuntimeState[];
-  /** This computer's connections: a new task's runtime's active source decides whether its agent can start. */
-  connections?: readonly ConnectionSummary[];
-  connectionCatalogs?: readonly ConnectionCatalog[];
-  /** Each provider's active source, as the host keeps it. */
-  activeConnections?: ActiveConnections;
+  /** This computer's agents, each connected or downloaded in its row. */
+  agents: ThisComputerAgents;
   /** This computer's repository records: the first is the one its row names. */
   repositories: readonly Repository[];
   addingRepository: boolean;
   /** Adds a folder the person chooses; a failure says so itself. */
   onAddRepository(): Promise<void>;
   onFinishSetup(): Promise<void>;
+  onInstallGit(): Promise<void>;
   onRefreshExternalTools(): Promise<void>;
   onRefreshAgentRuntimes(): Promise<void>;
 }
 
 /**
  * First launch: what coding tasks need on this computer, one list in Settings' rows (DESIGN.md 10),
- * and one step. Each row says its state once, with its one step: Repository and Choose folder, the
- * agent new tasks run and Go to Agents while it cannot, Git by its version. Only Git holds Finish
- * setup, described by its row: a folder and an agent can come later, where New task asks for them.
+ * and one step. Each row says its state once, with its one step: Repository and Choose folder, Git by
+ * its version, and the agents as Settings › Agents has them, the default one's row open. Only Git holds
+ * Finish setup, described by its row: a folder and an agent can come later, where New task asks for them.
  */
 export function FirstLaunchSetup({
   state,
-  appSettings,
   externalToolStatus,
-  models,
-  runtimes: hostRuntimes,
-  connections,
-  connectionCatalogs,
-  activeConnections = NO_ACTIVE_SOURCES,
+  agents,
   repositories,
   addingRepository,
   onAddRepository,
   onFinishSetup,
+  onInstallGit,
   onRefreshExternalTools,
   onRefreshAgentRuntimes
 }: FirstLaunchSetupProps) {
   const gitId = useId();
-  const openAgents = useOpenConnections();
+  const rows = useOpenRow(agentRowId(agents.settings.defaultRuntimeId));
   const recheck = useAction();
   const finish = useAction();
+  const installGit = useAction();
   const checking = recheck.state().pending;
-  // A new task's agent runs on its runtime's active source: that source's readiness, not its own login's.
-  const runtimes = runtimesOnActiveSources(hostRuntimes, connections, activeConnections, connectionCatalogs);
-  const selectedRuntime = runtimes.find((runtime) => runtime.preflight.runtime.id === selectSettingsModels(models, runtimes, appSettings).defaultRuntimeId);
   const loading = state === 'loading';
   const git = externalToolStatus?.tools.git;
   const gitFact = checking ? CHECKING : toolFact(git);
-  const agentFact = checking ? CHECKING : runtimeFact(selectedRuntime);
   const canFinish = !loading && git?.status === 'ok' && !recheck.running;
   const repository = repositories[0];
 
@@ -91,19 +72,18 @@ export function FirstLaunchSetup({
               <button type="button" className="outline-button" disabled={addingRepository} onClick={() => void onAddRepository()}>Choose folder</button>
             </div>
           </SettingsRow>
-          <SettingsRow label="Agent">
-            <div className="tm-settings__steps">
-              <Fact fact={agentFact} />
-              {agentFact.blocked && openAgents ? <button type="button" className="outline-button" onClick={openAgents}>Go to Agents</button> : null}
-            </div>
-          </SettingsRow>
           <SettingsRow label="Git">
             <div className="tm-settings__steps">
               <Fact id={gitId} fact={gitFact} />
+              {git?.install && !checking ? <GitInstall install={git.install} action={installGit} onInstall={onInstallGit} /> : null}
             </div>
           </SettingsRow>
         </div>
         <ActionError error={recheck.error} />
+        <ActionError error={installGit.error} />
+      </SettingsSubsection>
+      <SettingsSubsection title="Agents">
+        <AgentRows local={agents} rows={rows} />
       </SettingsSubsection>
       <ActionError error={finish.error} />
       <div className="tm-setup__foot">

@@ -1078,6 +1078,17 @@
   color: var(--waiting-ink);
   font-size: var(--t-help);
 }
+
+.form-warning--action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.form-warning--action p {
+  margin: 0;
+}
 .task-attachment__open {
   padding: 0;
   border: 0;
