@@ -21,18 +21,13 @@ describe('shouldShowMoveToReviewHeaderAction', () => {
     expect(shouldShowMoveToReviewHeaderAction(task, run)).toBe(expected);
   });
 
-  it('hides the action when local evidence requires another implementation pass', () => {
+  it('hides the action after a turn that left nothing to review', () => {
     const task = makeTaskRecord({
       currentRunId: 'current-run',
       workflowPhase: 'IN_PROGRESS',
       projection: {
-        requestedAction: 'FAILED',
         agentRun: 'COMPLETED',
-        implementationRetry: {
-          runId: 'current-run',
-          reason: 'Retry before review.',
-          cause: 'NO_CHANGE'
-        }
+        unchangedRunId: 'current-run'
       }
     });
     const run = makeRunRecord({ id: 'current-run', status: 'COMPLETED' });

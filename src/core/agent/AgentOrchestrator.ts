@@ -85,8 +85,8 @@ import { clientToolSetForMode } from './clientTools/ClientToolSets';
 import { connectionRefusalMarker, connectionRefusalOf, ConnectionRefusedError, type AgentConnectionRefusalReason } from './AgentConnectionRefusal';
 import { storedConnectionId, systemConnectionId, type ConnectionBilling } from '../../shared/connections';
 
-/** Agent turns a host runs at once, across its tasks. */
-export const MAX_CONCURRENT_TURNS = 2;
+/** Agent turns a host runs at once, across its tasks. One that waits for the person does not count (`holdsTurn`). */
+export const MAX_CONCURRENT_TURNS = 6;
 /** The single item that carries a side question's answer. */
 const SIDE_ANSWER_ITEM_ID = 'task-monki:side-answer';
 const SIDE_ANSWER_FLUSH_MS = 300;
@@ -287,9 +287,16 @@ export class TurnCapacityError extends Error {
   override readonly name = 'TurnCapacityError';
 }
 
-/** Whether a run in `status` holds one of the host's turns (`MAX_CONCURRENT_TURNS`): one awaiting recovery holds none. */
+/** The statuses that wait for the person's answer. */
+const AWAITING_PERSON_STATUSES: readonly RunRecord['status'][] = ['AWAITING_APPROVAL', 'AWAITING_USER_INPUT'];
+
+/**
+ * Whether a run in `status` holds one of the host's turns (`MAX_CONCURRENT_TURNS`): one waiting for
+ * the person or for recovery holds none. Only a start is refused: a turn goes on when it is
+ * answered, whatever else runs by then, so for a while more turns than that can work.
+ */
 export function holdsTurn(status: RunRecord['status']): boolean {
-  return ACTIVE_RUN_STATUSES.includes(status);
+  return ACTIVE_RUN_STATUSES.includes(status) && !AWAITING_PERSON_STATUSES.includes(status);
 }
 
 export interface StartOrchestratedTurn {
@@ -3524,7 +3531,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const activeRunCount = snapshot.runs.filter((run) => holdsTurn(run.status)).length;
     if (activeRunCount >= MAX_CONCURRENT_TURNS) {
       throw new TurnCapacityError(
-        `${MAX_CONCURRENT_TURNS} agents already work. Wait for one to finish.`
+        `${activeRunCount} agents already work. Wait for one to finish.`
       );
     }
   }

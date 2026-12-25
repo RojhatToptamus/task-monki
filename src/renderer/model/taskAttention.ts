@@ -1,13 +1,9 @@
 import {
   effectiveReviewGateStatus,
-  currentImplementationRetry,
-  getImplementationRetryReason,
-  implementationRetryTitle,
   type BoardTaskSummary,
   type Task
 } from '../../shared/contracts';
 import { taskWait } from '../../shared/taskWait';
-import { isImplementationOutcomeBlocked } from './nextAction';
 import { hasPullRequest, isClosedPhase, isMerged } from './taskPhase';
 import { baseMovedLine } from './formatting';
 import { deliveryNoun, deliveryProvider } from './deliveryWords';
@@ -19,13 +15,13 @@ export type TaskAttentionTone = 'warning' | 'error' | 'info';
 
 /** What the user is asked for, so a surface can mark it with one glyph. */
 /** `request`: a teammate's request waiting on a Runner task's driver, distinct from the agent's own question. */
-export type TaskAttentionKind = 'approval' | 'question' | 'request' | 'retry' | 'failure' | 'checkout' | 'git' | 'review' | 'delivery' | 'finish';
+export type TaskAttentionKind = 'approval' | 'question' | 'request' | 'failure' | 'checkout' | 'git' | 'review' | 'delivery' | 'finish';
 
 export interface TaskAttentionDescriptor {
   label: string;
   kind: TaskAttentionKind;
   /**
-   * A recorded fact the label does not already say: a retry reason or Task
+   * A recorded fact the label does not already say, such as Task
    * Monki's own summary of a blocked task. Never an instruction; the task's
    * actions say what to do.
    */
@@ -65,14 +61,6 @@ export function describeTaskAttention(
   const checkoutAttention = describeCheckoutAttention(task);
   if (checkoutAttention) {
     return checkoutAttention;
-  }
-  if (isImplementationOutcomeBlocked(task)) {
-    return {
-      label: implementationRetryTitle(currentImplementationRetry(task)?.cause),
-      kind: 'retry',
-      detail: getImplementationRetryReason(task),
-      tone: 'warning'
-    };
   }
   switch (task.projection.agentRun) {
     case 'RECOVERY_REQUIRED':

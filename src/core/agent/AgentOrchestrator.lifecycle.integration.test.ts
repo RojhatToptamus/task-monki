@@ -512,6 +512,28 @@ describe('AgentOrchestrator lifecycle and recovery', () => {
     expect(adapter.lastStart?.settings?.modelProvider).toBe('openai');
   });
 
+  it('runs six turns at once, counts none that waits for the person, and refuses only a start above that', async () => {
+    const dir = await testDirectory('task-monki-turn-capacity-');
+    const store = await openOrchestratorTaskStore(path.join(dir, 'profile'));
+    const runtime = bindTaskRuntime(store);
+    const orchestrator = new AgentOrchestrator(store, runtime.store, new AppEventBus(), new Phase4Adapter(runtime.task));
+    const settings: AgentExecutionSettings = { model: 'test-model', sandbox: 'WORKSPACE_WRITE', approvalPolicy: 'on-request', approvalsReviewer: 'user' };
+    const start = async (name: string) => {
+      const context = await createTaskContext(store, path.join(dir, name), settings);
+      return orchestrator.startTurn({ ...context, mode: 'IMPLEMENTATION', prompt: context.task.prompt, settings });
+    };
+    const asking = await start('1');
+    for (const name of ['2', '3', '4', '5', '6']) await start(name);
+    await expect(start('7')).rejects.toThrow('6 agents already work. Wait for one to finish.');
+    expect((await runtime.task.snapshot()).runs).toHaveLength(6);
+
+    await runtime.task.updateRun(asking.id, { status: 'AWAITING_APPROVAL' }, 'test:asks');
+    await expect(start('8')).resolves.toMatchObject({ status: 'RUNNING' });
+    // Answered while six others work, the turn goes on, and the next start waits for all of them.
+    await expect(runtime.task.updateRun(asking.id, { status: 'RUNNING' }, 'test:answered')).resolves.toMatchObject({ status: 'RUNNING' });
+    await expect(start('9')).rejects.toThrow('7 agents already work.');
+  });
+
   it('cancels a queued Task turn before provider submission and prevents a later send', async () => {
     const dir = await testDirectory('task-monki-cancel-unsent-turn-');
     const repositoryDir = path.join(dir, 'repository');

@@ -134,24 +134,11 @@ describe('selectNextAction', () => {
     expect(model.title).toBe('Run failed');
   });
 
-  it('keeps a locally blocked completed implementation ahead of the review gate', () => {
-    const model = selectNextAction(
-      baseInput({
-        implementationRunStatus: 'COMPLETED',
-        implementationRetryCause: 'EXECUTION_REFUSED',
-        awaitingMoveToReview: false,
-        hasReviewSource: false
-      })
-    );
-
-    expect(model.primary).toBeUndefined();
-    expect(model.title).toBe('Needs retry');
-  });
-
-  it('names a turn that changed nothing apart from a refused one, and offers Review only once its outcome is captured', () => {
-    expect(selectNextAction(baseInput({
-      implementationRunStatus: 'COMPLETED', implementationRetryCause: 'NO_CHANGE', awaitingMoveToReview: false, hasReviewSource: false
-    })).title).toBe('No files changed');
+  it('waits for the next message after a turn that changed nothing, and offers Review only once its outcome is captured', () => {
+    const unchanged = selectNextAction(baseInput({
+      implementationRunStatus: 'COMPLETED', unchanged: true, awaitingMoveToReview: false, hasReviewSource: true
+    }));
+    expect(unchanged).toEqual({ title: 'No changes yet', secondaries: [] });
     const pending = selectNextAction(baseInput({
       implementationRunStatus: 'COMPLETED', awaitingMoveToReview: true, outcomePending: true, hasReviewSource: false
     }));

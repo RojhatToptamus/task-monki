@@ -29,16 +29,21 @@ export function mergeTaskPages(newestFirst: readonly TaskDetailPage[]): TaskDeta
   const [newest, ...older] = newestFirst;
   if (!newest) throw new Error('No page to show.');
   const merged: TaskDetailSnapshot = { ...newest.detail };
+  // The newest page holds every message no run carries, so one an older page still lists was withdrawn.
+  const recordsOf = (page: TaskDetailPage, key: (typeof PAGED_RECORDS)[number]): Array<{ id: string }> =>
+    key === 'taskInstructions' && page !== newest
+      ? page.detail.taskInstructions.filter((instruction) => page.detail.runs.some((run) => run.id === instruction.runId))
+      : page.detail[key];
   for (const key of PAGED_RECORDS) {
     // A record on several pages, such as the current review, reads as the newest page has it, in
     // the order the pages first list it.
     const latest = new Map<string, { id: string }>();
     for (const page of newestFirst) {
-      for (const record of page.detail[key] as Array<{ id: string }>) if (!latest.has(record.id)) latest.set(record.id, record);
+      for (const record of recordsOf(page, key)) if (!latest.has(record.id)) latest.set(record.id, record);
     }
     const seen = new Set<string>();
-    const records = [...older].reverse().flatMap((page) => page.detail[key] as Array<{ id: string }>)
-      .concat(newest.detail[key] as Array<{ id: string }>)
+    const records = [...older].reverse().flatMap((page) => recordsOf(page, key))
+      .concat(recordsOf(newest, key))
       .filter((record) => !seen.has(record.id) && Boolean(seen.add(record.id)))
       .map((record) => latest.get(record.id)!);
     (merged as unknown as Record<string, unknown>)[key] = records;

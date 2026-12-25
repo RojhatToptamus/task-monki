@@ -186,29 +186,6 @@ describe('task activity model', () => {
     expect(overview.items.map((item) => item.title)).toEqual(['Implementation completed']);
   });
 
-  it('shows the Task Monki retry outcome after provider completion', () => {
-    const view = buildOverviewTaskActivityViewModel({
-      provider: 'GITHUB',
-      task: taskFixture(),
-      events: [
-        event('AGENT_RUN_COMPLETED', {}),
-        event('IMPLEMENTATION_OUTCOME_BLOCKED', {
-          reason: 'A provider execution request was declined and this run produced no Git change.'
-        })
-      ],
-      limit: 10
-    });
-
-    expect(view.items.map((item) => item.title)).toEqual([
-      'Implementation completed',
-      'Needs retry'
-    ]);
-    // History states the observed reason; what to do about it is the Now panel's job.
-    expect(view.items[1].evidence).toEqual({
-      summary: expect.stringMatching(/declined.*no Git change/i)
-    });
-  });
-
   it('shows exact failed check evidence and the decision it blocks', () => {
     const view = buildOverviewTaskActivityViewModel({
       provider: 'GITHUB',
@@ -565,36 +542,6 @@ describe('task activity model', () => {
     expect(view.items.map((item) => item.title)).toEqual([
       'Continuing unfinished work',
       'Retry failed'
-    ]);
-  });
-
-  it('recognizes continuation after a locally blocked completed implementation', () => {
-    const view = buildOverviewTaskActivityViewModel({
-      provider: 'GITHUB',
-      task: taskFixture(),
-      runs: [
-        run({ id: 'blocked-source', mode: 'IMPLEMENTATION', status: 'COMPLETED' }),
-        run({
-          id: 'continuation-run',
-          mode: 'FOLLOW_UP',
-          status: 'RUNNING',
-          continuedFromRunId: 'blocked-source'
-        })
-      ],
-      events: [
-        event(
-          'IMPLEMENTATION_OUTCOME_BLOCKED',
-          { reason: 'No Git change.', cause: 'EXECUTION_REFUSED' },
-          { runId: 'blocked-source' }
-        ),
-        event('AGENT_RUN_STARTED', { mode: 'FOLLOW_UP' }, { runId: 'continuation-run' })
-      ],
-      limit: 10
-    });
-
-    expect(view.items.map((item) => item.title)).toEqual([
-      'Needs retry',
-      'Continuing unfinished work'
     ]);
   });
 

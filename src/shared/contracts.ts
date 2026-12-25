@@ -441,14 +441,10 @@ export interface StatusProjection {
   health: HealthStatus;
   summary: string;
   /**
-   * Task Monki-owned outcome for a provider-completed implementation that
-   * cannot advance until replacement implementation work starts.
+   * The implementation run that ended normally with no file changed against the base, by Task
+   * Monki's own Git evidence: nothing to review yet, and no failure (`nothingToReview`).
    */
-  implementationRetry?: {
-    runId: string;
-    reason: string;
-    cause: ImplementationRetryCause;
-  };
+  unchangedRunId?: string;
   findings: Finding[];
   updatedAt: string;
 }
@@ -1092,7 +1088,7 @@ export type BoardStatusProjection = Pick<
   | 'branchPublication'
   | 'health'
   | 'summary'
-  | 'implementationRetry'
+  | 'unchangedRunId'
   | 'updatedAt'
 > & {
   agentReview: BoardAgentReviewSummary;
@@ -1807,33 +1803,14 @@ export function createInitialProjection(now: string): StatusProjection {
 }
 
 /**
- * Why Task Monki's Git evidence keeps a completed implementation turn out of Review: the worktree
- * holds no change against its base, or the agent was refused a command and the turn changed nothing.
+ * Why the task's current turn, which ended normally, leaves nothing to review, commit or finish:
+ * the worktree holds no change against its base. The turn may have answered a question, so it is
+ * no failure: the task stays in progress, open for the next message.
  */
-export const IMPLEMENTATION_RETRY_CAUSES = ['NO_CHANGE', 'EXECUTION_REFUSED'] as const;
-export type ImplementationRetryCause = (typeof IMPLEMENTATION_RETRY_CAUSES)[number];
-
-/** The current run's blocked outcome, if any. */
-export function currentImplementationRetry(
-  task: {
-    currentRunId?: string;
-    projection: Pick<StatusProjection, 'implementationRetry'>;
-  }
-): StatusProjection['implementationRetry'] {
-  const retry = task.projection.implementationRetry;
-  return retry && retry.runId === task.currentRunId ? retry : undefined;
-}
-
-/**
- * The words a blocked outcome is named by: a turn that changed nothing is not a failure to retry,
- * and Send comes first after it; a refused command needs a retry.
- */
-export function implementationRetryTitle(cause: ImplementationRetryCause | undefined): string {
-  return cause === 'NO_CHANGE' ? 'No files changed' : 'Needs retry';
-}
-
-export function getImplementationRetryReason(
-  task: Parameters<typeof currentImplementationRetry>[0]
+export function nothingToReview(
+  task: { currentRunId?: string; projection: Pick<StatusProjection, 'unchangedRunId'> }
 ): string | undefined {
-  return currentImplementationRetry(task)?.reason;
+  return task.currentRunId && task.projection.unchangedRunId === task.currentRunId
+    ? 'The agent has not changed any files yet.'
+    : undefined;
 }

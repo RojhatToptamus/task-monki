@@ -145,6 +145,23 @@ describe('AskPanel', () => {
     expect(side.stop).toHaveBeenCalledWith('side-1');
   });
 
+  it('keeps a refused question with its cause, Edit and Retry once the host\'s own record of it arrives', async () => {
+    const ask = vi.fn<AskConversation['ask']>().mockRejectedValueOnce(new Error('The agents are busy.')).mockResolvedValue(undefined);
+    const refused = { ...conversation(), ask };
+    const view = render(<Harness conversation={refused} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Why a Map for buckets?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('The agents are busy.');
+    const { messageId } = ask.mock.calls[0]![0];
+    const recorded = question({ id: messageId, runId: 'never-started', status: 'FAILED', detail: 'The agents are busy.' });
+    view.rerender(<Harness conversation={{ ...refused, records: { ...EMPTY, instructions: [recorded] } }} />);
+    expect(screen.getAllByText('Why a Map for buckets?')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(ask.mock.calls[1]![0].messageId).toBe(messageId);
+    await act(async () => undefined);
+  });
+
   it('says why the chosen runtime cannot answer before anything is written', () => {
     render(<Harness conversation={conversation()} runtimes={[runtime(createRuntimeReadiness('AUTHENTICATION_REQUIRED', 'Codex is not signed in.'))]} />);
 

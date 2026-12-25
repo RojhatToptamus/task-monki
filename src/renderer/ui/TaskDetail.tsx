@@ -20,7 +20,6 @@ import { FolderGit2, GitBranch, ShipWheel } from 'lucide-react';
 import {
   EMPTY_REVIEW_DRAFT,
   formatRemoteWorkNumber,
-  getImplementationRetryReason,
   normalizePullRequestTitle,
   parsePullRequestFeedback,
   parseRemoteWorkSnapshot,
@@ -118,7 +117,7 @@ import type { ReviewFindingView } from '../model/reviewWorkspace';
 import {
   findCompletedCurrentImplementationRun,
   isActiveNonReviewRun,
-  implementationRetryCause,
+  endedWithoutChanges,
   selectNextAction,
   type NextActionId,
   type NextActionModel
@@ -1181,7 +1180,6 @@ export function TaskDetail(props: TaskDetailProps) {
     deliveryBusy: deliveryActionBusy,
     ...(refreshHeld ? { refreshHeldUntil } : {}),
     pauseReason: reviewPauseReason,
-    implementationRetryReason: getImplementationRetryReason(task),
     hasInvestigationSource: Boolean(deliverySourceRun) || importedBeforeFirstRun
   });
   // Through a runner, every step held while it is offline, and its pushes while it cannot deliver.
@@ -1529,8 +1527,6 @@ export function TaskDetail(props: TaskDetailProps) {
       await startWithSettings(taskId); setTab('agent');
     }
   });
-  const retryCause = implementationRetryCause(task, run);
-  const implementationRetryRequired = Boolean(retryCause);
 
   const headActions: HeadAction[] = [];
   const awaitingMoveToReview = shouldShowMoveToReviewHeaderAction(task, run);
@@ -1596,7 +1592,7 @@ export function TaskDetail(props: TaskDetailProps) {
     awaitingMoveToReview,
     runInFlight: Boolean(activeImplementationRun) || reviewPending,
     implementationRunStatus: run?.mode === 'REVIEW' ? undefined : run?.status,
-    implementationRetryCause: retryCause,
+    unchanged: endedWithoutChanges(task, run),
     outcomePending: Boolean(run && props.postRunEvidencePendingRunIds?.includes(run.id))
   });
 
@@ -1629,8 +1625,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // Overview offers recovery, and the Review tab says so since it has no page head.
   const recoveryRun =
     implementationRun &&
-    (implementationRetryRequired ||
-      ['FAILED', 'INTERRUPTED', 'RECOVERY_REQUIRED', 'LOST'].includes(implementationRun.status))
+    ['FAILED', 'INTERRUPTED', 'RECOVERY_REQUIRED', 'LOST'].includes(implementationRun.status)
       ? implementationRun
       : undefined;
   // A request waiting on the person: their own, back from the agent, to check, else the oldest
@@ -1717,7 +1712,7 @@ export function TaskDetail(props: TaskDetailProps) {
   });
 
   const recoveryDecision = (recovery: RunRecord) => {
-    const state = getPostRunActionState(recovery, retryCause);
+    const state = getPostRunActionState(recovery);
     const blocked =
       repositoryBlockedReason ?? runtimeBlockedReason ?? (reviewActionBusy ? taskActionBusyTitle : undefined);
     const retry: SlotAction | undefined = state.canRetry
@@ -2604,7 +2599,7 @@ export function TaskDetail(props: TaskDetailProps) {
           {...(props.onReadAttachment ? { onReadAttachment: props.onReadAttachment } : {})}
           runtimeName={props.runtimeState?.preflight.runtime.displayName}
           sessions={sessions} items={props.items} plans={planRevisions} interactions={interactions}
-          instructions={props.agentInstructions} retryCause={retryCause} failure={runFailure}
+          instructions={props.agentInstructions} failure={runFailure}
           runtimeUnavailable={runtimeBlockedReason}
           {...(connectAgent ? { onConnectAgent: connectAgent } : {})}
           // Another person's running turn is stopped or queued behind, never added to.

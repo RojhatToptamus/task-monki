@@ -57,11 +57,11 @@ describe('Agent session interactions', () => {
     expect(input.attachmentOptions.onStageBatch).toHaveBeenCalledTimes(1);
   });
 
-  it('recovers a failed unadmitted message after remount using its stored ID and files without sending the current draft', async () => {
+  it('shows a message refused before its turn with its cause after remount, and sends it again by its stored ID and files, not the current draft', async () => {
     const run = makeRunRecord({ status: 'COMPLETED' });
     const failed: TaskInstruction = { id: 'failed-message', taskId: 'task-1', iterationId: 'iteration-1',
       worktreeId: 'worktree-1', sessionId: 'session-1', sourceRunId: run.id, runId: 'unadmitted-run', order: 1,
-      text: 'Check the attached notes.', mode: 'FOLLOW_UP', status: 'FAILED', attachmentIds: ['notes'],
+      text: 'Check the attached notes.', mode: 'FOLLOW_UP', status: 'FAILED', detail: 'The agents are busy.', attachmentIds: ['notes'],
       createdAt: run.startedAt, updatedAt: run.startedAt };
     const input = props({ run, runs: [run], instructions: [failed], draft: 'A separate unsent draft.',
       attachments: [{ id: 'notes', taskId: 'task-1', ordinal: 0, displayName: 'notes.txt', kind: 'text',
@@ -73,13 +73,15 @@ describe('Agent session interactions', () => {
     const queue = screen.getByRole('list', { name: 'Pending messages' });
     expect(queue.textContent).toContain(failed.text);
     expect(screen.getAllByText(failed.text)).toHaveLength(1);
+    expect(screen.getByText('The agents are busy.')).toBeTruthy();
+    expect(screen.getByText('1 not sent')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Edit message 1' }));
     expect(screen.getByRole('button', { name: 'Remove notes.txt from this message' })).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'Edit queued message' }), { target: { value: 'Read the notes first.' } });
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Edit queued message' }), { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(input.onEditQueue).toHaveBeenCalledWith(failed.id, 'Read the notes first.', { attachmentIds: ['notes'], attachmentDraftId: undefined, expected: failed.text }));
     await screen.findByRole('textbox', { name: 'Message' });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue message 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry message 1' }));
     await waitFor(() => expect(input.onSendQueue).toHaveBeenCalledWith(failed.id, run.id));
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveProperty('value', input.draft);
     expect(input.onContinue).not.toHaveBeenCalled();
@@ -151,21 +153,13 @@ describe('Agent session interactions', () => {
     await waitFor(() => expect(input.onSteer).toHaveBeenCalledWith('run-1', 'Check the parser next.', expect.any(String)));
   });
 
-  // A completed turn that changed nothing is blocked from Review, but its session is healthy: a
-  // question goes out as a plain Send, and Retry stays in the menu. A refused command leads with Retry.
-  it('sends a plain follow-up first after a completed turn that changed nothing, and Retry first after a refused command', async () => {
+  it('takes the next message as a plain follow-up after a completed turn, with no other way to send it', async () => {
     const completed = makeRunRecord({ status: 'COMPLETED' });
-    const input = props({ run: completed, runs: [completed], retryCause: 'NO_CHANGE' });
-    const view = render(<AgentSession {...input} />);
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Message delivery' }), { key: 'ArrowDown' });
-    expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
-      expect.stringContaining('Send'), expect.stringContaining('Retry')
-    ]);
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    const input = props({ run: completed, runs: [completed] });
+    render(<AgentSession {...input} />);
+    expect(screen.queryByRole('button', { name: 'Message delivery' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(input.onContinue).toHaveBeenCalled());
-    view.rerender(<AgentSession {...input} retryCause="EXECUTION_REFUSED" />);
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
   });
 
   it('uses distinct continuation, retry and fork actions and keeps the selected action honest after a run transition', async () => {

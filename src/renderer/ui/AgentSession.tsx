@@ -2,7 +2,7 @@ import type { SlotAction } from './TaskOverview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   AgentItemRecord, AgentPlanRevisionRecord, AgentSessionRecord, InteractionRequestRecord,
-  AgentInteractionDecision, RunRecord, Task, TaskInstruction, InstructionAttachments, TaskAttachmentRecord, ImplementationRetryCause
+  AgentInteractionDecision, RunRecord, Task, TaskInstruction, InstructionAttachments, TaskAttachmentRecord
 } from '../../shared/contracts';
 import { TASK_INSTRUCTION_MAX_LENGTH, isImplementationRunMode } from '../../shared/contracts';
 import type { PointedElement } from '../../shared/collab/previewMessages';
@@ -50,8 +50,6 @@ interface AgentSessionBase {
   plans: AgentPlanRevisionRecord[];
   interactions: InteractionRequestRecord[];
   instructions: TaskInstruction[];
-  /** Why Task Monki's Git outcome blocked the current turn, if it did. */
-  retryCause?: ImplementationRetryCause;
   steeringSupported: boolean;
   runtimeUnavailable?: string;
   /** The step for that agent: it is connected or downloaded over the conversation. */
@@ -218,8 +216,8 @@ export function AgentSession(props: AgentSessionProps) {
   // The run the person pressed Stop on: the control and the working line say stopping at once.
   const [stoppingRun, setStoppingRun] = useState<string>();
   const stopping = Boolean(displayedRun && (displayedRun.status === 'INTERRUPTING' || stoppingRun === displayedRun.id));
-  const actions = run ? getPostRunActionState(run, props.retryCause) : undefined;
-  const allowed = sendModes({ run, reviewActive: Boolean(activeReview), retryCause: props.retryCause, steeringSupported: props.steeringSupported, hasFiles })
+  const actions = run ? getPostRunActionState(run) : undefined;
+  const allowed = sendModes({ run, reviewActive: Boolean(activeReview), steeringSupported: props.steeringSupported, hasFiles })
     .filter((candidate) => props.onRetry || candidate !== 'RETRY');
   const mode = choice && choice.runId === run?.id && allowed.includes(choice.mode) ? choice.mode : allowed[0];
   const followUp = Boolean(actions?.canFollowUp);
@@ -516,6 +514,7 @@ export function AgentSession(props: AgentSessionProps) {
             const withheld = !item.text && Boolean(author);
             return { id: item.id, text: withheld ? `Message from ${author}` : item.text, ...(withheld ? { withheld } : {}),
               detail: item.attachmentIds?.map((id) => props.attachments.find((file) => file.id === id)?.displayName).filter(Boolean).join(', '), held: item.status !== 'QUEUED',
+              ...(item.status === 'FAILED' ? { error: item.detail ?? 'The message was not sent.' } : {}),
               editable: props.canEditQueued?.(item) ?? true, sendable: props.canSendQueued?.(item) ?? true,
               ...(author && !withheld ? { author } : {}), ...(waiting ? { waiting } : {}) };
           }),

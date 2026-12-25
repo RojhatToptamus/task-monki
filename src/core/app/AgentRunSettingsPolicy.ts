@@ -92,12 +92,10 @@ export function assertContinuable(run: RunRecord): void {
 }
 
 export function assertRetryable(
-  run: RunRecord,
-  implementationRetryRequired = false
+  run: RunRecord
 ): void {
   if (
-    !['FAILED', 'INTERRUPTED', 'RECOVERY_REQUIRED', 'LOST'].includes(run.status) &&
-    !(run.status === 'COMPLETED' && implementationRetryRequired)
+    !['FAILED', 'INTERRUPTED', 'RECOVERY_REQUIRED', 'LOST'].includes(run.status)
   ) {
     throw new Error(`Run ${run.id} cannot be retried while it is ${run.status}.`);
   }

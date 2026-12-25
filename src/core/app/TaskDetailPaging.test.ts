@@ -77,6 +77,20 @@ describe('paged task detail', () => {
     expect(latest.paging).toMatchObject({ includedRuns: 5, olderBeforeRunId: 'run-7' });
   });
 
+  it('keeps every message no run carries, refused before its turn or still being sent, and leaves a message whose run is on an older page there', () => {
+    const task = taskWith(12, 1);
+    // A message names the run reserved for it before that run exists.
+    task.taskInstructions = [
+      { id: 'refused', status: 'FAILED', detail: 'No agent is free.', runId: 'never-started', sourceRunId: 'run-11' },
+      { id: 'sending', status: 'SENDING', runId: 'not-started-yet', sourceRunId: 'run-11' },
+      { id: 'old', status: 'SUBMITTED', runId: 'run-2', sourceRunId: 'run-1' }
+    ] as never;
+    expect(pageTaskDetail(task).detail.taskInstructions).toEqual([
+      expect.objectContaining({ id: 'refused', detail: 'No agent is free.' }), expect.objectContaining({ id: 'sending' })
+    ]);
+    expect(ids(pageTaskDetail(task, { beforeRunId: 'run-5' }).detail.taskInstructions)).toContain('old');
+  });
+
   it('holds whole runs, newest first, with what was recorded for them, and walks back to the first run', () => {
     const task = taskWith(12, 3);
     const latest = pageTaskDetail(task);

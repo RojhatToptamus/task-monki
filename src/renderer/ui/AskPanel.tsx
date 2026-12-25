@@ -96,8 +96,9 @@ export function AskPanel({
     interactions: conversation.records.interactions
   });
   const active = runs.find((run) => isActiveRunStatus(run.status));
-  const unattached = unattachedInstructions(questions, runs);
-  const outbox = useOutbox((id) => questions.some((question) => question.id === id));
+  // The panel's own copy of a question stands until a run carries it, so a refused one keeps its cause, Edit and Retry.
+  const outbox = useOutbox((id) => runs.some((run) => questions.some((question) => question.id === id && question.runId === run.id)));
+  const unattached = unattachedInstructions(questions, runs).filter((question) => !outbox.messages.some((message) => message.id === question.id));
   const stopError = stopping?.runId === active?.id ? stopping?.error : undefined;
   const placeholder = askPlaceholder(subject);
 

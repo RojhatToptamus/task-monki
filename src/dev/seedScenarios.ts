@@ -77,11 +77,11 @@ export const DEV_SEED_SCENARIOS: DevSeedScenarioDefinition[] = [
     'recovery:retry-primary'
   ]),
   scenario(
-    'agent-retry-required',
+    'agent-no-changes',
     'agent',
-    'Implementation needs retry',
-    'Provider completed, but Task Monki verified that the implementation needs another pass.',
-    ['agent:COMPLETED', 'implementation:RETRY_REQUIRED']
+    'Answer without changes',
+    'The turn ended normally and changed no file; the task waits for the next message.',
+    ['agent:COMPLETED', 'implementation:NO_CHANGES']
   ),
   scenario('agent-runtime-lost', 'agent', 'Runtime lost', 'Agent runtime was lost and needs recovery.', [
     'agent:RECOVERY_REQUIRED',

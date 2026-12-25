@@ -87,32 +87,6 @@ describe('describeTaskAttention', () => {
     expect(describeTaskAttention(task)).toMatchObject(expected);
   });
 
-  it('keeps a blocked completed implementation ahead of delivery and review state', () => {
-    const attention = describeTaskAttention(
-      makeTaskRecord({
-        currentRunId: 'run-1',
-        workflowPhase: 'IN_PROGRESS',
-        projection: {
-          requestedAction: 'FAILED',
-          agentRun: 'COMPLETED',
-          ciChecks: 'FAILING',
-          implementationRetry: {
-            runId: 'run-1',
-            reason: 'The declined execution produced no Git change.',
-            cause: 'EXECUTION_REFUSED'
-          }
-        }
-      })
-    );
-
-    expect(attention).toEqual({
-      label: 'Needs retry',
-      kind: 'retry',
-      detail: 'The declined execution produced no Git change.',
-      tone: 'warning'
-    });
-  });
-
   it('names local checkout failures by their owner instead of GitHub delivery', () => {
     // Every task starts with githubPullRequest UNLINKED; that must not read as delivery evidence.
     const unlinked = { githubPullRequest: 'UNLINKED' as const, health: 'ERROR' as const };

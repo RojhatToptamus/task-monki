@@ -40,6 +40,15 @@ describe('pages of a task\'s detail', () => {
     expect(merged.runs).toEqual([{ id: 'review-1', status: 'COMPLETED', endedAt: '2026-10-28T10:06:00.000Z' }]);
   });
 
+  it('drops a message no run carries once the newest page no longer lists it, though an older page read before still does', () => {
+    const withRefused = (read: TaskDetailPage): TaskDetailPage => ({ ...read, detail: { ...read.detail,
+      taskInstructions: [...read.detail.taskInstructions, { id: 'refused', runId: 'never-started' } as never] } });
+    const older = withRefused(page(['r1', 'r2'], null));
+    const listed = (pages: TaskDetailPage[]) => mergeTaskPages(pages).taskInstructions.map((instruction) => instruction.id);
+    expect(listed([withRefused(page(['r3'], 'r3')), older])).toEqual(['instruction-r1', 'instruction-r2', 'instruction-r3', 'refused']);
+    expect(listed([page(['r3'], 'r3'), older])).toEqual(['instruction-r1', 'instruction-r2', 'instruction-r3']);
+  });
+
   it('keeps an older page while it holds runs the newest no longer covers, and pages back from the oldest read', () => {
     const first = page(['r2', 'r3'], 'r2');
     // A new turn pushes r2 out of the newest page: the page before still holds it.

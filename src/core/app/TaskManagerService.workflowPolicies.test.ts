@@ -157,16 +157,15 @@ describe('TaskManagerService workflow policies', () => {
   });
 
   it.each(['REVIEW', 'IN_REVIEW', 'DONE'] as const)(
-    'blocks %s while replacement implementation is required',
+    'blocks %s while the current turn left nothing to review',
     (phase) => {
-      const reason = 'Retry the implementation or continue unfinished work before review.';
       expect(
         transitionBlocker(
           {
             currentRunId: 'current-run',
             completionPolicy: 'LOCAL_ACCEPTANCE',
             projection: {
-              implementationRetry: { runId: 'current-run', reason }
+              unchangedRunId: 'current-run'
             }
           } as never,
           phase,
@@ -181,7 +180,7 @@ describe('TaskManagerService workflow policies', () => {
             mergeStatus: 'MERGED'
           }
         )
-      ).toBe(reason);
+      ).toBe('The agent has not changed any files yet.');
     }
   );
 

@@ -361,7 +361,7 @@ describe('projection reducer', () => {
     expect(interrupted.tasks[0].projection.agentRun).toBe('INTERRUPTED');
   });
 
-  it('blocks review without rewriting a provider-completed run', () => {
+  it('keeps a turn that changed nothing a success that waits for the next message, until another starts', () => {
     const implementation = createRun({
       mode: 'IMPLEMENTATION',
       status: 'COMPLETED'
@@ -377,33 +377,23 @@ describe('projection reducer', () => {
     });
     const next = applyEventToState(
       { ...createEmptyState(), tasks: [task], runs: [implementation] },
-      createEvent('IMPLEMENTATION_OUTCOME_BLOCKED', {
-        reason: 'A provider execution request was declined and this run produced no Git change.',
-        cause: 'EXECUTION_REFUSED'
-      })
+      createEvent('IMPLEMENTATION_OUTCOME_BLOCKED', { turnChanged: false })
     );
 
     expect(next.runs[0].status).toBe('COMPLETED');
     expect(next.tasks[0].workflowPhase).toBe('IN_PROGRESS');
     expect(next.tasks[0].projection).toMatchObject({
-      requestedAction: 'FAILED',
+      requestedAction: 'SUCCEEDED',
       agentRun: 'COMPLETED',
-      health: 'WARNING',
-      implementationRetry: {
-        runId: implementation.id,
-        reason: expect.stringMatching(/declined.*no Git change/i),
-        cause: 'EXECUTION_REFUSED'
-      }
+      health: task.projection.health,
+      unchangedRunId: implementation.id
     });
-    expect(next.tasks[0].projection.summary).toMatch(/declined.*no Git change/i);
 
     const afterTransition = applyEventToState(
       next,
       createEvent('TRANSITION_COMPLETED', { toPhase: 'IN_PROGRESS' })
     );
-    expect(afterTransition.tasks[0].projection.implementationRetry?.runId).toBe(
-      implementation.id
-    );
+    expect(afterTransition.tasks[0].projection.unchangedRunId).toBe(implementation.id);
 
     const replacement = createRun({
       id: 'run-2',
@@ -425,7 +415,7 @@ describe('projection reducer', () => {
         runId: replacement.id
       }
     );
-    expect(afterRetryStarted.tasks[0].projection.implementationRetry).toBeUndefined();
+    expect(afterRetryStarted.tasks[0].projection.unchangedRunId).toBeUndefined();
   });
 
   // Moved at a completion, a turn that changed nothing would enter Review and leave it seconds
@@ -445,14 +435,14 @@ describe('projection reducer', () => {
 
     const ready = applyEventToState(completed, createEvent('IMPLEMENTATION_OUTCOME_READY', { turnChanged: true }));
     expect(ready.tasks[0].workflowPhase).toBe('REVIEW');
-    expect(ready.tasks[0].projection.implementationRetry).toBeUndefined();
+    expect(ready.tasks[0].projection.unchangedRunId).toBeUndefined();
 
     const blocked = applyEventToState(
       completed,
-      createEvent('IMPLEMENTATION_OUTCOME_BLOCKED', { reason: 'The agent finished without changing any files.', cause: 'NO_CHANGE' })
+      createEvent('IMPLEMENTATION_OUTCOME_BLOCKED', { turnChanged: false })
     );
     expect(blocked.tasks[0].workflowPhase).toBe('IN_PROGRESS');
-    expect(blocked.tasks[0].projection.implementationRetry).toMatchObject({ runId: implementation.id, cause: 'NO_CHANGE' });
+    expect(blocked.tasks[0].projection.unchangedRunId).toBe(implementation.id);
   });
 
   it('does not promote analysis, compaction, or subagent completion to review', () => {

@@ -1433,10 +1433,6 @@ question in Ask reading the live worktree:
   disables every step that acts; Refresh remains available
   disabled reason: Waits for the answer in Ask
 
-implementation outcome that requires a retry:
-  disables every step that acts; Refresh remains available
-  disabled reason: the recorded retry reason
-
 no source run to continue, outside existing work before its first turn:
   disables Fix checks, Pull changes and Update with <base>
   disabled reason: The agent has not finished a run yet.

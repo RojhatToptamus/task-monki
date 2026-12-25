@@ -1,5 +1,5 @@
 import { effectiveReviewGateStatus, openReviewFindings } from '../../shared/agentReviewFindings';
-import { GUARDED_TRANSITION_REASON, currentImplementationRetry, implementationRetryTitle } from '../../shared/contracts';
+import { GUARDED_TRANSITION_REASON, nothingToReview } from '../../shared/contracts';
 import { deliveryProvider } from './deliveryWords';
 import type {
   AgentReviewFinding,
@@ -15,10 +15,8 @@ import type {
 import {
   completionPolicyRequiresMerge,
   formatRemoteWorkNumber,
-  getImplementationRetryReason,
   remoteWorkLabel
 } from '../../shared/contracts';
-import { isImplementationOutcomeBlocked } from './nextAction';
 import {
   describeAttentionStatus,
   describeOutOfStep,
@@ -58,7 +56,7 @@ export interface TaskCardVM {
 }
 
 export interface RunFailureBannerViewModel {
-  status: 'FAILED' | 'LOST' | 'RECOVERY_REQUIRED' | 'NEEDS_RETRY';
+  status: 'FAILED' | 'LOST' | 'RECOVERY_REQUIRED';
   title: string;
   /** A fact that changes the decision; the recovery actions already say what to do. */
   detail?: string;
@@ -153,13 +151,6 @@ export function describeRunFailureBanner(
   task: Task,
   currentRun?: Pick<RunRecord, 'id' | 'terminalReason'> & { providerTerminalSource?: string }
 ): RunFailureBannerViewModel | undefined {
-  if (isImplementationOutcomeBlocked(task)) {
-    return {
-      status: 'NEEDS_RETRY',
-      title: implementationRetryTitle(currentImplementationRetry(task)?.cause),
-      ...(getImplementationRetryReason(task) ? { detail: getImplementationRetryReason(task) } : {})
-    };
-  }
   const recordedReason =
     currentRun && currentRun.id === task.currentRunId
       ? currentRun.terminalReason?.trim() || undefined
@@ -242,8 +233,7 @@ export function describeTaskStatus(task: TaskCardSource): { label: string; tone:
   if (
     attention &&
     (USER_OR_RECOVERY_RUNS.has(task.projection.agentRun) ||
-      CHECKOUT_PROBLEMS.has(task.projection.worktree) ||
-      isImplementationOutcomeBlocked(task))
+      CHECKOUT_PROBLEMS.has(task.projection.worktree))
   ) {
     return describeAttentionStatus(attention);
   }
@@ -276,7 +266,8 @@ export function describeTaskStatus(task: TaskCardSource): { label: string; tone:
   if (delivery) {
     return delivery;
   }
-  if (run === 'COMPLETED') {
+  // A turn that changed nothing completed no work: the task stays in progress, open for the next message.
+  if (run === 'COMPLETED' && !nothingToReview(task)) {
     return { label: 'Completed', tone: 'success' };
   }
   return task.workflowPhase === 'IN_PROGRESS'

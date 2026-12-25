@@ -79,6 +79,15 @@ refused with `TurnCapacityError`. The open conversation and composer focus warm
 the task's process (`warmTask`) only in a free slot, so a warm-up stops no other
 process.
 
+### Turns at once
+
+A host runs at most `MAX_CONCURRENT_TURNS` turns at once, counted over tasks,
+reviews, Ask and the Preview agent. A turn that waits for the person or for
+recovery does not count (`holdsTurn`). Only a start is checked: one above the
+limit is refused with `TurnCapacityError` before its run exists, and a turn the
+person answered goes on even if that makes one more than the limit. Discourse
+has its own queue and limit (`AGENT_SCHEDULER_POLICY`).
+
 ## Runtime identity
 
 Keep these identities separate:

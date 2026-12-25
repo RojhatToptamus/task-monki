@@ -112,7 +112,7 @@ describe('TaskManagerService evidence flow', () => {
       }
       return Boolean(
         snapshot.runs.find((candidate) => candidate.id === run.id)?.afterGitSnapshotId &&
-          currentTask?.projection.implementationRetry?.runId === run.id
+          currentTask?.projection.unchangedRunId === run.id
       );
     });
     await scenario.completeRun(run.id, 'Implemented the change.');
@@ -124,19 +124,19 @@ describe('TaskManagerService evidence flow', () => {
 
     expect(phases).not.toContain('REVIEW');
     expect(currentTask?.workflowPhase).toBe('IN_PROGRESS');
-    expect(currentTask?.projection.implementationRetry?.cause).toBe('NO_CHANGE');
-    expect(currentTask?.projection.agentRun).toBe('COMPLETED');
+    // It ended normally: nothing of the task reads as failed.
+    expect(currentTask?.projection).toMatchObject({ agentRun: 'COMPLETED', requestedAction: 'SUCCEEDED', health: 'HEALTHY' });
     expect(currentTask?.projection.summary).toMatch(/without changing any files/);
     await expect(
       scenario.service.transitionTask({ taskId: task.id, toPhase: 'REVIEW' })
-    ).rejects.toThrow(/without changing any files/);
+    ).rejects.toThrow('The agent has not changed any files yet.');
   }, 15_000);
 
   it.each([
     ['declined', recordDeclinedCommand],
     ['canceled', recordCanceledCommand]
   ] as const)(
-    'keeps a provider-completed implementation in progress when a %s execution produced no files changed',
+    'leaves a turn whose command was %s and changed nothing in progress as no failure, open for the next message',
     async (outcome, recordDecision) => {
       const scenario = await createTaskMonkiScenario({
         name: `task-monki-${outcome}-no-change`
@@ -148,29 +148,28 @@ describe('TaskManagerService evidence flow', () => {
       await prepareTestWorktree(scenario.service, task.id);
       const run = await scenario.service.startRun({ taskId: task.id });
       await recordDecision(scenario, run);
-      const retryReason = new RegExp(`${outcome}.*no files changed`, 'i');
+      const nothing = 'The agent has not changed any files yet.';
 
       const reconciled = scenario.waitForSnapshot((snapshot) => {
         const currentTask = snapshot.tasks.find((candidate) => candidate.id === task.id);
         const currentRun = snapshot.runs.find((candidate) => candidate.id === run.id);
         return Boolean(
           currentRun?.afterGitSnapshotId &&
-            currentTask?.workflowPhase === 'IN_PROGRESS' &&
-            currentTask.projection.requestedAction === 'FAILED'
+            currentTask?.projection.unchangedRunId === run.id
         );
       });
       await scenario.completeRun(run.id, 'The requested command was not approved.');
       const reviewAttempt = expect(
         scenario.service.startReview({ taskId: task.id, runId: run.id })
-      ).rejects.toThrow(retryReason);
+      ).rejects.toThrow(nothing);
       const snapshot = await reconciled;
       const currentTask = snapshot.tasks.find((candidate) => candidate.id === task.id);
       const currentRun = snapshot.runs.find((candidate) => candidate.id === run.id);
 
       expect(currentRun?.status).toBe('COMPLETED');
-      expect(currentTask?.projection.agentRun).toBe('COMPLETED');
-      expect(currentTask?.projection.summary).toMatch(retryReason);
-      expect(currentTask?.projection.implementationRetry?.cause).toBe('EXECUTION_REFUSED');
+      expect(currentTask).toMatchObject({
+        workflowPhase: 'IN_PROGRESS', projection: { agentRun: 'COMPLETED', requestedAction: 'SUCCEEDED', health: 'HEALTHY' }
+      });
       expect(
         snapshot.events.some(
           (event) =>
@@ -180,23 +179,19 @@ describe('TaskManagerService evidence flow', () => {
       await reviewAttempt;
       await expect(
         scenario.service.createDeliveryCommit({ taskId: task.id })
-      ).rejects.toThrow(retryReason);
+      ).rejects.toThrow(nothing);
       await expect(
         scenario.service.transitionTask({ taskId: task.id, toPhase: 'REVIEW' })
-      ).rejects.toThrow(retryReason);
+      ).rejects.toThrow(nothing);
       await expect(
         scenario.service.startRun({ taskId: task.id, mode: 'ANALYSIS' })
-      ).rejects.toThrow(retryReason);
-      const replacement = await startedTurn(scenario.service, scenario.service.retryRun({
+      ).rejects.toThrow(nothing);
+      const next = await startedTurn(scenario.service, scenario.service.continueRun({
         taskId: task.id,
         runId: run.id,
-        strategy: 'SAME_SESSION'
+        instruction: 'Create the file without the command.'
       }));
-      expect(replacement).toMatchObject({
-        mode: 'RETRY',
-        retryOfRunId: run.id,
-        status: 'RUNNING'
-      });
+      expect(next).toMatchObject({ mode: 'FOLLOW_UP', continuedFromRunId: run.id, status: 'RUNNING' });
     },
     15_000
   );
@@ -234,7 +229,7 @@ describe('TaskManagerService evidence flow', () => {
     const currentTask = snapshot.tasks.find((candidate) => candidate.id === task.id);
 
     expect(currentTask?.workflowPhase).toBe('REVIEW');
-    expect(currentTask?.projection.implementationRetry).toBeUndefined();
+    expect(currentTask?.projection.unchangedRunId).toBeUndefined();
   });
 
   it('allows review when implementation changed Git after an earlier declined execution', async () => {
@@ -371,10 +366,7 @@ describe('TaskManagerService evidence flow', () => {
 
       expect(recoveredRun?.afterGitSnapshotId).toBeTruthy();
       expect(recoveredTask?.workflowPhase).toBe('IN_PROGRESS');
-      expect(recoveredTask?.projection.implementationRetry).toMatchObject({
-        runId: run.id,
-        reason: expect.stringMatching(/declined.*no files changed/i)
-      });
+      expect(recoveredTask?.projection.unchangedRunId).toBe(run.id);
     } finally {
       await recoveredService.shutdown();
       await reopenedPersistence.close();
@@ -397,7 +389,7 @@ describe('TaskManagerService evidence flow', () => {
     await settled;
     const detail = await scenario.service.getTaskDetail(task.id);
     expect(detail.task.workflowPhase).toBe('IN_PROGRESS');
-    expect(detail.task.projection.implementationRetry).toBeUndefined();
+    expect(detail.task.projection.unchangedRunId).toBeUndefined();
     expect(detail.postRunEvidencePendingRunIds).not.toContain(run.id);
     expect(detail.runs.find((candidate) => candidate.id === run.id)?.afterGitSnapshotId).toBeUndefined();
 
@@ -444,7 +436,7 @@ describe('TaskManagerService evidence flow', () => {
       await recoveredService.init();
       const recoveredTask = (await reopenedPersistence.tasks.snapshot()).tasks.find((candidate) => candidate.id === task.id);
       expect(recoveredTask?.workflowPhase).toBe('IN_PROGRESS');
-      expect(recoveredTask?.projection.implementationRetry).toMatchObject({ runId: run.id, cause: 'NO_CHANGE' });
+      expect(recoveredTask?.projection.unchangedRunId).toBe(run.id);
     } finally {
       await recoveredService.shutdown();
       await reopenedPersistence.close();
@@ -498,10 +490,7 @@ describe('TaskManagerService evidence flow', () => {
       resolution: 'NONE',
       projection: {
         merge: 'MERGED',
-        implementationRetry: {
-          runId: run.id,
-          reason: expect.stringMatching(/declined.*no files changed/i)
-        }
+        unchangedRunId: run.id
       }
     });
     await github.close();

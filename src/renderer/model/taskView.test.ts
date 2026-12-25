@@ -16,6 +16,7 @@ import {
   shouldShowInboxRepository,
   tasksSpanMultipleRepositories
 } from './taskView';
+import { describeTaskAttention } from './taskAttention';
 import { finishRequirementsForTask, getFinishEvidenceState } from './taskFinish';
 
 const finishState = (...task: Parameters<typeof finishRequirementsForTask>) => getFinishEvidenceState(finishRequirementsForTask(...task));
@@ -165,30 +166,18 @@ describe('task card view model', () => {
     expect(unrelated?.detail).toBeUndefined();
   });
 
-  it('shows retry state when local evidence blocks a provider-completed implementation', () => {
-    const reason =
-      'A provider execution request was declined and this run produced no Git change.';
+  it('leaves a task whose turn ended without changes quietly in progress: no failure, no attention', () => {
     const task = createTask({
       currentRunId: 'run-1',
-      projection: {
-        ...createInitialProjection(now),
-        requestedAction: 'FAILED',
-        agentRun: 'COMPLETED',
-        summary: 'A later Git refresh completed.',
-        implementationRetry: { runId: 'run-1', reason, cause: 'EXECUTION_REFUSED' }
-      },
+      projection: { ...createInitialProjection(now), agentRun: 'COMPLETED', unchangedRunId: 'run-1' },
       workflowPhase: 'IN_PROGRESS'
     });
-    const vm = buildTaskCardVM(task);
 
-    expect(vm.stateLabel).toBe('Needs retry');
-    expect(vm.stateTone).toBe('action');
-    expect(describeTaskStatus(task)).toEqual({ label: 'Needs retry', tone: 'action' });
-    expect(describeRunFailureBanner(task)).toEqual({
-      status: 'NEEDS_RETRY',
-      title: 'Needs retry',
-      detail: reason
-    });
+    expect(describeTaskStatus(task)).toEqual({ label: 'In progress', tone: 'info' });
+    expect(describeRunFailureBanner(task, { id: 'run-1', terminalReason: 'Completed.' })).toBeUndefined();
+    expect(describeTaskAttention(task)).toBeUndefined();
+    // The next turn that changes files completes as any other.
+    expect(describeTaskStatus({ ...task, currentRunId: 'run-2' })).toEqual({ label: 'Completed', tone: 'success' });
   });
 
   it('reserves ambiguous provider-state copy for recovery and runtime loss', () => {

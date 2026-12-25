@@ -163,7 +163,10 @@ export function agentMessageText(item: AgentItemRecord | undefined): string {
 export function sessionEntries(run: RunRecord, items: AgentItemRecord[], steers: TaskInstruction[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = []): SessionEntry[] {
   const questions = interactions.filter((interaction) => interaction.runId === run.id && interaction.type === 'USER_INPUT');
   const questionItemIds = new Set(questions.flatMap((interaction) => interaction.providerItemId ? [interaction.providerItemId] : []));
-  const runItems = items.filter((item) => item.runId === run.id && !questionItemIds.has(item.providerItemId));
+  const declinedItemIds = new Set(interactions.flatMap((interaction) => interaction.status === 'DECLINED' && interaction.providerItemId ? [interaction.providerItemId] : []));
+  // Some agents report a step the person declined as one that failed.
+  const runItems = items.filter((item) => item.runId === run.id && !questionItemIds.has(item.providerItemId))
+    .map((item) => (item.status === 'FAILED' && declinedItemIds.has(item.providerItemId) ? { ...item, status: 'DECLINED' as const } : item));
   const live = isActiveRunStatus(run.status);
   const entries: Array<SessionEntry | SessionStep> = steers.map((item) => ({
     key: item.id, at: item.createdAt, kind: 'message', author: 'You', text: item.text, ...(item.author ? { from: item.author.displayName } : {}),
