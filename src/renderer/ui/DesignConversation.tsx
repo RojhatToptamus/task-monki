@@ -1,41 +1,25 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { UserInputSummary } from './UserInputSummary';
-import type {
-  AgentModel,
-  AgentInteractionDecision,
-  AttachmentContent,
-  AttachmentDescriptor,
-  AttachmentDraftSnapshot,
-  ClipboardAttachmentImage,
-  DesignConversationEntry,
-  DesignDraftRecord,
-  InteractionRequestRecord,
-  StageTaskAttachmentBatchRequest
-} from '../../shared/contracts';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowDown, Plus, X } from 'lucide-react';
 import { isWorkRepository } from '../../shared/contracts';
-import {
-  designActivityRows,
-  designDetailedActivityRows,
-  designTurnView,
-  type DesignProjectDetail
-} from '../model/designs';
-import { ActivityRows, ActivitySteps } from './ActivitySteps';
-import { Conversation, useConversationScroll } from './Conversation';
-import { Message, MessageContent, MessageMeta, MessageTime } from './Message';
-import { MessageMarkdown } from './MessageMarkdown';
-import { MessageQueue } from './MessageQueue';
-import { OutboxMessages, sentFiles, useOutbox } from './outbox';
-import { SendControl } from './SendControl';
-import { InteractionPanel } from './InteractionPanel';
-import { AttachmentComposerShell } from './AttachmentComposerShell';
+import type {
+  AgentInteractionDecision, AgentModel, AttachmentContent, AttachmentDescriptor, AttachmentDraftSnapshot, ClipboardAttachmentImage, DesignConversationEntry,
+  DesignDraftRecord, InteractionRequestRecord, StageTaskAttachmentBatchRequest
+} from '../../shared/contracts';
+import { isTurnUnderWay } from '../../shared/chat';
+import { designActivityRows, designDetailedActivityRows, designTurnView, type DesignProjectDetail } from '../model/designs';
 import { StoredAttachmentChip } from './AttachmentChip';
-import { useTaskAttachments } from './useTaskAttachments';
-import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
-import { creationRequiresUnchangedRetry } from '../model/taskAttachmentComposer';
+import { ChatField, type ChatFieldHandle } from './chat/ChatField';
+import type { ChatHost } from './chat/chatHost';
+import { RequestCard } from './chat/RequestCard';
+import { useClock } from './chat/useClock';
+import { useThreadScroll } from './chat/useThreadScroll';
+import { WorkingMark } from './chat/WorkingMark';
 import { DesignReadyMenu } from './DesignActionsMenu';
-import { failureMessage } from './ErrorDetail';
 import { DisclosureChevron } from './DisclosureChevron';
-import { SUBMIT_SHORTCUT } from './Tooltip';
+import { failureMessage } from './ErrorDetail';
+import { CopyButton, MessageMarkdown } from './MessageMarkdown';
+import { Tooltip } from './Tooltip';
+import { UserInputSummary } from './UserInputSummary';
 
 export interface DesignConversationProps {
   project: DesignProjectDetail;
@@ -44,11 +28,7 @@ export interface DesignConversationProps {
   refineUnavailableReason?: string;
   selectedReferenceIds: string[];
   onSelectionChange(referenceIds: string[]): void;
-  onSubmit(
-    message: string,
-    referenceIds: string[],
-    attachmentDraftId?: string
-  ): Promise<void>;
+  onSubmit(message: string, referenceIds: string[], attachmentDraftId?: string): Promise<void>;
   onStageAttachmentBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
   onDiscardAttachmentDraft(draftId: string): Promise<void>;
   onReadClipboardImage?(): Promise<ClipboardAttachmentImage | undefined>;
@@ -57,565 +37,282 @@ export interface DesignConversationProps {
   onPreviewOpenChange?(open: boolean): void;
   onStop(turnId: string): Promise<void>;
   onLoadEarlier(): Promise<void>;
-  onSaveDraft(
-    body: string,
-    referenceIds: string[],
-    attachmentDraftId: string | undefined,
-    expectedRevision: number
-  ): Promise<DesignDraftRecord>;
+  onSaveDraft(body: string, referenceIds: string[], attachmentDraftId: string | undefined, expectedRevision: number): Promise<DesignDraftRecord>;
   onDeleteDraft(expectedRevision: number): Promise<void>;
-  onRespond(
-    interaction: InteractionRequestRecord,
-    decision: AgentInteractionDecision
-  ): Promise<void>;
+  onRespond(interaction: InteractionRequestRecord, decision: AgentInteractionDecision): Promise<void>;
   onRestore(revisionId: string): Promise<void>;
   onDuplicate(revisionId: string): Promise<void>;
   onOpenReferences(): void;
 }
 
-export function DesignConversation({
-  project,
-  draft,
-  model,
-  refineUnavailableReason,
-  selectedReferenceIds,
-  onSelectionChange,
-  onSubmit,
-  onStageAttachmentBatch,
-  onDiscardAttachmentDraft,
-  onReadClipboardImage,
-  onReadDraftAttachment,
-  onReadAttachment,
-  onPreviewOpenChange,
-  onStop,
-  onLoadEarlier,
-  onSaveDraft,
-  onDeleteDraft,
-  onRespond,
-  onRestore,
-  onDuplicate,
-  onOpenReferences
-}: DesignConversationProps) {
-  const [message, setMessage] = useState(draft?.body ?? '');
-  // What the person sent shows at once and delivers in the background (DESIGN.md 6.5).
-  const outbox = useOutbox();
-  const submitting = outbox.sending;
-  const [submissionOutcomeUnknown, setSubmissionOutcomeUnknown] = useState(false);
-  const [stopping, setStopping] = useState(false);
-  const [removingQueuedTurn, setRemovingQueuedTurn] = useState(false);
-  const composerRef = useRef<HTMLTextAreaElement>(null);
-  const [loadingEarlier, setLoadingEarlier] = useState(false);
-  const [draftStatus, setDraftStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const [error, setError] = useState<string | undefined>();
-  const submittingRef = useRef(false);
-  const draftRevisionRef = useRef(draft?.recordRevision ?? 0);
-  const savedDraftSignatureRef = useRef(
-    draftSignature(
-      draft?.body ?? '',
-      draft?.referenceIds ?? [],
-      draft?.attachmentDraftId
-    )
-  );
-  const messageRef = useRef(message);
-  const referenceIdsRef = useRef(selectedReferenceIds);
-  referenceIdsRef.current = selectedReferenceIds;
-  const draftTimerRef = useRef<number | undefined>(undefined);
-  const draftTailRef = useRef<Promise<unknown>>(Promise.resolve());
-  const mountedRef = useRef(true);
-  const suppressDraftSaveRef = useRef(false);
-  const saveDraftRef = useRef(onSaveDraft);
-  saveDraftRef.current = onSaveDraft;
-  const questionPending = project.interactions.some((item) => item.type === 'USER_INPUT' && ['PENDING', 'RESPONDING'].includes(item.status));
-  const questionPrompt = project.interactions.some((item) => item.type === 'USER_INPUT' && item.status === 'PENDING')
-    ? 'Answer above to continue' : 'Waiting for confirmation…';
-  const canRefine = project.actions.canRefine && !refineUnavailableReason;
-  const failedCopy = !isWorkRepository(project.repository) && project.origin &&
-    project.revisions.length === 0 && project.design.status === 'NEEDS_ATTENTION';
-  const attachments = useTaskAttachments({
-    enabled: true,
-    blocked: submitting || submissionOutcomeUnknown || !canRefine || questionPending,
-    model,
-    onStageBatch: onStageAttachmentBatch,
-    onDiscard: onDiscardAttachmentDraft,
-    onReadClipboardImage,
-    initialDraft: draft?.attachmentDraft,
-    onReadDraftAttachment,
-    preserveDraftOnClose: true
+const DRAFT_SAVE_MS = 600;
+
+/**
+ * The chat of a Design. It looks and answers like every other chat. A turn ends in a version, which
+ * can be restored or duplicated, and a message can carry the Design's own references.
+ */
+export function DesignConversation(props: DesignConversationProps) {
+  const { project, selectedReferenceIds, onSelectionChange } = props;
+  const [error, setError] = useState<string>();
+  const field = useRef<ChatFieldHandle>(null);
+  const draft = useDesignDraft(props, setError);
+  const loading = useRef(false);
+  const { scroller, content, atEnd, toEnd } = useThreadScroll({
+    ...(project.previousConversationCursor ? { onNearTop: () => {
+      if (loading.current) return;
+      loading.current = true;
+      void props.onLoadEarlier().catch((caught: unknown) => setError(failureMessage(caught, 'Earlier messages could not be read.'))).finally(() => { loading.current = false; });
+    } } : {})
   });
-  // The files in the composer now: a failed message is retried only while they are the ones it went with.
-  const holding = sentFiles(attachments.activeItems);
-  const attachmentsRef = useRef(attachments);
-  attachmentsRef.current = attachments;
-  const activityRows = designActivityRows(project);
-  const detailedActivityRows = designDetailedActivityRows(project);
-  const scroller = useConversationScroll({ startAtBottom: true });
-  const prepend = useRef<{ height: number; top: number } | undefined>(undefined);
+  const working = Boolean(project.currentRun && isTurnUnderWay(project.currentRun.status));
   const pending = project.conversation.filter((entry) => !entry.turn.runId && entry.turn.outcome === undefined);
-  const conversation = project.conversation.filter((entry) => entry.turn.runId || (entry.turn.outcome !== undefined && entry.turn.outcome !== 'CANCELED'));
-  const referenceNames = (ids: string[]) => ids.map((id) => {
-    const reference = project.references.find((candidate) => candidate.id === id);
-    return project.attachments.find((attachment) => attachment.id === reference?.attachmentId)?.displayName ?? 'Unavailable reference';
-  });
-  const canSubmit =
-    canRefine &&
-    !questionPending &&
-    message.trim().length > 0 &&
-    !submitting &&
-    !attachments.busy &&
-    !attachments.hasErrors &&
-    !attachments.modelError;
-  const disabledReason = questionPending ? questionPrompt : refineUnavailableReason ??
-    (project.actions.canRefine ? undefined : project.actions.refineDisabledReason);
-  const activeWork = Boolean(
-    project.currentRun &&
-      ['QUEUED', 'STARTING', 'RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT', 'INTERRUPTING', 'RECOVERY_REQUIRED'].includes(
-        project.currentRun.status
-      )
-  );
-  const selectedReferences = selectedReferenceIds.flatMap((referenceId) => {
-    const reference = project.references.find((candidate) => candidate.id === referenceId);
-    const attachment = reference
-      ? project.attachments.find(
-          (candidate) => candidate.id === reference.attachmentId
-        )
-      : undefined;
-    return reference && attachment ? [{ referenceId, attachment }] : [];
-  });
-
-  const persistDraft = useCallback(
-    (body: string, referenceIds: readonly string[]) => {
-      const operation = draftTailRef.current
-        .catch(() => undefined)
-        .then(async () => {
-          const attachmentDraftId = await attachmentsRef.current.prepareForCreate();
-          const signature = draftSignature(body, referenceIds, attachmentDraftId);
-          if (signature === savedDraftSignatureRef.current) return;
-          if (mountedRef.current) setDraftStatus('saving');
-          const saved = await saveDraftRef.current(
-            body,
-            [...referenceIds],
-            attachmentDraftId,
-            draftRevisionRef.current
-          );
-          draftRevisionRef.current = saved.recordRevision;
-          savedDraftSignatureRef.current = draftSignature(
-            saved.body,
-            saved.referenceIds,
-            saved.attachmentDraftId
-          );
-          await attachmentsRef.current.acknowledgeDraftSave(saved.attachmentDraftId);
-          if (
-            mountedRef.current &&
-            draftSignature(
-              messageRef.current,
-              referenceIdsRef.current,
-              saved.attachmentDraftId
-            ) === savedDraftSignatureRef.current
-          ) {
-            setDraftStatus('saved');
-          }
-        });
-      draftTailRef.current = operation.catch(() => undefined);
-      return operation.catch((caught) => {
-        if (mountedRef.current) setDraftStatus('error');
-        throw caught;
-      });
-    },
-    []
-  );
-
-  const scheduleDraftSave = (body: string, referenceIds = referenceIdsRef.current) => {
-    if (draftTimerRef.current !== undefined) {
-      window.clearTimeout(draftTimerRef.current);
-    }
-    setDraftStatus('idle');
-    draftTimerRef.current = window.setTimeout(() => {
-      draftTimerRef.current = undefined;
-      void persistDraft(body, referenceIds).catch(() => undefined);
-    }, 600);
-  };
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      if (draftTimerRef.current !== undefined) {
-        window.clearTimeout(draftTimerRef.current);
-        draftTimerRef.current = undefined;
-      }
-      void persistDraft(messageRef.current, referenceIdsRef.current).catch(() => undefined);
-    };
-  }, [persistDraft]);
-
-  useEffect(() => {
-    if (suppressDraftSaveRef.current) return;
-    scheduleDraftSave(messageRef.current, selectedReferenceIds);
-  }, [attachments.contentRevision, selectedReferenceIds.join('\u0000')]);
-
-  const submit = () => {
-    const nextMessage = message.trim();
-    if (!nextMessage || !canRefine || questionPending || submittingRef.current) return;
-    const references = selectedReferenceIds;
-    const sentWith = holding;
-    if (draftTimerRef.current !== undefined) {
-      window.clearTimeout(draftTimerRef.current);
-      draftTimerRef.current = undefined;
-    }
-    suppressDraftSaveRef.current = true;
-    setMessage('');
-    messageRef.current = '';
+  const turns = project.conversation.filter((entry) => entry.turn.runId || (entry.turn.outcome !== undefined && entry.turn.outcome !== 'CANCELED'));
+  const away = props.refineUnavailableReason ?? (project.actions.canRefine ? undefined : project.actions.refineDisabledReason);
+  const attempt = (work: () => Promise<void>, words: string) => {
     setError(undefined);
-    composerRef.current?.focus();
-    void scroller.scrollToBottom();
-    outbox.send(nextMessage, async () => {
-      submittingRef.current = true;
-      suppressDraftSaveRef.current = true;
-      try {
-        await persistDraft(nextMessage, references);
-        const attachmentDraftId = await attachments.prepareForCreate();
-        await onSubmit(nextMessage, references, attachmentDraftId);
-        await attachments.finishAdoption();
-        onSelectionChange([]);
-        savedDraftSignatureRef.current = draftSignature('', [], undefined);
-        setSubmissionOutcomeUnknown(false);
-        const revision = draftRevisionRef.current;
-        if (revision > 0) {
-          try {
-            await onDeleteDraft(revision);
-            draftRevisionRef.current = 0;
-            if (mountedRef.current) setDraftStatus('idle');
-          } catch {
-            if (mountedRef.current) {
-              setDraftStatus('error');
-              setError('The message was sent, but its draft is still saved.');
-            }
-          }
-        }
-      } catch (caught) {
-        const unchangedRetry = creationRequiresUnchangedRetry(caught);
-        await attachments.markCreateFailed(unchangedRetry);
-        if (unchangedRetry) setSubmissionOutcomeUnknown(true);
-        throw new Error(unchangedRetry
-          ? `It is not clear whether the message arrived. Retry sends it once. ${failureMessage(caught, '')}`.trim()
-          : failureMessage(caught, 'The message could not be sent.'));
-      } finally {
-        submittingRef.current = false;
-        suppressDraftSaveRef.current = false;
+    void work().catch((caught: unknown) => setError(failureMessage(caught, words)));
+  };
+  const latest = useRef(props);
+  latest.current = props;
+  const designId = project.task.id;
+  const host = useMemo<ChatHost>(() => ({
+    taskId: designId,
+    draft: draft.read,
+    onDraft: (_chat, text) => draft.write(text),
+    update: async ({ draftAttachmentId }) => { if (draftAttachmentId !== undefined) draft.files(draftAttachmentId ?? undefined); },
+    removeChat: async () => undefined,
+    writing: {
+      send: async ({ text, attachmentDraftId }) => {
+        await latest.current.onSubmit(text, latest.current.selectedReferenceIds, attachmentDraftId);
+        latest.current.onSelectionChange([]);
+        await draft.sent();
+      },
+      edit: async () => undefined, hold: async () => undefined, resend: async () => undefined, resume: async () => undefined, startNow: async () => undefined, allow: async () => undefined,
+      stop: async () => { if (latest.current.project.actions.stopTurnId) await latest.current.onStop(latest.current.project.actions.stopTurnId); },
+      answer: (request, decision) => latest.current.onRespond(request, decision),
+      files: {
+        onStageBatch: (input) => latest.current.onStageAttachmentBatch(input),
+        onDiscard: (draftId) => latest.current.onDiscardAttachmentDraft(draftId),
+        ...(props.onReadClipboardImage ? { readClipboardImage: () => latest.current.onReadClipboardImage!() } : {}),
+        readDraft: (attachmentId) => latest.current.onReadDraftAttachment(attachmentId)
       }
-    }, { queued: activeWork, ...(sentWith ? { sentWith } : {}) });
-  };
-
-
-  const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || (!event.metaKey && !event.ctrlKey)) return;
-    event.preventDefault();
-    void submit();
-  };
-
-  useLayoutEffect(() => {
-    const viewport = scroller.scrollRef.current;
-    if (prepend.current && viewport) {
-      viewport.scrollTop = prepend.current.top + viewport.scrollHeight - prepend.current.height;
-      prepend.current = undefined;
     }
-  }, [project.conversation.length]);
-
+  // What the host does goes through the latest props; it is made anew only for another Design.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [designId, draft]);
+  const chips = selectedReferenceIds.flatMap((id) => {
+    const attachment = attachmentOf(project, id);
+    return attachment ? [{ id, attachment }] : [];
+  });
+  const settings = { ...project.task.agentSettings, runtimeId: project.task.runtimeId };
+  const activity = designActivityRows(project);
+  const details = designDetailedActivityRows(project);
+  const words = activity.filter((row) => row.status === 'active').at(-1)?.label ?? 'Thinking';
   return (
-    <section className="tm-design-conversation" aria-label="Design conversation">
-      <Conversation instance={scroller} label="Design conversation" className="tm-design-conversation__log">
-      <div className="tm-design-conversation__transcript" aria-live="polite">
-        {project.origin && project.conversation.length === 0 ? (
-          <p className="tm-design-conversation__origin">
-            Copied from {project.origin.designTitle ?? 'an earlier Design'}
-            {project.origin.revisionOrdinal
-              ? `, version ${project.origin.revisionOrdinal}`
-              : ''}
-          </p>
-        ) : null}
-        {project.previousConversationCursor ? (
-          <button
-            type="button"
-            className="tm-design-conversation__earlier"
-            disabled={loadingEarlier}
-            onClick={() => {
-              const viewport = scroller.scrollRef.current;
-              if (viewport) prepend.current = { height: viewport.scrollHeight, top: viewport.scrollTop };
-              setLoadingEarlier(true);
-              setError(undefined);
-              void onLoadEarlier()
-                .catch((caught) => {
-                  setError(
-                    caught instanceof Error
-                      ? caught.message
-                      : 'Could not load earlier messages.'
-                  );
-                })
-                .finally(() => setLoadingEarlier(false));
-            }}
-          >
-            {loadingEarlier ? 'Loading…' : 'Load earlier messages'}
-          </button>
-        ) : null}
-        {conversation.length === 0 && pending.length === 0 && outbox.messages.length === 0 ? (
-          <div className="tm-design-conversation__empty">
-            <strong>
-              {failedCopy
-                ? 'This copy could not start'
-                : project.origin
-                  ? 'Continue from this version'
-                  : 'Your brief will start the conversation'}
-            </strong>
-            <span>
-              {failedCopy
-                ? 'Delete this copy and duplicate the earlier version again.'
-                : project.origin
-                  ? 'Describe the next change.'
-                  : 'Describe what you want to see.'}
-            </span>
-          </div>
-        ) : (
-          conversation.map((entry) => (
-            <DesignTurnMessages
-              key={entry.turn.id}
-              entry={entry}
-              latestRevisionId={project.revisions.at(-1)?.id}
-              canRestore={project.actions.canRestore}
-              canDuplicate={project.actions.canDuplicate}
-              onRestore={(revisionId) =>
-                void onRestore(revisionId).catch((caught) =>
-                  setError(failureMessage(caught, 'Could not restore this version.'))
-                )
-              }
-              onDuplicate={(revisionId) =>
-                void onDuplicate(revisionId).catch((caught) =>
-                  setError(failureMessage(caught, 'Could not duplicate this version.'))
-                )
-              }
-              references={entry.turn.referenceIds.map((id) => {
-                const reference = project.references.find((candidate) => candidate.id === id);
-                return project.attachments.find((attachment) => attachment.id === reference?.attachmentId);
-              })}
-              onReadAttachment={onReadAttachment}
-              onPreviewOpenChange={onPreviewOpenChange}
-            />
-          ))
-        )}
-
-        <OutboxMessages messages={outbox.messages.filter((sent) => !sent.queued || sent.failed)} holding={holding} onRetry={outbox.retry}
-          onEdit={(sent) => {
-            outbox.discard(sent.id);
-            const restored = messageRef.current.trim() ? `${messageRef.current}\n\n${sent.text}` : sent.text;
-            messageRef.current = restored;
-            setMessage(restored);
-            composerRef.current?.focus();
-          }} />
-
-        {activityRows.length > 0 ? (
-          <ActivitySteps steps={activityRows.map((row) => ({ key: row.key, at: row.at, kind: 'tool' as const, row }))} />
-        ) : null}
-
-        {detailedActivityRows.length > 0 ? (
-          <details className="tm-design-technical-details">
-            <summary><DisclosureChevron /><span>Technical details</span></summary>
-            <ActivityRows rows={detailedActivityRows} />
-          </details>
-        ) : null}
-
-        <InteractionPanel
-          interactions={[...project.interactions]}
-          sessions={[...project.sessions]}
-          offerAgentDecision
-          onRespond={async (interaction, decision) => {
-            await onRespond(interaction, decision);
-            if (interaction.type === 'USER_INPUT') composerRef.current?.focus();
-          }}
-        />
-      </div>
-      </Conversation>
-
-      <form
-        className="tm-design-composer"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <AttachmentComposerShell
-          attachments={attachments}
-          compact={questionPending}
-          onPreviewOpenChange={onPreviewOpenChange}
-          attachmentLabel="Files for this Design message"
-          className="tm-design-composer__shell"
-          removeDisabled={submitting || submissionOutcomeUnknown}
-          addButtonLabel="Attach"
-          onAddButtonClick={onOpenReferences}
-          toolbarAction={
-            <>
-              {project.actions.canStop && project.actions.stopTurnId && !canSubmit && !submitting ? (
-                // Where nothing can be sent now, the one control stops the response (DESIGN.md 6.5).
-                <SendControl state={stopping ? 'stopping' : 'stop'} label="Stop" onStop={() => {
-                  setStopping(true);
-                  setError(undefined);
-                  void onStop(project.actions.stopTurnId!)
-                    .catch((caught) => {
-                      setError(failureMessage(caught, 'Could not stop work.'));
-                    })
-                    .finally(() => setStopping(false));
-                }} />
-              ) : !questionPending ? (
-                <SendControl state={submitting ? 'sending' : 'send'} label={activeWork ? 'Queue' : 'Send'} disabled={!canSubmit && !submitting} />
-              ) : null}
-            </>
-          }
-          hint={<span id="design-refinement-help">{
-            attachments.isRestoringDraft
-              ? 'Loading draft files…'
-              : attachments.isReadingClipboardImage
-                ? 'Reading clipboard image…'
-                : attachments.activeItems.length > 0
-                  ? `${attachments.activeItems.length} ${
-                      attachments.activeItems.length === 1 ? 'new file' : 'new files'
-                    }, ${formatAttachmentBytes(attachments.byteCount)}`
-                  : disabledReason ?? (draftStatus === 'saving' ? 'Saving draft…' : draftStatus === 'error' ? 'Draft not saved' : SUBMIT_SHORTCUT)
-          }</span>}
-        >
-          <MessageQueue items={[...pending.map((entry) => ({ id: entry.turn.id, text: entry.userMessage,
-            detail: referenceNames(entry.turn.referenceIds).join(', ') || undefined })),
-          ...outbox.messages.filter((sent) => sent.queued && !sent.failed).map((sent) => ({ id: sent.id, text: sent.text, sending: true }))]}
-            disabled={removingQueuedTurn || submitting || submissionOutcomeUnknown || stopping}
-            onRemove={(id) => {
-              setRemovingQueuedTurn(true); setError(undefined);
-              void onStop(id)
-                .then(() => composerRef.current?.focus())
-                .catch((caught) => setError(failureMessage(caught, 'Could not remove the queued message.')))
-                .finally(() => setRemovingQueuedTurn(false));
-            }} />
-          <label className="tm-visually-hidden" htmlFor="design-refinement-message">
-            Refine this Design
-          </label>
-          <textarea
-            ref={composerRef}
-            id="design-refinement-message"
-            value={message}
-            rows={3}
-            placeholder={questionPending ? questionPrompt : activeWork ? 'Queue a message for after this response' : 'Describe the next change'}
-            disabled={
-              !canRefine ||
-              submissionOutcomeUnknown ||
-              attachments.isRestoringDraft
-            }
-            aria-describedby={disabledReason ? 'design-refinement-help' : undefined}
-            onChange={(event) => {
-              const body = event.target.value;
-              setMessage(body);
-              messageRef.current = body;
-              scheduleDraftSave(body);
-            }}
-            onPaste={attachments.paste}
-            onKeyDown={onComposerKeyDown}
-          />
-          {selectedReferences.length > 0 ? (
-            <ul className="task-attachments" aria-label="Selected existing references">
-              {selectedReferences.map(({ referenceId, attachment }) => (
-                <StoredAttachmentChip
-                  key={referenceId}
-                  attachment={attachment}
-                  label="Reference"
-                  onPreviewOpenChange={onPreviewOpenChange}
-                  onRead={onReadAttachment ? () => onReadAttachment(attachment.id) : undefined}
-                  disabled={submitting || submissionOutcomeUnknown}
-                  onRemove={() =>
-                    onSelectionChange(
-                      selectedReferenceIds.filter((candidate) => candidate !== referenceId)
-                    )
-                  }
-                />
-              ))}
-            </ul>
+    <section className="tm-chat tm-design-chat" aria-label="Design conversation">
+      <div ref={scroller} className="tm-chat__scroll" tabIndex={0} role="region" aria-label="Messages">
+        <div ref={content} className="tm-chat__thread">
+          {project.origin && project.conversation.length === 0 ? (
+            <p className="tm-chat-note">Copied from {project.origin.designTitle ?? 'an earlier Design'}{project.origin.revisionOrdinal ? `, version ${project.origin.revisionOrdinal}` : ''}</p>
           ) : null}
-        </AttachmentComposerShell>
-        {attachments.overflowError || attachments.modelError ? (
-          <p className="task-attachment-message task-attachment-message--error" role="alert">
-            {attachments.overflowError ?? attachments.modelError}
-          </p>
-        ) : null}
-        {error ? <p className="tm-design-composer__error" role="alert">{error}</p> : null}
-      </form>
+          {turns.length === 0 && pending.length === 0 ? <p className="tm-chat-note">{emptyWords(project)}</p> : null}
+          {turns.map((entry, index) => (
+            <div key={entry.turn.id} className="tm-chat__block">
+              <DesignTurn entry={entry} last={index === turns.length - 1} working={working && entry.turn.runId === project.currentRun?.id} words={words}
+                references={entry.turn.referenceIds.map((id) => attachmentOf(project, id))} latestRevisionId={project.revisions.at(-1)?.id}
+                canRestore={project.actions.canRestore} canDuplicate={project.actions.canDuplicate}
+                onRestore={(id) => attempt(() => props.onRestore(id), 'Could not restore this version.')}
+                onDuplicate={(id) => attempt(() => props.onDuplicate(id), 'Could not duplicate this version.')}
+                {...(props.onReadAttachment ? { onReadAttachment: props.onReadAttachment } : {})}
+                {...(props.onPreviewOpenChange ? { onPreviewOpenChange: props.onPreviewOpenChange } : {})} />
+            </div>
+          ))}
+          {details.length ? <details className="tm-design-technical-details"><summary><DisclosureChevron /><span>Technical details</span></summary>
+            {details.map((row) => <p key={row.key} className="tm-chat-line"><span className="tm-chat-line__words">{row.label}{row.detail ? ` ${row.detail}` : ''}</span></p>)}
+          </details> : null}
+        </div>
+      </div>
+      <div className="tm-chat__dock">
+        <div className="tm-chat__column">
+          <RequestCard requests={project.interactions} sessions={project.sessions} agentDecides onRespond={async (request, decision) => {
+            await props.onRespond(request, decision);
+            field.current?.focus();
+          }} />
+          <div className="tm-chat-stack">
+            {pending.map((entry, index) => (
+              <div key={entry.turn.id} className="tm-chat-wait">
+                {index === 0 ? <div className="tm-chat-wait__cause"><span>When the agent is done</span></div> : null}
+                <div className="tm-chat-wait__row">
+                  <span className="tm-chat-wait__words">{entry.userMessage}</span>
+                  <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => attempt(async () => {
+                    await props.onStop(entry.turn.id);
+                    field.current?.focus();
+                  }, 'Could not remove the message.')}><X size={16} aria-hidden="true" /></button></Tooltip>
+                </div>
+              </div>
+            ))}
+            <ChatField ref={field} host={host} chatId={designId} label="Refine this Design" placeholder="Describe the next change" settings={settings} onSettings={() => undefined}
+              {...(away ? { away } : {})} {...(props.draft?.attachmentDraft ? { draftFiles: props.draft.attachmentDraft } : {})} working={working && project.actions.canStop} choosesWhen={false} agent="The agent" withAccess={false}
+              {...(props.model ? { fileModel: props.model } : {})}
+              onAdd={{ label: 'References', onOpen: props.onOpenReferences }}
+              top={chips.length ? (
+                <ul className="task-attachments" aria-label="Selected existing references">
+                  {chips.map(({ id, attachment }) => (
+                    <StoredAttachmentChip key={id} attachment={attachment} label="Reference" {...(props.onPreviewOpenChange ? { onPreviewOpenChange: props.onPreviewOpenChange } : {})}
+                      {...(props.onReadAttachment ? { onRead: () => props.onReadAttachment!(attachment.id) } : {})} onRemove={() => onSelectionChange(selectedReferenceIds.filter((other) => other !== id))} />
+                  ))}
+                </ul>
+              ) : undefined}
+              onSend={async (message) => {
+                toEnd();
+                await host.writing!.send({ id: crypto.randomUUID(), text: message.text, ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {}) });
+              }}
+              onStop={() => attempt(() => host.writing!.stop(designId), 'Could not stop work.')} />
+          </div>
+          {error ?? draft.error ? <p className="tm-chat-field__error" role="alert">{error ?? draft.error}</p> : null}
+        </div>
+        <Tooltip label="Go to the end" side="top">
+          <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><ArrowDown size={16} aria-hidden="true" /></button>
+        </Tooltip>
+      </div>
     </section>
   );
 }
 
-function DesignTurnMessages({
-  entry,
-  references,
-  onReadAttachment,
-  onPreviewOpenChange,
-  latestRevisionId,
-  canRestore,
-  canDuplicate,
-  onRestore,
-  onDuplicate
-}: {
+function DesignTurn({ entry, references, last, working, words, latestRevisionId, canRestore, canDuplicate, onRestore, onDuplicate, onReadAttachment, onPreviewOpenChange }: {
   entry: DesignConversationEntry;
   references: (AttachmentDescriptor | undefined)[];
-  onReadAttachment?(attachmentId: string): Promise<AttachmentContent>;
-  onPreviewOpenChange?(open: boolean): void;
+  last: boolean;
+  working: boolean;
+  words: string;
   latestRevisionId?: string;
   canRestore: boolean;
   canDuplicate: boolean;
   onRestore(revisionId: string): void;
   onDuplicate(revisionId: string): void;
+  onReadAttachment?(attachmentId: string): Promise<AttachmentContent>;
+  onPreviewOpenChange?(open: boolean): void;
 }) {
   const view = designTurnView(entry);
+  const line = useRef<HTMLSpanElement>(null);
+  const answered = entry.userInputInteractions?.filter((interaction) => !['PENDING', 'RESPONDING'].includes(interaction.status)) ?? [];
+  const asks = entry.userInputInteractions?.some((interaction) => ['PENDING', 'RESPONDING'].includes(interaction.status));
+  const revision = entry.readyRevision;
   return (
-    <article className="tm-design-turn">
-      <Message from="user" label="Your message">
-        <MessageContent><p>{entry.userMessage}</p></MessageContent>
-        {references.length > 0 ? <ul className="task-attachments" aria-label="Message references">
-          {references.map((attachment, index) => attachment ? <StoredAttachmentChip
-            key={attachment.id} attachment={attachment}
-            onRead={onReadAttachment ? () => onReadAttachment(attachment.id) : undefined}
-            onPreviewOpenChange={onPreviewOpenChange}
-          /> : <li key={index}>Unavailable reference</li>)}
-        </ul> : null}
-        <MessageMeta>
-          <MessageTime value={entry.turn.createdAt} />
-        </MessageMeta>
-      </Message>
-
-      {entry.userInputInteractions?.filter((interaction) => !['PENDING', 'RESPONDING'].includes(interaction.status))
-        .map((interaction) => <UserInputSummary key={interaction.id} interaction={interaction} />)}
-      <Message from="agent" label="Design agent">
-        {entry.assistantMessage ? (
-          <MessageContent><MessageMarkdown text={entry.assistantMessage} /></MessageContent>
+    <article className="tm-chat-turn">
+      <div className="tm-chat-me">
+        <h3 className="tm-visually-hidden">You</h3>
+        {references.length ? (
+          <ul className="task-attachments" aria-label="References">
+            {references.map((attachment, index) => (attachment ? (
+              <StoredAttachmentChip key={attachment.id} attachment={attachment} {...(onReadAttachment ? { onRead: () => onReadAttachment(attachment.id) } : {})} {...(onPreviewOpenChange ? { onPreviewOpenChange } : {})} />
+            ) : <li key={index}>Unavailable reference</li>))}
+          </ul>
         ) : null}
-        <MessageMeta className="tm-design-message__ready-actions">
-          <span className="tm-design-message__turn-status" data-tone={view.tone}>
-            {entry.readyRevision ? `Version ${entry.readyRevision.ordinal}` : view.statusLabel}
+        <div className="tm-chat-me__text">{entry.userMessage}</div>
+        <div className="tm-chat-me__under"><span className="tm-chat-me__acts"><CopyButton text={entry.userMessage} label="Copy" /></span></div>
+      </div>
+      <h3 className="tm-visually-hidden">The agent</h3>
+      {answered.map((interaction) => <UserInputSummary key={interaction.id} interaction={interaction} />)}
+      {entry.assistantMessage ? <div className="tm-chat-said"><MessageMarkdown text={entry.assistantMessage} /></div> : null}
+      <div className="tm-chat-end" data-last={last || undefined}>
+        <div className="tm-chat-end__row">
+          <span className="tm-chat-end__left">
+            {working && !asks ? <WorkingRow words={words} since={entry.turn.createdAt} line={line} />
+              : revision ? <span className="tm-chat-end__quiet">Version {revision.ordinal}</span>
+                : asks ? null : <span className={view.tone === 'blocked' ? 'tm-chat-end__failed' : 'tm-chat-end__quiet'}>{view.statusLabel}</span>}
           </span>
-          {entry.readyRevision ? (
-            <DesignReadyMenu
-              ordinal={entry.readyRevision.ordinal}
-              isCurrent={entry.readyRevision.id === latestRevisionId}
-              canRestore={canRestore}
-              canDuplicate={canDuplicate}
-              onRestore={() => onRestore(entry.readyRevision!.id)}
-              onDuplicate={() => onDuplicate(entry.readyRevision!.id)}
-            />
+          {revision ? (
+            <DesignReadyMenu ordinal={revision.ordinal} isCurrent={revision.id === latestRevisionId} canRestore={canRestore} canDuplicate={canDuplicate}
+              onRestore={() => onRestore(revision.id)} onDuplicate={() => onDuplicate(revision.id)} />
           ) : null}
-        </MessageMeta>
-        {view.detail ? (
-          <p className="tm-design-message__detail">{view.detail}</p>
-        ) : null}
-      </Message>
+        </div>
+        {view.detail ? <p className="tm-chat-end__detail">{view.detail}</p> : null}
+      </div>
     </article>
   );
 }
 
-function draftSignature(
-  body: string,
-  referenceIds: readonly string[],
-  attachmentDraftId: string | undefined
-): string {
-  return JSON.stringify([body, referenceIds, attachmentDraftId ?? null]);
+function WorkingRow({ words, since, line }: { words: string; since: string; line: React.RefObject<HTMLSpanElement | null> }): ReactNode {
+  const clock = useClock(since);
+  return (
+    <span className="tm-chat-line tm-chat-line--live">
+      <WorkingMark state="thinking" words={line} />
+      <span ref={line} className="tm-chat-line__words" aria-live="polite">{words}</span>
+      <time aria-hidden="true">{clock}</time>
+    </span>
+  );
 }
+
+function attachmentOf(project: DesignProjectDetail, referenceId: string): AttachmentDescriptor | undefined {
+  const reference = project.references.find((candidate) => candidate.id === referenceId);
+  return project.attachments.find((attachment) => attachment.id === reference?.attachmentId);
+}
+
+function emptyWords(project: DesignProjectDetail): string {
+  if (!isWorkRepository(project.repository) && project.origin && project.revisions.length === 0 && project.design.status === 'NEEDS_ATTENTION') {
+    return 'This copy could not start. Delete it and duplicate the earlier version again.';
+  }
+  return project.origin ? 'Describe the next change to this version.' : 'Describe what you want to see.';
+}
+
+/** The words, references and files that are not sent, kept on the host with a revision so an older page never overwrites a newer one. */
+function useDesignDraft(props: DesignConversationProps, onError: (error: string | undefined) => void) {
+  const [text, setText] = useState(props.draft?.body ?? '');
+  const [failed, setFailed] = useState<string>();
+  const latest = useRef(props);
+  latest.current = props;
+  const now = useRef({ text, files: props.draft?.attachmentDraftId });
+  const saved = useRef({ revision: props.draft?.recordRevision ?? 0, signature: signature(props.draft?.body ?? '', props.draft?.referenceIds ?? [], props.draft?.attachmentDraftId) });
+  const timer = useRef<number | undefined>(undefined);
+  const tail = useRef<Promise<void>>(Promise.resolve());
+  const save = useCallback(() => {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+    tail.current = tail.current.then(async () => {
+      const { text: body, files } = now.current;
+      const references = latest.current.selectedReferenceIds;
+      if (signature(body, references, files) === saved.current.signature) return;
+      const record = await latest.current.onSaveDraft(body, [...references], files, saved.current.revision);
+      saved.current = { revision: record.recordRevision, signature: signature(record.body, record.referenceIds, record.attachmentDraftId) };
+      setFailed(undefined);
+    }).catch(() => setFailed('The draft is not saved. Keep this page open and try again.'));
+    return tail.current;
+  }, []);
+  const later = useCallback(() => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void save(), DRAFT_SAVE_MS);
+  }, [save]);
+  useEffect(() => () => { void save(); }, [save]);
+  const references = props.selectedReferenceIds.join(' ');
+  useEffect(() => { later(); }, [references, later]);
+  const shown = useRef(text);
+  shown.current = text;
+  return useMemo(() => ({
+    read: () => ({ text: shown.current }),
+    write: (next: string) => {
+      now.current.text = next;
+      setText(next);
+      later();
+    },
+    files: (id: string | undefined) => {
+      now.current.files = id;
+      later();
+    },
+    /** The host took the message: what was kept for it goes. */
+    sent: async () => {
+      window.clearTimeout(timer.current);
+      now.current = { text: now.current.text, files: undefined };
+      await tail.current;
+      const { revision } = saved.current;
+      saved.current = { revision: 0, signature: signature('', [], undefined) };
+      if (revision > 0) await latest.current.onDeleteDraft(revision).catch(() => onError('The message was sent, but its draft is still saved.'));
+    },
+    error: failed
+  }), [failed, later, onError]);
+}
+
+function signature(body: string, references: readonly string[], files: string | undefined): string {
+  return JSON.stringify([body, references, files ?? null]);
+}
+

@@ -9,7 +9,7 @@ import { useTeamTask } from './team/useTeamTask';
 import { RunnerBillingProvider } from './team/hubRunnerConnections';
 import { useLocalWorkspace } from './local/localWorkspace';
 import { useHostTask } from './useHostTask';
-import { LiveOutputContext } from './SessionTurns';
+import { LiveOutputContext } from './liveOutputContext';
 import { useTaskActions, type TaskPageEffect } from './useTaskActions';
 
 interface TaskPageProps {
@@ -119,11 +119,12 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
       planRevisions={records.conversations.task.plans} usageSnapshots={records.usage}
       settingsObservations={records.settings} subagentObservations={records.subagents}
       artifacts={full.detail.artifacts} textExcerpts={full.detail.textExcerpts} attachments={records.attachments}
-      interactions={records.conversations.task.interactions} agentInstructions={records.conversations.task.instructions} />
+      interactions={records.conversations.task.interactions} messages={records.conversations.task.messages} detail={full.detail}
+      onOpenTask={(id) => void effects.current({ kind: 'open', from: { hostId: client.facts.hostId, taskId }, hostId: client.facts.hostId, taskId: id })} />
   ) : (
     <TaskDetail {...common} gitSnapshots={[]} events={[]} runs={[]} sessions={[]} items={[]} planRevisions={[]}
       usageSnapshots={[]} settingsObservations={[]} subagentObservations={[]} artifacts={[]} attachments={[]} interactions={[]}
-      agentInstructions={[]} />
+      messages={[]} />
   );
   return <RunnerBillingProvider session={scope?.session} hostId={client.facts.hostId}>
     <LiveOutputContext.Provider value={read.live}>{page}</LiveOutputContext.Provider>

@@ -231,7 +231,7 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 
 /* The mark of work: three tiles whose fourth place is free. Its light runs through the words beside it. */
 .tm-mark { position: relative; display: inline-block; flex: none; width: 18px; height: 18px; color: var(--text); transition: color var(--motion-standard) var(--ease-out); }
-.tm-mark > i { position: absolute; top: 0; left: 0; display: block; width: 8px; height: 8px; border-radius: var(--r-2xs); background: currentColor; will-change: translate, scale, opacity; }
+.tm-mark > i { position: absolute; top: 0; left: 0; display: block; background: currentColor; will-change: translate, scale, opacity; }
 .tm-mark[data-state='waiting'] { color: var(--waiting); }
 .tm-lit { background: linear-gradient(90deg, transparent, var(--text) 50%, transparent) -84px 0 / 84px 100% no-repeat var(--text-soft); background-clip: text; -webkit-text-fill-color: transparent; }
 @media (prefers-reduced-motion: reduce) {

@@ -28,7 +28,7 @@ export function WorkingMark({ state, words }: { state: WorkingMarkState; words?:
   return (
     <span ref={root} className="tm-mark" data-state={state} aria-hidden="true">
       {pose.map((tile, index) => (
-        <i key={index} style={{ translate: `${tile.x}px ${tile.y}px`, scale: String(tile.scale), opacity: tile.opacity }} />
+        <i key={index} style={{ width: MARK_TILE.size, height: MARK_TILE.size, borderRadius: MARK_TILE.radius, translate: `${tile.x}px ${tile.y}px`, scale: String(tile.scale), opacity: tile.opacity }} />
       ))}
     </span>
   );

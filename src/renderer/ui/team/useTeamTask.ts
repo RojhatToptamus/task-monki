@@ -1,18 +1,16 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { RequestVerdict } from '../../../shared/collab/domain';
-import type { TaskInstruction } from '../../../shared/contracts';
+import type { ChatMessage } from '../../../shared/chat';
 import { HubRequestError, type TeamRequest, type TeamRequestList, type TeamTask } from '../../api/hubClient';
 import { openPreviewWindow, type PreviewWindow } from '../../api/previewWindow';
 import { followTeamTask, strandedExit } from '../../model/team';
 import { teamDriving } from '../../model/teamDriving';
-import { keptChanges, keptFailure, keptMessages, keptNote, NO_KEPT, type KeptMessage } from '../../model/teamKept';
+import { keptFailure, keptMessages, NO_KEPT, type KeptMessage } from '../../model/teamKept';
 import { CLOSED_PREVIEW, nextPreviewState, type TeamPreviewState } from '../../model/teamPreview';
 import type { RequestDelivery } from '../../model/teamRequests';
 import { createUpdateRefreshScheduler } from '../../model/updateRefreshScheduler';
 import type { HubSessionScope } from './useHubSession';
-import { personName } from '../../model/formatting';
 import { usePending } from '../pending';
-import { messageSender } from '../../../shared/turnOwners';
 
 /** A change at the hub is read at once, as the desktop reads its own board. */
 const REFRESH_DELAY_MS = 50;
@@ -21,11 +19,8 @@ const REFRESH_DELAY_MS = 50;
 export interface TeamKept {
   /** Messages it keeps, and kept ones that never reached the agent, until dismissed. */
   messages: readonly KeptMessage[];
-  /** By queued message: what waits for the runner to reach it. */
-  changes: Readonly<Record<string, string>>;
   onDismiss(id: string): void;
-  /** What waits for the runner with nothing else on screen to show it; and why the last kept step was not done. */
-  note?: string;
+  /** Why the last kept step was not done. */
   failure?: string;
 }
 
@@ -46,13 +41,8 @@ export interface TeamTaskState {
   reconnecting: boolean;
   /** The person holds the wheel and may drive, so the runner takes their steps. */
   driving: boolean;
-  /**
-   * Who may see and act: canEditQueued for its author, canSendQueued for its sender or a message no
-   * one's, queuedBy for someone else's.
-   */
-  canEditQueued(instruction: TaskInstruction): boolean;
-  canSendQueued(instruction: TaskInstruction): boolean;
-  queuedBy(instruction: TaskInstruction): string | undefined;
+  /** Whether a waiting message is this person's, to change or take back. */
+  mayChange(message: ChatMessage): boolean;
   /**
    * Present for those eligible to drive who do not hold the wheel: `lostTo` names who took it
    * first, when the person's own try lost; `error` says why it did not move otherwise.
@@ -385,7 +375,6 @@ export function useTeamTask(scope: HubSessionScope | undefined, taskId: string |
   const membership = member?.memberships.find((candidate) => candidate.organizationId === open.task.organizationId);
   const administers = Boolean(membership && membership.role !== 'member');
   const settleTask = (task: TeamTask) => setOpen((current) => (current?.taskId === task.taskId ? { ...current, task } : current));
-  const keptNoteText = keptNote(taskKept, open.task.host.name);
   const keptFailureText = keptFailure(taskKept);
   return {
     taskId: openTask,
@@ -394,12 +383,7 @@ export function useTeamTask(scope: HubSessionScope | undefined, taskId: string |
     ...(member ? { personId: member.user.id, viewerName: member.user.name || member.user.email } : {}),
     reconnecting: !session.connected,
     driving: Boolean(driving?.driving),
-    canEditQueued: (instruction) => Boolean(member) && instruction.author?.personId === member!.user.id,
-    canSendQueued: (instruction) => {
-      const sender = messageSender(instruction);
-      return !sender || (Boolean(member) && sender.personId === member!.user.id);
-    },
-    queuedBy: (instruction) => instruction.author && instruction.author.personId !== member?.user.id ? personName(instruction.author.displayName) : undefined,
+    mayChange: (message) => Boolean(member) && (message.sentBy ?? message.author)?.personId === member!.user.id,
     ...(driving?.canTakeWheel ? {
       wheel: {
         busy: wheel?.taskId === openTask && wheel.busy, pending: wheel?.taskId === openTask && wheelPending, onTake: () => void takeWheel(),
@@ -426,9 +410,7 @@ export function useTeamTask(scope: HubSessionScope | undefined, taskId: string |
     } : {}),
     kept: {
       messages: keptMessages(taskKept),
-      changes: keptChanges(taskKept),
       onDismiss: (keptId) => session.dismissKept(openTask, keptId),
-      ...(keptNoteText ? { note: keptNoteText } : {}),
       ...(keptFailureText ? { failure: keptFailureText } : {})
     },
     ...(requests?.taskId === openTask ? {

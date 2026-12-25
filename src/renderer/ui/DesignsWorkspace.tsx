@@ -47,7 +47,7 @@ import {
 import type { DesignFrameSource } from './DesignFrame';
 import { DesignRepositorySetup } from './DesignRepositorySetup';
 import { Tooltip } from './Tooltip';
-import type { PreviewAgentConversation, PreviewProposalActions } from './preview/PreviewAgentProps';
+import type { PreviewAgentChat, PreviewProposalActions } from './preview/PreviewAgentProps';
 import { DesignConversation } from './DesignConversation';
 import { DesignFilesDrawer } from './DesignFilesDrawer';
 import { NewDesign, type CreateDesignInput, type RunnerDesignPlaces } from './designs/NewDesign';
@@ -89,7 +89,7 @@ export interface DesignsWorkspaceProps {
   selectedDesignId?: string;
   project?: DesignProjectDetail;
   /** The selected repository Design's Preview conversation and proposal review, shared with tasks. */
-  previewAgent?: PreviewAgentConversation;
+  previewAgent?: PreviewAgentChat;
   previewProposals?: PreviewProposalActions;
   /** Confirms completed Preview actions, such as a saved preview.yaml. */
   draft?: DesignDraftRecord | null;

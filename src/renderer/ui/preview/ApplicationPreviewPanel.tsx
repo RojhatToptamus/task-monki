@@ -18,8 +18,8 @@ import {
 } from '../../model/applicationPreviewPanel';
 import { applicationPreviewStatus } from '../../model/applicationPreviewStatus';
 import { latestRunMeta, previewAddress, previewRunRows, primaryService, type PreviewAddress } from '../../model/applicationPreviewRuns';
-import { DRAFT_REQUEST, investigationRequest } from '../../model/previewAgentRequests';
-import { initialPreviewAgentSelection, previewAgentUnavailableReason, type PreviewAgentSelection } from '../../model/previewAgentSelection';
+import { isTurnUnderWay } from '../../../shared/chat';
+import { DRAFT_REQUEST, investigationRequest, proposalSummary } from '../../model/previewAgentRequests';
 import { previewConfigurationChanges, type PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { AccessibleTab } from '../AccessibleTabs';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
@@ -28,12 +28,12 @@ import { Chip } from '../StatusBadge';
 import { ApplicationActivity } from './ApplicationActivity';
 import { ApplicationConfiguration, type ConfigurationView, type PreviewEditorDraft } from './ApplicationConfiguration';
 import { ApplicationLogs } from './ApplicationLogs';
-import { PreviewAgentPanel } from './PreviewAgentPanel';
+import { SideChat } from '../chat/SideChat';
 import { FloatingSidePanel } from '../TaskSidePanel';
 import { Presence } from '../presence';
 import { OverviewSection } from '../TaskOverview';
 import { AgentMark } from '../UiIcons';
-import type { PreviewAgentConversation, PreviewAgentHost, PreviewProposalActions } from './PreviewAgentProps';
+import type { PreviewAgentChat, PreviewAgentHost, PreviewProposalActions } from './PreviewAgentProps';
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
 import { PreviewDiagnosisBlock, PreviewProjectFacts, PreviewRequirementsBlock, PreviewRunApprovalBlock, PreviewWorktreeBlock } from './PreviewDecisionBlocks';
 import { openPreviewAddress, PreviewAddressActions } from './PreviewAddress';
@@ -238,7 +238,7 @@ export function ApplicationPreviewPanel({
   worktree?: WorktreeRecord;
   worktreePending?: boolean;
   /** The task's Preview conversation; absent when this task cannot converse, such as a Design. */
-  agent?: PreviewAgentConversation;
+  agent?: PreviewAgentChat;
   /** The agent's proposal under review and the actions that settle it. */
   proposals?: PreviewProposalActions;
   onTaskAgent?(text: string): void | Promise<void>;
@@ -286,8 +286,9 @@ export function ApplicationPreviewPanel({
     toggleRef: ownAgentToggle
   };
   const agentOpen = host.open;
-  const [agentSelection, setAgentSelection] = useState<PreviewAgentSelection>();
-  const [agentDraft, setAgentDraft] = useState('');
+  // The preview has one chat of its own; it begins with its first message.
+  const [begunChatId] = useState(() => crypto.randomUUID());
+  const agentChatId = agent?.detail.chats.find((chat) => chat.kind === 'PREVIEW')?.id ?? begunChatId;
   const [running, setRunning] = useState(false);
   // A step the person may take keeps its place while its host is away, and waits: why is said once beside the steps (DESIGN.md §6.1).
   const held = runner && !runner.online ? runner.away : undefined;
@@ -311,11 +312,9 @@ export function ApplicationPreviewPanel({
   const loadedProposal = useRef<string | undefined>(undefined);
 
   const proposal = proposals?.state?.draft;
-  const selection = agent ? agentSelection ?? initialPreviewAgentSelection(agent.runs, agent.defaults) : undefined;
-  const agentDisabledReason = agent && selection
-    ? agent.disabledReason ?? (agent.hostChooses ? undefined : previewAgentUnavailableReason(selection, agent.runtimes))
-    : 'The Preview agent is not available here.';
-  const questionPending = agent?.interactions.find((item) => item.status === 'PENDING');
+  const agentRuns = agent?.detail.runs.filter((candidate) => candidate.chatId === agentChatId) ?? [];
+  const agentDisabledReason = agent ? agent.host.away : 'The Preview agent is not available here.';
+  const questionPending = agent?.detail.interactionRequests.find((item) => item.status === 'PENDING' && agentRuns.some((candidate) => candidate.id === item.runId));
   const status = snapshot?.status;
   const serving = status?.active;
   const latest = status?.candidate ?? status?.latest;
@@ -327,7 +326,7 @@ export function ApplicationPreviewPanel({
   const blockers = previewBlockerCount(requirements);
   const dirty = !!draft && (!!draft.draftId || draft.text !== draft.original?.text);
   const diagnosis = snapshot?.diagnosis?.attemptId !== dismissed ? snapshot?.diagnosis : undefined;
-  const agentWorking = !!agent?.runs.some((run) => isActiveRunStatus(run.status));
+  const agentWorking = agentRuns.some((candidate) => isTurnUnderWay(candidate.status));
   const waitingForAgent = !!draft?.draftId && agentWorking;
   const editable = (!serving || !snapshot?.designAttempts?.includes(serving.id)) && !waitingForAgent;
   const available = availability.state === 'available';
@@ -433,7 +432,7 @@ export function ApplicationPreviewPanel({
 
   /** Sends one message to the Preview agent from outside its panel and shows the conversation. */
   async function requestAgent(text: string) {
-    if (!agent || !selection) return;
+    if (!agent?.host.writing) return;
     const value = await ops.readApplicationPreviewFile({ taskId });
     if (value.files) {
       setConflicts(value.files);
@@ -441,7 +440,7 @@ export function ApplicationPreviewPanel({
       return;
     }
     openAgent();
-    await agent.send(text, crypto.randomUUID(), selection);
+    await agent.host.writing.send({ chatId: agentChatId, side: 'PREVIEW', id: crypto.randomUUID(), text });
   }
   async function discardProposal() {
     if (proposals && proposal) await proposals.discard(taskId);
@@ -542,8 +541,8 @@ export function ApplicationPreviewPanel({
         return investigate();
     }
   }
-  const agentDisabled = !agent || !!agent.disabledReason;
-  const investigateItem = { label: 'Investigate with Preview agent', disabled: agentDisabled || busy, disabledReason: agent?.disabledReason, onSelect: investigate };
+  const agentDisabled = Boolean(agentDisabledReason);
+  const investigateItem = { label: 'Investigate with Preview agent', disabled: agentDisabled || busy, disabledReason: agentDisabledReason, onSelect: investigate };
   /** Diagnoses whose recommended fix is the agent's reading show one investigate control instead of two. */
   const diagnosisInvestigates =
     !!diagnosis && (['agent', 'install', 'command'].includes(diagnosis.action) || (diagnosis.action === 'task-agent' && !onTaskAgent));
@@ -666,26 +665,32 @@ export function ApplicationPreviewPanel({
     setSection('Configuration');
     if (nextView) setView(nextView);
   };
-  const agentConversation = agent && selection && agentOpen ? (
-    <PreviewAgentPanel
-      agent={agent}
-      selection={selection}
-      onSelectionChange={setAgentSelection}
-      proposal={proposal}
-      onSaveAndReview={actions['save-and-review']}
-      savingProposal={busy || !draft || draft.draftId !== proposal?.id}
-      worktreePath={projectDirectory}
-      draft={agentDraft}
-      onDraftChange={setAgentDraft}
-      onReviewProposal={() => {
-        showConfiguration('Changes');
-        // Floating over the Preview, the panel steps aside for the review.
-        if (!host.docked) closeAgent();
-      }}
+  const agentConversation = agent && agentOpen ? (
+    <SideChat
+      kind="PREVIEW"
+      title="Preview agent"
+      detail={agent.detail}
+      host={agent.host}
+      chatId={agentChatId}
       onClose={closeAgent}
       returnFocusRef={host.toggleRef}
       docked={host.docked}
-      autoFocus={host.autoFocus}
+      focusToken={host.autoFocus ? 1 : 0}
+      above={proposal ? (
+        <div className="tm-preview-agent__proposal" role="status">
+          <strong>{proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`}</strong>
+          {proposalSummary(proposal.yaml) ? <span>{proposalSummary(proposal.yaml)}</span> : null}
+          <div className="tm-preview-agent__proposal-actions">
+            <button type="button" className="ghost-button button--sm" onClick={() => {
+              showConfiguration('Changes');
+              // Floating over the Preview, the panel steps aside for the review.
+              if (!host.docked) closeAgent();
+            }}>View changes</button>
+            <button type="button" className="primary-button button--sm" disabled={busy || !draft || draft.draftId !== proposal.id || agentWorking}
+              title={agentWorking ? 'Wait for the agent to finish before saving.' : undefined} onClick={actions['save-and-review']}>Save and review</button>
+          </div>
+        </div>
+      ) : undefined}
     />
   ) : null;
   const agentPanel = !agentConversation ? null
@@ -889,7 +894,7 @@ export function ApplicationPreviewPanel({
               taskId={taskId}
               lead={
                 row.primary?.action === 'write'
-                  ? `Write preview.yaml to say how the app starts. Nothing runs until you approve it.${agent?.disabledReason ? ` ${agent.disabledReason}` : ''}`
+                  ? `Write preview.yaml to say how the app starts. Nothing runs until you approve it.${agent && agentDisabledReason ? ` ${agentDisabledReason}` : ''}`
                   : 'The agent reads the project and drafts preview.yaml, which says how the app starts. Nothing runs until you approve it.'
               }
             />
@@ -906,7 +911,7 @@ export function ApplicationPreviewPanel({
                   onLogs={showLogs}
                   {...(controls && opensAddresses ? { onOpenAddress: openAddress } : {})}
                   onConfigureLogs={agent ? (services) => {
-                    setAgentDraft((current) => `${current ? `${current}\n\n` : ''}I need logs for ${services.join(', ')} inside Preview. Inspect their current external connections and project startup requirements. Propose managed services in preview.yaml so Preview captures their output. Explain folder access, dependencies, secrets and any port conflicts. Do not stop existing processes or save or run changes without my review.`);
+                    agent.host.onDraft(agentChatId, `${agent.host.draft(agentChatId).text ? `${agent.host.draft(agentChatId).text}\n\n` : ''}I need logs for ${services.join(', ')} inside Preview. Inspect their current external connections and project startup requirements. Propose managed services in preview.yaml so Preview captures their output. Explain folder access, dependencies, secrets and any port conflicts. Do not stop existing processes or save or run changes without my review.`);
                     openAgent(true);
                   } : undefined}
                   {...(controls ? {

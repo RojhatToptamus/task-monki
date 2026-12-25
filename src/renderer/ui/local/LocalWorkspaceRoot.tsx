@@ -56,7 +56,8 @@ import type { LocalColumnProps } from '../MainColumn';
 import type { NewTaskLocalProps } from '../NewTaskPanel';
 import { failureMessage, failureNotice } from '../ErrorDetail';
 import { useNotify } from '../NotifyContext';
-import { previewAgentConversation, type PreviewAgentSource } from '../previewAgentBindings';
+import { draftChat, localChatAgents } from '../chat/chatHostBinding';
+import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
 import { previewProposalActions, usePreviewProposal } from '../usePreviewProposal';
 import { PreviewsPage, type PreviewsPageState } from '../PreviewsPage';
 import { SoftwareUpdateNotice } from '../SoftwareUpdateNotice';
@@ -89,7 +90,6 @@ const emptyBoardSnapshot: BoardSnapshot = {
   tasks: [],
   interactionRequests: []
 };
-const EMPTY_PREVIEW_AGENT_RECORDS: AgentConversationRecords = { runs: [], items: [], instructions: [], interactions: [], sessions: [], plans: [] };
 
 /** What a finished review says in a notice; a stopped review was the person's own doing. */
 function reviewFinishedNotice(task: BoardTaskSummary): { message: string; tone: NotificationTone } | undefined {
@@ -227,7 +227,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const [designHistoryCollapsed, setDesignHistoryCollapsed] = useState(() =>
     focusedWorkspaceHistoryCollapsed('designs') || focusedWorkspaceUsesCompactHistory(window.innerWidth));
   const focusedHistoryCompactRef = useRef(focusedWorkspaceUsesCompactHistory(window.innerWidth));
-  const saveAgentDraftText = useCallback((taskId: string, text: string) => ops.saveTaskAgentDraft({ taskId, text }), [ops]);
+  const saveAgentDraftText = useCallback((key: string, text: string) => ops.updateChat({ ...draftChat(key), draft: text }), [ops]);
   const saveReviewDraft = useCallback((taskId: string, draft: TaskReviewDraft) => ops.saveTaskReviewDraft({ taskId, draft }), [ops]);
   // A draft is written once the person pauses, not on every keystroke; sending writes it first.
   const agentDrafts = useTaskDraftStore(saveAgentDraftText, { delayMs: LOCAL_DRAFT_DELAY_MS });
@@ -587,12 +587,11 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       throw caught;
     }
   };
-  // A repository Design's setup converses with the Preview agent as a task's Preview tab does.
-  const designPreviewAgent: PreviewAgentSource = {
-    ops, refresh, settings: appSettings, ...(runtimeCatalog ? { catalog: runtimeCatalog } : {}),
-    discoverModels: discoverAgentRuntimeModels, readArtifact,
-    ...(connections ? { connections } : {}), ...(connectionCatalogs ? { connectionCatalogs } : {}), activeConnections
-  };
+  // A repository Design's setup talks with the Preview agent as a task's Preview tab does.
+  const designAgents = useMemo(() => localChatAgents({ catalog: runtimeCatalog, connections, connectionCatalogs, activeConnections, discover: discoverAgentRuntimeModels }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [runtimeCatalog, connections, connectionCatalogs, activeConnections]);
+  const designPreviewChat = useDesignPreviewChat({ client: host, detail: designs.detail, drafts: agentDrafts, agents: designAgents, refresh });
   const designProposal = usePreviewProposal(host, designs.selectedDesignId);
 
   // A task's steps from the lists, where its card offers them; its page holds the rest (TaskPage).
@@ -762,10 +761,8 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     designs: designs.designs,
     selectedDesignId: designs.selectedDesignId,
     project: designs.detail,
-    previewAgent: designs.detail
-        ? previewAgentConversation(designPreviewAgent, designs.detail.design.id, designs.detail.previewAgent ?? EMPTY_PREVIEW_AGENT_RECORDS, designs.respondToDesignInteraction)
-        : undefined,
-    previewProposals: designs.selectedDesignId ? previewProposalActions(designPreviewAgent, designProposal) : undefined,
+    ...(designPreviewChat ? { previewAgent: designPreviewChat } : {}),
+    previewProposals: designs.selectedDesignId ? previewProposalActions({ ops, refresh }, designProposal) : undefined,
     draft: designs.draft,
     models: designRuntimeCatalog?.models ?? [],
     runtimes: designRuntimeCatalog?.runtimes ?? [],

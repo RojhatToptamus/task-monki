@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { ChatMessage, ChatWaitCause } from '../../../shared/chat';
-import type { AgentExecutionSettings, AskSubject, TaskDetailSnapshot } from '../../../shared/contracts';
+import type { AgentExecutionSettings, AskSubject, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { agentName, chosenSettings } from '../../model/chat/chatAgents';
-import { chatThread, type ChatThread } from '../../model/chat/chatThread';
+import { chatThread, type ChatRecords, type ChatThread } from '../../model/chat/chatThread';
 import { MarkdownFiles } from '../MessageMarkdown';
 import { Tooltip } from '../Tooltip';
 import { useLiveOutput } from '../liveOutputContext';
 import type { ChatHost, GoingBack } from './chatHost';
 import { ChatField, type ChatFieldHandle, type FieldMessage } from './ChatField';
 import { AsideNote, ChatContext, ChatTurnView, PersonMessage, type ChatViewContext } from './ChatTurnView';
-import { ChatTray, GoingBackStrip } from './ChatTray';
+import { ChatTray, GoingBackStrip, KeptMessages } from './ChatTray';
 import { questionInField, RequestCard } from './RequestCard';
 import { useThreadScroll } from './useThreadScroll';
 
@@ -24,7 +24,7 @@ export interface ChatViewHandle {
 }
 
 export interface ChatViewProps {
-  detail: TaskDetailSnapshot;
+  detail: ChatRecords;
   chatId: string;
   /** Began here and not on the host yet: the first message makes the chat. */
   begins?: 'SIDE' | 'PREVIEW';
@@ -72,7 +72,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const live = useLiveOutput();
   const main = chat.kind === 'MAIN';
   const lastRun = useMemo(() => detail.runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT')
-    .reduce<TaskDetailSnapshot['runs'][number] | undefined>((last, run) => (!last || run.startedAt >= last.startedAt ? run : last), undefined), [detail.runs, chatId]);
+    .reduce<RunRecord | undefined>((last, run) => (!last || run.startedAt >= last.startedAt ? run : last), undefined), [detail.runs, chatId]);
   const settings = useMemo(() => chosenSettings({
     ...(chat.settings ? { choice: chat.settings } : {}), ...(lastRun ? { last: lastRun.requestedSettings } : {}),
     task: task.agentSettings, runtimeId: lastRun?.runtimeId ?? task.runtimeId
@@ -126,6 +126,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     void host.update({ chatId, read: true }).catch(() => undefined);
   }, [seen, ended, chat.readAt, chatId, host]);
 
+  // The hub keeps a driver's message for a runner that is away; everything else waits for it.
+  const away = host.keeps && chat.kind === 'MAIN' ? undefined : host.away;
   const time = useCallback((at: string) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', ...(Date.parse(at) - Date.now() > 20 * 3_600_000 ? { weekday: 'short' as const } : {}) }).format(new Date(at)), []);
   const nameOf = useCallback((runtimeId: string) => agentName(host.agents, runtimeId), [host.agents]);
   const agent = nameOf(thread.working ? workingRuntime : settings.runtimeId);
@@ -264,8 +266,9 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
               <div className="tm-chat-stack">
                 {back?.going ? <GoingBackStrip going={back.going} restore={back.restore} onRestore={(restore) => setBack({ ...back, restore })} />
                   : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id)} chatId={chatId} host={host} agent={nameOf(settings.runtimeId)} time={time} onEdit={edit} onChooseAgent={chooseAgent} />}
+                {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
                 {writing ? (
-                  <ChatField ref={field} host={host} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
+                  <ChatField ref={field} host={host} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
                     placeholder={question ? 'Or write your own answer' : main ? 'Write a message' : 'Ask about this chat'}
                     settings={settings} onSettings={(next: AgentExecutionSettings) => void host.update({ chatId, settings: next })}
                     {...(detail.chatDrafts[chatId] ? { draftFiles: detail.chatDrafts[chatId] } : {})}

@@ -16,6 +16,10 @@ export type ChatBlock =
   /** Messages the person left behind by going back, at the place where they stood. */
   | { kind: 'aside'; key: string; version: string; count: number };
 
+/** What a chat's page reads of its task. */
+export type ChatRecords = Pick<TaskDetailSnapshot,
+  'task' | 'chats' | 'chatMessages' | 'chatDrafts' | 'runs' | 'agentItems' | 'agentPlanRevisions' | 'agentSessions' | 'interactionRequests' | 'attachments' | 'worktrees' | 'events'>;
+
 export interface ChatTurn {
   run: RunRecord;
   /** The message that opened it. */
@@ -70,7 +74,7 @@ export function chatOf(detail: Pick<TaskDetailSnapshot, 'chats' | 'task'>, chatI
   return detail.chats.find((chat) => chat.id === chatId);
 }
 
-export function chatThread(detail: TaskDetailSnapshot, chat: Chat, options: ChatThreadOptions): ChatThread {
+export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadOptions): ChatThread {
   const messages = detail.chatMessages.filter((message) => message.chatId === chat.id).sort((left, right) => left.order - right.order);
   const asideRuns = new Set(messages.filter((message) => message.setAside && message.runId).map((message) => message.runId));
   const runs = detail.runs

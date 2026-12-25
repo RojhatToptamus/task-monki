@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, ChevronDown, Plus } from 'lucide-react';
-import type { AgentExecutionSettings } from '../../../shared/contracts';
+import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { ATTACHMENT_FILE_INPUT_ACCEPT, type AttachmentDraftSnapshot } from '../../../shared/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery, type ChatReference } from '../../../shared/chat';
 import { accessChoices, findModel, type AgentCatalog } from '../../model/chat/chatAgents';
@@ -38,6 +38,8 @@ export interface ChatFieldHandle {
 export const ChatField = forwardRef<ChatFieldHandle, {
   host: ChatHost;
   chatId: string;
+  /** Why nothing can be sent now. */
+  away?: string;
   label: string;
   placeholder: string;
   settings: AgentExecutionSettings & { runtimeId: string };
@@ -53,6 +55,12 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   /** Controls of the place the field stands in: the repository of a new chat, Cancel while going back. */
   before?: ReactNode;
   after?: ReactNode;
+  /** Above the words, such as what the message refers to. */
+  top?: ReactNode;
+  /** Opens a place to choose files from in place of the file dialog. */
+  onAdd?: { label: string; onOpen(): void };
+  /** The model that takes the files, where the field has no choice of one. */
+  fileModel?: AgentModel;
   /** The words sent last, which the arrow up brings back into an empty field. */
   lastWords?: string;
   onSend(message: FieldMessage): Promise<void>;
@@ -74,10 +82,10 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   const menuId = useId();
   const errorId = useId();
   const catalog: AgentCatalog | undefined = host.agents;
-  const files = useTaskAttachments(fileOptions(host, chatId, props.draftFiles, catalog ? findModel(catalog, settings) : undefined));
+  const files = useTaskAttachments(fileOptions(host, chatId, props.draftFiles, props.fileModel ?? (catalog ? findModel(catalog, settings) : undefined)));
   const hasFiles = files.items.length > 0;
   const has = Boolean(text.trim()) || hasFiles;
-  const can = has && !host.away && Boolean(host.writing) && !files.busy && !files.hasErrors;
+  const can = has && !props.away && Boolean(host.writing) && !files.busy && !files.hasErrors;
   const access = catalog && props.withAccess ? accessChoices(catalog, settings) : [];
   const write = useCallback((next: string) => host.onDraft(chatId, next), [host, chatId]);
 
@@ -154,6 +162,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
             });
           }} />
       ) : null}
+      {props.top}
       {hasFiles ? (
         <ul className="task-attachments" aria-label="Files of this message">
           {files.items.map((item) => <AttachmentChip key={item.clientId} item={item} disabled={files.removeBlocked} onRemove={() => void files.remove(item.clientId)} />)}
@@ -194,8 +203,8 @@ export const ChatField = forwardRef<ChatFieldHandle, {
       <div className="tm-chat-tools">
         {host.writing?.files ? <>
           <input ref={files.inputRef} className="task-attachment-input" type="file" multiple accept={ATTACHMENT_FILE_INPUT_ACCEPT} tabIndex={-1} aria-hidden="true" onChange={files.selectFiles} />
-          <Tooltip label="Add files" side="top">
-            <button type="button" className="tm-iconbtn" aria-label="Add files" disabled={files.interactionBlocked} onClick={() => files.inputRef.current?.click()}><Plus size={16} aria-hidden="true" /></button>
+          <Tooltip label={props.onAdd?.label ?? 'Add files'} side="top">
+            <button type="button" className="tm-iconbtn" aria-label={props.onAdd?.label ?? 'Add files'} disabled={files.interactionBlocked} onClick={() => (props.onAdd ? props.onAdd.onOpen() : files.inputRef.current?.click())}><Plus size={16} aria-hidden="true" /></button>
           </Tooltip>
         </> : null}
         {props.before}
@@ -223,7 +232,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
         </Tooltip>
       </div>
       {problem ? <p id={errorId} className="tm-chat-field__error" role="alert">{problem}</p> : null}
-      {host.away && has ? <p className="tm-chat-field__note">{host.away}</p> : null}
+      {props.away && has ? <p className="tm-chat-field__note">{props.away}</p> : null}
     </div>
   );
 });

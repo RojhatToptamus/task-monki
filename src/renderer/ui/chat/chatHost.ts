@@ -2,7 +2,7 @@ import type { AgentInteractionDecision, AgentModel, AgentRuntimeState, Interacti
 import type { AttachmentContent } from '../../../shared/attachments';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import type { ConnectionSummary } from '../../../shared/connections';
-import type { ChatCommand, ChatRequest, ChatWaitCause, EditChatMessageRequest, GoingBackPreview, SendChatMessageRequest, UpdateChatRequest } from '../../../shared/chat';
+import type { ChatCommand, ChatMessage, ChatRequest, ChatWaitCause, EditChatMessageRequest, GoingBackPreview, SendChatMessageRequest, UpdateChatRequest } from '../../../shared/chat';
 import type { ActiveConnections } from '../../model/connections';
 import type { FileReference } from '../../model/chat/markdownLinks';
 import type { AttachmentStaging } from '../useTaskAttachments';
@@ -66,6 +66,13 @@ export interface ChatHost {
   mainIsRead?: boolean;
   /** Why nothing can be sent now, as when a runner is away: the words wait in the field. */
   away?: string;
+  /** The hub keeps the driver's messages while the runner is away, and says so with these words. */
+  keeps?: string;
+  /** Messages it keeps now, and those that never arrived, with why. */
+  kept?: ReadonlyArray<{ id: string; text: string; error?: string }>;
+  onDismissKept?(id: string): void;
+  /** Whether this person may change or take back a waiting message; absent, every one of the page's. */
+  mayChange?(message: ChatMessage): boolean;
   /** Whom a request waits for, where the reader may not answer: "Waiting for Dana Kim". */
   answersWith?: string;
   /** The unsent words of a chat as the person left them, and keeping them. */

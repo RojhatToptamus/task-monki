@@ -34,12 +34,12 @@ export function ChatTray({ waiting, chatId, host, agent, time, onEdit, onChooseA
           </div>
         ) : null}
         <div className="tm-chat-wait__row">
-          <span className="tm-chat-wait__words">{message.sender ? `${message.sender.title}: ` : ''}{message.text || 'Files'}</span>
+          <span className="tm-chat-wait__words">{message.sender ? `${message.sender.title}: ` : message.author ? `${message.author.displayName}: ` : ''}{message.text || 'Files'}</span>
           {writing && message.needsYes ? <button type="button" className="outline-button button--sm" onClick={() => void writing.allow(message.id)}>Allow</button> : null}
-          {writing && !message.sender ? (
+          {writing && !message.sender && (host.mayChange?.(message) ?? true) ? (
             <Tooltip label="Edit"><button type="button" className="tm-iconbtn" aria-label="Edit" onClick={() => onEdit(message)}><Pencil size={16} aria-hidden="true" /></button></Tooltip>
           ) : null}
-          {writing ? (
+          {writing && (host.mayChange?.(message) ?? true) ? (
             <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => void writing.edit({ id: message.id })}><X size={16} aria-hidden="true" /></button></Tooltip>
           ) : null}
         </div>
@@ -77,4 +77,19 @@ export function GoingBackStrip({ going, restore, onRestore }: { going: GoingBack
       </> : null}
     </div>
   );
+}
+
+/** What the hub keeps for a runner that is away, and what never reached it. */
+export function KeptMessages({ kept, words, onDismiss }: { kept: NonNullable<ChatHost['kept']>; words: string; onDismiss?(id: string): void }) {
+  return <>{kept.map((message, index) => (
+    <div key={message.id} className="tm-chat-wait" role="status">
+      {message.error || index === 0 || kept[index - 1]!.error ? (
+        <div className="tm-chat-wait__cause"><span className={message.error ? 'tm-chat-needs' : undefined}>{message.error ?? words}</span></div>
+      ) : null}
+      <div className="tm-chat-wait__row">
+        <span className="tm-chat-wait__words">{message.text}</span>
+        {message.error && onDismiss ? <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label="Remove" onClick={() => onDismiss(message.id)}><X size={16} aria-hidden="true" /></button></Tooltip> : null}
+      </div>
+    </div>
+  ))}</>;
 }

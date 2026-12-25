@@ -84,6 +84,7 @@ import {
 import { describeHealthFinding } from '../model/debugDiagnostics';
 import { ChatView } from './chat/ChatView';
 import type { ChatHost } from './chat/chatHost';
+import type { TaskDetailSnapshot } from '../../shared/contracts';
 import { SideChat } from './chat/SideChat';
 import { TaskStart } from './chat/TaskStart';
 import { PointedContext } from './TaskRequests';
@@ -127,7 +128,6 @@ import {
 } from '../model/nextAction';
 import { selectOverviewDecisionOwner, selectPullRequestPlacement } from '../model/overviewDecision';
 import { describeTaskAttention } from '../model/taskAttention';
-import { getPostRunActionState } from '../model/postRunActions';
 import {
   canRequestReviewChanges,
   describeReviewGateWord,
@@ -267,7 +267,7 @@ export interface TaskDetailProps {
   detail?: TaskDetailSnapshot;
   chat?: ChatHost;
   /** A runner task's: the person's share setting, where the runner takes it. */
-  sharing?: ConversationSharing;
+  sharing?: { shared: boolean; held?: string; onChange(shared: boolean): Promise<void> };
   /** A runner task's: the turns the person reads as one row each, another person's unshared ones. */
   summaryRunIds?: readonly string[];
   /** For the driver of a runner task: who asked for the work the delivery holds, and the branch's commits not by the runner. */
@@ -461,7 +461,7 @@ export function TaskDetail(props: TaskDetailProps) {
     setTab(drives ? 'agent' : 'requests');
   }
   // A shared task's own step under way (archiving, deleting, keeping), and why the last was not done.
-  const teamStepAction = useAction<'archive' | 'reopen' | 'delete' | 'keep'>();
+  const teamStepAction = useAction<'archive' | 'reopen' | 'delete' | 'keep' | 'share'>();
   const teamStep = teamStepAction.running;
   const [confirmDeletion, setConfirmDeletion] = useState(false);
   // A confirmation stands only while what it asks about does: rights or the task can go
@@ -795,7 +795,7 @@ export function TaskDetail(props: TaskDetailProps) {
     [taskActivityLedger]
   );
   /** A shared task's own step, pending until the hub answers; why it was not done is said on the page. */
-  const teamAct = (kind: 'archive' | 'reopen' | 'delete' | 'keep', work: () => Promise<void>) => {
+  const teamAct = (kind: 'archive' | 'reopen' | 'delete' | 'keep' | 'share', work: () => Promise<void>) => {
     void teamStepAction.run(work, kind);
   };
   const teamPreviewButtons = team ? previewButtons({ state: team.entry.preview.state, online, window: team.preview.window, points: team.preview.points }) : undefined;
@@ -829,8 +829,13 @@ export function TaskDetail(props: TaskDetailProps) {
     const archived = team.entry.workflowPhase === 'ARCHIVED';
     const held = (reason: string | undefined) => (reason ? { disabled: true, disabledReason: reason } : {});
     const archiveReason = teamStep === 'archive' ? 'The task is being archived' : archiveHeld(team.entry, projection);
+    const share = props.sharing;
     // The step holds until the team's record says archived, which offers an admin's Delete… at once.
     return [
+      ...(share && (drives || ownership?.ownsTurns) ? [{
+        id: 'share', label: 'Share my conversation', description: 'Your turns, not side chats or drafts', separated: true, pressed: share.shared,
+        ...held(share.held), onSelect: () => teamAct('share', () => share.onChange(!share.shared))
+      }] : []),
       ...(drive && archived ? [{
         id: 'reopen', label: 'Reopen', separated: true,
         ...held(teamStep === 'reopen' ? 'The task is being reopened' : away),
@@ -2723,7 +2728,7 @@ export function TaskDetail(props: TaskDetailProps) {
             <ProviderOverviewPanel
               task={task}
               run={run}
-              session={session}
+              session={sessions.find((candidate) => candidate.id === run?.sessionId)}
               usageSnapshots={props.usageSnapshots}
               settingsObservations={props.settingsObservations}
               runtimeState={props.runtimeState}
@@ -2742,7 +2747,7 @@ export function TaskDetail(props: TaskDetailProps) {
           onListCheckouts={props.onListExistingWorktrees}
           onCancel={() => setExistingWorkModal(undefined)} fallbackReturnFocusRef={detailRootRef}
           onSubmit={async (value) => {
-            if (existingWorkModal === 'instruction') await startWithSettings(task.id, value);
+            if (existingWorkModal === 'instruction') await tell(value);
             else if (existingWorkModal === 'comparison') await props.onUpdateWorktreeComparison?.(task.id, value);
             else await props.onReconnectWorktree?.(task.id, value);
           }} />

@@ -9,7 +9,6 @@ import {
   GitPullRequest,
   Hand,
   ListChecks,
-  RotateCcw,
   ShieldQuestionMark,
   type LucideIcon
 } from 'lucide-react';
@@ -400,7 +399,6 @@ const ATTENTION_ICONS: Record<TaskAttentionKind, LucideIcon> = {
   question: CircleQuestionMark,
   // A teammate's request, raised for the driver: not the agent's own question.
   request: Hand,
-  retry: RotateCcw,
   failure: CircleX,
   checkout: FolderX,
   git: GitBranch,

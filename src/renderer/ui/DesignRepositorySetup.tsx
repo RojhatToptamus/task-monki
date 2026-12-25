@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { DesignDetailSnapshot } from '../../shared/contracts';
 import { ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
-import type { PreviewAgentConversation, PreviewProposalActions } from './preview/PreviewAgentProps';
+import type { PreviewAgentChat, PreviewProposalActions } from './preview/PreviewAgentProps';
 import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
@@ -17,7 +17,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
   project: DesignDetailSnapshot;
   /** The Preview panel for the Design's workspace, where the person sets its application up. */
   previewSetup: boolean;
-  agent?: PreviewAgentConversation;
+  agent?: PreviewAgentChat;
   proposals?: PreviewProposalActions;
   onUpdate(detail: DesignDetailSnapshot): void;
   onOpenLocation?(): Promise<void>;
@@ -57,7 +57,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
       </div>
     </div> : null}
     {previewSetup && project.currentWorktree?.status === 'PRESENT' ? <ApplicationPreviewPanel taskId={project.task.id} projectName={project.repository.name} worktree={project.currentWorktree} onModalOpenChange={onModalOpenChange}
-      agent={agent && { ...agent, disabledReason: agent.disabledReason ?? (active ? 'Wait for the Design turn to finish.' : undefined) }}
+      agent={agent && active ? { ...agent, host: { ...agent.host, away: agent.host.away ?? 'Wait for the Design turn to finish.' } } : agent}
       proposals={proposals && { ...proposals, accept: async (taskId, draftId, yaml) => {
         const result = await proposals.accept(taskId, draftId, yaml);
         await refresh();

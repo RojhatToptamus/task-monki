@@ -13,7 +13,7 @@ import { ReviewDiff } from './ReviewDiff';
 import { ReviewGuide } from './ReviewGuide';
 import { ReviewNavigator, type ReviewRail } from './ReviewNavigator';
 import { ReviewOutcome } from './ReviewRequest';
-import { Elapsed } from './SessionTurns';
+import { useClock } from './chat/useClock';
 import { Tooltip } from './Tooltip';
 import { BusyButton, ActionError } from './useAction';
 import { useReviewKeys } from './useReviewKeys';
@@ -271,4 +271,8 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
       </ReviewBandsProvider>
     </ReviewActionsProvider>
   );
+}
+
+function Elapsed({ since }: { since: string }) {
+  return <time aria-hidden="true">{useClock(since)}</time>;
 }

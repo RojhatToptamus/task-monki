@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import type { AgentExecutionSettings, TaskDetailSnapshot } from '../../../shared/contracts';
+import type { AgentExecutionSettings, AgentRuntimeCatalog } from '../../../shared/contracts';
+import type { ChatRecords } from '../../model/chat/chatThread';
 import type { TaskModelChoice } from '../../../shared/collab/domain';
 import type { HostClient } from '../../api/hostClient';
 import { attachmentBatchCall, readRemoteAttachment, type HubHostClient } from '../../api/hubHost';
 import type { useTaskDraftStore } from '../useTaskDraftStore';
-import type { ChatHost, ChatWriting } from './chatHost';
+import { withConnectionModels } from '../../model/connections';
+import type { ChatAgents, ChatHost, ChatWriting } from './chatHost';
 
 /** A chat's own key among the drafts: its task's id for the main chat. */
 export function chatDraftKey(taskId: string, chatId: string): string {
@@ -17,13 +19,29 @@ export function draftChat(key: string): { taskId: string; chatId: string } {
   return { taskId, chatId };
 }
 
+/** The agents of This computer as a chat's picker shows them. */
+export function localChatAgents(input: {
+  catalog?: AgentRuntimeCatalog;
+  connections?: ChatAgents['connections'];
+  connectionCatalogs?: ChatAgents['connectionCatalogs'];
+  activeConnections?: ChatAgents['activeConnections'];
+  discover?: ChatAgents['discover'];
+}): ChatAgents | undefined {
+  const { catalog, connections, connectionCatalogs, activeConnections, discover } = input;
+  return catalog ? {
+    models: connections ? withConnectionModels(catalog.models, connectionCatalogs) : catalog.models,
+    runtimes: catalog.runtimes,
+    ...(connections ? { connections } : {}), ...(connectionCatalogs ? { connectionCatalogs } : {}), ...(activeConnections ? { activeConnections } : {}), ...(discover ? { discover } : {})
+  } : undefined;
+}
+
 type Drafts = Pick<ReturnType<typeof useTaskDraftStore<string>>, 'values' | 'errors' | 'save'>;
 
 /**
  * The words that are not sent yet, by chat. A side chat that has no message is not on its host, so
  * its words stay on the page until its first message.
  */
-export function useChatDrafts(taskId: string, detail: TaskDetailSnapshot | undefined, drafts: Drafts | undefined): Pick<ChatHost, 'draft' | 'onDraft'> {
+export function useChatDrafts(taskId: string, detail: ChatRecords | undefined, drafts: Drafts | undefined): Pick<ChatHost, 'draft' | 'onDraft'> {
   const [begun, setBegun] = useState<Record<string, string>>({});
   const stored = (chatId: string) => chatId === taskId || Boolean(detail?.chats.some((chat) => chat.id === chatId));
   return {
@@ -44,7 +62,7 @@ export function useChatDrafts(taskId: string, detail: TaskDetailSnapshot | undef
 export function localChatHost(input: {
   client: HostClient;
   taskId: string;
-  detail: TaskDetailSnapshot | undefined;
+  detail: ChatRecords | undefined;
   drafts: Pick<ChatHost, 'draft' | 'onDraft'>;
   agents: ChatHost['agents'];
   warm(): void;
@@ -118,12 +136,14 @@ export function localChatHost(input: {
 export function hubChatHost(input: {
   client: HubHostClient;
   taskId: string;
-  detail: TaskDetailSnapshot | undefined;
+  detail: ChatRecords | undefined;
   driving: boolean;
   drafts: Pick<ChatHost, 'draft' | 'onDraft'>;
   agents: ChatHost['agents'];
   away?: string;
   answersWith?: string;
+  kept?: Pick<ChatHost, 'keeps' | 'kept' | 'onDismissKept'>;
+  mayChange?: ChatHost['mayChange'];
   /** The driver's choice of agent and model as the runner takes it. */
   choice(settings: AgentExecutionSettings | undefined): TaskModelChoice | undefined;
   warm(): void;
@@ -193,7 +213,7 @@ export function hubChatHost(input: {
   return {
     taskId, writing, ...input.drafts, ...(input.agents ? { agents: input.agents } : {}),
     ...(input.away ? { away: input.away } : {}), ...(input.answersWith ? { answersWith: input.answersWith } : {}),
-    mainIsRead: !driving,
+    ...(driving ? {} : { mainIsRead: true }), ...input.kept, ...(input.mayChange ? { mayChange: input.mayChange } : {}),
     update: async ({ settings: _settings, fresh: _fresh, ...change }) => {
       await command('updateChat', () => remote.updateChat({ taskId, ...change }));
       if (change.draft === undefined) await input.refresh();
@@ -223,7 +243,7 @@ export function useStableChatHost(latest: ChatHost | undefined): ChatHost | unde
   const shape = latest ? shapeOf(latest) : '';
   return useMemo(() => (current.current ? facade(() => current.current as unknown as Bag, current.current as unknown as Bag) as unknown as ChatHost : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shape, latest?.taskId, latest?.agents, latest?.away, latest?.answersWith]);
+    [shape, latest?.taskId, latest?.agents, latest?.away, latest?.answersWith, latest?.keeps, latest?.kept]);
 }
 
 type Bag = Record<string, unknown>;

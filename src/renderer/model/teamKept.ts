@@ -34,8 +34,7 @@ const field = (command: KeptSource, key: string): string | undefined => {
 
 /** The words a command carries to the agent, where it is a message the queue shows. */
 function messageText(command: KeptSource): string | undefined {
-  if (command.op !== 'queueTaskInstruction' && command.op !== 'continueRun') return undefined;
-  return field(command, 'instruction');
+  return command.op === 'sendChatMessage' && field(command, 'side') === undefined ? field(command, 'text') : undefined;
 }
 
 /** A command the hub kept, once however often it said so. */
@@ -75,56 +74,22 @@ export function keptMessages(kept: KeptCommands): KeptMessage[] {
   ];
 }
 
-/** What a change to a queued message is: an edit, or, without words, its removal. */
-function queueChange(command: KeptSource): 'edit' | 'withdraw' | 'send' | undefined {
-  if (command.op === 'sendTaskInstruction') return 'send';
-  if (command.op !== 'editTaskInstruction') return undefined;
-  return field(command, 'instruction') === undefined ? 'withdraw' : 'edit';
-}
-
-const CHANGES = {
-  edit: 'Edit waits for the runner',
-  withdraw: 'Removal waits for the runner',
-  send: 'Send waits for the runner'
-} as const;
-
-/** By queued message: what waits for the runner to reach it, which holds the message's controls. */
-export function keptChanges(kept: KeptCommands): Record<string, string> {
-  const changes: Record<string, string> = {};
-  for (const command of kept.waiting) {
-    const messageId = field(command, 'id');
-    const change = queueChange(command);
-    if (messageId && change) changes[messageId] = CHANGES[change];
-  }
-  return changes;
-}
-
-/**
- * What waits for the runner with nothing else on screen to show it: a Continue without words, which
- * the hub keeps for the runner. A live step the runner took before it went away says so where it was
- * taken, that whether it was done is not known yet, so none is said here as waiting.
- */
-export function keptNote(kept: KeptCommands, runner: string): string | undefined {
-  return kept.waiting.some((command) => command.op === 'continueRun' && !messageText(command)) ? `Continue sends when ${runner} is back.` : undefined;
-}
-
 const ACTIONS: Readonly<Record<string, string>> = {
-  continueRun: 'Continue',
+  stopChat: 'Stop',
   cancelRun: 'Stop',
-  retryRun: 'Retry',
+  editChatMessage: 'Your change to a waiting message',
+  resumeChat: 'Resume',
+  goBackInChat: 'Going back',
   respondToInteraction: 'Your answer',
   startApplicationPreview: 'Starting the preview',
   approveApplicationPreview: 'Your approval',
-  stopApplicationPreview: 'Stopping the preview',
-  sendTaskInstruction: 'Sending a queued message'
+  stopApplicationPreview: 'Stopping the preview'
 };
 
 /** Why the last kept action other than a message was not done, naming the action. */
 export function keptFailure(kept: KeptCommands): string | undefined {
   const last = kept.failed.filter(({ command }) => !messageText(command)).at(-1);
   if (!last) return undefined;
-  const change = queueChange(last.command);
-  const action = change === 'edit' ? 'Your change to a queued message' : change === 'withdraw' ? 'Removing a queued message'
-    : Object.hasOwn(ACTIONS, last.command.op) ? ACTIONS[last.command.op] : 'Your last action';
+  const action = Object.hasOwn(ACTIONS, last.command.op) ? ACTIONS[last.command.op] : 'Your last action';
   return `${action}: ${last.error.charAt(0).toLowerCase()}${last.error.slice(1)}`;
 }

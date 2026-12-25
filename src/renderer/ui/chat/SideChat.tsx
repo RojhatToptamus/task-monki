@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown, X } from 'lucide-react';
-import type { AskSubject, TaskDetailSnapshot } from '../../../shared/contracts';
+import type { AskSubject } from '../../../shared/contracts';
+import type { ChatRecords } from '../../model/chat/chatThread';
 import { isTurnUnderWay } from '../../../shared/chat';
 import { askSubjectLabel, type AskSubjectNames } from '../../model/sideQuestions';
 import { ActionMenu } from '../ActionMenu';
@@ -16,7 +17,7 @@ import { ChatView, type ChatViewHandle } from './ChatView';
  * files, so nobody waits for anybody. A task can have several; the head's menu goes between them.
  */
 export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, onClose, docked, returnFocusRef, focusToken, subject, onSubjectChange, subjectNames, answerStep, above, empty }: {
-  detail: TaskDetailSnapshot;
+  detail: ChatRecords;
   host: ChatHost;
   chatId: string;
   kind?: 'SIDE' | 'PREVIEW';
