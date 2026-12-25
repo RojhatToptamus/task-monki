@@ -60,7 +60,7 @@ export const CHATS_OPERATIONS = {
     parse: object('the request'),
     remote: { access: 'drive', delivery: 'live' }
   }),
-  /** The chat's own words that are not sent, its choice of agent, its name and what was seen of it. */
+  /** The chat's own words that are not sent, its choice of agent, its name and what was seen of it: a main chat's by its driver, a side chat's by its asker. */
   updateChat: command<UpdateChatRequest, void, RemoteUpdateChatInput>({
     parse: object('the request'),
     remote: { access: 'readCode', delivery: 'live' }

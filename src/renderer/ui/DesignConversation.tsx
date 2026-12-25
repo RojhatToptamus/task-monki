@@ -321,4 +321,3 @@ function useDesignDraft(props: DesignConversationProps, onError: (error: string 
 function signature(body: string, references: readonly string[], files: string | undefined): string {
   return JSON.stringify([body, references, files ?? null]);
 }
-

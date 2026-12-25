@@ -105,6 +105,8 @@ export interface AgentTestWorkflowReport {
     processWasObserved: boolean;
     processJoined: boolean;
     protocolMethods: string[];
+    /** Said before anything else in the provider's log, of which the report keeps only the end. */
+    networkGuardInstalled: boolean;
     providerLogTail: string;
   };
   scenarios: AgentTestScenarioReport[];
@@ -1703,6 +1705,7 @@ async function collectRuntimeReport(
     processIds,
     processWasObserved: processIds.length > 0,
     protocolMethods,
+    networkGuardInstalled: providerLog.includes('"event":"network-guard-installed"'),
     providerLogTail: boundedTail(providerLog, MAX_DIAGNOSTIC_TAIL)
   };
 }
@@ -1761,10 +1764,7 @@ function assertWorkflowProof(
   }
   assert(runtime.serverCount === 1, 'The workflow did not retain exactly one ACP server.');
   assert(runtime.providerStartCount === 1, 'The ACP provider process restarted unexpectedly.');
-  assert(
-    runtime.providerLogTail.includes('"event":"network-guard-installed"'),
-    'Deterministic ACP network guard was not observed.'
-  );
+  assert(runtime.networkGuardInstalled, 'Deterministic ACP network guard was not observed.');
   assert(runtime.processWasObserved, 'No provider child process was observed.');
   assert(source.clean && source.unchanged, 'The source repository was modified.');
   assert(source.localRemoteHead === source.initialHead, 'The local bare remote changed unexpectedly.');

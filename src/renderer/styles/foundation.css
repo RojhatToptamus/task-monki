@@ -58,7 +58,6 @@
   /* A chat: its reading column, the list of chats, and the side chat beside it. */
   --w-read: 640px;
   --w-chats: 248px;
-  --w-side: 360px;
   /* A person's words stand on this ground: a step from the sheet in both modes. */
   --bubble: var(--field);
   --w-bone-short: 6em;

@@ -5,7 +5,7 @@ import {
   clientToolContent,
   safeClientToolFailure
 } from './ClientToolContract';
-import { clientToolSetForMode, DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS } from './ClientToolSets';
+import { CHAT_CLIENT_TOOLS, clientToolSetForMode, DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS } from './ClientToolSets';
 
 describe('ClientToolContract', () => {
   it('maps bounded text and PNG bytes to native MCP content', () => {
@@ -35,8 +35,10 @@ describe('ClientToolContract', () => {
   it('grants each agent mode only its own tool set', () => {
     expect(clientToolSetForMode('DESIGN')).toBe(DESIGN_CLIENT_TOOLS);
     expect(clientToolSetForMode('PREVIEW')).toBe(PREVIEW_CLIENT_TOOLS);
-    expect(clientToolSetForMode('IMPLEMENTATION')).toBeUndefined();
+    for (const mode of ['IMPLEMENTATION', 'FOLLOW_UP', 'ANALYSIS'] as const) expect(clientToolSetForMode(mode)).toBe(CHAT_CLIENT_TOOLS);
+    // What only answers or judges reaches no other chat.
+    for (const mode of ['SIDE_QUESTION', 'REVIEW', 'SUBAGENT'] as const) expect(clientToolSetForMode(mode)).toBeUndefined();
     expect(PREVIEW_CLIENT_TOOLS.tools).toEqual(['inspect_preview', 'propose_preview_configuration']);
-    expect(new Set([DESIGN_CLIENT_TOOLS.mcpServerName, PREVIEW_CLIENT_TOOLS.mcpServerName]).size).toBe(2);
+    expect(new Set([DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS, CHAT_CLIENT_TOOLS].map((set) => set.mcpServerName)).size).toBe(3);
   });
 });

@@ -434,7 +434,7 @@ describe('Import existing work', () => {
     expect(s.agent.startedTurns.at(-1)!.prompt).toBe(instruction);
     expect((await session(run.sessionId)).standingRules).toContain("user's original imported checkout");
     await s.transitionRun(run.id, { status: 'FAILED', terminalReason: 'Provider stopped.' });
-    await expect(s.service.startReview({ taskId: task.id })).rejects.toThrow('did not finish');
+    await expect(s.service.startReview({ taskId: task.id })).rejects.toThrow('Move the task to Review first.');
     const next = await sendTurn(s.service, { taskId: task.id, text: 'Add the missing boundary test.' });
     expect(next.sessionId).toBe(run.sessionId);
     expect(s.agent.startedTurns.at(-1)!.prompt).toBe('Add the missing boundary test.');

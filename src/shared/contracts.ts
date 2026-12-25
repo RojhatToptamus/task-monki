@@ -1625,4 +1625,3 @@ export function createInitialProjection(now: string): StatusProjection {
     updatedAt: now
   };
 }
-

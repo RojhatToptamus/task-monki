@@ -24,4 +24,3 @@ export function rememberModel(choice: ModelChoice): void {
     // Without storage the list simply has no recent models.
   }
 }
-

@@ -2174,7 +2174,7 @@ base to that code, so a worktree that moved since keeps one set of line numbers.
   reads as new again once its change changes.
 
 **Side panels.** A side chat (on Overview, Agent and Review, and on the Chats page)
-and the Preview's chat (on Preview) are their own sheet beside the page, `--w-side`
+and the Preview's chat (on Preview) are their own sheet beside the page, 380px
 wide by default and resizable from 320 to 560. One button opens and closes the
 panel: at the right end of the tab bar, or of the title bar on the Chats page. The
 panel stays a separate sheet in every window that can hold it. A narrow window

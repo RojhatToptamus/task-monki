@@ -101,7 +101,7 @@ describe('HostDispatcher', () => {
   });
 
   it('pages the owner\'s task detail as a hub reader\'s: the newest runs first, and earlier ones before a run', async () => {
-    const runs = Array.from({ length: 7 }, (_, index) => ({ id: `0000000${index}-0000-4000-8000-000000000000`, sessionId: 'session-1', startedAt: `2026-10-30T00:00:0${index}.000Z` }));
+    const runs = Array.from({ length: 14 }, (_, index) => String(index).padStart(2, '0')).map((number) => ({ id: `000000${number}-0000-4000-8000-000000000000`, sessionId: 'session-1', startedAt: `2026-10-30T00:00:${number}.000Z` }));
     const none: never[] = [];
     const snapshot = {
       task: { id: taskId, currentIterationId: 'iteration-1' }, runs, chats: none, chatMessages: none, chatDrafts: {}, agentSessions: [{ id: 'session-1' }], agentItems: none,
@@ -113,7 +113,7 @@ describe('HostDispatcher', () => {
     const service = { getTaskDetail: vi.fn(async () => snapshot) } as unknown as TaskManagerService;
     const dispatcher = ready(service);
     const latest = await dispatcher.call('getTaskDetail', { taskId }, 'renderer') as { kind: string; paging: { includedRuns: number; olderBeforeRunId: string | null } };
-    expect(latest).toMatchObject({ kind: 'FULL', paging: { totalRuns: 7, includedRuns: 5, olderBeforeRunId: runs[2]!.id } });
+    expect(latest).toMatchObject({ kind: 'FULL', paging: { totalRuns: 14, includedRuns: 12, olderBeforeRunId: runs[2]!.id } });
     const earlier = await dispatcher.call('getTaskDetail', { taskId, beforeRunId: runs[2]!.id }, 'renderer');
     expect(earlier).toMatchObject({ kind: 'FULL', paging: { includedRuns: 2, olderBeforeRunId: null } });
   });

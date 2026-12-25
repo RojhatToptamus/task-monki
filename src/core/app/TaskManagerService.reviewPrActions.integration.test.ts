@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 describe('TaskManagerService review and PR action coordination', () => {
-  it('rejects review for a failed implementation and keeps retry recovery in progress', async () => {
+  it('reviews what a failed turn left only once the person moved the task to Review', async () => {
     const scenario = await createTaskMonkiScenario({
       name: 'task-monki-failed-run-review-guard'
     });
@@ -30,6 +30,7 @@ describe('TaskManagerService review and PR action coordination', () => {
     });
     await prepareTestWorktree(scenario.service, task.id);
     const run = await sendTurn(scenario.service, { taskId: task.id });
+    await scenario.editWorktree(task.id);
 
     await scenario.transitionRun(run.id, {
       status: 'FAILED',
@@ -38,11 +39,14 @@ describe('TaskManagerService review and PR action coordination', () => {
 
     await expect(
       scenario.service.startReview({ taskId: task.id, runId: run.id })
-    ).rejects.toThrow(
-      'The last run did not finish. Continue or retry it first.'
-    );
+    ).rejects.toThrow('Move the task to Review first.');
     expect((await scenario.store.getTask(task.id))?.workflowPhase).toBe('IN_PROGRESS');
     expect(scenario.agent.startedReviews).toHaveLength(0);
+
+    await scenario.service.refreshEvidence({ taskId: task.id });
+    await scenario.service.transitionTask({ taskId: task.id, toPhase: 'REVIEW' });
+    await scenario.service.startReview({ taskId: task.id, runId: run.id });
+    expect(scenario.agent.startedReviews).toHaveLength(1);
   });
 
   it('starts a review on a task whose own pull request is open, and leaves it In review', async () => {
