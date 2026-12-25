@@ -25,6 +25,7 @@ import {
   type GitLabDiscussion,
   type GitLabReviewer
 } from './GitLabPullRequestFeedback';
+import { UserFacingError } from '../../shared/userFacingError';
 
 interface GitLabMergeRequest {
   iid?: number;
@@ -115,18 +116,18 @@ export class GitLabService implements PullRequestDelivery {
       repository: project, endpoint: `projects/${gitLabProject(project.path)}/merge_requests?${query}`, subject: project.path
     });
     if (!Array.isArray(rows)) throw new RemoteWorkError('FAILED', 'GitLab returned an invalid merge request list.');
-    if (rows.length >= 10) throw new Error('The merge request lookup is incomplete. Inspect the branch on GitLab.');
+    if (rows.length >= 10) throw new UserFacingError('The merge request lookup is incomplete. Inspect the branch on GitLab.');
     // The task branch in the project itself, never from a fork.
     const matches = (rows as GitLabMergeRequest[]).filter((row) =>
       row.source_branch === worktree.branchName && row.source_project_id === row.target_project_id);
-    if (matches.length > 1) throw new Error('Multiple merge requests match this branch. Inspect the branch on GitLab.');
+    if (matches.length > 1) throw new UserFacingError('Multiple merge requests match this branch. Inspect the branch on GitLab.');
     return matches[0]?.iid ? this.viewPullRequest(worktree, matches[0].iid, { ...target, repository: project }) : undefined;
   }
 
   async viewPullRequest(worktree: WorktreeRecord, selector: string | number, target?: DeliveryTarget, options: { feedback?: boolean } = {}): Promise<PullRequestSync> {
     const project = target?.repository ?? await this.requireProject(worktree);
     const iid = typeof selector === 'number' ? selector : Number(/\/-\/merge_requests\/(\d+)/u.exec(selector)?.[1]);
-    if (!Number.isSafeInteger(iid) || iid < 1) throw new Error('The merge request is not recorded.');
+    if (!Number.isSafeInteger(iid) || iid < 1) throw new UserFacingError('The merge request is not recorded.');
     const base = `projects/${gitLabProject(project.path)}/merge_requests/${iid}`;
     // Each read but the pipeline's jobs runs beside the merge request's; one that fails leaves its part unread.
     const approvalsRead = this.api.request<GitLabApprovals>({ repository: project, endpoint: `${base}/approvals` }).catch(() => undefined);
@@ -189,12 +190,12 @@ export class GitLabService implements PullRequestDelivery {
   async pullRequestBase(worktree: WorktreeRecord, requestedBranch?: string): Promise<string> {
     if (worktree.ownership !== 'EXTERNAL') return requestedBranch ?? worktree.baseRef ?? 'main';
     const project = await gitLabRemote(worktree.worktreePath);
-    if (!project) throw new Error('No GitLab remote was found.');
+    if (!project) throw new UserFacingError('No GitLab remote was found.');
     const branch = await externalTargetBranch(worktree, requestedBranch, project.remoteName, 'merge request');
     const found = await this.api.request<{ name?: string }>({
       repository: project, endpoint: `projects/${gitLabProject(project.path)}/repository/branches/${encodeURIComponent(branch)}`, subject: project.path
     });
-    if (found.name !== branch) throw new Error('GitLab did not confirm the selected target branch.');
+    if (found.name !== branch) throw new UserFacingError('GitLab did not confirm the selected target branch.');
     return branch;
   }
 
@@ -245,10 +246,10 @@ export class GitLabService implements PullRequestDelivery {
   private async mergeRefusal(error: unknown, project: RemoteRepositoryRef): Promise<Error> {
     if (error instanceof RemoteWorkError && error.code === 'SIGNED_OUT') {
       const signedIn = await this.api.request({ repository: project, endpoint: 'user' }).then(() => true, () => false);
-      return signedIn ? new Error(GITLAB_MERGE_NOT_ALLOWED) : error;
+      return signedIn ? new UserFacingError(GITLAB_MERGE_NOT_ALLOWED) : error;
     }
     if (error instanceof RemoteWorkError && error.code !== 'FAILED') return error;
-    return new Error(gitLabMergeFailure(error instanceof Error ? error.message : String(error)));
+    return new UserFacingError(gitLabMergeFailure(error instanceof Error ? error.message : String(error)));
   }
 
   async replyToDiscussion(worktree: WorktreeRecord, address: PullRequestAddress, discussionId: string, body: string): Promise<void> {
@@ -290,18 +291,18 @@ export class GitLabService implements PullRequestDelivery {
 
   private async requireProject(worktree: WorktreeRecord): Promise<RemoteRepositoryRef> {
     const project = await detectGitLabProject(worktree.worktreePath);
-    if (!project) throw new Error('No GitLab remote was found.');
+    if (!project) throw new UserFacingError('No GitLab remote was found.');
     return project;
   }
 }
 
 /** The project and API path of the merge request a task recorded. */
 function recordedMergeRequest(address: PullRequestAddress): { project: RemoteRepositoryRef; base: string } {
-  if (!Number.isSafeInteger(address.number) || address.number < 1) throw new Error('The merge request is not recorded.');
+  if (!Number.isSafeInteger(address.number) || address.number < 1) throw new UserFacingError('The merge request is not recorded.');
   // The recorded merge request names its project, as on GitHub: a remote added since does not move it.
   const recorded = parseRemoteWorkReference(address.url);
   if (!recorded?.repository || recorded.kind !== 'PULL_REQUEST' || recorded.number !== address.number) {
-    throw new Error('The merge request is not recorded.');
+    throw new UserFacingError('The merge request is not recorded.');
   }
   const project = recorded.repository;
   return { project, base: `projects/${gitLabProject(project.path)}/merge_requests/${address.number}` };

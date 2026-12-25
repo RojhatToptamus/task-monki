@@ -10,8 +10,9 @@ export interface AgentSourceState {
 
 /**
  * What an agent runs on, as its row says it: the chosen source by a short name ("ChatGPT
- * Plus", "API key", "Team account"), the person's own on a runner as theirs ("Your Claude Max"), the
- * chosen source that does not run ("API key not connected"), or that nothing is chosen. The team pays under one name, whichever credential it is.
+ * Plus", "API key", "Team account"), the person's own on a runner as theirs ("Your Claude Max"), or
+ * "Not connected", the same for every agent: the open row says which way it runs on. The team pays
+ * under one name, whichever credential it is.
  */
 export function agentSourceState(chosen: ConnectionSummary | undefined, agent: DeclaredAgent, download?: ProgramDownload): AgentSourceState {
   if (download?.percent !== undefined) return { text: `Downloading, ${download.percent}%` };
@@ -29,6 +30,5 @@ export function agentSourceState(chosen: ConnectionSummary | undefined, agent: D
   // A sign-in ends with the download it waited for, as the row's line says: its own end is read a moment later.
   if (chosen.state === 'connecting' && !download) return { text: 'Signing in…' };
   if (chosen.state === 'revoked' && !chosen.error) return { text: 'Signing out…' };
-  // Which source is chosen, and that it does not run: never a bare state beside another that does.
-  return { text: `${sourceName(chosen, agent)} not connected`, tone: 'waiting' };
+  return { text: 'Not connected', tone: 'waiting' };
 }

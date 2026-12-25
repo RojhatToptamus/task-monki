@@ -40,6 +40,7 @@ import { runnerAwayWords } from '../model/team';
 import type { taskDetailRecords } from '../model/taskDetailRecords';
 import { FILES_GONE, commandRejection, firstTurnChoice } from '../model/teamDriving';
 import { PrepareWorktreeModal, RecoverWorktreeModal } from './AppOverlays';
+import { failureMessage, failureNotice } from './ErrorDetail';
 import { useNotify } from './NotifyContext';
 import { hubPreviewAgentConversation, previewAgentConversation, type PreviewAgentSource } from './previewAgentBindings';
 import type { TaskDetailProps, TaskDriveActions } from './TaskDetail';
@@ -106,7 +107,7 @@ export type TaskActions = Partial<TaskDetailProps> & Pick<TaskDetailProps, 'agen
 function refusal(caught: unknown, op: OperationName, carriedFiles = false): Error {
   const runner = caught instanceof HostRequestError && caught.status === undefined;
   const words = runner && carriedFiles && caught.code === 'NOT_FOUND' ? FILES_GONE : runner ? commandRejection(caught.code, op, caught.condition) : undefined;
-  return new Error(words ?? (caught instanceof Error ? caught.message : 'That did not reach the runner.'), { cause: caught });
+  return new Error(words ?? failureMessage(caught, 'That did not reach the runner.'), { cause: caught });
 }
 
 /** A refusal that says the runner is away, so what waited for it waits on. */
@@ -191,7 +192,8 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
    * the control that took it (DESIGN.md 6.5). With no host to answer, the engine's screen says it.
    */
   const reportActionError = (caught: unknown, fallback: string) => {
-    if (!isHostOffline(caught)) notify(caught instanceof Error ? caught.message : fallback, 'error');
+    const { message, action } = failureNotice(caught, fallback);
+    if (!isHostOffline(caught)) notify(message, 'error', action);
   };
   /**
    * The task read again, which ends the step: what it changed shows there. The lists that show the task
@@ -361,7 +363,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
       await askAfterMovedBase(pendingPreparation.inspection.taskId, selectedBase, result, pendingPreparation.returnFocus);
     } catch (caught) {
       if (generation === preparation.current.generation) {
-        setWorktreePreparation({ ...pendingPreparation, busy: false, error: caught instanceof Error ? caught.message : 'Could not prepare the worktree.' });
+        setWorktreePreparation({ ...pendingPreparation, busy: false, error: failureMessage(caught, 'Could not prepare the worktree.') });
       }
     } finally {
       if (generation === preparation.current.generation) preparation.current.submitting = false;

@@ -36,6 +36,7 @@ import type { AppEventBus } from '../runner/AppEventBus';
 import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
 import { parseReviewedDiff, reviewedDiffExcerpt } from '../review/ReviewedDiff';
 import { runReplyText } from '../agent/runReply';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export interface SideQuestionCoordinatorOptions {
   store: Pick<SqliteTaskStore, 'getTaskDetail' | 'getRun' | 'updateTaskInstructions'>;
@@ -118,7 +119,7 @@ export class SideQuestionCoordinator {
       if (subject?.kind === 'STAGE') await this.stageSubject(detail, subject);
       if (subject?.kind === 'THREAD') await this.threadSubject(detail, subject);
       if (detail.runs.some((run) => run.mode === 'SIDE_QUESTION' && ACTIVE_AGENT_RUN_STATUSES.has(run.status))) {
-        throw new Error('Wait for the current answer to finish, or stop it.');
+        throw new UserFacingError('Wait for the current answer to finish, or stop it.');
       }
       const settings = this.options.questionSettings(detail, choice);
       this.options.assertRuntimeEnabled(settings.runtimeId ?? task.runtimeId);
@@ -128,7 +129,7 @@ export class SideQuestionCoordinator {
       const record = await this.update(task.id, (records) => {
         if (existing) {
           const current = records.find((item) => item.id === existing.id);
-          if (current?.status !== 'FAILED') throw new Error('The question is no longer waiting to send.');
+          if (current?.status !== 'FAILED') throw new UserFacingError('The question is no longer waiting to send.');
           return Object.assign(current, {
             status: 'SENDING',
             detail: undefined,
@@ -139,7 +140,7 @@ export class SideQuestionCoordinator {
         }
         if (records.some((item) => item.id === messageId)) throw new Error('Message already exists.');
         if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) {
-          throw new Error('This task holds no more messages. Start a new task.');
+          throw new UserFacingError('This task holds no more messages. Start a new task.');
         }
         const at = now();
         const question: TaskInstruction = {
@@ -272,9 +273,9 @@ export class SideQuestionCoordinator {
   ): Promise<RunRecord> {
     const { iteration, worktree } = questionWorktree(detail);
     const record = detail.taskInstructions.find((item) => item.id === target.record.id);
-    if (record?.status !== 'SENDING') throw new Error('The question is no longer waiting to send.');
+    if (record?.status !== 'SENDING') throw new UserFacingError('The question is no longer waiting to send.');
     if (record.iterationId !== iteration.id || record.worktreeId !== worktree.id) {
-      throw new Error('The files changed. Ask again.');
+      throw new UserFacingError('The files changed. Ask again.');
     }
     const prompt = buildSideQuestionPrompt(await this.promptContext(detail, record, snapshot));
     if (snapshot) {
@@ -403,7 +404,7 @@ export class SideQuestionCoordinator {
   private async stageSubject(detail: TaskDetailSnapshot, subject: Extract<AskSubject, { kind: 'STAGE' }>) {
     const stored = detail.task.projection.agentReview?.walkthrough;
     if (stored?.status !== 'STORED' || stored.reviewRunId !== subject.reviewRunId) {
-      throw new Error('This walkthrough is no longer the task’s.');
+      throw new UserFacingError('This walkthrough is no longer the task’s.');
     }
     const text = await this.options.readArtifact(stored.artifactId).catch(() => '');
     const walkthrough = parseReviewWalkthrough(text, stored.reviewRunId);
@@ -422,7 +423,7 @@ export class SideQuestionCoordinator {
     const text = rollup?.feedback ? await this.options.readArtifact(rollup.feedback.artifactId).catch(() => '') : '';
     const feedback = number === undefined ? undefined : parsePullRequestFeedback(text, number);
     const discussion = feedback?.discussions.find((candidate) => candidate.id === subject.discussionId);
-    if (!feedback || !discussion) throw new Error('This discussion is no longer part of the pull request.');
+    if (!feedback || !discussion) throw new UserFacingError('This discussion is no longer part of the pull request.');
     return { feedback, discussion };
   }
 
@@ -491,10 +492,10 @@ function questionWorktree(detail: TaskDetailSnapshot) {
   const iteration = detail.iterations.find((candidate) => candidate.id === task.currentIterationId);
   const worktree = detail.worktrees.find((candidate) => candidate.id === task.currentWorktreeId);
   if (!iteration || !worktree || worktree.iterationId !== iteration.id) {
-    throw new Error('Prepare the worktree first.');
+    throw new UserFacingError('Prepare the worktree first.');
   }
   if (worktree.status !== 'PRESENT') {
-    throw new Error(worktree.error ?? 'Restore the worktree first.');
+    throw new UserFacingError(worktree.error ?? 'Restore the worktree first.');
   }
   return { iteration, worktree };
 }
@@ -521,13 +522,13 @@ const MODEL_CHOICE_FIELD_MAX_LENGTH = 200;
 /** A chosen runtime and model, checked for shape; whether they can run is the runtime's to say. */
 function modelChoice(value: unknown): SideQuestionModelChoice | undefined {
   if (value === undefined) return undefined;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Choose a valid model to ask.');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new UserFacingError('Choose a valid model to ask.');
   const record = value as Record<string, unknown>;
   const field = (key: string, required: boolean): string | undefined => {
     const item = record[key];
     if (item === undefined && !required) return undefined;
     if (typeof item !== 'string' || !item.trim() || item.length > MODEL_CHOICE_FIELD_MAX_LENGTH) {
-      throw new Error('Choose a valid model to ask.');
+      throw new UserFacingError('Choose a valid model to ask.');
     }
     return item.trim();
   };
@@ -542,7 +543,7 @@ function modelChoice(value: unknown): SideQuestionModelChoice | undefined {
 
 function questionText(text: unknown): string {
   if (typeof text !== 'string' || !text.trim() || text.length > TASK_INSTRUCTION_MAX_LENGTH) {
-    throw new Error(`Write a question of at most ${TASK_INSTRUCTION_MAX_LENGTH.toLocaleString()} characters.`);
+    throw new UserFacingError(`Write a question of at most ${TASK_INSTRUCTION_MAX_LENGTH.toLocaleString()} characters.`);
   }
   return text.trim();
 }
@@ -565,7 +566,7 @@ function reviewContext(detail: TaskDetailSnapshot): Pick<SideQuestionPromptConte
 function findingSubject(detail: TaskDetailSnapshot, subject: Extract<AskSubject, { kind: 'FINDING' }>) {
   const gate = detail.task.projection.agentReview;
   if (!gate?.runId || gate.runId !== subject.reviewRunId) {
-    throw new Error('This finding is no longer part of the task’s current review.');
+    throw new UserFacingError('This finding is no longer part of the task’s current review.');
   }
   const finding = effectiveReviewFindings(gate.result, gate.findingDecisions ?? [])
     .find((candidate) => candidate.id === subject.findingId);

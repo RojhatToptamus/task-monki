@@ -7,6 +7,7 @@ import {
 } from '../../connections/ConnectionStore';
 import type { ConnectionErrorCode } from '../../../shared/connections';
 import type { AppDatabase, SqlRowValue } from './AppDatabase';
+import { UserFacingError } from '../../../shared/userFacingError';
 
 interface ConnectionRow {
   [column: string]: SqlRowValue;
@@ -80,7 +81,7 @@ export class SqliteConnectionStore implements ConnectionStore {
   update(id: string, expectedRevision: number, patch: ConnectionPatch): Promise<StoredConnection> {
     return this.database.write((transaction) => {
       const row = transaction.get<ConnectionRow>(`SELECT ${COLUMNS} FROM provider_connections WHERE id = ?`, [id]);
-      if (!row) throw new Error('That connection no longer exists.');
+      if (!row) throw new UserFacingError('That connection no longer exists.');
       const current = fromRow(row);
       if (current.recordRevision !== expectedRevision) throw new Error('The connection changed before it could be updated.');
       const next = applyConnectionPatch(current, patch, this.now());

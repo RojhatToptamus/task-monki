@@ -1,6 +1,7 @@
 import type { RepositoryPreflight, WorktreeBaseOption } from '../../shared/contracts';
 import fs from 'node:fs/promises';
 import { git } from '../git/gitCli';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export async function validateRepositoryPath(repositoryPath: string): Promise<RepositoryPreflight> {
   const checkedAt = new Date().toISOString();
@@ -44,15 +45,19 @@ export async function validateRepositoryPath(repositoryPath: string): Promise<Re
   }
 }
 
+/** Refuses a folder Git could not read as a repository, with Git's words behind the refusal. */
+export function requireValidRepository(preflight: RepositoryPreflight): void {
+  if (preflight.status === 'VALID') return;
+  if (preflight.status === 'MISSING') throw new UserFacingError('The folder was moved or deleted.');
+  throw new UserFacingError('Git could not read this folder as a repository.', { detail: preflight.error });
+}
+
 export async function inspectRepositoryWorktreePreparation(
   repositoryPath: string
 ): Promise<WorktreeBaseOption[]> {
   const preflight = await validateRepositoryPath(repositoryPath);
-  if (preflight.status !== 'VALID' || !preflight.root) {
-    throw new Error(preflight.error ?? 'The folder could not be read.');
-  }
-
-  const root = preflight.root;
+  requireValidRepository(preflight);
+  const root = preflight.root ?? repositoryPath;
   const [headOutput, currentRef, branchOutput] = await Promise.all([
     git(root, ['rev-parse', '--verify', 'HEAD^{commit}']),
     readCurrentBranchRef(root),
@@ -75,7 +80,7 @@ export async function inspectRepositoryWorktreePreparation(
         ...branchOptions
       ];
   if (bases.length === 0) {
-    throw new Error('This repository has no commits yet. Make one first.');
+    throw new UserFacingError('This repository has no commits yet. Make one first.');
   }
 
   return bases;

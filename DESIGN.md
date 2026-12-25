@@ -246,7 +246,10 @@ Copy is held to the same budget as colour. The best label is no label.
 - An error names its real cause, who can resolve it and the one step they
   take, with that step beside it when the person can take it here. Words that
   cover several causes ("could not answer", "did not answer") are for an
-  unknown cause alone, and no internal word reaches an error.
+  unknown cause alone, and no internal word reaches an error. The error's type
+  says who it was written for: a `UserFacingError` reads as written, and any
+  other reads "That did not work.", or the step that failed, with its own words
+  under Details (`src/shared/userFacingError.ts`).
 - A person is named by their name. With none set, the part of their address
   before the @ stands in ("dana"), the whole address in its tooltip; the whole
   address shows only where it is the subject, as in an account's sign-in.

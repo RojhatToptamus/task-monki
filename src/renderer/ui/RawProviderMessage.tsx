@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AgentProtocolMessageReference } from '../../shared/contracts';
 import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
+import { failureMessage } from './ErrorDetail';
 
 export function RawProviderMessage({
   taskId,
@@ -30,7 +31,7 @@ export function RawProviderMessage({
       const record = await ops.readProtocolMessage({ taskId, reference });
       setRaw(prettyJson(record.raw));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not read provider event.');
+      setError(failureMessage(caught, 'Could not read provider event.'));
     } finally {
       setLoading(false);
     }

@@ -22,7 +22,8 @@ import {
 } from '../../model/designs';
 import { creationRequiresUnchangedRetry } from '../../model/taskAttachmentComposer';
 import { createUpdateRefreshScheduler } from '../../model/updateRefreshScheduler';
-import type { NotificationTone } from '../AppOverlays';
+import { failureMessage, failureNotice } from '../ErrorDetail';
+import type { Notify } from '../NotifyContext';
 
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;
 const SELECTED_ACTIVITY_REFRESH_DELAY_MS = 1_000;
@@ -37,7 +38,7 @@ const DESIGN_CANVAS_LOAD_FAILED_NOTICE =
 export function useLocalDesigns({ host, canvas, notify, showing }: {
   host: HostClient;
   canvas: DesignCanvasApi | undefined;
-  notify(message: string, tone?: NotificationTone): void;
+  notify: Notify;
   /** Whether Designs is the page shown now: only then does the canvas's request to open a link count. */
   showing(): boolean;
 }) {
@@ -104,7 +105,7 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
     } catch (caught) {
       if (generation === designListReadGenerationRef.current) {
         const message =
-          caught instanceof Error ? caught.message : 'Could not load Designs.';
+          failureMessage(caught, 'Could not load Designs.');
         setDesignsError(message);
       }
       return undefined;
@@ -169,12 +170,11 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
           generation === designReadGenerationRef.current &&
           selectedDesignIdRef.current === designId
         ) {
-          const message =
-            caught instanceof Error ? caught.message : 'Could not load this Design.';
+          const { message, action } = failureNotice(caught, 'Could not load this Design.');
           if (draftRead) setDesignDetail(undefined);
           setDesignsError(message);
           if (showLoading) {
-            notify(message, 'error');
+            notify(message, 'error', action);
           }
         }
       } finally {
@@ -261,9 +261,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
         applyDesignActionDetail(detail, true);
         void refreshDesignList();
       } catch (caught) {
-        const message =
-          caught instanceof Error ? caught.message : 'Could not create the Design.';
-        notify(message, 'error');
+        const { message, action } = failureNotice(caught, 'Could not create the Design.');
+        notify(message, 'error', action);
         throw caught instanceof Error ? caught : new Error(message);
       }
     },
@@ -312,9 +311,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
         if (!creationRequiresUnchangedRetry(caught) && pendingDesignTurnRef.current === pending) {
           pendingDesignTurnRef.current = undefined;
         }
-        const errorMessage =
-          caught instanceof Error ? caught.message : 'The message could not be sent.';
-        notify(errorMessage, 'error');
+        const { message: errorMessage, action } = failureNotice(caught, 'The message could not be sent.');
+        notify(errorMessage, 'error', action);
         throw caught instanceof Error ? caught : new Error(errorMessage);
       }
     },
@@ -334,8 +332,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
         if (options.relist ?? true) void refreshDesignList();
         return detail;
       } catch (caught) {
-        const message = caught instanceof Error ? caught.message : failure;
-        notify(message, 'error');
+        const { message, action } = failureNotice(caught, failure);
+        notify(message, 'error', action);
         throw caught instanceof Error ? caught : new Error(message);
       }
     },
@@ -368,8 +366,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
       try {
         applyDesignActionDetail(await ops.cancelDesignTurn({ designId, turnId }), false);
       } catch (caught) {
-        const message = caught instanceof Error ? caught.message : 'Could not stop work.';
-        notify(message, 'error');
+        const { message, action } = failureNotice(caught, 'Could not stop work.');
+        notify(message, 'error', action);
         throw caught instanceof Error ? caught : new Error(message);
       }
     },
@@ -393,9 +391,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
             : current
         );
       } catch (caught) {
-        const message =
-          caught instanceof Error ? caught.message : 'Could not load earlier messages.';
-        notify(message, 'error');
+        const { message, action } = failureNotice(caught, 'Could not load earlier messages.');
+        notify(message, 'error', action);
         throw caught instanceof Error ? caught : new Error(message);
       }
     },
@@ -444,7 +441,7 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
         void refreshDesignList();
       } catch (caught) {
         const message =
-          caught instanceof Error ? caught.message : 'The answer could not be sent.';
+          failureMessage(caught, 'The answer could not be sent.');
         throw caught instanceof Error ? caught : new Error(message);
       }
     },
@@ -473,9 +470,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
           throw new Error(result.message ?? 'Could not open the Design folder.');
         }
       } catch (caught) {
-        const message =
-          caught instanceof Error ? caught.message : 'Could not open the Design folder.';
-        notify(message, 'error');
+        const { message, action } = failureNotice(caught, 'Could not open the Design folder.');
+        notify(message, 'error', action);
         throw caught instanceof Error ? caught : new Error(message);
       }
     },
@@ -550,9 +546,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
         notify(result.retainedWorktrees?.length ? `Design deleted. Its files stay at ${result.retainedWorktrees.map((item) => item.path).join(', ')}.` : 'Design deleted.', 'success');
         void refreshDesignList();
       } catch (caught) {
-        const message =
-          caught instanceof Error ? caught.message : 'Could not delete the Design.';
-        notify(message, 'error');
+        const { message, action } = failureNotice(caught, 'Could not delete the Design.');
+        notify(message, 'error', action);
         throw caught instanceof Error ? caught : new Error(message);
       }
     },
@@ -560,10 +555,10 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
   );
   const reportDesignCanvasError = useCallback(
     (caught: unknown, fallback: string) => {
-      const message = caught instanceof Error ? caught.message : fallback;
+      const { message, action } = failureNotice(caught, fallback);
       if (designCanvasErrorRef.current !== message) {
         designCanvasErrorRef.current = message;
-        notify(message, 'error');
+        notify(message, 'error', action);
       }
       return message;
     },

@@ -2,14 +2,15 @@ import { fork } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createPreviewRuntime, PreviewError, type AuthorizationRequest, type Failure, type PreviewRuntime, type RuntimeOptions } from 'previewhost';
+import { PreviewFailure } from './PreviewFailure';
 
 /**
  * The preview host: one Previewhost runtime in a process of its own, which Task Monki drives over
  * that process's IPC channel, so a preview's work never blocks the engine.
  *
  * Values cross as JSON. A function crosses as a callback the other side invokes back, released when
- * the call that carried it settles; an `AbortSignal` crosses as a signal the other side aborts; a
- * `PreviewError` keeps its code. No message names its values in an error or a log: the keystore's
+ * the call that carried it settles; an `AbortSignal` crosses as a signal the other side aborts; the
+ * runtime's `PreviewError` arrives as a `PreviewFailure` with its code. No message names its values in an error or a log: the keystore's
  * password and secrets pass through here.
  */
 export interface PreviewHostChannel {
@@ -63,7 +64,12 @@ class Peer {
   private closed = false;
   readonly ended: Promise<void>;
 
-  constructor(private readonly channel: PreviewHostChannel, private readonly serve: (path: string) => ((...args: unknown[]) => unknown) | undefined) {
+  /** `failed`: the error a failure of the other side becomes on this one. */
+  constructor(
+    private readonly channel: PreviewHostChannel,
+    private readonly serve: (path: string) => ((...args: unknown[]) => unknown) | undefined,
+    private readonly failed: (failure: Failure) => Error
+  ) {
     let end!: () => void;
     this.ended = new Promise((resolve) => { end = resolve; });
     channel.on('message', (message) => void this.receive(message as Wire));
@@ -146,9 +152,7 @@ class Peer {
       const call = this.pending.get(message.id);
       this.pending.delete(message.id);
       if (message.t === 'done') call?.resolve(this.decode(message.value, []));
-      else call?.reject(message.failure
-        ? new PreviewError(message.failure.code, message.failure.message, { requirements: message.failure.requirements, outcome: message.failure.outcome })
-        : new Error(message.message));
+      else call?.reject(message.failure ? this.failed(message.failure) : new Error(message.message));
       return;
     }
     const signals: number[] = [];
@@ -160,7 +164,8 @@ class Peer {
     } catch (error) {
       // Only the error's own words cross: never the call's arguments, which may hold a password.
       const text = error instanceof Error ? error.message : 'The preview host call failed.';
-      if (!this.closed) this.channel.send({ t: 'fail', id: message.id, ...(error instanceof PreviewError ? { failure: error.toJSON() } : {}), message: text } satisfies Wire);
+      const failure = error instanceof PreviewError ? error.toJSON() : error instanceof PreviewFailure ? error.failure : undefined;
+      if (!this.closed) this.channel.send({ t: 'fail', id: message.id, ...(failure ? { failure } : {}), message: text } satisfies Wire);
     } finally {
       for (const signal of signals) this.remoteSignals.delete(signal);
     }
@@ -176,7 +181,7 @@ export async function openPreviewHost(
   options: PreviewHostOptions,
   authorize: NonNullable<RuntimeOptions['authorize']>
 ): Promise<PreviewHost> {
-  const peer = new Peer(channel, () => undefined);
+  const peer = new Peer(channel, () => undefined, (failure) => new PreviewFailure(failure));
   await peer.call(OPEN, [options, authorize], true);
   const call = (path: string) => (...args: unknown[]) => peer.call(path, args);
   const host = Object.fromEntries([...RUNTIME_CALLS, 'approveSecretSetup'].map((path) => [path, call(path)]));
@@ -224,7 +229,7 @@ export function servePreviewHost(channel: PreviewHostChannel, exit: () => void):
     }
     return RUNTIME_CALLS.includes(path) ? (open as unknown as Record<string, (...args: unknown[]) => unknown>)[path]!.bind(open) : undefined;
   };
-  new Peer(channel, serve);
+  new Peer(channel, serve, ({ code, message, requirements, outcome }) => new PreviewError(code, message, { requirements, outcome }));
   // The parent went away: what this host ran stops with it.
   channel.on('exit', () => void (runtime?.close() ?? Promise.resolve()).finally(exit));
 }

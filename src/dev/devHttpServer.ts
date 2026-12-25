@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
-import { PreviewError } from 'previewhost';
 import { TaskCreationRequestError } from '../core/storage/SqliteTaskStore';
 import { ImportPreviewError } from '../core/git/ImportPreview';
+import { PreviewFailure } from '../core/preview/PreviewFailure';
 import { RemoteWorkError } from '../core/remote/RemoteWorkError';
 import { projectAppUpdateEventForClient } from '../host/events';
 import type { Host } from '../host/composeHost';
@@ -12,6 +12,7 @@ import { AttachmentBatchError, AttachmentLimitError } from '../shared/host/attac
 import { decodeBinary, encodeBinary } from '../shared/host/codec';
 import { HOST_ERROR_STATUS, HostError } from '../shared/host/errors';
 import { SECRETS_OPERATIONS } from '../shared/host/operations';
+import { UserFacingError } from '../shared/userFacingError';
 import {
   authorizeDevApiRequest,
   DEFAULT_MAX_JSON_BODY_BYTES,
@@ -254,7 +255,7 @@ function toSafeHttpError(error: unknown): DevApiHttpError | undefined {
     return new DevApiHttpError(error.httpStatus, error.code, error.message);
   }
   // Expired run logs are an ordinary state the Logs view names; the desktop host passes this message through too.
-  if (error instanceof PreviewError && error.code === 'ATTEMPT_EXPIRED') {
+  if (error instanceof PreviewFailure && error.code === 'ATTEMPT_EXPIRED') {
     return new DevApiHttpError(410, error.code, error.message);
   }
   if (
@@ -281,12 +282,12 @@ function toSafeHttpError(error: unknown): DevApiHttpError | undefined {
       'ATTACHMENT_NOT_READ_ONLY',
       'ATTACHMENT_SIZE_MISMATCH',
       'ATTACHMENT_HASH_MISMATCH',
-      'MODEL_DOES_NOT_SUPPORT_IMAGES',
       'ATTACHMENT_READ_ISOLATION_UNAVAILABLE',
       'ATTACHMENTS_REQUIRE_MANAGED_SANDBOX'
     ].includes(error.code)
   ) {
     return new DevApiHttpError(error.code === 'INVALID_ATTACHMENT_DELIVERY' ? 400 : 409, error.code, error.message);
   }
+  if (error instanceof UserFacingError) return new DevApiHttpError(409, 'FAILED', error.message);
   return undefined;
 }

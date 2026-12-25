@@ -151,6 +151,7 @@ import type {
   TaskAgentRuntimeSnapshot,
   TaskRuntimeEventSink
 } from '../agent/AgentRuntimeStore';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export interface CreateTaskStoreInput extends CreateTaskRequest {
   agentProfile?: CustomAgentProfile;
@@ -614,7 +615,6 @@ function isCanonicalStoreTimestamp(value: unknown): value is string {
 }
 
 export type TaskCreationRequestErrorCode =
-  | 'BASE_CHANGED'
   | 'TASK_CREATION_INVALID_REQUEST'
   | 'TASK_CREATION_CONFLICT';
 
@@ -1174,7 +1174,7 @@ export class SqliteTaskStore {
       );
       if (existing) {
         if (existing.status === 'DISCONNECTED') {
-          throw new Error(
+          throw new UserFacingError(
             'Repository is disconnected. Reconnect the existing repository instead.'
           );
         }
@@ -1223,7 +1223,7 @@ export class SqliteTaskStore {
             path.resolve(repository.path) === path.resolve(preflight.root!)
         )
       ) {
-        throw new Error('Repository path is already connected to another repository.');
+        throw new UserFacingError('Repository path is already connected to another repository.');
       }
       const repository: Repository = {
         ...existing,
@@ -2037,7 +2037,7 @@ export class SqliteTaskStore {
       if (input.request.source?.kind === 'EXISTING_REPOSITORY') {
         if (!existingRepository || !isWorkRepository(existingRepository) ||
             existingRepository.status !== 'AVAILABLE' || existingRepository.id !== input.repository.id) {
-          throw new Error('Select an available registered repository.');
+          throw new UserFacingError('Select an available registered repository.');
         }
         repository = existingRepository;
       } else {
@@ -2160,7 +2160,7 @@ export class SqliteTaskStore {
       const task = this.requireDesign(designId);
       if (task.workflowPhase === 'ARCHIVED' || this.state.designTurns.some((turn) =>
         turn.designId === designId && !turn.outcome && turn.runId)) {
-        throw new Error('Stop the current Design update before changing its application.');
+        throw new UserFacingError('Stop the current Design update before changing its application.');
       }
       this.state = { ...this.state, tasks: this.state.tasks.map((item) => item.id === designId
         ? { ...item, designPreviewTarget: clone(target), updatedAt: new Date().toISOString() } : item) };
@@ -2212,7 +2212,7 @@ export class SqliteTaskStore {
       validateDesignSourceActionRequest(input);
       const design = this.requireDesign(input.designId);
       if (isWorkRepository(this.state.repositories.find((item) => item.id === design.repositoryId))) {
-        throw new Error('Use Duplicate from here to continue from a repository Design version.');
+        throw new UserFacingError('Use Duplicate from here to continue from a repository Design version.');
       }
       const sourceRevision = this.requireDesignRevision(
         input.designId,
@@ -2258,9 +2258,9 @@ export class SqliteTaskStore {
       }
       this.assertDesignSourceActionCanStart(design.id);
       const latestRevision = this.latestDesignRevision(design.id);
-      if (!latestRevision) throw new Error('This Design has no ready state to restore.');
+      if (!latestRevision) throw new UserFacingError('This Design has no ready state to restore.');
       if (sourceRevision.id === latestRevision.id) {
-        throw new Error('This is already the current ready state.');
+        throw new UserFacingError('This is already the current ready state.');
       }
       const now = new Date().toISOString();
       const retainedActions = this.state.designSourceActions.filter(
@@ -2353,7 +2353,7 @@ export class SqliteTaskStore {
           (action) => action.kind === 'DUPLICATE' && action.designId === design.id
         )
       ) {
-        throw new Error('Delete the unfinished Design copy before duplicating again.');
+        throw new UserFacingError('Delete the unfinished Design copy before duplicating again.');
       }
 
       const now = new Date().toISOString();
@@ -2499,11 +2499,11 @@ export class SqliteTaskStore {
       if (!task || task.kind !== 'NORMAL') throw new Error('Task not found.');
       await this.refreshAgentRuntimeProjectionInternal();
       if (this.state.runs.some((run) => run.taskId === task.id)) {
-        throw new Error('This task has already run. Send a follow-up instead.');
+        throw new UserFacingError('This task has already run. Send a follow-up instead.');
       }
       // A task opened from an issue or a pull request has a goal without a request of its own, as at creation.
       if (typeof input.prompt !== 'string' || input.prompt.length > 65_536 || (!input.draftOnly && !input.prompt.trim() && !task.remoteSource)) {
-        throw new Error('Enter a prompt of at most 65,536 characters.');
+        throw new UserFacingError('Enter a prompt of at most 65,536 characters.');
       }
       await this.withMessageAttachments(task.id, input.draftOnly ? undefined : input.attachmentDraftId, (addedIds) => {
         const selectedIds = input.attachmentIds ?? task.initialAttachmentIds;
@@ -2525,7 +2525,7 @@ export class SqliteTaskStore {
   async saveTaskAgentDraft(taskId: string, text?: string, attachmentDraftId?: string | null): Promise<void> {
     return this.serializeMutation(async () => {
       await this.init();
-      if (text !== undefined && (typeof text !== 'string' || text.length > 65_536)) throw new Error('Instruction is too long.');
+      if (text !== undefined && (typeof text !== 'string' || text.length > 65_536)) throw new UserFacingError('Instruction is too long.');
       if (attachmentDraftId) await this.attachmentFiles.listDraft(attachmentDraftId);
       const task = this.state.tasks.find((record) => record.id === taskId);
       if (!task || task.kind !== 'NORMAL') throw new Error('Task not found.');
@@ -2613,7 +2613,7 @@ export class SqliteTaskStore {
     const selected = new Set(ids);
     const byteCount = this.state.attachments.reduce((total, file) => total + (selected.has(file.id) ? file.byteCount : 0), 0);
     if (selected.size !== ids.length || ids.length > ATTACHMENT_MAX_COUNT || byteCount > ATTACHMENT_MAX_TOTAL_BYTES) {
-      throw new Error('Select at most 10 distinct files, totaling no more than 20 MB per message.');
+      throw new UserFacingError('Select at most 10 distinct files, totaling no more than 20 MB per message.');
     }
   }
 
@@ -2623,7 +2623,7 @@ export class SqliteTaskStore {
       const design = this.requireDesign(designId);
       const title = titleInput.replace(/\s+/gu, ' ').trim();
       if (!title || title.length > 120) {
-        throw new Error('Design name must contain 1 to 120 characters.');
+        throw new UserFacingError('Design name must contain 1 to 120 characters.');
       }
       if (design.title === title) return clone(design);
       const updated = { ...design, title, updatedAt: new Date().toISOString() };
@@ -2651,7 +2651,7 @@ export class SqliteTaskStore {
             (action.kind === 'DUPLICATE' && action.targetDesignId === design.id)
         )
       ) {
-        throw new Error('Resolve the current Design action before archiving.');
+        throw new UserFacingError('Resolve the current Design action before archiving.');
       }
       const now = new Date().toISOString();
       const updated: Task = {
@@ -2688,7 +2688,7 @@ export class SqliteTaskStore {
         return clone(existing);
       }
       if (design.workflowPhase !== 'READY') {
-        throw new Error('Archived Designs cannot accept new messages.');
+        throw new UserFacingError('Archived Designs cannot accept new messages.');
       }
       if (
         this.state.designSourceActions.some(
@@ -2697,7 +2697,7 @@ export class SqliteTaskStore {
             (action.kind === 'DUPLICATE' && action.targetDesignId === design.id)
         )
       ) {
-        throw new Error('Resolve the current Design action before sending a message.');
+        throw new UserFacingError('Resolve the current Design action before sending a message.');
       }
       const queuedTurnCount = this.state.designTurns.filter(
         (turn) =>
@@ -2706,7 +2706,7 @@ export class SqliteTaskStore {
           !turn.runId
       ).length;
       if (queuedTurnCount >= DESIGN_LIMITS.queuedTurns) {
-        throw new Error('This Design message queue is full.');
+        throw new UserFacingError('This Design message queue is full.');
       }
 
       const now = new Date().toISOString();
@@ -3401,7 +3401,7 @@ export class SqliteTaskStore {
         (turn) => turn.designId === taskId && turn.outcome === undefined
       )
     ) {
-      throw new Error('Design has an unsettled turn. Settle or cancel it before deletion.');
+      throw new UserFacingError('Design has an unsettled turn. Settle or cancel it before deletion.');
     }
     if (task.kind === 'DESIGN') {
       const relatedSourceAction = this.state.designSourceActions.find(
@@ -3411,7 +3411,7 @@ export class SqliteTaskStore {
           !action.failureReason
       );
       if (relatedSourceAction) {
-        throw new Error('Design source recovery must finish before deletion.');
+        throw new UserFacingError('Design source recovery must finish before deletion.');
       }
       const copiedDesignToDeleteFirst = this.state.designSourceActions.find(
         (action) =>
@@ -3420,7 +3420,7 @@ export class SqliteTaskStore {
           action.targetDesignId !== task.id
       );
       if (copiedDesignToDeleteFirst) {
-        throw new Error('Delete the unfinished Design copy before deleting its source.');
+        throw new UserFacingError('Delete the unfinished Design copy before deleting its source.');
       }
     }
     const nonterminalPreviewGeneration = this.state.previewGenerations.find(
@@ -3664,10 +3664,10 @@ export class SqliteTaskStore {
     };
 
     if (!task.title) {
-      throw new Error('Task title is required.');
+      throw new UserFacingError('Task title is required.');
     }
     if (!task.prompt && !imported && !remote) {
-      throw new Error('Task prompt is required.');
+      throw new UserFacingError('Task prompt is required.');
     }
     const repository = this.state.repositories.find(
       (candidate) => candidate.id === task.repositoryId
@@ -3679,7 +3679,7 @@ export class SqliteTaskStore {
       throw new Error('Normal task creation requires a registered repository.');
     }
     if (repository.status !== 'AVAILABLE') {
-      throw new Error('Repository is not available.');
+      throw new UserFacingError('Repository is not available.');
     }
 
     if (fork && input.attachmentDraftId) {
@@ -3850,7 +3850,7 @@ export class SqliteTaskStore {
   ): void {
     const design = this.requireDesign(designId);
     if (!allowArchived && design.workflowPhase !== 'READY') {
-      throw new Error('Archived Designs cannot change source.');
+      throw new UserFacingError('Archived Designs cannot change source.');
     }
     if (
       this.state.designTurns.some(
@@ -3860,7 +3860,7 @@ export class SqliteTaskStore {
         (action) => action.designId === design.id && !action.failureReason
       )
     ) {
-      throw new Error('Wait for the current Design work to finish.');
+      throw new UserFacingError('Wait for the current Design work to finish.');
     }
   }
 
@@ -4369,9 +4369,9 @@ export class SqliteTaskStore {
       const decision = input.decide(task);
       const review = task.projection.agentReview;
       const reviewRun = this.state.runs.find((run) => run.id === review?.runId && run.taskId === task.id && run.mode === 'REVIEW');
-      if (!review || !reviewRun) throw new Error('This review is no longer current.');
+      if (!review || !reviewRun) throw new UserFacingError('This review is no longer current.');
       if ((input.recorded(review) ?? []).length >= input.limit) {
-        throw new Error('This review has reached its decision limit. Run the review again.');
+        throw new UserFacingError('This review has reached its decision limit. Run the review again.');
       }
       await this.appendEventInternal(
         createDomainEvent({
@@ -4604,7 +4604,7 @@ export class SqliteTaskStore {
         branchName: worktree.branchName, gitCommonDir: previous.gitCommonDir
       });
       if (duplicate && duplicate.id !== worktree.taskId) {
-        throw new Error('This checkout is already attached to another task.');
+        throw new UserFacingError('This checkout is already attached to another task.');
       }
       const previousState = this.state;
       try {

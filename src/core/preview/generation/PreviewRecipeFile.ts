@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { ContainedFileError, readContainedFile } from '../containedFile';
+import { UserFacingError } from '../../../shared/userFacingError';
 
 /** Reviewed file bytes are compared before every replacement. */
 export interface PreviewRecipeFile {
@@ -20,7 +21,7 @@ export async function readPreviewRecipeFiles(
       text = await readContainedFile(root, name, 65_536);
     } catch (error) {
       if (!(error instanceof ContainedFileError)) throw error;
-      throw new Error(
+      throw new UserFacingError(
         error.reason === 'TOO_LARGE'
           ? 'Preview configuration exceeds 64 KiB.'
           : 'Preview configuration must be a regular file, not a link.'
@@ -36,7 +37,7 @@ export async function readPreviewRecipeFile(
 ): Promise<PreviewRecipeFile | undefined> {
   const files = await readPreviewRecipeFiles(root);
   if (files.length > 1)
-    throw new Error(
+    throw new UserFacingError(
       'Both preview.yaml and preview.yml exist. Compare them and choose one configuration.'
     );
   return files[0];
@@ -51,7 +52,7 @@ export async function writeReviewedPreviewRecipe(
   const assertUnchanged = async () => {
     const current = await readPreviewRecipeFile(root);
     if (current?.name !== original?.name || current?.text !== original?.text) {
-      throw new Error(
+      throw new UserFacingError(
         'Preview configuration changed or already exists. Reload and review the changes before replacing it.'
       );
     }

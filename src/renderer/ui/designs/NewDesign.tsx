@@ -24,6 +24,7 @@ import type { DownloadsStore } from '../../api/downloads';
 import { FactLine } from '../FactLine';
 import { ActionButton, useAction } from '../useAction';
 import { useDownloads } from '../useDownloads';
+import { failureMessage } from '../ErrorDetail';
 
 /** A new Design on a runner, as its hub takes one: in one of its team's repositories, from a brief. */
 export interface RunnerDesignCreation {
@@ -111,7 +112,7 @@ export function NewDesign({ head, local, runners }: {
       const next = await local?.onInspectRepository?.(id);
       if (request === inspectionRequest.current) setInspection(next);
     } catch (caught) {
-      if (request === inspectionRequest.current) setError(caught instanceof Error ? caught.message : 'Could not read the repository.');
+      if (request === inspectionRequest.current) setError(failureMessage(caught, 'Could not read the repository.'));
     } finally {
       if (request === inspectionRequest.current) setInspecting(false);
     }
@@ -182,7 +183,7 @@ export function NewDesign({ head, local, runners }: {
         await createLocal(local, model);
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not create the Design.');
+      setError(failureMessage(caught, 'Could not create the Design.'));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -212,7 +213,7 @@ export function NewDesign({ head, local, runners }: {
       }
       await attachments.finishAdoption();
     } catch (caught) {
-      const detail = caught instanceof Error ? caught.message : 'Could not create the Design.';
+      const detail = failureMessage(caught, 'Could not create the Design.');
       throw new Error(unchangedRetry ? `The Design may have been created. Retrying sends the same one. ${detail}` : detail);
     }
   };

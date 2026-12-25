@@ -56,6 +56,7 @@ import { localNewTaskWait } from '../../model/localEngine';
 import { HostContext } from '../hostContext';
 import type { LocalColumnProps } from '../MainColumn';
 import type { NewTaskLocalProps } from '../NewTaskPanel';
+import { failureMessage, failureNotice } from '../ErrorDetail';
 import { useNotify } from '../NotifyContext';
 import { previewAgentConversation, type PreviewAgentSource } from '../previewAgentBindings';
 import { previewProposalActions, usePreviewProposal } from '../usePreviewProposal';
@@ -249,9 +250,9 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
 
   /** A step the person took failed: said where they are, whatever the engine's state. */
   const reportActionError = useCallback((caught: unknown, fallback: string) => {
-    const message = caught instanceof Error ? caught.message : fallback;
+    const { message, action } = failureNotice(caught, fallback);
     setError(message);
-    notify(message, 'error');
+    notify(message, 'error', action);
     return message;
   }, [notify]);
   /**
@@ -389,7 +390,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         }
       } catch (caught) {
         if (!canceled && !isHostOffline(caught)) {
-          setError(caught instanceof Error ? caught.message : 'The tasks could not be loaded.');
+          setError(failureMessage(caught, 'The tasks could not be loaded.'));
         }
       } finally {
         if (!canceled) setIsLoading(false);

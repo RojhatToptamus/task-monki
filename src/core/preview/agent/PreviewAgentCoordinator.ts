@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { PreviewError } from 'previewhost';
 import type { AgentRuntimeId } from '../../../shared/agent';
 import type {
   AgentExecutionSettings,
@@ -33,6 +32,8 @@ import {
   parseInspectPreviewArguments,
   parseProposePreviewConfigurationArguments
 } from './PreviewClientToolContract';
+import { PreviewFailure } from '../PreviewFailure';
+import { UserFacingError } from '../../../shared/userFacingError';
 
 export interface PreviewAgentContext {
   task: Task;
@@ -86,7 +87,7 @@ export class PreviewAgentCoordinator {
       throw new Error('This message ID has already been used for different content.');
     }
     if (existing && !this.isPending(existing, detail)) return existing;
-    if (activeWorktreeWriter(detail)) throw new Error(WAIT_FOR_WORKTREE_WRITER);
+    if (activeWorktreeWriter(detail)) throw new UserFacingError(WAIT_FOR_WORKTREE_WRITER);
     const active = activePreviewRun(detail);
     if (active) return this.enqueue(input.id, text, existing, active);
     const execution = await this.resolveExecution(context, input.settings);
@@ -145,7 +146,7 @@ export class PreviewAgentCoordinator {
     const nextRunId = randomUUID();
     const record = await this.update(run.taskId, (records) => {
       const current = records.find((item) => item.id === next.id);
-      if (current?.status !== 'QUEUED') throw new Error('The message is no longer waiting to send.');
+      if (current?.status !== 'QUEUED') throw new UserFacingError('The message is no longer waiting to send.');
       Object.assign(current, { status: 'SENDING', runId: nextRunId, sourceRunId: nextRunId, detail: undefined, updatedAt: now() });
       // The rest of the chain now waits behind the turn this message starts.
       for (const item of records) {
@@ -185,7 +186,7 @@ export class PreviewAgentCoordinator {
             .logs(this.options.applications.name(context.worktree), attempt.id, { source: request.source, maxBytes: PREVIEW_LOG_READ_BYTES })
             .catch((error: unknown) => {
               // Run logs live only as long as the runtime that captured them; the state and configuration remain.
-              if (error instanceof PreviewError && error.code === 'ATTEMPT_EXPIRED') return undefined;
+              if (error instanceof PreviewFailure && error.code === 'ATTEMPT_EXPIRED') return undefined;
               throw error;
             });
           if (!logs) return { text: EXPIRED_LOGS_REPORT };
@@ -275,7 +276,7 @@ export class PreviewAgentCoordinator {
         return Object.assign(current, { status: 'QUEUED', sourceRunId: active.id, sessionId: active.sessionId, detail: undefined, updatedAt: now() });
       }
       if (records.filter((item) => item.role === 'PREVIEW' && ['QUEUED', 'HELD'].includes(item.status)).length >= TASK_INSTRUCTION_QUEUE_LIMIT) {
-        throw new Error(`Keep at most ${TASK_INSTRUCTION_QUEUE_LIMIT} pending messages.`);
+        throw new UserFacingError(`Keep at most ${TASK_INSTRUCTION_QUEUE_LIMIT} pending messages.`);
       }
       return append(records, {
         id, task: { id: active.taskId }, iteration: { id: active.iterationId }, worktree: { id: active.worktreeId },
@@ -366,7 +367,7 @@ function append(
   }
 ): TaskInstruction {
   if (records.some((item) => item.id === input.id)) throw new Error('Message already exists.');
-  if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) throw new Error('This task holds no more messages. Start a new task.');
+  if (records.length >= TASK_MESSAGE_HISTORY_LIMIT) throw new UserFacingError('This task holds no more messages. Start a new task.');
   const at = now();
   const record: TaskInstruction = {
     id: input.id,
@@ -390,7 +391,7 @@ function append(
 
 function messageText(text: string): string {
   if (typeof text !== 'string' || !text.trim() || text.length > TASK_INSTRUCTION_MAX_LENGTH) {
-    throw new Error(`Write a message of at most ${TASK_INSTRUCTION_MAX_LENGTH.toLocaleString()} characters.`);
+    throw new UserFacingError(`Write a message of at most ${TASK_INSTRUCTION_MAX_LENGTH.toLocaleString()} characters.`);
   }
   return text.trim();
 }
@@ -415,7 +416,7 @@ export async function resolvePreviewAgentExecution(
     throw new Error('Agent runtime and execution settings runtime must match.');
   }
   const support = projectAgentExecutionSupport(await adapter.capabilities(), 'PREVIEW_AGENT');
-  if (!support.supported) throw new Error(`${adapter.descriptor.displayName}: ${support.reason}`);
+  if (!support.supported) throw new UserFacingError(`${adapter.descriptor.displayName}: ${support.reason}`);
   const resolved = await adapter.resolveExecution({
     settings: {
       ...mergeRunSettings({ readOnly: true, settings: [{ ...requested, runtimeId: adapter.descriptor.id }] }),

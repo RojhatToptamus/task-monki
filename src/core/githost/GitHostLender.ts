@@ -9,6 +9,7 @@ import {
   type GitHostCredential,
   type UnlentReason
 } from './gitHostScope';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export type { GitHostCredential } from './gitHostScope';
 
@@ -36,7 +37,7 @@ export interface GitHostLender<Request extends GitHostLoanRequest = GitHostLoanR
 }
 
 /** A lender refused a loan, or the host refused a call made with one, for a condition the person can act on. */
-export class GitHostConditionError extends Error {
+export class GitHostConditionError extends UserFacingError {
   override readonly name = 'GitHostConditionError';
 
   constructor(readonly condition: GitHostCondition, words: Parameters<typeof gitHostRefusalWords>[1]) {

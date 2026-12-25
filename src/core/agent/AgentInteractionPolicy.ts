@@ -24,6 +24,7 @@ import type {
   RunRecord
 } from '../../shared/contracts';
 import { isRedactedExternalPathReference } from './AgentPermissionRedaction';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export interface AgentInteractionPolicy {
   allowedActions: AgentInteractionAction[];
@@ -384,7 +385,7 @@ function validatePermissionDecision(
     run.mode === 'PREVIEW'
   );
   if (warnings.length > 0) {
-    throw new Error(warnings.join(' '));
+    throw new UserFacingError(warnings.join(' '));
   }
 }
 
@@ -417,10 +418,10 @@ function validateUserInputDecision(
   for (const question of request.questions) {
     const answers = decision.answers[question.id];
     if (!answers?.length || answers.some((answer) => !answer.trim())) {
-      throw new Error(`An answer is required for ${question.header}.`);
+      throw new UserFacingError(`An answer is required for ${question.header}.`);
     }
     if (!question.allowsMultiple && answers.length !== 1) {
-      throw new Error(`Only one answer is allowed for ${question.header}.`);
+      throw new UserFacingError(`Only one answer is allowed for ${question.header}.`);
     }
     if (
       question.options &&

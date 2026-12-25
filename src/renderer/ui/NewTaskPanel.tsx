@@ -72,6 +72,7 @@ import {
   AgentModelSelector,
   type ModelDiscoveryStatus
 } from './AgentModelSelector';
+import { failureMessage } from './ErrorDetail';
 import { AttachmentComposerShell } from './AttachmentComposerShell';
 import { Bone, Skeleton } from './Skeleton';
 import { useTaskAttachments } from './useTaskAttachments';
@@ -550,7 +551,7 @@ export function NewTaskPanel({
       void onPreviewImport(request).then(
         (data) => { if (!canceled) setPreviewResult({ ...request, data }); },
         (caught: unknown) => { if (!canceled) setPreviewResult({ ...request,
-          error: caught instanceof Error ? caught.message : 'Could not inspect this checkout.' }); }
+          error: failureMessage(caught, 'Could not inspect this checkout.') }); }
       );
     }, comparison === 'commit' ? 250 : 0);
     return () => { canceled = true; window.clearTimeout(timer); };
@@ -571,7 +572,7 @@ export function NewTaskPanel({
         if (!canceled) setCheckouts({
           repositoryId: selectedRepositoryId,
           items: [],
-          error: caught instanceof Error ? caught.message : 'Could not list checkouts.'
+          error: failureMessage(caught, 'Could not list checkouts.')
         });
       }
     );
@@ -610,7 +611,7 @@ export function NewTaskPanel({
           if (data.exact && data.items.length === 1) chooseRemote(data.items[0]);
         },
         (caught: unknown) => {
-          if (!canceled) setRemoteListing({ scope: remoteScope, query: remoteSearch, error: caught instanceof Error ? caught.message : 'GitHub or GitLab did not answer.' });
+          if (!canceled) setRemoteListing({ scope: remoteScope, query: remoteSearch, error: failureMessage(caught, 'GitHub or GitLab did not answer.') });
         }
       );
     }, remoteSearch ? 300 : 0);
@@ -875,7 +876,7 @@ export function NewTaskPanel({
         throw caught;
       }
     } catch (caught) {
-      const detail = caught instanceof Error ? caught.message : 'Could not create task.';
+      const detail = failureMessage(caught, 'Could not create task.');
       setError(creationNeedsUnchangedRetry ? creationUnconfirmed({ retry: true, detail }) : detail);
     } finally {
       submittingRef.current = false;
@@ -921,7 +922,7 @@ export function NewTaskPanel({
     } catch (caught) {
       if (!created) {
         const lost = unanswered(caught);
-        const detail = caught instanceof Error ? caught.message : 'The task was not created.';
+        const detail = failureMessage(caught, 'The task was not created.');
         setCreationOutcomeUnknown(lost);
         if (lost) setRunnerUnconfirmed(detail);
         else setError(detail);
@@ -1031,7 +1032,7 @@ export function NewTaskPanel({
       });
     } catch (caught) {
       if (activeRefinementRef.current?.requestId === requestId) {
-        setError(caught instanceof Error ? caught.message : 'Could not refine prompt.');
+        setError(failureMessage(caught, 'Could not refine prompt.'));
       }
     } finally {
       if (activeRefinementRef.current?.requestId === requestId) {

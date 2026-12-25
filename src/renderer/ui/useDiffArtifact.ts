@@ -4,6 +4,7 @@ import { inspectGitDiffEvidence, parseGitDiffEvidenceForScope, type DiffEvidence
 import { runnerAwayWords } from '../model/team';
 import { useHost } from './hostContext';
 import { useReviewData } from './reviewData';
+import { failureMessage } from './ErrorDetail';
 
 type LoadState =
   | { status: 'IDLE' }
@@ -48,7 +49,7 @@ export function useDiffArtifact(artifactId: string | undefined, artifacts: reado
     void data.readArtifact({ taskId: artifact.taskId, artifactId: artifact.id })
       .then((text) => { if (!canceled) setLoad({ status: 'LOADED', artifactId: artifact.id, key: key!, text }); })
       .catch((error: unknown) => {
-        if (!canceled) setLoad({ status: 'FAILED', artifactId: artifact.id, error: error instanceof Error ? error.message : 'The changes could not be read.' });
+        if (!canceled) setLoad({ status: 'FAILED', artifactId: artifact.id, error: failureMessage(error, 'The changes could not be read.') });
       });
     return () => { canceled = true; };
   }, [key, held, waiting, data]);

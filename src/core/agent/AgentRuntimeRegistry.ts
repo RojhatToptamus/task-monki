@@ -7,6 +7,7 @@ import type {
   AgentRuntimeState
 } from '../../shared/agent';
 import type { ConnectionCatalog } from '../../shared/connectionCatalog';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /** A connection's models as the registry keeps them; its readiness is the connection's to say. */
 export type KeptConnectionModels = Omit<ConnectionCatalog, 'state' | 'startable' | 'unavailableReason'>;
@@ -195,10 +196,10 @@ export class AgentRuntimeRegistry {
   ): Promise<AgentRuntimeState> {
     const adapter = this.require(runtimeId);
     if (options.disabledRuntimeIds?.has(adapter.descriptor.id)) {
-      throw new Error(`${adapter.descriptor.displayName} is turned off.`);
+      throw new UserFacingError(`${adapter.descriptor.displayName} is turned off.`);
     }
     if (options.excludedRuntimeIds?.has(adapter.descriptor.id)) {
-      throw new Error(
+      throw new UserFacingError(
         options.exclusionReason ?? `${adapter.descriptor.displayName} is unavailable.`
       );
     }

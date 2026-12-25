@@ -1,3 +1,4 @@
+import { UserFacingError } from '../../shared/userFacingError';
 export interface RuntimeOperationDrain {
   lifecycle: Promise<void>;
   operations: Promise<void>[];
@@ -66,7 +67,7 @@ export class RuntimeOperationGate {
 
   private assertOpen(): void {
     if (this.closing) {
-      throw new Error(
+      throw new UserFacingError(
         'Task Monki is closing.'
       );
     }

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFilePortable } from '../process/portableChildProcess';
 import { getGitExecutablePath, git } from './gitCli';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export interface AgentGitMetadata {
   repositoryRoot: string;
@@ -36,7 +37,7 @@ export async function resolveAgentGitExecutablePath(): Promise<string> {
 
     return executable;
   } catch (error) {
-    throw new Error(`Git could not read this folder: ${unreadable(error)}`);
+    throw new UserFacingError(`Git could not read this folder: ${unreadable(error)}`);
   }
 }
 
@@ -162,7 +163,7 @@ export async function resolveAgentGitMetadata(input: {
 
     return { repositoryRoot, worktreeRoot, gitDir, gitCommonDir };
   } catch (error) {
-    throw new Error(`Git could not read this folder: ${unreadable(error)}`);
+    throw new UserFacingError(`Git could not read this folder: ${unreadable(error)}`);
   }
 }
 

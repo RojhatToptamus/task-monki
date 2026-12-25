@@ -40,6 +40,7 @@ import { gitHostRefusalOf, RemoteWorkError } from '../remote/RemoteWorkError';
 import { ciRollup, type CheckRow } from '../remote/ciRollup';
 import { canonicalPlatformTime } from '../remote/platformTime';
 import { GitHubApi, OPEN_PULL_REQUESTS_QUERY, PULL_REQUEST_STATUS_QUERY, ghPullRequestView, type GitHubApiRepository } from './GitHubApi';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /**
  * GitHub's adapter for delivery: Task Monki reaches GitHub only through its API, from
@@ -87,11 +88,11 @@ export class GitHubService implements PullRequestDelivery {
     }
 
     const remote = !input.target && input.worktree.ownership === 'EXTERNAL' ? await detectGitHubRemote(input.worktree.worktreePath) : undefined;
-    if (!input.target && input.worktree.ownership === 'EXTERNAL' && !remote) throw new Error('No GitHub remote was found.');
+    if (!input.target && input.worktree.ownership === 'EXTERNAL' && !remote) throw new UserFacingError('No GitHub remote was found.');
     const baseRef = input.baseRef ?? await this.pullRequestBase(input.worktree);
     const repository = await this.apiRepository(input.worktree, input.target, remote);
     const created = await this.api.rest<{ number?: unknown }>(repository, 'POST', 'pulls', { title: input.title, body: input.body, base: baseRef, head: input.worktree.branchName, draft: true });
-    if (typeof created.number !== 'number') throw new Error('GitHub did not say which pull request it opened.');
+    if (typeof created.number !== 'number') throw new UserFacingError('GitHub did not say which pull request it opened.');
     return this.viewPullRequest(input.worktree, created.number, input.target);
   }
 
@@ -128,9 +129,9 @@ export class GitHubService implements PullRequestDelivery {
     target?: DeliveryTarget
   ): Promise<PullRequestSync | undefined> {
     const rows = await this.openPullRequestRows(worktree, repository);
-    if (rows.length >= 10) throw new Error('The pull request lookup is incomplete. Inspect the branch on GitHub.');
+    if (rows.length >= 10) throw new UserFacingError('The pull request lookup is incomplete. Inspect the branch on GitHub.');
     const found = rows.filter(matches) as Array<{ number: number }>;
-    if (found.length > 1) throw new Error('Multiple pull requests match this branch. Inspect the branch on GitHub.');
+    if (found.length > 1) throw new UserFacingError('Multiple pull requests match this branch. Inspect the branch on GitHub.');
     return found[0] ? this.viewPullRequest(worktree, found[0].number, target) : undefined;
   }
 
@@ -149,7 +150,7 @@ export class GitHubService implements PullRequestDelivery {
     const repository = named && 'repository' in named ? gitHubRepositoryOf(named.repository)
       : named ?? (remote ? { host: remote.host, owner: remote.owner, name: remote.repo } : undefined)
         ?? await detectGitHubRemote(worktree.worktreePath).then((found) => found && { host: found.host, owner: found.owner, name: found.repo });
-    if (!repository) throw new Error('No GitHub remote was found.');
+    if (!repository) throw new UserFacingError('No GitHub remote was found.');
     if (repository.host.toLowerCase() !== 'github.com') throw new RemoteWorkError('OTHER_REPOSITORY', `Task Monki reaches only github.com, not ${repository.host}.`);
     return { owner: repository.owner, name: repository.name };
   }
@@ -161,7 +162,7 @@ export class GitHubService implements PullRequestDelivery {
     const location = gitHubLocation(selector);
     if (location) {
       if (`${location.owner}/${location.name}`.toLowerCase() !== `${repository.owner}/${repository.name}`.toLowerCase()) {
-        throw new Error('The pull request is not in the task\'s repository.');
+        throw new UserFacingError('The pull request is not in the task\'s repository.');
       }
       return location.number;
     }
@@ -175,16 +176,16 @@ export class GitHubService implements PullRequestDelivery {
   async pullRequestBase(worktree: WorktreeRecord, requestedBranch?: string): Promise<string> {
     if (worktree.ownership !== 'EXTERNAL') return requestedBranch ?? worktree.baseRef ?? 'main';
     const remote = await detectGitHubRemote(worktree.worktreePath);
-    if (!remote) throw new Error('No GitHub remote was found.');
+    if (!remote) throw new UserFacingError('No GitHub remote was found.');
     const baseRef = await externalTargetBranch(worktree, requestedBranch, remote.remoteName, 'pull request');
     const branch = await this.api.rest<{ name?: unknown }>(await this.apiRepository(worktree, undefined, remote), 'GET', `branches/${encodeURIComponent(baseRef)}`);
-    if (branch.name !== baseRef) throw new Error('GitHub did not confirm the selected target branch.');
+    if (branch.name !== baseRef) throw new UserFacingError('GitHub did not confirm the selected target branch.');
     return baseRef;
   }
 
   async viewPullRequest(worktree: WorktreeRecord, selector: string | number, target?: DeliveryTarget, options: { feedback?: boolean } = {}): Promise<PullRequestSync> {
     const remote = !target && worktree.ownership === 'EXTERNAL' ? await detectGitHubRemote(worktree.worktreePath) : undefined;
-    if (!target && worktree.ownership === 'EXTERNAL' && !remote) throw new Error('No GitHub remote was found.');
+    if (!target && worktree.ownership === 'EXTERNAL' && !remote) throw new UserFacingError('No GitHub remote was found.');
     // One GraphQL read of the pull request and its checks.
     const repository = await this.apiRepository(worktree, target, remote);
     const number = await this.apiPullRequestNumber(worktree, repository, selector);
@@ -194,7 +195,7 @@ export class GitHubService implements PullRequestDelivery {
     if (!node) throw new Error('no pull requests found');
     const { view: raw, checks } = ghPullRequestView(node);
     if (remote && !matchesExternalPullRequest(raw, worktree, remote)) {
-      throw new Error('The pull request does not match this external checkout.');
+      throw new UserFacingError('The pull request does not match this external checkout.');
     }
     const sync = parsePrView(raw, worktree, checks);
     if (options.feedback === false) return sync;
@@ -276,7 +277,7 @@ export class GitHubService implements PullRequestDelivery {
       const refused = gitHostRefusalOf(error);
       if (error instanceof RemoteWorkError && ((error.code !== 'FAILED' && error.code !== 'NOT_FOUND') || refused?.condition === 'SSO_REQUIRED')) throw error;
       const status = refused?.status ?? Number(/^GitHub answered (\d{3})\b/u.exec(error instanceof Error ? error.message : '')?.[1]);
-      throw new Error(gitHubMergeFailure(status, {
+      throw new UserFacingError(gitHubMergeFailure(status, {
         repository: { owner: repository.owner, name: repository.name }, ...(input.base ? { base: input.base } : {})
       }));
     }
@@ -360,7 +361,7 @@ function apiRepositoryOf(location: GitHubLocation): GitHubApiRepository {
 
 function requireGitHubLocation(address: PullRequestAddress): GitHubLocation {
   const location = gitHubLocation(address.url);
-  if (!location || location.number !== address.number) throw new Error('The pull request is not recorded.');
+  if (!location || location.number !== address.number) throw new UserFacingError('The pull request is not recorded.');
   return location;
 }
 

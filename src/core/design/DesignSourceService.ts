@@ -21,6 +21,7 @@ import { git, type GitExecutionOptions } from '../git/gitCli';
 import { resolveAgentGitMetadata } from '../git/AgentGitMetadata';
 import { detectOperationInProgress } from '../git/GitSnapshotService';
 import { listGitWorktrees } from '../worktree/WorktreeService';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export const DESIGN_REPOSITORY_MARKER = '.task-monki-design-repository.json';
 const MARKER_SCHEMA_VERSION = 1 as const;
@@ -828,7 +829,7 @@ export class DesignSourceService {
       }
       if (await detectOperationInProgress(expectedPath) ||
           (await git(expectedPath, ['ls-files', '--unmerged'])).trim()) {
-        throw new Error('Resolve the unfinished Git operation or conflicts before continuing Design.');
+        throw new UserFacingError('Resolve the unfinished Git operation or conflicts before continuing Design.');
       }
       await git(expectedPath, ['merge-base', '--is-ancestor', input.worktree.baseSha, 'HEAD']);
       return;
@@ -871,7 +872,7 @@ export class DesignSourceService {
 
   private async assertRestoreOwnership(input: DesignRestoreOwnership): Promise<void> {
     if (input.repository.kind !== 'DESIGN_MANAGED') {
-      throw new Error('Continue from a repository version with Duplicate from here.');
+      throw new UserFacingError('Continue from a repository version with Duplicate from here.');
     }
     await this.assertManagedProjectOwnership(input);
     if (!UUID.test(input.actionId) || !UUID.test(input.sourceRevisionId)) {
@@ -1148,7 +1149,7 @@ async function assertExistingAssetMatches(
   );
   try {
     if (digest(await handle.readFile()) !== expectedSha256) {
-      throw new Error('A different project file already uses this asset name.');
+      throw new UserFacingError('A different project file already uses this asset name.');
     }
   } finally {
     await handle.close();
@@ -1229,7 +1230,7 @@ async function assertProjectAssetVisibleToGit(
       relativePath
     ]);
   } catch {
-    throw new Error('The project ignores this asset path, so Git cannot preserve it.');
+    throw new UserFacingError('The project ignores this asset path, so Git cannot preserve it.');
   }
 }
 

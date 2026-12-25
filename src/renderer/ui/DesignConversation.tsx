@@ -33,6 +33,7 @@ import { useTaskAttachments } from './useTaskAttachments';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
 import { creationRequiresUnchangedRetry } from '../model/taskAttachmentComposer';
 import { DesignReadyMenu } from './DesignActionsMenu';
+import { failureMessage } from './ErrorDetail';
 import { DisclosureChevron } from './DisclosureChevron';
 import { SUBMIT_SHORTCUT } from './Tooltip';
 
@@ -295,8 +296,8 @@ export function DesignConversation({
         await attachments.markCreateFailed(unchangedRetry);
         if (unchangedRetry) setSubmissionOutcomeUnknown(true);
         throw new Error(unchangedRetry
-          ? `It is not clear whether the message arrived. Retry sends it once. ${caught instanceof Error ? caught.message : ''}`.trim()
-          : caught instanceof Error ? caught.message : 'The message could not be sent.');
+          ? `It is not clear whether the message arrived. Retry sends it once. ${failureMessage(caught, '')}`.trim()
+          : failureMessage(caught, 'The message could not be sent.'));
       } finally {
         submittingRef.current = false;
         suppressDraftSaveRef.current = false;
@@ -382,12 +383,12 @@ export function DesignConversation({
               canDuplicate={project.actions.canDuplicate}
               onRestore={(revisionId) =>
                 void onRestore(revisionId).catch((caught) =>
-                  setError(caught instanceof Error ? caught.message : 'Could not restore this version.')
+                  setError(failureMessage(caught, 'Could not restore this version.'))
                 )
               }
               onDuplicate={(revisionId) =>
                 void onDuplicate(revisionId).catch((caught) =>
-                  setError(caught instanceof Error ? caught.message : 'Could not duplicate this version.')
+                  setError(failureMessage(caught, 'Could not duplicate this version.'))
                 )
               }
               references={entry.turn.referenceIds.map((id) => {
@@ -457,7 +458,7 @@ export function DesignConversation({
                   setError(undefined);
                   void onStop(project.actions.stopTurnId!)
                     .catch((caught) => {
-                      setError(caught instanceof Error ? caught.message : 'Could not stop work.');
+                      setError(failureMessage(caught, 'Could not stop work.'));
                     })
                     .finally(() => setStopping(false));
                 }} />
@@ -486,7 +487,7 @@ export function DesignConversation({
               setRemovingQueuedTurn(true); setError(undefined);
               void onStop(id)
                 .then(() => composerRef.current?.focus())
-                .catch((caught) => setError(caught instanceof Error ? caught.message : 'Could not remove the queued message.'))
+                .catch((caught) => setError(failureMessage(caught, 'Could not remove the queued message.')))
                 .finally(() => setRemovingQueuedTurn(false));
             }} />
           <label className="tm-visually-hidden" htmlFor="design-refinement-message">

@@ -1,9 +1,10 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { PreviewError, type AuthorizationRequest } from 'previewhost';
+import type { AuthorizationRequest } from 'previewhost';
 import { afterEach, describe, expect, it } from 'vitest';
 import { testDirectory } from '../../testSupport/testDirectory';
+import { PreviewFailure } from './PreviewFailure';
 import { openPreviewHost, servePreviewHost, type PreviewHost, type PreviewHostChannel } from './PreviewHost';
 
 /**
@@ -71,8 +72,8 @@ describe('a preview host over a channel', () => {
     await host.keystore.lock();
     const wrong = `${password}-wrong`;
     const refused = await host.keystore.unlock({ password: wrong }).catch((error: unknown) => error);
-    expect(refused).toBeInstanceOf(PreviewError);
-    expect((refused as PreviewError).code).toBe('SECRET_STORE_UNAVAILABLE');
+    expect(refused).toBeInstanceOf(PreviewFailure);
+    expect((refused as PreviewFailure).code).toBe('SECRET_STORE_UNAVAILABLE');
     expect((refused as Error).message).not.toContain(password);
     await host.keystore.unlock({ password });
     const secret = 'stored-secret-value-41ab';

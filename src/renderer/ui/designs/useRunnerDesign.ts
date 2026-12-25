@@ -7,6 +7,7 @@ import { designForRights, type RunnerDesignRights } from '../../model/runnerDesi
 import { createUpdateRefreshScheduler } from '../../model/updateRefreshScheduler';
 import type { NotificationTone } from '../AppOverlays';
 import type { DesignsWorkspaceProps } from '../DesignsWorkspace';
+import { failureMessage } from '../ErrorDetail';
 
 /** Why a member without the team's repository read sees no runner's Design: it carries the repository's code. */
 const NOT_READ = 'Reading this Design needs repository read in its team.';
@@ -169,5 +170,5 @@ export function useRunnerDesign(input: {
 }
 
 function messageOf(caught: unknown, fallback: string): string {
-  return caught instanceof Error ? caught.message : fallback;
+  return failureMessage(caught, fallback);
 }

@@ -1,4 +1,5 @@
 import type { ConnectionErrorCode, ConnectionKind, ConnectionSignInMethod, ConnectionState } from '../../shared/connections';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /** How long a sign-in may wait for the person before it is cancelled. */
 export const SIGN_IN_TIMEOUT_MS: Readonly<Record<ConnectionSignInMethod, number>> = {
@@ -22,7 +23,7 @@ export type ConnectionEvent =
   | { type: 'DISCONNECT_STARTED' }
   | { type: 'DISCONNECTED' };
 
-export class ConnectionTransitionError extends Error {
+export class ConnectionTransitionError extends UserFacingError {
   override readonly name = 'ConnectionTransitionError';
 }
 

@@ -1,4 +1,5 @@
 import { INVISIBLE_CHARACTERS } from './remoteWork';
+import { UserFacingError } from './userFacingError';
 
 /**
  * What a person can do to a pull or merge request from Task Monki beyond
@@ -364,5 +365,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function fail(message: string): never {
-  throw new Error(message);
+  throw new UserFacingError(message);
 }

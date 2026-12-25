@@ -5,6 +5,7 @@ import { validateDesignEntryPath } from '../../shared/design';
 import type { DesignBrowserLease } from './DesignBrowserProxy';
 import { execFileOwnedPortable } from '../process/ownedProcess';
 import type { ProgramName } from '../programs/ProgramDownloads';
+import { UserFacingError } from '../../shared/userFacingError';
 
 const MARKER_FILE = '.task-monki-design-browser.json';
 const MARKER_VERSION = 1 as const;
@@ -200,7 +201,7 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
 
   private programs(): { agentBrowser: string; chrome: string } {
     const { agentBrowser, chrome } = this.options.programs();
-    if (!agentBrowser || !chrome) throw new Error('Design\'s browser is not downloaded yet. New design downloads it.');
+    if (!agentBrowser || !chrome) throw new UserFacingError('Design\'s browser is not downloaded yet. New design downloads it.');
     return { agentBrowser, chrome };
   }
 

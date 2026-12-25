@@ -25,6 +25,7 @@ import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSubsection, S
 import { ActionButton, ActionError, useAction } from './useAction';
 import { TeamConnectionsSection, type TeamConnections } from './TeamConnections';
 import { useConnections } from './useConnections';
+import { failureMessage } from './ErrorDetail';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {
@@ -188,7 +189,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
     try {
       await local.onChooseSource(agent.id, connection.id);
     } catch (caught) {
-      onError(caught instanceof Error ? caught.message : 'That did not work.');
+      onError(failureMessage(caught, 'That did not work.'));
     } finally {
       setChoosing(undefined);
     }

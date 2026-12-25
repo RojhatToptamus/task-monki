@@ -38,6 +38,7 @@ import { thisComputerAgents } from './SettingsView';
 import { OpenConnectionsContext, type OpenConnections } from './useConnections';
 import type { TaskPageEffect, TaskRef } from './useTaskActions';
 import { Presence } from './presence';
+import { failureNotice } from './ErrorDetail';
 
 /** The task open in the frame, by its host and its id; a link names only its id until the lists place it. */
 interface ShownTask {
@@ -112,7 +113,8 @@ function useAppearance(preferences: Preferences | undefined): [Appearance | unde
     try {
       setAppearance(await preferences.write(next));
     } catch (caught) {
-      notify(caught instanceof Error ? caught.message : 'Failed to update settings.', 'error');
+      const { message, action } = failureNotice(caught, 'Failed to update settings.');
+      notify(message, 'error', action);
     }
   }, [notify, preferences]);
   return [appearance, change];
@@ -468,7 +470,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       shared.setBoardEditor(undefined);
       showBoard(board.id);
     } catch (caught) {
-      notify(caught instanceof Error ? caught.message : 'Could not save board.', 'error');
+      const { message, action } = failureNotice(caught, 'Could not save board.');
+      notify(message, 'error', action);
       throw caught;
     }
   };
@@ -480,7 +483,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       shared.setBoardEditor(undefined);
       shared.setSelectedBoardId(undefined);
     } catch (caught) {
-      notify(caught instanceof Error ? caught.message : 'Could not delete board.', 'error');
+      const { message, action } = failureNotice(caught, 'Could not delete board.');
+      notify(message, 'error', action);
       throw caught;
     }
   };

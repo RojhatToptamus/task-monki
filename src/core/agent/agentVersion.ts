@@ -1,7 +1,8 @@
 import { unsupportedAgentWords, type AgentRuntimeDescriptor } from '../../shared/agent';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /** The executable a person named for an agent is older than Task Monki runs. No turn starts on it. */
-export class AgentTooOldError extends Error {
+export class AgentTooOldError extends UserFacingError {
   override readonly name = 'AgentTooOldError';
   /** A connection's error code. */
   readonly code = 'RUNTIME_TOO_OLD';
@@ -11,7 +12,7 @@ export class AgentTooOldError extends Error {
 }
 
 /** An agent that this computer still has to download, where none of the person's own runs. */
-export class AgentNotDownloadedError extends Error {
+export class AgentNotDownloadedError extends UserFacingError {
   override readonly name = 'AgentNotDownloadedError';
   /** `ownVersion`: the person's own, which is too old to run. */
   constructor(agent: AgentRuntimeDescriptor, readonly ownVersion?: string) {

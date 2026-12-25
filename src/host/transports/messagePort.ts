@@ -1,7 +1,7 @@
 import { projectAppUpdateEventForClient } from '../events';
 import type { AppEventBus } from '../../core/runner/AppEventBus';
 import type { AppUpdateEvent } from '../../shared/contracts';
-import { hostErrorShape } from '../../shared/host/errors';
+import { hostErrorShape, UNWRITTEN_ERROR_MESSAGE } from '../../shared/host/errors';
 import type { FromHostFrame, HostCallFrame } from '../../shared/host/frames';
 import type { HostDispatcher } from '../dispatcher';
 import type { HostSessionKind } from '../policy';
@@ -46,7 +46,12 @@ export function serveMessagePort(
     if (!isCall(data)) return;
     void host.dispatcher.call(data.op, data.input, kind).then(
       (value) => send({ t: 'result', id: data.id, ok: true, value }),
-      (error: unknown) => send({ t: 'result', id: data.id, ok: false, error: hostErrorShape(error) })
+      (error: unknown) => {
+        const shape = hostErrorShape(error);
+        // The page names only its step; where the error came from is for the log.
+        if (shape.message === UNWRITTEN_ERROR_MESSAGE) console.error(`${data.op} failed.`, error);
+        send({ t: 'result', id: data.id, ok: false, error: shape });
+      }
     );
   });
   port.on('close', close);

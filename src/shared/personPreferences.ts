@@ -1,6 +1,7 @@
 import { DEFAULT_TASK_MANAGER_APP_SETTINGS, type TaskManagerThemePreference, type TaskManagerThemePreset } from './agent';
 import { WORKFLOW_PHASES } from './collab/domain';
 import { BOARD_COLORS, TASK_LOCATIONS, type Board, type CreateBoardRequest } from './contracts';
+import { UserFacingError } from './userFacingError';
 
 /** The longest view name, in characters. */
 export const VIEW_NAME_CHARACTERS = 80;
@@ -50,10 +51,10 @@ export function parseViewFilter(value: Record<string, unknown>): CreateBoardRequ
     throw new Error('Board filter is invalid.');
   }
   const trimmed = name.trim();
-  if (!trimmed) throw new Error('Board name is required.');
-  if (trimmed.length > VIEW_NAME_CHARACTERS || /\p{Cc}/u.test(trimmed)) throw new Error(`Board name must be at most ${VIEW_NAME_CHARACTERS} characters on one line.`);
+  if (!trimmed) throw new UserFacingError('Board name is required.');
+  if (trimmed.length > VIEW_NAME_CHARACTERS || /\p{Cc}/u.test(trimmed)) throw new UserFacingError(`Board name must be at most ${VIEW_NAME_CHARACTERS} characters on one line.`);
   const repositories = [...new Set(repositoryIds)];
-  if (repositories.length > REPOSITORIES_PER_VIEW) throw new Error(`A board names at most ${REPOSITORIES_PER_VIEW} repositories.`);
+  if (repositories.length > REPOSITORIES_PER_VIEW) throw new UserFacingError(`A board names at most ${REPOSITORIES_PER_VIEW} repositories.`);
   if (repositories.some((id) => !id || id.length > REPOSITORY_ID_CHARACTERS || /[\p{Cc}\s]/u.test(id))) throw new Error('Board references an unknown repository.');
   const phases = [...new Set(workflowPhases)];
   if (phases.some((phase) => !PHASES.has(phase))) throw new Error('Board contains an invalid workflow phase.');

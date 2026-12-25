@@ -16,6 +16,7 @@ import {
 } from '../../shared/contracts';
 import type { AppEventBus } from '../runner/AppEventBus';
 import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export interface AgentReviewCoordinatorOptions {
   store: Pick<SqliteTaskStore, 'recordReviewFindingDecision' | 'recordReviewRequestItemDecision'>;
@@ -48,7 +49,7 @@ export class AgentReviewCoordinator {
       throw new Error('A dismissal reason is Incorrect, Intentional or Won\'t fix now.');
     }
     if (note && note.length > REVIEW_FINDING_TEXT_MAX_LENGTH) {
-      throw new Error(`Keep the note to at most ${REVIEW_FINDING_TEXT_MAX_LENGTH} characters.`);
+      throw new UserFacingError(`Keep the note to at most ${REVIEW_FINDING_TEXT_MAX_LENGTH} characters.`);
     }
     const decision = await this.options.store.recordReviewFindingDecision(input.taskId, (task) => {
       assertTaskTakesReviewWork(task);
@@ -58,7 +59,7 @@ export class AgentReviewCoordinator {
         .find((candidate) => candidate.id === findingId);
       if (!finding) throw new Error('This finding is not part of the review.');
       if (input.kind === 'DISMISS' && finding.state !== 'OPEN') {
-        throw new Error('This finding is already dismissed.');
+        throw new UserFacingError('This finding is already dismissed.');
       }
       if (input.kind === 'RESTORE' && finding.state !== 'DISMISSED') {
         throw new Error('Only a dismissed finding can be restored.');
@@ -90,18 +91,18 @@ export class AgentReviewCoordinator {
     const decision = await this.options.store.recordReviewRequestItemDecision(input.taskId, (task, messages, runs) => {
       assertTaskTakesReviewWork(task);
       const gate = task.projection.agentReview;
-      if (!gate?.runId || gate.status === 'NOT_RUN') throw new Error('This task has no completed review.');
-      if (gate.runId !== reviewRunId) throw new Error('This review is no longer the task’s current review.');
+      if (!gate?.runId || gate.status === 'NOT_RUN') throw new UserFacingError('This task has no completed review.');
+      if (gate.runId !== reviewRunId) throw new UserFacingError('This review is no longer the task’s current review.');
       const request = latestReviewRequest(messages, reviewRunId);
       if (!request || request.id !== instructionId) throw new Error('Only the latest request after the review takes decisions.');
       if (runs.find((run) => run.id === request.runId)?.status !== 'COMPLETED') {
-        throw new Error('Wait for the agent to answer the request.');
+        throw new UserFacingError('Wait for the agent to answer the request.');
       }
       if (!request.reviewRequest!.items.some((item) => item.number === input.item)) {
         throw new Error('This item is not part of the request.');
       }
       const accepted = acceptedRequestItems(gate.requestItemDecisions ?? [], instructionId).has(input.item);
-      if (input.kind === 'ACCEPT' && accepted) throw new Error('This answer is already accepted.');
+      if (input.kind === 'ACCEPT' && accepted) throw new UserFacingError('This answer is already accepted.');
       if (input.kind === 'REOPEN' && !accepted) throw new Error('Only an accepted answer can be reopened.');
       return { id: randomUUID(), reviewRunId, instructionId, item: input.item, kind: input.kind, createdAt: new Date().toISOString() };
     });
@@ -112,16 +113,16 @@ export class AgentReviewCoordinator {
 
 function assertCurrentReview(gate: AgentReviewGateProjection | undefined, reviewRunId: string): void {
   if (reviewAcceptsDecisions(gate, reviewRunId)) return;
-  if (!gate?.runId || gate.status === 'NOT_RUN') throw new Error('This task has no completed review.');
-  if (gate.runId !== reviewRunId) throw new Error('This review is no longer the task’s current review.');
-  if (gate.status === 'RUNNING') throw new Error('Wait for the review to finish.');
-  throw new Error('The code changed after this review. Run the review again.');
+  if (!gate?.runId || gate.status === 'NOT_RUN') throw new UserFacingError('This task has no completed review.');
+  if (gate.runId !== reviewRunId) throw new UserFacingError('This review is no longer the task’s current review.');
+  if (gate.status === 'RUNNING') throw new UserFacingError('Wait for the review to finish.');
+  throw new UserFacingError('The code changed after this review. Run the review again.');
 }
 
 /** An archived or canceled task keeps its review as a record; it takes no new decisions. */
 function assertTaskTakesReviewWork(task: Task): void {
   if (task.workflowPhase === 'ARCHIVED' || task.workflowPhase === 'CANCELED') {
-    throw new Error(
+    throw new UserFacingError(
       `This task is ${task.workflowPhase === 'ARCHIVED' ? 'archived' : 'canceled'}, so its review takes no decisions.`
     );
   }

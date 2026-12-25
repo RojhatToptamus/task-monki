@@ -18,6 +18,7 @@ import { useHost } from './hostContext';
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../model/approvalCommand';
 import { abbreviateHomePath } from '../model/repositories';
 import { StatusGlyph } from './StatusBadge';
+import { errorDetail } from '../api/hostTransports';
 import { DisclosureChevron } from './DisclosureChevron';
 import { UserInputSummary } from './UserInputSummary';
 import { ActionButton, useAction, type Action } from './useAction';
@@ -139,7 +140,7 @@ function InteractionBody({
   };
 
   const disabled = Boolean(answer.running) || interaction.status !== 'PENDING' || readOnly !== undefined;
-  const error = answer.error?.message;
+  const error = errorDetail(answer.error) ?? answer.error?.message;
   // Read only, the steps are gone, and what they wait on is said while the request does.
   const held = readOnly !== undefined ? { id: heldId, reason: interaction.status === 'PENDING' ? readOnly : '', readOnly: true }
     : unavailable && interaction.status === 'PENDING' ? { id: heldId, reason: unavailable } : undefined;

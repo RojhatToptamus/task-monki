@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { git } from '../../core/git/gitCli';
-import { currentGitHostCredential, hostRefusedCredential } from '../../core/githost/GitHostLender';
+import { currentGitHostCredential, GitHostTokenRefusedError, hostRefusedCredential } from '../../core/githost/GitHostLender';
 import { GitLabApi } from '../../core/gitlab/GitLabApi';
 import { gitHostRefusalWords } from '../../shared/gitHost';
 import type { GitHostLendRequest, GitHostLoan, GitHostLoanRefusal } from '../../shared/host/desktopHost';
@@ -93,6 +93,16 @@ describe('This computer\'s calls that reach GitHub', () => {
     await call('refreshGitHub', { taskId: 'task' });
     expect(runs).toBe(2);
     expect(refusals).toEqual(['GITHUB', 'GITHUB']);
+  });
+
+  it('says in words that the access expired where Git itself was refused the token lent', async () => {
+    const { call } = await desktop({
+      ok: true,
+      loan: { token: fakeGitHubToken('gho'), urls: ['https://github.com/acme/widgets.git'] }
+    });
+    await expect(call('createPullRequest', { taskId: 'task' }, async () => {
+      throw new GitHostTokenRefusedError(new Error("fatal: Authentication failed for 'https://github.com/acme/widgets.git'"));
+    })).rejects.toThrow(gitHostRefusalWords({ condition: 'EXPIRED' }, { provider: 'GITHUB' }));
   });
 
   // "Connect GitLab to read …" would be wrong for a token that has expired.

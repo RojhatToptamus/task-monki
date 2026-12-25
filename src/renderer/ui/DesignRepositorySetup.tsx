@@ -4,6 +4,7 @@ import { ApplicationPreviewPanel } from './preview/ApplicationPreviewPanel';
 import type { PreviewAgentConversation, PreviewProposalActions } from './preview/PreviewAgentProps';
 import { DisclosureChevron } from './DisclosureChevron';
 import { useHost } from './hostContext';
+import { failureMessage } from './ErrorDetail';
 
 /**
  * Repository selection belongs to creation; application setup belongs to Preview. The Design's
@@ -36,7 +37,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
     if (busy) return;
     setBusy(true); setError(undefined);
     try { await action(); await refresh(); }
-    catch (caught) { setError(caught instanceof Error ? caught.message : 'Preview setup failed.'); }
+    catch (caught) { setError(failureMessage(caught, 'Preview setup failed.')); }
     finally { setBusy(false); }
   };
   const selectTarget = async (event: FormEvent<HTMLFormElement>) => {

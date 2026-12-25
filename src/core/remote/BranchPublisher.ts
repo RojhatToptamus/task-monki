@@ -5,12 +5,21 @@ import { readPushedPaths } from '../git/pushedChanges';
 import { GitHostTokenRefusedError } from '../githost/GitHostLender';
 import type { PullRequestDelivery } from './PullRequestDelivery';
 import { gitHostGitAddress } from './RemoteCheckout';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /*
  * Publishing a task's branch, the same on every Git host: Git pushes the commit Task
  * Monki read, inside the operation's loan, over https to the host's own address, with no hook. How a
  * host words its refusal of a push the person can make themselves is its adapter's `pushRefusal`.
  */
+
+/** What `publishBranch` found: the record, and for the caller alone what stands behind a failure. */
+export interface PublishedBranch extends Omit<BranchPublicationRecord, 'id' | 'requestedAt' | 'updatedAt'> {
+  /** The host refused the loan's token. */
+  refused?: GitHostTokenRefusedError;
+  /** `error` is Git's own output, not a sentence for the person. */
+  gitOutput?: true;
+}
 
 export async function publishBranch(input: {
   task: Task;
@@ -35,7 +44,7 @@ export async function publishBranch(input: {
   previousRemoteSha?: string;
   /** The delivering host's reading of a push it refused. */
   refusal?: PullRequestDelivery['pushRefusal'];
-}): Promise<Omit<BranchPublicationRecord, 'id' | 'requestedAt' | 'updatedAt'> & { refused?: GitHostTokenRefusedError }> {
+}): Promise<PublishedBranch> {
   const remoteName = input.remoteName ?? 'origin';
   const branchName = input.remoteBranch ?? input.worktree.branchName;
   const external = input.worktree.ownership === 'EXTERNAL';
@@ -70,13 +79,13 @@ export async function publishBranch(input: {
       return { ...base, status: 'PUSHED' };
     } catch (error) {
       // The host refused the loan's token: the push did not land, and the caller hears it as that.
-      if (error instanceof GitHostTokenRefusedError) return { ...base, status: 'FAILED', error: publishBranchErrorMessage(error), refused: error };
+      if (error instanceof GitHostTokenRefusedError) return { ...base, status: 'FAILED', error: publishBranchErrorMessage(error), refused: error, gitOutput: true };
       const refused = input.refusal?.(pushOutput(error));
       if (refused) return { ...base, status: 'FAILED', error: refused };
       if (isRejectedPushError(error)) {
         return { ...base, status: 'FAILED', error: 'Remote branch has newer commits' };
       }
-      return reconcileBranchPublication({
+      return afterFailedPush(await reconcileBranchPublication({
         task: input.task,
         worktree: input.worktree,
         remoteName,
@@ -84,22 +93,22 @@ export async function publishBranch(input: {
         previousRemoteSha: input.previousRemoteSha,
         expectedHeadSha: headSha,
         failureDetail: publishBranchErrorMessage(error)
-      });
+      }));
     }
   }
   if (external) {
     if (!input.remoteUrl || !input.expectedHeadSha || !input.expectedGitCommonDir) {
-      throw new Error('Refresh the checkout, then push again.');
+      throw new UserFacingError('Refresh the checkout, then push again.');
     }
     try {
       const snapshot = await inspectExistingWorkSnapshot(input.worktree);
       if (snapshot.headSha !== headSha || snapshot.gitCommonDir !== input.expectedGitCommonDir ||
           snapshot.stagedCount || snapshot.unstagedCount || snapshot.untrackedCount ||
           snapshot.conflictedCount || snapshot.operationInProgress) {
-        throw new Error('The checkout changed meanwhile. Refresh, then push again.');
+        throw new UserFacingError('The checkout changed meanwhile. Refresh, then push again.');
       }
     } catch (error) {
-      return { ...base, status: 'FAILED', error: errorMessage(error) };
+      return { ...base, status: 'FAILED', error: errorMessage(error), ...(error instanceof UserFacingError ? {} : { gitOutput: true }) };
     }
   }
   try {
@@ -120,7 +129,7 @@ export async function publishBranch(input: {
       status: 'PUSHED'
     };
   } catch (error) {
-    if (error instanceof GitHostTokenRefusedError) return { ...base, status: 'FAILED', error: publishBranchErrorMessage(error), refused: error };
+    if (error instanceof GitHostTokenRefusedError) return { ...base, status: 'FAILED', error: publishBranchErrorMessage(error), refused: error, gitOutput: true };
     const refused = input.refusal?.(pushOutput(error));
     if (refused) return { ...base, status: 'FAILED', error: refused };
     const pushError = publishBranchErrorMessage(error);
@@ -131,15 +140,20 @@ export async function publishBranch(input: {
         error: pushError
       };
     }
-    return reconcileBranchPublication({
+    return afterFailedPush(await reconcileBranchPublication({
       task: input.task,
       worktree: input.worktree,
       remoteName,
       remoteUrl: input.remoteUrl,
       expectedHeadSha: headSha,
       failureDetail: pushError
-    });
+    }));
   }
+}
+
+/** The remote read after a push Git failed: where it did not land, the record holds Git's output. */
+function afterFailedPush(publication: PublishedBranch): PublishedBranch {
+  return publication.status === 'FAILED' ? { ...publication, gitOutput: true } : publication;
 }
 
 /**

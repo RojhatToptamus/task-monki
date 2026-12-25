@@ -2,12 +2,13 @@ import type { GitHostCondition } from '../../shared/gitHost';
 import type { RemoteWorkUnavailable, RemoteWorkUnavailableCode } from '../../shared/remoteWork';
 import { GitHostTokenRefusedError } from '../githost/GitHostLender';
 import { redactCredentialText } from '../agent/AgentCredentialRedaction';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /**
- * A remote read or write that failed for a reason the person can act on. Its message is safe to show.
+ * A remote read or write that failed for a reason the person can act on.
  * `refused`: the host refused the call with this status, and its adapter read this condition in the answer.
  */
-export class RemoteWorkError extends Error {
+export class RemoteWorkError extends UserFacingError {
   readonly code: RemoteWorkUnavailableCode;
 
   constructor(code: RemoteWorkUnavailableCode, message: string, readonly refused?: { status: number; condition: GitHostCondition }) {

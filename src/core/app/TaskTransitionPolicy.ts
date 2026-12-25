@@ -14,6 +14,7 @@ import {
 } from '../../shared/contracts';
 import { startsFromExistingWork } from '../../shared/promptTemplates';
 import { runMayWriteTaskWorktree } from '../../shared/sideQuestions';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export const ACTIVE_AGENT_RUN_STATUSES: ReadonlySet<RunRecord['status']> = new Set([
   'QUEUED',
@@ -162,26 +163,26 @@ export function assertPublishReady(
   ownership: WorktreeRecord['ownership'] = 'MANAGED'
 ): asserts latestGit is GitSnapshotRecord {
   if (!latestGit) {
-    throw new Error('Refresh the checkout first.');
+    throw new UserFacingError('Refresh the checkout first.');
   }
   if (latestGit.status === 'DIRTY') {
-    throw new Error(
+    throw new UserFacingError(
       'Commit the changes first.'
     );
   }
   if (latestGit.status === 'CONFLICTED' || latestGit.status === 'UNAVAILABLE') {
-    throw new Error(latestGit.status === 'CONFLICTED' ? 'Resolve the Git conflicts first.' : 'Git could not read the worktree. Refresh it first.');
+    throw new UserFacingError(latestGit.status === 'CONFLICTED' ? 'Resolve the Git conflicts first.' : 'Git could not read the worktree. Refresh it first.');
   }
   if (latestGit.status === 'DIVERGED') {
-    throw new Error('The branch and its remote both changed. Bring in the remote commits first.');
+    throw new UserFacingError('The branch and its remote both changed. Bring in the remote commits first.');
   }
   if (latestGit.status === 'UNKNOWN') {
-    throw new Error('Refresh the checkout first.');
+    throw new UserFacingError('Refresh the checkout first.');
   }
   // An external checkout's review comparison is not its PR target.
   // GitHub checks the new PR's diff against the explicitly selected target.
   if (ownership === 'MANAGED' && (latestGit.commitsAheadOfBase <= 0 || latestGit.committedDiffFileCount <= 0)) {
-    throw new Error(
+    throw new UserFacingError(
       'There are no commits to open a pull request with.'
     );
   }

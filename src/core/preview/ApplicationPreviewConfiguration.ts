@@ -12,21 +12,22 @@ import type {
   PreviewSourceRequirement
 } from '../../shared/applicationPreview';
 import { canonicalProspectivePath } from './PreviewPaths';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export function parseConfigurationFile(text: string): PreviewSpec {
   if (Buffer.byteLength(text) > 65_536)
-    throw new Error('Preview configuration exceeds 64 KiB.');
+    throw new UserFacingError('Preview configuration exceeds 64 KiB.');
   const document = parseDocument(text);
   if (document.errors.length) {
     const line = document.errors[0]?.linePos?.[0]?.line;
-    throw new Error(
+    throw new UserFacingError(
       `Invalid YAML${line ? ` at line ${line}` : ''}. Open Configuration to correct it.`
     );
   }
   try {
     return parsePreviewSpec(document.toJS({ maxAliasCount: 0 }));
   } catch (error) {
-    throw new Error(`The YAML does not match the Preview configuration format: ${configurationFormatReason(error)}`);
+    throw new UserFacingError(`The YAML does not match the Preview configuration format: ${configurationFormatReason(error)}`);
   }
 }
 

@@ -84,6 +84,7 @@ import { parseAgentReviewOutput, type AgentReviewOutput } from '../review/AgentR
 import { clientToolSetForMode } from './clientTools/ClientToolSets';
 import { connectionRefusalMarker, connectionRefusalOf, ConnectionRefusedError, type AgentConnectionRefusalReason } from './AgentConnectionRefusal';
 import { storedConnectionId, systemConnectionId, type ConnectionBilling } from '../../shared/connections';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /** Agent turns a host runs at once, across its tasks. */
 export const MAX_CONCURRENT_TURNS = 2;
@@ -283,7 +284,7 @@ function taskExecutionContext(input: {
 }
 
 /** The host runs as many turns as it takes (`MAX_CONCURRENT_TURNS`); another waits for one to end. */
-export class TurnCapacityError extends Error {
+export class TurnCapacityError extends UserFacingError {
   override readonly name = 'TurnCapacityError';
 }
 
@@ -1239,7 +1240,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       const run = await this.runtimeStore.getRun(runId);
       if (!run) return undefined;
       if (run.status === 'RECOVERY_REQUIRED') {
-        throw new Error(
+        throw new UserFacingError(
           run.terminalReason ?? 'The connection to the agent was lost.'
         );
       }
@@ -1270,7 +1271,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       const unsubscribe = this.subscribe((event) => {
         if (event.runId !== runId) return;
         if (event.type === 'RECOVERY_REQUIRED') {
-          finish(() => reject(new Error(event.reason)));
+          finish(() => reject(new UserFacingError(event.reason)));
           return;
         }
         if (event.type !== 'TERMINAL') return;
@@ -1288,7 +1289,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         );
       });
       const timer = setTimeout(() => {
-        finish(() => reject(new Error('The agent took too long and was stopped.')));
+        finish(() => reject(new UserFacingError('The agent took too long and was stopped.')));
       }, timeoutMs);
       timer.unref();
       // A provider can settle between the first read and listener registration.
@@ -2510,7 +2511,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       await adapter.capabilities(),
       'REVIEW'
     );
-    if (!reviewSupport.supported) throw new Error(reviewSupport.reason);
+    if (!reviewSupport.supported) throw new UserFacingError(reviewSupport.reason);
     const selectedIds = input.sourceRun?.attachmentSelection.map((file) => file.attachmentId) ?? input.task.initialAttachmentIds;
     if (!selectedIds) throw new Error('Review attachment selection is missing.');
     const taskAttachments = (await this.store.getTaskAttachments(input.task.id)).filter((file) => selectedIds.includes(file.id));
@@ -2630,7 +2631,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const runtimeId = input.settings.runtimeId ?? input.task.runtimeId;
     const adapter = this.runtimes.require(runtimeId);
     const support = projectAgentExecutionSupport(await adapter.capabilities(), 'SIDE_QUESTION');
-    if (!support.supported) throw new Error(support.reason);
+    if (!support.supported) throw new UserFacingError(support.reason);
     const connectionId = await this.resolveConnection(runtimeId, input.settings.connectionId);
     const settings = withConnection(
       await this.validateSettings(adapter, withConnection({ ...input.settings, runtimeId }, connectionId)),
@@ -2765,7 +2766,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       'ACTIVE_TURN_STEERING'
     );
     if (!session.providerSessionId || !steeringSupport.supported || !adapter.steerTurn) {
-      throw new Error(
+      throw new UserFacingError(
         steeringSupport.supported
           ? 'This agent takes no messages while it works. Queue the message instead.'
           : steeringSupport.reason
@@ -2918,7 +2919,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       capabilities.turnInterruption.maturity === 'unsupported' ||
       !adapter.interruptTurn
     ) {
-      throw new Error('This agent cannot be stopped now.');
+      throw new UserFacingError('This agent cannot be stopped now.');
     }
     // A turn that ended while this Stop was on its way needs no stop and no error: the person wanted
     // it to end, and it did. A run that changed otherwise, as to recovery, is stopped as it now is.
@@ -3016,9 +3017,9 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     if (!run || run.purpose !== 'TASK_PREVIEW') throw new Error('The Preview analysis run is unavailable.');
     const session = await this.runtimeStore.getSession(run.sessionId);
     const before = run.repositoryIntegrity?.beforeFingerprint;
-    if (!session || !before) throw new Error('The files could not be checked. Ask the agent again.');
+    if (!session || !before) throw new UserFacingError('The files could not be checked. Ask the agent again.');
     if (await inspectReadOnlyRepositoryState(session.executionContext) !== before) {
-      throw new Error('Files changed while the Preview agent worked. Look at the changes, then ask again.');
+      throw new UserFacingError('Files changed while the Preview agent worked. Look at the changes, then ask again.');
     }
   }
 
@@ -3299,7 +3300,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       const capabilities = await adapter.capabilities();
       assertBrowserDevRuntimeIsolation(adapter.descriptor, capabilities);
       // Names the reason instead of the approval policy the person cannot change.
-      if (mode === 'PREVIEW') throw new Error(BROWSER_DEV_PREVIEW_AGENT_MESSAGE);
+      if (mode === 'PREVIEW') throw new UserFacingError(BROWSER_DEV_PREVIEW_AGENT_MESSAGE);
     }
     const resolved = await adapter.resolveExecution({ settings, attachments });
     const resolvedSettings = resolved.settings;
@@ -3320,7 +3321,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
           allowCandidateDesignModel: this.options.allowCandidateDesignModels
         }
       );
-      if (!support.supported) throw new Error(support.reason);
+      if (!support.supported) throw new UserFacingError(support.reason);
     }
     return resolvedSettings;
   }
@@ -3494,7 +3495,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
 
   private assertProviderStartupAvailable(): void {
     if (this.options.providerStartupDisabledReason) {
-      throw new Error(this.options.providerStartupDisabledReason);
+      throw new UserFacingError(this.options.providerStartupDisabledReason);
     }
   }
 
@@ -3537,7 +3538,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         ['PENDING', 'RESPONDING'].includes(interaction.status)
     );
     if (pending) {
-      throw new Error(
+      throw new UserFacingError(
         `Resolve the pending ${pending.type.toLowerCase().replaceAll('_', ' ')} before starting another turn.`
       );
     }
@@ -3727,7 +3728,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
  */
 async function canonicalCheckoutPath(checkout: string): Promise<string> {
   const resolved = path.resolve(checkout);
-  const missing = () => new Error(`The task checkout is missing: ${resolved}`);
+  const missing = () => new UserFacingError(`The task checkout is missing: ${resolved}`);
   const parent = await realpath(path.dirname(resolved)).catch(() => {
     throw missing();
   });

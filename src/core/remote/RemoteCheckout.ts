@@ -9,6 +9,7 @@ import {
 import { git, gitSucceeds } from '../git/gitCli';
 import { lentFor } from '../githost/GitHostLender';
 import { RemoteWorkError, cliExitCode, gitHostRefusalOf, safeCliMessage } from './RemoteWorkError';
+import { UserFacingError } from '../../shared/userFacingError';
 
 /** The repositories a checkout's remotes reach on GitHub and GitLab, default first. */
 export async function listCheckoutRemoteRepositories(repositoryPath: string): Promise<RemoteRepositoryOption[]> {
@@ -93,10 +94,10 @@ export async function externalTargetBranch(
   noun: string
 ): Promise<string> {
   let branch = requested?.trim() ?? '';
-  if (!branch) throw new Error(`Choose a target branch for the new ${noun}.`);
+  if (!branch) throw new UserFacingError(`Choose a target branch for the new ${noun}.`);
   if (branch.startsWith('refs/heads/')) branch = branch.slice('refs/heads/'.length);
   if (branch.startsWith(`${remoteName}/`)) branch = branch.slice(remoteName.length + 1);
-  if (branch === 'HEAD' || branch === worktree.branchName) throw new Error('Choose a named target branch other than this checkout branch.');
+  if (branch === 'HEAD' || branch === worktree.branchName) throw new UserFacingError('Choose a named target branch other than this checkout branch.');
   await git(worktree.worktreePath, ['check-ref-format', '--branch', branch]);
   return branch;
 }

@@ -1,7 +1,6 @@
-/**
- * Why a host did not answer a call with a value. `FAILED` is the service's own error, whose
- * message the person may read.
- */
+import { UserFacingError } from '../userFacingError';
+
+/** Why a host did not answer a call with a value. `FAILED` is the service's own error. */
 export const HOST_ERROR_CODES = [
   'NOT_FOUND', 'INVALID', 'NOT_AUTHORIZED', 'HOST_STARTING', 'HOST_STOPPING', 'HOST_OFFLINE', 'FAILED',
   /** The lease the caller acted under has moved: someone else drives now, or the version is older. */
@@ -44,7 +43,12 @@ export interface HostErrorShape {
   code: HostErrorCode;
   message: string;
   retryable: boolean;
+  /** What stands behind `message`: the error's own words where it stands in for them, or Git's output. */
+  detail?: string;
 }
+
+/** What a person reads for an error nobody wrote for them. */
+export const UNWRITTEN_ERROR_MESSAGE = 'That did not work.';
 
 export class HostError extends Error {
   constructor(readonly code: HostErrorCode, message: string, readonly retryable = false) {
@@ -57,8 +61,19 @@ export class HostError extends Error {
   }
 }
 
-/** A call's failure as a frame carries it: a `HostError` as it is, anything else as `FAILED` with its message. */
+/** Refusals of the call itself, which only a defect in the page or the host causes. */
+const CALL_REFUSALS: ReadonlySet<HostErrorCode> = new Set(['INVALID', 'NOT_FOUND', 'NOT_AUTHORIZED']);
+
+/**
+ * A call's failure as a frame carries it: a `HostError` with its code, anything else as `FAILED`.
+ * The error's type says whether a person reads its message; any other error's is kept as `detail`.
+ */
 export function hostErrorShape(error: unknown): HostErrorShape {
-  if (error instanceof HostError) return error.toShape();
-  return { code: 'FAILED', message: error instanceof Error ? error.message : String(error), retryable: false };
+  if (error instanceof UserFacingError) {
+    return { code: 'FAILED', message: error.message, retryable: false, ...(error.detail ? { detail: error.detail } : {}) };
+  }
+  if (error instanceof HostError && !CALL_REFUSALS.has(error.code)) return error.toShape();
+  const { code, message, retryable } = error instanceof HostError ? error
+    : { code: 'FAILED' as const, message: error instanceof Error ? error.message : String(error), retryable: false };
+  return { code, message: UNWRITTEN_ERROR_MESSAGE, retryable, detail: message };
 }

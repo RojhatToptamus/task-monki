@@ -1,6 +1,7 @@
 import { useContext, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from 'react';
-import { HostRequestError } from '../api/hostTransports';
+import { errorDetail, HostRequestError } from '../api/hostTransports';
 import { refusalStep } from '../model/teamDriving';
+import { ErrorDetail } from './ErrorDetail';
 import { usePending } from './pending';
 import { StackedLabel } from './StackedLabel';
 import { HubSessionContext } from './team/useHubSession';
@@ -112,8 +113,11 @@ export function ActionError({ error, className, action }: { error: Error | undef
   if (!error) return null;
   const reconnect = hub && refusalStep(refusalCode(error) ?? '') === 'RECONNECT_GITHUB' ? hub.reconnectGitHub : undefined;
   const step = reconnect ? <button type="button" className="ghost-button button--sm" onClick={reconnect}>Reconnect GitHub</button> : action;
+  const detail = errorDetail(error);
+  const classes = ['tm-error', step ? 'tm-error--action' : '', className ?? ''].filter(Boolean).join(' ');
+  if (detail) return <div className={classes} role="alert">{error.message}<ErrorDetail text={detail} />{step}</div>;
   return (
-    <p className={['tm-error', step ? 'tm-error--action' : '', className ?? ''].filter(Boolean).join(' ')} role="alert">
+    <p className={classes} role="alert">
       {error.message}
       {step}
     </p>

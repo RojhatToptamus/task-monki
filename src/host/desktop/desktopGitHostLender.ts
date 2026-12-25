@@ -1,6 +1,6 @@
 import type { TaskManagerService } from '../../core/app/TaskManagerService';
 import {
-  GitHostConditionError, unavailableWords, withGitHostLoan, withoutGitHostLoan, type GitHostCredential, type GitHostLender, type GitHostLoanRequest
+  GitHostConditionError, GitHostTokenRefusedError, unavailableWords, withGitHostLoan, withoutGitHostLoan, type GitHostCredential, type GitHostLender, type GitHostLoanRequest
 } from '../../core/githost/GitHostLender';
 import { gitHubLoanCredential } from '../../core/github/GitHubApi';
 import { gitLabLoanCredential } from '../../core/gitlab/GitLabApi';
@@ -112,6 +112,10 @@ export function desktopGitHostAccess(service: Pick<TaskManagerService, 'gitHostT
     try {
       return await withGitHostLoan(lending, { operation, ...target }, run);
     } catch (error) {
+      if (error instanceof GitHostTokenRefusedError) {
+        const { provider, repository } = target;
+        throw new GitHostConditionError(error.refused.condition, { provider, owner: repository.owner, repository: repository.name });
+      }
       if (!(error instanceof LoanRefused)) throw error;
       if (ACTS_AS_PERSON.has(operation)) throw error.cause;
       // A read goes ahead without one; a call in it that needs a token says why none was lent.

@@ -4,6 +4,7 @@ import { buildExecutableTestRequest, selectExecutableDisplayStatus } from '../mo
 import type { SettingFact } from '../model/toolFacts';
 import { SettingsRow } from './SettingsPane';
 import { ActionButton, useAction } from './useAction';
+import { failureMessage } from './ErrorDetail';
 
 /**
  * An executable's row (DESIGN.md 10, settings row): its name and what was found under it, and at the
@@ -62,7 +63,7 @@ export function ExecutableSetting({
       setFeedback(result.status === 'ok' ? { state: 'passed' } : { state: 'failed', message: result.error ?? 'Not found' });
     } catch (caught) {
       setTestResult(undefined);
-      setFeedback({ state: 'failed', message: caught instanceof Error ? caught.message : 'Could not run' });
+      setFeedback({ state: 'failed', message: failureMessage(caught, 'Could not run') });
     }
   };
 

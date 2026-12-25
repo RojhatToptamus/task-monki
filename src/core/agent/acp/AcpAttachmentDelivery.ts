@@ -1,5 +1,6 @@
 import type { AgentModel } from '../../../shared/agent';
 import type { AttachmentSubmissionRecord } from '../../../shared/attachments';
+import { UserFacingError } from '../../../shared/userFacingError';
 import {
   AgentAttachmentDeliveryError,
   assertModelSupportsAttachments,
@@ -62,16 +63,14 @@ export function assertAcpAttachmentsSupported(input: {
       modelId: input.model.model
     });
     if (!support.enabled) {
-      throw new AgentAttachmentDeliveryError(
-        'MODEL_DOES_NOT_SUPPORT_IMAGES',
+      throw new UserFacingError(
         support.unavailableReason ??
           `${input.profile.descriptor.displayName} has no qualified ACP image input.`
       );
     }
     const mediaTypes = support.mediaTypes;
     if (!mediaTypes) {
-      throw new AgentAttachmentDeliveryError(
-        'MODEL_DOES_NOT_SUPPORT_IMAGES',
+      throw new UserFacingError(
         `${input.profile.descriptor.displayName} did not provide an image transport for this model.`
       );
     }
@@ -79,8 +78,7 @@ export function assertAcpAttachmentsSupported(input: {
       (attachment) => !mediaTypes.includes(attachment.mediaType)
     );
     if (unsupported) {
-      throw new AgentAttachmentDeliveryError(
-        'MODEL_DOES_NOT_SUPPORT_IMAGES',
+      throw new UserFacingError(
         `${input.profile.descriptor.displayName} ${input.model.displayName} accepts ${mediaTypes.join(', ')} images through this native path, not ${unsupported.mediaType}.`
       );
     }

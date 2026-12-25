@@ -3,7 +3,6 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import {
   loadPreviewSpec,
-  PreviewError,
   resolvePreviewFile,
   type PreviewSpec,
   type PreviewStatus
@@ -27,6 +26,8 @@ import {
   openDesignBrowserProxy,
   type DesignBrowserLease
 } from './DesignBrowserProxy';
+import { asPreviewFailure, PreviewFailure } from '../preview/PreviewFailure';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export interface DesignPreviewContext {
   task: Task;
@@ -122,10 +123,7 @@ export class DesignPreviewService {
       [context.worktree.worktreePath],
       new AbortController().signal
     );
-    const spec = await loadPreviewSpec(
-      await resolvePreviewFile(context.worktree.worktreePath),
-      { allowedRoots: await owner.sourceRoots() }
-    );
+    const spec = await loadConfiguration(context.worktree.worktreePath, await owner.sourceRoots());
     spec.name = `tm-${context.worktree.id}`;
     return owner.inspect(spec);
   }
@@ -216,7 +214,7 @@ export class DesignPreviewService {
         repository.kind === 'DESIGN_MANAGED' &&
         !(await fs.stat(path.join(prepared.sourcePath, 'index.html'))).isFile()
       ) {
-        throw new Error('The Design needs an index.html entry page.');
+        throw new UserFacingError('The Design needs an index.html entry page.');
       }
       const owner = await this.host();
       await owner.allowSources(
@@ -230,10 +228,7 @@ export class DesignPreviewService {
               type: 'static',
               directory: prepared.sourcePath
             }
-          : await loadPreviewSpec(
-              await resolvePreviewFile(prepared.sourcePath),
-              { allowedRoots: await owner.sourceRoots() }
-            );
+          : await loadConfiguration(prepared.sourcePath, await owner.sourceRoots());
       spec.name = generation.previewKey;
       return { generation, sourcePath: prepared.sourcePath, controller, spec };
     } catch (error) {
@@ -280,7 +275,7 @@ export class DesignPreviewService {
           break;
         } catch (error) {
           // An observation deadline does not cancel the runtime's pending work.
-          if (!(error instanceof PreviewError && error.code === 'TIMEOUT') || signal.aborted)
+          if (!(error instanceof PreviewFailure && error.code === 'TIMEOUT') || signal.aborted)
             throw error;
         }
       }
@@ -351,7 +346,7 @@ export class DesignPreviewService {
     const attemptId = this.attempt(generation);
     const isCandidate = status.candidate?.id === attemptId;
     if (!isCandidate && status.active?.id !== attemptId)
-      throw new Error('The Design route is no longer available.');
+      throw new UserFacingError('The Design route is no longer available.');
     const port = isCandidate
       ? new URL(await owner.candidateUrl(generation.previewKey, attemptId)).port
       : undefined;
@@ -360,7 +355,7 @@ export class DesignPreviewService {
     const routeId = target?.routeId ?? 'app';
     const selected = generation.routes.find((value) => value.id === routeId);
     if (!selected)
-      throw new Error(
+      throw new UserFacingError(
         'The selected Design application is not declared by this configuration.'
       );
     const routes = Object.fromEntries(
@@ -816,4 +811,13 @@ function applicationRoutes(
       service.browserUrl && id !== 'app' ? [route(service.browserUrl, id)] : []
     )
   ];
+}
+
+/** The configuration file a repository's folder holds, with Previewhost's refusal of it for the person. */
+async function loadConfiguration(directory: string, allowedRoots: string[]): Promise<PreviewSpec> {
+  try {
+    return await loadPreviewSpec(await resolvePreviewFile(directory), { allowedRoots });
+  } catch (error) {
+    throw asPreviewFailure(error);
+  }
 }

@@ -22,6 +22,7 @@ import {
   AppDatabaseTransaction,
   type SqlRowValue
 } from '../storage/sqlite/AppDatabase';
+import { UserFacingError } from '../../shared/userFacingError';
 
 export interface AppSettingsStorage {
   get(): Promise<TaskManagerAppSettings>;
@@ -373,7 +374,7 @@ export function mergeAppSettings(
   }
   if (input.commitIdentity !== undefined) {
     const identity = { name: normalizeOptionalString(input.commitIdentity.name), email: normalizeOptionalString(input.commitIdentity.email) };
-    if (!isCommitIdentity(identity)) throw new Error('Enter a name and an email address that Git can record.');
+    if (!isCommitIdentity(identity)) throw new UserFacingError('Enter a name and an email address that Git can record.');
     patch.commitIdentity = identity;
   }
   if ('selectedRepositoryId' in input) {
@@ -593,7 +594,7 @@ function saveProfile(current: TaskManagerAppSettings, input: SaveAgentProfileReq
   const profile = { ...input, id: input.id ?? randomUUID() };
   validateAgentProfile(profile);
   if (input.id && !current.agentProfiles.some((candidate) => candidate.id === input.id)) {
-    throw new Error('Agent profile is no longer in the library.');
+    throw new UserFacingError('Agent profile is no longer in the library.');
   }
   const agentProfiles = input.id
     ? current.agentProfiles.map((candidate) => candidate.id === input.id ? profile : candidate)
