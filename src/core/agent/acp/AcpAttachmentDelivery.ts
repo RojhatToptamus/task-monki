@@ -1,11 +1,11 @@
 import type { AgentModel } from '../../../shared/agent';
-import { ATTACHMENT_PATH_OMITTED, type AttachmentSubmissionRecord } from '../../../shared/attachments';
+import type { AttachmentSubmissionRecord } from '../../../shared/attachments';
 import { UserFacingError } from '../../../shared/userFacingError';
 import { appBlock } from '../../chat/chatPrompts';
 import {
   AgentAttachmentDeliveryError,
-  MANAGED_ATTACHMENT_PATH,
   assertModelSupportsAttachments,
+  omitAttachmentPaths,
   verifyAgentTurnAttachments,
   type AgentTurnAttachment,
   type AttachmentSubmissionCandidate,
@@ -25,8 +25,6 @@ import { CLIENT_TOOL_ENV_PREFIX } from '../clientTools/ClientToolContract';
 const ATTACHMENT_TEXT_BEGIN = '[TASK_MONKI_ATTACHMENT_BEGIN]';
 const ATTACHMENT_TEXT_END = '[TASK_MONKI_ATTACHMENT_END]';
 const REDACTED_ATTACHMENT_CONTENT = '[REDACTED TASK MONKI ATTACHMENT CONTENT]';
-/** The whole path, in words, in JSON and in an address: the app's own folders can have a space in their names. */
-const ATTACHMENT_PATH_IN_TEXT = /(?:file:\/\/)?(?:[A-Za-z]:)?[\\/][^\n"'`<>|]*?[\\/]attachments[\\/](?:tasks|staging|drafts)[\\/][^\s"'`<>|)\]]*/gu;
 const REDACTED_CLIENT_TOOL_VALUE = '[REDACTED TASK MONKI CLIENT TOOL VALUE]';
 
 export interface PreparedAcpAttachmentDelivery {
@@ -187,14 +185,14 @@ function markedAttachmentText(displayName: string, text: string): string {
 }
 
 /** Removes Task Monki-managed bytes before provider payloads reach journals or events. */
-export function sanitizeAcpAttachmentContent<T>(value: T): T {
-  return sanitizeValue(value) as T;
+export function sanitizeAcpAttachmentContent<T>(value: T, paths: 'OMIT' | 'KEEP' = 'OMIT'): T {
+  return sanitizeValue(value, paths === 'OMIT' ? (text) => omitAttachmentPaths(omitAttachmentText(text)) : omitAttachmentText) as T;
 }
 
-function sanitizeValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sanitizeValue);
+function sanitizeValue(value: unknown, clean: (text: string) => string): unknown {
+  if (Array.isArray(value)) return value.map((entry) => sanitizeValue(entry, clean));
   if (!isRecord(value)) {
-    return typeof value === 'string' ? omitAttachments(value) : value;
+    return typeof value === 'string' ? clean(value) : value;
   }
   if (
     typeof value.name === 'string' &&
@@ -221,14 +219,13 @@ function sanitizeValue(value: unknown): unknown {
     };
   }
   return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [key, sanitizeValue(entry)])
+    Object.entries(value).map(([key, entry]) => [key, sanitizeValue(entry, clean)])
   );
 }
 
-function omitAttachments(value: string): string {
+function omitAttachmentText(value: string): string {
   const start = value.indexOf(ATTACHMENT_TEXT_BEGIN);
-  const text = start < 0 ? value : `${value.slice(0, start)}${REDACTED_ATTACHMENT_CONTENT}`;
-  return MANAGED_ATTACHMENT_PATH.test(text) ? text.replace(ATTACHMENT_PATH_IN_TEXT, ATTACHMENT_PATH_OMITTED) : text;
+  return start < 0 ? value : `${value.slice(0, start)}${REDACTED_ATTACHMENT_CONTENT}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

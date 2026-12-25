@@ -33,6 +33,15 @@ describe('AcpRpcClient', () => {
     ]);
   });
 
+  it('hands over the path that a question names, so it can be judged, and leaves it out of the journal', async () => {
+    const harness = rpcHarness();
+    const file = '/Users/someone/Application Support/attachments/tasks/task/plan.pdf';
+    const asked = new Promise<unknown>((resolve) => { harness.client.events.once('request', (request) => resolve(request.params)); });
+    harness.agentOutput.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'session/request_permission', params: { toolCall: { kind: 'read', locations: [{ path: file }] } } })}\n`);
+    expect(await asked).toEqual({ toolCall: { kind: 'read', locations: [{ path: file }] } });
+    expect(JSON.stringify(harness.journal)).not.toContain('Application Support');
+  });
+
   it('delivers server requests with durable raw references and returns exact results', async () => {
     const harness = rpcHarness();
     const requestPromise = new Promise<{ id: string | number | null; rawSequence: number }>(

@@ -4371,13 +4371,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         ...(readAccess
           ? {
               type: 'PERMISSION_APPROVAL' as const,
-              request: this.redactProviderValue(readAccess.request),
+              request: this.redactProviderValue(sanitizeAcpAttachmentContent(readAccess.request)),
               allowedActions: readAccess.allowedActions,
               policyWarnings: readAccess.warnings
             }
           : {
               type: 'COMMAND_APPROVAL' as const,
-              request: this.redactProviderValue(materialized.request),
+              request: this.redactProviderValue(sanitizeAcpAttachmentContent(materialized.request)),
               allowedActions: materialized.allowedActions,
               policyWarnings: materialized.warnings
             }),
@@ -7140,9 +7140,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
       : undefined;
   }
 
-  /** Whether a call reads files that the person gave to this task, and nothing else. */
+  /** Whether a call reads or searches files that the person gave to this task, and nothing else. */
   private async readsTaskFile(run: RunRecord, kind: AcpToolCallUpdate['kind'], toolCall: AcpToolCallUpdate): Promise<boolean> {
-    const asked = kind === 'read' ? pathsFromToolCall(toolCall) : [];
+    const asked = kind === 'read' || kind === 'search' ? pathsFromToolCall(toolCall) : [];
     if (!asked.some((candidate) => MANAGED_ATTACHMENT_PATH.test(candidate))) return false;
     const given = await this.options.taskFilePaths?.(run.taskId) ?? [];
     return asked.every((candidate) => given.includes(path.resolve(candidate)));

@@ -315,7 +315,9 @@ export class AcpRpcClient {
   private async handleLine(rawLine: string): Promise<void> {
     let message: AcpJsonRpcMessage;
     try {
-      message = sanitizeAcpAttachmentContent(decodeAcpMessage(rawLine));
+      const decoded = decodeAcpMessage(rawLine);
+      // A question of the agent is judged by the paths that it names. Where it is kept, they are left out.
+      message = sanitizeAcpAttachmentContent(decoded, isRequest(decoded) ? 'KEEP' : 'OMIT');
     } catch (cause) {
       this.events.emit(
         'strangeMessage',

@@ -66,9 +66,8 @@ behavior and architecture, not private roadmap sequencing.
 8. `docs/architecture/CODEX_PROTOCOL_AND_COUPLING_NOTES.md`
    - Protocol compatibility, generated bindings, and provider-coupling rules.
 9. `docs/architecture/ATTACHMENT_LIFECYCLE.md`
-   - Current restricted attachment formats (and explicitly unsupported generic
-     files/PDFs), composer normalization, durable storage and retry rules,
-     Codex delivery, HTTP/Electron trust boundaries, resource limits,
+   - The three kinds of attached file, composer normalization, durable storage
+     and retry rules, delivery to each agent, HTTP/Electron trust boundaries, resource limits,
      portability, cleanup, and deletion semantics.
 10. `docs/architecture/MODULE_BOUNDARIES.md`
    - Current module ownership, dependency direction, test placement, and

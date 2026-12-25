@@ -206,14 +206,13 @@ own task membership, or carry workflow state. A board color is presentation
 metadata used to distinguish saved views in navigation; it does not affect the
 filter. Editing or deleting a board does not mutate any task.
 
-The new-task attachment flow accepts a bounded set of PNG,
-JPEG, and still WebP images plus UTF-8 text, data, configuration, and source-code
-files. Picked, pasted, and dropped files are copied into an app-managed local
+The new-task attachment flow accepts any file within its size limits, but for names
+that promise secrets. Picked, pasted, and dropped files are copied into an app-managed local
 task directory only when the task is created; Task Monki never stores their
 original paths or places them in the repository worktree. The composer uses
 Chromium's native decoder to re-encode images before submission so embedded
-metadata is not copied. PDFs, Office files, video, audio,
-archives, databases, and arbitrary binaries are not supported. Codex uses
+metadata is not copied. A file that is neither an image nor text, such as a PDF, is
+never opened by Task Monki: the agent reads it by its path. Codex uses
 verified local-image inputs and managed path references. Qualified ACP profiles
 use their native text or image blocks.
 The composer uses the effective runtime and model projection for each content
