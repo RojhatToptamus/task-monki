@@ -22,6 +22,8 @@ export interface DesktopHostConfiguration {
   designCanvas: boolean;
   /** Each Git host's API, which the host calls with what main lends: its own, or a stand-in's in development. */
   gitHostApiUrls: Record<import('../remoteWork').RemoteProvider, string>;
+  /** The person chose to start fresh: data that an older version saved is moved aside, and never deleted. */
+  setAsideOlderData?: true;
 }
 
 /**
@@ -79,11 +81,11 @@ export type MainToHostMessage =
   | { type: 'shutdown' };
 
 /**
- * Why a host could not start. A profile in use, newer than this app or damaged is never restarted
+ * Why a host could not start. A profile in use, of another version or damaged is never restarted
  * by main, nor is any other failure before the host was ready: the window offers the step
- * that helps (Restart, Check for updates, Show data folder), and quitting is the system's.
+ * that helps (Restart, Start fresh, Check for updates, Show data folder), and quitting is the system's.
  */
-export type HostFailureReason = 'PROFILE_LOCKED' | 'PROFILE_OTHER_VERSION' | 'PROFILE_CORRUPT' | 'STARTUP';
+export type HostFailureReason = 'PROFILE_LOCKED' | 'PROFILE_OLDER_VERSION' | 'PROFILE_OTHER_VERSION' | 'PROFILE_CORRUPT' | 'STARTUP';
 
 export type HostToMainMessage =
   | { type: 'ready' }

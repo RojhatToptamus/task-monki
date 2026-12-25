@@ -355,6 +355,11 @@ export class ApplicationPersistenceRecovery {
     return this.withOwnership((service) => service.quarantineLiveStorage(reason));
   }
 
+  /** Moves the storage of an older version aside, whole and unchanged, so this version starts without it. */
+  setAsideOlderStorage(): Promise<QuarantineResult> {
+    return this.withOwnership((service) => service.quarantineLiveStorage('An older version saved it.', 'older'));
+  }
+
   private async withOwnership<T>(
     operation: (service: BackupRestoreService) => Promise<T>
   ): Promise<T> {

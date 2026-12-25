@@ -161,7 +161,7 @@ it('shows a notice the task page raises in the toast region', async () => {
 
 it('offers data it cannot read only its folder, and keeps New task in place saying why it waits', async () => {
   const stopped: HostStatus = { state: 'stopped', reason: 'PROFILE_CORRUPT', message: 'The database disk image is malformed.', details: '' };
-  const engine = { status: () => stopped, onStatus: () => () => undefined, restart: vi.fn(async () => undefined), revealData: vi.fn(async () => undefined) };
+  const engine = { status: () => stopped, onStatus: () => () => undefined, restart: vi.fn(async () => undefined), startFresh: vi.fn(async () => undefined), revealData: vi.fn(async () => undefined) };
   // A host that never started answers nothing.
   const offline = () => vi.fn(async () => { throw new HostRequestError('This computer\'s host is not running.', 'HOST_OFFLINE', true, 503); });
   const getAppSettings = offline();
@@ -215,6 +215,7 @@ it('opens Designs asked for while This computer\'s engine is stopped the one way
     status: () => status,
     onStatus: (listener) => { heard.add(() => listener(status)); return () => heard.clear(); },
     restart: async () => undefined,
+    startFresh: async () => undefined,
     revealData: async () => undefined
   };
   const designs = vi.fn(async () => []);

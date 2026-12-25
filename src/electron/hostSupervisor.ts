@@ -53,7 +53,7 @@ const RESTART_DELAYS_MS = [1_000, 5_000, 15_000];
 const RESTART_WINDOW_MS = 5 * 60_000;
 const SHUTDOWN_BUDGET_MS = 60_000;
 const STDERR_TAIL_BYTES = 4 * 1024;
-const FAILURES_BY_EXIT_CODE: Record<number, HostFailureReason> = { 64: 'PROFILE_LOCKED', 65: 'PROFILE_OTHER_VERSION', 66: 'PROFILE_CORRUPT', 67: 'STARTUP' };
+const FAILURES_BY_EXIT_CODE: Record<number, HostFailureReason> = { 64: 'PROFILE_LOCKED', 65: 'PROFILE_OTHER_VERSION', 66: 'PROFILE_CORRUPT', 67: 'STARTUP', 68: 'PROFILE_OLDER_VERSION' };
 
 /**
  * Runs This computer's host in a utility process: starts it before the window, says what the window
@@ -68,6 +68,7 @@ export class HostSupervisor<Port> {
   private stderrTail = '';
   private restartTimer: unknown;
   private stopping: Promise<void> | undefined;
+  private setAsideOlderData = false;
   private readonly now: () => number;
   private readonly setTimer: NonNullable<HostSupervisorOptions<Port>['setTimer']>;
   private readonly clearTimer: NonNullable<HostSupervisorOptions<Port>['clearTimer']>;
@@ -137,7 +138,9 @@ export class HostSupervisor<Port> {
     child.once('exit', (code) => this.exited(child, code, ready));
     const { port1, port2 } = this.options.channel();
     this.options.attachShell(port1);
-    child.postMessage({ type: 'configure', configuration: this.options.configuration }, [port2]);
+    const configuration = { ...this.options.configuration, ...(this.setAsideOlderData ? { setAsideOlderData: true as const } : {}) };
+    this.setAsideOlderData = false;
+    child.postMessage({ type: 'configure', configuration }, [port2]);
   }
 
   /** Hands a renderer's port to the host once it is ready; false otherwise. */
@@ -154,9 +157,10 @@ export class HostSupervisor<Port> {
     return true;
   }
 
-  /** The stopped state's Restart: a fresh start, with the crash count reset. */
-  restart(): void {
+  /** The stopped state's Restart, with the crash count reset; and Start fresh, which this one start moves older data aside for. */
+  restart(options: { setAsideOlderData?: boolean } = {}): void {
     if (this.current.state !== 'stopped' || this.stopping) return;
+    this.setAsideOlderData = options.setAsideOlderData === true && this.current.reason === 'PROFILE_OLDER_VERSION';
     this.crashes = [];
     this.start();
   }

@@ -56,7 +56,7 @@ const desktop: TaskMonkiDesktopBridge = {
     ipcRenderer.on(IPC_HOST_STATUS_CHANNEL, wrapped);
     return () => ipcRenderer.off(IPC_HOST_STATUS_CHANNEL, wrapped);
   },
-  restartHost: () => invokeIpc('host:restart'),
+  restartHost: (options) => invokeIpc('host:restart', options),
   revealData: () => invokeIpc('host:revealData'),
   native: {
     chooseRepositoryFolder: (): Promise<string | undefined> => invokeIpc('repository:chooseFolder'),

@@ -6,9 +6,9 @@ const stopped = (reason: EngineStopped['reason']): EngineStopped => ({ state: 's
 
 describe('engineStopped', () => {
   it('offers a restart only where a restart can help, and the step that does where it cannot', () => {
-    expect(Object.fromEntries((['STARTUP', 'CRASHED', 'PROFILE_LOCKED', 'PROFILE_OTHER_VERSION', 'PROFILE_CORRUPT'] as const)
+    expect(Object.fromEntries((['STARTUP', 'CRASHED', 'PROFILE_LOCKED', 'PROFILE_OLDER_VERSION', 'PROFILE_OTHER_VERSION', 'PROFILE_CORRUPT'] as const)
       .map((reason) => [reason, engineStopped(stopped(reason)).step]))).toEqual({
-      STARTUP: 'restart', CRASHED: 'restart', PROFILE_LOCKED: 'restart', PROFILE_OTHER_VERSION: 'update', PROFILE_CORRUPT: 'reveal'
+      STARTUP: 'restart', CRASHED: 'restart', PROFILE_LOCKED: 'restart', PROFILE_OLDER_VERSION: 'fresh', PROFILE_OTHER_VERSION: 'update', PROFILE_CORRUPT: 'reveal'
     });
   });
 });

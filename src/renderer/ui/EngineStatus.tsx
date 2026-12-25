@@ -114,15 +114,16 @@ function EngineStepButton({ step, steps, place }: { step: EngineStep; steps: Eng
   const [restarting, setRestarting] = useState(false);
   const restartShown = usePending(restarting);
   const quiet = place === 'notice' ? 'ghost-button button--sm' : undefined;
-  if (step === 'restart') {
+  if (step === 'restart' || step === 'fresh') {
     const { engine } = steps;
+    const [label, busyLabel] = step === 'fresh' ? ['Start fresh', 'Starting…'] : ['Restart', 'Restarting…'];
     if (!engine) return null;
     return (
-      <BusyButton className={quiet ?? 'primary-button'} state={{ busy: restarting, pending: restartShown }} label="Restart" busyLabel="Restarting…"
+      <BusyButton className={quiet ?? 'primary-button'} state={{ busy: restarting, pending: restartShown }} label={label!} busyLabel={busyLabel!}
         onClick={() => {
           if (restarting) return;
           setRestarting(true);
-          void engine.restart().catch(() => setRestarting(false));
+          void (step === 'fresh' ? engine.startFresh() : engine.restart()).catch(() => setRestarting(false));
         }} />
     );
   }

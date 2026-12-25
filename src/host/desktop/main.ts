@@ -5,6 +5,7 @@ import { resolveDesignBrowserSocketRoot } from '../../core/design/AgentBrowserRu
 import { resolveDesignSkillPackRoot } from '../../core/design/DesignSkillPack';
 import { createNodeOpenTargetHost } from '../../core/open/OpenTargetService';
 import { resolveOwnedProcessLauncherPath } from '../../core/process/ownedProcess';
+import { ApplicationPersistenceRecovery } from '../../core/storage/sqlite/ApplicationPersistence';
 import { DatabaseIntegrityError, DatabaseVersionError, SqlitePersistenceError } from '../../core/storage/sqlite/SqliteErrors';
 import { StoreOwnedElsewhereError } from '../../core/storage/StoreOwnershipLease';
 import { taskWorktreeRoot } from '../../core/worktree/WorktreeService';
@@ -32,7 +33,7 @@ const parentPort = (process as NodeJS.Process & { parentPort: ParentPort }).pare
 /** Main's binary runs every owned child as Node. */
 const RUN_AS_NODE = { ELECTRON_RUN_AS_NODE: '1' };
 const PARENT_WATCH_MS = 1_000;
-const EXIT_CODES: Record<HostFailureReason, number> = { PROFILE_LOCKED: 64, PROFILE_OTHER_VERSION: 65, PROFILE_CORRUPT: 66, STARTUP: 67 };
+const EXIT_CODES: Record<HostFailureReason, number> = { PROFILE_LOCKED: 64, PROFILE_OTHER_VERSION: 65, PROFILE_CORRUPT: 66, STARTUP: 67, PROFILE_OLDER_VERSION: 68 };
 
 let host: Host | undefined;
 let stopping: Promise<void> | undefined;
@@ -160,17 +161,28 @@ export function desktopHostConfig(configuration: DesktopHostConfiguration): Host
 
 export function hostFailureReason(error: unknown): HostFailureReason {
   if (error instanceof StoreOwnedElsewhereError) return 'PROFILE_LOCKED';
-  if (error instanceof DatabaseVersionError) return 'PROFILE_OTHER_VERSION';
+  if (error instanceof DatabaseVersionError) return error.actualVersion < error.supportedVersion ? 'PROFILE_OLDER_VERSION' : 'PROFILE_OTHER_VERSION';
   if (error instanceof DatabaseIntegrityError || (error instanceof SqlitePersistenceError && (error.kind === 'CORRUPT' || error.kind === 'NOT_DATABASE'))) {
     return 'PROFILE_CORRUPT';
   }
   return 'STARTUP';
 }
 
+/** Opens the profile. Data of an older version stops it, unless the person chose to start fresh. */
+export async function openHost(config: HostConfig, setAsideOlderData = false): Promise<Host> {
+  try {
+    return await createHost(config);
+  } catch (error) {
+    if (!setAsideOlderData || hostFailureReason(error) !== 'PROFILE_OLDER_VERSION') throw error;
+    await new ApplicationPersistenceRecovery(config.profileRoot, config.appVersion).setAsideOlderStorage();
+    return createHost(config);
+  }
+}
+
 async function start(configuration: DesktopHostConfiguration, shellPort: HostPort): Promise<void> {
   watchParent();
   try {
-    host = await createHost(desktopHostConfig(configuration));
+    host = await openHost(desktopHostConfig(configuration), configuration.setAsideOlderData);
     serveMessagePort(shellPort, host, 'shell');
     await host.init();
   } catch (error) {

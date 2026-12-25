@@ -470,7 +470,7 @@ function installIpcHandlers(): void {
     }
     return supervisor.status();
   });
-  handleTrustedIpc('host:restart', () => hostSupervisor?.restart());
+  handleTrustedIpc('host:restart', (_event, options?: { setAsideOlderData?: boolean }) => hostSupervisor?.restart({ setAsideOlderData: options?.setAsideOlderData === true }));
   // Unreadable data stays as it is: the person moves it aside or sends it (PERSISTENCE_ARCHITECTURE.md).
   handleTrustedIpc('host:revealData', () => surfaces.showItemInFolder(app.getPath('userData')));
   ipcHandlersInstalled = true;
