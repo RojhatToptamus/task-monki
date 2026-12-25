@@ -66,8 +66,12 @@ export interface ChatThread {
   working: boolean;
 }
 
+/** The turns of a chat as they were read last. One whose records and words are the same stays the same, so it is not drawn again. */
+export type KnownTurns = Map<string, { detail: ChatRecords; live: readonly LiveMessage[]; summary: boolean; turn: ChatTurn }>;
+
 export interface ChatThreadOptions {
   live: LiveOutput;
+  known?: KnownTurns;
   /** The agent takes a message at its next step. */
   takesNextStep: boolean;
   /** What the host said of the waiting messages that the page cannot see, such as agents that work in other tasks. */
@@ -93,13 +97,19 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
   const requests = detail.interactionRequests.filter((request) =>
     ['PENDING', 'RESPONDING'].includes(request.status) && runs.some((run) => run.id === request.runId));
   const turns = runs.map((run, index) => {
+    const words = options.live.get(run.id) ?? NO_WORDS;
+    const summary = summarized.has(run.id);
+    const same = options.known?.get(run.id);
+    if (same && same.detail === detail && same.live === words && same.summary === summary) return same.turn;
     const billedBefore = runs[index - 1]?.billing;
     const starter = starters.get(run.id)?.displayName;
     const turn = chatTurn(run, sessionTurn(run, detail.agentItems, messages, {
       cwd: cwd(run), plans: detail.agentPlanRevisions, interactions: detail.interactionRequests,
-      live: options.live.get(run.id) ?? NO_WORDS, summary: summarized.has(run.id), ...(starter ? { startedBy: starter } : {})
+      live: words, summary, ...(starter ? { startedBy: starter } : {})
     }), messages, requests.some((request) => request.runId === run.id));
-    return billedBefore ? { ...turn, billedBefore } : turn;
+    const read = billedBefore ? { ...turn, billedBefore } : turn;
+    options.known?.set(run.id, { detail, live: words, summary, turn: read });
+    return read;
   });
   const last = turns.at(-1);
   const active = last && isTurnUnderWay(last.run.status) ? last : undefined;

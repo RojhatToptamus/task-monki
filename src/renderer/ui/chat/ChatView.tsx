@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowDown } from 'lucide-react';
-import { carriedSettings, type AskSubject, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
+import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { agentName, chosenSettings } from '../../model/chat/chatAgents';
-import { chatThread, contextShare, type ChatRecords, type ChatThread } from '../../model/chat/chatThread';
+import { chatThread, contextShare, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
 import { MarkdownFiles } from '../MessageMarkdown';
 import { Tooltip } from '../Tooltip';
 import { useLiveOutput } from '../liveOutputContext';
-import type { ChatHost, GoingBack } from './chatHost';
+import type { EarlierTurns } from '../useHostTask';
+import type { ChatHost, ChatWriting, GoingBack } from './chatHost';
 import { ChatFind } from './ChatFind';
 import { ChatField, type ChatFieldHandle, type FieldMessage } from './ChatField';
 import { ChatContext, type ChatViewContext } from './chatContext';
@@ -21,6 +22,17 @@ import { useThreadScroll } from './useThreadScroll';
 function isFindKey(event: globalThis.KeyboardEvent): boolean {
   return (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';
 }
+
+const onVisibility = (changed: () => void) => {
+  document.addEventListener('visibilitychange', changed);
+  return () => document.removeEventListener('visibilitychange', changed);
+};
+
+/**
+ * An old message in the field, with its new words: one that no agent has, or the place that the person
+ * goes back to. Its words are its own: the chat's unsent ones, with their files, stay as they were.
+ */
+type Revision = { message: ChatMessage; text: string } & ({ kind: 'edit' } | { kind: 'back'; going?: GoingBack; restore: boolean });
 
 /** Two presses of Escape within this time stop the agent. */
 const ESCAPE_TWICE_MS = 600;
@@ -38,7 +50,7 @@ export interface ChatViewProps {
   host: ChatHost;
   label: string;
   /** Older turns that the page has not read. */
-  earlier?: { loading: boolean; onLoad(): void };
+  earlier?: EarlierTurns;
   summaryRunIds?: readonly string[];
   /** What the next message is about, in a side chat. */
   subject?: AskSubject;
@@ -76,10 +88,23 @@ export function ChatView(props: ChatViewProps) {
 const EPOCH = new Date(0).toISOString();
 
 function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat'] }) {
-  const { detail, chatId, host } = props;
+  const { detail, chatId } = props;
   const { task } = detail;
   const live = useLiveOutput();
   const main = chat.kind === 'MAIN';
+  // Someone who only reads the main chat still writes in side chats of their own.
+  const writing = chat.kind !== 'SIDE' && props.host.mainIsRead ? undefined : props.host.writing;
+  const side = chat.kind === 'MAIN' ? undefined : chat.kind;
+  // The host as this chat uses it: what the person may do in it, and its kind, with which its first word begins it.
+  const host = useMemo<ChatHost>(() => {
+    const { writing: _every, ...rest } = props.host;
+    return {
+      ...rest, ...(writing ? { writing } : {}),
+      ...(side ? {
+        draft: (id) => props.host.draft(id, side), onDraft: (id, text) => props.host.onDraft(id, text, side), update: (change) => props.host.update({ ...change, side })
+      } : {})
+    };
+  }, [props.host, writing, side]);
   const lastRun = useMemo(() => detail.runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT')
     .reduce<RunRecord | undefined>((last, run) => (!last || run.startedAt >= last.startedAt ? run : last), undefined), [detail.runs, chatId]);
   const settings = useMemo(() => chosenSettings({
@@ -89,12 +114,15 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const workingRuntime = lastRun?.runtimeId ?? settings.runtimeId;
   const takesNextStep = useMemo(() => {
     const runtime = host.agents?.runtimes.find((candidate) => candidate.preflight.runtime.id === workingRuntime);
-    return chat.kind !== 'PREVIEW' && Boolean(runtime) && projectAgentExecutionSupport(runtime!.preflight.capabilities, 'ACTIVE_TURN_STEERING').supported;
-  }, [chat.kind, host.agents, workingRuntime]);
+    if (chat.kind === 'PREVIEW' || !runtime || !projectAgentExecutionSupport(runtime.preflight.capabilities, 'ACTIVE_TURN_STEERING').supported) return false;
+    // Words for another agent, model, effort or access wait for the turn's end.
+    return !lastRun || !isTurnUnderWay(lastRun.status) || !choiceMoved(chat.settings, lastRun, detail.chatMessages.find((message) => message.runId === lastRun.id && !message.joined)?.settings);
+  }, [chat.kind, chat.settings, host.agents, workingRuntime, lastRun, detail.chatMessages]);
 
   const [hostCauses, setHostCauses] = useState<Record<string, ChatWaitCause>>();
+  const known = useRef<KnownTurns>(new Map());
   const thread = useMemo(() => chatThread(detail, chat, {
-    live, takesNextStep, ...(hostCauses ? { hostCauses } : {}), ...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})
+    live, takesNextStep, known: known.current, ...(hostCauses ? { hostCauses } : {}), ...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})
   }), [detail, chat, live, takesNextStep, hostCauses, props.summaryRunIds]);
   const starts = thread.blocks.some((block) => block.kind === 'message' && block.starting) || thread.waiting.some(({ cause }) => cause.kind === 'CAPACITY');
   useEffect(() => {
@@ -112,7 +140,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   }, [starts, host, chatId, detail.chatMessages]);
 
   const { scroller, content, atEnd, toEnd, hold } = useThreadScroll({
-    ...(props.earlier && !props.earlier.loading ? { onNearTop: props.earlier.onLoad } : {}),
+    ...(props.earlier && !props.earlier.loading && !props.earlier.failed ? { onNearTop: props.earlier.onLoad } : {}),
     ...(chat.readAt && !thread.working ? { startAt: firstUnread(thread, chat.readAt) } : {})
   });
   const field = useRef<ChatFieldHandle>(null);
@@ -130,83 +158,92 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   // What arrived while the chat is on the screen was seen.
   const ended = thread.turn?.run.endedAt;
   const { seen } = props;
+  const visible = useSyncExternalStore(onVisibility, () => !document.hidden, () => true);
   useEffect(() => {
-    if (!seen || !ended || (chat.readAt && chat.readAt >= ended) || document.hidden) return;
+    if (!seen || !visible || !ended || (chat.readAt && chat.readAt >= ended)) return;
     void host.update({ chatId, read: true }).catch(() => undefined);
-  }, [seen, ended, chat.readAt, chatId, host]);
+  }, [seen, visible, ended, chat.readAt, chatId, host]);
 
   // The hub keeps a driver's message for a runner that is away; everything else waits for it.
   const away = host.keeps && chat.kind === 'MAIN' ? undefined : host.away;
   const time = useCallback((at: string) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', ...(Date.parse(at) - Date.now() > 20 * 3_600_000 ? { weekday: 'short' as const } : {}) }).format(new Date(at)), []);
   const nameOf = useCallback((runtimeId: string) => agentName(host.agents, runtimeId), [host.agents]);
   const agent = nameOf(thread.working ? workingRuntime : settings.runtimeId);
-  // Someone who only reads the main chat still writes in side chats of their own.
-  const writing = chat.kind !== 'SIDE' && host.mainIsRead ? undefined : host.writing;
 
-  // Going back: the strip above the field, and everything from that message on stands back meanwhile.
-  // The words that stood in the field come back after.
-  const [back, setBack] = useState<{ message: ChatMessage; going?: GoingBack; restore: boolean; kept: string }>();
-  const latestBack = useRef(back);
-  latestBack.current = back;
-  const leaveBack = useCallback(() => {
-    if (!latestBack.current) return;
-    setBack(undefined);
-    host.onDraft(chatId, latestBack.current.kept);
-  }, [host, chatId]);
+  // One old message at a time is in the field: a waiting one to be changed, one that was not sent, or the place to go back to.
+  const [revision, setRevision] = useState<Revision>();
+  const latest = useRef(revision);
+  latest.current = revision;
+  const leave = useCallback(() => setRevision(undefined), []);
+  const edit = useCallback((message: ChatMessage) => setRevision({ kind: 'edit', message, text: message.text }), []);
+  const back = revision?.kind === 'back' ? revision : undefined;
+  const editing = revision?.kind === 'edit' ? revision.message : undefined;
   const editFrom = useCallback((message: ChatMessage) => {
     if (!writing?.versions) return;
-    setBack({ message, restore: false, kept: latestBack.current?.kept ?? host.draft(chatId).text });
-    field.current?.write(message.text);
-    void writing.versions.preview(message.id).then((going) => setBack((current) => (current?.message.id === message.id ? { ...current, going } : current)),
-      () => { if (latestBack.current?.message.id === message.id) leaveBack(); });
-  }, [chatId, host, writing, leaveBack]);
-
-  // A waiting message goes back into the field to be changed; it and those behind it wait meanwhile.
-  const [changing, setChanging] = useState<{ message: ChatMessage; kept: string }>();
-  const editing = changing?.message;
-  const edit = (message: ChatMessage) => {
-    setChanging({ message, kept: changing?.kept ?? host.draft(chatId).text });
-    field.current?.write(message.text);
-  };
-  const leaveEdit = () => {
-    if (!changing) return;
-    setChanging(undefined);
-    host.onDraft(chatId, changing.kept);
-  };
-  const editingId = editing?.id;
+    setRevision({ kind: 'back', message, text: message.text, restore: false });
+    const same = (current: Revision | undefined) => current?.kind === 'back' && current.message.id === message.id;
+    void writing.versions.preview(message.id).then((going) => setRevision((current) => (same(current) ? { ...current as Revision & { kind: 'back' }, going } : current)),
+      () => setRevision((current) => (same(current) ? undefined : current)));
+  }, [writing]);
+  const editingId = editing?.state === 'WAITING' ? editing.id : undefined;
   useEffect(() => {
     if (!editingId || !writing) return undefined;
-    // One that went out meanwhile cannot be held: sending the change says so.
+    // It and those behind it wait meanwhile. One that went out already cannot be held: sending the change says so.
     const hold = (editing: boolean) => void writing.hold({ id: editingId, editing }).catch(() => undefined);
     hold(true);
     return () => hold(false);
   }, [editingId, writing]);
+  // The field of an old message is a field of its own, with its own words and files.
+  const fieldKey = revision ? `${revision.kind}:${revision.message.id}` : 'draft';
+  const fieldHost = useMemo<ChatHost>(() => {
+    if (fieldKey === 'draft') return host;
+    const { writing: all, ...rest } = host;
+    const { files, ...words } = all ?? {} as ChatWriting;
+    return {
+      ...rest, ...(all ? { writing: fieldKey.startsWith('edit') && files ? { ...words, files } : words } : {}),
+      draft: () => ({ text: latest.current?.text ?? '' }),
+      onDraft: (_id, text) => setRevision((current) => (current ? { ...current, text } : current))
+    };
+  }, [host, fieldKey]);
+  const shownKey = useRef(fieldKey);
+  useEffect(() => {
+    if (shownKey.current === fieldKey) return;
+    shownKey.current = fieldKey;
+    field.current?.focus({ atEnd: true });
+  }, [fieldKey]);
 
-  // What waits, held, is the next step then: one button for it is enough.
-  const held = thread.waiting.some(({ message }) => message.held);
+  // What waits or starts is the next step then: one more message for it is one too many.
+  const quiet = !thread.working && thread.waiting.length === 0;
   const act = useChatStep();
-  const continueWork = useCallback(() => act(writing?.send({ chatId, id: crypto.randomUUID(), text: 'Continue' }), 'The message was not sent.'), [act, writing, chatId]);
+  const continuing = useRef(false);
+  const continueWork = useCallback(() => {
+    if (!writing || continuing.current) return;
+    continuing.current = true;
+    act(writing.send({ chatId, id: crypto.randomUUID(), text: 'Continue' }).finally(() => { continuing.current = false; }), 'The message was not sent.');
+  }, [act, writing, chatId]);
+  const picksAgent = Boolean(host.agents) && (chat.kind !== 'SIDE' || !host.operated);
   const chooseAgent = useCallback(() => field.current?.openModels(), []);
   const context = useMemo<ChatViewContext>(() => ({
     host, chatId, side: !main, agentName: nameOf, attachments: detail.attachments, time, hold,
-    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(main && task.kind === 'NORMAL' && writing?.versions?.branch ? { onBranch: writing.versions.branch } : {}), ...(writing ? { ...(held ? {} : { onContinue: continueWork }), onChooseAgent: chooseAgent } : {}),
+    ...(main && writing ? { onEditFrom: editFrom } : {}), ...(main && task.kind === 'NORMAL' && writing?.versions?.branch ? { onBranch: writing.versions.branch } : {}), ...(writing ? { onEdit: edit, ...(quiet ? { onContinue: continueWork } : {}), ...(picksAgent ? { onChooseAgent: chooseAgent } : {}) } : {}),
     ...(props.answerStep ? { answerStep: props.answerStep } : {})
-  }), [host, chatId, nameOf, detail.attachments, time, hold, main, task.kind, writing, editFrom, held, continueWork, chooseAgent, props.answerStep]);
+  }), [host, chatId, nameOf, detail.attachments, time, hold, main, task.kind, writing, editFrom, edit, quiet, continueWork, picksAgent, chooseAgent, props.answerStep]);
 
   const send = async (written: FieldMessage) => {
     if (!writing) return;
-    const message = props.quoted && !editing ? { ...written, text: props.quoted.wrap(written.text) } : written;
-    if (changing && editing) {
-      await writing.edit({ id: editing.id, text: message.text, expected: editing.text, ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {}) });
-      leaveEdit();
+    if (editing) {
+      await writing.edit({ id: editing.id, text: written.text, expected: editing.text, ...(written.attachmentDraftId ? { attachmentDraftId: written.attachmentDraftId } : {}) });
+      if (editing.state !== 'WAITING') await writing.resend(editing.id);
+      leave();
       return;
     }
     if (back && writing.versions) {
-      await writing.versions.goBack({ messageId: back.message.id, id: crypto.randomUUID(), text: message.text, restoreFiles: back.restore });
-      leaveBack();
+      await writing.versions.goBack({ messageId: back.message.id, id: crypto.randomUUID(), text: written.text, restoreFiles: back.restore });
+      leave();
       toEnd();
       return;
     }
+    const message = props.quoted ? { ...written, text: props.quoted.wrap(written.text) } : written;
     toEnd();
     const asked = !message.attachmentDraftId && message.delivery === 'NEXT_STEP' && !message.stopFirst ? questionInField(thread.requests) : undefined;
     if (asked) {
@@ -215,7 +252,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     }
     await writing.send({
       chatId, id: crypto.randomUUID(), text: message.text, delivery: message.delivery,
-      ...(props.begins && !detail.chats.some((known) => known.id === chatId) ? { side: props.begins, settings } : {}),
+      ...(props.begins && !detail.chatMessages.some((known) => known.chatId === chatId) ? { side: props.begins, settings } : {}),
       ...(message.stopFirst ? { stopFirst: true } : {}), ...(message.references.length ? { references: message.references } : {}),
       ...(message.attachmentDraftId ? { attachmentDraftId: message.attachmentDraftId } : {}), ...(props.subject ? { subject: props.subject } : {})
     });
@@ -260,10 +297,10 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
       return;
     }
     if (event.key !== 'Escape' || event.defaultPrevented) return;
-    if (back || editing) {
+    if (revision) {
       // Taken here, so a side chat does not close under the words.
       event.preventDefault();
-      return back ? leaveBack() : leaveEdit();
+      return leave();
     }
     if (!thread.working) return undefined;
     if (Date.now() - escapeAt.current < ESCAPE_TWICE_MS) stop();
@@ -290,7 +327,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                 <p className="tm-chat-note"><span>This chat goes on from an answer in {props.cameFrom.title}</span>
                   {props.cameFrom.onOpen ? <button type="button" className="tm-chat-step" onClick={props.cameFrom.onOpen}>Open</button> : null}</p>
               ) : null}
-              {thread.blocks.length === 0 && !props.cameFrom ? props.empty : null}
+              {thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom ? props.empty : null}
               {thread.blocks.map((block, index) => (
                 <div key={block.key} className="tm-chat__block" data-aside={from >= 0 && index >= from ? true : undefined} inert={from >= 0 && index >= from ? true : undefined}>
                   {block.kind === 'turn' ? <ChatTurnView turn={block.turn} last={block.key === lastTurnKey} />
@@ -316,33 +353,34 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                     // The reason stands in the chat, and is the next thing the agent reads after the refusal.
                     // One that was not sent stays in the field: the No itself was taken.
                     if (reason) act(writing?.send({ chatId, id: crypto.randomUUID(), text: reason }).catch((caught: unknown) => {
-                      host.onDraft(chatId, reason);
+                      const since = host.draft(chatId).text;
+                      host.onDraft(chatId, since.trim() ? `${reason}\n\n${since}` : reason);
                       throw caught;
                     }), 'Your reason was not sent.');
                     field.current?.focus();
                   }} />
               ) : null}
               <div className="tm-chat-stack">
-                {back?.going ? <GoingBackStrip going={back.going} restore={back.restore} onRestore={(restore) => setBack({ ...back, restore })} />
-                  : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id)} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} onEdit={edit} onChooseAgent={chooseAgent} />}
+                {back?.going ? <GoingBackStrip going={back.going} restore={back.restore} onRestore={(restore) => setRevision({ ...back, restore })} />
+                  : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id)} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} onEdit={edit} {...(picksAgent ? { onChooseAgent: chooseAgent } : {})} />}
                 {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
                 {writing ? (
-                  <ChatField ref={field} host={host} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
+                  <ChatField key={fieldKey} ref={field} host={fieldHost} {...(revision ? { apart: true } : {})} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
                     placeholder={question ? 'Or write your own answer' : main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat'}
                     settings={settings} {...(fills !== undefined ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
-                    {...(detail.chatDrafts[chatId] ? { draftFiles: detail.chatDrafts[chatId] } : {})}
-                    working={thread.working} choosesWhen={thread.working && !back && !editing && thread.requests.length === 0} agent={agent}
-                    withAccess={main && task.kind !== 'TALK'} withEffort={main} picksAgent={chat.kind !== 'SIDE' || !host.answersSideChats}
+                    {...(detail.chatDrafts[chatId] && !revision ? { draftFiles: detail.chatDrafts[chatId] } : {})}
+                    working={thread.working} choosesWhen={thread.working && !revision && thread.requests.length === 0} agent={agent}
+                    withAccess={main && task.kind !== 'TALK' && !host.operated} withEffort={main} picksAgent={picksAgent}
                     {...(chat.kind === 'PREVIEW' ? { agentsFor: 'PREVIEW_AGENT' as const } : {})}
                     {...(props.before ? { before: props.before } : {})}
-                    {...(back || editing ? { after: <button type="button" className="ghost-button button--sm" onClick={back ? leaveBack : leaveEdit}>Cancel</button> } : {})}
+                    {...(revision ? { after: <button type="button" className="ghost-button button--sm" onClick={leave}>Cancel</button> } : {})}
                     {...(lastWords ? { lastWords } : {})}
                     onSend={send} onStop={stop}
                     onOwnCommand={(name) => { if (name === 'clear') act(host.update({ chatId, fresh: true })); }} />
                 ) : props.foot ?? null}
               </div>
               {chat.fresh ? <p className="tm-chat-note tm-chat-note--under"><span>The next message starts without the earlier words.</span>
-                <button type="button" className="tm-chat-step" onClick={() => act(host.update({ chatId, fresh: false }))}>Keep them</button></p> : null}
+                {writing ? <button type="button" className="tm-chat-step" onClick={() => act(host.update({ chatId, fresh: false }))}>Keep them</button> : null}</p> : null}
             </div>
             <Tooltip label="Go to the end" side="top">
               <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><ArrowDown size={16} aria-hidden="true" /></button>

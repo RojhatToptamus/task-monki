@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type R
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { textMatches } from '../../model/chat/textMatches';
 import { Tooltip } from '../Tooltip';
+import type { EarlierTurns } from '../useHostTask';
 
 /** Text is read again this long after the thread changed under the search. */
 const REREAD_MS = 150;
@@ -16,7 +17,7 @@ const LINES = 'p, li, pre, td, th, dt, dd, h2, h3, h4, blockquote, .tm-chat-me__
 export function ChatFind({ thread, scroller, earlier, onClose }: {
   thread: RefObject<HTMLElement | null>;
   scroller: RefObject<HTMLElement | null>;
-  earlier?: { loading: boolean; onLoad(): void };
+  earlier?: EarlierTurns;
   onClose(): void;
 }) {
   const [query, setQuery] = useState('');
@@ -47,7 +48,8 @@ export function ChatFind({ thread, scroller, earlier, onClose }: {
     };
   }, [query, thread]);
 
-  const wantsEarlier = Boolean(query.trim() && earlier && !earlier.loading);
+  const reads = earlier && !earlier.failed;
+  const wantsEarlier = Boolean(query.trim() && reads && !earlier.loading);
   const loadEarlier = useEffectEvent(() => earlier?.onLoad());
   useEffect(() => { if (wantsEarlier) loadEarlier(); }, [wantsEarlier]);
 
@@ -83,7 +85,7 @@ export function ChatFind({ thread, scroller, earlier, onClose }: {
     // The chat's own keys rest while the person searches.
     event.stopPropagation();
   };
-  const count = !query.trim() ? '' : places.length ? `${Math.min(at, places.length - 1) + 1} of ${places.length}` : earlier ? 'Reading…' : 'Not found';
+  const count = !query.trim() ? '' : places.length ? `${Math.min(at, places.length - 1) + 1} of ${places.length}` : reads ? 'Reading…' : 'Not found';
   return (
     <div className="tm-chat-find" role="search" aria-label="Find in this chat" onKeyDown={onKeyDown}>
       <input ref={input} value={query} placeholder="Find" aria-label="Find in this chat" onChange={(event) => setQuery(event.target.value)} />

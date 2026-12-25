@@ -8,21 +8,30 @@ const CHANGES = new Set(['chat.updated', 'run.state.updated', 'task.updated', 't
 
 const NO_HOST = {};
 
+/** The chats of This computer as the host lists them, read again a moment after something about one changed. */
+export function useChatList(client: HostClient | undefined): ChatListEntry[] | undefined {
+  return useFoundChats(client, '')?.entries;
+}
+
 /**
- * The chats of This computer as the host lists them, read again a moment after something about one
- * changed. The whole list stands as last read, also while the first answer to a query is on its way.
+ * Those that a search finds, with the words they were found for: a list can be older than what the person typed since.
+ * The whole list stands as last read, also until the first search answers.
  */
-export function useChatList(client: HostClient | undefined, query = ''): ChatListEntry[] | undefined {
-  const words = query.trim();
+export function useFoundChats(client: HostClient | undefined, query: string): { query: string; entries: ChatListEntry[] } | undefined {
   const [all, keepAll] = useKept<ChatListEntry[]>(client ?? NO_HOST, 'chats');
-  const [found, setFound] = useState<ChatListEntry[]>();
+  const [found, setFound] = useState<{ query: string; entries: ChatListEntry[] }>();
+  const whole = !query.trim();
   const reads = useRef(0);
   useEffect(() => {
     if (!client) return undefined;
     let timer: number | undefined;
     const read = () => {
       const mine = ++reads.current;
-      client.ops.listChats({ ...(words ? { query: words } : {}) }).then((next) => { if (mine === reads.current) (words ? setFound : keepAll)(next); }, () => undefined);
+      client.ops.listChats({ ...(whole ? {} : { query }) }).then((next) => {
+        if (mine !== reads.current) return;
+        if (whole) keepAll(next);
+        else setFound({ query, entries: next });
+      }, () => undefined);
     };
     const soon = () => {
       window.clearTimeout(timer);
@@ -35,6 +44,7 @@ export function useChatList(client: HostClient | undefined, query = ''): ChatLis
       window.clearTimeout(timer);
       stop();
     };
-  }, [client, words, keepAll]);
-  return words ? found ?? all : all;
+  }, [client, query, whole, keepAll]);
+  const standing = all && { query: whole ? query : '', entries: all };
+  return whole ? standing : found ?? standing;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Ellipsis, PanelLeft, PanelRight } from 'lucide-react';
 import type { AgentExecutionSettings, Repository } from '../../../shared/contracts';
@@ -73,15 +73,13 @@ export function ChatsPage({ client, repositories, agents, defaultSettings, place
   useEffect(() => { setFloating(false); }, [place.taskId, place.sideChatId, floats]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'b') return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'b') return;
       event.preventDefault();
-      if (event.shiftKey) {
-        if (place.taskId) onPlace(place.sideChatId ? { taskId: place.taskId } : { taskId: place.taskId, sideChatId: crypto.randomUUID() });
-      } else toggleList();
+      toggleList();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onPlace, place, toggleList]);
+  }, [toggleList]);
   const several = new Set(entries?.map((entry) => entry.repositoryId)).size > 1;
   const nameOf = (id: string) => repositories?.find((repository) => repository.id === id)?.name;
   const listToggle = (
@@ -126,8 +124,17 @@ function OpenChat({ client, taskId, listed, listToggle, repositoryName, place, o
   const read = useHostTask(client, taskId);
   const detail = read.content?.kind === 'FULL' ? read.content.detail : undefined;
   const records = useMemo(() => (detail ? taskDetailRecords(detail) : undefined), [detail]);
-  // A branch opens here as the next chat; everything else goes to the app.
-  const effect = useCallback((asked: TaskPageEffect) => (asked.kind === 'open' ? onPlace({ taskId: asked.taskId }) : onEffect(asked)), [onEffect, onPlace]);
+  // A branch opens here as the next chat, unless the person went to another one meanwhile; everything else goes to the app.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
+  const effect = useCallback((asked: TaskPageEffect) => {
+    if (asked.kind !== 'open') return onEffect(asked);
+    if (here.current) onPlace({ taskId: asked.taskId });
+    return undefined;
+  }, [onEffect, onPlace]);
   const { chat, modal } = useTaskActions(client, taskId, { read, ...(detail ? { detail } : {}), ...(records ? { records } : {}), onEffect: effect, fallbackFocus, covered: false });
   const step = useAction<'task' | 'start'>();
   const act = useChatStep();
@@ -139,6 +146,17 @@ function OpenChat({ client, taskId, listed, listToggle, repositoryName, place, o
   const started = Boolean(detail?.chatMessages.some((message) => message.chatId === taskId));
   const sides = detail?.chats.filter((candidate) => candidate.kind === 'SIDE').sort((left, right) => right.createdAt.localeCompare(left.createdAt)) ?? [];
   const openSide = (id?: string) => onPlace({ taskId, sideChatId: id ?? crypto.randomUUID() });
+  const toggleSide = () => (place.sideChatId ? onPlace({ taskId }) : openSide(sides[0]?.id));
+  const onSideKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || !event.shiftKey || event.key.toLowerCase() !== 'b') return;
+    event.preventDefault();
+    if (started) toggleSide();
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => onSideKey(event);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
   const rename = async (title: string) => {
     setRenaming(false);
     if (title.trim() && title.trim() !== task?.title) await client.ops.renameTask({ taskId, title });
@@ -180,7 +198,7 @@ function OpenChat({ client, taskId, listed, listToggle, repositoryName, place, o
       {started ? (
         <Tooltip label={place.sideChatId ? 'Close the side chat' : 'Side chat'} shortcut="⇧⌘B">
           <button ref={sideToggle} type="button" className="tm-iconbtn" aria-label="Side chat" aria-pressed={Boolean(place.sideChatId)}
-            onClick={() => (place.sideChatId ? onPlace({ taskId }) : openSide(sides[0]?.id))}><PanelRight size={16} aria-hidden="true" /></button>
+            onClick={toggleSide}><PanelRight size={16} aria-hidden="true" /></button>
         </Tooltip>
       ) : null}
     </div>, titlebarSlot) : titlebarSlot ? createPortal(

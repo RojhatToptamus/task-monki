@@ -85,9 +85,10 @@ export interface RemoteChatMessageEditInput { taskId: string; id: string; expect
 export interface RemoteStopChatInput extends RemoteChatInput { force?: boolean }
 /**
  * `choice`: the agent and model that the main chat goes on with, which the operator must allow;
- * null, the task's own. `fresh`: its next message starts without the earlier words.
+ * null, the task's own. `fresh`: its next message starts without the earlier words. `side` begins a
+ * side chat of the sender's own, or the driver's Preview chat, with what it keeps.
  */
-export interface RemoteUpdateChatInput extends RemoteChatInput { draft?: string; draftAttachmentId?: string | null; read?: boolean; title?: string; choice?: TaskModelChoice | null; fresh?: boolean }
+export interface RemoteUpdateChatInput extends RemoteChatInput { side?: 'SIDE' | 'PREVIEW'; draft?: string; draftAttachmentId?: string | null; read?: boolean; title?: string; choice?: TaskModelChoice | null; fresh?: boolean }
 export interface RemoteSideChatInput { taskId: string; chatId: string }
 export interface RemoteChatPlaceInput { taskId: string; messageId: string }
 export interface RemoteGoBackInput extends RemoteChatPlaceInput { id: string; text: string; restoreFiles?: boolean }

@@ -379,8 +379,15 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       if (hostReads > 0) setError(undefined);
     }).catch(failed).finally(() => { if (!canceled) setIsLoading(false); });
     void refreshDesignList();
-    void ops.getAgentRuntimeCatalog().then((catalog) => { if (!canceled) setRuntimeCatalog(catalog); })
-      .catch(failed).finally(() => { if (!canceled) setRuntimesReading(false); });
+    void ops.getAgentRuntimeCatalog().then((catalog) => {
+      if (canceled) return;
+      setRuntimeCatalog(catalog);
+      setRuntimesReading(false);
+    }, (caught: unknown) => {
+      failed(caught);
+      // With no host to answer, the next one is asked.
+      if (!canceled && !isHostOffline(caught)) setRuntimesReading(false);
+    });
     void ops.getExternalToolStatus().then((tools) => { if (!canceled) setExternalToolStatus(tools); }).catch(failed);
     return () => {
       canceled = true;
@@ -857,7 +864,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const parts: LocalParts = {
     tasks: snapshot.tasks,
     loading: isLoading,
-    newTaskReading: runtimesReading,
+    newTaskReading: runtimesReading && !engineScreen,
     refresh,
     ...(engineCover ? { engine: engineCover } : {}),
     ...(newTaskWait ? { newTaskWait } : {}),

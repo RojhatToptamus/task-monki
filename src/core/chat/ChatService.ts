@@ -143,6 +143,8 @@ export class ChatService {
       };
       messages.push(record);
       if (input.settings) chat.settings = input.settings;
+      // One that began with unsent words is named by the first that go out.
+      if (chat.kind !== 'MAIN' && !chat.title) chat.title = chatTitleFrom(text);
       if (!origin.sender) {
         if (chat.draft?.trim() === text) delete chat.draft;
         if (chat.draftAttachmentId === input.attachmentDraftId) delete chat.draftAttachmentId;
@@ -240,8 +242,14 @@ export class ChatService {
   }
 
   async update(input: UpdateChatRequest): Promise<void> {
-    const chat = await this.requireChat(input);
-    await this.options.store.updateChat(input.taskId, chat.id, ({ chat: current }) => {
+    const stored = await this.options.store.getChat(input.taskId, input.chatId ?? input.taskId);
+    if (!stored && !input.side) throw new UserFacingError('This chat is gone.');
+    // A side chat begins with the first thing that is worth keeping, not with an empty field.
+    if (!stored && !(input.draft || input.draftAttachmentId || input.settings || input.fresh)) return;
+    if (!stored) requireUuid(input.chatId, 'chat');
+    const now = new Date().toISOString();
+    const chat: Chat = stored ?? { id: input.chatId!, taskId: input.taskId, kind: input.side!, createdAt: now, updatedAt: now };
+    const bare = await this.options.store.updateChat(input.taskId, chat.id, ({ chat: current, messages }) => {
       if (input.draft !== undefined) {
         if (input.draft.length > CHAT_MESSAGE_MAX_LENGTH) throw new UserFacingError('The message is too long.');
         if (input.draft) current.draft = input.draft;
@@ -260,9 +268,11 @@ export class ChatService {
         if (input.read) current.readAt = new Date().toISOString();
         else delete current.readAt;
       }
-    });
+      return isBare(current, messages);
+    }, stored ? {} : { create: chat });
+    if (bare) await this.options.store.removeChat(input.taskId, chat.id, isBare);
     // A draft is the composer's own; everything else is worth a look elsewhere.
-    if (input.settings !== undefined || input.title !== undefined || input.read !== undefined || input.fresh !== undefined) this.changed(input.taskId, chat.id);
+    if (!stored || bare || input.settings !== undefined || input.title !== undefined || input.read !== undefined || input.fresh !== undefined) this.changed(input.taskId, chat.id);
   }
 
   /** Closes a side chat for good: its turn ends and its messages go. */
@@ -510,6 +520,11 @@ export class ChatService {
   private log(chatId: string, what: string, error: unknown): void {
     this.options.log?.(`${what} failed in chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+/** A side chat with nothing in it that anyone would miss. */
+function isBare(chat: Chat, messages: readonly ChatMessage[]): boolean {
+  return chat.kind !== 'MAIN' && !messages.length && !chat.draft && !chat.draftAttachmentId && !chat.settings && !chat.fresh;
 }
 
 function hold(chat: Chat, messages: ChatMessage[], pause: Omit<ChatPause, 'at'>, at: string): void {

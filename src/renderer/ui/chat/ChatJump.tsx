@@ -1,10 +1,10 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { HostClient } from '../../api/hostClient';
 import { needsWords } from '../../model/chat/chatList';
 import { useDialogFocusBoundary } from '../dialogFocus';
 import { usePresenceProps } from '../presence';
 import { RowsSkeleton, Skeleton } from '../Skeleton';
-import { useChatList } from './useChatList';
+import { useFoundChats } from './useChatList';
 
 const SHOWN = 30;
 
@@ -12,8 +12,11 @@ const SHOWN = 30;
 export function ChatJump({ client, onChoose, onClose }: { client: HostClient; onChoose(taskId: string): void; onClose(): void }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const chats = useChatList(client, query);
-  const found = (chats ?? []).slice(0, SHOWN);
+  const list = useFoundChats(client, query);
+  const found = (list?.entries ?? []).slice(0, SHOWN);
+  const current = list?.query === query;
+  /** Enter came before the chats for these words: the first of them opens. */
+  const [wanted, setWanted] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const listId = useId();
@@ -26,19 +29,22 @@ export function ChatJump({ client, onChoose, onClose }: { client: HostClient; on
     onClose();
     onChoose(chat.taskId);
   };
+  const openFirst = useEffectEvent(() => { setWanted(false); choose(0); });
+  useEffect(() => { if (wanted && current) openFirst(); }, [wanted, current]);
   return (
     <div className="tm-chat-jump" {...presence} onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div ref={dialog} className="tm-chat-menu" role="dialog" aria-modal="true" aria-label="Find a chat">
         <input ref={field} className="tm-chat-menu__find" placeholder="Find a chat or a task" aria-label="Find a chat or a task" role="combobox" aria-expanded="true" aria-controls={listId}
           aria-activedescendant={found.length ? `${listId}-${at}` : undefined} autoComplete="off" spellCheck={false} value={query}
-          onChange={(event) => { setQuery(event.target.value); setActive(0); }}
+          onChange={(event) => { setQuery(event.target.value); setActive(0); setWanted(false); }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault();
               if (found.length) setActive((at + (event.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length);
             } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              choose(at);
+              if (current) choose(at);
+              else setWanted(true);
             }
           }} />
         <div id={listId} className="tm-chat-menu__list" role="listbox" aria-label="Chats">
@@ -49,8 +55,8 @@ export function ChatJump({ client, onChoose, onClose }: { client: HostClient; on
               <span className={`tm-chat-option__note${chat.needs ? ' tm-chat-needs' : ''}`}>{chat.match || needsWords(chat) || (chat.state === 'WORKING' ? 'Works' : '')}</span>
             </button>
           ))}
-          {chats ? null : <Skeleton><RowsSkeleton row="tm-chat-option" rows={6} /></Skeleton>}
-          {query && chats && !found.length ? <p className="tm-chat-menu__none">Nothing found</p> : null}
+          {list ? null : <Skeleton><RowsSkeleton row="tm-chat-option" rows={6} /></Skeleton>}
+          {query && current && !found.length ? <p className="tm-chat-menu__none">Nothing found</p> : null}
         </div>
       </div>
     </div>

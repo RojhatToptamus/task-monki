@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, ChevronDown, Plus } from 'lucide-react';
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { ATTACHMENT_FILE_INPUT_ACCEPT, type AttachmentDraftSnapshot } from '../../../shared/attachments';
@@ -25,8 +25,10 @@ export interface FieldMessage {
   references: ChatReference[];
 }
 
+interface Sending { delivery?: ChatDelivery; stopFirst?: boolean }
+
 export interface ChatFieldHandle {
-  focus(): void;
+  focus(options?: { atEnd?: boolean }): void;
   /** Puts words into the field and the caret after them. */
   write(text: string, options?: { append?: boolean }): void;
   openModels(): void;
@@ -50,6 +52,8 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   /** What the agent is for, where not every agent can do it. */
   agentsFor?: 'PREVIEW_AGENT';
   draftFiles?: AttachmentDraftSnapshot;
+  /** Its words and files belong to an old message that is changed, not to the chat's draft. */
+  apart?: boolean;
   /** The agent works, so the button stops it while the field is empty. */
   working: boolean;
   /** The agent works and takes messages, so there is a choice of when. */
@@ -90,7 +94,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   const menuId = useId();
   const errorId = useId();
   const catalog: AgentCatalog | undefined = host.agents;
-  const files = useTaskAttachments(fileOptions(host, chatId, props.draftFiles, props.fileModel ?? (catalog ? selectModel([...catalog.models], settings.model, settings.runtimeId, settings.modelProvider) : undefined)));
+  const files = useTaskAttachments(fileOptions(host, chatId, Boolean(props.apart), props.draftFiles, props.fileModel ?? (catalog ? selectModel([...catalog.models], settings.model, settings.runtimeId, settings.modelProvider) : undefined)));
   const hasFiles = files.items.length > 0;
   const has = Boolean(text.trim()) || hasFiles;
   const can = has && !props.away && Boolean(host.writing) && !files.busy && !files.hasErrors && !files.modelError;
@@ -98,7 +102,10 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   const write = useCallback((next: string) => host.onDraft(chatId, next), [host, chatId]);
 
   useImperativeHandle(ref, () => ({
-    focus: () => area.current?.focus({ preventScroll: true }),
+    focus: ({ atEnd } = {}) => {
+      area.current?.focus({ preventScroll: true });
+      if (atEnd) area.current?.setSelectionRange(area.current.value.length, area.current.value.length);
+    },
     write: (next, options) => {
       const whole = options?.append && text.trim() ? `${text.trimEnd()}\n\n${next}` : next;
       write(whole);
@@ -111,28 +118,57 @@ export const ChatField = forwardRef<ChatFieldHandle, {
     openModels: () => setModels(true)
   }));
 
-  const send = async (how: { delivery?: ChatDelivery; stopFirst?: boolean } = {}) => {
+  /** The message whose files are on their way to the host: one written meanwhile goes after it, without them. */
+  const leaving = useRef<Promise<void> | undefined>(undefined);
+  /** Enter came while a file was still being read: the message goes with it once it is. */
+  const wanted = useRef<Sending | undefined>(undefined);
+  const send = (how: Sending = {}) => {
+    if (leaving.current) {
+      if (text.trim() && !props.away) void sendNow(how, leaving.current);
+      return;
+    }
+    if (has && files.busy && !props.away) {
+      wanted.current = how;
+      return;
+    }
     if (!can) return;
+    const work = sendNow(how);
+    if (!hasFiles) return;
+    leaving.current = work.finally(() => { leaving.current = undefined; });
+  };
+  const { busy } = files;
+  const sendWanted = useEffectEvent(() => {
+    const how = wanted.current;
+    wanted.current = undefined;
+    if (how) send(how);
+  });
+  useEffect(() => { if (!busy) sendWanted(); }, [busy]);
+  const sendNow = async (how: Sending, after?: Promise<void>) => {
+    const withFiles = hasFiles && !after;
     const words = text;
     const kept = references.filter((reference) => words.includes(reference.kind === 'FILE' ? reference.path : reference.kind === 'CHAT' ? reference.title : String(reference.number)));
+    const clientIds = files.items.map((item) => item.clientId);
     setWord(undefined);
     setError(undefined);
+    // The field empties at once, so what is written from now on is the next message.
+    write('');
+    setReferences([]);
     try {
+      await after;
       // The one staging that also keeps them with the draft, so a quick Enter makes no second copy.
-      const attachmentDraftId = hasFiles ? await files.flushDraft() : undefined;
-      // The field empties at once. The host deletes its own copy of the draft with the message it stores.
-      write('');
-      setReferences([]);
+      const attachmentDraftId = withFiles ? await files.flushDraft() : undefined;
+      // The host deletes its own copy of the draft with the message it stores.
       await props.onSend({
         text: words, delivery: how.delivery ?? 'NEXT_STEP', stopFirst: how.stopFirst ?? false, references: kept,
         ...(attachmentDraftId ? { attachmentDraftId } : {})
       });
-      if (attachmentDraftId) await files.finishAdoption();
+      if (attachmentDraftId) await files.finishAdoption({ draftId: attachmentDraftId, clientIds });
     } catch (caught) {
       // Not stored: the words come back to where they were written, before any written since.
       const since = host.draft(chatId).text;
       write(since.trim() ? `${words}\n\n${since}` : words);
-      if (hasFiles) await files.markCreateFailed(true).catch(() => undefined);
+      setReferences((known) => [...kept, ...known]);
+      if (withFiles) await files.markCreateFailed(true).catch(() => undefined);
       setError(caught instanceof Error ? caught.message : String(caught));
       requestAnimationFrame(() => area.current?.focus({ preventScroll: true }));
     }
@@ -145,9 +181,9 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   const shown = has ? 'send' : props.working ? 'stop' : 'off';
   const afterTurn = `When ${props.agent} is done`;
   const when: ActionMenuItem[] = [
-    { id: 'now', label: 'Send now', meta: '↵', disabled: isAgentCommand(text) || hasFiles, disabledReason: `Commands and files go ${afterTurn.toLowerCase()}`, onSelect: () => void send() },
-    { id: 'after', label: afterTurn, meta: IS_MAC ? '⌘↵' : 'Ctrl+↵', onSelect: () => void send({ delivery: 'AFTER_TURN' }) },
-    { id: 'stop', label: 'Stop and send', onSelect: () => void send({ stopFirst: true }) }
+    { id: 'now', label: 'Send now', meta: '↵', disabled: isAgentCommand(text) || hasFiles, disabledReason: `Commands and files go ${afterTurn.toLowerCase()}`, onSelect: () => send() },
+    { id: 'after', label: afterTurn, meta: IS_MAC ? '⌘↵' : 'Ctrl+↵', onSelect: () => send({ delivery: 'AFTER_TURN' }) },
+    { id: 'stop', label: 'Stop and send', onSelect: () => send({ stopFirst: true }) }
   ];
   const problem = error ?? files.overflowError ?? files.modelError ?? files.draftError ?? draft.error;
   return (
@@ -204,7 +240,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
           }
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
-            void send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
+            send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
           } else if (event.key === 'ArrowUp' && !text && props.lastWords) {
             event.preventDefault();
             write(props.lastWords);
@@ -233,7 +269,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
           <button type="button" className="tm-chat-send" data-shows={shown} aria-label={shown === 'stop' ? 'Stop' : 'Send'} aria-disabled={shown === 'off' || (shown === 'send' && !can) || undefined}
             onClick={(event) => {
               if (shown === 'stop') props.onStop();
-              else if (shown === 'send') void send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
+              else if (shown === 'send') send(event.metaKey || event.ctrlKey ? { delivery: 'AFTER_TURN' } : {});
               area.current?.focus({ preventScroll: true });
             }}>
             <ArrowUp size={16} aria-hidden="true" />
@@ -247,7 +283,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   );
 });
 
-function fileOptions(host: ChatHost, chatId: string, initialDraft: AttachmentDraftSnapshot | undefined, model: AgentModel | undefined): UseTaskAttachmentsOptions {
+function fileOptions(host: ChatHost, chatId: string, apart: boolean, initialDraft: AttachmentDraftSnapshot | undefined, model: AgentModel | undefined): UseTaskAttachmentsOptions {
   const files = host.writing?.files;
   if (!files) return { enabled: false, blocked: false };
   return {
@@ -255,7 +291,7 @@ function fileOptions(host: ChatHost, chatId: string, initialDraft: AttachmentDra
     onStageBatch: files.onStageBatch, onDiscard: files.onDiscard,
     ...(files.readClipboardImage ? { onReadClipboardImage: files.readClipboardImage } : {}),
     onReadDraftAttachment: (attachmentId) => files.readDraft(attachmentId, initialDraft?.id),
-    onPersistDraft: (draftId) => host.update({ chatId, draftAttachmentId: draftId ?? null })
+    ...(apart ? {} : { onPersistDraft: (draftId: string | undefined) => host.update({ chatId, draftAttachmentId: draftId ?? null }) })
   };
 }
 

@@ -361,6 +361,8 @@ export interface StopChatRequest extends ChatRequest {
 
 /** What the person changes about a chat itself. `null` clears a value. */
 export interface UpdateChatRequest extends ChatRequest {
+  /** Begins the side chat where the host does not have it, for what it keeps: unsent words or files, a choice of agent. */
+  side?: 'SIDE' | 'PREVIEW';
   draft?: string;
   draftAttachmentId?: string | null;
   settings?: AgentExecutionSettings | null;
