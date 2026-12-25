@@ -781,7 +781,8 @@ export function TaskDetail(props: TaskDetailProps) {
       ? buildTaskActivityLedger({
         task,
         events: props.events,
-        runs: props.detail?.runs.filter((candidate) => !candidate.mode.startsWith('SIDE')) ?? props.runs,
+        // Every chat's runs: the ledger leaves out the turns of side chats and of the preview by them.
+        runs: props.detail?.runs ?? props.runs,
         provider
       })
       : undefined,
