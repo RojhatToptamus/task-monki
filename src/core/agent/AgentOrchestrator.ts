@@ -1,3 +1,4 @@
+import type { ChatCommand } from '../../shared/chat';
 import { HostError } from '../../shared/host/errors';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
@@ -2530,6 +2531,12 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
    * Gives a message to the running turn. Resolves once its agent took it; a refusal leaves the
    * turn as it was, and an answer that never came is `AgentMutationAmbiguousError`.
    */
+  /** The commands and skills that the agent of a session offers; none where it has not said. */
+  async listCommands(session: Pick<AgentSessionRecord, 'id' | 'runtimeId' | 'providerSessionId'>): Promise<ChatCommand[]> {
+    const adapter = this.runtimes.require(session.runtimeId);
+    return adapter.listCommands?.({ localSessionId: session.id, ...(session.providerSessionId ? { providerSessionId: session.providerSessionId } : {}) }) ?? [];
+  }
+
   async steerRun(runId: string, prompt: string, clientMessageId: string): Promise<void> {
     this.assertProviderStartupAvailable();
     const run = await this.taskRuntime.getRun(runId);

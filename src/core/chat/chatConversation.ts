@@ -13,16 +13,16 @@ export async function readChatConversation(
   detail: Pick<TaskDetailSnapshot, 'runs' | 'chatMessages' | 'interactionRequests'>,
   chatId: string,
   readArtifact: (artifactId: string) => Promise<string>,
-  /** Only what was said before this message. */
-  options: { beforeMessageId?: string } = {}
+  /** Only what was said before this message, or until this turn ended. */
+  options: { beforeMessageId?: string; throughRunId?: string } = {}
 ): Promise<HandoverConversation> {
   const own = detail.chatMessages.filter((message) => message.chatId === chatId).sort((left, right) => left.order - right.order);
-  const end = options.beforeMessageId ? own.findIndex((message) => message.id === options.beforeMessageId) : -1;
+  const last = options.throughRunId ? own.reduce((at, message, index) => (message.runId === options.throughRunId ? index + 1 : at), 0) : 0;
+  const end = options.beforeMessageId ? own.findIndex((message) => message.id === options.beforeMessageId) : last || -1;
   const said = (end < 0 ? own : own.slice(0, end)).filter((message) =>
     !message.setAside && !message.sender && ['HANDED_OVER', 'READ', 'NOT_KNOWN'].includes(message.state));
-  const asideRuns = new Set(own.filter((message) => message.setAside && message.runId).map((message) => message.runId));
   const spoken = new Set(own.filter((message) => !message.setAside && message.runId).map((message) => message.runId));
-  const runs = chatRuns(detail.runs, chatId).filter((run) => !asideRuns.has(run.id) && (end < 0 || spoken.has(run.id)));
+  const runs = chatRuns(detail, chatId).filter((run) => end < 0 || spoken.has(run.id));
   const runIds = new Set(runs.map((run) => run.id));
   const answersToQuestions = detail.interactionRequests.flatMap((interaction) => {
     if (!runIds.has(interaction.runId) || interaction.type !== 'USER_INPUT' || interaction.decision?.interactionType !== 'USER_INPUT') return [];
@@ -44,9 +44,10 @@ export async function readChatConversation(
   };
 }
 
-/** A chat's turns, oldest first. */
-export function chatRuns(runs: readonly RunRecord[], chatId: string): RunRecord[] {
-  return runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT' && run.mode !== 'COMPACTION')
+/** A chat's turns, oldest first, without those that were set aside by going back. */
+export function chatRuns(detail: Pick<TaskDetailSnapshot, 'runs' | 'chatMessages'>, chatId: string): RunRecord[] {
+  const aside = new Set(detail.chatMessages.filter((message) => message.chatId === chatId && message.setAside && message.runId).map((message) => message.runId));
+  return detail.runs.filter((run) => run.chatId === chatId && run.mode !== 'SUBAGENT' && run.mode !== 'COMPACTION' && !aside.has(run.id))
     .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
 }
 

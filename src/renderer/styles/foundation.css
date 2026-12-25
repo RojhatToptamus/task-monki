@@ -6,6 +6,8 @@
   --t-heading: 15px;
   --t-label: 13px;
   --t-body: 13px;
+  /* What people read at length: messages, answers and the field they are written in. */
+  --t-read: 14px;
   --t-help: 12px;
   --t-meta: 11.5px;
   --t-group: 12px;
@@ -20,6 +22,9 @@
   --lh-meta: 16px;
   --lh-ui: 18px;
   --lh-body: 20px;
+  --lh-read: 22px;
+  /* Code and output at --t-help. */
+  --lh-code: 18px;
   --lh-chapter: 24px;
   --lh-title: 28px;
   --lh-prose: 1.55;
@@ -50,6 +55,12 @@
   /* A person's message stands at most this wide. A skeleton's text bones come
      in three lengths. */
   --w-message: min(80%, 560px);
+  /* A chat: its reading column, the list of chats, and the side chat beside it. */
+  --w-read: 640px;
+  --w-chats: 248px;
+  --w-side: 360px;
+  /* A person's words stand on this ground: a step from the sheet in both modes. */
+  --bubble: var(--field);
   --w-bone-short: 6em;
   --w-bone-medium: 14em;
   --w-bone-long: 24em;
@@ -111,6 +122,7 @@
 
 :root[data-mode='dark'] {
   color-scheme: dark;
+  --bubble: var(--card);
 }
 
 * {

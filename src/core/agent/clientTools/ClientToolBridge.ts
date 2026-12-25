@@ -339,7 +339,7 @@ export class ClientToolBridge {
         run.owner.kind === 'TASK' &&
         run.scope.kind === 'TASK' &&
         run.scope.worktreeId === authority.worktreeId &&
-        run.purpose === set.purpose &&
+        set.purposes.includes(run.purpose) &&
         run.clientToolGrants?.includes(tool) &&
         run.serverInstanceId === authority.providerGeneration &&
         ACTIVE_RUN_STATUSES.includes(run.status) &&

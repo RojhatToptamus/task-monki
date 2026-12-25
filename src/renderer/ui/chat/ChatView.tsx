@@ -7,12 +7,12 @@ import { agentName, chosenSettings } from '../../model/chat/chatAgents';
 import { chatThread, type ChatThread } from '../../model/chat/chatThread';
 import { MarkdownFiles } from '../MessageMarkdown';
 import { Tooltip } from '../Tooltip';
-import { InteractionPanel } from '../InteractionPanel';
 import { useLiveOutput } from '../liveOutputContext';
 import type { ChatHost, GoingBack } from './chatHost';
 import { ChatField, type ChatFieldHandle, type FieldMessage } from './ChatField';
 import { AsideNote, ChatContext, ChatTurnView, PersonMessage, type ChatViewContext } from './ChatTurnView';
 import { ChatTray, GoingBackStrip } from './ChatTray';
+import { questionInField, RequestCard } from './RequestCard';
 import { useThreadScroll } from './useThreadScroll';
 
 /** Two presses of Escape within this time stop the agent. */
@@ -177,6 +177,11 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
       return;
     }
     toEnd();
+    const asked = !message.attachmentDraftId && message.delivery === 'NEXT_STEP' && !message.stopFirst ? questionInField(thread.requests) : undefined;
+    if (asked) {
+      await writing.answer(asked.request, asked.decision(message.text));
+      return;
+    }
     await writing.send({
       chatId, id: crypto.randomUUID(), text: message.text, delivery: message.delivery,
       ...(props.begins && !detail.chats.some((known) => known.id === chatId) ? { side: props.begins, settings } : {}),
@@ -211,7 +216,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
 
   const from = back ? thread.blocks.findIndex((block) => (block.kind === 'turn' ? block.turn.message?.id : block.key) === back.message.id) : -1;
   const lastTurnKey = [...thread.blocks].reverse().find((block) => block.kind === 'turn')?.key;
-  const question = thread.requests.some((request) => request.type === 'USER_INPUT');
+  const question = questionInField(thread.requests) !== undefined;
   const lastWords = [...detail.chatMessages].filter((message) => message.chatId === chatId && !message.sender && !message.setAside).sort((left, right) => right.order - left.order)[0]?.text;
   return (
     <ChatContext.Provider value={context}>
@@ -238,12 +243,12 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
               ) : null}
               {props.above}
               {thread.requests.length ? (
-                <InteractionPanel interactions={thread.requests} sessions={detail.agentSessions} agent={agent} unavailable={host.away}
-                  {...(writing ? {} : { readOnly: 'Someone else answers this' })}
+                <RequestCard requests={thread.requests} sessions={detail.agentSessions} {...(host.away ? { unavailable: host.away } : {})}
+                  {...(writing ? {} : { readOnly: host.answersWith ?? 'Someone else answers this' })}
                   onRespond={async (request, decision, reason) => {
-                    // The reason goes first, so it is the next thing the agent reads after the refusal.
-                    if (reason) await writing?.send({ chatId, id: crypto.randomUUID(), text: reason });
                     await writing?.answer(request, decision);
+                    // The reason stands in the chat, and is the next thing the agent reads after the refusal.
+                    if (reason) await writing?.send({ chatId, id: crypto.randomUUID(), text: reason });
                     field.current?.focus();
                   }} />
               ) : null}

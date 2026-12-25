@@ -1,3 +1,4 @@
+import type { ChatCommand } from '../../shared/chat';
 import type {
   AgentModel,
   AgentPreflight,
@@ -69,6 +70,7 @@ export interface AgentTurn {
   providerTurnId?: string;
 }
 
+/** A message for the next step of a running turn. */
 export interface SteerAgentTurn {
   session: AgentSessionRef;
   providerTurnId: string;
@@ -287,6 +289,8 @@ export interface AgentRuntimeAdapter {
    * it ran end as stopped; the next turn starts it again.
    */
   endSessionProcess?(ref: AgentSessionRef): Promise<void>;
+  /** The commands and skills a person can start a message with, as far as the agent named them. */
+  listCommands?(ref: AgentSessionRef): Promise<ChatCommand[]>;
   /** Begins `localSessionId` with the memory `sourceSession` has now, in the folder and with the rules its own record names. */
   forkSession?(input: ForkAgentSession): Promise<AgentSessionRecord>;
   respondToInteraction(input: AgentInteractionResponse): Promise<void>;

@@ -1,12 +1,18 @@
 import { command, object, query } from './spec';
-import type { RemoteChatInput, RemoteChatMessageEditInput, RemoteChatMessageInput, RemoteChatMessageRefInput, RemoteSideChatInput, RemoteSideMessageInput, RemoteStopChatInput, RemoteUpdateChatInput, TaskInput } from './remoteInputs';
+import type { RemoteChatInput, RemoteChatMessageEditInput, RemoteChatMessageInput, RemoteChatMessageRefInput, RemoteChatPlaceInput, RemoteChatVersionInput, RemoteFileSearchInput, RemoteGoBackInput, RemoteRunInput, RemoteSideChatInput, RemoteSideMessageInput, RemoteStopChatInput, RemoteUpdateChatInput, TaskInput } from './remoteInputs';
 import type {
+  ChatCommand,
+  ChatListEntry,
   ChatMessage,
   ChatRequest,
   ChatWaitCause,
   EditChatMessageRequest,
+  GoBackInChatRequest,
+  GoingBackPreview,
   ResendChatMessageRequest,
+  ReturnToChatVersionRequest,
   SendChatMessageRequest,
+  StartTalkRequest,
   StopChatRequest,
   UpdateChatRequest
 } from '../../chat';
@@ -73,6 +79,49 @@ export const CHATS_OPERATIONS = {
     parse: object('the request'),
     remote: { access: 'readCode' }
   }),
+  /** Lets a message in that another chat's agent wrote. */
+  allowChatMessage: command<ResendChatMessageRequest, void, RemoteChatMessageRefInput>({
+    parse: object('the request'),
+    remote: { access: 'drive', delivery: 'live' }
+  }),
+  /** What going back to before a message would set aside, and which files differ since. */
+  previewGoingBack: query<{ taskId: string; messageId: string }, GoingBackPreview, RemoteChatPlaceInput>({
+    parse: object('the request'),
+    remote: { access: 'drive' }
+  }),
+  /** Sends changed words from the place of an old message. What stood after it becomes an older version. */
+  goBackInChat: command<GoBackInChatRequest, ChatMessage, RemoteGoBackInput>({
+    parse: object('the request'),
+    remote: { access: 'drive', delivery: 'live' }
+  }),
+  returnToChatVersion: command<ReturnToChatVersionRequest, void, RemoteChatVersionInput>({
+    parse: object('the request'),
+    remote: { access: 'drive', delivery: 'live' }
+  }),
+  /** What one turn changed, from the files kept before and after it. */
+  readTurnDiff: query<{ taskId: string; runId: string }, { diff?: string }, RemoteRunInput>({
+    parse: object('the request'),
+    remote: { access: 'readCode' }
+  }),
+  /** The commands and skills a message can start with. */
+  listChatCommands: query<ChatRequest, ChatCommand[], RemoteChatInput>({
+    parse: object('the request'),
+    remote: { access: 'drive' }
+  }),
+  /** Files a message can point at. */
+  searchChatFiles: query<{ taskId: string; query: string }, string[], RemoteFileSearchInput>({
+    parse: object('the request'),
+    remote: { access: 'readCode' }
+  }),
+  /** A new task from one answer: its agent's memory until there, and the files as that turn left them. */
+  branchChat: command<{ taskId: string; runId: string }, { taskId: string }>({ parse: object('the request') }),
+  /** Every chat of this host with its state; with a query, those whose words hold it. */
+  listChats: query<{ query?: string; limit?: number }, ChatListEntry[]>({ parse: object('the request') }),
+  /** Starts a chat about a repository without a task. */
+  startTalk: command<StartTalkRequest, { taskId: string }>({ parse: object('the request') }),
+  /** Gives a chat without a task its own branch and files. */
+  makeTalkTask: command<{ taskId: string }, void>({ parse: object('the request') }),
+  renameTask: command<{ taskId: string; title: string }, void>({ parse: object('the request') }),
   /**
    * The agent's process up and its session loaded ahead of the next message, as the open chat asks.
    * It answers at once, and the host does it only where nothing holds the task and a process slot is free.

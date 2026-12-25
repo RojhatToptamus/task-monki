@@ -16,24 +16,21 @@ import { ActionError, useAction } from './useAction';
 import { AgentMark } from './UiIcons';
 import type { ReviewHold } from '../model/reviewRounds';
 
-/** A request sent from the Review tab, as it reads in the conversation: item by item, then the note. */
-export function ReviewRequestCard({ request, time }: { request: ReviewRequestRecord; time: string }) {
+/** A request sent from the Review tab, as it reads in the chat: item by item, then the note. */
+export function ReviewRequestItems({ request }: { request: ReviewRequestRecord }) {
   return (
-    <Message from="user" label="Your review request">
-      <MessageContent user className="tm-round">
-        <p className="tm-round__lead">Requested changes</p>
-        <ol className="tm-round__items">
-          {request.items.map((item) => (
-            <RoundItem key={item.number} item={item}
-              lead={item.kind === 'FINDING'
-                ? <span className="tm-review__severity" data-severity={item.severity}>{findingLevel(item.severity).label}</span>
-                : <span className="tm-round__kind">{item.kind === 'DISCUSSION' ? item.author ?? remoteProviderName(item.provider) : 'Comment'}</span>} />
-          ))}
-        </ol>
-        {request.note ? <p className="tm-round__note">{request.note}</p> : null}
-      </MessageContent>
-      <MessageMeta><MessageTime value={time} /></MessageMeta>
-    </Message>
+    <div className="tm-round">
+      <p className="tm-round__lead">Requested changes</p>
+      <ol className="tm-round__items">
+        {request.items.map((item) => (
+          <RoundItem key={item.number} item={item}
+            lead={item.kind === 'FINDING'
+              ? <span className="tm-review__severity" data-severity={item.severity}>{findingLevel(item.severity).label}</span>
+              : <span className="tm-round__kind">{item.kind === 'DISCUSSION' ? item.author ?? remoteProviderName(item.provider) : 'Comment'}</span>} />
+        ))}
+      </ol>
+      {request.note ? <p className="tm-round__note">{request.note}</p> : null}
+    </div>
   );
 }
 

@@ -195,7 +195,7 @@ export class ChatTurns implements ChatTurnPort {
     if (task.currentRunId) await this.options.settleLastTurn(task.currentRunId);
     if (task.workflowPhase === 'ARCHIVED') task = await this.options.reopen(task);
     const before = await this.options.store.getTaskDetail(task.id);
-    const last = chatRuns(before.runs, chat.id).at(-1);
+    const last = chatRuns(before, chat.id).at(-1);
     const settings = this.settings(task, chat, message, last, talk);
     const runtimeId = settings.runtimeId!;
     await this.options.assertAgent(runtimeId);
@@ -207,12 +207,16 @@ export class ChatTurns implements ChatTurnPort {
     const git = await this.options.refreshEvidence(task.id);
     const detail = await this.options.store.getTaskDetail(task.id);
     const session = task.currentAgentSessionId ? detail.agentSessions.find((item) => item.id === task.currentAgentSessionId) : undefined;
-    const goesOn = session && !chat.fresh && session.runtimeId === runtimeId && session.worktreePath === worktree.worktreePath &&
+    const start = chat.startsFrom;
+    const goesOn = session && !chat.fresh && !start && last && session.id === last.sessionId && session.runtimeId === runtimeId && session.worktreePath === worktree.worktreePath &&
       session.worktreeId === worktree.id && !await this.options.leavesSession(session.id, settings);
     const blocks = await this.blocks(detail, message);
     const words = message.text.trim() || taskGoal(task);
     const story = async (why: string): Promise<{ prompt: string; handover: TurnHandover }> => {
-      const conversation = await readChatConversation(detail, chat.id, this.options.readArtifact, { beforeMessageId: message.id });
+      // A branch goes on from the words of the chat it left.
+      const conversation = start && start.chatId !== chat.id
+        ? await readChatConversation(await this.options.store.getTaskDetail(start.taskId), start.chatId, this.options.readArtifact, { throughRunId: start.runId })
+        : await readChatConversation(detail, chat.id, this.options.readArtifact, { beforeMessageId: message.id });
       const handover = handoverBlock({
         task, git, facts: await readHandoverFacts(detail, worktree.worktreePath, git), conversation,
         ...(this.options.chatTools() ? { chatId: chat.id } : {}), why
@@ -223,12 +227,17 @@ export class ChatTurns implements ChatTurnPort {
       };
     };
     // A first turn has no story yet, and after /clear the agent gets the facts and no old words.
+    const why = !start ? 'This chat goes on in a new session. You had it before, without its memory now.'
+      : start.chatId === chat.id ? 'The person went back to this place in the chat. You go on from here, without what came after it.'
+        : 'This chat was branched from another one and goes on by itself, with its own branch and files.';
+    const copyOf = start && !chat.fresh ? { sessionId: start.sessionId, throughRunId: start.runId, withoutCopy: () => story(why) } : undefined;
     const opening = goesOn ? { prompt: messageText(words, blocks) }
+      : copyOf ? { prompt: messageText(words, blocks), copyOf }
       : !last ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks]) }
       : chat.fresh ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, this.factsOnly(task, git)]) }
       : await story(formerRuntimeId !== runtimeId
         ? 'You take over this chat from another agent.'
-        : 'This chat goes on in a new session. You had it before, without its memory now.');
+        : why);
     if (last?.status === 'RECOVERY_REQUIRED') await this.options.agents.resolveRecoveryRunForReplacement(last.id);
     const changes = await this.filesBefore(worktree, task.id, message.runId!);
     const standingRules = talk
@@ -254,9 +263,9 @@ export class ChatTurns implements ChatTurnPort {
   private async startSide(task: Task, chat: Chat, message: ChatMessage): Promise<RunRecord> {
     const { iteration, worktree } = task.kind === 'TALK' ? await this.options.prepareRepository(task) : await this.sideWorktree(task);
     const detail = await this.options.store.getTaskDetail(task.id);
-    const last = chatRuns(detail.runs, chat.id).at(-1);
+    const last = chatRuns(detail, chat.id).at(-1);
     const kind = chat.kind === 'PREVIEW' ? this.options.preview : undefined;
-    const settings = this.settings(task, chat, message, last ?? chatRuns(detail.runs, task.id).at(-1), true, kind?.defaultSettings?.());
+    const settings = this.settings(task, chat, message, last ?? chatRuns(detail, task.id).at(-1), true, kind?.defaultSettings?.());
     const runtimeId = settings.runtimeId!;
     await this.options.assertAgent(runtimeId);
     const copy = await this.options.copies.prepare(task.id, chat.id, worktree);
@@ -279,9 +288,9 @@ export class ChatTurns implements ChatTurnPort {
       });
       return { prompt: messageText(message.text, [...blocks, handover.text]), handover: handover.extent };
     };
-    const opening = goesOn ? { prompt: plain } : chat.fresh || (!last && !chatRuns(detail.runs, task.id).length) ? { prompt: plain } : undefined;
+    const opening = goesOn ? { prompt: plain } : chat.fresh || (!last && !chatRuns(detail, task.id).length) ? { prompt: plain } : undefined;
     // Only a finished turn can be copied: what the main agent does right now is not part of its memory yet.
-    const through = main ? chatRuns(detail.runs, task.id).filter((run) => run.sessionId === main.id && run.status === 'COMPLETED').at(-1) : undefined;
+    const through = main ? chatRuns(detail, task.id).filter((run) => run.sessionId === main.id && run.status === 'COMPLETED').at(-1) : undefined;
     const copyOf = !goesOn && !opening && !last && main && through && chat.kind === 'SIDE'
       ? { sessionId: main.id, throughRunId: through.id, withoutCopy: story } : undefined;
     const turn: StartOrchestratedTurn = {

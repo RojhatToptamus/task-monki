@@ -1,14 +1,13 @@
 import { createContext, memo, useContext, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ChevronRight, CircleAlert, GitBranch, Pencil, RotateCcw } from 'lucide-react';
 import type { ChatMessage } from '../../../shared/chat';
-import type { RunRecord, TaskAttachmentRecord } from '../../../shared/contracts';
+import type { ReviewRequestRecord, RunRecord, TaskAttachmentRecord } from '../../../shared/contracts';
 import { failureWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
-import { messageStatus, reasoningLabel, type SessionStep } from '../../model/agentSession';
+import { isActiveRunStatus, messageStatus, planMarker, reasoningLabel, type SessionStep } from '../../model/agentSession';
 import { pluralize } from '../../model/formatting';
-import { issueOpener } from '../../model/remoteWork';
 import { CopyButton, MessageMarkdown } from '../MessageMarkdown';
-import { Plan } from '../Plan';
-import { ReviewRequestSummary } from '../ReviewRequest';
+import { PlanCard } from '../Plan';
+import { ReviewAnswers, ReviewRequestItems } from '../ReviewRound';
 import { StoredAttachmentChip } from '../AttachmentChip';
 import { Tooltip } from '../Tooltip';
 import { UserInputSummary } from '../UserInputSummary';
@@ -79,7 +78,7 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
           : turn.opener ? <p className="tm-chat-note">{turn.opener.label}</p> : null}
       {run.handover ? <HandoverNote run={run} agent={agent} /> : null}
       <h3 className="tm-visually-hidden">{agent}</h3>
-      {turn.parts.map((part) => <Part key={part.key} part={part} run={run} />)}
+      {turn.parts.map((part) => <Part key={part.key} part={part} run={run} {...(turn.message?.reviewRequest ? { request: turn.message.reviewRequest } : {})} />)}
       <TurnEnd turn={turn} agent={agent} last={last} />
     </article>
   );
@@ -118,7 +117,7 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
           {files.map((file) => <StoredAttachmentChip key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} />)}
         </ul>
       ) : null}
-      {message.reviewRequest ? <ReviewRequestSummary request={message.reviewRequest} /> : null}
+      {message.reviewRequest ? <ReviewRequestItems request={message.reviewRequest} /> : null}
       {words ? <div className="tm-chat-me__text">{words}</div> : null}
       <div className="tm-chat-me__under">
         {status ? <span className={message.state === 'NOT_SENT' ? 'tm-chat-me__failed' : undefined} role={unsent ? 'alert' : undefined}>
@@ -139,14 +138,17 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
   );
 }
 
-function Part({ part, run }: { part: ChatPart; run: RunRecord }) {
+function Part({ part, run, request }: { part: ChatPart; run: RunRecord; request?: ReviewRequestRecord }) {
   switch (part.kind) {
     case 'message': return part.author === 'You'
       ? <JoinedMessage part={part} />
-      : <div className="tm-chat-said"><MessageMarkdown text={part.text} /></div>;
+      : <div className="tm-chat-said">
+        {part.text ? <MessageMarkdown text={part.text} /> : null}
+        {part.answers && request ? <ReviewAnswers request={request} answers={part.answers} /> : null}
+      </div>;
     case 'steps': return <Steps part={part} />;
     case 'interaction': return <UserInputSummary interaction={part.interaction} />;
-    case 'plan': return <Plan plan={part.plan} run={run} />;
+    case 'plan': return <PlanCard steps={part.plan.steps} marker={planMarker(run, part.plan)} live={isActiveRunStatus(run.status)} />;
   }
 }
 
@@ -294,9 +296,4 @@ export function AsideNote({ count, version }: { count: number; version: string }
       {versions ? <button type="button" className="tm-chat-step" onClick={() => void versions.returnTo(version)}><RotateCcw size={13} aria-hidden="true" />Return to it</button> : null}
     </div>
   );
-}
-
-/** Words above a task's first turn that no person wrote here: the issue it was opened from. */
-export function openedFrom(...args: Parameters<typeof issueOpener>): ReturnType<typeof issueOpener> {
-  return issueOpener(...args);
 }

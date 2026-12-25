@@ -69,12 +69,16 @@ export interface ChatServiceOptions {
   store: Pick<SqliteTaskStore, 'getChat' | 'listChatMessages' | 'listWaitingChats' | 'updateChat' | 'removeChat' | 'getRun' | 'snapshot'>;
   turns: ChatTurnPort;
   events: Pick<AppEventBus, 'emit'>;
+  /** The person wrote something, in whichever chat. */
+  personWrote?(): void;
   log?: (line: string) => void;
 }
 
 /** Who sends a message, where it is not the person at this computer. */
 export interface ChatMessageOrigin {
   sender?: ChatSender;
+  needsYes?: true;
+  replyTo?: string;
   author?: PersonActor;
   sentBy?: PersonActor;
   requestId?: string;
@@ -147,6 +151,7 @@ export class ChatService {
       if (!messages.some((item) => item.held)) delete chat.pause;
       return record;
     }, { create, ...(input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {}) });
+    if (!origin.sender) this.options.personWrote?.();
     this.changed(input.taskId, chatId);
     if (input.stopFirst) await this.interrupt(create, false).catch((error: unknown) => this.log(chatId, 'Stop', error));
     this.pump(input.taskId, chatId);
@@ -200,6 +205,18 @@ export class ChatService {
         ...rest, state: 'WAITING', delivery: 'NEXT_STEP', order: nextOrder(messages), updatedAt: new Date().toISOString()
       });
     });
+    this.changed(input.taskId, chat.id);
+    this.pump(input.taskId, chat.id);
+  }
+
+  /** The person lets another agent's message in. */
+  async allow(input: ResendChatMessageRequest): Promise<void> {
+    const chat = await this.chatOf(input.taskId, input.id);
+    await this.options.store.updateChat(input.taskId, chat.id, ({ messages }) => {
+      const message = messages.find((item) => item.id === input.id);
+      if (message) delete message.needsYes;
+    });
+    this.options.personWrote?.();
     this.changed(input.taskId, chat.id);
     this.pump(input.taskId, chat.id);
   }
@@ -311,7 +328,7 @@ export class ChatService {
     const state = await this.options.store.snapshot();
     const runs = new Map(state.runs.map((run) => [run.id, run]));
     const chats = new Set(state.chatMessages
-      .filter((message) => message.state === 'HANDED_OVER' || (message.state === 'WAITING' && (!message.held || message.runId)))
+      .filter((message) => !message.setAside && (message.state === 'HANDED_OVER' || (message.state === 'WAITING' && ((!message.held && !message.needsYes) || message.runId))))
       .map((message) => message.chatId));
     for (const chatId of chats) {
       const taskId = state.chatMessages.find((message) => message.chatId === chatId)!.taskId;
@@ -454,6 +471,7 @@ export class ChatService {
       if (run) {
         if (chat.kind !== 'MAIN') chat.sessionId = run.sessionId;
         delete chat.fresh;
+        delete chat.startsFrom;
       }
       return current;
     });
@@ -494,7 +512,7 @@ export class ChatService {
 function hold(chat: Chat, messages: ChatMessage[], pause: Omit<ChatPause, 'at'>, at: string): void {
   let held = false;
   for (const message of messages) {
-    if (message.state !== 'WAITING' || message.runId || message.setAside) continue;
+    if (message.state !== 'WAITING' || message.runId || message.setAside || message.needsYes) continue;
     message.held = true;
     held = true;
   }

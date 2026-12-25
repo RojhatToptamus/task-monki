@@ -67,6 +67,8 @@ export interface ChatHost {
   writing?: ChatWriting;
   /** Why nothing can be sent now, as when a runner is away: the words wait in the field. */
   away?: string;
+  /** Whom a request waits for, where the reader may not answer: "Waiting for Dana Kim". */
+  answersWith?: string;
   /** The unsent words of a chat as the person left them, and keeping them. */
   draft(chatId: string): { text: string; error?: string };
   onDraft(chatId: string, text: string): void;

@@ -1,3 +1,4 @@
+import type { ChatCommand } from '../../../shared/chat';
 import { AGENT_CLOSED_REASON, APP_CLOSED_REASON } from '../../../shared/turnFailure';
 import { newestTextPayload } from '../storedMessagePayload';
 import { createHash, randomUUID } from 'node:crypto';
@@ -207,6 +208,7 @@ import {
 } from '../clientTools/ClientToolContract';
 import {
   clientToolSetForMode,
+  CHAT_CLIENT_TOOLS,
   DESIGN_CLIENT_TOOLS,
   isClientToolName,
   PREVIEW_CLIENT_TOOLS
@@ -312,6 +314,8 @@ export interface CodexAppServerAdapterOptions
    * connection runs.
    */
   connectionResolver?: AgentConnectionResolver;
+  /** Whether the agents of a task's own chat get the tools between chats. */
+  chatTools?(): boolean;
 }
 
 /** A turn or session names a connection that is not one of Codex's. */
@@ -434,6 +438,7 @@ class CodexProviderMutationDeliveryError extends Error {
  */
 export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   readonly descriptor = CODEX_RUNTIME_DESCRIPTOR;
+  private readonly chatTools?: () => boolean;
   readonly executionSettings = codexExecutionSettings;
   readonly connections: AgentRuntimeConnectionSupport = {
     readAccount: (launch) => this.runtimeRoot().readConnectionAccount(launch),
@@ -547,6 +552,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     options: CodexAppServerAdapterOptions,
     lane?: CodexConnectionLane
   ) {
+    this.chatTools = options.chatTools;
     this.liveOutput = new LiveRunOutput(appEvents);
     const {
       restartDelaysMs,
@@ -7036,11 +7042,24 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return set.definitions.map(dynamicToolSpec);
   }
 
-  /** Design sessions verify in the browser; Preview sessions read preview state and propose configuration. */
+  /** Design sessions verify in the browser, Preview sessions read and propose its configuration, and a task's own chat finds the others. */
   private async clientToolSetForSession(session: AgentSessionRecord): Promise<ClientToolSet | undefined> {
     if (session.role === 'PREVIEW') return PREVIEW_CLIENT_TOOLS;
     const task = await this.taskStore.getTask(session.taskId);
-    return task?.kind === 'DESIGN' && session.role === 'PRIMARY' ? DESIGN_CLIENT_TOOLS : undefined;
+    if (session.role !== 'PRIMARY') return undefined;
+    if (task?.kind === 'DESIGN') return DESIGN_CLIENT_TOOLS;
+    return this.clientToolHandler && this.chatTools?.() ? CHAT_CLIENT_TOOLS : undefined;
+  }
+
+  /** The skills Codex finds for the session's folder. A message calls one by its name after a "$". */
+  async listCommands(ref: AgentSessionRef): Promise<ChatCommand[]> {
+    const lane = await this.laneForSession(ref.localSessionId);
+    if (lane !== this) return lane.listCommands(ref);
+    const [client, session] = await Promise.all([this.ensureClient(), this.requireSession(ref.localSessionId)]);
+    const response = await client.request('skills/list', { cwds: [session.worktreePath] });
+    return response.data.flatMap((entry) => entry.skills).filter((skill) => skill.enabled).map((skill) => ({
+      name: skill.name, description: skill.interface?.shortDescription ?? skill.shortDescription ?? skill.description.slice(0, 300), insert: `$${skill.name} `
+    }));
   }
 
   /** Ends the App Server of the session's connection, whose turns end with it; the next turn starts it again. */

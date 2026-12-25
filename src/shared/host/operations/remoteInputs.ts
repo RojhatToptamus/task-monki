@@ -85,6 +85,10 @@ export interface RemoteChatMessageEditInput { taskId: string; id: string; expect
 export interface RemoteStopChatInput extends RemoteChatInput { force?: boolean }
 export interface RemoteUpdateChatInput extends RemoteChatInput { draft?: string; draftAttachmentId?: string | null; read?: boolean; title?: string }
 export interface RemoteSideChatInput { taskId: string; chatId: string }
+export interface RemoteChatPlaceInput { taskId: string; messageId: string }
+export interface RemoteGoBackInput extends RemoteChatPlaceInput { id: string; text: string; restoreFiles?: boolean }
+export interface RemoteChatVersionInput { taskId: string; version: string }
+export interface RemoteFileSearchInput { taskId: string; query: string }
 export interface RemoteFindingInput {
   taskId: string; reviewRunId: string; findingId: string; kind: 'DISMISS' | 'RESTORE'; dismissReason?: ReviewFindingDismissReason; note?: string;
 }

@@ -162,6 +162,8 @@ export interface CreateTaskStoreInput extends CreateTaskRequest {
   creationFingerprintInput?: CreateTaskRequest;
   /** The issue the task was opened from, as the service read it from the platform. */
   remote?: RemoteTaskSourceInput;
+  /** A chat without a task. */
+  talk?: boolean;
 }
 
 interface RemoteTaskSourceInput {
@@ -2557,7 +2559,7 @@ export class SqliteTaskStore {
     await this.init();
     const waiting = new Map<string, { taskId: string; chatId: string; since: string }>();
     for (const message of this.state.chatMessages) {
-      if (message.state !== 'WAITING' || message.held || message.setAside) continue;
+      if (message.state !== 'WAITING' || message.held || message.needsYes || message.setAside) continue;
       const known = waiting.get(message.chatId);
       if (!known || message.createdAt < known.since) waiting.set(message.chatId, { taskId: message.taskId, chatId: message.chatId, since: message.createdAt });
     }
@@ -2642,6 +2644,54 @@ export class SqliteTaskStore {
       this.state = { ...this.state, tasks: this.state.tasks.map((record) => record.id === taskId ? updated : record) };
       await this.persistSnapshot();
       return clone(updated);
+    });
+  }
+
+  /** The session and the last turn the task's chat goes on from, as it returns to an older version. */
+  async setTaskSession(taskId: string, sessionId: string, runId: string): Promise<void> {
+    return this.changeTask(taskId, () => ({ currentAgentSessionId: sessionId, currentRunId: runId }));
+  }
+
+  async renameTask(taskId: string, title: string): Promise<void> {
+    const name = title.replace(/\s+/gu, ' ').trim();
+    if (!name || name.length > 200) throw new UserFacingError('A name has 1 to 200 characters.');
+    return this.changeTask(taskId, () => ({ title: name }));
+  }
+
+  /** A chat without a task becomes one: it leaves the repository's own folder, and its next turn gets a worktree. */
+  async makeTalkTask(taskId: string, input: { title: string; prompt: string }): Promise<void> {
+    return this.changeTask(taskId, (task) => {
+      if (task.kind !== 'TALK') throw new UserFacingError('This chat has a task already.');
+      return {
+        kind: 'NORMAL', title: input.title, prompt: input.prompt, workflowPhase: 'READY', phaseVersion: task.phaseVersion + 1,
+        currentIterationId: undefined, currentWorktreeId: undefined, currentAgentSessionId: undefined, currentRunId: undefined,
+        projection: createInitialProjection(new Date().toISOString())
+      };
+    });
+  }
+
+  private async changeTask(taskId: string, change: (task: Task) => Partial<Task>): Promise<void> {
+    return this.serializeMutation(async () => {
+      await this.init();
+      const task = this.state.tasks.find((record) => record.id === taskId);
+      if (!task) throw new Error('Task not found.');
+      const updated = { ...task, ...change(task), updatedAt: new Date().toISOString() };
+      this.state = { ...this.state, tasks: this.state.tasks.map((record) => record.id === taskId ? updated : record) };
+      await this.persistSnapshot();
+    });
+  }
+
+  /** What the list of chats is made of, copied only as far as it needs. */
+  async readChatFacts(): Promise<{
+    tasks: Task[]; repositories: Repository[]; worktrees: WorktreeRecord[]; chats: Chat[]; messages: ChatMessage[]; runs: RunRecord[]; asking: Array<{ runId: string; type: string }>;
+  }> {
+    await this.init();
+    await this.refreshAgentRuntimeProjectionInternal();
+    const { state } = this;
+    return clone({
+      tasks: state.tasks.filter((task) => task.kind !== 'DESIGN'), repositories: state.repositories, worktrees: state.worktrees, chats: state.chats,
+      messages: state.chatMessages, runs: state.runs.filter((run) => run.chatId),
+      asking: state.interactionRequests.filter((request) => request.status === 'PENDING').map((request) => ({ runId: request.runId, type: request.type }))
     });
   }
 
@@ -3351,7 +3401,7 @@ export class SqliteTaskStore {
     repositoryId: string; worktreePath: string; gitCommonDir: string; branchName: string;
   }): Task | undefined {
     const worktree = this.state.worktrees.find((candidate) => {
-      if (candidate.status === 'REMOVED') return false;
+      if (candidate.status === 'REMOVED' || this.state.tasks.find((task) => task.id === candidate.taskId)?.kind === 'TALK') return false;
       if (sameAbsolutePath(candidate.worktreePath, input.worktreePath)) return true;
       const gitSnapshot = this.state.gitSnapshots.find((snapshot) => snapshot.worktreeId === candidate.id);
       return candidate.branchName === input.branchName && (
@@ -3724,7 +3774,7 @@ export class SqliteTaskStore {
     if (agentProfile) validateAgentProfile(agentProfile);
     const task: Task = {
       id: randomUUID(),
-      kind: 'NORMAL',
+      kind: input.talk ? 'TALK' : 'NORMAL',
       ...(agentProfile ? { agentProfile: clone(agentProfile) } : {}),
       runtimeId,
       title: input.title.trim(),

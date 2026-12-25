@@ -20,6 +20,8 @@ export interface BuiltInAgentRuntimeOptions {
   browserDevBoundary: boolean;
   designSkillRoot?: string;
   clientToolBridge: ClientToolBridge;
+  /** Whether the agents of a task's own chat get the tools between chats. */
+  chatTools?(): boolean;
   /**
    * Finds a connection's launch for a runtime's processes: one process per connection, its
    * home or key from the host's connections.
@@ -61,6 +63,7 @@ export function createBuiltInAgentRuntimes(
         process.env[profile.executableEnvironmentKey],
       designSkillRoot: options.designSkillRoot,
       clientToolBridge: options.clientToolBridge,
+      ...(options.chatTools ? { chatTools: options.chatTools } : {}),
       ...connections
     });
   });
@@ -76,6 +79,7 @@ export function codexAdapterOptions(options: BuiltInAgentRuntimeOptions): CodexA
     failClosedMcpDiscovery: options.browserDevBoundary,
     enforceBrowserDevBoundary: options.browserDevBoundary,
     designSkillRoot: options.designSkillRoot,
+    ...(options.chatTools ? { chatTools: options.chatTools } : {}),
     ...(options.connectionResolver ? { connectionResolver: options.connectionResolver('codex') } : {}),
     ...(downloads ? { downloadedExecutable: () => downloads.entry('codex') } : {})
   };

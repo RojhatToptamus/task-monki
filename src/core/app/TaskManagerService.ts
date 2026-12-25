@@ -254,7 +254,13 @@ import { PreviewAgent, resolvePreviewAgentExecution } from '../preview/agent/Pre
 import { AgentReviewCoordinator } from '../review/AgentReviewCoordinator';
 import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
+import { chatTitleFrom } from '../../shared/chat';
+import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
+import { ChatLinks } from '../chat/ChatLinks';
 import { ChatService, type ChatMessageOrigin } from '../chat/ChatService';
+import { CHAT_TOOL_DEFINITIONS } from '../chat/ChatToolContract';
+import { ChatVersions } from '../chat/ChatVersions';
+import { chatRuns } from '../chat/chatConversation';
 import { askSubject, ChatSubjects } from '../chat/ChatSubjects';
 import { ChatTurns } from '../chat/ChatTurns';
 import { TurnChangeCounter } from '../chat/TurnChangeCounter';
@@ -264,7 +270,13 @@ import type {
   ChatPause,
   ChatRequest,
   ChatWaitCause,
+  ChatCommand,
+  ChatListEntry,
   EditChatMessageRequest,
+  GoBackInChatRequest,
+  GoingBackPreview,
+  ReturnToChatVersionRequest,
+  StartTalkRequest,
   ResendChatMessageRequest,
   SendChatMessageRequest,
   StopChatRequest,
@@ -350,6 +362,8 @@ import { UserFacingError } from '../../shared/userFacingError';
 /** The change index a review was given, without the prompt's text: what its walkthrough is checked against. */
 type ReviewWalkthroughIndex = { status: 'READY'; files: Extract<ReviewChangeIndex, { status: 'READY' }>['files'] } | Extract<ReviewWalkthroughState, { status: 'UNAVAILABLE' }>;
 /** Reviews whose index is kept at once; more run together only past this many. */
+/** How long going back waits for the stopped turn to end. */
+const CHAT_QUIET_WAIT_MS = 30_000;
 const MAX_KEPT_REVIEW_INDEXES = 8;
 /** Why a task on a Local only folder delivers nothing. */
 const LOCAL_ONLY_DELIVERY = 'This repository has no GitHub or GitLab remote.';
@@ -431,6 +445,8 @@ export class TaskManagerService {
   /** Every message of every chat, from its storage to its agent. */
   private readonly chats: ChatService;
   private readonly chatTurns: ChatTurns;
+  private readonly chatLinks: ChatLinks;
+  private readonly chatVersions: ChatVersions;
   private readonly turnChanges: TurnChangeCounter;
   private readonly designDrafts?: DesignDraftStore;
   /** Each Git host's delivery, by the host a repository's record names. */
@@ -615,7 +631,11 @@ export class TaskManagerService {
             }
           }
         },
-        ...this.previewAgent.handlers()
+        ...this.previewAgent.handlers(),
+        ...CHAT_TOOL_DEFINITIONS.map((definition) => ({
+          definition,
+          call: (input: { runId: string; arguments: unknown }) => this.chatLinks.handlers().find((handler) => handler.definition.name === definition.name)!.call(input)
+        }))
       ]
     });
     const runtimeAdapters = options.agentRuntimeAdapters ??
@@ -626,6 +646,7 @@ export class TaskManagerService {
         browserDevBoundary: this.browserDevAgentBoundary,
         designSkillRoot: options.designSkillRoot,
         clientToolBridge: this.clientToolBridge,
+        chatTools: () => this.appSettings.agentsUseChats,
         // Each runtime resolves its own connections' launches, as it starts their processes.
         connectionResolver: (runtimeId) => (connectionId) => this.connections.resolverFor(runtimeId)(connectionId),
         ...(this.downloads ? { downloads: this.downloads } : {}),
@@ -707,9 +728,9 @@ export class TaskManagerService {
       settleLastTurn: (runId) => this.ensurePostRunEvidence(runId),
       leavesSession: (sessionId, settings) => this.leavesSession(sessionId, settings),
       subject: (detail, subject) => subjects.read(detail, subject),
-      chatFacts: async () => undefined,
+      chatFacts: (chatId) => this.chatLinks.facts(chatId),
       preview: this.previewAgent,
-      chatTools: () => false,
+      chatTools: () => this.appSettings.agentsUseChats,
       pauseAfter: (run) => chatPauseAfter(run)
     });
     this.turnChanges = new TurnChangeCounter({
@@ -724,7 +745,25 @@ export class TaskManagerService {
       changed: (run) => this.recordTurnFilesChanged(run),
       ...(options.log ? { log: options.log } : {})
     });
-    this.chats = new ChatService({ store, turns: this.chatTurns, events, ...(options.log ? { log: options.log } : {}) });
+    this.chats = new ChatService({
+      store, turns: this.chatTurns, events, personWrote: () => this.chatLinks.personWrote(), ...(options.log ? { log: options.log } : {})
+    });
+    this.chatLinks = new ChatLinks({
+      store, chats: this.chats, trees: this.reviewSnapshots, events,
+      readArtifact: (artifactId) => this.readArtifact({ artifactId }),
+      sendToChat: (input, origin) => this.sendChatMessage(input, origin),
+      enabled: () => this.appSettings.agentsUseChats,
+      ...(options.log ? { log: options.log } : {})
+    });
+    this.chatVersions = new ChatVersions({
+      store, chats: this.chats, trees: this.reviewSnapshots,
+      quiet: (taskId) => this.untilChatIsQuiet(taskId),
+      withTask: (taskId, label, action) => this.withQueuedTaskAction(taskId, label, action),
+      filesChanged: async (taskId) => {
+        await this.refreshEvidenceInternal({ taskId });
+        this.events.emit({ type: 'task.updated', taskId, payload: await this.requireTask(taskId), at: new Date().toISOString() });
+      }
+    });
     if (designOwners) {
       this.designWorktrees = new WorktreeService(designOwners.worktreeRoot);
       this.designSource = new DesignSourceService({
@@ -2277,7 +2316,7 @@ export class TaskManagerService {
     };
   }
 
-  private async createTaskLocked(input: CreateTaskRequest): Promise<Task> {
+  private async createTaskLocked(input: CreateTaskRequest, talk = false): Promise<Task> {
     if (
       input.runtimeId &&
       input.agentSettings?.runtimeId &&
@@ -2315,7 +2354,8 @@ export class TaskManagerService {
     const storedInput: CreateTaskStoreInput = {
       ...requestedInput,
       ...(captured ? { title: requestedInput.title.trim() || captured.source.title } : {}),
-      remote: captured
+      remote: captured,
+      ...(talk ? { talk } : {})
     };
     const agentProfile = resolveAgentProfile((await this.appSettingsStore.get()).agentProfiles, input.agentProfileId);
     this.assertRuntimeEnabled(runtimeId);
@@ -3523,6 +3563,146 @@ export class TaskManagerService {
 
   readChatWaits(input: ChatRequest): Promise<Record<string, ChatWaitCause>> {
     return this.chats.waitCauses(input.taskId, input.chatId);
+  }
+
+  allowChatMessage(input: ResendChatMessageRequest): Promise<void> {
+    return this.withControlAction(() => this.chats.allow(input));
+  }
+
+  previewGoingBack(input: { taskId: string; messageId: string }): Promise<GoingBackPreview> {
+    return this.withControlAction(() => this.chatVersions.preview(input));
+  }
+
+  goBackInChat(input: GoBackInChatRequest): Promise<ChatMessage> {
+    return this.withControlAction(() => this.chatVersions.goBack(input));
+  }
+
+  returnToChatVersion(input: ReturnToChatVersionRequest): Promise<void> {
+    return this.withControlAction(() => this.chatVersions.returnTo(input));
+  }
+
+  /** One turn's diff between the files before and after it; absent where it is too large or not kept. */
+  async readTurnDiff(input: { taskId: string; runId: string }): Promise<{ diff?: string }> {
+    const run = await this.store.getRun(input.runId);
+    const worktree = run?.taskId === input.taskId ? await this.store.getWorktree(run.worktreeId) : undefined;
+    if (!run?.changes?.after || !worktree) return {};
+    const diff = await this.reviewSnapshots.diffBetween(worktree.worktreePath, run.changes.before, run.changes.after);
+    return typeof diff === 'string' ? { diff } : {};
+  }
+
+  /** What `/` offers: the app's own command, and those of the agent the chat is with. */
+  async listChatCommands(input: ChatRequest): Promise<ChatCommand[]> {
+    const chatId = input.chatId ?? input.taskId;
+    const [task, chat] = await Promise.all([this.requireTask(input.taskId), this.store.getChat(input.taskId, chatId)]);
+    const sessionId = chat?.sessionId ?? task.currentAgentSessionId;
+    const session = sessionId ? (await this.store.getTaskDetail(task.id)).agentSessions.find((candidate) => candidate.id === sessionId) : undefined;
+    const theirs = session ? await this.agents.listCommands(session).catch(() => []) : [];
+    return [{ name: 'clear', description: 'The next message starts without the earlier words', own: true }, ...theirs.filter((command) => command.name !== 'clear')];
+  }
+
+  /** Files of the chat's folder by a part of their path, the closest first. */
+  async searchChatFiles(input: { taskId: string; query: string }): Promise<string[]> {
+    const task = await this.requireTask(input.taskId);
+    const worktree = await this.store.getCurrentWorktree(task.id);
+    const folder = worktree?.status === 'PRESENT' ? worktree.worktreePath : (await this.requireAvailableRepository(task.repositoryId)).path;
+    return searchRepositoryFiles(folder, String(input.query ?? ''));
+  }
+
+  listChats(input: { query?: string; limit?: number }): Promise<ChatListEntry[]> {
+    return this.chatLinks.list(input);
+  }
+
+  async renameTask(input: { taskId: string; title: string }): Promise<void> {
+    return this.withControlAction(async () => {
+      await this.store.renameTask(input.taskId, input.title);
+      this.events.emit({ type: 'task.updated', taskId: input.taskId, payload: await this.requireTask(input.taskId), at: new Date().toISOString() });
+    });
+  }
+
+  /** A chat about a repository without a task. Its agent reads the repository's own folder and changes nothing. */
+  async startTalk(input: StartTalkRequest): Promise<{ taskId: string }> {
+    return this.withControlAction(async () => {
+      const words = input.text.trim();
+      const title = chatTitleFrom(words) || 'New chat';
+      const task = await this.withRuntimeOperation(() => this.createTaskLocked({
+        repositoryId: input.repositoryId, title, prompt: words || title, creationToken: input.id,
+        ...(input.settings?.runtimeId ? { runtimeId: input.settings.runtimeId } : {}),
+        ...(input.settings ? { agentSettings: input.settings } : {}), ...(input.attachmentDraftId ? { attachmentDraftId: input.attachmentDraftId } : {})
+      }, true));
+      this.events.emit({ type: 'task.updated', taskId: task.id, payload: task, at: new Date().toISOString() });
+      await this.sendChatMessage({
+        taskId: task.id, id: input.id, text: input.text,
+        ...(task.initialAttachmentIds?.length ? { attachmentIds: task.initialAttachmentIds } : {}),
+        ...(input.references?.length ? { references: input.references } : {})
+      });
+      return { taskId: task.id };
+    });
+  }
+
+  /** Gives a chat without a task its own branch and files. The chat goes on there with its memory. */
+  async makeTalkTask(input: { taskId: string }): Promise<void> {
+    return this.withControlAction(async () => {
+      await this.chats.stop({ taskId: input.taskId });
+      await this.untilChatIsQuiet(input.taskId);
+      await this.withQueuedTaskAction(input.taskId, 'Making a task of the chat', async () => {
+        const detail = await this.store.getTaskDetail(input.taskId);
+        const { task } = detail;
+        const last = chatRuns(detail, task.id).at(-1);
+        const first = detail.chatMessages.filter((message) => message.chatId === task.id && !message.sender).sort((left, right) => left.order - right.order)[0];
+        await this.store.makeTalkTask(task.id, { title: task.title, prompt: first?.text || task.prompt });
+        await this.store.updateChat(task.id, task.id, ({ chat }) => {
+          if (last) chat.startsFrom = { taskId: task.id, chatId: task.id, sessionId: last.sessionId, runId: last.id };
+        });
+        await this.withRuntimeOperation(async () => this.prepareChatWorktree(await this.requireTask(task.id)));
+        this.events.emit({ type: 'task.updated', taskId: task.id, payload: await this.requireTask(task.id), at: new Date().toISOString() });
+      });
+    });
+  }
+
+  /** A new task that goes on from a turn's answer: with the agent's memory until then, on its own branch with the files of that turn. */
+  async branchChat(input: { taskId: string; runId: string }): Promise<{ taskId: string }> {
+    return this.withControlAction(async () => {
+      const detail = await this.store.getTaskDetail(input.taskId);
+      const { task } = detail;
+      const run = chatRuns(detail, task.id).find((candidate) => candidate.id === input.runId);
+      const source = detail.worktrees.find((candidate) => candidate.id === run?.worktreeId);
+      if (task.kind !== 'NORMAL' || run?.status !== 'COMPLETED' || !source) throw new UserFacingError('A branch starts at a finished answer of a task.');
+      await this.requireAvailableRepository(task.repositoryId);
+      const branch = await this.store.createForkedAlternativeTask({
+        title: `${task.title} (branch)`, prompt: task.prompt, repositoryId: task.repositoryId, runtimeId: run.runtimeId,
+        agentSettings: withoutConnection(run.requestedSettings), completionPolicy: task.completionPolicy, sourceTaskId: task.id, sourceRunId: run.id
+      });
+      await this.withQueuedTaskAction(branch.id, 'Making the branch', () => this.withRuntimeOperation(async () => {
+        await this.validateAndRecordRepository(branch);
+        const worktree = await this.createAndPrepareWorktree(branch, this.worktrees.buildSpecFromBase(branch, { baseRef: source.baseRef, baseSha: source.baseSha }));
+        const tree = run.changes?.after ?? run.changes?.before;
+        if (tree) await this.reviewSnapshots.restore(worktree.worktreePath, await this.reviewSnapshots.capture(worktree.worktreePath), tree);
+        await this.store.updateChat(branch.id, branch.id, ({ chat }) => {
+          chat.startsFrom = { taskId: task.id, chatId: task.id, sessionId: run.sessionId, runId: run.id };
+          chat.cameFrom = { chatId: task.id, title: task.title };
+        });
+        await this.refreshEvidenceInternal({ taskId: branch.id });
+      }));
+      this.events.emit({ type: 'task.updated', taskId: branch.id, payload: await this.requireTask(branch.id), at: new Date().toISOString() });
+      return { taskId: branch.id };
+    });
+  }
+
+  /** Waits for the turn under way to end after its stop. */
+  private async untilChatIsQuiet(taskId: string): Promise<void> {
+    const until = Date.now() + CHAT_QUIET_WAIT_MS;
+    for (;;) {
+      await this.chats.settled(taskId);
+      const { turn } = await this.store.readChatWork(taskId, taskId);
+      if (!turn || turn.status === 'RECOVERY_REQUIRED') {
+        if (turn) return;
+        const last = (await this.requireTask(taskId)).currentRunId;
+        if (last) await this.awaitPostRunEvidence(last);
+        return;
+      }
+      if (Date.now() > until) throw new UserFacingError('The agent has not stopped yet. Try again when it has.');
+      await new Promise((resolve) => { setTimeout(resolve, 100); });
+    }
   }
 
   /** The task's worktree for its next turn: verified, restored where it is missing, or made from the current branch. */
@@ -5840,6 +6020,9 @@ export class TaskManagerService {
     if (run.chatId && run.mode !== 'DESIGN') await this.chats.turnEnded((await this.store.getRun(runId)) ?? run, run.chatId);
     // Its place is free, and a review that ended lets its task's chat go on.
     await this.chats.pumpAll();
+    if (run.chatId === run.taskId && (run.changes?.files ?? 0) > 0) {
+      await this.chatLinks.checkConflicts(run.taskId).catch((error: unknown) => this.log?.(`Conflicts of ${run.taskId} were not checked: ${error instanceof Error ? error.message : String(error)}`));
+    }
   }
 
   private async awaitPostRunEvidence(runId: string): Promise<void> {

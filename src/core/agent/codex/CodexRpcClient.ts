@@ -29,6 +29,8 @@ import type { CancelLoginAccountResponse } from './protocol/generated/v2/CancelL
 import type { LogoutAccountResponse } from './protocol/generated/v2/LogoutAccountResponse';
 import type { ModelListParams } from './protocol/generated/v2/ModelListParams';
 import type { ModelListResponse } from './protocol/generated/v2/ModelListResponse';
+import type { SkillsListParams } from './protocol/generated/v2/SkillsListParams';
+import type { SkillsListResponse } from './protocol/generated/v2/SkillsListResponse';
 import type { ModelProviderCapabilitiesReadParams } from './protocol/generated/v2/ModelProviderCapabilitiesReadParams';
 import type { ModelProviderCapabilitiesReadResponse } from './protocol/generated/v2/ModelProviderCapabilitiesReadResponse';
 import type { ThreadReadParams } from './protocol/generated/v2/ThreadReadParams';
@@ -67,6 +69,7 @@ interface CodexMethodMap {
   'account/login/cancel': { params: CancelLoginAccountParams; result: CancelLoginAccountResponse };
   'account/logout': { params: undefined; result: LogoutAccountResponse };
   'model/list': { params: ModelListParams; result: ModelListResponse };
+  'skills/list': { params: SkillsListParams; result: SkillsListResponse };
   'modelProvider/capabilities/read': {
     params: ModelProviderCapabilitiesReadParams;
     result: ModelProviderCapabilitiesReadResponse;

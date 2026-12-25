@@ -28,6 +28,34 @@ export interface ChatPause {
   at: string;
 }
 
+/** Where the memory of a chat's next session begins. */
+export interface ChatStart {
+  /** The chat whose words it goes on from: this one, or the one it was branched from. */
+  taskId: string;
+  chatId: string;
+  sessionId: string;
+  /** Its last turn that counts. */
+  runId: string;
+}
+
+/** The messages that stood after a place in the chat when the person went back to it. */
+export interface ChatVersion {
+  id: string;
+  at: string;
+  /** The order of the last message that both versions share. */
+  after: number;
+  /** The session that holds its memory. */
+  sessionId?: string;
+  /** Its files when it was set aside, where the files went back too. */
+  tree?: string;
+}
+
+export interface ChatConflict {
+  chatId: string;
+  title: string;
+  files: string[];
+}
+
 export interface Chat {
   id: string;
   taskId: string;
@@ -40,6 +68,16 @@ export interface Chat {
   sessionId?: string;
   /** The next turn starts with an empty memory. */
   fresh?: true;
+  /** The next turn starts a session with the memory of this one, as it was after a turn: the person went back, branched, or made a talk a task. */
+  startsFrom?: ChatStart;
+  /** What was set aside when the person went back, newest last. */
+  versions?: ChatVersion[];
+  /** Another chat whose branch cannot be joined with this one by itself, as Git found it. */
+  conflicts?: ChatConflict[];
+  /** The chat this one was branched from. */
+  cameFrom?: ChatSender;
+  /** The chat whose agent asks this copy. */
+  askedBy?: ChatSender;
   pause?: ChatPause;
   draft?: string;
   draftAttachmentId?: string;
@@ -85,6 +123,10 @@ export interface ChatMessage extends MessageAttachments {
   text: string;
   /** Absent for the person's own words. */
   sender?: ChatSender;
+  /** Another agent's message that waits for the person's yes. */
+  needsYes?: true;
+  /** The message that this one answers. */
+  replyTo?: string;
   delivery: ChatDelivery;
   state: ChatMessageState;
   /** Waits until the person resumes the chat. */
@@ -159,6 +201,7 @@ export interface ChatSituation {
 
 /** Why a waiting message waits, for its row above the field. */
 export type ChatWaitCause =
+  | { kind: 'NEEDS_YES' }
   | { kind: 'PAUSED'; pause?: ChatPause }
   | { kind: 'NEXT_STEP' }
   | { kind: 'AFTER_TURN' }
@@ -182,7 +225,7 @@ export function canJoinTurn(message: ChatMessage): boolean {
 
 /** What waits and is not held, in the order it goes out: a message for the next step goes before one for later. */
 export function waitingInOrder(messages: readonly ChatMessage[]): ChatMessage[] {
-  const waiting = messages.filter((message) => message.state === 'WAITING' && !message.held && !message.setAside);
+  const waiting = messages.filter((message) => message.state === 'WAITING' && !message.held && !message.needsYes && !message.setAside);
   return waiting.sort((left, right) =>
     Number(left.delivery === 'AFTER_TURN') - Number(right.delivery === 'AFTER_TURN') || left.order - right.order);
 }
@@ -204,9 +247,9 @@ export function nextChatAction(situation: ChatSituation): ChatNextAction {
 export function chatWaitCauses(situation: ChatSituation): Map<string, ChatWaitCause> {
   const causes = new Map<string, ChatWaitCause>();
   for (const message of situation.messages) {
-    if (message.state === 'WAITING' && message.held && !message.setAside) {
-      causes.set(message.id, { kind: 'PAUSED', ...(situation.pause ? { pause: situation.pause } : {}) });
-    }
+    if (message.state !== 'WAITING' || message.setAside) continue;
+    if (message.needsYes) causes.set(message.id, { kind: 'NEEDS_YES' });
+    else if (message.held) causes.set(message.id, { kind: 'PAUSED', ...(situation.pause ? { pause: situation.pause } : {}) });
   }
   const waiting = waitingInOrder(situation.messages);
   const working = situation.turn && WORKING.has(situation.turn.status);
@@ -309,3 +352,72 @@ export interface TurnHandover {
   answers: number;
   answersTotal: number;
 }
+
+/** What going back to before a message would change. */
+export interface GoingBackPreview {
+  /** The person's messages from that one on. */
+  messages: number;
+  /** Files that differ from what they were before that message; `own`: changed since the agent's last turn ended. */
+  files: Array<{ path: string; own: boolean }>;
+}
+
+/** Sends changed words from the place of an old message. What stood from there on becomes an older version. */
+export interface GoBackInChatRequest {
+  taskId: string;
+  messageId: string;
+  /** The new message's own id. */
+  id: string;
+  text: string;
+  /** Puts the files back to what they were before that message. */
+  restoreFiles?: boolean;
+}
+
+export interface ReturnToChatVersionRequest {
+  taskId: string;
+  version: string;
+}
+
+/** Starts a chat about a repository without a task: its agent reads and answers. */
+export interface StartTalkRequest extends MessageAttachments {
+  repositoryId: string;
+  /** The first message's id. A repeat with the same id returns the same chat. */
+  id: string;
+  text: string;
+  settings?: AgentExecutionSettings;
+  references?: ChatReference[];
+}
+
+/** What `/` offers in a chat. */
+export interface ChatCommand {
+  name: string;
+  description?: string;
+  /** What stands in the field once it is chosen, where that is not "/name ". */
+  insert?: string;
+  /** The app's own command, which no agent gets. */
+  own?: true;
+}
+
+/** One chat in the list of chats. */
+export interface ChatListEntry {
+  taskId: string;
+  chatId: string;
+  title: string;
+  repositoryId: string;
+  /** A chat of a task on the board, or one without a task. */
+  kind: 'TASK' | 'TALK';
+  state: 'NEEDS_PERSON' | 'WORKING' | 'QUIET';
+  /** What it waits for, in the words of the list. */
+  needs?: 'QUESTION' | 'PERMISSION' | 'FAILED' | 'WAITING' | 'YES';
+  /** Something ended here since the person looked. */
+  unread: boolean;
+  /** The last change that a person would notice. */
+  at: string;
+  /** When the turn under way began. */
+  since?: string;
+  sides: Array<{ chatId: string; title: string; state: ChatListEntry['state']; unread: boolean }>;
+  /** The words that a search found. */
+  match?: string;
+}
+
+/** The most messages that agents may send or ask each other after one message of the person. */
+export const CHAT_EXCHANGE_LIMIT = 6;

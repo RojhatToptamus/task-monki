@@ -94,7 +94,7 @@ function MarkdownList({ node, definitions }: { node: List; definitions: Definiti
   const items = node.children.map((item, index) => (
     <li key={index} data-task={typeof item.checked === 'boolean' ? (item.checked ? 'done' : 'open') : undefined}>
       {typeof item.checked === 'boolean'
-        ? <span className="tm-message-markdown__box" role="img" aria-label={item.checked ? 'Done' : 'Open'}>{item.checked ? <Check size={11} aria-hidden="true" /> : null}</span>
+        ? <span className="tm-message-markdown__box" role="img" aria-label={item.checked ? 'Done' : 'Open'}>{item.checked ? <Check size={13} aria-hidden="true" /> : null}</span>
         : null}
       {/* A short item reads as one line; only an item of several blocks keeps its paragraphs. */}
       {item.children.map((child, at) => (

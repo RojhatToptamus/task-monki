@@ -9,7 +9,12 @@ export const PROPOSE_PREVIEW_CONFIGURATION_TOOL_NAME = 'propose_preview_configur
 const CLIENT_TOOL_ACTIVITY_LABELS: Record<string, string> = {
   [INSPECT_DESIGN_TOOL_NAME]: 'Checking the design',
   [INSPECT_PREVIEW_TOOL_NAME]: 'Reading the preview',
-  [PROPOSE_PREVIEW_CONFIGURATION_TOOL_NAME]: 'Proposing a configuration'
+  [PROPOSE_PREVIEW_CONFIGURATION_TOOL_NAME]: 'Proposing a configuration',
+  list_chats: 'Looking for other chats',
+  read_chat: 'Reading another chat',
+  ask_chat: 'Asking another chat',
+  write_to_chat: 'Writing to another chat',
+  reply_to_chat: 'Answering another chat'
 };
 
 /** What a call to a Task Monki tool did, in the person's words; undefined for any other tool. */

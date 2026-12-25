@@ -210,6 +210,8 @@ import type {
 } from '../clientTools/ClientToolBridge';
 import type { ClientToolSet } from '../clientTools/ClientToolContract';
 import { clientToolSetForMode, DESIGN_CLIENT_TOOLS } from '../clientTools/ClientToolSets';
+import type { AgentRunMode } from '../../../shared/agent';
+import type { ChatCommand } from '../../../shared/chat';
 import { AGENT_CLOSED_REASON, APP_CLOSED_REASON } from '../../../shared/turnFailure';
 import { INSPECT_DESIGN_TOOL_NAME } from '../../design/DesignClientToolContract';
 import {
@@ -371,6 +373,8 @@ export interface AcpRuntimeAdapterOptions
     options: ResolveAcpRuntimeOptions
   ) => Promise<ResolvedAcpRuntime>;
   designSkillRoot?: string;
+  /** Whether the agents of a task's own chat get the tools between chats. */
+  chatTools?(): boolean;
   clientToolBridge?: Pick<
     ClientToolBridge,
     'createSessionGrant' | 'activateGrant' | 'revokeGrant' | 'releaseSessionGrant'
@@ -493,6 +497,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private designSkillLoadAttempted = false;
   private readonly designToolGrants = new Map<string, AcpClientToolGrant>();
   private readonly readOnlyLane?: AcpRuntimeAdapter;
+  private commands: ChatCommand[] = [];
   /** The adapter that runs this lane: the runtime's own for its read-only lane and its connection lanes. */
   private parentLane?: AcpRuntimeAdapter;
   /**
@@ -2394,7 +2399,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     assertAgentTurnAttachmentSelection(run.attachmentSelection, attachments);
     const settings = withChosenMode(this.descriptor.id, input.settings ?? session.requestedSettings, session.requestedSettings);
     assertAcpTaskExecutionPolicy(this.profile, settings, this.options.runtimeLane);
-    const toolSet = clientToolSetForMode(input.mode);
+    const toolSet = this.toolSetFor(input.mode);
     const profileInstructions = this.profileInstructions(input);
     const rules = !this.profile.standingRulesMeta && session.standingRules && await this.isFirstTurn(session.id, input.localRunId)
       ? session.standingRules : undefined;
@@ -2568,6 +2573,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         )
     );
     return { localRunId: input.localRunId, providerTurnId };
+  }
+
+  /** The commands and skills the agent named last, in whichever of its sessions. */
+  async listCommands(ref: AgentSessionRef): Promise<ChatCommand[]> {
+    const served = this.serveConnection(await this.sessionLane(ref.localSessionId), false, (lane) => lane.listCommands(ref));
+    if (served) return served;
+    return this.commands;
   }
 
   private async isFirstTurn(sessionId: string, runId: string): Promise<boolean> {
@@ -4167,6 +4179,9 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         break;
       case 'usage_update':
         await this.handleUsage(session, run, update, raw);
+        break;
+      case 'available_commands_update':
+        this.commands = commandsOf(update.availableCommands);
         break;
       case 'config_option_update':
         await this.handleConfigUpdate(session, update, raw);
@@ -6977,7 +6992,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     input: Pick<CreateAgentSession, 'mode' | 'instructionProfile'>,
     session: AgentSessionRecord
   ): AcpClientToolContext | undefined {
-    const toolSet = input.mode && this.options.clientToolBridge ? clientToolSetForMode(input.mode) : undefined;
+    const toolSet = input.mode ? this.toolSetFor(input.mode) : undefined;
     return toolSet ? { localSessionId: session.id, worktreeId: session.worktreeId, toolSet } : undefined;
   }
 
@@ -6985,7 +7000,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     session: AgentSessionRecord
   ): Promise<AcpClientToolContext | undefined> {
     const run = await this.taskRuntime.getActiveRunForSession(session.id);
-    const toolSet = run ? clientToolSetForMode(run.mode) : undefined;
+    const toolSet = run ? this.toolSetFor(run.mode) : undefined;
     if (!toolSet) return undefined;
     return { localSessionId: session.id, worktreeId: session.worktreeId, toolSet };
   }
@@ -7041,7 +7056,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     run: RunRecord,
     providerGeneration: string
   ): Promise<void> {
-    const toolSet = clientToolSetForMode(run.mode);
+    const toolSet = this.toolSetFor(run.mode);
     if (!toolSet) return;
     const bridge = this.options.clientToolBridge;
     const grant = this.designToolGrants.get(run.sessionId);
@@ -7169,6 +7184,12 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
         this.releaseDesignToolGrant(sessionId)
       )
     );
+  }
+
+  /** The app's tools of a turn in this mode. Those between chats are the person's to turn off, and a read-only process has none. */
+  private toolSetFor(mode: AgentRunMode): ClientToolSet | undefined {
+    const set = clientToolSetForMode(mode);
+    return set?.id === 'chats' && !(this.options.clientToolBridge && this.options.chatTools?.()) ? undefined : set;
   }
 
   /** The Design agent's instructions, which each of its turns carries. */
@@ -8522,6 +8543,16 @@ function requireRecord(value: unknown, label: string): Record<string, unknown> {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const COMMAND_LIMIT = 500;
+
+function commandsOf(value: unknown): ChatCommand[] {
+  return (Array.isArray(value) ? value : []).filter(isRecord).slice(0, COMMAND_LIMIT).flatMap((command) => (
+    typeof command.name === 'string' && command.name.length <= 200
+      ? [{ name: command.name, ...(typeof command.description === 'string' ? { description: command.description.slice(0, 300) } : {}) }]
+      : []
+  ));
 }
 
 function isTerminalRuntimeStatus(status: AgentRuntimeRunRecord['status']): boolean {

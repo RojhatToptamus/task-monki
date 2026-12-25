@@ -1397,6 +1397,36 @@ export function validateChat(chat: Record<string, unknown>): void {
   if (chat.settings !== undefined) settings(chat.settings, 'chats.settings');
   if (chat.fresh !== undefined && chat.fresh !== true) invalid(collection);
   optionalTimestamp(chat, 'readAt', collection);
+  if (chat.startsFrom !== undefined) {
+    const start = persistedRecord(chat.startsFrom, collection);
+    for (const key of ['taskId', 'chatId', 'sessionId', 'runId']) uuidField(start, key, collection);
+  }
+  for (const key of ['cameFrom', 'askedBy'] as const) {
+    if (chat[key] === undefined) continue;
+    const from = persistedRecord(chat[key], collection);
+    uuidField(from, 'chatId', collection);
+    stringField(from, 'title', collection);
+  }
+  if (chat.versions !== undefined) {
+    if (!Array.isArray(chat.versions)) invalid(collection);
+    for (const value of chat.versions as unknown[]) {
+      const version = persistedRecord(value, collection);
+      uuidField(version, 'id', collection);
+      timestamp(version, 'at', collection);
+      integer(version, 'after', collection, 0);
+      optionalUuidFields(version, collection, ['sessionId']);
+      optionalStrings(version, collection, ['tree']);
+    }
+  }
+  if (chat.conflicts !== undefined) {
+    if (!Array.isArray(chat.conflicts)) invalid(collection);
+    for (const value of chat.conflicts as unknown[]) {
+      const conflict = persistedRecord(value, collection);
+      uuidField(conflict, 'chatId', collection);
+      stringField(conflict, 'title', collection);
+      if (!Array.isArray(conflict.files) || conflict.files.some((file) => typeof file !== 'string')) invalid(collection);
+    }
+  }
   if (chat.pause !== undefined) {
     const pause = persistedRecord(chat.pause, collection);
     enumField(pause, 'cause', ['STOPPED', 'FAILED', 'SIGNED_OUT', 'LIMIT', 'APP_CLOSED'] as const, collection);
@@ -1424,6 +1454,8 @@ export function validateChatMessage(message: Record<string, unknown>): void {
     uuidField(sender, 'chatId', collection);
     stringField(sender, 'title', collection);
   }
+  if (message.needsYes !== undefined && (message.needsYes !== true || message.state !== 'WAITING' || message.sender === undefined)) invalid(collection);
+  optionalUuidFields(message, collection, ['replyTo']);
   if (message.subject !== undefined) askSubject(message.subject);
   if (message.setAside !== undefined) uuidField(persistedRecord(message.setAside, collection), 'version', collection);
   if (message.references !== undefined) {

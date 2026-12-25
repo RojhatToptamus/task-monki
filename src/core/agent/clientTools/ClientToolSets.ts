@@ -4,14 +4,15 @@ import {
   INSPECT_PREVIEW_TOOL_DEFINITION,
   PROPOSE_PREVIEW_CONFIGURATION_TOOL_DEFINITION
 } from '../../preview/agent/PreviewClientToolContract';
+import { CHAT_TOOL_DEFINITIONS } from '../../chat/ChatToolContract';
 import type { ClientToolSet } from './ClientToolContract';
 
 /** The Design agent verifies its candidate in the app browser. */
 export const DESIGN_CLIENT_TOOLS = defineClientToolSet({
   id: 'design',
   label: 'Design',
-  mode: 'DESIGN',
-  purpose: 'TASK_DESIGN',
+  modes: ['DESIGN'],
+  purposes: ['TASK_DESIGN'],
   sessionRole: 'PRIMARY',
   definitions: [INSPECT_DESIGN_TOOL_DEFINITION],
   mcpServerName: 'task-monki-design-tools'
@@ -21,18 +22,29 @@ export const DESIGN_CLIENT_TOOLS = defineClientToolSet({
 export const PREVIEW_CLIENT_TOOLS = defineClientToolSet({
   id: 'preview',
   label: 'Preview',
-  mode: 'PREVIEW',
-  purpose: 'TASK_PREVIEW',
+  modes: ['PREVIEW'],
+  purposes: ['TASK_PREVIEW'],
   sessionRole: 'PREVIEW',
   definitions: [INSPECT_PREVIEW_TOOL_DEFINITION, PROPOSE_PREVIEW_CONFIGURATION_TOOL_DEFINITION],
   mcpServerName: 'task-monki-preview-tools'
 });
 
-export const CLIENT_TOOL_SETS = [DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS] as const;
+/** The agent of a task's own chat finds, reads and asks the other chats of its repository. */
+export const CHAT_CLIENT_TOOLS = defineClientToolSet({
+  id: 'chats',
+  label: 'Chat',
+  modes: ['IMPLEMENTATION', 'FOLLOW_UP', 'ANALYSIS'],
+  purposes: ['TASK_IMPLEMENTATION', 'TASK_FOLLOW_UP', 'TASK_ANALYSIS'],
+  sessionRole: 'PRIMARY',
+  definitions: CHAT_TOOL_DEFINITIONS,
+  mcpServerName: 'task-monki-chat-tools'
+});
+
+export const CLIENT_TOOL_SETS = [DESIGN_CLIENT_TOOLS, PREVIEW_CLIENT_TOOLS, CHAT_CLIENT_TOOLS] as const;
 
 /** Which app-owned tools a run of this mode may call; most modes get none. */
 export function clientToolSetForMode(mode: AgentRunMode): ClientToolSet | undefined {
-  return CLIENT_TOOL_SETS.find((set) => set.mode === mode);
+  return CLIENT_TOOL_SETS.find((set) => set.modes.includes(mode));
 }
 
 export function clientToolSet(id: ClientToolSet['id']): ClientToolSet {
