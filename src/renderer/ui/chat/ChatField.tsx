@@ -86,7 +86,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   const files = useTaskAttachments(fileOptions(host, chatId, props.draftFiles, props.fileModel ?? (catalog ? findModel(catalog, settings) : undefined)));
   const hasFiles = files.items.length > 0;
   const has = Boolean(text.trim()) || hasFiles;
-  const can = has && !props.away && Boolean(host.writing) && !files.busy && !files.hasErrors;
+  const can = has && !props.away && Boolean(host.writing) && !files.busy && !files.hasErrors && !files.modelError;
   const access = catalog && props.withAccess ? accessChoices(catalog, settings) : [];
   const write = useCallback((next: string) => host.onDraft(chatId, next), [host, chatId]);
 
