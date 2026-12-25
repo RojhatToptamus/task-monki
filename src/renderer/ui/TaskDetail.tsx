@@ -730,6 +730,12 @@ export function TaskDetail(props: TaskDetailProps) {
     }
   }, [tab]);
 
+  // Go to request ends at the request, on its first answer: a permission's Yes stands last.
+  useEffect(() => {
+    if (!agentAttentionRequest) return;
+    detailRootRef.current?.querySelector<HTMLElement>('.tm-chat-request :is(button, input, textarea):not(:disabled)')?.focus({ preventScroll: true });
+  }, [agentAttentionRequest]);
+
   // A reading tab's head scrolls with the page; once its title has left the
   // view, the title row stands in the window's top bar. The first report after
   // a tab or task opens states where the page already is, so it never animates.
