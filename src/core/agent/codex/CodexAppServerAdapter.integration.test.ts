@@ -3570,7 +3570,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         task,
         iteration,
         worktree,
-        mode: 'RETRY',
+        mode: 'FOLLOW_UP',
         prompt: 'Do not replay the prompt while terminal persistence is uncertain.',
         settings: task.agentSettings,
         retryOfRunId: run.id
@@ -3746,7 +3746,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       task,
       iteration,
       worktree,
-      mode: 'RETRY',
+      mode: 'FOLLOW_UP',
       prompt: 'Retry after the local pre-submit persistence failure.',
       settings: task.agentSettings,
       retryOfRunId: failedRun.id
@@ -3810,7 +3810,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       task,
       iteration,
       worktree,
-      mode: 'RETRY',
+      mode: 'FOLLOW_UP',
       prompt: 'Retry after the provider definitively rejected the first request.',
       settings: task.agentSettings,
       retryOfRunId: failedRun.id
@@ -3951,7 +3951,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         task,
         iteration,
         worktree,
-        mode: 'RETRY',
+        mode: 'FOLLOW_UP',
         prompt: 'Do not resend provider input while first-turn evidence is uncertain.',
         settings: task.agentSettings,
         retryOfRunId: recoveryRun.id
@@ -4610,7 +4610,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
         settings: {
           model: 'fake-model',
           reasoning_effort: 'high',
-          developer_instructions: expect.stringContaining('implementation mode')
+          developer_instructions: expect.stringContaining('not a planning-only mode')
         }
       }
     });

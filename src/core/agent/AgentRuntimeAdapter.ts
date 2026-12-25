@@ -84,6 +84,10 @@ export interface InterruptAgentTurn {
 export interface ForkAgentSession {
   sourceSession: AgentSessionRef;
   localSessionId: string;
+  /** The source goes on beside its copy, as a side chat's main chat does. */
+  copy?: boolean;
+  /** The memory ends with this finished turn of the source; absent, with its last one. */
+  throughProviderTurnId?: string;
   settings: AgentExecutionSettings;
   attachments?: AgentTurnAttachment[];
 }

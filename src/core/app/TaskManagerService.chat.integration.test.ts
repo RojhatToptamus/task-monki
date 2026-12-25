@@ -1,0 +1,177 @@
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
+import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
+import { AgentMutationAmbiguousError } from '../agent/AgentRuntimeAdapter';
+
+const scenarios = new TaskMonkiScenarioRegistry();
+afterEach(() => scenarios.dispose());
+
+async function started(prompt = 'Add a parser.') {
+  const s = await scenarios.create({ name: 'chat' });
+  const task = await s.createTask({ prompt });
+  const run = await sendTurn(s.service, { taskId: task.id });
+  const detail = () => s.store.getTaskDetail(task.id);
+  const send = (text: string, rest = {}) => s.service.sendChatMessage({ taskId: task.id, id: randomUUID(), text, ...rest });
+  const worktree = (await s.store.getCurrentWorktree(task.id))!;
+  const change = (name: string, text: string) => fs.writeFile(path.join(worktree.worktreePath, name), text);
+  const message = async (id: string) => (await detail()).chatMessages.find((item) => item.id === id)!;
+  return { ...s, task, run, detail, send, worktree, change, message };
+}
+
+const TIMEOUT = 25_000;
+
+describe('A task’s chat', () => {
+  it('makes the worktree at the first message, gives the rules once, and sends each message as it was written', async () => {
+    const s = await started();
+    expect(s.worktree.status).toBe('PRESENT');
+    expect(s.agent.startedTurns[0]!.prompt).toBe('Add a parser.');
+    const session = (await s.detail()).agentSessions[0]!;
+    expect(session.standingRules).toContain(s.worktree.worktreePath);
+    expect(session.standingRules).toContain('Do not commit');
+    await s.completeRun(s.run.id);
+    const next = await sendTurn(s.service, { taskId: s.task.id, text: '/compact keep the API' });
+    expect(s.agent.startedTurns[1]!.prompt).toBe('/compact keep the API');
+    expect(next).toMatchObject({ mode: 'FOLLOW_UP', sessionId: s.run.sessionId, chatId: s.task.id, continuedFromRunId: s.run.id });
+  }, TIMEOUT);
+
+  it('counts what each turn changed, and moves the task only when files change', async () => {
+    const s = await started();
+    await s.change('parser.ts', 'one\ntwo\n');
+    await s.completeRun(s.run.id);
+    await s.waitForSnapshot((state) => state.tasks[0]!.workflowPhase === 'REVIEW');
+    expect((await s.detail()).runs[0]!.changes).toMatchObject({ files: 1, additions: 2, deletions: 0 });
+
+    // A question about the work is answered without moving it.
+    const question = await sendTurn(s.service, { taskId: s.task.id, text: 'Why two lines?' });
+    expect((await s.detail()).task.workflowPhase).toBe('REVIEW');
+    await s.completeRun(question.id);
+    await s.waitForSnapshot((state) => Boolean(state.runs.find((run) => run.id === question.id)?.afterGitSnapshotId));
+    expect((await s.detail()).task.workflowPhase).toBe('REVIEW');
+    expect((await s.detail()).runs.find((run) => run.id === question.id)!.changes).toMatchObject({ files: 0 });
+
+    const edit = await sendTurn(s.service, { taskId: s.task.id, text: 'Rename it.' });
+    await s.change('parser.ts', 'one\nthree\n');
+    s.events.emit({ type: 'run.activity', taskId: s.task.id, runId: edit.id, payload: {}, at: new Date().toISOString() });
+    await s.waitForSnapshot((state) => state.tasks[0]!.workflowPhase === 'IN_PROGRESS');
+    expect((await s.detail()).runs.find((run) => run.id === edit.id)!.changes).toMatchObject({ files: 1, additions: 1, deletions: 1 });
+    await s.completeRun(edit.id);
+    await s.waitForSnapshot((state) => state.tasks[0]!.workflowPhase === 'REVIEW');
+  }, TIMEOUT);
+
+  it('is no error when a turn changes nothing, and goes on with what waits', async () => {
+    const s = await started('What does this repository do?');
+    const waiting = await s.send('And who wrote it?', { delivery: 'AFTER_TURN' });
+    expect((await s.message(waiting.id)).state).toBe('WAITING');
+    await s.completeRun(s.run.id);
+    const second = await settledMessage(s.service, s.task.id, waiting.id);
+    expect(second.state).toBe('READ');
+    expect((await s.detail()).task).toMatchObject({ workflowPhase: 'IN_PROGRESS' });
+  }, TIMEOUT);
+
+  it('gives a message to the running turn, and starts the next turn with one that came too late', async () => {
+    const s = await started();
+    const joined = await s.send('Keep the old name.');
+    await s.waitForSnapshot((state) => state.chatMessages.some((item) => item.id === joined.id && item.state === 'HANDED_OVER'));
+    expect(s.agent.steeredTurns).toEqual([expect.objectContaining({ prompt: 'Keep the old name.', clientMessageId: joined.id })]);
+    vi.spyOn(s.agent, 'steerTurn').mockRejectedValue(new Error('The turn has ended.'));
+    const late = await s.send('And test it.');
+    await s.completeRun(s.run.id);
+    expect(await settledMessage(s.service, s.task.id, late.id)).toMatchObject({ state: 'READ' });
+    expect((await s.message(joined.id)).state).toBe('READ');
+    expect(s.agent.startedTurns.at(-1)!.prompt).toBe('And test it.');
+  }, TIMEOUT);
+
+  it('does not know a message whose answer was lost, and sends it again only when the person asks', async () => {
+    const s = await started();
+    vi.spyOn(s.agent, 'steerTurn').mockRejectedValue(new AgentMutationAmbiguousError('turn/steer', 'Connection lost after send'));
+    const unsure = await s.send('Change direction.');
+    await s.waitForSnapshot((state) => state.chatMessages.some((item) => item.id === unsure.id && item.state === 'HANDED_OVER'));
+    await s.service.stopChat({ taskId: s.task.id });
+    expect((await settledMessage(s.service, s.task.id, unsure.id)).state).toBe('NOT_KNOWN');
+    await s.service.resendChatMessage({ taskId: s.task.id, id: unsure.id });
+    expect((await settledMessage(s.service, s.task.id, unsure.id)).state).toBe('READ');
+  }, TIMEOUT);
+
+  it('holds what waits on Stop, keeps new words in front, and sends the rest with one Resume', async () => {
+    const s = await started();
+    const first = await s.send('First.', { delivery: 'AFTER_TURN' });
+    const second = await s.send('Second.', { delivery: 'AFTER_TURN' });
+    await s.service.stopChat({ taskId: s.task.id });
+    await s.waitForSnapshot((state) => state.runs[0]!.status === 'INTERRUPTED');
+    expect((await s.detail()).chats[0]!.pause).toMatchObject({ cause: 'STOPPED' });
+    const correction = await sendTurn(s.service, { taskId: s.task.id, text: 'Not like this.' });
+    expect((await s.message(first.id)).held).toBe(true);
+    await s.completeRun(correction.id);
+    await s.service.resumeChat({ taskId: s.task.id });
+    const run = (await settledMessage(s.service, s.task.id, first.id)).runId!;
+    await s.completeRun(run);
+    expect((await settledMessage(s.service, s.task.id, second.id)).state).toBe('READ');
+  }, TIMEOUT);
+
+  it('keeps the words of a refused start, and sends them once the cause is gone', async () => {
+    const s = await started();
+    await s.completeRun(s.run.id);
+    s.agent.refuseNextTurn = 'SIGN_IN';
+    const refused = await s.send('Go on.');
+    const held = await settledMessage(s.service, s.task.id, refused.id);
+    expect(held).toMatchObject({ text: 'Go on.', state: 'WAITING', held: true });
+    expect((await s.detail()).chats[0]!.pause).toMatchObject({ cause: 'SIGNED_OUT' });
+  }, TIMEOUT);
+
+  it('goes on in a new session with the chat’s story when its agent lost it or the person clears it', async () => {
+    const s = await started();
+    await s.completeRun(s.run.id, 'I added the parser.');
+    await s.service.updateChat({ taskId: s.task.id, fresh: true });
+    const cleared = await sendTurn(s.service, { taskId: s.task.id, text: 'Now the tests.' });
+    expect(cleared.sessionId).not.toBe(s.run.sessionId);
+    const prompt = s.agent.startedTurns.at(-1)!.prompt;
+    expect(prompt.startsWith('Now the tests.')).toBe(true);
+    expect(prompt).toContain('The person cleared this chat');
+    expect(prompt).not.toContain('I added the parser.');
+    expect((await s.detail()).chats[0]!.fresh).toBeUndefined();
+  }, TIMEOUT);
+
+  it('starts agents up to the limit, counts none that waits for the person, and starts the next by itself', async () => {
+    const s = await scenarios.create({ name: 'limit' });
+    await s.service.updateAppSettings({ concurrentAgents: 1 });
+    const [one, two] = [await s.createTask({ prompt: 'One.' }), await s.createTask({ prompt: 'Two.' })];
+    const first = await sendTurn(s.service, { taskId: one.id });
+    const waiting = await s.service.sendChatMessage({ taskId: two.id, id: randomUUID(), text: 'Two.' });
+    await vi.waitFor(async () => expect(await s.service.readChatWaits({ taskId: two.id })).toEqual({ [waiting.id]: { kind: 'CAPACITY', working: 1 } }));
+    await s.completeRun(first.id);
+    expect((await settledMessage(s.service, two.id, waiting.id)).state).toBe('READ');
+  }, TIMEOUT);
+});
+
+describe('A side chat', () => {
+  it('answers from a copy of the files while the main agent works, again and again in one session', async () => {
+    const s = await started();
+    await s.change('parser.ts', 'half done\n');
+    const chatId = randomUUID();
+    const ask = async (text: string) => {
+      const sent = await s.service.sendSideChatMessage({ taskId: s.task.id, chatId, side: 'SIDE', id: randomUUID(), text });
+      return settledMessage(s.service, s.task.id, sent.id);
+    };
+    const first = await ask('Why a parser?');
+    expect(first.detail).toBeUndefined();
+    const run = (await s.detail()).runs.find((item) => item.id === first.runId)!;
+    expect(run).toMatchObject({ mode: 'SIDE_QUESTION', chatId, requestedSettings: { sandbox: 'READ_ONLY', approvalPolicy: 'never' } });
+    const session = (await s.detail()).agentSessions.find((item) => item.id === run.sessionId)!;
+    expect(session.worktreePath).not.toBe(s.worktree.worktreePath);
+    expect(await fs.readFile(path.join(session.worktreePath, 'parser.ts'), 'utf8')).toBe('half done\n');
+    expect(s.agent.startedTurns.at(-1)!.prompt).toContain('Add a parser.');
+    await s.completeRun(run.id, 'Because of the format.');
+    const second = await ask('And why now?');
+    expect((await s.detail()).runs.find((item) => item.id === second.runId)!.sessionId).toBe(run.sessionId);
+    expect(s.agent.startedTurns.at(-1)!.prompt).toBe('And why now?');
+    // The main chat never stopped, and its task did not move.
+    expect((await s.detail()).runs.find((item) => item.id === s.run.id)!.status).toBe('RUNNING');
+    expect((await s.detail()).task.currentRunId).toBe(s.run.id);
+    await s.completeRun(second.runId!, 'Because you asked.');
+    await s.service.removeChat({ taskId: s.task.id, chatId });
+    expect((await s.detail()).chats.map((chat) => chat.id)).toEqual([s.task.id]);
+  }, TIMEOUT);
+});

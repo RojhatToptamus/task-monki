@@ -322,7 +322,7 @@ export interface StartOrchestratedTurn {
   changes?: import('../../shared/chat').TurnChanges;
   handover?: import('../../shared/chat').TurnHandover;
   /** A new session begins as a native copy of this one, where the agent makes one; `withoutCopy` is its prompt where it does not. */
-  copyOf?: { sessionId: string; withoutCopy(): Promise<{ prompt: string; handover: import('../../shared/chat').TurnHandover }> };
+  copyOf?: { sessionId: string; throughRunId?: string; withoutCopy(): Promise<{ prompt: string; handover: import('../../shared/chat').TurnHandover }> };
   /** The prompt with the chat's story, for an agent that lost the session it was to go on in. */
   afterLoss?(): Promise<{ prompt: string; handover: import('../../shared/chat').TurnHandover }>;
   generationKey?: string;
@@ -2262,10 +2262,13 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       });
       await this.store.recordAgentSessionCreated(session);
       if (input.copyOf) {
+        const through = input.copyOf.throughRunId ? await this.taskRuntime.getRun(input.copyOf.throughRunId) : undefined;
         const forked = copied ? await adapter.forkSession!({
           sourceSession: { localSessionId: copied.id, providerSessionId: copied.providerSessionId },
           localSessionId: session.id,
-          settings
+          settings,
+          copy: true,
+          ...(through?.providerTurnId ? { throughProviderTurnId: through.providerTurnId } : {})
         }).catch((error: unknown) => {
           // A copy changes nothing in its source: without one, the side chat starts from the chat's story.
           if (error instanceof AgentMutationAmbiguousError) throw error;

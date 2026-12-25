@@ -4209,7 +4209,7 @@ export class SqliteTaskStore {
         !worktree ||
         worktree.taskId !== task.id ||
         worktree.iterationId !== iteration.id ||
-        worktree.worktreePath !== session.worktreePath
+        (!isSideSession(session) && worktree.worktreePath !== session.worktreePath)
       ) {
         throw new Error('Agent session Task ownership is inconsistent.');
       }
@@ -5820,7 +5820,8 @@ function validatePersistedRelationships(state: StoreState): void {
       !worktree ||
       worktree.taskId !== session.taskId ||
       worktree.iterationId !== session.iterationId ||
-      (worktree.ownership !== 'EXTERNAL' && worktree.worktreePath !== session.worktreePath)
+      // A side chat reads a copy of the worktree, and an imported checkout can be connected again elsewhere.
+      (worktree.ownership !== 'EXTERNAL' && !isSideSession(session) && worktree.worktreePath !== session.worktreePath)
     ) {
       invalidPersistedRelationship('agent session ownership');
     }
@@ -7972,4 +7973,9 @@ function taskChats(state: StoreState, task: Task): Chat[] {
   return stored.some((chat) => chat.kind === 'MAIN')
     ? [...stored].sort((left, right) => Number(right.kind === 'MAIN') - Number(left.kind === 'MAIN'))
     : [mainChat(task), ...stored];
+}
+
+/** A side chat's session works in a copy of the worktree, not in the worktree itself. */
+function isSideSession(session: Pick<AgentSessionRecord, 'role'>): boolean {
+  return session.role === 'SIDE' || session.role === 'PREVIEW';
 }

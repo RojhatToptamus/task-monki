@@ -186,8 +186,7 @@ import {
   interactionTerminalStatus
 } from '../AgentInteractionPolicy';
 import {
-  buildDesignAgentDeveloperInstructions,
-  PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS
+  buildDesignAgentDeveloperInstructions
 } from '../../../shared/promptTemplates';
 import {
   loadDesignSkillPack,
@@ -241,8 +240,11 @@ const SUBMITTED_RUN_STATES: RunRecord['status'][] = [
   'INTERRUPTING'
 ];
 
-const CODEX_INTERACTIVE_IMPLEMENTATION_INSTRUCTIONS =
-  'You are in implementation mode, not planning-only mode. You may inspect and modify files, run commands, and complete the coding task. Use request_user_input only when clarification is genuinely required, wait for its response, and then continue the same turn to finish the implementation.';
+// Codex takes questions for the person only in this mode, whose own text would keep it from working.
+const CODEX_WORKING_INSTRUCTIONS =
+  'You may work now: this is not a planning-only mode. Use request_user_input only when a choice is really the person\'s, wait for the answer, and go on in the same turn.';
+const CODEX_READING_INSTRUCTIONS =
+  'You may read files and run commands that only read: this is not a planning-only mode. Answer in this turn. Use request_user_input only when a choice is really the person\'s.';
 
 function isTerminalRunStatus(status: RunRecord['status']): boolean {
   return ['COMPLETED', 'FAILED', 'INTERRUPTED', 'LOST'].includes(status);
@@ -250,6 +252,7 @@ function isTerminalRunStatus(status: RunRecord['status']): boolean {
 
 const RUNTIME_CONFIG_PENDING_RESTART_WARNING =
   'Codex executable or tool settings changed and will apply after active runs finish or the app restarts.';
+const PREFLIGHT_FRESH_MS = 60_000;
 /** Streamed text reaches the page about four times a second; a failed append backs off from a second. */
 const STREAM_OUTPUT_FLUSH_MS = 250;
 const STREAM_OUTPUT_RETRY_MS = 1_000;
@@ -374,6 +377,8 @@ interface CodexThreadTransportInput {
   approvalPolicy: NonNullable<TurnStartParams['approvalPolicy']>;
   approvalsReviewer: NonNullable<TurnStartParams['approvalsReviewer']>;
   config: { [key: string]: JsonValue };
+  /** The rules the thread holds apart from its messages. */
+  developerInstructions?: string;
   dynamicTools: readonly DynamicToolSpec[];
   validateResponse?: (response: CodexThreadMutationResponse) => Promise<void> | void;
 }
@@ -927,7 +932,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
     try {
       await this.ensureClient();
-      await this.refreshPreflight();
+      // The catalog asks at every change of any agent: the account and the models are read once a minute.
+      const fresh = this.preflightState.readiness.canStart && this.models.length > 0 && Date.now() - this.preflightReadAt < PREFLIGHT_FRESH_MS;
+      if (!fresh) await this.refreshPreflight();
     } catch (error) {
       this.preflightState = {
         runtime: CODEX_RUNTIME_DESCRIPTOR,
@@ -1075,7 +1082,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         cwd: input.cwd,
         approvalPolicy: input.approvalPolicy,
         approvalsReviewer: input.approvalsReviewer,
-        config: codexThreadConfig(input.config)
+        config: codexThreadConfig(input.config),
+        ...(input.developerInstructions ? { developerInstructions: input.developerInstructions } : {})
       };
       const response: CodexThreadMutationResponse = input.operation === 'thread/resume'
         ? await client.requestMutation(
@@ -1572,6 +1580,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         approvalPolicy: toApprovalPolicy(settings),
         approvalsReviewer: toApprovalsReviewer(settings),
         config,
+        developerInstructions: session.standingRules,
         dynamicTools,
         validateResponse: (response) =>
           this.assertProviderPermissionProfileOrFence({
@@ -2169,6 +2178,9 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         approvalPolicy: toApprovalPolicy(input.settings),
         approvalsReviewer: toApprovalsReviewer(input.settings),
         config: codexThreadConfig(config),
+        ...(target.standingRules ? { developerInstructions: target.standingRules } : {}),
+        ...(input.throughProviderTurnId ? { lastTurnId: input.throughProviderTurnId } : {}),
+        excludeTurns: true,
         ephemeral: false
       }, dynamicTools));
     } catch (error) {
@@ -2183,7 +2195,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       providerReference: response.thread.id,
       response
     });
-    if (response.thread.id !== providerSessionId) {
+    // The source goes on where the fork is a copy; its own thread stays loaded.
+    if (!input.copy && response.thread.id !== providerSessionId) {
       await client
         .requestMutation(
           'thread/unsubscribe',
@@ -3464,7 +3477,10 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     }
   }
 
+  private preflightReadAt = 0;
+
   private async refreshPreflight(publishUpdate = false): Promise<void> {
+    this.preflightReadAt = Date.now();
     const client = await this.ensureClient();
     const diagnostics: AgentRuntimeDiagnostic[] = [];
     const accountResponse = await client.request('account/read', { refreshToken: false });
@@ -4300,7 +4316,8 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       !task ||
       task.currentWorktreeId !== run.worktreeId ||
       worktree?.taskId !== task.id ||
-      worktree.worktreePath !== session.worktreePath
+      // The preview's side chat reads a copy of the worktree that its tools are about.
+      (session.role !== 'PREVIEW' && worktree.worktreePath !== session.worktreePath)
     ) {
       await client.respond(request.id, failedClientToolResponse(
         `${tool} does not own this task workspace.`
@@ -5188,6 +5205,13 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
       });
     }
     await this.observeItemSubagents(session, run, item, raw);
+    // Codex records a message that joined the turn under the id it was sent with: it read it.
+    if (item.type === 'userMessage' && item.clientId && item.clientId !== run.id && run.chatId) {
+      this.appEvents.emit({
+        type: 'chat.message.read', taskId: run.taskId, runId: run.id,
+        payload: { chatId: run.chatId, messageId: item.clientId }, at: new Date().toISOString()
+      });
+    }
     this.appEvents.emit({
       type: 'run.activity',
       taskId: run.taskId,
@@ -6916,6 +6940,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
         approvalPolicy: toApprovalPolicy(settings),
         approvalsReviewer: toApprovalsReviewer(settings),
         config,
+        developerInstructions: session.standingRules,
         dynamicTools,
         validateResponse: (response) =>
           this.assertProviderPermissionProfileOrFence({
@@ -7020,28 +7045,23 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     return task?.kind === 'DESIGN' && session.role === 'PRIMARY' ? DESIGN_CLIENT_TOOLS : undefined;
   }
 
+  /** Ends the App Server of the session's connection, whose turns end with it; the next turn starts it again. */
+  async endSessionProcess(ref: AgentSessionRef): Promise<void> {
+    const lane = await this.laneForSession(ref.localSessionId);
+    if (lane !== this) return lane.endSessionProcess(ref);
+    await this.supervisor.terminateUnresponsive('The person ended the agent.');
+  }
+
   private async codexCollaborationModeForSession(
     session: AgentSessionRecord,
     input: Pick<StartAgentTurn, 'mode' | 'instructionProfile'>,
     settings: AgentExecutionSettings
   ): Promise<{ collaborationMode: CollaborationMode } | undefined> {
-    const set = clientToolSetForMode(input.mode);
-    if (!set || input.instructionProfile !== set.mode) {
-      // Mismatches between the mode and its profile are reported by the shared rule.
-      return codexInteractiveCollaborationMode(input, settings);
+    if (input.instructionProfile !== 'DESIGN') return codexInteractiveCollaborationMode(input, settings);
+    if (input.mode !== 'DESIGN' || (await this.clientToolSetForSession(session))?.id !== 'design') {
+      throw new Error('The DESIGN instruction profile is valid only for a primary Design session.');
     }
-    if ((await this.clientToolSetForSession(session))?.id !== set.id) {
-      throw new Error(
-        `The ${set.mode} instruction profile is valid only for a ${set.id === 'design' ? 'primary Design' : 'Preview'} session.`
-      );
-    }
-    return codexInteractiveCollaborationMode(
-      input,
-      settings,
-      set.id === 'design'
-        ? buildDesignAgentDeveloperInstructions(this.requireDesignSkillPack().catalog)
-        : PREVIEW_AGENT_DEVELOPER_INSTRUCTIONS
-    );
+    return codexInteractiveCollaborationMode(input, settings, buildDesignAgentDeveloperInstructions(this.requireDesignSkillPack().catalog));
   }
 
   /**
@@ -7699,24 +7719,12 @@ function codexInteractiveCollaborationMode(
   settings: AgentExecutionSettings,
   profileInstructions?: string
 ): { collaborationMode: CollaborationMode } | undefined {
-  const set = clientToolSetForMode(input.mode);
-  const developerInstructions = input.instructionProfile
-    ? profileInstructions
-    : isImplementationRunMode(input.mode)
-      ? CODEX_INTERACTIVE_IMPLEMENTATION_INSTRUCTIONS
-      : undefined;
-  if (!developerInstructions) {
-    if (set) {
-      throw new Error(`Codex ${set.label} runs require the ${set.mode} instruction profile.`);
-    }
-    return undefined;
-  }
-  if (input.instructionProfile && input.instructionProfile !== input.mode) {
-    const profileSet = clientToolSetForMode(input.instructionProfile);
-    throw new Error(
-      `The ${input.instructionProfile} instruction profile is valid only for ${profileSet?.label ?? input.instructionProfile} runs.`
-    );
-  }
+  if (input.mode === 'DESIGN' && !profileInstructions) throw new Error('Codex Design runs require the DESIGN instruction profile.');
+  const developerInstructions = profileInstructions ??
+    (isImplementationRunMode(input.mode) ? CODEX_WORKING_INSTRUCTIONS
+      : input.mode === 'SIDE_QUESTION' || input.mode === 'PREVIEW' || input.mode === 'ANALYSIS' ? CODEX_READING_INSTRUCTIONS
+        : undefined);
+  if (!developerInstructions) return undefined;
   const model = settings.model?.trim();
   if (!model) {
     throw new Error('Codex interactive work requires a resolved model.');
@@ -7751,7 +7759,6 @@ function isSharedReadOnlyRuntimePurpose(
 ): boolean {
   return (
     purpose === 'TASK_REVIEW' ||
-    purpose === 'TASK_SIDE_QUESTION' ||
     purpose === 'PROMPT_REFINEMENT' ||
     purpose === 'PREVIEW_RECIPE_GENERATION' ||
     purpose.startsWith('DISCOURSE_')

@@ -280,8 +280,10 @@ export class ChatTurns implements ChatTurnPort {
       return { prompt: messageText(message.text, [...blocks, handover.text]), handover: handover.extent };
     };
     const opening = goesOn ? { prompt: plain } : chat.fresh || (!last && !chatRuns(detail.runs, task.id).length) ? { prompt: plain } : undefined;
-    const copyOf = !goesOn && !opening && !last && main && chat.kind === 'SIDE'
-      ? { sessionId: main.id, withoutCopy: story } : undefined;
+    // Only a finished turn can be copied: what the main agent does right now is not part of its memory yet.
+    const through = main ? chatRuns(detail.runs, task.id).filter((run) => run.sessionId === main.id && run.status === 'COMPLETED').at(-1) : undefined;
+    const copyOf = !goesOn && !opening && !last && main && through && chat.kind === 'SIDE'
+      ? { sessionId: main.id, throughRunId: through.id, withoutCopy: story } : undefined;
     const turn: StartOrchestratedTurn = {
       runId: message.runId!,
       chatId: chat.id,

@@ -260,7 +260,7 @@ export class ChatService {
   async waitCauses(taskId: string, chatId: string = taskId): Promise<Record<string, ChatWaitCause>> {
     const chat = await this.options.store.getChat(taskId, chatId);
     if (!chat) return {};
-    const [messages, state] = await Promise.all([this.options.store.listChatMessages(chatId), this.options.turns.state(chat)]);
+    const [messages, state] = await Promise.all([this.options.store.listChatMessages(chatId), this.state(chat)]);
     return Object.fromEntries(chatWaitCauses({ messages, ...(chat.pause ? { pause: chat.pause } : {}), ...state }));
   }
 
@@ -369,12 +369,19 @@ export class ChatService {
     while (this.pumps.has(chatId)) await this.pumps.get(chatId)!.done;
   }
 
+  /** A turn that the person stopped takes nothing more, though its agent may work until it hears the stop. */
+  private async state(chat: Chat): Promise<ChatTurnState> {
+    const state = await this.options.turns.state(chat);
+    const stopping = state.turn && chat.pause?.cause === 'STOPPED' && chat.pause.at >= state.turn.startedAt;
+    return stopping ? { ...state, takesNextStep: false } : state;
+  }
+
   /** Does the one next thing for a chat; whether to look again at once. */
   private async step(taskId: string, chatId: string): Promise<boolean> {
     const chat = await this.options.store.getChat(taskId, chatId);
     if (!chat) return false;
     const messages = await this.options.store.listChatMessages(chatId);
-    const state = await this.options.turns.state(chat);
+    const state = await this.state(chat);
     const action = nextChatAction({ messages, ...(chat.pause ? { pause: chat.pause } : {}), ...state });
     if (action.kind === 'NONE' || this.isEdited(action.message.id)) return false;
     if (action.kind === 'JOIN') {

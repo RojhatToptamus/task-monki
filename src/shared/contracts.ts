@@ -1566,6 +1566,8 @@ export interface AppUpdateEvent {
     | 'task.updated'
     /** A chat or one of its messages changed: `payload.chatId`. */
     | 'chat.updated'
+    /** An agent named a message that joined its turn in its own record: `payload.chatId` and `payload.messageId`. */
+    | 'chat.message.read'
     | 'run.started'
     | 'run.output'
     | 'run.activity'

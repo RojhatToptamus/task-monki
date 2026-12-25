@@ -334,6 +334,10 @@ export async function createTaskMonkiScenario(
   const scriptedRuntime = createScriptedAgentRuntimeFixture(persistence);
   const { adapter: agent, taskRuntime } = scriptedRuntime;
   const events = new AppEventBus();
+  agent.onInterrupted = (run) => events.emit({
+    type: 'run.terminal', taskId: run.taskId, iterationId: run.iterationId, runId: run.id, worktreeId: run.worktreeId,
+    payload: { status: 'INTERRUPTED' }, at: new Date().toISOString()
+  });
   let service: TaskManagerService | undefined;
   const gitHostAccess = options.gitHosts ? desktopAccess(options.gitHosts, () => service!) : undefined;
   let repository: Awaited<ReturnType<TaskManagerService['addRepository']>> | undefined;
@@ -583,6 +587,8 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
   /** The provider refuses the next turn for its connection's sign-in or key. */
   refuseNextTurn?: 'SIGN_IN' | 'KEY';
   ambiguousInterrupt = false;
+  /** Tells the host that a turn ended by a stop, as a runtime does. */
+  onInterrupted?: (run: RunRecord) => void;
   ambiguousRuntimeInterrupt = false;
   nextRuntimeTurnResult?: {
     output: string;
@@ -771,6 +777,7 @@ export class ScriptedAgentRuntimeAdapter implements AgentRuntimeAdapter {
       await appendRunEvent(this.runtime, run, 'AGENT_RUN_INTERRUPTED', {
         terminalReason: 'interrupted'
       });
+      this.onInterrupted?.(run);
     }
   }
 

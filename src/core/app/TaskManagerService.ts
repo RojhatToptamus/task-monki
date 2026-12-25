@@ -812,6 +812,10 @@ export class TaskManagerService {
     this.remoteWork = new RemoteWorkService({ GITHUB: new GitHubRemoteWork(), GITLAB: new GitLabRemoteWork() });
     this.disposeAgentEventListener = this.events.on((event) => {
       if (event.type === 'run.activity' && event.runId) this.turnChanges.touched(event.runId);
+      if (event.type === 'chat.message.read' && event.scope.kind === 'TASK') {
+        const { chatId, messageId } = event.payload as { chatId: string; messageId: string };
+        void this.chats.read(event.scope.taskId, chatId, messageId).catch(() => undefined);
+      }
       // An agent that asks the person gives its place to the next one.
       if (event.type === 'interaction.updated') void this.chats.pumpAll().catch(() => undefined);
       if (event.type === 'run.terminal' && event.runId) {
