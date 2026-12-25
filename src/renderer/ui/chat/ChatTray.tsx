@@ -19,7 +19,7 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, time, onEdit
   agentName(runtimeId: string): string;
   time(at: string): string;
   onEdit(message: ChatMessage): void;
-  onChooseAgent(): void;
+  onChooseAgent?(): void;
 }) {
   const { writing } = host;
   const act = useChatStep();
@@ -28,7 +28,7 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, time, onEdit
     const { words, needsPerson } = causeWords(cause, agentName, agent, { time });
     const first = words !== before;
     before = words;
-    const steps = first && writing ? stepsFor(cause, { host, chatId, onChooseAgent, act }) : [];
+    const steps = first && writing ? stepsFor(cause, { host, chatId, ...(onChooseAgent ? { onChooseAgent } : {}), act }) : [];
     const from = message.sender?.title ?? (message.author && !host.mayChange?.(message) ? message.author.displayName : undefined);
     return (
       <div key={message.id} className="tm-chat-wait">
@@ -55,14 +55,14 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, time, onEdit
 }
 
 /** What ends the wait: the step its cause asks for, and Resume for one who took it elsewhere. */
-function stepsFor(cause: ChatWaitCause, context: { host: ChatHost; chatId: string; onChooseAgent(): void; act(work: Promise<unknown>): void }): Array<{ label: string; act(): void }> {
+function stepsFor(cause: ChatWaitCause, context: { host: ChatHost; chatId: string; onChooseAgent?(): void; act(work: Promise<unknown>): void }): Array<{ label: string; act(): void }> {
   const { host, chatId, onChooseAgent, act } = context;
   const writing = host.writing!;
   if (cause.kind === 'CAPACITY') return [{ label: 'Start now', act: () => act(writing.startNow(chatId)) }];
   if (cause.kind !== 'PAUSED') return [];
   const resume = { label: 'Resume', act: () => act(writing.resume(chatId)) };
   if (cause.pause?.cause === 'SIGNED_OUT' && host.signIn) return [{ label: 'Sign in', act: host.signIn }, resume];
-  if (cause.pause?.cause === 'LIMIT') return [{ label: 'Use another agent', act: onChooseAgent }, resume];
+  if (cause.pause?.cause === 'LIMIT') return [...(onChooseAgent ? [{ label: 'Use another agent', act: onChooseAgent }] : []), resume];
   return [resume];
 }
 

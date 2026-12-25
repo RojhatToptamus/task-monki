@@ -25,22 +25,21 @@ export interface TaskDraftStoreOptions<T> {
   waits?(caught: unknown): boolean;
   /** Whether a failed write was refused for good (the task is gone, or not the person's to write): its kept draft goes. */
   refused?(caught: unknown): boolean;
-  /** One task's draft kept by the session beyond this store, until its host takes it. */
-  kept?: KeptDraft<T>;
+  /** One task's drafts kept by the session beyond this store, until their host takes them. */
+  kept?: KeptDrafts<T>;
 }
 
 /**
- * The draft the session keeps for one task, its own page's alone, until its host takes it: one
- * waiting for its host when the person opens another task is shown again, and written, when that
- * task opens again.
+ * The drafts the session keeps for one task, its own page's alone, by their keys, until its host takes
+ * them: one waiting for its host when the person opens another task is shown again, and written, when
+ * that task opens again.
  */
-export interface KeptDraft<T> {
-  taskId: string;
-  value(): T | undefined;
-  keep(value: T): void;
+export interface KeptDrafts<T> {
+  all(): ReadonlyArray<readonly [key: string, value: T]>;
+  keep(key: string, value: T): void;
   /** `value` was written: the kept draft goes, if it is still that one. */
-  written(value: T): void;
-  drop(): void;
+  written(key: string, value: T): void;
+  drop(key: string): void;
 }
 
 /**
@@ -54,19 +53,16 @@ export interface KeptDraft<T> {
  * made while a write is in flight is saved right after it. While the host is away
  * (`held`, or a write it `waits` on), the draft stays as the person wrote it and
  * nothing is said; it is written once the host is back, or tried again shortly when
- * the page still shows the host here. With `kept`, its task's draft not yet
- * written outlives the store, for the session.
+ * the page still shows the host here. With `kept`, its task's drafts not yet
+ * written outlive the store, for the session.
  */
 export function useTaskDraftStore<T>(write: (taskId: string, value: T) => Promise<void>, options: TaskDraftStoreOptions<T> = {}) {
   const { delayMs = 0, held = false, waits, refused, kept: keptDraft } = options;
-  const [initial] = useState(() => {
-    const value = keptDraft?.value();
-    return keptDraft && value !== undefined ? { taskId: keptDraft.taskId, value } : undefined;
-  });
-  const [values, setValues] = useState<Record<string, T>>(() => (initial ? { [initial.taskId]: initial.value } : {}));
+  const [initial] = useState(() => keptDraft?.all() ?? []);
+  const [values, setValues] = useState<Record<string, T>>(() => Object.fromEntries(initial));
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
-  // The draft the session kept unwritten for this store's task is its to write, from its first render.
-  const [writes] = useState(() => ({ current: new Map<string, PendingWrite<T>>(initial ? [[initial.taskId, { value: initial.value, unsaved: true }]] : []) }));
+  // The drafts the session kept unwritten for this store's task are its to write, from its first render.
+  const [writes] = useState(() => ({ current: new Map<string, PendingWrite<T>>(initial.map(([key, value]) => [key, { value, unsaved: true }])) }));
   const kept = useRef(keptDraft);
   kept.current = keptDraft;
   const refusedOf = useRef(refused);
@@ -90,7 +86,7 @@ export function useTaskDraftStore<T>(write: (taskId: string, value: T) => Promis
       entry.now = false;
       entry.unsaved = saved !== entry.value;
       if (entry.unsaved) entry.timer = setTimeout(() => start(taskId, entry), delayMs);
-      else if (kept.current?.taskId === taskId) kept.current.written(saved);
+      else kept.current?.written(taskId, saved);
       setErrors((current) => ({ ...current, [taskId]: undefined }));
     })().catch((caught: unknown) => {
       entry.now = false;
@@ -100,7 +96,7 @@ export function useTaskDraftStore<T>(write: (taskId: string, value: T) => Promis
         if (!away.current && !gone.current) entry.timer = setTimeout(() => start(taskId, entry), AWAY_RETRY_MS);
         return;
       }
-      if (kept.current?.taskId === taskId && refusedOf.current?.(caught)) kept.current.drop();
+      if (refusedOf.current?.(caught)) kept.current?.drop(taskId);
       entry.error = `Draft could not be saved: ${caught instanceof Error ? caught.message : String(caught)}`;
       setErrors((current) => ({ ...current, [taskId]: entry.error }));
       throw caught;
@@ -124,7 +120,7 @@ export function useTaskDraftStore<T>(write: (taskId: string, value: T) => Promis
     entry.error = undefined;
     entry.unsaved = true;
     writes.current.set(taskId, entry);
-    if (kept.current?.taskId === taskId) kept.current.keep(value);
+    kept.current?.keep(taskId, value);
     if (entry.work || away.current) return;
     if (delayMs <= 0) {
       start(taskId, entry);

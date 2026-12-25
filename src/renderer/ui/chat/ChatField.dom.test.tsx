@@ -156,8 +156,16 @@ describe('the files of a message', () => {
     fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [chosen('notes.txt')] } });
     write('Read this.');
     await press('Enter');
+    // A second press sends no second copy. What is written meanwhile is the next message, without the files.
+    await press('Enter');
+    write('Then lint.');
+    await press('Enter');
+    write('And');
     await act(async () => stage());
-    await waitFor(() => expect(sent(onSend)).toMatchObject([{ text: 'Read this.', attachmentDraftId: 'draft-1' }]));
+    await waitFor(() => expect(sent(onSend)).toHaveLength(2));
+    expect(sent(onSend)).toMatchObject([{ text: 'Read this.', attachmentDraftId: 'draft-1' }, { text: 'Then lint.' }]);
+    expect(sent(onSend)[1]).not.toHaveProperty('attachmentDraftId');
+    expect(field().value).toBe('And');
     expect(files.onStageBatch).toHaveBeenCalledOnce();
     // The message holds them now: they are not thrown away under it, and leave the field.
     expect(files.onDiscard).not.toHaveBeenCalled();
@@ -227,6 +235,22 @@ describe('the menus of / and @', () => {
     expect(field().value).toBe('/review ');
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('points at the same file again when the message could not be sent', async () => {
+    const onSend = vi.fn(async (_message: FieldMessage) => undefined);
+    onSend.mockRejectedValueOnce(new Error('The runner is away.'));
+    renderField({ onSend } as Props, { suggest });
+    write('@parser.test');
+    await options();
+    await press('Enter');
+    expect(field().value).toContain('src/parser.test.ts');
+    await press('Enter');
+    expect(field().value).toContain('src/parser.test.ts');
+    await press('Enter');
+    const [first, second] = sent(onSend);
+    expect(first!.references).toHaveLength(1);
+    expect(second!.references).toEqual(first!.references);
   });
 
   it('runs the app\'s own command without sending it to the agent', async () => {

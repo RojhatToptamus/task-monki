@@ -2,7 +2,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject }
 import { ChevronDown, X } from 'lucide-react';
 import type { AskSubject } from '../../../shared/chat';
 import type { ChatRecords } from '../../model/chat/chatThread';
-import { isTurnUnderWay } from '../../../shared/chat';
+import { chatTitleFrom, isTurnUnderWay } from '../../../shared/chat';
 import { askSubjectLabel, type AskSubjectNames } from '../../model/sideQuestions';
 import { ActionMenu } from '../ActionMenu';
 import { useDialogFocusBoundary } from '../dialogFocus';
@@ -63,12 +63,12 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, onChat, o
   return (
     <aside ref={root} className="tm-side-conversation" aria-label={title ?? 'Side chat'} tabIndex={-1} onKeyDown={onKeyDown}>
       <header className="tm-side-conversation__head">
-        {onChat && (others.length > 1 || chat) ? (
+        {onChat && others.length ? (
           <ActionMenu triggerClassName="tm-chat-tool tm-side-conversation__title" align="start" selection="single" label="Side chats"
             trigger={<><span className="tm-chat-tool__words">{name}</span><ChevronDown size={13} aria-hidden="true" /></>}
             items={[
               ...others.map((other) => ({
-                id: other.id, label: other.title ?? 'Side chat', pressed: other.id === chatId, ...(working(other.id) ? { meta: 'Works' } : {}), onSelect: () => onChat(other.id)
+                id: other.id, label: other.title ?? (other.draft ? chatTitleFrom(other.draft) : 'Side chat'), pressed: other.id === chatId, ...(working(other.id) ? { meta: 'Works' } : {}), onSelect: () => onChat(other.id)
               })),
               { id: 'new', label: 'New side chat', separated: true, onSelect: () => onChat() },
               ...(chat ? [{

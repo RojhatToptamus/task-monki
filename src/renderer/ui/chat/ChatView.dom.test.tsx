@@ -295,11 +295,94 @@ describe('a message that did not arrive', () => {
     expect(screen.getByRole('alert').textContent).toBe('Not sent: Codex could not start.');
     await click('Send again');
     expect(writing.resend).toHaveBeenCalledExactlyOnceWith('message-1');
-    await click('Edit');
-    // The old message leaves with it, so the words stand once.
+    await click('Remove');
     expect(writing.edit).toHaveBeenCalledExactlyOnceWith({ id: 'message-1' });
-    expect(field().value).toBe('Round the total.');
   });
+
+  it('goes out with other words as the same message, so its files stay with it, and leaves the draft alone', async () => {
+    const { writing } = show(makeChatRecords({ chatMessages: [makeChatMessage({ state: 'NOT_SENT', attachmentIds: ['file-1'] })] }), { draft: 'Half a thought' });
+    await click('Edit');
+    expect(field().value).toBe('Round the total.');
+    write('Round each line.');
+    await press('Enter');
+    expect(writing.edit).toHaveBeenCalledExactlyOnceWith({ id: 'message-1', text: 'Round each line.', expected: 'Round the total.' });
+    expect(writing.resend).toHaveBeenCalledExactlyOnceWith('message-1');
+    expect(field().value).toBe('Half a thought');
+  });
+});
+
+describe('one step for one thing', () => {
+  const held = makeChatMessage({ order: 2, id: 'waiting', state: 'WAITING', text: 'Then lint.', delivery: 'AFTER_TURN' });
+
+  it('has no way to begin again while the first message waits', () => {
+    const waits = show(makeChatRecords({ chatMessages: [makeChatMessage({ state: 'WAITING', held: true })] }), { empty: <button type="button">Start work</button> });
+    expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
+    waits.read(makeChatRecords({}));
+    expect(screen.getByRole('button', { name: 'Start work' })).toBeTruthy();
+  });
+
+  it('goes on after a failure once, however often it is pressed, and not beside a message that waits', async () => {
+    const failed = { runs: [run({ status: 'FAILED', terminalReason: 'No answer.', endedAt: '2026-07-19T12:05:00.000Z' })] };
+    const { writing, read } = show(working(failed), { host: {} });
+    let stored!: () => void;
+    writing.send.mockReturnValue(new Promise<void>((resolve) => { stored = resolve; }));
+    await click('Continue');
+    await click('Continue');
+    expect(writing.send).toHaveBeenCalledTimes(1);
+    await act(async () => stored());
+    read(working({ ...failed, chatMessages: [opened, held] }));
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  });
+
+  it('changes a waiting message beside the draft, also when the page goes and comes back', async () => {
+    const onDraft = vi.fn();
+    const host = testChatHost({ draft: () => ({ text: 'Half a thought' }), onDraft });
+    render(<ChatView detail={working({ chatMessages: [opened, held] })} chatId={task.id} host={host} label="Chat" />);
+    await click('Edit');
+    expect(field().value).toBe('Then lint.');
+    write('Then lint and build.');
+    expect(field().value).toBe('Then lint and build.');
+    // Nothing of it is written as the chat's own draft, which is what stands there when the page comes back.
+    expect(onDraft).not.toHaveBeenCalled();
+  });
+
+  it('has one old message in the field at a time', async () => {
+    const turns = [opened, { ...held, held: true as const }];
+    const { writing } = show(answered({ chatMessages: turns }));
+    writing.versions.preview.mockResolvedValue({ messages: 1, files: [] });
+    await click('Edit');
+    await click('Edit and go back');
+    write('Round it down.');
+    await press('Enter');
+    expect(writing.versions.goBack).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messageId: 'message-1', text: 'Round it down.' }));
+    expect(writing.edit).not.toHaveBeenCalled();
+  });
+});
+
+it('offers nothing to someone who only reads the chat', () => {
+  const waiting = makeChatMessage({ order: 2, id: 'waiting', state: 'WAITING', held: true, text: 'Then lint.' });
+  const unsent = makeChatMessage({ order: 3, id: 'unsent', state: 'NOT_SENT', text: 'And build.' });
+  const chat = { ...mainChat(task), fresh: true as const, pause: { cause: 'STOPPED', at: '2026-07-19T12:00:00.000Z' } as ChatPause };
+  show(answered({ chats: [chat], chatMessages: [opened, waiting, unsent] }), { host: { mainIsRead: true } });
+  for (const name of ['Resume', 'Edit', 'Remove', 'Send again', 'Keep them', 'Edit and go back']) expect(screen.queryByRole('button', { name })).toBeNull();
+});
+
+it('leaves access, and the agent where it has no list of them, to a runner\'s operator', async () => {
+  const limit = { ...mainChat(task), pause: { cause: 'LIMIT', at: '2026-07-19T12:00:00.000Z' } as ChatPause };
+  const waiting = makeChatMessage({ state: 'WAITING', held: true });
+  const { agents: _none, ...host } = testChatHost();
+  render(<NotifyProvider value={notify}><ChatPageHost host={{ ...host, operated: true }}>{(kept) => <ChatView detail={makeChatRecords({ chats: [limit], chatMessages: [waiting] })} chatId={task.id} host={kept} label="Chat" />}</ChatPageHost></NotifyProvider>);
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Use another agent' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Access/u })).toBeNull();
+});
+
+it('says that words for another model wait for the turn\'s end', () => {
+  const chat = { ...mainChat(task), settings: { runtimeId: 'codex', model: 'gpt-5.5-mini' } };
+  const next = makeChatMessage({ order: 2, id: 'next', state: 'WAITING', text: 'Now quickly.' });
+  show(working({ chats: [chat], runs: [run({ requestedSettings: { runtimeId: 'codex', model: 'gpt-5.5' } })], chatMessages: [opened, next] }));
+  expect(screen.getByText('When Codex is done')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
 });
 
 describe('what the agent asks', () => {
@@ -354,9 +437,18 @@ it('reads earlier messages until the chat fills its place, one page at a time', 
   grow();
   expect(onLoad).toHaveBeenCalledTimes(2);
   const scroller = screen.getByRole('region', { name: 'Chat' });
-  Object.defineProperties(scroller, { scrollHeight: { value: 4_000 }, clientHeight: { value: 800 } });
+  Object.defineProperties(scroller, { scrollHeight: { value: 4_000, configurable: true }, clientHeight: { value: 800 } });
   grow();
   expect(onLoad).toHaveBeenCalledTimes(2);
+  // What could not be read is not asked for over and over, by the thread or by Find.
+  vi.stubGlobal('CSS', { escape: String });
+  Object.defineProperties(scroller, { scrollHeight: { value: 100 } });
+  view.rerender(page({ earlier: { loading: false, failed: true, onLoad } }));
+  grow();
+  fireEvent.keyDown(scroller, { key: 'f', metaKey: true });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Find in this chat' }), { target: { value: 'nowhere' } });
+  expect(onLoad).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Not found')).toBeTruthy();
   vi.unstubAllGlobals();
 });
 

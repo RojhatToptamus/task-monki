@@ -227,3 +227,17 @@ it('finds a chat by its words and opens the chosen one from the keyboard', async
   expect(onChoose).toHaveBeenCalledExactlyOnceWith('b');
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+it('opens what was found for the words that stand there, also with Enter before the answer came', async () => {
+  let answer!: (list: ChatListEntry[]) => void;
+  const listChats = vi.fn(({ query }: { query?: string }) => (query ? new Promise<ChatListEntry[]>((resolve) => { answer = resolve; }) : Promise.resolve([entry('c', 'Lint')])));
+  const onChoose = vi.fn();
+  render(<ChatJump client={testHost({ listChats })} onChoose={onChoose} onClose={() => undefined} />);
+  const field = screen.getByRole('combobox', { name: 'Find a chat or a task' });
+  await screen.findByText('Lint');
+  fireEvent.change(field, { target: { value: 'tax' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(onChoose).not.toHaveBeenCalled();
+  await act(async () => answer([entry('a', 'Round the tax')]));
+  expect(onChoose).toHaveBeenCalledExactlyOnceWith('a');
+});

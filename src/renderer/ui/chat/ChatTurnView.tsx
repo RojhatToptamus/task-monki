@@ -56,7 +56,7 @@ function Words({ text, from }: { text: string; from?: string }) {
 
 /** What the person wrote, or an agent of another chat, with what it still says of its delivery. */
 export function PersonMessage({ message, from, starting = false }: { message: ChatMessage; from?: string; starting?: boolean }) {
-  const { host, attachments, onEditFrom, chatId } = useChatContext();
+  const { host, attachments, onEditFrom, onEdit } = useChatContext();
   const act = useChatStep();
   const files = attachments.filter((file) => message.attachmentIds?.includes(file.id));
   const status = starting ? undefined : messageStatus(message);
@@ -88,7 +88,8 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
         </span> : null}
         {unsent && writing ? <>
           <button type="button" className="tm-chat-step" onClick={() => act(writing.resend(message.id))}>Send again</button>
-          <button type="button" className="tm-chat-step" onClick={() => act(writing.edit({ id: message.id }).then(() => host.onDraft(chatId, message.text)))}>Edit</button>
+          {words && onEdit ? <button type="button" className="tm-chat-step" onClick={() => onEdit(message)}>Edit</button> : null}
+          <button type="button" className="tm-chat-step" onClick={() => act(writing.edit({ id: message.id }))}>Remove</button>
         </> : null}
         {!status && !starting && words ? <span className="tm-chat-me__acts">
           {onEditFrom && writing?.versions ? (
@@ -194,6 +195,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
 function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: boolean }) {
   const { host, time, onContinue, onChooseAgent, onBranch, answerStep } = useChatContext();
   const act = useChatStep();
+  const [branching, setBranching] = useState(false);
   const [shown, setShown] = useState<'output' | 'files'>();
   const outputId = useId();
   const filesId = useId();
@@ -217,7 +219,12 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
               </>
                 : answer ? <span className="tm-chat-end__acts">
                   <CopyButton text={answer} label="Copy the answer" />
-                  {branch ? <Tooltip label="Branch into a new task"><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" onClick={() => act(onBranch(run.id), 'The branch could not be made.')}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
+                  {branch ? <Tooltip label={branching ? 'Making the branch' : 'Branch into a new task'}><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" aria-disabled={branching || undefined}
+                    onClick={() => {
+                      if (branching) return;
+                      setBranching(true);
+                      act(onBranch(run.id).finally(() => setBranching(false)), 'The branch could not be made.');
+                    }}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
                 </span> : null}
         </span>
         {!working && answer && answerStep ? answerStep(answer) : null}

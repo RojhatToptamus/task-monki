@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import type { AgentExecutionSettings, AgentRuntimeCatalog } from '../../../shared/contracts';
 import type { ChatRecords } from '../../model/chat/chatThread';
 import type { TaskModelChoice } from '../../../shared/collab/domain';
@@ -8,15 +8,15 @@ import type { useTaskDraftStore } from '../useTaskDraftStore';
 import { withConnectionModels } from '../../model/connections';
 import type { ChatAgents, ChatHost, ChatWriting } from './chatHost';
 
-/** A chat's own key among the drafts: its task's id for the main chat. */
-export function chatDraftKey(taskId: string, chatId: string): string {
-  return chatId === taskId ? taskId : `${taskId}/${chatId}`;
+/** A chat's own key among the drafts: its task's id for the main chat, and with its kind for one beside it, which its first words begin. */
+export function chatDraftKey(taskId: string, chatId: string, side: 'SIDE' | 'PREVIEW' = 'SIDE'): string {
+  return chatId === taskId ? taskId : `${taskId}/${chatId}/${side}`;
 }
 
-/** The chat of a draft key. */
-export function draftChat(key: string): { taskId: string; chatId: string } {
-  const [taskId = key, chatId = taskId] = key.split('/');
-  return { taskId, chatId };
+/** The chat of a draft key, as its host takes it. */
+export function draftChat(key: string): { taskId: string; chatId: string; side?: 'SIDE' | 'PREVIEW' } {
+  const [taskId = key, chatId = taskId, side] = key.split('/');
+  return { taskId, chatId, ...(side ? { side: side as 'SIDE' | 'PREVIEW' } : {}) };
 }
 
 /** The agents of This computer as a chat's picker shows them. */
@@ -37,24 +37,19 @@ export function localChatAgents(input: {
 
 type Drafts = Pick<ReturnType<typeof useTaskDraftStore<string>>, 'values' | 'errors' | 'save'>;
 
-/**
- * The words that are not sent yet, by chat. A side chat that has no message is not on its host, so
- * its words stay on the page until its first message.
- */
+/** The words that are not sent yet, by chat: those of this page, over those that its host has. */
 export function useChatDrafts(taskId: string, detail: ChatRecords | undefined, drafts: Drafts | undefined): Pick<ChatHost, 'draft' | 'onDraft'> {
-  const [begun, setBegun] = useState<Record<string, string>>({});
-  const stored = (chatId: string) => chatId === taskId || Boolean(detail?.chats.some((chat) => chat.id === chatId));
+  const keyOf = (chatId: string, side?: 'SIDE' | 'PREVIEW') => {
+    const kind = side ?? detail?.chats.find((chat) => chat.id === chatId)?.kind;
+    return chatDraftKey(taskId, chatId, kind === 'PREVIEW' ? kind : 'SIDE');
+  };
   return {
-    draft: (chatId) => {
-      const key = chatDraftKey(taskId, chatId);
-      if (!stored(chatId)) return { text: begun[chatId] ?? '' };
+    draft: (chatId, side) => {
+      const key = keyOf(chatId, side);
       const text = drafts?.values[key] ?? detail?.chats.find((chat) => chat.id === chatId)?.draft ?? '';
       return { text, ...(drafts?.errors[key] ? { error: drafts.errors[key] } : {}) };
     },
-    onDraft: (chatId, text) => {
-      if (stored(chatId)) drafts?.save(chatDraftKey(taskId, chatId), text);
-      else setBegun((current) => ({ ...current, [chatId]: text }));
-    }
+    onDraft: (chatId, text, side) => drafts?.save(keyOf(chatId, side), text)
   };
 }
 
@@ -114,7 +109,11 @@ export function localChatHost(input: {
   return {
     taskId, writing, ...input.drafts, ...(input.agents ? { agents: input.agents } : {}),
     update: (change) => step(() => ops.updateChat({ ...change, taskId })),
-    removeChat: (chatId) => step(() => ops.removeChat({ taskId, chatId })),
+    removeChat: (chatId) => {
+      // Its unsent words go with it, and are not written again after.
+      input.drafts.onDraft(chatId, '');
+      return step(() => ops.removeChat({ taskId, chatId }));
+    },
     waits: (chat) => ops.readChatWaits({ ...chat, taskId }),
     readAttachment: (attachmentId) => ops.readTaskAttachment({ attachmentId }),
     readArtifact: (artifactId) => ops.readArtifact({ taskId, artifactId }),
@@ -216,13 +215,16 @@ export function hubChatHost(input: {
     taskId, writing, ...input.drafts, ...(input.agents ? { agents: input.agents } : {}),
     ...(input.away ? { away: input.away } : {}), ...(input.answersWith ? { answersWith: input.answersWith } : {}),
     ...(driving ? {} : { mainIsRead: true }), ...input.kept, ...(input.mayChange ? { mayChange: input.mayChange } : {}),
-    answersSideChats: true,
+    operated: true,
     update: async ({ settings, ...change }) => {
       const choice = settings ? input.choice(settings) : settings;
       await command('updateChat', () => remote.updateChat({ taskId, ...change, ...(choice !== undefined ? { choice } : {}) }));
       if (change.draft === undefined) await input.refresh();
     },
-    removeChat: (chatId) => read('removeChat', () => remote.removeChat({ taskId, chatId })),
+    removeChat: (chatId) => {
+      input.drafts.onDraft(chatId, '');
+      return read('removeChat', () => remote.removeChat({ taskId, chatId }));
+    },
     waits: (chat) => ops.readChatWaits({ taskId, ...chat }),
     readAttachment: (attachmentId) => readFile(attachmentId),
     readArtifact: (artifactId) => ops.readArtifact({ taskId, artifactId }),

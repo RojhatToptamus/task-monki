@@ -430,6 +430,7 @@ export function NewTaskPanel({
   const panelRef = useRef<HTMLFormElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const startsRef = useRef(false);
+  const createsOnlyRef = useRef(false);
   const submittingRef = useRef(false);
   const activeRefinementRef = useRef<
     { requestId: string; inputFingerprint: string; cancel(): Promise<void> } | undefined
@@ -774,7 +775,7 @@ export function NewTaskPanel({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     // Create task alone leaves the start for later; every other way to send the form starts the work.
-    startsRef.current = startsHere && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'create';
+    startsRef.current = startsHere && !createsOnlyRef.current;
     if (submittingRef.current) {
       return;
     }
@@ -1517,7 +1518,13 @@ export function NewTaskPanel({
               <button type="button" className="primary-button" onClick={() => openConnections(runtimeId)}>Connect an agent</button>
             ) : !(importing && selectedCheckout?.existingTaskId) && !(remoteKind && remoteSelected?.existingTaskId) ? <>
             {startsHere ? (
-              <button type="submit" value="create" className="outline-button" disabled={createDisabled || isSubmitting}
+              // Not a submit button: the first of a form is what Enter in one of its fields presses.
+              <button type="button" className="outline-button" disabled={createDisabled || isSubmitting}
+                onClick={(event) => {
+                  createsOnlyRef.current = true;
+                  event.currentTarget.form?.requestSubmit();
+                  createsOnlyRef.current = false;
+                }}
                 aria-describedby={macReason || noConnection ? 'new-task-reason' : undefined}
                 aria-label={row ? `Create task in ${row.name}` : 'Create task'}>Create task</button>
             ) : null}

@@ -2675,11 +2675,13 @@ export class SqliteTaskStore {
     });
   }
 
-  /** Removes a side chat with its messages. Its turns stay with the task's records. */
-  async removeChat(taskId: string, chatId: string): Promise<void> {
+  /** Removes a side chat with its messages, or only where `when` still holds. Its turns stay with the task's records. */
+  async removeChat(taskId: string, chatId: string, when?: (chat: Chat, messages: readonly ChatMessage[]) => boolean): Promise<void> {
     if (chatId === taskId) throw new Error('A task keeps its main chat.');
     return this.serializeMutation(async () => {
       await this.init();
+      const known = this.state.chats.find((chat) => chat.id === chatId && chat.taskId === taskId);
+      if (when && !(known && when(known, this.state.chatMessages.filter((message) => message.chatId === chatId)))) return;
       this.state = {
         ...this.state,
         chats: this.state.chats.filter((chat) => chat.id !== chatId || chat.taskId !== taskId),

@@ -50,7 +50,7 @@ import { useCommitIdentity } from './useCommitIdentity';
 import { useExternalCheckoutObservation } from './useExternalCheckoutObservation';
 import type { HostTask } from './useHostTask';
 import { useTaskDeletion } from './useTaskDeletion';
-import { useTaskDraftStore, type KeptDraft } from './useTaskDraftStore';
+import { useTaskDraftStore, type KeptDrafts } from './useTaskDraftStore';
 
 /** A task, by its host and its id. */
 export interface TaskRef {
@@ -143,22 +143,22 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const writeAgentDraft = useCallback((key: string, text: string) => remote!.updateChat({ ...draftChat(key), draft: text }), [remote]);
   const writeReviewDraft = useCallback((id: string, draft: TaskReviewDraft) => remote!.saveTaskReviewDraft({ taskId: id, draft }), [remote]);
   // While the runner is away its drafts wait as written, and nothing is said of them; the
-  // session keeps this task's, for this page alone, until the runner takes them.
+  // session keeps those of this task's chats, for this page alone, until the runner takes them.
   const hubSession = useContext(HubSessionContext)?.session;
   const waiting = hubSession?.drafts.waiting;
   // A runner task's picker offers the person's own source there and says what it bills.
   const runnerConnections = useRunnerConnections(owner ? undefined : hubSession, client.facts.hostId);
-  const keptFor = <T,>(drafts: Map<string, T> | undefined): KeptDraft<T> | undefined => {
+  const keptFor = <T,>(drafts: Map<string, T> | undefined): KeptDrafts<T> | undefined => {
     if (!drafts || !remote) return undefined;
-    const key = `${client.facts.hostId}/${taskId}`;
+    const host = `${client.facts.hostId}/`;
     return {
-      taskId,
-      value: () => drafts.get(key),
-      keep: (value) => drafts.set(key, value),
-      written: (value) => {
-        if (drafts.get(key) === value) drafts.delete(key);
+      all: () => [...drafts].flatMap(([key, value]) => (
+        key === `${host}${taskId}` || key.startsWith(`${host}${taskId}/`) ? [[key.slice(host.length), value] as const] : [])),
+      keep: (key, value) => drafts.set(`${host}${key}`, value),
+      written: (key, value) => {
+        if (drafts.get(`${host}${key}`) === value) drafts.delete(`${host}${key}`);
       },
-      drop: () => drafts.delete(key)
+      drop: (key) => drafts.delete(`${host}${key}`)
     };
   };
   const draftOptions = { delayMs: RUNNER_DRAFT_DELAY_MS, held: client.facts.presence.state !== 'ONLINE', waits: runnerAway, refused: refusedForGood };

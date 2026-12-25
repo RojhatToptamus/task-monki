@@ -21,12 +21,15 @@ export type HostTaskContent =
   /** The detail merged from the pages read so far, with what the latest page alone carries. */
   | ({ kind: 'FULL'; detail: TaskDetailSnapshot } & Pick<TaskDetailPage, 'agents' | 'authorship' | 'requesters' | 'sharing' | 'summaryRunIds'>);
 
+/** Older turns that the page has not read. `failed`: they could not be, so nothing but the person asks again until the task was read anew. */
+export interface EarlierTurns { loading: boolean; failed?: true; onLoad(): void }
+
 export interface HostTask {
   /** Undefined until the first read answers. */
   content?: HostTaskContent;
   error?: string;
   /** Older turns the host holds in earlier pages; absent once the pages reach the first run. */
-  earlier?: { loading: boolean; onLoad(): void };
+  earlier?: EarlierTurns;
   /** Reads the task again now: a step the page shows the outcome of is done once it is read. */
   refresh(): Promise<void>;
   /** The agent's words its turns streamed since the last read, for the turns to show as they arrive. */
@@ -51,6 +54,8 @@ interface Held {
 export function useHostTask(client: HostClient, taskId: string | undefined): HostTask {
   const [held, setHeld] = useState<Held>({ taskId: taskId ?? '', pages: [] });
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  /** The newest page as it was when earlier turns could not be read: the next read of it asks again. */
+  const [unread, setUnread] = useState<unknown>();
   // Apart from the read, so streamed words re-project only the turns, not the whole detail.
   const [live, setLive] = useState<{ taskId: string; output: LiveOutput }>({ taskId: taskId ?? '', output: NO_LIVE_OUTPUT });
   const heldNow = useRef(held);
@@ -177,6 +182,7 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
       if (older.kind !== 'FULL') return;
       setHeld((previous) => (previous.taskId === taskId ? { ...previous, pages: [...previous.pages, older], error: undefined } : previous));
     } catch (caught) {
+      setUnread(pages?.[0]);
       if (unanswerable(caught)) return;
       setHeld((previous) => (previous.taskId === taskId ? { ...previous, error: messageOf(caught, 'Earlier turns could not be read.') } : previous));
     } finally {
@@ -187,7 +193,7 @@ export function useHostTask(client: HostClient, taskId: string | undefined): Hos
   return {
     ...(content ? { content } : {}),
     ...(taskId && held.taskId === taskId && held.error ? { error: held.error } : {}),
-    ...(cursor ? { earlier: { loading: loadingEarlier, onLoad: () => void loadEarlier() } } : {}),
+    ...(cursor ? { earlier: { loading: loadingEarlier, ...(unread !== undefined && unread === pages?.[0] ? { failed: true as const } : {}), onLoad: () => void loadEarlier() } } : {}),
     refresh,
     live: taskId && live.taskId === taskId ? live.output : NO_LIVE_OUTPUT
   };

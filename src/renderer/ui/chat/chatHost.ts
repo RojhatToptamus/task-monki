@@ -61,8 +61,8 @@ export interface ChatHost {
   taskId: string;
   /** The agents' names and models; absent where the host chooses. */
   agents?: ChatAgents;
-  /** The host answers side chats with its operator's choice of model, so they offer none. */
-  answersSideChats?: true;
+  /** Its operator chooses the access, and the model that answers side chats: the field offers neither. */
+  operated?: true;
   writing?: ChatWriting;
   /** The main chat is another person's: this one reads it, and writes in side chats alone. */
   mainIsRead?: boolean;
@@ -77,9 +77,9 @@ export interface ChatHost {
   mayChange?(message: ChatMessage): boolean;
   /** Whom a request waits for, where the reader may not answer: "Waiting for Dana Kim". */
   answersWith?: string;
-  /** The unsent words of a chat as the person left them, and keeping them. */
-  draft(chatId: string): { text: string; error?: string };
-  onDraft(chatId: string, text: string): void;
+  /** The unsent words of a chat as the person left them, and keeping them. `side`: the kind of one that they can begin. */
+  draft(chatId: string, side?: 'SIDE' | 'PREVIEW'): { text: string; error?: string };
+  onDraft(chatId: string, text: string, side?: 'SIDE' | 'PREVIEW'): void;
   /** Shows another chat of this host, by its task. */
   openChat?(taskId: string): void;
   update(change: Of<UpdateChatRequest>): Promise<void>;

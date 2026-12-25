@@ -219,6 +219,7 @@ import type { TeamTaskState } from './team/useTeamTask';
 import type { TeamRequest } from '../api/hubClient';
 import { serves } from '../api/hostClient';
 import { useHost } from './hostContext';
+import type { EarlierTurns } from './useHostTask';
 import type { DeliveryRequesters } from '../../shared/deliveryAttribution';
 import type { DeliveryAuthorship } from '../../shared/taskCommits';
 import { failureMessage } from './ErrorDetail';
@@ -256,7 +257,7 @@ export interface TaskDetailProps {
   /** The person reads the task's safe view: no repository read, so nothing derived from the agent. */
   safe?: boolean;
   /** Older turns the host holds in earlier pages; absent once the pages reach the first run. */
-  earlier?: { loading: boolean; onLoad(): void };
+  earlier?: EarlierTurns;
   /** The task as its host holds it, and its chats; absent where the person reads no code. */
   detail?: TaskDetailSnapshot;
   chat?: ChatHost;

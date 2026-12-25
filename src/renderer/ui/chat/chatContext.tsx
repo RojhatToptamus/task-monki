@@ -16,6 +16,8 @@ export interface ChatViewContext {
   /** Keeps what was pressed where it is while something opens or closes beside it. */
   hold(element: HTMLElement): () => void;
   onEditFrom?(message: ChatMessage): void;
+  /** Opens a message that no agent has in the field, to change it. */
+  onEdit?(message: ChatMessage): void;
   /** A new task that goes on from a turn's answer. */
   onBranch?(runId: string): Promise<void>;
   onContinue?(): void;
