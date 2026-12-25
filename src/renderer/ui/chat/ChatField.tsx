@@ -121,8 +121,9 @@ export const ChatField = forwardRef<ChatFieldHandle, {
       });
       if (attachmentDraftId) await files.finishAdoption();
     } catch (caught) {
-      // Not stored: the words come back to where they were written.
-      if (!host.draft(chatId).text) write(words);
+      // Not stored: the words come back to where they were written, before any written since.
+      const since = host.draft(chatId).text;
+      write(since.trim() ? `${words}\n\n${since}` : words);
       if (hasFiles) await files.markCreateFailed(true).catch(() => undefined);
       setError(caught instanceof Error ? caught.message : String(caught));
       requestAnimationFrame(() => area.current?.focus({ preventScroll: true }));
