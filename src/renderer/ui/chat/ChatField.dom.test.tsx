@@ -203,7 +203,11 @@ describe('the menus of / and @', () => {
     files: async (query) => ['src/parser.ts', 'src/parser.test.ts'].filter((path) => path.includes(query)),
     chats: async (query) => [{ chatId: 'task-2', title: 'Tax parser' }].filter((chat) => chat.title.includes(query))
   };
-  const options = async () => (await screen.findAllByRole('option')).map((option) => [option.textContent, option.getAttribute('aria-selected')]);
+  const options = async () => {
+    // The field takes its keys to the menu once it names it.
+    await waitFor(() => expect(field().getAttribute('role')).toBe('combobox'));
+    return screen.getAllByRole('option').map((option) => [option.textContent, option.getAttribute('aria-selected')]);
+  };
   /** The option the field names as its own, which is what a screen reader says while the focus stays in the field. */
   const active = () => document.getElementById(field().getAttribute('aria-activedescendant') ?? '')?.textContent;
 
