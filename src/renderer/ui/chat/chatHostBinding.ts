@@ -1,16 +1,24 @@
 import { useMemo, useRef } from 'react';
+import type { ChatReference } from '../../../shared/chat';
 import type { AgentExecutionSettings, AgentRuntimeCatalog } from '../../../shared/contracts';
 import type { ChatRecords } from '../../model/chat/chatThread';
 import type { TaskModelChoice } from '../../../shared/collab/domain';
 import type { HostClient } from '../../api/hostClient';
 import { attachmentBatchCall, readRemoteAttachment, type HubHostClient } from '../../api/hubHost';
+import { keptModelNames } from '../modelNames';
 import type { useTaskDraftStore } from '../useTaskDraftStore';
 import { withConnectionModels } from '../../model/connections';
 import type { ChatAgents, ChatHost, ChatWriting } from './chatHost';
+import type { WritingDesk, WritingReference } from './writing';
 
 /** A chat's own key among the drafts: its task's id for the main chat, and with its kind for one beside it, which its first words begin. */
 export function chatDraftKey(taskId: string, chatId: string, side: 'SIDE' | 'PREVIEW' = 'SIDE'): string {
   return chatId === taskId ? taskId : `${taskId}/${chatId}/${side}`;
+}
+
+/** Where the desk has a chat's words: beside those of other hosts. */
+export function chatPlaceKey(hostId: string, key: string): string {
+  return `${hostId}/${key}`;
 }
 
 /** The chat of a draft key, as its host takes it. */
@@ -26,31 +34,49 @@ export function localChatAgents(input: {
   connectionCatalogs?: ChatAgents['connectionCatalogs'];
   activeConnections?: ChatAgents['activeConnections'];
   discover?: ChatAgents['discover'];
+  usual?: ChatAgents['usual'];
 }): ChatAgents | undefined {
-  const { catalog, connections, connectionCatalogs, activeConnections, discover } = input;
+  const { catalog, connections, connectionCatalogs, activeConnections, discover, usual } = input;
   return catalog ? {
     models: connections ? withConnectionModels(catalog.models, connectionCatalogs) : catalog.models,
-    runtimes: catalog.runtimes,
+    runtimes: catalog.runtimes, names: keptModelNames(), ...(usual ? { usual } : {}),
     ...(connections ? { connections } : {}), ...(connectionCatalogs ? { connectionCatalogs } : {}), ...(activeConnections ? { activeConnections } : {}), ...(discover ? { discover } : {})
   } : undefined;
 }
 
-type Drafts = Pick<ReturnType<typeof useTaskDraftStore<string>>, 'values' | 'errors' | 'save'>;
+/** Unsent words as a chat's host keeps them. */
+export interface KeptWords { text: string; references?: ChatReference[] }
+export type ChatWords = Pick<ReturnType<typeof useTaskDraftStore<KeptWords>>, 'values' | 'errors' | 'save'>;
 
-/** The words that are not sent yet, by chat: those of this page, over those that its host has. */
-export function useChatDrafts(taskId: string, detail: ChatRecords | undefined, drafts: Drafts | undefined): Pick<ChatHost, 'draft' | 'onDraft'> {
-  const keyOf = (chatId: string, side?: 'SIDE' | 'PREVIEW') => {
-    const kind = side ?? detail?.chats.find((chat) => chat.id === chatId)?.kind;
-    return chatDraftKey(taskId, chatId, kind === 'PREVIEW' ? kind : 'SIDE');
+/** Where a person writes in the chats of one task: the desk that holds the words, and the store that gives them to the host. */
+export interface ChatDesk { desk: WritingDesk; hostId: string; words?: ChatWords }
+
+function chatPlaces(input: { taskId: string; detail: ChatRecords | undefined; writes: ChatDesk; keepFiles(chatId: string, side: 'SIDE' | 'PREVIEW' | undefined, draftId: string | undefined): Promise<void> }): ChatHost['place'] {
+  const { taskId, detail, writes: { desk, hostId, words } } = input;
+  return (chatId, side) => {
+    const chat = detail?.chats.find((candidate) => candidate.id === chatId);
+    const kind = side ?? chat?.kind;
+    const key = chatDraftKey(taskId, chatId, kind === 'PREVIEW' ? kind : 'SIDE');
+    // Words that this session could not give to its host yet are newer than the host's.
+    const { text = chat?.draft, references = chat?.draftReferences } = words?.values[key] ?? {};
+    const files = detail?.chatDrafts[chatId];
+    const error = words?.errors[key];
+    return desk.place(chatPlaceKey(hostId, key)).follow({
+      ...(text !== undefined ? { text } : {}), ...(references ? { references } : {}), ...(files ? { files } : {}), ...(error ? { error } : {}),
+      ...(words ? { keep: ({ text: unsent, references: named }) => words.save(key, { text: unsent, references: chatReferences(named) }) } : {}),
+      keepFiles: (draftId) => input.keepFiles(chatId, side, draftId)
+    });
   };
-  return {
-    draft: (chatId, side) => {
-      const key = keyOf(chatId, side);
-      const text = drafts?.values[key] ?? detail?.chats.find((chat) => chat.id === chatId)?.draft ?? '';
-      return { text, ...(drafts?.errors[key] ? { error: drafts.errors[key] } : {}) };
-    },
-    onDraft: (chatId, text, side) => drafts?.save(keyOf(chatId, side), text)
-  };
+}
+
+/** The files and chats among what a message points at. */
+export function chatReferences(references: readonly WritingReference[]): ChatReference[] {
+  return references.filter((reference) => reference.kind !== 'DESIGN');
+}
+
+/** What was done is done, also where the page could not be read again after it. */
+async function readAgain(refresh: () => Promise<unknown>): Promise<void> {
+  await refresh().catch(() => undefined);
 }
 
 /** The chats of a task on This computer, as its owner writes in them. */
@@ -58,7 +84,7 @@ export function localChatHost(input: {
   client: HostClient;
   taskId: string;
   detail: ChatRecords | undefined;
-  drafts: Pick<ChatHost, 'draft' | 'onDraft'>;
+  writes: ChatDesk;
   agents: ChatHost['agents'];
   agentsReading: boolean;
   warm(): void;
@@ -73,14 +99,14 @@ export function localChatHost(input: {
   const { ops, native } = input.client;
   const step = async <T,>(work: () => Promise<T>): Promise<T> => {
     const result = await track(work);
-    await refresh();
+    await readAgain(refresh);
     return result;
   };
   const writing: ChatWriting = {
     send: async (message) => {
       await track(() => (message.side === 'SIDE' || (message.chatId && input.detail?.chats.some((chat) => chat.id === message.chatId && chat.kind === 'SIDE'))
         ? ops.sendSideChatMessage({ ...message, taskId, side: 'SIDE' }) : ops.sendChatMessage({ ...message, taskId })));
-      await refresh();
+      await readAgain(refresh);
     },
     edit: (change) => step(() => ops.editChatMessage({ ...change, taskId })),
     hold: (change) => ops.holdChatMessage({ ...change, taskId }),
@@ -93,6 +119,7 @@ export function localChatHost(input: {
     versions: {
       preview: (messageId) => ops.previewGoingBack({ taskId, messageId }),
       goBack: async (change) => { await step(() => ops.goBackInChat({ ...change, taskId })); },
+      takesFiles: true,
       returnTo: (version) => step(() => ops.returnToChatVersion({ taskId, version })),
       branch: async (runId) => {
         const branch = await track(() => ops.branchChat({ taskId, runId }));
@@ -104,18 +131,21 @@ export function localChatHost(input: {
       onStageBatch: ops.stageTaskAttachmentBatch,
       onDiscard: (draftId) => ops.discardTaskAttachmentDraft({ draftId }),
       readClipboardImage: native.readClipboardImage,
-      readDraft: (attachmentId, draftId) => ops.readTaskAttachment({ attachmentId, ...(draftId ? { draftId } : {}) })
+      readDraft: (attachmentId, draftId) => ops.readTaskAttachment({ attachmentId, draftId }),
+      inSideChats: true
     }
   };
+  const update: ChatHost['update'] = (change) => step(() => ops.updateChat({ ...change, taskId }));
+  const place = chatPlaces({ taskId, detail: input.detail, writes: input.writes, keepFiles: (chatId, side, draftId) => update({ chatId, ...(side ? { side } : {}), draftAttachmentId: draftId ?? null }) });
   return {
-    taskId, writing, ...input.drafts, ...(input.agents ? { agents: input.agents } : {}), ...(input.agentsReading ? { agentsReading: true } : {}),
-    update: (change) => step(() => ops.updateChat({ ...change, taskId })),
+    taskId, writing, place, ...(input.agents ? { agents: input.agents } : {}), ...(input.agentsReading ? { agentsReading: true } : {}), update,
     removeChat: (chatId) => {
       // Its unsent words go with it, and are not written again after.
-      input.drafts.onDraft(chatId, '');
+      place(chatId).clear();
       return step(() => ops.removeChat({ taskId, chatId }));
     },
     waits: (chat) => ops.readChatWaits({ ...chat, taskId }),
+    endsWith: (chat) => ops.countChatsEndingWith({ ...chat, taskId }),
     readAttachment: (attachmentId) => ops.readTaskAttachment({ attachmentId }),
     readArtifact: (artifactId) => ops.readArtifact({ taskId, artifactId }),
     readTurnDiff: async (runId) => (await ops.readTurnDiff({ taskId, runId })).diff,
@@ -125,7 +155,7 @@ export function localChatHost(input: {
     suggest: {
       commands: (chatId) => ops.listChatCommands({ taskId, chatId }),
       files: (query) => ops.searchChatFiles({ taskId, query }),
-      chats: async (query) => (await ops.listChats({ query, limit: 6 })).filter((chat) => chat.taskId !== taskId).slice(0, 5)
+      chats: async (query) => (await ops.listChats({ query })).filter((chat) => chat.taskId !== taskId && !chat.archived).slice(0, 5)
         .map((chat) => ({ chatId: chat.chatId, title: chat.title }))
     }
   };
@@ -140,7 +170,7 @@ export function hubChatHost(input: {
   taskId: string;
   detail: ChatRecords | undefined;
   driving: boolean;
-  drafts: Pick<ChatHost, 'draft' | 'onDraft'>;
+  writes: ChatDesk;
   agents: ChatHost['agents'];
   away?: string;
   answersWith?: string;
@@ -156,7 +186,7 @@ export function hubChatHost(input: {
   const { remote, ops } = client;
   const read = async <T,>(op: string, work: () => Promise<T>): Promise<T> => {
     const result = await command(op, work);
-    await input.refresh();
+    await readAgain(input.refresh);
     return result;
   };
   const readFile = (attachmentId: string, draftId?: string) => readRemoteAttachment(
@@ -208,25 +238,27 @@ export function hubChatHost(input: {
         },
         onDiscard: (draftId: string) => command('discardTaskAttachmentDraft', () => remote.discardTaskAttachmentDraft({ taskId, draftId })),
         readClipboardImage: client.native.readClipboardImage,
-        readDraft: (attachmentId: string, draftId: string | undefined) => readFile(attachmentId, draftId)
+        readDraft: readFile
       }
     } satisfies Partial<ChatWriting> : {})
   };
+  const update: ChatHost['update'] = async ({ settings, ...change }) => {
+    const choice = settings ? input.choice(settings) : settings;
+    await command('updateChat', () => remote.updateChat({ taskId, ...change, ...(choice !== undefined ? { choice } : {}) }));
+    await readAgain(input.refresh);
+  };
+  const place = chatPlaces({ taskId, detail: input.detail, writes: input.writes, keepFiles: (chatId, side, draftId) => update({ chatId, ...(side ? { side } : {}), draftAttachmentId: draftId ?? null }) });
   return {
-    taskId, writing, ...input.drafts, ...(input.agents ? { agents: input.agents } : {}),
+    taskId, writing, place, ...(input.agents ? { agents: input.agents } : {}),
     ...(input.away ? { away: input.away } : {}), ...(input.answersWith ? { answersWith: input.answersWith } : {}),
     ...(driving ? {} : { mainIsRead: true }), ...input.kept, ...(input.mayChange ? { mayChange: input.mayChange } : {}),
-    operated: true,
-    update: async ({ settings, ...change }) => {
-      const choice = settings ? input.choice(settings) : settings;
-      await command('updateChat', () => remote.updateChat({ taskId, ...change, ...(choice !== undefined ? { choice } : {}) }));
-      if (change.draft === undefined) await input.refresh();
-    },
+    operated: true, update,
     removeChat: (chatId) => {
-      input.drafts.onDraft(chatId, '');
+      place(chatId).clear();
       return read('removeChat', () => remote.removeChat({ taskId, chatId }));
     },
     waits: (chat) => ops.readChatWaits({ taskId, ...chat }),
+    endsWith: (chat) => ops.countChatsEndingWith({ taskId, ...chat }),
     readAttachment: (attachmentId) => readFile(attachmentId),
     readArtifact: (artifactId) => ops.readArtifact({ taskId, artifactId }),
     readTurnDiff: async (runId) => (await ops.readTurnDiff({ taskId, runId })).diff,

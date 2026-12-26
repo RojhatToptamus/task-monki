@@ -262,6 +262,7 @@ import type {
   ChatRequest,
   ChatWaitCause,
   ChatCommand,
+  ArrangeChatsRequest,
   ChatListEntry,
   EditChatMessageRequest,
   GoBackInChatRequest,
@@ -352,9 +353,9 @@ import { UserFacingError } from '../../shared/userFacingError';
 /** The change index a review was given, without the prompt's text: what its walkthrough is checked against. */
 type ReviewWalkthroughIndex = { status: 'READY'; files: Extract<ReviewChangeIndex, { status: 'READY' }>['files'] } | Extract<ReviewWalkthroughState, { status: 'UNAVAILABLE' }>;
 /** Reviews whose index is kept at once; more run together only past this many. */
+const MAX_KEPT_REVIEW_INDEXES = 8;
 /** How long going back waits for the stopped turn to end. */
 const CHAT_QUIET_WAIT_MS = 30_000;
-const MAX_KEPT_REVIEW_INDEXES = 8;
 /** Why a task on a Local only folder delivers nothing. */
 const LOCAL_ONLY_DELIVERY = 'This repository has no GitHub or GitLab remote.';
 
@@ -704,13 +705,26 @@ export class TaskManagerService {
       readArtifact: (artifactId) => this.readArtifact({ artifactId }),
       withTask: (taskId, label, action) => this.withQueuedTaskAction(taskId, label, () => this.withRuntimeOperation(action)),
       awaitProgram: (runtimeId, connectionId) => this.connections.awaitProgram(runtimeId, connectionId),
-      assertAgent: async (runtimeId, kind) => {
+      assertAgent: async (runtimeId, reads) => {
         await this.assertAgentRuntimeAvailable();
         this.assertRuntimeEnabled(runtimeId);
         const adapter = this.runtimeRegistry.require(runtimeId);
         await this.assertRuntimeAllowedInCurrentSurface(adapter);
-        const support = kind === 'PREVIEW' ? projectAgentExecutionSupport(await adapter.capabilities(), 'PREVIEW_AGENT') : undefined;
+        const support = reads && projectAgentExecutionSupport(await adapter.capabilities(), reads);
         if (support && !support.supported) throw new UserFacingError(`${support.reason} Choose another agent.`);
+      },
+      agentInstead: async (runtimeId, reads) => {
+        const can = async (id: string) => this.runtimeRegistry.has(id) && roleReadiness(this.appSettings, this.runtimeRegistry.require(id).descriptor).ready &&
+          projectAgentExecutionSupport(await this.runtimeRegistry.require(id).capabilities(), reads).supported;
+        if (!this.runtimeRegistry.has(runtimeId) || await can(runtimeId)) return undefined;
+        const { defaultRuntimeId, defaultModel, defaultModelProvider, defaultReasoningEffort } = this.appSettings;
+        if (await can(defaultRuntimeId)) {
+          return { runtimeId: defaultRuntimeId, model: defaultModel ?? undefined, modelProvider: defaultModelProvider ?? undefined, reasoningEffort: defaultReasoningEffort ?? undefined };
+        }
+        for (const { descriptor } of this.runtimeRegistry.list()) {
+          if (await can(descriptor.id) && await this.connections.sourceFor(descriptor.id)) return { runtimeId: descriptor.id };
+        }
+        return undefined;
       },
       reopen: (task) => this.reopenForMessage(task),
       prepareWorktree: (task) => this.prepareChatWorktree(task),
@@ -731,7 +745,7 @@ export class TaskManagerService {
       getRun: (runId) => store.getRun(runId),
       worktreePath: async (worktreeId) => (await store.getWorktree(worktreeId))?.worktreePath,
       store: async (runId, changes) => {
-        const run = await this.taskRuntime.updateRun(runId, { changes }, `turn-changes:${runId}:${changes.after}`);
+        const run = await this.taskRuntime.updateRun(runId, { changes }, `turn-changes:${runId}:${changes.at}`);
         this.events.emit({ type: 'run.state.updated', taskId: run.taskId, iterationId: run.iterationId, runId, worktreeId: run.worktreeId,
           payload: { changes }, at: changes.at });
       },
@@ -801,7 +815,7 @@ export class TaskManagerService {
         void this.chats.read(event.scope.taskId, chatId, messageId).catch(() => undefined);
       }
       // An agent that asks the person gives its place to the next one.
-      if (event.type === 'interaction.updated') void this.chats.pumpAll().catch(() => undefined);
+      if (event.type === 'interaction.updated') void this.chats.pumpAll();
       if (event.type === 'run.terminal' && event.runId) {
         this.trackPostRunEvidence(event.runId);
         void this.designUpdates?.handleRunTerminal(event.runId).catch(() => undefined);
@@ -1191,7 +1205,7 @@ export class TaskManagerService {
     return this.withControlAction(async () => {
       const settings = await this.updateAppSettingsInternal(input);
       // With more places, what waits for one goes out.
-      if (input.concurrentAgents !== undefined) void this.chats.pumpAll().catch(() => undefined);
+      if (input.concurrentAgents !== undefined) void this.chats.pumpAll();
       return settings;
     });
   }
@@ -1293,11 +1307,7 @@ export class TaskManagerService {
         // The setting is still saved; provider/tool status reports the runtime failure.
       }
     }
-    const consented = Object.entries(input.runtimeOptions ?? {}).filter(([runtimeId, options]) =>
-      this.runtimeRegistry.require(runtimeId).descriptor.options?.some((option) => option.type === 'consent' && option.id in options))
-      .map(([runtimeId]) => runtimeId);
-    const recheckedRuntimeIds = new Set([...Object.keys(input.runtimeExecutablePaths ?? {}), ...consented]);
-    await Promise.allSettled([...recheckedRuntimeIds].map((runtimeId) => this.connections.recheckRuntime(runtimeId)));
+    await Promise.allSettled(Object.keys(input.runtimeExecutablePaths ?? {}).map((runtimeId) => this.connections.recheckRuntime(runtimeId)));
     await this.initializeEnabledRuntimes(newlyEnabledRuntimeIds);
     if (affectsRuntimeAvailability || runtimeConfigurationChanged) {
       this.events.emit({
@@ -2398,8 +2408,8 @@ export class TaskManagerService {
     });
   }
 
-  listDesigns(): Promise<DesignListItem[]> {
-    return this.store.listDesigns();
+  listDesigns(input: { query?: string } = {}): Promise<DesignListItem[]> {
+    return this.store.listDesigns(input.query);
   }
 
   async getDesign(designId: string): Promise<DesignDetailSnapshot> {
@@ -2916,6 +2926,14 @@ export class TaskManagerService {
         this.emitDesignUpdate(input.designId, { reason: 'archived' });
         return this.getDesign(input.designId);
       });
+    });
+  }
+
+  reopenDesign(input: ArchiveDesignRequest): Promise<DesignDetailSnapshot> {
+    return this.withTaskAction(input.designId, 'Design archive', async () => {
+      await this.store.reopenDesign(input.designId);
+      this.emitDesignUpdate(input.designId, { reason: 'reopened' });
+      return this.getDesign(input.designId);
     });
   }
 
@@ -3561,6 +3579,10 @@ export class TaskManagerService {
     });
   }
 
+  countChatsEndingWith(input: ChatRequest): Promise<number> {
+    return this.chats.endsWith(input);
+  }
+
   readChatWaits(input: ChatRequest): Promise<Record<string, ChatWaitCause>> {
     return this.chats.waitCauses(input.taskId, input.chatId);
   }
@@ -3590,14 +3612,18 @@ export class TaskManagerService {
     return typeof diff === 'string' ? { diff } : {};
   }
 
-  /** What `/` offers: the app's own command, and those of the agent the chat is with. */
+  /** What `/` offers: the app's own commands, and those of the agent the chat is with. */
   async listChatCommands(input: ChatRequest): Promise<ChatCommand[]> {
     const chatId = input.chatId ?? input.taskId;
     const [task, chat] = await Promise.all([this.requireTask(input.taskId), this.store.getChat(input.taskId, chatId)]);
     const sessionId = chat?.sessionId ?? task.currentAgentSessionId;
     const session = sessionId ? (await this.store.getTaskDetail(task.id)).agentSessions.find((candidate) => candidate.id === sessionId) : undefined;
     const theirs = session ? await this.agents.listCommands(session).catch(() => []) : [];
-    return [{ name: 'clear', description: 'The next message starts without the earlier words', own: true }, ...theirs.filter((command) => command.name !== 'clear')];
+    const own: ChatCommand[] = [
+      ...(chatId === input.taskId ? [{ name: 'side', description: 'Side chat', own: true as const }, { name: 'back', description: 'Change an earlier message', own: true as const }] : []),
+      { name: 'clear', description: 'Start the next message fresh', own: true }
+    ];
+    return [...own, ...theirs.filter((command) => !own.some((known) => known.name === command.name))];
   }
 
   /** Files of the chat's folder by a part of their path, the closest first. */
@@ -3608,8 +3634,16 @@ export class TaskManagerService {
     return searchRepositoryFiles(folder, String(input.query ?? ''));
   }
 
-  listChats(input: { query?: string; limit?: number }): Promise<ChatListEntry[]> {
+  listChats(input: { query?: string }): Promise<ChatListEntry[]> {
     return this.chatLinks.list(input);
+  }
+
+  async arrangeChats(input: ArrangeChatsRequest): Promise<void> {
+    return this.withControlAction(async () => {
+      await this.store.arrangeChats(input);
+      const at = new Date().toISOString();
+      for (const taskId of input.taskIds) this.events.emit({ type: 'chat.updated', taskId, payload: { chatId: taskId }, at });
+    });
   }
 
   async renameTask(input: { taskId: string; title: string }): Promise<void> {
@@ -5684,7 +5718,7 @@ export class TaskManagerService {
         if (blockedReason) throw new UserFacingError(blockedReason);
 
         if (input.removeWorktree && snapshot.worktrees.some(
-          (worktree) => worktree.taskId === task.id && worktree.ownership === 'EXTERNAL'
+          (worktree) => worktree.taskId === task.id && worktree.ownership === 'EXTERNAL' && worktree.status !== 'REMOVED'
         )) {
           throw new UserFacingError('An external checkout cannot be removed. Delete only the Task Monki task.');
         }
@@ -5707,7 +5741,7 @@ export class TaskManagerService {
         let removedWorktree = false;
         if (input.removeWorktree) {
           const worktrees = snapshot.worktrees.filter(
-            (worktree) => worktree.taskId === task.id
+            (worktree) => worktree.taskId === task.id && worktree.ownership === 'MANAGED'
           );
           for (const worktree of worktrees) {
             const repository = await this.requireAvailableRepository(
@@ -7177,7 +7211,6 @@ async function validFolder(folderPath: string): Promise<RepositoryPreflight> {
   return preflight;
 }
 
-/** What holds the waiting messages of a chat whose turn ended badly. */
 /** "Rounding (branch)", then "Rounding (branch 2)": each branch has a name of its own. */
 function branchTitle(title: string, taken: readonly string[]): string {
   const stem = title.replace(/ \(branch(?: \d+)?\)$/u, '');
@@ -7187,6 +7220,7 @@ function branchTitle(title: string, taken: readonly string[]): string {
   }
 }
 
+/** What holds the waiting messages of a chat whose turn ended badly. */
 function chatPauseAfter(run: RunRecord): Omit<ChatPause, 'at'> {
   const failure = turnFailure(run);
   const words = failure?.detail ? { detail: failure.detail } : {};

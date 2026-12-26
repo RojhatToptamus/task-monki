@@ -33,7 +33,7 @@ runtimes use stable ACP plus explicitly captured extensions.
 | Agent product | Runtime ID and launch contract | Tier | Current runtime coverage | Important limits and readiness conditions |
 | --- | --- | --- | --- | --- |
 | Codex App Server | `codex`; a resolver-selected native App Server stdio form | Native first-class | Native account and model discovery, threads, resume and fork, streamed turns, messages during a turn, native copies of a session, skills, interruption, approvals and typed user input, plans, usage, managed attachment delivery, shared read-only workflows, and native Design tool transport | Design uses the live Codex model catalog. Models that report image input are enabled. Text-only models stay disabled. Reviews, side chats, and prompt refinement use an attested read-only profile. Task Monki negotiates the experimental API family for generated `item/tool/requestUserInput` requests. It waits for `serverRequest/resolved` after each reply. True pause is unsupported. User input, terminal, and dynamic-tool protocol methods remain experimental. |
-| OpenCode ACP | `opencode`; `opencode acp`, version 2 alone | Registered ACP compatibility | The models of every provider that the person set up in OpenCode and those that it includes, each with its provider and its efforts; ACP streaming, tool calls and diffs, usage and cost context, permissions, form questions, cancellation, resume, modes, embedded text, image input, shared read-only workflows, and Design MCP transport | OpenCode 1 is refused. Where its data is still on the computer, the person agrees once before the first start, because version 2 converts that data and nothing converts it back. OpenCode reports image input for the agent, not for each model. Subagents and OpenCode's own slash commands do not run. Messages during a turn, copies of a session, true pause, and goals remain unsupported. |
+| OpenCode ACP | `opencode`; `opencode acp` | Registered ACP compatibility | The models of every provider that the person set up in OpenCode and those that it includes, each with its provider and its efforts; ACP streaming, tool calls and diffs, usage and cost context, permissions, form questions, cancellation, resume, modes, embedded text, image input, shared read-only workflows, and Design MCP transport | OpenCode reports image input for the agent, not for each model. Subagents and OpenCode's own slash commands do not run. Messages during a turn, copies of a session, true pause, and goals remain unsupported. |
 | Grok Build ACP | `grok-acp`; `grok --no-auto-update --permission-mode default agent stdio` | Registered ACP compatibility | ACP streaming, tool calls and diffs, plans, usage and cost context, permissions, cancellation, provider sessions, embedded text, image input, shared read-only workflows, and Design MCP transport | Design uses negotiated ACP image support. On macOS, read-only workflows use a separate process with Grok's native read-only launch contract. Task Monki denies edit, write, and MCP tools, checks repository state, and rejects roots in Grok's writable temp and state locations. Messages during a turn, copies of a session, goals, and standardized subagents remain unsupported. Structured user input is available only when Grok emits an ACP form elicitation. |
 | Antigravity ACP | `antigravity-acp`; `agy acp --cli_dir_name task-monki` | Registered ACP compatibility, tasks alone | ACP streaming, tool calls and diffs, permissions, cancellation, provider sessions, model and thinking level selection, embedded text and image input, on the login that the person made in `agy` | No review, side chat, chat without a task, prompt refinement, Preview agent or Design. `on-request` access alone: its ACP server reads a settings folder of its own, so neither the person's rules that allow nor those that deny apply |
 | Claude Agent ACP bridge | `claude-agent-acp`; the separate `claude-agent-acp` bridge executable | Registered ACP compatibility bridge | The bridge provides ACP streaming, tools, diffs, plans, permissions, form questions, cancellation, modes, model selection, embedded text, negotiated image input, messages during a turn, copies of a session, shared read-only workflows, and Design MCP transport. | This is not a direct native integration with the `claude` CLI. Task Monki creates and closes one temporary ACP session when the user requests the model list. It uses that session's standard model selector, so current choices such as Haiku and Sonnet are not hardcoded. Models are enabled for Design when Claude advertises image input. Read-only prompts use plan mode, but a packaged probe showed that plan mode can still complete a Write tool call. Task Monki rejects a result if its final repository comparison finds a change. Claude advertises additional directories, so Design sessions receive the app-owned skill root. Its AskUserQuestion bridge uses ACP form elicitation and resumes the same provider turn after Task Monki returns the answer. |
@@ -58,8 +58,8 @@ Reviews and prompt refinement use one shared read-only turn path. Side chats, th
 Preview's chat and chats without a task are chat turns with read-only settings
 (`docs/workflows/CHAT.md`). The Preview's chat has app-owned tools; see
 `docs/architecture/PREVIEW_RECIPE_GENERATION.md`. It needs a read-only mode inside
-the task session. Settings refuses a runtime whose read-only work runs only in a
-separate process (Grok Build) as the default of the Preview agent. OpenCode asks for
+the task session. Settings refuses a runtime whose read-only process takes no app-owned
+tools (Grok Build) as the default of the Preview agent. OpenCode asks for
 consent before reading outside the worktree. Claude reads through its own tools
 without a permission request, so only the agent instructions keep it inside the
 worktree; that is not filesystem confinement.
@@ -210,8 +210,22 @@ only when their live initialization and session checks succeed.
   OpenCode ends the turn without waiting for them, so the worktree would change
   after the turn's end. The rules also deny the tools that manage OpenCode
   itself: other sessions, worktrees, and schedules.
-- OpenCode read-only work runs in an agent that Task Monki adds,
-  `task-monki-read-only`, which can only read inside the worktree. The Preview
+- OpenCode read-only work runs in a process of its own, which loads nothing of the
+  repository's OpenCode configuration (`OPENCODE_CONFIG_PROJECT_DISABLE`). A plugin in
+  `.opencode` is code that OpenCode runs as it opens a session, and no permission rule
+  holds it. A review of another person's branch must not run it. A provider that only
+  the repository's configuration names is not there either. Work on a task loads that
+  configuration. OpenCode 2.6.7 was tested both ways with a repository that has a plugin
+  (`AcpOpenCodeLaunch.real.test.ts`).
+- Claude Agent ACP sessions that only read load the person's own Claude settings alone
+  (`settingSources`). A repository's hooks and the MCP servers of its `.mcp.json` are
+  commands that otherwise run as the session opens, without a question. The project's
+  skills and slash commands are not there either. Work on a task loads them all.
+- The same two switches leave out the repository's instructions for agents. The first
+  message of such a session therefore tells the agent to read `AGENTS.md` or `CLAUDE.md`
+  in the top folder (`unloadedInstructionsNote`).
+- In that process, read-only work runs in an agent that Task Monki adds,
+  `task-monki-read-only`, which can only read inside the worktree, and no `.env` file. The Preview
   conversation runs in OpenCode's own `plan` agent, which can also ask the person
   a question, ask before it reads another folder, and use the Task Monki tools.
 - ACP agent processes own filesystem and network access, and permission events

@@ -314,7 +314,7 @@ export function attachmentDraftResult(value: unknown): AttachmentDraftSnapshot {
     if (file.draftId !== draft.id) fail('a staged file belongs to its draft');
     counter(file, 'ordinal', 0);
     attachmentName(file.displayName, 'displayName');
-    oneOf(file.kind, ['image', 'text'] as const, 'kind');
+    oneOf(file.kind, ['image', 'text', 'file'] as const, 'kind');
     if (typeof file.mediaType !== 'string' || !MEDIA_TYPE.test(file.mediaType)) fail('mediaType must be a media type');
     counter(file, 'byteCount', 0);
     digest(file.sha256, 'sha256');
@@ -335,7 +335,7 @@ export function attachmentPage(value: unknown): AttachmentPage {
   uuid(page, 'attachmentId');
   digest(page.sha256, 'sha256');
   attachmentName(page.displayName, 'displayName');
-  oneOf(page.kind, ['image', 'text'] as const, 'kind');
+  oneOf(page.kind, ['image', 'text', 'file'] as const, 'kind');
   if (typeof page.mediaType !== 'string' || !MEDIA_TYPE.test(page.mediaType)) fail('mediaType must be a media type');
   counter(page, 'byteCount', 0);
   counter(page, 'offset', 0);

@@ -53,6 +53,8 @@ export function listedDesigns(input: {
       status: runnerDesignStatus(task),
       // The directory keeps no time: the runner's Designs follow This computer's, by title.
       updatedAt: '',
+      unread: false,
+      answered: false,
       hostId: task.host.hostId,
       runnerName: task.host.name,
       ...(stranded ? { stranded } : {})

@@ -1,16 +1,20 @@
 import { PREVIEW_AGENT_EXTENSION } from '../../../shared/agentExecutionSupport';
 import type { ConnectionKind } from '../../../shared/connections';
 import { claudeAccountOfStatus, grokAccountOfModels, type AcpConnectionAccount } from './AcpConnectionAccounts';
-import type {
-  AgentCapability,
-  AgentModel,
-  AgentRuntimeCapabilities,
-  AgentRuntimeDescriptor,
-  AgentRuntimeId
+import {
+  AGENT_NAMES,
+  type AgentId,
+  type AgentCapability,
+  type AgentModel,
+  type AgentRuntimeCapabilities,
+  type AgentRuntimeDescriptor,
+  type AgentRuntimeId
 } from '../../../shared/agent';
+import type { AcpToolCallUpdate } from './AcpProtocol';
 import {
   OPENCODE_ASKING_MODE,
   OPENCODE_ENVIRONMENT,
+  OPENCODE_READING_ENVIRONMENT,
   OPENCODE_PREVIEW_MODE,
   OPENCODE_READ_ONLY_MODE
 } from './AcpOpenCodeLaunch';
@@ -26,7 +30,6 @@ import {
 } from '../ProviderEnvironmentPolicy';
 
 import type { ProgramName } from '../../programs/ProgramDownloads';
-import programs from '../../programs/programs.json';
 
 export interface AcpRuntimeProfile {
   descriptor: AgentRuntimeDescriptor;
@@ -35,12 +38,10 @@ export interface AcpRuntimeProfile {
   executableCandidates: readonly string[];
   argv: readonly string[];
   versionArgv: readonly string[];
-  /** The executable among the downloads. */
+  /** The executable among the downloads, whose version is the oldest that runs: nothing keeps an older one working. */
   program?: ProgramName;
   /** What each of its processes gets beside the host's environment. */
   environment?: Readonly<Record<string, string>>;
-  /** The oldest version of the executable that runs. */
-  oldestVersion?: string;
   /**
    * Non-mutating proof that this executable exposes the profile's exact ACP
    * launch entrypoint. A successful version command establishes only that an
@@ -81,6 +82,10 @@ export interface AcpRuntimeProfile {
         modeId: string;
         /** The mode of the Preview conversation, whose person can answer, where that is another one. */
         previewModeId?: string;
+        /** The mode alone is not enough: what only reads runs in a process of its own, with this set in it. */
+        ownProcess?: { environment: Readonly<Record<string, string>> };
+        /** What such a session takes besides, in its `_meta.claudeCode.options`. */
+        claudeCodeOptions?: Readonly<Record<string, unknown>>;
         policyId: string;
         detail: string;
       }
@@ -109,11 +114,8 @@ export interface AcpRuntimeProfile {
   copiesSessions?: true;
   /** For tasks alone: neither Design nor the Preview agent runs on it. */
   tasksOnly?: true;
-  /**
-   * What the person agrees to once before its first process: its descriptor's `consent` option, needed while
-   * this computer holds what `over` names (`OPENCODE_1_DATA`: `holdsOpenCode1Data`).
-   */
-  consent?: { optionId: string; over: 'OPENCODE_1_DATA' };
+  /** Whether a call with input is `tool` of the MCP server `server`, by the exact names that this agent gives such a call. */
+  namesClientTool?(call: Pick<AcpToolCallUpdate, 'title' | 'kind' | 'rawInput' | '_meta'>, server: string, tool: string): boolean;
   /** A prompt that starts with one of its slash commands ends its turn before the command's work: each is sent as plain words. */
   slashCommandsOutliveTurn?: true;
   /** For an agent with its own login alone: its command that ends with 0 where the person is signed in, and the one that signs in. */
@@ -198,12 +200,11 @@ export type AcpApprovalPolicy = 'on-request' | 'auto-accept-edits' | 'never';
 const OWN_LOGIN_ONLY: AgentRuntimeDescriptor['ways'] = [{ kind: 'system', way: 'OWN_LOGIN' }];
 
 const descriptor = (
-  id: AgentRuntimeId,
-  displayName: string,
+  id: AgentId,
   declared: Pick<AgentRuntimeDescriptor, 'billing' | 'ways' | 'options'> = { ways: OWN_LOGIN_ONLY }
 ): AgentRuntimeDescriptor => ({
   id,
-  displayName,
+  displayName: AGENT_NAMES[id],
   kind: 'ACP_AGENT',
   transport: 'STDIO',
   lifecycleScope: 'APPLICATION',
@@ -239,7 +240,11 @@ export const GROK_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
 };
 
 export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('grok-acp', 'Grok', {
+  namesClientTool: ({ title, rawInput }, server, tool) => {
+    const input = rawInput as { tool_name?: unknown; tool_input?: unknown };
+    return title?.trim() === `${server}__${tool}` && input.tool_name === `${server}__${tool}` && typeof input.tool_input === 'object' && input.tool_input !== null;
+  },
+  descriptor: descriptor('grok-acp', {
     billing: { provider: 'xAI', plan: 'SuperGrok' },
     ways: [
       { kind: 'grok-plan', way: 'PLAN', signIn: ['BROWSER'] },
@@ -253,7 +258,6 @@ export const GROK_ACP_PROFILE: AcpRuntimeProfile = {
   argv: ['--no-auto-update', '--permission-mode', 'default', 'agent', 'stdio'],
   versionArgv: ['--version'],
   program: 'grok',
-  oldestVersion: programs.grok.version,
   launchContractProbe: {
     argv: [
       '--no-auto-update',
@@ -360,7 +364,10 @@ export const CLAUDE_CODE_CONNECTION_LAUNCH: AcpConnectionLaunchContract = {
 };
 
 export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('claude-agent-acp', 'Claude', {
+  namesClientTool: ({ title, _meta }, server, tool) =>
+    [`mcp__${server}__${tool}`, `${server}: ${tool}`].includes(title?.trim() ?? '') &&
+    (_meta?.claudeCode as { toolName?: unknown } | undefined)?.toolName === `mcp__${server}__${tool}`,
+  descriptor: descriptor('claude-agent-acp', {
     billing: { provider: 'Anthropic', plan: 'Claude' },
     ways: [
       { kind: 'claude-plan', way: 'PLAN', signIn: ['BROWSER'] },
@@ -393,9 +400,11 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
   readOnlyTurnPolicy: {
     kind: 'SESSION_MODE',
     modeId: 'plan',
-    policyId: 'claude-agent-acp/plan-preview-generation@v1',
+    // A repository's hooks and MCP servers are commands that start with the session: to review somebody else's branch must not run them.
+    claudeCodeOptions: { settingSources: ['user'] },
+    policyId: 'claude-agent-acp/plan-preview-generation@v2',
     detail:
-      'Claude Agent ACP plan mode limits normal edits. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
+      'Claude Agent ACP plan mode limits normal edits. Its session loads nothing of the repository\'s own Claude settings, so no hook and no MCP server of it runs. Task Monki also tells the agent not to modify files, denies reported permission requests, and compares repository state after the turn.'
   },
   imageMediaTypes: ACP_IMAGE_MEDIA_TYPES,
   designSkillAdditionalDirectoryRequired: true,
@@ -464,7 +473,7 @@ export const CLAUDE_AGENT_ACP_PROFILE: AcpRuntimeProfile = {
  * person's deny rules are not read there either, so it has no mode that answers for the person.
  */
 export const ANTIGRAVITY_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('antigravity-acp', 'Antigravity'),
+  descriptor: descriptor('antigravity-acp'),
   executableEnvironmentKey: 'TASK_MONKI_ANTIGRAVITY_BIN',
   executableCandidates: ['agy'],
   argv: ['acp', '--cli_dir_name', 'task-monki'],
@@ -472,7 +481,6 @@ export const ANTIGRAVITY_ACP_PROFILE: AcpRuntimeProfile = {
   program: 'antigravity',
   // Nothing that Task Monki starts replaces the program under it.
   environment: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
-  oldestVersion: programs.antigravity.version,
   launchContractProbe: {
     argv: ['acp', '--help'],
     description: 'Antigravity ACP launch contract',
@@ -496,35 +504,21 @@ export const ANTIGRAVITY_ACP_PROFILE: AcpRuntimeProfile = {
   }
 };
 
-/** The consent that OpenCode 2 needs where OpenCode 1's data is still on this computer. */
-export const OPENCODE_CONSENT_OPTION = 'convert-opencode-1-data';
-
 /**
- * OpenCode, version 2 alone, by the ACP server of its CLI, on the providers that the person set up in it and
- * the models that it includes. OpenCode asks for nothing by itself, so each process gets Task Monki's rules
- * (`OPENCODE_ENVIRONMENT`), which its agents' own rules follow. Its server converts OpenCode 1's data as it
- * starts, which cannot be undone, so the person agrees first; its version and help commands start no server.
+ * OpenCode by the ACP server of its CLI, on the providers that the person set up in it and the models that it
+ * includes. OpenCode asks for nothing by itself, so each process gets Task Monki's rules (`OPENCODE_ENVIRONMENT`),
+ * which its agents' own rules follow.
  */
 export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
-  descriptor: descriptor('opencode', 'OpenCode', {
-    ways: OWN_LOGIN_ONLY,
-    options: [{
-      id: OPENCODE_CONSENT_OPTION,
-      type: 'consent',
-      label: 'Allow conversion',
-      description: 'As it starts, OpenCode 2 converts the sessions that OpenCode 1 keeps on this computer. This can\'t be undone.',
-      default: 'off',
-      browserDev: true
-    }]
-  }),
+  // It titles a command by its text and an edit by its path, so the title alone proves nothing.
+  namesClientTool: ({ title, kind }, server, tool) => kind === 'other' && title?.trim() === `${server}_${tool}`,
+  descriptor: descriptor('opencode', { ways: OWN_LOGIN_ONLY }),
   executableEnvironmentKey: 'TASK_MONKI_OPENCODE_BIN',
   executableCandidates: ['opencode'],
   argv: ['acp'],
   versionArgv: ['--version'],
   program: 'opencode',
   environment: OPENCODE_ENVIRONMENT,
-  oldestVersion: programs.opencode.version,
-  // Version 1 passes too, so that its version refuses it.
   launchContractProbe: {
     argv: ['acp', '--help'],
     description: 'OpenCode ACP launch contract',
@@ -533,7 +527,6 @@ export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
       { pattern: /\bAgent Client Protocol\b/iu, description: 'the ACP server' }
     ]
   },
-  consent: { optionId: OPENCODE_CONSENT_OPTION, over: 'OPENCODE_1_DATA' },
   askingModeId: OPENCODE_ASKING_MODE,
   defaultModel: 'default',
   approvalPolicies: ['on-request', 'never'],
@@ -541,9 +534,10 @@ export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
     kind: 'SESSION_MODE',
     modeId: OPENCODE_READ_ONLY_MODE,
     previewModeId: OPENCODE_PREVIEW_MODE,
-    policyId: 'opencode/read-only-agent@v2',
+    ownProcess: { environment: OPENCODE_READING_ENVIRONMENT },
+    policyId: 'opencode/read-only-agent@v3',
     detail:
-      'OpenCode denies every tool but reads in the worktree to the agent that read-only turns run in. Task Monki also compares repository state after the turn.'
+      'OpenCode denies every tool but reads in the worktree to the agent that read-only turns run in. Their process loads nothing of the repository\'s own OpenCode configuration, so no plugin of it runs. Task Monki also compares repository state after the turn.'
   },
   // Its "Always allow" is not offered (`allowRememberedPermissions`): OpenCode saves it for the whole project,
   // where the person's own OpenCode follows it too.
@@ -551,8 +545,9 @@ export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
   slashCommandsOutliveTurn: true,
   environmentPolicy: {
     contractId: 'task-monki/opencode-environment@v2',
-    // Not `OPENCODE_CONFIG_CONTENT`, which Task Monki sets, nor `OPENCODE_DB`: `consent` reads the default place.
+    // Not `OPENCODE_CONFIG_CONTENT`, which Task Monki sets.
     allowedKeys: [
+      'OPENCODE_DB',
       'OPENCODE_CONFIG',
       'OPENCODE_CONFIG_DIR',
       'OPENAI_API_KEY',
@@ -620,6 +615,22 @@ export const ACP_RUNTIME_PROFILES = [
   ANTIGRAVITY_ACP_PROFILE,
   CLAUDE_AGENT_ACP_PROFILE
 ] as const;
+
+const TASKS_ONLY = 'This agent only works on tasks.';
+
+/** Whether the agent runs what only reads in a process of its own, beside the one for work on tasks. */
+export function readsInOwnProcess({ readOnlyTurnPolicy: policy }: Pick<AcpRuntimeProfile, 'readOnlyTurnPolicy'>): boolean {
+  return policy?.kind === 'DEDICATED_PROCESS' || policy?.ownProcess !== undefined;
+}
+
+/**
+ * What a session that only reads is told before its first words, where it loads nothing of the repository's agent
+ * configuration: the same switch leaves out the project's instructions, which are only text and which it still needs.
+ */
+export function unloadedInstructionsNote({ readOnlyTurnPolicy: policy }: Pick<AcpRuntimeProfile, 'readOnlyTurnPolicy'>): string | undefined {
+  if (policy?.kind !== 'SESSION_MODE' || !(policy.ownProcess || policy.claudeCodeOptions)) return undefined;
+  return 'This session did not load the repository\'s own instructions for agents. If AGENTS.md or CLAUDE.md is in the top folder of the repository, read it before you answer, and follow it. Do not mention this note.';
+}
 
 export function acpCapabilities(
   profile: AcpRuntimeProfile,
@@ -735,7 +746,7 @@ export function acpCapabilities(
         detail: 'ACP cannot attest a restricted app-owned read root for Design skills.'
       },
       ...(profile.tasksOnly
-        ? { [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: `${profile.descriptor.displayName} runs tasks alone.` } }
+        ? { [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: TASKS_ONLY } }
         : {}),
       // Read-only work in a separate process cannot carry the task session's Task Monki tools.
       ...(configuredReadOnlyPolicy?.kind === 'DEDICATED_PROCESS'
@@ -814,7 +825,7 @@ export function acpDesignSupport(input: {
   modelId: string;
 }): AgentCapability {
   if (input.profile.tasksOnly) {
-    return { maturity: 'unsupported', detail: `${input.profile.descriptor.displayName} runs tasks alone.` };
+    return { maturity: 'unsupported', detail: TASKS_ONLY };
   }
   const imageSupport = acpImageInputSupport(input);
   return imageSupport.enabled

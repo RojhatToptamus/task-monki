@@ -1,4 +1,4 @@
-import type { AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId } from './agent';
+import type { AgentCommandApprovalRequest, AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId, InteractionRequestRecord } from './agent';
 import type { PersonActor } from './collab/actor';
 import type { ReviewRequestRecord } from './reviewRounds';
 
@@ -85,9 +85,13 @@ export interface Chat {
   askedBy?: ChatSender;
   pause?: ChatPause;
   draft?: string;
+  /** What the unsent words point at. */
+  draftReferences?: ChatReference[];
   draftAttachmentId?: string;
   /** What the person has seen; a turn that ended after it is new. */
   readAt?: string;
+  /** Its place among the chats that the person keeps at the top of the list, from 1. */
+  pinned?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -175,8 +179,11 @@ export interface ChatMessage extends MessageAttachments {
   updatedAt: string;
 }
 
+/** Longer words are a file: an agent reads a file in parts, and a message only as a whole. */
 export const CHAT_MESSAGE_MAX_LENGTH = 200_000;
+/** Agents write to chats too, so a chat that nobody reads must not grow without end. */
 export const CHAT_WAITING_LIMIT = 50;
+/** Each stands as a block of text in the message. */
 export const CHAT_REFERENCE_LIMIT = 20;
 
 /** The main chat of a task that has stored nothing about it yet. */
@@ -212,7 +219,9 @@ export function isTurnUnderWay(status: AgentRunStatus): boolean {
 export type ChatBlocker =
   | { kind: 'REVIEW' }
   /** As many agents work as the person allows. */
-  | { kind: 'CAPACITY'; working: number };
+  | { kind: 'CAPACITY'; working: number }
+  /** A Design's application is not set up, or the page that its last turn made is not up yet. */
+  | { kind: 'DESIGN'; waitsFor: 'SETUP' | 'PREVIEW' };
 
 export interface ChatSituation {
   /** This chat's messages, in order. */
@@ -368,6 +377,7 @@ export interface UpdateChatRequest extends ChatRequest {
   /** Begins the side chat where the host does not have it, for what it keeps: unsent words or files, a choice of agent. */
   side?: 'SIDE' | 'PREVIEW';
   draft?: string;
+  draftReferences?: ChatReference[];
   draftAttachmentId?: string | null;
   settings?: AgentExecutionSettings | null;
   title?: string;
@@ -380,8 +390,11 @@ export interface UpdateChatRequest extends ChatRequest {
 export interface GoingBackPreview {
   /** The person's messages from that one on. */
   messages: number;
-  /** Files that differ from what they were before that message; `own`: changed since the agent's last turn ended. */
-  files: Array<{ path: string; own: boolean }>;
+  /**
+   * Files that differ from what they were before that message. `own`: changed since the agent's last turn ended.
+   * `kept`: it stays as it is, because no version holds what stands there now, such as a file that Git ignores.
+   */
+  files: Array<{ path: string; own: boolean; kept?: true }>;
 }
 
 /** Sends changed words from the place of an old message. What stood from there on becomes an older version. */
@@ -393,6 +406,8 @@ export interface GoBackInChatRequest {
   text: string;
   /** Puts the files back to what they were before that message. */
   restoreFiles?: boolean;
+  /** New files that go with it, beside those the old message had. */
+  attachmentDraftId?: string;
 }
 
 export interface ReturnToChatVersionRequest {
@@ -428,18 +443,55 @@ export interface ChatListEntry {
   repositoryId: string;
   /** A chat of a task on the board, or one without a task. */
   kind: 'TASK' | 'TALK';
-  state: 'NEEDS_PERSON' | 'WORKING' | 'QUIET';
-  /** What it waits for, in the words of the list. */
-  needs?: 'QUESTION' | 'PERMISSION' | 'FAILED' | 'WAITING' | 'YES';
+  /** WAITING: a message waits for something that comes by itself, such as a free place. */
+  state: 'NEEDS_PERSON' | 'WORKING' | 'WAITING' | 'QUIET';
+  /** What the person is asked for. HELD: a message goes out only after the person resumes the chat. */
+  needs?: 'QUESTION' | 'COMMAND' | 'FILES' | 'PERMISSION' | 'FAILED' | 'HELD' | 'YES';
+  /** The command that it asks to run. */
+  command?: string;
+  /** Why its messages are held. */
+  held?: ChatPauseCause;
+  /** The last turn did not finish, and nobody stopped it. */
+  failed?: true;
   /** Something ended here since the person looked. */
   unread: boolean;
+  /** An agent answered here, so the chat can be marked as unread. */
+  answered: boolean;
+  /** Its place among the pinned ones, from 1. */
+  pinned?: number;
+  archived?: true;
+  /** It has a folder of its own on this computer, made by Task Monki. */
+  worktree?: true;
   /** The last change that a person would notice. */
   at: string;
   /** When the turn under way began. */
   since?: string;
   sides: Array<{ chatId: string; title: string; state: ChatListEntry['state']; unread: boolean }>;
-  /** The words that a search found. */
-  match?: string;
+  /** Where a search found the words, when not in the name. */
+  match?: { in: 'WORDS' | 'BRANCH' | 'REPOSITORY'; text: string };
+}
+
+const COMMAND_SHOWN = 200;
+
+/** What a request asks the person for, as the list says it. */
+export function askedFor(request: Pick<InteractionRequestRecord, 'type' | 'request'>): Pick<ChatListEntry, 'needs' | 'command'> {
+  switch (request.type) {
+    case 'COMMAND_APPROVAL': {
+      const { command } = request.request as AgentCommandApprovalRequest;
+      return command ? { needs: 'COMMAND', command: command.slice(0, COMMAND_SHOWN) } : { needs: 'PERMISSION' };
+    }
+    case 'FILE_CHANGE_APPROVAL': return { needs: 'FILES' };
+    case 'PERMISSION_APPROVAL': return { needs: 'PERMISSION' };
+    default: return { needs: 'QUESTION' };
+  }
+}
+
+/** Pins chats, or takes them off. Designs are pinned the same way. */
+export interface ArrangeChatsRequest {
+  taskIds: string[];
+  pinned: boolean;
+  /** The pinned chat that they stand before; absent, they stand last. */
+  before?: string;
 }
 
 /** The most messages that agents may send or ask each other after one message of the person. */

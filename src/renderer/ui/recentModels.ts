@@ -1,4 +1,4 @@
-import type { ModelChoice } from '../../model/chat/chatAgents';
+import type { ModelChoice } from '../model/chat/chatAgents';
 
 const KEY = 'tm-recent-models';
 const KEPT = 8;

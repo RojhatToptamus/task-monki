@@ -46,7 +46,7 @@ Open the agent's row on the first screen or in **Settings › Agents**, and choo
 - an **API key**, which you paste and save. Claude does not offer this on Linux;
 - the login of your own program, for example **Codex on this computer**.
 
-OpenCode has no such choice. It uses the models that it includes and the providers that you set up in it. Task Monki runs OpenCode 2. If you used OpenCode 1 on this computer, OpenCode 2 converts its sessions as it starts, which cannot be undone. The agent's row asks you first, and nothing starts until you select **Allow conversion**.
+OpenCode has no such choice. It uses the models that it includes and the providers that you set up in it.
 
 Antigravity has no such choice either. You sign in with the command that its row shows, then select **Recheck**.
 

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Paperclip } from 'lucide-react';
-import { ATTACHMENT_FILE_INPUT_ACCEPT } from '../../shared/attachments';
+import { Icon } from './Icon';
 import type { TaskAttachmentController } from './useTaskAttachments';
 import { AttachmentChip } from './AttachmentChip';
 import { Tooltip } from './Tooltip';
@@ -74,7 +73,6 @@ export function AttachmentComposerShell({
               className="task-attachment-input"
               type="file"
               multiple
-              accept={ATTACHMENT_FILE_INPUT_ACCEPT}
               disabled={attachments.interactionBlocked}
               tabIndex={-1}
               aria-hidden="true"
@@ -91,7 +89,7 @@ export function AttachmentComposerShell({
                   else attachments.inputRef.current?.click();
                 }}
               >
-                <PaperclipIcon />
+                <Icon name="plus" />
               </button>
             </Tooltip>
           </> : null}
@@ -102,14 +100,10 @@ export function AttachmentComposerShell({
       </div>
       {attachments?.isDragging ? (
         <div className="task-attachment-drop" aria-hidden="true">
-          <PaperclipIcon />
-          <span>Drop to attach</span>
+          <Icon name="plus" />
+          <span>Drop to add</span>
         </div>
       ) : null}
     </div>
   );
-}
-
-export function PaperclipIcon() {
-  return <Paperclip aria-hidden="true" size={16} />;
 }

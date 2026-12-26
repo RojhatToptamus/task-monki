@@ -10,6 +10,7 @@ import type {
   SqlValue
 } from './AppDatabase';
 import type { ManagedFileStore } from './ManagedFileStore';
+import { sameRecord } from './sameRecord';
 
 type RuntimeCollectionKey = Exclude<
   keyof AgentRuntimeStoreState,
@@ -470,7 +471,7 @@ export class AgentRuntimeStateMapper {
     const publishedStorageKeys: string[] = [];
     for (const artifact of next) {
       const prior = previousById.get(artifact.id);
-      if (prior && json(prior) === json(artifact)) continue;
+      if (prior && sameRecord(prior, artifact)) continue;
       if (!prior || prior.storageKey !== artifact.storageKey) {
         publishedStorageKeys.push(artifact.storageKey);
       }
@@ -604,7 +605,7 @@ function upsertChanged(
   const previousById = new Map(previous.map((record) => [record.id, record]));
   for (const record of next) {
     const prior = previousById.get(record.id);
-    if (prior && json(prior) === json(record)) continue;
+    if (prior && sameRecord(prior, record)) continue;
     const values = indexedValues(codec, record, state);
     upsertRow(transaction, codec.table, values);
   }

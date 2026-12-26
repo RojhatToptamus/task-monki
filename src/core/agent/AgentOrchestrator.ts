@@ -1,5 +1,5 @@
 import type { ChatCommand } from '../../shared/chat';
-import { AGENT_CLOSED_REASON, TURN_LOST_EVENT } from '../../shared/turnFailure';
+import { AGENT_CLOSED_REASON, APP_CLOSED_REASON, ENDED_ELSEWHERE_REASON, TURN_LOST_EVENT } from '../../shared/turnFailure';
 import { HostError } from '../../shared/host/errors';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
@@ -40,7 +40,8 @@ import {
   AgentMutationAmbiguousError,
   AgentProviderSessionMissingError,
   AgentRuntimeDeliveryError,
-  type AgentRuntimeAdapter
+  type AgentRuntimeAdapter,
+  type ForkAgentSession
 } from './AgentRuntimeAdapter';
 import { redactCredentialText } from './AgentCredentialRedaction';
 import { AgentRuntimeRegistry } from './AgentRuntimeRegistry';
@@ -285,6 +286,9 @@ function taskExecutionContext(input: {
   };
 }
 
+/** Said on a turn whose agent the person ended there. */
+const YOU_ENDED = 'You ended the agent.';
+
 /** The host runs as many turns as the person allows; another waits for one to end. */
 export class TurnCapacityError extends UserFacingError {
   override readonly name = 'TurnCapacityError';
@@ -422,6 +426,10 @@ export interface StartOrchestratedReview {
 export class AgentOrchestrator implements AgentRuntimeCoordinator {
   private startQueue: Promise<void> = Promise.resolve();
   private persistedServerOwnershipReconciled = false;
+  /** Turns that an earlier start of the app left unfinished. */
+  private leftRunIds: ReadonlySet<string> = new Set();
+  /** Turns whose program the person ends now: their own chat's, and those that run in the same program. */
+  private readonly endedByPerson = new Map<string, 'HERE' | 'ELSEWHERE'>();
   private readonly interactions: AgentInteractionService;
   private readonly runtimes: AgentRuntimeRegistry;
   private readonly taskRuntime: TaskAgentRuntimeAccess;
@@ -501,8 +509,11 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
   private async endLostTurn(runId: string, reason?: string): Promise<void> {
     const run = await this.taskRuntime.getRun(runId);
     if (!run || !['RECOVERY_REQUIRED', 'LOST'].includes(run.status)) return;
+    const byPerson = this.endedByPerson.get(run.id);
+    this.endedByPerson.delete(run.id);
     if (run.status === 'RECOVERY_REQUIRED') {
-      const terminalReason = reason ?? run.terminalReason ?? AGENT_CLOSED_REASON;
+      if (byPerson === 'HERE') return this.resolveRecoveryRun(run, YOU_ENDED);
+      const terminalReason = byPerson ? ENDED_ELSEWHERE_REASON : this.leftRunIds.has(run.id) ? APP_CLOSED_REASON : reason ?? run.terminalReason ?? AGENT_CLOSED_REASON;
       const ended = await this.taskRuntime.applyTaskRuntimeEventIfRunStatus(
         createDomainEvent({
           type: 'AGENT_RUN_FAILED',
@@ -1713,6 +1724,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const firstStart = !this.persistedServerOwnershipReconciled;
     await this.reconcilePersistedServerOwnership();
     const persisted = await this.runtimeStore.snapshot();
+    if (firstStart) this.leftRunIds = new Set(persisted.runs.filter((run) => !isTerminalRuntimeRun(run.status)).map((run) => run.id));
     const abandonedTransientRunIds = firstStart
       ? persisted.runs.filter((run) => isTransientRuntimeOwner(run.owner) && !isTerminalRuntimeRun(run.status)).map((run) => run.id)
       : [];
@@ -2246,7 +2258,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         runtimeId,
         role,
         requestedSettings: settings,
-        ...(copied ? { forkedFromSessionId: copied.id } : {}),
         ...(input.standingRules ? { standingRules: input.standingRules } : {}),
         executionContext: taskExecutionContext({
           sessionId,
@@ -2263,7 +2274,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       });
       await this.store.recordAgentSessionCreated(session);
       if (input.copyOf) {
-        const forked = copied ? await adapter.forkSession!({
+        const forked = copied ? await this.copySession(adapter, {
           sourceSession: { localSessionId: copied.id, providerSessionId: copied.providerSessionId },
           localSessionId: session.id,
           settings,
@@ -2779,10 +2790,34 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     const session = await this.requireSession(run.sessionId);
     const adapter = this.runtimes.require(session.runtimeId);
     if (!adapter.endSessionProcess) throw new UserFacingError('This agent cannot be ended here.');
-    await adapter.endSessionProcess({ localSessionId: session.id, ...(session.providerSessionId ? { providerSessionId: session.providerSessionId } : {}) });
-    const after = await this.taskRuntime.getRun(runId);
-    // Its program is gone, so nothing of the turn goes on: the person ended it.
-    if (after?.status === 'RECOVERY_REQUIRED') await this.resolveRecoveryRun(after, 'You ended the agent.');
+    // Known before the program goes, so its loss is never taken for one that nobody wanted.
+    const others = await this.turnsBeside(run);
+    this.endedByPerson.set(run.id, 'HERE');
+    for (const other of others) this.endedByPerson.set(other.id, 'ELSEWHERE');
+    try {
+      await adapter.endSessionProcess({ localSessionId: session.id, ...(session.providerSessionId ? { providerSessionId: session.providerSessionId } : {}) });
+      await this.lostTurnWork;
+      const after = await this.taskRuntime.getRun(runId);
+      // Its program is gone, so nothing of the turn goes on.
+      if (after?.status === 'RECOVERY_REQUIRED') await this.resolveRecoveryRun(after, YOU_ENDED);
+    } catch (error) {
+      for (const ended of [run, ...others]) this.endedByPerson.delete(ended.id);
+      throw error;
+    }
+  }
+
+  /** How many other chats end with the program of this turn. */
+  async chatsBeside(runId: string): Promise<number> {
+    const run = await this.taskRuntime.getRun(runId);
+    const others = run && !isTerminalRuntimeRun(run.status) ? await this.turnsBeside(run) : [];
+    return new Set(others.map((other) => other.chatId ?? other.taskId)).size;
+  }
+
+  private async turnsBeside(run: RunRecord): Promise<RunRecord[]> {
+    if (!run.serverInstanceId) return [];
+    const chat = run.chatId ?? run.taskId;
+    return (await this.taskRuntime.snapshot()).runs.filter((other) =>
+      other.serverInstanceId === run.serverInstanceId && ACTIVE_RUN_STATUSES.includes(other.status) && (other.chatId ?? other.taskId) !== chat);
   }
 
   async respondToInteraction(
@@ -3002,7 +3037,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       requestedSettings: input.settings,
       ...(input.input.standingRules ? { standingRules: input.input.standingRules } : {}),
       parentSessionId: input.sourceSession.id,
-      ...(forks ? { forkedFromSessionId: input.sourceSession.id } : {}),
       executionContext: taskExecutionContext({
         sessionId: replacementSessionId,
         operationId: replacementSessionOperation,
@@ -3019,7 +3053,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     });
     await this.store.recordAgentSessionCreated(replacementSession);
     // The agent's own copy keeps its memory, so only a session without one gets the chat's story.
-    const copied = forks ? await input.adapter.forkSession!({
+    const copied = forks ? await this.copySession(input.adapter, {
       sourceSession: {
         localSessionId: input.sourceSession.id,
         providerSessionId: input.sourceSession.providerSessionId!
@@ -3475,6 +3509,12 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       },
       at: new Date().toISOString()
     });
+  }
+
+  /** The agent's own copy of a session. It is stored as one once it exists: without it, the session starts from the chat's story. */
+  private async copySession(adapter: AgentRuntimeAdapter, input: ForkAgentSession): Promise<AgentSessionRecord> {
+    const copy = await adapter.forkSession!(input);
+    return this.taskRuntime.updateAgentSession(copy.id, { forkedFromSessionId: input.sourceSession.localSessionId, relationshipState: 'RESOLVED' }, `session-copied:${copy.id}`);
   }
 
   private async resolveRecoveryRun(run: RunRecord, terminalReason: string): Promise<void> {

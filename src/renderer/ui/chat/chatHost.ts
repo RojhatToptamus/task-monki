@@ -1,18 +1,17 @@
-import type { AgentInteractionDecision, AgentModel, AgentRuntimeState, InteractionRequestRecord } from '../../../shared/contracts';
+import type { AgentInteractionDecision, InteractionRequestRecord } from '../../../shared/contracts';
 import type { AttachmentContent } from '../../../shared/attachments';
-import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
-import type { ConnectionSummary } from '../../../shared/connections';
 import type { ChatCommand, ChatMessage, ChatRequest, ChatWaitCause, EditChatMessageRequest, GoingBackPreview, SendChatMessageRequest, UpdateChatRequest } from '../../../shared/chat';
-import type { ActiveConnections } from '../../model/connections';
 import type { FileReference } from '../../model/chat/markdownLinks';
+import type { ModelAgents } from '../ModelMenu';
 import type { AttachmentStaging } from '../useTaskAttachments';
+import type { WritingPlace } from './writing';
 
 type Of<T> = Omit<T, 'taskId'>;
 
 /** What a person who may write in the chats of a task does there, on whichever host the task lives. */
 export interface ChatWriting {
-  /** Resolves once the host stored the message. */
-  send(input: Of<SendChatMessageRequest>): Promise<void>;
+  /** Resolves once the host stored the message. `designReferenceIds`: the pictures of a Design that go with it. */
+  send(input: Of<SendChatMessageRequest> & { designReferenceIds?: string[] }): Promise<void>;
   /** Without words, takes the message back. */
   edit(input: Of<EditChatMessageRequest>): Promise<void>;
   hold(input: { id: string; editing: boolean }): Promise<void>;
@@ -30,7 +29,9 @@ export interface ChatWriting {
   /** Files for the next message; absent where none can be given. */
   files?: AttachmentStaging & {
     readClipboardImage?(): Promise<import('../../../shared/attachments').ClipboardAttachmentImage | undefined>;
-    readDraft(attachmentId: string, draftId: string | undefined): Promise<AttachmentContent>;
+    readDraft(attachmentId: string, draftId: string): Promise<AttachmentContent>;
+    /** Side chats take files too. */
+    inSideChats?: true;
   };
 }
 
@@ -40,21 +41,16 @@ export type GoingBack = GoingBackPreview;
 export interface ChatVersions {
   preview(messageId: string): Promise<GoingBack>;
   /** Sends the changed words from that place on; what stood after goes to an older version. */
-  goBack(input: { messageId: string; id: string; text: string; restoreFiles: boolean }): Promise<void>;
+  goBack(input: { messageId: string; id: string; text: string; restoreFiles: boolean; attachmentDraftId?: string }): Promise<void>;
+  /** New files can go with the changed words. */
+  takesFiles?: true;
   returnTo(version: string): Promise<void>;
   /** A new task from the files and the words of a turn; absent where a task of its own cannot be made here. */
   branch?(runId: string): Promise<void>;
 }
 
 /** The agents and models a message can go to. */
-export interface ChatAgents {
-  models: AgentModel[];
-  runtimes: AgentRuntimeState[];
-  connections?: readonly ConnectionSummary[];
-  connectionCatalogs?: readonly ConnectionCatalog[];
-  activeConnections?: ActiveConnections;
-  discover?(runtimeId: string): Promise<void>;
-}
+export type ChatAgents = ModelAgents;
 
 /** The chats of one task as a page shows them: what the person can do, and what the page reads beside the task's records. */
 export interface ChatHost {
@@ -79,16 +75,21 @@ export interface ChatHost {
   mayChange?(message: ChatMessage): boolean;
   /** Whom a request waits for, where the reader may not answer: "Waiting for Dana Kim". */
   answersWith?: string;
-  /** The unsent words of a chat as the person left them, and keeping them. `side`: the kind of one that they can begin. */
-  draft(chatId: string, side?: 'SIDE' | 'PREVIEW'): { text: string; error?: string };
-  onDraft(chatId: string, text: string, side?: 'SIDE' | 'PREVIEW'): void;
+  /** Where the person writes in a chat, with what is not sent yet. `side`: the kind of one that they can begin. */
+  place(chatId: string, side?: 'SIDE' | 'PREVIEW'): WritingPlace;
   /** Shows another chat of this host, by its task. */
   openChat?(taskId: string): void;
   update(change: Of<UpdateChatRequest>): Promise<void>;
   removeChat(chatId: string): Promise<void>;
+  /** How many other chats end with the agent of this one. */
+  endsWith?(chat: Of<ChatRequest>): Promise<number>;
   /** Why messages wait for something this page cannot see, such as the agents of other tasks. */
   waits?(input: Of<ChatRequest>): Promise<Record<string, ChatWaitCause>>;
   readAttachment?(attachmentId: string): Promise<AttachmentContent>;
+  /** A file covers the page while it is looked at. */
+  onFileShown?(open: boolean): void;
+  /** Its host keeps every message as it was written: one that waits can only be taken back. */
+  fixedWords?: true;
   readArtifact?(artifactId: string): Promise<string>;
   /** One turn's diff by its trees. */
   readTurnDiff?(runId: string): Promise<string | undefined>;

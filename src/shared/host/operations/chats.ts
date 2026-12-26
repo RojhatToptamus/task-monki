@@ -1,6 +1,7 @@
 import { command, object, query } from './spec';
 import type { RemoteChatInput, RemoteChatMessageEditInput, RemoteChatMessageInput, RemoteChatMessageRefInput, RemoteChatPlaceInput, RemoteChatVersionInput, RemoteFileSearchInput, RemoteGoBackInput, RemoteRunInput, RemoteSideChatInput, RemoteSideMessageInput, RemoteStopChatInput, RemoteUpdateChatInput, TaskInput } from './remoteInputs';
 import type {
+  ArrangeChatsRequest,
   ChatCommand,
   ChatListEntry,
   ChatMessage,
@@ -74,6 +75,11 @@ export const CHATS_OPERATIONS = {
     parse: object('the request'),
     remote: { access: 'readCode', delivery: 'live' }
   }),
+  /** How many other chats end where the person ends the agent of this one: one program can run several. */
+  countChatsEndingWith: query<ChatRequest, number, RemoteChatInput>({
+    parse: object('the request'),
+    remote: { access: 'readCode' }
+  }),
   /** Why each waiting message of a chat waits now, by its id. */
   readChatWaits: query<ChatRequest, Record<string, ChatWaitCause>, RemoteChatInput>({
     parse: object('the request'),
@@ -115,8 +121,10 @@ export const CHATS_OPERATIONS = {
   }),
   /** A new task from one answer: its agent's memory until there, and the files as that turn left them. */
   branchChat: command<{ taskId: string; runId: string }, { taskId: string }>({ parse: object('the request') }),
-  /** Every chat of this host with its state; with a query, those whose words hold it. */
-  listChats: query<{ query?: string; limit?: number }, ChatListEntry[]>({ parse: object('the request') }),
+  /** Every chat of this host with its state, archived ones too; with a query, those whose name, words, branch or repository hold it. */
+  listChats: query<{ query?: string }, ChatListEntry[]>({ parse: object('the request') }),
+  /** The person's own order at the top of the list. */
+  arrangeChats: command<ArrangeChatsRequest, void>({ parse: object('the request') }),
   /** Starts a chat about a repository without a task. */
   startTalk: command<StartTalkRequest, { taskId: string }>({ parse: object('the request') }),
   /** Gives a chat without a task its own branch and files. */

@@ -1,7 +1,6 @@
-import { CircleArrowUp, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
 import { Tooltip } from './Tooltip';
-import { UiLucideIcon } from './UiIcons';
+import { Icon } from './Icon';
 
 export interface SoftwareUpdateNoticeProps {
   state: SoftwareUpdateState;
@@ -43,7 +42,7 @@ export function RailDownload({ label, progressLabel, percent }: { label: string;
   return (
     <Tooltip label={label} side="right">
       <div className="tm-rail__item tm-rail__update" data-tone="downloading" tabIndex={0} aria-label={label}>
-        <UiLucideIcon component={Download} />
+        <Icon name="update" size={18} />
         <span className="tm-rail__dot" aria-hidden="true" />
         <span className="tm-visually-hidden" role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} />
       </div>
@@ -105,8 +104,5 @@ export function buildSoftwareUpdateNotice(state: SoftwareUpdateState): {
 }
 
 function NoticeIcon({ tone }: { tone: 'available' | 'downloading' | 'ready' | 'failed' }) {
-  if (tone === 'ready') return <UiLucideIcon component={RefreshCw} />;
-  if (tone === 'failed') return <UiLucideIcon component={TriangleAlert} />;
-  if (tone === 'downloading') return <UiLucideIcon component={Download} />;
-  return <UiLucideIcon component={CircleArrowUp} />;
+  return <Icon name={tone === 'ready' ? 'again' : tone === 'failed' ? 'failed' : 'update'} size={18} />;
 }

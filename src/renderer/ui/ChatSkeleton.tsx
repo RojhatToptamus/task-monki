@@ -1,4 +1,4 @@
-import { ArrowUp } from 'lucide-react';
+import { Icon } from './Icon';
 import { Bone } from './Skeleton';
 
 /**
@@ -19,9 +19,9 @@ export function ChatSkeleton({ placeholder, starts = false }: { placeholder: str
       <div className="tm-chat__dock"><div className="tm-chat__column"><div className="tm-chat-field">
         <textarea rows={1} disabled placeholder={placeholder} />
         <div className="tm-chat-tools">
-          <span className="tm-chat-tool"><Bone size="short" /></span>
+          <span className="tm-chip tm-chip--still"><Bone size="short" /></span>
           <span className="tm-chat-tools__space" />
-          <button type="button" className="tm-chat-send" aria-disabled="true"><ArrowUp size={16} aria-hidden="true" /></button>
+          <span className="tm-send" data-stops="false" aria-disabled="true"><Icon name="send" /></span>
         </div>
       </div></div></div>
     </div>

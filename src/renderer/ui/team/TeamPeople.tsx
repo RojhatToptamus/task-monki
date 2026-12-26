@@ -1,5 +1,5 @@
-import { MoreHorizontal, Plus } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { Icon } from '../Icon';
 import { MONTHLY_LIMIT_MAX_USD, type InvitationRequest, type TeamInvitationEntry, type TeamMemberEntry, type TeamRole, type TeamView } from '../../../shared/teamAdmin';
 import type { HubClient } from '../../api/hubClient';
 import { personName } from '../../model/formatting';
@@ -13,6 +13,7 @@ import { useDialogFocusBoundary } from '../dialogFocus';
 import { Presence, usePresenceProps } from '../presence';
 import { SettingsSubsection } from '../SettingsPane';
 import { ActionButton, ActionError, useAction } from '../useAction';
+import { Select } from '../Select';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const INVITED_ROLES = ['member', 'admin'] as const;
@@ -52,14 +53,14 @@ export function TeamPeople({ team, personId, change }: {
         onSelect: () => act((client) => client.changeMember(organizationId, member.memberId, { role: member.role === 'admin' ? 'member' : 'admin' }))
       }] : []),
       // Their turns on the team's AI key stop at it each month; whose rights an admin sets, they set this too.
-      ...(controls.rights ? [{ label: 'Monthly limit…', separated: true, onSelect: () => setLimiting(member) }] : []),
-      ...(controls.makeOwner ? [{ label: 'Make owner…', separated: true, onSelect: () => setMakingOwner(member) }] : []),
-      ...(controls.remove ? [{ label: 'Remove from team…', danger: true, separated: true, onSelect: () => { setHandTo(''); setRemoving(member); } }] : [])
+      ...(controls.rights ? [{ label: 'Monthly limit…', onSelect: () => setLimiting(member) }] : []),
+      ...(controls.makeOwner ? [{ label: 'Make owner…', onSelect: () => setMakingOwner(member) }] : []),
+      ...(controls.remove ? [{ label: 'Remove from team…', danger: true, onSelect: () => { setHandTo(''); setRemoving(member); } }] : [])
     ];
   };
   const invitationItems = (invitation: TeamInvitationEntry): ActionMenuItem[] => [
     { label: 'Send again', onSelect: () => act((client) => client.resendInvitation(organizationId, invitation.email)) },
-    { label: 'Withdraw invitation', danger: true, separated: true, onSelect: () => act((client) => client.withdrawInvitation(organizationId, invitation.email)) }
+    { label: 'Withdraw invitation', danger: true, onSelect: () => act((client) => client.withdrawInvitation(organizationId, invitation.email)) }
   ];
   const manages = team.role !== 'member';
   const watches = managerWatches(team, personId);
@@ -68,7 +69,7 @@ export function TeamPeople({ team, personId, change }: {
       title="People"
       action={manages ? (
         <button type="button" className="outline-button button--sm" data-setup-step="people" onClick={() => setInviting(true)}>
-          <Plus size={13} aria-hidden="true" />
+          <Icon name="plus" size={13} />
           Invite
         </button>
       ) : undefined}
@@ -109,7 +110,7 @@ export function TeamPeople({ team, personId, change }: {
                     <td className="tm-table__actions">
                       {items.length ? (
                         <ActionMenu className="tm-table__menu" label={`Actions for ${personName(member.name)}`} tooltip="More actions" side="bottom"
-                          selection="single" choices="Access" trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={items}
+                          selection="single" choices="Access" trigger={<Icon name="more" />} items={items}
                           {...(member.personId !== personId ? { note: 'Less access applies at once.' } : {})} />
                       ) : null}
                     </td>
@@ -136,7 +137,7 @@ export function TeamPeople({ team, personId, change }: {
                   {manages ? (
                     <td className="tm-table__actions">
                       <ActionMenu className="tm-table__menu" label={`Actions for ${invitation.email}`} tooltip="More actions" side="bottom"
-                        trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={invitationItems(invitation)} />
+                        trigger={<Icon name="more" />} items={invitationItems(invitation)} />
                     </td>
                   ) : null}
                 </tr>
@@ -172,12 +173,8 @@ export function TeamPeople({ team, personId, change }: {
         {removing.drives > 0 ? (
           <label className="field">
             <span>{`${personName(removing.name)} drives ${removing.drives} ${removing.drives === 1 ? 'task' : 'tasks'}. Hand ${removing.drives === 1 ? 'it' : 'them'} to`}</span>
-            <select className="tm-settings__select" value={handTo} onChange={(event) => setHandTo(event.target.value)}>
-              <option value="">No one</option>
-              {wheelRecipients(team, removing).map((member) => (
-                <option key={member.memberId} value={member.memberId}>{member.personId === personId ? 'You' : personName(member.name)}</option>
-              ))}
-            </select>
+            <Select label="Hand to" fills value={handTo} onChange={setHandTo} options={[{ value: '', label: 'No one' },
+              ...wheelRecipients(team, removing).map((member) => ({ value: member.memberId, label: member.personId === personId ? 'You' : personName(member.name) }))]} />
           </label>
         ) : null}
       </ConfirmDialog>

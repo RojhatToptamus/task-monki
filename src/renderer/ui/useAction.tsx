@@ -72,20 +72,18 @@ export function useAction<K extends string = string>(): Action<K> {
  * One of the four button families running a step, as its state says: pressed while it runs, never
  * disabled then, and its busy label in the label's cell so its width holds (DESIGN.md 6.3).
  */
-export function BusyButton({ state, label, busyLabel, otherLabels = [], icon, disabled, ...button }:
+export function BusyButton({ state, label, busyLabel, otherLabels = [], disabled, ...button }:
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
     state?: ActionState | undefined;
     label: string;
     busyLabel?: string | undefined;
     /** What its label may become while it stands, such as with another choice beside it: it keeps the width of the widest. */
     otherLabels?: readonly string[];
-    icon?: ReactNode;
   }) {
   const busy = Boolean(state?.busy);
   return (
     <button type="button" {...button} disabled={disabled && !busy} aria-busy={busy || undefined}>
-      {icon}
-      {busyLabel ? <StackedLabel shown={state?.pending ? busyLabel : label} labels={[...new Set([label, busyLabel, ...otherLabels])]} centred={!icon} /> : label}
+      {busyLabel ? <StackedLabel shown={state?.pending ? busyLabel : label} labels={[...new Set([label, busyLabel, ...otherLabels])]} centred /> : label}
     </button>
   );
 }

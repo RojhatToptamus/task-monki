@@ -128,7 +128,6 @@ const BLOCKED_RUNTIME: Partial<Record<AgentRuntimeReadinessStatus, (name: string
   INCOMPATIBLE: (name, version) => (version ? `${name} ${version} is not supported` : `This ${name} is not supported`),
   AUTHENTICATION_REQUIRED: (name) => `${name} is signed out`,
   ACCOUNT_UNSUPPORTED: (name) => `${name}'s account is not supported`,
-  CONSENT_REQUIRED: (name) => `${name} waits for your consent`,
   FAILED: (name) => `${name} could not start`,
   UNSUPPORTED_SECURITY_POLICY: (name) => `${name}'s security policy is not supported`,
   DISABLED: (name) => `${name} is turned off`

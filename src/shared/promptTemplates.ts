@@ -1,4 +1,5 @@
 import { buildAgentProfileGuidance } from './agentProfiles';
+import type { AttachmentKind } from './attachments';
 import type {
   AgentReviewResult,
   EffectiveReviewFinding,
@@ -680,7 +681,7 @@ export interface PromptRefinementAttachmentContext {
   id: string;
   referenceLabel: string;
   displayName: string;
-  kind: 'image' | 'text';
+  kind: AttachmentKind;
   mediaType: string;
   byteCount: number;
 }

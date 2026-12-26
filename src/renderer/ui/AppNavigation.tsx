@@ -1,34 +1,25 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  Columns3,
-  Inbox,
-  MessageCircle,
-  Monitor,
-  Palette,
-  PanelLeft,
-  Plus,
-  Settings2,
-} from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useId } from 'react';
 import { Tooltip } from './Tooltip';
-import { UiLucideIcon } from './UiIcons';
+import { Icon, type IconName } from './Icon';
 
 /**
  * One destination on the icon rail. The rail never expands, so the name lives
- * in the accessible label and in a tooltip. Something waiting on the user is a
- * dot at the icon's corner; how many is in the tooltip and on the page itself.
+ * in the accessible label and in a tooltip. Where something waits on the user, the
+ * icon says so (`waiting`); how many is in the tooltip and on the page itself.
  */
 export function RailItem({
   label,
   icon,
+  waiting: waitingIcon = icon,
   count = 0,
   countNoun = 'task',
   active,
   onClick
 }: {
   label: string;
-  icon: ReactNode;
+  icon: IconName;
+  /** The icon while something waits. */
+  waiting?: IconName;
   /** Items waiting on the user. */
   count?: number;
   countNoun?: string;
@@ -47,54 +38,9 @@ export function RailItem({
         aria-current={active ? 'page' : undefined}
         aria-describedby={waiting ? descriptionId : undefined}
       >
-        {icon}
-        {waiting ? (
-          <>
-            <span className="tm-rail__dot" aria-hidden="true" />
-            <span id={descriptionId} className="tm-visually-hidden">{waiting}</span>
-          </>
-        ) : null}
+        <Icon name={waiting ? waitingIcon : icon} size={18} />
+        {waiting ? <span id={descriptionId} className="tm-visually-hidden">{waiting}</span> : null}
       </button>
     </Tooltip>
   );
-}
-
-export function PanelIcon() {
-  return <UiLucideIcon component={PanelLeft} />;
-}
-
-export function ArrowLeftIcon() {
-  return <UiLucideIcon component={ArrowLeft} />;
-}
-
-export function ArrowRightIcon() {
-  return <UiLucideIcon component={ArrowRight} />;
-}
-
-export function PlusIcon() {
-  return <UiLucideIcon component={Plus} size={13} />;
-}
-
-export function InboxIcon() {
-  return <UiLucideIcon component={Inbox} />;
-}
-
-export function BoardIcon() {
-  return <UiLucideIcon component={Columns3} />;
-}
-
-export function DesignIcon() {
-  return <UiLucideIcon component={Palette} />;
-}
-
-export function PreviewIcon() {
-  return <UiLucideIcon component={Monitor} />;
-}
-
-export function SettingsIcon() {
-  return <UiLucideIcon component={Settings2} />;
-}
-
-export function ChatIcon() {
-  return <UiLucideIcon component={MessageCircle} />;
 }

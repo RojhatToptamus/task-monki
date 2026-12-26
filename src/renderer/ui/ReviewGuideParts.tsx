@@ -2,7 +2,6 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import type { GuideAttention, GuideInline, GuideRun, GuideSpan } from '../model/reviewWalkthrough';
 import { severityLabel } from './ReviewFindingThread';
 import { Tooltip } from './Tooltip';
-import { AgentMark } from './UiIcons';
 import { useClampOverflow } from './useClampOverflow';
 import type { ReviewActions } from './useReviewModel';
 
@@ -15,7 +14,6 @@ export function GuideInlines({ parts }: { parts: readonly GuideInline[] }) {
 export function GuideByline({ author }: { author?: string }) {
   return (
     <p className="tm-review-guide__byline">
-      <AgentMark />
       <span>Walkthrough{author ? <> by <b>{author}</b></> : null}</span>
     </p>
   );

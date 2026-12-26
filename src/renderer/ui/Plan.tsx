@@ -1,15 +1,8 @@
 import { useState } from 'react';
 import * as Collapsible from '@radix-ui/react-collapsible';
-import {
-  Circle,
-  CircleCheck,
-  CircleDot,
-  CircleStop,
-  CircleX,
-  ListChecks
-} from 'lucide-react';
 import type { AgentPlanStep } from '../../shared/agent';
 import { DisclosureChevron } from './DisclosureChevron';
+import { Icon, type IconName } from './Icon';
 
 export type PlanStepStatus = AgentPlanStep['status'];
 
@@ -33,15 +26,15 @@ export interface PlanListMarker {
 }
 
 const STEP_MARKS = {
-  COMPLETED: CircleCheck,
-  IN_PROGRESS: CircleDot,
-  PENDING: Circle
-} satisfies Record<PlanStepStatus, unknown>;
+  COMPLETED: 'done',
+  IN_PROGRESS: 'working',
+  PENDING: 'open'
+} as const satisfies Record<PlanStepStatus, IconName>;
 
 const MARKER_MARKS = {
-  failed: CircleX,
-  stopped: CircleStop
-} satisfies Record<PlanStepMarker, unknown>;
+  failed: 'failed',
+  stopped: 'stopped'
+} as const satisfies Record<PlanStepMarker, IconName>;
 
 /**
  * One plan rendered everywhere the same way: a checklist. Its marks are shapes,
@@ -61,18 +54,13 @@ export function PlanList({
     <ol className="tm-plan__steps">
       {steps.map((step, index) => {
         const stepMarker = marker?.index === index ? marker.kind : undefined;
-        const Mark = stepMarker ? MARKER_MARKS[stepMarker] : STEP_MARKS[step.status];
         return (
           <li
             className="tm-plan__step"
             data-state={stepMarker ?? step.status.toLowerCase()}
             key={`${step.status}:${step.step}:${index}`}
           >
-            <Mark
-              className="tm-plan__mark"
-              size={13}
-              aria-hidden="true"
-            />
+            <Icon name={stepMarker ? MARKER_MARKS[stepMarker] : STEP_MARKS[step.status]} className="tm-plan__mark" size={13} />
             <span className="tm-plan__label">{step.step}</span>
             {stepMarker ? (
               <span className="tm-plan__state">{planStepStatusLabel(step, stepMarker)}</span>
@@ -101,7 +89,6 @@ export function PlanCard({ steps: reported, marker, live = false }: {
   const done = steps.filter((step) => step.status === 'COMPLETED').length;
   return <Collapsible.Root className="tm-plan-card" open={userOpen ?? (live || Boolean(marker))} onOpenChange={setUserOpen}>
     <Collapsible.Trigger className="tm-plan-card__head" data-disclosure="">
-      <ListChecks size={13} aria-hidden="true" />
       <span className="tm-plan-card__title">Plan</span>
       <span className="tm-plan-card__count">{done} of {steps.length} done</span>
       <DisclosureChevron />

@@ -52,6 +52,26 @@ describe('DesignCanvasHost', () => {
     expect(fixture.views.at(-1)?.visible).toBe(true);
   });
 
+  it('goes out of sight under the page and back with its page alive, and gives the picture that stands in its place', async () => {
+    const fixture = createFixture();
+    fixture.host.attachWindow(fixture.window);
+    await showFirst(fixture);
+    const view = fixture.views[0];
+    expect(await fixture.host.picture('design-1')).toBe(`data:image/jpeg;base64,${Buffer.from('picture').toString('base64')}`);
+    fixture.host.cover({ designId: 'design-1', covered: true });
+    expect([view.visible, view.webContents.closed]).toEqual([false, false]);
+    // The page may place it anew while it is covered: it stays out of sight.
+    await showFirst(fixture, 2);
+    expect(view.visible).toBe(false);
+    fixture.host.cover({ designId: 'design-1', covered: false });
+    expect([view.visible, view.webContents.loaded.length]).toEqual([true, 1]);
+    // A page that is loaded again covers nothing.
+    fixture.host.cover({ designId: 'design-1', covered: true });
+    fixture.window.listeners.get('did-start-navigation')!();
+    await showFirst(fixture, 3);
+    expect(fixture.views.at(-1)!.visible).toBe(true);
+  });
+
   it('does not reload a retiring view while a new revision loads', async () => {
     const held = holdRevision(identity('generation-1', true).revision);
     const fixture = createFixture({}, held.resolve);
@@ -756,8 +776,8 @@ function showRequest(input: {
   };
 }
 
-async function showFirst(fixture: ReturnType<typeof createFixture>): Promise<void> {
-  await fixture.host.show(showRequest({ requestId: 1 }));
+async function showFirst(fixture: ReturnType<typeof createFixture>, requestId = 1): Promise<void> {
+  await fixture.host.show(showRequest({ requestId }));
 }
 
 function createFixture(
@@ -865,6 +885,7 @@ class FakeWebContents {
   async loadURL(url: string) { this.loaded.push(url); }
   reload() { this.loaded.push(this.loaded.at(-1) ?? ''); }
   getURL() { return this.loaded.at(-1) ?? ''; }
+  async capturePage() { return { isEmpty: () => !this.loaded.length, toJPEG: () => Buffer.from('picture') }; }
   setWindowOpenHandler(handler: FakeWebContents['openWindow']) { this.openWindow = handler; }
   on(event: string, listener: (event: FakeNavigationEvent) => void) {
     this.handlers.set(event, listener);

@@ -1,14 +1,13 @@
-import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react';
+import { Icon, type IconName } from './Icon';
 
 const PULL_REQUEST_ICONS = {
-  draft: GitPullRequestDraft,
-  open: GitPullRequest,
-  merged: GitMerge,
-  closed: GitPullRequestClosed
-} as const;
+  draft: 'pull-request-draft',
+  open: 'pull-request',
+  merged: 'merged',
+  closed: 'pull-request-closed'
+} as const satisfies Record<string, IconName>;
 
-/** GitHub's convention: the icon carries a pull request's state, its number names it. */
+/** The icon carries a pull request's state, its number names it. */
 export function PullRequestStateIcon({ state }: { state: keyof typeof PULL_REQUEST_ICONS }) {
-  const Icon = PULL_REQUEST_ICONS[state];
-  return <Icon aria-hidden="true" size={13} />;
+  return <Icon name={PULL_REQUEST_ICONS[state]} size={13} />;
 }

@@ -4,10 +4,11 @@ import { testHost } from '../../../testSupport/hostTestKit';
 import { makeChatRecords, makeTaskRecord } from '../../../testSupport/rendererRecords';
 import type { HubHostClient } from '../../api/hubHost';
 import { hubChatHost, localChatHost } from './chatHostBinding';
+import { WritingDesk } from './writing';
 
 const task = makeTaskRecord();
 const detail = makeChatRecords({ task, chats: [mainChat(task), { ...mainChat(task), id: 'side-1', kind: 'SIDE' }, { ...mainChat(task), id: 'preview-1', kind: 'PREVIEW' }] });
-const drafts = { draft: () => ({ text: '' }), onDraft: () => undefined };
+const writes = { desk: new WritingDesk(), hostId: 'host-1' };
 const message = (chatId?: string) => ({ id: 'message-1', text: 'Why?', ...(chatId ? { chatId } : {}) });
 
 describe('the chats of a runner\'s task', () => {
@@ -16,7 +17,7 @@ describe('the chats of a runner\'s task', () => {
     const answer = (op: string) => vi.fn(async (input: unknown, options?: unknown) => { called.push([op, input, options]); });
     const remote = Object.fromEntries(['sendChatMessage', 'sendSideChatMessage', 'stopChat', 'stopSideChat', 'updateChat'].map((op) => [op, answer(op)]));
     const host = hubChatHost({
-      client: { ops: {}, native: {}, remote } as unknown as HubHostClient, taskId: task.id, detail, driving, drafts, agents: undefined,
+      client: { ops: {}, native: {}, remote } as unknown as HubHostClient, taskId: task.id, detail, driving, writes, agents: undefined,
       choice, warm: () => undefined, refresh: async () => undefined, command: (_op, work) => work()
     });
     return { host, called };
@@ -60,7 +61,7 @@ describe('the chats of a task on This computer', () => {
     const sendChatMessage = vi.fn(async () => undefined);
     const sendSideChatMessage = vi.fn(async () => undefined);
     const host = localChatHost({
-      client: testHost({ sendChatMessage, sendSideChatMessage }), taskId: task.id, detail, drafts, agents: undefined, agentsReading: false,
+      client: testHost({ sendChatMessage, sendSideChatMessage }), taskId: task.id, detail, writes, agents: undefined, agentsReading: false,
       warm: () => undefined, refresh: async () => undefined, track: (work) => work(), openChat: () => undefined
     });
     await host.writing!.send(message(task.id));

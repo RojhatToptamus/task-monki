@@ -495,7 +495,7 @@ export class AgentBrowserRuntime implements DesignBrowserOwner {
     socketRoot: string,
     session: string
   ): Promise<void> {
-    // Version 0.34.0 keeps its daemon after close --all. A changed idle timeout
+    // The daemon stays after close --all. A changed idle timeout
     // uses its native configuration restart, then the no-browser daemon exits.
     await this.runCli(
       {

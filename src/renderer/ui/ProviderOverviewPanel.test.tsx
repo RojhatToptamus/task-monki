@@ -152,7 +152,8 @@ describe('ProviderOverviewPanel', () => {
 
     expect(html).toContain('Native session controls');
     expect(html).toContain('Grok Build');
-    expect(html).toContain('Composer');
+    // The control shows what is set; its choices come when the person opens it.
+    expect(html).toMatch(/role="combobox"[^>]*aria-label="Model"/u);
     expect(html).toContain('Code');
     expect(html).toContain('Telemetry');
   });

@@ -9,7 +9,8 @@ import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
 import { AppFrame } from './AppFrame';
-import { BoardIcon, ChatIcon, DesignIcon, InboxIcon, PlusIcon, RailItem, SettingsIcon } from './AppNavigation';
+import { RailItem } from './AppNavigation';
+import { Icon } from './Icon';
 import { DesignsPage } from './DesignsPage';
 import { BoardEditorModal } from './AppOverlays';
 import { LocalWorkspaceLoader } from './local/LocalWorkspaceLoader';
@@ -36,6 +37,7 @@ import { useInputModality } from './useInputModality';
 import { AgentsDialog } from './AgentsDialog';
 import { thisComputerAgents } from './SettingsView';
 import { OpenConnectionsContext, type OpenConnections } from './useConnections';
+import { WritingDesk, WritingDeskProvider } from './chat/writing';
 import type { TaskPageEffect, TaskRef } from './useTaskActions';
 import { Presence } from './presence';
 import { failureNotice } from './ErrorDetail';
@@ -127,6 +129,8 @@ function useAppearance(preferences: Preferences | undefined): [Appearance | unde
  * workspace is mounted only where the platform has This computer; the rest never calls its host.
  */
 export function App({ platform }: { platform: Platform }) {
+  // What a person writes stays, whichever page shows.
+  const [desk] = useState(() => new WritingDesk());
   const { hub } = platform;
   const localHostId = platform.local?.host.facts.hostId;
   // A page loaded for a runner's Design opens on it.
@@ -292,14 +296,14 @@ export function App({ platform }: { platform: Platform }) {
   };
   const frame = (local?: LocalParts) => <AppView shared={shared} local={local} />;
   return (
-    <HubSessionContext.Provider value={teamScope}>
+    <WritingDeskProvider value={desk}><HubSessionContext.Provider value={teamScope}>
       {platform.local ? (
         <LocalWorkspaceLoader local={platform.local} {...(shell ? { shell } : {})} {...(platform.designCanvas ? { canvas: platform.designCanvas } : {})}
           native={platform.native} navigation={navigation}>
           {frame}
         </LocalWorkspaceLoader>
       ) : frame()}
-    </HubSessionContext.Provider>
+    </HubSessionContext.Provider></WritingDeskProvider>
   );
 }
 
@@ -358,6 +362,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const notify = useNotify();
   const inputModality = useInputModality();
   const [taskTitlebarSlot, setTaskTitlebarSlot] = useState<HTMLDivElement | null>(null);
+  const [titlebarLead, setTitlebarLead] = useState<HTMLDivElement | null>(null);
   const taskDetailHeadingRef = useRef<HTMLHeadingElement>(null);
   const newTaskReturnFocusRef = useRef<HTMLElement | null>(null);
   const appModalOpenRef = useRef(false);
@@ -461,8 +466,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     shared.setNewTaskOpen(true);
   };
 
-  // Cmd+K finds a chat and Cmd+N begins one, from everywhere but a dialog.
-  const chats = appModalOpenRef.current || !local ? undefined : local.chats;
+  // Cmd+K finds a chat and Cmd+N begins one, from everywhere but a dialog and a page whose own list does it.
+  const chats = appModalOpenRef.current || !local || (!shown && (view === 'chats' || view === 'designs')) ? undefined : local.chats;
   useEffect(() => {
     if (!chats) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -552,18 +557,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const ownPage = (title: string | undefined, content: ReactNode) => (
     <main className="tm-main">{title ? <PageHead title={title} /> : null}<div className="tm-engine-page">{content}</div></main>
   );
-  // Designs keeps its list rail's head, where its title always stands.
-  const ownWorkspace = (title: string, content: ReactNode) => (
-    <main className="tm-main">
-      <div className="tm-engine-workspace">
-        <aside className="tm-engine-workspace__rail" aria-label={title}><div className="tm-listrail__head"><h2>{title}</h2></div></aside>
-        <div className="tm-engine-page">{content}</div>
-      </div>
-    </main>
-  );
-  // The lists hold only This computer's tasks while no hub session lists the team's. They stand as
-  // their skeleton until their first read answers: This computer's, or where it is not on the page,
-  // the team's. The team's tasks, once listed, stay usable while This computer starts.
+  // The lists hold only This computer's tasks while no hub session lists the team's. With no engine
+  // to wait for, they stand as their skeleton until their first read answers: This computer's, or
+  // where it is not on the page, the team's.
   const listsWait: ListsWait | undefined = engine ? (session ? engine.mixed : { content: engine.content })
     : local?.loading && session?.loaded ? { status: engineWait({ state: 'starting' }).mixed }
       : (local ? local.loading : session && !session.loaded) ? { reading: true } : undefined;
@@ -571,13 +567,16 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   // Designs where a host offers them: This computer, or a runner of the person's team.
   const runnersOfferDesigns = Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
   const offersDesigns = Boolean(local) || runnersOfferDesigns;
+  const designsShow = view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns);
+  // A page with a list has its own bar and its own New.
+  const listPage = !shown && (designsShow || (view === 'chats' && Boolean(local) && !engine));
   const rail = (
     <>
-      <RailItem label="Inbox" icon={<InboxIcon />} count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
-      <RailItem label="Tasks" icon={<BoardIcon />} active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
-      {local ? <RailItem label="Chats" icon={<ChatIcon />} active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
+      <RailItem label="Inbox" icon="inbox" waiting="inbox-waiting" count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
+      <RailItem label="Tasks" icon="tasks" active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
+      {local ? <RailItem label="Chats" icon="chats" active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
       {offersDesigns ? (
-        <RailItem label="Designs" icon={<DesignIcon />} active={showsView && view === 'designs'}
+        <RailItem label="Designs" icon="designs" active={showsView && view === 'designs'}
           onClick={local ? local.rail.showDesigns : () => shared.showView('designs')} />
       ) : null}
       {local ? <LocalRailItems navigation={{ view, openTask, showView: shared.showView }} /> : null}
@@ -585,7 +584,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       {local?.railNotice}
       <RailItem
         label="Settings"
-        icon={<SettingsIcon />}
+        icon="settings"
         count={invitations}
         countNoun="invitation"
         active={showsView && view === 'settings'}
@@ -649,20 +648,21 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     <TaskPageSkeleton tab={shown.tab} titlebarSlot={taskTitlebarSlot} />
   ) : neverRead && local?.loading && !engine && view !== 'settings' && !isLocalView(view) ? (
     <main className="tm-main" aria-busy="true"><Skeleton /></main>
-  ) : view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns) ? (
+  ) : designsShow ? (
     <DesignsPage
       thisComputer={Boolean(platform.local)}
       {...(local?.designs && !engine ? { local: local.designs } : {})}
       {...(session ? { session } : {})}
       {...(platform.designFrames ? { frames: platform.designFrames } : {})}
       openLink={(url) => platform.native.openExternal?.(url)}
+      slots={{ lead: titlebarLead, bar: taskTitlebarSlot }}
       covered={Boolean(shared.boardEditor) || shared.taskModalOpen || shared.newTaskOpen || Boolean(local?.modalOpen)}
       fallbackFocusRef={refs.appRootRef}
     />
   ) : isLocalView(view) && local && engine ? (
-    view === 'designs' ? ownWorkspace('Designs', engine.content) : ownPage(view === 'chats' ? 'Chats' : 'Previews', engine.content)
+    ownPage(view === 'chats' ? 'Chats' : view === 'designs' ? 'Designs' : 'Previews', engine.content)
   ) : (view === 'previews' || view === 'chats') && local ? (
-    local.page(view, { titlebarSlot: taskTitlebarSlot })
+    local.page(view, { lead: titlebarLead, bar: taskTitlebarSlot })
   ) : (
     <MainColumn
       view={isLocalView(view) ? 'board' : view}
@@ -709,8 +709,9 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       railInert={shared.taskModalOpen}
       back={{ disabled: !shown, onClick: goBack }}
       forward={{ disabled: Boolean(shown) || !shared.lastTask, onClick: goForward }}
-      {...(openTask || view === 'chats' ? { titlebarSlot: setTaskTitlebarSlot } : {})}
-      newTask={(
+      {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}
+      {...(listPage ? { titlebarLead: setTitlebarLead } : {})}
+      newTask={listPage ? undefined : (
         <Tooltip label={newTaskWait ?? 'New task'} quiet={!newTaskWait}>
           <button
             ref={refs.newTaskButtonRef}
@@ -720,7 +721,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
             disabled={newTaskClosed && !newTaskWait}
             onClick={newTaskWait ? undefined : openNewTask}
           >
-            <PlusIcon />
+            <Icon name="plus" size={13} />
             <span>New task</span>
           </button>
         </Tooltip>

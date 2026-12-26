@@ -1,51 +1,28 @@
+import type { ChatRecords } from './chat/chatThread';
 import type {
   AgentModel,
   AgentRuntimeState,
   AgentRuntimeCatalog,
+  ConversationRecords,
   DesignCanvasTarget,
   DesignConversationPage,
   DesignConversationEntry,
   DesignDetailSnapshot,
   DesignListItem,
+  DesignRevision,
   DesignStatus
 } from '../../shared/contracts';
 import type { DesignCanvasBounds } from '../../shared/designCanvas';
 import { projectAgentExecutionSupport } from '../../shared/agentExecutionSupport';
-import { buildOverviewRunActivityRows, type OverviewActivityRow } from './overviewRunActivity';
 import { runtimeFact } from './runtimeReadiness';
-import { buildRunActivityProjection } from './runActivity';
 
 export type DesignProjectStatus = DesignStatus | 'RUNNING';
-
-export type DesignTurnStatus =
-  | 'QUEUED'
-  | 'RUNNING'
-  | 'READY'
-  | 'NO_CHANGE'
-  | 'CANCELED'
-  | 'FAILED';
 
 export type DesignProjectSummary = DesignListItem;
 
 export type DesignProjectDetail = DesignDetailSnapshot;
 
-export interface DesignTurnView {
-  status: DesignTurnStatus;
-  statusLabel: string;
-  tone: DesignStatusTone;
-  detail?: string;
-}
-
-export type DesignStatusTone = 'idle' | 'working' | 'waiting' | 'verified' | 'blocked';
-
-export interface DesignStatusView {
-  label: string;
-  detail: string;
-  tone: DesignStatusTone;
-}
-
 export type DesignWorkspaceLayoutMode = 'chat' | 'split' | 'canvas';
-export type DesignHistoryFilter = 'all' | 'active' | 'archived';
 
 export interface DesignWorkspaceLayoutView {
   availableModes: readonly DesignWorkspaceLayoutMode[];
@@ -55,7 +32,7 @@ export interface DesignWorkspaceLayoutView {
 
 export type DesignCanvasPresentation =
   | { kind: 'DESKTOP_ONLY'; title: string; detail: string }
-  | { kind: 'HIDDEN'; title: string; detail: string }
+  | { kind: 'HIDDEN' }
   | { kind: 'PLACEHOLDER'; title: string; detail: string; restart: boolean; failed?: boolean }
   | { kind: 'NATIVE'; target: DesignCanvasTarget; progress: boolean };
 
@@ -68,48 +45,6 @@ export interface DesignCanvasExternalLinkRequest {
 export type DesignCanvasClientEvent =
   | { kind: 'EXTERNAL_LINK_REQUESTED'; request: DesignCanvasExternalLinkRequest }
   | { kind: 'LOAD_FAILED'; designId: string; generationId: string };
-
-const STATUS_VIEWS: Record<DesignProjectStatus, DesignStatusView> = {
-  STARTING: {
-    label: 'Starting',
-    detail: 'The Design is being set up.',
-    tone: 'working'
-  },
-  RUNNING: {
-    label: 'Running',
-    detail: 'The agent is building the first version.',
-    tone: 'working'
-  },
-  UPDATING: {
-    label: 'Updating',
-    detail: 'The agent is changing the Design. The last version stays visible.',
-    tone: 'working'
-  },
-  READY: {
-    label: 'Ready',
-    detail: 'The latest version is shown.',
-    tone: 'verified'
-  },
-  NEEDS_INPUT: {
-    label: 'Needs input',
-    detail: 'The agent waits for your answer.',
-    tone: 'waiting'
-  },
-  NEEDS_ATTENTION: {
-    label: 'Needs attention',
-    detail: 'The last update failed.',
-    tone: 'blocked'
-  },
-  ARCHIVED: {
-    label: 'Archived',
-    detail: 'You can duplicate or delete it.',
-    tone: 'idle'
-  }
-};
-
-export function designStatusView(status: DesignProjectStatus): DesignStatusView {
-  return STATUS_VIEWS[status];
-}
 
 export function designProjectStatus(project: DesignProjectDetail): DesignProjectStatus {
   if (
@@ -131,20 +66,6 @@ export function sortedDesignProjects<T extends DesignProjectSummary>(
   );
 }
 
-export function visibleDesignProjects<T extends DesignProjectSummary>(
-  projects: readonly T[],
-  query: string,
-  filter: DesignHistoryFilter
-): T[] {
-  const normalized = query.trim().toLocaleLowerCase();
-  return sortedDesignProjects(projects).filter((project) => {
-    const matchesQuery = !normalized || project.title.toLocaleLowerCase().includes(normalized);
-    const matchesFilter = filter === 'all' ||
-      (filter === 'archived' ? project.status === 'ARCHIVED' : project.status !== 'ARCHIVED');
-    return matchesQuery && matchesFilter;
-  });
-}
-
 export function designCanvasPresentation(input: {
   project: DesignProjectDetail;
   desktopAvailable: boolean;
@@ -160,11 +81,7 @@ export function designCanvasPresentation(input: {
     };
   }
   if (input.occluded) {
-    return {
-      kind: 'HIDDEN',
-      title: 'Preview hidden',
-      detail: ''
-    };
+    return { kind: 'HIDDEN' };
   }
   if (
     (canvas.state === 'READY' || canvas.state === 'PREVIEWING') &&
@@ -238,61 +155,6 @@ export function designCanvasClientEvent(event: unknown): DesignCanvasClientEvent
     return { kind: 'LOAD_FAILED', designId, generationId };
   }
   return undefined;
-}
-
-export function designTurnView(entry: DesignConversationEntry): DesignTurnView {
-  const outcome = entry.turn.outcome;
-  if (outcome === 'READY') {
-    return { status: 'READY', statusLabel: 'Ready', tone: 'verified' };
-  }
-  if (outcome === 'NO_CHANGE') {
-    return { status: 'NO_CHANGE', statusLabel: 'No visual change', tone: 'verified' };
-  }
-  if (outcome === 'CANCELED') {
-    return { status: 'CANCELED', statusLabel: 'Stopped', tone: 'idle' };
-  }
-  if (outcome === 'FAILED' || outcome === 'NEEDS_ATTENTION') {
-    return {
-      status: 'FAILED',
-      statusLabel: 'Update failed',
-      tone: 'blocked',
-      detail: entry.turn.failureReason
-    };
-  }
-  if (
-    entry.runStatus &&
-    ['STARTING', 'RUNNING', 'AWAITING_APPROVAL', 'AWAITING_USER_INPUT'].includes(
-      entry.runStatus
-    )
-  ) {
-    const waiting = entry.runStatus === 'AWAITING_APPROVAL' || entry.runStatus === 'AWAITING_USER_INPUT';
-    const confirming = entry.runStatus === 'AWAITING_USER_INPUT' &&
-      entry.userInputInteractions?.some((interaction) => interaction.status === 'RESPONDING') &&
-      !entry.userInputInteractions.some((interaction) => interaction.status === 'PENDING');
-    return {
-      status: 'RUNNING',
-      statusLabel: confirming ? 'Waiting for confirmation' : waiting ? 'Waiting for you' : 'Working',
-      tone: waiting ? 'waiting' : 'working'
-    };
-  }
-  if (entry.runStatus === 'INTERRUPTING' || entry.runStatus === 'INTERRUPTED') {
-    return { status: 'RUNNING', statusLabel: 'Stopping', tone: 'working' };
-  }
-  if (entry.runStatus === 'COMPLETED') {
-    return { status: 'RUNNING', statusLabel: 'Preparing preview', tone: 'working' };
-  }
-  if (
-    entry.runStatus &&
-    ['FAILED', 'RECOVERY_REQUIRED', 'LOST'].includes(entry.runStatus)
-  ) {
-    return {
-      status: 'FAILED',
-      statusLabel: 'Needs attention',
-      tone: 'blocked',
-      detail: entry.turn.failureReason
-    };
-  }
-  return { status: 'QUEUED', statusLabel: 'Queued', tone: 'waiting' };
 }
 
 export function eligibleDesignRuntimeCatalog(
@@ -394,69 +256,70 @@ export function designRuntimeUnavailableReason(
   return 'This agent has no model that can design.';
 }
 
-export function mergeDesignConversationPage(
-  project: DesignProjectDetail,
-  page: DesignConversationPage
-): DesignProjectDetail {
-  const entries = new Map(
-    [...page.entries, ...project.conversation].map((entry) => [entry.turn.id, entry])
-  );
-  const conversation = [...entries.values()].sort(
-    (left, right) => left.turn.order - right.turn.order
-  );
+/** The Design with a page of its older turns before those it shows. */
+export function mergeDesignConversationPage(project: DesignProjectDetail, page: DesignConversationPage): DesignProjectDetail {
+  return { ...project, ...joined(page, project), previousConversationCursor: page.previousCursor };
+}
+
+/** The Design as it was read again, with the older turns that the page already read. */
+export function mergeDesignDetailHistory(current: DesignProjectDetail | undefined, next: DesignProjectDetail): DesignProjectDetail {
+  if (!current || current.design.id !== next.design.id || current.conversation.length <= next.conversation.length) return next;
+  return { ...next, ...joined({ entries: current.conversation, chat: current.chat }, next), previousConversationCursor: current.previousConversationCursor };
+}
+
+/** Older turns and newer ones as one; where both hold a record, the newer reading counts. */
+function joined(older: Pick<DesignConversationPage, 'entries' | 'chat'>, newer: DesignProjectDetail): Pick<DesignProjectDetail, 'conversation' | 'turns' | 'chat'> {
+  const conversation = byId(older.entries, newer.conversation, (entry) => entry.turn.id).sort((left, right) => left.turn.order - right.turn.order);
+  const id = (record: { id: string }) => record.id;
   return {
-    ...project,
     conversation,
     turns: conversation.map((entry) => entry.turn),
-    previousConversationCursor: page.previousCursor
+    chat: {
+      chats: newer.chat.chats,
+      runs: byId(older.chat.runs, newer.chat.runs, id),
+      messages: byId(older.chat.messages, newer.chat.messages, id),
+      items: byId(older.chat.items, newer.chat.items, id),
+      plans: byId(older.chat.plans, newer.chat.plans, id),
+      sessions: byId(older.chat.sessions, newer.chat.sessions, id),
+      interactions: byId(older.chat.interactions, newer.chat.interactions, id)
+    }
   };
 }
 
-export function mergeDesignDetailHistory(
-  current: DesignProjectDetail | undefined,
-  next: DesignProjectDetail
-): DesignProjectDetail {
-  if (
-    !current ||
-    current.design.id !== next.design.id ||
-    current.conversation.length <= next.conversation.length
-  ) {
-    return next;
+function byId<T>(older: readonly T[], newer: readonly T[], id: (record: T) => string): T[] {
+  return [...new Map([...older, ...newer].map((record) => [id(record), record])).values()];
+}
+
+/** The Design's records as the shared chat view reads them, or those of its preview's chat. */
+export function designChatRecords(project: DesignProjectDetail, chat: ConversationRecords = project.chat): ChatRecords {
+  return {
+    task: project.task, chats: chat.chats, chatMessages: chat.messages, chatDrafts: {}, runs: chat.runs, agentItems: chat.items, agentPlanRevisions: chat.plans,
+    agentSessions: chat.sessions, interactionRequests: chat.interactions, attachments: project.attachments, worktrees: project.currentWorktree ? [project.currentWorktree] : [], events: []
+  };
+}
+
+export interface DesignTurnMark {
+  words: string;
+  failed?: true;
+  detail?: string;
+  /** The version that the turn ended in. */
+  revision?: DesignRevision;
+}
+
+/** What a turn of a Design came to, beside what its agent said: a version, no change, or why there is none. */
+export function designTurnMark(project: DesignProjectDetail, runId: string): DesignTurnMark | undefined {
+  const entry = project.conversation.find(({ turn }) => turn.runId === runId);
+  if (!entry) return undefined;
+  const { turn, readyRevision } = entry;
+  if (readyRevision) return { words: `Version ${readyRevision.ordinal}`, revision: readyRevision };
+  const run = project.chat.runs.find((candidate) => candidate.id === runId);
+  if (turn.outcome === undefined) return run?.status === 'COMPLETED' ? { words: 'Preparing the preview' } : undefined;
+  if (turn.outcome === 'NO_CHANGE') return { words: 'No visual change' };
+  // The chat says itself how the agent's own turn ended.
+  if ((turn.outcome === 'FAILED' || turn.outcome === 'NEEDS_ATTENTION') && run?.status === 'COMPLETED') {
+    return { words: 'No new version', failed: true, ...(turn.failureReason ? { detail: turn.failureReason } : {}) };
   }
-  const entries = new Map(
-    [...current.conversation, ...next.conversation].map((entry) => [entry.turn.id, entry])
-  );
-  const conversation = [...entries.values()].sort(
-    (left, right) => left.turn.order - right.turn.order
-  );
-  return {
-    ...next,
-    conversation,
-    turns: conversation.map((entry) => entry.turn),
-    previousConversationCursor: current.previousConversationCursor
-  };
-}
-
-export function designActivityRows(project: DesignProjectDetail): OverviewActivityRow[] {
-  return designDetailedActivityRows(project).slice(-5);
-}
-
-export function designDetailedActivityRows(
-  project: DesignProjectDetail
-): OverviewActivityRow[] {
-  if (!project.currentRun) return [];
-  const questionItemIds = new Set([
-    ...project.interactions,
-    ...project.conversation.flatMap((entry) => entry.userInputInteractions ?? [])
-  ].filter((interaction) => interaction.type === 'USER_INPUT' && interaction.runId === project.currentRun?.id)
-    .flatMap((interaction) => interaction.providerItemId ? [interaction.providerItemId] : []));
-  const projection = buildRunActivityProjection({
-    run: project.currentRun,
-    items: project.items.filter((item) => item.runId === project.currentRun?.id && item.type !== 'AGENT_MESSAGE' &&
-      !questionItemIds.has(item.providerItemId)),
-    cwd: project.currentWorktree?.worktreePath
-  });
-  return buildOverviewRunActivityRows(projection.rows);
+  return undefined;
 }
 
 export function finiteDesignCanvasBounds(
@@ -478,31 +341,10 @@ export function finiteDesignCanvasBounds(
   return bounds;
 }
 
-export function designWorkspaceLayout(
-  width: number,
-  historyCollapsed: boolean,
-  historyWidth = 268
-): DesignWorkspaceLayoutView {
-  const safeWidth = Number.isFinite(width) ? Math.max(0, width) : 0;
-  const safeHistoryWidth = Number.isFinite(historyWidth)
-    ? Math.min(360, Math.max(220, historyWidth))
-    : 268;
-  const mainWidth = Math.max(
-    0,
-    safeWidth - (historyCollapsed ? 0 : safeHistoryWidth + 5)
-  );
+export function designWorkspaceLayout(width: number): DesignWorkspaceLayoutView {
+  const mainWidth = Number.isFinite(width) ? Math.max(0, width) : 0;
   const splitAvailable = mainWidth >= 780;
-  return {
-    mainWidth,
-    splitAvailable,
-    availableModes: splitAvailable
-      ? ['chat', 'split', 'canvas']
-      : ['chat', 'canvas']
-  };
-}
-
-export function designWorkspaceIsCompact(width: number): boolean {
-  return Number.isFinite(width) && !designWorkspaceLayout(width, false).splitAvailable;
+  return { mainWidth, splitAvailable, availableModes: splitAvailable ? ['chat', 'split', 'canvas'] : ['chat', 'canvas'] };
 }
 
 export function formatDesignUpdatedAt(value: string, now = new Date()): string {

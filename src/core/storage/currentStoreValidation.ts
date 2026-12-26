@@ -299,7 +299,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
     for (const record of selection) {
       strings(record, 'runs', ['attachmentId', 'kind', 'mediaType', 'sha256']);
       sha256Field(record, 'sha256', 'runs');
-      enumField(record, 'kind', ['image', 'text'] as const, 'runs');
+      enumField(record, 'kind', ['image', 'text', 'file'] as const, 'runs');
       integer(record, 'ordinal', 'runs', 0);
       integer(record, 'byteCount', 'runs', 0);
       if (
@@ -319,7 +319,7 @@ export function validateCurrentStoreRecords(state: StoreState): void {
           'verifiedAt', 'submittedAt'
         ]);
         sha256Field(record, 'sha256', 'runs');
-        enumField(record, 'kind', ['image', 'text'] as const, 'runs');
+        enumField(record, 'kind', ['image', 'text', 'file'] as const, 'runs');
         enumField(
           record,
           'transport',
@@ -778,8 +778,7 @@ function validateInteractions(state: StoreState): void {
     if (request.requestRawMessage.direction !== 'INBOUND') invalid('interactionRequests');
     if (request.responseRawMessage !== undefined) {
       protocolReference(request.responseRawMessage, 'interactionRequests.responseRawMessage');
-      // The outbound protocol response. OpenCode 1 left its server's inbound
-      // acknowledgement here instead, and both stay valid response evidence.
+      if (request.responseRawMessage.direction !== 'OUTBOUND') invalid('interactionRequests');
     }
     timestamp(request, 'requestedAt', 'interactionRequests');
     optionalTimestamp(request, 'respondedAt', 'interactionRequests');
@@ -1386,6 +1385,18 @@ function validateReviewRequestItemDecision(value: unknown, collection: string): 
   timestamp(decision, 'createdAt', collection);
 }
 
+/** The files and chats that a message, or unsent words, point at. */
+function chatReferences(values: unknown, collection: string): void {
+  if (!Array.isArray(values) || values.length > CHAT_REFERENCE_LIMIT) invalid(collection);
+  for (const value of values as unknown[]) {
+    const reference = persistedRecord(value, collection);
+    enumField(reference, 'kind', ['CHAT', 'FILE', 'PULL_REQUEST'] as const, collection);
+    if (reference.kind === 'CHAT') { uuidField(reference, 'chatId', collection); stringField(reference, 'title', collection); }
+    else if (reference.kind === 'FILE') stringField(reference, 'path', collection);
+    else { integer(reference, 'number', collection, 1); stringField(reference, 'title', collection); stringField(reference, 'url', collection); }
+  }
+}
+
 /** A chat's own fields, checked again at each change of it. */
 export function validateChat(chat: Record<string, unknown>): void {
   const collection = 'chats';
@@ -1394,9 +1405,11 @@ export function validateChat(chat: Record<string, unknown>): void {
     stringField(chat, 'draft', collection, true);
     if ((chat.draft as string).length > CHAT_MESSAGE_MAX_LENGTH) invalid(collection);
   }
+  if (chat.draftReferences !== undefined) chatReferences(chat.draftReferences, collection);
   if (chat.settings !== undefined) settings(chat.settings, 'chats.settings');
   if (chat.fresh !== undefined && chat.fresh !== true) invalid(collection);
   optionalTimestamp(chat, 'readAt', collection);
+  if (chat.pinned !== undefined) integer(chat, 'pinned', collection, 1);
   for (const from of ['startsFrom', 'origin'] as const) {
     if (chat[from] === undefined) continue;
     const start = persistedRecord(chat[from], collection);
@@ -1462,16 +1475,7 @@ export function validateChatMessage(message: Record<string, unknown>): void {
   optionalUuidFields(message, collection, ['replyTo']);
   if (message.subject !== undefined) askSubject(message.subject);
   if (message.setAside !== undefined) uuidField(persistedRecord(message.setAside, collection), 'version', collection);
-  if (message.references !== undefined) {
-    if (!Array.isArray(message.references) || message.references.length > CHAT_REFERENCE_LIMIT) invalid(collection);
-    for (const value of message.references as unknown[]) {
-      const reference = persistedRecord(value, collection);
-      enumField(reference, 'kind', ['CHAT', 'FILE', 'PULL_REQUEST'] as const, collection);
-      if (reference.kind === 'CHAT') { uuidField(reference, 'chatId', collection); stringField(reference, 'title', collection); }
-      else if (reference.kind === 'FILE') stringField(reference, 'path', collection);
-      else { integer(reference, 'number', collection, 1); stringField(reference, 'title', collection); stringField(reference, 'url', collection); }
-    }
-  }
+  if (message.references !== undefined) chatReferences(message.references, collection);
   if (message.reviewRequest !== undefined) {
     try {
       assertReviewRequestRecord(message.reviewRequest);

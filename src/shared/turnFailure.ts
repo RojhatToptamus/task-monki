@@ -11,6 +11,8 @@ export type TurnFailureCause =
   | 'MODEL_NOT_FOUND'
   | 'NO_NETWORK'
   | 'AGENT_CLOSED'
+  /** The person ended the agent's program in another chat, which this turn ran in too. */
+  | 'ENDED_ELSEWHERE'
   /** The agent ended its own turn and said nothing. */
   | 'NO_REPLY'
   /** Whether the agent works is not known; the person ends the turn. */
@@ -31,6 +33,9 @@ export const APP_CLOSED_REASON = 'Task Monki closed during this turn.';
 /** Said on a turn whose agent's program ended under it. */
 export const AGENT_CLOSED_REASON = 'The agent stopped unexpectedly.';
 
+/** Said on a turn whose agent's program the person ended from another chat. */
+export const ENDED_ELSEWHERE_REASON = 'The agent was ended in another chat.';
+
 /** Said on a turn that its agent ended by itself, with nothing said and nobody's stop. */
 export const AGENT_ENDED_REASON = 'The agent ended its turn without an answer.';
 
@@ -48,6 +53,8 @@ export function turnFailure(run: Pick<RunRecord, 'status' | 'terminalReason' | '
   if (!['FAILED', 'INTERRUPTED', 'LOST', 'RECOVERY_REQUIRED'].includes(run.status)) return undefined;
   const detail = run.terminalReason?.trim() || undefined;
   if (detail === APP_CLOSED_REASON) return { cause: 'APP_CLOSED' };
+  if (detail === AGENT_CLOSED_REASON) return { cause: 'AGENT_CLOSED' };
+  if (detail === ENDED_ELSEWHERE_REASON) return { cause: 'ENDED_ELSEWHERE' };
   if (detail === AGENT_ENDED_REASON) return { cause: 'NO_REPLY' };
   if (run.status === 'INTERRUPTED') return { cause: 'STOPPED' };
   const words = { ...(detail ? { detail } : {}) };

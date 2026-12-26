@@ -11,7 +11,8 @@ export type AgentExecutionOperation =
   | 'PROMPT_REFINEMENT'
   | 'PREVIEW_AGENT'
   | 'REVIEW'
-  | 'SIDE_QUESTION'
+  /** A side chat, or a chat without a task: it reads and answers, and never changes files. */
+  | 'READING_CHAT'
   | 'DESIGN';
 
 export interface AgentExecutionSupportContext {
@@ -59,7 +60,7 @@ export function projectAgentExecutionSupport(
         : unsupported('This agent cannot add instructions to an active turn.');
 
     case 'PROMPT_REFINEMENT':
-      return supported();
+      return onlyReads(capabilities, 'This agent cannot refine a description.');
 
     case 'PREVIEW_AGENT': {
       // No runtime or model allowlist: a runtime is refused only when it reports it cannot run
@@ -71,8 +72,10 @@ export function projectAgentExecutionSupport(
     }
 
     case 'REVIEW':
-    case 'SIDE_QUESTION':
-      return supported();
+      return onlyReads(capabilities, 'This agent cannot review.');
+
+    case 'READING_CHAT':
+      return onlyReads(capabilities, 'This agent only works on tasks.');
 
     case 'DESIGN': {
       const extensions = capabilities.extensions;
@@ -116,6 +119,11 @@ export function projectAgentExecutionSupport(
       return supported();
     }
   }
+}
+
+/** Some agents take only work that can change files. Each says so itself. */
+function onlyReads(capabilities: AgentRuntimeCapabilities, reason: string): AgentExecutionSupport {
+  return capabilities.readOnlyTurns.maturity === 'unsupported' ? unsupported(reason) : supported();
 }
 
 function supported(): AgentExecutionSupport {

@@ -203,6 +203,9 @@ running turn (`steerRun`). `docs/workflows/CHAT.md` is the reference.
   `currentRunId`, `projection.agentRun`, attention, delivery, or in-flight state.
 - A session keeps its standing rules (`AgentSessionRecord.standingRules`), which its
   adapter gives to the agent once.
+- A step that the person refused is stored as `DECLINED`, also where its agent reports it
+  as failed (`SqliteAgentRuntimeStore.upsertItem`). It never ran, so nothing shows it as
+  work or as an error.
 - `AgentOrchestrator` admits a turn while fewer agents work than the person allows. A
   turn that waits for the person takes no place. Side chats and the Preview's chat
   share two places of their own.
@@ -224,13 +227,21 @@ Side chats, the Preview's chat and chats without a task run as chat turns with
 read-only settings. Each workflow still owns its prompt, parsing, budget, and
 result state.
 
-The projection offers every ready runtime and model. A runtime without a read-only
-policy refuses such a turn as it starts.
+The projection offers them to every ready runtime that has a read-only policy
+(`readOnlyTurns`), and to every model of it. Without one, a runtime takes no such
+turn: it is no choice in a chat that changes no files, and Settings and the review
+button say why. A chat whose own agent has none goes to the agent of new work, or else
+to the first one that can (`agentInstead`, `ableSettings`). A review and a refinement
+never change the runtime by themselves.
 The prompt or the standing rules tell the agent not to modify files.
 Each adapter applies its provider-native restriction when one is available.
 Task Monki compares repository state before and after a review, a refinement and a
 turn of a detached chat. A chat without a task has no such comparison: only its
 turn's count of changed files shows a change.
+
+Every read-only turn has the same two guards, also in a chat. An agent that leaves its
+read-only mode during the turn loses its process, and the turn fails with that reason. An
+agent whose sandbox lets it write in a folder does not read there.
 
 If the repository changes, the turn fails.
 Task Monki preserves the change as evidence.
@@ -311,7 +322,8 @@ The projection uses these facts:
 - provider-native capability mapping in the adapter.
 
 The projection returns either support or a clear reason.
-Read-only workflows do not use provider or model allowlists.
+Read-only workflows do not use provider or model allowlists: the runtime's own
+`readOnlyTurns` decides.
 Runtime readiness, authentication, and required attachment input types still apply.
 
 Do not add a capability field without a production consumer.
@@ -538,9 +550,11 @@ OpenCode and Antigravity that run are the ones in the list. The Claude adapter s
 as one file.
 
 - `programs.json` lists the address, hash and sizes of each program for each
-  system. `npm run generate:programs` writes it from `package-lock.json`, and for
-  Grok, OpenCode and Antigravity from the versions in that script. Run it after an agent's
-  version changes. The app never asks a maker for its latest version.
+  system. `npm run generate:programs` writes it: Codex and Claude have the version
+  in `package-lock.json`, the others the newest that their maker has that day.
+  `npm run check:programs` names each one that is behind, and a release brings
+  them up to date (`docs/RELEASING.md`). The app never asks a maker for its latest
+  version.
 - A download uses HTTPS and follows no redirect. It stops above the listed size.
   Nothing is unpacked before the whole file has the listed hash.
 - `<profile>/programs/<name>/<version>` appears by a rename once its files are
@@ -550,9 +564,6 @@ as one file.
   was connected gets a new version at the app's start without a click. A turn on
   it waits for the download, before it takes the runtime's lock, and starts after
   it.
-- OpenCode's download is version 2. Where OpenCode 1's data is on the computer,
-  neither the download nor the person's own version 2 starts before the person
-  agreed to its conversion (`src/core/agent/acp/README.md`, Consent).
 - `listProgramDownloads` and `download.updated` say what each agent, by its
   runtime id, and Design still download. An agent's row, New design and the rail
   show it. The same row stands in Settings › Agents, in first launch, and in the

@@ -27,11 +27,12 @@
   align-items: center;
   gap: 8px;
   height: var(--tm-titlebar-h);
-  padding: 0 12px 0 10px;
-  padding-right: max(
+  position: relative;
+  --titlebar-end: max(
     12px,
     calc(12px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
   );
+  padding: 0 var(--titlebar-end) 0 10px;
   background: var(--ground);
   flex: 0 0 auto;
   -webkit-app-region: drag;
@@ -44,19 +45,6 @@
   pointer-events: none;
 }
 
-.tm-iconbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--h-icon);
-  height: var(--h-icon);
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--muted);
-  flex: 0 0 auto;
-  -webkit-app-region: no-drag;
-}
-
 .tm-titlebar button,
 .tm-titlebar input,
 .tm-titlebar select,
@@ -64,15 +52,6 @@
 .tm-titlebar a,
 .tm-titlebar [role='button'] {
   -webkit-app-region: no-drag;
-}
-
-.tm-iconbtn:not(:disabled):hover {
-  background-color: var(--hover);
-  color: var(--text);
-}
-
-.tm-iconbtn:disabled {
-  color: var(--text-disabled);
 }
 
 .tm-titlebar__nav {
@@ -239,8 +218,8 @@
 
 /* ---- Rail ---- */
 
-/* The rail is permanent and icon-only (DESIGN.md 11.2). Names are tooltips; a
-   dot appears only when something waits on the user. */
+/* The rail is permanent and icon-only (DESIGN.md 11.2). Names are tooltips;
+   an icon changes only when something waits on the user. */
 .tm-rail {
   flex: 0 0 var(--tm-rail-w);
   display: flex;
@@ -248,7 +227,7 @@
   align-items: center;
   gap: 4px;
   width: var(--tm-rail-w);
-  padding: 2px 0 14px;
+  padding: 0 0 8px;
   background: var(--ground);
 }
 
@@ -259,20 +238,20 @@
   width: 36px;
   height: 36px;
   flex: 0 0 auto;
-  border-radius: var(--r-sm);
+  border-radius: var(--r);
   background: transparent;
   color: var(--muted);
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
 
-.tm-rail__item svg {
-  width: 18px;
-  height: 18px;
-}
-
 .tm-rail__item:hover {
   background-color: var(--hover);
-  color: var(--text-soft);
+  color: var(--text);
+}
+
+/* What waits lies in the Inbox's tray. */
+.tm-rail__item .tm-icon__mark {
+  color: var(--waiting);
 }
 
 /* The current destination is a raised fill, clearly apart from a hover. */
@@ -431,13 +410,6 @@
   gap: 12px;
 }
 
-/* Everything inside a notice takes its tone's ink (DESIGN.md 10), a ghost action such as Retry too:
-   --muted is not solved against the tints. */
-.tm-error .ghost-button,
-.tm-error .ghost-button:not(:disabled):hover {
-  color: inherit;
-}
-
 /* This computer's engine while it is not ready: only its parts say so, in place, under their own
    heads, so the frame, the rail and the team's tasks stay. On a page, its line or block takes the
    gutter; in Settings it sits in the section's pane. */
@@ -446,25 +418,6 @@
 }
 
 .tm-main__panel > .tm-engine-page {
-  padding-top: 16px;
-}
-
-/* Designs keeps its list rail's head (DESIGN.md 11.1); the line or block takes the
-   workspace's side. */
-.tm-engine-workspace {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
-}
-
-.tm-engine-workspace__rail {
-  min-width: 0;
-  background: var(--panel);
-  box-shadow: inset -1px 0 0 var(--hair);
-}
-
-.tm-engine-workspace > .tm-engine-page {
   padding-top: 16px;
 }
 
@@ -647,8 +600,7 @@
 
 .tm-board,
 .tm-inbox,
-.tm-setup,
-.tm-agent-console__menu {
+.tm-setup{
   scrollbar-gutter: stable;
 }
 
@@ -707,8 +659,7 @@
   text-align: left;
 }
 
-.app-shell[data-input-modality='keyboard'] .tm-card__hit:focus,
-.app-shell[data-input-modality='keyboard'] .tm-taskmenu__trigger:focus {
+.app-shell[data-input-modality='keyboard'] .tm-card__hit:focus{
   outline: 0;
   box-shadow: var(--focus-halo);
 }
@@ -830,10 +781,6 @@
   background: transparent;
 }
 
-.tm-card__body .tm-taskmenu {
-  pointer-events: auto;
-}
-
 .tm-card__actions {
   flex: 0 0 auto;
   /* The 28px trigger centres on the 20px title line. */
@@ -848,18 +795,6 @@
 .tm-card__actions:has([aria-expanded='true']) {
   opacity: 1;
   visibility: visible;
-}
-
-.tm-taskmenu {
-  position: relative;
-  display: inline-flex;
-}
-
-.tm-taskmenu__trigger.tm-action-menu__trigger {
-  width: var(--h-icon);
-  min-width: var(--h-icon);
-  padding: 0;
-  border-radius: var(--r-sm);
 }
 
 /* ---- Inbox ---- */
@@ -1274,7 +1209,7 @@
 }
 
 .tm-settings__subsection-head h3 {
-  margin: 0 0 0 2px;
+  margin: 0;
   color: var(--muted);
   font-size: var(--t-group);
   font-weight: var(--w-medium);
@@ -1312,118 +1247,6 @@
   color: var(--muted);
   font-size: var(--t-help);
   font-variant-numeric: tabular-nums;
-}
-
-.tm-theme-picker {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-/* While open, its menu sits over the rows below it. */
-.tm-theme-picker:has(.tm-theme-picker__menu) {
-  z-index: var(--layer-menu);
-}
-
-/* A single-line field (DESIGN.md 10): 32 tall, 8px corners, 12px inset, the
-   value at the body size. Focus is the shared text-entry rule in foundation.css. */
-.tm-theme-picker__trigger {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) 13px;
-  align-items: center;
-  gap: 8px;
-  min-width: 186px;
-  height: var(--h-control);
-  padding: 0 12px;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text);
-  font-size: var(--t-body);
-  font-weight: var(--w-regular);
-  line-height: var(--lh-body);
-  text-align: left;
-}
-
-.tm-theme-picker__trigger:hover,
-.tm-theme-picker__trigger[aria-expanded='true'] {
-  background-color: var(--field-hover);
-}
-
-.tm-theme-picker__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-pill);
-  background: var(--theme-option-accent);
-}
-
-.tm-theme-picker__trigger > svg {
-  color: var(--muted);
-}
-
-/* The ActionMenu geometry (DESIGN.md 10): 4px pad, 28px rows, 6px row corners. */
-.tm-theme-picker__menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: var(--layer-menu);
-  width: 262px;
-  max-height: 328px;
-  overflow-y: auto;
-  padding: 4px;
-  border-radius: var(--r);
-  background: var(--card);
-  border: 0;
-  box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop);
-  scrollbar-gutter: stable;
-  /* It grows from its trigger, as a menu does (DESIGN.md 12). */
-  transform-origin: top right;
-}
-
-.tm-theme-picker__group + .tm-theme-picker__group {
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-theme-picker__group-label {
-  padding: 6px 8px 2px;
-  color: var(--muted);
-  font-size: var(--t-group);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-meta);
-}
-
-.tm-theme-picker__option {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) 13px;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: var(--h-toolbar);
-  padding: 0 8px;
-  border-radius: var(--r-xs);
-  color: var(--text);
-  font-size: var(--t-body);
-  line-height: var(--lh-body);
-  text-align: left;
-}
-
-.tm-theme-picker__option:hover,
-.tm-theme-picker__option[data-previewed='true'] {
-  background-color: var(--hover);
-  outline: 0;
-}
-
-.tm-theme-picker__option[aria-selected='true'] {
-  background-color: var(--sel);
-}
-
-/* The keyboard row, as in ActionMenu: the selected fill and the halo drawn
-   inward, so the scrolling menu never cuts it. */
-.app-shell[data-input-modality='keyboard'] .tm-theme-picker__option:focus {
-  background-color: var(--sel);
-  outline: 0;
-  box-shadow: var(--focus-halo-inset);
 }
 
 /* A miniature of the shell in the chosen theme. It uses the live tokens, so it
@@ -1796,52 +1619,8 @@ button.tm-settings__item-head:hover {
   margin-top: 8px;
 }
 
-/* Single-line fields (DESIGN.md 10): 32 tall, 12px inset, the value in body
-   type like every other field and field-style trigger. */
-.tm-settings__select,
-.tm-settings__input {
-  height: var(--h-control);
-  border: 0;
-  border-radius: var(--r-sm);
-  background-color: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text);
-  font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui);
-}
-
-.tm-settings__select {
-  min-width: 0;
-  max-width: 100%;
-  padding: 0 28px 0 12px;
-}
-
-.tm-settings__select--compact {
-  width: 124px;
-}
-
-/* A value the provider refused (DESIGN.md A.4, Input error). */
-.tm-settings__input[aria-invalid='true'] {
-  box-shadow: inset 0 0 0 1px var(--blocked);
-}
-
-.tm-settings__select:disabled,
-.tm-settings__input:disabled {
-  background-color: var(--field-disabled);
-  color: var(--text-disabled);
-}
-
-/* An executable path: a string the user copies, so it is set in mono. Its placeholder is words, in the
-   interface's face. */
-.tm-settings__input {
-  min-width: 180px;
-  flex: 1 1 260px;
-  padding: 0 12px;
-  font-family: var(--font-mono);
-}
-
-.tm-settings__input::placeholder {
-  font-family: var(--font-ui);
-}
+/* An executable path beside its select. */
+.tm-settings__input { flex: 1 1 260px; width: auto; min-width: 180px; }
 
 /* A key and a pasted sign-in code: strings the person pastes, so mono, at a field's width, with
    their one step beside them. */
@@ -1874,488 +1653,16 @@ button.tm-settings__item-head:hover {
   min-width: 0;
 }
 
+/* Why the choice of a row cannot run. */
+.tm-model-row__note { color: var(--blocked-ink); font-size: var(--t-help); line-height: var(--lh-ui); }
+
+.tm-theme-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--theme-option-accent); }
+
 .tm-model-row__picker {
   display: grid;
   flex: 1;
   gap: 4px;
   min-width: 0;
-}
-
-.tm-agent-console {
-  position: relative;
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-  container: tm-agent-console / inline-size;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.tm-agent-console:has(.tm-agent-console__menu:not([hidden])) {
-  z-index: var(--layer-menu);
-}
-
-.tm-agent-console__row {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  min-width: 0;
-}
-
-.tm-agent-console__row--agent {
-  position: relative;
-  align-items: center;
-}
-
-.tm-agent-console__row--agent-unlabelled {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* The label's line centres on the 32px control beside it. */
-.tm-agent-console__label {
-  padding-top: 8px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-meta);
-}
-
-.tm-agent-console__row--agent .tm-agent-console__label {
-  padding-top: 0;
-}
-
-/* One height per placement: a single-line field (32) here, the toolbar
-   height (28) when compact. The value is body type, as in every field; focus
-   is the shared text-entry rule in foundation.css. */
-.tm-agent-console__trigger {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 13px;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: var(--h-control);
-  min-width: 0;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text);
-  text-align: left;
-  transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
-}
-
-.tm-agent-console__trigger:not(:disabled):hover,
-.tm-agent-console__trigger[aria-expanded='true'] {
-  background-color: var(--field-hover);
-}
-
-.tm-agent-console__trigger--error {
-  background-color: var(--field);
-  box-shadow: inset 0 0 0 1px var(--blocked);
-}
-
-.tm-agent-console__trigger--error:focus {
-  box-shadow: inset 0 0 0 1px var(--blocked);
-}
-
-.app-shell[data-input-modality='keyboard'] .tm-agent-console__trigger--error:focus {
-  box-shadow: inset 0 0 0 1px var(--blocked), var(--focus-halo);
-}
-
-.tm-agent-console__trigger--error:not(:disabled):hover,
-.tm-agent-console__trigger--error[aria-expanded='true'] {
-  background-color: var(--field-hover);
-}
-
-.tm-agent-console__trigger:disabled {
-  background-color: var(--field-disabled);
-}
-
-.tm-agent-console__summary {
-  overflow: hidden;
-  font-size: var(--t-body);
-  line-height: var(--lh-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The chevron stays still while the menu is open, like every ActionMenu chip
-   beside it; the open fill already says the menu is showing. */
-.tm-agent-console__chevron {
-  color: var(--muted);
-}
-
-/* The menu takes the ActionMenu geometry (DESIGN.md 10): 6px below its
-   trigger, 4px pad, 28px rows with 6px corners. */
-.tm-agent-console__menu {
-  position: absolute;
-  top: 38px;
-  left: 84px;
-  z-index: var(--layer-menu);
-  display: flex;
-  width: 260px;
-  max-height: 320px;
-  flex-direction: column;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r);
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop);
-  overflow: hidden;
-  /* It grows from its trigger, as an ActionMenu does (DESIGN.md 12). */
-  transform-origin: top left;
-}
-
-.tm-agent-console__menu--top {
-  top: auto;
-  bottom: 38px;
-  transform-origin: bottom left;
-}
-
-.tm-agent-console__menu--right {
-  right: 0;
-  left: auto;
-  transform-origin: top right;
-}
-
-.tm-agent-console__menu--top.tm-agent-console__menu--right {
-  transform-origin: bottom right;
-}
-
-.tm-agent-console__row--agent-unlabelled .tm-agent-console__menu {
-  left: 0;
-}
-
-.tm-agent-console__row--agent-unlabelled .tm-agent-console__menu--right {
-  right: 0;
-  left: auto;
-}
-
-.tm-agent-console__menu[hidden] {
-  display: none;
-}
-
-/* A single-line field 4px inside the menu, so its corner steps in from the
-   menu's 10px to 6px. Its clear button keeps the same 4px inset. */
-.tm-agent-console__search {
-  display: flex;
-  height: var(--h-control);
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 4px 0;
-  padding: 0 4px 0 12px;
-  border: 0;
-  border-radius: var(--r-xs);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--faint);
-}
-
-.tm-agent-console__search input {
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
-  font-size: var(--t-body);
-}
-
-.app-shell .tm-agent-console__search input:focus,
-.app-shell .tm-agent-console__search input:focus-visible {
-  outline: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.tm-agent-console__search button {
-  display: grid;
-  width: var(--h-compact);
-  min-width: var(--h-compact);
-  height: var(--h-compact);
-  place-items: center;
-  border-radius: var(--r-xs);
-  color: var(--muted);
-}
-
-.tm-agent-console__search button:hover {
-  background-color: var(--hover);
-  color: var(--text);
-}
-
-.tm-agent-console__list {
-  min-height: 0;
-  flex: 1;
-  padding: 4px;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
-/* A meta too long to sit beside the name, such as whom a provider's source bills, goes under it. */
-.tm-agent-console__group-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 12px;
-  padding: 8px 8px 4px;
-  color: var(--muted);
-  font-size: var(--t-group);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-meta);
-}
-
-/* "2 unavailable" is a count in words: the interface face, not mono. */
-.tm-agent-console__group-title span:last-child:not(:first-child) {
-  overflow: hidden;
-  font-size: var(--t-meta);
-  font-weight: var(--w-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-agent-console__option {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 13px;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: var(--h-toolbar);
-  padding: 4px 8px;
-  border-radius: var(--r-xs);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-
-.tm-agent-console__option:not([aria-disabled='true']):hover,
-.tm-agent-console__option.is-active {
-  background-color: var(--hover);
-  color: var(--text);
-}
-
-.tm-agent-console__option[aria-disabled='true'] {
-  background-color: transparent;
-  color: var(--text-disabled);
-}
-
-.tm-agent-console__option[aria-selected='true'],
-.tm-agent-console__option[aria-selected='true'].is-active {
-  background-color: var(--sel);
-}
-
-/* The keyboard row, as in ActionMenu: the selected fill and the halo drawn
-   inward, so the scrolling list never cuts it. */
-.app-shell[data-input-modality='keyboard'] .tm-agent-console__option.is-active {
-  background-color: var(--sel);
-  box-shadow: var(--focus-halo-inset);
-}
-
-.tm-agent-console__option-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-  font-size: var(--t-body);
-  line-height: var(--lh-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-agent-console__option-name svg {
-  flex: 0 0 auto;
-}
-
-/* "default": a word, so the interface face. */
-.tm-agent-console__option-meta {
-  color: var(--faint);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
-.tm-agent-console__option-detail {
-  grid-column: 1 / -1;
-  color: inherit;
-  font-size: var(--t-meta);
-  font-weight: var(--w-regular);
-  line-height: var(--lh-meta);
-}
-
-.tm-agent-console__check {
-  display: inline-flex;
-  color: var(--text);
-}
-
-.tm-agent-console__empty {
-  padding: 12px 8px;
-  color: var(--muted);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-}
-
-.tm-agent-console__option--error {
-  color: var(--blocked-ink);
-}
-
-/* The effort is the one segmented control (`segmented segmented--fill` in the
-   markup, DESIGN.md 10): a 32px track of 28px segments, the chosen one raised
-   on the card plane with its ring. This rule only adds the container that
-   decides when the choices fold into a menu. */
-.tm-agent-console__reasoning {
-  min-width: 0;
-  container: tm-agent-reasoning / inline-size;
-}
-
-.tm-agent-console__reasoning-options {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: 2px;
-}
-
-.tm-agent-console__reasoning-options button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.tm-agent-console__reasoning-options button > span {
-  display: none;
-}
-
-.tm-agent-console__reasoning small {
-  overflow: hidden;
-  max-width: 100%;
-  font-size: inherit;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-agent-console__reasoning-label--compact {
-  display: none;
-}
-
-.tm-agent-console--compact .tm-agent-console__reasoning-label--full {
-  display: none;
-}
-
-.tm-agent-console--compact .tm-agent-console__reasoning-label--compact {
-  display: inline;
-}
-
-/* The effort as a menu, where its choices do not fit as a row. */
-.tm-agent-console__reasoning-menu {
-  display: none;
-}
-
-.tm-agent-console__chip-icon {
-  display: none;
-  flex: 0 0 auto;
-}
-
-@container tm-agent-reasoning (max-width: 280px) {
-  .tm-agent-console__reasoning-label--full {
-    display: none;
-  }
-
-  .tm-agent-console__reasoning-label--compact {
-    display: inline;
-  }
-
-  .tm-agent-console__reasoning[data-many-options='true']
-    .tm-agent-console__reasoning-options {
-    display: none;
-  }
-
-  .tm-agent-console__reasoning[data-many-options='true']
-    .tm-agent-console__reasoning-menu {
-    display: inline-flex;
-  }
-}
-
-/* Stacked: the 16px label, 6px, the 32px field, then the menu 6px below it. */
-@container tm-agent-console (max-width: 320px) {
-  .tm-agent-console__row {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-
-  .tm-agent-console__label,
-  .tm-agent-console__row--agent .tm-agent-console__label {
-    padding-top: 0;
-  }
-
-  .tm-agent-console__row--agent:not(.tm-agent-console__row--agent-unlabelled)
-    .tm-agent-console__menu {
-    top: 60px;
-    left: 0;
-  }
-
-  .tm-agent-console__row--agent:not(.tm-agent-console__row--agent-unlabelled)
-    .tm-agent-console__menu--top {
-    top: auto;
-    bottom: 38px;
-  }
-
-  .tm-agent-console__row--agent:not(.tm-agent-console__row--agent-unlabelled)
-    .tm-agent-console__menu--right {
-    right: 0;
-    left: auto;
-  }
-}
-
-.tm-agent-console--compact {
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.tm-agent-console--compact .tm-agent-console__row {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-
-.tm-agent-console--compact .tm-agent-console__label {
-  display: none;
-}
-
-.tm-agent-console--compact .tm-agent-console__trigger {
-  height: var(--h-toolbar);
-  padding-inline: 8px;
-}
-
-.tm-agent-console--compact .tm-agent-console__summary {
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-}
-
-.tm-agent-console--compact .tm-agent-console__menu {
-  top: 34px;
-  left: 0;
-}
-
-.tm-agent-console--compact .tm-agent-console__menu--top {
-  top: auto;
-  bottom: 34px;
-}
-
-.tm-agent-console--compact .tm-agent-console__menu--right {
-  right: 0;
-  left: auto;
-}
-
-.tm-agent-console__selection-error {
-  color: var(--blocked-ink);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
 }
 
 /* Every row in a settings list carries the 16px inset itself, so the hair
@@ -2391,17 +1698,6 @@ button.tm-settings__item-head:hover {
     align-items: stretch;
     flex-direction: column;
     gap: 10px;
-  }
-
-  .tm-theme-picker__trigger,
-  .tm-theme-picker {
-    width: 100%;
-  }
-
-  .tm-theme-picker__menu {
-    right: auto;
-    left: 0;
-    width: min(100%, 262px);
   }
 }
 

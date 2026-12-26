@@ -3,7 +3,7 @@ import {
   NETWORK_SENSITIVE_ENVIRONMENT_KEYS,
   USER_CONFIG_ENVIRONMENT_KEYS
 } from '../core/agent/ProviderEnvironmentPolicy';
-import type { AcpRuntimeProfile } from '../core/agent/acp/AcpRuntimeProfiles';
+import { GROK_ACP_PROFILE, type AcpRuntimeProfile } from '../core/agent/acp/AcpRuntimeProfiles';
 
 /** Generic ACP profile used only by protocol/runtime tests. */
 export const TEST_ACP_PROFILE: AcpRuntimeProfile = {
@@ -30,6 +30,7 @@ export const TEST_ACP_PROFILE: AcpRuntimeProfile = {
   },
   defaultModelProvider: 'test-provider',
   defaultModel: 'default',
+  namesClientTool: GROK_ACP_PROFILE.namesClientTool!,
   environmentPolicy: {
     contractId: 'task-monki/test-acp-environment@v1',
     allowedKeys: [

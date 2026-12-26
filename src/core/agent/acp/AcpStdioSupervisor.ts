@@ -105,6 +105,11 @@ export interface RunningAcpAgent {
   initialize: AcpInitializeResponse;
 }
 
+/** The agent speaks another version of ACP than Task Monki. */
+export class AcpProtocolUnsupportedError extends Error {
+  override readonly name = 'AcpProtocolUnsupportedError';
+}
+
 export class AcpStdioSupervisor {
   readonly events = new EventEmitter<AcpSupervisorEvents>();
 
@@ -463,7 +468,7 @@ export class AcpStdioSupervisor {
         sensitiveValues
       );
       if (initialize.protocolVersion !== ACP_PROTOCOL_VERSION) {
-        throw new Error(
+        throw new AcpProtocolUnsupportedError(
           `ACP protocol negotiation selected ${initialize.protocolVersion}; Task Monki supports stable protocol ${ACP_PROTOCOL_VERSION}.`
         );
       }

@@ -1,5 +1,5 @@
-import { MoreHorizontal } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Icon } from './Icon';
 import { RUNNER_CONNECTION_WORDS, type ConnectionSignInMethod, type ConnectionSummary } from '../../shared/connections';
 import {
   actionLabel,
@@ -11,6 +11,7 @@ import {
   type ConnectionAction,
   type DeclaredAgent
 } from '../model/connections';
+import { isAgentId } from '../../shared/agent';
 import type { ProgramDownload } from '../../shared/programs';
 import { groupedCode } from '../model/formatting';
 import { ActionMenu } from './ActionMenu';
@@ -95,9 +96,9 @@ export function ConfirmStep({ confirm, onClose }: { confirm: Confirmation | unde
   ) : null}</Presence>;
 }
 
-/** An agent's name led by its provider's mark (DESIGN.md 8.3), the label of its row. */
+/** An agent's name led by its mark (DESIGN.md 8.3), the label of its row. */
 export function AgentName({ agent }: { agent: DeclaredAgent }) {
-  return <span className="tm-agent-name"><ProviderMark agent={agent} />{agent.displayName}</span>;
+  return <span className="tm-agent-name">{isAgentId(agent.id) ? <ProviderMark agentId={agent.id} /> : null}{agent.displayName}</span>;
 }
 
 /**
@@ -220,7 +221,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
     // The plan is named by the way chosen beside it: its step is "Sign in".
     const label = download?.error && primary ? 'Try again' : step === 'SIGN_IN' ? 'Sign in' : actionLabel(step, agent);
     return (
-      <BusyButton key={step} className={primary ? 'primary-button' : step === 'USE_CODE' ? 'ghost-button' : 'outline-button'}
+      <BusyButton key={step} className={primary ? 'primary-button' : step === 'USE_CODE' ? 'ghost-button button--sm' : 'outline-button'}
         {...(primary ? { 'data-next-step': '' } : {})} state={action.state(step)} label={label} busyLabel={pendingLabel(step)} disabled={busy} onClick={() => run(step)} />
     );
   };
@@ -281,8 +282,8 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
         ) : null}
         {primary ? button(primary, true) : null}
         {forgets ? (
-          <ActionMenu className="tm-settings__more" label={`More for ${name}`} tooltip="More" side="bottom"
-            trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+          <ActionMenu label={`More for ${name}`} tooltip="More" side="bottom"
+            trigger={<Icon name="more" />}
             items={[{ label: 'Forget…', danger: true, onSelect: () => onConfirm({
               title: `Forget ${name}?`, body: forgets.body, confirmLabel: `Forget ${name}`,
               run: () => void act('FORGET', () => forgets.run(id))

@@ -47,15 +47,3 @@ export function CodeSkeleton() {
     {(['long', 'medium', 'long', 'short'] as const).map((size, index) => <Bone key={index} size={size} />)}
   </div>;
 }
-
-/** A list rail's rows (`.tm-listrail__item`): a title and a meta line each. */
-export function ListRailRowsSkeleton() {
-  return <>
-    {(['long', 'medium', 'long', 'medium'] as const).map((size, index) => (
-      <span key={index} className="tm-listrail__item" aria-hidden="true">
-        <span className="tm-listrail__item-title"><Bone size={size} /></span>
-        <span className="tm-listrail__item-meta"><Bone size="short" /></span>
-      </span>
-    ))}
-  </>;
-}

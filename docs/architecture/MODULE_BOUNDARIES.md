@@ -56,8 +56,8 @@ main.tsx ─> Renderer platform (api/platform) ─> Renderer API
   `TaskPage` with `(hostId, taskId)`; its actions live beside it
   (`useTaskActions`), bound to that host's client, and reach the app only
   through `onEffect`. One function, `boardTasks`, builds the board. Every chat uses the
-  parts in `src/renderer/ui/chat`; a page gives them a `ChatHost`, which
-  `chatHostBinding.ts` binds to This computer or to a hub.
+  parts in `src/renderer/ui/chat`; a page gives them a `ChatHost`,
+  which `chatHostBinding.ts` makes.
   Availability comes from a capability being present, host facts, the
   person's rights and the task's state, never from which platform shows it.
 - `src/renderer/ui/local` is This computer's workspace (`LocalWorkspaceRoot`),

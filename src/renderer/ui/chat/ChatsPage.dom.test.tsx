@@ -2,14 +2,18 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mainChat, type ChatListEntry } from '../../../shared/chat';
-import type { Repository, TaskDetailSnapshot } from '../../../shared/contracts';
+import { formatDesignUpdatedAt } from '../../model/designs';
+import type { DesignListItem, Repository, TaskDetailSnapshot } from '../../../shared/contracts';
 import type { TaskDetailPage } from '../../../shared/taskDetailPage';
 import { chatAgents } from '../../../testSupport/chatTestKit';
 import { testHost, type OperationStubs } from '../../../testSupport/hostTestKit';
 import { makeChatMessage, makeChatRecords, makeRunRecord, makeTaskRecord, TEST_NOW } from '../../../testSupport/rendererRecords';
 import type { ChatRecords } from '../../model/chat/chatThread';
+import { NotifyProvider } from '../NotifyContext';
 import { ChatJump } from './ChatJump';
 import { ChatsPage, type ChatsPlace } from './ChatsPage';
+import { WritingDesk, WritingDeskProvider } from './writing';
+import { savedListView } from '../../model/workspaceLayout';
 
 beforeEach(() => window.localStorage.clear());
 
@@ -17,7 +21,7 @@ const repository = (id: string, name: string): Repository =>
   ({ id, kind: 'FOLDER', name, path: `/work/${name}`, status: 'AVAILABLE', remotes: [], createdAt: TEST_NOW, updatedAt: TEST_NOW });
 const repositories = [repository('repository-1', 'billing'), repository('repository-2', 'website')];
 const entry = (taskId: string, title: string, overrides: Partial<ChatListEntry> = {}): ChatListEntry =>
-  ({ taskId, chatId: taskId, title, repositoryId: 'repository-1', kind: 'TASK', state: 'QUIET', unread: false, at: TEST_NOW, sides: [], ...overrides });
+  ({ taskId, chatId: taskId, title, repositoryId: 'repository-1', kind: 'TASK', state: 'QUIET', unread: false, answered: true, at: TEST_NOW, sides: [], ...overrides });
 
 const talk = makeTaskRecord({ id: 'talk-1', kind: 'TALK', title: 'Why a map?' });
 const page = (records: Partial<ChatRecords> & { task: ChatRecords['task'] }): TaskDetailPage => {
@@ -36,92 +40,264 @@ const started = page({
 function show(ops: OperationStubs, initial: ChatsPlace = {}) {
   const host = testHost({ updateChat: vi.fn(async () => undefined), warmTask: vi.fn(async () => undefined), readChatWaits: async () => ({}), ...ops });
   const calls = { onOpenTask: vi.fn(), onFind: vi.fn(), onEffect: vi.fn() };
+  const notices: Array<{ message: string; undo?: () => void }> = [];
   const places: ChatsPlace[] = [];
+  const desk = new WritingDesk();
   function Page() {
     const [place, setPlace] = useState(initial);
     const [bar, setBar] = useState<HTMLElement | null>(null);
+    const [lead, setLead] = useState<HTMLElement | null>(null);
     places.push(place);
-    return <>
-      <header ref={setBar} />
+    return <NotifyProvider value={(message, _tone, action) => { notices.push({ message, ...(action ? { undo: action.onSelect } : {}) }); }}>
+      <header><div ref={setLead} /><div ref={setBar} /></header>
       <ChatsPage client={host} repositories={repositories} agents={chatAgents()} agentsReading={false} defaultSettings={{ runtimeId: 'codex', model: 'gpt-5.5' }} place={place} onPlace={setPlace}
-        titlebarSlot={bar} fallbackFocus={{ current: null }} {...calls} />
-    </>;
+        slots={{ lead, bar }} fallbackFocus={{ current: null }} {...calls} />
+    </NotifyProvider>;
   }
-  render(<Page />);
-  return { host, ...calls, place: () => places.at(-1) };
+  render(<WritingDeskProvider value={desk}><Page /></WritingDeskProvider>);
+  return { host, ...calls, notices, place: () => places.at(-1) };
 }
 const rows = () => [...document.querySelectorAll<HTMLButtonElement>('.tm-chats__row')];
 const press = (button: HTMLElement) => act(async () => { fireEvent.click(button); });
 const list = () => within(screen.getByRole('navigation', { name: 'Chats' }));
 
-it('deletes a chat without a task only after a second yes, and goes to a new one', async () => {
-  const deleteTask = vi.fn(async () => ({ taskId: talk.id, removedWorktree: false }));
-  const { place } = show({ listChats: async () => [], getTaskDetail: async () => started, deleteTask }, { taskId: talk.id });
-  fireEvent.keyDown(await screen.findByRole('button', { name: 'More' }), { key: 'ArrowDown' });
-  await press(await screen.findByRole('menuitem', { name: 'Delete chat' }));
-  expect(deleteTask).not.toHaveBeenCalled();
-  await press(within(screen.getByRole('dialog', { name: 'Delete chat?' })).getByRole('button', { name: 'Delete chat' }));
-  // The repository's own folder is never a worktree to remove.
-  expect(deleteTask).toHaveBeenCalledWith({ taskId: talk.id, removeWorktree: false });
-  expect(place()).toEqual({});
-});
+const row = (name: string) => rows().find((candidate) => candidate.textContent!.startsWith(name))!;
+const groups = () => [...document.querySelectorAll('.tm-chats__rows section')].map((group) =>
+  `${group.getAttribute('aria-label')}: ${[...group.querySelectorAll('[data-row] .tm-chats__title')].map((title) => title.textContent).join(', ')}`);
+const menuOf = async (name: string) => {
+  fireEvent.contextMenu(row(name));
+  return (await screen.findAllByRole('menuitem')).map((item) => item.getAttribute('aria-label'));
+};
+const choose = async (item: string) => press(await screen.findByRole('menuitem', { name: item }));
+const never = () => new Promise<never>(() => undefined);
 
 describe('the list of chats', () => {
   const entries = [
     entry('a', 'Round the tax', { unread: true }),
-    entry('b', 'Name the total', { state: 'NEEDS_PERSON', needs: 'QUESTION', repositoryId: 'repository-2', sides: [
+    entry('b', 'Name the total', { state: 'NEEDS_PERSON', needs: 'COMMAND', command: 'npm install', repositoryId: 'repository-2', sides: [
       { chatId: 'side-1', title: 'What is net?', state: 'QUIET', unread: true }, { chatId: 'side-2', title: 'Settled', state: 'QUIET', unread: false }
     ] }),
-    entry('c', 'Lint', { state: 'WORKING', since: TEST_NOW })
+    entry('c', 'Lint', { state: 'WORKING' })
   ];
 
-  it('begins with those that wait for the person, says what for, and what is unread', async () => {
+  it('begins with those that wait for the person and says every state in words', async () => {
     show({ listChats: async () => entries });
     await list().findByText('Needs you');
-    expect(rows().map((row) => row.textContent)).toEqual([
-      expect.stringMatching(/^Name the total.*Asks a question/u), 'What is net?, unread', expect.stringMatching(/^Round the tax, unread/u), expect.stringMatching(/^Lint/u)
-    ]);
-    // Names of repositories stand only where the chats are of several.
-    expect(rows()[0]!.textContent).toContain('website');
-    expect(list().getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Chats', 'Needs you', 'Recent']);
+    expect(rows().map((candidate) => candidate.textContent)).toEqual(['Name the totalAsks to run npm install', 'What is net?New', 'Round the taxNew', 'LintWorking']);
   });
 
   it('is walked with the arrow keys, around its ends, and opens a chat or its side chat', async () => {
-    const { place } = show({ listChats: async () => entries, getTaskDetail: () => new Promise(() => undefined) });
+    const { place } = show({ listChats: async () => entries, getTaskDetail: never });
     await list().findByText('Needs you');
-    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    const key = (name: string) => fireEvent.keyDown(document.activeElement!, { key: name });
     rows()[0]!.focus();
-    press('ArrowUp');
+    key('ArrowUp');
     expect(document.activeElement).toBe(rows()[3]);
-    press('ArrowDown');
-    press('ArrowDown');
+    key('ArrowDown');
+    key('ArrowDown');
     expect(document.activeElement).toBe(rows()[1]);
     fireEvent.click(document.activeElement!);
     expect(place()).toEqual({ taskId: 'b', sideChatId: 'side-1' });
   });
 
-  it('marks the open chat and shows nothing of it as unread', async () => {
-    show({ listChats: async () => entries, getTaskDetail: () => new Promise(() => undefined) }, { taskId: 'a' });
-    const row = await list().findByRole('button', { name: /^Round the tax/u });
-    expect(row.getAttribute('aria-current')).toBe('page');
-    expect(row.textContent).not.toContain('unread');
+  it('marks the open chat, says nothing of its state, and goes on to the next one and to the one that asks', async () => {
+    const { place } = show({ listChats: async () => entries, getTaskDetail: never }, { taskId: 'a' });
+    await waitFor(() => expect(row('Round the tax').getAttribute('aria-current')).toBe('page'));
+    expect(row('Round the tax').textContent).toBe('Round the tax');
+    fireEvent.keyDown(document.body, { code: 'BracketRight', ctrlKey: true, shiftKey: true });
+    expect(place()).toEqual({ taskId: 'c' });
+    fireEvent.keyDown(document.body, { code: 'KeyA', ctrlKey: true, altKey: true });
+    expect(place()).toEqual({ taskId: 'b' });
   });
 
-  it('is read again when a chat changes', async () => {
+  it('is read again when a chat changes, and says what it cannot read with a way to try again', async () => {
     const listChats = vi.fn(async () => [] as ChatListEntry[]);
     const { host } = show({ listChats });
     expect(await list().findByText('No chats yet')).toBeTruthy();
+    listChats.mockRejectedValueOnce(new Error('The folder is gone.'));
+    const change = () => act(() => host.emit({ type: 'chat.updated', scope: { kind: 'TASK', taskId: 'a' }, payload: { chatId: 'a' }, at: TEST_NOW }));
+    change();
+    expect((await list().findByRole('alert')).textContent).toContain('The folder is gone.');
     listChats.mockResolvedValue([entry('a', 'Round the tax')]);
-    act(() => host.emit({ type: 'chat.updated', scope: { kind: 'TASK', taskId: 'a' }, payload: { chatId: 'a' }, at: TEST_NOW }));
-    expect(await list().findByRole('button', { name: /^Round the tax/u })).toBeTruthy();
+    await press(list().getByRole('button', { name: 'Try again' }));
+    expect(row('Round the tax')).toBeTruthy();
+    expect(list().queryByRole('alert')).toBeNull();
   });
 
-  it('hides and comes back from the keyboard and its button', async () => {
+  it('holds every row where it is while the pointer is on it', async () => {
+    const listChats = vi.fn(async () => entries);
+    const { host } = show({ listChats });
+    await list().findByText('Needs you');
+    const before = groups();
+    fireEvent.pointerEnter(screen.getByRole('navigation', { name: 'Chats' }));
+    listChats.mockResolvedValue([{ ...entries[2]!, state: 'NEEDS_PERSON', needs: 'QUESTION' }, entries[0]!, { ...entries[1]!, state: 'QUIET', unread: true }]);
+    act(() => host.emit({ type: 'chat.updated', scope: { kind: 'TASK', taskId: 'a' }, payload: { chatId: 'a' }, at: TEST_NOW }));
+    await waitFor(() => expect(row('Lint').textContent).toBe('LintAsks'));
+    expect(groups()).toEqual(before);
+    fireEvent.pointerLeave(screen.getByRole('navigation', { name: 'Chats' }));
+    expect(groups()[0]).toBe('Needs you: Lint');
+  });
+
+  it('hides and comes back from the keyboard and its button, and is remembered', async () => {
     show({ listChats: async () => entries });
-    fireEvent.keyDown(document.body, { key: 'b', ctrlKey: true });
-    expect(screen.queryByRole('navigation', { name: 'Chats' })).toBeNull();
+    await list().findByText('Needs you');
+    const rail = () => document.querySelector<HTMLElement>('.tm-chats__rail')!;
+    fireEvent.keyDown(document.body, { code: 'KeyB', ctrlKey: true });
+    expect(rail().hasAttribute('inert')).toBe(true);
+    expect(savedListView('chats').closed).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Show the list of chats' }));
-    expect(list().getByRole('heading', { name: 'Chats' })).toBeTruthy();
+    expect(rail().hasAttribute('inert')).toBe(false);
+  });
+
+  it('groups by repository, folds a group, and keeps both', async () => {
+    show({ listChats: async () => entries.map((one) => ({ ...one, state: 'QUIET' as const })) });
+    await waitFor(() => expect(groups()).toHaveLength(1));
+    fireEvent.keyDown(list().getByRole('button', { name: 'Group chats' }), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'By repository' }));
+    expect(groups()).toEqual(['billing: Round the tax, Lint', 'website: Name the total']);
+    fireEvent.click(list().getByRole('button', { name: 'billing' }));
+    expect(groups()).toEqual(['billing: ', 'website: Name the total']);
+    expect(savedListView('chats')).toMatchObject({ order: 'REPOSITORY', folded: ['billing'] });
+  });
+});
+
+describe('the steps on a chat', () => {
+  const quiet = [entry('a', 'Round the tax'), entry('b', 'Name the total'), entry('c', 'Lint', { kind: 'TALK' })];
+  /** A host that keeps what the steps do. */
+  const kept = (first: ChatListEntry[]) => {
+    let entries = first;
+    const change = (id: string, patch: Partial<ChatListEntry>) => { entries = entries.map((one) => (one.taskId === id ? { ...one, ...patch } : one)); };
+    return {
+      listChats: vi.fn(async ({ query }: { query?: string }) => entries.filter((one) => !query || one.title.toLowerCase().includes(query.toLowerCase()))),
+      arrangeChats: vi.fn(async ({ taskIds, pinned, before }: { taskIds: string[]; pinned: boolean; before?: string }) => {
+        const others = entries.filter((one) => one.pinned && !taskIds.includes(one.taskId)).sort((left, right) => left.pinned! - right.pinned!).map((one) => one.taskId);
+        others.splice(before ? others.indexOf(before) : others.length, 0, ...(pinned ? taskIds : []));
+        entries = entries.map((one) => { const { pinned: _was, ...rest } = one; const at = others.indexOf(one.taskId); return at < 0 ? rest : { ...rest, pinned: at + 1 }; });
+      }),
+      renameTask: vi.fn(async ({ taskId, title }: { taskId: string; title: string }) => change(taskId, { title })),
+      transitionTask: vi.fn(async ({ taskId }: { taskId: string }) => change(taskId, { archived: true })),
+      reopenTask: vi.fn(async ({ taskId }: { taskId: string }) => { entries = entries.map((one) => { if (one.taskId !== taskId) return one; const { archived: _was, ...rest } = one; return rest; }); }),
+      deleteTask: vi.fn(async ({ taskId }: { taskId: string }) => { entries = entries.filter((one) => one.taskId !== taskId); return { taskId, removedWorktree: false }; }),
+      updateChat: vi.fn(async ({ taskId, read }: { taskId: string; read?: boolean }) => change(taskId, { unread: !read })),
+      getTaskDetail: never
+    };
+  };
+
+  it('are the same with a right click, in the row\'s menu and in the title of the open chat', async () => {
+    show(kept(quiet), { taskId: 'a' });
+    await list().findByRole('button', { name: /^Round the tax/u });
+    const steps = await menuOf('Round the tax');
+    expect(steps).toEqual(['Pin', 'Rename', 'Mark as unread', 'Open task', 'Archive', 'Delete…']);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull());
+    for (const button of [() => { fireEvent.pointerEnter(row('Round the tax').parentElement!); return screen.getByRole('button', { name: 'Steps for Round the tax' }); }, () => screen.getByRole('button', { name: 'More' })]) {
+      fireEvent.keyDown(button(), { key: 'ArrowDown' });
+      expect((await screen.findAllByRole('menuitem')).map((item) => item.getAttribute('aria-label'))).toEqual(steps);
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull());
+    }
+    // A chat without a task has none to open.
+    expect(await menuOf('Lint')).not.toContain('Open task');
+  });
+
+  it('pin a chat, and move it among the pinned ones with the keys', async () => {
+    const ops = kept(quiet);
+    show(ops);
+    await list().findByRole('button', { name: /^Lint/u });
+    for (const name of ['Lint', 'Round the tax']) {
+      await menuOf(name);
+      await choose('Pin');
+    }
+    await waitFor(() => expect(groups()[0]).toBe('Pinned: Lint, Round the tax'));
+    act(() => row('Round the tax').focus());
+    await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp', altKey: true }); });
+    expect(ops.arrangeChats).toHaveBeenLastCalledWith({ taskIds: ['a'], pinned: true, before: 'c' });
+    expect(groups()[0]).toBe('Pinned: Round the tax, Lint');
+  });
+
+  it('rename in place with a double click, and keep the name with Escape', async () => {
+    const ops = kept(quiet);
+    show(ops);
+    fireEvent.doubleClick(await list().findByRole('button', { name: /^Lint/u }));
+    const field = () => screen.getByRole('textbox', { name: 'Name' });
+    fireEvent.change(field(), { target: { value: 'Never' } });
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    expect(ops.renameTask).not.toHaveBeenCalled();
+    fireEvent.doubleClick(row('Lint'));
+    fireEvent.change(field(), { target: { value: 'Lint the code' } });
+    await act(async () => { fireEvent.keyDown(field(), { key: 'Enter' }); });
+    expect(ops.renameTask).toHaveBeenCalledExactlyOnceWith({ taskId: 'c', title: 'Lint the code' });
+    expect(row('Lint the code')).toBeTruthy();
+  });
+
+  it('archive the open chat at once, undo it, and bring it back to the page', async () => {
+    const ops = kept(quiet);
+    const { place, notices } = show(ops, { taskId: 'b' });
+    await list().findByRole('button', { name: /^Lint/u });
+    await act(async () => { fireEvent.keyDown(document.body, { code: 'KeyA', ctrlKey: true, shiftKey: true }); });
+    expect(ops.transitionTask).toHaveBeenCalledExactlyOnceWith({ taskId: 'b', toPhase: 'ARCHIVED' });
+    expect(row('Name the total')).toBeUndefined();
+    expect(place()).toEqual({});
+    expect(notices.at(-1)!.message).toBe('Chat archived.');
+    await act(async () => notices.at(-1)!.undo!());
+    await waitFor(() => expect(place()).toEqual({ taskId: 'b' }));
+    expect(row('Name the total')).toBeTruthy();
+  });
+
+  it('are for every chosen row, leave out those that work, and say so', async () => {
+    const ops = kept([...quiet, entry('d', 'Busy', { state: 'WORKING' })]);
+    const { notices } = show(ops);
+    await list().findByRole('button', { name: /^Lint/u });
+    fireEvent.click(row('Name the total'), { ctrlKey: true });
+    fireEvent.click(row('Busy'), { shiftKey: true });
+    expect(list().getByRole('status').textContent).toBe('3 chosen');
+    expect(await menuOf('Lint')).toEqual(['Pin 3 chats', 'Mark 3 chats as unread', 'Archive 3 chats', 'Delete 3 chats…']);
+    await choose('Archive 3 chats');
+    await waitFor(() => expect(notices.at(-1)?.message).toBe('2 chats archived. 1 still works.'));
+    expect(groups().join()).toBe('Older: Round the tax, Busy');
+  });
+
+  it('put a refused one back and say why', async () => {
+    const ops = kept(quiet);
+    ops.transitionTask.mockRejectedValueOnce(new Error('A message waits.'));
+    const { notices } = show(ops);
+    await list().findByRole('button', { name: /^Lint/u });
+    await menuOf('Lint');
+    await choose('Archive');
+    await waitFor(() => expect(notices).toEqual([{ message: 'A message waits.' }]));
+    expect(row('Lint')).toBeTruthy();
+  });
+
+  it('delete only after a second yes that says what stays, and a worktree only when the person says so', async () => {
+    const ops = kept([{ ...quiet[0]!, worktree: true }, { ...quiet[1]!, worktree: true }, quiet[2]!]);
+    const { place } = show(ops, { taskId: 'a' });
+    await list().findByRole('button', { name: /^Lint/u });
+    await menuOf('Round the tax');
+    await choose('Delete…');
+    expect(ops.deleteTask).not.toHaveBeenCalled();
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete “Round the tax”?' }));
+    expect(dialog.getByText(/Its task goes with it.*Branches, commits and pull requests stay/u)).toBeTruthy();
+    await press(dialog.getByRole('button', { name: 'Delete chat' }));
+    expect(ops.deleteTask).toHaveBeenCalledExactlyOnceWith({ taskId: 'a', removeWorktree: false });
+    expect(place()).toEqual({});
+    await menuOf('Name the total');
+    await choose('Delete…');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Also delete its worktree' }));
+    await press(screen.getByRole('button', { name: 'Delete chat' }));
+    expect(ops.deleteTask).toHaveBeenLastCalledWith({ taskId: 'b', removeWorktree: true });
+  });
+
+  it('bring one back from the archive, where a search finds it', async () => {
+    const ops = kept([...quiet, entry('d', 'Old tax', { archived: true }), entry('e', 'Old lint', { archived: true })]);
+    show(ops);
+    await press(await list().findByRole('button', { name: 'Archived' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search archived chats' }), { target: { value: 'tax' } });
+    await waitFor(() => expect(rows().map((one) => one.textContent)).toEqual(['Old tax']));
+    expect(await menuOf('Old tax')).toEqual(['Restore', 'Delete…']);
+    await choose('Restore');
+    await waitFor(() => expect(list().getByText('Nothing found')).toBeTruthy());
+    await press(list().getByRole('button', { name: 'Archived' }));
+    expect(row('Old tax')).toBeTruthy();
   });
 });
 
@@ -152,6 +328,30 @@ describe('a new chat', () => {
     await send();
     expect(startTalk.mock.calls[0]![0].id).toBe(startTalk.mock.calls[1]![0].id);
   });
+
+  it('takes what was written while it started along, unless the person went to another chat', async () => {
+    const starts: Array<() => void> = [];
+    const startTalk = vi.fn((_input: object) => new Promise<{ taskId: string }>((resolve) => { starts.push(() => resolve({ taskId: talk.id })); }));
+    const { place } = show({ startTalk, getTaskDetail: async () => started, listChats: async () => [entry('a', 'Round the tax')] });
+    const write = async (words: string, next: string) => {
+      fireEvent.change(field(), { target: { value: words } });
+      await send();
+      fireEvent.change(field(), { target: { value: next } });
+      // The chat that starts gets no second message as a chat of its own.
+      await send();
+    };
+    await write('Why a map?', 'And why now?');
+    await press(row('Round the tax'));
+    await act(async () => starts[0]!());
+    expect(place()).toEqual({ taskId: 'a' });
+    await press(screen.getByRole('button', { name: 'New chat' }));
+    expect(field().value).toBe('And why now?');
+    await write('Which file?', 'And which line?');
+    await act(async () => starts[1]!());
+    expect(place()).toEqual({ taskId: talk.id });
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })).value).toBe('And which line?');
+    expect(startTalk).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('an open chat', () => {
@@ -171,7 +371,8 @@ describe('an open chat', () => {
 
   it('is renamed in place with Enter, and keeps its name with Escape', async () => {
     const renameTask = vi.fn(async () => undefined);
-    show({ renameTask, getTaskDetail: async () => started }, { taskId: talk.id });
+    show({ renameTask, listChats: async () => [entry(talk.id, 'Why a map?', { kind: 'TALK' })], getTaskDetail: async () => started }, { taskId: talk.id });
+    await list().findByRole('button', { name: /^Why a map/u });
     const name = async () => {
       fireEvent.keyDown(await screen.findByRole('button', { name: 'More' }), { key: 'ArrowDown' });
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }));
@@ -208,23 +409,25 @@ describe('an open chat', () => {
   });
 });
 
-it('finds a chat by its words and opens the chosen one from the keyboard', async () => {
-  const all = [entry('a', 'Round the tax'), entry('b', 'Name the total', { match: 'the tax total' })];
+it('finds a chat by its words, shows where they stand, and opens the chosen one from the keyboard', async () => {
+  const all = [entry('a', 'Round the tax'), entry('b', 'Name the total', { match: { in: 'WORDS', text: 'the tax total' }, archived: true })];
   const listChats = vi.fn(async ({ query }: { query?: string }) => (query === 'tax' ? all : query ? [] : [entry('c', 'Lint')]));
   const onChoose = vi.fn();
   const onClose = vi.fn();
-  render(<ChatJump client={testHost({ listChats })} onChoose={onChoose} onClose={onClose} />);
-  const field = screen.getByRole('combobox', { name: 'Find a chat or a task' });
+  render(<ChatJump client={testHost({ listChats })} repositories={repositories} onChoose={onChoose} onClose={onClose} />);
+  const field = screen.getByRole('combobox', { name: 'Find a chat, a task or a Design' });
   const active = () => document.getElementById(field.getAttribute('aria-activedescendant') ?? '')?.textContent;
-  await waitFor(() => expect(active()).toBe('Lint'));
+  // The repository and the time tell two chats of one name apart.
+  const when = formatDesignUpdatedAt(TEST_NOW);
+  await waitFor(() => expect(active()).toBe(`Lintbilling, ${when}`));
   fireEvent.change(field, { target: { value: 'nothing' } });
   expect(await screen.findByText('Nothing found')).toBeTruthy();
   fireEvent.change(field, { target: { value: 'tax' } });
-  await waitFor(() => expect(active()).toBe('Round the tax'));
+  await waitFor(() => expect(active()).toBe(`Round the taxbilling, ${when}`));
   fireEvent.keyDown(field, { key: 'ArrowDown' });
-  expect(active()).toBe('Name the totalthe tax total');
+  expect(active()).toBe(`Name the totalthe tax totalArchived, ${when}`);
   fireEvent.keyDown(field, { key: 'Enter' });
-  expect(onChoose).toHaveBeenCalledExactlyOnceWith('b');
+  expect(onChoose).toHaveBeenCalledExactlyOnceWith('b', 'CHAT');
   expect(onClose).toHaveBeenCalledOnce();
 });
 
@@ -232,12 +435,22 @@ it('opens what was found for the words that stand there, also with Enter before 
   let answer!: (list: ChatListEntry[]) => void;
   const listChats = vi.fn(({ query }: { query?: string }) => (query ? new Promise<ChatListEntry[]>((resolve) => { answer = resolve; }) : Promise.resolve([entry('c', 'Lint')])));
   const onChoose = vi.fn();
-  render(<ChatJump client={testHost({ listChats })} onChoose={onChoose} onClose={() => undefined} />);
-  const field = screen.getByRole('combobox', { name: 'Find a chat or a task' });
+  render(<ChatJump client={testHost({ listChats })} repositories={repositories} onChoose={onChoose} onClose={() => undefined} />);
+  const field = screen.getByRole('combobox', { name: 'Find a chat, a task or a Design' });
   await screen.findByText('Lint');
   fireEvent.change(field, { target: { value: 'tax' } });
   fireEvent.keyDown(field, { key: 'Enter' });
   expect(onChoose).not.toHaveBeenCalled();
   await act(async () => answer([entry('a', 'Round the tax')]));
-  expect(onChoose).toHaveBeenCalledExactlyOnceWith('a');
+  expect(onChoose).toHaveBeenCalledExactlyOnceWith('a', 'CHAT');
+});
+
+it('finds Designs beside the chats, those of the page it is opened on first', async () => {
+  const design = { id: 'd', title: 'Tax page', runtimeId: 'codex', status: 'READY', updatedAt: TEST_NOW, unread: false, answered: true } as DesignListItem;
+  const onChoose = vi.fn();
+  render(<ChatJump client={testHost({ listChats: async () => [entry('a', 'Round the tax')], listDesigns: async () => [design] })} repositories={repositories} designsFirst onChoose={onChoose} onClose={() => undefined} />);
+  await screen.findByText('Tax page');
+  expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([`Tax page${formatDesignUpdatedAt(TEST_NOW)}`, `Round the taxbilling, ${formatDesignUpdatedAt(TEST_NOW)}`]);
+  fireEvent.click(screen.getByText('Tax page'));
+  expect(onChoose).toHaveBeenCalledExactlyOnceWith('d', 'DESIGN');
 });

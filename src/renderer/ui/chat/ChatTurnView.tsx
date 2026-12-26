@@ -1,18 +1,21 @@
 import { memo, useId, useRef, useState, type RefObject } from 'react';
-import { CircleAlert, GitBranch, Pencil, RotateCcw } from 'lucide-react';
+import { Icon } from '../Icon';
 import type { ChatMessage } from '../../../shared/chat';
 import type { ReviewRequestRecord, RunRecord } from '../../../shared/contracts';
 import { failureWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
 import { isActiveRunStatus, messageStatus, planMarker, reasoningLabel, type SessionStep } from '../../model/agentSession';
 import { pluralize } from '../../model/formatting';
 import { CopyButton, MessageMarkdown } from '../MessageMarkdown';
+import { ActionContextMenu } from '../ActionMenu';
 import { PlanCard } from '../Plan';
+import { Presence } from '../presence';
 import { ReviewAnswers, ReviewRequestItems } from '../ReviewRound';
 import { StoredAttachmentChip } from '../AttachmentChip';
 import { Tooltip } from '../Tooltip';
 import { UserInputSummary } from '../UserInputSummary';
 import { TurnDiff } from './TurnDiff';
 import { useBilledTo } from '../billingReader';
+import { branchItem } from './branchStep';
 import { useChatStep } from './useChatStep';
 import { useClock } from './useClock';
 import { WorkingMark } from './WorkingMark';
@@ -20,6 +23,8 @@ import { OpenLine, useChatContext } from './chatContext';
 
 export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: ChatTurn; last: boolean }) {
   const context = useChatContext();
+  const act = useChatStep();
+  const [menu, setMenu] = useState<{ x: number; y: number }>();
   const { run } = turn;
   const agent = context.agentName(run.runtimeId);
   const billed = useBilledTo()(run.billing, turn.billedBefore);
@@ -32,7 +37,10 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
     );
   }
   return (
-    <article className="tm-chat-turn" data-run={run.id}>
+    <article className="tm-chat-turn" data-run={run.id} onContextMenu={turn.answer && !turn.working ? (event) => {
+      event.preventDefault();
+      setMenu({ x: event.clientX, y: event.clientY });
+    } : undefined}>
       {turn.message ? <PersonMessage message={turn.message} from={turn.opener?.from} />
         : turn.opener?.kind === 'prompt' ? <Words text={turn.opener.text} from={turn.opener.from} />
           : turn.opener ? <p className="tm-chat-note">{turn.opener.label}</p> : null}
@@ -41,9 +49,22 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
       <h3 className="tm-visually-hidden">{agent}</h3>
       {turn.parts.map((part) => <Part key={part.key} part={part} run={run} {...(turn.message?.reviewRequest ? { request: turn.message.reviewRequest } : {})} />)}
       <TurnEnd turn={turn} agent={agent} last={last} />
+      <Presence>{menu ? <AnswerMenu turn={turn} at={menu} act={act} onClose={() => setMenu(undefined)} /> : null}</Presence>
     </article>
   );
 });
+
+/** The steps of one answer, on a right click: what is selected in it, all of it, or a task that goes on from it. */
+function AnswerMenu({ turn, at, act, onClose }: { turn: ChatTurn; at: { x: number; y: number }; act: ReturnType<typeof useChatStep>; onClose(): void }) {
+  const { onBranch } = useChatContext();
+  const [selected] = useState(() => window.getSelection()?.toString().trim() ?? '');
+  const copy = (text: string) => act(navigator.clipboard.writeText(text), 'Nothing was copied.');
+  return <ActionContextMenu label="Steps for this answer" position={at} onClose={onClose} items={[
+    ...(selected ? [{ id: 'selection', label: 'Copy', onSelect: () => copy(selected) }] : []),
+    { id: 'copy', label: 'Copy the answer', onSelect: () => copy(turn.answer!) },
+    ...(onBranch ? [{ ...branchItem(onBranch, turn.run.id, act), separated: true }] : [])
+  ]} />;
+}
 
 function Words({ text, from }: { text: string; from?: string }) {
   return (
@@ -67,7 +88,7 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
     return (
       <div className="tm-chat-from">
         <h3 className="tm-chat-from__name">{host.openChat
-          ? <button type="button" className="tm-chat-step" onClick={() => host.openChat!(message.sender!.chatId)}>{message.sender.title}</button> : message.sender.title}</h3>
+          ? <button type="button" className="link-button" onClick={() => host.openChat!(message.sender!.chatId)}>{message.sender.title}</button> : message.sender.title}</h3>
         <MessageMarkdown text={message.text} />
       </div>
     );
@@ -77,7 +98,7 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
       <h3 className={from ? 'tm-chat-me__from' : 'tm-visually-hidden'}>{from ?? 'You'}</h3>
       {files.length ? (
         <ul className="task-attachments" aria-label="Files">
-          {files.map((file) => <StoredAttachmentChip key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} />)}
+          {files.map((file) => <StoredAttachmentChip key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
         </ul>
       ) : null}
       {message.reviewRequest ? <ReviewRequestItems request={message.reviewRequest} /> : null}
@@ -87,13 +108,13 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
           {status}{message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}
         </span> : null}
         {unsent && writing ? <>
-          <button type="button" className="tm-chat-step" onClick={() => act(writing.resend(message.id))}>Send again</button>
-          {words && onEdit ? <button type="button" className="tm-chat-step" onClick={() => onEdit(message)}>Edit</button> : null}
-          <button type="button" className="tm-chat-step" onClick={() => act(writing.edit({ id: message.id }))}>Remove</button>
+          <button type="button" className="link-button" onClick={() => act(writing.resend(message.id))}>Send again</button>
+          {words && onEdit && !host.fixedWords ? <button type="button" className="link-button" onClick={() => onEdit(message)}>Edit</button> : null}
+          {host.fixedWords ? null : <button type="button" className="link-button" onClick={() => act(writing.edit({ id: message.id }))}>Remove</button>}
         </> : null}
         {!status && !starting && words ? <span className="tm-chat-me__acts">
           {onEditFrom && writing?.versions ? (
-            <Tooltip label="Edit and go back"><button type="button" className="tm-iconbtn" aria-label="Edit and go back" onClick={() => onEditFrom(message)}><Pencil size={16} aria-hidden="true" /></button></Tooltip>
+            <Tooltip label="Edit and go back"><button type="button" className="tm-iconbtn" aria-label="Edit and go back" onClick={() => onEditFrom(message)}><Icon name="edit" /></button></Tooltip>
           ) : null}
           <CopyButton text={words} label="Copy" />
         </span> : null}
@@ -125,8 +146,8 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
       <div className="tm-chat-me__text">{part.text}</div>
       <div className="tm-chat-me__under">
         {part.status ? <span role="status">{part.status}</span> : <span className="tm-chat-me__acts"><CopyButton text={part.text} label="Copy" /></span>}
-        {part.status === 'Perhaps not received' && part.messageId && host.writing ? (
-          <button type="button" className="tm-chat-step" onClick={() => act(host.writing!.resend(part.messageId!))}>Send again</button>
+        {part.resendId && host.writing ? (
+          <button type="button" className="link-button" onClick={() => act(host.writing!.resend(part.resendId!))}>Send again</button>
         ) : null}
       </div>
     </div>
@@ -136,6 +157,11 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
 function Steps({ part }: { part: Extract<ChatPart, { kind: 'steps' }> }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const [only, ...others] = part.steps;
+  // One step that has no more to show than its line opens nothing.
+  if (only?.kind === 'tool' && !others.length && !shownOutput(only) && [only.row.label, only.row.detail].filter(Boolean).join(' ') === part.words) {
+    return <div className="tm-chat-steps"><div className="tm-chat-line"><span className="tm-chat-line__words">{part.words}</span></div></div>;
+  }
   return (
     <div className="tm-chat-steps">
       <OpenLine open={open} onToggle={() => setOpen(!open)} controls={id}><span className="tm-chat-line__words">{part.words}</span></OpenLine>
@@ -144,18 +170,22 @@ function Steps({ part }: { part: Extract<ChatPart, { kind: 'steps' }> }) {
   );
 }
 
+/** What a step shows when it is opened: a command that does not fit its line, and what came of it. */
+function shownOutput(step: Extract<SessionStep, { kind: 'tool' }>): string {
+  const { command, error, output } = step.row.execution ?? {};
+  const long = command && (command.includes('\n') || command.length > 80) ? command : undefined;
+  return [long, error?.trim(), output?.trimEnd()].filter(Boolean).join('\n\n');
+}
+
 function StepLine({ step }: { step: SessionStep }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const words = step.kind === 'reasoning'
     ? <span className="tm-chat-line__words">{reasoningLabel(step.seconds, step.active)}</span>
     : <span className="tm-chat-line__words">{step.row.label}{step.row.detail ? <> <span className={step.row.detailKind === 'command' || step.row.detailKind === 'path' ? 'tm-mono' : undefined}>{step.row.detail.split('\n')[0]}</span></> : null}</span>;
-  const execution = step.kind === 'tool' ? step.row.execution : undefined;
-  const command = execution?.command && (execution.command.includes('\n') || execution.command.length > 80) ? execution.command : undefined;
-  const output = execution?.output?.trimEnd();
-  const error = execution?.error?.trim();
+  const output = step.kind === 'tool' ? shownOutput(step) : '';
   const inner = step.kind === 'reasoning' ? <div className="tm-chat-said tm-chat-said--quiet"><MessageMarkdown text={step.text} /></div>
-    : command || output || error ? <pre className="tm-chat-output" tabIndex={0} role="group" aria-label="Output">{[command, error, output].filter(Boolean).join('\n\n')}</pre> : undefined;
+    : output ? <pre className="tm-chat-output" tabIndex={0} role="group" aria-label="Output">{output}</pre> : undefined;
   if (!inner) return <div className="tm-chat-line">{words}</div>;
   return (
     <div>
@@ -179,7 +209,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
   return (
     <div className="tm-chat-note">
       <span>{goesOn}. {got}.</span>
-      {host.readArtifact ? <button type="button" className="tm-chat-step" aria-expanded={open} aria-controls={id} onClick={() => {
+      {host.readArtifact ? <button type="button" className="link-button" aria-expanded={open} aria-controls={id} onClick={() => {
         setOpen(!open);
         if (!text) void host.readArtifact!(run.promptArtifactId).then(setText, () => setText('The text could not be read.'));
       }}>{open ? 'Hide' : 'Show'}</button> : null}
@@ -193,41 +223,39 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
  * Copy. On its right stand the files as Git counts them, which open the diff and never move.
  */
 function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: boolean }) {
-  const { host, time, onContinue, onChooseAgent, onBranch, answerStep } = useChatContext();
-  const act = useChatStep();
-  const [branching, setBranching] = useState(false);
+  const { host, time, onContinue, onChooseAgent, answerStep, turnMark } = useChatContext();
   const [shown, setShown] = useState<'output' | 'files'>();
   const outputId = useId();
   const filesId = useId();
   const { run, working, failure, answer } = turn;
   const changes = run.changes && run.changes.files > 0 ? run.changes : undefined;
   const words = failure ? failureWords(failure, agent, { time }) : undefined;
-  const step = words?.step === 'CONTINUE' && onContinue ? { label: 'Continue', act: onContinue }
+  // Words that perhaps never arrived are sent again from their own line: going on without them would lose them.
+  const unread = turn.message?.state === 'NOT_KNOWN' || turn.message?.state === 'NOT_SENT';
+  const step = words?.step === 'CONTINUE' && onContinue && !unread ? { label: 'Continue', act: onContinue }
     : words?.step === 'SIGN_IN' && host.signIn ? { label: 'Sign in', act: host.signIn }
       : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
-  const branch = onBranch && !working && answer;
-  if (!working && !words && !answer && !changes) return null;
+  const mark = working ? undefined : turnMark?.(run.id);
+  if (!working && !words && !answer && !changes && !mark) return null;
+  const addsAnswer = !working && answer && answerStep ? answerStep(answer) : null;
+  // Copy alone takes no room under an older answer: it shows in the space before the next message.
+  const copyAlone = !last && !working && !words && !changes && !mark && !addsAnswer;
   return (
-    <div className="tm-chat-end" data-last={last || undefined}>
+    <div className="tm-chat-end" data-last={last || undefined} data-copy-alone={copyAlone || undefined}>
       <div className="tm-chat-end__row">
         <span className="tm-chat-end__left">
           {working ? <WorkingLine working={working} open={shown === 'output'} controls={outputId} onToggle={() => setShown(shown === 'output' ? undefined : 'output')} />
             : failure?.cause === 'STOPPED' ? <span className="tm-chat-end__quiet">Stopped</span>
               : words ? <>
-                <span className="tm-chat-end__failed" role={last ? 'alert' : undefined}><CircleAlert size={16} aria-hidden="true" /><span>{words.words}</span></span>
+                <span className="tm-chat-end__failed" role={last ? 'alert' : undefined}><Icon name="failed" /><span>{words.words}</span></span>
                 {step && last ? <button type="button" className="outline-button button--sm" onClick={step.act}>{step.label}</button> : null}
               </>
                 : answer ? <span className="tm-chat-end__acts">
                   <CopyButton text={answer} label="Copy the answer" />
-                  {branch ? <Tooltip label={branching ? 'Making the branch' : 'Branch into a new task'}><button type="button" className="tm-iconbtn" aria-label="Branch into a new task" aria-disabled={branching || undefined}
-                    onClick={() => {
-                      if (branching) return;
-                      setBranching(true);
-                      act(onBranch(run.id).finally(() => setBranching(false)), 'The branch could not be made.');
-                    }}><GitBranch size={16} aria-hidden="true" /></button></Tooltip> : null}
                 </span> : null}
         </span>
-        {!working && answer && answerStep ? answerStep(answer) : null}
+        {addsAnswer}
+        {mark ? <span className="tm-chat-end__mark">{mark.row}</span> : null}
         {changes ? (
           <OpenLine className="tm-chat-end__files" open={shown === 'files'} controls={filesId} onToggle={() => setShown(shown === 'files' ? undefined : 'files')}
             label={`${pluralize(changes.files, 'file')} changed, ${changes.additions} lines added, ${changes.deletions} removed`}>
@@ -238,6 +266,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
         ) : null}
       </div>
       {words?.detail && failure?.cause !== 'STOPPED' ? <p className="tm-chat-end__detail">{words.detail}</p> : null}
+      {mark?.detail ? <p className="tm-chat-end__detail">{mark.detail}</p> : null}
       {working ? <LiveOutput id={outputId} open={shown === 'output'} output={working.output} /> : null}
       <div id={filesId} hidden={shown !== 'files'}>{shown === 'files' && changes ? <TurnDiff run={run} /> : null}</div>
     </div>
@@ -269,7 +298,7 @@ export function AsideNote({ count, version }: { count: number; version: string }
   return (
     <div className="tm-chat-note">
       <span>{pluralize(count, 'message')} in an older version</span>
-      {versions ? <button type="button" className="tm-chat-step" onClick={() => act(versions.returnTo(version))}><RotateCcw size={13} aria-hidden="true" />Return to it</button> : null}
+      {versions ? <button type="button" className="link-button" onClick={() => act(versions.returnTo(version))}><Icon name="again" size={13} />Return to it</button> : null}
     </div>
   );
 }

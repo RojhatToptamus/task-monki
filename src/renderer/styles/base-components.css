@@ -79,25 +79,41 @@ details[open] > summary .tm-disclosure__chevron {
   user-select: none;
 }
 
-/* One line weight for every stroke icon at every size: the stroke is drawn in
-   screen pixels, so a 13px glyph and an 18px rail icon read as one family. */
-svg.lucide {
-  stroke-width: var(--icon-stroke);
+/* An icon (DESIGN.md 8.3). It is drawn on a grid of its own, so its line is given in px and turned
+   into units of that grid. The rail's icons stand alone, and a screen that is not sharp needs more ink. */
+svg.tm-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: calc(var(--icon-line) * var(--icon-grid));
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
-  vector-effect: non-scaling-stroke;
+svg.tm-icon [data-solid] {
+  fill: currentColor;
+  stroke: none;
 }
 
-/* A provider's official mark (DESIGN.md 8.3): its owner's file for the surface's mode, never
-   recoloured, in an icon's box. Zero specificity, so a slot's own rule (a chip's mark) sizes and
-   shows it as it does an icon. */
-:where(.tm-provider-mark) {
+.tm-rail {
+  --icon-line: 1;
+}
+
+@media (max-resolution: 1.2dppx) {
+  :root,
+  .tm-rail {
+    --icon-line: 1.1;
+  }
+}
+
+/* An agent's mark (DESIGN.md 8.3): its owner's file for the surface's mode, never recoloured, in an
+   icon's box. */
+.tm-provider-mark {
   display: inline-block;
   flex: none;
-  width: var(--provider-mark-size);
-  height: var(--provider-mark-size);
-  /* Centred on both axes in its box, at 13 and at 16, whatever the file's canvas. */
+  width: 16px;
+  height: 16px;
+  /* Centred on both axes in its box, whatever the file's canvas. */
   background: var(--provider-mark-light) 50% 50% / var(--provider-mark-scale) auto no-repeat;
   vertical-align: middle;
 }
@@ -112,7 +128,7 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
   }
 }
 
-/* An agent's name led by its provider's mark, 8px apart (DESIGN.md 8.3): the name sets the
+/* An agent's name led by its mark, 8px apart (DESIGN.md 8.3): the name sets the
    baseline its row aligns to, and the mark centres on the name's line. */
 .tm-agent-name {
   display: inline-flex;
@@ -126,9 +142,6 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
 }
 
 .tm-status-glyph {
-  width: 13px;
-  height: 13px;
-  flex: 0 0 auto;
   color: var(--muted);
 }
 
@@ -325,181 +338,6 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
   padding: 0 8px;
 }
 
-/* Every native select draws the chevron the custom pickers use: two 1.5px
-   strokes in --muted, 10 by 5, 10px from the right edge. Rules that colour a
-   select set background-color, never the shorthand, so the chevron stays. */
-select:not([multiple]):not([size]) {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 28px;
-  background-image:
-    linear-gradient(45deg, transparent calc(50% - 0.75px), var(--muted) calc(50% - 0.75px), var(--muted) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
-    linear-gradient(-45deg, transparent calc(50% - 0.75px), var(--muted) calc(50% - 0.75px), var(--muted) calc(50% + 0.75px), transparent calc(50% + 0.75px));
-  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
-  background-repeat: no-repeat;
-  background-size: 5px 5px;
-}
-
-/* Every checkbox is the shared mark, the one the agent's question choices use: a
-   16px field square with 4px corners on the control edge, accent with a check when on. The native
-   input stays, so labels, keyboard and forms work unchanged; an input hidden
-   behind a row's own mark is left alone. */
-input[type='checkbox']:not(.tm-visually-hidden) {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  border-radius: var(--r-2xs);
-  background-color: var(--field);
-  box-shadow: inset 0 0 0 1px var(--control-edge);
-  transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
-}
-
-input[type='checkbox']:not(.tm-visually-hidden):checked {
-  background-color: var(--accent);
-  box-shadow: none;
-}
-
-input[type='checkbox']:not(.tm-visually-hidden):checked::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--on-primary);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
-}
-
-input[type='checkbox']:not(.tm-visually-hidden):disabled {
-  background-color: var(--field-disabled);
-}
-
-input[type='checkbox']:not(.tm-visually-hidden):checked:disabled {
-  background-color: var(--text-disabled);
-}
-
-.app-shell[data-input-modality='keyboard'] input[type='checkbox']:not(.tm-visually-hidden):focus-visible {
-  outline: 0;
-  box-shadow: inset 0 0 0 1px var(--control-edge), 0 0 0 3px var(--focus-ring);
-}
-
-.app-shell[data-input-modality='keyboard'] input[type='checkbox']:not(.tm-visually-hidden):checked:focus-visible {
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-/* Buttons — four families on one geometry (DESIGN.md 10). Primary, secondary
-   and destructive share the decision height; ghost is the compact toolbar
-   family. `.button--sm` puts any filled family on the toolbar height. */
-.primary-button,
-.outline-button,
-.danger-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: var(--h-control);
-  min-width: 64px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-sm);
-  font-size: var(--t-label);
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-}
-
-/* A link drawn as a button (a sign-in page the person opens) reads as one: no underline. */
-a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
-  text-decoration: none;
-}
-
-.primary-button.button--sm,
-.outline-button.button--sm,
-.danger-button.button--sm {
-  height: var(--h-toolbar);
-  min-width: 0;
-  padding: 0 10px;
-  font-size: var(--t-help);
-}
-
-.ghost-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: var(--h-toolbar);
-  padding: 0 8px;
-  border-radius: var(--r-sm);
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-}
-
-.ghost-button:not(:disabled):hover {
-  background-color: var(--hover);
-  color: var(--text);
-}
-
-.primary-button {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
-.primary-button:not(:disabled, [aria-disabled='true']):hover {
-  background: var(--primary-hover);
-}
-
-/* Ink cannot take the shared ink overlay, so the primary family presses with its own fill. */
-.primary-button:not(:disabled, [aria-disabled='true']):active,
-.tm-send-menu__trigger.tm-action-menu__trigger:not(:disabled):active {
-  background: var(--primary-press);
-  background-image: none;
-}
-
-.outline-button {
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-edge);
-  color: var(--text);
-}
-
-.outline-button:not(:disabled):hover {
-  background-color: var(--field-hover);
-}
-
-.danger-button {
-  background: var(--blocked-bg);
-  color: var(--blocked-ink);
-}
-
-.danger-button:not(:disabled):hover {
-  background-color: var(--blocked-bg-hover);
-}
-
-/* Press: every button settles by a fraction on press and returns on release, or holds it while
-   its step runs (DESIGN.md 6.5, 12). Fill and ink transition with it; geometry never does. */
-:where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn, .segmented__btn) {
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-:where(
-  .primary-button,
-  .outline-button,
-  .danger-button,
-  .ghost-button,
-  .tm-iconbtn,
-  .tm-detail__assistant,
-  .tm-listrail__new,
-  .tm-prstatus__refresh,
-  .tm-preview-follow
-):is(:not(:disabled):active, [aria-busy='true']) {
-  transform: scale(0.97);
-}
-
 .tm-actiontitle {
   display: inline-flex;
   min-width: 0;
@@ -577,44 +415,6 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
 .interaction-answer dd { margin: 5px 0 0; color: var(--text); white-space: pre-wrap; }
 .interaction-answer__status { margin: 10px 0 0; color: var(--muted); font-size: var(--t-label); }
 
-.interaction-technical {
-  margin-top: 12px;
-}
-
-.interaction-technical > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  width: max-content;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  list-style: none;
-}
-
-.interaction-technical > summary::-webkit-details-marker {
-  display: none;
-}
-
-.interaction-technical > summary > svg {
-  flex: 0 0 auto;
-  width: 12px;
-  color: var(--muted);
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.interaction-technical[open] > summary > svg {
-  transform: rotate(90deg);
-}
-
-.interaction-details--technical {
-  margin-top: 9px;
-  padding: 10px 11px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--well);
-}
-
 .interaction-question {
   min-width: 0;
   margin: 0;
@@ -631,37 +431,6 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
   overflow-wrap: anywhere;
   font-weight: var(--w-medium);
 }
-
-.interaction-choice {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-height: var(--h-toolbar);
-  padding: 6px 8px;
-  border-radius: var(--r-xs);
-  color: var(--text);
-  font-size: var(--t-body);
-  line-height: 1.5;
-}
-
-.interaction-choice strong { font-weight: var(--w-regular); line-height: var(--lh-body); }
-.interaction-choice small { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
-.interaction-choice__mark { display: grid; place-items: center; flex: 0 0 16px; width: 16px; height: 16px; margin-top: 2px; border-radius: var(--r-2xs); background: var(--field); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--on-primary); }
-.interaction-choice__mark[data-kind='radio'] { border-radius: var(--r-pill); }
-.interaction-choice__mark svg { visibility: hidden; }
-.interaction-choice:has(input:checked) { background: var(--sel); }
-.interaction-choice:has(input:checked) .interaction-choice__mark { background: var(--accent); box-shadow: none; }
-.interaction-choice:has(input:checked) .interaction-choice__mark svg { visibility: visible; }
-.interaction-choice:has(input:checked) .interaction-choice__mark[data-kind='radio']::after { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--on-primary); }
-/* Disabled keeps the edge and the checked state; only fill and ink go inert. */
-.interaction-choice:has(input:disabled) .interaction-choice__mark { background: var(--field-disabled); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--text-disabled); }
-.interaction-choice:has(input:checked:disabled) .interaction-choice__mark[data-kind='radio']::after { background: var(--text-disabled); }
-.interaction-choice:has(input:not(:disabled)):hover { background: var(--hover); }
-.interaction-choice:has(input:checked:not(:disabled)):hover { background: var(--sel); }
-.interaction-choice:has(input:focus-visible) { outline: 0; box-shadow: 0 0 0 3px var(--focus-ring); }
-.interaction-choice:has(input:disabled) { color: var(--text-disabled); cursor: default; }
-.interaction-choice:has(input:disabled) small { color: var(--text-disabled); }
 
 .interaction-question textarea.interaction-question__input {
   display: block;
@@ -731,97 +500,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
    of the composer: no fill or rim of its own until it is hovered or open. A
    row of the same chips outside a composer is a .tm-chip-row. */
 .tm-chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-.tm-composer-chip { display: inline-flex; flex: 0 1 auto; min-width: 0; }
-.tm-composer-chip__trigger.tm-action-menu__trigger,
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger { display: inline-flex; align-items: center; gap: 6px; width: auto; min-width: 0; max-width: 240px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: transparent; box-shadow: none; color: var(--muted); font-size: var(--t-help); }
-.tm-composer-chip__trigger.tm-action-menu__trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tm-composer-chip__trigger.tm-action-menu__trigger:not(:disabled):hover,
-.tm-composer-chip__trigger.tm-action-menu__trigger[aria-expanded='true'],
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger:not(:disabled):hover,
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger[aria-expanded='true'] { background: var(--hover); box-shadow: none; color: var(--text-soft); }
-/* Size containment would collapse the chip to nothing inside a flex toolbar. */
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger:focus { background: var(--hover); box-shadow: none; }
-.app-shell[data-input-modality='keyboard'] :is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger:focus { box-shadow: 0 0 0 2px var(--focus-ring); }
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact { display: inline-flex; flex: 0 1 auto; gap: 2px; min-width: 0; container-type: normal; }
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__row { display: flex; min-width: 0; }
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__summary { font-size: var(--t-help); font-weight: var(--w-regular); }
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__reasoning { min-height: var(--h-toolbar); padding: 0; background: transparent; box-shadow: none; container-type: normal; }
-/* In a toolbar the effort is always a chip menu, like the model beside it; both lead with their mark. */
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__chip-icon { display: inline-block; color: var(--muted); }
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__reasoning-options { display: none; }
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__reasoning-menu { display: inline-flex; }
-.tm-agent-console__reasoning-menu__trigger.tm-action-menu__trigger { gap: 6px; padding: 0 8px; font-size: var(--t-help); }
-.tm-agent-console__reasoning-menu__trigger .tm-agent-console__chip-chevron { color: var(--muted); }
-/* A narrow composer (a side panel) shows the model and the effort as their marks alone, as Codex does; each names itself in a tooltip. */
-.tm-composer__toolbar { container: tm-composer-toolbar / inline-size; }
-@container tm-composer-toolbar (max-width: 440px) {
-  .tm-agent-console--compact :is(.tm-agent-console__summary, .tm-agent-console__chevron, .tm-agent-console__chip-label, .tm-agent-console__chip-chevron) { display: none; }
-  .tm-agent-console--compact .tm-agent-console__chip-icon { width: 16px; height: 16px; }
-  .tm-agent-console--compact :is(.tm-agent-console__trigger, .tm-agent-console__reasoning-menu__trigger.tm-action-menu__trigger) { width: var(--h-toolbar); min-width: var(--h-toolbar); padding: 0; justify-content: center; }
-}
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger--error,
-:is(.tm-composer__toolbar, .tm-chip-row) .tm-agent-console--compact .tm-agent-console__trigger--error:not(:disabled):hover { box-shadow: none; color: var(--blocked-ink); }
 
-/* A composer's one send and stop control (SendControl): one footprint, its state changing in place.
-   The icons share one cell and cross-fade, so nothing beside the control moves. */
-.tm-send { display: inline-grid; place-items: center; flex: 0 0 auto; width: var(--h-toolbar); min-width: var(--h-toolbar); height: var(--h-toolbar); padding: 0; border-radius: var(--r-sm); }
-.tm-send__icon { display: inline-grid; grid-area: 1 / 1; place-items: center; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
-.tm-send__icon[data-shown='false'] { opacity: 0; transform: scale(0.9); }
-/* Stop is the secondary family in the same footprint: only the fill changes. */
-.tm-send:is([data-state='stop'], [data-state='stopping']) { background-color: var(--field); color: var(--text); box-shadow: inset 0 0 0 1px var(--field-edge); }
-.tm-send[data-state='stop']:not(:disabled):hover { background-color: var(--field-hover); }
-
-.tm-send-menu__trigger.tm-action-menu__trigger { min-width: 26px; width: 26px; height: var(--h-toolbar); padding: 0; border-radius: 0 var(--r-sm) var(--r-sm) 0; background: var(--primary); box-shadow: inset 1px 0 0 var(--primary-hover); color: var(--on-primary); }
-.tm-send-menu__trigger.tm-action-menu__trigger:not(:disabled):hover,
-.tm-send-menu__trigger.tm-action-menu__trigger[aria-expanded='true'] { background: var(--primary-hover); color: var(--on-primary); }
-
-.tm-send-menu__trigger.tm-action-menu__trigger:disabled { background: var(--primary-disabled); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-disabled); }
-
-.tm-action-menu { display: inline-flex; flex: 0 0 auto; }
-.tm-action-menu__trigger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--h-toolbar); height: var(--h-toolbar); padding: 0 6px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-help); letter-spacing: normal; }
-.tm-action-menu__trigger:hover,
-.tm-action-menu__trigger[aria-expanded='true'] { background: var(--hover); color: var(--text); }
-/* Menus sit on the card plane with the floating edge and shadow (DESIGN.md
-   A.3); overlay is reserved for tooltips and toasts. They grow from their
-   trigger (Surfaces enter and leave, below). */
-.tm-action-menu__popover { z-index: var(--layer-menu); width: 240px; max-width: calc(100vw - 16px); max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; padding: 4px; border: 0; border-radius: var(--r); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); transform-origin: var(--radix-dropdown-menu-content-transform-origin); }
-/* A submenu follows the pointer between rows, many times a minute: it fades in
-   quickly without growing, and leaves at once so two never overlap. */
-.tm-action-menu__popover--sub { transition: opacity var(--motion-fast) var(--ease-out); }
-@starting-style { .tm-action-menu__popover--sub { opacity: 0; } }
-.tm-action-menu__item { display: flex; align-items: center; gap: 8px; min-height: var(--h-toolbar); height: auto; padding: 4px 8px; border-radius: var(--r-xs); color: var(--text); font-size: var(--t-body); line-height: var(--lh-body); cursor: default; outline: none; user-select: none; }
-.tm-action-menu__item[data-highlighted] { background: var(--hover); color: var(--text); }
-/* Menus portal outside the shell, so keyboard focus is keyed on the document. */
-:root[data-input-modality='keyboard'] .tm-action-menu__item[data-highlighted] { background: var(--sel); box-shadow: inset 0 0 0 2px var(--focus-ring); }
-.tm-action-menu__item[data-disabled] { color: var(--text-disabled); }
-.tm-action-menu__copy { display: grid; flex: 1; min-width: 0; gap: 3px; }
-.tm-action-menu__copy small { color: var(--muted); font-size: var(--t-meta); line-height: 1.4; overflow-wrap: anywhere; }
-.tm-action-menu__check { display: grid; flex: 0 0 16px; place-items: center; }
-/* A destructive item keeps its red ink under the pointer and the keyboard, on
-   the same neutral highlight as its neighbours; it is set apart by a separator,
-   never by a red fill. */
-.tm-action-menu__danger,
-.tm-action-menu__danger[data-highlighted] { color: var(--blocked-ink); }
-.tm-action-menu__line { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.tm-action-menu__line > span:first-child { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.tm-action-menu__meta { flex: 0 0 auto; margin-left: auto; color: var(--muted); font-size: var(--t-meta); line-height: var(--lh-meta); white-space: nowrap; }
-.tm-action-menu__meta[data-tone='blocked'] { color: var(--blocked-ink); }
-.tm-action-menu__item[data-disabled] .tm-action-menu__meta { color: var(--text-disabled); }
-/* A row's lead, such as a stage's number, on its first line; the row where the person is now is selected. */
-.tm-action-menu__lead { flex: 0 0 auto; align-self: flex-start; min-width: 2ch; color: var(--faint); font-variant-numeric: tabular-nums; text-align: right; }
-.tm-action-menu__item[aria-current='true'] { background: var(--sel); }
-/* The widest menu: a long label wraps to a second line rather than being cut. */
-.tm-action-menu__popover--wide { width: 280px; }
-.tm-action-menu__popover--wide .tm-action-menu__line > span:first-child { display: -webkit-box; overflow: hidden; white-space: normal; text-wrap: pretty; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.tm-action-menu__separator { height: 1px; margin: 4px 2px; background: var(--hair); }
-.tm-action-menu__note { margin: 0; padding: 5px 8px 4px; color: var(--muted); font-size: var(--t-meta); line-height: 1.4; }
-/* A submenu row: its chevron sits where a check would, and the row stays lit while its submenu is open. */
-.tm-action-menu__subchevron { flex: 0 0 auto; color: var(--muted); }
-.tm-action-menu__subtrigger[data-state='open'] { background: var(--hover); }
-/* A right-click menu's stand-in trigger: a point at the pointer. */
-.tm-action-menu__anchor { position: fixed; width: 0; height: 0; pointer-events: none; }
-
-.interaction-technical > pre { max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-size: var(--t-meta); }
 
 .tm-composer.tm-composer--paused { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .tm-composer.tm-composer--paused textarea { min-height: calc(var(--h-toolbar) + 12px); height: calc(var(--h-toolbar) + 12px); max-height: calc(var(--h-toolbar) + 12px); padding: 10px 12px; overflow: hidden; resize: none; color: var(--text-disabled); }
@@ -852,7 +531,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
   pointer-events: none;
 }
 /* Menus, popovers and pickers grow from their trigger. */
-:is(.tm-action-menu__popover, .tm-theme-picker__menu, .tm-agent-console__menu, .tm-repository-select__popover, .tm-review-sheet) { --presence-from: scale(0.96); }
+:is( .tm-review-sheet) { --presence-from: scale(0.96); }
 /* A modal's sheet scales in while the app dims behind it. */
 :is(.tm-modal__panel, .newtask-modal__panel) { transition: transform var(--motion-modal) var(--ease-out); }
 @starting-style { :is(.tm-modal__panel, .newtask-modal__panel) { transform: scale(0.97); } }
@@ -902,49 +581,12 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) {
 /* A quiet note beside a row's name: its own fact, in the name's cell. */
 .tm-table__primary .tm-table__aside { margin-left: 8px; font-weight: var(--w-regular); }
 .tm-table .tm-table__actions { width: 1%; text-align: right; }
+.tm-table__menu:not(:focus-visible, [aria-expanded='true']) { opacity: 0; }
+.tm-table tbody tr:hover .tm-table__menu { opacity: 1; }
 /* Where there is room, the Status column is as wide as its widest condition chip, so a chip arriving
    does not move the columns; at the narrowest window every column keeps only what it shows. */
 .tm-table:has(.tm-table__status) { container-type: inline-size; }
 @container (min-width: 440px) { .tm-table__status { display: inline-block; min-width: 16ch; } }
-.tm-table__menu .tm-action-menu__trigger { opacity: 0; }
-.tm-table tbody tr:hover .tm-table__menu .tm-action-menu__trigger,
-.tm-table__menu .tm-action-menu__trigger:focus-visible,
-.tm-table__menu .tm-action-menu__trigger[aria-expanded='true'] { opacity: 1; }
-
-/* List rail: the Designs history. A heading with New, search, a
-   status filter, then rows that overhang the fields by 4px on each side; the
-   list's 9px scrollbar gutter makes up its right padding. */
-/* In a narrow window the list rail becomes a drawer over the content. */
-.tm-designs--compact .tm-designs-rail { position: absolute; inset: 0 auto 0 0; z-index: var(--layer-overlay); width: min(300px, calc(100% - 42px)); box-shadow: inset -1px 0 0 var(--edge), var(--shadow-pop); transform: translateX(-104%); visibility: hidden; transition: transform var(--motion-slow) var(--ease-drawer), visibility 0s linear var(--motion-slow); }
-.tm-designs--compact .tm-designs-rail--open { transform: translateX(0); visibility: visible; transition-delay: 0s; }
-/* The head shares the 48px line of the workspace head beside it. */
-/* Boxes in the rail sit 8px in; their words start 16px in, on the head's line. */
-.tm-listrail__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h-head); padding: 6px 16px; margin-bottom: 4px; }
-.tm-listrail__head h2 { margin: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); letter-spacing: -0.01em; }
-.tm-listrail__head-actions { display: flex; align-items: center; gap: 4px; }
-.tm-listrail__new { display: inline-flex; align-items: center; gap: 6px; height: var(--h-toolbar); padding: 0 10px; border: 0; border-radius: var(--r-sm); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); font-size: var(--t-help); font-weight: var(--w-medium); }
-.tm-listrail__new:hover { background-color: var(--field-hover); }
-.tm-listrail__new svg { width: 13px; height: 13px; }
-.tm-listrail__search { display: flex; align-items: center; gap: 8px; height: var(--h-control); margin: 0 8px 8px; padding: 0 8px; border-radius: var(--r-sm); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--muted); }
-.tm-listrail__search svg { flex: 0 0 auto; width: 13px; height: 13px; }
-.app-shell .tm-listrail__search input,
-.app-shell .tm-listrail__search input:focus { min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text); font: var(--t-help) var(--font-ui); }
-.tm-listrail__filter { margin: 0 8px 12px; }
-.tm-listrail__list { min-height: 0; flex: 1; overflow-y: auto; padding: 0 0 12px 8px; scrollbar-gutter: stable; }
-/* Two whole-pixel lines and the gap between them fill the 48px row exactly: 6 + 16 + 4 + 16 + 6. */
-.tm-listrail__item { display: grid; gap: 4px; width: 100%; min-height: var(--h-row-tall); margin: 1px 0; padding: 6px 8px; border: 0; border-radius: var(--r-xs); color: var(--text-soft); text-align: left; }
-.tm-listrail__item:hover { background-color: var(--hover); }
-.tm-listrail__item--active,
-.tm-listrail__item--active:hover { background: var(--sel); color: var(--text); }
-.tm-listrail__item-title { min-width: 0; overflow: hidden; font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-meta); text-overflow: ellipsis; white-space: nowrap; }
-.tm-listrail__item-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: var(--t-meta); line-height: var(--lh-meta); }
-.tm-listrail__item-meta time { margin-left: auto; font-variant-numeric: tabular-nums; }
-.tm-listrail__item-meta .tm-listrail__item-place { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tm-listrail__item-meta [data-tone='working'] { color: var(--accent-ink); }
-.tm-listrail__item-meta [data-tone='waiting'] { color: var(--waiting-ink); }
-.tm-listrail__item-meta [data-tone='blocked'] { color: var(--blocked-ink); }
-/* An empty rail is one line where its first row would start. */
-.tm-listrail__empty { margin: 8px 0 0; padding: 0 8px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 
 /* A skeleton's bone (DESIGN.md §6.6): the height of the text it stands in, centred in that text's
    line (inline, so stacked lines keep the text's rhythm). One neutral step off any surface, one slow

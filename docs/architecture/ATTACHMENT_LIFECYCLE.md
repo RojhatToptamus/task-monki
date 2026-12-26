@@ -11,20 +11,20 @@ Each provider adapter owns its wire format.
 
 ## Supported input
 
-Task Monki accepts:
+Task Monki accepts any file, as one of three kinds:
 
-- PNG, JPEG, and still WebP images;
-- UTF-8 text, Markdown, JSON, CSV, SQL, YAML, TOML, and XML; and
-- allowlisted source-code and plaintext configuration extensions.
+- `image`: PNG, JPEG, and still WebP;
+- `text`: UTF-8 text without control bytes, up to 2 MiB, with a known extension or
+  name of text, data, configuration, or source code. SVG is text;
+- `file`: every other file, such as a PDF, an archive, or a long log.
 
-The filename allowlist rejects `.env` variants and common credential, private
-key, package-registry credential, and service-account filenames even when their
-contents are text. SVG is accepted only as UTF-8 text, not as an image input.
+Task Monki never looks into a `file`: it shows no preview and extracts nothing. The
+agent gets the path of the read-only copy and reads what it needs with its own
+tools.
 
-PDFs, Office documents, video, audio, archives, databases, and arbitrary
-binaries are unsupported. Runtime-native generic file parts do not make an
-unsupported format safe to parse; those formats still require a separately
-secured extraction or rendering pipeline.
+It refuses `.env` variants and common credential, private key,
+package-registry credential, and service-account filenames, whatever their
+contents.
 
 The renderer performs inexpensive filename and size checks. Before submission,
 Chromium's native image decoder bounds dimensions and re-encodes images so
@@ -38,7 +38,7 @@ native-decoder-normalized image bytes before core admission.
 Limits are:
 
 - 10 files and 20 MiB per message, or per Design reference collection;
-- 10 MiB per image and 2 MiB per text file;
+- 10 MiB per image and 2 MiB per text file, above which text is a `file`;
 - 16 megapixels per selected image and 12 megapixels per native clipboard image;
 - 32 staging batches and 100 MiB of staged bytes;
 - 1 GiB of managed attachment storage; and
@@ -118,10 +118,14 @@ the private staging data and does not publish partial message state.
 
 ## Chat messages
 
-A chat stores its unsent words and the id of its staged files (`Chat.draft`,
-`Chat.draftAttachmentId`). Sending checks the number and size of the files first. Then
+A chat stores its unsent words, what they point at and the id of its staged files
+(`Chat.draft`, `Chat.draftReferences`, `Chat.draftAttachmentId`). Sending checks the number and size of the files first. Then
 one transaction adopts them to the task, stores the message, and empties the draft. A
 failed publication retains the staged files.
+
+In the page, the files are an `AttachmentSelection` that belongs to the unsent message, not
+to the view. A message that leaves takes its selection along. Files that the person adds
+meanwhile are in a new one, which the host keeps once it has the message before.
 
 A message carries its own files and no others. The first message of a task carries the
 files that the task was created with. A waiting message keeps its files until the
@@ -133,7 +137,7 @@ model's input capabilities as it starts. A model that does not take a file leave
 message not sent, with the reason.
 
 Where a chat's next message starts a new session with another agent or another account,
-that session also gets the text files of the chat's earlier messages, the newest
+that session also gets the files of the chat's earlier messages, the newest
 first, up to 10 files in all. Pictures are left out, because the new model may not
 read them.
 
@@ -219,11 +223,14 @@ described above. No run cache or second physical representation exists.
 
 Delivery is selected by the owning runtime:
 
-- Codex uses `localImage` for images and exact managed paths for text.
+- Codex uses `localImage` for images and exact managed paths for the others.
   Runtime discovery rejects App Servers that cannot apply the required
   permission profile.
 - Every ACP agent gets an embedded text resource. Admitted images go as
-  native ACP image blocks when the connected agent advertises image input.
+  native ACP image blocks when the connected agent advertises image input. A
+  `file` goes as a block of the app's words that names its path. When the agent
+  asks to read or search files that the person gave to its task, and nothing
+  else, Task Monki allows it once without a question (`readsTaskFile`).
 
 The selected model and runtime must have effective image support. Codex
 reports this per model. ACP v1 reports it for the agent, so catalog
@@ -246,7 +253,8 @@ Codex restricted profiles grant exact selected files, not their parent
 directory. Codex full access keeps its normal meaning. The user's network and
 external-tool choices also keep their normal meaning.
 
-ACP agents receive verified bytes through their native prompt protocol.
+ACP agents receive verified bytes through their native prompt protocol, and the
+path of a `file`.
 Their processes run as the current OS user and use provider network access.
 Task Monki does not describe their native tool policies as OS sandboxes.
 

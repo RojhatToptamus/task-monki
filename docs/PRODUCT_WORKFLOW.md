@@ -32,7 +32,7 @@ Chats without a task are not on the board.
 - Side chat opens on Overview, Agent and Review once the task's work has begun. A
   question can be about a finding, lines, a file, a section of the walkthrough or a
   pull request discussion. An answer reaches the main chat only when the person puts
-  it there: **Add to chat**, or **Add to request** on Review.
+  it there: **Add to my message**, or **Add to request** on Review.
 - Settings › Agents sets how many agents work at once, whether agents use other
   chats, and notifications.
 
@@ -90,10 +90,9 @@ tasks and Designs keep their saved instructions when the library changes.
 
 **Start work** creates the task and sends its goal to the agent as the first
 message of its chat. **Create task** only creates it. The keyboard shortcut starts
-the work. Both take new work and an issue on This computer. A pull request, a
-checkout and a runner's task have one button: Open, Import or Create task. New
-work needs a description. Its title is optional: without one, the task takes its
-name from the first words of the description.
+the work. Both take new work and an issue. A pull request and a checkout have one
+button: Open or Import. New work needs a description. Its title is optional:
+without one, the task takes its name from the first words of the description.
 
 New Task first asks which repository, from the folders that the person added.
 Any folder that is a Git checkout can be added, whatever its remote. The chosen
@@ -184,8 +183,11 @@ untracked, or ignored files. The repository and branch remain available.
 First-launch defaults, New Task, and Settings use the same runtime/model
 selector. Implementation defaults can use every enabled runtime.
 Prompt refinement, review, and side chats use one shared read-only support
-projection, which offers every ready runtime and model. An agent without a
-read-only policy (Antigravity) refuses such a turn as it starts, with the reason.
+projection, which offers every ready runtime that has a read-only policy, and
+its models. Antigravity has none, so it only works on tasks. A side chat of its
+task opens with the agent of new work, and its model menu lists only agents that
+can answer there. Its task is reviewed by the agent chosen for reviews in
+Settings; without that choice, the review button says where to make it.
 The Preview agent is a read-only chat of its own. Settings refuses an agent that
 cannot run it as the default.
 An unavailable or unauthenticated runtime remains visible with its exact readiness reason.
@@ -206,14 +208,13 @@ own task membership, or carry workflow state. A board color is presentation
 metadata used to distinguish saved views in navigation; it does not affect the
 filter. Editing or deleting a board does not mutate any task.
 
-The new-task attachment flow accepts a bounded set of PNG,
-JPEG, and still WebP images plus UTF-8 text, data, configuration, and source-code
-files. Picked, pasted, and dropped files are copied into an app-managed local
+The new-task attachment flow accepts any file within its size limits, but for names
+that promise secrets. Picked, pasted, and dropped files are copied into an app-managed local
 task directory only when the task is created; Task Monki never stores their
 original paths or places them in the repository worktree. The composer uses
 Chromium's native decoder to re-encode images before submission so embedded
-metadata is not copied. PDFs, Office files, video, audio,
-archives, databases, and arbitrary binaries are not supported. Codex uses
+metadata is not copied. A file that is neither an image nor text, such as a PDF, is
+never opened by Task Monki: the agent reads it by its path. Codex uses
 verified local-image inputs and managed path references. Qualified ACP profiles
 use their native text or image blocks.
 The composer uses the effective runtime and model projection for each content
@@ -869,7 +870,8 @@ The detailed PR Status source of truth is
 
 ## Branches from an answer
 
-**Branch into a new task**, on a finished answer of a task's chat, creates a separate
+**Branch into a new task**, in the menu beside a task's name for its last answer and in the
+right-click menu of any finished answer, creates a separate
 task with its own worktree and branch. The files are those of that turn, and the
 chat goes on with the agent's memory until then (`docs/workflows/CHAT.md`). The
 source task records the new task's id, and the new task records its source task and

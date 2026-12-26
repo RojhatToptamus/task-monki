@@ -3,8 +3,9 @@ import type { HostClient } from '../../api/hostClient';
 import type { ConnectionSummary } from '../../../shared/connections';
 import type { ConnectionCatalog } from '../../../shared/connectionCatalog';
 import type { ActiveConnections } from '../../model/connections';
-import type { AgentRuntimeCatalog, TaskManagerAppSettings, TaskReviewDraft } from '../../../shared/contracts';
 import type { ListedTaskFacts } from '../TaskPageSkeleton';
+import type { AgentExecutionSettings, AgentRuntimeCatalog, TaskManagerAppSettings, TaskReviewDraft } from '../../../shared/contracts';
+import type { KeptWords } from '../chat/chatHostBinding';
 import type { useTaskDraftStore } from '../useTaskDraftStore';
 
 /**
@@ -18,13 +19,15 @@ export interface LocalWorkspace {
   /** This computer's host, which serves the page of a task on it. */
   host: HostClient;
   settings: TaskManagerAppSettings;
+  /** The agent and model that new work starts with. */
+  usualAgent: AgentExecutionSettings & { runtimeId: string };
   catalog?: AgentRuntimeCatalog;
   /** The agents have not answered yet: whether they can take a turn, and with which models, is not known. */
   agentsReading?: boolean;
   discoverModels(runtimeId: string): Promise<void>;
   /** Reads the runtimes again, after a change to a provider's session. */
   refreshCatalog(): Promise<void>;
-  agentDrafts: ReturnType<typeof useTaskDraftStore<string>>;
+  agentDrafts: ReturnType<typeof useTaskDraftStore<KeptWords>>;
   reviewDrafts: ReturnType<typeof useTaskDraftStore<TaskReviewDraft>>;
   /** What the board already says of the task, while its page reads the rest. */
   listed(taskId: string): ListedTaskFacts | undefined;

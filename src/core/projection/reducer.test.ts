@@ -112,6 +112,15 @@ describe('projection reducer', () => {
     }
   );
 
+  it('keeps why the program of a turn ended when the agent later calls the turn interrupted', () => {
+    const running = createRun({ id: 'run', mode: 'IMPLEMENTATION', status: 'RUNNING' });
+    const state = { ...createEmptyState(), tasks: [createTask({ currentRunId: 'run' })], runs: [running] };
+    const lost = applyEventToState(state, { ...createEvent('AGENT_RUNTIME_LOST', { reason: 'The program ended.' }), runId: 'run' });
+    const interrupted = { ...createEvent('AGENT_RUN_INTERRUPTED', { terminalStatus: 'interrupted' }), runId: 'run' };
+    expect(applyEventToState(lost, interrupted).runs[0]).toMatchObject({ status: 'INTERRUPTED', terminalReason: 'The program ended.' });
+    expect(applyEventToState(state, interrupted).runs[0]).toMatchObject({ status: 'INTERRUPTED', terminalReason: 'interrupted' });
+  });
+
   it('records decisions on findings and answers only for the current review and resets them for a new review', () => {
     const decision = (id: string, reviewRunId: string) => ({
       id, reviewRunId, findingId: 'leak', kind: 'DISMISS' as const, dismissReason: 'ACCEPTED' as const, createdAt: now

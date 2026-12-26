@@ -20,6 +20,7 @@ import { RawProviderMessage } from './RawProviderMessage';
 import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
 import { useAction } from './useAction';
+import { Select } from './Select';
 
 interface ProviderOverviewPanelProps {
   task: Task;
@@ -309,36 +310,11 @@ function NativeSessionControlsPanel({
         {controls.controls.map((control) => (
           <label className="settings-table__row" key={control.id} title={control.description}>
             <strong>{control.label}</strong>
-            <select
-              value={String(control.value)}
-              disabled={!configurable || !control.mutable || Boolean(update.running)}
-              onChange={(event) =>
-                void update.run(() => onUpdate({
-                  taskId,
-                  sessionId: session.id,
-                  runtimeId,
-                  controlId: control.id,
-                  value:
-                    control.kind === 'BOOLEAN'
-                      ? event.target.value === 'true'
-                      : event.target.value,
-                  revision: controls.revision
-                }))
-              }
-            >
-              {control.kind === 'BOOLEAN' ? (
-                <>
-                  <option value="true">Enabled</option>
-                  <option value="false">Disabled</option>
-                </>
-              ) : (
-                control.choices.map((choice) => (
-                  <option key={choice.value} value={choice.value}>
-                    {choice.label}
-                  </option>
-                ))
-              )}
-            </select>
+            <Select label={control.label} value={String(control.value)} disabled={!configurable || !control.mutable || Boolean(update.running)}
+              options={control.kind === 'BOOLEAN' ? [{ value: 'true', label: 'Enabled' }, { value: 'false', label: 'Disabled' }] : control.choices.map(({ value, label }) => ({ value, label }))}
+              onChange={(value) => void update.run(() => onUpdate({
+                taskId, sessionId: session.id, runtimeId, controlId: control.id, value: control.kind === 'BOOLEAN' ? value === 'true' : value, revision: controls.revision
+              }))} />
           </label>
         ))}
       </div>

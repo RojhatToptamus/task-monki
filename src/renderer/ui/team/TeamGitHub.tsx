@@ -124,7 +124,7 @@ export function TeamGitHub({ team, github, repositories, openHubPage, change }: 
             <button type="button" className="outline-button" disabled={busy} onClick={() => setDisconnecting(true)}>Disconnect…</button>
           ) : (
             // One step: it opens a menu only when the account has several installations to choose from.
-            <ActionMenu label="Connect GitHub" side="bottom" triggerClassName="outline-button" disabled={busy}
+            <ActionMenu label="Connect GitHub" side="bottom" look="outline" disabled={busy}
               open={Boolean(choices)} onOpenChange={(open) => { if (open) connect(); else setChoices(undefined); }}
               trigger={<StackedLabel shown={steps.state().pending ? 'Connecting…' : 'Connect GitHub'} labels={['Connect GitHub', 'Connecting…']} centred />}
               items={[

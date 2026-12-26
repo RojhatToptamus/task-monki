@@ -20,11 +20,13 @@ import { CopyIconButton } from './CopyIconButton';
 import { DisclosureChevron } from './DisclosureChevron';
 import { ExecutableSetting } from './ExecutableSetting';
 import { FactLine } from './FactLine';
-import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection, SettingsSwitch } from './SettingsPane';
+import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { TeamConnectionsSection, type TeamConnections } from './TeamConnections';
 import { useConnections } from './useConnections';
 import { failureMessage } from './ErrorDetail';
+import { Select } from './Select';
+import { Switch } from './Switch';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
 export interface ThisComputerAgents {
@@ -79,16 +81,14 @@ function ChatSettings({ local: { settings, onSetAppSettings } }: { local: ThisCo
     <SettingsSubsection title="Chats">
       <div className="tm-settings__list">
         <SettingsRow label="Agents at once" description="One more waits until another is done.">
-          <select className="tm-settings__select tm-settings__select--compact" aria-label="Agents at once" value={settings.concurrentAgents}
-            onChange={(event) => void onSetAppSettings({ concurrentAgents: Number(event.target.value) })}>
-            {Array.from({ length: MAX_CONCURRENT_AGENTS }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
-          </select>
+          <Select label="Agents at once" value={String(settings.concurrentAgents)} onChange={(count) => void onSetAppSettings({ concurrentAgents: Number(count) })}
+            options={Array.from({ length: MAX_CONCURRENT_AGENTS }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))} />
         </SettingsRow>
         <SettingsRow label="Agents use other chats" description="An agent can read and ask the other chats of its repository. What it writes there waits for your yes.">
-          <SettingsSwitch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />
+          <Switch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />
         </SettingsRow>
         <SettingsRow label="Notifications" description="When an agent needs you or is done, and you look elsewhere.">
-          <SettingsSwitch label="Notifications" checked={settings.chatNotifications} onChange={(chatNotifications) => void onSetAppSettings({ chatNotifications })} />
+          <Switch label="Notifications" checked={settings.chatNotifications} onChange={(chatNotifications) => void onSetAppSettings({ chatNotifications })} />
         </SettingsRow>
       </div>
     </SettingsSubsection>
@@ -203,12 +203,10 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const sandbox = readiness.diagnostics.find((diagnostic) => diagnostic.code === 'SANDBOX_BLOCKED');
   // A provider-inert profile runs no agent, and a named executable that cannot run blocks every way.
   const blocked = readiness.status === 'DISABLED' ? readiness.detail : executable ? customExecutableWords(own) : undefined;
-  // What it needs the person's word for comes before any of its sources: nothing of it starts until then.
-  const consent = readiness.status === 'CONSENT_REQUIRED' ? agent.options?.find((option) => option.type === 'consent') : undefined;
   // Why the person's own does not run, beside the download that replaces it.
-  const outdated = download ? readiness.diagnostics.find((diagnostic) => diagnostic.code === 'RUNTIME_TOO_OLD') : undefined;
+  const replaced = download ? readiness.diagnostics.find((diagnostic) => diagnostic.code === 'RUNTIME_REPLACED') : undefined;
   const state: AgentSourceState = !on ? { text: 'Off' } : missing ? { text: 'Not found' }
-    : blocked ? { text: blocked, tone: 'blocked' } : consent ? { text: 'Waits for your consent', tone: 'waiting' }
+    : blocked ? { text: blocked, tone: 'blocked' }
       : agentSourceState(untouched ? undefined : chosen, agent, download);
   const choose = async (connection: ConnectionSummary) => {
     if (connection.id === chosen?.id) return;
@@ -254,11 +252,8 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
   const id = agentRowId(agent.id);
   return (
     <SettingsDisclosureRow name={agent.displayName} label={<AgentName agent={agent} />} state={state.text} tone={state.tone} open={rows.open === id} onToggle={() => rows.toggle(id)}>
-      {on && !missing && !blocked && outdated ? <p className="tm-settings__line tm-settings__line--waiting">{outdated.message}</p> : null}
-      {on && !missing && !blocked && consent
-        ? <ConsentStep option={consent} onAgree={async () => local.onSetAppSettings({ runtimeOptions: { [agent.id]: { [consent.id]: 'on' } } })} />
-        : null}
-      {on && !missing && !blocked && !consent && chosen
+      {on && !missing && !blocked && replaced ? <p className="tm-settings__line tm-settings__line--waiting">{replaced.message}</p> : null}
+      {on && !missing && !blocked && chosen
         ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />
         : null}
       {on && !missing && !blocked && heldOwn ? <p id={ownReasonId} className="tm-settings__line"><FactLine facts={heldOwn} /></p> : null}
@@ -273,27 +268,12 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
         {on ? <AgentOptions runtime={runtime} agent={agent} executable={executable} open={Boolean(executable && blocked)} local={local} /> : <span />}
         <div className="tm-settings__steps">
           {held ? <span id={heldId} className="tm-settings__state">{held}</span> : null}
-          <SettingsSwitch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
+          <Switch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
             onChange={(enabled) => void turn(enabled)} />
         </div>
       </div>
     </SettingsDisclosureRow>
   );
-}
-
-/** What an agent needs the person's word for before it starts, in one sentence and one button. */
-function ConsentStep({ option, onAgree }: { option: AgentOption; onAgree(): Promise<unknown> }) {
-  const agree = useAction();
-  const lineId = useId();
-  return <>
-    <div className="tm-settings__open-line">
-      <p id={lineId} className="tm-settings__line tm-settings__line--waiting">{option.description}</p>
-      <div className="tm-settings__steps">
-        <ActionButton action={agree} className="primary-button" label={option.label} busyLabel="Saving…" aria-describedby={lineId} onRun={onAgree} />
-      </div>
-    </div>
-    <ActionError error={agree.error} />
-  </>;
 }
 
 /**
@@ -307,7 +287,7 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
   open: boolean;
   local: ThisComputerAgents;
 }) {
-  const declared = (runtime.preflight.runtime.options ?? []).filter((option) => option.type !== 'consent');
+  const declared = runtime.preflight.runtime.options ?? [];
   const values = agentOptionValues(runtime.preflight.runtime, local.settings.runtimeOptions[agent.id]);
   const restart = runtimeReadinessView(runtime).warnings.find((warning) => warning.code === 'RUNTIME_RESTART_REQUIRED');
   const set = (option: AgentOption, value: string) => local.onSetAppSettings({ runtimeOptions: { [agent.id]: { [option.id]: value } } });
@@ -329,13 +309,11 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
           return (
             <SettingsRow key={option.id} label={option.label} {...(description ? { description } : {})}>
               {option.type === 'switch'
-                ? <SettingsSwitch label={option.label} checked={values[option.id] === 'on'} disabled={Boolean(held)} {...(held ? { describedBy: reasonId } : {})}
+                ? <Switch label={option.label} checked={values[option.id] === 'on'} disabled={Boolean(held)} {...(held ? { describedBy: reasonId } : {})}
                   onChange={(checked) => void set(option, checked ? 'on' : 'off')} />
                 : (
-                  <select className="tm-settings__select tm-settings__select--compact" aria-label={option.label} value={values[option.id]}
-                    disabled={Boolean(held)} aria-describedby={held ? reasonId : undefined} onChange={(event) => void set(option, event.target.value)}>
-                    {(option.choices ?? []).map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-                  </select>
+                  <Select label={option.label} value={values[option.id] ?? ''} options={option.choices ?? []} disabled={Boolean(held)}
+                    {...(held ? { describedBy: reasonId } : {})} onChange={(value) => void set(option, value)} />
                 )}
             </SettingsRow>
           );

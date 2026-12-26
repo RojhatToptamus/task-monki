@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, GitCompareArrows, Search, X } from 'lucide-react';
+import { Icon } from './Icon';
 import type { ExistingWorktree, ImportPreview } from '../../shared/contracts';
 import { abbreviateHomePath } from '../model/repositories';
-import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
-import { Tooltip } from './Tooltip';
 import { formatStatusValue } from './display';
+import { Bone } from './Skeleton';
+import { ChoiceList, type ChoiceListHandle } from './ChoiceList';
 
 export function branchTaskTitle(branch?: string): string {
   return (branch?.split('/').at(-1) ?? '').replace(/[-_]+/g, ' ');
@@ -32,42 +32,27 @@ export function ImportWorkFields({
   onRetry(): void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
   const commitInputRef = useRef<HTMLInputElement>(null);
   const existingButtonRef = useRef<HTMLButtonElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const list = useRef<ChoiceListHandle>(null);
   const normalizedQuery = query.trim().toLowerCase();
-  const filtered = checkouts?.items.filter((item) => item.worktreePath === selected?.worktreePath ||
-    `${item.branchName ?? ''} ${item.worktreePath}`.toLowerCase().includes(normalizedQuery)) ?? [];
-  const firstAvailablePath = filtered.find((item) => !item.unavailableReason)?.worktreePath;
+  const matches = (item: ExistingWorktree) => `${item.branchName ?? ''} ${item.worktreePath}`.toLowerCase().includes(normalizedQuery);
+  // What is chosen stays in the list, after what the words find.
+  const filtered = [...(checkouts?.items.filter(matches) ?? []), ...(checkouts?.items.filter((item) => item.worktreePath === selected?.worktreePath && !matches(item)) ?? [])];
+  useEffect(() => {
+    if (checkouts && checkouts.items.length > 4) list.current?.focus();
+  }, [checkouts]);
   useEffect(() => {
     if (comparison === 'commit') commitInputRef.current?.focus();
   }, [comparison]);
   useEffect(() => {
-    const list = listRef.current;
-    if (!list || !selected) return;
-    const revealSelection = () => {
-      const row = list.querySelector<HTMLElement>('[aria-selected="true"]');
-      if (!row) return;
-      const bounds = list.getBoundingClientRect();
-      const selectedBounds = row.getBoundingClientRect();
-      if (selectedBounds.top < bounds.top) list.scrollTop += selectedBounds.top - bounds.top;
-      else if (selectedBounds.bottom > bounds.bottom) list.scrollTop += selectedBounds.bottom - bounds.bottom;
-    };
-    revealSelection();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(revealSelection);
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [query, selected, checkouts]);
-  useEffect(() => {
     if (selected?.existingTaskId) existingButtonRef.current?.focus();
-    return () => { searchRef.current?.focus(); };
+    return () => { list.current?.focus(); };
   }, [selected?.existingTaskId]);
 
   if (selected?.existingTaskId) {
     return <div className="import-work__existing">
-      <span className="import-work__existing-label"><Check size={16} />This checkout already has a task</span>
+      <span className="import-work__existing-label"><Icon name="check" />This checkout already has a task</span>
       <strong>{selected.existingTask?.title ?? 'Existing task'}</strong>
       <span className="import-work__meta">
         {selected.existingTask ? <span>{formatStatusValue(selected.existingTask.workflowPhase)}</span> : null}
@@ -93,56 +78,17 @@ export function ImportWorkFields({
 
   return <>
     <div className="field import-work__checkouts">
-      <span className="field__header remote-work__header"><span>Checkout</span><small>{checkouts ? `${filtered.length} of ${checkouts.items.length}` : ''}</small></span>
-      <div className="import-work__picker">
-        <div className="import-work__search">
-          <Search size={16} aria-hidden="true" />
-          <input ref={searchRef} value={query} aria-label="Filter checkouts" placeholder="Filter by branch or folder"
-            disabled={locked} onChange={(event) => onQuery(event.target.value)} onKeyDown={(event) => {
-              if (event.key === 'ArrowDown') {
-                event.preventDefault(); listRef.current?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)')?.focus();
-              }
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                const available = filtered.filter((item) => !item.unavailableReason &&
-                  `${item.branchName ?? ''} ${item.worktreePath}`.toLowerCase().includes(normalizedQuery));
-                if (available.length === 1) onSelect(available[0]!.worktreePath);
-              }
-            }} />
-          {query ? <Tooltip label="Clear filter">
-            <button type="button" className="tm-iconbtn" aria-label="Clear filter" disabled={locked}
-              onClick={() => { onQuery(''); searchRef.current?.focus(); }}><X size={13} aria-hidden="true" /></button>
-          </Tooltip> : null}
-        </div>
-        {/* A listbox, not a radio group: selecting a checkout loads its
-            comparison and can open an existing task, so arrows only move focus
-            and Space, Enter or a click selects. */}
-        <div ref={listRef} className="import-work__list" role="listbox" aria-label="Checkout" aria-busy={!checkouts} onKeyDown={(event) => {
-          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-          event.preventDefault();
-          const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)'));
-          const index = rows.indexOf(document.activeElement as HTMLButtonElement);
-          const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1
-            : (index + (event.key === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length;
-          rows[next]?.focus();
-        }}>
-          {filtered.map((item) => <button key={item.worktreePath} type="button" role="option"
-            className="import-work__checkout" aria-selected={selected?.worktreePath === item.worktreePath}
-            aria-label={`${item.branchName ?? 'Detached HEAD'} at ${item.worktreePath}`}
-            disabled={locked || Boolean(item.unavailableReason)}
-            tabIndex={selected ? selected.worktreePath === item.worktreePath ? 0 : -1 : item.worktreePath === firstAvailablePath ? 0 : -1}
-            title={item.unavailableReason ?? item.worktreePath} onClick={() => onSelect(item.worktreePath)}>
-            <span className="import-work__radio" aria-hidden="true" />
-            <span className="import-work__identity"><code>{item.branchName ?? 'Detached HEAD'}</code><small dir="ltr">{abbreviateHomePath(item.worktreePath)}</small></span>
-            <span className="import-work__kind">{item.unavailableReason ? 'Unavailable' : item.isPrimary ? 'Primary' : 'Worktree'}</span>
-            {item.unavailableReason ? <small className="import-work__unavailable">{item.unavailableReason}</small> : null}
-          </button>)}
-          {!checkouts ? <Skeleton><RowsSkeleton row="import-work__checkout" /></Skeleton> : checkouts.error ?
-            <p className="import-work__empty form-error" role="alert">{checkouts.error}</p> : !filtered.length ?
-              <p className="import-work__empty">{checkouts.items.length ? 'No checkout matches' : 'No checkouts'}</p> : null}
-        </div>
+      <span className="field__header"><span>Checkout</span><small>{checkouts ? `${filtered.length} of ${checkouts.items.length}` : ''}</small></span>
+      <div className="tm-choices">
+        <ChoiceList ref={list} label="Checkout" disabled={locked} busy={!checkouts} onChoose={onSelect} search={{ placeholder: 'Filter by branch or folder', query, onQuery }}
+          empty={checkouts?.error ? <span className="form-error" role="alert">{checkouts.error}</span> : checkouts?.items.length ? 'No checkout matches' : 'No checkouts'}
+          groups={[{ key: 'checkouts', choices: filtered.map((item) => ({
+            value: item.worktreePath, label: item.branchName ?? 'Detached HEAD', spoken: `${item.branchName ?? 'Detached HEAD'} at ${item.worktreePath}`,
+            detail: item.unavailableReason ?? abbreviateHomePath(item.worktreePath), chosen: selected?.worktreePath === item.worktreePath,
+            ...(item.unavailableReason ? { blocked: 'Unavailable' } : { note: item.isPrimary ? 'Primary' : 'Worktree' })
+          })) }]} />
       </div>
-      {checkouts?.error ? <button type="button" className="ghost-button" disabled={locked} onClick={onRetry}>Retry</button> : null}
+      {checkouts?.error ? <button type="button" className="ghost-button button--sm" disabled={locked} onClick={onRetry}>Retry</button> : null}
       <small>The agent will work in this folder, not in a copy.</small>
     </div>
     <div className="field">
@@ -165,14 +111,13 @@ export function ImportWorkFields({
         aria-invalid={Boolean(previewError)} onChange={(event) => onCommitRef(event.target.value)} /> : null}
       <div className="import-work__preview" aria-busy={comparing}>
         <div className="import-work__preview-summary">
-          <GitCompareArrows size={16} aria-hidden="true" />
           <div><p role={previewError || preview?.unavailableReason ? 'alert' : 'status'}>{previewMessage}</p>
             {preview ? <code title={preview.baseSha}>{preview.baseRef.replace(/^refs\/heads\//, '')} {preview.baseSha.slice(0, 8)} → {preview.headSha.slice(0, 8)}</code> : comparing ? <code><Bone size="medium" /></code> : null}</div>
-          {preview?.unavailableReason ? <button className="ghost-button" type="button" disabled={locked} onClick={onRetry}>Refresh</button> :
-            preview && (preview.commitCount > 0 || preview.fileCount > 0) ? <button className="ghost-button" type="button"
+          {preview?.unavailableReason ? <button className="ghost-button button--sm" type="button" disabled={locked} onClick={onRetry}>Refresh</button> :
+            preview && (preview.commitCount > 0 || preview.fileCount > 0) ? <button className="ghost-button button--sm" type="button"
             aria-expanded={expanded} aria-controls="import-change-list" onClick={() => setExpanded(!expanded)}>
             {expanded ? 'Hide changes' : 'Show changes'}</button> : previewError ?
-              <button className="ghost-button" type="button" disabled={locked} onClick={onRetry}>Retry</button> : null}
+              <button className="ghost-button button--sm" type="button" disabled={locked} onClick={onRetry}>Retry</button> : null}
         </div>
         {expanded && preview ? <div className="import-work__changes" id="import-change-list">
           {preview.commits.map((commit) => <div className="import-work__change" key={commit.sha}>
@@ -190,7 +135,7 @@ export function ImportWorkFields({
     </div>
     <div className="field">
       <span className="field__header"><label htmlFor="import-task-title">Title</label>{title !== branchTaskTitle(selected?.branchName) && selected?.branchName ?
-        <button type="button" className="field__restore" disabled={locked} onClick={() => onTitle(branchTaskTitle(selected.branchName))}>Use branch</button> : null}</span>
+        <button type="button" className="ghost-button button--sm field__step" disabled={locked} onClick={() => onTitle(branchTaskTitle(selected.branchName))}>Use branch</button> : null}</span>
       <input id="import-task-title" value={title} disabled={locked} onChange={(event) => onTitle(event.target.value)} />
     </div>
   </>;

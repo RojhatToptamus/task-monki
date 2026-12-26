@@ -5,14 +5,14 @@ import type {
   AgentUserInputRequest,
   InteractionRequestRecord
 } from '../../shared/contracts';
-import { MoreHorizontal, type LucideIcon } from 'lucide-react';
-import type { TaskAttachmentRecord } from '../../shared/attachments';
+import { attachmentKindWords, type TaskAttachmentRecord } from '../../shared/attachments';
 import type { RemoteWorkSnapshot } from '../../shared/remoteWork';
 import type { RemoteSourceView } from '../model/remoteWork';
 import type { Tone } from '../model/viewTypes';
 import { displayApprovalCommand, isWithinWorktree } from '../model/approvalCommand';
 import { inboxInteractionDecisions } from '../model/inboxDecisions';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
+import { Icon } from './Icon';
 import { ActionMenu } from './ActionMenu';
 import { useClampOverflow } from './useClampOverflow';
 import { ReportedQuote } from './ReportedQuote';
@@ -44,8 +44,6 @@ export interface SlotAction {
   reason?: string;
   /** What follows the open action, said where a reason is: one the hub keeps sends when its runner is back. */
   note?: string;
-  /** A glyph before the label, for a step whose object has one (the wheel); each place sizes it. */
-  icon?: LucideIcon;
   /** The label while the step is under way, sharing the label's cell so the button keeps its width. */
   busyLabel?: string;
   /** Its control, while it runs and after it failed; another control's run holds it only where they conflict. */
@@ -167,7 +165,6 @@ export function SlotActions({
             state={action.state}
             label={action.label}
             busyLabel={action.busyLabel}
-            icon={action.icon ? <action.icon size={16} aria-hidden="true" /> : null}
             disabled={action.disabled}
             aria-describedby={reasonId(said(action))}
             onClick={action.onClick}
@@ -175,12 +172,11 @@ export function SlotActions({
         ))}
         {overflow.length > 0 ? (
           <ActionMenu
-            className="tm-slot-more"
             label="More actions"
             tooltip="More actions"
             side="bottom"
             align="start"
-            trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+            trigger={<Icon name="more" />}
             items={overflow.map((action) => ({
               label: action.label,
               disabled: action.disabled,
@@ -421,7 +417,7 @@ export function OverviewRequest({
             <li key={attachment.id}>
               <span title={attachment.displayName}>{attachment.displayName}</span>
               <span className="tm-orequest__attachment-meta">
-                <span>{attachment.kind === 'image' ? 'Image' : 'Text'}</span>
+                <span>{attachmentKindWords(attachment)}</span>
                 <span>{formatAttachmentBytes(attachment.byteCount)}</span>
               </span>
             </li>

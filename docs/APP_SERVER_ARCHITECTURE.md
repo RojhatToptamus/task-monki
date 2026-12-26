@@ -176,13 +176,12 @@ The complete attachment storage, delivery, cleanup, and security contract is in
 The generated Codex protocol currently exposes `text`, `image`, `localImage`,
   `skill`, and `mention` user inputs. It does not expose a generic file or PDF
 turn input. Task Monki therefore sends supported images through `localImage`
-after reverifying the immutable task-owned file. It provides supported
-text-like files through an untrusted-data prompt manifest. A qualified runtime
+after reverifying the immutable task-owned file. It provides every
+other file through an untrusted-data prompt manifest. A qualified runtime
 uses the exact read-only managed path. Runtime discovery verifies the required
 permission-profile contract. Task-owned files remain outside Git worktrees and are reused
-across runs and reviews. PDFs, Office files, video, audio, archives,
-databases, and arbitrary binaries remain unsupported because they require a
-separately secured extraction or tool boundary.
+across runs and reviews. Codex reads a PDF or another binary file with its own
+tools, inside its sandbox. Task Monki extracts nothing from it.
 
 For scoped execution, the adapter supplies a complete, collision-resistant
 permission profile through the existing thread-local config layer. It grants

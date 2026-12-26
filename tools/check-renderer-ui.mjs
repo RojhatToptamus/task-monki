@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Renderer copy and components follow DESIGN.md §5 (Words) and §10 (Components):
 // no em-dash, emoji, banned word or separator glyph in interface copy, no
-// ellipsis in a placeholder, no spinner, and one agent mark. Copy the model layer
+// ellipsis in a placeholder, no spinner, and one set of icons. Copy the model layer
 // builds reaches the same screens, so it keeps the separator rule too. Native
 // titles on buttons are a ratchet: their count is recorded in
 // tools/design-baseline.json and may only go down. Lower the number there when a
@@ -25,12 +25,24 @@ const rules = [
   { pattern: />[^<{]*\b(?:Click|Please|successfully|Oops|Simply|Tip:|Note:)\b[^<]*</g, message: 'banned word in interface copy (DESIGN.md §5)' },
   { pattern: /placeholder=["'{`][^"'}`]*(?:…|\.\.\.)["'}`]/g, message: 'placeholder ending in an ellipsis (DESIGN.md §5)' },
   { pattern: /\b(?:Loader2?|LoaderCircle|LoaderPinwheel)\b/g, message: 'spinner icon; work in flight is the still StatusGlyph and a shimmer (DESIGN.md §6.6)' },
-  { pattern: /import[^;]*\bBot\w*\b[^;]*from\s+['"]lucide-react['"]/g, message: 'robot icon; every agent is AgentMark (DESIGN.md §8.3)' },
+  { pattern: /from\s+['"][^'"]*(?:lucide|icons)[^'"]*['"]/g, message: 'icon package; every icon is Icon with a name of the set (DESIGN.md §8.3)' },
   // Icons come in the sizes DESIGN.md §8.3 names (12 only for a glyph inside a
-  // 16px mark) and draw the shared --icon-stroke, so no component sets its own.
+  // 16px mark) and draw the shared --icon-line, so no component sets its own.
   { pattern: /\bsize=\{(?!(?:12|13|16|18)\})\d+\}/g, message: 'icon size outside 13, 16, 18 (12 inside a 16px mark)' },
-  { pattern: /\b(?:strokeWidth|absoluteStrokeWidth)=/g, message: 'icon stroke set on the component; the stroke is --icon-stroke' }
+  { pattern: /\b(?:strokeWidth|absoluteStrokeWidth)=/g, message: 'icon stroke set on the component; the line is --icon-line' }
 ];
+// Each shared control has one component that draws it (DESIGN.md §10). Anywhere else its element is a copy.
+const owners = [
+  { pattern: /<select\b/g, owner: undefined, message: 'a native select; use Select' },
+  { pattern: /type="search"/g, owner: 'SearchField.tsx', message: 'a search field of its own; use SearchField' },
+  { pattern: /role="(?:listbox|option)"/g, owner: 'ChoiceList.tsx', message: 'a list of choices of its own; use Select or Picker' },
+  { pattern: /role="(?:menu|menuitem\w*)"/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
+  { pattern: /@radix-ui\/react-dropdown-menu/g, owner: 'ActionMenu.tsx', message: 'a menu of its own; use ActionMenu' },
+  { pattern: /@radix-ui\/react-popover/g, owner: ['Picker.tsx', 'ChoiceList.tsx'], message: 'a panel of its own; use Picker' },
+  { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
+];
+const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'tm-iconbtn--panel', 'segmented__btn']);
+const BUTTON_CLASS = /(?<![\w-])[a-z][\w-]*?(?:btn|button)(?:--[\w-]+)?(?![\w-])/g;
 const ratchets = {
   'native-title-on-button': { pattern: /<button\b[^>]*\btitle=/g, message: 'native title on a button; name it with Tooltip and state a disabled reason beside the actions (DESIGN.md §4, §10)' }
 };
@@ -56,6 +68,17 @@ for (const file of sourceFiles(uiDirectory, '.tsx')) {
   const source = blankComments(readFileSync(file, 'utf8'));
   const name = file.slice(uiDirectory.length + 1);
   const lineOf = (index) => source.slice(0, index).split('\n').length;
+  // One component draws the set; a drawing anywhere else is an icon that does not belong to it.
+  if (name !== 'Icon.tsx' && source.includes('<svg')) failures.push(`${name}:${lineOf(source.indexOf('<svg'))} a drawing of its own; use Icon (DESIGN.md §8.3)`);
+  for (const { pattern, owner, message } of owners) {
+    if ([owner].flat().includes(name)) continue;
+    for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message} (DESIGN.md §10)`);
+  }
+  for (const [, words] of source.matchAll(/class(?:Name)?=(?:\{?["'`])([^"'`]*)/gi)) {
+    for (const [found] of words.matchAll(BUTTON_CLASS)) {
+      if (!BUTTONS.has(found)) failures.push(`${name} ${found} is no shared button; use one of ${[...BUTTONS].join(', ')} (DESIGN.md §10)`);
+    }
+  }
   for (const { pattern, message } of rules) {
     for (const match of source.matchAll(pattern)) failures.push(`${name}:${lineOf(match.index)} ${message}: ${match[0].trim().slice(0, 60)}`);
   }
@@ -72,4 +95,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 if (compared.report.length > 0) console.log(compared.report.join('\n'));
-console.log('Renderer copy has no em-dash, emoji, banned word, separator glyph or ellipsis placeholder; components use no spinner, one agent mark, and the shared icon sizes and stroke.');
+console.log('Renderer copy has no em-dash, emoji, banned word, separator glyph or ellipsis placeholder; components use no spinner, one set of icons, and its sizes and line.');

@@ -23,6 +23,7 @@ describe('the rules that Task Monki starts OpenCode with', () => {
 
   it('only reads in a review, without a question that nobody answers', () => {
     expect(['read', 'grep'].map((action) => effect('task-monki-read-only', action))).toEqual(['allow', 'allow']);
+    expect(['.env', 'config/.env.local', '.env.example'].map((file) => effect('task-monki-read-only', 'read', file))).toEqual(['deny', 'deny', 'allow']);
     expect(['shell', 'edit', 'question', 'external_directory', 'webfetch', 'subagent'].map((action) => effect('task-monki-read-only', action)))
       .toEqual(['deny', 'deny', 'deny', 'deny', 'deny', 'deny']);
   });
@@ -38,6 +39,6 @@ describe('the rules that Task Monki starts OpenCode with', () => {
 
   it('sets the configuration itself, never the host\'s', () => {
     expect(JSON.parse(OPENCODE_ENVIRONMENT.OPENCODE_CONFIG_CONTENT!)).toEqual(OPENCODE_CONFIG);
-    for (const key of ['OPENCODE_CONFIG_CONTENT', 'OPENCODE_DB']) expect(OPENCODE_ACP_PROFILE.environmentPolicy.allowedKeys).not.toContain(key);
+    expect(OPENCODE_ACP_PROFILE.environmentPolicy.allowedKeys).not.toContain('OPENCODE_CONFIG_CONTENT');
   });
 });

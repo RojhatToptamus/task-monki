@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import {
-  CHAT_EXCHANGE_LIMIT, chatTitleFrom, isTurnUnderWay,
+  askedFor, CHAT_EXCHANGE_LIMIT, chatTitleFrom, isTurnUnderWay,
   type Chat, type ChatConflict, type ChatListEntry, type ChatMessage, type ChatSender, type SendChatMessageRequest
 } from '../../shared/chat';
-import type { RunRecord, Task } from '../../shared/contracts';
+import type { InteractionRequestRecord, RunRecord, Task } from '../../shared/contracts';
 import { turnFailure } from '../../shared/turnFailure';
 import type { ClientToolHandler } from '../agent/clientTools/ClientToolBridge';
 import { CLIENT_TOOL_MAX_TEXT_BYTES } from '../agent/clientTools/ClientToolContract';
 import { runReplyText } from '../agent/runReply';
 import type { ReviewSnapshotStore } from '../git/ReviewSnapshotStore';
 import type { AppEventBus } from '../runner/AppEventBus';
-import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
+import type { ChatFacts as Facts, SqliteTaskStore } from '../storage/SqliteTaskStore';
 import type { ChatMessageOrigin, ChatService } from './ChatService';
 import { readChatConversation } from './chatConversation';
 import { CHAT_TOOL_DEFINITIONS, type ChatToolName } from './ChatToolContract';
@@ -29,13 +29,13 @@ export interface ChatLinksOptions {
 
 const ASK_WAIT_MS = 10 * 60_000;
 const ASK_LOOK_MS = 500;
+// One answer of a tool stays small enough to read; `before` leads to the page above it.
 const READ_PAGE = 12;
 const READ_ENTRY_LIMIT = 6_000;
 const FACT_ANSWER = 1_200;
-/** Trees of this many other tasks are compared after a turn. */
-const CONFLICT_TASKS = 24;
-
-type Facts = Awaited<ReturnType<SqliteTaskStore['readChatFacts']>>;
+/** The words around what a search found. */
+const MATCH_BEFORE = 24;
+const MATCH_AFTER = 80;
 
 /**
  * What connects the chats: the list of them, the facts that travel with a reference, the tools with
@@ -53,30 +53,36 @@ export class ChatLinks {
   }
 
   /** Every chat with its state, the last change first; with a query, those it finds. */
-  async list(input: { query?: string; limit?: number } = {}): Promise<ChatListEntry[]> {
+  async list(input: { query?: string } = {}): Promise<ChatListEntry[]> {
     const facts = await this.options.store.readChatFacts();
     const wanted = input.query?.trim().toLocaleLowerCase() ?? '';
     const messages = groupBy(facts.messages, (message) => message.chatId);
     const runs = groupBy(facts.runs, (run) => run.chatId!);
-    const asking = new Map(facts.asking.map((request) => [request.runId, request.type]));
-    const entries = facts.tasks.filter((task) => task.workflowPhase !== 'ARCHIVED').flatMap((task): ChatListEntry[] => {
+    const chats = groupBy(facts.chats, (chat) => chat.taskId);
+    const asking = new Map(facts.asking.map((request) => [request.runId, request]));
+    const worktrees = new Map(facts.worktrees.map((worktree) => [worktree.id, worktree]));
+    const repositories = new Map(facts.repositories.map((repository) => [repository.id, repository.name]));
+    const entries = facts.tasks.flatMap((task): ChatListEntry[] => {
+      const worktree = worktrees.get(task.currentWorktreeId ?? '');
+      const match = wanted ? found(wanted, task, {
+        messages: messages.get(task.id) ?? [], runs: runs.get(task.id) ?? [], branch: worktree?.branchName, repository: repositories.get(task.repositoryId)
+      }) : undefined;
+      if (wanted && !match) return [];
       const of = (chat: Pick<Chat, 'id' | 'readAt' | 'pause'>) => chatState(chat, messages.get(chat.id) ?? [], runs.get(chat.id) ?? [], asking);
-      const own = messages.get(task.id) ?? [];
-      const stored = facts.chats.find((chat) => chat.id === task.id);
-      const main = of(stored ?? { id: task.id });
-      const sides = facts.chats.filter((chat) => chat.taskId === task.id && chat.kind === 'SIDE' && !chat.askedBy)
+      const own = chats.get(task.id) ?? [];
+      const stored = own.find((chat) => chat.id === task.id);
+      const { at, ...main } = of(stored ?? { id: task.id });
+      const sides = own.filter((chat) => chat.kind === 'SIDE' && !chat.askedBy)
         .map((chat) => ({ chatId: chat.id, title: chat.title ?? 'Side chat', ...of(chat) }));
-      const match = wanted ? found(wanted, task, own, runs.get(task.id) ?? []) : undefined;
-      if (wanted && match === undefined) return [];
       return [{
         taskId: task.id, chatId: task.id, title: task.title, repositoryId: task.repositoryId, kind: task.kind === 'TALK' ? 'TALK' : 'TASK',
-        state: main.state, ...(main.needs ? { needs: main.needs } : {}), unread: main.unread, ...(main.since ? { since: main.since } : {}),
-        at: main.at ?? task.createdAt,
+        ...main, at: at ?? task.createdAt, ...(stored?.pinned ? { pinned: stored.pinned } : {}), ...(task.workflowPhase === 'ARCHIVED' ? { archived: true } : {}),
+        ...(task.kind === 'NORMAL' && worktree?.status === 'PRESENT' && worktree.ownership === 'MANAGED' ? { worktree: true } : {}),
         sides: sides.map(({ chatId, title, state, unread }) => ({ chatId, title, state, unread })),
-        ...(match ? { match } : {})
+        ...(match && match.in !== 'NAME' ? { match: { in: match.in, text: match.text } } : {})
       }];
     });
-    return entries.sort((left, right) => right.at.localeCompare(left.at)).slice(0, input.limit ?? 200);
+    return entries.sort((left, right) => (left.at < right.at ? 1 : left.at > right.at ? -1 : 0));
   }
 
   /** What Task Monki itself knows of a chat, for a message that points at it. */
@@ -196,7 +202,7 @@ export class ChatLinks {
     const mine = await this.options.trees.capture(place.path);
     const myFiles = new Set((await this.options.trees.filesBetween(place.path, place.base, mine)).map((file) => file.path));
     const found: ChatConflict[] = [];
-    const others = this.neighbours(facts, own).filter((task) => ['IN_PROGRESS', 'REVIEW', 'IN_REVIEW'].includes(task.workflowPhase)).slice(0, CONFLICT_TASKS);
+    const others = this.neighbours(facts, own).filter((task) => ['IN_PROGRESS', 'REVIEW', 'IN_REVIEW'].includes(task.workflowPhase));
     for (const other of others) {
       const work = workOf(facts, other);
       if (!work) continue;
@@ -266,31 +272,40 @@ function workOf(facts: Facts, task: Task): Work | undefined {
 }
 
 function chatState(
-  chat: Pick<Chat, 'id' | 'readAt' | 'pause'>, messages: readonly ChatMessage[], runs: readonly RunRecord[], asking: ReadonlyMap<string, string>
-): Pick<ChatListEntry, 'state' | 'needs' | 'unread' | 'since'> & { at?: string } {
+  chat: Pick<Chat, 'id' | 'readAt' | 'pause'>, messages: readonly ChatMessage[], runs: readonly RunRecord[], asking: ReadonlyMap<string, InteractionRequestRecord>
+): Pick<ChatListEntry, 'state' | 'needs' | 'command' | 'held' | 'failed' | 'unread' | 'answered' | 'since'> & { at?: string } {
   const run = runs.reduce<RunRecord | undefined>((last, candidate) => (!last || candidate.startedAt > last.startedAt ? candidate : last), undefined);
   const live = messages.filter((message) => !message.setAside);
-  const at = [run?.endedAt ?? run?.startedAt, ...live.map((message) => message.createdAt)].filter((value) => value !== undefined).sort().at(-1);
+  const at = live.reduce<string | undefined>((last, message) => (!last || message.createdAt > last ? message.createdAt : last), run?.endedAt ?? run?.startedAt);
   const unread = Boolean(run?.endedAt && (!chat.readAt || run.endedAt > chat.readAt));
-  const base = { unread, ...(at ? { at } : {}) };
+  const failure = run ? turnFailure(run) : undefined;
+  const failed = Boolean(failure && failure.cause !== 'STOPPED');
+  const base = { unread, answered: Boolean(run?.endedAt), ...(failed ? { failed: true as const } : {}), ...(at ? { at } : {}) };
   const asks = run ? asking.get(run.id) : undefined;
-  if (asks) return { ...base, state: 'NEEDS_PERSON', needs: asks === 'USER_INPUT' ? 'QUESTION' : 'PERMISSION' };
+  if (asks) return { ...base, state: 'NEEDS_PERSON', ...askedFor(asks) };
   if (live.some((message) => message.needsYes)) return { ...base, state: 'NEEDS_PERSON', needs: 'YES' };
   if (run && isTurnUnderWay(run.status)) return { ...base, state: 'WORKING', since: run.startedAt };
-  const failure = run ? turnFailure(run) : undefined;
-  if (failure && failure.cause !== 'STOPPED' && unread) return { ...base, state: 'NEEDS_PERSON', needs: 'FAILED' };
-  if (live.some((message) => message.held && chat.pause && chat.pause.cause !== 'STOPPED')) return { ...base, state: 'NEEDS_PERSON', needs: 'WAITING' };
-  return { ...base, state: 'QUIET' };
+  if (failed && unread) return { ...base, state: 'NEEDS_PERSON', needs: 'FAILED' };
+  const waiting = live.filter((message) => message.state === 'WAITING');
+  if (waiting.some((message) => message.held) && chat.pause && chat.pause.cause !== 'STOPPED') return { ...base, state: 'NEEDS_PERSON', needs: 'HELD', held: chat.pause.cause };
+  // One with a turn of its own is being started now; the others wait for something.
+  const next = waiting.filter((message) => !message.held);
+  return { ...base, state: next.some((message) => message.runId) ? 'WORKING' : next.length ? 'WAITING' : 'QUIET' };
 }
 
-/** The words around what a search found: '' for a name. */
-function found(wanted: string, task: Task, messages: readonly ChatMessage[], runs: readonly RunRecord[]): string | undefined {
-  if (task.title.toLocaleLowerCase().includes(wanted)) return '';
-  for (const text of [...messages.map((message) => message.text), ...runs.map((run) => run.finalMessage ?? ''), task.prompt]) {
+/** The first place where a search finds the words: the name, then what was said, then the branch and the repository. */
+function found(wanted: string, task: Task, chat: { messages: readonly ChatMessage[]; runs: readonly RunRecord[]; branch: string | undefined; repository: string | undefined }):
+  { in: 'NAME' | NonNullable<ChatListEntry['match']>['in']; text: string } | undefined {
+  const holds = (text: string | undefined): text is string => Boolean(text?.toLocaleLowerCase().includes(wanted));
+  if (holds(task.title)) return { in: 'NAME', text: task.title };
+  for (const text of [...chat.messages.map((message) => message.text), ...chat.runs.map((run) => run.finalMessage ?? ''), task.prompt]) {
+    if (!holds(text)) continue;
     const at = text.toLocaleLowerCase().indexOf(wanted);
-    if (at >= 0) return text.slice(Math.max(0, at - 30), at + wanted.length + 60).replace(/\s+/gu, ' ').trim();
+    const from = Math.max(0, at - MATCH_BEFORE);
+    return { in: 'WORDS', text: `${from ? '…' : ''}${text.slice(from, at + wanted.length + MATCH_AFTER).replace(/\s+/gu, ' ').trim()}` };
   }
-  return undefined;
+  if (holds(chat.branch)) return { in: 'BRANCH', text: chat.branch };
+  return holds(chat.repository) ? { in: 'REPOSITORY', text: chat.repository } : undefined;
 }
 
 function taskOf(facts: Facts, chatId: string): Task | undefined {

@@ -33,6 +33,15 @@ describe('AcpRpcClient', () => {
     ]);
   });
 
+  it('hands over the path that a question names, so it can be judged, and leaves it out of the journal', async () => {
+    const harness = rpcHarness();
+    const file = '/Users/someone/Application Support/attachments/tasks/task/plan.pdf';
+    const asked = new Promise<unknown>((resolve) => { harness.client.events.once('request', (request) => resolve(request.params)); });
+    harness.agentOutput.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'session/request_permission', params: { toolCall: { kind: 'read', locations: [{ path: file }] } } })}\n`);
+    expect(await asked).toEqual({ toolCall: { kind: 'read', locations: [{ path: file }] } });
+    expect(JSON.stringify(harness.journal)).not.toContain('Application Support');
+  });
+
   it('delivers server requests with durable raw references and returns exact results', async () => {
     const harness = rpcHarness();
     const requestPromise = new Promise<{ id: string | number | null; rawSequence: number }>(
@@ -88,6 +97,14 @@ describe('AcpRpcClient', () => {
       message: `ACP outbound message exceeds ${ACP_MAX_FRAME_BYTES} bytes.`
     });
     expect(harness.journal).toEqual([]);
+  });
+
+  it('counts the time of the agent from when the request goes out, however long the journal takes', async () => {
+    const harness = rpcHarness(40, [], undefined, 120);
+    const changed = harness.client.requestMutation('session/set_mode', { sessionId: 'session-1', modeId: 'plan' });
+    const { id } = JSON.parse(await harness.outbound.next()) as { id: number };
+    harness.agentOutput.write(`${JSON.stringify({ jsonrpc: '2.0', id, result: {} })}\n`);
+    await expect(changed).resolves.toMatchObject({ result: {} });
   });
 
   it('lets an explicitly long-lived prompt outlast the bounded control timeout', async () => {
@@ -410,7 +427,8 @@ describe('AcpRpcClient', () => {
 function rpcHarness(
   requestTimeoutMs = 1_000,
   sensitiveValues: readonly string[] = [],
-  journalFailure?: Error
+  journalFailure?: Error,
+  outboundJournalMs = 0
 ) {
   const clientInput = new PassThrough();
   const agentOutput = new PassThrough();
@@ -422,6 +440,7 @@ function rpcHarness(
     agentOutput,
     async (direction, raw) => {
       if (journalFailure) throw journalFailure;
+      if (outboundJournalMs && direction === 'OUTBOUND') await new Promise((resolve) => setTimeout(resolve, outboundJournalMs));
       sequence += 1;
       const reference: AgentProtocolMessageReference = {
         serverInstanceId: 'server-1',

@@ -25,11 +25,7 @@
 .tm-review__meta { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--t-help); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tm-review__meta code { font-family: var(--font-mono); }
 .tm-review__bar-end { margin-left: auto; }
-.tm-review__scope .tm-action-menu__trigger { gap: 4px; padding: 0 6px 0 8px; color: var(--text-soft); font-size: var(--t-body); }
-/* A commit's subject can be long: it is cut at the trigger, whole in the menu. */
-.tm-review__scope-label { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-review__steps { display: inline-flex; flex: 0 0 auto; gap: 2px; }
-.tm-review__view__trigger.tm-action-menu__trigger { width: var(--h-icon); padding: 0; }
 .tm-review__notice { margin: 0; padding: 8px 16px; background: var(--waiting-bg); color: var(--waiting-ink); font-size: var(--t-help); }
 
 .tm-review__work { display: grid; flex: 1; grid-template-columns: var(--review-index-width) minmax(0, 1fr); min-height: 0; }
@@ -37,7 +33,7 @@
 
 /* The rail: its switch on top, then files in reading order under their filter, or every finding and comment by what happens to it. */
 .tm-review__rail { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
-.tm-review__filter { flex: 0 0 auto; margin: 8px 8px 0; padding-right: 4px; }
+.tm-review__filter { flex: 0 0 auto; margin: 8px 8px 0; }
 .tm-review__index { display: flex; flex: 1; flex-direction: column; gap: 1px; min-height: 0; padding: 8px; overflow-y: auto; }
 .tm-review__index-group { display: flex; flex-direction: column; }
 .tm-review__index-group + .tm-review__index-group { margin-top: 12px; }
@@ -65,7 +61,12 @@
 .tm-review__index-viewed { flex: 0 0 auto; color: var(--faint); }
 /* A feedback row is a list rail's row: what was said, then who said it (a finding's severity), its state and its
    place. On a short line the author gives way first, then the place; the state is cut last. */
-.tm-review__feedback { margin: 0; }
+/* A remark in the review's list: what was said, then who said it and where. Two lines and the gap between them fill the 48px row: 6 + 16 + 4 + 16 + 6. */
+.tm-review__feedback { display: grid; gap: 4px; width: 100%; min-height: var(--h-row-tall); padding: 6px 8px; border-radius: var(--r-xs); color: var(--text-soft); text-align: start; }
+.tm-review__feedback:hover { background-color: var(--hover); }
+.tm-review__feedback[aria-current] { background-color: var(--sel); color: var(--text); }
+.tm-review__feedback-title { min-width: 0; overflow: hidden; font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-meta); text-overflow: ellipsis; white-space: nowrap; }
+.tm-review__feedback-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: var(--t-meta); line-height: var(--lh-meta); }
 .tm-review__feedback-lead,
 .tm-review__feedback-state,
 .tm-review__feedback-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -79,8 +80,8 @@
 
 /* A changed file's mark: a new or deleted file in the diff's own inks, any other in its row's. */
 .tm-file-mark { flex: 0 0 auto; }
-.tm-file-mark[data-status='added'] { color: var(--verified-ink); }
-.tm-file-mark[data-status='deleted'] { color: var(--blocked-ink); }
+.tm-file-mark--added .tm-icon__mark { color: var(--verified-ink); }
+.tm-file-mark--deleted .tm-icon__mark { color: var(--blocked-ink); }
 
 /* Severity is a word in ink, never a badge: blockers and majors must be fixed. */
 .tm-review__severity { color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); white-space: nowrap; }
@@ -159,7 +160,6 @@
 .tm-review-file__count { color: var(--muted); white-space: nowrap; }
 .tm-review-file__count[data-tone='blocked'] { color: var(--blocked-ink); }
 .tm-review-file__viewed { display: grid; flex: 0 0 auto; place-items: center; width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
-.tm-review-file__menu__trigger.tm-action-menu__trigger { width: var(--h-compact); min-width: var(--h-compact); height: var(--h-compact); padding: 0; border-radius: var(--r-xs); }
 .tm-review-checkpoint { display: flex; align-items: baseline; gap: 8px; width: 100%; min-width: 0; height: var(--h-row-dense); padding: 0 12px 0 28px; border: 0; border-top: 1px solid var(--hair); background: transparent; text-align: left; transition: background-color var(--motion-fast) var(--ease-out); }
 .tm-review-checkpoint:hover { background-color: var(--hover); }
 .tm-review-checkpoint__title { flex: 1; min-width: 0; overflow: hidden; color: var(--text-soft); font-size: var(--t-body); text-overflow: ellipsis; white-space: nowrap; line-height: var(--h-row-dense); }
@@ -228,7 +228,6 @@
 .tm-review-thread__head strong { flex: 0 1 auto; min-width: 0; color: var(--text); font-weight: var(--w-medium); }
 .tm-review-thread__actions { display: inline-flex; align-items: center; gap: 2px; }
 .tm-review__mini { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
-.tm-review-thread__dismiss-menu__trigger.tm-action-menu__trigger { width: var(--h-compact); min-width: var(--h-compact); height: var(--h-compact); padding: 0; border-radius: var(--r-xs); }
 .tm-review-thread__include { height: var(--h-compact); padding: 0 8px; border-radius: var(--r-xs); font-weight: var(--w-regular); }
 .tm-review-thread__include[aria-pressed='true'] { color: var(--text-soft); }
 .tm-review-thread__include svg { color: var(--verified-ink); }
@@ -350,14 +349,12 @@
 .tm-review-sheet { position: absolute; bottom: calc(100% + 8px); right: 16px; z-index: var(--layer-menu); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(600px, calc(100% - var(--review-index-width) - 32px)); max-height: min(520px, 54vh); border-radius: var(--r); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); transform-origin: bottom right; }
 .tm-review-sheet__head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 4px 14px; }
 .tm-review-sheet__head h2 { flex: 1; margin: 0; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); }
-.tm-review-sheet__head .tm-iconbtn { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
 .tm-review-sheet__body { display: grid; align-content: start; gap: 12px; min-height: 0; padding: 4px 14px 12px; overflow-y: auto; }
 .tm-review-sheet__group { display: grid; gap: 1px; }
 .tm-review-sheet__group h3 { margin: 0 0 2px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); }
 .tm-review-sheet__item { display: grid; grid-template-columns: 16px 44px minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; min-height: 28px; margin: 0 -6px; padding: 0 0 0 6px; border-radius: var(--r-xs); }
 .tm-review-sheet__item { transition: background-color var(--motion-fast) var(--ease-out); }
 .tm-review-sheet__item:hover { background-color: var(--hover); }
-.tm-review-sheet__item .tm-iconbtn { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
 .tm-review-sheet__item--comment { grid-template-columns: 16px minmax(0, 1fr) auto auto; }
 .tm-review-sheet__item--out { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
 .tm-review-sheet__item--discussion { grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr) auto auto; }

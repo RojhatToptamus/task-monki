@@ -1,5 +1,5 @@
-import { Plus, X } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Icon } from '../Icon';
 import type { GitHostRepositoryId, GitHubRepositoryName } from '../../../shared/gitHostRepository';
 import {
   REPOSITORY_SECRET_LIMITS,
@@ -141,16 +141,16 @@ function SetupForm({ setup, saving, onSave, onClose, secrets }: {
                   <span role="cell" className="tm-repository-setup__remove">
                     <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label={`Remove ${name}`} disabled={busy}
                       onClick={() => { setRows((current) => current.filter((candidate) => candidate.key !== row.key)); saving.clear(); }}>
-                      <X size={16} aria-hidden="true" />
+                      <Icon name="close" />
                     </button></Tooltip>
                   </span>
                 </div>
               );
             })}
             <div className="tm-repository-setup__add">
-              <button type="button" className="ghost-button" disabled={busy || rows.length >= REPOSITORY_SETUP_LIMITS.variables}
+              <button type="button" className="ghost-button button--sm" disabled={busy || rows.length >= REPOSITORY_SETUP_LIMITS.variables}
                 onClick={() => setRows((current) => [...current, { key: nextKey.current++, name: '', value: '' }])}>
-                <Plus size={16} aria-hidden="true" />
+                <Icon name="plus" />
                 Add variable
               </button>
             </div>
@@ -280,7 +280,7 @@ function SecretsEditor({ secrets, busy, onSet, onRemove }: {
                           aria-expanded={entry?.name === secret.name} onClick={() => open({ name: secret.name })}>Replace</button>
                         <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label={`Remove ${secret.name}`} disabled={held}
                           onClick={() => { open(undefined); setRemoving(secret.name); }}>
-                          <X size={16} aria-hidden="true" />
+                          <Icon name="close" />
                         </button></Tooltip>
                       </>
                     )}
@@ -299,8 +299,8 @@ function SecretsEditor({ secrets, busy, onSet, onRemove }: {
             onSave={(value, name) => act(() => onSet({ name: name!, value }), 'save')} onProblem={setProblem} />
         ) : (
           <div className="tm-repository-setup__add">
-            <button type="button" className="ghost-button" disabled={held || secrets.length >= REPOSITORY_SECRET_LIMITS.secrets} onClick={() => open({})}>
-              <Plus size={16} aria-hidden="true" />
+            <button type="button" className="ghost-button button--sm" disabled={held || secrets.length >= REPOSITORY_SECRET_LIMITS.secrets} onClick={() => open({})}>
+              <Icon name="plus" />
               Add secret
             </button>
           </div>

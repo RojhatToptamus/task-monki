@@ -32,10 +32,6 @@
 .tm-review-guide__column:hover .tm-review-guide__ask,
 .tm-review-guide__ask:focus-visible { opacity: 1; }
 .tm-review-guide__meta { display: flex; align-items: center; gap: 8px; min-height: var(--lh-body); margin-top: 6px; }
-/* The counter and the files menu: 12px words in a 24px target that keeps the 20px row. */
-:is(.tm-review-guide__stages__trigger, .tm-review-guide__files-menu__trigger).tm-action-menu__trigger { gap: 4px; min-width: 0; height: var(--h-compact); margin: -2px 0 -2px -4px; padding: 0 4px; border-radius: var(--r-xs); color: var(--muted); font-size: var(--t-help); font-variant-numeric: tabular-nums; }
-:is(.tm-review-guide__stages__trigger, .tm-review-guide__files-menu__trigger) svg { color: var(--faint); }
-.tm-review-guide__files-menu { display: none; }
 
 .tm-review-guide__explanation { margin: 12px 0 0; color: var(--text); font-size: var(--t-body); line-height: var(--lh-prose); text-wrap: pretty; }
 .tm-review-guide__more-words { margin-top: 2px; color: var(--accent-ink); font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-ui); }
@@ -135,7 +131,6 @@
   .tm-review-guide__code { --review-sticky-top: var(--h-row-dense); padding-top: 0; }
   .tm-review-guide__stage--overview .tm-review-guide__code { padding-top: 16px; }
   .tm-review-guide__files { display: none; }
-  .tm-review-guide__files-menu { display: inline-flex; }
   .tm-review-guide__explanation--clamped { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
   .tm-review-guide__line-anchor { display: block; }
 }

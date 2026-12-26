@@ -16,7 +16,7 @@ import {
   type RefObject
 } from 'react';
 import { createPortal } from 'react-dom';
-import { GitBranch, PanelRight, ShipWheel } from 'lucide-react';
+import { Icon } from './Icon';
 import {
   EMPTY_REVIEW_DRAFT,
   formatRemoteWorkNumber,
@@ -78,16 +78,17 @@ import {
   canStartRun
 } from '../model/selectors';
 import { describeHealthFinding } from '../model/debugDiagnostics';
+import { branchSteps } from './chat/branchStep';
 import { ChatView } from './chat/ChatView';
 import type { ChatHost } from './chat/chatHost';
 import type { TaskDetailSnapshot } from '../../shared/contracts';
 import { SideChat } from './chat/SideChat';
 import { TaskStart } from './chat/TaskStart';
+import { useChatStep } from './chat/useChatStep';
 import { PointedContext } from './TaskRequests';
 import { withPointedElement } from '../../shared/pointedInstruction';
 import { BusyButton, ActionError, useAction, type ActionState } from './useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
-import { ProviderMark } from './ProviderMark';
 import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectNames } from '../model/sideQuestions';
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
 import { type AskSubject, type ChatMessage } from '../../shared/chat';
@@ -521,6 +522,7 @@ export function TaskDetail(props: TaskDetailProps) {
   const [readByPage, setReadByPage] = useState(false);
   const readHoldsTask = task?.remoteSource?.kind === 'PULL_REQUEST' || worktree?.ownership === 'EXTERNAL';
   const reviewActionBusy = Boolean(review.running);
+  const chatStep = useChatStep();
   const deliveryActionBusy = Boolean(delivery.running) || (readHoldsTask && Boolean(prRead.running));
   const [reviewStartPending, setReviewStartPending] = useState(false);
   const detailRootRef = useRef<HTMLElement>(null);
@@ -835,7 +837,7 @@ export function TaskDetail(props: TaskDetailProps) {
     // The step holds until the team's record says archived, which offers an admin's Delete… at once.
     return [
       ...(share && (drives || ownership?.ownsTurns) ? [{
-        id: 'share', label: 'Share my conversation', description: 'Your turns, not side chats or drafts', separated: true, pressed: share.shared,
+        id: 'share', label: 'Share my conversation', description: 'Your turns, not side chats or drafts', separated: true, on: share.shared,
         ...held(share.held), onSelect: () => teamAct('share', () => share.onChange(!share.shared))
       }] : []),
       ...(drive && archived ? [{
@@ -891,7 +893,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const driver = nameOf(team.entry.driver);
     const wheel = team.wheel && !closed ? team.wheel : undefined;
     const take: SlotAction | undefined = wheel ? {
-      label: 'Take the wheel', busyLabel: 'Taking…', state: { busy: wheel.busy, pending: wheel.pending }, icon: ShipWheel,
+      label: 'Take the wheel', busyLabel: 'Taking…', state: { busy: wheel.busy, pending: wheel.pending },
       disabled: !online, ...(online ? {} : { reason: `Waits for ${facts.name}` }), onClick: wheel.onTake
     } : undefined;
     const ask: SlotAction | undefined = !closed && !team.driveNote && team.requests && !team.requests.list.driving
@@ -916,7 +918,7 @@ export function TaskDetail(props: TaskDetailProps) {
   const driveBar = (steps: NonNullable<typeof readerSteps>, menu?: ReactNode) => (
     <RunnerDriveBar who={steps.who} menu={menu} steps={[
       ...(steps.primary ? [{ ...steps.primary, look: 'primary' as const }] : []),
-      ...steps.secondary.map((step) => ({ ...step, look: step.icon ? 'outline' as const : 'ghost' as const }))
+      ...steps.secondary.map((step) => ({ ...step, look: step === steps.take ? 'outline' as const : 'ghost' as const }))
     ]} />
   );
   /**
@@ -940,7 +942,7 @@ export function TaskDetail(props: TaskDetailProps) {
       onReopen={!team && drive ? (id) => void drive.onReopen(id) : undefined}
       onRequestDelete={props.onRequestDelete}
       onOpenDebug={readable ? () => setTab('debug') : undefined}
-      steps={[...baseSteps(), ...teamSteps(subject.projection)]}
+      steps={[...baseSteps(), ...(task && props.chat ? branchSteps(task, props.runs, props.chat, chatStep) : []), ...teamSteps(subject.projection)]}
       className={place === 'head' ? 'tm-detail__taskmenu' : 'tm-titlebar__taskmenu'}
       align={place === 'head' ? 'end' : 'start'}
     />
@@ -1074,9 +1076,15 @@ export function TaskDetail(props: TaskDetailProps) {
   const repositoryHeld = checkout && props.repository?.status !== 'AVAILABLE' ? 'Reconnect this repository first.' : undefined;
   // A new worktree's setup runs before the first turn.
   const setupHeld = worktreeSetupHold(worktree?.setup);
-  /** Sends the agent words from a step of the page. They stand in the chat like the person's own. */
-  const tell = async (text: string, extra: { reviewRequest?: ReviewRequestRecord; attachmentIds?: string[] } = {}) => {
-    await props.chat?.writing?.send({ chatId: task.id, id: crypto.randomUUID(), text, ...extra });
+  /**
+   * Sends the agent words from a step of the page. They stand in the chat like the person's own. `what`
+   * names them where the same step writes them anew each time; after the next turn they are news again.
+   */
+  const tell = async (text: string, extra: { reviewRequest?: ReviewRequestRecord; attachmentIds?: string[] } = {}, what = JSON.stringify([text, extra])) => {
+    const { chat } = props;
+    if (!chat?.writing) return;
+    const place = chat.place(task.id);
+    await place.desk.once(`${place.key}:step`, `${task.currentRunId ?? ''} ${what}`, () => ({ text, ...extra }), (id, message) => chat.writing!.send({ chatId: task.id, id, ...message }));
   };
   const reviewActivity = buildReviewActivityViewModel({
     reviewRun,
@@ -1308,7 +1316,7 @@ export function TaskDetail(props: TaskDetailProps) {
       // random boundary, logs or none; without a log the agent has the check's link.
       const logs = await loadCheckLogs();
       const instruction = buildFailingChecksInvestigationPrompt(prStatus, provider, { entries: logs, boundary: crypto.randomUUID().slice(0, 8) });
-      await tell(instruction);
+      await tell(instruction, {}, `checks ${failedChecksAttempt}`);
     }, 'fix');
   };
 
@@ -2138,8 +2146,8 @@ export function TaskDetail(props: TaskDetailProps) {
         <PropRow label="Driver" value={nameOf(team.entry.driver) ?? 'None'} />
         {team.entry.createdBy ? <PropRow label="Created by" value={nameOf(team.entry.createdBy)} /> : null}
       </> : null}
-      <PropRow label="Agent" value={<span className="tm-agent-name"><ProviderMark agent={taskAgent} size={13} />{runtimeName}</span>} />
-      {/* A setting's companion (effort, network) stands under it in muted ink. */}
+      <PropRow label="Agent" value={runtimeName} />
+      {/* A setting's companion (effort, network) follows it in muted ink. */}
       <PropRow label="Model" value={<>{model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
         <span className="tm-props__sub">{humanizeEnum(effort)} effort</span></>} />
       {/* A runner's operator sets a shared task's access; only this computer's is a choice. */}
@@ -2185,10 +2193,16 @@ export function TaskDetail(props: TaskDetailProps) {
     context: <>
       <TaskLifecycleTrack steps={lifecycle} />
       <div id={repositoryContextId} className="tm-detail__meta">
-        <TaskRepository name={props.repository?.name ?? 'Unknown repository'} state={repositoryUnavailable ? humanizeEnum(props.repository!.status) : undefined} />
+        <span className="tm-detail__repo">
+          <Icon name="worktree" size={13} />
+          <span>{props.repository?.name ?? 'Unknown repository'}</span>
+          {repositoryUnavailable ? (
+            <span className="tm-detail__repostate">{humanizeEnum(props.repository!.status)}</span>
+          ) : null}
+        </span>
         {worktree?.branchName ? (
           <span className="tm-detail__branch" title={worktree.branchName}>
-            <GitBranch size={13} aria-label="Branch" />
+            <Icon name="branch" size={13} label="Branch" />
             <code>{worktree.branchName}</code>
           </span>
         ) : null}
@@ -2220,13 +2234,13 @@ export function TaskDetail(props: TaskDetailProps) {
     const id = sideChatId ?? [...sideChats].sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]?.id ?? crypto.randomUUID();
     setSideChatId(id);
     if (subject) setAskSubject(subject);
-    if (text?.trim()) chat.onDraft(id, appendToDraft(chat.draft(id).text, text.trim()));
+    if (text?.trim()) chat.place(id, 'SIDE').append(text.trim());
     setSideFocusToken((value) => value + 1);
   };
   /** Words for the agent, into the main chat's field, where the person sends them. */
   const writeToAgent = (text: string) => {
     if (!chat) return;
-    chat.onDraft(task.id, appendToDraft(chat.draft(task.id).text, text));
+    chat.place(task.id).append(text);
     focusAgentDraft();
   };
   const askPanel = askOpensHere && sideChatId && askAvailable && chat && detail ? (
@@ -2244,11 +2258,11 @@ export function TaskDetail(props: TaskDetailProps) {
       subjectNames={askSubjectNames}
       // On Review an answer joins the request being written; elsewhere it goes to the main chat's field.
       answerStep={(answer) => (tab === 'review' && hasActionableReviewSource ? (
-        <button type="button" className="tm-chat-step" onClick={() => {
+        <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => {
           props.onReviewDraftChange({ ...props.reviewDraft, note: appendToDraft(props.reviewDraft.note, answer) });
           setRequestSheetPending(true);
         }}>Add to request</button>
-      ) : drives ? <button type="button" className="tm-chat-step" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to chat</button> : null)}
+      ) : drives ? <button type="button" className="tm-chat-line tm-chat-end__add" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to my message</button> : null)}
     />
   ) : null;
   // One assistant panel at a time: Ask, or the Preview agent on Preview
@@ -2290,11 +2304,11 @@ export function TaskDetail(props: TaskDetailProps) {
           <button
             ref={sideToggleRef}
             type="button"
-            className="tm-detail__assistant"
+            className="ghost-button button--sm tm-detail__assistant"
             aria-pressed={Boolean(sideChatId)}
             onClick={() => (sideChatId ? setSideChatId(undefined) : openAsk())}
           >
-            <PanelRight size={16} aria-hidden="true" />
+            <Icon name="side-chat" />
             Side chat
           </button>
         ) : null}
@@ -2302,11 +2316,11 @@ export function TaskDetail(props: TaskDetailProps) {
           <button
             ref={previewAgentToggleRef}
             type="button"
-            className="tm-detail__assistant"
+            className="ghost-button button--sm tm-detail__assistant"
             aria-pressed={previewAgentOpen}
             onClick={() => changePreviewAgentOpen(!previewAgentOpen, true)}
           >
-            <PanelRight size={16} aria-hidden="true" />
+            <Icon name="side-chat" />
             Preview agent
             {!previewAgentOpen && detail?.runs.some((agentRun) => agentRun.mode === 'PREVIEW' && isActiveRunStatus(agentRun.status))
               ? <span className="tm-detail__assistant-dot" role="img" aria-label="Working" />
@@ -2380,7 +2394,7 @@ export function TaskDetail(props: TaskDetailProps) {
                     aside={
                       // The Now panel already offers the conversation while it holds a run's step.
                       nowOffersConversation ? undefined : (
-                        <button type="button" className="tm-osection__link" onClick={() => setTab('agent')}>
+                        <button type="button" className="ghost-button button--sm tm-osection__link" onClick={() => setTab('agent')}>
                           Open conversation
                         </button>
                       )
@@ -2442,7 +2456,7 @@ export function TaskDetail(props: TaskDetailProps) {
                 title="Details"
                 inset
                 aside={checkout && externalWork && worktree?.status === 'PRESENT' ? (
-                  <button type="button" className="tm-osection__link"
+                  <button type="button" className="ghost-button button--sm tm-osection__link"
                     disabled={reviewActionsPaused || reviewActionBusy}
                     title={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}
                     onClick={() => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'checkout')}>
@@ -2475,7 +2489,7 @@ export function TaskDetail(props: TaskDetailProps) {
         {tab === 'agent' ? <>
           <div className="tm-detail__chrome">{taskNav}</div>
           {chat && detail ? <ChatView
-            key={task.id} detail={detail} chatId={task.id} host={chat} label="Conversation with the agent" seen focusToken={chatFocus}
+            key={task.id} detail={detail} chatId={task.id} host={chat} label="Conversation with the agent" seen focusToken={chatFocus} onSideChat={() => openAsk()}
             {...(chatOrigin ? { cameFrom: { title: chatOrigin.title, ...(props.onOpenTask ? { onOpen: () => props.onOpenTask!(chatOrigin.chatId) } : {}) } } : {})}
             {...(props.earlier ? { earlier: props.earlier } : {})} {...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})}
             empty={<TaskStart task={task} attachments={props.attachments} {...(chat.readAttachment ? { onReadAttachment: chat.readAttachment } : {})}
@@ -2636,7 +2650,7 @@ export function TaskDetail(props: TaskDetailProps) {
             resolvedFindings={reviewIsCurrent ? reviewGate.result?.resolvedFindings : undefined}
             runReview={hasActionableReviewSource && drives && reviewGate.status !== 'RUNNING' ? {
               label: reviewGate.status === 'NOT_RUN' ? 'Run review' : 'Run review again',
-              disabledReason: away ?? (reviewActionsPaused ? reviewActionPauseTitle
+              disabledReason: away ?? props.reviewDisabledReason ?? (reviewActionsPaused ? reviewActionPauseTitle
                 : review.running && review.running !== 'review' ? taskActionBusyTitle : undefined),
               state: review.state('review'),
               onRun: () => void runReview(actionableReviewSourceRun?.id)

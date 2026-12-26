@@ -945,7 +945,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
     } catch (error) {
       this.preflightState = {
         runtime: CODEX_RUNTIME_DESCRIPTOR,
-        readiness: this.missesDownload(error) ? notDownloadedReadiness(this.descriptor) : codexFailureReadiness(error),
+        readiness: this.missesDownload(error) ? notDownloadedReadiness(this.descriptor, error.foundVersion) : codexFailureReadiness(error),
         capabilities: this.runtimeCapabilities(),
       };
     }
@@ -953,7 +953,7 @@ export class CodexAppServerAdapter implements AgentRuntimeAdapter {
   }
 
   /** Whether no Codex runs only because it is not downloaded. */
-  private missesDownload(error: unknown): boolean {
+  private missesDownload(error: unknown): error is CodexRuntimeResolutionError {
     const { downloadedExecutable } = this.supervisorOptions;
     return downloadedExecutable !== undefined && !downloadedExecutable() && error instanceof CodexRuntimeResolutionError && error.replaceable;
   }

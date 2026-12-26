@@ -5,13 +5,13 @@ import {
   type ReactNode,
   type RefObject
 } from 'react';
-import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import type {
   ConfigurationBindingsInspection,
   PreviewStatus,
   ServiceStatus
 } from 'previewhost';
+import { Icon } from '../Icon';
 import type { OpenTargetRef } from '../../../shared/contracts';
 import { HostRequestError } from '../../api/hostTransports';
 import { serviceOutcome } from '../../model/applicationPreviewRuns';
@@ -107,7 +107,7 @@ export function CopyPath({ path }: { path: string }) {
   return (
     <button
       type="button"
-      className="ghost-button"
+      className="ghost-button button--sm"
       onClick={() =>
         void navigator.clipboard.writeText(path).then(
           () => notify('Path copied', 'success'),
@@ -233,7 +233,7 @@ export function PreviewDialog({
             onClick={onClose}
             aria-label="Close"
           >
-            <X size={16} aria-hidden="true" />
+            <Icon name="close" />
           </button></Tooltip>
         </header>
         {onSubmit ? <form onSubmit={onSubmit}>{contents}</form> : contents}

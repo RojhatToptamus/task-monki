@@ -804,7 +804,7 @@ async function qualifySelectedReadOnlyProfiles(input: {
     }
     const support = projectAgentExecutionSupport(
       runtime.preflight.capabilities,
-      'SIDE_QUESTION'
+      'READING_CHAT'
     );
     if (!support.supported) {
       results.push(record('UNSUPPORTED', support.reason));
@@ -1118,13 +1118,7 @@ function expectedAttachmentSubmissions(
   target: ProviderSmokeTarget,
   kinds: readonly AttachmentKind[]
 ): Extract<AttachmentSmokeExpectation, { kind: 'ENABLED' }>['expectedSubmissions'] {
-  const correlationKind = target.runtimeId === 'codex'
-    ? 'provider-turn'
-    : ['opencode', 'grok-acp', 'claude-agent-acp'].includes(target.runtimeId)
-      ? 'client-request'
-      : undefined;
-  if (!correlationKind) return undefined;
-
+  const correlationKind = target.runtimeId === 'codex' ? 'provider-turn' : 'client-request';
   return kinds.map((kind) => ({
     correlationKind,
     transport:

@@ -1,4 +1,3 @@
-import { ChevronDown, ShieldCheck } from 'lucide-react';
 import type { AgentExecutionPolicyPreset } from '../../shared/contracts';
 import { ActionMenu } from './ActionMenu';
 
@@ -19,16 +18,14 @@ export function AccessMenu({ presets, selected, networkOn, disabled = false, onP
   const summary = `${selected?.label ?? 'Own access'}${networkOn ? ', network on' : ''}`;
   return (
     <ActionMenu
-      className="tm-composer-chip"
+      look="chip"
       label={`Access: ${summary}`}
       side="top"
       align="start"
+      selection="single"
+      choices="Access"
       disabled={disabled || presets.length === 0}
-      trigger={<>
-        <ShieldCheck size={13} aria-hidden="true" />
-        <span>{summary}</span>
-        <ChevronDown size={13} aria-hidden="true" />
-      </>}
+      trigger={summary}
       items={[
         ...presets.map((preset) => ({
           id: preset.id,
@@ -39,7 +36,7 @@ export function AccessMenu({ presets, selected, networkOn, disabled = false, onP
         ...(networkFixed ? [] : [{
           id: 'network',
           label: 'Network access',
-          pressed: networkOn,
+          on: networkOn,
           separated: true,
           onSelect: () => onNetworkChange(!networkOn)
         }])

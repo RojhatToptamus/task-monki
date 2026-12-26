@@ -7,6 +7,7 @@ import {
 import { AGENT_PROFILE_STARTERS } from '../model/agentProfileStarters';
 import { SettingsPane, SettingsRow } from './SettingsPane';
 import { ActionButton, useAction } from './useAction';
+import { Select } from './Select';
 
 export interface AgentProfilesSettingsActions {
   onSaveAgentProfile(input: SaveAgentProfileRequest): Promise<void>;
@@ -21,6 +22,7 @@ export function AgentProfilesSettings({
   profiles: readonly CustomAgentProfile[];
 }) {
   const [draft, setDraft] = useState<SaveAgentProfileRequest>();
+  const [startedFrom, setStartedFrom] = useState('');
   // Saving or deleting the profile open, one at a time; why the last failed stays in the editor.
   const action = useAction<'save' | 'delete'>();
   const busy = Boolean(action.running);
@@ -61,21 +63,18 @@ export function AgentProfilesSettings({
           {!draft.id ? (
             <label className="field">
               <span>Start from</span>
-              <select
-                defaultValue=""
+              <Select
+                label="Start from"
+                fills
+                value={startedFrom}
                 disabled={busy}
-                onChange={(event) => {
-                  const starter = AGENT_PROFILE_STARTERS.find(
-                    (candidate) => candidate.name === event.target.value
-                  );
+                options={[{ value: '', label: 'Blank profile' }, ...AGENT_PROFILE_STARTERS.map((starter) => ({ value: starter.name, label: starter.name }))]}
+                onChange={(name) => {
+                  setStartedFrom(name);
+                  const starter = AGENT_PROFILE_STARTERS.find((candidate) => candidate.name === name);
                   edit(starter ? { ...starter } : { name: '', description: '', instructions: '' });
                 }}
-              >
-                <option value="">Blank profile</option>
-                {AGENT_PROFILE_STARTERS.map((starter) => (
-                  <option key={starter.name}>{starter.name}</option>
-                ))}
-              </select>
+              />
             </label>
           ) : null}
           <label className="field">

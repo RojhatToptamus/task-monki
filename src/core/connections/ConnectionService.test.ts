@@ -6,7 +6,7 @@ import type { AppUpdateEvent } from '../../shared/contracts';
 import type { AgentPreflight, AgentRuntimeDescriptor, AgentRuntimeReadiness } from '../../shared/agent';
 import { type ConnectionAccount, type ConnectionSignInStep, type ConnectionSummary, type OwnLogin } from '../../shared/connections';
 import { CLAUDE_WITH_EVERY_WAY } from '../../testSupport/claudeProfile';
-import { consentRequiredReadiness, tooOldReadiness } from '../agent/AgentRuntimeReadiness';
+import { tooOldReadiness } from '../agent/AgentRuntimeReadiness';
 import { CODEX_RUNTIME_DESCRIPTOR } from '../agent/codex/codexCapabilities';
 import { OPENCODE_ACP_PROFILE } from '../agent/acp/AcpRuntimeProfiles';
 import type {
@@ -504,17 +504,11 @@ describe('ConnectionService', () => {
     expect((await service.list()).filter((summary) => summary.own).map((summary) => summary.id).sort()).toEqual(['system:codex', 'system:opencode']);
   });
 
-  it('says why the own login of an agent that signs in nowhere else does not run: too old, or not agreed to yet', async () => {
+  it('says why the own login of an agent that signs in nowhere else does not run', async () => {
     const { service, openCode } = await harness();
     openCode.readiness = tooOldReadiness(OPENCODE_ACP_PROFILE.descriptor);
     await service.list({ check: true });
     expect(await service.get('system:opencode')).toMatchObject({ state: 'error', error: { code: 'RUNTIME_TOO_OLD' }, own: { found: true, usable: false, reason: 'TOO_OLD' } });
-    // An agent that waits for the person did not fail.
-    openCode.readiness = consentRequiredReadiness(OPENCODE_ACP_PROFILE.descriptor);
-    await service.list({ check: true });
-    const waiting = await service.get('system:opencode');
-    expect(waiting).toMatchObject({ state: 'expired', own: { found: true, usable: false } });
-    expect(waiting.error).toBeUndefined();
   });
 
   it('downloads the agent a sign-in needs first, then signs in, and Cancel stops either', async () => {

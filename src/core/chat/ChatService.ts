@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   CHAT_MESSAGE_MAX_LENGTH,
+  CHAT_REFERENCE_LIMIT,
   CHAT_WAITING_LIMIT,
   chatTitleFrom,
   chatWaitCauses,
@@ -54,6 +55,11 @@ export class ChatDeliveryUnknown extends Error {
   override readonly name = 'ChatDeliveryUnknown';
 }
 
+/** An error's words as a chat keeps them: a program's own often end with an empty line, or say nothing. */
+export function reasonOf(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).trim() || 'It gave no reason.';
+}
+
 /** How the chats start, join and stop their agents' turns. */
 export interface ChatTurnPort {
   state(chat: Chat): Promise<ChatTurnState>;
@@ -63,6 +69,8 @@ export interface ChatTurnPort {
   start(chat: Chat, message: ChatMessage, stopped: () => boolean): Promise<RunRecord>;
   join(run: RunRecord, message: ChatMessage): Promise<void>;
   stop(run: RunRecord, force: boolean): Promise<void>;
+  /** How many other chats end with the turn where the person ends its agent. */
+  chatsBeside(run: RunRecord): Promise<number>;
   /** Why a turn that ended badly holds what waits. */
   pauseAfter(run: RunRecord): Omit<ChatPause, 'at'>;
 }
@@ -121,6 +129,7 @@ export class ChatService {
     const chatId = input.chatId ?? input.taskId;
     requireUuid(chatId, 'chat');
     const text = messageWords(input.text, Boolean(input.attachmentDraftId || input.attachmentIds?.length));
+    if ((input.references?.length ?? 0) > CHAT_REFERENCE_LIMIT) throw new UserFacingError(`A message can name ${CHAT_REFERENCE_LIMIT} files and chats.`);
     if (input.reviewRequest !== undefined) assertReviewRequestRecord(input.reviewRequest);
     const known = await this.options.store.getChat(input.taskId, chatId);
     if (!known && !input.side) throw new UserFacingError('This chat is gone.');
@@ -157,7 +166,10 @@ export class ChatService {
       // One that began with unsent words is named by the first that go out.
       if (chat.kind !== 'MAIN' && !chat.title) chat.title = chatTitleFrom(text);
       if (!origin.sender) {
-        if (chat.draft?.trim() === text) delete chat.draft;
+        if (chat.draft?.trim() === text) {
+          delete chat.draft;
+          delete chat.draftReferences;
+        }
         if (chat.draftAttachmentId === input.attachmentDraftId) delete chat.draftAttachmentId;
         chat.readAt = now;
       }
@@ -178,6 +190,8 @@ export class ChatService {
     await this.options.store.updateChat(input.taskId, chat.id, ({ messages, addedIds }) => {
       const index = messages.findIndex((item) => item.id === input.id);
       const message = messages[index];
+      // Asked again after a lost answer: the message has these words already.
+      if (message && text !== undefined && message.text === text && text !== input.expected && !input.delivery && !input.attachmentDraftId) return;
       if (!message || !['WAITING', 'NOT_SENT', 'NOT_KNOWN'].includes(message.state) || (message.state === 'WAITING' && message.runId)) {
         throw new UserFacingError('The agent has this message already.');
       }
@@ -219,7 +233,9 @@ export class ChatService {
     const chat = await this.chatOf(input.taskId, input.id);
     await this.options.store.updateChat(input.taskId, chat.id, ({ messages }) => {
       const message = messages.find((item) => item.id === input.id);
-      if (!message || !['NOT_SENT', 'NOT_KNOWN'].includes(message.state)) throw new UserFacingError('The agent has this message already.');
+      if (!message) throw new UserFacingError('This message is gone.');
+      // Asked again after a lost answer: it is on its way already.
+      if (!['NOT_SENT', 'NOT_KNOWN'].includes(message.state)) return;
       const { runId: _run, sessionId: _session, joined: _joined, detail: _detail, held: _held, settings: _settings, ...rest } = message;
       messages.splice(messages.indexOf(message), 1, {
         ...rest, state: 'WAITING', delivery: 'NEXT_STEP', order: nextOrder(messages), updatedAt: new Date().toISOString()
@@ -284,6 +300,8 @@ export class ChatService {
         if (input.draft) current.draft = input.draft;
         else delete current.draft;
       }
+      if (input.draftReferences?.length && current.draft) current.draftReferences = input.draftReferences.slice(0, CHAT_REFERENCE_LIMIT);
+      else if (input.draftReferences || !current.draft) delete current.draftReferences;
       if (input.draftAttachmentId === null) delete current.draftAttachmentId;
       else if (input.draftAttachmentId !== undefined) current.draftAttachmentId = input.draftAttachmentId;
       if (input.settings === null) delete current.settings;
@@ -307,7 +325,7 @@ export class ChatService {
   /** Closes a side chat for good: its turn ends and its messages go. */
   async remove(input: { taskId: string; chatId: string }): Promise<void> {
     const chat = await this.requireChat(input);
-    await this.stop(input).catch(() => undefined);
+    await this.stop(input).catch((error: unknown) => this.log(chat.id, 'Stop', error));
     await this.options.store.removeChat(input.taskId, chat.id);
     this.changed(input.taskId, chat.id);
   }
@@ -318,6 +336,13 @@ export class ChatService {
     if (!chat) return {};
     const [messages, state] = await Promise.all([this.options.store.listChatMessages(chatId), this.state(chat)]);
     return Object.fromEntries(chatWaitCauses({ messages, ...(chat.pause ? { pause: chat.pause } : {}), ...state }));
+  }
+
+  /** How many other chats end with this one's agent, because one program runs them. */
+  async endsWith({ taskId, chatId = taskId }: ChatRequest): Promise<number> {
+    const chat = await this.options.store.getChat(taskId, chatId);
+    const { turn } = chat ? await this.options.turns.state(chat) : {};
+    return turn ? this.options.turns.chatsBeside(turn) : 0;
   }
 
   /** The agent named the message in its own record: it read it. */
@@ -361,7 +386,11 @@ export class ChatService {
   /** Looks again at every chat with waiting messages, the longest waiting first. */
   async pumpAll(): Promise<void> {
     if (this.closed) return;
-    for (const { taskId, chatId } of await this.options.store.listWaitingChats()) this.pump(taskId, chatId);
+    const waiting = await this.options.store.listWaitingChats().catch((error: unknown) => {
+      this.options.log?.(`The chats with waiting messages could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    });
+    for (const { taskId, chatId } of waiting) this.pump(taskId, chatId);
   }
 
   /** Holds what waits, with its cause. */
@@ -538,17 +567,18 @@ export class ChatService {
     } catch (error) {
       // Its end is settled here.
       this.settledTurns.set(chatId, runId);
+      const unsaved = (failed: unknown) => this.log(chatId, 'Saving what became of a message', failed);
       if (error instanceof ChatStartDeferred) {
-        await this.putBack(message, error.pause, error.pause?.cause === 'STOPPED' ? entry.stoppedAt : undefined).catch(() => undefined);
+        await this.putBack(message, error.pause, error.pause?.cause === 'STOPPED' ? entry.stoppedAt : undefined).catch(unsaved);
         return false;
       }
       if (entry.stoppedAt && !await this.options.store.getRun(runId)) {
-        await this.putBack(message, { cause: 'STOPPED', detail: STOPPED_BEFORE_START }, entry.stoppedAt).catch(() => undefined);
+        await this.putBack(message, { cause: 'STOPPED', detail: STOPPED_BEFORE_START }, entry.stoppedAt).catch(unsaved);
         return false;
       }
-      const detail = error instanceof Error ? error.message : String(error);
-      await this.change(message, { state: error instanceof ChatDeliveryUnknown ? 'NOT_KNOWN' : 'NOT_SENT', detail }).catch(() => undefined);
-      await this.pause(taskId, chatId, { cause: 'FAILED', detail }).catch(() => undefined);
+      const detail = reasonOf(error);
+      await this.change(message, { state: error instanceof ChatDeliveryUnknown ? 'NOT_KNOWN' : 'NOT_SENT', detail }).catch(unsaved);
+      await this.pause(taskId, chatId, { cause: 'FAILED', detail }).catch(unsaved);
       return false;
     } finally {
       this.starting.delete(chatId);

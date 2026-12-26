@@ -16,6 +16,7 @@ import type { TaskManagerService } from '../core/app/TaskManagerService';
 import { createHost, type Host } from '../host/composeHost';
 import { nodeHostExecutables } from '../host/nodeExecutables';
 import { isTaskMonkiInspectDesignToolCall } from '../core/agent/acp/AcpRuntimeAdapter';
+import { ACP_RUNTIME_PROFILES } from '../core/agent/acp/AcpRuntimeProfiles';
 import { DESIGN_BROWSER_PROGRAMS } from '../core/design/AgentBrowserRuntime';
 import { resolveDesignBrowserSocketRoot } from '../core/design/AgentBrowserRuntimePath';
 import { ProgramDownloads } from '../core/programs/ProgramDownloads';
@@ -794,7 +795,7 @@ async function waitAndInspect(
   let detail = await service.getDesign(designId);
 
   for (;;) {
-    const pending = detail.interactions.filter(
+    const pending = detail.chat.interactions.filter(
       (interaction) => interaction.type === 'USER_INPUT' && interaction.status === 'PENDING'
     );
     for (const interaction of pending) {
@@ -1117,8 +1118,9 @@ function isInspectDesignToolCall(
       item.payload.tool === INSPECT_DESIGN_TOOL_NAME
     );
   }
-  if (item.type !== 'MCP_TOOL_CALL') return false;
-  return isTaskMonkiInspectDesignToolCall(runtimeId, {
+  const profile = ACP_RUNTIME_PROFILES.find(({ descriptor }) => descriptor.id === runtimeId);
+  if (item.type !== 'MCP_TOOL_CALL' || !profile) return false;
+  return isTaskMonkiInspectDesignToolCall(profile, {
     title: typeof item.payload.title === 'string' ? item.payload.title : undefined,
     kind: item.payload.kind === 'other' ? 'other' : undefined,
     rawInput: item.payload.rawInput,

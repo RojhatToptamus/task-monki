@@ -3,17 +3,27 @@ import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { AgentModel } from '../../shared/agent';
-import type {
-  AgentAttachmentSelection,
-  AttachmentSubmissionRecord,
-  AttachmentDescriptor,
-  StagedAttachmentRecord,
-  TaskAttachmentRecord
+import {
+  ATTACHMENT_PATH_OMITTED,
+  type AgentAttachmentSelection,
+  type AttachmentSubmissionRecord,
+  type AttachmentDescriptor,
+  type StagedAttachmentRecord,
+  type TaskAttachmentRecord
 } from '../../shared/attachments';
 import { UserFacingError } from '../../shared/userFacingError';
 import { posixModeMatches } from '../filesystem/secureFilesystem';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
+/** A path into the folder where Task Monki keeps the files of messages. */
+export const MANAGED_ATTACHMENT_PATH = /[\\/]attachments[\\/](?:tasks|staging|drafts)[\\/]/u;
+/** The whole of such a path, in words, in a command and in an address: the app's own folders can have a space in their names. */
+const WHOLE_ATTACHMENT_PATH = /(?:file:\/\/)?(?:[A-Za-z]:)?[\\/][^\n"'`<>|]*?[\\/]attachments[\\/](?:tasks|staging|drafts)[\\/][^\s"'`<>|)\]]*/gu;
+
+/** The text without the paths of files that the person attached. */
+export function omitAttachmentPaths(text: string): string {
+  return MANAGED_ATTACHMENT_PATH.test(text) ? text.replace(WHOLE_ATTACHMENT_PATH, ATTACHMENT_PATH_OMITTED) : text;
+}
 
 /**
  * A task attachment after Task Monki has verified its immutable task-owned file.

@@ -1,5 +1,5 @@
-import { MoreHorizontal, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { Icon } from './Icon';
 import type { Repository } from '../../shared/contracts';
 import { abbreviateHomePath } from '../model/repositories';
 import { repositoryRows, rowOwnerNote, type RepositoryRow } from '../model/repositoryRows';
@@ -58,7 +58,7 @@ export function RepositorySettings({
   ) : null;
   const addFolder = (
     <button type="button" className="outline-button button--sm" disabled={addingRepository} onClick={() => void onAddRepository()}>
-      <Plus size={13} aria-hidden="true" />
+      <Icon name="plus" size={13} />
       Add folder
     </button>
   );
@@ -107,8 +107,8 @@ function RepositoryList({ rows, taskCounts, ...actions }: RowActions & {
                 {tasks === 1 ? '1 task' : `${tasks} tasks`}
               </p>
               <div className="tm-settings__steps">
-                <ActionMenu className="tm-settings__more" label={`Actions for ${row.name}`} tooltip="More actions" side="bottom"
-                  trigger={<MoreHorizontal size={16} aria-hidden="true" />} items={rowActions(repository, actions)} />
+                <ActionMenu label={`Actions for ${row.name}`} tooltip="More actions" side="bottom"
+                  trigger={<Icon name="more" />} items={rowActions(repository, actions)} />
               </div>
             </div>
           </SettingsDisclosureRow>

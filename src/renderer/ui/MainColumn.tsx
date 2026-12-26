@@ -10,7 +10,7 @@ import { shouldShowTaskRepository } from '../model/boards';
 import type { RepositorySetupState } from '../model/repositories';
 import type { ListedTask } from '../model/taskList';
 import { AccessibleTab } from './AccessibleTabs';
-import { PlusIcon } from './AppNavigation';
+import { Icon } from './Icon';
 import { Bone, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
 import { InboxSkeleton, inboxSubtitle, TaskBoard, TaskCardGrid, TaskInbox, type TaskTarget } from './TaskLists';
@@ -230,7 +230,7 @@ function TasksHead({
         </div>
         {status ? <HeadStatus status={status} /> : null}
         {board && onEditBoard ? (
-          <button type="button" className="ghost-button tm-main__head-action" onClick={() => onEditBoard(board)}>
+          <button type="button" className="ghost-button button--sm tm-main__head-action" onClick={() => onEditBoard(board)}>
             Edit view
           </button>
         ) : null}
@@ -262,7 +262,7 @@ function TasksHead({
         {onNewBoard ? (
           <Tooltip label="New view">
             <button type="button" className="tm-iconbtn tm-main__tab-add" aria-label="New view" onClick={onNewBoard}>
-              <PlusIcon />
+              <Icon name="plus" size={13} />
             </button>
           </Tooltip>
         ) : null}

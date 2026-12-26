@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react';
-import { FolderGit2 } from 'lucide-react';
+import { Icon } from './Icon';
 import { AccessibleTab } from './AccessibleTabs';
 
 export type DetailTab = 'agent' | 'overview' | 'review' | 'preview' | 'debug' | 'requests';
@@ -33,7 +33,7 @@ export function TaskMasthead({ title, titleRef, actions, context, after, inert }
 export function TaskRepository({ name, state }: { name: string; state?: string | undefined }) {
   return (
     <span className="tm-detail__repo">
-      <FolderGit2 size={13} aria-hidden="true" />
+      <Icon name="folder" size={13} />
       <span>{name}</span>
       {state ? <span className="tm-detail__repostate">{state}</span> : null}
     </span>

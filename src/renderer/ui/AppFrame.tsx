@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import type { WindowChromePlatform } from '../../shared/shell';
-import { ArrowLeftIcon, ArrowRightIcon } from './AppNavigation';
+import { Icon } from './Icon';
 import { Tooltip } from './Tooltip';
 
 /**
@@ -20,9 +20,11 @@ export function AppFrame(props: {
   railInert: boolean;
   back: { disabled: boolean; onClick(): void };
   forward: { disabled: boolean; onClick(): void };
-  /** Where an open task's page puts its title row (TaskDetail); absent while no task shows. */
+  /** Before Back: where a page with a list puts what closes and opens it. */
+  titlebarLead?: Ref<HTMLDivElement>;
+  /** Where a page puts its title row (TaskDetail, a page with a list). */
   titlebarSlot?: Ref<HTMLDivElement>;
-  newTask: ReactNode;
+  newTask?: ReactNode;
   rail: ReactNode;
   children: ReactNode;
   overlays?: ReactNode;
@@ -37,14 +39,15 @@ export function AppFrame(props: {
               inert={props.chromeInert ? true : undefined} aria-hidden={props.chromeInert ? true : undefined}>
               {props.windowChrome === 'macos' ? <div className="tm-titlebar__traffic-spacer" aria-hidden="true" /> : null}
               <div className="tm-titlebar__nav">
+                {props.titlebarLead ? <div ref={props.titlebarLead} className="tm-titlebar__lead" /> : null}
                 <Tooltip label="Back">
                   <button type="button" className="tm-iconbtn" onClick={props.back.onClick} disabled={props.back.disabled} aria-label="Back">
-                    <ArrowLeftIcon />
+                    <Icon name="back" />
                   </button>
                 </Tooltip>
                 <Tooltip label="Forward">
                   <button type="button" className="tm-iconbtn" onClick={props.forward.onClick} disabled={props.forward.disabled} aria-label="Forward">
-                    <ArrowRightIcon />
+                    <Icon name="forward" />
                   </button>
                 </Tooltip>
               </div>

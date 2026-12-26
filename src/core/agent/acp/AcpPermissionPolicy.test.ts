@@ -130,7 +130,7 @@ describe('ACP permission safety intersection', () => {
       options,
       session,
       run,
-      trustedAppTool: 'inspect_design'
+      trusted: 'Task Monki tool inspect_design'
     });
 
     expect(policy.allowedActions).toEqual(['ACCEPT', 'DECLINE', 'CANCEL']);
@@ -162,6 +162,13 @@ describe('ACP permission safety intersection', () => {
     });
     expect(policy.allowedActions).toEqual(['DECLINE', 'CANCEL']);
     expect(policy.warnings).toHaveLength(1);
+  });
+
+  it('allows the reading of a file that the person gave to the task, once and without a question', async () => {
+    const { session, run } = await ownership();
+    const toolCall = { toolCallId: 'tool-given', kind: 'read' as const, locations: [{ path: '/profile/attachments/tasks/task/plan.pdf' }] };
+    const materialized = materializeAcpPermission({ toolCall, options, session, run, trusted: 'a file of the task' });
+    expect(selectAutomaticAcpPermissionOption({ approvalPolicy: 'on-request', toolCall, options, materialized })).toMatchObject({ kind: 'allow_once' });
   });
 
   it('intersects safe file requests with the exact choices the agent offered', async () => {

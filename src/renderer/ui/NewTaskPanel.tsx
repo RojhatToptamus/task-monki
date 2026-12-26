@@ -12,8 +12,7 @@ import {
   type FormEvent,
   type RefObject
 } from 'react';
-import { X } from 'lucide-react';
-import { AgentMark } from './UiIcons';
+import { Icon } from './Icon';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { StackedLabel } from './StackedLabel';
 import { usePending } from './pending';
@@ -68,10 +67,7 @@ import { usePresenceProps } from './presence';
 import { changeWithMotion, type ExpandMotion } from './expandMotion';
 import { ExpandToggle, isExpandShortcut } from './ExpandToggle';
 import { readNewTaskExpanded, readTaskPlace, writeNewTaskExpanded, writeTaskPlace } from '../model/newTaskLayout';
-import {
-  AgentModelSelector,
-  type ModelDiscoveryStatus
-} from './AgentModelSelector';
+import { ModelMenu, type ModelReading } from './ModelMenu';
 import { failureMessage } from './ErrorDetail';
 import { AttachmentComposerShell } from './AttachmentComposerShell';
 import { Bone } from './Skeleton';
@@ -418,7 +414,7 @@ export function NewTaskPanel({
   const [error, setError] = useState<string | undefined>();
   const [isRefining, setIsRefining] = useState(false);
   const [modelDiscoveryStatus, setModelDiscoveryStatus] =
-    useState<ModelDiscoveryStatus>('idle');
+    useState<ModelReading>('idle');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitPending = usePending(isSubmitting);
   const [creationOutcomeUnknown, setCreationOutcomeUnknown] = useState(false);
@@ -684,7 +680,7 @@ export function NewTaskPanel({
     isReadingClipboardImage,
     overflowError: attachmentOverflowError,
     modelError: attachmentModelError,
-    closedRef: panelClosedRef,
+    isClosed: panelIsClosed,
     paste: pasteAttachments,
     dragEnter: enterAttachmentDrag,
     dragOver: continueAttachmentDrag,
@@ -736,7 +732,7 @@ export function NewTaskPanel({
   const earlierRunnerCreation = onRunner && runnerClient && !creationOutcomeUnknown ? runner?.creation.pending() : undefined;
 
   const closePanel = useCallback(() => {
-    if (panelClosedRef.current || submittingRef.current) return;
+    if (panelIsClosed() || submittingRef.current) return;
     setIsClosing(true);
     const activeRefinement = activeRefinementRef.current;
     activeRefinementRef.current = undefined;
@@ -752,7 +748,7 @@ export function NewTaskPanel({
     }
     closeAttachments();
     onClose();
-  }, [closeAttachments, onClose, panelClosedRef]);
+  }, [closeAttachments, onClose, panelIsClosed]);
 
   const changeExpanded = (next: boolean, animate: boolean) => changeWithMotion(animate ? panelRef.current : undefined, () => {
     setExpandedPreference(next);
@@ -896,7 +892,7 @@ export function NewTaskPanel({
       setError(creationNeedsUnchangedRetry ? creationUnconfirmed({ retry: true, detail }) : detail);
     } finally {
       submittingRef.current = false;
-      if (!panelClosedRef.current) {
+      if (!panelIsClosed()) {
         setIsSubmitting(false);
       }
       if (created) {
@@ -945,7 +941,7 @@ export function NewTaskPanel({
       }
     } finally {
       submittingRef.current = false;
-      if (!panelClosedRef.current) setIsSubmitting(false);
+      if (!panelIsClosed()) setIsSubmitting(false);
       if (created) {
         returnFocusAfterCloseRef.current = false;
         closePanel();
@@ -1012,7 +1008,7 @@ export function NewTaskPanel({
       const attachmentDraftId = onRunner ? undefined : await attachments.prepareForCreate();
       if (
         activeRefinementRef.current?.requestId !== requestId ||
-        panelClosedRef.current
+        panelIsClosed()
       ) {
         if (!onRunner) await attachments.markCreateFailed(false);
         return;
@@ -1030,7 +1026,7 @@ export function NewTaskPanel({
       }));
       if (
         activeRefinementRef.current?.requestId !== requestId ||
-        panelClosedRef.current
+        panelIsClosed()
       ) {
         return;
       }
@@ -1160,7 +1156,7 @@ export function NewTaskPanel({
   const pullTitle = source === 'pull' && remoteSelected && !remoteSelected.existingTaskId ? (
     <div className="field">
       <span className="field__header"><label htmlFor="pull-task-title">Title</label>{effectiveRemoteTitle !== remoteSelected.title ?
-        <button type="button" className="field__restore" disabled={locked} onClick={() => setRemoteTitle(undefined)}>Use {remoteWorkNoun(remoteProvider, 'PULL_REQUEST')} title</button> : null}</span>
+        <button type="button" className="ghost-button button--sm field__step" disabled={locked} onClick={() => setRemoteTitle(undefined)}>Use {remoteWorkNoun(remoteProvider, 'PULL_REQUEST')} title</button> : null}</span>
       <input id="pull-task-title" value={effectiveRemoteTitle} disabled={locked}
         onChange={(event) => setRemoteTitle(event.target.value)} />
     </div>
@@ -1168,19 +1164,18 @@ export function NewTaskPanel({
   // Refine, and going back to what was written before it, beside the description.
   const refineActions = <>
     {restorable !== undefined && !proposal ? (
-      <button className="field__restore" type="button" disabled={locked || isRefining} onClick={restoreOriginal}>
+      <button className="ghost-button button--sm field__step" type="button" disabled={locked || isRefining} onClick={restoreOriginal}>
         Restore original
       </button>
     ) : null}
     <button
-      className="field__refine"
+      className="ghost-button button--sm field__step"
       type="button"
       disabled={locked || isRefining || Boolean(refineReason) || !prompt.trim() || !workRepositoryId || Boolean(currentProposal)}
       aria-busy={isRefining}
       title={refineReason}
       onClick={() => void refine()}
     >
-      <AgentMark size={13} />
       <span className={`field__refine-label${isRefining ? ' tm-shimmer' : ''}`}>
         {isRefining ? 'Refining' : 'Refine'}
       </span>
@@ -1191,30 +1186,25 @@ export function NewTaskPanel({
   // The model and access chips: in the description's toolbar for new work, in
   // their own row for imported work, which has no description.
   const runChips = <>
-    {agentsReading || (onRunner && !runnerCatalogSettled) ? <Bone size="short" /> : onRunner && models.length === 0 ? null : <AgentModelSelector
-      label="Model"
-      presentation="compact"
-      runtimeId={runtimeId}
-      modelId={modelId}
-      reasoningEffort={effectiveReasoningEffort}
-      models={models}
-      runtimes={runtimes}
-      {...(connections ? { connections, activeConnections } : {})}
-      {...(connectionCatalogs ? { catalogs: connectionCatalogs } : {})}
-      {...(agentOff && !onRunner ? { runtimeUnavailableReason: (runtime: AgentRuntimeState) => agentOff(runtime.preflight.runtime.id) } : {})}
-      // This computer's form says why its agent cannot run, beside the fields or in the footer.
-      runtimeStated={!onRunner}
-      disabled={locked}
-      onDiscoverModels={onRunner ? undefined : onDiscoverAgentRuntimeModels}
-      onDiscoveryStatusChange={setModelDiscoveryStatus}
-      onSelectionChange={(nextRuntimeId, nextModelId, kept) => {
-        const nextModel = models.find((candidate) => candidate.runtimeId === nextRuntimeId && candidate.id === nextModelId);
-        setRuntimeId(nextRuntimeId);
-        setModelId(nextModel?.id ?? '');
-        // None kept: the new model's default (`effectiveReasoningEffort`).
-        setReasoningEffort(kept ?? '');
+    {agentsReading || (onRunner && !runnerCatalogSettled) ? <span className="tm-chip tm-chip--still"><Bone size="short" /></span> : onRunner && models.length === 0 ? null : <ModelMenu
+      agents={{
+        models, runtimes, ...(connections ? { connections, activeConnections } : {}), ...(connectionCatalogs ? { connectionCatalogs } : {}),
+        ...(onDiscoverAgentRuntimeModels && !onRunner ? { discover: onDiscoverAgentRuntimeModels } : {})
       }}
-      onReasoningEffortChange={setReasoningEffort}
+      value={{ runtimeId, ...(selectedModel ? { model: selectedModel.model, modelProvider: selectedModel.modelProvider } : {}), reasoningEffort: effectiveReasoningEffort }}
+      {...(agentOff && !onRunner ? { limits: { agent: (runtime: AgentRuntimeState) => agentOff(runtime.preflight.runtime.id) } } : {})}
+      // This computer's form says why its agent cannot run, beside the fields or in the footer.
+      {...(onRunner ? { marks: true as const } : {})}
+      none={selectedRuntime?.preflight.runtime.displayName}
+      disabled={locked}
+      onReading={setModelDiscoveryStatus}
+      onChange={(choice, model, effort) => {
+        setRuntimeId(choice.runtimeId);
+        setModelId(model?.id ?? '');
+        // None kept: the new model's default (`effectiveReasoningEffort`).
+        setReasoningEffort(effort ?? '');
+      }}
+      onEffort={setReasoningEffort}
     />}
     {permissionPresets.length ? <AccessMenu
       presets={permissionPresets}
@@ -1302,7 +1292,7 @@ export function NewTaskPanel({
             {expandable ? <ExpandToggle expanded={expanded} onToggle={(animate) => changeExpanded(!expanded, animate)} /> : null}
             <Tooltip label="Close" shortcut="Esc">
               <button type="button" className="tm-iconbtn" aria-label="Close" disabled={isSubmitting} onClick={closePanel}>
-                <X aria-hidden="true" size={16} />
+                <Icon name="close" />
               </button>
             </Tooltip>
           </div>
@@ -1350,7 +1340,7 @@ export function NewTaskPanel({
             {source === 'new' || (source === 'issue' && remoteSelected && !remoteSelected.existingTaskId) ? <>
             <div className="field">
               <span className="field__header"><label htmlFor="task-title">Title</label>{source === 'issue' && remoteSelected && effectiveRemoteTitle !== remoteSelected.title ?
-                <button type="button" className="field__restore" disabled={locked} onClick={() => setRemoteTitle(undefined)}>Use issue title</button> : null}</span>
+                <button type="button" className="ghost-button button--sm field__step" disabled={locked} onClick={() => setRemoteTitle(undefined)}>Use issue title</button> : null}</span>
               <input
                 id="task-title"
                 ref={titleInputRef}

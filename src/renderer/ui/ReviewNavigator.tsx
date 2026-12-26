@@ -1,5 +1,4 @@
 import { useCallback, useState, type ReactElement, type RefObject } from 'react';
-import { ChevronRight, Search, X } from 'lucide-react';
 import { remoteProviderName, type AgentReviewResolvedFinding, type ReviewComment } from '../../shared/contracts';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
@@ -10,6 +9,8 @@ import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
 import { RowsSkeleton, Skeleton } from './Skeleton';
 import type { ReviewModel } from './useReviewModel';
+import { Icon } from './Icon';
+import { SearchField } from './SearchField';
 
 export type ReviewRail = 'files' | 'feedback';
 
@@ -50,31 +51,12 @@ export function ReviewNavigator({ model, rail, onRailChange, filterRef }: {
       </div>
       {rail === 'files' ? (
         <>
-          <div className="tm-filefilter__search tm-review__filter">
-            <Search size={13} className="tm-filefilter__search-icon" aria-hidden="true" />
-            <input
-              ref={filterRef}
-              type="search"
-              value={query}
-              placeholder="Filter files"
-              aria-label="Filter files"
-              aria-keyshortcuts="/"
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                // Enter goes to the first file that matches; Escape clears the filter, then hands the keys back to the code.
-                if (event.key === 'Enter' && matches[0]) { event.preventDefault(); openFile(matches[0].file.id); }
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  if (query) setQuery('');
-                  else actions.scroller()?.focus({ preventScroll: true });
-                }
-              }}
-            />
-            {query ? (
-              <button type="button" className="tm-iconbtn tm-review__mini" aria-label="Clear filter" onClick={() => { setQuery(''); filterRef.current?.focus(); }}>
-                <X size={13} aria-hidden="true" />
-              </button>
-            ) : null}
+          <div className="tm-review__filter">
+            <SearchField ref={filterRef} label="Filter files" value={query} onChange={setQuery} onKeyDown={(event) => {
+              // Enter goes to the first file that matches; Escape clears the filter, then hands the keys back to the code.
+              if (event.key === 'Enter' && matches[0]) { event.preventDefault(); openFile(matches[0].file.id); }
+              if (event.key === 'Escape' && !query) { event.preventDefault(); actions.scroller()?.focus({ preventScroll: true }); }
+            }} />
           </div>
           <nav className="tm-review__index" aria-label="Files">
             {matches.length ? (
@@ -211,7 +193,7 @@ function FeedbackList({ plan, findingsSendable, findings, comments, discussions,
       {settled.length ? (
         <section className="tm-review__index-group" aria-label="Settled">
           <button type="button" className="tm-review__index-label tm-review__index-fold" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)}>
-            <ChevronRight size={13} aria-hidden="true" />
+            <Icon name="chevron-right" size={13} />
             Settled<span className="tm-review__index-count">{settled.length}</span>
           </button>
           {settledOpen ? settled : null}
@@ -236,8 +218,8 @@ function FeedbackRow({ text, lead, state, stateTone, place, current, onSelect }:
 }) {
   const content = (
     <>
-      <span className="tm-listrail__item-title">{text}</span>
-      <span className="tm-listrail__item-meta">
+      <span className="tm-review__feedback-title">{text}</span>
+      <span className="tm-review__feedback-meta">
         <span className="tm-review__feedback-lead" data-tone={lead.tone}>{lead.label}</span>
         {state ? <span className="tm-review__feedback-state" data-tone={stateTone}>{state}</span> : null}
         {place ? <span className="tm-review__feedback-place" title={place.full}>{place.short}</span> : null}
@@ -245,10 +227,10 @@ function FeedbackRow({ text, lead, state, stateTone, place, current, onSelect }:
     </>
   );
   return onSelect ? (
-    <button type="button" className={`tm-listrail__item tm-review__feedback${current ? ' tm-listrail__item--active' : ''}`} aria-current={current ? 'true' : undefined} onClick={onSelect}>
+    <button type="button" className="tm-review__feedback" aria-current={current ? 'true' : undefined} onClick={onSelect}>
       {content}
     </button>
-  ) : <div className="tm-listrail__item tm-review__feedback">{content}</div>;
+  ) : <div className="tm-review__feedback">{content}</div>;
 }
 
 /** Where an item is, short for the rail ("cli.js:69"), and whole for its title. */

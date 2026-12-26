@@ -1,0 +1,214 @@
+/* The shared controls (DESIGN.md 10): buttons, fields, selects, search, menus, switches and checks.
+   They are drawn here and nowhere else. A page places them (margin, flex, width), and no page gives
+   one a height, a padding, a fill, a corner or a type size: `npm run check:themes` refuses it. */
+
+/* Buttons: four looks on two heights, and the icon button. */
+.primary-button,
+.outline-button,
+.danger-button,
+.ghost-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--h-control);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  font-size: var(--t-label);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+}
+:is(.primary-button, .outline-button, .danger-button) { min-width: 64px; }
+.primary-button.button--sm,
+.outline-button.button--sm,
+.danger-button.button--sm,
+.ghost-button.button--sm { height: var(--h-toolbar); min-width: 0; font-weight: var(--w-regular); }
+/* A link drawn as a button (a sign-in page the person opens) reads as one. */
+a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-decoration: none; }
+
+.primary-button { background: var(--primary); color: var(--on-primary); }
+.primary-button:not(:disabled, [aria-disabled='true']):hover { background-color: var(--primary-hover); }
+/* Ink cannot take the shared ink overlay, so it presses with a fill of its own. */
+.primary-button:not(:disabled, [aria-disabled='true']):active { background-color: var(--primary-press); background-image: none; }
+.outline-button { background: var(--card); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); }
+.outline-button:not(:disabled):hover { background-color: var(--overlay); }
+.danger-button { background: var(--blocked-bg); color: var(--blocked-ink); }
+.danger-button:not(:disabled):hover { background-color: var(--blocked-bg-hover); }
+.ghost-button { background: none; color: var(--text-soft); }
+.ghost-button:is(:hover, [aria-pressed='true'], [aria-expanded='true']):not(:disabled, [aria-disabled='true']) { background-color: var(--hover); color: var(--text); }
+.ghost-button[aria-pressed='true'] { background-color: var(--sel); }
+.ghost-button:is(:disabled, [aria-disabled='true']) { color: var(--text-disabled); }
+/* Inside a notice every step takes the notice's ink, which is solved against its tint. */
+.tm-error .ghost-button { color: inherit; }
+
+.tm-iconbtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background: none; color: var(--muted); -webkit-app-region: no-drag; }
+.tm-iconbtn--sm { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
+.tm-iconbtn:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--press); color: var(--text); }
+.tm-iconbtn[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
+/* It opens a panel beside the page, which itself shows that it is open. */
+.tm-iconbtn--panel:is([aria-pressed='true'], [aria-expanded='true']):not(:hover) { background-color: transparent; }
+.tm-iconbtn:disabled { color: var(--text-disabled); }
+
+/* The one button of a message field: an arrow that sends, a square that stops. Only an arrow that can
+   send is filled, and not while the agent asks for a decision, whose Yes is filled then. */
+.tm-send { display: grid; flex: none; place-items: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background-color: var(--press); color: var(--muted); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.tm-send > * { grid-area: 1 / 1; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.tm-send__stop { width: 10px; height: 10px; background: currentColor; clip-path: inset(0 round 2.5px); }
+.tm-send[data-stops='false'] > .tm-send__stop,
+.tm-send[data-stops='true'] > svg { opacity: 0; transform: scale(0.7); }
+.tm-send[aria-disabled='true'] { color: var(--muted); }
+.tm-send[data-stops='true'] { color: var(--text); }
+.tm-send[data-stops='true']:hover { background-color: var(--edge-raised); }
+.tm-send[data-stops='false']:not([aria-disabled]) { background-color: var(--primary); color: var(--on-primary); }
+.tm-send[data-stops='false']:not([aria-disabled]):hover { background-color: var(--primary-hover); }
+.tm-chat__dock:has(.tm-chat-request) .tm-send[data-stops='false']:not([aria-disabled]) { background-color: var(--edge-raised); color: var(--text); }
+
+/* A step that reads as words in a line or at the end of a heading. */
+.link-button { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0; border-radius: var(--r-2xs); background: none; color: var(--text-soft); font: inherit; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; white-space: nowrap; }
+.link-button:not(:disabled):hover { color: var(--text); text-decoration-color: currentColor; }
+.link-button:disabled { text-decoration: none; }
+
+/* A quiet control that shows its value in a row of tools and opens a menu. */
+.tm-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
+.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--press); color: var(--text); }
+.tm-chip[data-tone='blocked'] { color: var(--blocked-ink); }
+.tm-chip > :is(svg, .tm-icon) { flex: none; color: var(--muted); }
+.tm-chip__words { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.tm-chip__more { flex: none; color: var(--muted); }
+.tm-chip--still:is(:hover, :active) { background: none; color: var(--text-soft); }
+
+/* Every button settles by a fraction on press and returns on release, or holds it while its step
+   runs (DESIGN.md 6.5, 12). Fill and ink move with it, its size never does. */
+:where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn, .tm-chip, .segmented__btn) { transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+:where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn):is(:not(:disabled):active, [aria-busy='true']) { transform: scale(0.97); }
+
+/* Text fields and selects share one body. */
+.field > input,
+.field textarea,
+.tm-input,
+.tm-select { border: 0; border-radius: var(--r-sm); outline: none; background-color: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+.field > input,
+.tm-input { width: 100%; height: var(--h-control); padding: 0 12px; }
+.tm-input--mono { font-family: var(--font-mono); }
+.tm-input--mono::placeholder { font-family: var(--font-ui); }
+/* Focus is the shared rule of text entry in foundation.css. */
+.field textarea { width: 100%; min-height: clamp(180px, 26vh, 300px); padding: 12px; line-height: var(--lh-prose); overflow: auto; resize: vertical; }
+:is(.field > input, .tm-input, .tm-select):not(:disabled, :focus, [aria-expanded='true']):hover { background-color: var(--field-hover); }
+:is(.field > input, .field textarea, .tm-input, .tm-select):disabled { background-color: var(--field-disabled); color: var(--text-disabled); }
+:is(.field > input, .tm-input, .tm-select)[aria-invalid='true'] { box-shadow: inset 0 0 0 1px var(--blocked); }
+
+.tm-picker { display: contents; }
+.tm-select { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--h-control); padding: 0 10px 0 12px; text-align: start; white-space: nowrap; }
+.tm-select[data-size='sm'],
+.tm-input--sm { height: var(--h-toolbar); padding-inline: 10px 8px; }
+.tm-select[data-fills] { display: flex; width: 100%; }
+.tm-select[data-empty] { color: var(--muted); }
+.tm-select > svg { flex: none; margin-left: auto; color: var(--muted); }
+.tm-select__value { display: grid; min-width: 0; font-variant-numeric: tabular-nums; }
+.tm-select__note { text-align: start; }
+.tm-select__value > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+/* The widest option holds the width, so a choice moves nothing beside it. */
+.tm-select__value[data-widest]::after { height: 0; overflow: hidden; visibility: hidden; content: attr(data-widest); }
+
+/* The search of a page: no rim at rest, one step lighter with the caret in it. */
+.tm-search { position: relative; display: flex; align-items: center; min-width: 0; height: var(--h-control); border-radius: var(--r-sm); background-color: var(--field); transition: background-color var(--motion-fast) var(--ease-out); }
+.tm-search:hover { background-color: var(--field-hover); }
+.tm-search:focus-within { background-color: var(--field-focus); }
+.tm-search > svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.tm-search > input { flex: 1; min-width: 0; height: 100%; padding: 0 10px 0 34px; border: 0; outline: 0; background: none; color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); }
+.tm-search > input::-webkit-search-cancel-button { appearance: none; }
+.tm-search > .tm-iconbtn { margin-right: 4px; }
+
+/* Menus: one panel, one inset, one left edge for all words, one highlight. The highlight's corner is
+   the panel's corner less the inset. */
+.tm-menu { z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; transform-origin: var(--radix-popper-transform-origin); --presence-from: scale(0.97); }
+/* A panel of its own, with a search that finds more than it holds: one size from the first letter to the last. */
+.tm-menu[data-width='find'] { width: min(520px, 100% - 32px); height: min(420px, 60vh); }
+.tm-menu[data-width='wide'] { width: clamp(288px, var(--radix-popper-anchor-width, 288px), 360px); }
+/* Under a field: as wide as it or as its longest choice, its words on the field's words, eight rows at most. */
+.tm-menu[data-width='field'] { width: max-content; min-width: var(--radix-popper-anchor-width, 120px); max-width: max(var(--radix-popper-anchor-width, 0px), 360px); }
+.tm-menu[data-width='field'] .tm-menu__scroll { max-height: calc(8 * var(--h-row-dense) + 8px); }
+.tm-menu[data-width='field'] :is(.tm-menu__row, .tm-menu__label) { padding-inline: 8px; }
+.tm-menu[data-width='field'] .tm-menu__search { padding-inline: 12px; }
+/* The menu of a control in a message field stands clear of the field, above it or below it. */
+.tm-menu[data-side='bottom'] { margin-top: var(--tm-menu-below-field, 0); }
+/* A submenu follows the pointer between rows: it fades in, and leaves at once so that two never overlap. */
+.tm-menu--sub { transition: opacity var(--motion-fast) var(--ease-out); }
+@starting-style { .tm-menu--sub { opacity: 0; } }
+/* A list that goes on beyond an edge fades out there. Its bar lies over the inset and takes no room, so the
+   insets stay equal and a line reaches both edges. It shows while the pointer is in the list. */
+.tm-menu__body { position: relative; display: flex; flex: 1; min-height: 0; timeline-scope: --tm-menu; }
+.tm-menu__scroll { flex: 1; min-width: 0; min-height: 0; padding: 4px; overflow-x: hidden; overflow-y: auto; scroll-timeline: --tm-menu block; scrollbar-width: none; outline: none; scroll-padding-block: 4px; overscroll-behavior: contain; mask-image: linear-gradient(to bottom, transparent, black var(--tm-menu-above), black calc(100% - var(--tm-menu-below)), transparent); animation: tm-menu-above linear both, tm-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
+.tm-menu__body::after { position: absolute; top: 6px; right: 3px; width: 2px; height: 40px; border-radius: var(--r-pill); background: var(--edge); content: ''; visibility: hidden; opacity: 0; pointer-events: none; animation: tm-menu-bar linear both; animation-timeline: --tm-menu; }
+.tm-menu__body:hover::after { visibility: visible; }
+@keyframes tm-menu-bar { from { top: 6px; opacity: 0.6; } to { top: calc(100% - 46px); opacity: 0.6; } }
+@property --tm-menu-above { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --tm-menu-below { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes tm-menu-above { from { --tm-menu-above: 0px; } to { --tm-menu-above: 20px; } }
+@keyframes tm-menu-below { from { --tm-menu-below: 20px; } to { --tm-menu-below: 0px; } }
+
+.tm-menu__row { display: flex; align-items: center; gap: 8px; min-height: var(--h-row-dense); padding: 4px 10px; border-radius: var(--r-sm); outline: none; color: var(--text); cursor: default; }
+.tm-menu__row:is([data-active='true'], [data-highlighted], [data-state='open']) { background-color: var(--press); }
+.tm-menu__row:is([aria-disabled='true'], [data-disabled]) { color: var(--text-disabled); }
+.tm-menu__row[data-quiet='true'] { color: var(--muted); }
+.tm-menu__row[data-quiet='true'][data-active='true'] { color: var(--text); }
+.tm-menu__row[data-danger] { color: var(--blocked-ink); }
+.tm-menu__lead { display: grid; flex: none; place-items: center; min-width: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tm-menu__row:is([data-active='true'], [data-highlighted]) > .tm-menu__lead { color: inherit; }
+.tm-menu__words { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-menu__before { color: var(--muted); }
+.tm-menu__note { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); text-align: end; text-overflow: ellipsis; white-space: nowrap; }
+.tm-menu__note[data-tone='waiting'] { color: var(--waiting-ink); }
+.tm-menu__note[data-tone='blocked'] { color: var(--blocked-ink); }
+.tm-menu__note[data-tone='done'] { color: var(--verified-ink); }
+.tm-menu__row:is([aria-disabled='true'], [data-disabled]) .tm-menu__note { color: inherit; }
+.tm-menu__check { flex: none; margin-left: auto; color: var(--text); }
+.tm-menu__note ~ :is(.tm-menu__check, .tm-menu__more) { margin-left: 0; }
+.tm-menu__more { flex: none; margin-left: auto; color: var(--muted); }
+/* A sentence under a row's words, where a step says what it does. */
+.tm-menu__copy { display: grid; flex: 1; min-width: 0; }
+.tm-menu__copy > small { color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.tm-menu__copy ~ .tm-menu__note { flex: none; }
+/* What tells two choices apart, such as a folder, stays on one line. */
+:is(.tm-choices, .tm-chat-jump) .tm-menu__copy > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tm-menu__label { display: flex; align-items: center; gap: 10px; min-height: var(--h-row-dense); margin: 0; padding: 0 10px; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.tm-menu__group + .tm-menu__group { margin-top: 6px; }
+/* One hairline, from edge to edge, between things of another kind. */
+.tm-menu__line,
+.tm-menu__group[data-apart]::before { display: block; height: 1px; margin: 4px -4px; background: var(--hair); content: ''; }
+.tm-menu__none { margin: 0; padding: 4px 10px; color: var(--muted); }
+.tm-menu__foot { flex: none; margin: 0; padding: 7px 14px 8px; border-top: 1px solid var(--hair); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+/* The search of a menu: only words, on the edge of the rows' words, and a line under them. */
+.tm-menu__search { flex: none; width: 100%; height: var(--h-row); padding: 0 14px; border: 0; border-bottom: 1px solid var(--hair); outline: 0; background: none; color: var(--text); font: inherit; }
+
+/* A setting that belongs to the choice is one row like the others, and stays in view under the list. */
+.tm-menu__step { flex: none; padding: 0 4px 4px; }
+.tm-menu__step::before { display: block; height: 1px; margin: 0 -4px 4px; background: var(--hair); content: ''; }
+/* The same list inside a form: its own field, not a panel, and one height whatever it holds. */
+.tm-choices { display: flex; flex-direction: column; height: 280px; overflow: hidden; border-radius: var(--r-md); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
+.tm-choices .tm-menu__row { min-height: var(--h-row-tall); }
+/* The point of a right click, that its menu opens from. */
+.tm-menu-anchor { position: fixed; width: 0; height: 0; pointer-events: none; }
+
+/* A switch. The knob is something that moves on screen (DESIGN.md 12). */
+.tm-switch { position: relative; flex: none; width: 38px; height: var(--h-toolbar); padding: 0; border-radius: var(--r-sm); background: none; }
+.tm-switch::before { position: absolute; inset: 5px 4px; border-radius: var(--r-pill); background: var(--field); box-shadow: inset 0 0 0 1px var(--control-edge); content: ''; transition: background-color var(--motion-move) var(--ease-in-out); }
+.tm-switch::after { position: absolute; top: 7px; left: 6px; width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-card); content: ''; transition: transform var(--motion-move) var(--ease-in-out), background-color var(--motion-move) var(--ease-in-out); }
+.tm-switch[aria-checked='true']::before { background: var(--accent); box-shadow: none; }
+.tm-switch[aria-checked='true']::after { background: var(--control-knob-on); transform: translateX(12px); }
+.tm-switch:disabled::before { background: var(--field-disabled); box-shadow: inset 0 0 0 1px var(--control-edge); }
+.tm-switch:disabled::after { background: var(--overlay); }
+
+/* The native check and choice of one, in the app's own shape. An input hidden behind a row's own mark is left alone. */
+input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden) { appearance: none; position: relative; flex: none; width: 16px; height: 16px; margin: 0; border-radius: var(--r-2xs); background-color: var(--field); box-shadow: inset 0 0 0 1px var(--control-edge); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+input[type='radio']:not(.tm-visually-hidden) { width: 14px; height: 14px; border-radius: var(--r-pill); background: none; box-shadow: inset 0 0 0 1.25px var(--control-edge); }
+input[type='radio']:not(.tm-visually-hidden):checked { box-shadow: inset 0 0 0 4px var(--text); }
+input[type='checkbox']:not(.tm-visually-hidden):checked { background-color: var(--accent); box-shadow: none; }
+input[type='checkbox']:not(.tm-visually-hidden):checked::after { position: absolute; inset: 0; background: var(--on-primary); content: ''; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.4l3.2 3.2L13 4.4'/%3E%3C/svg%3E") center / 12px no-repeat; }
+input[type='checkbox']:not(.tm-visually-hidden):disabled { background-color: var(--field-disabled); }
+input[type='checkbox']:not(.tm-visually-hidden):checked:disabled { background-color: var(--text-disabled); }
+input[type='radio']:not(.tm-visually-hidden):checked:disabled { box-shadow: inset 0 0 0 4px var(--text-disabled); }
+.app-shell[data-input-modality='keyboard'] input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden):focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-halo); }
+.app-shell[data-input-modality='keyboard'] input[type='radio']:not(.tm-visually-hidden):checked:focus-visible { box-shadow: inset 0 0 0 4px var(--text), var(--focus-halo); }

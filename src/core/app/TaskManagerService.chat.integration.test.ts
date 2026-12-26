@@ -7,6 +7,7 @@ import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
 import type { AgentOrchestrator } from '../agent/AgentOrchestrator';
 import { AgentMutationAmbiguousError } from '../agent/AgentRuntimeAdapter';
+import { ANTIGRAVITY_ACP_PROFILE } from '../agent/acp/AcpRuntimeProfiles';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(() => scenarios.dispose());
@@ -134,6 +135,25 @@ describe('A task’s chat', () => {
     expect((await s.detail()).chats[0]!.pause).toMatchObject({ cause: 'SIGNED_OUT' });
   }, TIMEOUT);
 
+  it('does once what is asked twice after a lost answer: a change, a new try and a way back', async () => {
+    const s = await started();
+    const waiting = await s.send('Then lint.', { delivery: 'AFTER_TURN' });
+    const change = { taskId: s.task.id, id: waiting.id, text: 'Then lint and build.', expected: 'Then lint.' };
+    await s.service.editChatMessage(change);
+    await s.service.editChatMessage(change);
+    await s.service.resendChatMessage({ taskId: s.task.id, id: waiting.id });
+    expect((await s.detail()).chatMessages.map((message) => [message.text, message.state])).toEqual([['Add a parser.', 'READ'], ['Then lint and build.', 'WAITING']]);
+    await s.service.editChatMessage({ taskId: s.task.id, id: waiting.id });
+    await s.completeRun(s.run.id);
+    const [first] = (await s.detail()).chatMessages;
+    const back = { taskId: s.task.id, messageId: first!.id, id: randomUUID(), text: 'Add a scanner.', restoreFiles: false };
+    await s.service.goBackInChat(back);
+    await s.service.goBackInChat(back);
+    const { chats, chatMessages } = await s.detail();
+    expect(chatMessages.filter((message) => !message.setAside).map((message) => message.text)).toEqual(['Add a scanner.']);
+    expect(chats[0]!.versions).toHaveLength(1);
+  }, TIMEOUT);
+
   it('goes on in a new session with the chat’s story when its agent lost it or the person clears it', async () => {
     const s = await started();
     await s.completeRun(s.run.id, 'I added the parser.');
@@ -251,6 +271,26 @@ describe('A side chat', () => {
     await s.service.removeChat({ taskId: s.task.id, chatId });
     expect((await s.detail()).chats.map((chat) => chat.id)).toEqual([s.task.id, beside.chatId]);
     await expect(fs.access(session.worktreePath)).rejects.toThrow();
+  }, TIMEOUT);
+
+  it('is answered by the default agent where the task\'s own agent only works on tasks', async () => {
+    const s = await scenarios.create({ name: 'tasks-only', tasksOnlyAgent: true });
+    const task = await s.createTask({ agentSettings: { runtimeId: ANTIGRAVITY_ACP_PROFILE.descriptor.id, model: 'scenario-model' } });
+    expect(task.runtimeId).toBe(ANTIGRAVITY_ACP_PROFILE.descriptor.id);
+    const chatId = randomUUID();
+    const ask = async (text: string) => {
+      const sent = await s.service.sendSideChatMessage({ taskId: task.id, chatId, side: 'SIDE', id: randomUUID(), text });
+      const read = await settledMessage(s.service, task.id, sent.id);
+      expect(read.state).toBe('READ');
+      return (await s.store.getTaskDetail(task.id)).runs.find((run) => run.id === read.runId)!;
+    };
+    const first = await ask('What is here?');
+    expect(first).toMatchObject({ mode: 'SIDE_QUESTION', runtimeId: 'codex' });
+    await s.completeRun(first.id, 'A parser.');
+    // The next question stays with the agent that answered, in its session.
+    expect(await ask('And where?')).toMatchObject({ runtimeId: 'codex', sessionId: first.sessionId });
+    // The task keeps its own agent.
+    expect((await s.store.getTaskDetail(task.id)).task.runtimeId).toBe(ANTIGRAVITY_ACP_PROFILE.descriptor.id);
   }, TIMEOUT);
 
   it('gets what the question is about beside the words, or says that it is gone', async () => {

@@ -1,5 +1,5 @@
 import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { CircleX } from 'lucide-react';
+import { Icon } from './Icon';
 import type { LocalEngine } from '../api/platform/platform';
 import type { HostStatus } from '../../shared/host/desktopHost';
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
@@ -91,7 +91,7 @@ export function StoppedNotice({ title, step, details }: { title: string; step: R
   return (
     <>
       <div role="alert" className="tm-error tm-error--page tm-engine-notice">
-        <CircleX size={16} aria-hidden="true" />
+        <Icon name="failed" />
         <span>{title}</span>
         <span className="tm-engine-notice__actions">
           {/* The page block's disclosure, in the notice's ink. */}

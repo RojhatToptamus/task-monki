@@ -1,5 +1,5 @@
-import { MoreHorizontal, Plus } from 'lucide-react';
 import { useId, useRef, useState, type RefObject } from 'react';
+import { Icon } from '../Icon';
 import { RUNNER_CONNECTION_WORDS } from '../../../shared/connections';
 import { takesOwnAccounts } from '../../../shared/host/hubLink';
 import type { RunnerRegistration, TeamRunnerEntry, TeamView } from '../../../shared/teamAdmin';
@@ -60,7 +60,7 @@ export function TeamRunners({ team, session, change }: {
         <button ref={registerButton} type="button" className="outline-button button--sm" data-setup-step="runner"
           disabled={busy && !steps.state('register').busy} aria-busy={steps.state('register').busy || undefined}
           onClick={() => void act(async (client) => setRegistration(await client.registerRunner(organizationId)), 'register')}>
-          <Plus size={13} aria-hidden="true" />
+          <Icon name="plus" size={13} />
           Register runner
         </button>
       ) : undefined}
@@ -91,7 +91,7 @@ export function TeamRunners({ team, session, change }: {
                 const allowed = answer && answer.was === kept ? answer.allowed : kept;
                 const members = manages && runner.state === 'ONLINE' && takesOwnAccounts(facts) && allowed !== undefined ? [{
                   label: RUNNER_CONNECTION_WORDS.membersOwnAccounts,
-                  pressed: allowed,
+                  on: allowed,
                   onSelect: () => void allowMembers(runner.hostId, !allowed, kept === true, facts?.personalKeys)
                 }] : [];
                 return (
@@ -105,7 +105,7 @@ export function TeamRunners({ team, session, change }: {
                     {manages ? (
                       <td className="tm-table__actions">
                         <ActionMenu className="tm-table__menu" label={`Actions for ${runner.name}`} tooltip="More actions" side="bottom"
-                          trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+                          trigger={<Icon name="more" />}
                           items={[...members, { label: 'Revoke runner…', danger: true, separated: members.length > 0, onSelect: () => setRevoking(runner) }]} />
                       </td>
                     ) : null}
@@ -125,7 +125,7 @@ export function TeamRunners({ team, session, change }: {
                     <td><span className="tm-team-word">Expires {clockOrDay(token.expiresAt)?.text ?? ''}</span></td>
                     <td className="tm-table__actions">
                       <ActionMenu className="tm-table__menu" label={`Actions for the token ${maker} made`} tooltip="More actions" side="bottom"
-                        trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+                        trigger={<Icon name="more" />}
                         items={[{ label: 'Withdraw token', danger: true, onSelect: () => void act((client) => client.withdrawRunnerToken(organizationId, token.id), 'withdraw') }]} />
                     </td>
                   </tr>

@@ -11,7 +11,7 @@ import {
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
 import { createRuntimeReadiness } from '../agent/AgentRuntimeReadiness';
 import { projectAgentExecutionSupport } from '../../shared/agentExecutionSupport';
-import { OPENCODE_ACP_PROFILE, OPENCODE_CONSENT_OPTION, acpCapabilities } from '../agent/acp/AcpRuntimeProfiles';
+import { OPENCODE_ACP_PROFILE, acpCapabilities } from '../agent/acp/AcpRuntimeProfiles';
 import { TEST_ACP_PROFILE } from '../../testSupport/acpRuntimeProfile';
 import { MemoryAppSettingsStore } from '../settings/AppSettingsStore';
 import { TaskManagerService } from './TaskManagerService';
@@ -144,7 +144,7 @@ describe('TaskManagerService runtime execution defaults', () => {
     await service.init();
     expect(configureRuntime).toHaveBeenCalledWith({
       executable: '/opt/agents/opencode',
-      options: { [OPENCODE_CONSENT_OPTION]: 'off' },
+      options: {},
       restart: false
     });
     configureRuntime.mockClear();
@@ -155,7 +155,7 @@ describe('TaskManagerService runtime execution defaults', () => {
     });
     expect(configureRuntime).toHaveBeenCalledWith({
       executable: '/usr/local/bin/opencode',
-      options: { [OPENCODE_CONSENT_OPTION]: 'off' },
+      options: {},
       restart: true
     });
     expect(configureGrok).not.toHaveBeenCalled();
@@ -194,7 +194,7 @@ describe('TaskManagerService runtime execution defaults', () => {
     await service.init();
     expect(configureRuntime).toHaveBeenCalledWith({
       executable: '/debug/overrides/opencode',
-      options: { [OPENCODE_CONSENT_OPTION]: 'off' },
+      options: {},
       restart: false
     });
     await service.shutdown();

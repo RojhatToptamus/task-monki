@@ -42,6 +42,9 @@ import {
 import type { AcpSessionConfigOption, AcpSessionUpdate } from './AcpProtocol';
 import type { AcpRpcClient } from './AcpRpcClient';
 import {
+  CLAUDE_AGENT_ACP_PROFILE,
+  GROK_ACP_PROFILE,
+  OPENCODE_ACP_PROFILE,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
 import { TEST_ACP_PROFILE } from '../../../testSupport/acpRuntimeProfile';
@@ -250,7 +253,8 @@ async function createDualProcessFixture() {
     const { iteration, worktree } = await store.createIterationAndWorktree({
       task,
       branchName: `codex/dual-process-${normalOrdinal}`,
-      worktreePath: directory,
+      // A process sandbox leaves the folder for temporary files open, so nothing that only reads runs there.
+      worktreePath: chat.role ? process.cwd() : directory,
       baseSha: 'base'
     });
     const session = await createTestAgentSession(store, {
@@ -570,7 +574,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
   it('trusts OpenCode\'s call of a Task Monki tool, never a command or an edit titled like one', () => {
     const title = 'task-monki-design-tools_inspect_design';
     const trusted = (call: { title: string; kind: 'other' | 'execute' | 'edit' }, rawInput: unknown = {}) =>
-      isTaskMonkiInspectDesignToolCall('opencode', { ...call, rawInput });
+      isTaskMonkiInspectDesignToolCall(OPENCODE_ACP_PROFILE, { ...call, rawInput });
     expect(trusted({ title, kind: 'other' }, { operation: 'screenshot' })).toBe(true);
     expect(trusted({ title, kind: 'execute' }, { command: title })).toBe(false);
     expect(trusted({ title, kind: 'edit' }, { path: title })).toBe(false);
@@ -579,7 +583,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
 
   it('trusts only exact Task Monki Design MCP identities', () => {
     expect(
-      isTaskMonkiInspectDesignToolCall('grok-acp', {
+      isTaskMonkiInspectDesignToolCall(GROK_ACP_PROFILE, {
         title: 'task-monki-design-tools__inspect_design',
         rawInput: {
           tool_name: 'task-monki-design-tools__inspect_design',
@@ -589,7 +593,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
     ).toBe(true);
     for (const title of ['mcp__task-monki-design-tools__inspect_design', 'task-monki-design-tools: inspect_design']) {
       expect(
-        isTaskMonkiInspectDesignToolCall('claude-agent-acp', {
+        isTaskMonkiInspectDesignToolCall(CLAUDE_AGENT_ACP_PROFILE, {
           title,
           rawInput: { operation: 'screenshot' },
           _meta: {
@@ -601,7 +605,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       ).toBe(true);
     }
     expect(
-      isTaskMonkiInspectDesignToolCall('grok-acp', {
+      isTaskMonkiInspectDesignToolCall(GROK_ACP_PROFILE, {
         title: 'Inspect the current Design',
         rawInput: {
           tool_name: 'task-monki-design-tools__inspect_design',
@@ -610,7 +614,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       })
     ).toBe(false);
     expect(
-      isTaskMonkiInspectDesignToolCall('claude-agent-acp', {
+      isTaskMonkiInspectDesignToolCall(CLAUDE_AGENT_ACP_PROFILE, {
         title: 'Inspect the current Design',
         rawInput: { operation: 'screenshot' },
         _meta: {
@@ -621,7 +625,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       })
     ).toBe(false);
     expect(
-      isTaskMonkiInspectDesignToolCall('claude-agent-acp', {
+      isTaskMonkiInspectDesignToolCall(CLAUDE_AGENT_ACP_PROFILE, {
         title: 'mcp__another-server__inspect_design',
         rawInput: { operation: 'screenshot' },
         _meta: {
@@ -632,13 +636,13 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       })
     ).toBe(false);
     expect(
-      isTaskMonkiInspectDesignToolCall('claude-agent-acp', {
+      isTaskMonkiInspectDesignToolCall(CLAUDE_AGENT_ACP_PROFILE, {
         title: 'mcp__task-monki-design-tools__inspect_design',
         rawInput: { command: 'unexpected mutation' }
       })
     ).toBe(false);
     expect(
-      isTaskMonkiInspectDesignToolCall('grok-acp', {
+      isTaskMonkiInspectDesignToolCall(GROK_ACP_PROFILE, {
         title: 'another-server__inspect_design',
         rawInput: {
           tool_name: 'another-server__inspect_design',
@@ -647,7 +651,7 @@ describe('AcpRuntimeAdapter end-to-end', () => {
       })
     ).toBe(false);
     expect(
-      isTaskMonkiInspectDesignToolCall('grok-acp', {
+      isTaskMonkiInspectDesignToolCall(GROK_ACP_PROFILE, {
         title: 'mcp__task-monki-design-tools__inspect_design',
         rawInput: { operation: 'screenshot' },
         _meta: {

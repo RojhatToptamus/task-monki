@@ -14,8 +14,8 @@ export type SessionEntry =
     key: string; at: string; kind: 'message'; author: 'You' | 'Agent'; text: string; status?: string; answers?: ReviewResponseAnswer[];
     /** The verified person whose words a message is, when not this profile's own user (a teammate's request, a driver through the hub). */
     from?: string;
-    /** The person's own message by its id, which can be sent again where its delivery is not known. */
-    messageId?: string;
+    /** The message, where nobody knows whether its agent got it: the person can send it again. */
+    resendId?: string;
   }
   | { key: string; at: string; kind: 'steps'; steps: SessionStep[] }
   | { key: string; at: string; kind: 'interaction'; interaction: InteractionRequestRecord }
@@ -174,7 +174,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
   const live = isActiveRunStatus(run.status);
   const entries: Array<SessionEntry | SessionStep> = joined.map((item) => ({
     key: item.id, at: item.createdAt, kind: 'message', author: 'You', text: item.text, ...(item.author ? { from: item.author.displayName } : {}),
-    ...(messageStatus(item) ? { status: messageStatus(item) } : {}), messageId: item.id
+    ...(messageStatus(item) ? { status: messageStatus(item) } : {}), ...(item.state === 'NOT_KNOWN' ? { resendId: item.id } : {})
   }));
   for (const interaction of questions) {
     if (interaction.status === 'PENDING' || interaction.status === 'RESPONDING') continue;
@@ -206,9 +206,11 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
   }
   const activity = buildRunActivityProjection({ run,
     items: runItems.filter((item) => item.type !== 'AGENT_MESSAGE' && item.type !== 'REASONING_SUMMARY'), groupContext: false, cwd }).rows.flatMap((row) => buildOverviewRunActivityRows([row]));
-  // A step the person declined did not fail.
+  // A step the person declined neither ran nor failed: what its agent says of an outcome is left out.
   const declined = new Set(runItems.filter((item) => item.status === 'DECLINED').map((item) => item.id));
-  for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) Object.assign(row, { label: 'Declined', status: 'completed', tone: 'neutral' });
+  for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) {
+    Object.assign(row, { label: 'Declined', status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
+  }
   if (!live) {
     // A terminal run cannot leave a step looking active; the provider record is unchanged.
     for (const row of activity) for (const leaf of [row, ...(row.children ?? [])]) {

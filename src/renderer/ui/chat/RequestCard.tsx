@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Ellipsis } from 'lucide-react';
+import { Icon } from '../Icon';
 import type {
   AgentCommandApprovalRequest, AgentFileChangeApprovalRequest, AgentInteractionDecision, AgentJsonValue, AgentMcpElicitationRequest,
   AgentPermissionApprovalRequest, AgentSessionRecord, AgentUserInputRequest, InteractionRequestRecord
@@ -11,13 +11,13 @@ import { availableProviderCommandOptions, requestedEdits } from '../../model/age
 import { displayApprovalCommand, isWithinWorktree, withoutWorktreePath } from '../../model/approvalCommand';
 import { abbreviateHomePath } from '../../model/repositories';
 import { ActionMenu } from '../ActionMenu';
-import { ChoiceMark } from '../ChoiceMark';
 import { DisclosureChevron } from '../DisclosureChevron';
 import { useHost } from '../hostContext';
 import { ActionButton, useAction, type Action } from '../useAction';
+import { IS_MAC, shortcut } from '../shortcut';
 import { WorkingMark } from './WorkingMark';
+import { Select } from '../Select';
 
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/u.test(navigator.userAgent);
 const QUICK_KEYS = 9;
 
 type Respond = (decision: AgentInteractionDecision, reason?: string) => Promise<void>;
@@ -38,8 +38,7 @@ export function RequestCard({ requests, sessions, agentDecides = false, unavaila
   readOnly?: string;
   onRespond(request: InteractionRequestRecord, decision: AgentInteractionDecision, reason?: string): Promise<void>;
 }) {
-  const open = useMemo(() => requests.filter((request) => ['PENDING', 'RESPONDING'].includes(request.status))
-    .sort((left, right) => left.requestedAt.localeCompare(right.requestedAt)), [requests]);
+  const open = useMemo(() => openRequests(requests), [requests]);
   const request = open[0];
   if (!request) return null;
   return (
@@ -139,30 +138,34 @@ function YesNo({ answers, answer, enabled, respond }: { answers: Answers; answer
   const { yes, no, others } = answers;
   useEffect(() => { if (because) field.current?.focus(); }, [because]);
   if (because && no) {
+    const say = () => respond(no.decision, reason.trim() || undefined);
     const leave = () => {
       setBecause(false);
       requestAnimationFrame(() => back.current?.focus());
     };
     return (
-      <form className="tm-chat-request__acts" onSubmit={(event) => { event.preventDefault(); void answer.run(() => respond(no.decision, reason.trim() || undefined), 'no'); }}
+      <form className="tm-chat-request__acts" onSubmit={(event) => {
+        event.preventDefault();
+        if (enabled) void answer.run(say, 'no');
+      }}
         onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); leave(); } }}>
         <input ref={field} value={reason} placeholder="Reason" aria-label="Reason" onChange={(event) => setReason(event.target.value)} />
         <button type="button" className="ghost-button button--sm" onClick={leave}>Cancel</button>
-        <ActionButton action={answer} step="no" className="outline-button button--sm" label="Send no" disabled={!enabled} onRun={() => respond(no.decision, reason.trim() || undefined)} />
+        <ActionButton action={answer} step="no" className="outline-button button--sm" label="Send no" disabled={!enabled} onRun={say} />
       </form>
     );
   }
   return (
     <div className="tm-chat-request__acts">
+      {others.length ? (
+        <ActionMenu className="tm-chat-request__more" align="start" label="More answers" tooltip="More answers" trigger={<Icon name="more" />}
+          items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
+      ) : null}
       <span className="tm-chat-tools__space" />
       {no ? <>
         <button ref={back} type="button" className="outline-button button--sm" disabled={!enabled} onClick={() => setBecause(true)}>{no.label}, because…</button>
         <ActionButton action={answer} step="no" className="outline-button button--sm" label={no.label} disabled={!enabled} onRun={() => respond(no.decision)} />
       </> : null}
-      {others.length ? (
-        <ActionMenu triggerClassName="tm-iconbtn" label="More answers" tooltip="More answers" trigger={<Ellipsis size={16} aria-hidden="true" />}
-          items={others.map((other) => ({ id: other.id, label: other.label, disabled: !enabled, onSelect: () => void answer.run(() => respond(other.decision), other.id) }))} />
-      ) : null}
       {yes ? <ActionButton action={answer} step="yes" className="primary-button button--sm" label={yes.label} disabled={!enabled} onRun={() => respond(yes.decision)} /> : null}
     </div>
   );
@@ -323,15 +326,23 @@ function SchemaForm({ schema, values, disabled, onChange }: {
     const options = enumValues(field);
     const many = field.type === 'array' && Boolean(options);
     const value = values[key];
+    if (many) {
+      const chosen = Array.isArray(value) ? value : [];
+      return (
+        <fieldset className="field" key={key} disabled={disabled}>
+          <legend>{label}</legend>
+          {options!.map((option) => <label key={option} className="tm-chat-request__check">
+            <input type="checkbox" checked={chosen.includes(option)} onChange={(event) => onChange(key, options!.filter((item) => (item === option ? event.target.checked : chosen.includes(item))))} /><span>{option}</span>
+          </label>)}
+          {typeof field.description === 'string' ? <small>{field.description}</small> : null}
+        </fieldset>
+      );
+    }
     return (
       <label className="field" key={key}>
         <span>{label}</span>
         {options ? (
-          <select multiple={many} disabled={disabled} value={many ? (Array.isArray(value) ? value : []) : String(value ?? '')}
-            onChange={(event) => onChange(key, many ? Array.from(event.target.selectedOptions, (option) => option.value) : event.target.value)}>
-            {many ? null : <option value="">Choose</option>}
-            {options.map((option) => <option key={option} value={option}>{option}</option>)}
-          </select>
+          <Select label={label} fills disabled={disabled} value={String(value ?? '')} options={options.map((option) => ({ value: option, label: option }))} onChange={(next) => onChange(key, next)} />
         ) : (
           <input type={field.type === 'number' || field.type === 'integer' ? 'number' : 'text'} disabled={disabled} value={String(value ?? '')} onChange={(event) => onChange(key, event.target.value)} />
         )}
@@ -390,7 +401,7 @@ function Questions({ request: record, answer, enabled, respond, card, agentDecid
     return <>{quick.map((option, index) => (
       <button key={option.label} type="button" className="tm-chat-choice" disabled={!enabled} onClick={() => choose(option.label)}>
         <span><span>{option.label}</span>{option.description ? <small>{option.description}</small> : null}</span>
-        {index < QUICK_KEYS ? <kbd aria-hidden="true">{IS_MAC ? '⌘' : 'Ctrl+'}{index + 1}</kbd> : null}
+        {index < QUICK_KEYS ? <kbd aria-hidden="true">{shortcut(String(index + 1))}</kbd> : null}
       </button>
     ))}
     {agentDecides && only!.isOther ? <button type="button" className="tm-chat-choice" disabled={!enabled} onClick={() => choose('Decide for me')}><span>Decide for me</span></button> : null}</>;
@@ -434,11 +445,10 @@ function QuestionField({ question, titled, value, disabled, onChange }: {
       <legend className={titled ? undefined : 'tm-visually-hidden'}>{question.question}</legend>
       {question.options?.map((option) => (
         <label key={option.label} className="tm-chat-choice">
-          <input className="tm-visually-hidden" type={kind} name={question.id} disabled={disabled} checked={value.selected.includes(option.label)}
+          <input type={kind} name={question.id} disabled={disabled} checked={value.selected.includes(option.label)}
             onChange={(event) => onChange(question.allowsMultiple
               ? { ...value, selected: event.target.checked ? [...value.selected, option.label] : value.selected.filter((label) => label !== option.label) }
               : { selected: [option.label], other: '' })} />
-          <ChoiceMark kind={kind} />
           <span><span>{option.label}</span>{option.description ? <small>{option.description}</small> : null}</span>
         </label>
       ))}
@@ -447,10 +457,15 @@ function QuestionField({ question, titled, value, disabled, onChange }: {
   );
 }
 
+/** What the agent waits for, the oldest first: the card shows the first, and words in the field answer no other. */
+function openRequests(requests: readonly InteractionRequestRecord[]): InteractionRequestRecord[] {
+  return requests.filter((request) => ['PENDING', 'RESPONDING'].includes(request.status)).sort((left, right) => left.requestedAt.localeCompare(right.requestedAt));
+}
+
 /** The one open question that words in the field answer, where the chat's agent asks one. */
 export function questionInField(requests: readonly InteractionRequestRecord[]): { request: InteractionRequestRecord; decision(text: string): AgentInteractionDecision } | undefined {
-  const request = requests.find((candidate) => candidate.status === 'PENDING');
-  if (request?.type !== 'USER_INPUT' || !request.allowedActions.includes('ANSWER')) return undefined;
+  const request = openRequests(requests)[0];
+  if (request?.status !== 'PENDING' || request.type !== 'USER_INPUT' || !request.allowedActions.includes('ANSWER')) return undefined;
   const { questions } = request.request as AgentUserInputRequest;
   const only = questions.length === 1 ? questions[0]! : undefined;
   if (!only || only.allowsMultiple || (only.options?.length && !only.isOther)) return undefined;

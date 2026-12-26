@@ -1,5 +1,5 @@
-import { FolderGit2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { Icon } from './Icon';
 import {
   BOARD_COLORS,
   type Board,
@@ -26,6 +26,7 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { usePending } from './pending';
 import { StackedLabel } from './StackedLabel';
 import { ActionButton, ActionError, useAction } from './useAction';
+import { Select } from './Select';
 
 export type NotificationTone = 'info' | 'success' | 'error';
 
@@ -165,6 +166,7 @@ export function BoardEditorModal({
               >
                 <input
                   type="radio"
+                  className="tm-visually-hidden"
                   name="saved-view-color"
                   value={option}
                   checked={color === option}
@@ -221,7 +223,7 @@ export function BoardEditorModal({
             options={repositories}
             selectedIds={repositoryIds}
             disabled={busy}
-            ariaLabel="Saved-view repositories"
+            label="Saved-view repositories"
             onChange={setRepositoryIds}
           />
         </fieldset> : null}
@@ -271,7 +273,7 @@ export function BoardEditorModal({
 }
 
 /** What sits at a sheet's foot, which a toast is lifted above: a composer, the Review foot. */
-const SHEET_FEET = '.tm-composer, .tm-review__foot';
+const SHEET_FEET = '.tm-composer, .tm-chat-stack, .tm-review__foot';
 /** The toast's place at rest above the window's bottom edge. */
 const TOAST_INSET = 24;
 const TOAST_GAP = 8;
@@ -447,7 +449,7 @@ export function PrepareWorktreeModal({
   returnFocus?: HTMLElement | null;
 }) {
   const panelRef = useRef<HTMLFormElement>(null);
-  const selectRef = useRef<HTMLSelectElement>(null);
+  const selectRef = useRef<HTMLButtonElement>(null);
   const selectedBase = inspection.bases.find(
     (candidate) => candidate.refName === selectedBaseRef
   );
@@ -489,18 +491,8 @@ export function PrepareWorktreeModal({
 
         <label className="field tm-prepare-worktree__base">
           <span>Base branch</span>
-          <select
-            ref={selectRef}
-            value={selectedBaseRef ?? ''}
-            disabled={busy}
-            onChange={(event) => onSelectBase(event.target.value || undefined)}
-          >
-            {inspection.bases.map((base) => (
-              <option key={base.refName ?? `detached-${base.sha}`} value={base.refName ?? ''}>
-                {base.displayName}{base.current ? ' (checked out)' : ''}
-              </option>
-            ))}
-          </select>
+          <Select label="Base branch" buttonRef={selectRef} fills finds value={selectedBaseRef ?? ''} disabled={busy} onChange={(ref) => onSelectBase(ref || undefined)}
+            options={inspection.bases.map((base) => ({ value: base.refName ?? '', label: base.displayName, ...(base.current ? { note: 'Checked out' } : {}) }))} />
         </label>
 
         <p>The agent works in its own copy of this branch. Uncommitted changes are not copied.</p>
@@ -542,7 +534,7 @@ function WorktreeDialogContext({ taskTitle, repositoryName }: { taskTitle: strin
     <p className="tm-prepare-worktree__context">
       <span>{taskTitle}</span>
       <span className="tm-prepare-worktree__repo">
-        <FolderGit2 size={13} aria-hidden="true" />
+        <Icon name="worktree" size={13} />
         {repositoryName}
       </span>
     </p>

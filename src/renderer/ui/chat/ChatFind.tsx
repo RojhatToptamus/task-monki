@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { Icon } from '../Icon';
 import { textMatches } from '../../model/chat/textMatches';
 import { Tooltip } from '../Tooltip';
 import type { EarlierTurns } from '../useHostTask';
@@ -90,9 +90,9 @@ export function ChatFind({ thread, scroller, earlier, onClose }: {
     <div className="tm-chat-find" role="search" aria-label="Find in this chat" onKeyDown={onKeyDown}>
       <input ref={input} value={query} placeholder="Find" aria-label="Find in this chat" onChange={(event) => setQuery(event.target.value)} />
       <span className="tm-chat-find__count" role="status">{count}</span>
-      <Tooltip label="Previous" shortcut="⇧↵"><button type="button" className="tm-iconbtn" aria-label="Previous" disabled={!places.length} onClick={() => move(-1)}><ChevronUp size={16} aria-hidden="true" /></button></Tooltip>
-      <Tooltip label="Next" shortcut="↵"><button type="button" className="tm-iconbtn" aria-label="Next" disabled={!places.length} onClick={() => move(1)}><ChevronDown size={16} aria-hidden="true" /></button></Tooltip>
-      <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label="Close the search" onClick={onClose}><X size={16} aria-hidden="true" /></button></Tooltip>
+      <Tooltip label="Previous" shortcut="⇧↵"><button type="button" className="tm-iconbtn" aria-label="Previous" disabled={!places.length} onClick={() => move(-1)}><Icon name="chevron-up" /></button></Tooltip>
+      <Tooltip label="Next" shortcut="↵"><button type="button" className="tm-iconbtn" aria-label="Next" disabled={!places.length} onClick={() => move(1)}><Icon name="chevron-down" /></button></Tooltip>
+      <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label="Close the search" onClick={onClose}><Icon name="close" /></button></Tooltip>
     </div>
   );
 }

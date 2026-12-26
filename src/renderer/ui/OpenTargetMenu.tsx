@@ -42,7 +42,7 @@ export function useOpenTargetMenuItems(
     return [
       { id: 'open', label: 'Open', disabled: true, disabledReason: reason },
       { id: 'open-with', label: 'Open with', disabled: true, items: [] },
-      { id: 'copyPath', label: 'Copy path', separated: true, onSelect: run({ id: 'copyPath', label: 'Copy path', action: 'copyPath' }) },
+      { id: 'copyPath', label: 'Copy path', onSelect: run({ id: 'copyPath', label: 'Copy path', action: 'copyPath' }) },
       { id: 'reveal', label: revealLabel(), disabled: true }
     ];
   }
@@ -58,7 +58,7 @@ export function useOpenTargetMenuItems(
   return [
     toItem(model.primary),
     { id: 'open-with', label: 'Open with', disabled: model.openWith.length === 0, items: model.openWith.map(toItem) },
-    ...model.utilities.map((item, index) => ({ ...toItem(item), separated: index === 0 }))
+    ...model.utilities.map(toItem)
   ];
 }
 

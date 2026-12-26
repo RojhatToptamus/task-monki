@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentExecutionSettings } from '../../../shared/contracts';
 import { deterministicAcpSource } from '../../../dev/deterministicAcpRuntime';
@@ -12,10 +11,10 @@ import { prepareTestWorktree } from '../../../testSupport/prepareWorktree';
 import { TaskManagerService } from '../../app/TaskManagerService';
 import { AppEventBus } from '../../runner/AppEventBus';
 import { ApplicationPersistence } from '../../storage/sqlite/ApplicationPersistence';
-import { openCodeDatabasePath } from './AcpOpenCodeData';
 import { OPENCODE_CONFIG } from './AcpOpenCodeLaunch';
 import { AcpRuntimeAdapter } from './AcpRuntimeAdapter';
-import { OPENCODE_ACP_PROFILE, OPENCODE_CONSENT_OPTION } from './AcpRuntimeProfiles';
+import programs from '../../programs/programs.json';
+import { OPENCODE_ACP_PROFILE } from './AcpRuntimeProfiles';
 import { sendTurn } from '../../../testSupport/chatTurn';
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -41,28 +40,35 @@ interface LogEntry {
   model?: string;
   effort?: string;
   openCodeConfig?: string | null;
+  readsProject?: boolean;
+  pid?: number;
 }
 
 /**
- * The app's OpenCode over a stand-in for version 2's program, which answers its version and its help and is the
- * deterministic agent as `opencode acp`. `on`: where the program is, the person's own on their PATH or the
- * app's download.
+ * The app's OpenCode over a stand-in for its program, which answers its version and its help and is the
+ * deterministic agent as `opencode acp`. `on`: where the program is, the person's own on their PATH, or the
+ * app's download beside an own one that updated itself to another protocol.
  */
 async function openCodeHost(on: 'PATH' | 'DOWNLOAD' = 'PATH') {
+  let downloaded = false;
   const environment = await deterministicAcpEnvironment();
   const { root } = environment;
   const logPath = path.join(root, 'runtime', 'provider.log');
-  const startsPath = path.join(root, 'runtime', 'starts.log');
   await fs.writeFile(environment.providerScriptPath, deterministicAcpSource(root, logPath, { openCode: true }), { mode: 0o600 });
-  const executable = await writeNodeExecutable(path.join(root, 'bin'), 'opencode', `
+  const program = (folder: string, version: string, acp: string) => writeNodeExecutable(path.join(root, folder), 'opencode', `
 const said = process.argv.slice(2).join(' ');
-require('node:fs').appendFileSync(${JSON.stringify(startsPath)}, said + '\\n');
-if (said === '--version') console.log('opencode v${OPENCODE_ACP_PROFILE.oldestVersion}');
+if (said === '--version') console.log('opencode v${version}');
 else if (said === 'acp --help') console.log('DESCRIPTION\\n  Start an Agent Client Protocol server\\n\\nUSAGE\\n  opencode acp [flags]');
-else require(${JSON.stringify(environment.providerScriptPath)});`);
+else { ${acp} }`);
+  const executable = await program('bin', programs.opencode.version, `require(${JSON.stringify(environment.providerScriptPath)});`);
+  const own = on === 'PATH' ? executable : await program('own', '99.0.0', `
+  require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+    const { id, method } = JSON.parse(line);
+    if (method === 'initialize') console.log(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 99, agentCapabilities: {}, authMethods: [] } }));
+  });`);
   const home = path.join(root, 'runtime', 'home');
   const hostEnvironment = {
-    PATH: on === 'PATH' ? `${path.dirname(executable)}${path.delimiter}${process.env.PATH ?? ''}` : process.env.PATH,
+    PATH: `${path.dirname(own)}${path.delimiter}${process.env.PATH ?? ''}`,
     HOME: home,
     USERPROFILE: home
   };
@@ -77,7 +83,7 @@ else require(${JSON.stringify(environment.providerScriptPath)});`);
       environment: hostEnvironment,
       requestTimeoutMs: 5_000,
       interruptCompletionTimeoutMs: 5_000,
-      downloadedExecutable: () => (on === 'DOWNLOAD' ? executable : undefined),
+      downloadedExecutable: () => (downloaded ? executable : undefined),
       clientToolBridge: {
         createSessionGrant: async () => ({ id: 'grant', launch: { executablePath: process.execPath, argv: [], environment: {} } }),
         activateGrant: async () => undefined,
@@ -109,9 +115,7 @@ else require(${JSON.stringify(environment.providerScriptPath)});`);
   return {
     open,
     createTask,
-    database: openCodeDatabasePath(hostEnvironment, root),
-    /** What the program was started with, in order. */
-    starts: () => lines(startsPath),
+    download: () => { downloaded = true; },
     log: async () => (await lines(logPath)).map((line) => JSON.parse(line) as LogEntry)
   };
 }
@@ -132,45 +136,26 @@ const pendingInteraction = (service: TaskManagerService, taskId: string, runId: 
   return asked!;
 }, { timeout: 30_000, interval: 50 });
 
-describe('OpenCode 2 through its ACP server', () => {
-  // Version 2 converts version 1's data as its server starts, and nothing converts it back.
-  it.each(['PATH', 'DOWNLOAD'] as const)('starts nothing over OpenCode 1\'s data before the person agreed, once (its program from %s)', async (on) => {
-    const host = await openCodeHost(on);
-    await fs.mkdir(path.dirname(host.database), { recursive: true });
-    const version1 = new DatabaseSync(host.database);
-    version1.exec('CREATE TABLE session (id TEXT PRIMARY KEY)');
-    version1.close();
-    const before = await fs.readFile(host.database);
-    const { service, close } = await host.open();
-
-    expect(await openCodeOf(service)).toMatchObject({
-      readiness: { status: 'CONSENT_REQUIRED', canStart: false, detail: 'OpenCode waits for your consent in Settings › Agents.' },
-      connection: { own: { found: true, usable: false } }
-    });
+describe('OpenCode through its ACP server', () => {
+  it('runs the download in place of an own program that updated itself to another protocol, and says so until it is there', async () => {
+    const host = await openCodeHost('DOWNLOAD');
+    const { service } = await host.open();
+    // Newer than the app knows: it runs until it shows that it does not work.
+    expect((await openCodeOf(service)).readiness.canStart).toBe(true);
     const task = await host.createTask(service, '[agent-test:complete] Write the file.');
-    await expect(service.discoverAgentRuntimeModels('opencode')).rejects.toThrow('OpenCode waits for your consent in Settings › Agents.');
-    await expect(sendTurn(service, { taskId: task.id })).rejects.toThrow('OpenCode waits for your consent in Settings › Agents.');
-    // Its version and help alone ran, and neither they nor the check touched the data.
-    expect(new Set(await host.starts())).toEqual(new Set(['--version', 'acp --help']));
-    expect(await fs.readFile(host.database)).toEqual(before);
-    expect(await fs.readdir(path.dirname(host.database))).toEqual([path.basename(host.database)]);
+    const words = 'Your OpenCode 99.0.0 does not work with Task Monki. Download OpenCode in Settings › Agents.';
+    const refused = await sendTurn(service, { taskId: task.id }).then((run) => settled(service, task.id, run.id, 'FAILED').then(() => runOf(service, task.id, run.id)), (error: Error) => ({ error: error.message }));
+    expect(JSON.stringify(refused)).toContain(words);
+    expect((await openCodeOf(service)).readiness).toMatchObject({ canStart: false, detail: words, nextAction: { kind: 'DOWNLOAD' } });
 
-    await service.updateAppSettings({ runtimeOptions: { opencode: { [OPENCODE_CONSENT_OPTION]: 'on' } } });
-    expect(await openCodeOf(service)).toMatchObject({ readiness: { canStart: true }, connection: { state: 'connected', own: { usable: true } } });
+    host.download();
     const run = await sendTurn(service, { taskId: task.id });
     await settled(service, task.id, run.id, 'COMPLETED');
-    expect(await host.starts()).toContain('acp');
-    await close();
-
-    // Asked once: the app does not ask again as it starts.
-    const { service: reopened } = await host.open();
-    expect((await openCodeOf(reopened)).readiness.canStart).toBe(true);
   }, 90_000);
 
   it('lists one model of two providers as two, runs the chosen one, asks as OpenCode asks, and resumes after a restart', async () => {
     const host = await openCodeHost();
     const { service, close } = await host.open();
-    // No data of OpenCode 1 here: nothing to ask.
     expect((await openCodeOf(service)).readiness).toMatchObject({ status: 'DISCOVERED', canStart: true });
     // Before OpenCode listed its models, its own default names no provider.
     expect((await openCodeOf(service)).models).toEqual([expect.objectContaining({ id: 'opencode:default', model: 'default', isDefault: true })]);
@@ -212,7 +197,11 @@ describe('OpenCode 2 through its ACP server', () => {
       expect.objectContaining(turn), expect.objectContaining(turn), expect.objectContaining({ ...turn, mode: 'task-monki-read-only' })
     ]);
     // Each process got the rules that make OpenCode ask.
-    expect(log.filter((entry) => entry.event === 'started').map((entry) => JSON.parse(entry.openCodeConfig ?? 'null') as unknown)).toEqual([OPENCODE_CONFIG, OPENCODE_CONFIG]);
+    const started = log.filter((entry) => entry.event === 'started');
+    expect(started.map((entry) => JSON.parse(entry.openCodeConfig ?? 'null') as unknown)).toEqual([OPENCODE_CONFIG, OPENCODE_CONFIG, OPENCODE_CONFIG]);
+    // The review ran where nothing of the repository's own configuration is loaded, as its plugins are code.
+    const readsProject = (pid: number | undefined) => started.find((entry) => entry.pid === pid)?.readsProject;
+    expect(log.filter((entry) => entry.event === 'turn').map((entry) => readsProject(entry.pid))).toEqual([true, true, false]);
   }, 90_000);
 
   it('stops a turn that waits for the person, and offers no choice that OpenCode would remember', async () => {
@@ -251,6 +240,9 @@ describe('OpenCode 2 through its ACP server', () => {
     });
     await adapter.startTurn({ localRunId: run.id, session: { localSessionId: session.id }, mode: 'PREVIEW', prompt, settings, attachments: [] });
     expect(await pendingInteraction(service, task.id, run.id)).toMatchObject({ type: 'USER_INPUT' });
-    expect((await host.log()).filter((entry) => entry.event === 'turn')).toEqual([expect.objectContaining({ mode: 'plan' })]);
+    const log = await host.log();
+    const turn = log.find((entry) => entry.event === 'turn');
+    expect(turn).toMatchObject({ mode: 'plan' });
+    expect(log.find((entry) => entry.event === 'started' && entry.pid === turn!.pid)).toMatchObject({ readsProject: false });
   }, 90_000);
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PREVIEW_AGENT_EXTENSION } from '../../../shared/agentExecutionSupport';
-import type { AgentExecutionSettings } from '../../../shared/contracts';
-import { CLAUDE_ID, claudeState, codexState, makeModel } from '../../../testSupport/agentCatalog';
-import { accessChoices, chosenSettings, modelGroups, modelWords, withModel, type AgentCatalog } from './chatAgents';
+import type { AgentExecutionSettings, AgentRuntimeState } from '../../../shared/contracts';
+import { CLAUDE_ID, claudeState, codexState, makeModel, makeRuntimeState } from '../../../testSupport/agentCatalog';
+import { ANTIGRAVITY_ACP_PROFILE, acpCapabilities } from '../../../core/agent/acp/AcpRuntimeProfiles';
+import { ableSettings, accessChoices, agentsThat, chosenSettings, modelGroups, modelLabel, modelWords, withModel, type AgentCatalog } from './chatAgents';
 
 const catalog: AgentCatalog = {
   runtimes: [codexState(), claudeState()],
@@ -12,14 +12,11 @@ const catalog: AgentCatalog = {
     makeModel(CLAUDE_ID, 'opus', { displayName: 'Opus', supportedReasoningEfforts: ['low', 'medium'], defaultReasoningEffort: 'medium' })
   ]
 };
-const labels = (groups: ReturnType<typeof modelGroups>) => groups.map((group) => [group.name, group.rows.map((row) => row.label), group.note]);
+const labels = (groups: ReturnType<typeof modelGroups>) => groups.map((group) => [group.name, group.models.map((model) => modelLabel(model).label), group.note]);
 
 describe('the models a message can go to', () => {
-  it('stand under their agents, without the hidden ones, and are found by agent or model', () => {
+  it('stand under their agents, without the hidden ones', () => {
     expect(labels(modelGroups(catalog))).toEqual([['Codex', ['GPT-5.5'], undefined], ['Claude', ['Opus'], undefined]]);
-    expect(labels(modelGroups(catalog, ' CLAUDE '))).toEqual([['Claude', ['Opus'], undefined]]);
-    expect(labels(modelGroups(catalog, 'gpt'))).toEqual([['Codex', ['GPT-5.5'], undefined]]);
-    expect(modelGroups(catalog, 'nothing like it')).toEqual([]);
   });
 
   it('stand under their provider where one agent serves several, so equal names stay apart', () => {
@@ -31,7 +28,7 @@ describe('the models a message can go to', () => {
     const groups = modelGroups(several).filter((group) => group.runtimeId === 'codex');
     // The provider stands once, over its models, and the agent's own name is not said twice.
     expect(labels(groups).map(([name, rows]) => [name, rows])).toEqual([['Codex, Anthropic', ['Sonnet']], ['Codex, GitHub Copilot', ['Sonnet']], ['Codex', ['Own']]]);
-    expect(new Set(groups.flatMap((group) => group.rows.map((row) => row.key))).size).toBe(3);
+    expect(new Set(groups.map((group) => group.key)).size).toBe(3);
     expect(modelWords(several, { runtimeId: 'codex', model: 'sonnet', modelProvider: 'anthropic' }).shown).toBe('Sonnet from Anthropic');
     expect(modelWords(several, { runtimeId: 'codex', model: 'own' }).shown).toBe('Own');
   });
@@ -40,17 +37,27 @@ describe('the models a message can go to', () => {
     const signedOut = { ...catalog, runtimes: [codexState('Sign in to Codex first.'), claudeState()] };
     expect(labels(modelGroups(signedOut))[0]).toEqual(['Codex', [], 'Sign in to Codex first.']);
     // An agent that names no models yet still has its place.
-    expect(labels(modelGroups({ ...catalog, models: [] }))[0]).toEqual(['Codex', [], 'No models yet']);
+    expect(labels(modelGroups({ ...catalog, models: [] }))[0]).toEqual(['Codex', [], undefined]);
   });
 
   it('leave out an agent that cannot do the work, and say why', () => {
-    const { preflight } = claudeState();
-    const reads = { ...claudeState(), preflight: { ...preflight, capabilities: { ...preflight.capabilities, extensions: {
-      ...preflight.capabilities.extensions, [PREVIEW_AGENT_EXTENSION]: { maturity: 'unsupported' as const, detail: 'Claude has no tools there.' }
-    } } } };
-    const some = { ...catalog, runtimes: [codexState(), reads] };
-    expect(labels(modelGroups(some, '', 'PREVIEW_AGENT'))).toEqual([['Codex', ['GPT-5.5'], undefined], ['Claude', [], 'Claude has no tools there.']]);
-    expect(labels(modelGroups(some))[1]).toEqual(['Claude', ['Opus'], undefined]);
+    const limits = { agent: (runtime: AgentRuntimeState) => (runtime.preflight.runtime.id === CLAUDE_ID ? 'Claude has no tools there.' : undefined) };
+    expect(labels(modelGroups(catalog, limits))).toEqual([['Codex', ['GPT-5.5'], undefined], ['Claude', [], 'Claude has no tools there.']]);
+  });
+
+  it('are only those of agents that can answer, where a chat changes no files', () => {
+    const tasksOnly = makeRuntimeState(ANTIGRAVITY_ACP_PROFILE.descriptor, acpCapabilities(ANTIGRAVITY_ACP_PROFILE));
+    const every: AgentCatalog = { ...catalog, runtimes: [tasksOnly, ...catalog.runtimes], models: [makeModel(tasksOnly.preflight.runtime.id, 'gemini', { isDefault: true }), ...catalog.models] };
+    const able = agentsThat(every, 'READING_CHAT');
+    expect(labels(modelGroups(every)).map(([name]) => name)).toEqual(['Antigravity', 'Codex', 'Claude']);
+    expect(labels(modelGroups(able)).map(([name]) => name)).toEqual(['Codex', 'Claude']);
+    const own = { runtimeId: tasksOnly.preflight.runtime.id, model: 'gemini' };
+    const usual = { runtimeId: CLAUDE_ID, model: 'opus' };
+    // The chat's own agent where it can, then the one of new work, then the first that takes work.
+    expect(ableSettings(every, able, usual)).toBe(usual);
+    expect(ableSettings(every, { ...able, usual }, own)).toBe(usual);
+    expect(ableSettings(every, able, own)).toEqual({ runtimeId: 'codex', model: 'gpt-5.5' });
+    expect(ableSettings(every, { ...able, usual, runtimes: [codexState(), claudeState('Sign in to Claude first.')] }, own)).toEqual({ runtimeId: 'codex', model: 'gpt-5.5' });
   });
 
   it('come from the connection the person uses, and wait for its sign-in, not for another one\'s', () => {
@@ -77,7 +84,9 @@ it('names the agent beside a model only where two agents offer one of that name,
   expect(modelWords(catalog, { runtimeId: 'codex' }).shown).toBe('GPT-5.5');
   expect(modelWords(catalog, { runtimeId: CLAUDE_ID }).shown).toBe('Claude, its default');
   // A model that its agent no longer lists keeps its name.
-  expect(modelWords(catalog, { runtimeId: 'codex', model: 'gpt-gone' }).shown).toBe('gpt-gone');
+  // One that no catalog holds has the name that its agent gave it before, or its id in words, never the id itself.
+  expect(modelWords(catalog, { runtimeId: 'codex', model: 'openai/gpt-gone' }).shown).toBe('GPT Gone');
+  expect(modelWords({ ...catalog, names: { 'codex/haiku': 'Haiku 5.5' } }, { runtimeId: 'codex', model: 'haiku' }).shown).toBe('Haiku 5.5');
 });
 
 describe('what the next turn runs with', () => {

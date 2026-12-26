@@ -26,6 +26,7 @@ import { resolveModelExecutionSettings } from '../model/agentExecutionSettings';
 import { deliveryProvider } from '../model/deliveryWords';
 import { pushYourself } from '../model/pushYourself';
 import { useGitHostLinks } from './gitHostLinks';
+import { projectAgentExecutionSupport } from '../../shared/agentExecutionSupport';
 import { selectConfiguredRuntimeForOperation } from '../model/runtimeReadiness';
 import { runsPreview } from '../model/applicationPreviewPanel';
 import { runnerAwayWords } from '../model/team';
@@ -34,7 +35,8 @@ import { FILES_GONE, commandRejection, firstTurnChoice } from '../model/teamDriv
 import { PrepareWorktreeModal, RecoverWorktreeModal } from './AppOverlays';
 import { failureMessage, failureNotice } from './ErrorDetail';
 import { useNotify } from './NotifyContext';
-import { draftChat, hubChatHost, localChatAgents, localChatHost, useChatDrafts, useStableChatHost } from './chat/chatHostBinding';
+import { draftChat, hubChatHost, localChatAgents, localChatHost, useStableChatHost, type KeptWords } from './chat/chatHostBinding';
+import { useWritingDesk } from './chat/writing';
 import type { ChatHost } from './chat/chatHost';
 import { openChatFile } from './chat/openedFile';
 import { useOpenConnections } from './useConnections';
@@ -88,7 +90,15 @@ function warmEvery(key: string, warm: () => Promise<unknown>): () => void {
     void warm().catch(() => undefined);
   };
 }
-/** Why a runner task's steps wait while its runner is away: said once, on each. */
+/** The value of before, for as long as it says the same. */
+function useSame<T>(value: T): T {
+  const kept = useRef({ value, seen: value });
+  if (kept.current.seen !== value) {
+    const { value: before } = kept.current;
+    kept.current = { value: JSON.stringify(before) === JSON.stringify(value) ? before : value, seen: value };
+  }
+  return kept.current.value;
+}
 
 type Records = ReturnType<typeof taskDetailRecords>;
 
@@ -140,7 +150,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const owner = serves(client.facts, 'inspectOpenTarget');
   // A runner task's drafts are the person's own on its host, written once they pause.
   const { remote } = client as Partial<HubHostClient>;
-  const writeAgentDraft = useCallback((key: string, text: string) => remote!.updateChat({ ...draftChat(key), draft: text }), [remote]);
+  const writeAgentDraft = useCallback((key: string, { text }: KeptWords) => remote!.updateChat({ ...draftChat(key), draft: text }), [remote]);
   const writeReviewDraft = useCallback((id: string, draft: TaskReviewDraft) => remote!.saveTaskReviewDraft({ taskId: id, draft }), [remote]);
   // While the runner is away its drafts wait as written, and nothing is said of them; the
   // session keeps those of this task's chats, for this page alone, until the runner takes them.
@@ -392,22 +402,26 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   ) : commitIdentity.dialog(context.fallbackFocus) ?? deletion.dialog(context.fallbackFocus);
 
   const localCatalog = workspace?.catalog;
-  const { connections, connectionCatalogs, activeConnections, discoverModels: discover } = workspace ?? {};
-  const localAgents = useMemo<ChatHost['agents']>(() => (owner ? localChatAgents({ catalog: localCatalog, connections, connectionCatalogs, activeConnections, discover }) : undefined),
-    [owner, localCatalog, connections, connectionCatalogs, activeConnections, discover]);
-  const runnerAgents = read.content?.kind === 'FULL' ? read.content.agents : undefined;
+  const { connections, connectionCatalogs, activeConnections, discoverModels: discover, usualAgent: usual } = workspace ?? {};
+  const localAgents = useMemo<ChatHost['agents']>(() => (owner ? localChatAgents({ catalog: localCatalog, connections, connectionCatalogs, activeConnections, discover, usual }) : undefined),
+    [owner, localCatalog, connections, connectionCatalogs, activeConnections, discover, usual]);
+  // Each read of the task brings them anew: the same ones are the same, so nothing of the chat starts again.
+  const runnerAgents = useSame(read.content?.kind === 'FULL' ? read.content.agents : undefined);
   const hubAgents = useMemo<ChatHost['agents']>(() => {
     if (owner || !runnerAgents) return undefined;
     const picker = runnerPicker(runnerAgents, runnerConnections);
     return { models: picker.models ?? [], runtimes: picker.runtimes ?? [], ...(picker.connections ? { connections: picker.connections } : {}),
       ...(picker.connectionCatalogs ? { connectionCatalogs: picker.connectionCatalogs } : {}), ...(picker.activeConnections ? { activeConnections: picker.activeConnections } : {}) };
   }, [owner, runnerAgents, runnerConnections]);
-  const chatDrafts = useChatDrafts(taskId, detail, owner ? workspace?.agentDrafts : runnerDrafts.agent);
+  const appDesk = useWritingDesk();
+  const words = owner ? workspace?.agentDrafts : runnerDrafts.agent;
+  // What is written for a runner goes with the session it was written in.
+  const writes = { desk: owner ? appDesk : hubSession?.drafts.desk ?? appDesk, hostId: client.facts.hostId, ...(words ? { words } : {}) };
   const openConnections = useOpenConnections();
-  const keptMessages = team?.kept.messages;
+  const keptMessages = useSame(team?.kept.messages);
   const awayWords = owner ? undefined : runnerAwayWords({ name: client.facts.name, ...client.facts.presence });
   const chatHost = !detail ? undefined : owner ? localChatHost({
-    client, taskId, detail, drafts: chatDrafts, agents: localAgents, agentsReading: Boolean(workspace?.agentsReading), refresh, track,
+    client, taskId, detail, writes, agents: localAgents, agentsReading: Boolean(workspace?.agentsReading), refresh, track,
     warm: warmEvery(`${client.facts.hostId}:${taskId}`, () => ops.warmTask({ taskId })),
     openChat: (id) => void effects.current({ kind: 'open', from: { hostId: client.facts.hostId, taskId }, hostId: client.facts.hostId, taskId: id, tab: 'agent' }),
     ...(worktree?.status === 'PRESENT' ? {
@@ -416,7 +430,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     } : {}),
     ...(openConnections ? { signIn: () => openConnections(detail.chats.find((chat) => chat.id === taskId)?.settings?.runtimeId ?? detail.task.runtimeId) } : {})
   }) : read.content?.kind === 'FULL' ? hubChatHost({
-    client: client as HubHostClient, taskId, detail, driving: Boolean(team?.driving), drafts: chatDrafts, agents: hubAgents, refresh: read.refresh,
+    client: client as HubHostClient, taskId, detail, driving: Boolean(team?.driving), writes, agents: hubAgents, refresh: read.refresh,
     ...(awayWords ? { away: awayWords } : {}),
     ...(team?.entry.driver && !team.driving ? { answersWith: `Waiting for ${personName(team.entry.driver.displayName)}` } : {}),
     ...(team ? { mayChange: team.mayChange } : {}),
@@ -459,6 +473,8 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   const reviewSelection = selectConfiguredRuntimeForOperation(runtimesOnConnection(enabledRuntimes, sessionConnection, workspace?.connectionCatalogs),
     settings.reviewRuntimeId ?? task?.runtimeId, 'REVIEW');
   const reviewRuntime = reviewSelection.runtime;
+  const taskAgent = settings.reviewRuntimeId ? undefined : enabledRuntimes.find((runtime) => runtime.preflight.runtime.id === task?.runtimeId);
+  const cannotReview = taskAgent && !projectAgentExecutionSupport(taskAgent.preflight.capabilities, 'REVIEW').supported;
   // The review runs on the model chosen in Settings › Review, else on the task's own
   // model when it reviews on the task's runtime.
   const reviewRuntimeId = reviewRuntime?.preflight.runtime.id ?? settings.reviewRuntimeId ?? task?.runtimeId ?? settings.defaultRuntimeId;
@@ -537,7 +553,7 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
     ...(workspace?.connections ? { connections: workspace.connections } : {}),
     ...(workspace?.connectionCatalogs ? { connectionCatalogs: workspace.connectionCatalogs } : {}),
     ...(workspace?.activeConnections ? { activeConnections: workspace.activeConnections } : {}),
-    ...(workspace?.agentsReading ? { agentsReading: true } : task && !reviewRuntime ? { reviewDisabledReason: reviewSelection.unavailableReason } : {}),
+    ...(workspace?.agentsReading ? { agentsReading: true } : task && !reviewRuntime ? { reviewDisabledReason: cannotReview ? 'This task\'s agent cannot review. Choose one for reviews in Settings › Models.' : reviewSelection.unavailableReason } : {}),
     server: detail?.agentServers.find((candidate) => candidate.id === run?.serverInstanceId),
     postRunEvidencePendingRunIds: detail?.postRunEvidencePendingRunIds,
     previewProposals: { ops, track, refresh },
@@ -581,7 +597,7 @@ function runnerActions(
   client: HubHostClient, taskId: string,
   context: {
     read: HostTask; team?: TeamTaskState; error?: string; notify: ReturnType<typeof useNotify>; records?: Records; chat?: ChatHost;
-    previews?: boolean; drafts: { agent: ReturnType<typeof useTaskDraftStore<string>>; review: ReturnType<typeof useTaskDraftStore<TaskReviewDraft>> };
+    previews?: boolean; drafts: { review: ReturnType<typeof useTaskDraftStore<TaskReviewDraft>> };
     /** The person's own connections on the runner, with the team's account beside them; undefined until read. */
     connections?: ConnectionsState;
     /** Preparing the worktree from a branch of the remote, through the page's own dialog. */

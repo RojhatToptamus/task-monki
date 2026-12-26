@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Plus } from 'lucide-react';
+import { Icon } from './Icon';
 import { diffLineCode, type DiffLine } from '../model/diffEvidence';
 import type { TokenLine } from '../model/syntaxHighlight';
 import { SyntaxCode } from './SyntaxCode';
@@ -57,7 +57,7 @@ export const ReviewLine = memo(function ReviewLine({ path, fileId, blockId, line
             // A pointer comments through the gutter press; this handles the keyboard.
             onClick={(event) => { if (event.detail === 0) actions.commentOnLine(fileId, blockId, index); }}
           >
-            <Plus size={12} aria-hidden="true" />
+            <Icon name="plus" size={12} />
           </button>
         ) : null}
         {number ?? ''}

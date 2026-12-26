@@ -16,7 +16,7 @@ is stated once, by the Overview.
 Overview leads with the Now panel: the step the task needs now. Its owner
 follows the UI priority in `docs/PRODUCT_WORKFLOW.md`: a pending agent request,
 a missing or failed checkout (no turn can run without it), a turn that ended
-badly, a teammate's request, work in flight, PR Status while a pull request is
+badly, work in flight, PR Status while a pull request is
 unmerged, finishing, then setup; a closed task shows how and when it ended. A merged
 pull request hands the panel to finishing. Each owner brings its existing controls —
 the request's decisions, Continue work, Restore or Reconnect, PR Status, the
