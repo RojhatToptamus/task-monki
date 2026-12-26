@@ -229,6 +229,10 @@ function activeStep(turn: SessionTurn): { step?: SessionStep; working: Omit<Chat
   }
 }
 
+function sentencePart({ label, detail }: { label: string; detail?: string }): string {
+  return `${label.charAt(0).toLowerCase()}${label.slice(1)} ${detail ?? ''}`.trim();
+}
+
 function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -255,6 +259,8 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
   const searched: string[] = [];
   const ran: string[] = [];
   const declined: string[] = [];
+  /** Steps that did not come to their end, each in its own words. */
+  const unfinished: string[] = [];
   const used: string[] = [];
   /** Task Monki's own tools, each named by what it did. */
   const own = new Set<string>();
@@ -269,8 +275,8 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       const object = objectOf(leaf.detail, leaf.detailKind);
       if (leaf.label === 'Declined') { declined.push(object ?? 'a step'); seen('declined'); }
       else if (leaf.kind === 'command') { ran.push(object ?? 'a command'); seen('ran'); }
+      else if (leaf.status === 'failed' && leaf.doing) { unfinished.push(sentencePart(leaf)); seen('unfinished'); }
       else if (leaf.kind === 'file') { changed.add(leaf.detail ?? leaf.key); if (!options.countedFiles) seen('changed'); }
-      else if (leaf.kind === 'context' && leaf.status === 'failed') { ran.push(object ?? 'a command'); seen('ran'); }
       else if (leaf.kind === 'context' && leaf.category === 'search') { searched.push(object ?? ''); seen('searched'); }
       else if (leaf.category === 'list') { listed.add(leaf.detail ?? leaf.key); seen('listed'); }
       else if (leaf.kind === 'context') { read.add(leaf.detail ?? leaf.key); seen('read'); }
@@ -278,7 +284,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       else if (leaf.category === 'compaction') { shortened = true; seen('shortened'); }
       else if (leaf.category === 'web' && leaf.label.startsWith('Read')) { pages.add(leaf.detail ?? leaf.key); seen('pages'); }
       else if (leaf.category === 'web') { searched.push(object ?? ''); seen('searched'); }
-      else if (leaf.own) { own.add(`${leaf.label.charAt(0).toLowerCase()}${leaf.label.slice(1)} ${leaf.detail}`); seen('own'); }
+      else if (leaf.doing) { own.add(sentencePart(leaf)); seen('own'); }
       else if (leaf.kind === 'tool') { used.push(object ?? 'a tool'); seen('used'); }
     }
   }
@@ -296,6 +302,8 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       case 'searched': return searched.length === 1 && searched[0] ? `searched for ${searched[0]}` : `searched ${searched.length === 1 ? 'the code' : `${searched.length} times`}`;
       case 'ran': return `ran ${one(ran, 'command')}`;
       case 'declined': return `declined ${one(declined, 'step')}`;
+      case 'unfinished': return unfinished.length === 1 ? unfinished[0]!
+        : unfinished.every((words) => words.startsWith('stopped ')) ? `stopped ${unfinished.length} steps` : `${unfinished.length} steps failed`;
       case 'own': return [...own].join(', ');
       case 'agents': return `asked ${pluralize(agents.length, 'more agent')}`;
       case 'shortened': return shortened ? 'shortened its memory' : '';

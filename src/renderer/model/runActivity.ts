@@ -348,9 +348,8 @@ function commandActivityRows(
     commandActionActivityRows(action, item, payload, commandStatus, at, index)
   );
   const command = commandActivityRow(item, payload, commandStatus, at);
-  if (approved || structured.length === 0 || structured.length < actions.length) return [command];
-  const itself = command.category === 'verify' || command.category === 'git' || command.status === 'failed';
-  return itself ? [...structured, command] : structured;
+  const itself = approved || command.category === 'verify' || command.category === 'git' || command.status === 'failed';
+  return itself || structured.length === 0 || structured.length < actions.length ? [command] : structured;
 }
 
 function commandActionActivityRows(

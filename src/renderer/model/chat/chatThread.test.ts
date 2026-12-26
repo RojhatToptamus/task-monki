@@ -206,6 +206,20 @@ describe('what a group of finished steps did', () => {
     expect(thread({ runs: [run({ status: 'COMPLETED' })], agentItems: [answers], chatMessages: [opened] }).turn!.parts).toMatchObject([{ words: 'Answered “Prices”' }]);
   });
 
+  it('does not claim that a step was done which failed or was stopped', () => {
+    const step = (id: string, status: AgentItemRecord['status'], type: AgentItemRecord['type'], payload: unknown) => makeAgentItemRecord({ id, status, type, payload });
+    const missing = step('missing', 'FAILED', 'OTHER', { kind: 'read', locations: [{ path: 'src/gone.ts' }] });
+    const refused = step('refused', 'FAILED', 'FILE_CHANGE', { kind: 'edit', locations: [{ path: 'src/a.ts' }] });
+    const listOf = (items: AgentItemRecord[], status: RunRecord['status']) => thread({ runs: [run({ status })], agentItems: items }).turn!.parts
+      .flatMap((part) => (part.kind === 'steps' ? part.steps.flatMap((entry) => (entry.kind === 'tool' ? [`${entry.row.label} ${entry.row.detail}`] : [])) : []));
+    expect(line([missing])).toEqual(['Could not read src/gone.ts']);
+    expect(line([missing, refused, command('npm test')], { changes })).toEqual(['2 steps failed, ran npm test']);
+    expect(listOf([missing, refused], 'COMPLETED')).toEqual(['Could not read src/gone.ts', 'Could not edit src/a.ts']);
+    const under = step('under', 'IN_PROGRESS', 'OTHER', { kind: 'read', locations: [{ path: 'README.md' }] });
+    expect(line([under], { status: 'INTERRUPTED' })).toEqual(['Stopped reading README.md']);
+    expect(listOf([under], 'INTERRUPTED')).toEqual(['Stopped reading README.md']);
+  });
+
   it('does not claim that a declined command ran', () => {
     expect(line([command('rm -rf build', { status: 'DECLINED' })])).toEqual(['Declined rm -rf build']);
     // What its agent says of an outcome is no outcome.

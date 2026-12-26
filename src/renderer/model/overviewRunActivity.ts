@@ -36,8 +36,8 @@ export interface OverviewActivityLeaf {
   detailKind?: OverviewActivityDetailKind;
   metric?: string;
   execution?: RunActivityRow['execution'];
-  /** What a call to one of Task Monki's own tools does (`RunActivityLeaf.own`). */
-  own?: string;
+  /** What the step does, for a sentence that goes on, such as "Stopped reading README.md". Absent where the detail says it alone, as a command does. */
+  doing?: string;
   tone: RunActivityTone;
   status: RunActivityStatus;
   at: string;
@@ -88,7 +88,7 @@ function overviewRowFromRunActivity(row: RunActivityRow): OverviewActivityRow | 
       detailKind: 'text'
     });
   }
-  return copyRow(row, { kind: 'tool', icon: toolIcon(row.category), ...toolWords(row), detailKind: 'text' });
+  return copyRow(row, { kind: 'tool', icon: toolIcon(row.category), ...toolWords(row), detailKind: 'text', ...(row.own ? { doing: row.own } : {}) });
 }
 
 /** What a tool does or did. A call to one of Task Monki's own says it already. */
@@ -130,12 +130,13 @@ function overviewCommandRow(row: RunActivityRow): OverviewActivityRow {
 }
 
 function overviewContextRow(row: RunActivityRow): OverviewActivityRow {
-  const active = row.status === 'active';
-  const label = contextLabel(row.category, active, Boolean(row.grouped));
+  const words = CONTEXT_WORDS[row.category as keyof typeof CONTEXT_WORDS];
   return copyRow(row, {
     kind: 'context',
     icon: row.category === 'search' ? 'search' : 'file',
-    label,
+    // A group is told as done: its steps say each how they went.
+    label: row.grouped ? words[1] : said(words, row),
+    ...(row.detail ? { doing: `${words[0].toLowerCase()} ${row.detail}` } : {}),
     detail: row.detail,
     detailKind: row.grouped ? 'count' : row.category === 'search' || row.detail === PROJECT_FILES ? 'text' : 'path',
     metric: row.metric,
@@ -144,10 +145,12 @@ function overviewContextRow(row: RunActivityRow): OverviewActivityRow {
 }
 
 function overviewFileRow(row: RunActivityRow): OverviewActivityRow {
+  const words = FILE_WORDS[row.label.toLowerCase()] ?? FILE_WORDS.edit!;
   return copyRow(row, {
     kind: 'file',
     icon: row.category === 'write' ? 'file' : 'edit',
-    label: fileLabel(row),
+    label: said(words, row),
+    ...(row.detail ? { doing: `${words[0].toLowerCase()} ${row.detail}` } : {}),
     detail: row.detail,
     detailKind: 'path',
     metric: row.metric
@@ -157,7 +160,7 @@ function overviewFileRow(row: RunActivityRow): OverviewActivityRow {
 function copyRow(
   row: RunActivityRow,
   overrides: Pick<OverviewActivityRow, 'kind' | 'icon' | 'label'> &
-    Partial<Pick<OverviewActivityRow, 'detail' | 'detailKind' | 'metric' | 'children'>>
+    Partial<Pick<OverviewActivityRow, 'detail' | 'detailKind' | 'metric' | 'children' | 'doing'>>
 ): OverviewActivityRow {
   return {
     key: `overview:${row.key}`,
@@ -169,7 +172,7 @@ function copyRow(
     detailKind: overrides.detailKind,
     metric: 'metric' in overrides ? overrides.metric : row.metric,
     execution: row.execution,
-    ...(row.own ? { own: row.own } : {}),
+    ...(overrides.doing ? { doing: overrides.doing } : {}),
     tone: row.tone,
     status: row.status,
     at: row.at,
@@ -270,33 +273,24 @@ function readableDuration(metric: string | undefined): string | undefined {
   return undefined;
 }
 
-function contextLabel(
-  category: RunActivityCategory,
-  active: boolean,
-  grouped: boolean
-): string {
-  if (category === 'read') {
-    return active && !grouped ? 'Reading' : 'Read';
-  }
-  if (category === 'search') {
-    return active && !grouped ? 'Searching' : 'Searched';
-  }
-  return active && !grouped ? 'Listing' : 'Listed';
-}
+/** A step while it runs, once it is over, and where it failed. */
+type StepWords = readonly [doing: string, did: string, failed: string];
 
-function fileLabel(row: RunActivityRow): string {
-  const base = row.label.toLowerCase();
-  const active = row.status === 'active';
-  if (base === 'write') {
-    return active ? 'Writing' : 'Wrote';
-  }
-  if (base === 'delete') {
-    return active ? 'Deleting' : 'Deleted';
-  }
-  if (base === 'patch') {
-    return active ? 'Patching' : 'Patched';
-  }
-  return active ? 'Editing' : 'Edited';
+const CONTEXT_WORDS = {
+  read: ['Reading', 'Read', 'Could not read'],
+  search: ['Searching', 'Searched', 'Could not search'],
+  list: ['Listing', 'Listed', 'Could not list']
+} as const satisfies Partial<Record<RunActivityCategory, StepWords>>;
+
+const FILE_WORDS: Readonly<Record<string, StepWords>> = {
+  write: ['Writing', 'Wrote', 'Could not write'],
+  delete: ['Deleting', 'Deleted', 'Could not delete'],
+  patch: ['Patching', 'Patched', 'Could not patch'],
+  edit: ['Editing', 'Edited', 'Could not edit']
+};
+
+function said([doing, did, failed]: StepWords, row: RunActivityRow): string {
+  return row.status === 'active' ? doing : row.status === 'failed' ? failed : did;
 }
 
 function toolIcon(category: RunActivityCategory): OverviewActivityIcon {

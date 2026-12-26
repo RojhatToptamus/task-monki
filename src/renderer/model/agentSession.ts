@@ -2,7 +2,7 @@ import { parseReviewResponse, type AgentItemRecord, type AgentPlanRevisionRecord
 import type { ChatMessage } from '../../shared/chat';
 import { openSessionPerson, startersOf } from '../../shared/turnOwners';
 import { buildRunActivityProjection } from './runActivity';
-import { buildOverviewRunActivityRows, type OverviewActivityRow } from './overviewRunActivity';
+import { buildOverviewRunActivityRows, type OverviewActivityLeaf, type OverviewActivityRow } from './overviewRunActivity';
 
 export type SessionStep =
   | { key: string; at: string; kind: 'tool'; row: OverviewActivityRow }
@@ -218,7 +218,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
   // A step the person declined neither ran nor failed: what its agent says of an outcome is left out.
   const declined = new Set(runItems.filter((item) => item.status === 'DECLINED').map((item) => item.id));
   for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) {
-    Object.assign(row, { label: 'Declined', detail: row.own ?? row.detail, status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
+    Object.assign(row, { label: 'Declined', ...retold(row), status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
   }
   if (!live) {
     // A terminal run cannot leave a step looking active; the provider record is unchanged.
@@ -227,7 +227,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
         leaf.status = 'failed';
         leaf.tone = run.status === 'INTERRUPTED' ? 'neutral' : 'error';
         leaf.label = run.status === 'INTERRUPTED' ? 'Stopped' : 'Unfinished';
-        leaf.detail = leaf.own ?? leaf.detail;
+        Object.assign(leaf, retold(leaf));
       }
     }
   }
@@ -248,6 +248,11 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
     grouped.push({ key: `live:${message.itemId}`, at: message.at, kind: 'message', author: 'Agent', text: message.text });
   }
   return grouped;
+}
+
+/** The rest of a step's sentence once its verb is another one, such as "Stopped": what it was doing. */
+function retold(leaf: OverviewActivityLeaf): Partial<OverviewActivityLeaf> {
+  return leaf.doing ? { detail: leaf.doing, detailKind: 'text' } : {};
 }
 
 export function reasoningLabel(seconds: number | undefined, active: boolean): string {
