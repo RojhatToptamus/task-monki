@@ -13,7 +13,7 @@ export function Chip({ tone, label }: { tone: Tone; label: string }) {
 
 /** A state as a word in its tone, at the end of a row or a head. Alone on its line, a state is a `Chip`. */
 export function StateWord({ tone, glyph, id, title, children }: { tone?: Tone | 'waiting' | 'blocked' | undefined; glyph?: StatusGlyphKind; id?: string | undefined; title?: string | undefined; children: ReactNode }) {
-  return <span id={id} className="tm-state" data-tone={tone} title={title}>{glyph ? <StatusGlyph kind={glyph} /> : null}{children}</span>;
+  return <span id={id} className="tm-state" data-tone={tone} title={title}>{glyph ? <StatusGlyph kind={glyph} /> : null}<span>{children}</span></span>;
 }
 
 /**

@@ -78,7 +78,8 @@
 small.tm-field-error[role] { color: var(--blocked-ink); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 
 /* A state as a word in its tone, at the end of a row or a head. */
-.tm-state { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: var(--lh-ui); text-overflow: ellipsis; white-space: nowrap; }
+.tm-state { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: var(--lh-ui); white-space: nowrap; }
+.tm-state > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tm-state:is([data-tone='action'], [data-tone='waiting']) { color: var(--waiting-ink); }
 .tm-state:is([data-tone='error'], [data-tone='blocked']) { color: var(--blocked-ink); }
 .tm-state[data-tone='success'] { color: var(--verified-ink); }
