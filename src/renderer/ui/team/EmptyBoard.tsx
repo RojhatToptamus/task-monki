@@ -2,6 +2,7 @@ import { setupOpen } from '../../model/teamSetup';
 import type { HubSession } from './useHubSession';
 import { useTeamAdmin } from './useTeamAdmin';
 import { useManagedTeamRepositories, useTeamSetup } from './useTeamSetup';
+import { Button } from '../../parts/Button';
 import { Empty } from '../../parts/Empty';
 
 /**
@@ -20,7 +21,7 @@ export function EmptyBoard({ session, onSetUp }: {
   const setup = useTeamSetup(session, team, repositories.lists?.[0]);
   if (team && setupOpen(setup)) {
     return (
-      <Empty action={<button type="button" className="outline-button button--sm" onClick={() => onSetUp(team.organizationId)}>Set up</button>}>{team.organizationName} is not set up</Empty>
+      <Empty action={<Button onPress={() => onSetUp(team.organizationId)}>Set up</Button>}>{team.organizationName} is not set up</Empty>
     );
   }
   // Until the team is read, an owner's board says nothing rather than a line it may take back.

@@ -1,5 +1,4 @@
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Icon } from '../../parts/Icon';
 import type { GitHostRepositoryId, GitHubRepositoryName } from '../../../shared/gitHostRepository';
 import {
   REPOSITORY_SECRET_LIMITS,
@@ -12,9 +11,11 @@ import {
 } from '../../../shared/repositorySetup';
 import { clockOrDay } from '../../model/formatting';
 import type { HubClient } from '../../api/hubClient';
+import { TextField } from '../../parts/TextField';
+import { Field } from '../../parts/Field';
+import { IconButton } from '../../parts/IconButton';
+import { Button } from '../../parts/Button';
 import { DialogFoot, DialogFrame } from '../../parts/Dialog';
-import { Tooltip } from '../../parts/Tooltip';
-import { BusyButton, ActionButton } from '../../parts/Button';
 import { ActionError } from '../../parts/Notice';
 import { useAction, type Action, type ActionState } from '../../parts/useAction';
 import { useRepositorySetup } from './useRepositorySetup';
@@ -50,8 +51,8 @@ export function RepositorySetupSheet({ client, organizationId, repository, canEd
             {error ? <Notice>{error}</Notice> : <p className="tm-repository-setup__quiet tm-shimmer">Reading setup…</p>}
           </div>
           <DialogFoot>
-            <button type="button" className="outline-button" onClick={onClose}>Close</button>
-            {error ? <button type="button" className="primary-button" onClick={reload}>Try again</button> : null}
+            <Button onPress={onClose}>Close</Button>
+            {error ? <Button look="main" onPress={reload}>Try again</Button> : null}
           </DialogFoot>
         </>
       ) : canEdit ? (
@@ -80,8 +81,6 @@ function SetupForm({ setup, saving, onSave, onClose, secrets }: {
   /** The secrets' own section, which applies as each is set, apart from Save. */
   secrets: ReactNode;
 }) {
-  const scriptId = useId();
-  const scriptHelpId = useId();
   const variablesId = useId();
   const variablesHelpId = useId();
   const nextKey = useRef(setup.environment.length);
@@ -110,13 +109,10 @@ function SetupForm({ setup, saving, onSave, onClose, secrets }: {
   return (
     <form className="tm-repository-setup" onSubmit={submit}>
       <div className="tm-dialog__body">
-        <label className="field" htmlFor={scriptId}>
-          <span>Script</span>
-          <textarea id={scriptId} className="tm-repository-setup__script" rows={6} value={script} disabled={busy} placeholder="npm ci"
-            spellCheck={false} autoComplete="off" aria-describedby={scriptHelpId} maxLength={REPOSITORY_SETUP_LIMITS.scriptBytes}
-            onChange={(event) => { setScript(event.target.value); saving.clear(); }} />
-          <small id={scriptHelpId}>{SCRIPT_RUNS}</small>
-        </label>
+        <Field label="Script" help={SCRIPT_RUNS}>
+          <TextField code lines={8} value={script} disabled={busy} placeholder="npm ci" autoComplete="off" maxLength={REPOSITORY_SETUP_LIMITS.scriptBytes}
+            onChange={(next) => { setScript(next); saving.clear(); }} />
+        </Field>
         <div className="field">
           <span id={variablesId}>Variables</span>
           <div className="tm-repository-setup__variables" role="table" aria-labelledby={variablesId} aria-describedby={variablesHelpId}>
@@ -124,30 +120,21 @@ function SetupForm({ setup, saving, onSave, onClose, secrets }: {
               const name = row.name.trim() || 'New variable';
               return (
                 <div className="tm-repository-setup__variable" role="row" key={row.key}>
-                  <span role="cell" className="field">
-                    <input className="tm-repository-setup__mono" value={row.name} disabled={busy} placeholder="NAME" aria-label={`${name} name`}
-                      spellCheck={false} autoComplete="off" autoFocus={row.key >= setup.environment.length && !row.name}
-                      onChange={(event) => change(row.key, 'name', event.target.value)} />
+                  <span role="cell">
+                    <TextField code label={`${name} name`} value={row.name} disabled={busy} placeholder="NAME" autoComplete="off"
+                      starts={row.key >= setup.environment.length && !row.name} onChange={(next) => change(row.key, 'name', next)} />
                   </span>
-                  <span role="cell" className="field">
-                    <input className="tm-repository-setup__mono" value={row.value} disabled={busy} placeholder="value" aria-label={`${name} value`}
-                      spellCheck={false} autoComplete="off" onChange={(event) => change(row.key, 'value', event.target.value)} />
+                  <span role="cell">
+                    <TextField code label={`${name} value`} value={row.value} disabled={busy} placeholder="value" autoComplete="off" onChange={(next) => change(row.key, 'value', next)} />
                   </span>
                   <span role="cell" className="tm-repository-setup__remove">
-                    <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label={`Remove ${name}`} disabled={busy}
-                      onClick={() => { setRows((current) => current.filter((candidate) => candidate.key !== row.key)); saving.clear(); }}>
-                      <Icon name="close" />
-                    </button></Tooltip>
+                    <IconButton icon="close" label={`Remove ${name}`} disabled={busy} onPress={() => { setRows((current) => current.filter((candidate) => candidate.key !== row.key)); saving.clear(); }} />
                   </span>
                 </div>
               );
             })}
             <div className="tm-repository-setup__add">
-              <button type="button" className="ghost-button button--sm" disabled={busy || rows.length >= REPOSITORY_SETUP_LIMITS.variables}
-                onClick={() => setRows((current) => [...current, { key: nextKey.current++, name: '', value: '' }])}>
-                <Icon name="plus" />
-                Add variable
-              </button>
+              <Button icon="plus" disabled={busy || rows.length >= REPOSITORY_SETUP_LIMITS.variables} onPress={() => setRows((current) => [...current, { key: nextKey.current++, name: '', value: '' }])}>Add variable</Button>
             </div>
           </div>
           <small id={variablesHelpId}>Setup, the agent and previews on the team's runners get these. Every member can read them.</small>
@@ -156,8 +143,8 @@ function SetupForm({ setup, saving, onSave, onClose, secrets }: {
         <ActionError error={saving.error} />
       </div>
       <DialogFoot>
-        <button type="button" className="outline-button" disabled={busy} onClick={onClose}>Cancel</button>
-        <ActionButton action={saving} type="submit" className="primary-button" label="Save" busyLabel="Saving…" />
+        <Button disabled={busy} onPress={onClose}>Cancel</Button>
+        <Button look="main" state={saving.state()} busy="Saving…" submits>Save</Button>
       </DialogFoot>
     </form>
   );
@@ -202,7 +189,7 @@ function SetupRead({ setup, secrets, onClose }: { setup: RepositorySetup; secret
           </section>
         </>}
       </div>
-      <DialogFoot><button type="button" className="outline-button" onClick={onClose}>Close</button></DialogFoot>
+      <DialogFoot><Button onPress={onClose}>Close</Button></DialogFoot>
     </>
   );
 }
@@ -260,21 +247,16 @@ function SecretsEditor({ secrets, busy, onSet, onRemove }: {
                   <span className="tm-repository-setup__secret-actions">
                     {removing === secret.name ? (
                       <>
-                        <button type="button" className="outline-button button--sm" disabled={pending} onClick={() => setRemoving(undefined)}>Cancel</button>
-                        <ActionButton action={step} step="remove" className="danger-button button--sm" label="Remove secret" busyLabel="Removing…"
-                          disabled={held} onRun={async () => {
+                        <Button disabled={pending} onPress={() => setRemoving(undefined)}>Cancel</Button>
+                        <Button look="danger" state={step.state('remove')} busy="Removing…" disabled={held} onPress={() => void step.run(async () => {
                             await onRemove(secret.name);
                             setRemoving(undefined);
-                          }} />
+                          }, 'remove')}>Remove secret</Button>
                       </>
                     ) : (
                       <>
-                        <button type="button" className="ghost-button button--sm" aria-label={`Replace ${secret.name}`} disabled={held}
-                          aria-expanded={entry?.name === secret.name} onClick={() => open({ name: secret.name })}>Replace</button>
-                        <Tooltip label="Remove"><button type="button" className="tm-iconbtn" aria-label={`Remove ${secret.name}`} disabled={held}
-                          onClick={() => { open(undefined); setRemoving(secret.name); }}>
-                          <Icon name="close" />
-                        </button></Tooltip>
+                        <Button label={`Replace ${secret.name}`} opens={entry?.name === secret.name} disabled={held} onPress={() => open({ name: secret.name })}>Replace</Button>
+                        <IconButton icon="close" label={`Remove ${secret.name}`} disabled={held} onPress={() => { open(undefined); setRemoving(secret.name); }} />
                       </>
                     )}
                   </span>
@@ -292,10 +274,7 @@ function SecretsEditor({ secrets, busy, onSet, onRemove }: {
             onSave={(value, name) => act(() => onSet({ name: name!, value }), 'save')} onProblem={setProblem} />
         ) : (
           <div className="tm-repository-setup__add">
-            <button type="button" className="ghost-button button--sm" disabled={held || secrets.length >= REPOSITORY_SECRET_LIMITS.secrets} onClick={() => open({})}>
-              <Icon name="plus" />
-              Add secret
-            </button>
+            <Button icon="plus" disabled={held || secrets.length >= REPOSITORY_SECRET_LIMITS.secrets} onPress={() => open({})}>Add secret</Button>
           </div>
         )}
         {problem ? <Notice>{problem}</Notice> : <ActionError error={step.error} />}
@@ -345,21 +324,17 @@ function SecretEntry({ name, held, state, onSave, onCancel, onProblem }: {
     <div className="tm-repository-setup__entry">
       <div className="tm-repository-setup__variable">
         {name === undefined ? (
-          <span className="field">
-            <input className="tm-repository-setup__mono" value={typed} disabled={held} placeholder="NAME" aria-label="New secret name"
-              spellCheck={false} autoComplete="off" autoFocus maxLength={REPOSITORY_SECRET_LIMITS.nameLength}
-              onKeyDown={keys} onChange={(event) => { setTyped(event.target.value); onProblem(undefined); }} />
-          </span>
+          <TextField code label="New secret name" value={typed} disabled={held} placeholder="NAME" autoComplete="off" starts maxLength={REPOSITORY_SECRET_LIMITS.nameLength}
+            onKeyDown={keys} onChange={(next) => { setTyped(next); onProblem(undefined); }} />
         ) : null}
-        <span className={name === undefined ? 'field' : 'field tm-repository-setup__entry-value'}>
-          <input type="password" className="tm-repository-setup__mono" value={value} disabled={held} placeholder="value" aria-label={`${shown} value`}
-            spellCheck={false} autoComplete="new-password" autoFocus={name !== undefined}
-            onKeyDown={keys} onChange={(event) => { setValue(event.target.value); onProblem(undefined); }} />
+        <span className={name === undefined ? undefined : 'tm-repository-setup__entry-value'}>
+          <TextField code type="password" label={`${shown} value`} value={value} disabled={held} placeholder="value" autoComplete="new-password" starts={name !== undefined}
+            onKeyDown={keys} onChange={(next) => { setValue(next); onProblem(undefined); }} />
         </span>
       </div>
       <div className="tm-repository-setup__entry-actions">
-        <button type="button" className="outline-button button--sm" disabled={held} onClick={onCancel}>Cancel</button>
-        <BusyButton className="outline-button button--sm" state={state} label="Save secret" busyLabel="Saving…" disabled={held} onClick={save} />
+        <Button disabled={held} onPress={onCancel}>Cancel</Button>
+        <Button state={state} busy="Saving…" disabled={held} onPress={save}>Save secret</Button>
       </div>
     </div>
   );

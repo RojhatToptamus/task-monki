@@ -1,13 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type Ref } from 'react';
+import { TextField } from '../parts/TextField';
+import { Button } from '../parts/Button';
 import type { ActionState } from '../parts/useAction';
-import { BusyButton } from '../parts/Button';
 
 /**
  * A secret's field and its one step, in a settings row: an agent's API key, a Git host's access
  * token. The typed secret lives here alone: the form forgets it once it got there, and with the
  * form, as when the card no longer offers it. It goes to main through the desktop's own bridge.
  */
-export function KeyForm({ label, placeholder, submit, variant = 'primary', invalid, describedBy, state, disabled, onSave }: {
+export function KeyForm({ label, placeholder, submit, variant = 'primary', invalid, describedBy, state, disabled, fieldRef, onSave }: {
   label: string;
   placeholder: string;
   /** The step's label, and its label while pending. */
@@ -20,6 +21,7 @@ export function KeyForm({ label, placeholder, submit, variant = 'primary', inval
   state: ActionState;
   /** Another step of the row runs. */
   disabled: boolean;
+  fieldRef?: Ref<HTMLElement>;
   onSave(key: string): Promise<boolean>;
 }) {
   const [key, setKey] = useState('');
@@ -31,12 +33,9 @@ export function KeyForm({ label, placeholder, submit, variant = 'primary', inval
   };
   return (
     <form className="tm-key-form" onSubmit={send}>
-      <input className="tm-input tm-key-form__field" type="password" aria-label={label} placeholder={placeholder}
-        aria-invalid={invalid} {...(describedBy ? { 'aria-describedby': describedBy } : {})}
-        value={key} disabled={disabled || state.busy} autoComplete="off" spellCheck={false} data-next-step=""
-        onChange={(event) => setKey(event.target.value)} />
-      <BusyButton type="submit" className={variant === 'primary' ? 'primary-button' : 'outline-button'} state={state} label={submit[0]} busyLabel={submit[1]}
-        disabled={disabled || !key.trim()} />
+      <TextField ref={fieldRef} type="password" label={label} placeholder={placeholder} invalid={invalid} describedBy={describedBy}
+        value={key} disabled={disabled || state.busy} autoComplete="off" onChange={setKey} />
+      <Button look={variant === 'primary' ? 'main' : 'plain'} state={state} busy={submit[1]} submits disabled={disabled || !key.trim()}>{submit[0]}</Button>
     </form>
   );
 }

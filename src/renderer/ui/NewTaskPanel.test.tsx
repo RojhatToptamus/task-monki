@@ -343,7 +343,7 @@ describe('NewTaskPanel', () => {
     expect(html).not.toContain('type="radio"');
     expect(html).not.toContain('role="radiogroup"');
     expect(html).toContain('aria-label="Create task in project"');
-    expect(html).toContain('aria-keyshortcuts="Meta+Enter Control+Enter"');
+    expect(html).toContain('aria-keyshortcuts="Control+Enter"');
     expect(html).not.toContain('aria-pressed=');
     expect(html).toContain('aria-label="Add files"');
     expect(html).not.toContain('Paste or drop files');

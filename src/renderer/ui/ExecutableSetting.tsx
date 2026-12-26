@@ -3,8 +3,9 @@ import type { ExternalToolId, ExternalToolProbeResult, TestExternalToolRequest }
 import { buildExecutableTestRequest, selectExecutableDisplayStatus } from '../model/executableSettings';
 import type { SettingFact } from '../model/toolFacts';
 import { SettingsRow } from './SettingsPane';
+import { TextField } from '../parts/TextField';
+import { Button } from '../parts/Button';
 import { Bone } from '../parts/Skeleton';
-import { ActionButton } from '../parts/Button';
 import { useAction } from '../parts/useAction';
 import { failureMessage } from '../model/failureMessage';
 import { Select } from '../parts/Select';
@@ -97,21 +98,15 @@ export function ExecutableSetting({
           }}
         />
         {mode === 'custom' ? (
-          <input
-            className="tm-input tm-input--mono tm-input"
-            value={draftPath}
-            placeholder="/path/to/executable"
-            aria-label={`${label} path`}
-            onChange={(event) => {
-              setDraftPath(event.target.value);
-              setTestResult(undefined);
-              setFeedback(undefined);
-            }}
-          />
+          <TextField code label={`${label} path`} value={draftPath} placeholder="/path/to/executable" onChange={(path) => {
+            setDraftPath(path);
+            setTestResult(undefined);
+            setFeedback(undefined);
+          }} />
         ) : null}
-        {canSave ? <button type="button" className="primary-button" onClick={() => onSetPath(pendingPath)}>Save</button> : null}
+        {canSave ? <Button look="main" onPress={() => onSetPath(pendingPath)}>Save</Button> : null}
         {test ? (
-          <ActionButton action={testing} className="outline-button" label="Test" onRun={() => runTest(test)} />
+          <Button state={testing.state()} onPress={() => void testing.run(() => runTest(test))}>Test</Button>
         ) : null}
         {install}
       </div>

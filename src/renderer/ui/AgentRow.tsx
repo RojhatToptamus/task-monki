@@ -1,5 +1,4 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Icon } from '../parts/Icon';
 import { RUNNER_CONNECTION_WORDS, type ConnectionSignInMethod, type ConnectionSummary } from '../../shared/connections';
 import {
   actionLabel,
@@ -14,13 +13,14 @@ import {
 import { isAgentId } from '../../shared/agent';
 import type { ProgramDownload } from '../../shared/programs';
 import { groupedCode } from '../model/formatting';
+import { TextField } from '../parts/TextField';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { Menu } from '../parts/Menu';
 import { ConfirmDialog } from '../parts/Dialog';
-import { CopyIconButton } from '../parts/IconButton';
 import { FactLine } from './FactLine';
 import { KeyForm } from './KeyForm';
 import { Mark } from '../parts/Mark';
-import { BusyButton } from '../parts/Button';
 import { useAction } from '../parts/useAction';
 import { useNextStepFocus } from './useNextStepFocus';
 import { Presence } from '../parts/presence';
@@ -167,7 +167,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
   const keyField = view.keyField && Boolean(saveKey) && !blocked;
   const primary = blocked ? undefined : view.primary;
   // As the step changes, or ends, its next step takes the focus the control that started it gave up.
-  useNextStepFocus(stepsRef, `${connection.state}:${step?.kind ?? ''}:${blocked ? 'blocked' : ''}:${keyField ? 'key' : ''}:${pending ? 'busy' : ''}`);
+  const next = useNextStepFocus(stepsRef, `${connection.state}:${step?.kind ?? ''}:${blocked ? 'blocked' : ''}:${keyField ? 'key' : ''}:${pending ? 'busy' : ''}`);
 
   const run = (action: ConnectionAction) => {
     switch (action) {
@@ -215,8 +215,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
     // The plan is named by the way chosen beside it: its step is "Sign in".
     const label = download?.error && primary ? 'Try again' : step === 'SIGN_IN' ? 'Sign in' : actionLabel(step, agent);
     return (
-      <BusyButton key={step} className={primary ? 'primary-button' : step === 'USE_CODE' ? 'ghost-button button--sm' : 'outline-button'}
-        {...(primary ? { 'data-next-step': '' } : {})} state={action.state(step)} label={label} busyLabel={pendingLabel(step)} disabled={busy} onClick={() => run(step)} />
+      <Button key={step} {...(primary ? { ref: next, look: 'main' } : {})} state={action.state(step)} busy={pendingLabel(step)} disabled={busy} onPress={() => run(step)}>{label}</Button>
     );
   };
   // One line: why nothing can be sent from here, why the last key did not get there, the source's
@@ -251,33 +250,30 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
       {line}
       <div ref={stepsRef} className="tm-settings__steps">
         {trust ? (
-          <button type="button" className="outline-button" data-next-step="" disabled={busy} onClick={trust}>{RUNNER_CONNECTION_WORDS.trustNewIdentity}</button>
+          <Button ref={next} disabled={busy} onPress={trust}>{RUNNER_CONNECTION_WORDS.trustNewIdentity}</Button>
         ) : null}
         {keyField ? (
           <KeyForm label={name} placeholder="API key" submit={['Save', 'Saving…']} invalid={tone === 'blocked'} {...(lineText.length ? { describedBy: lineId } : {})}
-            state={action.state('SAVE_KEY')} disabled={busy && pending !== 'SAVE_KEY'} onSave={submitKey} />
+            state={action.state('SAVE_KEY')} disabled={busy && pending !== 'SAVE_KEY'} fieldRef={next} onSave={submitKey} />
         ) : null}
-        {view.command ? <CopyIconButton value={view.command} label="Copy command" size={13} className="tm-iconbtn" /> : null}
+        {view.command ? <IconButton copies={view.command} label="Copy command" /> : null}
         {step?.kind === 'DEVICE_CODE' ? (
           <span className="tm-team-settings__code">
             <code className="tm-team-settings__user-code">{groupedCode(step.code)}</code>
-            <CopyIconButton value={step.code} label="Copy code" size={13} className="tm-iconbtn tm-team-settings__copy" />
+            <IconButton copies={step.code} label="Copy code" />
           </span>
         ) : null}
         {view.secondary.map((action) => button(action, false))}
-        {page ? <a className="outline-button" href={page} target="_blank" rel="noopener noreferrer" data-next-step="">Open page</a> : null}
+        {page ? <Button ref={next} href={page}>Open page</Button> : null}
         {step?.kind === 'PASTE_CODE' ? (
-          <form className="tm-key-form" onSubmit={submitCode}>
-            <input className="tm-input tm-key-form__code" aria-label="Code from the sign-in page" value={code} disabled={busy}
-              aria-invalid={Boolean(step.rejected)} aria-describedby={lineId}
-              autoComplete="off" spellCheck={false} data-next-step="" onChange={(event) => setCode(event.target.value)} />
-            <BusyButton type="submit" className="primary-button" state={action.state('SUBMIT_CODE')} label="Sign in" busyLabel="Signing in…" disabled={busy || !code.trim()} />
+          <form className="tm-key-form tm-key-form--code" onSubmit={submitCode}>
+            <TextField ref={next} label="Code from the sign-in page" value={code} disabled={busy} invalid={Boolean(step.rejected)} describedBy={lineId} autoComplete="off" onChange={setCode} />
+            <Button look="main" state={action.state('SUBMIT_CODE')} busy="Signing in…" submits disabled={busy || !code.trim()}>Sign in</Button>
           </form>
         ) : null}
         {primary ? button(primary, true) : null}
         {forgets ? (
           <Menu label={`More for ${name}`} tooltip="More" side="bottom"
-            trigger={<Icon name="more" />}
             items={[{ label: 'Forget…', danger: true, onSelect: () => onConfirm({
               title: `Forget ${name}?`, body: forgets.body, confirmLabel: `Forget ${name}`,
               run: () => void act('FORGET', () => forgets.run(id))

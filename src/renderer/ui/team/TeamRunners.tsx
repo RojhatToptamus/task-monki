@@ -1,5 +1,4 @@
-import { useRef, useState, type RefObject } from 'react';
-import { Icon } from '../../parts/Icon';
+import { useState, type RefObject } from 'react';
 import { RUNNER_CONNECTION_WORDS } from '../../../shared/connections';
 import { takesOwnAccounts } from '../../../shared/host/hubLink';
 import type { RunnerRegistration, TeamRunnerEntry, TeamView } from '../../../shared/teamAdmin';
@@ -8,10 +7,11 @@ import { HostRequestError } from '../../api/hostTransports';
 import { clockOrDay, personName } from '../../model/formatting';
 import { refusalFailure, runnerFailureWords } from '../../model/runnerConnections';
 import { runnerStateWords } from '../../model/team';
+import { IconButton } from '../../parts/IconButton';
+import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
 import { ConfirmDialog, Dialog } from '../../parts/Dialog';
-import { CopyIconButton } from '../../parts/IconButton';
-import { Presence, } from '../../parts/presence';
+import { Presence } from '../../parts/presence';
 import { SettingsSubsection } from '../SettingsPane';
 import { ActionError } from '../../parts/Notice';
 import { useAction } from '../../parts/useAction';
@@ -27,7 +27,8 @@ import { unseen } from '../../parts/piece';
  * shown once, withdraw a token, and revoke a runner so it can no longer connect. Where a runner
  * takes people's own AI accounts, its menu holds whether members may use theirs there.
  */
-export function TeamRunners({ team, session, change }: {
+export function TeamRunners({ team, session, change, registerButton }: {
+  registerButton: RefObject<HTMLButtonElement | null>;
   team: TeamView;
   /** The hub session, which reaches each runner's facts and its team calls. */
   session: HubSession;
@@ -42,7 +43,6 @@ export function TeamRunners({ team, session, change }: {
   const busy = Boolean(steps.running);
   // Why a runner did not take the members' switch.
   const [error, setError] = useState<string>();
-  const registerButton = useRef<HTMLButtonElement>(null);
   const organizationId = team.organizationId;
   const act = (work: (client: HubClient) => Promise<unknown>, step: 'register' | 'withdraw' | 'revoke') => steps.run(() => change(work), step);
   const manages = team.role !== 'member';
@@ -60,12 +60,7 @@ export function TeamRunners({ team, session, change }: {
     <SettingsSubsection
       title="Runners"
       action={manages ? (
-        <button ref={registerButton} type="button" className="outline-button button--sm" data-setup-step="runner"
-          disabled={busy && !steps.state('register').busy} aria-busy={steps.state('register').busy || undefined}
-          onClick={() => void act(async (client) => setRegistration(await client.registerRunner(organizationId)), 'register')}>
-          <Icon name="plus" size={13} />
-          Register runner
-        </button>
+        <Button ref={registerButton} icon="plus" state={steps.state('register')} disabled={busy} onPress={() => void act(async (client) => setRegistration(await client.registerRunner(organizationId)), 'register')}>Register runner</Button>
       ) : undefined}
     >
       {team.runners.length === 0 && tokens.length === 0 ? <Empty>No runners</Empty> : (
@@ -108,7 +103,6 @@ export function TeamRunners({ team, session, change }: {
                     {manages ? (
                       <td className="tm-table__actions">
                         <Menu className="tm-table__menu" label={`Actions for ${runner.name}`} tooltip="More actions" side="bottom"
-                          trigger={<Icon name="more" />}
                           items={[...members, { label: 'Revoke runner…', danger: true, separated: members.length > 0, onSelect: () => setRevoking(runner) }]} />
                       </td>
                     ) : null}
@@ -128,7 +122,6 @@ export function TeamRunners({ team, session, change }: {
                     <td><span className="tm-team-word">Expires {clockOrDay(token.expiresAt)?.text ?? ''}</span></td>
                     <td className="tm-table__actions">
                       <Menu className="tm-table__menu" label={`Actions for the token ${maker} made`} tooltip="More actions" side="bottom"
-                        trigger={<Icon name="more" />}
                         items={[{ label: 'Withdraw token', danger: true, onSelect: () => void act((client) => client.withdrawRunnerToken(organizationId, token.id), 'withdraw') }]} />
                     </td>
                   </tr>
@@ -169,7 +162,7 @@ function RegistrationDialog({ registration, returnFocus, onClose }: {
       <div className="tm-team-registration__well">
         <span>Token</span>
         <code>{registration.token}</code>
-        <CopyIconButton value={registration.token} label="Copy token" size={13} className="tm-iconbtn tm-team-registration__copy" />
+        <IconButton copies={registration.token} label="Copy token" />
       </div>
     </Dialog>
   );

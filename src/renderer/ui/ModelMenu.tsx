@@ -3,8 +3,7 @@ import type { AgentExecutionSettings, AgentModel } from '../../shared/contracts'
 import { keptReasoningEffort } from '../model/agentExecutionSettings';
 import { effortWords, findModel, modelGroups, modelLabel, modelNameOf, modelWords, MODELS_SHOWN, type AgentCatalog, type ModelChoice, type ModelLimits } from '../model/chat/chatAgents';
 import type { Choice, ChoiceGroup } from '../parts/choiceList';
-import { Icon } from '../parts/Icon';
-import { Picker } from '../parts/picker';
+import { Picker, PickerControl } from '../parts/picker';
 import { recentModels, rememberModel } from './recentModels';
 import { useOpenConnections } from './useConnections';
 
@@ -144,17 +143,11 @@ export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onCha
   };
   const shows = (!value.model && none) || words.shown;
   const spoken = `${label}: ${shows === words.shown ? words.spoken : shows}${effort ? `, effort ${effort}` : ''}`;
-  const trigger = (
-    <button type="button" className={look === 'chip' ? 'tm-chip' : 'tm-select'} aria-label={spoken} aria-expanded={shown} disabled={disabled || agents.runtimes.length === 0} data-tone={blocked ? 'blocked' : undefined}
-      aria-busy={(reading && !reading.failed) || undefined}>
-      <span className={look === 'chip' ? 'tm-chip__words' : 'tm-select__value'}><span>{shows}</span></span>
-      {effort ? <span className="tm-chip__more">{effort}</span> : null}
-      <Icon name="chevron-down" size={13} />
-    </button>
-  );
   return (
     <Picker label={label} open={shown} onOpenChange={show} side={side} width={look === 'field' ? 'field' : 'wide'} groups={listed} onChoose={choose} keepsOpen={reads} search={{ placeholder: 'Find a model' }} empty="No agent can do this"
-      trigger={trigger} {...(blocked || note ? { tooltip: blocked || note } : {})}
+      trigger={<PickerControl look={look} label={spoken} value={shows} more={effort} blocked={Boolean(blocked)} aria-expanded={shown} aria-busy={(reading && !reading.failed) || undefined}
+        disabled={disabled || agents.runtimes.length === 0} />}
+      {...(blocked || note ? { tooltip: blocked || note } : {})}
       {...(efforts.length > 1 ? { step: {
         label: 'Effort', now: effort ?? 'Default', onChoose: onEffort!,
         choices: efforts.map((item) => ({ value: item, label: effortWords(item)!, chosen: item === effortNow }))

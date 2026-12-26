@@ -1,3 +1,4 @@
+import { Button } from '../../parts/Button';
 import { Component, lazy, memo, Suspense, useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StoppedBlock, StoppedNotice, type EngineView } from '../EngineStatus';
 import { LocalWorkspaceContext } from './localWorkspace';
@@ -97,10 +98,10 @@ const LOAD_FAILED = 'Task Monki could not load on this computer';
 
 /** Its code did not load: said as a stopped state is, with Reload as the step. */
 function loadFailed(error: LocalWorkspaceLoadError): EngineView {
-  const reload = (className: string) => <button type="button" className={className} onClick={() => window.location.reload()}>Reload</button>;
+  const reload = (look: 'main' | 'plain') => <Button look={look} onPress={() => window.location.reload()}>Reload</Button>;
   return {
-    content: <StoppedBlock title={LOAD_FAILED} step={reload('primary-button')} details={error.message} />,
-    mixed: { notice: <StoppedNotice title={LOAD_FAILED} step={reload('ghost-button button--sm')} details={error.message} /> }
+    content: <StoppedBlock title={LOAD_FAILED} step={reload('main')} details={error.message} />,
+    mixed: { notice: <StoppedNotice title={LOAD_FAILED} step={reload('plain')} details={error.message} /> }
   };
 }
 

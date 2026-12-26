@@ -1,3 +1,4 @@
+import { Button } from '../parts/Button';
 import { Bone, Skeleton } from '../parts/Skeleton';
 import { useEffect, useState, type ReactNode } from 'react';
 import { RUNNER_CONNECTION_WORDS, type ConnectionSummary } from '../../shared/connections';
@@ -60,7 +61,7 @@ export function TeamConnectionsSection({ team, alone, rows }: { team: TeamConnec
   return (
     <>
       {!runners && unread ? (
-        <Notice action={<button type="button" className="ghost-button button--sm" onClick={unread.retry}>Try again</button>}>{RUNNER_CONNECTION_WORDS.runnersUnread}</Notice>
+        <Notice action={<Button onPress={unread.retry}>Try again</Button>}>{RUNNER_CONNECTION_WORDS.runnersUnread}</Notice>
       ) : !runners
         ? <SettingsSkeleton />
         : runners.length === 0 ? (alone ? <Empty>No runners</Empty> : null) : runners.map((runner) => (
@@ -276,7 +277,7 @@ function RunnerAgentRow({ agent, runner, card, steps, rows, onConfirm, onError, 
       {card.kind === 'UNREAD' ? (
         <div className="tm-settings__steps">
           <StateWord tone="blocked">{RUNNER_CONNECTION_WORDS.unread}</StateWord>
-          {steps ? <button type="button" className="outline-button" onClick={() => void steps.reads.store.refresh({ check: true })}>Try again</button> : null}
+          {steps ? <Button onPress={() => void steps.reads.store.refresh({ check: true })}>Try again</Button> : null}
         </div>
       ) : card.kind === 'CHECKING'
         ? <StateWord><Skeleton><Bone size="short" /></Skeleton></StateWord>

@@ -145,7 +145,7 @@ describe('Settings › Agents', () => {
     expect(ways(card('Codex'))).toEqual([['ChatGPT plan', true], ['API key', false], ['Codex on this computer', false]]);
     // Not connected, the chosen plan's one step, with the code sign-in its runtime declares beside it as a quiet one.
     expect(rankOf(card('Codex').getByRole('button', { name: 'Sign in' }))).toBe('lead');
-    expect(rankOf(card('Codex').getByRole('button', { name: 'Use a code instead' }))).toBe('quiet');
+    expect(rankOf(card('Codex').getByRole('button', { name: 'Use a code instead' }))).toBe('plain');
     expect(card('Codex').getByRole('switch', { name: 'Codex' }).getAttribute('aria-checked')).toBe('true');
     expect(ways(card('Claude')).map(([name]) => name)).toEqual(['Claude plan', 'API key', 'Claude on this computer']);
     expect(card('Claude').getByRole('button', { name: 'Sign in' })).toBeTruthy();

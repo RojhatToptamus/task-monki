@@ -16,11 +16,11 @@ import {
 } from '../model/connections';
 import { runtimeReadinessView } from '../model/runtimeReadiness';
 import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
-import { CopyIconButton } from '../parts/IconButton';
 import { ExecutableSetting } from './ExecutableSetting';
 import { FactLine } from './FactLine';
 import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
-import { ActionButton } from '../parts/Button';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import { TeamConnectionsSection, type TeamConnections } from './TeamConnections';
@@ -68,8 +68,7 @@ export function AgentsSettings({ local, team }: {
   return (
     <SettingsPane id="agents" title="Agents" action={local && !local.cover ? (
       // Recheck reads the runtimes again and checks every connection, as after installing a CLI.
-      <ActionButton action={recheck} className="outline-button button--sm" label="Recheck" busyLabel="Checking…"
-        onRun={() => Promise.all([local.onRecheck(), local.store.refresh({ check: true })])} />
+      <Button state={recheck.state()} busy="Checking…" onPress={() => void recheck.run(() => Promise.all([local.onRecheck(), local.store.refresh({ check: true })]))}>Recheck</Button>
     ) : undefined}>
       <ActionError error={recheck.error} />
       {local ? <SettingsSubsection title="This computer"><AgentRows local={local} rows={rows} /></SettingsSubsection> : null}
@@ -264,7 +263,7 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
       {on && sandbox ? (
         <div className="tm-settings__open-line">
           <p className="tm-settings__line tm-settings__line--waiting">{sandbox.message}{sandbox.detail ? <> <code>{sandbox.detail}</code></> : null}</p>
-          {sandbox.detail ? <CopyIconButton value={sandbox.detail} label="Copy command" size={13} className="tm-iconbtn" /> : null}
+          {sandbox.detail ? <IconButton copies={sandbox.detail} label="Copy command" /> : null}
         </div>
       ) : null}
       <div className="tm-settings__foot">
