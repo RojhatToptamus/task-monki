@@ -130,6 +130,8 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
     </>,
     covers: menu || steps.asks || (floats && shown),
     bar: ({ name, repository, more = [], end }) => {
+      // The list knows both before the page has read what is open.
+      const within = openRow?.repository ?? repository;
       const items = openRow ? steps.items([openRow], renameTitle) : [];
       const own = [...items.filter((item) => !item.danger), ...more.map((item, index) => (index ? item : { ...item, separated: true })), ...items.filter((item) => item.danger)];
       return <>
@@ -145,7 +147,7 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
             {renamingTitle && openRow ? (
               <NameField className="tm-chats__name" name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} />
             ) : <h1 className="tm-titlebar__title" title={name} onDoubleClick={mayRename(openRow) ? renameTitle : undefined}>{openRow?.title ?? name}</h1>}
-            {repository ? <span className="tm-chats__repo">{repository}</span> : null}
+            {within ? <span className="tm-chats__repo">{within}</span> : null}
             {own.length ? <ActionMenu label="More" tooltip="More" trigger={<Icon name="more" />} side="bottom" align="start" items={own} onOpenChange={setMenu} /> : null}
             <span className="tm-chat-tools__space" />
             {end}

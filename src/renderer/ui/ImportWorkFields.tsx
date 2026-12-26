@@ -78,7 +78,7 @@ export function ImportWorkFields({
 
   return <>
     <div className="field import-work__checkouts">
-      <span className="field__header"><span>Checkout</span><small>{checkouts ? `${filtered.length} of ${checkouts.items.length}` : ''}</small></span>
+      <span className="field__header remote-work__header"><span>Checkout</span><small>{checkouts ? `${filtered.length} of ${checkouts.items.length}` : ''}</small></span>
       <div className="tm-choices">
         <ChoiceList ref={list} label="Checkout" disabled={locked} busy={!checkouts} onChoose={onSelect} search={{ placeholder: 'Filter by branch or folder', query, onQuery }}
           empty={checkouts?.error ? <span className="form-error" role="alert">{checkouts.error}</span> : checkouts?.items.length ? 'No checkout matches' : 'No checkouts'}
