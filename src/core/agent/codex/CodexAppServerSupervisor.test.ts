@@ -179,15 +179,11 @@ describe('Codex App Server launch configuration', () => {
     ]);
   });
 
-  it('opts out of high-volume notifications that are not Task Monki evidence', () => {
-    expect(CODEX_APP_SERVER_NOTIFICATION_OPT_OUTS).toEqual(
-      expect.arrayContaining([
-        'item/agentMessage/delta',
-        'item/commandExecution/outputDelta',
-        'item/reasoning/summaryTextDelta',
-        'turn/diff/updated'
-      ])
-    );
+  it('opts out of the parts that nothing shows, and takes those that a chat shows', () => {
+    const optedOut: readonly string[] = CODEX_APP_SERVER_NOTIFICATION_OPT_OUTS;
+    expect(optedOut).toEqual(expect.arrayContaining(['item/reasoning/textDelta', 'item/reasoning/summaryTextDelta', 'item/plan/delta', 'turn/diff/updated']));
+    expect(optedOut).not.toContain('item/agentMessage/delta');
+    expect(optedOut).not.toContain('item/commandExecution/outputDelta');
   });
 
   it('does not spawn or leave STARTING state when shutdown wins a durable-start race', async () => {

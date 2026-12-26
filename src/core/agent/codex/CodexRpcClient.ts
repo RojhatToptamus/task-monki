@@ -98,7 +98,12 @@ interface PendingRequest {
   mutation: boolean;
 }
 
+/** The parts of an item that a chat shows while it is written. The completed item is the record of the same text. */
+export type CodexShownPart = Extract<ServerNotification, { method: 'item/agentMessage/delta' | 'item/commandExecution/outputDelta' }>;
+
 interface RpcEvents {
+  /** A part for the screen, in its place among the notifications. It has no journal record. */
+  part: [part: CodexShownPart];
   notification: [
     notification: ServerNotification,
     raw: AgentProtocolMessageReference
@@ -367,6 +372,12 @@ export class CodexRpcClient {
       return;
     }
 
+    const part = shownPart(line);
+    if (part) {
+      this.events.emit('part', part);
+      return;
+    }
+
     let rawReference: AgentProtocolMessageReference | undefined;
     try {
       const safe = redactProtocolJournalRecord(
@@ -533,6 +544,21 @@ function redactInboundStreamingJournalPayload(raw: string): string {
 const REDACTED_MALFORMED_PROTOCOL_FRAME = JSON.stringify({
   malformedProtocolFrame: REDACTED_CREDENTIAL
 });
+
+const SHOWN_PART_LINE = /"method"\s*:\s*"item\/(?:agentMessage\/delta|commandExecution\/outputDelta)"/u;
+
+/** The part a line carries; a line that is not a valid one takes the way of every other message. */
+function shownPart(line: string): CodexShownPart | undefined {
+  if (!SHOWN_PART_LINE.test(line)) return undefined;
+  try {
+    const decoded = decodeCodexProtocolMessage(line);
+    if (decoded.kind !== 'notification') return undefined;
+    const { notification } = decoded;
+    return notification.method === 'item/agentMessage/delta' || notification.method === 'item/commandExecution/outputDelta' ? notification : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const STREAMING_JOURNAL_FIELDS = new Map<string, string>([
   ['item/agentMessage/delta', 'delta'],

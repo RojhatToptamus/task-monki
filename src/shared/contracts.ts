@@ -1582,13 +1582,13 @@ export interface AppUpdateEvent {
 }
 
 /**
- * What a `run.output` event carries: text a turn streamed, already redacted and appended to the
- * run's output artifact. `MESSAGE` is the agent's reply, under the provider item it belongs to (the
- * `providerItemId` its stored item will have); `OTHER` is everything else it streamed: reasoning,
- * command output, a plan, a diff. Telemetry: no workflow decision reads it.
+ * What a `run.output` event carries: text a turn streamed, already redacted. `MESSAGE` is the
+ * agent's reply and `COMMAND` what a command it runs writes, each under the provider item it belongs
+ * to (the `providerItemId` its stored item will have); `OTHER` is everything else it streamed, which
+ * no page shows. Telemetry: no workflow decision reads it, and the stored item is its record.
  */
 export interface RunOutputPayload {
-  kind: 'MESSAGE' | 'OTHER';
+  kind: 'MESSAGE' | 'COMMAND' | 'OTHER';
   itemId?: string;
   text: string;
   /** When the item's words began, where nothing of it is stored until later: its place among the turn's steps. */

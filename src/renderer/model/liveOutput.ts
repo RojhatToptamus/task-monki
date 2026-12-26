@@ -3,7 +3,7 @@ import { AGENT_RUNTIME_LIMITS } from '../../shared/agentRuntime';
 import { agentMessageText, isActiveRunStatus, type LiveMessage } from './agentSession';
 
 /**
- * The agent's words the open task's turns streamed (`run.output`) that no read holds yet, by run in
+ * The agent's words and its commands' output that the open task's turns streamed (`run.output`) and no read holds yet, by run in
  * the order their words began, so a running turn shows output as it arrives (DESIGN.md 6.6).
  * Telemetry: nothing decides on it, and a read that brings the stored item replaces it.
  */
@@ -40,21 +40,25 @@ type ReadTurns = { runs: readonly RunRecord[]; agentItems: readonly AgentItemRec
 /** As much text a run holds live as a stored item's payload may carry; the oldest words leave first. */
 const MAX_LIVE_CHARS_PER_RUN = AGENT_RUNTIME_LIMITS.maxTelemetryPayloadBytes;
 
-/** Adds an event's message words; anything else, a finished run's or a finished item's, leaves the output as it is. */
+/** As much of a running command's output as is held: its newest, since only that is shown until the command ends. */
+const MAX_COMMAND_CHARS = 6_000;
+
+/** Adds an event's words or command output; anything else, a finished run's or a finished item's, leaves the output as it is. */
 export function withLiveOutput(live: LiveOutput, event: AppUpdateEvent, read: ReadTurns | undefined): LiveOutput {
   const payload = event.payload as Partial<RunOutputPayload> | null;
   const runId = event.runId;
-  if (event.type !== 'run.output' || !runId || payload?.kind !== 'MESSAGE' || typeof payload.itemId !== 'string' || !payload.text) return live;
+  if (event.type !== 'run.output' || !runId || (payload?.kind !== 'MESSAGE' && payload?.kind !== 'COMMAND') || typeof payload.itemId !== 'string' || !payload.text) return live;
   const { itemId, text, begunAt } = payload;
   const run = read?.runs.find((candidate) => candidate.id === runId);
   if (run && !isActiveRunStatus(run.status)) return live;
   const stored = storedItem(read, runId, itemId);
-  if (stored?.status === 'COMPLETED') return live;
+  if (hasEnded(stored)) return live;
+  const command = payload.kind === 'COMMAND';
   const messages = live.get(runId) ?? [];
   const index = messages.findIndex((message) => message.itemId === itemId);
   const next = index < 0
-    ? [...messages, { itemId, text, at: event.at, ...(begunAt ? { begunAt } : {}), after: agentMessageText(stored).length }]
-    : messages.map((message, at) => (at === index ? { ...message, text: message.text + text } : message));
+    ? [...messages, { ...(command ? { command } : {}), itemId, text: command ? text.slice(-MAX_COMMAND_CHARS) : text, at: event.at, ...(begunAt ? { begunAt } : {}), after: agentMessageText(stored).length }]
+    : messages.map((message, at) => (at === index ? { ...message, text: command ? (message.text + text).slice(-MAX_COMMAND_CHARS) : message.text + text } : message));
   return new Map(live).set(runId, bounded(next));
 }
 
@@ -67,11 +71,16 @@ export function liveAfterRead(live: LiveOutput, read: ReadTurns): LiveOutput {
     if (run && !isActiveRunStatus(run.status)) continue;
     const kept = messages.filter((message) => {
       const stored = storedItem(read, runId, message.itemId);
-      return stored?.status !== 'COMPLETED' && agentMessageText(stored).length === message.after;
+      return !hasEnded(stored) && agentMessageText(stored).length === message.after;
     });
     if (kept.length) next.set(runId, kept);
   }
   return next;
+}
+
+/** The stored item holds all that was said or written. */
+function hasEnded(stored: AgentItemRecord | undefined): boolean {
+  return stored !== undefined && ['COMPLETED', 'FAILED', 'DECLINED', 'INTERRUPTED'].includes(stored.status);
 }
 
 function storedItem(read: ReadTurns | undefined, runId: string, itemId: string): AgentItemRecord | undefined {

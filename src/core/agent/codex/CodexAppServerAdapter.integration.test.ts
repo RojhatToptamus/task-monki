@@ -8,6 +8,7 @@ import type {
   AgentRunMode,
   AgentSessionRecord,
   RespondToInteractionRequest,
+  RunOutputPayload,
   RunRecord,
   Task,
   TaskIteration,
@@ -258,7 +259,7 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
       await expect(runtime.readArtifact(run.outputArtifactId)).resolves.toBe(
         'Fake task completed.'
       );
-      expect(observedEvents.filter((event) => event === 'DELTA')).toHaveLength(2);
+      expect(observedEvents).toContain('DELTA');
       expect(observedEvents.filter((event) => event === 'TERMINAL')).toHaveLength(1);
       expect(observedEvents.at(-1)).toBe('TERMINAL');
       const runtimeSnapshot = await runtime.snapshot();
@@ -2809,10 +2810,10 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     expect(completed?.status).toBe('COMPLETED');
     expect(completed?.providerTurnId).toBe('turn-1');
     expect(completed?.finalMessage).toBe('Fake task completed.');
-    expect(appendArtifact).toHaveBeenCalledTimes(1);
-    expect(appendArtifact.mock.calls[0]?.[1]).toContain('Fake task completed.');
+    // The parts of the message were for the screen; what is kept is the completed message.
+    expect(appendArtifact).not.toHaveBeenCalled();
     expect(
-      await runtimeForTaskStore(store).readArtifact(completed!.outputArtifactId)
+      await runtimeForTaskStore(store).readArtifact(completed!.finalArtifactId!)
     ).toContain(
       'Fake task completed.'
     );
@@ -3137,6 +3138,66 @@ describe('CodexAppServerAdapter', { timeout: APP_SERVER_INTEGRATION_TIMEOUT_MS }
     expect(childObservation?.requestedSettings?.model).toBeUndefined();
     expect(childObservation?.requestedSettings?.reasoningEffort).toBeUndefined();
 
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  it('shows the words and the command output of its own turn as they come and stores no part, and a stop keeps what was read', async () => {
+    const dir = await testDirectory('task-monki-live-parts-');
+    const executable = await writeFakeCodexExecutable(dir, 'live-parts');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const appendArtifact = vi.spyOn(runtimeForTaskStore(store), 'appendArtifact');
+    const events = new AppEventBus();
+    const adapter = createCodexAdapter(store, events, {
+      cwd: dir, executable, requestTimeoutMs: 2_000, restartDelaysMs: [],
+      environment: { ...process.env, OPENAI_API_KEY: 'opaque-provider-credential-1742' }
+    });
+    const orchestrator = createAgentOrchestrator(store, events, adapter);
+    const shown = liveOutputOf(events);
+    await orchestrator.initialize();
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const run = await orchestrator.startTurn({ task, iteration, worktree, mode: 'IMPLEMENTATION', prompt: task.prompt, settings: task.agentSettings });
+    await vi.waitFor(() => expect(shown(run.id, 'command-1')).toBe('12 passed\n'), 5_000);
+    expect(shown(run.id, 'item-1')).toBe('The first words, then [REDACTED] ');
+    const message = async () => (await store.snapshot()).agentItems.find((item) => item.runId === run.id && item.providerItemId === 'item-1');
+    expect(await message()).toMatchObject({ payload: { text: '' } });
+
+    await orchestrator.interruptRun(run.id);
+    await waitForRunStatus(store, run.id, 'INTERRUPTED');
+    await (adapter as unknown as { inboundQueue: Promise<void> }).inboundQueue;
+    expect(shown()).toBe('The first words, then [REDACTED] 12 passed\n');
+
+    const snapshot = await store.snapshot();
+    const journal = await fs.readFile(snapshot.agentServers[0]!.protocolJournalPath, 'utf8');
+    expect(journal).toContain('item/started');
+    expect(/agentMessage\/delta|commandExecution\/outputDelta/u.test(journal)).toBe(false);
+    // Codex never completes a message it was stopped in: its item holds what the person read, and no more.
+    expect(await message()).toMatchObject({ payload: { text: 'The first words, then [REDACTED] ' } });
+    expect(JSON.stringify(snapshot)).not.toMatch(/after the stop|From another chat|From an old turn|12 passed/u);
+    expect(appendArtifact).not.toHaveBeenCalled();
+    await orchestrator.shutdown();
+  }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
+
+  it('keeps the whole answer of a turn that goes on over a new connection', async () => {
+    const dir = await testDirectory('task-monki-live-parts-reconnect-');
+    const executable = await writeFakeCodexExecutable(dir, 'live-parts-reconnect');
+    const store = await openCodexTaskStore(path.join(dir, 'store'));
+    const { task, iteration, worktree } = await createTaskContext(store, dir);
+    const lost = await createTestAgentServer(store, { runtimeId: 'codex', runtimeKind: 'APP_SERVER', transport: 'STDIO', executable, argv: ['app-server', '--stdio'] });
+    let session = await createTestAgentSession(store, { task, iteration, worktree, runtimeId: 'codex', requestedSettings: task.agentSettings });
+    session = await updateTestAgentSession(store, session.id, { providerSessionId: 'thread-1', providerSessionTreeId: 'session-tree-1', status: 'NOT_LOADED', materialized: true });
+    const run = await createTestRun(store, { task, session, mode: 'IMPLEMENTATION', prompt: task.prompt, serverInstanceId: lost.id, requestedSettings: task.agentSettings });
+    await updateTestRun(store, run.id, { providerTurnId: 'turn-1', status: 'RUNNING' });
+    const now = new Date().toISOString();
+    await updateTestAgentServer(store, lost.id, { status: 'EXITED', disconnectedAt: now, exitedAt: now, exitReason: 'The connection was lost.' });
+
+    const events = new AppEventBus();
+    const shown = liveOutputOf(events);
+    const orchestrator = createAgentOrchestrator(store, events, createCodexAdapter(store, events, { cwd: dir, executable, requestTimeoutMs: 2_000, restartDelaysMs: [] }));
+    await orchestrator.initialize();
+    await waitForRunStatus(store, run.id, 'COMPLETED');
+    expect(shown(run.id, 'item-1')).toBe('and its second half ');
+    const answer = (await store.snapshot()).agentItems.find((item) => item.runId === run.id && item.providerItemId === 'item-1');
+    expect(answer).toMatchObject({ status: 'COMPLETED', payload: { text: 'The first half and its second half together.' } });
     await orchestrator.shutdown();
   }, APP_SERVER_INTEGRATION_TIMEOUT_MS);
 
@@ -7401,6 +7462,15 @@ function onePixelPng(): Buffer {
   );
 }
 
+/** What the turns showed as it came: all of it, or an item's. */
+function liveOutputOf(events: AppEventBus): (runId?: string, itemId?: string) => string {
+  const shown: Array<{ runId?: string | undefined; itemId?: string | undefined; text: string }> = [];
+  events.on((event) => {
+    if (event.type === 'run.output') shown.push({ runId: event.runId, ...(event.payload as RunOutputPayload) });
+  });
+  return (runId, itemId) => shown.filter((part) => !runId || (part.runId === runId && part.itemId === itemId)).map((part) => part.text).join('');
+}
+
 function waitForAppEvent(events: AppEventBus, type: 'run.terminal'): Promise<void> {
   return new Promise((resolve) => {
     events.on((event) => {
@@ -7471,6 +7541,8 @@ function fakeCodexScript(
     | 'scoped-unexpected-request-no-terminal'
     | 'credential-telemetry'
     | 'large-message'
+    | 'live-parts'
+    | 'live-parts-reconnect'
     | 'auto-review'
     | 'empty-models'
     | 'ack-only'
@@ -7580,6 +7652,7 @@ const send = (message) => process.stdout.write(JSON.stringify(message, (key, val
     ? 'turn-' + scopedTurnNumber : value
 )) + '\\n');
 const mode = ${JSON.stringify(mode)};
+const part = (method, itemId, delta, turnId = 'turn-1', threadId = 'thread-1') => ({ method, params: { threadId, turnId, itemId, delta } });
 const interruptMode = mode === 'interrupt-ambiguous-then-terminal' || mode === 'interrupt-ambiguous-no-terminal' || mode === 'interrupt-refused-no-terminal';
 const scopedMode = mode === 'scoped' || mode === 'scoped-ephemeral-rejected' || mode === 'scoped-interrupt-no-terminal' || mode === 'scoped-interrupt-terminal-race' || mode === 'scoped-interrupt-model-reroute' || mode === 'scoped-model-reroute' || mode === 'scoped-model-reroute-before-ack' || mode.startsWith('scoped-unexpected-request-');
 const approvalMode = mode === 'approval' || mode === 'permission' || mode === 'exit' || mode === 'clear' || mode === 'subagent' || mode === 'stale-generation';
@@ -8083,7 +8156,7 @@ rl.on('line', (line) => {
         const recoveringUserInput =
           mode === 'recovery-user-input' && message.params.threadId === 'thread-1';
         const recoveringTurn =
-          (recoveringApproval || recoveringUserInput || mode === 'stale-generation') &&
+          (recoveringApproval || recoveringUserInput || mode === 'stale-generation' || mode === 'live-parts-reconnect') &&
           message.params.threadId === 'thread-1';
         const response = {
           ...threadResponse(message.params),
@@ -8121,6 +8194,16 @@ rl.on('line', (line) => {
             threadId: 'thread-1',
             turn: turn('completed')
           } });
+        }
+        if (mode === 'live-parts-reconnect' && recoveringTurn) {
+          setTimeout(() => {
+            send(part('item/agentMessage/delta', 'item-1', 'and its second half '));
+            setTimeout(() => {
+              send({ method: 'item/completed', params: { threadId: 'thread-1', turnId: 'turn-1', completedAtMs: Date.now(),
+                item: { type: 'agentMessage', id: 'item-1', text: 'The first half and its second half together.', phase: null, memoryCitation: null } } });
+              send({ method: 'turn/completed', params: { threadId: 'thread-1', turn: turn('completed') } });
+            }, 100);
+          }, 20);
         }
         if (recoveringApproval) {
           setTimeout(() => {
@@ -8449,6 +8532,19 @@ rl.on('line', (line) => {
           return;
         }
         if (interruptMode || mode === 'scoped-interrupt-no-terminal' || mode === 'scoped-interrupt-terminal-race' || mode === 'scoped-interrupt-model-reroute') {
+          return;
+        }
+        if (mode === 'live-parts') {
+          send({ method: 'item/started', params: { threadId: 'thread-1', turnId: 'turn-1', startedAtMs: Date.now(),
+            item: { type: 'agentMessage', id: 'item-1', text: '', phase: null, memoryCitation: null } } });
+          send(part('item/agentMessage/delta', 'item-1', 'The first '));
+          send(part('item/agentMessage/delta', 'item-1', 'From another chat ', 'turn-1', 'thread-other'));
+          send(part('item/agentMessage/delta', 'item-0', 'From an old turn ', 'turn-0'));
+          setTimeout(() => {
+            send(part('item/agentMessage/delta', 'item-1', 'words, then opaque-provider-'));
+            send(part('item/agentMessage/delta', 'item-1', 'credential-1742 '));
+            send(part('item/commandExecution/outputDelta', 'command-1', '12 passed\\n'));
+          }, 80);
           return;
         }
         if (mode === 'design-browser') {
@@ -8819,7 +8915,7 @@ rl.on('line', (line) => {
             turnId: 'turn-1',
             itemId: 'item-1',
             delta: mode === 'credential-telemetry'
-              ? 'credential-1742 completed.'
+              ? 'credential-1742 completed.\\n'
               : 'completed.'
           } });
           send({ method: 'item/completed', params: {
@@ -8877,6 +8973,13 @@ rl.on('line', (line) => {
       }, 10);
       break;
     case 'turn/interrupt':
+      if (mode === 'live-parts') {
+        send({ id: message.id, result: {} });
+        send(part('item/agentMessage/delta', 'item-1', 'Said after the stop '));
+        send(part('item/commandExecution/outputDelta', 'command-1', 'Written after the stop\\n'));
+        setTimeout(() => send({ method: 'turn/completed', params: { threadId: 'thread-1', turn: turn('interrupted') } }), 120);
+        break;
+      }
       if (mode === 'live-thread' || mode === 'goal-continuation') {
         if (message.params.turnId !== activeTurnId) {
           send({ id: message.id, error: { code: -32600, message: activeTurnId

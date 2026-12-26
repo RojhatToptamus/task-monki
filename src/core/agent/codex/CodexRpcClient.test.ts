@@ -223,7 +223,7 @@ describe('CodexRpcClient', () => {
     client.close();
   });
 
-  it('removes free-form streaming payloads from the journal across credential boundaries', async () => {
+  it('passes the parts a chat shows on in their place, without a journal record, and journals no other free text', async () => {
     const dir = await testDirectory('task-monki-rpc-stream-redaction-');
     const store = await openRuntimeStore(dir);
     const server = await store.createAgentServer({
@@ -243,42 +243,24 @@ describe('CodexRpcClient', () => {
       1_000,
       [secret]
     );
-    const notifications: string[] = [];
+    const received: string[] = [];
+    client.events.on('part', ({ params }) => received.push(params.delta));
     client.events.on('notification', (message) => {
-      notifications.push(message.method);
+      received.push(message.method);
     });
 
-    output.write(
-      `${JSON.stringify({
-        method: 'item/agentMessage/delta',
-        params: {
-          threadId: 'thread-1',
-          turnId: 'turn-1',
-          itemId: 'item-1',
-          delta: 'opaque-provider-'
-        }
-      })}\n`
-    );
-    output.write(
-      `${JSON.stringify({
-        method: 'item/agentMessage/delta',
-        params: {
-          threadId: 'thread-1',
-          turnId: 'turn-1',
-          itemId: 'item-1',
-          delta: 'credential-1742'
-        }
-      })}\n`
-    );
+    const send = (method: string, delta: string) =>
+      output.write(`${JSON.stringify({ method, params: { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1', delta } })}\n`);
+    send('item/agentMessage/delta', 'The total ');
+    send('item/plan/delta', 'opaque-provider-');
+    send('item/plan/delta', 'credential-1742');
+    send('item/commandExecution/outputDelta', '12 passed');
 
     await client.drainInbound();
-    expect(notifications).toEqual([
-      'item/agentMessage/delta',
-      'item/agentMessage/delta'
-    ]);
+    expect(received).toEqual(['The total ', 'item/plan/delta', 'item/plan/delta', '12 passed']);
     const journal = await fs.readFile(server.protocolJournalPath, 'utf8');
-    expect(journal).toContain('item/agentMessage/delta');
-    expect(journal).toContain('thread-1');
+    expect(journal).toContain('item/plan/delta');
+    expect(journal).not.toMatch(/agentMessage|commandExecution|The total|12 passed/u);
     expect(journal).toContain('[REDACTED]');
     expect(journal).not.toContain('opaque-provider-');
     expect(journal).not.toContain('credential-1742');

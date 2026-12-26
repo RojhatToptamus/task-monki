@@ -23,6 +23,8 @@ export type SessionEntry =
 
 /** Words of one provider item streamed since the last read (`liveOutput`). */
 export interface LiveMessage {
+  /** A command's output; absent on the agent's words. */
+  command?: true;
   /** The provider item the words belong to: its stored item's `providerItemId`. */
   itemId: string;
   text: string;
@@ -175,12 +177,14 @@ export function agentMessageText(item: AgentItemRecord | undefined): string {
 /**
  * A run's entries in the order observed. Words streamed since the last read (`streamed`) continue the
  * stored message they belong to. Until it is stored they stand where they began, or last where that is not known.
+ * What a running command wrote stands with the command.
  */
-export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined: readonly ChatMessage[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = [], chatName?: (chatId: string | undefined) => string | undefined): SessionEntry[] {
+export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined: readonly ChatMessage[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], live: readonly LiveMessage[] = [], chatName?: (chatId: string | undefined) => string | undefined): SessionEntry[] {
+  const streamed = live.filter((message) => !message.command);
   const questions = interactions.filter((interaction) => interaction.runId === run.id && interaction.type === 'USER_INPUT');
   const questionItemIds = new Set(questions.flatMap((interaction) => interaction.providerItemId ? [interaction.providerItemId] : []));
   const runItems = items.filter((item) => item.runId === run.id && !questionItemIds.has(item.providerItemId));
-  const live = isActiveRunStatus(run.status);
+  const active = isActiveRunStatus(run.status);
   const entries: Array<SessionEntry | SessionStep> = joined.map((item) => ({
     key: item.id, at: item.createdAt, kind: 'message', author: 'You', text: item.text, ...(item.author ? { from: item.author.displayName } : {}),
     ...(messageStatus(item) ? { status: messageStatus(item) } : {}), ...(item.state === 'NOT_KNOWN' ? { resendId: item.id } : {})
@@ -195,7 +199,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
       const text = typeof payload?.text === 'string' ? payload.text
         : Array.isArray(payload?.summary) ? payload.summary.filter((part) => typeof part === 'string').join('\n\n') : '';
       if (text.trim()) entries.push({ key: item.id, at: begunAt(item), kind: 'reasoning', text,
-        active: live && item.status !== 'COMPLETED', seconds: reasoningSeconds(item) });
+        active: active && item.status !== 'COMPLETED', seconds: reasoningSeconds(item) });
     }
     if (item.type !== 'AGENT_MESSAGE') continue;
     const text = agentMessageText(item) + (streamed.find((message) => message.itemId === item.providerItemId)?.text ?? '');
@@ -224,7 +228,12 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
   for (const row of activity) if (row.sourceItemIds.some((id) => declined.has(id))) {
     Object.assign(row, { label: 'Declined', ...retold(row), status: 'completed', tone: 'neutral', ...(row.execution ? { execution: { command: row.execution.command } } : {}) });
   }
-  if (!live) {
+  for (const { itemId, text } of live.filter((message) => message.command)) {
+    const item = runItems.find((candidate) => candidate.providerItemId === itemId);
+    const row = item && activity.find(({ sourceItemIds, status }) => status === 'active' && sourceItemIds.includes(item.id));
+    if (row?.execution) row.execution = { ...row.execution, output: text };
+  }
+  if (!active) {
     // A terminal run cannot leave a step looking active; the provider record is unchanged.
     for (const row of activity) for (const leaf of [row, ...(row.children ?? [])]) {
       if (leaf.status === 'active') {

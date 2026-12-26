@@ -220,7 +220,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
   const addsAnswer = !working && answer && answerStep ? answerStep(answer) : null;
   return (
     <LastRow last={last}
-      now={working ? <WorkingLine working={working} open={shown === 'output'} controls={outputId} onPress={(press) => held(press, () => toggle('output'))} />
+      now={working ? <WorkingLine working={working} open={shown === 'output'} controls={outputId} onPress={() => toggle('output')} />
         : failure?.cause === 'STOPPED' ? <Text block tone="quiet">Stopped</Text>
           : words ? <><Failed live={last}>{words.words}</Failed>{step && last ? <Button onPress={step.act}>{step.label}</Button> : null}</> : null}
       acts={answer && !working ? <IconButton copies={answer} label="Copy the answer" /> : null}
@@ -245,10 +245,11 @@ export function Failed({ live, children }: { live?: boolean; children: string })
   return <Line><StatusGlyph kind="blocked" /><Text block live={live ? 'now' : undefined}>{children}</Text></Line>;
 }
 
-function WorkingLine({ working, open, controls, onPress }: { working: ChatWorking; open: boolean; controls: string; onPress(press: HTMLElement): void }) {
+/** What happens now. It stands last, so a reader at the end stays there as its output opens and is written. */
+function WorkingLine({ working, open, controls, onPress }: { working: ChatWorking; open: boolean; controls: string; onPress(): void }) {
   const words = useRef<HTMLSpanElement>(null);
   const clock = useClock(working.since);
-  return <OpenLine live lead={<Mark work={working.state} words={words as RefObject<HTMLElement | null>} />} wordsRef={words} end={clock} open={open} controls={controls} onPress={(event) => onPress(event.currentTarget)}>{working.words}</OpenLine>;
+  return <OpenLine live lead={<Mark work={working.state} words={words as RefObject<HTMLElement | null>} />} wordsRef={words} end={clock} open={open} controls={controls} onPress={onPress}>{working.words}</OpenLine>;
 }
 
 export function AsideNote({ count, version }: { count: number; version: string }) {

@@ -8,19 +8,20 @@ describe('projectAppUpdateEventForClient', () => {
     at: '2026-07-26T00:00:00.000Z'
   };
 
-  it('removes provider output other than the agent\'s message from the Electron/browser event projection', () => {
+  it('removes provider output that no page shows from the Electron/browser event projection', () => {
     const projected = projectAppUpdateEventForClient({
       ...common,
       type: 'run.output',
       runId: 'run-1',
-      payload: { kind: 'OTHER', itemId: 'command-1', text: 'x'.repeat(1024 * 1024) }
+      payload: { kind: 'OTHER', itemId: 'reasoning-1', text: 'x'.repeat(1024 * 1024) }
     });
 
     expect(projected.payload).toBeNull();
     expect(Buffer.byteLength(JSON.stringify(projected), 'utf8')).toBeLessThan(512);
-    // The agent's words reach the open turn as they stream.
-    const message = { kind: 'MESSAGE', itemId: 'message-1', text: 'Hello' };
-    expect(projectAppUpdateEventForClient({ ...common, type: 'run.output', runId: 'run-1', payload: message }).payload).toEqual(message);
+    // The agent's words and its command's output reach the open turn as they stream.
+    for (const shown of [{ kind: 'MESSAGE', itemId: 'message-1', text: 'Hello' }, { kind: 'COMMAND', itemId: 'command-1', text: '12 passed' }]) {
+      expect(projectAppUpdateEventForClient({ ...common, type: 'run.output', runId: 'run-1', payload: shown }).payload).toEqual(shown);
+    }
   });
 
   it('retains payloads consumed directly by renderer workflows, and sends a proposal\'s change as an invalidation', () => {

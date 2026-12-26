@@ -142,8 +142,9 @@ The adapter must:
   and stops the process before any storage wait;
 - avoid copying MCP environment values into stored App Server argv records when
   building those runtime config overrides;
-- opt out of high-volume provider delta notifications that Task Monki does not
-  use as verified evidence;
+- opt out of the parts of items that nothing shows (reasoning, plan text, diffs,
+  file changes, tool progress). It takes the words of an answer and the output of
+  a command, which a chat shows as they come;
 - discover account, models, supported reasoning efforts, and settings;
 - create, attach, and read provider sessions;
 - map native thread fork only through the optional session-fork operation;
@@ -636,6 +637,21 @@ are reused after reconciliation; there is no disposable run-specific
 attachment copy. If the provider cannot confirm a terminal event, record the
 ambiguity and reconcile locally when the evidence proves the run is no longer
 active.
+
+The parts of an answer and of a command's output (`item/agentMessage/delta`,
+`item/commandExecution/outputDelta`) are for the screen only. The RPC client passes
+them on without a journal record, and `CodexLiveParts`
+(`src/core/agent/codex/liveParts.ts`) gathers them, so the adapter reads the run
+and sends a `run.output` event at most once in 50 ms, however long the turn is. Of a
+command that writes faster, only the newest output is shown. `LiveRedaction` redacts
+the text as it comes: a word is shown once it ended, a named value (`TOKEN=…`)
+once its line ended. A part is shown nowhere if its run is not under way or is
+being stopped, if another connection runs it, or if its thread is not the run's.
+
+The completed item is the record of the same text and replaces what was shown,
+also after a reconnect in the middle of it. Codex never completes a message that a
+stop, a failure, or a lost connection cut off. Before such a turn ends, the message's
+stored item gets the words that were shown, in one write.
 
 Inbound notifications follow the same no-resend rule. After the RPC client has
 journaled a notification, the adapter serializes its normalized storage writes
