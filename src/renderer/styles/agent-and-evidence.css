@@ -96,14 +96,6 @@
   border-radius: var(--r-md);
 }
 
-.settings-table::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
 .settings-table__row {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);

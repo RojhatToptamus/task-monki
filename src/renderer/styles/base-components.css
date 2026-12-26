@@ -251,7 +251,6 @@ svg.tm-icon [data-solid] {
 /* Card primitive */
 
 .card {
-  border: 1px solid;
   border-radius: var(--r-md);
   padding: 16px;
 }
@@ -417,7 +416,6 @@ svg.tm-icon [data-solid] {
    edge drawn over the rows, 12px corners, no fill, hair dividers, a 36px
    header in muted ink and 48px rows that fill on hover. */
 .tm-table { position: relative; border-radius: var(--r-md); }
-.tm-table::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .tm-table table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: auto; font-size: var(--t-body); }
 .tm-table th { height: var(--h-row); padding: 0 12px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); text-align: left; white-space: nowrap; }
 .tm-table th:first-child,

@@ -31,8 +31,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .primary-button:not(:disabled, [aria-disabled='true']):hover { background-color: var(--primary-hover); }
 /* Ink cannot take the shared ink overlay, so it presses with a fill of its own. */
 .primary-button:not(:disabled, [aria-disabled='true']):active { background-color: var(--primary-press); background-image: none; }
-.outline-button { background: var(--card); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); }
-.outline-button:not(:disabled):hover { background-color: var(--overlay); }
+.outline-button { color: var(--text); }
 .danger-button { background: var(--blocked-bg); color: var(--blocked-ink); }
 .danger-button:not(:disabled):hover { background-color: var(--blocked-bg-hover); }
 .ghost-button { background: none; color: var(--text-soft); }
@@ -204,16 +203,16 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .tm-menu-anchor { position: fixed; width: 0; height: 0; pointer-events: none; }
 
 /* A switch. The knob is something that moves on screen (DESIGN.md 12). */
-.tm-switch { position: relative; flex: none; width: 38px; height: var(--h-toolbar); padding: 0; border-radius: var(--r-sm); background: none; }
+.tm-switch { position: relative; flex: none; width: 38px; height: var(--h-toolbar); margin: 0 -4px; padding: 0; border-radius: var(--r-sm); background: none; }
 .tm-switch::before { position: absolute; inset: 5px 4px; border-radius: var(--r-pill); background: var(--field); box-shadow: inset 0 0 0 1px var(--control-edge); content: ''; transition: background-color var(--motion-move) var(--ease-in-out); }
-.tm-switch::after { position: absolute; top: 7px; left: 6px; width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-card); content: ''; transition: transform var(--motion-move) var(--ease-in-out), background-color var(--motion-move) var(--ease-in-out); }
+.tm-switch::after { position: absolute; top: 7px; left: 6px; width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--overlay); box-shadow: var(--shadow-control); content: ''; transition: transform var(--motion-move) var(--ease-in-out), background-color var(--motion-move) var(--ease-in-out); }
 .tm-switch[aria-checked='true']::before { background: var(--accent); box-shadow: none; }
 .tm-switch[aria-checked='true']::after { background: var(--control-knob-on); transform: translateX(12px); }
 .tm-switch:disabled::before { background: var(--field-disabled); box-shadow: inset 0 0 0 1px var(--control-edge); }
 .tm-switch:disabled::after { background: var(--overlay); }
 
 /* The native check and choice of one, in the app's own shape. An input hidden behind a row's own mark is left alone. */
-input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden) { appearance: none; position: relative; flex: none; width: 16px; height: 16px; margin: 0; border-radius: var(--r-2xs); background-color: var(--field); box-shadow: inset 0 0 0 1px var(--control-edge); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+input:is([type='checkbox'], [type='radio']):not(.tm-visually-hidden) { appearance: none; position: relative; flex: none; width: 16px; height: 16px; margin: 0; border-radius: var(--r-2xs); background-color: var(--control); box-shadow: inset 0 0 0 1px var(--control-edge); transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
 input[type='radio']:not(.tm-visually-hidden) { width: 14px; height: 14px; border-radius: var(--r-pill); background: none; box-shadow: inset 0 0 0 1.25px var(--control-edge); }
 input[type='radio']:not(.tm-visually-hidden):checked { box-shadow: inset 0 0 0 4px var(--text); }
 input[type='checkbox']:not(.tm-visually-hidden):checked { background-color: var(--accent); box-shadow: none; }

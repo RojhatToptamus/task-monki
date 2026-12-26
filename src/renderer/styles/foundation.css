@@ -56,6 +56,8 @@
   --w-read: 640px;
   /* A person's words stand on this ground: a step from the sheet in both modes. */
   --bubble: var(--field);
+  /* A dialog is white in light mode, like an object. In dark mode a lighter one would be the brightest thing on screen. */
+  --dialog: var(--card);
   /* A skeleton's text bones come in three lengths. */
   --w-bone-short: 6em;
   --w-bone-medium: 14em;
@@ -119,6 +121,7 @@
 :root[data-mode='dark'] {
   color-scheme: dark;
   --bubble: var(--card);
+  --dialog: var(--surface);
 }
 
 * {
@@ -313,6 +316,7 @@ summary,
 
 .app-shell :where(.outline-button, .danger-button):disabled {
   background: var(--field-disabled);
+  box-shadow: inset 0 0 0 1px var(--field-edge);
   color: var(--text-disabled);
 }
 
@@ -411,11 +415,6 @@ summary,
 ):focus {
   outline: 0;
   box-shadow: var(--focus-halo);
-}
-
-/* Controls that rest on a rim keep it under the halo. */
-.app-shell[data-input-modality='keyboard'] :where(.outline-button):focus {
-  box-shadow: inset 0 0 0 1px var(--field-edge), var(--focus-halo);
 }
 
 @media (forced-colors: active) {
