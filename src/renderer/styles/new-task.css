@@ -91,7 +91,6 @@
   scrollbar-gutter: stable;
   border: 0;
   border-radius: var(--r-sm);
-  background: var(--field);
 }
 
 /* A two-line row (DESIGN.md 9.1): 48 tall, the mark 12px from its words. */
@@ -190,14 +189,6 @@
 .field__prompt-shell--dragging {
   background: var(--field-focus);
   box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-/* Refining in progress: the surface says it is busy and the text stays
-   readable, with no veil over it. */
-/* In a form the composer is one more field, filled and focused like the inputs
-   beside it. */
-.field--prompt .tm-composer {
-  background: var(--field);
 }
 
 .field--prompt .tm-composer:has(textarea:focus) {
@@ -307,9 +298,6 @@
 .task-attachment__picture > :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; }
 
 .task-attachment__remove { position: absolute; top: 2px; right: 2px; }
-.task-attachment[data-picture] > .task-attachment__remove,
-.task-attachment[data-picture] > .task-attachment__remove:not(:disabled):hover { background-color: var(--card); }
-.task-attachment[data-picture] > .task-attachment__remove:not(:disabled):hover { background-color: var(--overlay); }
 
 /* 8px inside the composer's 12px corner, so its own corner is 4px. */
 .task-attachment-drop {
@@ -320,9 +308,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px dashed var(--edge);
+  border: 1px dashed;
   border-radius: var(--r-2xs);
-  background: var(--surface);
   color: var(--text-soft);
   font-size: var(--t-help);
   font-weight: var(--w-medium);
@@ -335,7 +322,6 @@
   margin-top: 12px;
   border: 0;
   border-radius: var(--r-md);
-  background: var(--panel);
   padding: 12px;
 }
 
@@ -408,7 +394,7 @@
 }
 
 .import-work__commit { font-family: var(--font-mono); }
-.import-work__preview { border-radius: var(--r-sm); background: var(--well); font-size: var(--t-help); }
+.import-work__preview { border-radius: var(--r-sm); font-size: var(--t-help); }
 .import-work__preview-summary { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--text-soft); }
 .import-work__preview-summary > div { flex: 1; min-width: 0; }
 .import-work__preview-summary p { margin: 0 0 2px; overflow-wrap: anywhere; }
@@ -424,7 +410,7 @@
 .import-work__diffstat span:last-child { color: var(--blocked-ink); }
 .import-work__changes p { margin: 0; color: var(--muted); }
 /* Not code, so not a well: a recessed group on the panel plane. */
-.import-work__existing { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-md); background: var(--panel); }
+.import-work__existing { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-md); }
 .import-work__existing-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--t-help); }
 .import-work__existing strong { font-size: var(--t-heading); }
 .import-work__existing code { overflow-wrap: anywhere; font-size: var(--t-meta); color: var(--muted); }

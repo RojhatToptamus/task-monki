@@ -102,7 +102,7 @@ small.tm-field-error[role] { color: var(--blocked-ink); font-size: var(--t-help)
 .tm-disclosure__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 6px; }
 .tm-disclosure__body > :is(p, dl) { margin: 0; }
 /* What a program wrote (DESIGN.md §10, wells). */
-.tm-disclosure__body > pre { max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: var(--r-sm); background: var(--well); color: var(--text-soft); font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.tm-disclosure__body > pre { max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: var(--r-sm); color: var(--text-soft); font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 
 /* A row of a framed list: its name and a line under it, and at its end a value, a control or the chevron
    that opens it. One height for one line, two lines or a control. */

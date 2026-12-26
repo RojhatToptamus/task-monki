@@ -2,7 +2,6 @@
 @import './styles/foundation.css';
 @import './styles/base-components.css';
 @import './styles/controls.css';
-@import './styles/surfaces.css';
 @import './styles/parts.css';
 @import './styles/messages.css';
 @import './styles/chat.css';
@@ -19,3 +18,4 @@
 @import './styles/preview-logs.css';
 @import './styles/previews.css';
 @import './styles/team.css';
+@import './styles/surfaces.css';

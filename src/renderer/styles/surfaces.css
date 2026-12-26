@@ -1,17 +1,204 @@
-/* What a thing stands on (DESIGN.md §7): its ground, its edge and its shadow, by its kind. A part says
-   here which kind it is, and no other stylesheet gives one a ground, an edge or a shadow. */
+/* What a thing stands on (DESIGN.md §7): its ground, its edge and its shadow, by its kind. Every part
+   and every page says here which kind it is, and no other stylesheet gives one a ground, an edge or a
+   shadow. Shared controls own theirs (controls.css), and so does what answers the pointer. This file
+   comes last, so it has the word over a page's own rule. */
 
-/* Takes a choice. */
-.segmented { background: var(--field); }
-/* The one that is chosen on it. */
-.segmented__btn[aria-pressed='true']:where(:not(:disabled)) { background: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
+/* The window, which the page lies on. */
+.app-shell,
+.tm-app,
+.tm-titlebar,
+.tm-rail,
+.tm-theme-preview__window { background-color: var(--ground); }
+
+/* The page, and what covers what scrolls under it. */
+.tm-canvas__content > :not(.tm-rail),
+.tm-main,
+.tm-detail,
+.tm-detail__chrome,
+.tm-detail__nav,
+.tm-designs-main,
+.tm-design-canvas,
+.tm-design-canvas__toolbar,
+.tm-design-canvas__revision-actions,
+.tm-design-canvas__native-host,
+.tm-design-canvas__frame,
+.tm-preview-head,
+.tm-review-file__head,
+.tm-review__request,
+.tm-review-guide__line,
+.tm-theme-preview__sheet { background-color: var(--surface); }
+
+/* Beside or below the page: a list, a panel, a record, what is set aside. */
+.tm-settings__nav,
+.tm-review__rail,
+.tm-design-files,
+.tm-side-conversation,
+.tm-design-canvas__stage,
+.tm-osection--inset,
+.tm-workpanels > .tm-prstatus,
+.tm-workpanels > .tm-reviewcard,
+.tm-review-gap,
+.tm-review-thread--earlier,
+.tm-review-thread--folded,
+.interaction-answer,
+.field__proposal,
+.import-work__existing { background-color: var(--panel); }
+.task-attachment-drop { border-color: var(--edge); background-color: var(--surface); }
+.tm-side-conversation { box-shadow: inset 1px 0 0 var(--edge); }
+
+/* Rests on the page: an object of its own. */
+.tm-card,
+.tm-slot,
+.tm-plan-card,
+.tm-decision,
+.tm-theme-preview__card { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-card); }
+.card { border-color: var(--edge-raised); background-color: var(--card); box-shadow: var(--shadow-card); }
+.tm-design-canvas__viewport { border-color: var(--edge-raised); background-color: var(--card); box-shadow: var(--shadow-panel); }
+.tm-chat-request,
+.tm-review-line__comment { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
+.tm-review-thread:not(.tm-review-thread--earlier, .tm-review-thread--folded),
+.tm-review-comment,
+.tm-review-comment-composer,
+.tm-drivebar { background-color: var(--card); }
+
+.tm-card:hover { background-color: var(--card-hover); }
+
+/* Rests on the page: a framed list. It has an edge and no ground. */
+.tm-settings__list,
+.tm-table::after,
+.settings-table::after,
+.tm-inbox__list::after,
+.tm-repository-setup__facts,
+.tm-theme-preview__window { box-shadow: inset 0 0 0 1px var(--edge-raised); }
+.tm-review-general,
+.tm-review-file { border-color: var(--edge-raised); }
+
+/* What a program wrote, or a string to copy. */
+.tm-chat-output,
+.tm-chat-live,
+.tm-chat-file,
+.tm-chat-request pre,
+.tm-message-markdown code,
+.tm-message-markdown pre,
+.tm-message-markdown__code,
+.tm-message-markdown__copy,
+.tm-disclosure__body > pre,
+.tm-review-guide__explanation code,
+.tm-review-guide__summary code,
+.tm-review-guide__fact-text code,
+.tm-review-guide__map-lead code,
+.tm-suggestion__lines,
+.tm-slot__subject,
+.tm-command,
+.tm-prstep__log,
+.tm-preview-diff,
+.tm-preview-log-surface,
+.tm-preview-excerpt pre,
+.tm-preview-agent__proposal,
+.import-work__preview,
+.tm-pointed__well,
+.tm-team-settings__code,
+.tm-team-registration__well,
+.tm-repository-setup__well,
+.provider-activity-section,
+.provider-item,
+.tm-diffline__num { background-color: var(--well); }
+
+/* Somebody's words, repeated. */
+.tm-message-markdown blockquote,
+.tm-chat-from,
+.tm-slot__quote,
+.tm-oresult__report blockquote,
+.tm-review-brief__quote,
+.tm-review-answer__quote,
+.tm-review-guide__summary,
+.tm-thread__reply { box-shadow: inset 2px 0 0 var(--edge-raised); }
+
+/* Takes words, or a choice. */
+.segmented,
+.provider-native-controls select,
+.interaction-question textarea.interaction-question__input,
+.field--prompt .tm-composer,
+.tm-chat-stack:has(> .tm-chat-tray:not(:empty)),
+.tm-chats__rename,
+.tm-chats__name,
+.tm-review-thread__dismiss input,
+.tm-review-thread__reply-input,
+.tm-review__note textarea,
+.tm-reply textarea,
+.tm-repository-picker__list,
+.tm-board-editor__option { background-color: var(--field); }
+.tm-chat-field { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
+.tm-chat-field[data-dragging] { background-color: var(--overlay); }
+.tm-composer,
+.tm-theme-preview__composer { background-color: var(--card); }
+.tm-design-reference-add { border-color: var(--edge); }
+
+.tm-chat-request__acts > input,
+.tm-chat-request__other { background-color: var(--well); box-shadow: inset 0 0 0 1px var(--edge); }
+
+/* The one that is chosen among others. */
+.tm-settings__nav-item--active,
+.tm-settings__nav-item--active:hover,
+.tm-theme-preview__rail-item--active,
+.tm-review__feedback[aria-current],
+.tm-design-reference-row--selected,
+.tm-design-canvas__versions [aria-current='true'],
+.tm-review-files__sel,
+.tm-preview-stream mark,
+.tm-review-guide .tm-diffline[data-marked] .tm-diffline__num,
+.tm-diffline--annotated.tm-diffline--selected .tm-diffline__num { background-color: var(--sel); }
+.tm-rail__item--active,
+.tm-rail__item--active:hover,
+.tm-chats__row[aria-current]:where(:not([aria-pressed='true'])),
+.tm-chats__item:hover > .tm-chats__row[aria-current]:where(:not([aria-pressed='true'])) { background-color: var(--card); }
+.segmented__btn[aria-pressed='true']:where(:not(:disabled)) { background-color: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised); }
 .app-shell[data-input-modality='keyboard'] .segmented__btn[aria-pressed='true']:focus { box-shadow: inset 0 0 0 1px var(--edge-raised), var(--focus-halo); }
 
-/* Lies over what is there: a menu, a search. */
+/* A small mark: a state, a name, a picture's place, a line that is no code. */
+.status-pill,
+.tm-avatar,
+.tm-attention-tile,
+.tm-design-reference-row__preview,
+.provider-files details,
+.tm-diffhunk,
+.tm-diffline--hunk,
+.tm-diffline--hunk code,
+.tm-diffline--meta,
+.tm-diffline--meta code,
+.tm-diffline--meta .tm-diffline__num { background-color: var(--field); }
+.status-pill--success { background-color: var(--verified-bg); }
+.status-pill--action,
+.tm-attention-tile[data-tone='warning'] { background-color: var(--waiting-bg); }
+.status-pill--error,
+.tm-attention-tile[data-tone='error'] { background-color: var(--blocked-bg); }
+.status-pill--info { background-color: var(--accent-soft); }
+.tm-review-thread__avatar,
+.tm-panel-resize:hover::before,
+.app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus::before { background-color: var(--edge); }
+/* A dot is cut out of what it stands on. */
+.tm-rail__dot { box-shadow: 0 0 0 2px var(--ground); }
+.tm-rail__item--active .tm-rail__dot { box-shadow: 0 0 0 2px var(--card); }
+.tm-detail__assistant-dot { box-shadow: 0 0 0 2px var(--surface); }
+
+/* Lies over what is there: a menu, a search, a word about a control, a toast, a panel over the page. */
 .tm-menu,
-.tm-dialog[data-width='find'] { background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); }
+.tm-dialog[data-width='find'],
+.tm-tooltip,
+.tm-notifier__item,
+.tm-review-sheet,
+.tm-chat-find,
+.tm-chat-latest,
+.tm-preview-follow,
+.tm-canvas__content > .tm-chats__rail.tm-chats__rail[data-floating] { background-color: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); }
+.tm-side-sheet--floating { background-color: var(--surface); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); }
+
+/* On a picture. */
+.task-attachment[data-picture] > .task-attachment__remove { background-color: var(--card); }
+.tm-preview-follow:not(:disabled):hover,
+.task-attachment[data-picture] > .task-attachment__remove:not(:disabled):hover { background-color: var(--overlay); }
 
 /* A sheet over the dimmed app. */
-.tm-dialog:not([data-width='find']) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-modal); }
-.tm-modal__scrim { background: var(--scrim); }
-@media (prefers-reduced-transparency: reduce) { .tm-modal__scrim { background: var(--ground); } }
+.tm-dialog:not([data-width='find']) { background-color: var(--surface); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-modal); }
+.tm-modal__scrim { background-color: var(--scrim); }
+@media (prefers-reduced-transparency: reduce) { .tm-modal__scrim { background-color: var(--ground); } }

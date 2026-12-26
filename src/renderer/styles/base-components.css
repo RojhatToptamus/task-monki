@@ -4,7 +4,6 @@
   display: flex;
   height: 100vh;
   overflow: hidden;
-  background: var(--ground);
   color: var(--text);
 }
 
@@ -19,7 +18,6 @@
   padding: 0 8px;
   border: 0;
   border-radius: var(--r-xs);
-  background: var(--field);
   color: var(--muted);
   font-size: var(--t-meta);
   font-weight: var(--w-medium);
@@ -36,7 +34,6 @@
   width: var(--h-mark);
   height: var(--h-mark);
   border-radius: var(--r-pill);
-  background: var(--field);
   color: var(--muted);
   font-size: var(--t-meta);
   font-weight: var(--w-medium);
@@ -160,22 +157,18 @@ svg.tm-icon [data-solid] {
 }
 
 .status-pill--success {
-  background: var(--verified-bg);
   color: var(--verified-ink);
 }
 
 .status-pill--action {
-  background: var(--waiting-bg);
   color: var(--waiting-ink);
 }
 
 .status-pill--error {
-  background: var(--blocked-bg);
   color: var(--blocked-ink);
 }
 
 .status-pill--info {
-  background: var(--accent-soft);
   color: var(--accent-ink);
 }
 
@@ -211,11 +204,6 @@ svg.tm-icon [data-solid] {
   width: 1px;
   height: 100%;
   background: var(--hair);
-}
-
-.tm-panel-resize:hover::before,
-.app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus::before {
-  background: var(--edge);
 }
 
 .app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus span {
@@ -263,10 +251,8 @@ svg.tm-icon [data-solid] {
 /* Card primitive */
 
 .card {
-  border: 1px solid var(--edge-raised);
+  border: 1px solid;
   border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: var(--shadow-card);
   padding: 16px;
 }
 
@@ -284,7 +270,7 @@ svg.tm-icon [data-solid] {
   color: var(--waiting-ink);
 }
 
-.interaction-answer { min-width: 0; padding: 12px; border-radius: var(--r-sm); background: var(--panel); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.interaction-answer { min-width: 0; padding: 12px; border-radius: var(--r-sm); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .interaction-answer dl { display: grid; gap: 12px; margin: 0; }
 .interaction-answer dl > div + div { padding-top: 12px; border-top: 1px solid var(--hair); }
 .interaction-answer dt { color: var(--muted); }
@@ -318,7 +304,6 @@ svg.tm-icon [data-solid] {
   field-sizing: content;
   border: 0;
   border-radius: var(--r-sm);
-  background: var(--field);
   box-shadow: inset 0 0 0 1px var(--field-edge);
   color: var(--text);
   font: var(--t-body)/1.5 var(--font-ui);
@@ -340,7 +325,6 @@ svg.tm-icon [data-solid] {
   min-width: 0;
   border: 0;
   border-radius: var(--r-md);
-  background: var(--card);
   box-shadow: inset 0 0 0 1px var(--field-edge);
 }
 
@@ -425,7 +409,7 @@ svg.tm-icon [data-solid] {
 /* Tooltip: the one surface on the overlay plane besides toasts (DESIGN.md
    A.3). It scales in from the trigger after the delay and appears instantly
    while the pointer moves between neighbours. */
-.tm-tooltip { z-index: var(--layer-tooltip); display: inline-flex; align-items: center; gap: 8px; max-width: 280px; padding: 5px 8px; border-radius: var(--r-xs); background: var(--overlay); color: var(--text); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); font-size: var(--t-help); font-weight: var(--w-medium); line-height: 1.35; transform-origin: var(--radix-tooltip-content-transform-origin); user-select: none; }
+.tm-tooltip { z-index: var(--layer-tooltip); display: inline-flex; align-items: center; gap: 8px; max-width: 280px; padding: 5px 8px; border-radius: var(--r-xs); color: var(--text); font-size: var(--t-help); font-weight: var(--w-medium); line-height: 1.35; transform-origin: var(--radix-tooltip-content-transform-origin); user-select: none; }
 .tm-tooltip[data-state='delayed-open'] { animation: tm-tooltip-in var(--motion-fast) var(--ease-out); }
 @keyframes tm-tooltip-in { from { opacity: 0; transform: scale(0.97); } }
 
@@ -433,7 +417,7 @@ svg.tm-icon [data-solid] {
    edge drawn over the rows, 12px corners, no fill, hair dividers, a 36px
    header in muted ink and 48px rows that fill on hover. */
 .tm-table { position: relative; border-radius: var(--r-md); }
-.tm-table::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--edge-raised); pointer-events: none; }
+.tm-table::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .tm-table table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: auto; font-size: var(--t-body); }
 .tm-table th { height: var(--h-row); padding: 0 12px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); text-align: left; white-space: nowrap; }
 .tm-table th:first-child,

@@ -17,7 +17,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface);
 }
 
 /* What only a Design has in the window's bar, after its name. */
@@ -75,7 +74,6 @@
   gap: 8px;
   padding: 0 8px;
   border-bottom: 1px solid var(--hair);
-  background: var(--surface);
   overflow: hidden;
 }
 
@@ -89,7 +87,6 @@
   flex-direction: column;
   overflow: hidden;
   border-left: 1px solid var(--hair);
-  background: var(--panel);
 }
 
 .tm-design-files__body {
@@ -116,7 +113,7 @@
    files are dragged over it, it takes the drop treatment the composer uses:
    the focus fill and an accent line. */
 .tm-design-reference-add {
-  border: 1px dashed var(--edge);
+  border: 1px dashed;
   border-radius: var(--r-sm);
   transition:
     background-color var(--motion-fast) var(--ease-out),
@@ -183,10 +180,6 @@
   background-color: var(--hover);
 }
 
-.tm-design-reference-row--selected {
-  background-color: var(--sel);
-}
-
 .tm-design-reference-row > label,
 .tm-design-reference-row--inactive {
   min-width: 0;
@@ -209,7 +202,6 @@
   place-items: center;
   border: 0;
   border-radius: var(--r-2xs);
-  background: var(--field);
   color: var(--muted);
 }
 
@@ -306,7 +298,6 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
 }
 
 /* A 40px bar under the toolbar while a version other than the latest is shown. */
@@ -320,7 +311,6 @@
   padding: 6px 8px 6px 16px;
   overflow: hidden;
   border-bottom: 1px solid var(--hair);
-  background: var(--surface);
 }
 
 .tm-design-canvas__revision-actions > span {
@@ -373,7 +363,6 @@
 }
 
 .tm-design-canvas__versions [aria-current='true'] {
-  background-color: var(--sel);
   color: var(--text);
 }
 
@@ -407,7 +396,6 @@
   align-items: stretch;
   overflow: auto;
   padding: 16px;
-  background: var(--panel);
   scrollbar-gutter: stable both-edges;
 }
 
@@ -418,10 +406,8 @@
   min-width: 280px;
   min-height: 100%;
   overflow: hidden;
-  border: 1px solid var(--edge-raised);
+  border: 1px solid;
   border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: var(--shadow-panel);
 }
 
 .tm-design-canvas__viewport[data-device='tablet'] {
@@ -435,7 +421,6 @@
 .tm-design-canvas__native-host {
   position: absolute;
   inset: 0;
-  background: var(--surface);
 }
 
 /* The last picture of the canvas, exactly where the canvas was. */
@@ -447,7 +432,6 @@
   width: 100%;
   height: 100%;
   border: 0;
-  background: var(--surface);
 }
 
 .tm-design-canvas__placeholder {

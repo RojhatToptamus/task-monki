@@ -37,7 +37,7 @@
 .tm-review-guide__more-words { margin-top: 2px; color: var(--accent-ink); font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-ui); }
 .tm-review-guide__more-words:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* Code in the walkthrough's words, as in a message. */
-:is(.tm-review-guide__explanation, .tm-review-guide__summary, .tm-review-guide__fact-text, .tm-review-guide__map-lead) code { padding: 2px 4px; border-radius: var(--r-2xs); background: var(--well); color: var(--text-soft); font-family: var(--font-mono); font-size: var(--t-help); }
+:is(.tm-review-guide__explanation, .tm-review-guide__summary, .tm-review-guide__fact-text, .tm-review-guide__map-lead) code { padding: 2px 4px; border-radius: var(--r-2xs); color: var(--text-soft); font-family: var(--font-mono); font-size: var(--t-help); }
 
 /* A term: a phrase tied to the lines that implement it, underlined at rest.
    Its lines light while it is under the pointer or the keys; once it moves
@@ -47,7 +47,7 @@
 .app-shell[data-input-modality='keyboard'] .tm-review-guide__term:focus { box-shadow: var(--focus-halo); }
 .tm-review-guide .tm-diffline { transition: box-shadow var(--motion-fast) var(--ease-out); }
 .tm-review-guide .tm-diffline[data-lit] { box-shadow: inset 0 0 0 999px var(--hover); }
-.tm-review-guide .tm-diffline[data-marked] .tm-diffline__num { background-color: var(--sel); color: var(--accent-ink); }
+.tm-review-guide .tm-diffline[data-marked] .tm-diffline__num { color: var(--accent-ink); }
 
 /* What deserves attention: a fact, then where it lands; each moves the code there. */
 .tm-review-guide__attention { margin-top: 16px; }
@@ -68,7 +68,7 @@
 .tm-review-guide__byline { display: flex; align-items: center; gap: 8px; min-height: var(--lh-body); margin: 0; color: var(--muted); font-size: var(--t-help); }
 .tm-review-guide__byline > svg { flex: 0 0 auto; color: var(--text-soft); }
 .tm-review-guide__byline b { color: var(--text-soft); font-weight: var(--w-medium); }
-.tm-review-guide__summary { margin: 10px 0 0; padding-left: 12px; box-shadow: inset 2px 0 0 var(--edge-raised); color: var(--text); font-size: var(--t-body); line-height: var(--lh-prose); }
+.tm-review-guide__summary { margin: 10px 0 0; padding-left: 12px; color: var(--text); font-size: var(--t-body); line-height: var(--lh-prose); }
 .tm-review-guide__summary + .tm-review-guide__explanation { margin-top: 12px; }
 .tm-review-guide__map-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-body); }
 .tm-review-guide__map-viewed { font-weight: var(--w-regular); }
@@ -115,7 +115,7 @@
 /* Stacked, a stage's line: it takes no room in the flow and shows, 6px up as it
    fades in, once the stage's block has scrolled away. */
 .tm-review-guide__line-anchor { display: none; position: sticky; top: 0; z-index: var(--layer-sticky); height: 0; }
-.tm-review-guide__line { position: absolute; top: 0; right: -24px; left: -24px; display: flex; align-items: center; gap: 12px; height: var(--h-row-dense); padding: 0 24px; background: var(--surface); box-shadow: inset 0 -1px var(--hair); color: var(--muted); font-size: var(--t-help); white-space: nowrap; opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.tm-review-guide__line { position: absolute; top: 0; right: -24px; left: -24px; display: flex; align-items: center; gap: 12px; height: var(--h-row-dense); padding: 0 24px; box-shadow: inset 0 -1px var(--hair); color: var(--muted); font-size: var(--t-help); white-space: nowrap; opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
 .tm-review-guide__line[data-shown] { opacity: 1; transform: none; transition-duration: var(--motion-standard); }
 .tm-review-guide__line-title { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text); font-weight: var(--w-medium); text-overflow: ellipsis; }
 .tm-review-guide__line-place { flex: 0 0 auto; font-variant-numeric: tabular-nums; }

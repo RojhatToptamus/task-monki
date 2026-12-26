@@ -514,15 +514,14 @@ announces itself with a border.
 | `--field` | inputs, secondary buttons | control plane |
 | `--bubble` | the person's messages in a chat: `--field` in light, `--card` in dark | |
 | `--sel` | selected row, active tab | |
-| `--card` | a raised unit on the sheet; composers, menus and popovers | |
-| `--overlay` | tooltips and toasts only | top |
+| `--card` | a raised unit on the sheet; composers | |
+| `--overlay` | what floats: a menu, a search, a tooltip, a toast, a control over a scrolling page | top |
 
-**A floating layer is lifted by its edge and shadow, not by a brighter fill.**
-A modal is the surface plane with the `--edge` ring, `--shadow-modal` and the
-scrim behind it; a menu is the card plane with the `--edge` ring and
-`--shadow-pop`. Painting a modal with `--overlay` makes the largest layer the
-brightest object on screen, which is the opposite of focus. Overlay stays for
-the two smallest floating things, tooltips and toasts.
+**A floating layer is lifted by its edge and shadow first.** What floats over the page (a
+menu, a search, a tooltip, a toast) is one kind: the overlay plane with the `--edge-raised`
+ring and `--shadow-pop`. A modal is the surface plane with the `--edge` ring,
+`--shadow-modal` and the scrim behind it. Painting a modal with `--overlay` makes the largest
+layer the brightest object on screen, which is the opposite of focus.
 
 If a container needs a line to be legible against its host, the wrong plane was
 chosen. Add the line only after the plane has failed.
@@ -956,7 +955,7 @@ These are settled. Use the value, don't re-derive it.
 | Message field of a chat | one line at rest, grows with its text to 320 (40% of a low window) |
 | Menu | 240 wide, 288 for choices, 400 for commands and files, under a field as wide as the field, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
-| Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--card` with the `--edge` ring and `--shadow-pop` |
+| Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--overlay` with the `--edge-raised` ring and `--shadow-pop` |
 | Modal | 440 a question · 560 a form · 640 a form with writing or many rows · 880 a file, or New task expanded (remembered) |
 | Side panel | 380 docked, resizable 320–560; floats over the content below a 560px content floor |
 | Settings section list | 212 |
@@ -1035,8 +1034,8 @@ that draws a shared control.
 
 **One drawing of each part.** `parts.css` draws the shared parts of a page in the same
 way, each for one component. `surfaces.css` says what each thing stands on: its ground,
-its edge and its shadow, by its kind. A part has none of its own, so a theme changes
-one place.
+its edge and its shadow, by its kind. No other stylesheet names a plane, an edge or a
+shadow (`npm run check:themes`), so a theme changes one place.
 
 **Buttons: four looks on two heights, no fifth.** Primary (`--primary` fill, `--on-primary`
 ink; one per surface), secondary (`--card` fill with the `--field-edge` rim),
@@ -1188,8 +1187,8 @@ the `--edge-raised` ring drawn over the rows, `--r-md`, no fill of its own,
 `--hover` on hover, row actions in a menu revealed on hover and focus. Settings
 lists use the same container; a settings row is never a card.
 
-**Tooltips.** The `Tooltip` component (Radix) on `--overlay` with the `--edge`
-ring: 500ms before the first, instant between neighbours, the name and an
+**Tooltips.** The `Tooltip` component (Radix) in the float's frame
+(§7.2): 500ms before the first, instant between neighbours, the name and an
 optional shortcut, never information the decision needs.
 
 **Segmented vs menu.** Segmented for 2–4 options whose labels fit on one line at
@@ -1659,7 +1658,7 @@ correct answer far more often than a border is).
 | Card internal divider | — | `--hair` | — |
 | Settings panel / large settings group | — | `--edge-raised` ring, as `tm-table` | — |
 | Settings row separator | — | `--hair` | — |
-| Popover, dropdown, context menu | `--card` | `--edge` | `--shadow-pop` |
+| Popover, dropdown, context menu | `--overlay` | `--edge-raised` | `--shadow-pop` |
 | Menu item, hover | `--hover` | — | — |
 | Menu item, selected | `--sel` | — | — |
 | Menu separator | — | `--hair` | — |
@@ -1670,7 +1669,7 @@ correct answer far more often than a border is).
 | Section label | — | — | — (text `--muted`, `--t-help`/500) |
 | Side panel, docked | `--surface` (its own sheet) | `--hair` seam | — |
 | Side panel, floating | `--surface` | `--edge` | `--shadow-pop` |
-| Tooltip, toast | `--overlay` | `--edge` | `--shadow-pop` |
+| Tooltip, toast | `--overlay` | `--edge-raised` | `--shadow-pop` |
 | Table / comparable list | — | `--edge-raised` ring over the rows; `--hair` between rows | — |
 | Review thread (finding, discussion, the person's comment, the line composer) | `--card`, a band across the file | `--hair` seams where it meets code; the thread jumped to, or in focus: a 2px `--focus-ring` line down its left edge | — |
 | Review finding, earlier review | `--panel` band | `--hair` seams | — |

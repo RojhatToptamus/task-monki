@@ -22,7 +22,7 @@
 .tm-application-preview { --preview-head-top: 8px; --preview-statusrow: 44px; position: relative; display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; font-size: var(--t-body); }
 .tm-application-preview__main { position: relative; container: application-preview / inline-size; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 /* The top padding gives the status row's controls the same space above as below, before the sections. */
-.tm-preview-head { position: sticky; top: 0; z-index: var(--layer-sticky); padding: var(--preview-head-top) var(--tm-gutter) 0; background: var(--surface); box-shadow: inset 0 -1px 0 var(--hair); }
+.tm-preview-head { position: sticky; top: 0; z-index: var(--layer-sticky); padding: var(--preview-head-top) var(--tm-gutter) 0; box-shadow: inset 0 -1px 0 var(--hair); }
 .tm-preview-statusrow { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: var(--preview-statusrow); min-width: 0; }
 .tm-preview-statusrow__actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
 /* Why the steps wait, such as an offline runner: said once, before them. */
@@ -82,7 +82,7 @@
 
 /* A decision block: one reason for attention, its context and the next action, as an object on
    the tab's plane (DESIGN §2.6). Only a kind that needs attention takes a tone. */
-.tm-decision { display: grid; gap: 10px; min-width: 0; padding: 16px; border-radius: var(--r-md); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-card); }
+.tm-decision { display: grid; gap: 10px; min-width: 0; padding: 16px; border-radius: var(--r-md); }
 .tm-decision__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
 .tm-decision__kind { color: var(--text-soft); font-size: var(--t-help); font-weight: var(--w-medium); }
 .tm-decision__kind--error { color: var(--blocked-ink); }
@@ -115,7 +115,7 @@
 .tm-preview-excerpt { display: grid; gap: 4px; }
 .tm-preview-excerpt__bar { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--t-help); }
 .tm-preview-excerpt__bar > .ghost-button { margin-left: auto; }
-.tm-preview-excerpt pre { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--well); color: var(--text-soft); font: var(--t-help)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tm-preview-excerpt pre { margin: 0; padding: 10px 12px; border-radius: var(--r-sm); color: var(--text-soft); font: var(--t-help)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Activity: runs as rows, one per attempt: time, outcome and cause, Logs and As run. */
 .tm-preview-runs { display: grid; }
@@ -154,7 +154,7 @@
 /* Inline, the row or the progress line names what the form is for; the heading only names the form. */
 .tm-preview-secret-form > h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.tm-preview-agent__proposal { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--well); }
+.tm-preview-agent__proposal { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; padding: 10px 12px; border-radius: var(--r-sm); }
 .tm-preview-agent__proposal strong { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); }
 .tm-preview-agent__proposal span { color: var(--muted); font: var(--t-meta) var(--font-mono); }
 .tm-preview-agent__proposal .ghost-button { margin-left: auto; }

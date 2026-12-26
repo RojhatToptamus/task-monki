@@ -58,6 +58,10 @@ const draws = (shared, selector) => selector.split(/,(?![^(]*\))/).some((part) =
   return shared.test(subject.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, ''));
 });
 
+// What a thing stands on has one owner for the pages, and the shared controls own theirs.
+const SURFACE = /(?:^|;)\s*(?:background|border|box-shadow)[\w-]*\s*:[^;]*var\(--(?:ground|surface|panel|card|card-hover|overlay|well|field|sel|edge|edge-raised|scrim|shadow-\w+)\)/;
+const STANDS = ['surfaces.css', 'controls.css', 'foundation.css'];
+
 // Ratchets: counted, compared with the baseline, never allowed to grow.
 const ratchets = {
   'line-height-literal': { pattern: /line-height:\s*(?!\s)(?!var\(--lh-|1\s*[;}]|normal|inherit)[^;}]+|font:[^;{}]*var\(--t-[\w-]+\)\s*\/\s*(?!var\()[^;\s]+/g, message: 'literal line-height; use --lh-meta, --lh-ui, --lh-body, --lh-title or --lh-prose' },
@@ -81,6 +85,7 @@ for (const filename of readdirSync(stylesDirectory).filter((name) => name.endsWi
     const [selector, body] = [block[1], block[2]];
     const copy = drawn(filename, selector, body);
     if (copy) failures.push(`${filename}:${lineOf(block.index + selector.length)} draws a shared ${copy}; place it only (DESIGN.md §10): ${selector.trim().split('\n').pop()}`);
+    if (!STANDS.includes(filename) && SURFACE.test(body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} sets a ground, an edge or a shadow; say its kind in surfaces.css (DESIGN.md §7): ${selector.trim().split('\n').pop()}`);
     for (const { test, message } of blockRules) {
       if (test(selector, body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} ${message}: ${selector.trim().split('\n').pop()}`);
     }

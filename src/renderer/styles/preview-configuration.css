@@ -88,7 +88,7 @@ code.tm-preview-entry__name { flex: 0 1 auto; font-size: var(--t-help); }
   tab-size: 2;
   resize: vertical;
 }
-.tm-preview-diff { border-radius: var(--r-sm); background: var(--well); overflow: auto; max-height: 65vh; }
+.tm-preview-diff { border-radius: var(--r-sm); overflow: auto; max-height: 65vh; }
 
 @container application-preview (max-width: 760px) {
   .tm-preview-entry-editor__field { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }

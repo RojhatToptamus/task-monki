@@ -114,8 +114,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 
 .tm-picker { display: contents; }
 .tm-select { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--h-control); padding: 0 10px 0 12px; text-align: start; white-space: nowrap; }
-.tm-select[data-size='sm'],
-.tm-input--sm { height: var(--h-toolbar); padding-inline: 10px 8px; }
+.tm-select[data-size='sm'] { height: var(--h-toolbar); padding-inline: 10px 8px; }
 .tm-select[data-fills] { display: flex; width: 100%; }
 .tm-select[data-empty] { color: var(--muted); }
 .tm-select > svg { flex: none; margin-left: auto; color: var(--muted); }
