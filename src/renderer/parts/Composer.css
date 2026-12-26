@@ -52,4 +52,6 @@
 .tm-send[data-stops='true']:hover { background-color: var(--edge-raised); }
 .tm-send[data-stops='false']:not([aria-disabled]) { background-color: var(--primary); color: var(--on-primary); }
 .tm-send[data-stops='false']:not([aria-disabled]):hover { background-color: var(--primary-hover); }
+.tm-send:not([aria-disabled='true']):active { background-image: linear-gradient(var(--press), var(--press)); }
+.tm-send[data-stops='false']:not([aria-disabled]):active { background-color: var(--primary-press); }
 .tm-chat__dock:has(.tm-chat-request) .tm-send[data-stops='false']:not([aria-disabled]) { background-color: var(--edge-raised); color: var(--text); }

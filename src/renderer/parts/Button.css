@@ -52,11 +52,11 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .p-button { margin-block: var(--p-step-block, 0px); }
 .p-button[data-look='plain']:last-child { margin-inline-end: calc(-1 * var(--p-hang) * var(--p-step-hang)); }
 .p-button[data-look='plain'] { background-color: var(--p-step); box-shadow: var(--p-step-shadow); color: var(--p-step-ink); }
-.p-button[data-look='plain']:is(:hover, [aria-expanded='true']) { background-color: var(--p-step-hover); color: var(--p-step-ink-hover, var(--text)); }
+.p-button[data-look='plain']:is(:hover, [aria-expanded='true']):not(:disabled, [aria-disabled='true']) { background-color: var(--p-step-hover); color: var(--p-step-ink-hover, var(--text)); }
 .p-button[data-look='main'] { background-color: var(--primary); color: var(--on-primary); }
 .p-button[data-look='main']:hover { background-color: var(--primary-hover); }
 .p-button[data-look='danger'] { background-color: var(--blocked-bg); color: var(--blocked-ink); }
-.p-button[data-look='danger']:hover { background-color: var(--blocked-bg-hover); }
+.p-button[data-look='danger']:not(:disabled, [aria-disabled='true']):hover { background-color: var(--blocked-bg-hover); }
 .p-button:active { background-image: linear-gradient(var(--press), var(--press)); }
 .p-button[data-look='main']:active { background-color: var(--primary-press); background-image: none; }
 .p-button:is(:not(:disabled, [aria-disabled='true']):active, [aria-busy='true']) { transform: scale(0.97); }

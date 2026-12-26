@@ -31,6 +31,7 @@
 .p-table :is(th, td):first-child { padding-left: 16px; }
 .p-table :is(th, td):last-child { padding-right: 16px; }
 .p-table thead th { height: var(--h-row); color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); white-space: nowrap; }
-.p-table tbody :is(th, td) { height: var(--h-row-tall); border-top: 1px solid var(--hair); color: var(--text-soft); font-weight: var(--w-regular); transition: background-color var(--motion-fast) var(--ease-out); }
+.p-table tbody :is(th, td) { height: var(--h-row-tall); border-top: 1px solid var(--hair); color: var(--text-soft); font-weight: var(--w-regular); }
 .p-table tbody th { color: var(--text); font-weight: var(--w-medium); white-space: nowrap; }
-.p-table tr[data-opens]:hover > * { background-color: var(--hover); }
+@media (hover: hover) { .p-table tr[data-opens]:hover > * { background-color: var(--hover); } }
+.p-table tr[data-opens]:active:not(:has(> td :is(button, a):active)) > * { background-image: linear-gradient(var(--press), var(--press)); }

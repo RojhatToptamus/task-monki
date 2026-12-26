@@ -4,6 +4,7 @@
   --p-row: var(--h-row-tall);
   --p-row-inset: 0px;
   --p-row-line: 1px;
+  --p-row-gap: 0px;
   --p-row-align: center;
   --p-row-corner: var(--r-sm);
   --p-row-name: var(--w-regular);
