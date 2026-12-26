@@ -586,6 +586,15 @@ it('stays at the end however fast words come, and where the person scrolled to o
 });
 
 describe('seeing a chat', () => {
+  it('begins at the first answer that the person has not seen, and offers the way to its end', () => {
+    vi.stubGlobal('CSS', { escape: String });
+    const sizes = [vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2_000), vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500)];
+    show({ ...answered(), chats: [{ ...mainChat(task), readAt: '2026-07-19T11:00:00.000Z' }] });
+    expect(screen.getByRole('region', { name: 'Chat' }).dataset.atEnd).toBe('false');
+    for (const size of sizes) size.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('marks what ended as seen only while it is on the screen, and once', async () => {
     const read = (overrides: Partial<ChatViewProps>) => show(answered(), overrides).host.update;
     await waitFor(() => expect(read({ seen: true })).toHaveBeenCalledExactlyOnceWith({ chatId: task.id, read: true }));
