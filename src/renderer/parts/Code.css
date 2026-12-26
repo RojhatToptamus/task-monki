@@ -14,3 +14,36 @@
 .p-code__text[data-fixed] { height: 236px; }
 .p-code[data-copies] { gap: 8px; padding: 4px 4px 4px 0; }
 .p-code[data-copies] > .p-code__text { padding-block: 0; }
+
+/* A log is one well. Its panes are parted by a line, which is also where a person takes them apart. */
+.p-log { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); min-width: 0; min-height: 280px; overflow: hidden; border-radius: var(--r-md); background-color: var(--well); }
+.p-log__pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.p-log:is([data-panes='2'], [data-panes='3']) > .p-log__pane + .p-log__pane, .p-log[data-panes='4'] > .p-log__pane:nth-child(2) { box-shadow: inset 1px 0 0 var(--hair); }
+.p-log[data-panes='stacked'] > .p-log__pane + .p-log__pane, .p-log[data-panes='4'] > .p-log__pane:nth-child(3) { box-shadow: inset 0 1px 0 var(--hair); }
+.p-log[data-panes='4'] > .p-log__pane:nth-child(4) { box-shadow: inset 1px 0 0 var(--hair), inset 0 1px 0 var(--hair); }
+.p-log[data-panes='stacked'] { grid-auto-rows: minmax(140px, 1fr); }
+.p-log__head { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; height: var(--h-row); padding: 0 12px; border-bottom: 1px solid var(--hair); }
+.p-log__name { min-width: 0; overflow: hidden; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
+.p-log__head > button { margin-left: auto; }
+.p-log__room { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.p-log__stream { flex: 1; min-height: 0; padding: 8px 12px 12px; overflow: auto; outline: 0; color: var(--text-soft); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.app-shell[data-input-modality='keyboard'] .p-log__stream:focus { box-shadow: var(--focus-halo-inset); }
+.p-log__line { min-height: var(--lh-code); }
+.p-log__stream[data-lanes] > .p-log__line { display: grid; grid-template-columns: var(--p-lane) minmax(0, 1fr); gap: 0 12px; }
+.p-log__lane { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.p-log__words { min-width: 0; }
+/* What happened to a program, between its lines. */
+.p-log__mark { display: flex; align-items: center; gap: 12px; margin: 4px 0; color: var(--muted); font: var(--w-regular) var(--t-help)/var(--lh-ui) var(--font-ui); white-space: normal; }
+.p-log__mark::before, .p-log__mark::after { flex: 1; height: 1px; background-color: var(--hair); content: ''; }
+.p-log__mark > span { max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-log__mark b { color: var(--text-soft); font-weight: var(--w-medium); }
+.p-log__mark b[data-state='failed'] { color: var(--blocked-ink); }
+.p-log__mark b:is([data-state='ready'], [data-state='succeeded']) { color: var(--verified-ink); }
+.p-log__stream mark { border-radius: var(--r-2xs); background-color: var(--sel); color: var(--text); }
+.p-log__stream mark[data-current-match='true'] { background-color: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); color: var(--accent-ink); }
+/* Where its first line would stand. */
+.p-log__empty { margin: 0; color: var(--muted); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); }
+.p-log > .p-log__empty { padding: 8px 12px; }
+.p-log__seam { position: absolute; top: 0; bottom: 0; height: auto; margin: 0; transform: translateX(-50%); }
+.p-log__seam[aria-orientation='horizontal'] { top: auto; right: 0; bottom: auto; left: 0; width: auto; height: 5px; transform: translateY(-50%); }
+.p-log__seam > span { background: transparent; }

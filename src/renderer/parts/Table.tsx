@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { unseen } from './piece';
 
-/** A column by its name, or with its kind: numbers stand under each other by their last digit, and steps need no name in view. */
-export type TableColumn = string | { label: string; kind: 'number' | 'steps' };
+/** A column by its name, or with its kind: numbers stand under each other by their last digit, steps need no name in view, and what is only good to know (`more`) goes where the table is narrow. */
+export type TableColumn = string | { label: string; kind: 'number' | 'steps' | 'more' };
 
 /** One thing of a table: its name in the first cell, and what it is compared by in the others. */
 export interface TableRow {
@@ -12,8 +12,12 @@ export interface TableRow {
   /** A quiet line under its name. */
   note?: ReactNode;
   cells: readonly ReactNode[];
+  /** The name of its press, where its first cell does not say enough. */
+  label?: string;
+  /** Marks of its press, by which its page finds it. */
+  and?: Readonly<Record<`data-${string}`, string>>;
   /** It opens as a whole. */
-  onOpen?(): void;
+  onOpen?(press: HTMLElement): void;
 }
 
 /** Things compared in columns: the first takes the room that the others leave. A state in it has a ground. A menu at the end of a row shows with the pointer or the focus. */
@@ -24,7 +28,7 @@ export function Table({ label, columns, rows }: { label: string; columns: readon
       <span className="p-table__name">{row.lead}<span className="p-table__words"><span className="p-table__cut" title={typeof cell === 'string' ? cell : undefined}>{cell}</span>
         {row.note ? <span className="p-table__cut p-table__note" title={typeof row.note === 'string' ? row.note : undefined}>{row.note}</span> : null}</span></span>
     ) : <span className="p-table__cut" title={typeof cell === 'string' ? cell : undefined}>{cell}</span>;
-    return row.onOpen ? <button type="button" onClick={(event) => { event.stopPropagation(); row.onOpen?.(); }}>{words}</button> : words;
+    return row.onOpen ? <button type="button" aria-label={row.label} {...row.and} onClick={(event) => { event.stopPropagation(); row.onOpen?.(event.currentTarget); }}>{words}</button> : words;
   };
   return (
     <div className="p-table p-states p-low">
@@ -34,7 +38,7 @@ export function Table({ label, columns, rows }: { label: string; columns: readon
           return <th key={words} scope="col" data-kind={kinds[index]}>{kinds[index] === 'steps' ? <span {...unseen}>{words}</span> : words}</th>;
         })}</tr></thead>
         <tbody>{rows.map((row) => (
-          <tr key={row.key} data-opens={row.onOpen ? '' : undefined} onClick={row.onOpen}>{row.cells.map((cell, index) => (
+          <tr key={row.key} data-opens={row.onOpen ? '' : undefined} onClick={row.onOpen ? (event) => row.onOpen?.(event.currentTarget.querySelector('button')!) : undefined}>{row.cells.map((cell, index) => (
             index ? <td key={index} data-kind={kinds[index]}>{kinds[index] === 'steps' ? <span className="p-table__steps">{cell}</span> : cell}</td> : <th key={index} scope="row">{name(row, cell)}</th>
           ))}</tr>
         ))}</tbody>

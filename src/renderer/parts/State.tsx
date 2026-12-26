@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { Tone } from '../model/viewTypes';
 import { Icon, type IconName } from './Icon';
 import { piece } from './piece';
@@ -48,7 +48,16 @@ export function StatusGlyph({
 const SIGNS: Partial<Record<TextTone, StatusGlyphKind>> = { waiting: 'waiting', failed: 'blocked', done: 'verified', info: 'working' };
 
 /** The state of a thing: one word in its tone, with its sign where it needs a person. On a card that opens, in a table and in a bar the place gives it a ground. */
-export function State({ id, tone = 'quiet', sign, title, children }: { id?: string; tone?: TextTone; sign?: boolean; title?: string | undefined; children: ReactNode }) {
+export function State({ ref, id, tone = 'quiet', sign, live, title, children }: {
+  ref?: Ref<HTMLElement>;
+  id?: string;
+  tone?: TextTone;
+  sign?: boolean;
+  /** It changes by itself, and a screen reader reads it out. It can take the focus of a step that is gone. */
+  live?: boolean;
+  title?: string | undefined;
+  children: ReactNode;
+}) {
   const kind = sign ? SIGNS[tone] : undefined;
-  return <span id={id} title={title} className="p-state" {...piece('state')} data-tone={tone}>{kind ? <StatusGlyph kind={kind} /> : null}<span className="p-state__word"><span className="p-small">{children}</span></span></span>;
+  return <span ref={ref} id={id} title={title} className="p-state" {...piece('state')} data-tone={tone} {...(live ? { role: 'status', tabIndex: -1 } : {})}>{kind ? <StatusGlyph kind={kind} /> : null}<span className="p-state__word"><span className="p-small">{children}</span></span></span>;
 }

@@ -65,12 +65,12 @@ export function DiffStat({ additions, deletions }: { additions: number; deletion
   );
 }
 
-/** The changed lines of one file under its name, the same in a chat and in a review. What is said about the lines stands under them as a band. */
-export function Diff({ path, additions, deletions, steps, lines, children }: { path: string; additions: number; deletions: number; steps?: ReactNode; lines: DiffLine[]; children?: ReactNode }) {
+/** The changed lines of one file under its name, the same in a chat and in a review. What is said about the lines stands under them as a band. Where its place has named the file it has a `label` in place of the `path`. */
+export function Diff({ path = '', label = path, additions = 0, deletions = 0, steps, lines, children }: { path?: string; label?: string; additions?: number; deletions?: number; steps?: ReactNode; lines: DiffLine[]; children?: ReactNode }) {
   const name = path.slice(path.lastIndexOf('/') + 1);
   return (
-    <section className="p-diff" aria-label={path}>
-      <header className="p-diff__head p-quiet"><span className="p-diff__path" title={path}><span>{path.slice(0, -name.length)}</span>{name}</span><DiffStat additions={additions} deletions={deletions} />{steps}</header>
+    <section className="p-diff" aria-label={label}>
+      {path ? <header className="p-diff__head p-quiet"><span className="p-diff__path" title={path}><span>{path.slice(0, -name.length)}</span>{name}</span><DiffStat additions={additions} deletions={deletions} />{steps}</header> : null}
       <DiffLines lines={lines} />
       {children ? <div className="p-diff__band">{children}</div> : null}
     </section>

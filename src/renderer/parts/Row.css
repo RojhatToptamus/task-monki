@@ -40,3 +40,7 @@
 .p-row__under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: var(--p-row-under) var(--p-row-inset) calc(2 * var(--p-row-under)); }
 /* What stands under it is on its inset already. */
 .p-row__under > * { --p-row-inset: 0px; }
+/* Without an inset its words stand on the line of the place, and its ground hangs over that line. */
+.p-row__line:has(> :is(button, a).p-row__press) { --p-row-over: max(0px, 10px - 100 * var(--p-row-inset)); margin-inline: calc(-1 * var(--p-row-over)); padding-inline: var(--p-row-over) calc(var(--p-row-inset) + var(--p-row-over)); }
+/* A form can stand under a row, and in a form a select is a field. */
+.p-row__under { --p-select: var(--field); --p-select-hover: var(--field-hover); --p-select-shadow: inset 0 0 0 1px var(--field-edge); }

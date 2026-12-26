@@ -5,7 +5,7 @@ import { Bubble } from '../renderer/parts/Bubble';
 import { Button } from '../renderer/parts/Button';
 import { Card } from '../renderer/parts/Card';
 import { Checkbox } from '../renderer/parts/Checkbox';
-import { Code } from '../renderer/parts/Code';
+import { Code, Log } from '../renderer/parts/Code';
 import { Columns } from '../renderer/parts/Columns';
 import { Composer, SendControl } from '../renderer/parts/Composer';
 import { Dialog } from '../renderer/parts/Dialog';
@@ -43,7 +43,7 @@ import { Stack, type Gap } from '../renderer/parts/Stack';
 import { State } from '../renderer/parts/State';
 import { Switch } from '../renderer/parts/Switch';
 import { Table } from '../renderer/parts/Table';
-import { Tabs } from '../renderer/parts/Tabs';
+import { TabPanel, Tabs } from '../renderer/parts/Tabs';
 import { Text, type TextTone } from '../renderer/parts/Text';
 import { TextField } from '../renderer/parts/TextField';
 import { Toast } from '../renderer/parts/Toast';
@@ -118,6 +118,10 @@ const cards = [
   <Card key="read" reading title={<Bone />} onOpen={no}><Text role="note"><Bone size="short" /></Text></Card>
 ];
 const tabs = <Try from="overview">{(value, set) => <Tabs label="Task" value={value} onChange={set} options={['Overview', 'Agent', 'Review'].map((label) => ({ value: label.toLowerCase(), label, id: `tab-${label}`, panelId: 'panel' }))} />}</Try>;
+const logs = <Try from={true}>{(follow, set) => <Log panes={['api', 'web'].map((name) => ({
+  key: name, label: name, follow, onFollow: set, head: { name, state: <State>ready</State> },
+  lines: [{ id: 0, source: name, text: name, marker: 'ready' }, ...Array.from({ length: 20 }, (_, line) => ({ id: line + 1, source: name, text: `GET /orders?page=${line} 200` }))]
+}))} query="orders" match={{ key: 'line:20:api', occurrence: 0 }} />}</Try>;
 const details = <Facts><Fact label="Agent">Codex</Fact><Fact label="Access" note="Network off">Can edit</Fact><Fact label="Base"><code>main</code></Fact></Facts>;
 const story = (
   <Stack gap="sections">
@@ -162,21 +166,23 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   ),
   Page: () => (
     <Page title="Round the total" subtitle="storefront" actions={<Button>Open in editor</Button>} tabs={tabs} side={<SideList label="Tasks" title="Tasks">{places('Agents')}</SideList>}
-      bar={<><Text role="note">2 files</Text><Line end={<Button>Refresh</Button>} /></>} foot={<Line end={<Button look="main">Request changes</Button>}><Text role="note">1 comment</Text></Line>}>{work}</Page>
+      bar={<><Text role="note">2 files</Text><Line end={<Button>Refresh</Button>} /></>} foot={<Line end={<Button look="main">Request changes</Button>}><Text role="note">1 comment</Text></Line>}>
+      <Page label="In another page" tabs={tabs} bar={<Line end={<><Button>Stop</Button><Button look="main">Open app</Button></>}><Text role="name">storefront</Text><State tone="done" live>Ready</State></Line>}><TabPanel id="panel" tab="tab-Overview">{work}</TabPanel></Page>
+    </Page>
   ),
   Pane: () => <Page title="Round the total"><FloatingPane><Pane title="Side chat" steps={<><IconButton icon="expand" label="Expand" /><IconButton icon="close" label="Close" /></>} foot={<Text role="note">Answers do not change the task.</Text>}><Bubble>What is net?</Bubble></Pane></FloatingPane></Page>,
   SideList: () => <Line><SideList label="Settings" title="Settings" head={<SearchField label="Find a setting" value="" onChange={no} />}>{places('Agents')}</SideList></Line>,
   Columns: () => <Stack gap="sections"><Columns>{['Ready', 'In progress', 'Done'].map((name, index) => <Section key={name} title={name} count={index}><Stack gap="items">{cards.slice(0, index)}</Stack></Section>)}</Columns><Columns kind="grid">{cards}</Columns><Columns kind="aside">{story}<Group title="Details">{details}</Group></Columns>
     <Try from={220}>{(width, set) => <Columns kind={{ label: 'Resize the chat', width, min: 160, max: 420, usual: 220, onWidth: set }}><Text block>The first half</Text><Text block>The second half</Text></Columns>}</Try></Stack>,
   Stack: () => <Columns>{(['lines', 'items', 'blocks', 'sections'] satisfies Gap[]).map((gap) => <Stack key={gap} gap={gap}><Text role="name">{gap}</Text><Text>One</Text><Text>Two</Text></Stack>)}</Columns>,
-  Line: () => <Stack><Line onSubmit={no}><TextField label="Token" value="" placeholder="Access token" onChange={no} /><Button submits>Connect</Button></Line><Line live end={<Button>Cancel</Button>}><Text role="note"><FactLine facts={['Downloading 42%', 'You can go on']} owed /></Text></Line><Line end={<Button>At the end</Button>}><Avatar name="Nora Lind" /><Text>Nora Lind</Text><Text role="note">2 hours ago</Text></Line><Line wraps list label="Labels">{['parser', 'storefront', 'needs a test'].map((word) => <Text key={word} role="code">{word}</Text>)}</Line></Stack>,
+  Line: () => <Stack><Line tools end={<IconButton icon="copy" label="Copy" />}><SearchField label="Search" value="" onChange={no} /><Button>YAML</Button></Line><Line fills><TextField label="Name" code value="API_URL" onChange={no} /><Select label="Kind" value="text" options={[{ value: 'text', label: 'Text' }]} /><TextField label="Value" code value="/api" onChange={no} /></Line><Line onSubmit={no}><TextField label="Token" value="" placeholder="Access token" onChange={no} /><Button submits>Connect</Button></Line><Line live end={<Button>Cancel</Button>}><Text role="note"><FactLine facts={['Downloading 42%', 'You can go on']} owed /></Text></Line><Line end={<Button>At the end</Button>}><Avatar name="Nora Lind" /><Text>Nora Lind</Text><Text role="note">2 hours ago</Text></Line><Line wraps list label="Labels">{['parser', 'storefront', 'needs a test'].map((word) => <Text key={word} role="code">{word}</Text>)}</Line></Stack>,
   Text: () => <Stack><Stack gap="items"><Text block role="read">read: an answer that a person reads at length</Text><Text block>body: everything else</Text><Text block role="name">name: the name of a thing</Text><Text block role="note">note: what belongs to it</Text><Text block role="code">code: src/cart/total.ts</Text></Stack>
     <Line wraps>{(['soft', 'quiet', 'waiting', 'failed', 'done', 'info'] satisfies TextTone[]).map((tone) => <Text key={tone} tone={tone}>{tone}</Text>)}</Line><Text block lines={1}>{'One line of a text that is longer than its place. '.repeat(6)}</Text></Stack>,
   Link: () => <Line wraps><Text>Changed in <Link onPress={no}>rateLimit.ts</Link></Text><See as="hover"><Link href="https://example.com">Open the guide</Link></See><See as="focus"><Link onPress={no}>Show more</Link></See></Line>,
   LongText: () => <LongText><Text block>{'The total is rounded once for each line, so a cart with two rates can be one cent off. '.repeat(16)}</Text></LongText>,
   Quote: () => <Stack><Quote from="Codex">The orders page has an Export button. It writes the visible orders to a CSV file with the same columns.</Quote><Quote lines={1}>{'Words that are cut after one line. '.repeat(8)}</Quote></Stack>,
   Prose: () => <Prose text={'The total is rounded **once** now, after the sum.\n\n- `src/cart/total.ts` keeps the cents\n- a test covers a cart with two rates\n\n```ts\nreturn roundMoney(total);\n```'} />,
-  Code: () => <Stack><Code>{'$ npm test\n\n  6 passed (6)\n  Duration 1.2s'}</Code><Code copies="npm run gate">npm run gate</Code><Code label="The end of the log" fixed from="end">{Array.from({ length: 30 }, (_, line) => `line ${line + 1}`).join('\n')}</Code></Stack>,
+  Code: () => <Stack><Code>{'$ npm test\n\n  6 passed (6)\n  Duration 1.2s'}</Code><Code copies="npm run gate">npm run gate</Code><Code label="The end of the log" fixed from="end">{Array.from({ length: 30 }, (_, line) => `line ${line + 1}`).join('\n')}</Code>{logs}</Stack>,
   Diff: () => <Diff path="src/cart/total.ts" additions={1} deletions={1} steps={<IconButton icon="more" label="More" />} lines={lines(' const total = lines.reduce(sum, 0);\n-return Math.round(total);\n+return roundMoney(total);')}><Line><Avatar name="Nora Lind" /><Text>Does this keep the cents?</Text></Line></Diff>,
   Frame: () => <>{(['tablet', 'phone', 'window'] as const).map((device) => <Frame key={device} label={`Checkout, ${device}`} device={device}><Page title="Checkout"><Text>2 items</Text></Page></Frame>)}</>,
   Button: () => <Stack>
@@ -215,7 +221,7 @@ export const EXAMPLES: Record<string, () => ReactNode> = {
   Section: () => <Stack gap="sections"><Section title="Review" count={28}><Text role="note">What it holds</Text></Section><Section title="Request" steps={<Button>Edit</Button>}><Text block>Round the total once for each order.</Text></Section><Section title="Result"><Section title="Files"><Text role="code">src/cart/total.ts</Text></Section></Section></Stack>,
   List: () => <Stack gap="sections">{work}<Card>{settings}</Card><Group title="In a group">{work}</Group></Stack>,
   Row: () => <Card><List><Row name="Only a name" /><Row lead={<Icon name="branch" />} name="codex/round-total" code end={<State tone="done">Merged</State>} /><Row name="A place" note="With a line under it" end="2h" onPress={no} /><Row lead={<Icon name="permission" tone="waiting" />} name="A place with steps on it" note="Needs approval" steps={<><Button>Deny</Button><Button look="main">Allow once</Button><Text role="note">4h</Text></>} onPress={no} /><Row name="The chosen one" current onPress={no} /><Try from={true}>{(open, set) => <Row name="Opens" end={<State>Signed in</State>} opens={open} onPress={() => set(!open)}><Text block>What stands under it</Text></Row>}</Try><Row name="Out of the app" href="https://example.com" steps={<IconButton icon="more" label="More" />} /></List></Card>,
-  Table: () => <Stack><Card><Table label="Usage" columns={['Person', { label: 'Requests', kind: 'number' }, { label: 'Actions', kind: 'steps' }]} rows={[{ key: 'nora', lead: <Avatar name="Nora Lind" />, note: 'nora@example.com', cells: ['Nora Lind', '1.2K', <Menu key="menu" label="Actions for Nora" side="bottom" items={[{ label: 'Remove', danger: true }]} />] }]} /></Card><Card><Table label="People" columns={['Person', 'Role', 'State']} rows={[{ key: 'nora', cells: ['Nora Lind', 'Owner', <State key="state" tone="done">Active</State>], onOpen: no }, { key: 'ben', cells: ['Ben Ode', 'Member', <State key="state" tone="waiting">Invited</State>], onOpen: no }]} /></Card></Stack>,
+  Table: () => <Stack><Card><Table label="Usage" columns={['Person', { label: 'Requests', kind: 'number' }, { label: 'Actions', kind: 'steps' }]} rows={[{ key: 'nora', lead: <Avatar name="Nora Lind" />, note: 'nora@example.com', cells: ['Nora Lind', '1.2K', <Menu key="menu" label="Actions for Nora" side="bottom" items={[{ label: 'Remove', danger: true }]} />] }]} /></Card><Card><Table label="People" columns={['Person', 'Role', 'State', { label: 'Since', kind: 'more' }]} rows={[{ key: 'nora', cells: ['Nora Lind', 'Owner', <State key="state" tone="done">Active</State>, 'May 2026'], onOpen: no }, { key: 'ben', cells: ['Ben Ode', 'Member', <State key="state" tone="waiting">Invited</State>, null], onOpen: no }]} /></Card></Stack>,
   Facts: () => <Columns>{details}<Facts wraps><Fact label="Folder">{'/Users/nora/Projects/storefront/worktrees/round-the-total-once-for-each-order'}</Fact></Facts></Columns>,
   Disclosure: () => <Stack gap="items"><Disclosure label="Ran npm test" end="12 lines"><Code>6 passed</Code></Disclosure><Disclosure label="Instruction" open><Text block>Fix only the findings above.</Text></Disclosure></Stack>,
   Bubble: () => <Stack><Bubble>Round the total once, not per line.</Bubble><Bubble from="Ben Ode">And keep the receipts as they are.</Bubble></Stack>,

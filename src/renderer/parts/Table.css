@@ -38,3 +38,7 @@
 @media (hover: hover) { .p-table tr:not(:hover) .p-table__steps > [aria-haspopup]:not(:focus-visible, [aria-expanded='true']) { opacity: 0; } }
 @media (hover: hover) { .p-table tr[data-opens]:hover > * { background-color: var(--hover); } }
 .p-table tr[data-opens]:active:not(:has(> td :is(button, a):active)) > * { background-image: linear-gradient(var(--press), var(--press)); }
+.p-table th > button { width: 100%; text-align: start; }
+.p-table { container-type: inline-size; }
+.p-table :is(th, td):first-child { min-width: 120px; }
+@container (max-width: 640px) { .p-table [data-kind='more'] { display: none; } }
