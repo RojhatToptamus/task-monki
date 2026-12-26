@@ -137,6 +137,29 @@ describe('what a working turn does now', () => {
     expect(turn.parts.map((part) => part.kind)).toEqual(['message']);
   });
 
+  it('keeps what was said before a step before it, while the turn works and once its words are stored', () => {
+    const sleep = (status: AgentItemRecord['status']) => command('sleep 12', { createdAt: at(2), status, payload: { command: 'sleep 12' } });
+    const parts = (turn: ReturnType<typeof now>) => turn.parts.map((part) => (part.kind === 'message' ? part.text : part.kind === 'steps' ? part.words : part.kind));
+    const before: LiveMessage = { itemId: 'first', text: 'Starting now.', at: at(3), begunAt: at(1), after: 0 };
+    const running = now('RUNNING', [sleep('IN_PROGRESS')], {}, [before]);
+    expect(words(running)).toBe('Running sleep 12');
+    expect(parts(running)).toEqual(['Starting now.']);
+    const after: LiveMessage = { itemId: 'second', text: 'It is', at: at(5), begunAt: at(4), after: 0 };
+    const writing = now('RUNNING', [sleep('COMPLETED')], {}, [before, after]);
+    expect(words(writing)).toBe('Writing');
+    expect(parts(writing)).toEqual(['Starting now.', 'Ran sleep 12', 'It is']);
+    // Words without the time of their start, as another computer sends them, stand last.
+    expect(parts(now('RUNNING', [sleep('COMPLETED')], {}, [{ itemId: 'late', text: 'It is', at: at(1), after: 0 }]))).toEqual(['Ran sleep 12', 'It is']);
+    // An agent's words can be stored all at once when its turn ends.
+    const stored = (id: string, text: string, begun: number) =>
+      makeAgentItemRecord({ id, providerItemId: id, payload: { text }, createdAt: at(9), updatedAt: at(9), providerStartedAt: at(begun), providerCompletedAt: at(begun, 3) });
+    const thought = { ...stored('thought', 'I wait.', 3), type: 'REASONING_SUMMARY' as const };
+    const done = now('COMPLETED', [sleep('COMPLETED'), stored('first', 'Starting now.', 1), thought, stored('second', 'It is over.', 4)]);
+    expect(parts(done)).toEqual(['Starting now.', 'Ran sleep 12', 'It is over.']);
+    expect(done.answer).toBe('It is over.');
+    expect(done.parts[1]).toMatchObject({ steps: [{ kind: 'tool' }, { kind: 'reasoning', seconds: 3 }] });
+  });
+
   it('says that it starts, thinks, writes or stops, and nothing while it waits for the person or once it ended', () => {
     const said = makeAgentItemRecord({ status: 'IN_PROGRESS', payload: { text: 'I will' } });
     expect(words(now('STARTING', []))).toBe('Starting');

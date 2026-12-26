@@ -354,6 +354,11 @@ run's output artifact keeps the same redacted text in batches, apart from
 them, and is what runtime turns read after
 the turn.
 
+The words of an ACP agent are stored as items when its turn ends. The item keeps when
+they began and ended (`providerStartedAt`, `providerCompletedAt`), and the live words
+carry the same start (`begunAt`), so a page shows them where they were said among the
+turn's steps. Live words without a start stand last.
+
 ### Session record
 
 A session record includes its exact owner, immutable runtime ID,

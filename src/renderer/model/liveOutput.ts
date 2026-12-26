@@ -22,7 +22,7 @@ export function withLiveOutput(live: LiveOutput, event: AppUpdateEvent, read: Re
   const payload = event.payload as Partial<RunOutputPayload> | null;
   const runId = event.runId;
   if (event.type !== 'run.output' || !runId || payload?.kind !== 'MESSAGE' || typeof payload.itemId !== 'string' || !payload.text) return live;
-  const { itemId, text } = payload;
+  const { itemId, text, begunAt } = payload;
   const run = read?.runs.find((candidate) => candidate.id === runId);
   if (run && !isActiveRunStatus(run.status)) return live;
   const stored = storedItem(read, runId, itemId);
@@ -30,7 +30,7 @@ export function withLiveOutput(live: LiveOutput, event: AppUpdateEvent, read: Re
   const messages = live.get(runId) ?? [];
   const index = messages.findIndex((message) => message.itemId === itemId);
   const next = index < 0
-    ? [...messages, { itemId, text, at: event.at, after: agentMessageText(stored).length }]
+    ? [...messages, { itemId, text, at: event.at, ...(begunAt ? { begunAt } : {}), after: agentMessageText(stored).length }]
     : messages.map((message, at) => (at === index ? { ...message, text: message.text + text } : message));
   return new Map(live).set(runId, bounded(next));
 }

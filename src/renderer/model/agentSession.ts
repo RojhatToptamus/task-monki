@@ -27,6 +27,8 @@ export interface LiveMessage {
   itemId: string;
   text: string;
   at: string;
+  /** When the words began, by the clock of the turn's own host: their place among its steps. Without it they stand last. */
+  begunAt?: string;
   /** How much text the stored item held when these words began; a read of it with other text replaces them. */
   after: number;
 }
@@ -172,7 +174,7 @@ export function agentMessageText(item: AgentItemRecord | undefined): string {
 
 /**
  * A run's entries in the order observed. Words streamed since the last read (`streamed`) continue the
- * stored message they belong to, or stand after everything else until it is stored.
+ * stored message they belong to. Until it is stored they stand where they began, or last where that is not known.
  */
 export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined: readonly ChatMessage[], cwd?: string, plans: AgentPlanRevisionRecord[] = [], interactions: InteractionRequestRecord[] = [], streamed: readonly LiveMessage[] = [], chatName?: (chatId: string | undefined) => string | undefined): SessionEntry[] {
   const questions = interactions.filter((interaction) => interaction.runId === run.id && interaction.type === 'USER_INPUT');
@@ -192,14 +194,16 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
       const payload = item.payload as { summary?: unknown; text?: unknown } | null;
       const text = typeof payload?.text === 'string' ? payload.text
         : Array.isArray(payload?.summary) ? payload.summary.filter((part) => typeof part === 'string').join('\n\n') : '';
-      if (text.trim()) entries.push({ key: item.id, at: item.createdAt, kind: 'reasoning', text,
+      if (text.trim()) entries.push({ key: item.id, at: begunAt(item), kind: 'reasoning', text,
         active: live && item.status !== 'COMPLETED', seconds: reasoningSeconds(item) });
     }
     if (item.type !== 'AGENT_MESSAGE') continue;
     const text = agentMessageText(item) + (streamed.find((message) => message.itemId === item.providerItemId)?.text ?? '');
     if (!text.trim()) continue;
-    entries.push({ key: item.id, at: item.createdAt, kind: 'message', author: 'Agent', text });
+    entries.push({ key: item.id, at: begunAt(item), kind: 'message', author: 'Agent', text });
   }
+  const unstored = streamed.filter((message) => !runItems.some((item) => item.type === 'AGENT_MESSAGE' && item.providerItemId === message.itemId));
+  entries.push(...unstored.filter((message) => message.begunAt).map(liveEntry));
   // Providers may project the entire streamed response as the final message.
   // Keep a distinct final answer, but do not repeat messages already displayed.
   const messages = entries.flatMap((entry) => entry.kind === 'message' && entry.author === 'Agent' ? [entry] : [])
@@ -231,7 +235,7 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
       }
     }
   }
-  const itemTimes = new Map(runItems.map((item) => [item.id, item.createdAt]));
+  const itemTimes = new Map(runItems.map((item) => [item.id, begunAt(item)]));
   for (const row of activity) entries.push({ key: row.key, at: itemTimes.get(row.sourceItemIds[0]) ?? row.at, kind: 'tool', row });
   const revisions = plans.filter((plan) => plan.runId === run.id).sort((a, b) => a.observedAt.localeCompare(b.observedAt));
   if (revisions.at(-1)?.steps.length) entries.push({ key: `${run.id}:plan`, at: revisions[0].observedAt, kind: 'plan', plan: revisions.at(-1)! });
@@ -243,11 +247,16 @@ export function sessionEntries(run: RunRecord, items: AgentItemRecord[], joined:
     if (previous?.kind === 'steps') previous.steps.push(entry);
     else grouped.push({ key: `steps:${entry.key}`, at: entry.at, kind: 'steps', steps: [entry] });
   }
-  for (const message of streamed) {
-    if (runItems.some((item) => item.type === 'AGENT_MESSAGE' && item.providerItemId === message.itemId)) continue;
-    grouped.push({ key: `live:${message.itemId}`, at: message.at, kind: 'message', author: 'Agent', text: message.text });
-  }
-  return grouped;
+  return [...grouped, ...unstored.filter((message) => !message.begunAt).map(liveEntry)];
+}
+
+function liveEntry({ itemId, text, at, begunAt }: LiveMessage): SessionEntry {
+  return { key: `live:${itemId}`, at: begunAt ?? at, kind: 'message', author: 'Agent', text };
+}
+
+/** When an item began. Its record can be younger: some agents' words are stored with the end of their turn. */
+function begunAt(item: AgentItemRecord): string {
+  return item.providerStartedAt ?? item.createdAt;
 }
 
 /** The rest of a step's sentence once its verb is another one, such as "Stopped": what it was doing. */

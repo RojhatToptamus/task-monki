@@ -1591,6 +1591,8 @@ export interface RunOutputPayload {
   kind: 'MESSAGE' | 'OTHER';
   itemId?: string;
   text: string;
+  /** When the item's words began, where nothing of it is stored until later: its place among the turn's steps. */
+  begunAt?: string;
 }
 
 /** At most this much text rides one `run.output` event, so each stays a small frame on every client transport, a hub's too. */
