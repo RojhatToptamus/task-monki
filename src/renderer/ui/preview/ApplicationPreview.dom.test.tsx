@@ -47,6 +47,7 @@ const api = {
   inspectApplicationPreviewConfiguration: vi.fn(),
   readApplicationPreviewFile: vi.fn(),
   saveApplicationPreviewFile: vi.fn(),
+  chooseApplicationPreviewFile: vi.fn(),
   connectApplicationPreviewSource: vi.fn(),
   chooseRepositoryFolder: vi.fn(),
   readApplicationPreviewLogs: vi.fn(),
@@ -943,6 +944,37 @@ it('leaves the focus where the person is when a review was already open or comes
   const reads = api.getApplicationPreview.mock.calls.length;
   await waitFor(() => expect(api.getApplicationPreview.mock.calls.length).toBeGreaterThan(reads + 1), { timeout: 3000 });
   expect(document.activeElement).toBe(elsewhere);
+});
+
+it('asks in Configuration which of two files to keep, and then shows that file', async () => {
+  const files = [{ name: 'preview.yaml', text: 'name: first\ntype: static\ndirectory: .\n' }, { name: 'preview.yml', text: 'name: second\ntype: static\ndirectory: .\n' }];
+  api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true });
+  api.readApplicationPreviewFile.mockResolvedValue({ files });
+  api.chooseApplicationPreviewFile.mockImplementation(async () => { api.readApplicationPreviewFile.mockResolvedValue({ file: files[1] }); });
+  render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Configuration' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Keep preview.yml' }));
+  expect(screen.getByRole('tab', { name: 'Configuration' }).getAttribute('aria-selected')).toBe('true');
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Keep preview.yml' })).toBeNull());
+  expect(api.chooseApplicationPreviewFile).toHaveBeenCalledWith({ taskId: 'task', keep: 'preview.yml', files });
+  expect(screen.getByRole('button', { name: 'YAML' })).toBeTruthy();
+});
+
+it('asks which file to keep when the second one came after Configuration was open', async () => {
+  const files = [{ name: 'preview.yaml', text: 'name: first\ntype: static\ndirectory: .\n' }, { name: 'preview.yml', text: 'name: second\ntype: static\ndirectory: .\n' }];
+  api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true });
+  api.readApplicationPreviewFile.mockResolvedValue({ file: files[0] });
+  render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} />);
+  const configuration = await screen.findByRole('tab', { name: 'Configuration' });
+  api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true, configurationError: 'Both files exist.' });
+  fireEvent.click(configuration);
+  await screen.findByRole('button', { name: 'YAML' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
+  await screen.findAllByText('Both files exist.');
+  api.readApplicationPreviewFile.mockResolvedValue({ files });
+  fireEvent.click(configuration);
+  expect(await screen.findByRole('button', { name: 'Keep preview.yml' })).toBeTruthy();
+  expect(configuration.getAttribute('aria-selected')).toBe('true');
 });
 
 it('enters every missing value in one form, one reference after another', async () => {

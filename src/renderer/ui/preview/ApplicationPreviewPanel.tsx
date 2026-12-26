@@ -398,7 +398,8 @@ export function ApplicationPreviewPanel({
     setConflicts(value.files);
     setView(nextView);
     setAsRun(undefined);
-    setSection(value.file || createWhenMissing ? 'Configuration' : 'Activity');
+    // With two files there is nothing to edit yet: Configuration asks which one to keep.
+    setSection(value.file || value.files || createWhenMissing ? 'Configuration' : 'Activity');
   }
   useEffect(() => {
     if (!proposal || proposal.id === loadedProposal.current) return;
@@ -839,7 +840,9 @@ export function ApplicationPreviewPanel({
         tabs={tabs.length ? (
           <Tabs label="Preview sections" value={section} options={tabs.map((item) => ({ value: item, label: item, id: `preview-tab-${item}`, panelId: `preview-panel-${item}` }))}
             onChange={(item) => {
-              if (item === 'Configuration' && !draft && !asRun) void run(() => loadFile());
+              // A file that was good when it was read can have an error since, such as a second file beside it.
+              const outdated = draft && !dirty && !held && snapshot?.configurationError;
+              if (item === 'Configuration' && !asRun && (!draft || outdated)) void run(() => loadFile(draft ? view : undefined));
               else setSection(item);
             }} />
         ) : undefined}
