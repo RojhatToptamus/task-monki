@@ -9,6 +9,8 @@ svg.p-icon {
   stroke-linejoin: round;
   --air: 15%;
 }
+/* A chevron has more air in its box than another sign. */
+svg[data-narrow] { --air: 33%; }
 /* The part of a sign that says something waits. */
 .p-icon__mark { color: var(--icon-mark, currentColor); }
 

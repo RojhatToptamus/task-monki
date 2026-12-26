@@ -40,7 +40,8 @@
 .p-turnend__row { --p-hang: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: var(--lh-body); }
 .p-turnend__now { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .p-turnend__end { --p-hang: 1; display: flex; flex: none; align-items: center; gap: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
-.p-turnend__acts { display: flex; gap: 2px; margin-left: -6px; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
+/* The first sign stands on the line of the words by its drawing. */
+.p-turnend__acts { display: flex; gap: 2px; margin-left: -8px; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
 :is(.p-turn:is(:hover, :focus-within), .p-turnend[data-last]) .p-turnend__acts { opacity: 1; }
 /* Alone under an older answer it takes no room: it shows in the space before the next message. */
 .p-turnend[data-alone] { height: 0; margin-top: calc(-1 * var(--p-turn-gap)); }

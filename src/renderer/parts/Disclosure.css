@@ -1,5 +1,3 @@
-/* It has more air in its box than another sign. */
-svg.p-disclosure__chevron { --air: 33%; }
 /* A chevron turns to what it opened, wherever it stands. */
 .p-disclosure__chevron { display: block; flex: none; color: var(--muted); transition: transform var(--motion-small) var(--ease-out); }
 :is([aria-expanded='true'], [data-state='open'], details[open] > summary) > .p-disclosure__chevron,
@@ -33,6 +31,8 @@ svg.p-disclosure__chevron { --air: 33%; }
 .p-openline { display: flex; align-items: center; gap: 6px; width: fit-content; min-width: 0; max-width: calc(100% + 12px); min-height: var(--h-icon); margin: -4px -6px; padding: 0 6px; border-radius: var(--r-xs); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); text-align: start; }
 @media (hover: hover) { button.p-openline:hover { background-color: var(--hover); color: var(--text); } button.p-openline:hover > svg { color: inherit; } }
 button.p-openline:active { background-image: linear-gradient(var(--press), var(--press)); }
+/* The chevron ends the line by its drawing. */
+.p-openline > .p-disclosure__chevron:last-child { margin-inline-end: -5px; }
 .p-openline[data-live] { color: var(--text); }
 .p-openline__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-openline__end { --p-stat: var(--t-body); display: inline-flex; flex: none; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
