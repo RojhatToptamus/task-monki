@@ -51,6 +51,10 @@ const ASKING_RULES: readonly OpenCodePermissionRule[] = [
 const READ_ONLY_RULES: readonly OpenCodePermissionRule[] = [
   ...rules('deny', ['*']),
   ...rules('allow', ['read', 'glob', 'grep', 'skill', `${CHAT_CLIENT_TOOLS.mcpServerName}_*`]),
+  // A file that may hold secrets is read only after a question, and here nobody answers one.
+  { action: 'read', resource: '*.env', effect: 'deny' },
+  { action: 'read', resource: '*.env.*', effect: 'deny' },
+  { action: 'read', resource: '*.env.example', effect: 'allow' },
   { action: 'external_directory', resource: '*/attachments/tasks/*', effect: 'ask' }
 ];
 
@@ -89,4 +93,13 @@ export const OPENCODE_CONFIG = {
 export const OPENCODE_ENVIRONMENT: Readonly<Record<string, string>> = {
   OPENCODE_CONFIG_CONTENT: JSON.stringify(OPENCODE_CONFIG),
   OPENCODE_DISABLE_AUTOUPDATE: 'true'
+};
+
+/**
+ * What the process that only reads gets besides: nothing of the repository's own configuration. A plugin in
+ * `.opencode` is code that OpenCode runs as it opens a session, as the person and past every rule above. To
+ * review somebody else's branch must not run their code.
+ */
+export const OPENCODE_READING_ENVIRONMENT: Readonly<Record<string, string>> = {
+  OPENCODE_CONFIG_PROJECT_DISABLE: 'true'
 };

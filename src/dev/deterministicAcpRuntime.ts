@@ -415,7 +415,7 @@ for (const key of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'XAI
   }
 }
 
-log('started', OPENCODE ? { openCodeConfig: process.env.OPENCODE_CONFIG_CONTENT ?? null } : {});
+log('started', OPENCODE ? { openCodeConfig: process.env.OPENCODE_CONFIG_CONTENT ?? null, readsProject: process.env.OPENCODE_CONFIG_PROJECT_DISABLE !== 'true' } : {});
 const input = readline.createInterface({ input: process.stdin });
 input.on('line', (line) => {
   const message = JSON.parse(line);

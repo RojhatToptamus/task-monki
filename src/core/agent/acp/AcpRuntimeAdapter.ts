@@ -153,6 +153,7 @@ import {
   acpModelInputModalities,
   acpModelValue,
   defaultAcpModel,
+  readsInOwnProcess,
   type AcpConnectionLaunchContract,
   type AcpRuntimeProfile
 } from './AcpRuntimeProfiles';
@@ -546,7 +547,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
     };
     if (
       (options.runtimeLane ?? 'DEFAULT') !== 'READ_ONLY' &&
-      profile.readOnlyTurnPolicy?.kind === 'DEDICATED_PROCESS'
+      readsInOwnProcess(profile)
     ) {
       this.readOnlyLane = new AcpRuntimeAdapter(
         taskRuntime,
@@ -557,7 +558,8 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
           ...options,
           runtimeLane: 'READ_ONLY',
           designSkillRoot: undefined,
-          clientToolBridge: undefined
+          // A process sandbox that denies every tool has no place for Task Monki's.
+          ...(profile.readOnlyTurnPolicy?.kind === 'DEDICATED_PROCESS' ? { clientToolBridge: undefined } : {})
         }
       );
       this.readOnlyLane.parentLane = this;
@@ -713,8 +715,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
 
   /** Whether this process serves a chat's session: one that only reads runs in the read-only process, where the agent has one. */
   private ownsTaskSession(session: Pick<AgentSessionRecord, 'requestedSettings'> | undefined): boolean {
-    const readOnly = session !== undefined && this.profile.readOnlyTurnPolicy?.kind === 'DEDICATED_PROCESS' &&
-      isAcpReadOnlySettings(session.requestedSettings);
+    const readOnly = session !== undefined && readsInOwnProcess(this.profile) && isAcpReadOnlySettings(session.requestedSettings);
     return readOnly === (this.options.runtimeLane === 'READ_ONLY');
   }
 
@@ -729,7 +730,7 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
   private ownsSharedRuntimeSessions(): boolean {
     return (
       this.options.runtimeLane === 'READ_ONLY' ||
-      this.profile.readOnlyTurnPolicy?.kind !== 'DEDICATED_PROCESS'
+      !readsInOwnProcess(this.profile)
     );
   }
 
@@ -1482,6 +1483,13 @@ export class AcpRuntimeAdapter implements AgentRuntimeAdapter {
    * again for every start, with its contract; and, on the bundled adapter, the Claude Code it runs.
    */
   private async prepareLaunch(): Promise<AcpLaunchPreparation> {
+    const prepared = await this.prepareConnectionLaunch();
+    const policy = this.options.runtimeLane === 'READ_ONLY' ? this.profile.readOnlyTurnPolicy : undefined;
+    if (policy?.kind !== 'SESSION_MODE' || !policy.ownProcess) return prepared;
+    return { ...prepared, launchEnvironment: { ...prepared.launchEnvironment, ...policy.ownProcess.environment } };
+  }
+
+  private async prepareConnectionLaunch(): Promise<AcpLaunchPreparation> {
     const connectionId = this.options.connectionId;
     if (connectionId === undefined) return this.systemLaunchPreparation();
     const launch = await this.resolveConnectionLaunch(connectionId);
@@ -7985,7 +7993,7 @@ function assertAcpTaskExecutionPolicy(
   settings: AgentExecutionSettings,
   lane: AcpRuntimeAdapterOptions['runtimeLane']
 ): void {
-  if (profile.readOnlyTurnPolicy?.kind === 'DEDICATED_PROCESS' && isAcpReadOnlySettings(settings) !== (lane === 'READ_ONLY')) {
+  if (readsInOwnProcess(profile) && isAcpReadOnlySettings(settings) !== (lane === 'READ_ONLY')) {
     throw new Error(`${profile.descriptor.displayName} runs what only reads in a process of its own.`);
   }
   assertAcpExecutionPolicy(profile, settings);

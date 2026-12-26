@@ -55,7 +55,8 @@ Monki answers with the agent's one-time choice. These inspection grants belong t
 turn/session, not to Previewhost's separate permission to run a service.
 
 Codex otherwise enforces a read-only, offline sandbox. OpenCode runs in its `plan`
-agent under Task Monki's rules: they deny edits, commands, delegation and web
+agent, in a process that loads no configuration or plugin of the repository, under
+Task Monki's rules: they deny edits, commands, delegation and web
 tools, allow reads and questions, and ask before external paths. Its
 process is not confined and keeps provider network access. Claude ACP uses plan
 mode. In live qualification it read a file outside the worktree without a

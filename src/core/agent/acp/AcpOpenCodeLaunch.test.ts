@@ -23,6 +23,7 @@ describe('the rules that Task Monki starts OpenCode with', () => {
 
   it('only reads in a review, without a question that nobody answers', () => {
     expect(['read', 'grep'].map((action) => effect('task-monki-read-only', action))).toEqual(['allow', 'allow']);
+    expect(['.env', 'config/.env.local', '.env.example'].map((file) => effect('task-monki-read-only', 'read', file))).toEqual(['deny', 'deny', 'allow']);
     expect(['shell', 'edit', 'question', 'external_directory', 'webfetch', 'subagent'].map((action) => effect('task-monki-read-only', action)))
       .toEqual(['deny', 'deny', 'deny', 'deny', 'deny', 'deny']);
   });

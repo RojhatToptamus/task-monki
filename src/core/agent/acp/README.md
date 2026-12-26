@@ -341,9 +341,12 @@ the person's and the repository's configuration:
   without waiting for it, so the worktree would change after the turn's end. The
   tools that manage OpenCode itself are off too: other sessions, worktrees and
   schedules.
+- Everything that only reads runs in a process of its own (`ownProcess`), which loads
+  nothing of the repository's OpenCode configuration: a plugin of the repository is
+  code, and it would run as the session opens.
 - Reviews, prompt refinement, side chats and chats without a task run in
   `task-monki-read-only`, an agent that Task Monki adds and that only reads in the
-  worktree. It asks for nothing,
+  worktree, except `.env` files. It asks for nothing,
   because OpenCode ends a turn when a request is declined. The Preview
   conversation, whose person can answer, runs in OpenCode's `plan` agent
   (`previewModeId`).

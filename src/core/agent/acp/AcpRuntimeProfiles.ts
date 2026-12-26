@@ -14,6 +14,7 @@ import type { AcpToolCallUpdate } from './AcpProtocol';
 import {
   OPENCODE_ASKING_MODE,
   OPENCODE_ENVIRONMENT,
+  OPENCODE_READING_ENVIRONMENT,
   OPENCODE_PREVIEW_MODE,
   OPENCODE_READ_ONLY_MODE
 } from './AcpOpenCodeLaunch';
@@ -81,6 +82,8 @@ export interface AcpRuntimeProfile {
         modeId: string;
         /** The mode of the Preview conversation, whose person can answer, where that is another one. */
         previewModeId?: string;
+        /** The mode alone is not enough: what only reads runs in a process of its own, with this set in it. */
+        ownProcess?: { environment: Readonly<Record<string, string>> };
         policyId: string;
         detail: string;
       }
@@ -527,9 +530,10 @@ export const OPENCODE_ACP_PROFILE: AcpRuntimeProfile = {
     kind: 'SESSION_MODE',
     modeId: OPENCODE_READ_ONLY_MODE,
     previewModeId: OPENCODE_PREVIEW_MODE,
-    policyId: 'opencode/read-only-agent@v2',
+    ownProcess: { environment: OPENCODE_READING_ENVIRONMENT },
+    policyId: 'opencode/read-only-agent@v3',
     detail:
-      'OpenCode denies every tool but reads in the worktree to the agent that read-only turns run in. Task Monki also compares repository state after the turn.'
+      'OpenCode denies every tool but reads in the worktree to the agent that read-only turns run in. Their process loads nothing of the repository\'s own OpenCode configuration, so no plugin of it runs. Task Monki also compares repository state after the turn.'
   },
   // Its "Always allow" is not offered (`allowRememberedPermissions`): OpenCode saves it for the whole project,
   // where the person's own OpenCode follows it too.
@@ -609,6 +613,11 @@ export const ACP_RUNTIME_PROFILES = [
 ] as const;
 
 const TASKS_ONLY = 'This agent only works on tasks.';
+
+/** Whether the agent runs what only reads in a process of its own, beside the one for work on tasks. */
+export function readsInOwnProcess({ readOnlyTurnPolicy: policy }: Pick<AcpRuntimeProfile, 'readOnlyTurnPolicy'>): boolean {
+  return policy?.kind === 'DEDICATED_PROCESS' || policy?.ownProcess !== undefined;
+}
 
 export function acpCapabilities(
   profile: AcpRuntimeProfile,

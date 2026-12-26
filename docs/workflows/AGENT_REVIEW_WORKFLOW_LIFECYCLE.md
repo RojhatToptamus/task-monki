@@ -182,7 +182,8 @@ Each adapter applies its provider-native restriction when one is available.
 Selecting Full access for implementation does not weaken the review policy.
 
 Codex uses an attested read-only permission profile.
-OpenCode uses an agent whose native rules deny everything but reads in the worktree.
+OpenCode uses an agent whose native rules deny everything but reads in the worktree,
+in a process that runs no plugin of the repository.
 Grok Build on macOS uses its native read-only sandbox in a dedicated process.
 Claude Agent ACP uses plan mode, but a packaged probe showed that this mode can
 still complete a Write tool call. The OpenCode and Claude processes are
