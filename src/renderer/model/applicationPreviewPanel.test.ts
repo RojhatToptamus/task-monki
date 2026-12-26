@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { AttemptSummary } from 'previewhost';
 import type { ApplicationPreviewSnapshot } from '../../shared/applicationPreview';
-import { previewBlockerCount, previewStatusRow, runsPreview, type PreviewStatusRowInput } from './applicationPreviewPanel';
+import { previewBlockerCount, previewStatusRow, previewStorageToOpen, runsPreview, type PreviewStatusRowInput } from './applicationPreviewPanel';
 
 const attempt = (state: AttemptSummary['state'], id = 'run'): AttemptSummary => ({
   id, type: 'environment', state, startedAt: '2026-10-09T12:00:00Z', sources: []
@@ -91,6 +91,14 @@ it('counts one blocker per folder, one for storage, and one per missing value', 
     ]
   })).toBe(4);
   expect(previewBlockerCount(undefined)).toBe(0);
+});
+
+it('says that a new secret storage needs a password where only a secret asks for it, and no database does', () => {
+  const secret = (availability: 'new' | 'locked' | 'missing') => ({ id: 'token', selected: false, bindings: [], availability });
+  expect(previewStorageToOpen({ secrets: [secret('new')] })).toBe('new');
+  expect(previewStorageToOpen({ secrets: [secret('locked')] })).toBe('locked');
+  expect(previewStorageToOpen({ secrets: [], storage: { services: ['database'], state: 'new' } })).toBe('new');
+  expect(previewStorageToOpen({ secrets: [secret('missing')], storage: { services: ['database'], state: 'unlocked' } })).toBeUndefined();
 });
 
 it('counts no blocker for a secret the repository\'s record lends when the run starts', () => {

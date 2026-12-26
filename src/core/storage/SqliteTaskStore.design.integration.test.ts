@@ -1,7 +1,7 @@
 import { DESIGN_LIMITS } from '../../shared/design';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   AgentExecutionSettings,
   AgentRunMode,
@@ -1101,6 +1101,8 @@ describe('SqliteTaskStore Design ownership', () => {
       displayName: sourceAttachment.displayName
     });
 
+    // All in one moment: what came last is still the last.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
     for (let index = 0; index < 105; index += 1) {
       await upsertTestAgentItem(store, {
         taskId: created.task.id,
@@ -1113,6 +1115,7 @@ describe('SqliteTaskStore Design ownership', () => {
         payload: { text: `Activity ${index} ${'x'.repeat(8_000)}` }
       });
     }
+    vi.useRealTimers();
     const boundedActivity = await store.getDesignDetail(created.task.id);
     const shown = boundedActivity.chat.items;
     expect(JSON.stringify(shown).length).toBeLessThan(DESIGN_LIMITS.activityBytes);

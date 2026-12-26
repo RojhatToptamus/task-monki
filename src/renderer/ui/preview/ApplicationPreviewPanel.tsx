@@ -368,6 +368,15 @@ export function ApplicationPreviewPanel({
     const arrived = !!seenAttention && ((!!attentionKey.review && attentionKey.review !== seenAttention.review) || (!!attentionKey.failure && attentionKey.failure !== seenAttention.failure && !dirty));
     if (arrived) setSection('Activity');
   }
+  // The step that asked for a review can go with the card it stood in. The review then takes the focus, so its keys work at once.
+  const shownReview = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!snapshot) return;
+    const arrived = shownReview.current !== undefined && Boolean(reviewId) && shownReview.current !== reviewId;
+    shownReview.current = reviewId ?? null;
+    const focused = document.activeElement;
+    if (arrived && (focused === document.body || focused === document.querySelector(pieces('app')))) attentionTitle.current?.focus();
+  }, [snapshot, reviewId]);
 
   async function run(action: () => Promise<unknown>) {
     setRunning(true);
@@ -389,7 +398,8 @@ export function ApplicationPreviewPanel({
     setConflicts(value.files);
     setView(nextView);
     setAsRun(undefined);
-    setSection(value.file || createWhenMissing ? 'Configuration' : 'Activity');
+    // With two files there is nothing to edit yet: Configuration asks which one to keep.
+    setSection(value.file || value.files || createWhenMissing ? 'Configuration' : 'Activity');
   }
   useEffect(() => {
     if (!proposal || proposal.id === loadedProposal.current) return;
@@ -830,7 +840,9 @@ export function ApplicationPreviewPanel({
         tabs={tabs.length ? (
           <Tabs label="Preview sections" value={section} options={tabs.map((item) => ({ value: item, label: item, id: `preview-tab-${item}`, panelId: `preview-panel-${item}` }))}
             onChange={(item) => {
-              if (item === 'Configuration' && !draft && !asRun) void run(() => loadFile());
+              // A file that was good when it was read can have an error since, such as a second file beside it.
+              const outdated = draft && !dirty && !held && snapshot?.configurationError;
+              if (item === 'Configuration' && !asRun && (!draft || outdated)) void run(() => loadFile(draft ? view : undefined));
               else setSection(item);
             }} />
         ) : undefined}
