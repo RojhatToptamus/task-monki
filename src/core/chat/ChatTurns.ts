@@ -53,7 +53,7 @@ export interface SideChatKind {
 
 export interface ChatTurnsOptions {
   store: SqliteTaskStore;
-  agents: Pick<AgentOrchestrator, 'startTurn' | 'steerRun' | 'takesNextStep' | 'interruptRun' | 'endRun' | 'resolveRecoveryRunForReplacement' | 'workingTurns' | 'concurrentTurns'>;
+  agents: Pick<AgentOrchestrator, 'startTurn' | 'steerRun' | 'takesNextStep' | 'interruptRun' | 'endRun' | 'chatsBeside' | 'resolveRecoveryRunForReplacement' | 'workingTurns' | 'concurrentTurns'>;
   copies: Pick<ReadOnlySnapshotService, 'prepare'>;
   trees: Pick<ReviewSnapshotStore, 'capture' | 'pinTurn'>;
   readArtifact(artifactId: string): Promise<string>;
@@ -212,6 +212,11 @@ export class ChatTurns implements ChatTurnPort {
       }
       throw new ChatJoinRefused(error instanceof Error ? error.message : String(error));
     }
+  }
+
+  /** How many other chats end with the turn where the person ends its agent. */
+  chatsBeside(run: RunRecord): Promise<number> {
+    return this.options.agents.chatsBeside(run.id);
   }
 
   /** Stops the turn. One that is still starting is stopped as soon as its agent can hear it. */

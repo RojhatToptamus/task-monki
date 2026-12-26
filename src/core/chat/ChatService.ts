@@ -69,6 +69,8 @@ export interface ChatTurnPort {
   start(chat: Chat, message: ChatMessage, stopped: () => boolean): Promise<RunRecord>;
   join(run: RunRecord, message: ChatMessage): Promise<void>;
   stop(run: RunRecord, force: boolean): Promise<void>;
+  /** How many other chats end with the turn where the person ends its agent. */
+  chatsBeside(run: RunRecord): Promise<number>;
   /** Why a turn that ended badly holds what waits. */
   pauseAfter(run: RunRecord): Omit<ChatPause, 'at'>;
 }
@@ -334,6 +336,13 @@ export class ChatService {
     if (!chat) return {};
     const [messages, state] = await Promise.all([this.options.store.listChatMessages(chatId), this.state(chat)]);
     return Object.fromEntries(chatWaitCauses({ messages, ...(chat.pause ? { pause: chat.pause } : {}), ...state }));
+  }
+
+  /** How many other chats end with this one's agent, because one program runs them. */
+  async endsWith({ taskId, chatId = taskId }: ChatRequest): Promise<number> {
+    const chat = await this.options.store.getChat(taskId, chatId);
+    const { turn } = chat ? await this.options.turns.state(chat) : {};
+    return turn ? this.options.turns.chatsBeside(turn) : 0;
   }
 
   /** The agent named the message in its own record: it read it. */

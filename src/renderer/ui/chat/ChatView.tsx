@@ -5,6 +5,7 @@ import type { AgentExecutionSettings, RunRecord } from '../../../shared/contract
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { ableSettings, agentName, agentsThat, chosenSettings, withModel, type ModelChoice } from '../../model/chat/chatAgents';
 import { chatThread, contextShare, type ChatRecords, type ChatThread, type KnownTurns } from '../../model/chat/chatThread';
+import { pluralize } from '../../model/formatting';
 import { MarkdownFiles } from '../MessageMarkdown';
 import { Tooltip } from '../Tooltip';
 import { useLiveOutput } from '../liveOutputContext';
@@ -347,15 +348,23 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
     }
   };
   const stopping = thread.turn?.run.status === 'INTERRUPTING';
-  const [stuck, setStuck] = useState(false);
+  /** The agent does not stop; `others`: the chats that end with it, because one program runs them. */
+  const [stuck, setStuck] = useState<{ others: number }>();
+  const endsWith = useLatest(host.endsWith);
   useEffect(() => {
     if (!stopping) {
-      setStuck(false);
+      setStuck(undefined);
       return undefined;
     }
-    const timer = window.setTimeout(() => setStuck(true), 8_000);
-    return () => window.clearTimeout(timer);
-  }, [stopping]);
+    let current = true;
+    const timer = window.setTimeout(() => {
+      void (endsWith.current?.({ chatId }) ?? Promise.resolve(0)).catch(() => 0).then((others) => { if (current) setStuck({ others }); });
+    }, 8_000);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [stopping, chatId, endsWith]);
 
   const [finding, setFinding] = useState(false);
   const find = useCallback(() => setFinding(true), []);
@@ -425,7 +434,7 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
             <div className="tm-chat__column">
               {stuck && writing ? (
                 <div className="tm-chat-note"><span>{agent} does not stop.</span>
-                  <button type="button" className="link-button" onClick={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>End it</button></div>
+                  <button type="button" className="link-button" onClick={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>{stuck.others ? `End it and ${pluralize(stuck.others, 'other chat')}` : 'End it'}</button></div>
               ) : null}
               {main && chat.conflicts ? <ConflictNotices conflicts={chat.conflicts} onOpen={host.openChat} /> : null}
               {props.above}

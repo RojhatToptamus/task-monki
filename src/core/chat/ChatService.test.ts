@@ -52,6 +52,7 @@ function setup() {
     start: vi.fn(async (_chat: Chat, message: ChatMessage, _stopped?: () => boolean) => (state.turn = run(message.runId!))),
     join: vi.fn(async (_run: RunRecord, _message: ChatMessage) => undefined as void),
     stop: vi.fn(async (_run: RunRecord, _force: boolean) => undefined),
+    chatsBeside: vi.fn(async (_run: RunRecord) => 0),
     pauseAfter: vi.fn(() => ({ cause: 'FAILED' as const, detail: 'It broke.' }))
   } satisfies ChatTurnPort;
   const service = new ChatService({ store, turns, events: { emit: vi.fn() } } as unknown as ChatServiceOptions);

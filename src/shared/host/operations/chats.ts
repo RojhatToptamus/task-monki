@@ -75,6 +75,11 @@ export const CHATS_OPERATIONS = {
     parse: object('the request'),
     remote: { access: 'readCode', delivery: 'live' }
   }),
+  /** How many other chats end where the person ends the agent of this one: one program can run several. */
+  countChatsEndingWith: query<ChatRequest, number, RemoteChatInput>({
+    parse: object('the request'),
+    remote: { access: 'readCode' }
+  }),
   /** Why each waiting message of a chat waits now, by its id. */
   readChatWaits: query<ChatRequest, Record<string, ChatWaitCause>, RemoteChatInput>({
     parse: object('the request'),

@@ -327,6 +327,7 @@ export function failureWords(failure: TurnFailure, agent: string, options: { tim
     case 'SIGNED_OUT': return { words: `${agent} is signed out`, step: 'SIGN_IN' };
     case 'MODEL_NOT_FOUND': return { words: 'This model does not exist any more', step: 'MODEL' };
     case 'NO_NETWORK': return { words: 'No connection to the internet', step: 'CONTINUE', detail: failure.detail };
+    case 'ENDED_ELSEWHERE': return { words: `${agent} was ended in another chat`, step: 'CONTINUE' };
     case 'AGENT_CLOSED': return { words: `${agent} stopped unexpectedly`, step: 'CONTINUE', detail: failure.detail };
     case 'NO_REPLY': return { words: `${agent} ended without an answer`, step: 'CONTINUE' };
     case 'NO_ANSWER': return { words: `${agent} does not answer. Stop the turn to go on.`, detail: failure.detail };

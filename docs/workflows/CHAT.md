@@ -98,6 +98,11 @@ case it is **Resume**. What the person writes after a Stop or a failure goes out
 before the held ones. A Stop belongs to the turn that it ends, however long the agent
 takes. Archiving a task holds what waits in all its chats.
 
+An agent that does not stop can be ended with its program. One program can run several
+chats, so the button names how many others end with it (`countChatsEndingWith`). The host
+knows the person's reason before the program goes: the chat says **Stopped**, and the
+others say that their agent was ended in another chat.
+
 After a restart nothing goes out by itself. What was on its way is settled by its
 stored run: read where the agent confirmed the turn, and not known where the words
 had already left. Only a message whose run still waited here waits again.

@@ -83,6 +83,13 @@ describe('while the agent works', () => {
     await click('End it');
     expect(writing.stop).toHaveBeenCalledExactlyOnceWith(task.id, { force: true });
   });
+
+  it('says how many other chats end with the agent, where one program runs them', async () => {
+    vi.useFakeTimers();
+    show(working({ runs: [run({ status: 'INTERRUPTING' })] }), { host: { endsWith: async () => 2 } });
+    await act(async () => vi.advanceTimersByTime(8_000));
+    expect(screen.getByRole('button', { name: 'End it and 2 other chats' })).toBeTruthy();
+  });
 });
 
 describe('the messages that wait above the field', () => {

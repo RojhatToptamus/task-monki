@@ -144,6 +144,7 @@ export function localChatHost(input: {
       return step(() => ops.removeChat({ taskId, chatId }));
     },
     waits: (chat) => ops.readChatWaits({ ...chat, taskId }),
+    endsWith: (chat) => ops.countChatsEndingWith({ ...chat, taskId }),
     readAttachment: (attachmentId) => ops.readTaskAttachment({ attachmentId }),
     readArtifact: (artifactId) => ops.readArtifact({ taskId, artifactId }),
     readTurnDiff: async (runId) => (await ops.readTurnDiff({ taskId, runId })).diff,
@@ -256,6 +257,7 @@ export function hubChatHost(input: {
       return read('removeChat', () => remote.removeChat({ taskId, chatId }));
     },
     waits: (chat) => ops.readChatWaits({ taskId, ...chat }),
+    endsWith: (chat) => ops.countChatsEndingWith({ taskId, ...chat }),
     readAttachment: (attachmentId) => readFile(attachmentId),
     readArtifact: (artifactId) => ops.readArtifact({ taskId, artifactId }),
     readTurnDiff: async (runId) => (await ops.readTurnDiff({ taskId, runId })).diff,

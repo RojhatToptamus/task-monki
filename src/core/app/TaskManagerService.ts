@@ -3579,6 +3579,10 @@ export class TaskManagerService {
     });
   }
 
+  countChatsEndingWith(input: ChatRequest): Promise<number> {
+    return this.chats.endsWith(input);
+  }
+
   readChatWaits(input: ChatRequest): Promise<Record<string, ChatWaitCause>> {
     return this.chats.waitCauses(input.taskId, input.chatId);
   }

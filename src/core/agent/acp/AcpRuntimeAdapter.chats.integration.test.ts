@@ -129,6 +129,19 @@ describe('a chat with an ACP agent', () => {
     expect((await s.detail()).chatMessages.find((message) => message.id === behind.id)).toMatchObject({ state: 'WAITING', held: true });
   }, TIMEOUT);
 
+  it('names the person where they end its program, also in the chats that the same program ran', async () => {
+    const s = await chatHost();
+    const { repositoryId } = (await s.detail()).task;
+    const other = await s.service.createTask({ title: 'Another chat', prompt: 'Talk.', repositoryId, runtimeId: 'deterministic-acp', agentSettings: SETTINGS });
+    const here = await s.turn('[agent-test:cancel] Work until I stop you.');
+    const elsewhere = await sendTurn(s.service, { taskId: other.id, text: '[agent-test:cancel] And you too.' });
+    await vi.waitFor(async () => expect(await s.service.countChatsEndingWith({ taskId: s.task.id })).toBe(1), { timeout: 30_000, interval: 25 });
+    await s.service.stopChat({ taskId: s.task.id, force: true });
+    const failure = async (taskId: string, id: string) => turnFailure((await s.service.getTaskDetail(taskId)).runs.find((run) => run.id === id)!)?.cause;
+    await vi.waitFor(async () => expect([await failure(s.task.id, here.id), await failure(other.id, elsewhere.id)]).toEqual(['STOPPED', 'ENDED_ELSEWHERE']), { timeout: 30_000, interval: 25 });
+    expect(await s.service.countChatsEndingWith({ taskId: s.task.id })).toBe(0);
+  }, TIMEOUT);
+
   it('ends a turn that ran when the app closed, and goes on in it after the start', async () => {
     const s = await chatHost();
     const run = await s.turn('[agent-test:cancel] Wait.');
