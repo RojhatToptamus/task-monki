@@ -20,16 +20,24 @@ import {
   type EnvironmentBinding,
   type EnvironmentKind
 } from '../../model/previewConfigurationModel';
-import { Link } from '../../parts/Link';
 import { TextField } from '../../parts/TextField';
 import { IconButton } from '../../parts/IconButton';
 import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
-import { DiffLines } from '../../parts/Diff';
-import { DisclosureChevron } from '../../parts/Disclosure';
-import { commandText, GroupLabel, serviceTypeLabel, shortenPath } from './previewPresentation';
+import { Columns } from '../../parts/Columns';
+import { Diff } from '../../parts/Diff';
+import { Empty } from '../../parts/Empty';
+import { Fact, Facts } from '../../parts/Facts';
+import { FactLine, Line } from '../../parts/Line';
+import { List } from '../../parts/List';
+import { Row } from '../../parts/Row';
+import { Section } from '../../parts/Section';
+import { Stack } from '../../parts/Stack';
+import { Steps } from '../../parts/steps';
+import { Text } from '../../parts/Text';
+import { commandText, serviceTypeLabel, shortenPath } from './previewPresentation';
 import { Select } from '../../parts/Select';
-import { FieldError } from '../../parts/Field';
+import { Field, FieldError } from '../../parts/Field';
 import { Notice } from '../../parts/Notice';
 import { Segmented } from '../../parts/Segmented';
 
@@ -54,7 +62,7 @@ export function ApplicationConfiguration({ draft, previous, view, onView, onChan
   const overview = useMemo(() => (entries ? configurationOverview(entries) : undefined), [entries]);
   // An external service without an address cannot start, so its editor opens first.
   const [expanded, setExpanded] = useState(() => entries?.find(needsAddress)?.id);
-  const rows = useRef(new Map<string, HTMLButtonElement>());
+  const rows = useRef(new Map<string, HTMLLIElement>());
   const original =
     draft.draftId || draft.text !== draft.original?.text
       ? (draft.original?.text ?? '')
@@ -67,58 +75,47 @@ export function ApplicationConfiguration({ draft, previous, view, onView, onChan
   const toggle = (next: ConfigurationView) => onView(view === next ? 'Configuration' : next);
   const collapse = (id: string) => {
     setExpanded(undefined);
-    rows.current.get(id)?.focus();
+    rows.current.get(id)?.querySelector('button')?.focus();
   };
   return (
-    <div className="tm-preview-configuration">
-      <div className="tm-preview-configuration__toolbar">
-        <span className="tm-preview-configuration__file">
-          <strong>{draft.original?.name ?? 'preview.yaml'}</strong>
-          {state ? <span>{state}</span> : null}
-        </span>
-        <div className="tm-preview-configuration__views">
-          {changed || view === 'Changes' ? (
-            <Button pressed={view === 'Changes'} onPress={() => toggle('Changes')}>Changes</Button>
-          ) : null}
-          <Button pressed={view === 'YAML'} onPress={() => toggle('YAML')}>YAML</Button>
-        </div>
-      </div>
+    <Stack fills={view === 'YAML'}>
+      <Line tools end={<>
+        {changed || view === 'Changes' ? <Button pressed={view === 'Changes'} onPress={() => toggle('Changes')}>Changes</Button> : null}
+        <Button pressed={view === 'YAML'} onPress={() => toggle('YAML')}>YAML</Button>
+      </>}>
+        <Text role="name">{draft.original?.name ?? 'preview.yaml'}</Text>
+        {state ? <Text role="note">{state}</Text> : null}
+      </Line>
       {view === 'YAML' ? (
-        <div className="tm-preview-configuration__source">
-          <TextField code lines={20} label="Preview YAML" value={draft.text} disabled={busy} onChange={onChange}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === 's') {
-                event.preventDefault();
-                onSave();
-              }
-              if (event.key === 'Tab' && !event.shiftKey) {
-                event.preventDefault();
-                const input = event.currentTarget;
-                const start = input.selectionStart ?? 0;
-                onChange(draft.text.slice(0, start) + '  ' + draft.text.slice(input.selectionEnd ?? start));
-                requestAnimationFrame(() => {
-                  input.selectionStart = input.selectionEnd = start + 2;
-                });
-              }
-            }} />
-        </div>
+        <TextField code lines={12} label="Preview YAML" value={draft.text} disabled={busy} onChange={onChange}
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key === 's') {
+              event.preventDefault();
+              onSave();
+            }
+            if (event.key === 'Tab' && !event.shiftKey) {
+              event.preventDefault();
+              const input = event.currentTarget;
+              const start = input.selectionStart ?? 0;
+              onChange(draft.text.slice(0, start) + '  ' + draft.text.slice(input.selectionEnd ?? start));
+              requestAnimationFrame(() => {
+                input.selectionStart = input.selectionEnd = start + 2;
+              });
+            }
+          }} />
       ) : view === 'Changes' ? (
-        <div className="tm-preview-diff" aria-label="Configuration changes">
-          {changed ? <DiffLines lines={changes} /> : <p>No changes.</p>}
-        </div>
+        changed ? <Diff label="Configuration changes" lines={changes} /> : <Empty>No changes</Empty>
       ) : !entries || !overview ? (
-        <p className="tm-preview-help" role="status">
-          The file needs correction.{' '}
-          <Link onPress={() => onView('YAML')}>Open YAML</Link>
-        </p>
+        <Empty live action={<Button onPress={() => onView('YAML')}>Open YAML</Button>}>The file has an error</Empty>
       ) : (
         <ConfigurationGroups
           overview={overview}
-          entry={(entry) => !hasEditor(entry) ? <EntryRow entry={entry} /> : (
+          entry={(entry) => !hasEditor(entry) ? <EntryRow key={entry.id} entry={entry} /> : (
             <EntryRow
+              key={entry.id}
               entry={entry}
               expanded={expanded === entry.id}
-              buttonRef={(element) => {
+              rowRef={(element) => {
                 if (element) rows.current.set(entry.id, element);
                 else rows.current.delete(entry.id);
               }}
@@ -139,7 +136,7 @@ export function ApplicationConfiguration({ draft, previous, view, onView, onChan
           )}
         />
       )}
-    </div>
+    </Stack>
   );
 }
 
@@ -152,66 +149,34 @@ export function ConfigurationGroups({ overview, projectDirectory, entry, folderE
   entry(entry: ConfigurationEntry): ReactNode;
   folderEnd?(path: string): ReactNode;
 }) {
-  const group = (name: string, children: ReactNode[]) =>
-    children.length ? (
-      <section className="tm-preview-configuration__group" aria-label={name}>
-        <GroupLabel>{name}</GroupLabel>
-        <div className="tm-preview-entries">{children}</div>
-      </section>
-    ) : null;
+  const group = (name: string, rows: ReactNode[]) => (rows.length ? <Section title={name}><List>{rows}</List></Section> : null);
   return (
-    <div className="tm-preview-configuration__groups">
-      {group('Services', overview.services.map((item) => <EntryBlock key={item.id}>{entry(item)}</EntryBlock>))}
-      {group('Databases', overview.databases.map((item) => <EntryBlock key={item.id}>{entry(item)}</EntryBlock>))}
-      {group('Setup steps', overview.steps.map((item) => <EntryBlock key={item.id}>{entry(item)}</EntryBlock>))}
-      {group(
-        'Folders',
-        overview.folders.map((folder) => {
-          const named = folderLabel(folder.path, projectDirectory);
-          const shown = shortenPath(folder.path);
-          return (
-            <EntryBlock key={folder.path}>
-              <div className="tm-preview-entry">
-                <span className="tm-preview-entry__head">
-                  {named.root ? <span className="tm-preview-entry__name">Task worktree</span> : <code className="tm-preview-entry__name">{named.name}</code>}
-                  {!named.root && shown !== named.name ? <code className="tm-preview-entry__path" title={folder.path}>{shown}</code> : null}
-                </span>
-                <span className="tm-preview-entry__summary" title={folder.entries.join(', ')}>{folder.entries.join(', ')}</span>
-                {folderEnd ? <span className="tm-preview-entry__end">{folderEnd(folder.path)}</span> : null}
-              </div>
-            </EntryBlock>
-          );
-        })
-      )}
-      {group(
-        'Secrets',
-        overview.secrets.map((secret) => {
-          const uses = secret.uses.map((use) => `${use.key} in ${use.entry}`).join(', ');
-          return (
-            <EntryBlock key={secret.id}>
-              <div className="tm-preview-entry">
-                <span className="tm-preview-entry__head">
-                  <code className="tm-preview-entry__name" title={secret.id}>{secret.id}</code>
-                </span>
-                <span className="tm-preview-entry__summary" title={uses}>{uses}</span>
-              </div>
-            </EntryBlock>
-          );
-        })
-      )}
-    </div>
+    <Stack>
+      {group('Services', overview.services.map(entry))}
+      {group('Databases', overview.databases.map(entry))}
+      {group('Setup steps', overview.steps.map(entry))}
+      {group('Folders', overview.folders.map((folder) => {
+        const named = folderLabel(folder.path, projectDirectory);
+        const shown = shortenPath(folder.path);
+        const used = folder.entries.join(', ');
+        return (
+          <Row key={folder.path} code={!named.root}
+            name={named.root ? 'Task worktree' : <FactLine facts={[named.name, ...(shown !== named.name ? [<Text tone="quiet" title={folder.path}>{shown}</Text>] : [])]} />}
+            note={<Text title={used}>{used}</Text>} steps={folderEnd?.(folder.path)} />
+        );
+      }))}
+      {group('Secrets', overview.secrets.map((secret) => (
+        <Row key={secret.id} code name={secret.id} note={secret.uses.map((use) => `${use.key} in ${use.entry}`).join(', ')} />
+      )))}
+    </Stack>
   );
-}
-
-function EntryBlock({ children }: { children: ReactNode }) {
-  return <div className="tm-preview-entry-block">{children}</div>;
 }
 
 function entrySummary(entry: ConfigurationEntry): ReactNode {
   const node = entry.node;
   const value = (scalar: unknown) =>
     typeof scalar === 'string' ? scalar : scalar && typeof scalar === 'object' ? Object.entries(scalar).map(([key, item]) => `${key} ${String(item)}`).join(', ') : undefined;
-  if (entry.command?.length) return <code>{commandText(entry.command)}</code>;
+  if (entry.command?.length) return <Text role="code">{commandText(entry.command)}</Text>;
   if (entry.type === 'postgres' || entry.type === 'redis') return 'Managed by Preview, data kept after Stop';
   const text =
     entry.type === 'static' ? entry.folder
@@ -219,7 +184,7 @@ function entrySummary(entry: ConfigurationEntry): ReactNode {
       : entry.type === 'preview' ? [node.name, node.service].filter(Boolean).map(String).join(' ')
       : entry.type === 'compose' ? (typeof node.image === 'string' ? node.image : Array.isArray(node.files) ? node.files.join(', ') : undefined)
       : value(node.url);
-  return text ? <code>{text}</code> : node.url === undefined && ['attach', 'external-postgres', 'external-redis'].includes(entry.type) ? 'Address required' : null;
+  return text ? <Text role="code">{text}</Text> : node.url === undefined && ['attach', 'external-postgres', 'external-redis'].includes(entry.type) ? 'Address required' : null;
 }
 
 function entryMeta(entry: ConfigurationEntry, projectDirectory?: string): string {
@@ -233,48 +198,28 @@ function entryMeta(entry: ConfigurationEntry, projectDirectory?: string): string
     .join(', ');
 }
 
-/** Name and type, then what it runs; the whole row toggles its editor when it has one. */
-export function EntryRow({ entry, projectDirectory, end, expanded, onToggle, buttonRef, children }: {
+/** Name and type, then what it runs. The whole row opens its editor when it has one, whose fields then say the rest. */
+export function EntryRow({ entry, projectDirectory, state, expanded, onToggle, rowRef, children }: {
   entry: ConfigurationEntry;
   projectDirectory?: string;
-  end?: ReactNode;
+  /** What became of it, for a run that already happened. */
+  state?: ReactNode;
   expanded?: boolean;
   onToggle?(): void;
-  buttonRef?(element: HTMLButtonElement | null): void;
+  rowRef?(element: HTMLLIElement | null): void;
   children?: ReactNode;
 }) {
-  const editor = useId();
   const meta = entryMeta(entry, projectDirectory);
-  const contents = (
-    <>
-      <span className="tm-preview-entry__head">
-        <span className="tm-preview-entry__name">{entry.id}</span>
-        <span className="tm-preview-entry__type">{serviceTypeLabel(entry.type)}</span>
-      </span>
-      <span className="tm-preview-entry__summary">{entrySummary(entry)}</span>
-      <span className="tm-preview-entry__meta" title={meta || undefined}>{meta}</span>
-      {end ? <span className="tm-preview-entry__end">{end}</span> : null}
-      {onToggle ? <DisclosureChevron className="tm-preview-entry__chevron" /> : null}
-    </>
-  );
   return (
-    <>
-      {onToggle ? (
-        <button
-          ref={buttonRef}
-          type="button"
-          className="tm-preview-entry tm-preview-entry--toggle"
-          aria-expanded={!!expanded}
-          aria-controls={expanded ? editor : undefined}
-          onClick={onToggle}
-        >
-          {contents}
-        </button>
-      ) : (
-        <div className="tm-preview-entry">{contents}</div>
-      )}
-      {children ? <div id={editor}>{children}</div> : null}
-    </>
+    <Row
+      ref={rowRef}
+      name={<FactLine facts={[entry.id, <Text role="note">{serviceTypeLabel(entry.type)}</Text>]} />}
+      note={expanded ? undefined : entrySummary(entry)}
+      end={expanded || !(meta || state) ? undefined : <>{meta ? <Text role="note" lines={1} title={meta}>{meta}</Text> : null}{state}</>}
+      {...(onToggle ? { opens: Boolean(expanded), onPress: onToggle } : {})}
+    >
+      {children}
+    </Row>
   );
 }
 
@@ -290,7 +235,6 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
   onYaml(): void;
   onDone(): void;
 }) {
-  const id = useId();
   const fields = editableFields(entry);
   const [error, setError] = useState<string>();
   const write = (change: () => string) => {
@@ -311,113 +255,78 @@ function EntryEditor({ entry, entries, text, busy, onChange, onYaml, onDone }: {
     onDone();
   };
   return (
-    <div className="tm-preview-entry-editor" role="group" aria-label={`Edit ${entry.id}`} onKeyDown={onKeyDown}>
-      {fields.command ? (
-        <EditorField label="Command" htmlFor={`${id}-command`}>
-          <CommandField id={`${id}-command`} command={entry.command ?? []} busy={busy} onCommit={(command) => field('command', command)} />
-        </EditorField>
-      ) : null}
-      {fields.folder ? (
-        <EditorField label="Folder" htmlFor={`${id}-folder`}>
-          <TextField code id={`${id}-folder`} disabled={busy} value={entry.folder ?? ''} placeholder="." onChange={(folder) => field(fields.folder!, folder)} />
-        </EditorField>
-      ) : null}
-      {fields.dependsOn ? (
-        <EditorField label="Starts after" labelId={`${id}-depends`}>
-          <Menu
-            look="field"
-            align="start"
-            closeOnSelect={false}
-            disabled={busy || !others.length}
-            label={`Starts after: ${entry.dependsOn.join(', ') || 'nothing'}`}
-            trigger={entry.dependsOn.join(', ') || 'Nothing'}
-            items={others.map((other) => ({
-              id: other.id,
-              label: other.id,
-              meta: serviceTypeLabel(other.type),
-              pressed: entry.dependsOn.includes(other.id),
-              onSelect: () => {
-                const next = entry.dependsOn.includes(other.id) ? entry.dependsOn.filter((item) => item !== other.id) : [...entry.dependsOn, other.id];
-                field('dependsOn', next.length ? next : undefined);
-              }
-            }))}
-          />
-        </EditorField>
-      ) : null}
-      {fields.run ? (
-        <EditorField label="Repeat" labelId={`${id}-run`}>
-          <Segmented labelledBy={`${id}-run`} value={entry.run} disabled={busy} onChange={(value) => field('run', value)} options={[
-            { value: 'always', label: 'Every start' },
-            { value: 'once', label: 'Once', ...(once || entry.run === 'once' ? {} : { held: ONCE_NEEDS }) }
-          ]} />
-          {!once ? <small className="tm-preview-entry-editor__help">{ONCE_NEEDS}</small> : null}
-        </EditorField>
-      ) : null}
-      {fields.address ? (
-        <EditorField label="Address" htmlFor={`${id}-address`}>
+    <Stack label={`Edit ${entry.id}`} onKeyDown={onKeyDown}>
+      {fields.command ? <CommandField command={entry.command ?? []} busy={busy} onCommit={(command) => field('command', command)} /> : null}
+      <Columns kind="grid">
+        {fields.address ? (
           <AddressField
-            id={`${id}-address`}
             address={entry.address}
             secrets={fields.address === 'reference'}
             placeholder={fields.address === 'url' ? 'http://127.0.0.1:8000' : 'postgres://…'}
             busy={busy}
             onValue={(kind, value) => field('url', value ? environmentValue(kind, value) : undefined)}
           />
-        </EditorField>
-      ) : null}
-      {fields.readyPath ? (
-        <EditorField label="Readiness path" htmlFor={`${id}-ready`}>
-          <TextField code id={`${id}-ready`} disabled={busy} value={entry.readyPath ?? ''} placeholder="/" onChange={(path) => field('readyPath', path || undefined)} />
-        </EditorField>
-      ) : null}
+        ) : null}
+        {fields.folder ? (
+          <Field label="Folder"><TextField code disabled={busy} value={entry.folder ?? ''} placeholder="." onChange={(folder) => field(fields.folder!, folder)} /></Field>
+        ) : null}
+        {fields.dependsOn ? (
+          <Field label="Starts after">
+            <Menu
+              look="field"
+              align="start"
+              closeOnSelect={false}
+              disabled={busy || !others.length}
+              label={`Starts after: ${entry.dependsOn.join(', ') || 'nothing'}`}
+              trigger={entry.dependsOn.join(', ') || 'Nothing'}
+              items={others.map((other) => ({
+                id: other.id,
+                label: other.id,
+                meta: serviceTypeLabel(other.type),
+                pressed: entry.dependsOn.includes(other.id),
+                onSelect: () => {
+                  const next = entry.dependsOn.includes(other.id) ? entry.dependsOn.filter((item) => item !== other.id) : [...entry.dependsOn, other.id];
+                  field('dependsOn', next.length ? next : undefined);
+                }
+              }))}
+            />
+          </Field>
+        ) : null}
+        {fields.run ? (
+          <Field label="Repeat" help={once ? undefined : ONCE_NEEDS}>
+            <Segmented value={entry.run} disabled={busy} onChange={(value) => field('run', value)} options={[
+              { value: 'always', label: 'Every start' },
+              { value: 'once', label: 'Once', ...(once || entry.run === 'once' ? {} : { held: ONCE_NEEDS }) }
+            ]} />
+          </Field>
+        ) : null}
+        {fields.readyPath ? (
+          <Field label="Readiness path"><TextField code disabled={busy} value={entry.readyPath ?? ''} placeholder="/" onChange={(path) => field('readyPath', path || undefined)} /></Field>
+        ) : null}
+      </Columns>
       {fields.environment ? (
-        <EditorField label="Environment" labelId={`${id}-env`}>
-          <EnvironmentTable
-            labelId={`${id}-env`}
-            entry={entry}
-            // Only entries that listen have an address; steps and workers do not.
-            entries={others.filter((item) => item.type !== 'job' && item.type !== 'worker')}
-            text={text}
-            busy={busy}
-            write={write}
-          />
-        </EditorField>
+        <EnvironmentFields
+          entry={entry}
+          // Only entries that listen have an address; steps and workers do not.
+          entries={others.filter((item) => item.type !== 'job' && item.type !== 'worker')}
+          text={text}
+          busy={busy}
+          write={write}
+        />
       ) : null}
       {entry.other.length ? (
-        <EditorField label="Also set" labelId={`${id}-other`}>
-          <div className="tm-preview-entry-editor__other" aria-labelledby={`${id}-other`}>
-            <dl>
-              {entry.other.map(([key, value]) => (
-                <div key={key}>
-                  <dt>{key}</dt>
-                  <dd><code>{typeof value === 'string' ? value : JSON.stringify(value)}</code></dd>
-                </div>
-              ))}
-            </dl>
-            <Button onPress={onYaml}>Edit in YAML</Button>
-          </div>
-        </EditorField>
+        <Section title="Also set" steps={<Button onPress={onYaml}>Edit in YAML</Button>}>
+          <Facts>{entry.other.map(([key, value]) => <Fact key={key} label={key}><Text role="code">{typeof value === 'string' ? value : JSON.stringify(value)}</Text></Fact>)}</Facts>
+        </Section>
       ) : null}
       <Notice>{error}</Notice>
-      <div className="tm-preview-entry-editor__actions">
-        <Button onPress={onDone}>Done</Button>
-      </div>
-    </div>
-  );
-}
-
-function EditorField({ label, htmlFor, labelId, children }: { label: string; htmlFor?: string; labelId?: string; children: ReactNode }) {
-  return (
-    <div className="tm-preview-entry-editor__field">
-      {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span id={labelId}>{label}</span>}
-      <div className="tm-preview-entry-editor__control">{children}</div>
-    </div>
+      <Steps><Button onPress={onDone}>Done</Button></Steps>
+    </Stack>
   );
 }
 
 /** Where an external service listens. A database address can stay in secret storage as a reference. */
-function AddressField({ id, address, secrets, placeholder, busy, onValue }: {
-  id: string;
+function AddressField({ address, secrets, placeholder, busy, onValue }: {
   address?: EnvironmentBinding;
   secrets: boolean;
   placeholder: string;
@@ -427,13 +336,13 @@ function AddressField({ id, address, secrets, placeholder, busy, onValue }: {
   // A database address usually carries credentials, so an empty one starts as a secret reference.
   const [chosen, setChosen] = useState<'text' | 'secret'>(address?.kind === 'text' || !secrets ? 'text' : 'secret');
   const kind = address?.kind === 'secret' || address?.kind === 'text' ? address.kind : chosen;
-  if (address?.kind === 'other') return <code className="tm-preview-env__other" title={address.value}>{address.value}</code>;
+  if (address?.kind === 'other') return <Field label="Address"><TextField code readOnly value={address.value} /></Field>;
   const input = (
-    <TextField code id={id} disabled={busy} value={address?.value ?? ''} placeholder={kind === 'secret' ? 'project/dev/database-url' : placeholder} onChange={(value) => onValue(kind, value)} />
+    <TextField code disabled={busy} value={address?.value ?? ''} placeholder={kind === 'secret' ? 'project/dev/database-url' : placeholder} onChange={(value) => onValue(kind, value)} />
   );
-  if (!secrets) return input;
+  if (!secrets) return <Field label="Address">{input}</Field>;
   return (
-    <div className="tm-preview-entry-editor__address">
+    <Field label="Address"><Line fills>
       <Select
         label="Address kind"
         disabled={busy}
@@ -445,7 +354,7 @@ function AddressField({ id, address, secrets, placeholder, busy, onValue }: {
         }}
       />
       {input}
-    </div>
+    </Line></Field>
   );
 }
 
@@ -453,7 +362,7 @@ function AddressField({ id, address, secrets, placeholder, busy, onValue }: {
  * A command is parsed into arguments, so it is written when the person leaves the field or
  * presses Enter: a half-typed quote would otherwise turn into a broken argument list mid-word.
  */
-function CommandField({ id, command, busy, onCommit }: { id: string; command: string[]; busy: boolean; onCommit(command: string[]): void }) {
+function CommandField({ command, busy, onCommit }: { command: string[]; busy: boolean; onCommit(command: string[]): void }) {
   const formatted = formatCommand(command);
   const [value, setValue] = useState(formatted);
   const [source, setSource] = useState(formatted);
@@ -473,8 +382,8 @@ function CommandField({ id, command, busy, onCommit }: { id: string; command: st
     if (formatCommand(parsed.command) !== formatted) onCommit(parsed.command);
   };
   return (
-    <span className="tm-preview-value">
-      <TextField code id={id} disabled={busy} value={value} invalid={Boolean(error)} describedBy={error ? `${id}-error` : undefined}
+    <Field label="Command" error={error}>
+      <TextField code disabled={busy} value={value}
         onChange={(next) => {
           setValue(next);
           if (error) setError(undefined);
@@ -492,8 +401,7 @@ function CommandField({ id, command, busy, onCommit }: { id: string; command: st
           }
         }}
       />
-      <FieldError id={`${id}-error`}>{error}</FieldError>
-    </span>
+    </Field>
   );
 }
 
@@ -505,8 +413,7 @@ interface PendingBinding {
 }
 
 /** Key, kind and value per variable; secret values never enter the file, only their reference. */
-function EnvironmentTable({ labelId, entry, entries, text, busy, write }: {
-  labelId: string;
+function EnvironmentFields({ entry, entries, text, busy, write }: {
   entry: ConfigurationEntry;
   entries: ConfigurationEntry[];
   text: string;
@@ -524,65 +431,57 @@ function EnvironmentTable({ labelId, entry, entries, text, busy, write }: {
     ...(pending ? [{ binding: { key: '', kind: pending.kind, value: pending.value }, added: true }] : [])
   ];
   return (
-    <div className="tm-preview-env" role="table" aria-labelledby={labelId}>
-      {rows.map(({ binding, added }, index) => {
-        const name = added ? 'New variable' : binding.key;
-        return (
-          // Rows are keyed by position so a rename keeps focus in the field being edited.
-          <div className="tm-preview-env__row" role="row" key={index}>
-            <span role="cell">
-              <KeyField
-                value={binding.key}
-                label={`${name} name`}
-                autoFocus={added}
-                busy={busy}
-                taken={keys.filter((key) => key !== binding.key)}
-                onCommit={(key) => {
-                  if (!added) return write(() => renameEnvironmentBinding(text, entry.path, binding.key, key));
-                  set(key, pending!.kind, pending!.value);
-                  setPending(undefined);
-                }}
-              />
-            </span>
-            <span role="cell">
-              <Select<EnvironmentKind>
-                label={`${name} kind`}
-                fills
-                disabled={busy}
-                value={binding.kind}
-                options={[
-                  ...(['text', 'secret', 'service'] as const).map((value) => ({ value, label: KIND_LABELS[value] })),
-                  ...(binding.kind === 'other' ? [{ value: 'other' as const, label: KIND_LABELS.other }] : [])
-                ]}
-                onChange={(kind) => {
-                  if (kind === 'other') return;
-                  if (added) setPending({ kind, value: valueFor(kind) });
-                  else set(binding.key, kind, valueFor(kind));
-                }}
-              />
-            </span>
-            <span role="cell">
-              <BindingValue
-                name={name}
-                binding={binding}
-                entries={entries}
-                busy={busy}
-                onValue={(value) => {
-                  if (added) setPending({ kind: pending!.kind, value });
-                  else if (binding.kind !== 'other') set(binding.key, binding.kind, value);
-                }}
-              />
-            </span>
-            <span role="cell">
-              <IconButton icon="close" label={`Remove ${name}`} disabled={busy} onPress={() => (added ? setPending(undefined) : write(() => removeEnvironmentBinding(text, entry.path, binding.key)))} />
-            </span>
-          </div>
-        );
-      })}
-      <div className="tm-preview-env__add">
-        <Button icon="plus" disabled={busy || !!pending} onPress={() => setPending({ kind: 'text', value: '' })}>Add variable</Button>
-      </div>
-    </div>
+    <Section title="Environment" steps={<Button icon="plus" disabled={busy || !!pending} onPress={() => setPending({ kind: 'text', value: '' })}>Add variable</Button>}>
+      {rows.length ? (
+        <Stack gap="lines" list label="Environment">
+          {rows.map(({ binding, added }, index) => {
+            const name = added ? 'New variable' : binding.key;
+            return (
+              // Rows are keyed by position so a rename keeps focus in the field being edited.
+              <Line fills wraps key={index}>
+                <KeyField
+                  value={binding.key}
+                  label={`${name} name`}
+                  autoFocus={added}
+                  busy={busy}
+                  taken={keys.filter((key) => key !== binding.key)}
+                  onCommit={(key) => {
+                    if (!added) return write(() => renameEnvironmentBinding(text, entry.path, binding.key, key));
+                    set(key, pending!.kind, pending!.value);
+                    setPending(undefined);
+                  }}
+                />
+                <Select<EnvironmentKind>
+                  label={`${name} kind`}
+                  disabled={busy}
+                  value={binding.kind}
+                  options={[
+                    ...(['text', 'secret', 'service'] as const).map((value) => ({ value, label: KIND_LABELS[value] })),
+                    ...(binding.kind === 'other' ? [{ value: 'other' as const, label: KIND_LABELS.other }] : [])
+                  ]}
+                  onChange={(kind) => {
+                    if (kind === 'other') return;
+                    if (added) setPending({ kind, value: valueFor(kind) });
+                    else set(binding.key, kind, valueFor(kind));
+                  }}
+                />
+                <BindingValue
+                  name={name}
+                  binding={binding}
+                  entries={entries}
+                  busy={busy}
+                  onValue={(value) => {
+                    if (added) setPending({ kind: pending!.kind, value });
+                    else if (binding.kind !== 'other') set(binding.key, binding.kind, value);
+                  }}
+                />
+                <IconButton icon="close" label={`Remove ${name}`} disabled={busy} onPress={() => (added ? setPending(undefined) : write(() => removeEnvironmentBinding(text, entry.path, binding.key)))} />
+              </Line>
+            );
+          })}
+        </Stack>
+      ) : null}
+    </Section>
   );
 }
 
@@ -612,7 +511,7 @@ function KeyField({ value, label, taken, busy, autoFocus, onCommit }: { value: s
     onCommit(next);
   };
   return (
-    <span className="tm-preview-value">
+    <Stack gap="lines">
       <TextField code label={label} placeholder="NAME" starts={autoFocus} disabled={busy} value={key} invalid={Boolean(error)} describedBy={error ? id : undefined}
         onChange={(next) => {
           setKey(next);
@@ -627,13 +526,13 @@ function KeyField({ value, label, taken, busy, autoFocus, onCommit }: { value: s
         }}
       />
       <FieldError id={id}>{error}</FieldError>
-    </span>
+    </Stack>
   );
 }
 
 function BindingValue({ name, binding, entries, busy, onValue }: { name: string; binding: EnvironmentBinding; entries: ConfigurationEntry[]; busy: boolean; onValue(value: string): void }) {
   if (binding.kind === 'other')
-    return <code className="tm-preview-env__other" title={binding.value}>{binding.value}</code>;
+    return <TextField code readOnly label={`${name} value`} value={binding.value} />;
   if (binding.kind === 'service') {
     const options = entries.some((entry) => entry.id === binding.value) || !binding.value ? entries.map((entry) => entry.id) : [binding.value, ...entries.map((entry) => entry.id)];
     return (

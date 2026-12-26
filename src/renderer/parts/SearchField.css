@@ -1,6 +1,6 @@
 /* The search of a page: no rim at rest, one step lighter with the caret in it. In a box over the page the box is the field, and
    closes it: the place takes the ground, the inset and the clearing sign away. */
-.tm-search { position: relative; display: flex; flex-grow: var(--p-search-grow, 0); align-items: center; min-width: 0; height: var(--h-control); border-radius: var(--r-sm); background-color: var(--p-field, var(--field)); transition: background-color var(--motion-fast) var(--ease-out); }
+.tm-search { position: relative; display: flex; flex-grow: var(--p-search-grow, 0); max-width: var(--p-search-width, none); align-items: center; min-width: 0; height: var(--h-control); border-radius: var(--r-sm); background-color: var(--p-field, var(--field)); transition: background-color var(--motion-fast) var(--ease-out); }
 .tm-search:hover { background-color: var(--p-field-hover, var(--field-hover)); }
 .tm-search:focus-within { background-color: var(--p-field-focus, var(--field-focus)); }
 .tm-search > svg { position: absolute; left: var(--p-search-start, 10px); color: var(--muted); pointer-events: none; }

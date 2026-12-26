@@ -9,6 +9,7 @@ import { Field } from '../parts/Field';
 import { Button } from '../parts/Button';
 import { Select } from '../parts/Select';
 import { Notice } from '../parts/Notice';
+import { Text } from '../parts/Text';
 import { SectionHead } from '../parts/Section';
 import { Disclosure } from '../parts/Disclosure';
 import { Fact, Facts } from '../parts/Facts';
@@ -80,7 +81,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
     </section> : null}
     <Notice>{error}</Notice>
     {project.turns.some(turn => !turn.runId && !turn.outcome) ? <div>
-      {setup?.blocker && !setup.workspaceChanged ? <p className="tm-application-preview__notice">{setup.blocker}</p> : null}
+      {setup?.blocker && !setup.workspaceChanged ? <Text role="note" block>{setup.blocker}</Text> : null}
       <Button look="main" disabled={busy || active || Boolean(setup?.blocker)} onPress={() => void run(() => ops.startDesign({ designId: project.task.id }))}>Start Design</Button>
     </div> : null}
     {project.currentWorktree ? <Disclosure label="Workspace details">

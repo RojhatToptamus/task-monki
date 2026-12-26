@@ -32,10 +32,8 @@
 
 /* A head that sticks inside its scroller ends before the scrollbar's room, where nothing the
    scroller holds can draw. The box around the scroller draws the rest of its line. */
-.tm-detail:is(.tm-detail--overview, .tm-detail--debug) .tm-detail__nav,
-.tm-preview-head { anchor-name: --stuck-head; }
-.tm-canvas__content:has(> :is(.tm-detail--overview, .tm-detail--debug))::after,
-.tm-application-preview::after {
+.tm-detail:is(.tm-detail--overview, .tm-detail--debug) .tm-detail__nav { anchor-name: --stuck-head; }
+.tm-canvas__content:has(> :is(.tm-detail--overview, .tm-detail--debug))::after {
   content: '';
   position: absolute;
   position-anchor: --stuck-head;
@@ -173,12 +171,6 @@
 
 /* The story beside the record. The record column is a fixed measure so the
    story keeps every extra pixel of a wide window. */
-
-@container task-body (max-width: 1215px) {
-}
-
-@container task-body (max-width: 879px) {
-}
 
 /* One event per row: what happened, then who recorded it and when. Space
    separates rows; no rules, no marks. */

@@ -22,3 +22,7 @@
 /* The name of the list beside it and of what was chosen there stand on one line. */
 .p-page[data-under] > .p-page__main > .p-page__body { padding-top: 20px; }
 .p-page__foot { flex: none; padding: 12px var(--tm-gutter); border-top: 1px solid var(--hair); }
+/* In another page its bar is its head: only its tabs have a line under them, and what fills it has a height to fill. */
+.p-page[data-within] > .p-page__main > .p-page__bar { min-height: var(--h-head); padding-block: 8px; }
+.p-page[data-within] > .p-page__main > .p-page__bar:has(+ .p-page__tabs) { border-bottom: 0; }
+.p-page[data-within] > .p-page__main > .p-page__body > .p-page__content { min-height: 100%; }

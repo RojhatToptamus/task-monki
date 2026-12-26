@@ -15,7 +15,6 @@
 .tm-design-canvas__revision-actions,
 .tm-design-canvas__native-host,
 .tm-design-canvas__frame,
-.tm-preview-head,
 .tm-review-file__head,
 .tm-review__request,
 .tm-review-guide__line { background-color: var(--surface); }
@@ -37,7 +36,6 @@
 
 /* Rests on the page: an object of its own, a framed list, a message field. */
 .tm-plan-card,
-.tm-decision,
 .tm-drivebar,
 .tm-chat-request,
 .tm-chat-field,
@@ -69,9 +67,6 @@
 .tm-review-guide__fact-text code,
 .tm-review-guide__map-lead code,
 .tm-suggestion__lines,
-.tm-preview-diff,
-.tm-preview-log-surface,
-.tm-preview-excerpt pre,
 .import-work__preview,
 .tm-pointed__well,
 .tm-repository-setup__well,
@@ -104,7 +99,7 @@
 /* A row that is pressed (DESIGN.md §7.3). The ground comes by one step and the ink goes to full, words and signs
    together, and both come and go at once: a fade would leave a trail behind the pointer. Pressed, it goes one step
    further. A chosen one keeps its own ground. The parts say the same for themselves. */
-:is(.tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head, .tm-repository-picker__option, .tm-board-editor__swatch, .tm-preview-entry--toggle, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button, .tm-review__index-file, .tm-review__index-fold, .tm-review__feedback, .tm-review__request-summary, .tm-review-file__toggle, .tm-review-checkpoint, .tm-review-gap__all, .tm-review-thread__fold, .tm-review-sheet__item, .tm-review-guide__fact, .tm-review-guide__map-row, .tm-review-guide__more-files) {
+:is(.tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head, .tm-repository-picker__option, .tm-board-editor__swatch, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button, .tm-review__index-file, .tm-review__index-fold, .tm-review__feedback, .tm-review__request-summary, .tm-review-file__toggle, .tm-review-checkpoint, .tm-review-gap__all, .tm-review-thread__fold, .tm-review-sheet__item, .tm-review-guide__fact, .tm-review-guide__map-row, .tm-review-guide__more-files) {
   transition: none;
   &:not(:disabled, [aria-disabled='true']):is(button, a, label, :has(> button, > a, > label)) {
     @media (hover: hover) {
@@ -116,7 +111,7 @@
   }
 }
 /* A button, what covers a whole card or row, and a control over a log or a diff. */
-:where(.tm-previews__identity, .tm-review-line__comment, .tm-review-sheet__title):not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
+:where(.tm-review-line__comment, .tm-review-sheet__title):not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 
 /* The one that is chosen among others: two steps from its host, and no object of its own. */
 .tm-chats__item.tm-chats__item > .tm-chats__row:is([aria-current], [aria-pressed='true']),
@@ -125,7 +120,6 @@
 .tm-design-reference-row--selected,
 .tm-design-canvas__versions [aria-current='true'],
 .tm-review-files__sel,
-.tm-preview-stream mark,
 .tm-review-guide .tm-diffline[data-marked] .tm-diffline__num,
 .tm-diffline--annotated.tm-diffline--selected .tm-diffline__num { background-color: var(--sel); }
 
@@ -155,7 +149,6 @@
 .tm-review-sheet,
 .tm-chat-find,
 .tm-chat-latest,
-.tm-preview-follow,
 .tm-canvas__content > .tm-chats__rail[data-floating] { background: var(--light-card) var(--overlay); box-shadow: var(--shadow-pop); }
 .tm-side-sheet--floating { background-color: var(--surface); box-shadow: var(--shadow-pop); }
 /* A button in the numbers of a diff, over the number. */
@@ -163,7 +156,6 @@
 
 /* On a picture. */
 .task-attachment[data-picture] > .task-attachment__remove { background-color: var(--card); }
-.tm-preview-follow:not(:disabled):hover,
 .task-attachment[data-picture] > .task-attachment__remove:hover { background-color: var(--overlay); }
 
 /* A sheet over the dimmed app. */

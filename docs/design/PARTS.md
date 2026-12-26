@@ -31,10 +31,11 @@ Also here: `RailItem`.
 
 ### Page
 
-What fills the window's sheet: its name, its tabs, one bar of tools, what is wrong with it, a list beside it, the content that scrolls, and a foot that stays. `read` keeps the lines of long words short, as in a chat, `form` keeps a name near its control, as in settings, and `work` stops where rows get too wide to follow. Beside a list with a name it has none: its first section says what the person chose there.
+What fills the window's sheet: its name, its tabs, one bar of tools, what is wrong with it, a list beside it, the content that scrolls, and a foot that stays. `read` keeps the lines of long words short, as in a chat, `form` keeps a name near its control, as in settings, and `work` stops where rows get too wide to follow. Beside a list with a name it has none: its first section says what the person chose there. With a `label` it is a part of another page, such as the preview of a task: its bar is its head, and stands over its tabs.
 
 | Property | Value | |
 | --- | --- | --- |
+| `label` | `string` |  |
 | `title` | `ReactNode` |  |
 | `titleRef` | `Ref<HTMLHeadingElement>` |  |
 | `subtitle` | `ReactNode` |  |
@@ -48,6 +49,8 @@ What fills the window's sheet: its name, its tabs, one bar of tools, what is wro
 | `foot` | `ReactNode` |  |
 | `width` | `'read' \| 'form' \| 'work'` |  |
 | `busy` | `boolean` | Its content is still read. |
+| `keeps` | `RefObject<number>` | How far it was scrolled, kept by the one who opens it: it opens there again. |
+| `onKeyDown` | `(event: KeyboardEvent) => void` | Keys that count for all of it, such as Escape. |
 | `children` | `ReactNode` |  |
 
 Also here: `PageHead`.
@@ -92,9 +95,11 @@ One thing under the other. The gap says how they belong together. With `list` a 
 | Property | Value | |
 | --- | --- | --- |
 | `gap` | `'lines' \| 'items' \| 'blocks' \| 'sections'` |  |
+| `fills` | `boolean` | It is as high as its place, and its last thing takes what the others leave. |
 | `list` | `boolean` |  |
 | `label` | `string` |  |
 | `onSubmit` | `() => void` | It is a form: Enter in one of its fields sends it. |
+| `onKeyDown` | `(event: KeyboardEvent) => void` | Keys that count for all of it, such as Escape. |
 | `children *` | `ReactNode` |  |
 
 ### Line
@@ -104,6 +109,8 @@ Things side by side, and at the end of the line what belongs there. With `wraps`
 | Property | Value | |
 | --- | --- | --- |
 | `ref` | `Ref<HTMLElement>` |  |
+| `tools` | `boolean` | The tools of what stands under them: as in a bar, a plain step has no ground. |
+| `fills` | `boolean` | Its fields share the room that its other controls leave. |
 | `wraps` | `boolean` |  |
 | `end` | `ReactNode` |  |
 | `list` | `boolean` |  |
@@ -184,17 +191,18 @@ What a program wrote. A long one scrolls inside it: `from="end"` opens at its en
 | `busy` | `boolean` |  |
 | `children *` | `ReactNode` |  |
 
-Also here: `SyntaxCode`.
+Also here: `SyntaxCode`, `Log`.
 
 ### Diff
 
-The changed lines of one file under its name, the same in a chat and in a review. What is said about the lines stands under them as a band.
+The changed lines of one file under its name, the same in a chat and in a review. What is said about the lines stands under them as a band. Where its place has named the file it has a `label` in place of the `path`.
 
 | Property | Value | |
 | --- | --- | --- |
-| `path *` | `string` |  |
-| `additions *` | `number` |  |
-| `deletions *` | `number` |  |
+| `path` | `string` |  |
+| `label` | `string` |  |
+| `additions` | `number` |  |
+| `deletions` | `number` |  |
 | `steps` | `ReactNode` |  |
 | `lines *` | `DiffLine[]` |  |
 | `children` | `ReactNode` |  |
@@ -404,6 +412,8 @@ The parts of one page as words on a line. The chosen one takes the line under it
 | `options *` | `readonly TabOption<NoInfer<T>>[]` |  |
 | `onChange *` | `(value: NoInfer<T>) => void` |  |
 
+Also here: `TabPanel`.
+
 ### Composer
 
 Where a person writes to an agent: the field, its files, and one row of tools with its button at the end. On a page it is an object, and in a form a field.
@@ -481,9 +491,11 @@ The state of a thing: one word in its tone, with its sign where it needs a perso
 
 | Property | Value | |
 | --- | --- | --- |
+| `ref` | `Ref<HTMLElement>` |  |
 | `id` | `string` |  |
 | `tone` | `'soft' \| 'quiet' \| 'waiting' \| 'failed' \| 'done' \| 'info'` |  |
 | `sign` | `boolean` |  |
+| `live` | `boolean` | It changes by itself, and a screen reader reads it out. It can take the focus of a step that is gone. |
 | `title` | `string \| undefined` |  |
 | `children *` | `ReactNode` |  |
 

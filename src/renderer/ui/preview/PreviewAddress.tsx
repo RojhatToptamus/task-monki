@@ -2,6 +2,8 @@ import type { PreviewAddress } from '../../model/applicationPreviewRuns';
 import { useNotify } from '../NotifyContext';
 import type { RendererOperations } from '../../../shared/host/operations';
 import { IconButton } from '../../parts/IconButton';
+import { Line } from '../../parts/Line';
+import { Text } from '../../parts/Text';
 
 /**
  * Opens a serving address through the runtime, which checks it is this preview's own address.
@@ -28,12 +30,10 @@ export function PreviewAddressActions({ name, address, label, onOpen }: {
 }) {
   const notify = useNotify();
   return (
-    <span className="tm-preview-address">
-      <span className="tm-preview-address__label" title={address.url}>{label ?? address.text}</span>
-      {onOpen ? (
-        <IconButton icon="outside" label={`Open ${name}`} onPress={() => onOpen(address)} />
-      ) : null}
+    <Line>
+      <Text role="code" tone="soft" lines={1} title={address.url}>{label ?? address.text}</Text>
+      {onOpen ? <IconButton icon="outside" label={`Open ${name}`} onPress={() => onOpen(address)} /> : null}
       <IconButton copies={address.url} label={`Copy address of ${name}`} onFail={() => notify('The address could not be copied.', 'error')} />
-    </span>
+    </Line>
   );
 }

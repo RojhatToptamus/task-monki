@@ -22,3 +22,8 @@
 /* In a line of words, so where the words are cut they are cut as one. */
 .p-facts > span + span::before { display: inline-block; width: 8px; white-space: pre; content: ' '; }
 .p-facts > [data-owed] { color: var(--waiting-ink); }
+/* A search among tools is as wide as there is room, up to a line of words. */
+.p-line { --p-search-grow: 1; --p-search-width: 360px; }
+.p-line[data-fills] { align-items: flex-start; gap: 4px; }
+.p-line[data-wraps] { row-gap: 4px; }
+.p-line[data-fills] > :is(input, div), .p-line[data-fills] > * > [data-fills] { flex: 1 1 180px; width: auto; min-width: 0; }

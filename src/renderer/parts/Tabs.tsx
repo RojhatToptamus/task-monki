@@ -21,3 +21,8 @@ export function Tabs<T extends string>({ label, value, options, onChange }: { la
     </div>
   );
 }
+
+/** What one of the tabs shows, where all of them stay and one is in view. It is as high as the page has room. */
+export function TabPanel({ id, tab, hidden, children }: { id: string; tab: string; hidden?: boolean; children: ReactNode }) {
+  return <div className="p-tabpanel" role="tabpanel" id={id} aria-labelledby={tab} hidden={hidden}>{children}</div>;
+}

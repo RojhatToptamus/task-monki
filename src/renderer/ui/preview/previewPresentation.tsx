@@ -1,20 +1,21 @@
-import type { ReactNode } from 'react';
 import type {
   ConfigurationBindingsInspection,
   PreviewStatus,
   ServiceStatus
 } from 'previewhost';
-import type { OpenTargetRef } from '../../../shared/contracts';
 import { HostRequestError } from '../../api/hostTransports';
 import { serviceOutcome } from '../../model/applicationPreviewRuns';
 import { commandRejection } from '../../model/teamDriving';
-import type { Tone } from '../../model/viewTypes';
-import { FactLine } from '../FactLine';
-import { SourceFolderActions } from './PreviewSourceFolder';
 import { useNotify } from '../NotifyContext';
 import { failureMessage } from '../../model/failureMessage';
-import { Button } from '../../parts/Button';
-import { StateWord } from '../../parts/State';
+import { Fact, Facts } from '../../parts/Facts';
+import { IconButton } from '../../parts/IconButton';
+import { FactLine, Line } from '../../parts/Line';
+import { List } from '../../parts/List';
+import { Row } from '../../parts/Row';
+import { Section } from '../../parts/Section';
+import { State } from '../../parts/State';
+import { Text, type TextTone } from '../../parts/Text';
 
 /** What failed, in the person's words: a runner's refusal of a step by that step, else the error's own. */
 export const message = (error: unknown) =>
@@ -92,55 +93,23 @@ export function folderName(directory: string, projectDirectory?: string): string
   return directory.split('/').filter(Boolean).at(-1) ?? directory;
 }
 
-
+/** Copies the whole path of a folder that a row shows in short. */
 export function CopyPath({ path }: { path: string }) {
   const notify = useNotify();
-  return (
-    <Button onPress={() =>
-        void navigator.clipboard.writeText(path).then(
-          () => notify('Path copied', 'success'),
-          () => notify('The path could not be copied.', 'error')
-        )
-      }>Copy path</Button>
-  );
+  return <IconButton copies={path} label="Copy path" onFail={() => notify('The path could not be copied.', 'error')} />;
 }
 
-export function GroupLabel({ children }: { children: ReactNode }) {
-  return <p className="tm-preview-group">{children}</p>;
-}
+const SERVICE_TONES: Partial<Record<ServiceStatus['state'], TextTone>> = { ready: 'done', succeeded: 'done', failed: 'failed', starting: 'info', waiting: 'info' };
 
-/** One state word per service, in a table or at the end of a row; the deciding fact follows it. */
+/** One state word per service, and after it the fact that decided it. */
 export function ServiceState({ service }: { service: Pick<ServiceStatus, 'type' | 'state' | 'waitingFor' | 'error'> }) {
-  const outcome = serviceOutcome(service);
-  return <StateWord tone={SERVICE_TONES[service.state]}>{outcome.word}{outcome.detail ? <span>{outcome.detail}</span> : null}</StateWord>;
+  const { word, detail } = serviceOutcome(service);
+  return <Line><State tone={SERVICE_TONES[service.state] ?? 'quiet'}>{word}</State>{detail ? <Text role="note">{detail}</Text> : null}</Line>;
 }
 
-const SERVICE_TONES: Partial<Record<ServiceStatus['state'], Tone>> = { ready: 'success', succeeded: 'success', failed: 'error', starting: 'info', waiting: 'info' };
-
-/** Name, one line of detail, the value or action on the right. The one row shape in Preview. */
-export function Row({ name, detail, end, children, title, expansion, className }: {
-  name: ReactNode;
-  detail?: ReactNode;
-  /** A second, muted line under the detail. */
-  children?: ReactNode;
-  end?: ReactNode;
-  title?: string;
-  /** A full-width block under the row, such as the editor for its value. */
-  expansion?: ReactNode;
-  /** `tm-preview-row--line` sets name, detail and action on one 30px line. */
-  className?: string;
-}) {
-  return (
-    <div className={className ? `tm-preview-row ${className}` : 'tm-preview-row'}>
-      <span className="tm-preview-row__name" title={title}>{name}</span>
-      <div className="tm-preview-row__detail">
-        {detail}
-        {children ? <small>{children}</small> : null}
-      </div>
-      <span className="tm-preview-row__end">{end}</span>
-      {expansion ? <div className="tm-preview-row__expansion">{expansion}</div> : null}
-    </div>
-  );
+/** The secrets that something reads: each by its name, with the variables that get it. */
+export function secretUses(bindings: ReadonlyArray<{ key: string; service?: string }>): string {
+  return bindings.map((binding) => (binding.service ? `${binding.key} in ${binding.service}` : binding.key)).join(', ');
 }
 
 type Description = ConfigurationBindingsInspection['description'];
@@ -150,19 +119,8 @@ type DescribedService = Description['spec'] extends infer Spec
     : never
   : never;
 
-/**
- * What runs and what it can reach, without environment values: the approval surface and the
- * read-only record of a past run. Folders are named for the person; exact paths sit under Access.
- */
-export function PreviewRunReview({ description, projectDirectory, outcomes, sourceTargets, heading = 'What runs' }: {
-  description: Description;
-  projectDirectory?: string;
-  /** The observed state of each service, for a run that already happened. */
-  outcomes?: Record<string, ServiceStatus>;
-  /** Desktop open targets for the run's source folders, by exact path. */
-  sourceTargets?: Record<string, OpenTargetRef>;
-  heading?: string;
-}) {
+/** What runs and what it can reach, without the values of its variables: what a person approves. */
+export function PreviewRunReview({ description, projectDirectory }: { description: Description; projectDirectory?: string }) {
   const spec = description.spec;
   const services: Array<[string, DescribedService | Description['spec']]> = description.compose
     ? description.compose.services.map((service) => [service.id, { type: 'compose' as const, image: service.image } as never])
@@ -188,64 +146,47 @@ export function PreviewRunReview({ description, projectDirectory, outcomes, sour
   ];
   const inWorktree = (directory: string) =>
     !!projectDirectory && (directory === projectDirectory || directory.startsWith(`${projectDirectory}/`));
-  const folder = (service: { cwd?: string; directory?: string }) => {
-    const directory = service.cwd ?? service.directory;
-    return directory ? folderName(directory, projectDirectory) : undefined;
-  };
   return (
-    <div className="tm-preview-run-review">
-      <GroupLabel>{heading}</GroupLabel>
-      <div className="tm-preview-rows">
-        {services.map(([id, service]) => {
-          // Where and when it runs, and when it counts as ready, one fact per span.
-          const facts = [
-            folder(service as { cwd?: string; directory?: string }),
-            'dependsOn' in service && service.dependsOn?.length ? `after ${service.dependsOn.join(', ')}` : undefined,
-            service.type === 'job' ? (service.run === 'once' ? 'once, until its data is deleted' : 'every start') : undefined,
-            readiness(service)
-          ].filter((fact): fact is string => Boolean(fact));
-          return (
-            <Row
-              key={id}
-              name={id}
-              detail={'command' in service && service.command ? <code>{commandText(service.command)}</code> : <span>{serviceSummary(service)}</span>}
-              end={outcomes?.[id] ? <ServiceState service={outcomes[id]!} /> : undefined}
-            >
-              {facts.length ? <FactLine facts={facts} /> : undefined}
-            </Row>
-          );
-        })}
-        {probes.map(({ id, kind, probe }) => (
-          <Row key={`${id}:${kind}`} name={`${id} ${kind}`} detail={<code>{commandText(probe.command)}</code>}>
-            {probe.cwd ? folderName(probe.cwd, projectDirectory) : undefined}
-          </Row>
-        ))}
-      </div>
-      <GroupLabel>Access</GroupLabel>
-      <div className="tm-preview-rows">
-        {sources.map((source) => (
-          <Row
-            key={source}
-            name={inWorktree(source) ? 'Task worktree' : 'External folder'}
-            detail={<code title={source}>{shortenPath(source)}</code>}
-            end={
-              <>
-                <CopyPath path={source} />
-                {sourceTargets?.[source] ? <SourceFolderActions source={source} target={sourceTargets[source]!} /> : null}
-              </>
-            }
-          />
-        ))}
-        {description.secrets?.map((secret) => (
-          <Row
-            key={secret.id}
-            name={<code title={secret.id}>{secret.id}</code>}
-            detail={secret.bindings.map((binding) => `${binding.service ?? 'Application'} → ${binding.key}`).join(', ')}
-            end="Concealed value"
-          />
-        ))}
-      </div>
-    </div>
+    <>
+      <Section title="What runs">
+        <Facts wraps>
+          {services.map(([id, service]) => {
+            // Where and when it runs, and when it counts as ready.
+            const directory = 'cwd' in service && service.cwd ? service.cwd : 'directory' in service ? service.directory : undefined;
+            const facts = [
+              directory ? folderName(directory, projectDirectory) : undefined,
+              'dependsOn' in service && service.dependsOn?.length ? `after ${service.dependsOn.join(', ')}` : undefined,
+              service.type === 'job' ? (service.run === 'once' ? 'once, until its data is deleted' : 'every start') : undefined,
+              readiness(service)
+            ].filter((fact): fact is string => Boolean(fact));
+            return (
+              <Fact key={id} label={id} note={facts.length ? <FactLine facts={facts} /> : undefined}>
+                {'command' in service && service.command ? <Text role="code">{commandText(service.command)}</Text> : 'url' in service && typeof service.url === 'string' ? <Text role="code">{service.url}</Text> : serviceSummary(service)}
+              </Fact>
+            );
+          })}
+          {probes.map(({ id, kind, probe }) => (
+            <Fact key={`${id}:${kind}`} label={`${id} ${kind}`} note={probe.cwd ? folderName(probe.cwd, projectDirectory) : undefined}>
+              <Text role="code">{commandText(probe.command)}</Text>
+            </Fact>
+          ))}
+        </Facts>
+      </Section>
+      {sources.length ? (
+        <Section title="Folders">
+          <List>
+            {sources.map((source) => (
+              <Row key={source} name={inWorktree(source) ? 'Task worktree' : 'External folder'} end={<Text role="code" tone="soft" lines={1} title={source}>{shortenPath(source)}</Text>} steps={<CopyPath path={source} />} />
+            ))}
+          </List>
+        </Section>
+      ) : null}
+      {description.secrets?.length ? (
+        <Section title="Secrets">
+          <List>{description.secrets.map((secret) => <Row key={secret.id} code name={secret.id} end={secretUses(secret.bindings)} />)}</List>
+        </Section>
+      ) : null}
+    </>
   );
 }
 

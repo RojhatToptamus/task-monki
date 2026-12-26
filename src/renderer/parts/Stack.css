@@ -4,3 +4,6 @@
 .p-stack[data-gap='sections'] { gap: 32px; }
 /* A part that is still read can end anywhere, so what stands under it comes with it. */
 .p-stack > :is([data-reading], :has([data-reading])) ~ * { visibility: hidden; }
+.p-stack[data-fills] { display: flex; flex-direction: column; align-self: stretch; }
+.p-stack[data-fills] > :not(:last-child) { flex: none; }
+.p-stack[data-fills] > :last-child { flex: 1 1 0; max-height: none; }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { PreviewButtons } from '../../model/teamPreview';
 import type { AttemptSummary } from 'previewhost';
@@ -21,16 +21,24 @@ import { DRAFT_REQUEST, investigationRequest, proposalSummary } from '../../mode
 import { previewConfigurationChanges, type PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { StepReasons, Steps, saidHere } from '../../parts/steps';
 import { Button } from '../../parts/Button';
-import { Tabs } from '../../parts/Tabs';
+import { TabPanel, Tabs } from '../../parts/Tabs';
 import { Menu, type MenuItem } from '../../parts/Menu';
-import { DecisionBlock } from '../DecisionBlock';
-import { Chip } from '../../parts/State';
+import { State } from '../../parts/State';
 import { ApplicationActivity } from './ApplicationActivity';
 import { ApplicationConfiguration, type ConfigurationView, type PreviewEditorDraft } from './ApplicationConfiguration';
 import { ApplicationLogs } from './ApplicationLogs';
 import { ChatAsk, ChatAskSteps } from '../chat/ChatAsk';
 import { SideChat } from '../chat/SideChat';
+import { Card } from '../../parts/Card';
+import { Code } from '../../parts/Code';
+import { Columns } from '../../parts/Columns';
+import { Group } from '../../parts/Group';
+import { FactLine, Line } from '../../parts/Line';
+import { Page } from '../../parts/Page';
 import { FloatingPane } from '../../parts/Pane';
+import { Section } from '../../parts/Section';
+import { Stack } from '../../parts/Stack';
+import { Text } from '../../parts/Text';
 import { Presence } from '../../parts/presence';
 import type { PreviewAgentChat, PreviewAgentHost, PreviewProposalActions } from './PreviewAgentProps';
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
@@ -39,6 +47,7 @@ import { openPreviewAddress, PreviewAddressActions } from './PreviewAddress';
 import { ConfirmDialog } from '../../parts/Dialog';
 import { useAction } from '../../parts/useAction';
 import { expected, message } from './previewPresentation';
+import { inkOf } from '../ink';
 import { useNotify } from '../NotifyContext';
 import { usePreviewData } from './previewData';
 import { useHost } from '../hostContext';
@@ -48,9 +57,6 @@ import { serves } from '../../api/hostClient';
 import { Notice } from '../../parts/Notice';
 import { Empty } from '../../parts/Empty';
 import { Fact, Facts } from '../../parts/Facts';
-import { Group } from '../../parts/Group';
-import { Line } from '../../parts/Line';
-import { Text } from '../../parts/Text';
 import { pieces } from '../../parts/piece';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
@@ -194,7 +200,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
   );
 }
 
-type Section = 'Activity' | 'Configuration' | 'Logs';
+type PreviewTab = 'Activity' | 'Configuration' | 'Logs';
 
 export function ApplicationPreviewPanel({
   taskId,
@@ -254,9 +260,9 @@ export function ApplicationPreviewPanel({
   const notify = useNotify();
   const { reading, snapshot, error: readError, refresh } = usePreviewReading(taskId, (runner ? runner.online : true) && (!controls || !!worktree), runner?.state);
   const projectDirectory = snapshot?.projectDirectory ?? worktree?.worktreePath;
-  const root = useRef<HTMLElement>(null);
-  const main = useRef<HTMLDivElement>(null);
-  const [section, setSection] = useState<Section>('Activity');
+  const attentionTitle = useRef<HTMLHeadingElement>(null);
+  const state = useRef<HTMLElement>(null);
+  const [section, setSection] = useState<PreviewTab>('Activity');
   // Opened from Activity, Logs takes the focus with it, so it never stays on a hidden button.
   const focusLogs = useRef(false);
   useEffect(() => {
@@ -490,13 +496,10 @@ export function ApplicationPreviewPanel({
   function closeAgent() {
     host.onOpenChange(false);
   }
-  /** Shows the requirements, approval or failure that holds the preview: Activity, top, focused. */
+  /** Shows the requirements, approval or failure that holds the preview: Activity, with the focus on its title. */
   function showAttention() {
     setSection('Activity');
-    requestAnimationFrame(() => {
-      if (main.current) main.current.scrollTop = 0;
-      root.current?.querySelector<HTMLElement>('[data-preview-attention]')?.focus({ preventScroll: true });
-    });
+    requestAnimationFrame(() => attentionTitle.current?.focus());
   }
   function sendToTaskAgent(text: string) {
     void run(async () => {
@@ -555,7 +558,7 @@ export function ApplicationPreviewPanel({
       setSection('Activity');
       void run(async () => {
         await ops.approveApplicationPreview({ taskId, attemptId: reviewId! });
-        root.current?.querySelector<HTMLElement>('[role="status"]')?.focus();
+        state.current?.focus();
       });
     },
     open: () => (onOpenApp ? onOpenApp() : void run(() => openPreviewAddress(ops, taskId, serving!.id, primaryAddress))),
@@ -646,7 +649,7 @@ export function ApplicationPreviewPanel({
       ];
   const needsRequirements = blockers > 0 && (!serving || !!review || snapshot?.configurationChanged);
   const empty = !!snapshot && available && !snapshot.hasConfigurationFile && !latest && !draft && !asRun;
-  const tabs: Section[] = !controls ? ['Activity', 'Logs']
+  const tabs: PreviewTab[] = !controls ? ['Activity', 'Logs']
     : snapshot?.hasConfigurationFile || latest || draft || asRun ? ['Activity', ...(available ? ['Configuration' as const] : []), 'Logs'] : [];
   // What a runner task's preview waits on, said in place of its runs: nothing read yet, none set up.
   const readWaits = controls ? undefined
@@ -672,7 +675,7 @@ export function ApplicationPreviewPanel({
       focusToken={host.autoFocus ? 1 : 0}
       above={proposal ? (
         <ChatAsk role="status" title={proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`}>
-          {proposalSummary(proposal.yaml) ? <p className="tm-chat-request__line">{proposalSummary(proposal.yaml)}</p> : null}
+          {proposalSummary(proposal.yaml) ? <Text role="note">{proposalSummary(proposal.yaml)}</Text> : null}
           <ChatAskSteps>
             <Button onPress={() => {
               showConfiguration('Changes');
@@ -690,18 +693,19 @@ export function ApplicationPreviewPanel({
     : <FloatingPane>{agentConversation}</FloatingPane>;
   const latestMeta = latestRunMeta(status);
   const notApproved = stoppedLatest ? (
-    <DecisionBlock kind="Not approved" meta={latestMeta} tone="error" summary="The runner could not approve this run, so it stopped it."
-      details={<ul className="tm-preview-facts"><li><span className="tm-preview-facts__key">Reason</span><span>{stoppedLatest.reason}</span></li></ul>} />
+    <Card label="Not approved" title="The runner could not approve this run" titleRef={attentionTitle}
+      place={<FactLine facts={[<State tone="failed">Not approved</State>, latestMeta]} />} note={stoppedLatest.reason} />
   ) : null;
   // What holds the preview, decided in Activity only: Configuration and Logs are never pushed down.
-  const attentionBlock = !controls ? (
+  const attention = !controls ? (
     diagnosis ? (
-      <PreviewDiagnosisBlock diagnosis={diagnosis} meta={latestMeta} onOpenLogs={() => showLogs(diagnosis.attemptId, diagnosis.service, true)} />
+      <PreviewDiagnosisBlock titleRef={attentionTitle} diagnosis={diagnosis} meta={latestMeta} onOpenLogs={() => showLogs(diagnosis.attemptId, diagnosis.service, true)} />
     ) : notApproved
   ) : availability.state !== 'available' ? (
-    <PreviewWorktreeBlock worktree={worktree} availability={availability} />
+    <PreviewWorktreeBlock titleRef={attentionTitle} worktree={worktree} availability={availability} />
   ) : (needsRequirements || secretReferences) && requirements ? (
     <PreviewRequirementsBlock
+      titleRef={attentionTitle}
       taskId={taskId}
       requirements={requirements}
       status={status}
@@ -715,6 +719,7 @@ export function ApplicationPreviewPanel({
     />
   ) : review ? (
     <PreviewRunApprovalBlock
+      titleRef={attentionTitle}
       review={review}
       restart={!!snapshot?.restartReview}
       projectDirectory={projectDirectory}
@@ -726,14 +731,15 @@ export function ApplicationPreviewPanel({
   ) : notApproved ? (
     notApproved
   ) : snapshot?.configurationError ? (
-    <DecisionBlock
-      kind="preview.yaml has an error"
-      tone="error"
-      summary={snapshot.configurationError}
-      actions={<Button held={held} disabled={busy} onPress={() => void run(() => loadFile('YAML'))}>Open preview.yaml</Button>}
+    <Card
+      title="preview.yaml has an error"
+      titleRef={attentionTitle}
+      note={snapshot.configurationError}
+      steps={<Button held={held} disabled={busy} onPress={() => void run(() => loadFile('YAML'))}>Open preview.yaml</Button>}
     />
   ) : diagnosis && !dirty ? (
     <PreviewDiagnosisBlock
+      titleRef={attentionTitle}
       diagnosis={diagnosis}
       meta={latestMeta}
       primary={
@@ -752,10 +758,11 @@ export function ApplicationPreviewPanel({
       onOpenLogs={() => showLogs(diagnosis.attemptId, diagnosis.service, true)}
     />
   ) : snapshot && !snapshot.hasConfigurationFile && latest && !dirty ? (
-    <DecisionBlock
-      kind="preview.yaml is missing"
-      summary="The last run’s configuration can run again."
-      actions={
+    <Card
+      title="preview.yaml is missing"
+      titleRef={attentionTitle}
+      note="The last run’s configuration can run again."
+      steps={
         <Button onPress={() => {
             setAsRun(latest);
             setSection('Configuration');
@@ -763,10 +770,11 @@ export function ApplicationPreviewPanel({
       }
     />
   ) : snapshot?.configurationChanged && serving ? (
-    <DecisionBlock
-      kind="preview.yaml changed"
-      summary="The app still runs the earlier version."
-      actions={
+    <Card
+      title="preview.yaml changed"
+      titleRef={attentionTitle}
+      note="The app still runs the earlier version."
+      steps={
         <>
           <Button held={held} disabled={busy || !editable} onPress={() => void start()}>Restart with changes</Button>
           <Button held={held} disabled={busy} onPress={() => void run(() => loadFile('Changes'))}>View changes</Button>
@@ -774,98 +782,87 @@ export function ApplicationPreviewPanel({
       }
     />
   ) : null;
-  const attention = attentionBlock ? <div className="tm-preview-attention" data-preview-attention tabIndex={-1}>{attentionBlock}</div> : null;
   const primaryStep = row.primary && (!Object.hasOwn(worktreeSteps, row.primary.action) || worktreeSteps[row.primary.action]) ? row.primary : undefined;
   const primaryDisabled = !!primaryStep && (primaryStep.disabled || Boolean(held) || (primaryStep.action === 'save-and-review' && !editable));
-  const workspace = (
-    <section
-      ref={root}
-      className="tm-application-preview"
-      aria-label="Application preview"
-      onKeyDown={(event) => {
-        if (
-          event.key !== 'Escape' ||
-          event.defaultPrevented ||
-          !reviewId ||
-          busy ||
-          (event.target as HTMLElement).closest(`input, textarea, ${pieces('menu', 'side-chat')}`)
-        )
-          return;
-        event.preventDefault();
-        void run(async () => {
-          await ops.cancelApplicationPreview({ taskId, attemptId: reviewId });
-          leadStep.current?.focus();
-        });
-      }}
-    >
-      <div ref={main} className="tm-application-preview__main">
-        <header className="tm-preview-head">
-          <div className="tm-preview-statusrow">
-            <div className="tm-preview-statusline">
-              <strong title={projectName ?? 'Application'}>{projectName ?? 'Application'}</strong>
-              {chipShown ? (
-                <span role="status" tabIndex={-1}>
-                  {row.chip ? <Chip tone={row.chip.tone} label={row.chip.label} /> : <Bone size="short" />}
-                </span>
-              ) : null}
-              {controls && opensAddresses && row.url && serving && primaryAddress ? (
-                <span className="tm-application-preview__url">
-                  <PreviewAddressActions name={primary ?? 'the application'} address={primaryAddress} label={primary} onOpen={openAddress} />
-                </span>
-              ) : null}
-            </div>
-            <StepReasons.Provider value={held || (!controls && windowReason) ? saidHere : undefined}>
-            {controls ? <div className="tm-preview-statusrow__actions">
-              {held ? <span className="tm-preview-statusrow__held">{held}</span> : null}
-              {row.secondary.map((item) => (
-                <Button key={item.action} held={held} disabled={busy || (item.action === 'save' && !editable) || (item.action === 'draft' && agentWorking)} onPress={actions[item.action]}>{item.label}</Button>
-              ))}
-              {row.reason ? (
-                <Button onPress={showAttention}>{row.reason}</Button>
-              ) : null}
-              {pointButton}
-              {primaryStep ? (
-                <Button ref={leadStep} look="main" disabled={primaryDisabled} onPress={actions[primaryStep.action]}
-                  held={held ?? (waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryDisabled ? primaryStep.disabledReason : undefined)}>{primaryStep.label}</Button>
-              ) : null}
-              {agent && !agentHost ? (
-                <Button ref={ownAgentToggle} icon="side-chat" pressed={agentOpen} onPress={() => (agentOpen ? closeAgent() : openAgent(true))}>Preview agent</Button>
-              ) : null}
-              {menu.length ? <Menu label="More preview actions" tooltip="More actions" items={heldItems(menu)} /> : null}
-            </div> : readerWindow ? <div className="tm-preview-statusrow__actions">
-              {/* Someone who does not run the preview opens it, and points at it, as its driver does. */}
-              {held ?? windowReason ? <span className="tm-preview-statusrow__held">{held ?? windowReason}</span> : null}
-              {pointButton}
-              <Button look="main" held={held ?? windowReason} disabled={readerWindow.disabled} onPress={readerWindow.onOpen}>Open app</Button>
-            </div> : null}
-            </StepReasons.Provider>
-          </div>
-          {tabs.length ? (
-            <Tabs label="Preview sections" value={section} options={tabs.map((item) => ({ value: item, label: item, id: `preview-tab-${item}`, panelId: `preview-panel-${item}` }))}
-              onChange={(item) => {
-                if (item === 'Configuration' && !draft && !asRun) void run(() => loadFile());
-                else setSection(item);
-              }} />
+  const waits = held ?? (controls ? undefined : windowReason);
+  const bar = (
+    <Line wraps end={controls || readerWindow ? (
+      <StepReasons.Provider value={waits ? saidHere : undefined}>
+        {waits ? <Text role="note">{waits}</Text> : null}
+        {controls ? <>
+          {row.secondary.map((item) => (
+            <Button key={item.action} held={held} disabled={busy || (item.action === 'save' && !editable) || (item.action === 'draft' && agentWorking)} onPress={actions[item.action]}>{item.label}</Button>
+          ))}
+          {row.reason ? <Button onPress={showAttention}>{row.reason}</Button> : null}
+          {pointButton}
+          {primaryStep ? (
+            <Button ref={leadStep} look="main" disabled={primaryDisabled} onPress={actions[primaryStep.action]}
+              held={held ?? (waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryDisabled ? primaryStep.disabledReason : undefined)}>{primaryStep.label}</Button>
           ) : null}
-        </header>
-        <div className="tm-preview-body">
-          <Notice>{error ?? (controls || runner?.online ? readError : undefined)}</Notice>
-          {controls && empty ? (
-            <PreviewProjectFacts
-              taskId={taskId}
-              lead={
-                row.primary?.action === 'write'
-                  ? `Write preview.yaml to say how the app starts. Nothing runs until you approve it.${agent && agentDisabledReason ? ` ${agentDisabledReason}` : ''}`
-                  : 'The agent reads the project and drafts preview.yaml, which says how the app starts. Nothing runs until you approve it.'
-              }
-            />
+          {agent && !agentHost ? (
+            <Button ref={ownAgentToggle} icon="side-chat" pressed={agentOpen} onPress={() => (agentOpen ? closeAgent() : openAgent(true))}>Preview agent</Button>
           ) : null}
-          {tabs.length ? (
-            <>
-              <div role="tabpanel" id="preview-panel-Activity" aria-labelledby="preview-tab-Activity" hidden={section !== 'Activity'}>
-                {readWaits ? <Empty>{readWaits}</Empty> : null}
+          {menu.length ? <Menu label="More preview actions" tooltip="More actions" items={heldItems(menu)} /> : null}
+        </> : readerWindow ? <>
+          {/* Someone who does not run the preview opens it, and points at it, as its driver does. */}
+          {pointButton}
+          <Button look="main" held={waits} disabled={readerWindow.disabled} onPress={readerWindow.onOpen}>Open app</Button>
+        </> : null}
+      </StepReasons.Provider>
+    ) : undefined}>
+      <Line wraps>
+        <Text role="name" lines={1} title={projectName}>{projectName ?? 'Application'}</Text>
+        {!chipShown ? null : row.chip ? <State ref={state} live tone={inkOf(row.chip.tone)}>{row.chip.label}</State> : <Bone size="short" />}
+        {controls && opensAddresses && row.url && serving && primaryAddress ? (
+          <PreviewAddressActions name={primary ?? 'the application'} address={primaryAddress} label={primary} onOpen={openAddress} />
+        ) : null}
+      </Line>
+    </Line>
+  );
+  const panel = (tab: PreviewTab, children: ReactNode) => (
+    <TabPanel id={`preview-panel-${tab}`} tab={`preview-tab-${tab}`} hidden={section !== tab}>{children}</TabPanel>
+  );
+  return (
+    <>
+      <Page
+        label="Application preview"
+        bar={bar}
+        tabs={tabs.length ? (
+          <Tabs label="Preview sections" value={section} options={tabs.map((item) => ({ value: item, label: item, id: `preview-tab-${item}`, panelId: `preview-panel-${item}` }))}
+            onChange={(item) => {
+              if (item === 'Configuration' && !draft && !asRun) void run(() => loadFile());
+              else setSection(item);
+            }} />
+        ) : undefined}
+        notice={<Notice>{error ?? (controls || runner?.online ? readError : undefined)}</Notice>}
+        onKeyDown={(event) => {
+          if (
+            event.key !== 'Escape' ||
+            event.defaultPrevented ||
+            !reviewId ||
+            busy ||
+            (event.target as HTMLElement).closest(`input, textarea, ${pieces('menu', 'side-chat')}`)
+          )
+            return;
+          event.preventDefault();
+          void run(async () => {
+            await ops.cancelApplicationPreview({ taskId, attemptId: reviewId });
+            leadStep.current?.focus();
+          });
+        }}
+      >
+        {controls && empty ? (
+          <PreviewProjectFacts
+            taskId={taskId}
+            lead={`${row.primary?.action === 'write' ? 'preview.yaml says how the app starts.' : 'The agent drafts preview.yaml, which says how the app starts.'} Nothing runs until you approve it.${row.primary?.action === 'write' && agent && agentDisabledReason ? ` ${agentDisabledReason}` : ''}`}
+          />
+        ) : null}
+        {tabs.length ? (
+          <>
+            {panel('Activity', readWaits ? <Empty>{readWaits}</Empty> : (
+              <Stack gap="sections">
                 {attention}
-                {readWaits ? null : <ApplicationActivity
+                <ApplicationActivity
                   status={status}
                   restoredRun={snapshot?.restoredRun}
                   addresses={controls && opensAddresses}
@@ -881,45 +878,46 @@ export function ApplicationPreviewPanel({
                       setSection('Configuration');
                     }
                   } : {})}
-                />}
-              </div>
-              {tabs.includes('Configuration') ? (
-                <div role="tabpanel" id="preview-panel-Configuration" aria-labelledby="preview-tab-Configuration" hidden={section !== 'Configuration'}>
-                  {asRun ? (
-                    <PreviewAttemptConfiguration
-                      taskId={taskId}
-                      attempt={asRun}
-                      status={status}
-                      projectDirectory={projectDirectory}
-                      onBack={() => {
-                        setAsRun(undefined);
-                        if (!draft) void run(() => loadFile());
-                      }}
-                    />
-                  ) : null}
-                  {!asRun && conflicts ? (
-                    <div className="tm-preview-file-conflict">
-                      <p>Keep one of these files. The other is renamed to end in .unused.</p>
-                      {conflicts.map((file) => (
-                        <section key={file.name}>
-                          <h3>{file.name}</h3>
-                          <pre>{file.text}</pre>
-                          <Button onPress={() =>
-                              void run(async () => {
-                                await ops.chooseApplicationPreviewFile({ taskId, keep: file.name, files: conflicts });
-                                await loadFile();
-                              })
-                            }>{`Keep ${file.name}`}</Button>
-                        </section>
-                      ))}
-                    </div>
-                  ) : null}
-                  {!asRun && reconciliation ? (
-                    <div className="tm-preview-reconciliation">
-                      <p>The last run used other settings than this file: {reconciliation.changes.join(', ') || 'hidden values'}.</p>
-                      {reconciliation.concealedKeys.length ? (
-                        <p>Values for {reconciliation.concealedKeys.join(', ')} cannot be restored. Enter them again.</p>
-                      ) : null}
+                />
+              </Stack>
+            ))}
+            {tabs.includes('Configuration') ? panel('Configuration', asRun ? (
+              <PreviewAttemptConfiguration
+                taskId={taskId}
+                attempt={asRun}
+                status={status}
+                projectDirectory={projectDirectory}
+                onBack={() => {
+                  setAsRun(undefined);
+                  if (!draft) void run(() => loadFile());
+                }}
+              />
+            ) : conflicts ? (
+              <Stack>
+                <Text block>Keep one of these files. The other is renamed to end in .unused.</Text>
+                <Columns>
+                  {conflicts.map((file) => (
+                    <Section key={file.name} title={file.name} steps={<Button onPress={() =>
+                      void run(async () => {
+                        await ops.chooseApplicationPreviewFile({ taskId, keep: file.name, files: conflicts });
+                        await loadFile();
+                      })
+                    }>{`Keep ${file.name}`}</Button>}>
+                      <Code label={file.name}>{file.text}</Code>
+                    </Section>
+                  ))}
+                </Columns>
+              </Stack>
+            ) : (
+              <Stack fills>
+                {reconciliation ? (
+                  <Card
+                    title="The last run used other settings"
+                    note={[
+                      `Changed since then: ${reconciliation.changes.join(', ') || 'hidden values'}.`,
+                      ...(reconciliation.concealedKeys.length ? [`Values for ${reconciliation.concealedKeys.join(', ')} cannot be restored. Enter them again.`] : [])
+                    ].join(' ')}
+                    steps={<>
                       {reconciliation.changes.length ? (
                         <Button onPress={() => {
                             if (draft) setDraft({ ...draft, text: reconciliation.text });
@@ -928,37 +926,37 @@ export function ApplicationPreviewPanel({
                           }}>See the last run’s settings</Button>
                       ) : null}
                       <Button onPress={() => setReconciliation(undefined)}>Not now</Button>
-                    </div>
-                  ) : null}
-                  {!asRun && draft && !conflicts ? (
-                    <ApplicationConfiguration
-                      draft={draft}
-                      previous={previous}
-                      view={view}
-                      onView={setView}
-                      onChange={(text) => setDraft({ ...draft, text })}
-                      onSave={() => void run(() => save(false))}
-                      busy={busy || !editable}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-              <div role="tabpanel" id="preview-panel-Logs" aria-labelledby="preview-tab-Logs" hidden={section !== 'Logs'}>
-                <ApplicationLogs
-                  taskId={taskId}
-                  status={status}
-                  selection={logSelection}
-                  onSelect={setLogSelection}
-                  active={section === 'Logs' && (controls || Boolean(runner?.online))}
-                  onTaskAgent={onTaskAgent ? sendToTaskAgent : undefined}
-                />
-              </div>
-            </>
-          ) : (
-            attention
-          )}
-        </div>
-      </div>
+                    </>}
+                  />
+                ) : null}
+                {draft ? (
+                  <ApplicationConfiguration
+                    draft={draft}
+                    previous={previous}
+                    view={view}
+                    onView={setView}
+                    onChange={(text) => setDraft({ ...draft, text })}
+                    onSave={() => void run(() => save(false))}
+                    busy={busy || !editable}
+                  />
+                ) : null}
+              </Stack>
+            )) : null}
+            {panel('Logs', (
+              <ApplicationLogs
+                taskId={taskId}
+                status={status}
+                selection={logSelection}
+                onSelect={setLogSelection}
+                active={section === 'Logs' && (controls || Boolean(runner?.online))}
+                onTaskAgent={onTaskAgent ? sendToTaskAgent : undefined}
+              />
+            ))}
+          </>
+        ) : (
+          attention
+        )}
+      </Page>
       <Presence>{agentPanel}</Presence>
       <Presence>{confirmData && status?.data ? (
         <ConfirmDialog title="Delete the preview’s data?" confirmLabel="Delete data" busyLabel="Deleting…" action={deletion} onOpenChange={onModalOpenChange}
@@ -970,7 +968,6 @@ export function ApplicationPreviewPanel({
             refresh();
           }} />
       ) : null}</Presence>
-    </section>
+    </>
   );
-  return workspace;
 }

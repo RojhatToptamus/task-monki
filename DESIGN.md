@@ -1029,6 +1029,8 @@ components are these. Use the shared one for equivalent content, and never build
 - Settings: a `Page` with its places in a `SideList`, one `Section` for what is chosen there, and in it a `Card` with a
   `List` of `Row` (`SettingsList`). A row that opens has `opens`.
 - Facts to read, a name and its value: `Fact` in `Facts`.
+- A page in a page, such as a task's preview: `Page` with a `label`. Its bar is its head and stands over its
+  tabs, and each tab keeps its `TabPanel`. The tools of what a tab shows are a `Line` with `tools`.
 - Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedPane` or
   `FloatingPane`. A Design uses the same parts (`ChatField`, `RequestCard`,
   the turns).
@@ -1199,7 +1201,8 @@ says that something failed, amber that something needs the person's eye.
 
 **Wells.** A code or payload block is `--well`, `--r-sm`, mono `--t-meta` on
 `--lh-meta` at 400, padded 8×12; inline code is `--r-2xs`. A well that is itself
-a working surface (the log surface) is `--r-md`. `--well` holds code and raw
+a working surface (`Log`) is `--r-md`. A `Log` follows its end until the person scrolls away, and
+takes up to four programs beside each other. `--well` holds code and raw
 payloads (commands and their output, JSON, protocol messages, logs), never
 notices, metrics, prose, or structured records that render as fields.
 
