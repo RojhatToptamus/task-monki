@@ -550,8 +550,13 @@ export class ConnectionService {
     const asked = new Map<string, number>();
     for (;;) {
       await this.admissionsEnded(connectionId);
-      const running = (await this.options.usage()).get(connectionId)?.runningRuns ?? [];
-      if (running.length === 0 && (this.admissions.get(connectionId) ?? 0) === 0) return;
+      // Listens before it looks: a turn can end while the others are asked to stop.
+      const turnEnd = this.nextTurnEnd();
+      const running = await this.options.usage().then((usage) => usage.get(connectionId)?.runningRuns ?? [], (error: unknown) => {
+        turnEnd.cancel();
+        throw error;
+      });
+      if (running.length === 0 && (this.admissions.get(connectionId) ?? 0) === 0) return turnEnd.cancel();
       const now = this.now().getTime();
       const due = running.filter((run) => {
         const last = asked.get(run.runId);
@@ -561,7 +566,7 @@ export class ConnectionService {
       if (due.length > 0) {
         await this.options.stopTurns(due).catch((error: unknown) => this.log(`Connection ${connectionId}'s turns did not all stop: ${message(error)}`));
       }
-      await this.nextTurnEnd();
+      await turnEnd.reached;
     }
   }
 
@@ -579,26 +584,27 @@ export class ConnectionService {
           throw new UserFacingError(`${this.runtimeName(this.runtimeOf(connectionId) ?? '')} did not stop for this connection. Disconnect again.`, { cause: error });
         }
         await this.stopTurnsOf(connectionId);
-        await this.nextTurnEnd();
+        await this.nextTurnEnd().reached;
       }
     }
   }
 
-  /** Resolves at the next turn's end, or after a slow tick, whichever comes first. */
-  private nextTurnEnd(): Promise<void> {
-    return new Promise((resolve) => {
-      let dispose = () => {};
-      const timer = setTimeout(() => {
-        dispose();
-        resolve();
-      }, this.options.turnEndTickMs ?? TURN_END_TICK_MS);
-      dispose = this.options.events.on((event) => {
-        if (event.type !== 'run.terminal' && event.type !== 'run.state.updated') return;
+  /** `reached`: the next turn's end from now on, or a slow tick, whichever comes first. `cancel` listens no more. */
+  private nextTurnEnd(): { reached: Promise<void>; cancel(): void } {
+    let cancel = () => {};
+    const reached = new Promise<void>((resolve) => {
+      const end = () => {
         clearTimeout(timer);
         dispose();
         resolve();
+      };
+      const timer = setTimeout(end, this.options.turnEndTickMs ?? TURN_END_TICK_MS);
+      const dispose = this.options.events.on((event) => {
+        if (event.type === 'run.terminal' || event.type === 'run.state.updated') end();
       });
+      cancel = end;
     });
+    return { reached, cancel: () => cancel() };
   }
 
   /** Waits until no admitted turn on the connection is still being recorded. */

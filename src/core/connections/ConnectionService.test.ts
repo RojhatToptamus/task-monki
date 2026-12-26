@@ -197,6 +197,8 @@ interface HarnessOptions {
   /** Codex as another release declares it. */
   codex?: AgentRuntimeDescriptor;
   downloads?: FakeDownloads;
+  /** How long a Disconnect waits before it looks again without a turn's end. */
+  turnEndTickMs?: number;
   root?: string;
   now?: () => Date;
 }
@@ -244,7 +246,7 @@ async function harness(options: HarnessOptions = {}) {
     restopMs: 30,
     ...(options.inert ? { providerStartupDisabledReason: options.inert } : {}),
     ...(options.now ? { now: options.now } : {}),
-    turnEndTickMs: 20,
+    turnEndTickMs: options.turnEndTickMs ?? 20,
     setTimer: (run, ms) => {
       const timer = { ms, run, cleared: false };
       timers.push(timer);
@@ -733,6 +735,16 @@ describe('ConnectionService', () => {
     await settle();
     store.update = update;
     expect((await service.get(chatgpt.id)).state).toBe('expired');
+  });
+
+  it('sees a turn that ends while it is asked to stop, without waiting for a tick', async () => {
+    const ended = { by: (_connectionId: string) => {}, id: '' };
+    const { service, codex, usage, byKind, endTurns } = await harness({ turnEndTickMs: 60_000, onStopTurns: () => ended.by(ended.id) });
+    const chatgpt = await byKind('chatgpt-plan');
+    Object.assign(ended, { by: endTurns, id: chatgpt.id });
+    await signedIn(service, codex, chatgpt.id);
+    usage.set(chatgpt.id, { runningTurns: 1, recoveringTurns: 0, runningRuns: [{ runId: 'run-1', taskId: 'task-1' }], unarchivedTasks: 1 });
+    expect(await service.disconnect(chatgpt.id)).toMatchObject({ state: 'disconnected' });
   });
 
   it('asks a turn still running to stop again, until it has', async () => {
