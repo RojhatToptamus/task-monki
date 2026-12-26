@@ -549,6 +549,7 @@ async function safeCapabilities(
         {
           id: 'unavailable',
           label: 'Unavailable',
+          description: detail,
           sandbox: 'READ_ONLY',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',

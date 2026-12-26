@@ -162,7 +162,6 @@ import {
 } from '../model/taskActivity';
 import { selectProgressRun, selectResultRun } from '../model/runProgress';
 import { buildReviewActivityViewModel, REVIEW_START_PENDING_TIMEOUT_MS } from '../model/reviewActivity';
-import { isAgentNetworkAccessEnabled } from '../model/agentPermissions';
 import { accessWords, agentName, chosenSettings, modelWords } from '../model/chat/chatAgents';
 import {
   ReviewPanel,
@@ -2168,7 +2167,7 @@ export function TaskDetail(props: TaskDetailProps) {
         {model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
       </Fact>
       {/* A runner's operator sets a shared task's access; only this computer's is a choice. */}
-      {team ? null : <Fact label="Access" note={`Network ${isAgentNetworkAccessEnabled(displayedAgentSettings) ? 'on' : 'off'}`}>
+      {team ? null : <Fact label="Access">
         {props.agentsReading ? <Bone size="medium" /> : (props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
       </Fact>}
       {/* A branch is a string to copy, set in mono as the pull request's record sets it; the task's own is in the page's head. */}

@@ -123,6 +123,7 @@ describe('projectAgentExecutionSupport', () => {
               {
                 id: 'read-only',
                 label: 'Read only',
+                description: 'Read only',
                 sandbox: 'READ_ONLY',
                 repositoryMutation: 'DENY',
                 approvalPolicy: 'never',
@@ -148,6 +149,7 @@ describe('projectAgentExecutionSupport', () => {
               {
                 id: 'write',
                 label: 'Write',
+                description: 'Write',
                 sandbox: 'WORKSPACE_WRITE',
                 repositoryMutation: 'ALLOW',
                 approvalPolicy: 'never',
@@ -203,6 +205,7 @@ function supportedCapabilities(
         {
           id: 'read-only',
           label: 'Read only',
+          description: 'Read only',
           sandbox: 'READ_ONLY',
           repositoryMutation: 'DENY',
           approvalPolicy: 'never',
@@ -212,6 +215,7 @@ function supportedCapabilities(
         {
           id: 'write',
           label: 'Write',
+          description: 'Write',
           sandbox: 'WORKSPACE_WRITE',
           repositoryMutation: 'ALLOW',
           approvalPolicy: 'never',

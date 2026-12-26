@@ -54,6 +54,7 @@ describe('TaskManagerService prompt refinement', () => {
           {
             id: 'read-only',
             label: 'Read only',
+            description: 'Read only',
             sandbox: 'READ_ONLY',
             approvalPolicy: 'never',
             approvalsReviewer: 'user',

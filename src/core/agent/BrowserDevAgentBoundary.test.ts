@@ -47,6 +47,7 @@ function unsupportedCapabilities(): AgentRuntimeCapabilities {
         {
           id: 'read-only',
           label: 'Read only',
+          description: 'Read only',
           sandbox: 'READ_ONLY',
           repositoryMutation: 'DENY',
           approvalPolicy: 'never',

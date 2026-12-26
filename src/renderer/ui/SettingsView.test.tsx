@@ -215,6 +215,7 @@ describe('SettingsView', () => {
               {
                 id: 'write',
                 label: 'Write',
+                description: 'Write',
                 sandbox: 'WORKSPACE_WRITE',
                 approvalPolicy: 'never',
                 approvalsReviewer: 'user',

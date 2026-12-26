@@ -9,75 +9,17 @@ import {
 import type { AgentExecutionPolicyPreset } from '../../shared/contracts';
 
 describe('agent permission settings', () => {
-  it('maps runtime-owned permission presets to execution settings', () => {
-    const restricted = settingsForExecutionPolicyPreset(preset({
-      id: 'restricted',
-      sandbox: 'WORKSPACE_WRITE',
-      approvalPolicy: 'never',
-      approvalsReviewer: 'user',
-      networkAccess: 'DISABLED'
-    }), {
-      networkAccess: true
-    });
-    expect(restricted).toEqual({
-      sandbox: 'WORKSPACE_WRITE',
-      networkAccess: false,
-      approvalPolicy: 'never',
-      approvalsReviewer: 'user'
-    });
-    expect(browserDevSettingsViolations(restricted)).toEqual([]);
-    expect(
-      settingsForExecutionPolicyPreset(preset({
-        id: 'ask',
-        sandbox: 'WORKSPACE_WRITE',
-        approvalPolicy: 'on-request',
-        approvalsReviewer: 'user',
-        networkAccess: 'OPTIONAL'
-      }), { networkAccess: true })
-    ).toEqual({
-      sandbox: 'WORKSPACE_WRITE',
-      networkAccess: true,
-      approvalPolicy: 'on-request',
-      approvalsReviewer: 'user'
-    });
-    expect(
-      settingsForExecutionPolicyPreset(preset({
-        id: 'auto',
-        sandbox: 'WORKSPACE_WRITE',
-        approvalPolicy: 'on-request',
-        approvalsReviewer: 'auto_review',
-        networkAccess: 'OPTIONAL'
-      }), { networkAccess: true })
-    ).toEqual({
-      sandbox: 'WORKSPACE_WRITE',
-      networkAccess: true,
-      approvalPolicy: 'on-request',
-      approvalsReviewer: 'auto_review'
-    });
+  it('gives the internet only with full access, so an agent in its folder asks for it', () => {
+    const inFolder = settingsForExecutionPolicyPreset(preset({
+      id: 'ask', sandbox: 'WORKSPACE_WRITE', approvalPolicy: 'on-request', approvalsReviewer: 'user', networkAccess: 'OPTIONAL'
+    }));
+    expect(inFolder).toEqual({ sandbox: 'WORKSPACE_WRITE', networkAccess: false, approvalPolicy: 'on-request', approvalsReviewer: 'user' });
     expect(settingsForExecutionPolicyPreset(preset({
-      id: 'auto',
-      sandbox: 'WORKSPACE_WRITE',
-      approvalPolicy: 'on-request',
-      approvalsReviewer: 'auto_review',
-      networkAccess: 'OPTIONAL'
-    }))).toEqual({
-      sandbox: 'WORKSPACE_WRITE',
-      networkAccess: false,
-      approvalPolicy: 'on-request',
-      approvalsReviewer: 'auto_review'
-    });
-    expect(settingsForExecutionPolicyPreset(preset({
-      id: 'provider-full',
-      sandbox: 'DANGER_FULL_ACCESS',
-      approvalPolicy: 'on-request',
-      approvalsReviewer: 'user',
-      networkAccess: 'REQUIRED'
-    }))).toEqual({
-      sandbox: 'DANGER_FULL_ACCESS',
-      networkAccess: true,
-      approvalPolicy: 'on-request',
-      approvalsReviewer: 'user'
-    });
+      id: 'full', sandbox: 'DANGER_FULL_ACCESS', approvalPolicy: 'never', approvalsReviewer: 'user', networkAccess: 'REQUIRED'
+    })).networkAccess).toBe(true);
+    expect(browserDevSettingsViolations(settingsForExecutionPolicyPreset(preset({
+      id: 'restricted', sandbox: 'WORKSPACE_WRITE', approvalPolicy: 'never', approvalsReviewer: 'user', networkAccess: 'DISABLED'
+    })))).toEqual([]);
   });
 
   it('reads the lines that a tool call asks to change, with two around them', () => {
@@ -133,13 +75,14 @@ describe('agent permission settings', () => {
 });
 
 function preset(
-  input: Omit<AgentExecutionPolicyPreset, 'label' | 'detail' | 'repositoryMutation'> & {
+  input: Omit<AgentExecutionPolicyPreset, 'label' | 'detail' | 'repositoryMutation' | 'description'> & {
     repositoryMutation?: AgentExecutionPolicyPreset['repositoryMutation'];
   }
 ): AgentExecutionPolicyPreset {
   return {
     repositoryMutation: input.repositoryMutation ?? 'ALLOW',
     ...input,
-    label: input.id
+    label: input.id,
+    description: ''
   };
 }

@@ -43,7 +43,6 @@ import {
   type StageTaskAttachmentBatchRequest
 } from '../../shared/attachments';
 import {
-  presetNetworkAccess,
   settingsForExecutionPolicyPreset
 } from '../model/agentPermissions';
 import {
@@ -418,7 +417,6 @@ export function NewTaskPanel({
   const [modelId, setModelId] = useState('');
   const [reasoningEffort, setReasoningEffort] = useState('');
   const [permissionPresetId, setPermissionPresetId] = useState('');
-  const [networkAccess, setNetworkAccess] = useState(false);
   const permissionRuntimeRef = useRef('');
   const [error, setError] = useState<string | undefined>();
   const [isRefining, setIsRefining] = useState(false);
@@ -528,7 +526,6 @@ export function NewTaskPanel({
     ) {
       permissionRuntimeRef.current = runtimeId;
       setPermissionPresetId(defaultPresetId);
-      setNetworkAccess(false);
     }
   }, [executionPolicy?.defaultPresetId, permissionPresetId, permissionPresets, runtimeId]);
 
@@ -697,7 +694,6 @@ export function NewTaskPanel({
     drop: dropAttachments,
     close: closeAttachments
   } = attachments;
-  const effectiveNetworkAccess = presetNetworkAccess(permissionPreset, networkAccess);
   const selectedModelRejectsImages = Boolean(attachmentModelError);
   const selectedRuntimeRejectsAttachments =
     activeAttachmentItems.length > 0 && !effectiveAttachmentsEnabled;
@@ -807,9 +803,7 @@ export function NewTaskPanel({
         model: selectedModel?.model,
         modelProvider: selectedModel?.modelProvider,
         reasoningEffort: effectiveReasoningEffort || undefined,
-        ...(permissionPreset ? settingsForExecutionPolicyPreset(permissionPreset, {
-          networkAccess: effectiveNetworkAccess
-        }) : {})
+        ...(permissionPreset ? settingsForExecutionPolicyPreset(permissionPreset) : {})
       };
       if (source === 'pull') {
         if (!remoteSelected || remoteDisabledReason || !onOpenPullRequest) throw new Error(remoteDisabledReason ?? 'Choose a pull request.');
@@ -849,9 +843,7 @@ export function NewTaskPanel({
       if (!permissionPreset) {
         throw new Error('This agent cannot start tasks here. Choose another.');
       }
-      const permissionSettings = settingsForExecutionPolicyPreset(permissionPreset, {
-        networkAccess: effectiveNetworkAccess
-      });
+      const permissionSettings = settingsForExecutionPolicyPreset(permissionPreset);
       if (source === 'issue' && (!remoteSelected || remoteDisabledReason)) {
         throw new Error(remoteDisabledReason ?? 'Choose an issue.');
       }
@@ -1208,10 +1200,8 @@ export function NewTaskPanel({
     {permissionPresets.length ? <AccessMenu
       presets={permissionPresets}
       selected={permissionPreset}
-      networkOn={effectiveNetworkAccess}
       disabled={composerLocked}
-      onPresetChange={(preset) => setPermissionPresetId(preset.id)}
-      onNetworkChange={setNetworkAccess}
+      onChange={(preset) => setPermissionPresetId(preset.id)}
     /> : null}
   </>;
   return (

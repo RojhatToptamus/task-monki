@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { AgentExecutionSettings, AgentRuntimeState } from '../../../shared/contracts';
 import { CLAUDE_ID, claudeState, codexState, makeModel, makeRuntimeState } from '../../../testSupport/agentCatalog';
 import { ANTIGRAVITY_ACP_PROFILE, acpCapabilities } from '../../../core/agent/acp/AcpRuntimeProfiles';
-import { ableSettings, accessChoices, agentsThat, chosenSettings, modelGroups, modelLabel, modelWords, withModel, type AgentCatalog } from './chatAgents';
+import { ableSettings, accessOf, agentsThat, chosenSettings, modelGroups, modelLabel, modelWords, withModel, type AgentCatalog } from './chatAgents';
+import { offeredPresets, settingsForExecutionPolicyPreset } from '../agentPermissions';
 
 const catalog: AgentCatalog = {
   runtimes: [codexState(), claudeState()],
@@ -112,31 +113,40 @@ describe('what the next turn runs with', () => {
   it('never gives the next agent more access than the last one had', () => {
     const other = { codex: { runtimeId: CLAUDE_ID, model: 'opus' }, [CLAUDE_ID]: { runtimeId: 'codex', model: 'gpt-5.5' } };
     for (const runtimeId of ['codex', CLAUDE_ID]) {
-      for (const choice of accessChoices(catalog, { runtimeId })) {
-        const next = withModel(catalog, { runtimeId, ...choice.settings }, other[runtimeId]!);
-        const full = (settings: AgentExecutionSettings) => settings.sandbox === 'DANGER_FULL_ACCESS' && settings.approvalPolicy === 'never';
-        expect([choice.label, full(next)]).toEqual([choice.label, full(choice.settings)]);
+      for (const choice of accessOf(catalog, { runtimeId }).presets) {
+        const settings = settingsForExecutionPolicyPreset(choice);
+        const next = withModel(catalog, { runtimeId, ...settings }, other[runtimeId]!);
+        const full = (of: AgentExecutionSettings) => of.sandbox === 'DANGER_FULL_ACCESS' && of.approvalPolicy === 'never';
+        expect([choice.label, full(next)]).toEqual([choice.label, full(settings)]);
         // What the chat then shows as chosen is what the turn runs with.
-        expect(accessChoices(catalog, next).filter((offered) => offered.selected)).toHaveLength(1);
+        expect(accessOf(catalog, next).selected).toBeTruthy();
       }
     }
   });
 });
 
 it('keeps the access that reads the same to the person when another agent takes over', () => {
-  for (const [from, to] of [[CLAUDE_ID, { runtimeId: 'codex', model: 'gpt-5.5' }], ['codex', { runtimeId: CLAUDE_ID, model: 'opus' }]] as const) {
-    for (const label of ['Can edit', 'Full access']) {
-      const chosen = accessChoices(catalog, { runtimeId: from }).find((choice) => choice.label === label)!;
-      const next = withModel(catalog, { runtimeId: from, ...chosen.settings }, to);
-      expect(accessChoices(catalog, next).find((choice) => choice.selected)?.label).toBe(label);
-    }
+  const claude = { runtimeId: CLAUDE_ID, model: 'opus' };
+  const codex = { runtimeId: 'codex', model: 'gpt-5.5' };
+  const after = (from: string, label: string, to: typeof claude) => {
+    const chosen = accessOf(catalog, { runtimeId: from }).presets.find((choice) => choice.label === label)!;
+    return accessOf(catalog, withModel(catalog, { runtimeId: from, ...settingsForExecutionPolicyPreset(chosen) }, to)).selected?.label;
+  };
+  for (const label of ['Read only', 'Ask me', 'Full access']) {
+    expect(after('codex', label, claude)).toBe(label);
+    expect(after(CLAUDE_ID, label, codex)).toBe(label);
   }
+  // Claude has no second agent that checks, so the person is asked.
+  expect(after('codex', 'Approve for me', claude)).toBe('Ask me');
 });
 
-it('offers only the access the agent has, each once, and marks the one in use', () => {
-  const codex = accessChoices(catalog, { runtimeId: 'codex', sandbox: 'READ_ONLY', approvalPolicy: 'never', approvalsReviewer: 'user', networkAccess: false });
-  expect(codex.map((choice) => choice.label)).toEqual(['Can read', 'Can edit, never asks', 'Can edit', 'Can edit, a reviewer approves', 'Full access']);
-  expect(codex.filter((choice) => choice.selected).map((choice) => choice.label)).toEqual(['Can read']);
-  expect(accessChoices(catalog, { runtimeId: CLAUDE_ID }).map((choice) => choice.label)).toEqual(['Can edit', 'Full access', 'Can read']);
-  expect(accessChoices(catalog, { runtimeId: 'gone' })).toEqual([]);
+it('offers every agent the same names from the least access to the most, and keeps the one of a Design to itself', () => {
+  const settings = { runtimeId: 'codex', sandbox: 'READ_ONLY', approvalPolicy: 'never', approvalsReviewer: 'user', networkAccess: false } as const;
+  const codex = accessOf(catalog, settings);
+  expect(offeredPresets(codex.presets, codex.selected).map((choice) => choice.label)).toEqual(['Read only', 'Ask me', 'Approve for me', 'Full access']);
+  expect(codex.selected?.label).toBe('Read only');
+  const design = accessOf(catalog, { ...settings, sandbox: 'WORKSPACE_WRITE' });
+  expect(offeredPresets(design.presets, design.selected)).toContain(design.selected);
+  expect(accessOf(catalog, { runtimeId: CLAUDE_ID }).presets.map((choice) => choice.label)).toEqual(['Read only', 'Ask me', 'Full access']);
+  expect(accessOf(catalog, { runtimeId: 'gone' })).toEqual({ presets: [], selected: undefined });
 });

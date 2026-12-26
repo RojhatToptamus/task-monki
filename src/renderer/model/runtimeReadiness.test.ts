@@ -133,6 +133,7 @@ describe('runtimeReadinessView', () => {
           {
             id: 'write',
             label: 'Write',
+            description: 'Write',
             sandbox: 'WORKSPACE_WRITE',
             repositoryMutation: 'ALLOW',
             approvalPolicy: 'never',
@@ -228,6 +229,7 @@ function state(
             {
               id: 'test',
               label: 'Test',
+              description: 'Test',
               sandbox: 'READ_ONLY',
               repositoryMutation: 'DENY',
               approvalPolicy: 'never',

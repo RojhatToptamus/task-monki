@@ -30,7 +30,8 @@ export function codexCapabilities(input: {
       presets: [
         {
           id: 'isolated-read-only',
-          label: 'Can read',
+          label: 'Read only',
+          description: 'Reads and answers. Changes no files.',
           sandbox: 'READ_ONLY',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',
@@ -39,7 +40,9 @@ export function codexCapabilities(input: {
         },
         {
           id: 'restricted',
-          label: 'Can edit, never asks',
+          label: 'No questions',
+          description: 'Works in its folder, without the internet, and asks nothing.',
+          offered: false,
           sandbox: 'WORKSPACE_WRITE',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',
@@ -48,7 +51,8 @@ export function codexCapabilities(input: {
         },
         {
           id: 'ask-for-approval',
-          label: 'Can edit',
+          label: 'Ask me',
+          description: 'Works in its folder. Asks before it goes further.',
           sandbox: 'WORKSPACE_WRITE',
           approvalPolicy: 'on-request',
           approvalsReviewer: 'user',
@@ -57,7 +61,8 @@ export function codexCapabilities(input: {
         },
         {
           id: 'approve-for-me',
-          label: 'Can edit, a reviewer approves',
+          label: 'Approve for me',
+          description: 'A second agent checks what it asks for.',
           sandbox: 'WORKSPACE_WRITE',
           approvalPolicy: 'on-request',
           approvalsReviewer: 'auto_review',
@@ -67,6 +72,7 @@ export function codexCapabilities(input: {
         {
           id: 'full-access',
           label: 'Full access',
+          description: 'Never asks. Reaches all files and the internet.',
           sandbox: 'DANGER_FULL_ACCESS',
           approvalPolicy: 'never',
           approvalsReviewer: 'user',

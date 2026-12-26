@@ -2,19 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { codexCapabilities } from './codexCapabilities';
 
 describe('codexCapabilities', () => {
-  it('defaults to auto review and keeps the restricted policy without approval exceptions', () => {
+  it('defaults to auto review and keeps the restricted policy, without approval exceptions, for a Design', () => {
     const policy = codexCapabilities().executionPolicy;
 
     expect(policy.defaultPresetId).toBe('approve-for-me');
     expect(policy.presets.find((preset) => preset.id === 'approve-for-me')).toMatchObject({
-      label: 'Can edit, a reviewer approves',
+      label: 'Approve for me',
       sandbox: 'WORKSPACE_WRITE',
       approvalPolicy: 'on-request',
       approvalsReviewer: 'auto_review'
     });
     expect(policy.presets.find((preset) => preset.id === 'restricted')).toMatchObject({
       id: 'restricted',
-      label: 'Can edit, never asks',
+      offered: false,
       sandbox: 'WORKSPACE_WRITE',
       approvalPolicy: 'never',
       approvalsReviewer: 'user',
