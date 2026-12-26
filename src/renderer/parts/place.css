@@ -39,6 +39,7 @@
 
 /* A chat, a table and a row with more than words: a plain step keeps its ground, one step lower and as light as the words beside it. */
 .p-low,
+.p-page__bar .p-steps,
 :is(.tm-thread__actions, .tm-drivebar),
 :is(.tm-review-guide__step, .tm-design-canvas__tools, .tm-design-canvas__revision-actions),
 :is(.tm-chat-wait, .tm-chat-conflict, .tm-chat-start, .tm-chat-end__left, .tm-chat-request) {

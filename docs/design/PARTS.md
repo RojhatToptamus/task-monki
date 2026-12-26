@@ -35,6 +35,7 @@ What fills the window's sheet: its name, its tabs, one bar of tools, what is wro
 
 | Property | Value | |
 | --- | --- | --- |
+| `id` | `string` | Of its content, for the switch that changes it. |
 | `label` | `string` |  |
 | `title` | `ReactNode` |  |
 | `titleRef` | `Ref<HTMLHeadingElement>` |  |
@@ -48,11 +49,12 @@ What fills the window's sheet: its name, its tabs, one bar of tools, what is wro
 | `notice` | `ReactNode` | What the person must know about the whole page. |
 | `side` | `ReactNode` |  |
 | `foot` | `ReactNode` |  |
-| `width` | `'read' \| 'form' \| 'work'` |  |
+| `width` | `'read' \| 'form' \| 'work' \| 'edge'` | `edge`: what it holds has its own lines, or goes from edge to edge. |
 | `titleScrolls` | `boolean` | Its title leaves with what is read, and its tabs stay at the top. |
 | `fills` | `boolean` | Its content takes the whole of its room, and scrolls in itself. |
 | `busy` | `boolean` | Its content is still read. |
 | `keeps` | `RefObject<number>` | How far it was scrolled, kept by the one who opens it: it opens there again. |
+| `scroller` | `Ref<HTMLDivElement>` | The box that scrolls, for a page that moves in it. What it holds is as high as this box at most. |
 | `onKeyDown` | `(event: KeyboardEvent) => void` | Keys that count for all of it, such as Escape. |
 | `children` | `ReactNode` |  |
 
@@ -73,23 +75,32 @@ Also here: `DockedPane`, `FloatingPane`, `PanelHead`.
 
 ### SideList
 
-Where a person can go, from edge to edge beside a page: a name, a search or steps, and the places as a `List` of `Row`.
+Where a person can go, from edge to edge beside a page: a name, a search or steps, and the places as a `List` of `Row`, in `SideGroup`s where there are kinds of them. With a `foot` the places scroll between it and the head. A list of files is `wide`.
 
 | Property | Value | |
 | --- | --- | --- |
 | `label *` | `string` |  |
 | `title` | `string` |  |
 | `head` | `ReactNode` |  |
+| `foot` | `ReactNode` |  |
+| `scroller` | `Ref<HTMLDivElement>` | The box that scrolls the places over a foot. |
+| `wide` | `boolean` |  |
+| `busy` | `boolean \| undefined` | The places are still read. |
+| `panel` | `string` | The id of its places, for the switch in its head. |
 | `children *` | `ReactNode` |  |
+
+Also here: `SideGroup`.
 
 ### Columns
 
-Things beside each other: equal columns, as many things as fit in rows of one height (`grid`), a story with its facts at its side (`aside`), or two halves with a line that a person moves (`split`, the width of the first). In a narrow place the facts go under the story.
+Things beside each other: equal columns, as many things as fit in rows of one height (`grid`), a few short texts that wrap (`facts`), a story with its facts at its side (`aside`), or two halves with a line that a person moves (`split`, the width of the first). In a narrow place the facts go under the story.
 
 | Property | Value | |
 | --- | --- | --- |
-| `kind` | `'grid' \| 'aside' \| Split` |  |
+| `kind` | `'grid' \| 'facts' \| 'aside' \| Split` |  |
 | `children *` | `ReactNode` |  |
+
+Also here: `Stage`, `StageLine`, `Only`.
 
 ### Stack
 
@@ -97,12 +108,15 @@ One thing under the other. The gap says how they belong together. With `list` a 
 
 | Property | Value | |
 | --- | --- | --- |
+| `ref` | `Ref<HTMLFormElement>` | Of a form. |
 | `gap` | `'lines' \| 'items' \| 'blocks' \| 'sections'` |  |
 | `fills` | `boolean` | It is as high as its place, and its last thing takes what the others leave. |
 | `list` | `boolean` |  |
 | `label` | `string` |  |
 | `onSubmit` | `() => void` | It is a form: Enter in one of its fields sends it. |
 | `onKeyDown` | `(event: KeyboardEvent) => void` | Keys that count for all of it, such as Escape. |
+| `onFocus` | `(event: FocusEvent) => void` |  |
+| `onBlur` | `(event: FocusEvent) => void` |  |
 | `children *` | `ReactNode` |  |
 
 ### Line
@@ -134,12 +148,16 @@ Words on a page, by what they are: `read` at length, `body`, the `name` of a thi
 | --- | --- | --- |
 | `role` | `'read' \| 'body' \| 'name' \| 'note' \| 'code'` |  |
 | `tone` | `'soft' \| 'quiet' \| 'waiting' \| 'failed' \| 'done' \| 'info'` |  |
+| `strong` | `boolean` | It leads the words beside it. |
+| `struck` | `boolean` | It counts no more. |
 | `block` | `boolean` | A paragraph of its own. |
 | `lines` | `number` | The most lines that show. |
 | `live` | `boolean \| undefined` | It changes by itself, and a screen reader reads it out. |
 | `title` | `string \| undefined` |  |
 | `id` | `string` |  |
 | `children *` | `ReactNode` |  |
+
+Also here: `Spoken`.
 
 ### Link
 
@@ -154,22 +172,26 @@ Words that lead somewhere, in a line of text: `href` out of the app, `onPress` t
 | `or controls` | `string` |  |
 | `or disabled` | `boolean \| undefined` |  |
 
+Also here: `Term`.
+
 ### LongText
 
-A long text that opens in place. A text that fits has no step under it.
+A long text that opens in place. A text that fits has no step under it. `lines`: the most that show before.
 
 | Property | Value | |
 | --- | --- | --- |
+| `lines` | `number` |  |
 | `children *` | `ReactNode` |  |
 
 ### Quote
 
-Somebody's words, repeated, under the name of who said them, so they never read as the app's own. `lines`: the most that show.
+Somebody's words, repeated, under the name of who said them, so they never read as the app's own. `lines`: the most that show, and with `opens` a press on them shows the rest.
 
 | Property | Value | |
 | --- | --- | --- |
 | `from` | `ReactNode` |  |
 | `lines` | `number` |  |
+| `opens` | `boolean` |  |
 | `children *` | `ReactNode` |  |
 
 ### Prose
@@ -207,10 +229,10 @@ The changed lines of one file under its name, the same in a chat and in a review
 | `additions` | `number` |  |
 | `deletions` | `number` |  |
 | `steps` | `ReactNode` |  |
-| `lines *` | `DiffLine[]` |  |
+| `lines *` | `Line[]` |  |
 | `children` | `ReactNode` |  |
 
-Also here: `DiffLines`, `DiffStat`.
+Also here: `DiffLines`, `DiffStat`, `DiffFiles`, `DiffFile`, `DiffBlock`, `DiffLine`, `DiffGap`, `DiffBand`, `DiffSaid`, `DiffSuggestion`.
 
 ### Frame
 
@@ -378,7 +400,7 @@ Marks a thing, or a part of a form that is sent as a whole. A note under its wor
 | `disabled` | `boolean \| undefined` |  |
 | `onChange *` | `(checked: boolean) => void` |  |
 
-Also here: `Checkboxes`.
+Also here: `Checkboxes`, `CheckSign`.
 
 ### Switch
 
@@ -474,7 +496,7 @@ Also here: `StoredAttachment`.
 
 ### Icon
 
-One icon of the app's own set. Its name and its size decide how it looks, its row gives the ink. Beside words it is decoration; `label` says it where it stands for a word. With a `tone` it stands on a tint of it, before a thing that waits for the person.
+One icon of the app's own set. Its name and its size decide how it looks, its row gives the ink. Beside words it is decoration; `label` says it where it stands for a word. With a `tone` it stands on a tint of it, before a thing that waits for the person. A `mark` gives the ink of a state to the part of the sign that says something.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -483,6 +505,7 @@ One icon of the app's own set. Its name and its size decide how it looks, its ro
 | `className` | `string` |  |
 | `label` | `string` |  |
 | `tone` | `'quiet' \| 'waiting' \| 'failed'` |  |
+| `mark` | `'done' \| 'failed'` |  |
 
 ### Avatar
 
@@ -515,6 +538,7 @@ The state of a thing: one word in its tone, with its sign where it needs a perso
 | `id` | `string` |  |
 | `tone` | `'soft' \| 'quiet' \| 'waiting' \| 'failed' \| 'done' \| 'info'` |  |
 | `sign` | `boolean` |  |
+| `moving` | `boolean \| undefined` | It says what happens now, and a light runs through it. |
 | `live` | `boolean` | It changes by itself, and a screen reader reads it out. It can take the focus of a step that is gone. |
 | `title` | `string \| undefined` |  |
 | `children *` | `ReactNode` |  |
@@ -618,7 +642,7 @@ Rows of one kind. Where it stands decides how high they are and what parts them.
 
 ### Row
 
-One thing of a list: a sign, its name, a line under it, and at its end a state, a time or controls. It opens a place (`onPress`, `href`), or with `opens` what stands under it, and then it ends in a chevron that turns. The whole line is its press, and its steps stand on it.
+One thing of a list: a sign, its name, a line under it, and at its end a state, a time or controls. It opens a place (`onPress`, `href`), or with `opens` what stands under it, and then it ends in a chevron that turns. The whole line is its press, and its steps stand on it. Its name is one line, and `whole` where a person has to read all of it.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -626,8 +650,9 @@ One thing of a list: a sign, its name, a line under it, and at its end a state, 
 | `lead` | `ReactNode` |  |
 | `name *` | `ReactNode` |  |
 | `code` | `boolean` | The name is a path or a branch. |
+| `whole` | `boolean` | Its name goes on in the next line. |
 | `note` | `ReactNode` |  |
-| `end` | `ReactNode` | What is read at its end. A long state gives way to the name. |
+| `end` | `ReactNode` | What is read at its end. A long state gives way to the name, and a path to what stands there. |
 | `steps` | `ReactNode` | What is pressed at its end, beside the row's own press. |
 | `label` | `string` |  |
 | `current` | `boolean` |  |
@@ -661,7 +686,7 @@ Also here: `Fact`.
 
 ### Disclosure
 
-A line that opens what stands under it: the chevron before its words, and after them a count or a state. `open` is how it begins; from then on it is the person's. A row that opens as a whole is a `Row` with `opens`.
+A line that opens what stands under it: the chevron before its words, and after them a count or a state. `open` is how it begins; from then on it is the person's, or its page's with `onToggle`. A row that opens as a whole is a `Row` with `opens`.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -669,9 +694,10 @@ A line that opens what stands under it: the chevron before its words, and after 
 | `end` | `ReactNode` |  |
 | `open` | `boolean` |  |
 | `onOpen` | `() => void` |  |
+| `onToggle` | `(open: boolean) => void` |  |
 | `children *` | `ReactNode` |  |
 
-Also here: `DisclosureChevron`.
+Also here: `DisclosureChevron`, `Fold`.
 
 ### Bubble
 
@@ -718,12 +744,16 @@ Also here: `DialogFrame`, `DialogFoot`, `ConfirmDialog`.
 
 ### Float
 
-A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, and at the `end` of a thread the way back to it.
+A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, and at the `end` of a thread the way back to it. With `onClose` it has a head with its `title`, and it goes with Escape or a press beside it. It grows from its `opener`, which has the keys again when it closes.
 
 | Property | Value | |
 | --- | --- | --- |
+| `id` | `string` |  |
 | `label *` | `string` |  |
 | `at *` | `'top' \| 'foot' \| 'end'` |  |
+| `title` | `string` |  |
+| `opener` | `RefObject<HTMLElement \| null>` |  |
+| `onClose` | `() => void` |  |
 | `children *` | `ReactNode` |  |
 
 ### Tooltip

@@ -34,5 +34,11 @@
 .p-page[data-title-scrolls] > .p-page__main > .p-page__body { flex: none; overflow: visible; }
 .p-page[data-title-scrolls]::after { position: absolute; bottom: anchor(bottom); left: anchor(right); width: var(--scrollbar); height: 1px; background-color: var(--hair); content: ''; position-anchor: --p-page-tabs; }
 /* What fills it scrolls itself. */
-.p-page__body[data-fills] { display: flex; padding: 0; overflow: hidden; }
+.p-page__body[data-fills] { position: relative; display: flex; padding: 0; overflow: hidden; scrollbar-gutter: auto; }
+/* Between its bar and its foot everything moves, so the bar is as low as the one of a page. */
+.p-page[data-within] > .p-page__main:has(> .p-page__body[data-fills]) > .p-page__bar { min-height: var(--h-bar); padding-block: 0; }
 .p-page__body[data-fills] > .p-page__content { display: flex; flex: 1; gap: 0; min-width: 0; min-height: 0; }
+.p-page__body[data-width='edge'] { padding: 0; }
+/* What sticks in it sticks to its edge, so the space around its content is the content's. */
+.p-page__body[data-sized] { container: p-scroller / size; padding-block: 0; outline: none; }
+.p-page__body[data-sized]:not([data-width='edge']) > .p-page__content { padding-block: 16px 32px; }

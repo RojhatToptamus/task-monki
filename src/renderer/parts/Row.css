@@ -29,7 +29,7 @@
 .p-row__name { min-width: 0; overflow: hidden; color: var(--p-row-ink); font-size: var(--t-body); font-weight: var(--p-row-name); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
 .p-row__name[data-code] > span { font-family: var(--font-mono); }
 .p-row__note { min-width: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
-.p-row__end { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: var(--lh-body); margin-left: auto; }
+.p-row__end { display: inline-flex; flex: none; align-items: center; white-space: nowrap; gap: 8px; min-height: var(--lh-body); margin-left: auto; }
 .p-row__end[data-gives] { flex: 0 100 auto; min-width: 0; }
 @media (hover: hover) { :is(button, a).p-row__press:hover .p-row__name { color: var(--text); } }
 @media (hover: hover) { .p-row:not([data-current]) .p-row__line:has(> :is(button, a).p-row__press:hover) { background-color: var(--hover); } }
@@ -47,3 +47,9 @@
 .p-row__line:has(> :is(button, a).p-row__press) { --p-row-over: max(0px, 10px - 100 * var(--p-row-inset)); margin-inline: calc(-1 * var(--p-row-over)); padding-inline: var(--p-row-over) calc(var(--p-row-inset) + var(--p-row-over)); }
 /* A form can stand under a row, and in a form a select is a field. */
 .p-row__under { --p-select: var(--field); --p-select-hover: var(--field-hover); --p-select-shadow: inset 0 0 0 1px var(--field-edge); }
+/* All of a name that has to be read, with its signs and steps on its first line. */
+.p-row[data-whole] > .p-row__line > .p-row__press > .p-row__words > .p-row__name { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+.p-row[data-whole] > .p-row__line,
+.p-row[data-whole] > .p-row__line > .p-row__press { align-items: flex-start; }
+/* A number that leads is as wide as the others, so the names start on one line. */
+.p-row__press > [data-role]:first-child { font-variant-numeric: tabular-nums; }
