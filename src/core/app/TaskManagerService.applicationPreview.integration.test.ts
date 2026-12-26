@@ -242,7 +242,9 @@ it('starts a retained configuration again only when it is not a saved Design cap
   scenario.store.getPreviewGenerations = getPreviewGenerations;
   const restarted = await scenario.service.startRetainedApplicationPreview({ taskId: task.id });
   // The retained configuration starts as a new run that waits for approval.
-  expect(restarted.status?.candidate?.id).toEqual(expect.any(String));
-  expect(restarted.status?.candidate?.id).not.toBe(attemptId);
-  expect(restarted.approval?.attemptId).toBe(restarted.status?.candidate?.id);
+  const restartedId = restarted.status?.candidate?.id;
+  expect(restartedId).toEqual(expect.any(String));
+  expect(restartedId).not.toBe(attemptId);
+  // Previewhost asks for the approval after it answered the start, so the answer can come without it.
+  await expect.poll(async () => (await scenario.service.getApplicationPreview({ taskId: task.id })).approval?.attemptId).toBe(restartedId);
 }, 30_000);
