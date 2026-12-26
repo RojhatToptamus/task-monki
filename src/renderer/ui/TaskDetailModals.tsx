@@ -5,8 +5,11 @@ import {
   type WorktreeRecord
 } from '../../shared/contracts';
 import type { FinishRequirement } from '../model/taskFinish';
-import { ConfirmDialog, Dialog, DialogCheck } from '../parts/Dialog';
-import { ActionButton } from '../parts/Button';
+import { Checkbox } from '../parts/Checkbox';
+import { TextField } from '../parts/TextField';
+import { Field } from '../parts/Field';
+import { Button } from '../parts/Button';
+import { ConfirmDialog, Dialog } from '../parts/Dialog';
 import { useAction } from '../parts/useAction';
 import { failureMessage } from '../model/failureMessage';
 import { Select } from '../parts/Select';
@@ -51,29 +54,23 @@ export function ExistingWorkModal({
   };
   return (
     <Dialog title={label} step={action} onClose={onCancel} onSubmit={submit} fallbackReturnFocusRef={fallbackReturnFocusRef}
-      action={<ActionButton action={action} type="submit" className="primary-button" label={label} busyLabel="Working…" disabled={!value.trim()} />}>
+      action={<Button look="main" state={action.state()} busy="Working…" submits disabled={!value.trim()}>{label}</Button>}>
       {mode === 'instruction' ? (
-        <label className="field"><span id="checkout-instruction-label">What should the agent do?</span>
-          <textarea aria-labelledby="checkout-instruction-label"
-            aria-describedby={imported ? 'checkout-instruction-help' : undefined}
-            value={value} disabled={busy} onChange={(event) => setValue(event.target.value)} />
-          {imported ? <small id="checkout-instruction-help">The agent works in your own folder.</small> : null}
-        </label>
+        <Field label="What should the agent do?" help={imported ? 'The agent works in your own folder.' : undefined}>
+          <TextField lines={8} value={value} disabled={busy} onChange={setValue} />
+        </Field>
       ) : mode === 'comparison' ? (
-        <label className="field"><span id="checkout-comparison-label">Compare against</span>
-          <input aria-labelledby="checkout-comparison-label" aria-describedby="checkout-comparison-help"
-            value={value} disabled={busy} placeholder="Branch or commit" onChange={(event) => setValue(event.target.value)} />
-          <small id="checkout-comparison-help">The review must run again after this.</small>
-        </label>
+        <Field label="Compare against" help="The review must run again after this.">
+          <TextField value={value} disabled={busy} placeholder="Branch or commit" onChange={setValue} />
+        </Field>
       ) : (
-        <label className="field"><span id="checkout-reconnect-label">Checkout for {worktree.branchName}</span>
-          <Select label={`Checkout for ${worktree.branchName}`} describedBy="checkout-reconnect-help" fills value={value} disabled={busy || !checkouts} onChange={setValue}
+        <Field label={`Checkout for ${worktree.branchName}`} help="It must be on the same branch of this repository.">
+          <Select label={`Checkout for ${worktree.branchName}`} fills value={value} disabled={busy || !checkouts} onChange={setValue}
             placeholder={checkouts ? 'Select a checkout' : 'Loading checkouts…'}
             options={(checkouts ?? []).filter((item) => item.branchName === worktree.branchName).map((item) => ({
               value: item.worktreePath, label: item.worktreePath, ...(item.unavailableReason ? { blocked: item.unavailableReason } : {})
             }))} />
-          <small id="checkout-reconnect-help">It must be on the same branch of this repository.</small>
-        </label>
+        </Field>
       )}
       <Notice>{listError}</Notice>
     </Dialog>
@@ -124,32 +121,19 @@ export function CreateDraftPrModal({
 
   return (
     <Dialog title={`Create draft ${noun}`} step={create} onClose={onCancel} onSubmit={submit} fallbackReturnFocusRef={fallbackReturnFocusRef}
-      action={<ActionButton action={create} type="submit" className="primary-button" label={`Create draft ${noun}`} busyLabel="Creating…" disabled={confirmDisabled} />}>
-      <label className="field">
-        <span className="field__label">{noun} title</span>
-        <input
-          type="text"
-          value={title}
-          maxLength={PULL_REQUEST_TITLE_MAX_LENGTH}
-          disabled={busy}
-          onChange={(event) => onTitleChange(event.target.value)}
-        />
-        {/* The count matters only near the limit. */}
-        {cleanTitle.length > PULL_REQUEST_TITLE_MAX_LENGTH * 0.8 ? <small>{cleanTitle.length} / {PULL_REQUEST_TITLE_MAX_LENGTH}</small> : null}
-      </label>
+      action={<Button look="main" state={create.state()} busy="Creating…" submits disabled={confirmDisabled}>{`Create draft ${noun}`}</Button>}>
+      {/* The count matters only near the limit. */}
+      <Field label={`${noun} title`} help={cleanTitle.length > PULL_REQUEST_TITLE_MAX_LENGTH * 0.8 ? `${cleanTitle.length} / ${PULL_REQUEST_TITLE_MAX_LENGTH}` : undefined}>
+        <TextField value={title} maxLength={PULL_REQUEST_TITLE_MAX_LENGTH} disabled={busy} onChange={onTitleChange} />
+      </Field>
 
       {/* The keyword is all Task Monki writes; the platform closes the issue when the change merges into the default branch. */}
       {issueNumber ? (
-        <DialogCheck checked={closeIssue} disabled={busy} onChange={setCloseIssue}>Add “Closes {issueNumber}” to the description</DialogCheck>
+        <Checkbox label={`Add “Closes ${issueNumber}” to the description`} checked={closeIssue} disabled={busy} onChange={setCloseIssue} />
       ) : null}
 
       {external ? (
-        <label className="field">
-          <span className="field__label" id="pr-target-label">Target branch</span>
-          <input aria-labelledby="pr-target-label"
-            value={baseBranch} disabled={busy} placeholder="main"
-            onChange={(event) => setBaseBranch(event.target.value)} />
-        </label>
+        <Field label="Target branch"><TextField value={baseBranch} disabled={busy} placeholder="main" onChange={setBaseBranch} /></Field>
       ) : null}
 
       {worktree ? (

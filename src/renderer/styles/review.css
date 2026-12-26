@@ -65,7 +65,7 @@
 .tm-review__feedback-state { flex: 0 0 auto; max-width: 70%; }
 .tm-review__feedback-state[data-tone='waiting'] { color: var(--waiting-ink); }
 .tm-review__feedback-place { flex: 0 1 auto; margin-left: auto; color: var(--faint); font-family: var(--font-mono); }
-.tm-review__index-more { padding: 5px 10px; border-radius: var(--r-xs); color: var(--accent-ink); font-size: var(--t-help); text-decoration: none; transition: background-color var(--motion-fast) var(--ease-out); }
+.tm-review__index-more { padding: 5px 10px; font-size: var(--t-help); }
 
 /* A changed file's mark: a new or deleted file in the diff's own inks, any other in its row's. */
 .tm-file-mark { flex: 0 0 auto; }
@@ -158,10 +158,9 @@
 /* The label takes 8px of the marker column, so its hover and focus clear the words while the words stay on
    the code column; the two steps (4 + 24 + 2 + 24) still fit beside it at the narrowest gutter (44 + 18 - 8). */
 .tm-review-gap__steps { display: grid; flex: 0 0 auto; grid-template-columns: repeat(2, var(--h-compact)); gap: 2px; box-sizing: border-box; width: calc(var(--review-code-inset) - 8px); padding-left: 4px; }
-.tm-review-gap__step--down { grid-column: 2; }
 .tm-review-gap__all { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; height: 100%; padding: 0 12px 0 8px; border: 0; background: transparent; color: var(--muted); font: inherit; text-align: left; transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 /* Inside the file's clip, the keyboard halo is drawn inward so it is never cut. */
-.app-shell[data-input-modality='keyboard'] :is(.tm-review-gap__all, .tm-review-gap__step):focus { box-shadow: var(--focus-halo-inset); }
+.app-shell[data-input-modality='keyboard'] :is(.tm-review-gap__all, .tm-review-gap__steps > button):focus { box-shadow: var(--focus-halo-inset); }
 
 /* Review rows: the line number (the old side's on a removed line) is the comment
    control, with the "+" inside it on hover; then the marker and code that wraps.
@@ -210,16 +209,12 @@
 .tm-review-thread__head > .tm-review-thread__actions { align-self: center; }
 .tm-review-thread__head strong { flex: 0 1 auto; padding-block: 2px; min-width: 0; color: var(--text); font-weight: var(--w-medium); line-height: var(--lh-body); }
 .tm-review-thread__actions { display: inline-flex; align-items: center; gap: 2px; }
-.tm-review__mini { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
-.tm-review-thread__include { margin-block: -2px; padding: 0 8px; border-radius: var(--r-xs); font-weight: var(--w-regular); }
-.tm-review-thread__include[aria-pressed='true'] { color: var(--text-soft); }
-.tm-review-thread__include svg { color: var(--verified-ink); }
 .tm-review-thread__location { color: var(--muted); font-family: var(--font-mono); font-size: var(--t-help); }
 .tm-review-thread__why { margin: 0; color: var(--text-soft); line-height: var(--lh-prose); }
 .tm-review-thread__fix { margin: 0; color: var(--text); line-height: var(--lh-prose); }
 .tm-review-thread__earlier { margin: 0; color: var(--muted); font-size: var(--t-help); }
 .tm-review-thread__dismiss { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--hair); }
-.tm-review-thread__dismiss input { flex: 1 1 160px; min-width: 0; height: var(--h-toolbar); padding: 0 10px; border: 0; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); font-size: var(--t-help); }
+.tm-review-thread__dismiss > input { flex: 1 1 160px; width: auto; }
 
 /* Folded, a thread is a dense row like a gap's: the panel plane, its words on the code column, its one long
    text cut short with all of it in its tooltip, and its way back at the end. */
@@ -227,7 +222,7 @@
 .tm-review-thread--folded .tm-review__severity { color: var(--faint); }
 .tm-review-thread--folded > .tm-review-thread__author { color: var(--muted); }
 .tm-review-thread__struck { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--edge); }
-.tm-review-thread__undo { flex: none; margin-left: auto; border-radius: var(--r-xs); }
+.tm-review-thread--folded > button { margin-left: auto; }
 
 /* A pull request discussion: other people's words, each comment under its author
    and their mark, replies under a hairline, and the reply row last. Resolved
@@ -244,9 +239,7 @@
 .tm-review-thread__reply > .tm-review-thread__avatar { top: 8px; }
 .tm-review-thread__reply-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--h-compact); }
 /* Its 2px of padding hangs in the gutter, so its words or chevron start on the code column. */
-.tm-review-thread__more { display: inline-flex; align-items: center; gap: 4px; justify-self: start; height: var(--h-compact); margin-left: -2px; padding: 0 6px 0 2px; border: 0; border-radius: var(--r-xs); background: none; color: var(--muted); font-size: var(--t-help); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
 /* Resolved, the check is pressed and carries the verified ink. */
-.tm-review-thread__resolve-toggle[aria-pressed='true'] { color: var(--verified-ink); }
 /* The folded row's label takes 8px of the gutter, so its hover clears the words while they stay on the code column. */
 .tm-review-thread--discussion.tm-review-thread--folded { padding: 2px var(--thread-end) 2px calc(var(--review-code-inset) - 8px); }
 .tm-review-thread__fold { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: var(--h-compact); padding: 0 8px; border: 0; border-radius: var(--r-xs); background: none; color: inherit; font: inherit; text-align: left; transition: background-color var(--motion-fast) var(--ease-out); }
@@ -287,10 +280,7 @@
 .tm-review-thread__reply-row { position: relative; display: grid; gap: 6px; margin-top: 8px; }
 .tm-review-thread__reply-row > .tm-review-thread__avatar { top: 2px; }
 .tm-review-comment-composer > .tm-review-thread__comment { gap: 6px; }
-.tm-review-thread__reply-input { display: block; width: 100%; min-height: var(--h-toolbar); max-height: min(200px, 24vh); padding: 4px 10px; border: 0; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); font: var(--t-body)/var(--lh-body) var(--font-ui); resize: none; field-sizing: content; }
-:is(.tm-review-thread__reply-row--open, .tm-review-comment-composer) .tm-review-thread__reply-input { min-height: 64px; padding-block: 6px; }
-.tm-review-thread__reply-tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.tm-resolve-check { display: flex; align-items: center; gap: 8px; min-height: var(--h-compact); color: var(--text-soft); font-size: var(--t-help); }
+:is(.tm-review-thread__reply-row--open, .tm-review-comment-composer) .tm-review-thread__reply-tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .tm-review-comment-composer__spacer { flex: 1; }
 
 /* A suggested change reads as a diff in a well: the lines it replaces, then the lines it suggests. */
@@ -314,8 +304,6 @@
 .tm-review__request-summary[aria-expanded='true'] { background-color: var(--hover); }
 .tm-review__request-summary svg { color: var(--muted); }
 .tm-review__note { display: flex; flex: 1; min-width: 0; }
-.tm-review__note textarea { flex: 1; min-width: 0; min-height: var(--h-control); max-height: 104px; padding: 6px 12px; border: 0; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text); font: var(--t-body)/var(--lh-body) var(--font-ui); resize: none; field-sizing: content; }
-.tm-review__note textarea:focus { outline: none; box-shadow: inset 0 0 0 1px var(--field-edge-focus); }
 .tm-review__request-reason { align-self: center; max-width: 280px; color: var(--muted); font-size: var(--t-help); }
 
 /* The request sheet rises over the diff from the summary that opens it, without blocking it. */
@@ -342,6 +330,6 @@
 
 /* The agent's answers to the last request span the brief, under what was asked and reported. */
 .tm-review-brief__round { flex-basis: 100%; gap: 6px; }
-.tm-review-brief__round .tm-review-brief__label .ghost-button { margin-left: auto; }
+.tm-review-brief__round .tm-review-brief__label > button { margin-left: auto; }
 /* A re-review marks an earlier finding still open, or a new one, beside its severity. */
 .tm-review-thread__round { color: var(--muted); font-size: var(--t-help); white-space: nowrap; }

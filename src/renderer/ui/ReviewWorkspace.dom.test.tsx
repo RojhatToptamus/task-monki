@@ -9,6 +9,7 @@ import { lineAnchor, type ReviewFindingView } from '../model/reviewWorkspace';
 import { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
 import { renderWithHost, testHost } from '../../testSupport/hostTestKit';
 import { pieces } from '../parts/piece';
+import { waits } from '../test/rank';
 
 const api = { readArtifact: vi.fn(), readReviewChanges: vi.fn(), listTaskCommits: vi.fn(), readTaskCommitDiff: vi.fn() };
 function artifact(id = 'diff-1'): ArtifactDescriptor {
@@ -731,22 +732,22 @@ describe('ReviewWorkspace pull request discussions', () => {
     const { rerender } = render(shown({}));
     const thread = (await screen.findByRole('article', { name: 'GitHub comment by alice' }));
     const resolve = within(thread).getByRole('button', { name: 'Resolve thread' }) as HTMLButtonElement;
-    expect(resolve.disabled).toBe(true);
+    expect(waits(resolve)).toBe(true);
     // The reason is said once, and every held control names it.
     const reason = (control: HTMLElement) => document.getElementById(control.getAttribute('aria-describedby') ?? '')?.textContent;
     expect(reason(resolve)).toBe('linux-runner is stopped');
-    expect(screen.getAllByText('linux-runner is stopped')).toHaveLength(1);
+    expect(screen.getAllByText('linux-runner is stopped', { ignore: '[hidden]' })).toHaveLength(1);
     // The words can be written; they go once the host can take them.
     const input = within(thread).getByRole('textbox', { name: 'Reply to alice' });
     fireEvent.focusIn(input);
     fireEvent.change(input, { target: { value: 'Seconds now.' } });
     const post = within(thread).getByRole('button', { name: 'Reply' }) as HTMLButtonElement;
-    expect(post.disabled).toBe(true);
+    expect(waits(post)).toBe(true);
     expect(reason(post)).toBe('linux-runner is stopped');
     fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
     const dismissals = screen.getAllByRole('button', { name: 'Dismiss this finding' });
     expect(dismissals.length).toBeGreaterThan(0);
-    for (const dismiss of dismissals) expect((dismiss as HTMLButtonElement).disabled).toBe(true);
+    for (const dismiss of dismissals) expect(waits(dismiss)).toBe(true);
     await act(async () => undefined);
 
     // The bar may lead with the agent's request, or a review that can run again: the reason stays, and so does that step.
@@ -756,7 +757,7 @@ describe('ReviewWorkspace pull request discussions', () => {
     rerender(shown({ review: { status: 'PASSED', reviewedAt: '2026-07-07T10:12:00.000Z', runId: 'review-1' },
       runReview: { label: 'Run review again', disabledReason: 'linux-runner is stopped', state: { busy: false, pending: false }, onRun } }));
     const again = await screen.findByRole('button', { name: 'Run review again' }) as HTMLButtonElement;
-    expect(again.disabled).toBe(true);
+    expect(waits(again)).toBe(true);
     expect(reason(again)).toBe('linux-runner is stopped');
     fireEvent.click(again);
     expect(onRun).not.toHaveBeenCalled();

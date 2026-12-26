@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActionButtonTitle } from './ActionButtonTitle';
 import type { Tone } from '../model/viewTypes';
+import { Button } from '../parts/Button';
 import { StatusGlyph, statusGlyphFor } from '../parts/State';
 
 /**
@@ -44,16 +44,7 @@ export function RunHeader({
         </span>
       ) : null}
       {running && onStop ? (
-        <ActionButtonTitle disabled={stopDisabled} title={stopTitle}>
-          <button
-            type="button"
-            className="danger-button button--sm tm-runheader__stop"
-            disabled={stopDisabled}
-            onClick={onStop}
-          >
-            Stop
-          </button>
-        </ActionButtonTitle>
+        <Button look="danger" held={stopDisabled ? stopTitle : undefined} disabled={stopDisabled} onPress={onStop}>Stop</Button>
       ) : null}
       {!running && trailingLabel ? (
         <span className="tm-runheader__trailing">{trailingLabel}</span>

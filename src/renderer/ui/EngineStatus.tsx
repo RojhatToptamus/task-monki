@@ -12,7 +12,7 @@ import {
 } from '../model/localEngine';
 import { ErrorDetail } from '../parts/Notice';
 import { Pending, usePending } from '../parts/pending';
-import { BusyButton } from '../parts/Button';
+import { Button } from '../parts/Button';
 import { Notice } from '../parts/Notice';
 
 const READY: HostStatus = { state: 'ready' };
@@ -86,38 +86,23 @@ export function StoppedNotice({ title, step, details }: { title: string; step: R
 
 /** The step itself: pending on the control until the state it starts replaces it (DESIGN.md 6.1). */
 function EngineStepButton({ step, steps, place }: { step: EngineStep; steps: EngineSteps; place: 'block' | 'notice' }) {
+  const look = place === 'block' ? 'main' : 'plain';
   const [restarting, setRestarting] = useState(false);
   const restartShown = usePending(restarting);
-  const quiet = place === 'notice' ? 'ghost-button button--sm' : undefined;
+  const { engine } = steps;
   if (step === 'restart' || step === 'fresh') {
-    const { engine } = steps;
-    const [label, busyLabel] = step === 'fresh' ? ['Start fresh', 'Starting…'] : ['Restart', 'Restarting…'];
     if (!engine) return null;
     return (
-      <BusyButton className={quiet ?? 'primary-button'} state={{ busy: restarting, pending: restartShown }} label={label!} busyLabel={busyLabel!}
-        onClick={() => {
-          if (restarting) return;
-          setRestarting(true);
-          void (step === 'fresh' ? engine.startFresh() : engine.restart()).catch(() => setRestarting(false));
-        }} />
+      <Button look={look} state={{ busy: restarting, pending: restartShown }} busy={step === 'fresh' ? 'Starting…' : 'Restarting…'} onPress={() => {
+        setRestarting(true);
+        void (step === 'fresh' ? engine.startFresh() : engine.restart()).catch(() => setRestarting(false));
+      }}>{step === 'fresh' ? 'Start fresh' : 'Restart'}</Button>
     );
   }
-  if (step === 'reveal') {
-    const { engine } = steps;
-    return engine ? <button type="button" className={quiet ?? 'outline-button'} onClick={() => void engine.revealData()}>Show data folder</button> : null;
-  }
+  if (step === 'reveal') return engine ? <Button onPress={() => void engine.revealData()}>Show data folder</Button> : null;
   const update = steps.update ? engineUpdateStep(steps.update.state) : undefined;
   if (!update || !steps.update) return null;
   const actions = steps.update;
-  const run = update.run;
-  return (
-    <button type="button" className={quiet ?? 'primary-button'} disabled={!run}
-      onClick={() => {
-        if (run === 'check') actions.check();
-        else if (run === 'download') actions.download();
-        else if (run === 'install') actions.install();
-      }}>
-      {update.label}
-    </button>
-  );
+  const { run } = update;
+  return <Button look={look} disabled={!run} onPress={() => { if (run) actions[run](); }}>{update.label}</Button>;
 }

@@ -106,8 +106,8 @@ describe('InboxRow', () => {
     const subjectId = /<code id="([^"]+)"[^>]*>npm test<\/code>/.exec(html)?.[1];
     expect(subjectId).toBeTruthy();
     // Both decisions name the command they apply to.
-    expect(html).toContain(`aria-describedby="${subjectId}">Deny</button>`);
-    expect(html).toContain(`aria-describedby="${subjectId}">Allow once</button>`);
+    expect(html).toMatch(new RegExp(`aria-describedby="${subjectId}"[^>]*>Deny</button>`));
+    expect(html).toMatch(new RegExp(`aria-describedby="${subjectId}"[^>]*>Allow once</button>`));
     expect(html.indexOf('>Deny</button>')).toBeLessThan(html.indexOf('>Allow once</button>'));
   });
 

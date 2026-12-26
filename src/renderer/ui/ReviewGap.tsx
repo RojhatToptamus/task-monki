@@ -1,12 +1,11 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { Icon } from '../parts/Icon';
 import { gapSteps } from '../model/reviewContext';
 import type { ReviewDiffRow } from '../model/reviewWorkspace';
-import { Tooltip } from '../parts/Tooltip';
 import { pluralize } from '../model/formatting';
 import { keepInView } from './travel';
 import { useOptionalReviewActions } from './useReviewModel';
+import { IconButton } from '../parts/IconButton';
 import { piece, pieces } from '../parts/piece';
 
 type GapRow = Extract<ReviewDiffRow, { kind: 'gap' }>;
@@ -38,18 +37,10 @@ export function ReviewGap({ row, onReveal }: { row: GapRow; onReveal?(from: numb
       {/* Fixed slots in the gutter, so each step sits in one place on every gap row. */}
       <span className="tm-review-gap__steps">
         {steps.up ? (
-          <Tooltip label="Expand up">
-            <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-gap__step" aria-label="Expand up" onClick={reveal(steps.up)}>
-              <Icon name="lines-above" size={13} />
-            </button>
-          </Tooltip>
-        ) : null}
+          <IconButton icon="lines-above" label="Expand up" onPress={reveal(steps.up)} />
+        ) : <span />}
         {steps.down ? (
-          <Tooltip label="Expand down">
-            <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-gap__step tm-review-gap__step--down" aria-label="Expand down" onClick={reveal(steps.down)}>
-              <Icon name="lines-below" size={13} />
-            </button>
-          </Tooltip>
+          <IconButton icon="lines-below" label="Expand down" onPress={reveal(steps.down)} />
         ) : null}
       </span>
       <button type="button" className="tm-review-gap__all" {...piece('review-gap-label')} aria-label={`Expand ${words}`} onClick={reveal([row.reveal.from, row.reveal.to])}>

@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import type { BoardTaskSummary } from '../../shared/contracts';
 import { describeTaskLifecycle } from '../model/taskLifecycle';
 import { ChatSkeleton } from './ChatSkeleton';
-import { Icon } from '../parts/Icon';
+import { IconButton } from '../parts/IconButton';
 import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import { TaskMasthead, TaskNav, TaskRepository, type DetailTab } from './TaskHead';
 import { TaskLifecycleTrack } from './TaskLifecycleTrack';
@@ -56,7 +56,7 @@ export function TaskPageSkeleton({ tab = 'overview', listed, titlebarSlot }: {
           {reading ? (
             <TaskMasthead title={listed?.task.title ?? <Bone size="long" />}
               // The menu keeps its place, so a long title breaks where it will.
-              actions={<button type="button" className="tm-iconbtn" disabled aria-hidden="true"><Icon name="more" /></button>}
+              actions={<IconButton icon="more" label="Task options" disabled />}
               context={<>
                 {listed ? <TaskLifecycleTrack steps={describeTaskLifecycle(listed.task)} /> : <div className="tm-lifecycle" aria-hidden="true"><Bone size="long" /></div>}
                 {listed?.repository ? <div className="tm-detail__meta"><TaskRepository name={listed.repository} /></div> : null}

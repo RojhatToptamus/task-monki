@@ -12,6 +12,7 @@ import {
   type CompletedChangeFile,
   type CompletedChangeSummary
 } from '../model/completedChangeSummary';
+import { Button } from '../parts/Button';
 import { DiffStat } from '../parts/Diff';
 import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import { useDiffArtifact } from './useDiffArtifact';
@@ -158,7 +159,7 @@ export function CompletedChangeSummaryCard({
         {note ? <span className="tm-changes__note" title={historical
           ? snapshot ? `As of ${formatCaptureTime(snapshot.capturedAt)}` : undefined
           : undefined}>{note}</span> : null}
-        {onViewDiff ? <button type="button" className="ghost-button button--sm" onClick={onViewDiff}>View diff</button> : null}
+        {onViewDiff ? <Button onPress={onViewDiff}>View diff</Button> : null}
       </SectionHead>
       <div className="tm-changes__files">
         {summary.previewFiles.map((file) => <ChangeFileRow key={file.path} file={file} />)}
@@ -183,9 +184,7 @@ export function CompletedChangeSummaryCard({
           ) : null}
         </div>
         {onViewDiff ? (
-          <button type="button" className="outline-button" onClick={onViewDiff}>
-            View diff
-          </button>
+          <Button onPress={onViewDiff}>View diff</Button>
         ) : null}
       </div>
       {snapshot ? (

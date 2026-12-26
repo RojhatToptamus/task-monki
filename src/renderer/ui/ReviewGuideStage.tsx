@@ -3,12 +3,12 @@ import type { DiffFile } from '../model/diffEvidence';
 import { pluralize } from '../model/formatting';
 import { stageProgress, type GuideFile, type GuideRun, type GuideStage } from '../model/reviewWalkthrough';
 import type { OrderedReviewFile } from '../model/reviewOrder';
+import { IconButton } from '../parts/IconButton';
 import { Menu, type MenuItem } from '../parts/Menu';
 import { GeneralBands } from './ReviewBands';
 import { ReviewFileList, ReviewFileRow } from './ReviewFileRow';
 import { ReviewFileUnit, fileUnitProps, type ReviewFileSegment } from './ReviewFileUnit';
 import { GuideAttentionList, GuideByline, GuideExplanation, GuideInlines, GuideRunLabel } from './ReviewGuideParts';
-import { Tooltip } from '../parts/Tooltip';
 import type { ReviewModel } from './useReviewModel';
 import { DisclosureChevron } from '../parts/Disclosure';
 
@@ -51,10 +51,7 @@ export function GuideStageSection({ scope, stage, count }: { scope: GuideScope; 
             <header className="tm-review-guide__head">
               <h2 id={titleId} className="tm-review-guide__title">{stage.title}</h2>
               {model.props.onAskAboutStage ? (
-                <Tooltip label="Ask about this intent">
-                  <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-guide__ask" aria-label="Ask about this intent" onClick={() => actions.askAboutStage(stage.section)}>
-                  </button>
-                </Tooltip>
+                <span className="tm-review-guide__ask"><IconButton icon="side-chat" label="Ask about this intent" onPress={() => actions.askAboutStage(stage.section)} /></span>
               ) : null}
             </header>
             <div className="tm-review-guide__meta">

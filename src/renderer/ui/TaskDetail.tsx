@@ -16,6 +16,9 @@ import {
   type RefObject
 } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from '../parts/Link';
+import { State } from '../parts/State';
+import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import {
   EMPTY_REVIEW_DRAFT,
@@ -87,7 +90,6 @@ import { TaskStart } from './chat/TaskStart';
 import { useChatStep } from './chat/useChatStep';
 import { PointedContext } from './TaskRequests';
 import { withPointedElement } from '../../shared/pointedInstruction';
-import { BusyButton } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction, type ActionState } from '../parts/useAction';
 import { ReviewWorkspace } from './ReviewWorkspace';
@@ -576,7 +578,6 @@ export function TaskDetail(props: TaskDetailProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const [wholeHistory, setWholeHistory] = useState(false);
   const repositoryContextId = useId();
-  const requestsReasonId = useId();
   const taskDetailModalOpen = Boolean(
     markDoneModal || draftPrModalOpen || mergeModalOpen || replyModalOpen || previewModalOpen || existingWorkModal || deletingTask ||
     props.modal
@@ -925,8 +926,8 @@ export function TaskDetail(props: TaskDetailProps) {
   /** The same steps where a teammate's composer would stand on the Agent tab, then the conversation's menu. */
   const driveBar = (steps: NonNullable<typeof readerSteps>, menu?: ReactNode) => (
     <RunnerDriveBar who={steps.who} menu={menu} steps={[
-      ...(steps.primary ? [{ ...steps.primary, look: 'primary' as const }] : []),
-      ...steps.secondary.map((step) => ({ ...step, look: step === steps.take ? 'outline' as const : 'ghost' as const }))
+      ...(steps.primary ? [{ ...steps.primary, look: 'main' as const }] : []),
+      ...steps.secondary.map((step) => ({ ...step, look: 'plain' as const }))
     ]} />
   );
   /**
@@ -989,9 +990,9 @@ export function TaskDetail(props: TaskDetailProps) {
         <div className="tm-detail__body">
           <div className="tm-requests-column">
             {detail.lead}
-            {detail.waiting ? <p id={requestsReasonId} className="tm-detail__waiting" role="status">{detail.waiting}</p>
-              : reason ? <p id={requestsReasonId} className="tm-requests__reason">{reason}</p> : null}
-            {requests && list ? <TaskRequests list={list} delivery={detail.delivery} heading={detail.heading} reasonId={reason ? requestsReasonId : undefined}
+            {detail.waiting ? <p className="tm-detail__waiting" role="status">{detail.waiting}</p>
+              : reason ? <p className="tm-requests__reason">{reason}</p> : null}
+            {requests && list ? <TaskRequests list={list} delivery={detail.delivery} heading={detail.heading}
               pending={requests.pending} errors={requests.errors}
               onAccept={(request) => { if (detail.delivery && 'mode' in detail.delivery) requests.onAccept(request, detail.delivery); }}
               onDecline={requests.onDecline} onJudge={requests.onJudge} {...(detail.onViewDiff ? { onViewDiff: detail.onViewDiff } : {})} /> : null}
@@ -1214,7 +1215,7 @@ export function TaskDetail(props: TaskDetailProps) {
     setTab('agent');
     setChatFocus((value) => value + 1);
   };
-  const goToRequestButton = <button type="button" className="tm-detail__attention" onClick={goToRequest}>Go to request</button>;
+  const goToRequestButton = <Link onPress={goToRequest}>Go to request</Link>;
 
   // Request changes lives in the Review tab: it opens there with the request sheet, so the
   // person sees exactly what will be sent before sending it.
@@ -2183,15 +2184,8 @@ export function TaskDetail(props: TaskDetailProps) {
   // in the window's top bar at the toolbar height. Only the head states the
   // repository's state, so only there does a step point to it.
   const stepButton = (action: HeadAction, place: 'head' | 'titlebar') => (
-    <Tooltip key={action.label} label={action.title}><BusyButton
-      className={place === 'head' ? 'outline-button' : 'outline-button button--sm'}
-      state={action.state}
-      label={action.label}
-      busyLabel={action.busyLabel}
-      disabled={action.disabled}
-      aria-describedby={place === 'head' && repositoryUnavailable ? repositoryContextId : undefined}
-      onClick={action.onClick}
-    /></Tooltip>
+    <Button key={action.label} state={action.state} busy={action.busyLabel} held={action.disabled ? action.title : undefined} disabled={action.disabled}
+      describedBy={place === 'head' && repositoryUnavailable ? repositoryContextId : undefined} onPress={action.onClick}>{action.label}</Button>
   );
   const taskSubject = {
     id: task.id, title: task.title, archived: task.workflowPhase === 'ARCHIVED', repositoryId: task.repositoryId, projection: task.projection
@@ -2262,11 +2256,11 @@ export function TaskDetail(props: TaskDetailProps) {
       subjectNames={askSubjectNames}
       // On Review an answer joins the request being written; elsewhere it goes to the main chat's field.
       answerStep={(answer) => (tab === 'review' && hasActionableReviewSource ? (
-        <button type="button" {...piece('text-line')} className="tm-chat-line tm-chat-end__add" onClick={() => {
+        <Button onPress={() => {
           props.onReviewDraftChange({ ...props.reviewDraft, note: appendToDraft(props.reviewDraft.note, answer) });
           setRequestSheetPending(true);
-        }}>Add to request</button>
-      ) : drives ? <button type="button" {...piece('text-line')} className="tm-chat-line tm-chat-end__add" onClick={() => writeToAgent(quotedAnswer(answer))}>Add to my message</button> : null)}
+        }}>Add to request</Button>
+      ) : drives ? <Button onPress={() => writeToAgent(quotedAnswer(answer))}>Add to my message</Button> : null)}
     />
   ) : null;
   // One assistant panel at a time: Ask, or the Preview agent on Preview
@@ -2305,31 +2299,11 @@ export function TaskDetail(props: TaskDetailProps) {
         setTab(next);
       }}>
         {askOpensHere && askAvailable ? (
-          <button
-            ref={sideToggleRef}
-            type="button"
-            className="ghost-button button--sm tm-detail__assistant"
-            aria-pressed={Boolean(sideChatId)}
-            onClick={() => (sideChatId ? setSideChatId(undefined) : openAsk())}
-          >
-            <Icon name="side-chat" />
-            Side chat
-          </button>
+          <Button ref={sideToggleRef} icon="side-chat" pressed={Boolean(sideChatId)} onPress={() => (sideChatId ? setSideChatId(undefined) : openAsk())}>Side chat</Button>
         ) : null}
+        {tab === 'preview' && previewChat && !previewAgentOpen && detail?.runs.some((agentRun) => agentRun.mode === 'PREVIEW' && isActiveRunStatus(agentRun.status)) ? <State tone="info">Working</State> : null}
         {tab === 'preview' && previewChat ? (
-          <button
-            ref={previewAgentToggleRef}
-            type="button"
-            className="ghost-button button--sm tm-detail__assistant"
-            aria-pressed={previewAgentOpen}
-            onClick={() => changePreviewAgentOpen(!previewAgentOpen, true)}
-          >
-            <Icon name="side-chat" />
-            Preview agent
-            {!previewAgentOpen && detail?.runs.some((agentRun) => agentRun.mode === 'PREVIEW' && isActiveRunStatus(agentRun.status))
-              ? <span className="tm-detail__assistant-dot" role="img" aria-label="Working" />
-              : null}
-          </button>
+          <Button ref={previewAgentToggleRef} icon="side-chat" pressed={previewAgentOpen} onPress={() => changePreviewAgentOpen(!previewAgentOpen, true)}>Preview agent</Button>
         ) : null}
       </TaskNav>
   );
@@ -2398,9 +2372,7 @@ export function TaskDetail(props: TaskDetailProps) {
                     aside={
                       // The Now panel already offers the conversation while it holds a run's step.
                       nowOffersConversation ? undefined : (
-                        <button type="button" className="ghost-button button--sm" onClick={() => setTab('agent')}>
-                          Open conversation
-                        </button>
+                        <Button onPress={() => setTab('agent')}>Open conversation</Button>
                       )
                     }
                   >
@@ -2460,11 +2432,7 @@ export function TaskDetail(props: TaskDetailProps) {
                 title="Details"
                 inset
                 aside={checkout && externalWork && worktree?.status === 'PRESENT' ? (
-                  <Tooltip label={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}><button type="button" className="ghost-button button--sm"
-                    disabled={reviewActionsPaused || reviewActionBusy}
-                    onClick={() => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'checkout')}>
-                    Refresh checkout
-                  </button></Tooltip>
+                  <Tooltip label={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}><Button disabled={reviewActionsPaused || reviewActionBusy} onPress={() => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'checkout')}>Refresh checkout</Button></Tooltip>
                 ) : undefined}
               >
                 <ActionError error={review.state('checkout').error} />

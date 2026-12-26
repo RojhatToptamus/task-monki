@@ -1,4 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { unseen } from '../parts/piece';
+import { Link } from '../parts/Link';
+import { IconButton } from '../parts/IconButton';
 import { Icon } from '../parts/Icon';
 import { remoteProviderName, remoteWorkLabel, remoteWorkNoun, type PullRequestCheckLog } from '../../shared/contracts';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
@@ -8,45 +11,32 @@ import { PullRequestStateIcon } from './PullRequestIcon';
 import { StatusGlyph } from '../parts/State';
 import { Fact, Facts } from '../parts/Facts';
 import { OverviewSection } from './TaskOverview';
-import { Tooltip } from '../parts/Tooltip';
 import { CodeSkeleton, Skeleton } from '../parts/Skeleton';
 import { ActionError } from '../parts/Notice';
 import { useAction, type ActionState } from '../parts/useAction';
-import { unseen } from '../parts/piece';
 
 /**
  * When the pull request was last read, and the control that reads it again.
- * While the control is disabled, its reason takes the time's place, tied to
- * the control so the keyboard reaches it too; a reason the card already states
- * elsewhere is tied by its id instead.
+ * While it waits, the control says why.
  */
-export function PullRequestRefresh({ updated, failed, reason, describedBy, disabled, state, noun, onRefresh }: {
+export function PullRequestRefresh({ updated, failed, reason, disabled, state, noun, onRefresh }: {
   updated?: string;
   /** Why the page's own read failed: the reading shown is older. */
   failed?: string;
+  /** Why it waits, said by the control itself. */
   reason?: string;
-  /** The id of the disabled reason when the card states it beside another action. */
-  describedBy?: string;
   disabled?: boolean;
   /** Its own read while it runs: pressed, with no reason of its own; the card says a failure. */
   state?: ActionState;
   noun: string;
   onRefresh(): void;
 }) {
-  const reasonId = useId();
   const held = disabled && !state?.busy;
-  const why = held ? reason : undefined;
   return (
     <span className="tm-prstatus__refreshline">
-      {failed ? <span id={reasonId} className="tm-prstatus__refreshtext" data-tone="error" title={failed}>Not updated</span>
-        : why ? <span id={reasonId} className="tm-prstatus__refreshtext" title={why}>{why}</span>
+      {failed ? <span className="tm-prstatus__refreshtext" data-tone="error" title={failed}>Not updated</span>
         : updated ? <span className="tm-prstatus__refreshtext">{updated}</span> : null}
-      <Tooltip label={`Refresh ${noun}`}>
-        <button type="button" className="tm-iconbtn tm-iconbtn--sm" disabled={held} aria-busy={state?.busy || undefined} aria-label={`Refresh ${noun}`}
-          aria-describedby={failed || why ? reasonId : held ? describedBy : undefined} onClick={onRefresh}>
-          <Icon name="again" size={13} />
-        </button>
-      </Tooltip>
+      <IconButton icon="again" label={`Refresh ${noun}`} busy={Boolean(state?.busy)} held={held ? failed ?? reason : undefined} disabled={held} onPress={onRefresh} />
     </span>
   );
 }
@@ -65,8 +55,7 @@ export function PullRequestRecord({
   askHeld
 }: {
   view: PullRequestRecordView;
-  /** `describedBy`: the id of the reason, when the step beside the record states it. */
-  refresh?: { updated?: string; failed?: string; disabled: boolean; reason?: string; describedBy?: string; state?: ActionState; onRefresh(): void };
+  refresh?: { updated?: string; failed?: string; disabled: boolean; reason?: string; state?: ActionState; onRefresh(): void };
   /** When it was last read, for someone who cannot read it again here. */
   updated?: string;
   /** Opens the discussions where they are read and answered. */
@@ -134,13 +123,7 @@ export function PullRequestRecord({
                   <span className="tm-prrecord__word" data-tone={reviewer.tone}>{reviewer.word}</span>
                   {/* A person who reviewed can be asked again; one already asked, or an app, cannot. */}
                   {onAskAgain && !reviewer.waiting && !reviewer.bot ? (
-                    <Tooltip label={askHeld ?? `Ask ${reviewer.name} to review again`}>
-                      <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-prrecord__ask" aria-label={`Ask ${reviewer.name} to review again`}
-                        disabled={!ask.state(reviewer.name).busy && (Boolean(ask.running) || Boolean(askHeld))} aria-busy={ask.state(reviewer.name).busy || undefined}
-                        onClick={() => void ask.run(() => onAskAgain(reviewer.name), reviewer.name)}>
-                        <Icon name="again" size={13} />
-                      </button>
-                    </Tooltip>
+                    <IconButton icon="again" label={`Ask ${reviewer.name} to review again`} busy={ask.state(reviewer.name).busy} held={askHeld} disabled={Boolean(ask.running) && !ask.state(reviewer.name).busy} onPress={() => void ask.run(() => onAskAgain(reviewer.name), reviewer.name)} />
                   ) : null}
                 </li>
               ))}
@@ -152,7 +135,7 @@ export function PullRequestRecord({
         ) : null}
         {view.threads ? (
           <Fact label="Threads">{view.threads.unresolved > 0 ? (
-            <button type="button" className="link-button" onClick={onOpenThreads}>{view.threads.word}</button>
+            <Link onPress={onOpenThreads}>{view.threads.word}</Link>
           ) : (
             <span className="tm-prrecord__word">{view.threads.word}</span>
           )}</Fact>
@@ -212,11 +195,7 @@ function CheckRow({ check }: { check: PullRequestRecordCheckRow }) {
       <span className="tm-prrecord__word">{CHECK_WORDS[check.status]}</span>
       {check.duration ? <span className="tm-prrecord__duration">{check.duration}</span> : null}
       {check.link ? (
-        <Tooltip label={`Open ${check.name}`}>
-          <a className="tm-iconbtn tm-iconbtn--sm" href={check.link} target="_blank" rel="noreferrer" aria-label={`Open ${check.name}`}>
-            <Icon name="outside" size={13} />
-          </a>
-        </Tooltip>
+        <IconButton icon="outside" label={`Open ${check.name}`} href={check.link} />
       ) : null}
     </li>
   );
@@ -267,11 +246,7 @@ export function FailingChecks({
                 {check.duration ? <span className="tm-prrecord__duration">{check.duration}</span> : null}
               </button>
               {check.link ? (
-                <Tooltip label={`Open ${check.name}`}>
-                  <a className="tm-iconbtn tm-iconbtn--sm" href={check.link} target="_blank" rel="noreferrer" aria-label={`Open ${check.name}`}>
-                    <Icon name="outside" size={13} />
-                  </a>
-                </Tooltip>
+                <IconButton icon="outside" label={`Open ${check.name}`} href={check.link} />
               ) : null}
             </li>
           );

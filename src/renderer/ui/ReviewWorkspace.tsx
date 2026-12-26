@@ -1,9 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
-import { Icon } from '../parts/Icon';
 import type { AgentReviewGateStatus } from '../../shared/contracts';
 import type { ReviewMode } from '../model/reviewNavigation';
 import { sameScope } from '../model/reviewScope';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { Menu, type MenuItem } from '../parts/Menu';
 import { MessageTime } from './Message';
 import { NearView, NearViewContext } from './nearView';
@@ -14,14 +15,12 @@ import { ReviewGuide } from './ReviewGuide';
 import { ReviewNavigator, type ReviewRail } from './ReviewNavigator';
 import { ReviewOutcome } from './ReviewRequest';
 import { useClock } from './chat/useClock';
-import { Tooltip } from '../parts/Tooltip';
-import { BusyButton } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useReviewKeys } from './useReviewKeys';
 import { ReviewActionsProvider, ReviewBandsProvider, useReviewModel, type ReviewWorkspaceProps } from './useReviewModel';
 import { Notice } from '../parts/Notice';
 import { Segmented } from '../parts/Segmented';
-import { unseen, piece } from '../parts/piece';
+import { piece } from '../parts/piece';
 
 export type { ReviewWorkspaceProps } from './useReviewModel';
 
@@ -106,11 +105,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
   const guideHoldsRun = !diffMode && (guide.status === 'none' || guide.status === 'unavailable');
   const requestChanges = props.requestChanges && { ...props.requestChanges, onSubmit: actions.submitRequest };
   const { runLeads } = model;
-  const run = props.runReview;
-  const runReasonId = useId();
   const workId = useId();
-  // Why the decisions below wait, once, whatever the bar leads with: each held control names it.
-  const heldReason = model.held ? <span id={model.held.id} className="tm-review__meta">{model.held.reason}</span> : null;
+  const run = props.runReview;
+  // Why the decisions below wait, once, whatever the bar leads with: each held control says it too.
+  const heldReason = model.held ? <span className="tm-review__meta">{model.held.reason}</span> : null;
 
   return (
     <ReviewActionsProvider value={actions}>
@@ -130,14 +128,15 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                   </span>
                 ) : null}
                 {heldReason}
-                <button type="button" className="ghost-button button--sm tm-review__bar-end" onClick={props.historical.onBack}>Back to current changes</button>
+                <span className="tm-review__bar-end" />
+                <Button onPress={props.historical.onBack}>Back to current changes</Button>
               </>
             ) : (
               <>
                 {props.agentRequest ? (
                   <>
                     <span className="tm-review__headline" data-tone="waiting">{props.agentRequest.label}</span>
-                    <button type="button" className="ghost-button button--sm" onClick={props.agentRequest.onOpen}>{props.agentRequest.action}</button>
+                    <Button onPress={props.agentRequest.onOpen}>{props.agentRequest.action}</Button>
                     {heldReason}
                   </>
                 ) : (
@@ -155,28 +154,11 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                     {heldReason}
                     {/* A finished, current review can run again from beside its time; held, it keeps its place. */}
                     {rerunSettled && run && (run.state.busy || !run.disabledReason || model.held) && !guideHoldsRun ? (
-                      <Tooltip label={run.label}>
-                        <button type="button" className="tm-iconbtn" aria-label={run.label} disabled={!run.state.busy && Boolean(model.held)}
-                          aria-busy={run.state.busy || undefined} aria-describedby={model.held?.id} onClick={run.onRun}>
-                          <Icon name="again" />
-                        </button>
-                      </Tooltip>
+                      <IconButton icon="again" label={run.label} busy={run.state.busy} held={model.held?.reason} onPress={run.onRun} />
                     ) : null}
                     {/* The review that changes the state sits beside it; scope and view keep the far end. */}
                     {run && !rerunSettled && !guideHoldsRun ? (
-                      <span className="tm-actiontitle" title={run.disabledReason}>
-                        <BusyButton
-                          className={runLeads ? 'primary-button button--sm' : 'outline-button button--sm'}
-                          state={run.state}
-                          label={run.label}
-                          busyLabel="Starting…"
-                          disabled={Boolean(run.disabledReason)}
-                          aria-describedby={run.disabledReason ? runReasonId : undefined}
-                          onClick={run.onRun}
-                        />
-                        {/* The pointer reads it in the title; the keyboard and a screen reader, here. */}
-                        {run.disabledReason ? <span id={runReasonId} {...unseen}>{run.disabledReason}</span> : null}
-                      </span>
+                      <Button look={runLeads ? 'main' : 'plain'} state={run.state} busy="Starting…" held={run.disabledReason} onPress={run.onRun}>{run.label}</Button>
                     ) : null}
                   </>
                 )}
@@ -195,23 +177,15 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
                     {/* While a commit is read, the next and previous ones are a step away; after the menu, so they never move. */}
                     {scope.kind === 'commit' ? (
                       <span className="tm-review__steps">
-                        <Tooltip label="Previous commit" shortcut="[">
-                          <button type="button" className="tm-iconbtn" aria-label="Previous commit" aria-keyshortcuts="[" disabled={!model.commitSteps.previous} onClick={() => actions.stepCommit(-1)}>
-                            <Icon name="chevron-left" />
-                          </button>
-                        </Tooltip>
-                        <Tooltip label="Next commit" shortcut="]">
-                          <button type="button" className="tm-iconbtn" aria-label="Next commit" aria-keyshortcuts="]" disabled={!model.commitSteps.next} onClick={() => actions.stepCommit(1)}>
-                            <Icon name="chevron-right" />
-                          </button>
-                        </Tooltip>
+                        <IconButton icon="chevron-left" label="Previous commit" shortcut="[" disabled={!model.commitSteps.previous} onPress={() => actions.stepCommit(-1)} />
+                        <IconButton icon="chevron-right" label="Next commit" shortcut="]" disabled={!model.commitSteps.next} onPress={() => actions.stepCommit(1)} />
                       </span>
                     ) : null}
                     <Menu
                       label="View options"
                       tooltip="View"
                       side="bottom"
-                      trigger={<Icon name="view" />}
+                      icon="view"
                       items={viewItems}
                     />
                   </>

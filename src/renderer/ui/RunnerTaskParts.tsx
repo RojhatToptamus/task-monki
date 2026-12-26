@@ -1,8 +1,9 @@
-import { useId, useRef, type ComponentProps, type ReactNode } from 'react';
+import { useRef, type ComponentProps, type ReactNode } from 'react';
+import { StepReasons, useStepReasons } from '../parts/steps';
+import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
-import { DecisionSlot, type SlotAction, type SlotFact } from './TaskOverview';
+import { DecisionSlot, type SlotAction, type SlotFact, StepButton } from './TaskOverview';
 import { RequestDecision } from './TaskRequests';
-import { BusyButton } from '../parts/Button';
 import { Notice } from '../parts/Notice';
 import { piece } from '../parts/piece';
 
@@ -45,21 +46,18 @@ export function RunnerTag({ name, state, className }: { name: string; state?: st
 export function RunnerDriveBar({ who, steps, menu }: {
   /** Who drives, who took the wheel first when the reader's own try lost, or why it did not move. */
   who: SlotFact;
-  steps: ReadonlyArray<SlotAction & { look: 'primary' | 'outline' | 'ghost' }>;
+  steps: ReadonlyArray<SlotAction & { look: 'main' | 'plain' }>;
   /** The conversation's menu, last: the reader's own setting on it. */
   menu?: ReactNode;
 }) {
-  const reasonId = useId();
-  const reason = steps.find((step) => step.disabled && !step.state?.busy && step.reason)?.reason;
+  const [reason, sayReason] = useStepReasons();
   return (
     <div className="tm-drivebar">
       <span className={`tm-drivebar__who${who.tone ? ` tm-drivebar__who--${who.tone}` : ''}`} aria-live="polite">{who.text}</span>
-      {reason ? <span id={reasonId} className="tm-drivebar__reason">{reason}</span> : null}
-      {steps.map((step) => (
-        <BusyButton key={step.label} className={`${step.look}-button button--sm`} state={step.state} label={step.label} busyLabel={step.busyLabel}
-          disabled={step.disabled}
-          aria-describedby={step.disabled && step.reason ? reasonId : undefined} onClick={step.onClick} />
-      ))}
+      {reason ? <span className="tm-drivebar__reason" aria-hidden="true">{reason}</span> : null}
+      <StepReasons.Provider value={sayReason}>
+        {steps.map((step) => <StepButton key={step.label} look={step.look} step={step} />)}
+      </StepReasons.Provider>
       {menu}
     </div>
   );
@@ -81,7 +79,7 @@ export function RequestSlot({ title, author, link, error, ...decision }: {
   error?: string;
   /** A decision on the request was taken here: the page keeps the focus in the panel until it moves on. */
   onDecided?(requestId: string): void;
-} & Omit<ComponentProps<typeof RequestDecision>, 'place' | 'reasonId'>) {
+} & Omit<ComponentProps<typeof RequestDecision>, 'place'>) {
   const { onDecided, ...steps } = decision;
   const headline = useRef<HTMLHeadingElement>(null);
   // The steps hold while the hub answers, which would drop the focus: the title keeps it.
@@ -95,7 +93,7 @@ export function RequestSlot({ title, author, link, error, ...decision }: {
       <div className="tm-slot__head">
         <div className="tm-slot__line">
           <h3 ref={headline} className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{title}</h3>
-          <button type="button" className="ghost-button button--sm" onClick={link.onClick}>{link.label}</button>
+          <Button onPress={link.onClick}>{link.label}</Button>
         </div>
         <p className="tm-slot__reported tm-slot__reported--clamped"><span>{author}</span> {steps.request.text}</p>
       </div>

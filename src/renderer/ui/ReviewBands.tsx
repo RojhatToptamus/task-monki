@@ -1,16 +1,18 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Icon } from '../parts/Icon';
 import type { ReviewComment } from '../../shared/contracts';
 import type { DiffFile } from '../model/diffEvidence';
 import { formatFindingLocation } from '../model/findings';
 import { discussionSummary, formatDiscussionLocation, type DiscussionView } from '../model/pullRequestFeedback';
 import type { BandAnswer } from '../model/reviewRounds';
 import { sideLines, type ReviewFindingView } from '../model/reviewWorkspace';
+import { TextField } from '../parts/TextField';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { Avatar } from '../parts/Avatar';
 import { CommentText, ReviewDiscussionThread } from './ReviewDiscussionThread';
 import { ReviewFindingThread } from './ReviewFindingThread';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
-import { SUBMIT_SHORTCUT, Tooltip } from '../parts/Tooltip';
+import { SUBMIT_SHORTCUT } from '../parts/Tooltip';
 import { useReviewActions, useReviewBands, type CommentDraft } from './useReviewModel';
 import { piece, unseen } from '../parts/piece';
 
@@ -155,9 +157,7 @@ function ReviewCommentBand({ comment, about, answer }: { comment: ReviewComment;
         <span className="tm-review-thread__author">You</span>
         <span className="tm-review-thread__struck" title={comment.text}>{commentLine(comment)}</span>
         <span>Deleted</span>
-        <button type="button" className="ghost-button button--sm tm-review-thread__undo" {...piece('undo')} onClick={() => actions.restoreComment(comment.id)}>
-          Restore
-        </button>
+        <Button onPress={() => actions.restoreComment(comment.id)}>Restore</Button>
       </div>
     );
   }
@@ -177,16 +177,8 @@ function ReviewCommentBand({ comment, about, answer }: { comment: ReviewComment;
         <OwnHead about={about} answer={answer}>
           {!answer && canComment ? (
             <span className="tm-review-thread__actions tm-review-comment__actions">
-              <Tooltip label="Edit">
-                <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Edit comment" onClick={() => actions.editComment(comment)}>
-                  <Icon name="edit" size={13} />
-                </button>
-              </Tooltip>
-              <Tooltip label="Delete">
-                <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Delete comment" onClick={() => actions.deleteComment(comment.id, { focus: true })}>
-                  <Icon name="delete" size={13} />
-                </button>
-              </Tooltip>
+              <IconButton icon="edit" label="Edit comment" onPress={() => actions.editComment(comment)} />
+              <IconButton icon="delete" label="Delete comment" onPress={() => actions.deleteComment(comment.id, { focus: true })} />
             </span>
           ) : null}
         </OwnHead>
@@ -221,14 +213,7 @@ function CommentComposer({ draft, about }: { draft: CommentDraft; about?: string
       <div className="tm-review-thread__comment">
         <OwnHead about={about} />
         <label {...unseen} htmlFor={id}>Comment</label>
-        <textarea
-          id={id}
-          className="tm-review-thread__reply-input"
-          rows={2}
-          value={text}
-          placeholder="Add a comment"
-          onChange={(event) => { setText(event.target.value); actions.setCommentText(event.target.value); }}
-          onKeyDown={(event) => {
+        <TextField id={id} lines={2} value={text} placeholder="Add a comment" onChange={(words) => { setText(words); actions.setCommentText(words); }} onKeyDown={(event) => {
             if (event.key === 'Escape') { event.preventDefault(); actions.leaveComposer(); }
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); actions.saveComment(); }
           }}
@@ -236,17 +221,11 @@ function CommentComposer({ draft, about }: { draft: CommentDraft; about?: string
         <div className="tm-review-thread__reply-tools">
           {/* A question about the lines goes to Ask; a comment goes in the request. */}
           {canAskAboutLines && !draft.editingId && draft.line ? (
-            <button type="button" className="ghost-button button--sm" onClick={actions.askAboutLines}>
-              Ask
-            </button>
+            <Button onPress={actions.askAboutLines}>Ask</Button>
           ) : null}
           <span className="tm-review-comment-composer__spacer" />
-          <button type="button" className="ghost-button button--sm" onClick={actions.closeComposer}>Cancel</button>
-          <Tooltip label={draft.editingId ? 'Save' : 'Comment'} shortcut={SUBMIT_SHORTCUT}>
-            <button type="submit" className="primary-button button--sm" disabled={!text.trim()}>
-              {draft.editingId ? 'Save' : 'Comment'}
-            </button>
-          </Tooltip>
+          <Button onPress={actions.closeComposer}>Cancel</Button>
+          <Button look="main" shortcut={SUBMIT_SHORTCUT} submits disabled={!text.trim()}>{draft.editingId ? 'Save' : 'Comment'}</Button>
         </div>
       </div>
     </form>

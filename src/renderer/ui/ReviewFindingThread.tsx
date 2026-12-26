@@ -1,12 +1,13 @@
 import { useId, useRef, useState } from 'react';
-import { Icon } from '../parts/Icon';
+import { TextField } from '../parts/TextField';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import type { ReviewFindingDismissReason } from '../../shared/contracts';
 import { findingLevel } from '../model/findings';
 import { isBlockingFinding } from '../../shared/contracts';
 import type { ReviewFindingView } from '../model/reviewWorkspace';
 import { Menu, type MenuItem } from '../parts/Menu';
 import { AnswerState, ReopenAnswer, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
-import { Tooltip } from '../parts/Tooltip';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
@@ -93,10 +94,7 @@ export function ReviewFindingThread({
         <span className="tm-review-thread__struck" title={finding.title}>{finding.title}</span>
         <span>{settledLabel(finding)}</span>
         {finding.state === 'DISMISSED' && actionable && onRestore ? (
-          <button type="button" className="ghost-button button--sm tm-review-thread__undo" disabled={!decision.state('restore').busy && Boolean(held)}
-            aria-busy={decision.state('restore').busy || undefined} aria-describedby={held?.id} onClick={() => run('restore', () => onRestore(finding.id))}>
-            Restore
-          </button>
+          <Button state={decision.state('restore')} held={held?.reason} onPress={() => run('restore', () => onRestore(finding.id))}>Restore</Button>
         ) : null}
         <ActionError error={decision.error} />
       </article>
@@ -141,25 +139,17 @@ export function ReviewFindingThread({
           <span className="tm-review-thread__actions">
             {/* Blocker and Major are in the request already; a suggestion is added here, or under the agent's answer once it has one. */}
             {!blocking && (!answer || inRequest) && onToggleInclude ? (
-              <Tooltip label={inRequest ? 'Take out of the request' : 'Add to the request'} shortcut="F">
-                <button type="button" className="ghost-button button--sm tm-review-thread__include" aria-pressed={inRequest} onClick={() => onToggleInclude(finding.id)}>
-                  {inRequest ? <><Icon name="check" size={13} />In request</> : 'Add to request'}
-                </button>
-              </Tooltip>
+              <Button {...(inRequest ? { icon: 'check' } : {})} shortcut="F" pressed={inRequest} onPress={() => onToggleInclude(finding.id)}>{inRequest ? 'In request' : 'Add to request'}</Button>
             ) : null}
             {onAsk ? (
-              <Tooltip label="Ask about this finding" shortcut="A">
-                <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Ask about this finding" onClick={() => onAsk(finding.id)}>
-                </button>
-              </Tooltip>
+              <IconButton icon="side-chat" label="Ask about this finding" shortcut="A" onPress={() => onAsk(finding.id)} />
             ) : null}
             {onDismiss ? (
               <Menu
-                look="icon-sm"
                 label="Dismiss this finding"
                 tooltip="Dismiss"
                 side="bottom"
-                trigger={<Icon name="close" size={13} />}
+                icon="close"
                 items={dismissItems}
                 disabled={Boolean(held)}
               />
@@ -173,21 +163,13 @@ export function ReviewFindingThread({
       {answer ? <RequestItemAnswer answer={answer} /> : null}
       {dismissing && onDismiss && !held ? (
         <form className="tm-review-thread__dismiss" onSubmit={(event) => { event.preventDefault(); run('dismiss', () => onDismiss(finding.id, reason, note.trim() || undefined)); }}>
-          <Segmented label="Why dismiss it" size="sm" value={reason} onChange={setReason}
+          <Segmented label="Why dismiss it" value={reason} onChange={setReason}
             options={(Object.keys(DISMISS_REASON_LABELS) as ReviewFindingDismissReason[]).map((value) => ({ value, label: DISMISS_REASON_LABELS[value] }))} />
           <label {...unseen} htmlFor={noteId}>A note for the next review (optional)</label>
-          <input
-            id={noteId}
-            autoFocus
-            type="text"
-            maxLength={500}
-            value={note}
-            placeholder="Add a note"
-            onChange={(event) => setNote(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onDismissingChange(false); } }}
-          />
-          <button type="button" className="ghost-button button--sm" onClick={() => onDismissingChange(false)}>Cancel</button>
-          <button type="submit" className="outline-button button--sm" aria-busy={decision.state('dismiss').busy || undefined}>Dismiss</button>
+          <TextField id={noteId} starts maxLength={500} value={note} placeholder="Add a note" onChange={setNote}
+            onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onDismissingChange(false); } }} />
+          <Button onPress={() => onDismissingChange(false)}>Cancel</Button>
+          <Button look="main" state={decision.state('dismiss')} submits>Dismiss</Button>
         </form>
       ) : null}
       <ActionError error={decision.error} />

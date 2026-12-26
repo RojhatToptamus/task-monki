@@ -1,21 +1,23 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Icon } from '../parts/Icon';
+import { Checkbox } from '../parts/Checkbox';
+import { TextField } from '../parts/TextField';
+import { Link } from '../parts/Link';
+import { unseen } from '../parts/piece';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { remoteProviderName, type RemoteWorkComment } from '../../shared/contracts';
 import { commentParts, discussionAuthor, discussionCommentText, discussionSummary, reviewVerdictWords, type DiscussionView, type ReplyDraft } from '../model/pullRequestFeedback';
 import { discussionStateWord } from '../model/reviewRounds';
 import { formatShortAge } from '../model/timeAgo';
 import { Avatar } from '../parts/Avatar';
-import { DisclosureChevron } from '../parts/Disclosure';
 import { Prose } from '../parts/Prose';
 import { AnswerState, RequestItemAnswer, type ItemAnswer } from './ReviewRound';
-import { SUBMIT_SHORTCUT, Tooltip } from '../parts/Tooltip';
+import { SUBMIT_SHORTCUT } from '../parts/Tooltip';
 import { useClampOverflow } from '../parts/useClampOverflow';
-import { ActionButton } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import type { ReviewHold } from '../model/reviewRounds';
 import { Notice } from '../parts/Notice';
-import { piece, unseen } from '../parts/piece';
 
 /** Replies shown before the rest fold behind a count. */
 const REPLIES_SHOWN = 3;
@@ -93,11 +95,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
   const answered = answer && !discussion.resolved && !discussion.replied ? answer : undefined;
   const verdict = discussion.kind === 'REVIEW' ? reviewVerdictWords(discussion.reviewState) : undefined;
   const openLink = discussion.url ? (
-    <Tooltip label={`Open on ${platform}`}>
-      <a className="tm-iconbtn tm-iconbtn--sm" href={discussion.url} target="_blank" rel="noreferrer" aria-label={`Open on ${platform}`}>
-        <Icon name="outside" size={13} />
-      </a>
-    </Tooltip>
+    <IconButton icon="outside" label={`Open on ${platform}`} href={discussion.url} />
   ) : null;
 
   if (foldedByDefault && !opened && !inRequest) {
@@ -141,47 +139,22 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
           <span className="tm-review-thread__actions">
             {/* An answered thread goes in the request again from under the answer, in the person's words. */}
             {onToggleInclude && !discussion.resolved && (!answered?.onRequestAgain || inRequest) ? (
-              <Tooltip label={inRequest ? 'Take out of the request' : 'Add to the request'} shortcut="F">
-                <button type="button" className="ghost-button button--sm tm-review-thread__include" aria-pressed={inRequest} onClick={() => {
-                  onToggleInclude(discussion.id);
-                  // Out of the request, a thread that starts as one line folds again.
-                  if (inRequest && foldedByDefault && !opened) keepKeys();
-                }}>
-                  {inRequest ? <><Icon name="check" size={13} />In request</> : 'Add to request'}
-                </button>
-              </Tooltip>
+              <Button {...(inRequest ? { icon: 'check' } : {})} shortcut="F" pressed={inRequest} onPress={() => {
+                onToggleInclude(discussion.id);
+                // Out of the request, a thread that starts as one line folds again.
+                if (inRequest && foldedByDefault && !opened) keepKeys();
+              }}>{inRequest ? 'In request' : 'Add to request'}</Button>
             ) : null}
             {onAsk ? (
-              <Tooltip label="Ask about this discussion">
-                <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Ask about this discussion" onClick={onAsk}>
-                </button>
-              </Tooltip>
+              <IconButton icon="side-chat" label="Ask about this discussion" onPress={onAsk} />
             ) : null}
             {/* Settling the thread is on its head, as a check: pressed, it is resolved. */}
             {onResolve && discussion.resolvable ? (
-              <Tooltip label={discussion.resolved ? 'Reopen thread' : 'Resolve thread'}>
-                <button
-                  type="button"
-                  className="tm-iconbtn tm-iconbtn--sm tm-review-thread__resolve-toggle"
-                  aria-label="Resolve thread"
-                  aria-pressed={discussion.resolved}
-                  disabled={!resolution.running && Boolean(held)}
-                  aria-busy={resolution.state().busy || undefined}
-                  aria-describedby={held?.id}
-                  onClick={() => resolve(!discussion.resolved)}
-                >
-                  <Icon name="done" size={13} />
-                </button>
-              </Tooltip>
+              <IconButton icon="done" label="Resolve thread" pressed={discussion.resolved} busy={resolution.state().busy} held={held?.reason} onPress={() => resolve(!discussion.resolved)} />
             ) : null}
             {openLink}
             {foldedByDefault && !inRequest ? (
-              <Tooltip label="Fold">
-                <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-review-thread__fold-toggle" aria-expanded={true} aria-label="Fold"
-                  onClick={() => { setOpened(false); keepKeys(); }}>
-                  <DisclosureChevron />
-                </button>
-              </Tooltip>
+              <IconButton icon="chevron-up" label="Fold" onPress={() => { setOpened(false); keepKeys(); }} />
             ) : null}
           </span>
         </header>
@@ -193,9 +166,7 @@ export function ReviewDiscussionThread({ discussion, answer, location, about, fo
           {/* The replies between the first comment and the latest ones stay on the platform. */}
           {elsewhere > 0 ? <p className="tm-review-thread__earlier">{elsewhere} more {elsewhere === 1 ? 'reply' : 'replies'} on {platform}</p> : null}
           {hiddenReplies ? (
-            <button type="button" className="tm-review-thread__more" aria-expanded={false} onClick={() => { setRepliesOpen(true); keepKeys(); }}>
-              <DisclosureChevron />{hiddenReplies} more {hiddenReplies === 1 ? 'reply' : 'replies'}
-            </button>
+            <Link opens={false} onPress={() => { setRepliesOpen(true); keepKeys(); }}>{hiddenReplies} more {hiddenReplies === 1 ? 'reply' : 'replies'}</Link>
           ) : null}
           {shownReplies.map((comment, index) => (
             <div key={`${comment.createdAt ?? ''}:${index}`} className="tm-review-thread__comment tm-review-thread__reply">
@@ -289,6 +260,12 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning, held }:
       ref={formRef}
       className={`tm-review-thread__reply-row${open ? ' tm-review-thread__reply-row--open' : ''}`}
       onSubmit={(event) => void post(event)}
+      onKeyDown={(event) => {
+        // Enter on the check would send the form; only ⌘↵ posts, as in the field.
+        if (event.key !== 'Enter' || !(event.target as HTMLElement).matches('input')) return;
+        event.preventDefault();
+        if (event.metaKey || event.ctrlKey) void post();
+      }}
       onFocus={() => {
         setFocused(true);
         if (started) return;
@@ -303,16 +280,7 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning, held }:
     >
       <Avatar name={reply.viewer} className="tm-review-thread__avatar" />
       <label {...unseen} htmlFor={inputId}>Reply to {author}</label>
-      <textarea
-        id={inputId}
-        className="tm-review-thread__reply-input"
-        {...piece('reply-field')}
-        rows={1}
-        value={text}
-        readOnly={busy}
-        placeholder="Reply"
-        onChange={(event) => write(event.target.value)}
-        onKeyDown={(event) => {
+      <TextField id={inputId} lines={open ? 2 : 1} value={text} readOnly={busy} placeholder="Reply" onChange={write} onKeyDown={(event) => {
           if (event.key === 'Escape') { event.preventDefault(); if (text) leave(); else cancel(); }
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void post(); }
         }}
@@ -320,23 +288,11 @@ function ReplyComposer({ reply, author, platform, resolvable, onWarning, held }:
       {open ? (
         <div className="tm-review-thread__reply-tools">
           {resolvable ? (
-            <label className="tm-resolve-check">
-              {/* The row is a form, where Enter on the check would post the reply; only ⌘↵ posts, as in the field. */}
-              <input type="checkbox" checked={resolve} disabled={busy} onChange={(event) => setResolve(event.target.checked)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return;
-                  event.preventDefault();
-                  if (event.metaKey || event.ctrlKey) void post();
-                }} />
-              <span>Resolve thread</span>
-            </label>
+            <Checkbox label="Resolve thread" checked={resolve} disabled={busy} onChange={setResolve} />
           ) : null}
           <span className="tm-review-comment-composer__spacer" />
-          <button type="button" className="ghost-button button--sm" disabled={busy} onClick={cancel}>Cancel</button>
-          <Tooltip label={`Reply on ${platform}`} shortcut={SUBMIT_SHORTCUT}>
-            <ActionButton action={posting} type="submit" className="primary-button button--sm" label="Reply" busyLabel="Posting…"
-              disabled={Boolean(held) || !text.trim()} aria-describedby={held?.id} />
-          </Tooltip>
+          <Button disabled={busy} onPress={cancel}>Cancel</Button>
+          <Button look="main" shortcut={SUBMIT_SHORTCUT} state={posting.state()} busy="Posting…" submits held={held?.reason} disabled={!text.trim()}>Reply</Button>
         </div>
       ) : null}
       <ActionError error={posting.error} />
@@ -393,9 +349,7 @@ export function CommentText({ text, replaced, children }: {
           : <SuggestedChange key={index} lines={part.lines} replaced={replaced?.(part.above, part.below)} />)}
       </div>
       {overflowing || expanded ? (
-        <button type="button" className="tm-review-thread__more" aria-expanded={expanded} aria-controls={textId} onClick={() => setExpanded((value) => !value)}>
-          {expanded ? 'Show less' : 'Show full comment'}
-        </button>
+        <Link opens={expanded} controls={textId} onPress={() => setExpanded((value) => !value)}>{expanded ? 'Show less' : 'Show full comment'}</Link>
       ) : null}
       {children}
     </div>

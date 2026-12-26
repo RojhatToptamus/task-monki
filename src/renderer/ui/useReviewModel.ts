@@ -987,7 +987,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
       replyToDiscussion: (discussionId, body, resolve) => now().props.onReplyToDiscussion?.(discussionId, body, resolve) ?? Promise.resolve(undefined),
       resolveDiscussion: (discussionId, resolved) => now().props.onResolveDiscussion?.(discussionId, resolved) ?? Promise.resolve(),
       focusReply: (discussionId) => {
-        const field = scrollerRef.current?.querySelector<HTMLTextAreaElement>(`[data-discussion-id=${quoted(discussionId)}] ${pieces('reply-field')}`);
+        const field = scrollerRef.current?.querySelector<HTMLTextAreaElement>(`[data-discussion-id=${quoted(discussionId)}] textarea`);
         field?.focus();
         return Boolean(field);
       },
@@ -1250,7 +1250,7 @@ export function useReviewModel(props: ReviewWorkspaceProps, scrollerRef: RefObje
       return;
     }
     const band = pendingFocus.to === 'comment' ? scroller.querySelector(`[data-comment-id=${quoted(pendingFocus.id)}]`) : undefined;
-    const target = pendingFocus.to === 'control' ? pendingFocus.element : pendingFocus.restore ? band?.querySelector(pieces('undo')) : band;
+    const target = pendingFocus.to === 'control' ? pendingFocus.element : pendingFocus.restore ? band?.querySelector('button') : band;
     (target instanceof HTMLElement && target.isConnected ? target : scroller).focus({ preventScroll: true });
   }, [pendingFocus, scrollerRef]);
 

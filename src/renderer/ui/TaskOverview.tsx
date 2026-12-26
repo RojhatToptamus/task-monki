@@ -12,18 +12,19 @@ import type { Tone } from '../model/viewTypes';
 import { displayApprovalCommand, isWithinWorktree } from '../model/approvalCommand';
 import { inboxInteractionDecisions } from '../model/inboxDecisions';
 import { formatAttachmentBytes } from '../model/taskAttachmentDraft';
-import { Icon } from '../parts/Icon';
+import { Link } from '../parts/Link';
+import { Steps } from '../parts/steps';
+import { piece } from '../parts/piece';
+import { Button } from '../parts/Button';
 import { Menu } from '../parts/Menu';
 import { useClampOverflow } from '../parts/useClampOverflow';
 import { ReportedQuote } from './ReportedQuote';
 import { Prose } from '../parts/Prose';
-import { BusyButton, ActionButton } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction, type ActionState } from '../parts/useAction';
 import { displayPlatformText } from '../../shared/remoteWork';
 import { abbreviateHomePath } from '../model/repositories';
 import { SectionHead } from '../parts/Section';
-import { piece } from '../parts/piece';
 
 /**
  * The Overview's one raised element: what the task needs now. Every owner —
@@ -43,8 +44,9 @@ export function DecisionSlot({ children }: { children: ReactNode }) {
 export interface SlotAction {
   label: string;
   onClick(): void;
+  /** It cannot be taken now: for `reason`, or while another step runs. */
   disabled?: boolean;
-  /** Why the action is unavailable, shown beside it and tied with aria-describedby. */
+  /** Why the step waits. */
   reason?: string;
   /** What follows the open action, said where a reason is: one the hub keeps sends when its runner is back. */
   note?: string;
@@ -58,6 +60,12 @@ export interface SlotFact {
   text: string;
   /** Only an unresolved fact takes a tone; the rest stay muted. */
   tone?: Tone;
+}
+
+/** One step as its button: with a reason it waits and says why, and without one it holds while another step runs. */
+export function StepButton({ step, look = 'plain' }: { step: SlotAction; look?: 'main' | 'plain' }) {
+  const held = step.disabled ? step.reason : undefined;
+  return <Button look={look} state={step.state} busy={step.busyLabel} held={held} disabled={step.disabled} onPress={step.onClick}>{step.label}</Button>;
 }
 
 /** The facts the step turns on, as plain words: the Now panel's one treatment for every owner. */
@@ -125,8 +133,7 @@ export function SlotActions({
   primary,
   secondary = [],
   overrides = [],
-  quiet = false,
-  reasonIds
+  quiet = false
 }: {
   primary?: SlotAction;
   secondary?: SlotAction[];
@@ -134,11 +141,7 @@ export function SlotActions({
   overrides?: SlotAction[];
   /** Outside the decision slot nothing competes with its primary. */
   quiet?: boolean;
-  /** The ids' prefix for the reasons stated, so a control elsewhere can point at one: `${prefix}-0` is the first. */
-  reasonIds?: string;
 }) {
-  const generated = useId();
-  const reasonPrefix = reasonIds ?? generated;
   if (!primary && secondary.length === 0 && overrides.length === 0) {
     return null;
   }
@@ -150,37 +153,19 @@ export function SlotActions({
   // rest wait under More with their reasons inline, as overrides always do.
   const actions = all.length > 3 ? all.slice(0, 2) : all;
   const overflow = [...(all.length > 3 ? all.slice(2).map(({ action }) => action) : []), ...overrides];
-  // One sentence per distinct reason: two actions paused for the same cause
-  // share it instead of repeating it under each button. An open action's note
-  // stands where its reason would.
-  const said = (action: SlotAction) => (action.disabled && !action.state?.busy ? action.reason : action.note);
-  const reasons = [...new Set(actions.flatMap(({ action }) => said(action) ?? []))];
-  const reasonId = (reason: string | undefined) =>
-    reason && reasons.includes(reason) ? `${reasonPrefix}-${reasons.indexOf(reason)}` : undefined;
+  const notes = [...new Set(actions.flatMap(({ action }) => (action.disabled ? [] : action.note ?? [])))];
   // A step's failure stands under the actions, the ones under More too, until it runs again.
   const errors = [...actions.map(({ action }) => action), ...overflow].flatMap((action) => action.state?.error ?? []);
   return (
     <div className="tm-slot__footer">
-      <div className="tm-slot__actions" {...piece('steps')}>
-        {actions.map(({ action, primary: isPrimary }) => (
-          <BusyButton
-            key={action.label}
-            className={isPrimary && !quiet ? 'primary-button' : 'outline-button'}
-            state={action.state}
-            label={action.label}
-            busyLabel={action.busyLabel}
-            disabled={action.disabled}
-            aria-describedby={reasonId(said(action))}
-            onClick={action.onClick}
-          />
-        ))}
+      <Steps>
+        {actions.map(({ action, primary: isPrimary }) => <StepButton key={action.label} look={isPrimary && !quiet ? 'main' : 'plain'} step={action} />)}
         {overflow.length > 0 ? (
           <Menu
             label="More actions"
             tooltip="More actions"
             side="bottom"
             align="start"
-            trigger={<Icon name="more" />}
             items={overflow.map((action) => ({
               label: action.label,
               disabled: action.disabled,
@@ -189,12 +174,8 @@ export function SlotActions({
             }))}
           />
         ) : null}
-      </div>
-      {reasons.map((reason) => (
-        <p key={reason} id={reasonId(reason)} className="tm-slot__reason">
-          {reason}
-        </p>
-      ))}
+      </Steps>
+      {notes.map((note) => <p key={note} className="tm-slot__reason">{note}</p>)}
       {errors.map((error) => <ActionError key={error.message} error={error} />)}
     </div>
   );
@@ -261,29 +242,19 @@ export function InteractionDecision({
         )}
       </div>
       {responding ? null : (
-        <div className="tm-slot__actions" {...piece('steps')}>
+        <Steps>
           {inline.deny ? (
-            <ActionButton action={answer} step="deny" className="outline-button" label={inline.deny.label}
-              disabled={Boolean(answer.running)} aria-describedby={subject ? subjectId : undefined}
-              onRun={() => onRespond(interaction, inline.deny!.decision)} />
+            <Button describedBy={subject ? subjectId : undefined} state={answer.state('deny')} disabled={Boolean(answer.running)} onPress={() => void answer.run(() => onRespond(interaction, inline.deny!.decision), 'deny')}>{inline.deny.label}</Button>
           ) : null}
           {inline.approve ? (
-            <ActionButton action={answer} step="approve" className="primary-button" label={inline.approve.label}
-              disabled={Boolean(answer.running)} aria-describedby={subject ? subjectId : undefined}
-              onRun={() => onRespond(interaction, inline.approve!.decision)} />
+            <Button look="main" describedBy={subject ? subjectId : undefined} state={answer.state('approve')} disabled={Boolean(answer.running)} onPress={() => void answer.run(() => onRespond(interaction, inline.approve!.decision), 'approve')}>{inline.approve.label}</Button>
           ) : null}
-          <button
-            type="button"
-            className={inline.approve ? 'outline-button' : 'primary-button'}
-            onClick={onOpenConversation}
-          >
-            {inline.approve
+          <Button look={inline.approve ? 'plain' : 'main'} onPress={onOpenConversation}>{inline.approve
               ? 'Open conversation'
               : interaction.type === 'USER_INPUT'
                 ? 'Answer in conversation'
-                : 'Review in conversation'}
-          </button>
-        </div>
+                : 'Review in conversation'}</Button>
+        </Steps>
       )}
       {responding ? null : <ActionError error={answer.error} />}
     </DecisionSlot>
@@ -364,21 +335,13 @@ export function OverviewRequest({
   const long = overflowing || quoteOverflowing || expanded;
   // Expanding works in place, so its control sits under the text it opens, not in the head with links to other tabs.
   const toggle = long ? (
-    <button
-      type="button"
-      className="tm-orequest__more"
-      aria-expanded={expanded}
-      aria-controls={bodyId}
-      onClick={() => setExpanded((value) => !value)}
-    >
-      {expanded ? 'Show less' : 'Show full request'}
-    </button>
+    <Link opens={expanded} controls={bodyId} onPress={() => setExpanded((value) => !value)}>{expanded ? 'Show less' : 'Show full request'}</Link>
   ) : null;
   return (
     <OverviewSection title="Request">
       {source && linked ? (
         <p className="tm-orequest__source">
-          <a href={source.url} target="_blank" rel="noreferrer">{source.reference}</a>
+          <Link href={source.url}>{source.reference}</Link>
           {sourceTitle ? <span>{sourceTitle}</span> : null}
         </p>
       ) : null}

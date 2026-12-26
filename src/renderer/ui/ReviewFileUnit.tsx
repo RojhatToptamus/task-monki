@@ -1,5 +1,4 @@
 import { memo, useState, type ReactNode } from 'react';
-import { Icon } from '../parts/Icon';
 import { isBlockingFinding, type WorktreeRecord } from '../../shared/contracts';
 import type { DiffBlock, DiffFile } from '../model/diffEvidence';
 import { discussionAuthor, discussionSummary, type DiscussionView } from '../model/pullRequestFeedback';
@@ -180,12 +179,7 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
         <FileMenu file={file} worktree={props.worktree} canComment={props.canComment} askable={Boolean(props.askable)} wholeFile={props.wholeFile} />
         {/* The head's Expand and Collapse are the chevron's, so this control names full screen. */}
         {fullScreen === undefined ? null : (
-          <ExpandToggle
-            compact
-            className="tm-review__mini"
-            expanded={fullScreen}
-            labels={{ expand: 'Full screen', collapse: 'Exit full screen' }}
-            ariaLabel={fullScreen ? 'Exit full screen' : `Show ${file.path} full screen`}
+          <ExpandToggle expanded={fullScreen} labels={{ expand: `Show ${file.path} full screen`, collapse: 'Exit full screen' }}
             onToggle={(animate) => actions.showFullScreen(fullScreen ? undefined : file.id, animate)}
           />
         )}
@@ -377,13 +371,11 @@ function FileMenu({ file, worktree, canComment, askable, wholeFile }: {
   if (!items.length) return null;
   return (
     <Menu
-      look="icon-sm"
       label={`Options for ${file.path}`}
       tooltip="File options"
       side="bottom"
       open={open}
       onOpenChange={setOpen}
-      trigger={<Icon name="more" />}
       items={items}
     />
   );

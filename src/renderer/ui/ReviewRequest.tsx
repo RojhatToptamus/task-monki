@@ -1,4 +1,8 @@
 import { useEffect, useLayoutEffect, useId, useRef, type RefObject } from 'react';
+import { StepReasons, saidHere } from '../parts/steps';
+import { TextField } from '../parts/TextField';
+import { IconButton } from '../parts/IconButton';
+import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import type { ReviewComment } from '../../shared/contracts';
 import { formatFindingLocation } from '../model/findings';
@@ -7,7 +11,7 @@ import { formatCommentLocation } from '../model/formatting';
 import { discussionAuthor, discussionSummary, formatDiscussionLocation } from '../model/pullRequestFeedback';
 import type { ReviewRequestPlan } from '../model/reviewFollowUp';
 import { settledLabel, severityLabel } from './ReviewFindingThread';
-import { SUBMIT_SHORTCUT, Tooltip } from '../parts/Tooltip';
+import { SUBMIT_SHORTCUT } from '../parts/Tooltip';
 import { Presence, usePresenceProps } from '../parts/presence';
 import { ActionError } from '../parts/Notice';
 import { type ActionState } from '../parts/useAction';
@@ -70,7 +74,6 @@ function count(value: number, one: string, many: string): string {
 export function ReviewOutcome(props: ReviewOutcomeProps) {
   const { plan, comments, request, finish } = props;
   const sheetId = useId();
-  const reasonId = useId();
   const summaryRef = useRef<HTMLButtonElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // A sheet that closes on its own, once sent or emptied, takes the focus it held with it; the note gets it back.
@@ -95,34 +98,13 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
     : plan.reviewNotes ? 'Review notes' : 'Note';
   const primary = queued && request ? (
     <>
-      {request.disabledReason ? <span id={reasonId} className="tm-review__request-reason">{request.disabledReason}</span> : null}
-      <Tooltip label={verb} shortcut={SUBMIT_SHORTCUT} side="top">
-        <button
-          type="button"
-          // The open sheet has the same step at its foot, and one of the two leads.
-          className={props.sheetOpen ? 'outline-button' : 'primary-button'}
-          disabled={Boolean(request.disabledReason) && !request.state?.busy}
-          aria-busy={request.state?.busy || undefined}
-          aria-describedby={request.disabledReason ? reasonId : undefined}
-          onClick={request.onSubmit}
-        >
-          {verb}
-        </button>
-      </Tooltip>
+      {request.disabledReason ? <span className="tm-review__request-reason" aria-hidden="true">{request.disabledReason}</span> : null}
+      <Button look={props.sheetOpen ? 'plain' : 'main'} shortcut={SUBMIT_SHORTCUT} state={request.state} held={request.disabledReason} onPress={request.onSubmit}>{verb}</Button>
     </>
   ) : !queued && finish ? (
     <>
-      {finish.disabledReason ? <span id={reasonId} className="tm-review__request-reason">{finish.disabledReason}</span> : null}
-      <button
-        type="button"
-        className={props.leads ? 'primary-button' : 'outline-button'}
-        disabled={Boolean(finish.disabledReason) && !finish.state?.busy}
-        aria-busy={finish.state?.busy || undefined}
-        aria-describedby={finish.disabledReason ? reasonId : undefined}
-        onClick={finish.onRun}
-      >
-        {finish.label}
-      </button>
+      {finish.disabledReason ? <span className="tm-review__request-reason" aria-hidden="true">{finish.disabledReason}</span> : null}
+      <Button look={props.leads ? 'main' : 'plain'} state={finish.state} held={finish.disabledReason} onPress={finish.onRun}>{finish.label}</Button>
     </>
   ) : null;
 
@@ -133,13 +115,7 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
       <div className="tm-review__request">
         <label className="tm-review__note">
           <span {...unseen}>A note for the agent</span>
-          <textarea
-            ref={noteRef}
-            rows={1}
-            value={props.note}
-            placeholder="Add a note"
-            onChange={(event) => props.onNoteChange(event.target.value)}
-            onKeyDown={(event) => {
+          <TextField ref={noteRef} lines={1} value={props.note} placeholder="Add a note" onChange={props.onNoteChange} onKeyDown={(event) => {
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && queued && request && !request.disabledReason) {
                 event.preventDefault();
                 request.onSubmit();
@@ -161,9 +137,9 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
             <Icon name="chevron-up" size={13} />
           </button>
         ) : null}
-        {primary}
+        <StepReasons.Provider value={saidHere}>{primary}</StepReasons.Provider>
       </div>
-      <Presence>{props.sheetOpen ? <ReviewRequestSheet {...props} id={sheetId} reasonId={reasonId} summaryRef={summaryRef} /> : null}</Presence>
+      <Presence>{props.sheetOpen ? <ReviewRequestSheet {...props} id={sheetId} summaryRef={summaryRef} /> : null}</Presence>
     </div>
   );
 }
@@ -173,7 +149,7 @@ export function ReviewOutcome(props: ReviewOutcomeProps) {
  * person's comments, and what is left out on purpose, with the exact instruction
  * one disclosure away. It rises over the diff without blocking it.
  */
-function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: string; summaryRef: RefObject<HTMLButtonElement | null> }) {
+function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; summaryRef: RefObject<HTMLButtonElement | null> }) {
   const { plan, comments, request, onSheetOpenChange, summaryRef } = props;
   const sheetRef = useRef<HTMLDivElement>(null);
   const findings = plan.send;
@@ -213,7 +189,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
   return (
     <div ref={sheetRef} id={props.id} {...presence} className="tm-review-sheet" role="dialog" aria-label={verb}>
       <PanelHead title={verb}>
-        <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label="Close" onClick={() => onSheetOpenChange(false)}><Icon name="close" /></button></Tooltip>
+        <IconButton icon="close" label="Close" onPress={() => onSheetOpenChange(false)} />
       </PanelHead>
       <div className="tm-review-sheet__body">
         {findings.length ? (
@@ -225,16 +201,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                 <span className="tm-review__severity" data-severity={finding.severity}>{severityLabel(finding)}</span>
                 <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowFinding(finding.id)}>{finding.title}</button>
                 <code className="tm-review-sheet__loc">{formatFindingLocation(finding)}</code>
-                <Tooltip label={isBlockingFinding(finding) ? 'Dismiss to leave it out' : 'Take out'}>
-                  <button
-                    type="button"
-                    className="tm-iconbtn tm-iconbtn--sm"
-                    aria-label={isBlockingFinding(finding) ? `Dismiss ${finding.title}` : `Take ${finding.title} out of the request`}
-                    onClick={() => (isBlockingFinding(finding) ? props.onDismissFinding(finding.id) : props.onIncludeFinding(finding.id, false))}
-                  >
-                    <Icon name="close" size={13} />
-                  </button>
-                </Tooltip>
+                <IconButton icon="close" label={isBlockingFinding(finding) ? `Dismiss ${finding.title}` : `Take ${finding.title} out of the request`} onPress={() => (isBlockingFinding(finding) ? props.onDismissFinding(finding.id) : props.onIncludeFinding(finding.id, false))} />
               </div>
             ))}
           </section>
@@ -250,16 +217,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                   <span className="tm-review-sheet__who">{discussionAuthor(discussion) ?? 'Unknown'}</span>
                   <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowDiscussion(discussion.id)}>{discussionSummary(discussion)}</button>
                   {location ? <code className="tm-review-sheet__loc">{location}</code> : <span />}
-                  <Tooltip label="Take out">
-                    <button
-                      type="button"
-                      className="tm-iconbtn tm-iconbtn--sm"
-                      aria-label={`Take the comment by ${discussionAuthor(discussion) ?? 'unknown'} out of the request`}
-                      onClick={() => props.onIncludeDiscussion(discussion.id, false)}
-                    >
-                      <Icon name="close" size={13} />
-                    </button>
-                  </Tooltip>
+                  <IconButton icon="close" label={`Take the comment by ${discussionAuthor(discussion) ?? 'unknown'} out of the request`} onPress={() => props.onIncludeDiscussion(discussion.id, false)} />
                 </div>
               );
             })}
@@ -273,11 +231,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                 <span className="tm-review-sheet__n">{(position += 1)}</span>
                 <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowComment(comment.id)}>{comment.text}</button>
                 <code className="tm-review-sheet__loc">{formatCommentLocation(comment)}</code>
-                <Tooltip label="Delete comment">
-                  <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Delete comment" onClick={() => props.onDeleteComment(comment.id)}>
-                    <Icon name="close" size={13} />
-                  </button>
-                </Tooltip>
+                <IconButton icon="close" label="Delete comment" onPress={() => props.onDeleteComment(comment.id)} />
               </div>
             ))}
           </section>
@@ -290,7 +244,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                 <span className="tm-review-sheet__who">{discussionAuthor(discussion) ?? 'Unknown'}</span>
                 <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowDiscussion(discussion.id)}>{discussionSummary(discussion)}</button>
                 {formatDiscussionLocation(discussion) ? <code className="tm-review-sheet__loc">{formatDiscussionLocation(discussion)}</code> : <span />}
-                <button type="button" className="ghost-button button--sm" onClick={() => props.onIncludeDiscussion(discussion.id, true)}>Add</button>
+                <Button onPress={() => props.onIncludeDiscussion(discussion.id, true)}>Add</Button>
               </div>
             ))}
             {leftOut.map((finding) => (
@@ -299,7 +253,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
                 <button type="button" className="tm-review-sheet__title" onClick={() => props.onShowFinding(finding.id)}>{finding.title}</button>
                 <StateWord>{finding.state === 'OPEN' ? 'Suggestion' : settledLabel(finding)}</StateWord>
                 {finding.state === 'OPEN' ? (
-                  <button type="button" className="ghost-button button--sm" onClick={() => props.onIncludeFinding(finding.id, true)}>Add</button>
+                  <Button onPress={() => props.onIncludeFinding(finding.id, true)}>Add</Button>
                 ) : <span />}
               </div>
             ))}
@@ -314,18 +268,9 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
       {/* A disabled send states its reason once, in the foot below. */}
       <div className="tm-review-sheet__foot">
         <span className="tm-review-sheet__spacer" />
-        <button type="button" className="ghost-button button--sm" onClick={() => onSheetOpenChange(false)}>Cancel</button>
+        <Button onPress={() => onSheetOpenChange(false)}>Cancel</Button>
         {request ? (
-          <button
-            type="button"
-            className="primary-button button--sm"
-            disabled={!request.state?.busy && (Boolean(request.disabledReason) || !plan.queued)}
-            aria-busy={request.state?.busy || undefined}
-            aria-describedby={request.disabledReason && plan.queued ? props.reasonId : undefined}
-            onClick={request.onSubmit}
-          >
-            {verb}
-          </button>
+          <StepReasons.Provider value={saidHere}><Button look="main" state={request.state} held={request.disabledReason} disabled={!plan.queued} onPress={request.onSubmit}>{verb}</Button></StepReasons.Provider>
         ) : null}
       </div>
     </div>
