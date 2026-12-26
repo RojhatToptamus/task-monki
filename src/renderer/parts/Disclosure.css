@@ -1,14 +1,16 @@
 /* It has more air in its box than another sign. */
 svg.tm-disclosure__chevron { --air: 33%; }
 /* A chevron turns to what it opened, wherever it stands. */
-.tm-disclosure__chevron { display: block; flex: none; color: var(--muted); transition: transform var(--motion-fast) var(--ease-out); }
+.tm-disclosure__chevron { display: block; flex: none; color: var(--muted); transition: transform var(--motion-small) var(--ease-out); }
 :is([aria-expanded='true'], [data-state='open'], details[open] > summary) > .tm-disclosure__chevron,
 :is([aria-expanded='true'], [data-state='open']) > * > .tm-disclosure__chevron { transform: rotate(90deg); }
 
 /* A line that opens what stands under it. */
 .tm-disclosure > summary { display: flex; align-items: center; gap: 8px; min-height: var(--h-compact); border-radius: var(--r-xs); color: var(--muted); font: var(--w-regular) var(--t-help)/var(--lh-ui) var(--font-ui); list-style: none; }
 .tm-disclosure > summary::-webkit-details-marker { display: none; }
-.tm-disclosure > summary:hover { color: var(--text-soft); }
+/* Words in a line have no ground to light: they answer with their ink, and the sign with them. */
+.tm-disclosure > summary:hover { color: var(--text); }
+.tm-disclosure > summary > .tm-disclosure__chevron { color: inherit; }
 .tm-disclosure__words { min-width: 0; overflow-wrap: anywhere; }
 .tm-disclosure__end { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
 .tm-disclosure__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 6px; }

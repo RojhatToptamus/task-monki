@@ -15,6 +15,8 @@ export interface ExpandMotion {
   easing: `--ease-${string}`;
   /** A change of size: the box scales and its children keep theirs. Without it the box only moves. */
   scale?: boolean;
+  /** What it holds stays in its middle, as a page's words do, in place of the corner that carries the control. */
+  centered?: boolean;
 }
 
 export interface Box { left: number; top: number; width: number; height: number }
@@ -81,7 +83,8 @@ export function playExpandMotion(element: HTMLElement, origin: ExpandOrigin, mot
     toRadius: cornerRadius(element),
     children: children.map((child) => relativeBox(child.getBoundingClientRect(), to)),
     ease: cubicBezier(...curve),
-    scale: Boolean(motion.scale)
+    scale: Boolean(motion.scale),
+    centered: Boolean(motion.centered)
   });
   const timing: KeyframeAnimationOptions = { duration, easing: 'linear' };
   const keyframes = (pick: (frame: ExpandFrame) => FrameTransform) =>
@@ -90,7 +93,7 @@ export function playExpandMotion(element: HTMLElement, origin: ExpandOrigin, mot
   element.dataset.expandMotion = '';
   const animations = [
     element.animate(keyframes((frame) => frame.box), timing),
-    ...(frames[0]?.radius ? [element.animate(frames.map((frame) => ({
+    ...(frames[0]?.radius && !motion.centered ? [element.animate(frames.map((frame) => ({
       offset: frame.offset,
       borderRadius: `${round(frame.radius!.x)}px / ${round(frame.radius!.y)}px`
     })), timing)] : []),
@@ -111,9 +114,9 @@ export function playExpandMotion(element: HTMLElement, origin: ExpandOrigin, mot
  * The frames of one motion, in the final box's coordinates. The box goes from
  * `from` to `to` along the eased progress; each child (given relative to `to`)
  * is counter-scaled so it keeps its size on screen, pinned to the box's inline
- * end, and to its block end when it sits on that edge alone (a foot).
+ * end, and to its block end when it sits on that edge alone (a foot), or it stays in the middle of the box.
  */
-export function expandFrames({ from, to, fromRadius, toRadius, children, ease, scale }: {
+export function expandFrames({ from, to, fromRadius, toRadius, children, ease, scale, centered = false }: {
   from: Box;
   to: Box;
   fromRadius: number;
@@ -121,6 +124,7 @@ export function expandFrames({ from, to, fromRadius, toRadius, children, ease, s
   children: Box[];
   ease(progress: number): number;
   scale: boolean;
+  centered?: boolean;
 }): ExpandFrame[] {
   const frames: ExpandFrame[] = [];
   for (const offset of keyframeOffsets(ease)) {
@@ -139,7 +143,7 @@ export function expandFrames({ from, to, fromRadius, toRadius, children, ease, s
       children: children.map((child) => {
         const pinnedToEnd = Math.abs(child.top + child.height - to.height) < 1 && child.top > 1;
         return {
-          x: (width - to.width + child.left) / scaleX - child.left,
+          x: ((width - to.width) / (centered ? 2 : 1) + child.left) / scaleX - child.left,
           y: (pinnedToEnd ? height - to.height + child.top : child.top) / scaleY - child.top,
           scaleX: 1 / scaleX,
           scaleY: 1 / scaleY

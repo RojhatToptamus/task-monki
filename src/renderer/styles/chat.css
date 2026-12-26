@@ -74,7 +74,6 @@
 .tm-chat-steps + .tm-chat-said,
 .tm-chat-turn > :is(.tm-plan-card, .interaction-answer) { margin-top: 8px; }
 .tm-chat-line { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--h-icon); margin-left: -6px; padding: 0 6px; border-radius: var(--r-xs); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); text-align: start; }
-button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); }
 .tm-chat-line__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-chat-steps__list { padding-left: 14px; }
 .tm-chat-output { max-height: 320px; margin: 4px 0 8px; padding: 12px 14px; overflow: auto; border-radius: var(--r); color: var(--text-soft); font: var(--t-help)/var(--lh-code) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -182,7 +181,6 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-request:has(> .tm-chat-choice) h2 { margin: 0 8px 6px; }
 .tm-chat-request:has(> .tm-chat-choice) .tm-chat-request__line { margin: 6px 8px; }
 .tm-chat-choice { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--h-row); padding: 8px; border-radius: var(--r-sm); color: var(--text); font-size: var(--t-body); line-height: var(--lh-body); text-align: start; }
-.tm-chat-choice:hover:not(:disabled) { background-color: var(--press); }
 .tm-chat-choice > span { display: grid; flex: 1; min-width: 0; }
 .tm-chat-choice small { color: var(--text-soft); font-size: var(--t-help); }
 .tm-chat-choice kbd { font-size: var(--t-help); }
@@ -224,20 +222,25 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-conflict > span { min-width: 0; overflow-wrap: anywhere; }
 .tm-side-conversation__title { max-width: 240px; }
 
-/* A page with a list: the list stands on the ground beside the rail, and each chat is a sheet. */
-.tm-canvas__content > .tm-chats__rail.tm-chats__rail { position: relative; flex: 0 0 var(--w-list); margin: 0; border-radius: 0; background: none; box-shadow: none; transition: flex-basis var(--motion-modal) var(--ease-in-out), opacity var(--motion-modal) var(--ease-in-out), visibility 0s; }
-.tm-canvas__content > .tm-chats__rail[data-closed] { flex-basis: 0px; opacity: 0; visibility: hidden; transition: flex-basis var(--motion-modal) var(--ease-in-out), opacity var(--motion-modal) var(--ease-in-out), visibility 0s var(--motion-modal); }
-.tm-canvas__content > .tm-chats__rail[data-resizing] { transition: none; }
+/* A page with a list (DESIGN.md §11): both stand in one sheet, the list on the panel's plane. Closed, it lies under the
+   page: the page's sheet slides over it and off it, so no word in either is laid out twice. */
 .tm-canvas__content:has(> .tm-chats__rail) { position: relative; }
-.tm-canvas__content > .tm-chats__rail.tm-chats__rail[data-floating] { position: absolute; z-index: var(--layer-overlay); top: 0; bottom: 8px; left: var(--tm-rail-w); width: calc(var(--w-list) + 8px); border-radius: var(--r-md); }
-.tm-chats__resize { position: absolute; top: 0; right: 0; bottom: 8px; width: 8px; min-width: 8px; height: auto; margin: 0; }
+.tm-canvas__content > .tm-chats__rail.tm-chats__rail { position: relative; flex: 0 0 var(--w-list); margin-right: 0; border-radius: var(--r-md) 0 0 var(--r-md); }
+/* One edge goes around both, and only their planes part them. */
+.tm-canvas__content > .tm-chats__rail:not([data-closed], [data-floating]) { clip-path: inset(-1px 0 -1px -1px); }
+.tm-canvas__content > .tm-chats__rail:not([data-closed], [data-floating]) + * { border-radius: 0 var(--r-md) var(--r-md) 0; clip-path: inset(-1px -1px -1px 0); }
+.tm-canvas__content > .tm-chats__rail + [data-expand-motion] { position: relative; z-index: var(--layer-overlay); }
+.tm-canvas__content > .tm-chats__rail.tm-chats__rail:is([data-closed], [data-floating]) { position: absolute; top: 0; bottom: 0; left: var(--tm-rail-w); width: var(--w-list); }
+.tm-canvas__content > .tm-chats__rail[data-closed] { visibility: hidden; transition: visibility 0s var(--motion-move); }
+.tm-canvas__content > .tm-chats__rail.tm-chats__rail[data-floating] { --presence-from: translateX(-8%); z-index: var(--layer-overlay); width: calc(var(--w-list) + 8px); border-radius: var(--r-md); }
+.tm-chats__resize { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; min-width: 8px; height: auto; margin: 0; }
 .tm-chats__resize span { background: transparent; }
-.tm-chats__resize::before { left: 3px; }
-.tm-chats__list { display: flex; flex-direction: column; width: var(--w-list); height: 100%; padding: 0 8px 8px 0; }
-.tm-chats__rail[data-floating] .tm-chats__list { width: 100%; padding: 8px; }
+.tm-chats__resize::before { left: 6px; }
+.tm-chats__list { display: flex; flex-direction: column; height: 100%; padding: 8px; }
 /* Rows go under an edge softly, as in every list: the fade is the menus' (Menu.css). */
 .tm-chats__rows { flex: 1; min-height: 0; overflow-y: auto; scroll-padding-block: 20px; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, black var(--tm-menu-above), black calc(100% - var(--tm-menu-below)), transparent); animation: tm-menu-above linear both, tm-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
 .tm-chats__rows ul { margin: 0 0 12px; padding: 0; list-style: none; }
+.tm-chats__rows li + li { margin-top: 2px; }
 .tm-chats__rows li { content-visibility: auto; contain-intrinsic-size: auto var(--h-control); }
 .tm-chats__line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 0; padding: 0 10px; min-height: var(--h-control); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
 .tm-chats__group { display: flex; align-items: center; }
@@ -253,11 +256,9 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chats__row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-control); padding: 0 10px; border-radius: var(--r-sm); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-ui); text-align: start; touch-action: none; }
 .tm-chats__row[data-two] { flex-wrap: wrap; gap: 0; padding: 6px 10px; }
 .tm-chats__row[data-two] > * { flex: 0 0 100%; }
-.tm-chats__item:hover > .tm-chats__row, .tm-chats__item[data-menu] > .tm-chats__row, .tm-chats__row--side:hover { background-color: var(--hover); color: var(--text); }
+.tm-chats__item:is(:hover, [data-menu]) > .tm-chats__row { background-color: var(--hover); color: var(--text); }
 .tm-chats__row[aria-current], .tm-chats__item:hover > .tm-chats__row[aria-current] { color: var(--text); }
-.tm-chats__row[aria-pressed='true'], .tm-chats__item:hover > .tm-chats__row[aria-pressed='true'] { background-color: var(--press); color: var(--text); }
-.tm-chats__item[data-dragged] > .tm-chats__row { background-color: var(--press); color: var(--text); }
-.tm-chats__rail[data-floating] .tm-chats__row[aria-current] { background-color: var(--press); }
+.tm-chats__row[aria-pressed='true'], .tm-chats__item[data-dragged] > .tm-chats__row { color: var(--text); }
 .tm-chats__row:focus-visible { box-shadow: var(--focus-halo-inset); }
 .tm-chats__row--side { padding-left: 24px; color: var(--muted); }
 .tm-chats__title { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -276,7 +277,6 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chats__rename { width: 100%; height: var(--h-control); padding: 0 10px; border: 0; border-radius: var(--r-sm); box-shadow: var(--focus-halo-inset); color: var(--text); font: inherit; font-size: var(--t-body); }
 .tm-chats__archive { margin-top: 4px; }
 .tm-chats__archive, .tm-chats__back > button { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 6px; min-height: var(--h-control); padding: 0 10px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-body); }
-.tm-chats__archive:hover, .tm-chats__back > button:hover { background-color: var(--hover); color: var(--text); }
 .tm-chats__archive:focus-visible, .tm-chats__back > button:focus-visible { box-shadow: var(--focus-halo-inset); }
 .tm-chats__back > button { padding-left: 6px; color: var(--text); }
 .tm-chats__list > .tm-search { flex: none; margin: 4px 0 8px; }

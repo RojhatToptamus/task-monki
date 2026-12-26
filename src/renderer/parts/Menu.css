@@ -1,15 +1,22 @@
 /* A quiet control that shows its value in a row of tools and opens a menu. */
 .tm-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
-.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--press); color: var(--text); }
+.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
+.tm-chip:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 .tm-chip[data-tone='blocked'] { color: var(--blocked-ink); }
-.tm-chip > :is(svg, .tm-icon) { flex: none; color: var(--muted); }
+.tm-chip > :is(svg, .tm-icon) { flex: none; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }
+.tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) > :is(svg, .tm-icon) { color: inherit; }
 .tm-chip__words { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
 .tm-chip__more { flex: none; color: var(--muted); }
-.tm-chip--still:is(:hover, :active) { background: none; color: var(--text-soft); }
+.tm-chip.tm-chip--still:is(:hover, :active) { background: none; color: var(--text-soft); }
 
 /* Menus: one panel, one inset, one left edge for all words, one highlight. The highlight's corner is
    the panel's corner less the inset. */
-.tm-menu { z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; transform-origin: var(--radix-popper-transform-origin); --presence-from: scale(0.97); }
+.tm-menu { z-index: var(--layer-menu); display: flex; flex-direction: column; width: 240px; max-width: calc(100vw - 16px); max-height: min(420px, var(--radix-popper-available-height, 100vh)); overflow: hidden; border-radius: var(--r-md); outline: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); line-height: var(--lh-body); text-align: start; user-select: none; --from-x: min(var(--radix-popper-anchor-width, 0px) / 2, 100%); transform-origin: var(--from-x) 0; --presence-from: scale(0.97); }
+/* It grows from the middle of its control, on the side where that stands. At the pointer it is there at once, as the system's is. */
+.tm-menu[data-side='top'] { transform-origin: var(--from-x) 100%; }
+.tm-menu[data-align='end'] { transform-origin: calc(100% - var(--from-x)) 0; }
+.tm-menu[data-side='top'][data-align='end'] { transform-origin: calc(100% - var(--from-x)) 100%; }
+.tm-menu[data-at='pointer'] { --presence-in: 0ms; }
 .tm-menu[data-width='wide'] { width: clamp(288px, var(--radix-popper-anchor-width, 288px), 360px); }
 /* Under a field: as wide as it or as its longest choice, its words on the field's words, eight rows at most. */
 .tm-menu[data-width='field'] { width: max-content; min-width: var(--radix-popper-anchor-width, 120px); max-width: max(var(--radix-popper-anchor-width, 0px), 360px); }
@@ -19,7 +26,7 @@
 /* The menu of a control in a message field stands clear of the field, above it or below it. */
 .tm-menu[data-side='bottom'] { margin-top: var(--tm-menu-below-field, 0); }
 /* A submenu follows the pointer between rows: it fades in, and leaves at once so that two never overlap. */
-.tm-menu--sub { transition: opacity var(--motion-fast) var(--ease-out); }
+.tm-menu--sub { transition: opacity var(--motion-small) var(--ease-out); }
 @starting-style { .tm-menu--sub { opacity: 0; } }
 /* A list that goes on beyond an edge fades out there. Its bar lies over the inset and takes no room, so the
    insets stay equal and a line reaches both edges. It shows while the pointer is in the list. */
@@ -34,7 +41,10 @@
 @keyframes tm-menu-below { from { --tm-menu-below: 20px; } to { --tm-menu-below: 0px; } }
 
 .tm-menu__row { display: flex; align-items: center; gap: 8px; min-height: var(--h-row-dense); padding: 4px 10px; border-radius: var(--r-sm); outline: none; color: var(--text); cursor: default; }
-.tm-menu__row:is([data-active='true'], [data-highlighted], [data-state='open']) { background-color: var(--press); }
+/* One row in it is lit at a time, by the pointer or by a key, as the chosen one of a list is. */
+.tm-menu__row:is([data-active='true'], [data-highlighted], [data-state='open']) { background-color: var(--sel); }
+.tm-menu__row:not([aria-disabled='true'], [data-disabled]):active { background-image: linear-gradient(var(--press), var(--press)); }
+.tm-menu__row:is([data-highlighted], [data-state='open']) > .tm-menu__more { color: inherit; }
 .tm-menu__row:is([aria-disabled='true'], [data-disabled]) { color: var(--text-disabled); }
 .tm-menu__row[data-quiet='true'] { color: var(--muted); }
 .tm-menu__row[data-quiet='true'][data-active='true'] { color: var(--text); }

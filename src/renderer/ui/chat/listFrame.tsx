@@ -5,6 +5,7 @@ import { LIST_WIDTH, persistListView, savedListView, type ListPlace, type ListVi
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { Icon } from '../../parts/Icon';
 import { PanelResizeHandle } from '../../parts/resizeHandle';
+import { changeWithMotion } from '../../parts/expandMotion';
 import { Presence, usePresenceProps } from '../../parts/presence';
 import { keysName, keysPressed, type Keys } from '../../parts/shortcut';
 import { Tooltip } from '../../parts/Tooltip';
@@ -65,7 +66,6 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
   }), [place]);
   const floats = useWindowWidth() < LIST_FLOATS || squeezed;
   const [floating, setFloating] = useState(false);
-  const [resizing, setResizing] = useState(false);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<string>();
   const [renamingTitle, setRenamingTitle] = useState(false);
@@ -76,9 +76,11 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
   const steps = useListSteps({ rows, open, host, words, onAway: () => setChosen(new Set()) });
   useEffect(() => { setFloating(false); }, [open, sideChatId, floats]);
   useEffect(() => { setRenamingTitle(false); }, [open]);
+  const docked = useRef<HTMLDivElement>(null);
   const turn = () => {
     if (floats) setFloating((known) => !known);
-    else change({ closed: !view.closed });
+    // The page's sheet slides over the list, or off it, and its words are laid out once.
+    else changeWithMotion(docked.current?.nextElementSibling as HTMLElement | null, () => change({ closed: !view.closed }), { duration: '--motion-move', easing: '--ease-in-out', scale: true, centered: true });
   };
   const renameTitle = useCallback(() => setRenamingTitle(true), []);
   const live = steps.rows?.filter((row) => !row.archived) ?? [];
@@ -122,8 +124,7 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
       {floats ? (
         <Presence>{shown ? <FloatingList width={view.width} opener={toggle} onClose={() => setFloating(false)}>{list}</FloatingList> : null}</Presence>
       ) : (
-        <div className="tm-chats__rail" data-closed={!shown || undefined} data-resizing={resizing || undefined} inert={shown ? undefined : true} style={{ '--w-list': `${view.width}px` } as CSSProperties}
-          onPointerDownCapture={(event) => { if ((event.target as HTMLElement).closest('[role="separator"]')) setResizing(true); }} onLostPointerCapture={() => setResizing(false)}>
+        <div ref={docked} className="tm-chats__rail" data-closed={!shown || undefined} inert={shown ? undefined : true} style={{ '--w-list': `${view.width}px` } as CSSProperties}>
           {list}
           <PanelResizeHandle className="tm-chats__resize" label={`Resize the list of ${words.many}`} value={view.width} min={LIST_WIDTH.least} max={LIST_WIDTH.most} defaultValue={LIST_WIDTH.usual} onChange={(width) => change({ width })} />
         </div>

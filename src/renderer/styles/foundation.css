@@ -73,11 +73,16 @@
   /* Motion (DESIGN.md 12). Durations by job; easing curves are the only three
      the app uses. Entering surfaces ease out; nothing eases in. */
   --motion-fast: 120ms;
+  /* Small things that move, and each surface as it leaves. */
+  --motion-small: 120ms;
+  --motion-leave: 120ms;
   --motion-standard: 180ms;
   --motion-modal: 220ms;
   --motion-slow: 280ms;
   /* Something moving on screen (a toggle's knob) eases both ways over this. */
   --motion-move: 200ms;
+  /* A move to another place in code, from a key or a pointer alike. */
+  --motion-travel: 200ms;
   --motion-toast: 240ms;
   /* The pending delay: how long a wait goes unsaid, so a quick one shows nothing. Once shown, a
      pending mark stays for the pending hold, so it never flashes (DESIGN.md 6.5). */
@@ -230,14 +235,6 @@ body {
   background: transparent;
 }
 
-/* A disclosure's content fades in as the person opens it (DESIGN.md §12),
-   never as it mounts open. */
-@keyframes tm-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
 /* What stands in for content still being read keeps its place from the first frame
    and shows only once the read has lasted --motion-wait (.tm-wait, .tm-bone). */
 @keyframes tm-wait {
@@ -331,32 +328,6 @@ summary,
   color: var(--text-disabled);
 }
 
-/* Press darkens a fill that is already there (DESIGN.md A.4, A.5): --press over
-   the control's rest or hover fill, which is why those hover rules set
-   background-color and never the shorthand. Only controls that own a fill take
-   it. Ink-filled controls (the primary family) press with their own derived
-   fill (Button.css). A tab, a segment, a text link, a disclosure row,
-   a switch and a scrim have no fill to darken, and a menu trigger answers with
-   its open state, so none of them ever shows a grey box. */
-:where(
-  .outline-button,
-  .danger-button,
-  .ghost-button,
-  .tm-iconbtn,
-  .tm-preview-follow,
-  .tm-rail__item,
-  .tm-settings__nav-item,
-  .tm-review__feedback,
-  .tm-review__index-file,
-  .tm-review__index-fold,
-  .tm-card__hit,
-  .tm-inbox-row__hit,
-  .tm-previews__identity,
-  .tm-preview-entry--toggle
-):not(:disabled):active {
-  background-image: linear-gradient(var(--press), var(--press));
-}
-
 .tm-visually-hidden {
   position: absolute;
   width: 1px;
@@ -436,13 +407,16 @@ summary,
   }
 }
 
+/* What starts from the keyboard has no movement, and neither has anything where a person wants less of it: whatever
+   opens, closes, grows or turns is there at once. Color and light keep their own time (--motion-fast). */
+:root[data-last-input='key'] { --motion-small: 0ms; --motion-leave: 0ms; --motion-standard: 0ms; --motion-modal: 0ms; --motion-slow: 0ms; --motion-move: 0ms; }
 @media (prefers-reduced-motion: reduce) {
+  :root { --motion-small: 0ms; --motion-standard: 0ms; --motion-modal: 0ms; --motion-slow: 0ms; --motion-move: 0ms; --motion-travel: 0ms; }
+
   *,
   *::before,
   *::after {
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;

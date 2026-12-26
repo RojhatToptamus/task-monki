@@ -222,7 +222,7 @@ export function ContextMenu({ label, position, items, onClose }: {
       <span className="tm-menu-anchor" aria-hidden="true" style={{ left: position.x, top: position.y }} />
     </DropdownMenu.Trigger>
     <DropdownMenu.Portal forceMount>
-      <DropdownMenu.Content forceMount {...piece('menu')} className="tm-menu" aria-label={label} side="bottom" align="start" sideOffset={2} collisionPadding={8}
+      <DropdownMenu.Content forceMount {...piece('menu')} className="tm-menu" data-at="pointer" aria-label={label} side="bottom" align="start" sideOffset={2} collisionPadding={8}
         {...presence}>
         <MenuBody><MenuItems items={items} options={{ id, selection: 'multiple', closeOnSelect: true }} /></MenuBody>
       </DropdownMenu.Content>

@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type TransitionEvent } from 'react';
-import { prefersReducedMotion } from './expandMotion';
 import { tokenMs } from './pending';
 
 export type PresenceState = 'open' | 'closed';
@@ -14,16 +13,16 @@ export interface PresenceProps {
   onTransitionEnd(event: TransitionEvent): void;
 }
 
-/** How long a surface takes to leave (`--motion-fast`); none under reduced motion or where no stylesheet sets it. */
+/** How long a surface takes to leave (`--motion-leave`): none from the keyboard, or where no stylesheet sets it. */
 function leaveMs(): number {
-  return prefersReducedMotion() ? 0 : tokenMs('--motion-fast');
+  return tokenMs('--motion-leave');
 }
 
 /**
  * Enter and leave (DESIGN.md §12): a surface stays mounted while it leaves, its `data-state` turning
- * `closed`, and is removed when its exit transition ends, or after `--motion-fast` should that event
+ * `closed`, and is removed when its exit transition ends, or after `--motion-leave` should that event
  * never come. It enters by transition from `@starting-style`, so reopening halfway turns it back from
- * where it is. Under reduced motion, or where nothing transitions, it is removed at once.
+ * where it is. From the keyboard, or where nothing transitions, it is removed at once.
  */
 export function usePresence(open: boolean): { mounted: boolean; props: PresenceProps } {
   const [leaving, setLeaving] = useState(false);

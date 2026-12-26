@@ -1,13 +1,7 @@
-/* Opening a disclosure fades its content in; the height changes at once
-   (DESIGN.md 12 animates opacity, never layout). Radix skips this when a
-   disclosure mounts already open, so a tab switch shows it still. */
-.tm-plan-card__body[data-state='open'] { animation: tm-fade-in var(--motion-fast) var(--ease-out); }
-
 /* Plan — a card in the conversation; open while it is being worked or ended partway. */
 /* A collapsible card takes the radius of its collapsed 32px head (DESIGN.md §9). */
 .tm-plan-card { min-width: 0; border-radius: var(--r-sm); }
 .tm-plan-card__head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-control); padding: 0 12px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-help); text-align: left; }
-.tm-plan-card__head:hover { color: var(--text); }
 .tm-plan-card__title { color: var(--text-soft); font-weight: var(--w-medium); }
 .tm-plan-card__count { margin-right: auto; font-size: var(--t-help); font-variant-numeric: tabular-nums; }
 .tm-plan-card__body { padding: 2px 12px 8px; }

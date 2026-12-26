@@ -43,7 +43,7 @@
 /* The one button of a message field: an arrow that sends, a square that stops. Only an arrow that can
    send is filled, and not while the agent asks for a decision, whose Yes is filled then. */
 .tm-send { display: grid; flex: none; place-items: center; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-sm); background-color: var(--press); color: var(--muted); transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
-.tm-send > * { grid-area: 1 / 1; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.tm-send > * { grid-area: 1 / 1; transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
 .tm-send__stop { width: 10px; height: 10px; background: currentColor; clip-path: inset(0 round 2.5px); }
 .tm-send[data-stops='false'] > .tm-send__stop,
 .tm-send[data-stops='true'] > svg { opacity: 0; transform: scale(0.7); }

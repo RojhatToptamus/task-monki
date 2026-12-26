@@ -15,7 +15,10 @@ export function useInputModality(): InputModality {
   // no focus leaves the modality alone.
   useEffect(() => {
     let keyed = false;
+    // What a key starts has no movement (foundation.css), so the root knows it before the app answers.
+    const last = (input: 'key' | 'pointer') => { document.documentElement.dataset.lastInput = input; };
     const onKeyDown = (event: KeyboardEvent) => {
+      last('key');
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       keyed = true;
       if (event.key === 'Tab') setInputModality('keyboard');
@@ -24,6 +27,7 @@ export function useInputModality(): InputModality {
       if (keyed) setInputModality('keyboard');
     };
     const onPointerDown = () => {
+      last('pointer');
       keyed = false;
       setInputModality('pointer');
     };
