@@ -98,6 +98,24 @@ it('reads the models of the chosen agent as it opens, where that agent names the
   expect(discover).toHaveBeenLastCalledWith(CLAUDE_ID);
 });
 
+it('keeps its place in the list where the models that were asked for come', async () => {
+  const claude = claudeState();
+  claude.preflight.capabilities = { ...claude.preflight.capabilities, modelCatalog: { ...claude.preflight.capabilities.modelCatalog, activation: 'EXPLICIT' } };
+  const Menu = () => {
+    const [models, setModels] = useState([makeModel('codex', 'gpt-5.5', { isDefault: true })]);
+    const discover = async () => setModels((now) => [...now, makeModel(CLAUDE_ID, 'opus', { isDefault: true }), makeModel(CLAUDE_ID, 'haiku')]);
+    return <ModelMenu agents={{ runtimes: [codexState(), claude], models, discover }} value={{ runtimeId: 'codex', model: 'gpt-5.5' }} onChange={() => undefined} />;
+  };
+  render(<Menu />);
+  await act(async () => { fireEvent.click(screen.getByRole('button')); });
+  const inClaude = () => within(screen.getByRole('group', { name: 'Claude' }));
+  const step = inClaude().getByRole('option', { name: 'Show its models' });
+  fireEvent.pointerMove(step);
+  await act(async () => { fireEvent.click(step); });
+  expect(inClaude().queryByRole('option', { name: 'Show its models' })).toBeNull();
+  expect(inClaude().getAllByRole('option').some((row) => row.dataset.active === 'true')).toBe(true);
+});
+
 it('says that an agent\'s models could not be read, and reads them again when asked', async () => {
   const discover = vi.fn(async () => { throw new Error('offline'); });
   const codex = codexState();

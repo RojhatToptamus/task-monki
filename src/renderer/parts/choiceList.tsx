@@ -117,7 +117,10 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
   ]);
   if (step) rows.push({ key: STEP, words: step.label, choose: () => setStepping(true) });
   const chosen = shown.flatMap((group) => group.choices).find((choice) => choice.chosen)?.value;
-  const at = rows.find((row) => row.key === active)?.key ?? (query ? rows[0]?.key : rows.find((row) => row.key === chosen)?.key ?? rows[0]?.key);
+  const place = useRef(0);
+  // Where the row that was under the highlight is gone, such as a step that brought more rows, the highlight stays at its place.
+  const stands = active === undefined || query ? undefined : rows[Math.min(place.current, rows.length - 1)]?.key;
+  const at = rows.find((row) => row.key === active)?.key ?? stands ?? (query ? rows[0]?.key : rows.find((row) => row.key === chosen)?.key ?? rows[0]?.key);
   const optionId = (key: string) => `${id}-${key.replace(/[^\w-]/gu, '_')}`;
   const activeId = at === undefined ? undefined : optionId(at);
 
@@ -187,6 +190,7 @@ export const ChoiceList = forwardRef<ChoiceListHandle, {
     }
   }));
   useEffect(() => { onActive?.(activeId, at); }, [activeId, at, onActive]);
+  useLayoutEffect(() => { place.current = Math.max(0, rows.findIndex((row) => row.key === at)); });
   const opened = useRef(false);
   useLayoutEffect(() => {
     const row = list.current?.querySelector<HTMLElement>('[data-active="true"]');
