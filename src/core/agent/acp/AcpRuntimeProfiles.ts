@@ -648,8 +648,8 @@ export function acpCapabilities(
       case 'on-request':
         return {
           id: 'ask-for-approval',
-          // Where the agent can also take edits without a question, that one is "Can edit".
-          label: approvalPolicies.includes('auto-accept-edits') ? 'Asks first' : 'Can edit',
+          label: 'Ask me',
+          description: 'Asks before most edits and commands.',
           sandbox: 'DANGER_FULL_ACCESS' as const,
           approvalPolicy,
           approvalsReviewer: 'user' as const,
@@ -659,7 +659,8 @@ export function acpCapabilities(
       case 'auto-accept-edits':
         return {
           id: 'auto-accept-edits',
-          label: 'Can edit',
+          label: 'Approve for me',
+          description: 'Edits in its folder pass. Asks for the rest.',
           sandbox: 'DANGER_FULL_ACCESS' as const,
           approvalPolicy,
           approvalsReviewer: 'user' as const,
@@ -670,6 +671,7 @@ export function acpCapabilities(
         return {
           id: 'full-access',
           label: 'Full access',
+          description: 'Never asks. Reaches all files and the internet.',
           sandbox: 'DANGER_FULL_ACCESS' as const,
           approvalPolicy,
           approvalsReviewer: 'user' as const,
@@ -685,13 +687,14 @@ export function acpCapabilities(
   const readOnlyPolicy = dedicatedProcessQualified
     ? configuredReadOnlyPolicy
     : undefined;
+  // From the least that it may do to the most.
   const executionPresets = [
-    ...normalExecutionPresets,
     ...(readOnlyPolicy?.kind === 'SESSION_MODE'
       ? [
           {
             id: 'native-read-only',
-            label: 'Can read',
+            label: 'Read only',
+            description: 'Reads and answers. Changes no files.',
             sandbox: 'DANGER_FULL_ACCESS' as const,
             approvalPolicy: 'NEVER',
             approvalsReviewer: 'user' as const,
@@ -699,7 +702,8 @@ export function acpCapabilities(
             networkAccess: 'REQUIRED' as const
           }
         ]
-      : [])
+      : []),
+    ...normalExecutionPresets
   ];
   const readOnlyCapability = readOnlyPolicy
     ? {

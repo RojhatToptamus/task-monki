@@ -2,7 +2,9 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, ty
 import type { AgentExecutionSettings, AgentModel } from '../../../shared/contracts';
 import { CHAT_MESSAGE_MAX_LENGTH, isAgentCommand, type ChatDelivery } from '../../../shared/chat';
 import { selectModel } from '../../model/agentExecutionSettings';
-import { accessChoices, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
+import { accessOf, withModel, type AgentCatalog, type ModelLimits } from '../../model/chat/chatAgents';
+import { settingsForExecutionPolicyPreset } from '../../model/agentPermissions';
+import { AccessMenu } from '../AccessMenu';
 import { Menu, StillChip, type MenuItem } from '../../parts/Menu';
 import { pastedTextName } from '../../model/attachmentWords';
 import { Composer, SendControl } from '../../parts/Composer';
@@ -108,7 +110,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   const hasFiles = files.items.length > 0;
   const has = Boolean(text.trim()) || hasFiles;
   const can = has && !props.held && !props.away && Boolean(host.writing) && !files.hasErrors && !files.modelError;
-  const access = catalog && props.withAccess ? accessChoices(catalog, settings) : [];
+  const access = catalog && props.withAccess ? accessOf(catalog, settings) : undefined;
   const { write } = place;
 
   useImperativeHandle(ref, () => ({
@@ -182,11 +184,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
         {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(props.limits ? { limits: props.limits } : {})}
           onChange={(choice) => props.onSettings(withModel(host.agents!, settings, choice))} {...(props.withEffort === false ? {} : { onEffort: (reasoningEffort: string) => props.onSettings({ ...settings, reasoningEffort }) })}
           {...(props.fills !== undefined ? { note: `This chat fills ${props.fills}% of the model’s context` } : {})} /> : null}
-        {access.length > 1 ? (
-          <Menu look="chip" selection="single" align="start" label={`Access: ${access.find((choice) => choice.selected)?.label ?? 'own'}`}
-            trigger={access.find((choice) => choice.selected)?.label ?? 'Own access'}
-            items={access.map((choice) => ({ id: choice.key, label: choice.label, pressed: choice.selected, onSelect: () => props.onSettings({ ...settings, ...choice.settings }) }))} />
-        ) : null}
+        {access && access.presets.length > 1 ? <AccessMenu {...access} onChange={(preset) => props.onSettings({ ...settings, ...settingsForExecutionPolicyPreset(preset) })} /> : null}
       </>}
       toolbarAction={<>
         {props.after}

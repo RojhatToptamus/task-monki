@@ -88,23 +88,19 @@ export function matchingExecutionPolicyPreset(
   );
 }
 
-/** Network access under a preset: a required preset turns it on, a disabled one off, and an optional one follows the request. */
-export function presetNetworkAccess(
-  preset: Pick<AgentExecutionPolicyPreset, 'networkAccess'> | undefined,
-  requested: boolean | undefined
-): boolean {
-  if (preset?.networkAccess === 'REQUIRED') return true;
-  if (preset?.networkAccess === 'DISABLED') return false;
-  return requested === true;
+/** What a person can choose from, with the chosen one also where it is not offered. */
+export function offeredPresets(
+  presets: readonly AgentExecutionPolicyPreset[],
+  selected: AgentExecutionPolicyPreset | undefined
+): readonly AgentExecutionPolicyPreset[] {
+  return presets.filter((preset) => preset.offered !== false || preset === selected);
 }
 
-export function settingsForExecutionPolicyPreset(
-  preset: AgentExecutionPolicyPreset,
-  options: { networkAccess?: boolean } = {}
-): AgentPermissionSettings {
+/** The settings of a preset. An agent that works without the internet asks when it needs it. */
+export function settingsForExecutionPolicyPreset(preset: AgentExecutionPolicyPreset): AgentPermissionSettings {
   return {
     sandbox: preset.sandbox,
-    networkAccess: presetNetworkAccess(preset, options.networkAccess),
+    networkAccess: preset.networkAccess === 'REQUIRED',
     approvalPolicy: preset.approvalPolicy,
     approvalsReviewer: preset.approvalsReviewer
   };

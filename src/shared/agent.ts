@@ -25,7 +25,12 @@ export interface AgentModelCatalogCapability extends AgentCapability {
 export interface AgentExecutionPolicyPreset {
   /** Runtime-owned stable ID; it is not assumed to exist on another runtime. */
   id: string;
+  /** One of the same few names for every agent, so a person reads one language (DESIGN.md §10). */
   label: string;
+  /** What it means for this agent, in one line. */
+  description: string;
+  /** Task Monki uses it itself, for a Design. A person is not offered it. */
+  offered?: false;
   sandbox: NonNullable<AgentExecutionSettings['sandbox']>;
   approvalPolicy: string;
   approvalsReviewer: AgentApprovalsReviewer;

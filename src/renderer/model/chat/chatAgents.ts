@@ -183,10 +183,10 @@ export function withModel(catalog: AgentCatalog, current: AgentExecutionSettings
   const presets = accessPresets(catalog, choice.runtimeId);
   // The access that reads the same to the person, whatever each agent calls it.
   const wanted = accessWords(catalog, current);
+  // Where the next agent has none of that name, it asks the person.
   const preset = presets.find((candidate) => candidate.label === wanted) ??
-    matchingExecutionPolicyPreset(presets, current) ??
-    presets.find((candidate) => candidate.sandbox !== 'DANGER_FULL_ACCESS' && candidate.repositoryMutation === 'ALLOW') ?? presets[0];
-  return preset ? { ...next, ...settingsForExecutionPolicyPreset(preset, { networkAccess: current.networkAccess }) } : next;
+    presets.find((candidate) => candidate.approvalPolicy === 'on-request' && candidate.approvalsReviewer === 'user') ?? presets[0];
+  return preset ? { ...next, ...settingsForExecutionPolicyPreset(preset) } : next;
 }
 
 export function effortWords(effort: string | undefined): string | undefined {
@@ -197,24 +197,13 @@ function accessPresets(catalog: Pick<AgentCatalog, 'runtimes'>, runtimeId: strin
   return catalog.runtimes.find((runtime) => runtime.preflight.runtime.id === runtimeId)?.preflight.capabilities.executionPolicy.presets ?? [];
 }
 
-export interface AccessChoice {
-  key: string;
-  label: string;
-  selected: boolean;
-  settings: AgentExecutionSettings;
-}
-
-/** What the agent may do in this chat: only what the agent offers. */
-export function accessChoices(catalog: Pick<AgentCatalog, 'runtimes'>, settings: AgentExecutionSettings): AccessChoice[] {
+/** What the agent of these settings may do, and which of it they say. */
+export function accessOf(catalog: Pick<AgentCatalog, 'runtimes'>, settings: AgentExecutionSettings): { presets: readonly AgentExecutionPolicyPreset[]; selected: AgentExecutionPolicyPreset | undefined } {
   const presets = accessPresets(catalog, settings.runtimeId ?? '');
-  const current = matchingExecutionPolicyPreset(presets, settings);
-  return presets.map((preset) => ({
-    key: preset.id, label: preset.label, selected: preset === current,
-    settings: settingsForExecutionPolicyPreset(preset, { networkAccess: settings.networkAccess })
-  }));
+  return { presets, selected: matchingExecutionPolicyPreset(presets, settings) };
 }
 
 /** The agent's words for the access of these settings; none where they match nothing that it offers. */
 export function accessWords(catalog: Pick<AgentCatalog, 'runtimes'>, settings: AgentExecutionSettings): string | undefined {
-  return matchingExecutionPolicyPreset(accessPresets(catalog, settings.runtimeId ?? ''), settings)?.label;
+  return accessOf(catalog, settings).selected?.label;
 }

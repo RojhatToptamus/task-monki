@@ -312,8 +312,8 @@ streams the whole turn into one message.
 
 ACP does not attest an OS filesystem or network sandbox for the provider
 process. Claude and OpenCode therefore expose `on-request` and `never`, which the
-app names **Can edit** and **Full access**. Grok exposes `on-request`,
-`auto-accept-edits` and `never`: **Asks first**, **Can edit** and **Full access**.
+app names **Ask me** and **Full access**. Grok also exposes `auto-accept-edits`,
+**Approve for me**. **Read only** stands first where the agent has it.
 All run with `DANGER_FULL_ACCESS`, required network, and the user as reviewer.
 These policies control only responses to permission requests the provider sends:
 `on-request` asks the user, `auto-accept-edits` chooses an exact `allow_once` only
@@ -366,7 +366,7 @@ Antigravity's own settings can turn its questions off in every mode
 (`toolPermission`, allow rules). `--cli_dir_name task-monki` gives its ACP server a
 settings folder without them, below the person's own, whose login and
 conversations it keeps. The person's deny rules are not read there either, so
-Antigravity offers `on-request` alone, as **Can edit**. It only works on tasks, on the login
+Antigravity offers `on-request` alone, as **Ask me**. It only works on tasks, on the login
 that the person made in `agy`: `agy login --status` says whether there is one, and
 Task Monki starts no sign-in. It runs with
 `AGY_CLI_DISABLE_AUTO_UPDATE`, as Grok runs with `--no-auto-update`, and Settings shows

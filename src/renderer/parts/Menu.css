@@ -19,6 +19,8 @@
 .tm-menu[data-side='top'][data-align='end'] { transform-origin: calc(100% - var(--from-x)) 100%; }
 .tm-menu[data-at='pointer'] { --presence-in: 0ms; }
 .tm-menu[data-width='wide'] { width: clamp(288px, var(--radix-popper-anchor-width, 288px), 360px); }
+/* Choices that say what they do are as wide as their longest line, so each keeps to one line. */
+.tm-menu:not([data-width]):has(.tm-menu__copy) { width: max-content; min-width: 240px; max-width: min(400px, calc(100vw - 16px)); }
 /* Under a field: as wide as it or as its longest choice, its words on the field's words, eight rows at most. */
 .tm-menu[data-width='field'] { width: max-content; min-width: var(--radix-popper-anchor-width, 120px); max-width: max(var(--radix-popper-anchor-width, 0px), 360px); }
 .tm-menu[data-width='field'] .tm-menu__scroll { max-height: calc(8 * var(--h-row-dense) + 8px); }

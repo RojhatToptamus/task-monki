@@ -1,46 +1,20 @@
 import type { AgentExecutionPolicyPreset } from '../../shared/contracts';
+import { offeredPresets } from '../model/agentPermissions';
 import { Menu } from '../parts/Menu';
 
-/**
- * What the agent may touch, as one chip in a composer toolbar: the runtime's
- * access presets, then network access where the preset leaves it to the person.
- */
-export function AccessMenu({ presets, selected, networkOn, disabled = false, onPresetChange, onNetworkChange }: {
+/** What the agent may do, as one chip among the tools of a message field: the same few names for every agent, from the least to the most. */
+export function AccessMenu({ presets, selected, disabled = false, onChange }: {
   presets: readonly AgentExecutionPolicyPreset[];
   /** The preset the settings match; none when they were saved outside the presets. */
-  selected?: AgentExecutionPolicyPreset;
-  networkOn: boolean;
+  selected: AgentExecutionPolicyPreset | undefined;
   disabled?: boolean;
-  onPresetChange(preset: AgentExecutionPolicyPreset): void;
-  onNetworkChange(on: boolean): void;
+  onChange(preset: AgentExecutionPolicyPreset): void;
 }) {
-  const networkFixed = selected?.networkAccess === 'DISABLED' || selected?.networkAccess === 'REQUIRED';
-  const summary = `${selected?.label ?? 'Own access'}${networkOn ? ', network on' : ''}`;
+  const shown = selected?.label ?? 'Own access';
   return (
-    <Menu
-      look="chip"
-      label={`Access: ${summary}`}
-      side="top"
-      align="start"
-      selection="single"
-      choices="Access"
-      disabled={disabled || presets.length === 0}
-      trigger={summary}
-      items={[
-        ...presets.map((preset) => ({
-          id: preset.id,
-          label: preset.label,
-          pressed: preset.id === selected?.id,
-          onSelect: () => onPresetChange(preset)
-        })),
-        ...(networkFixed ? [] : [{
-          id: 'network',
-          label: 'Network access',
-          on: networkOn,
-          separated: true,
-          onSelect: () => onNetworkChange(!networkOn)
-        }])
-      ]}
-    />
+    <Menu look="chip" selection="single" align="start" label={`Access: ${shown}`} trigger={shown} disabled={disabled || presets.length === 0}
+      items={offeredPresets(presets, selected).map((preset) => ({
+        id: preset.id, label: preset.label, description: preset.description, pressed: preset === selected, onSelect: () => onChange(preset)
+      }))} />
   );
 }
