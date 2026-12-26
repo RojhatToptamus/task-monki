@@ -37,26 +37,26 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .danger-button { background: var(--blocked-bg); color: var(--blocked-ink); }
 .danger-button:not(:disabled):hover { background-color: var(--blocked-bg-hover); }
 .ghost-button { background: none; color: var(--text-soft); }
-.ghost-button:is(:hover, [aria-pressed='true'], [aria-expanded='true']):not(:disabled, [aria-disabled='true']) { background-color: var(--hover); color: var(--text); }
-.ghost-button[aria-pressed='true'] { background-color: var(--sel); }
+.ghost-button:is(:hover, [aria-expanded='true']):not(:disabled, [aria-disabled='true']) { background-color: var(--hover); color: var(--text); }
+.ghost-button[aria-pressed='true']:not(:disabled, [aria-disabled='true']) { background-color: var(--sel); color: var(--text); }
 .ghost-button:is(:disabled, [aria-disabled='true']) { color: var(--text-disabled); }
 /* Inside a notice every step takes the notice's ink, which is solved against its tint. */
 .tm-notice .ghost-button { color: inherit; }
 
 /* Every button settles by a fraction on press and returns on release, or holds it while its step
    runs (DESIGN.md 6.5, 12). Fill and ink move with it, its size never does. */
-:where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn, .tm-chip, .segmented__btn) { transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+:where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn, .tm-chip, .segmented__btn) { transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
 :where(.primary-button, .outline-button, .danger-button, .ghost-button, .tm-iconbtn):is(:not(:disabled):active, [aria-busy='true']) { transform: scale(0.97); }
 
-.p-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: var(--p-control); padding: 0 12px; border-radius: var(--r-sm); font-size: var(--t-label); font-weight: var(--p-step-weight); white-space: nowrap; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.p-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: var(--p-control); padding: 0 12px; border-radius: var(--r-sm); font-size: var(--t-label); font-weight: var(--p-step-weight); white-space: nowrap; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out); }
 .p-button { margin-block: var(--p-step-block, 0px); }
 .p-button[data-look='plain']:last-child { margin-inline-end: calc(-1 * var(--p-hang) * var(--p-step-hang)); }
 .p-button[data-look='plain'] { background-color: var(--p-step); box-shadow: var(--p-step-shadow); color: var(--p-step-ink); }
-.p-button[data-look='plain']:is(:hover, [aria-expanded='true']) { background-color: var(--p-step-hover); color: var(--p-step-ink-hover, var(--text)); }
+.p-button[data-look='plain']:is(:hover, [aria-expanded='true']):not(:disabled, [aria-disabled='true']) { background-color: var(--p-step-hover); color: var(--p-step-ink-hover, var(--text)); }
 .p-button[data-look='main'] { background-color: var(--primary); color: var(--on-primary); }
 .p-button[data-look='main']:hover { background-color: var(--primary-hover); }
 .p-button[data-look='danger'] { background-color: var(--blocked-bg); color: var(--blocked-ink); }
-.p-button[data-look='danger']:hover { background-color: var(--blocked-bg-hover); }
+.p-button[data-look='danger']:not(:disabled, [aria-disabled='true']):hover { background-color: var(--blocked-bg-hover); }
 .p-button:active { background-image: linear-gradient(var(--press), var(--press)); }
 .p-button[data-look='main']:active { background-color: var(--primary-press); background-image: none; }
 .p-button:is(:not(:disabled, [aria-disabled='true']):active, [aria-busy='true']) { transform: scale(0.97); }

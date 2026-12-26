@@ -75,7 +75,7 @@
   margin-left: 6px;
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
+  transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-small) var(--ease-out);
 }
 
 .tm-titlebar__task > :not(.tm-titlebar__title) {
@@ -235,11 +235,6 @@
   background: transparent;
   color: var(--muted);
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
-}
-
-.tm-rail__item:hover {
-  background-color: var(--hover);
-  color: var(--text);
 }
 
 /* What waits lies in the Inbox's tray. */
@@ -673,10 +668,6 @@
   content: '';
 }
 
-.tm-inbox-row:hover {
-  background-color: var(--hover);
-}
-
 .tm-inbox-row__hit {
   position: absolute;
   inset: 0;
@@ -915,11 +906,6 @@
   font-size: var(--t-body);
   text-align: left;
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
-}
-
-.tm-settings__nav-item:hover {
-  background-color: var(--hover);
-  color: var(--text);
 }
 
 .tm-settings__nav-item--active,

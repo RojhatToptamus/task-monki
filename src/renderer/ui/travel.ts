@@ -2,7 +2,7 @@ import { cubicBezier, parseCubicBezier, parseDuration, prefersReducedMotion } fr
 
 /**
  * The one travel that moves code (DESIGN.md §12): the scroller eases to its
- * target on `--motion-move` and `--ease-in-out`, read from the tokens. A target
+ * target on `--motion-travel` and `--ease-in-out`, read from the tokens. A target
  * more than a viewport away is jumped to from one viewport short of it, so every
  * travel is short. A new travel takes over from wherever the last one is; a held
  * key repeating, and reduced motion, arrive at once. Wheel, touch, a press or a
@@ -72,7 +72,7 @@ export function travel(scroller: HTMLElement, target: number | Element | (() => 
     to,
     viewport: scroller.clientHeight,
     max: scroller.scrollHeight - scroller.clientHeight,
-    duration: curve ? parseDuration(style.getPropertyValue('--motion-move')) ?? 0 : 0,
+    duration: curve ? parseDuration(style.getPropertyValue('--motion-travel')) ?? 0 : 0,
     instant: instant || prefersReducedMotion()
   });
   const ease = curve ? cubicBezier(...curve) : (progress: number) => progress;

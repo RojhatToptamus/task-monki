@@ -1454,10 +1454,6 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   text-align: left;
 }
 
-.tm-prrecord__toggle:hover {
-  background-color: var(--hover);
-}
-
 .tm-prrecord__idle {
   flex: 0 0 auto;
   color: var(--faint);
@@ -1590,11 +1586,6 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   text-align: left;
 }
 
-.tm-prstep__comment:hover {
-  background-color: var(--hover);
-  color: var(--text);
-}
-
 .tm-prstep__comment > svg {
   flex: 0 0 auto;
   color: var(--muted);
@@ -1665,10 +1656,6 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   color: var(--text);
   font-size: var(--t-help);
   text-align: left;
-}
-
-.tm-prstep__checktoggle:hover {
-  background-color: var(--hover);
 }
 
 .tm-prstep__checktoggle > svg {

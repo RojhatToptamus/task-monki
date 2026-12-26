@@ -3,7 +3,9 @@
 .tm-select[data-size='sm'] { height: var(--h-toolbar); padding-inline: 10px 8px; }
 .tm-select[data-fills] { display: flex; width: 100%; }
 .tm-select[data-empty] { color: var(--muted); }
-.tm-select > svg { flex: none; margin-left: auto; color: var(--muted); }
+.tm-select > svg { flex: none; margin-left: auto; color: var(--muted); transition: color var(--motion-fast) var(--ease-out); }
+.tm-select:not(:disabled):is(:hover, [aria-expanded='true']) > svg { color: var(--text); }
+.tm-select:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 .tm-select__value { display: grid; min-width: 0; font-variant-numeric: tabular-nums; }
 .tm-select__note { text-align: start; }
 .tm-select__value > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }

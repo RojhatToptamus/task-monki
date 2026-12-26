@@ -58,7 +58,7 @@ describe('travel', () => {
     clock = 0;
     reducedMotion = false;
     frames = new Map();
-    const tokens: Record<string, string> = { '--motion-move': ' 200ms', '--ease-in-out': ' cubic-bezier(0.77, 0, 0.175, 1)', '--review-sticky-top': '36px' };
+    const tokens: Record<string, string> = { '--motion-travel': ' 200ms', '--ease-in-out': ' cubic-bezier(0.77, 0, 0.175, 1)', '--review-sticky-top': '36px' };
     vi.stubGlobal('window', { matchMedia: () => ({ matches: reducedMotion }) });
     vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name: string) => tokens[name] ?? '' }));
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(nextFrame, callback); return nextFrame++; });

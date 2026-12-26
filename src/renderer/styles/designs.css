@@ -136,10 +136,6 @@
   color: var(--text-soft);
 }
 
-.tm-design-reference-add > button:hover:not(:disabled) {
-  background-color: var(--hover);
-}
-
 .tm-design-reference-add > button strong {
   color: var(--text);
   font-size: var(--t-help);
@@ -174,10 +170,6 @@
   padding: 8px;
   border-radius: var(--r-xs);
   transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.tm-design-reference-row:hover {
-  background-color: var(--hover);
 }
 
 .tm-design-reference-row > label,
@@ -355,11 +347,6 @@
   color: var(--muted);
   font-size: var(--t-meta);
   font-variant-numeric: tabular-nums;
-}
-
-.tm-design-canvas__versions button:hover:not(:disabled) {
-  background-color: var(--hover);
-  color: var(--text-soft);
 }
 
 .tm-design-canvas__versions [aria-current='true'] {

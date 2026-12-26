@@ -133,7 +133,7 @@
 /* Surfaces enter and leave (DESIGN.md §12) through one mechanism, `presence.tsx`.
    A surface enters by transition from its starting style, so reopening it
    halfway turns it back from where it is, and leaves on data-state='closed',
-   over --motion-fast and out of the pointer's way, before it is removed. Each
+   over --motion-leave and out of the pointer's way, before it is removed. Each
    names its entrance: --presence-in, --presence-ease, --presence-from, and
    --presence-to where it leaves another way. A surface with none fades over
    --motion-standard, as a scrim and a modal's dimmed app do. */
@@ -148,25 +148,24 @@
 [data-presence][data-state='closed'] {
   opacity: 0;
   transform: var(--presence-to, var(--presence-from, none));
-  transition-duration: var(--motion-fast);
+  transition-duration: var(--motion-leave);
   transition-timing-function: var(--ease-out);
   pointer-events: none;
 }
-/* Menus, popovers and pickers grow from their trigger. */
-:is( .tm-review-sheet) { --presence-from: scale(0.96); }
 /* The floating side panel slides in from its edge. Docked, the page makes room
    at once and only the panel's content fades, on the sheet that stays. */
 .tm-side-sheet--floating { --presence-in: var(--motion-slow); --presence-ease: var(--ease-drawer); --presence-from: translateX(8%); }
 .tm-side-sheet[data-presence]:not(.tm-side-sheet--floating) { opacity: 1; transform: none; transition: none; }
 .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation { transition: opacity var(--motion-standard) var(--ease-out); }
 @starting-style { .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation { opacity: 0; } }
-.tm-side-sheet[data-state='closed'] .tm-side-conversation { opacity: 0; transition-duration: var(--motion-fast); }
+.tm-side-sheet[data-state='closed']:not(.tm-side-sheet--floating) .tm-side-conversation { opacity: 0; transition-duration: var(--motion-leave); }
 /* The toast rises in and leaves downward. */
 .tm-notifier__item { --presence-in: var(--motion-toast); --presence-from: translateY(8px); --presence-to: translateY(4px); }
 @media (prefers-reduced-motion: reduce) {
-  /* Movement collapses; an entering surface still fades, so its arrival shows. It leaves at once. */
+  /* Movement goes; a surface still fades as it comes and leaves. */
   [data-presence],
-  .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation { transition: opacity var(--motion-fast) var(--ease-out) !important; }
+  .tm-dialog { transform: none !important; }
+  :root:not([data-last-input='key']) :is([data-presence], .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation) { transition: opacity var(--motion-fast) var(--ease-out) !important; }
 }
 
 /* A page that scrolls keeps room for its scrollbar inside the gutter, so what it holds ends on the
@@ -188,4 +187,4 @@
 :is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-card__fact, .tm-card__pr, .tm-prrecord__identity, .tm-prrecord__check, .tm-prstep__checktoggle, .tm-prstep__comment, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label, .tm-application-secrets__empty) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
 /* A small sign takes the place of a full one, so the words after either start on one line. */
 :is(.tm-disclosure > summary, .tm-review__index-file) > svg.tm-icon[width='13']:first-child { margin-inline-end: 3px; }
-:is(.tm-row, .tm-settings__steps, .tm-menu__row) > svg.tm-icon:last-child { translate: var(--air); }
+:is(.tm-row, .tm-settings__steps, .tm-menu__row, .tm-chats__archive) > svg.tm-icon:last-child { translate: var(--air); }

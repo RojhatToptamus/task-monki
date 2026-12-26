@@ -205,12 +205,11 @@ function StageLine({ model, stage, count, block }: { model: ReviewModel; stage: 
 
 /**
  * A stage's code: its shown files, then the rest behind one row that opens them
- * as folded files. What the press opens fades in once; open before, it is still.
+ * as folded files.
  */
 function GuideStageFiles({ scope, stage }: { scope: GuideScope; stage: GuideStage }) {
   const { model } = scope;
   const open = model.guide.openGroups.has(stage.section);
-  const [entering, setEntering] = useState(false);
   return (
     <>
       {stage.shown.map((fileId) => <GuideFileUnit key={fileId} scope={scope} fileId={fileId} />)}
@@ -220,17 +219,13 @@ function GuideStageFiles({ scope, stage }: { scope: GuideScope; stage: GuideStag
             type="button"
             className="tm-review-guide__more-files"
             aria-expanded={open}
-            onClick={() => {
-              setEntering(!open);
-              model.actions.toggleStageFiles(stage.section);
-            }}
+            onClick={() => model.actions.toggleStageFiles(stage.section)}
           >
             <DisclosureChevron />
             <span>{pluralize(stage.folded.length, 'more file')}</span>
           </button>
           {open ? (
-            <div className="tm-review-guide__group" data-entering={entering ? '' : undefined}
-              onAnimationEnd={(event) => { if (event.target === event.currentTarget) setEntering(false); }}>
+            <div className="tm-review-guide__group">
               {stage.folded.map((fileId) => <GuideFileUnit key={fileId} scope={scope} fileId={fileId} />)}
             </div>
           ) : null}
@@ -252,24 +247,19 @@ export function GuideFileUnit({ scope, fileId }: { scope: GuideScope; fileId: st
   const entry = entries.get(fileId);
   const guideFile: GuideFile | undefined = model.guide.model?.files.get(fileId)?.file;
   const moreOpen = model.guide.openMore.has(fileId);
-  // The rest fades in once, as it is opened; rendered again later, as the view comes back to it, it is still.
-  const [entering, setEntering] = useState(false);
   const segments = useMemo(() => (guideFile?.shown
-    ? [...guideFile.runs.map((run) => segmentOf(run)), ...(moreOpen ? guideFile.rest.map((run) => segmentOf(run, entering ? () => setEntering(false) : undefined)) : [])]
-    : undefined), [entering, guideFile, moreOpen]);
+    ? [...guideFile.runs.map((run) => segmentOf(run)), ...(moreOpen ? guideFile.rest.map((run) => segmentOf(run)) : [])]
+    : undefined), [guideFile, moreOpen]);
   const more = useMemo(() => (guideFile?.shown && guideFile.more && !moreOpen ? {
     label: guideFile.more,
-    onOpen: () => {
-      setEntering(true);
-      actions.openMoreChanges(fileId);
-    }
+    onOpen: () => actions.openMoreChanges(fileId)
   } : undefined), [actions, fileId, guideFile, moreOpen]);
   if (!entry) return null;
   return <ReviewFileUnit {...fileUnitProps(model, entry)} plain={entry.file.status === 'added'} segments={segments} more={more} />;
 }
 
-function segmentOf(run: GuideRun, entered?: () => void): ReviewFileSegment {
-  return { blockId: run.blockId, start: run.start, end: run.end, caption: <GuideRunLabel label={run.label} />, entered };
+function segmentOf(run: GuideRun): ReviewFileSegment {
+  return { blockId: run.blockId, start: run.start, end: run.end, caption: <GuideRunLabel label={run.label} /> };
 }
 
 function pathParts(file: DiffFile): { folder: string; name: string } {

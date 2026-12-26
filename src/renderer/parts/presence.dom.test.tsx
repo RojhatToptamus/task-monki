@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../ui/AppProviders';
 import { ConfirmDialog } from './Dialog';
 import { useNotify } from '../ui/NotifyContext';
+import { useInputModality } from '../ui/useInputModality';
 import { Presence } from './presence';
 import { pieces } from './piece';
 
@@ -26,10 +28,10 @@ function exitEnds(element: Element) {
 }
 
 describe('a surface that leaves', () => {
-  beforeEach(() => document.documentElement.style.setProperty('--motion-fast', '120ms'));
+  beforeEach(() => document.documentElement.style.setProperty('--motion-leave', '120ms'));
   afterEach(() => {
     vi.useRealTimers();
-    document.documentElement.style.removeProperty('--motion-fast');
+    document.documentElement.style.removeProperty('--motion-leave');
   });
 
   // Catches a modal that vanishes at once, one that stays mounted after its exit, or focus lost with it.
@@ -65,6 +67,26 @@ describe('a surface that leaves', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     act(() => vi.advanceTimersByTime(120));
     expect(dialog.isConnected).toBe(false);
+  });
+
+  // Catches a surface that keeps a person waiting who works from the keyboard.
+  it('goes at once when a key closes it, and takes its time again for the pointer', () => {
+    document.documentElement.style.removeProperty('--motion-leave');
+    const tokens = document.createElement('style');
+    const rule = /:root\[data-last-input='key'\] \{[^}]*\}/.exec(readFileSync('src/renderer/styles/foundation.css', 'utf8'))![0];
+    tokens.textContent = `:root { --motion-leave: 120ms; } ${rule}`;
+    document.head.append(tokens);
+    const Keyed = () => { useInputModality(); return <Page />; };
+    render(<Keyed />);
+    const open = () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })); return layer(); };
+    const byKey = open();
+    fireEvent.keyDown(byKey.querySelector('button')!, { key: 'Escape' });
+    expect(byKey.isConnected).toBe(false);
+    const byPointer = open();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(byPointer.isConnected).toBe(true);
+    tokens.remove();
   });
 });
 

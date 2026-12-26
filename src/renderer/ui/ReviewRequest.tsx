@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, type RefObject } from 'react';
 import { Icon } from '../parts/Icon';
 import type { ReviewComment } from '../../shared/contracts';
 import { formatFindingLocation } from '../model/findings';
@@ -183,6 +183,12 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
   const platformName = platform ? remoteProviderName(platform.provider) : '';
   const instruction = request?.instruction() ?? '';
   const verb = requestVerb(plan, comments);
+  // It grows from the summary that opened it.
+  useLayoutEffect(() => {
+    const from = summaryRef.current?.getBoundingClientRect();
+    const sheet = sheetRef.current;
+    if (from && sheet) sheet.style.transformOrigin = `${from.left + from.width / 2 - sheet.getBoundingClientRect().right + sheet.offsetWidth}px 100%`;
+  }, [summaryRef]);
 
   // Escape and a click outside close the sheet; the summary toggles it itself.
   useEffect(() => {

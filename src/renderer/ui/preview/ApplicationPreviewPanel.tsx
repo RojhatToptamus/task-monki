@@ -27,6 +27,7 @@ import { Chip } from '../../parts/State';
 import { ApplicationActivity } from './ApplicationActivity';
 import { ApplicationConfiguration, type ConfigurationView, type PreviewEditorDraft } from './ApplicationConfiguration';
 import { ApplicationLogs } from './ApplicationLogs';
+import { ChatAsk, ChatAskSteps } from '../chat/ChatAsk';
 import { SideChat } from '../chat/SideChat';
 import { FloatingPane } from '../../parts/Pane';
 import { Presence } from '../../parts/presence';
@@ -682,19 +683,18 @@ export function ApplicationPreviewPanel({
       docked={host.docked}
       focusToken={host.autoFocus ? 1 : 0}
       above={proposal ? (
-        <div className="tm-preview-agent__proposal" role="status">
-          <strong>{proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`}</strong>
-          {proposalSummary(proposal.yaml) ? <span>{proposalSummary(proposal.yaml)}</span> : null}
-          <div className="tm-preview-agent__proposal-actions">
-            <button type="button" className="ghost-button button--sm" onClick={() => {
+        <ChatAsk role="status" title={proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`}>
+          {proposalSummary(proposal.yaml) ? <p className="tm-chat-request__line">{proposalSummary(proposal.yaml)}</p> : null}
+          <ChatAskSteps>
+            <button type="button" className="outline-button button--sm" onClick={() => {
               showConfiguration('Changes');
               // Floating over the Preview, the panel steps aside for the review.
               if (!host.docked) closeAgent();
             }}>View changes</button>
             <Tooltip label={agentWorking ? 'Wait for the agent to finish before saving.' : undefined}><button type="button" className="primary-button button--sm" disabled={busy || !draft || draft.draftId !== proposal.id || agentWorking}
               onClick={actions['save-and-review']}>Save and review</button></Tooltip>
-          </div>
-        </div>
+          </ChatAskSteps>
+        </ChatAsk>
       ) : undefined}
     />
   ) : null;

@@ -1,4 +1,4 @@
-.p-sidelist { --p-row: var(--h-control); --p-row-inset: 10px; --p-row-line: 0px; --p-control: var(--h-compact); display: flex; flex: 0 0 212px; flex-direction: column; gap: 12px; min-width: 0; padding: 20px 12px 20px calc(var(--tm-gutter) - 10px); overflow-y: auto; scrollbar-width: none; background-color: var(--panel); }
+.p-sidelist { --p-row: var(--h-control); --p-row-inset: 10px; --p-row-line: 0px; --p-row-gap: 2px; --p-control: var(--h-compact); display: flex; flex: 0 0 212px; flex-direction: column; gap: 12px; min-width: 0; padding: 20px 12px 20px calc(var(--tm-gutter) - 10px); overflow-y: auto; scrollbar-width: none; background-color: var(--panel); }
 /* The first thing in it stands on the line of the page: the words of a title, or the ground of a search. */
 .p-sidelist:not(:has(> .p-sidelist__title)) { padding-left: var(--tm-gutter); }
 .p-sidelist__title { margin: 0; padding: 0 10px; color: var(--text); font: var(--w-title) var(--t-title)/var(--lh-title) var(--font-ui); letter-spacing: -0.02em; }

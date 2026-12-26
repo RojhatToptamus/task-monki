@@ -148,8 +148,8 @@ export const LADDER = {
  * field, a pointed row and a chosen row differ from the sheet, a card and a menu alike, and none of them
  * is ever a hole in a lighter plane. */
 export const ALPHA = {
-  dark: { hover: 0.045, press: 0.08, fieldDisabled: 0.025, field: 0.05, fieldHover: 0.08, fieldFocus: 0.08, sel: 0.09, control: 0.08, controlHover: 0.115 },
-  light: { hover: 0.035, press: 0.07, fieldDisabled: 0.032, field: 0.042, fieldHover: 0.065, fieldFocus: 0.03, sel: 0.052 }
+  dark: { hover: 0.045, press: 0.1, fieldDisabled: 0.025, field: 0.05, fieldHover: 0.08, fieldFocus: 0.08, sel: 0.09, control: 0.08, controlHover: 0.115 },
+  light: { hover: 0.035, press: 0.085, fieldDisabled: 0.032, field: 0.042, fieldHover: 0.065, fieldFocus: 0.03, sel: 0.075 }
 };
 
 /* The keyboard focus halo is the one loud state (DESIGN §7.5) and a non-text
@@ -750,7 +750,8 @@ export function measureVariant(tokens) {
   ) && L('--surface') - L('--ground') >= 2 && L('--card') - L('--surface') >= 2
     && L('--reference') - L('--surface') >= 1 && L('--card') - L('--reference') >= 1;
   const separated =
-    Math.abs(L('--field') - L('--surface')) >= 2.5 && Math.abs(L('--field', '--card') - L('--card')) >= 2.5;
+    Math.abs(L('--field') - L('--surface')) >= 2.5 && Math.abs(L('--field', '--card') - L('--card')) >= 2.5
+    && ['--panel', '--card'].every((host) => Math.abs(L('--sel', host) - L('--hover', host)) >= 2.5);
   const steps = {
     'field vs surface': L('--field') - L('--surface'),
     'card vs surface': L('--card') - L('--surface'),

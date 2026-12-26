@@ -31,8 +31,6 @@ export interface ReviewFileSegment {
   end: string;
   /** What the run is, above it, such as a walkthrough's caption. */
   caption?: ReactNode;
-  /** The person just opened it: it fades in, and this runs once the fade has run, so it fades only then. */
-  entered?(): void;
 }
 
 interface ReviewFileUnitProps {
@@ -216,8 +214,7 @@ export const ReviewFileUnit = memo(function ReviewFileUnit(props: ReviewFileUnit
               {props.segments ? props.segments.map((segment) => {
                 const block = file.blocks.find((candidate) => candidate.id === segment.blockId);
                 return block ? (
-                  <div key={`${segment.blockId}:${segment.start}`} className="tm-review-block" data-entering={segment.entered ? '' : undefined}
-                    onAnimationEnd={segment.entered && ((event) => { if (event.target === event.currentTarget) segment.entered?.(); })}>
+                  <div key={`${segment.blockId}:${segment.start}`} className="tm-review-block">
                     {segment.caption}
                     {blockRows(block, segment)}
                   </div>

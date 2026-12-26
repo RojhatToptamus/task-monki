@@ -13,7 +13,7 @@
 .tm-dialog[data-width='find'] .tm-menu__words { flex: 1 1 auto; }
 .tm-dialog[data-width='find'] .tm-menu__note { flex: none; max-width: 45%; }
 @starting-style { .tm-dialog { transform: scale(0.97); } }
-.tm-modal[data-state='closed'] > .tm-dialog { transform: scale(0.97); transition-duration: var(--motion-fast); }
+.tm-modal[data-state='closed'] > .tm-dialog { transform: scale(0.97); transition-duration: var(--motion-leave); }
 /* A form inside the panel, where the panel itself is none. */
 .tm-dialog > form { display: contents; }
 .tm-dialog__head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 24px 0; }
