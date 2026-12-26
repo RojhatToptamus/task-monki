@@ -228,7 +228,7 @@ the desktop app built from this branch, with a fresh `--user-data-dir`, on a
 disposable testing repository with real tasks and real agent runs. Never use your
 own profile, and never run agents in this repository.
 Exercise every affected state, both modes, the minimum and a wide window, at
-the app's default 125% zoom, and measure computed sizes with
+the app's smallest default zoom, 125%, and measure computed sizes with
 `tools/design-audit.js`. Passing tests
 and screenshots do not establish interaction quality. Report what ran, what was
 seeded or simulated, and what remains unverified.

@@ -158,7 +158,7 @@ surface beside it is built at this table, not at the mock.
   while there is room. When there is not, the list closes first, and the column
   gets narrower last. The list of chats is 248px wide until the person drags it,
   between 200px and 420px.
-- **Check against the neighbour.** At the app's default zoom (125%), beside
+- **Check against the neighbour.** At the smallest default zoom (125%), beside
   the closest shipped element, a new one must not read bigger, heavier or
   louder.
 
@@ -934,7 +934,8 @@ These are settled. Use the value, don't re-derive it.
 
 | | |
 |---|---|
-| Titlebar | 44 tall (`TITLEBAR_HEIGHT`), shares the ground with the rail |
+| Zoom at the first start | 1.25, 1.5, 1.8 or 2.16: the step at which a full window shows about 1440 × 810 of the layout, so 1.25 on a laptop and 1.8 on a 2560 × 1440 screen. The window opens at 1152 × 720 and never goes below 880 × 576, both of the layout |
+| Titlebar | 44 tall (`TITLEBAR_HEIGHT`), shares the ground with the rail; on macOS the window buttons stand on the center line of its signs and in the middle of the rail |
 | Rail | 56 wide, icon-only, permanent; 36px items |
 | Content sheet | inset 8px from the window's right and bottom edges, `--r-md` |
 | Secondary list column | 268 default, resizable 220–360 |
@@ -1564,7 +1565,7 @@ was checked.
 3. **Both modes**, in Graphite and in one warm theme.
 4. **Two windows**: the minimum, 1100 × 720 (880 × 576 CSS px at the default
    zoom), and a wide one, each with and without a docked side panel.
-5. **At the default zoom, 125%, beside the closest shipped surface.** If the
+5. **At the smallest default zoom, 125%, beside the closest shipped surface.** If the
    new one reads bigger, heavier, busier or wordier, fix it.
 6. **Measured.** Read the computed height, font size, family, weight,
    line-height, radius and icon box of each new element and compare them with

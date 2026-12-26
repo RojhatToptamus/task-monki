@@ -198,10 +198,10 @@ export function App({ platform }: { platform: Platform }) {
     applyThemeToRoot(document.documentElement, previewThemePreset ?? resolveThemePreset(appearance.themePreset), appearance.theme);
   }, [appearance, previewThemePreset]);
 
-  // The window's own chrome follows the page's size (macOS keeps its traffic lights in the title bar).
+  // The window's own controls and its smallest size follow the page's zoom, which every change of size can bring.
   const shell = platform.window;
   useEffect(() => {
-    if (shell?.windowChromePlatform !== 'macos') return;
+    if (!shell) return;
     let pendingFrame: number | undefined;
     const syncWindowChrome = () => {
       if (pendingFrame !== undefined) window.cancelAnimationFrame(pendingFrame);
