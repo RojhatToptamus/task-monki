@@ -15,7 +15,7 @@ import { OPENCODE_CONFIG } from './AcpOpenCodeLaunch';
 import { AcpRuntimeAdapter } from './AcpRuntimeAdapter';
 import programs from '../../programs/programs.json';
 import { OPENCODE_ACP_PROFILE } from './AcpRuntimeProfiles';
-import { sendTurn } from '../../../testSupport/chatTurn';
+import { sendTurn, settledMessage } from '../../../testSupport/chatTurn';
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -36,6 +36,7 @@ const SETTINGS: AgentExecutionSettings = {
 
 interface LogEntry {
   event: string;
+  method?: string;
   mode?: string;
   model?: string;
   effort?: string;
@@ -47,9 +48,10 @@ interface LogEntry {
 /**
  * The app's OpenCode over a stand-in for its program, which answers its version and its help and is the
  * deterministic agent as `opencode acp`. `on`: where the program is, the person's own on their PATH, or the
- * app's download beside an own one that updated itself to another protocol.
+ * app's download beside an own one that updated itself to another protocol. `startMs`: how long it sets itself up
+ * before it reads anything, as OpenCode does in a new home.
  */
-async function openCodeHost(on: 'PATH' | 'DOWNLOAD' = 'PATH') {
+async function openCodeHost(on: 'PATH' | 'DOWNLOAD' = 'PATH', { startMs = 0 } = {}) {
   let downloaded = false;
   const environment = await deterministicAcpEnvironment();
   const { root } = environment;
@@ -60,7 +62,9 @@ const said = process.argv.slice(2).join(' ');
 if (said === '--version') console.log('opencode v${version}');
 else if (said === 'acp --help') console.log('DESCRIPTION\\n  Start an Agent Client Protocol server\\n\\nUSAGE\\n  opencode acp [flags]');
 else { ${acp} }`);
-  const executable = await program('bin', programs.opencode.version, `require(${JSON.stringify(environment.providerScriptPath)});`);
+  const executable = await program('bin', programs.opencode.version, `
+  require('node:fs').appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ event: 'launched', pid: process.pid }) + '\\n');
+  setTimeout(() => require(${JSON.stringify(environment.providerScriptPath)}), ${startMs});`);
   const own = on === 'PATH' ? executable : await program('own', '99.0.0', `
   require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
     const { id, method } = JSON.parse(line);
@@ -203,6 +207,22 @@ describe('OpenCode through its ACP server', () => {
     const readsProject = (pid: number | undefined) => started.find((entry) => entry.pid === pid)?.readsProject;
     expect(log.filter((entry) => entry.event === 'turn').map((entry) => readsProject(entry.pid))).toEqual([true, true, false]);
   }, 90_000);
+
+  // In a new home, OpenCode sets itself up at its first start. Where two do so at once, one ends and never answers.
+  it('starts its two processes one after the other, whatever a person asks for at once', async () => {
+    const host = await openCodeHost('PATH', { startMs: 700 });
+    const { service, adapter } = await host.open();
+    const task = await host.createTask(service, 'Work.');
+    const id = randomUUID();
+    const [, , talk] = await Promise.all([
+      adapter.discoverModels(),
+      service.sendChatMessage({ taskId: task.id, id: randomUUID(), text: '[agent-test:answer] Work.' }),
+      service.startTalk({ repositoryId: task.repositoryId, id, text: '[agent-test:answer] What is here?', settings: SETTINGS })
+    ]);
+    expect((await settledMessage(service, talk.taskId, id)).state).toBe('READ');
+    const starts = (await host.log()).filter((entry) => entry.event === 'launched' || (entry.event === 'received' && entry.method === 'initialize'));
+    expect(starts.map((entry) => entry.event)).toEqual(['launched', 'received', 'launched', 'received']);
+  }, 60_000);
 
   it('stops a turn that waits for the person, and offers no choice that OpenCode would remember', async () => {
     const host = await openCodeHost();
