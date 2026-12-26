@@ -13,7 +13,8 @@
 .p-button:where([data-look='plain']:first-child) { margin-inline-start: calc(-1 * var(--p-hang-start) * var(--p-step-hang) - var(--p-step-in, 0px)); }
 .p-button[data-look='plain'] { background-color: var(--p-step); box-shadow: var(--p-step-shadow); color: var(--p-step-ink); }
 .p-button[data-look='plain']:is(:hover, [aria-expanded='true']):not(:disabled, [aria-disabled='true']) { background-color: var(--p-step-hover); color: var(--p-step-ink-hover, var(--text)); }
-.p-button.p-button[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
+/* The chosen one keeps its ground under the pointer. */
+.p-button[data-look][aria-pressed='true']:not(:disabled, [aria-disabled='true']) { background-color: var(--sel); color: var(--text); }
 .p-button[data-look='main'] { background-color: var(--primary); color: var(--on-primary); }
 .p-button[data-look='main']:hover:not(:disabled, [aria-disabled='true']) { background-color: var(--primary-hover); }
 .p-button[data-look='danger'] { background-color: var(--blocked-bg); color: var(--blocked-ink); }

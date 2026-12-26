@@ -294,7 +294,7 @@ No state changes a size, a border or a place.
 
 | State | How it looks |
 |---|---|
-| pointed at | The ground comes by one step, and the ink goes to full. In a list both come and go at once. Words in a line answer with their ink alone. A field of many lines does not answer. |
+| pointed at | The ground comes by one step, and the ink goes to full. In a list both come and go at once. Words in a line answer with their ink alone. A chosen thing keeps its ground. A field of many lines does not answer. |
 | in focus, by any way | A field gets `--field-focus` and the neutral rim `--field-edge-focus`, never a hue. |
 | in focus, by the keys | The 3px halo `--focus-halo` is added to the shadow that the thing has. In a list that clips, it lies inside (`--focus-halo-inset`). A press of the pointer never shows it. The mark stands on the document's root, so a menu and a toast have it too. |
 | pressed | `--press` over the ground that it has. |
