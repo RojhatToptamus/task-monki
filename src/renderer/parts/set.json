@@ -1,5 +1,5 @@
 {
-  "Space": ["Window", "Page", "Pane", "SideList", "Columns", "Stack", "Line"],
+  "Space": ["Window", "Page", "Pane", "SideList", "Columns", "Stack", "Line", "Thread"],
   "Words": ["Text", "Link", "LongText", "Quote", "Prose", "Code", "Diff", "Frame"],
   "Controls": ["Button", "IconButton", "Field", "TextField", "SearchField", "Select", "Menu", "Checkbox", "Switch", "Segmented", "Swatches", "Tabs", "Composer", "Attachment"],
   "States": ["Icon", "Avatar", "Mark", "State", "Notice", "Empty", "Skeleton"],

@@ -83,6 +83,7 @@ Where a person can go, from edge to edge beside a page: a name, a search or step
 
 | Property | Value | |
 | --- | --- | --- |
+| `ref` | `Ref<HTMLElement>` |  |
 | `label *` | `string` |  |
 | `title` | `string` |  |
 | `head` | `ReactNode` |  |
@@ -91,9 +92,10 @@ Where a person can go, from edge to edge beside a page: a name, a search or step
 | `wide` | `boolean` |  |
 | `busy` | `boolean \| undefined` | The places are still read. |
 | `panel` | `string` | The id of its places, for the switch in its head. |
+| `on` | `Pick<HTMLAttributes<HTMLElement>, 'onKeyDown' \| 'onPointerEnter' \| 'onPointerLeave' \| 'onFocus' \| 'onBlur'>` | What the whole list answers to. |
 | `children *` | `ReactNode` |  |
 
-Also here: `SideGroup`.
+Also here: `SideGroup`, `DockedList`, `FloatingList`, `ListBar`.
 
 ### Columns
 
@@ -142,6 +144,27 @@ Things side by side, and at the end of the line what belongs there. With `wraps`
 
 Also here: `FactLine`.
 
+### Thread
+
+What was said, from the first words to the newest, in one column that scrolls, and at its foot what waits, what is asked and the field. Out of sight of its end it offers the way back. One that `starts` has nothing said yet: its foot stands in the middle.
+
+| Property | Value | |
+| --- | --- | --- |
+| `label` | `string` |  |
+| `scroller` | `Ref<HTMLDivElement>` | The box that scrolls, and the column in it. |
+| `column` | `Ref<HTMLDivElement>` |  |
+| `atEnd` | `boolean` |  |
+| `starts` | `boolean` |  |
+| `asks` | `boolean` | A step in the foot waits for the person, so sending is not the main one. |
+| `over` | `ReactNode` | Over its top, such as the search in it. |
+| `foot` | `ReactNode` |  |
+| `inert` | `boolean` | It only stands in for one that is still read. |
+| `onToEnd` | `() => void` |  |
+| `onKeyDown` | `(event: KeyboardEvent) => void` |  |
+| `children` | `ReactNode` |  |
+
+Also here: `ThreadBlock`, `Turn`, `TurnEnd`, `LiveLines`.
+
 ## Words
 
 ### Text
@@ -156,7 +179,7 @@ Words on a page, by what they are: `read` at length, `body`, the `name` of a thi
 | `struck` | `boolean` | It counts no more. |
 | `block` | `boolean` | A paragraph of its own. |
 | `lines` | `number` | The most lines that show. |
-| `live` | `boolean \| undefined` | It changes by itself, and a screen reader reads it out. |
+| `live` | `boolean \| 'now' \| undefined` | It changes by itself, and a screen reader reads it out, or `now` breaks in with it. |
 | `title` | `string \| undefined` |  |
 | `id` | `string` |  |
 | `children *` | `ReactNode` |  |
@@ -200,7 +223,7 @@ Somebody's words, repeated, under the name of who said them, so they never read 
 
 ### Prose
 
-Words in markdown, as an agent writes them. They are parsed again only when they change, because a thread draws them for every message.
+Words in markdown, as an agent writes them, as large as their place reads. They are parsed again only when they change, because a thread draws them for every message.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -208,7 +231,7 @@ Words in markdown, as an agent writes them. They are parsed again only when they
 
 ### Code
 
-What a program wrote. A long one scrolls inside it: `from="end"` opens at its end, where the end matters, and `fixed` keeps its height while it is read. A command to run has a button that `copies` it.
+What a program wrote. A long one scrolls inside it: `from="end"` opens at its end, where the end matters, and `fixed` keeps its height while it is read. With `whole` it is part of what a person reads: it shows to its end, and a wide line scrolls. Code to take along has a button that `copies` it.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -216,6 +239,7 @@ What a program wrote. A long one scrolls inside it: `from="end"` opens at its en
 | `label` | `string` |  |
 | `from` | `'start' \| 'end'` |  |
 | `fixed` | `boolean` |  |
+| `whole` | `boolean` |  |
 | `copies` | `string` |  |
 | `busy` | `boolean` |  |
 | `children *` | `ReactNode` |  |
@@ -224,7 +248,7 @@ Also here: `SyntaxCode`, `Log`.
 
 ### Diff
 
-The changed lines of one file under its name, the same in a chat and in a review. What is said about the lines stands under them as a band. Where its place has named the file it has a `label` in place of the `path`.
+The changed lines of one file under its name, the same in a chat and in a review. What is said about the lines stands under them as a band. With `onOpen` its name opens and closes them. Where its place has named the file it has a `label` in place of the `path`.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -233,6 +257,8 @@ The changed lines of one file under its name, the same in a chat and in a review
 | `additions` | `number` |  |
 | `deletions` | `number` |  |
 | `steps` | `ReactNode` |  |
+| `open` | `boolean` |  |
+| `onOpen` | `(press: HTMLElement) => void` |  |
 | `lines *` | `Line[]` |  |
 | `children` | `ReactNode` |  |
 
@@ -329,7 +355,7 @@ Takes words: one line, or as many as are written, from `lines` on. `code` is for
 | `invalid` | `boolean` | What it holds cannot be taken, where no `Field` says so. |
 | `describedBy` | `string \| undefined` |  |
 | `ref` | `Ref<HTMLElement>` |  |
-| `and` | `Pick<InputHTMLAttributes<Element> & TextareaHTMLAttributes<Element>, 'autoComplete' \| 'id' \| 'inputMode' \| 'max' \| 'maxLength' \| 'min' \| 'minLength' \| 'name' \| 'onBlur' \| 'onFocus' \| 'onKeyDown' \| 'onPaste' \| 'pattern' \| 'readOnly' \| 'required' \| 'step'>` |  |
+| `and` | `Pick<InputHTMLAttributes<Element> & TextareaHTMLAttributes<Element>, 'aria-activedescendant' \| 'aria-autocomplete' \| 'aria-controls' \| 'aria-expanded' \| 'autoComplete' \| 'defaultValue' \| 'id' \| 'inputMode' \| 'max' \| 'maxLength' \| 'min' \| 'minLength' \| 'name' \| 'onBlur' \| 'onFocus' \| 'onKeyDown' \| 'onPaste' \| 'pattern' \| 'readOnly' \| 'onSelect' \| 'required' \| 'role' \| 'spellCheck' \| 'step'>` |  |
 
 ### SearchField
 
@@ -390,16 +416,17 @@ The one menu of steps, on Radix: a button and what it opens. With `trigger` the 
 | `closeOnSelect` | `boolean` |  |
 | `onOpenChange` | `(open: boolean) => void` |  |
 
-Also here: `ContextMenu`.
+Also here: `StillChip`, `ContextMenu`.
 
 ### Checkbox
 
-Marks a thing, or a part of a form that is sent as a whole. A note under its words explains it.
+Marks a thing, or a part of a form that is sent as a whole. A note under its words explains it. With `among` it is one of several under that name, of which one is marked.
 
 | Property | Value | |
 | --- | --- | --- |
 | `label *` | `ReactNode` |  |
 | `note` | `ReactNode` |  |
+| `among` | `string` |  |
 | `checked *` | `boolean` |  |
 | `disabled` | `boolean \| undefined` |  |
 | `onChange *` | `(checked: boolean) => void` |  |
@@ -596,13 +623,17 @@ Also here: `Bone`, `RowsSkeleton`, `CodeSkeleton`, `SameSize`.
 
 ### Card
 
-A raised object: what a person acts on, or sets something in. Its steps stand under its text, the main one first, on the side that its place gives. With `onOpen` it opens as a whole: over its title stands where it belongs and its state, and its menu shows with the pointer or the focus. A card that holds only a list or a table is that list.
+A raised object: what a person acts on, or sets something in. Its steps stand under its text, the main one first, on the side that its place gives. With `onOpen` it opens as a whole: over its title stands where it belongs and its state, and its menu shows with the pointer or the focus. A card that holds only a list or a table is that list. One that `waits` asks the person something: its title says what, beside the mark of what waits.
 
 | Property | Value | |
 | --- | --- | --- |
+| `ref` | `Ref<HTMLElement>` |  |
+| `id` | `string` |  |
 | `title` | `ReactNode` |  |
 | `titleRef` | `Ref<HTMLHeadingElement>` | Its title takes the focus where nothing else in it does. |
 | `urgent` | `boolean` | It says at once that something failed. |
+| `waits` | `boolean` | It waits for an answer. |
+| `live` | `boolean` | A screen reader says it as it comes. |
 | `place` | `ReactNode` | Where it belongs, in quiet words over its title. |
 | `state` | `ReactNode` | Its state, at the end of that line. |
 | `menu` | `ReactNode` | Its other steps, behind one sign at the end of its title. |
@@ -661,16 +692,24 @@ One thing of a list: a sign, its name, a line under it, and at its end a state, 
 | `name *` | `ReactNode` |  |
 | `code` | `boolean` | The name is a path or a branch. |
 | `whole` | `boolean` | Its name goes on in the next line. |
+| `tip` | `string \| undefined` | The whole name, where it is cut. |
 | `note` | `ReactNode` |  |
 | `end` | `ReactNode` | What is read at its end. A long state gives way to the name, and a path to what stands there. |
 | `steps` | `ReactNode` | What is pressed at its end, beside the row's own press. |
 | `label` | `string` |  |
 | `current` | `boolean` |  |
+| `chosen` | `boolean` | It is one of several that a step is for. |
+| `lifted` | `boolean` | The pointer holds it, to move it in its list. |
+| `inner` | `boolean` | It belongs to the one above it. |
+| `disabled` | `boolean` |  |
 | `opens` | `boolean` |  |
 | `href` | `string` |  |
 | `group` | `string` | What it holds belongs together, under this name. |
 | `and` | `Readonly<Record<`data-${string}`, string>>` | Marks of its press, by which its page finds it. |
-| `onPress` | `(press: HTMLElement) => void` |  |
+| `press` | `Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'tabIndex' \| 'autoFocus' \| 'onDoubleClick' \| 'onPointerDown' \| 'aria-current'>` | What its press does besides, in a list that is worked with. |
+| `on` | `Pick<HTMLAttributes<HTMLElement>, 'onPointerEnter' \| 'onPointerLeave' \| 'onFocus' \| 'onBlur' \| 'onContextMenu'>` | What the whole row answers to. |
+| `field` | `ReactNode` | Stands in its place while its name is changed. |
+| `onPress` | `(press: HTMLElement, event: MouseEvent<HTMLButtonElement>) => void` |  |
 | `children` | `ReactNode` |  |
 
 ### Table
@@ -707,16 +746,23 @@ A line that opens what stands under it: the chevron before its words, and after 
 | `onToggle` | `(open: boolean) => void` |  |
 | `children *` | `ReactNode` |  |
 
-Also here: `DisclosureChevron`, `Fold`.
+Also here: `DisclosureChevron`, `Fold`, `OpenLine`, `Opened`.
 
 ### Bubble
 
-A person's words in a chat, at the right. `from` names who wrote them, where more than one person writes.
+A person's words in a chat, at the right. `from` names who wrote them, where more than one person writes. Its files stand over it, and under it what is still to say of its way (`state`) with the `steps` for that, or what can be done with it.
 
 | Property | Value | |
 | --- | --- | --- |
-| `from` | `string` |  |
-| `children *` | `ReactNode` |  |
+| `id` | `string` | The message, by which its page finds it. |
+| `from` | `string \| undefined` |  |
+| `files` | `ReactNode` |  |
+| `state` | `ReactNode` |  |
+| `failed` | `boolean` | It never arrived, and a screen reader says so at once. |
+| `steps` | `ReactNode` |  |
+| `acts` | `ReactNode` | What can be done with it, which shows with the pointer or the focus. Its line stands from the first moment, also with nothing in it (`null`). |
+| `reading` | `boolean` | Its words are still read: they stand where they will be, and their ground comes with them. |
+| `children` | `ReactNode` |  |
 
 ## Over the page
 
@@ -754,7 +800,7 @@ Also here: `DialogFrame`, `DialogFoot`, `ConfirmDialog`.
 
 ### Float
 
-A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, and at the `end` of a thread the way back to it. With `onClose` it has a head with its `title`, and it goes with Escape or a press beside it. It grows from its `opener`, which has the keys again when it closes.
+A surface over the page that the page does not wait for: at its `top` a search, over its `foot` a request that is written, and at the `end` of a thread the way back to it, which is there while it is `shown`. With `onClose` it has a head with its `title`, and it goes with Escape or a press beside it. It grows from its `opener`, which has the keys again when it closes.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -763,7 +809,9 @@ A surface over the page that the page does not wait for: at its `top` a search, 
 | `at *` | `'top' \| 'foot' \| 'end'` |  |
 | `title` | `string` |  |
 | `opener` | `RefObject<HTMLElement \| null>` |  |
+| `shown` | `boolean` |  |
 | `onClose` | `() => void` |  |
+| `onKeyDown` | `(event: ReactKeyboardEvent) => void` |  |
 | `children *` | `ReactNode` |  |
 
 ### Tooltip

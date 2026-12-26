@@ -6,3 +6,6 @@
 .p-float__head { display: flex; align-items: center; justify-content: space-between; min-height: var(--h-bar); padding: 0 16px; border-bottom: 1px solid var(--hair); }
 .p-float__head > h2 { margin: 0; font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-ui); }
 .p-float__body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-height: 0; padding: 8px calc(16px - var(--scrollbar)) 16px 16px; overflow-y: auto; scrollbar-gutter: stable; }
+/* It keeps its place and comes when the end is out of sight. */
+.p-float[data-at='end'] { transition: opacity var(--motion-small) var(--ease-out), transform var(--motion-small) var(--ease-out), visibility 0s; }
+.p-float[data-at='end'][data-shown='false'] { opacity: 0; visibility: hidden; transform: translate(-50%, 4px); transition: opacity var(--motion-leave) var(--ease-out), transform var(--motion-leave) var(--ease-out), visibility 0s var(--motion-leave); }

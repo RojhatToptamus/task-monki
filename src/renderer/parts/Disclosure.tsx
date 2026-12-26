@@ -1,5 +1,6 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Icon } from './Icon';
+import { piece } from './piece';
 
 /**
  * A line that opens what stands under it (DESIGN.md §10): the chevron before its words, and after them a count or a
@@ -32,4 +33,33 @@ export function Fold({ label, open, words, onOpen, children }: { label: string; 
       {open ? <div id={id} className="p-fold__body">{children}</div> : null}
     </section>
   );
+}
+
+/**
+ * A line of a story that says what was done, and opens to it. Its page holds whether it is open, and shows that in an `Opened`,
+ * under it or elsewhere. Without `onPress` it is the words alone, on the same edge.
+ */
+export function OpenLine({ lead, open, controls, label, wordsRef, live, end, onPress, children }: {
+  lead?: ReactNode;
+  open?: boolean;
+  controls?: string;
+  label?: string;
+  /** The words, for a mark that runs its light through them. */
+  wordsRef?: Ref<HTMLSpanElement>;
+  /** It says what happens now, and a screen reader reads each change. */
+  live?: boolean;
+  /** A count behind the words, which never gives way to them. A `live` line has its time there, which nobody hears. */
+  end?: ReactNode;
+  onPress?(event: MouseEvent<HTMLButtonElement>): void;
+  children: ReactNode;
+}) {
+  const content = <>{lead}<span ref={wordsRef} className="p-openline__words" aria-live={live ? 'polite' : undefined}>{children}</span>{end ? <span className="p-openline__end" aria-hidden={live || undefined}>{end}</span> : null}</>;
+  return onPress
+    ? <button type="button" className="p-openline" data-live={live || undefined} {...piece('text-line')} aria-expanded={open} aria-controls={controls} aria-label={label} onClick={onPress}>{content}<DisclosureChevron /></button>
+    : <div className="p-openline" {...piece('text-line')}>{content}</div>;
+}
+
+/** What an `OpenLine` opens. `inner`: more lines of its kind, one step in. */
+export function Opened({ id, open, inner, children }: { id: string; open: boolean; inner?: boolean; children?: ReactNode }) {
+  return <div id={id} className="p-opened" data-inner={inner || undefined} hidden={!open}>{open ? children : null}</div>;
 }

@@ -5,5 +5,5 @@ import { Level, SectionHead } from './Section';
 export function Group({ title, label, steps, children }: { title?: ReactNode; label?: string; steps?: ReactNode; children: ReactNode }) {
   const id = useId();
   const level = useContext(Level);
-  return <section className="p-group" {...(title ? { 'aria-labelledby': id } : { 'aria-label': label })}>{title ? <SectionHead id={id} level={level} title={title}>{steps}</SectionHead> : null}<Level.Provider value={5}>{children}</Level.Provider></section>;
+  return <section className="p-group" data-bare={title ? undefined : ''} {...(title ? { 'aria-labelledby': id } : { 'aria-label': label })}>{title ? <SectionHead id={id} level={level} title={title}>{steps}</SectionHead> : null}<Level.Provider value={5}>{children}</Level.Provider></section>;
 }

@@ -4,20 +4,19 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import type { Definition, List, Nodes, Root, RootContent, Table } from 'mdast';
 import { Icon } from './Icon';
-import { IconButton } from './IconButton';
 import { codeLanguagePath, fileReference, type FileReference } from '../model/chat/markdownLinks';
-import { SyntaxCode } from './Code';
+import { Code, SyntaxCode } from './Code';
 import { Tooltip } from './Tooltip';
 import { useSyntaxLines } from './useSyntaxLines';
 
 /** Opens a file that an answer names, in the chat's own folder; absent where a message has no files to open. */
 export const MarkdownFiles = createContext<((file: FileReference) => void) | undefined>(undefined);
 
-/** Words in markdown, as an agent writes them. They are parsed again only when they change, because a thread draws them for every message. */
+/** Words in markdown, as an agent writes them, as large as their place reads. They are parsed again only when they change, because a thread draws them for every message. */
 export const Prose = memo(function Prose({ text }: { text: string }) {
   const { blocks, definitions } = useMemo(() => parse(text), [text]);
   return (
-    <div className="tm-message-markdown">
+    <div className="p-prose">
       {blocks.map((block) => <Block key={block.start} source={block.source} node={block.node} definitions={definitions} />)}
     </div>
   );
@@ -95,7 +94,7 @@ function MarkdownList({ node, definitions }: { node: List; definitions: Definiti
   const items = node.children.map((item, index) => (
     <li key={index} data-task={typeof item.checked === 'boolean' ? (item.checked ? 'done' : 'open') : undefined}>
       {typeof item.checked === 'boolean'
-        ? <span className="tm-message-markdown__box" role="img" aria-label={item.checked ? 'Done' : 'Open'}>{item.checked ? <Icon name="check" size={13} /> : null}</span>
+        ? <span className="p-prose__box" role="img" aria-label={item.checked ? 'Done' : 'Open'}>{item.checked ? <Icon name="check" size={13} /> : null}</span>
         : null}
       {/* A short item reads as one line; only an item of several blocks keeps its paragraphs. */}
       {item.children.map((child, at) => (
@@ -111,7 +110,7 @@ function MarkdownTable({ node, definitions }: { node: Table; definitions: Defini
   const [header, ...rows] = node.children;
   const align = (index: number) => node.align?.[index] ?? undefined;
   return (
-    <div className="tm-message-markdown__table" tabIndex={0} role="group" aria-label="Table">
+    <div className="p-prose__table" tabIndex={0} role="group" aria-label="Table">
       <table>
         {header ? <thead><tr>{header.children.map((cell, index) => <th key={index} align={align(index)}>{children(cell, definitions)}</th>)}</tr></thead> : null}
         <tbody>{rows.map((row, at) => (
@@ -138,7 +137,7 @@ function FileLink({ file, children: words }: { file: FileReference; children: Re
   if (!open) return <code>{words}</code>;
   return (
     <Tooltip label="Open the file">
-      <button type="button" className="tm-message-markdown__path" onClick={() => open(file)}>{words}</button>
+      <button type="button" className="p-prose__path" onClick={() => open(file)}>{words}</button>
     </Tooltip>
   );
 }
@@ -147,12 +146,9 @@ function CodeBlock({ value, language }: { value: string; language?: string }) {
   const lines = useMemo(() => value.split('\n'), [value]);
   const tokens = useSyntaxLines(codeLanguagePath(language), lines);
   return (
-    <div className="tm-message-markdown__code">
-      <pre tabIndex={0} role="group" aria-label="Code">{lines.map((line, index) => (
-        <Fragment key={index}>{index ? '\n' : ''}<SyntaxCode text={line} tokens={tokens?.[index]} /></Fragment>
-      ))}</pre>
-      <span className="tm-message-markdown__copy"><IconButton copies={value} label="Copy code" /></span>
-    </div>
+    <Code whole label="Code" copies={value}>{lines.map((line, index) => (
+      <Fragment key={index}>{index ? '\n' : ''}<SyntaxCode text={line} tokens={tokens?.[index]} /></Fragment>
+    ))}</Code>
   );
 }
 

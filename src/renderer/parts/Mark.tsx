@@ -41,8 +41,8 @@ function ProviderMark({ agentId }: { agentId: AgentId }) {
   return <span className="tm-provider-mark" style={style} aria-hidden="true" />;
 }
 
-/** From one state's pose into the next one's score. */
-const LEAD_MS = 330;
+/** From one state's pose into the next one's score: `--motion-move`, as anything that moves to a new place. */
+const LEAD_MS = 200;
 const LIGHT_MS = 740;
 const LIGHT_WIDTH = 84;
 

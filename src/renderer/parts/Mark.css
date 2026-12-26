@@ -29,3 +29,13 @@
 .tm-board-color[data-board-color='rose'] { background: var(--id-5); }
 .tm-board-color[data-board-color='violet'] { background: var(--id-6); }
 .p-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--p-dot); }
+
+/* The mark of work: three tiles whose fourth place is free. Its light runs through the words beside it. */
+.tm-mark { position: relative; display: inline-block; flex: none; width: 18px; height: 18px; color: var(--text); transition: color var(--motion-fast) var(--ease-out); }
+.tm-mark > i { position: absolute; display: block; background: currentColor; will-change: translate, scale, opacity; }
+.tm-mark[data-state='waiting'] { color: var(--waiting); }
+.tm-lit { background: linear-gradient(90deg, transparent, var(--text) 50%, transparent) -84px 0 / 84px 100% no-repeat var(--text-soft); background-clip: text; -webkit-text-fill-color: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .tm-lit { background: none; -webkit-text-fill-color: currentcolor; }
+}
+:root[data-motion='reduce'] .tm-lit { background: none; -webkit-text-fill-color: currentcolor; }

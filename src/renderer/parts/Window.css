@@ -8,7 +8,7 @@
 /* Back's sign stands on the line of the page's words, or its ground begins where the window's buttons end. */
 .tm-titlebar__traffic-spacer { flex: 0 0 max(54px, calc(env(titlebar-area-x, 0px) - 18px)); height: 100%; pointer-events: none; }
 .tm-titlebar__nav { display: inline-flex; align-items: center; gap: 2px; }
-.tm-titlebar__slot { display: flex; min-width: 0; }
+.tm-titlebar__slot { display: flex; flex: 1; min-width: 0; }
 .tm-titlebar__spacer { flex: 1; }
 
 /* A page is one sheet, inset from the edges of the window (DESIGN.md 11.2). A hairline keeps its corner clear where the step

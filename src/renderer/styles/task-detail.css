@@ -180,82 +180,7 @@
 @media (max-width: 620px) {
 }
 
-/* A plan is a checklist: shaped marks, a word only where a run stopped. */
-.tm-plan__steps {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tm-plan__step {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 4px 0;
-}
-
-.tm-plan__mark {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--faint);
-}
-
-.tm-plan__label {
-  flex: 1;
-  min-width: 0;
-  color: var(--text-soft);
-  font-size: var(--t-body);
-  line-height: var(--lh-ui);
-}
-
-.tm-plan__step[data-state='completed'] .tm-plan__mark,
-.tm-plan__step[data-state='completed'] .tm-plan__label {
-  color: var(--muted);
-}
-
-.tm-plan__step[data-state='in_progress'] .tm-plan__mark,
-.tm-plan__step[data-state='in_progress'] .tm-plan__label {
-  color: var(--text);
-}
-
-.tm-plan__step[data-state='in_progress'] .tm-plan__label {
-  font-weight: var(--w-medium);
-}
-
-/* The step where a run failed or stopped keeps its weight so the eye lands there. */
-.tm-plan__step[data-state='failed'] .tm-plan__label,
-.tm-plan__step[data-state='stopped'] .tm-plan__label {
-  color: var(--text);
-}
-
-.tm-plan__step[data-state='failed'] .tm-plan__mark {
-  color: var(--blocked);
-}
-
-.tm-plan__step[data-state='stopped'] .tm-plan__mark {
-  color: var(--waiting);
-}
-
-.tm-diffstat {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: 6px;
-  color: var(--muted);
-  font: var(--t-meta)/var(--lh-meta) var(--font-ui);
-  font-variant-numeric: tabular-nums;
-}
-
 /* The captured-changes rows set their counts in one right-aligned column. */
-
-.tm-diffstat__added {
-  color: var(--verified-ink);
-}
-
-.tm-diffstat__removed {
-  color: var(--blocked-ink);
-}
 
 .tm-difflines {
   display: grid;
@@ -350,12 +275,4 @@
   .tm-diffline {
     grid-template-columns: 38px 38px 16px max-content;
   }
-}
-
-@media (max-width: 520px) {
-
-  .tm-plan__step {
-    flex-wrap: wrap;
-  }
-
 }

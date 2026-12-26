@@ -23,9 +23,9 @@ export function useStepReasons(): [string, (id: string, reason: string | undefin
 
 /**
  * The steps of one place, the main one first, and beside them why one of them waits. Where they stand at the end the main one
- * is the last. `side`: a head has its steps at the end of its line wherever it stands.
+ * is the last. `side`: a head has its steps at the end of its line wherever it stands. `note`: what a person has to know before them, in the same place.
  */
-export function Steps({ side, children }: { side?: 'end'; children: ReactNode }) {
+export function Steps({ side, note, children }: { side?: 'end'; note?: ReactNode; children: ReactNode }) {
   const [said, put] = useStepReasons();
   const placed = useContext(StepSide);
   const last = placed === 'end' && !side;
@@ -34,6 +34,7 @@ export function Steps({ side, children }: { side?: 'end'; children: ReactNode })
     <StepReasons.Provider value={put}>
       <div className="p-steps" {...piece('steps')} data-side={side ?? placed}>
         <div className="p-steps__all">{last ? steps.reverse() : steps}</div>
+        {note ? <p className="p-steps__reason"><span className="p-small">{note}</span></p> : null}
         {said ? <p className="p-steps__reason" aria-hidden="true"><span className="p-small">{said}</span></p> : null}
       </div>
     </StepReasons.Provider>

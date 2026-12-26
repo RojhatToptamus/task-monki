@@ -13,6 +13,7 @@ input[type='radio']:not(.tm-visually-hidden):checked:disabled { box-shadow: inse
 
 .p-check { display: flex; align-items: flex-start; gap: 8px; min-width: 0; color: var(--text); font-size: var(--t-body); line-height: var(--lh-body); }
 .p-check.p-check > input[type='checkbox'] { margin-block: calc((var(--lh-body) - 16px) / 2); }
+.p-check.p-check > input[type='radio'] { margin: calc((var(--lh-body) - 14px) / 2) 1px; }
 .p-check > span { min-width: 0; overflow-wrap: anywhere; }
 .p-check small { display: block; color: var(--muted); font-size: var(--t-help); }
 .p-check[data-disabled] { color: var(--text-disabled); }
