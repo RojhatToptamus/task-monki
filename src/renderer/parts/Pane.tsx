@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useState, useSyncExternalStore, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { focusedPanelWidth, persistFocusedPanelWidth } from '../model/workspaceLayout';
 import { changeWithMotion, type ExpandMotion } from './expandMotion';
 import { PanelResizeHandle } from './resizeHandle';
@@ -151,29 +151,31 @@ export function FloatingPane({ children }: { children: ReactNode }) {
   );
 }
 
-/** The head of a panel beside a page or over it: its name, and at its end the buttons that change the panel. It is as high as the page's tabs, so their lines meet. */
-export function PanelHead({ title, id, children }: { title: ReactNode; id?: string; children?: ReactNode }) {
-  return <header className="tm-panelhead"><h2 id={id}>{title}</h2><span className="tm-panelhead__actions">{children}</span></header>;
+/** The head of a panel beside a page or over it: its name, or in its place a choice of what it shows, and at its end the buttons that change the panel. It is as high as the page's tabs, so their lines meet. */
+export function PanelHead({ title, id, views, children }: { title?: ReactNode; id?: string; views?: ReactNode; children?: ReactNode }) {
+  return <header className="tm-panelhead p-states">{views ? <div className="tm-panelhead__views">{views}</div> : <h2 id={id}>{title}</h2>}<span className="tm-panelhead__actions">{children}</span></header>;
 }
 
 /**
  * Another area of the window: its name with the buttons that change it, its content, and a foot that stays. One that `fills` is
- * filled by its content, which scrolls by itself, as a chat does, and without a `title` the page's own bar names it (`label`).
+ * filled by its content, which scrolls by itself, as a chat does, and without a `title` the page's own bar names it (`label`),
+ * or `views` stand in its head: a choice of what it shows.
  * `DockedPane` puts it beside the page, and `FloatingPane` over a page that has no room.
  */
-export function Pane({ ref, title, label, steps, foot, fills, onKeyDown, children }: {
+export function Pane({ ref, title, label, views, steps, foot, fills, onKeyDown, children, ...takes }: {
   ref?: Ref<HTMLElement>;
   title?: ReactNode;
   label?: string;
+  views?: ReactNode;
   steps?: ReactNode;
   foot?: ReactNode;
   fills?: boolean;
   onKeyDown?(event: KeyboardEvent<HTMLElement>): void;
   children: ReactNode;
-}) {
+} & Pick<HTMLAttributes<HTMLElement>, 'id' | 'onPaste' | 'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop'>) {
   return (
-    <aside ref={ref} className="p-pane" {...(fills ? piece('side-chat') : {})} aria-label={label ?? (typeof title === 'string' ? title : undefined)} tabIndex={ref ? -1 : undefined} onKeyDown={onKeyDown}>
-      {title ? <PanelHead title={title}>{steps}</PanelHead> : null}
+    <aside {...takes} ref={ref} className="p-pane" {...(fills ? piece('side-chat') : {})} aria-label={label ?? (typeof title === 'string' ? title : undefined)} tabIndex={ref ? -1 : undefined} onKeyDown={onKeyDown}>
+      {title || views ? <PanelHead title={title} views={views}>{steps}</PanelHead> : null}
       {fills ? children : <div className="p-pane__body">{children}</div>}
       {foot ? <div className="p-pane__foot">{foot}</div> : null}
     </aside>

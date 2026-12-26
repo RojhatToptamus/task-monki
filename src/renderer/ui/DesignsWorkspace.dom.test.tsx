@@ -186,7 +186,7 @@ describe('mounted Design workspace', () => {
     // This computer's workspace has loaded, and read its Designs.
     await waitFor(() => expect(host.ops.listDesigns).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Designs' }));
-    const setup = await screen.findByRole('region', { name: 'Preview configuration' });
+    const setup = await screen.findByRole('group', { name: 'Preview configuration' });
     // The Design's own Preview conversation is shown beside its setup, apart from the Design chat.
     fireEvent.click(await within(setup).findByRole('button', { name: 'Draft with Preview agent' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'design-1', chatId: 'preview-chat', side: 'PREVIEW' })));
@@ -947,7 +947,7 @@ describe('mounted Design workspace', () => {
     );
 
     fireEvent.click(referencesButton());
-    expect(screen.getByRole('dialog', { name: 'Files and references' })).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Files and references' })).toBeTruthy();
     expect(screen.getByText('brand-notes.txt')).toBeTruthy();
     fireEvent.click(screen.getByText('Project files'));
     expect(screen.getByText('assets/logo.svg')).toBeTruthy();
@@ -977,7 +977,7 @@ describe('mounted Design workspace', () => {
     await waitFor(() =>
       expect(onImportReferenceAsset).toHaveBeenCalledWith('design-1', 'reference-1')
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Remove /u }));
     await waitFor(() =>
       expect(onRemoveReference).toHaveBeenCalledWith('design-1', 'reference-1')
     );
@@ -1091,7 +1091,7 @@ describe('mounted Design workspace', () => {
     await waitFor(() => expect(onCoverCanvas).toHaveBeenLastCalledWith({ designId: 'design-1', covered: true }));
     fireEvent.keyDown(within(preview).getByRole('button', { name: 'Close' }), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'copy.txt' })).toBeNull());
-    expect(screen.getByRole('dialog', { name: 'Files and references' })).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Files and references' })).toBeTruthy();
     expect(screen.getByLabelText('Quiet portfolio preview')).toBeTruthy();
     expect(document.activeElement).toBe(chip);
     fireEvent.click(screen.getByRole('button', { name: 'Add references' }));
@@ -1519,7 +1519,7 @@ describe('mounted Design workspace', () => {
     );
 
     fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
-    expect(screen.getByText('Canvas is available in the desktop app')).toBeTruthy();
+    expect(screen.getByText(/^Canvas is available in the desktop app\./u)).toBeTruthy();
     expect(screen.queryByLabelText('Quiet portfolio preview')).toBeNull();
   });
 
@@ -1534,7 +1534,7 @@ describe('mounted Design workspace', () => {
       repository: { ...designProject().repository, kind }, repositorySetup: {}
     }) })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Preview setup' }));
-    expect(screen.getByRole('region', { name: 'Preview configuration' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Preview configuration' })).toBeTruthy();
   });
 
   it('reports only the selected stored canvas target and finite host bounds', async () => {
@@ -1579,7 +1579,7 @@ describe('mounted Design workspace', () => {
       bounds: { x: 12, y: 24, width: 1_200, height: 720 }
     });
     expect(onShowCanvas.mock.calls[0]?.[0]).not.toHaveProperty('url');
-    expect(screen.getByText('v1').getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'v1', checked: true })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Desktop' }).getAttribute('aria-checked'))
       .toBe('true');
     expect(view.container.querySelector('[data-device]')?.getAttribute('data-device'))
@@ -1604,10 +1604,10 @@ describe('mounted Design workspace', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Chat and canvas' }));
     onHideCanvas.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Preview setup' }));
-    expect(within(screen.getByRole('region', { name: 'Design canvas' }))
-      .getByRole('region', { name: 'Preview configuration' })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Design conversation' }))
-      .queryByRole('region', { name: 'Preview configuration' })).toBeNull();
+    expect(within(screen.getByRole('complementary', { name: 'Design canvas' }))
+      .getByRole('group', { name: 'Preview configuration' })).toBeTruthy();
+    expect(within(screen.getByRole('complementary', { name: 'Design conversation' }))
+      .queryByRole('group', { name: 'Preview configuration' })).toBeNull();
     expect(screen.queryByLabelText('Quiet portfolio preview')).toBeNull();
     expect(onHideCanvas).toHaveBeenCalled();
 
@@ -1618,16 +1618,16 @@ describe('mounted Design workspace', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'Canvas only' }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview setup' }));
-    expect(screen.getByRole('region', { name: 'Preview configuration' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Preview configuration' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back to preview' }));
 
     onHideCanvas.mockClear();
     fireEvent.click(referencesButton());
-    expect(screen.getByRole('dialog', { name: 'Files and references' })).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Files and references' })).toBeTruthy();
     expect(screen.getByLabelText('Quiet portfolio preview')).toBeTruthy();
     expect(onHideCanvas).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Close files and references' }));
-    expect(screen.queryByRole('dialog', { name: 'Files and references' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Files and references' })).toBeNull();
     expect(screen.getByLabelText('Quiet portfolio preview')).toBeTruthy();
     expect(onHideCanvas).not.toHaveBeenCalled();
 
@@ -1765,7 +1765,7 @@ describe('mounted Design workspace', () => {
       })
     })} />);
 
-    expect(screen.getAllByText('The final candidate was not verified.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/The final candidate was not verified\./u).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('radio', { name: 'Chat and canvas' }));
     fireEvent.click(screen.getByRole('button', { name: 'Retry update' }));
 
@@ -1824,8 +1824,8 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    expect(screen.queryByLabelText('Earlier version preview')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'View version 1' }));
+    expect(screen.queryByRole('button', { name: 'Restore version 1 as a new version' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'v1' }));
     await waitFor(() =>
       expect(onSelectRevision).toHaveBeenCalledWith('design-1', 'revision-1')
     );
@@ -1852,9 +1852,8 @@ describe('mounted Design workspace', () => {
       />
     );
 
-    expect(screen.getByLabelText('Earlier version preview')).toBeTruthy();
-    expect(screen.getByText('Viewing v1')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to v2' }));
+    expect(screen.getByRole('radio', { name: 'v1', checked: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'v2' }));
     await waitFor(() =>
       expect(onSelectRevision).toHaveBeenLastCalledWith('design-1', 'revision-2')
     );
@@ -1872,7 +1871,7 @@ describe('mounted Design workspace', () => {
       canvas: { state: 'READY', target: { generationId: 'generation-1', routeId: 'shop', revision: 'generation-1:published', revisionId: 'revision-1' } }
     } })} />);
     expect(screen.queryByRole('button', { name: 'Restore version 1 as a new version' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Back to v2' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'v2' })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('button', { name: 'Version 1 options' }), { key: 'Enter' });
     expect(screen.queryByRole('menuitem', { name: 'Restore this version' })).toBeNull();
     expect(await screen.findByRole('menuitem', { name: 'Duplicate from here' })).toBeTruthy();
@@ -1927,7 +1926,7 @@ describe('mounted Design workspace', () => {
       routeId: 'route-1'
     }));
     expect(screen.getByText('Checking')).toBeTruthy();
-    expect(screen.getByText('v2').getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'v2', checked: true })).toBeTruthy();
     expect(
       waits(screen.getByRole('button', { name: 'Open preview in browser' }))
     ).toBe(true);

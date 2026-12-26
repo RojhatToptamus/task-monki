@@ -35,6 +35,7 @@ What fills the window's sheet: its name, its tabs, one bar of tools, what is wro
 
 | Property | Value | |
 | --- | --- | --- |
+| `ref` | `Ref<HTMLElement>` |  |
 | `id` | `string` | Of its content, for the switch that changes it. |
 | `label` | `string` |  |
 | `title` | `ReactNode` |  |
@@ -62,18 +63,20 @@ Also here: `PageHead`.
 
 ### Pane
 
-Another area of the window: its name with the buttons that change it, its content, and a foot that stays. One that `fills` is filled by its content, which scrolls by itself, as a chat does, and without a `title` the page's own bar names it (`label`). `DockedPane` puts it beside the page, and `FloatingPane` over a page that has no room.
+Another area of the window: its name with the buttons that change it, its content, and a foot that stays. One that `fills` is filled by its content, which scrolls by itself, as a chat does, and without a `title` the page's own bar names it (`label`), or `views` stand in its head: a choice of what it shows. `DockedPane` puts it beside the page, and `FloatingPane` over a page that has no room.
 
 | Property | Value | |
 | --- | --- | --- |
 | `ref` | `Ref<HTMLElement>` |  |
 | `title` | `ReactNode` |  |
 | `label` | `string` |  |
+| `views` | `ReactNode` |  |
 | `steps` | `ReactNode` |  |
 | `foot` | `ReactNode` |  |
 | `fills` | `boolean` |  |
 | `onKeyDown` | `(event: KeyboardEvent<HTMLElement>) => void` |  |
 | `children *` | `ReactNode` |  |
+| `and` | `Pick<HTMLAttributes<HTMLElement>, 'id' \| 'onPaste' \| 'onDragEnter' \| 'onDragOver' \| 'onDragLeave' \| 'onDrop'>` |  |
 
 Also here: `DockedPane`, `FloatingPane`, `PanelHead`, `PaneSlot`.
 
@@ -99,11 +102,11 @@ Also here: `SideGroup`, `DockedList`, `FloatingList`, `ListBar`.
 
 ### Columns
 
-Things beside each other: equal columns, as many things as fit in rows of one height (`grid`), a few short texts that wrap (`facts`), a story with its facts at its side (`aside`), or two halves with a line that a person moves (`split`, the width of the first). In a narrow place the facts go under the story.
+Things beside each other: equal columns, as many things as fit in rows of one height (`grid`), a few short texts that wrap (`facts`), a story with its facts at its side (`aside`), or two halves with a line that a person moves (`split`, the width of the first). In a narrow place the facts go under the story. `panes` fill their place from edge to edge: the first takes the room, and one at its end has the width of a panel.
 
 | Property | Value | |
 | --- | --- | --- |
-| `kind` | `'grid' \| 'facts' \| 'aside' \| Split` |  |
+| `kind` | `'grid' \| 'facts' \| 'aside' \| 'panes' \| Split` |  |
 | `children *` | `ReactNode` |  |
 
 Also here: `Stage`, `StageLine`, `Only`.
@@ -266,13 +269,16 @@ Also here: `DiffLines`, `DiffStat`, `DiffFiles`, `DiffFile`, `DiffBlock`, `DiffL
 
 ### Frame
 
-Another page inside this one, at the width of a device, or the whole window drawn small (`window`).
+Another page inside this one, at the width of a device, or the whole window drawn small (`window`). `note`: what it says while it has no page to show, where the page would begin.
 
 | Property | Value | |
 | --- | --- | --- |
 | `label *` | `string` |  |
 | `device *` | `'desktop' \| 'tablet' \| 'phone' \| 'window'` |  |
-| `children *` | `ReactNode` |  |
+| `note` | `ReactNode` |  |
+| `children` | `ReactNode` |  |
+
+Also here: `FrameView`, `FramePage`.
 
 ## Controls
 
@@ -528,7 +534,7 @@ One file as a tile: its sign, its name and one fact of it, or the picture itself
 | `onRemove *` | `() => void` |  |
 | `onPreviewOpenChange` | `(open: boolean) => void` |  |
 
-Also here: `Attachments`, `StoredAttachment`.
+Also here: `Attachments`, `AddFiles`, `StoredAttachment`.
 
 ## States
 

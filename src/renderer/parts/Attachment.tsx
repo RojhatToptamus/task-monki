@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
@@ -11,9 +11,32 @@ import { Bone, Skeleton } from './Skeleton';
 import { Tooltip } from './Tooltip';
 import { Notice } from './Notice';
 
+/** The files of a message that is being written, and how they come and go. */
+export interface ComposerFiles {
+  items: readonly AttachmentComposerItem[];
+  isDragging: boolean;
+  interactionBlocked: boolean;
+  removeBlocked: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
+  selectFiles(event: ChangeEvent<HTMLInputElement>): void;
+  dragEnter(event: DragEvent<HTMLElement>): void;
+  dragOver(event: DragEvent<HTMLElement>): void;
+  dragLeave(event: DragEvent<HTMLElement>): void;
+  drop(event: DragEvent<HTMLElement>): void;
+  remove(clientId: string): unknown;
+}
+
 /** The files of one message, side by side. */
 export function Attachments({ label, children }: { label?: string | undefined; children: ReactNode }) {
   return <ul className="task-attachments" aria-label={label}>{children}</ul>;
+}
+
+/** Where files are chosen or dropped, where no message is written. `note` says how many there are, and what else can be done. */
+export function AddFiles({ ref, files, note }: { ref?: Ref<HTMLButtonElement>; files: Pick<ComposerFiles, 'inputRef' | 'isDragging' | 'interactionBlocked' | 'selectFiles'>; note: string }) {
+  return <>
+    <input ref={files.inputRef} type="file" multiple hidden disabled={files.interactionBlocked} onChange={files.selectFiles} />
+    <button ref={ref} type="button" className="p-addfiles" data-dragging={files.isDragging || undefined} disabled={files.interactionBlocked} onClick={() => files.inputRef.current?.click()}><Icon name="plus" />Choose files<small>{note}</small></button>
+  </>;
 }
 
 /** One file as a tile: its sign, its name and one fact of it, or the picture itself. A press opens it. This one is of a message that is being written, and `StoredAttachment` is one that its host keeps. */

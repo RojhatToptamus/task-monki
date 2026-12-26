@@ -10,6 +10,8 @@ export interface Segment<T extends string> {
   label: string;
   /** Drawn in place of the words, which its tooltip then says. */
   icon?: IconName;
+  /** What its words do not say, in its tooltip. */
+  tip?: string | undefined;
   /** A count or a part of one behind the words. */
   count?: ReactNode;
   /** Why this one cannot be chosen now. The keys reach it, and it says so. */
@@ -44,7 +46,7 @@ export function Segmented<T extends string>({ label, labelledBy, value, options,
       {options.map((option) => {
         const chosen = option.value === value;
         const waits = held ?? option.held;
-        const names = option.icon || shortcut ? option.label : undefined;
+        const names = option.tip ?? (option.icon || shortcut ? option.label : undefined);
         return (
           <Tooltip key={option.value} label={waits ?? names} {...(shortcut && !waits ? { shortcut } : {})}>
             <button type="button" className="segmented__btn" role={panel ? 'tab' : 'radio'} {...(panel ? { 'aria-selected': chosen, 'aria-controls': panel } : { 'aria-checked': chosen })} data-chosen={chosen || undefined}

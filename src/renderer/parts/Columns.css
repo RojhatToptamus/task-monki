@@ -13,6 +13,13 @@
 @container (max-width: 1215px) { .p-columns[data-kind='aside'] { grid-template-columns: minmax(0, 1fr) 280px; gap: 32px; } }
 @container (max-width: 879px) { .p-columns[data-kind='aside'] { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); } }
 .p-columns[data-kind='split'] { grid-template-columns: var(--p-split) minmax(0, 1fr); gap: 0; align-items: stretch; height: 100%; }
+.p-columns[data-kind='panes'] { display: flex; gap: 0; align-items: stretch; height: 100%; }
+.p-columns[data-kind='panes'] > * { flex: 0 0 300px; min-width: 0; }
+/* A pane has an edge towards what stands before it. */
+.p-columns[data-kind='panes'] > :first-child { --p-pane-edge: 0 0 transparent; flex: 1; }
+.p-columns:is([data-kind='panes'], [data-kind='split']) { min-height: 0; }
+/* The line between two halves is the handle's. */
+.p-columns[data-kind='split'] { --p-pane-edge: 0 0 transparent; }
 .p-columns > .p-columns__handle { position: absolute; top: 0; bottom: 0; left: var(--p-split); }
 
 /* The name of a stage is a chapter: the walk is read as a document. The scroll is the way through the stages: the words rest at the top, the next stage takes their place, and only the output moves. */

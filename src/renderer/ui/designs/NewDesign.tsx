@@ -20,13 +20,14 @@ import { useWritingDesk } from '../chat/writing';
 import { useTeamRepositories } from '../team/useTeamRepositories';
 import { DESIGN_BROWSER, downloadWords, type ProgramDownload } from '../../../shared/programs';
 import type { DownloadsStore } from '../../api/downloads';
-import { FactLine } from '../FactLine';
 import { useAction } from '../../parts/useAction';
 import { useDownloads } from '../useDownloads';
 import { failureMessage } from '../../model/failureMessage';
 import { FieldError } from '../../parts/Field';
+import { FactLine, Line } from '../../parts/Line';
+import { Progress } from '../../parts/progress';
+import { Text } from '../../parts/Text';
 import { Thread } from '../../parts/Thread';
-import { unseen } from '../../parts/piece';
 
 /** A new Design on a runner, as its hub takes one: in one of its team's repositories, from a brief. */
 export interface RunnerDesignCreation {
@@ -289,16 +290,13 @@ function BrowserDownload({ download, store }: { download: ProgramDownload; store
   const running = download.percent !== undefined;
   const words = downloadWords('Design\'s browser', download);
   return (
-    <div className="tm-settings__open-line">
-      <p className={action.error || download.error ? 'tm-settings__line tm-settings__line--blocked' : 'tm-settings__line'} role="status">
+    <Line live wraps end={running
+      ? <Button state={action.state('CANCEL')} busy="Canceling…" onPress={() => void action.run(() => store.cancel(DESIGN_BROWSER), 'CANCEL')}>Cancel</Button>
+      : <Button state={action.state('START')} busy="Starting…" onPress={() => void action.run(() => store.start(DESIGN_BROWSER), 'START')}>{download.error ? 'Try again' : 'Download'}</Button>}>
+      <Text role="note" {...(action.error || download.error ? { tone: 'failed' } : {})}>
         <FactLine facts={action.error ? [action.error.message] : running || download.error ? [words] : ['Design draws and checks in its own browser', words]} />
-        {running ? (
-          <span {...unseen} role="progressbar" aria-label="Browser download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={download.percent} />
-        ) : null}
-      </p>
-      {running
-        ? <Button state={action.state('CANCEL')} busy="Canceling…" onPress={() => void action.run(() => store.cancel(DESIGN_BROWSER), 'CANCEL')}>Cancel</Button>
-        : <Button state={action.state('START')} busy="Starting…" onPress={() => void action.run(() => store.start(DESIGN_BROWSER), 'START')}>{download.error ? 'Try again' : 'Download'}</Button>}
-    </div>
+      </Text>
+      {running ? <Progress label="Browser download progress" percent={download.percent!} /> : null}
+    </Line>
   );
 }
