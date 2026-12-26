@@ -30,6 +30,7 @@ import type { ReviewSnapshotStore } from '../git/ReviewSnapshotStore';
 import type { SqliteTaskStore } from '../storage/SqliteTaskStore';
 import { chatRuns, readChatConversation, readHandoverFacts } from './chatConversation';
 import {
+  agentNameOf,
   appBlock,
   handoverBlock,
   messageText,
@@ -291,7 +292,7 @@ export class ChatTurns implements ChatTurnPort {
       : !last && !start ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks]) }
       : chat.fresh ? { prompt: messageText(words, [...await this.sessionBlocks(task), ...blocks, this.factsOnly(task, git)]) }
       : await story(formerRuntimeId !== runtimeId
-        ? 'You take over this chat from another agent.'
+        ? `You take over this chat from ${agentNameOf(formerRuntimeId)}.`
         : why);
     if (last?.status === 'RECOVERY_REQUIRED') await this.options.agents.resolveRecoveryRunForReplacement(last.id);
     const changes = await this.filesBefore(worktree, task.id, message.runId!);
@@ -420,7 +421,7 @@ export class ChatTurns implements ChatTurnPort {
   /** The app's blocks after a message: who else wrote it, what it points at and what it is about. */
   private async blocks(detail: TaskDetailSnapshot, message: ChatMessage): Promise<string[]> {
     return [
-      ...(message.sender ? [senderBlock(message.sender)] : []),
+      ...(message.sender ? [senderBlock(message.sender, { copy: message.chatId !== detail.task.id })] : []),
       ...await Promise.all((message.references ?? []).map(async (reference) =>
         referenceBlock(reference, reference.kind === 'CHAT' ? await this.options.chatFacts(reference.chatId) : undefined))),
       ...(message.subject ? [subjectBlock(await this.options.subject(detail, message.subject))] : [])
@@ -451,6 +452,6 @@ export class ChatTurns implements ChatTurnPort {
 }
 
 function joined(main: HandoverConversation, side: HandoverConversation): HandoverConversation {
-  const mark = (entries: HandoverConversation['messages']) => entries.map((entry) => ({ ...entry, text: `(In this side chat) ${entry.text}` }));
+  const mark = <T extends { text: string }>(entries: readonly T[]) => entries.map((entry) => ({ ...entry, text: `(In this side chat) ${entry.text}` }));
   return { messages: [...main.messages, ...mark(side.messages)], answers: [...main.answers, ...mark(side.answers)] };
 }

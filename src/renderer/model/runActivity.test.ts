@@ -356,6 +356,11 @@ describe('run activity projection', () => {
       'tools',
       'subagents'
     ]);
+    // The open list says each of them as something done.
+    expect(buildOverviewRunActivityRows(projection.rows).map(overviewActivitySummary)).toEqual([
+      'Used docs/search', 'Used multi-agent/spawn', 'Read the preview', 'Checked the design', 'Searched *.test.ts in src',
+      'Read https://agentclientprotocol.com/protocol/v1/tool-calls', 'Shortened its memory', 'Used code-reviewer'
+    ]);
     expect(projection.rows).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ category: 'mcp', label: 'MCP', detail: 'docs/search' }),

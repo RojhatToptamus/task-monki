@@ -166,6 +166,14 @@ describe('what a group of finished steps did', () => {
     expect(line([read('a.ts'), read('b.ts'), read('a.ts'), command('npm test'), command('npm run lint')])).toEqual(['Read 2 files, ran 2 commands']);
   });
 
+  it('names what it looked for on the web and the pages it read', () => {
+    const web = (id: string, payload: unknown) => makeAgentItemRecord({ id, type: 'WEB_SEARCH', payload });
+    const search = web('search', { type: 'webSearch', query: 'vat rate for books', action: { type: 'search', query: 'vat rate for books' } });
+    const page = (url: string) => web(url, { kind: 'fetch', title: 'Fetch', rawInput: { url } });
+    expect(line([search, page('https://example.com/a')])).toEqual(['Searched for vat rate for books, read https://example.com/a']);
+    expect(line([page('https://example.com/a'), page('https://example.com/b')])).toEqual(['Read 2 pages']);
+  });
+
   it('leaves changed files to the turn\'s last row where Git counts them', () => {
     expect(line([file('src/a.ts'), command('npm test')])).toEqual(['Changed src/a.ts, ran npm test']);
     expect(line([file('src/a.ts'), command('npm test')], { changes })).toEqual(['Ran npm test']);

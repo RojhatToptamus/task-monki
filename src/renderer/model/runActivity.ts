@@ -233,7 +233,7 @@ function activityRowsFromItem(item: AgentItemRecord, { cwd, approvedItems, chatN
     }
     case 'WEB_SEARCH':
       {
-        const detail = providerToolDetail(payload, 'request');
+        const detail = webDetail(payload);
         return [
           rowFromItem(item, {
             category: 'web',
@@ -242,7 +242,7 @@ function activityRowsFromItem(item: AgentItemRecord, { cwd, approvedItems, chatN
             tone: activityToneForStatus(activityStatusForItem(item.status), false),
             status: activityStatusForItem(item.status),
             at,
-            suffix: `web:${normalizeKey(detail)}`
+            suffix: `web:${normalizeKey(detail ?? '')}`
           })
         ];
       }
@@ -303,7 +303,7 @@ function activityRowsFromItem(item: AgentItemRecord, { cwd, approvedItems, chatN
             stringValue(payload.tool) ??
               stringValue(payload.agentPath) ??
               stringValue(payload.kind) ??
-              'delegated work',
+              'another agent',
             72
           ),
           tone: activityToneForStatus(activityStatusForItem(item.status), false),
@@ -773,19 +773,12 @@ function searchActivityDetail(
   return compactQuery ?? compactPath ?? 'project';
 }
 
-function providerToolDetail(
-  payload: Record<string, unknown>,
-  fallback: string
-): string {
-  const rawInput = objectPayload(payload.rawInput);
-  return compactValue(
-    stringValue(rawInput.query) ??
-      stringValue(rawInput.url) ??
-      stringValue(rawInput.path) ??
-      stringValue(payload.title) ??
-      fallback,
-    72
-  );
+/** What a call to the web looks for, or the page it reads: Codex names it on the item or its action, an ACP agent in its input or its title. */
+function webDetail(payload: Record<string, unknown>): string | undefined {
+  const [rawInput, action] = [objectPayload(payload.rawInput), objectPayload(payload.action)];
+  const named = stringValue(rawInput.query) ?? stringValue(rawInput.url) ?? stringValue(rawInput.path) ??
+    stringValue(action.url) ?? stringValue(payload.query) ?? stringValue(action.query) ?? stringValue(payload.title);
+  return named ? compactValue(named, 72) : undefined;
 }
 
 /** Providers name an MCP tool in different fields and spellings; any of them may point at a Task Monki tool. */

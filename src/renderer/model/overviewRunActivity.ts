@@ -88,13 +88,18 @@ function overviewRowFromRunActivity(row: RunActivityRow): OverviewActivityRow | 
       detailKind: 'text'
     });
   }
-  return copyRow(row, {
-    kind: 'tool',
-    icon: toolIcon(row.category),
-    label: row.label,
-    detail: row.detail,
-    detailKind: 'text'
-  });
+  return copyRow(row, { kind: 'tool', icon: toolIcon(row.category), ...toolWords(row), detailKind: 'text' });
+}
+
+/** What a tool does or did. A call to one of Task Monki's own says it already. */
+function toolWords(row: RunActivityRow): { label: string; detail?: string } {
+  const active = row.status === 'active';
+  if (row.own || row.category === 'other') return { label: row.label, detail: row.detail };
+  if (row.category === 'compaction') return { label: active ? 'Shortening' : 'Shortened', detail: 'its memory' };
+  if (row.category !== 'web') return { label: active ? 'Using' : 'Used', detail: row.detail };
+  if (!row.detail) return { label: active ? 'Searching' : 'Searched', detail: 'the web' };
+  return /^https?:/iu.test(row.detail) ? { label: active ? 'Reading' : 'Read', detail: row.detail }
+    : { label: active ? 'Searching for' : 'Searched for', detail: row.detail };
 }
 
 function overviewMessageRow(row: RunActivityRow): OverviewActivityRow | undefined {

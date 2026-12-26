@@ -156,7 +156,7 @@ export class ChatLinks {
     const detail = await this.options.store.getTaskDetail(task.id);
     const said = await readChatConversation(detail, task.id, this.options.readArtifact);
     const entries = [
-      ...said.messages.map((entry) => ({ ...entry, who: 'Person' })), ...said.answers.map((entry) => ({ ...entry, who: 'Agent' }))
+      ...said.messages.map((entry) => ({ ...entry, who: 'Person' })), ...said.answers.map((entry) => ({ ...entry, who: `Agent, ${entry.by}` }))
     ].sort((left, right) => left.at.localeCompare(right.at));
     const end = typeof before === 'number' && Number.isInteger(before) ? Math.min(Math.max(before - 1, 0), entries.length) : entries.length;
     const start = Math.max(0, end - READ_PAGE);

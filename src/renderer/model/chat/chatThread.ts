@@ -221,12 +221,11 @@ function activeStep(turn: SessionTurn): { step?: SessionStep; working: Omit<Chat
   const { row } = step;
   const object = objectOf(row.detail, row.detailKind);
   const output = row.execution?.output;
-  if (row.own) return { step, working: { state: 'running', words: capitalized(row.own) } };
   switch (row.kind) {
     case 'command': return { step, working: { state: 'running', words: `Running ${object ?? 'a command'}`, ...(output ? { output } : {}) } };
     case 'context': return { step, working: { state: 'reading', words: `${row.label} ${object ?? 'files'}` } };
     case 'file': return { step, working: { state: 'running', words: `Changing ${object ?? 'files'}` } };
-    default: return { step, working: { state: 'running', words: object ? `Using ${object}` : 'Using a tool' } };
+    default: return { step, working: { state: 'running', words: `${row.label} ${object ?? 'a tool'}` } };
   }
 }
 
@@ -250,6 +249,7 @@ function objectOf(detail: string | undefined, kind: string | undefined): string 
  */
 export function stepsWords(steps: readonly SessionStep[], options: { countedFiles: boolean }): string {
   const read = new Set<string>();
+  const pages = new Set<string>();
   const listed = new Set<string>();
   const changed = new Set<string>();
   const searched: string[] = [];
@@ -276,6 +276,8 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
       else if (leaf.kind === 'context') { read.add(leaf.detail ?? leaf.key); seen('read'); }
       else if (leaf.category === 'subagent') { agents.push(leaf.key); seen('agents'); }
       else if (leaf.category === 'compaction') { shortened = true; seen('shortened'); }
+      else if (leaf.category === 'web' && leaf.label.startsWith('Read')) { pages.add(leaf.detail ?? leaf.key); seen('pages'); }
+      else if (leaf.category === 'web') { searched.push(object ?? ''); seen('searched'); }
       else if (leaf.own) { own.add(`${leaf.label.charAt(0).toLowerCase()}${leaf.label.slice(1)} ${leaf.detail}`); seen('own'); }
       else if (leaf.kind === 'tool') { used.push(object ?? 'a tool'); seen('used'); }
     }
@@ -288,6 +290,7 @@ export function stepsWords(steps: readonly SessionStep[], options: { countedFile
   const phrases = order.map((kind) => {
     switch (kind) {
       case 'read': return `read ${one(read, 'file')}`;
+      case 'pages': return `read ${one(pages, 'page')}`;
       case 'listed': return `listed ${one(listed, 'folder')}`;
       case 'changed': return `changed ${one(changed, 'file')}`;
       case 'searched': return searched.length === 1 && searched[0] ? `searched for ${searched[0]}` : `searched ${searched.length === 1 ? 'the code' : `${searched.length} times`}`;
