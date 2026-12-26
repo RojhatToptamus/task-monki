@@ -27,6 +27,7 @@ import { StackedLabel } from './StackedLabel';
 import { ActionButton, useAction } from './useAction';
 import { Select } from './Select';
 import { Disclosure } from './Disclosure';
+import { Fact, Facts } from './Fact';
 
 export type NotificationTone = 'info' | 'success' | 'error';
 
@@ -368,10 +369,7 @@ export function PrepareWorktreeModal({
       <p>The agent works in its own copy of this branch. Uncommitted changes are not copied.</p>
 
       <Disclosure label="Git details">
-        <div className="tm-prepare-worktree__commit">
-          <span>Commit</span>
-          <code>{selectedBase?.sha ?? 'Unavailable'}</code>
-        </div>
+        <Facts wraps><Fact label="Commit"><code>{selectedBase?.sha ?? 'Unavailable'}</code></Fact></Facts>
       </Disclosure>
       <p className="tm-dialog__note">Git hooks in this repository can run.</p>
     </Dialog>
@@ -423,24 +421,17 @@ export function RecoverWorktreeModal({
       action={<button ref={confirmRef} type="submit" className="primary-button" aria-busy={busy || undefined}>
         <StackedLabel shown={pending ? busyTitle : title} labels={[title, busyTitle]} centred />
       </button>}>
-      <div className="tm-prepare-worktree__commit">
-        <span>Commit</span>
-        <code title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>
-          {(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}
-        </code>
-      </div>
+      <Facts><Fact label="Commit"><code title={inspection.worktree.headSha ?? inspection.worktree.baseSha}>{(inspection.worktree.headSha ?? inspection.worktree.baseSha).slice(0, 12)}</code></Fact></Facts>
 
       <p>
         {retry ? 'Files already in the worktree are kept.' : 'Uncommitted changes cannot be restored.'}
       </p>
 
       <Disclosure label="Git details">
-        <div className="tm-prepare-worktree__commit">
-          <span>Branch</span>
-          <code>{inspection.worktree.branchName}</code>
-          <span>Original base</span>
-          <code>{inspection.worktree.baseRef ?? 'Detached HEAD'} @ {inspection.worktree.baseSha}</code>
-        </div>
+        <Facts wraps>
+          <Fact label="Branch"><code>{inspection.worktree.branchName}</code></Fact>
+          <Fact label="Original base"><code>{inspection.worktree.baseRef ?? 'Detached HEAD'} @ {inspection.worktree.baseSha}</code></Fact>
+        </Facts>
       </Disclosure>
       <p className="tm-dialog__note">Git hooks in this repository can run.</p>
     </Dialog>

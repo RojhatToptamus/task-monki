@@ -198,7 +198,7 @@
 
 @container task-body (max-width: 1215px) {
   .tm-overview {
-    grid-template-columns: minmax(0, 1fr) 260px;
+    grid-template-columns: minmax(0, 1fr) 280px;
     gap: 32px;
   }
 }
@@ -572,61 +572,6 @@
   margin-top: 4px;
 }
 
-/* How the task runs and where its work lives: a label and its value per row, the value in the interface face unless it is a string to copy. */
-/* The label column is as wide as the longest label, up to 92px, and every row
-   shares it, so values keep the most room the record column can give. */
-.tm-props {
-  display: grid;
-  grid-template-columns: fit-content(92px) minmax(0, 1fr);
-  gap: 2px 12px;
-  margin: 0;
-}
-
-/* In the record column the groups share one label edge, at least as wide as the
-   pull request's gate labels, so a gate that appears moves no value and stacked
-   groups keep one value column. A longer label still fits whole. */
-.tm-overview__side .tm-props {
-  grid-template-columns: minmax(48px, max-content) minmax(0, 1fr);
-}
-
-.tm-props__row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: baseline;
-  min-height: 26px;
-  padding: 3px 0;
-}
-
-.tm-props__row > dt {
-  color: var(--muted);
-  font-size: var(--t-help);
-}
-
-.tm-props__row > dd {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--t-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A setting's companion value (the model's effort, the access's network) stands on its own line. */
-.tm-props__sub {
-  display: block;
-  color: var(--muted);
-}
-
-.tm-props__row code {
-  padding: 0;
-  background: none;
-  color: var(--text-soft);
-  font-family: var(--font-mono);
-  font-size: var(--t-help);
-}
-
 .tm-prstatus {
   display: grid;
   gap: 8px;
@@ -829,63 +774,6 @@
 .tm-taskactivity__evidence {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.tm-taskactivity__evidence-rows {
-  display: grid;
-  gap: 0;
-  margin-top: 7px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-taskactivity__evidence-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: baseline;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--hair);
-  min-width: 0;
-}
-
-.tm-taskactivity__evidence-row > span,
-.tm-taskactivity__evidence-row > a {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-taskactivity__evidence-row > span {
-  color: var(--text-soft);
-}
-
-.tm-taskactivity__evidence-row a {
-  color: var(--text);
-  text-decoration: none;
-}
-
-.tm-taskactivity__evidence-row a:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.tm-taskactivity__evidence-row strong {
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-}
-
-@media (max-width: 760px) {
-  .tm-taskactivity__evidence-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-
-  .tm-taskactivity__evidence-row strong {
-    white-space: normal;
-  }
 }
 
 .tm-reviewcard__run .tm-runheader { margin-bottom: 0; }
@@ -1110,49 +998,12 @@
 .tm-prepare-worktree__context { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; color: var(--muted); }
 .tm-prepare-worktree__repo { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .tm-prepare-worktree__repo > svg { flex: 0 0 auto; color: var(--faint); }
-.tm-prepare-worktree__commit { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; }
-.tm-prepare-worktree__commit span { color: var(--muted); font-size: var(--t-help); }
-.tm-prepare-worktree__commit code { min-width: 0; overflow-wrap: anywhere; font-size: var(--t-meta); }
 
 @media (max-width: 620px) {
   .tm-board-editor__options,
   .tm-board-editor__options--phases {
     grid-template-columns: 1fr;
   }
-}
-
-/* What the draft opens from and who stands behind it: one row per fact, the labels in one column. */
-.tm-draftpr-modal__context {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px 10px;
-  align-items: baseline;
-  padding: 12px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--well);
-}
-
-.tm-draftpr-modal__context div {
-  display: contents;
-}
-
-.tm-draftpr-modal__context span {
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-draftpr-modal__context strong {
-  min-width: 0;
-  color: var(--text);
-  font: var(--w-medium) var(--t-help)/1.4 var(--font-mono);
-  overflow-wrap: anywhere;
-}
-
-/* People are named in the interface's face; branches keep the code face. */
-.tm-draftpr-modal__context strong.tm-draftpr-modal__people {
-  font-family: var(--font-ui);
 }
 
 /* One run header for any async operation: state · name · scope · elapsed · Stop. */
@@ -1300,20 +1151,11 @@
 }
 
 .tm-change-summary__file {
-  min-height: 34px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-change-summary__file:first-child {
-  border-top: 0;
-}
-
-.tm-change-summary__file {
   display: grid;
+  min-height: var(--h-row-dense);
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0 12px;
-  padding: 6px 4px;
+  gap: 8px;
 }
 
 .tm-change-summary__capture {
@@ -1636,17 +1478,10 @@ a.tm-prrecord__identity:hover .tm-prrecord__title {
   flex: 0 0 auto;
 }
 
-/* The gates, and the checks that open under their row, at the gates' own spacing. */
+/* The gates, and the checks that open under their row. */
 .tm-prrecord__gates {
   display: grid;
-  gap: 2px;
   min-width: 0;
-}
-
-/* Gate values wrap rather than cut: a reviewer list has a line per person. */
-.tm-prrecord__gates .tm-props__row > dd {
-  overflow: visible;
-  white-space: normal;
 }
 
 /* The Checks word is its own disclosure, with a hit area of a compact control. */

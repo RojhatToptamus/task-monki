@@ -699,9 +699,9 @@
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto auto auto;
   align-items: center;
-  gap: 14px;
-  min-height: 60px;
-  padding: 10px 12px 10px 16px;
+  gap: 12px;
+  min-height: var(--h-row-tall);
+  padding: 4px 12px 4px 16px;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
@@ -768,9 +768,7 @@
 }
 
 .tm-inbox-row__main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
   min-width: 0;
 }
 
@@ -1047,27 +1045,6 @@
   margin-top: 8px;
 }
 
-/* A table row (DESIGN.md 9.1): 48 tall, so a 32px control has 8px above and below. */
-.tm-settings__row {
-  display: flex;
-  min-height: var(--h-row-tall);
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 8px 16px;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-settings__row:first-child {
-  border-top: 0;
-}
-
-.tm-settings__label {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
 /* A version or a download's progress: a value, so the interface face. */
 .tm-update-settings__value {
   flex: 0 0 auto;
@@ -1231,78 +1208,6 @@
   background: var(--primary);
 }
 
-.tm-settings__k {
-  color: var(--text);
-  font-size: var(--t-label);
-  font-weight: var(--w-medium);
-}
-
-.tm-settings__description {
-  display: block;
-  color: var(--muted);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-}
-
-/* A fact under a row's label that keeps work from starting. */
-.tm-settings__description--blocked {
-  color: var(--blocked-ink);
-}
-
-/* A row that opens in place, or holds a line under it (Settings › Agents, Repositories): its head
-   is a settings row, and what it opens to stands under it at the same inset. */
-.tm-settings__item {
-  border-top: 1px solid var(--hair);
-}
-
-.tm-settings__item:first-child {
-  border-top: 0;
-}
-
-.tm-settings__item-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: var(--h-row-tall);
-  padding-block: 8px;
-  text-align: left;
-}
-
-.tm-settings__item-head > .tm-settings__k {
-  flex: 1 0 auto;
-}
-
-/* A head that opens its row lights up across the list's width, the row's own inset kept inside. */
-button.tm-settings__item-head {
-  width: calc(100% + 32px);
-  margin-inline: -16px;
-  padding-inline: 16px;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-button.tm-settings__item-head:hover {
-  background-color: var(--hover);
-}
-
-.tm-settings__item:first-child > button.tm-settings__item-head {
-  border-start-start-radius: var(--r-md);
-  border-start-end-radius: var(--r-md);
-}
-
-.tm-settings__item:last-child > button.tm-settings__item-head[aria-expanded='false'] {
-  border-end-start-radius: var(--r-md);
-  border-end-end-radius: var(--r-md);
-}
-
-/* An open row's body starts clear of its head, so the head's hover band never touches a control. */
-.tm-settings__item-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding-block: 8px 16px;
-}
-
 /* A part of an open row that is not the person's own choice (the team's key, its admins'): under a
    hairline, its title on its own line, then its line and step. */
 .tm-settings__part {
@@ -1427,10 +1332,8 @@ button.tm-settings__item-head:hover {
   min-width: 0;
 }
 
-/* Every row in a settings list carries the 16px inset itself, so the hair
-   between rows runs to the list's edge, as in a table. Scoped under the shell
-   so it holds over a row's own padding shorthand in a later file. */
-.app-shell .tm-settings__list > * {
+/* What stands among the rows of a list has their inset. */
+.app-shell .tm-settings__list > :not(.tm-row, .tm-settings__item, .tm-notice) {
   padding-inline: 16px;
 }
 
@@ -1445,18 +1348,6 @@ button.tm-settings__item-head:hover {
     gap: 12px;
   }
 
-}
-
-@media (max-width: 520px) {
-  .tm-settings__row {
-    align-items: flex-start;
-  }
-
-  .tm-appearance .tm-settings__row {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 10px;
-  }
 }
 
 /* Reusable profile instructions share the settings and form controls. */

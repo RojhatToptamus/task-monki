@@ -335,7 +335,7 @@
 .tm-review-sheet { position: absolute; bottom: calc(100% + 8px); right: 16px; z-index: var(--layer-menu); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(600px, calc(100% - var(--review-index-width) - 32px)); max-height: min(520px, 54vh); border-radius: var(--r); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge), var(--shadow-pop); transform-origin: bottom right; }
 .tm-review-sheet__body { display: grid; align-content: start; gap: 12px; min-height: 0; padding: 8px 16px 12px; overflow-y: auto; }
 .tm-review-sheet__group { display: grid; gap: 1px; }
-.tm-review-sheet__item { display: grid; grid-template-columns: 16px 44px minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; min-height: 28px; margin: 0 -6px; padding: 0 0 0 6px; border-radius: var(--r-xs); }
+.tm-review-sheet__item { display: grid; grid-template-columns: 16px 44px minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; min-height: var(--h-row-dense); margin: 0 -8px; padding: 0 0 0 8px; border-radius: var(--r-xs); }
 .tm-review-sheet__item { transition: background-color var(--motion-fast) var(--ease-out); }
 .tm-review-sheet__item:hover { background-color: var(--hover); }
 .tm-review-sheet__item--comment { grid-template-columns: 16px minmax(0, 1fr) auto auto; }

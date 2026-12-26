@@ -987,7 +987,8 @@ copy.
 - States: `Chip` and `StateWord`. A place that holds nothing: `Empty`. A line that opens what is under it: `Disclosure`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
   `ConfirmDialog` for a question; `DialogFrame` where the head and the foot are the
   surface's own (New task, Find).
-- Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`.
+- Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`; a row that opens, `SettingsDisclosureRow`.
+- Facts to read, a name and its value: `Fact` in `Facts`.
 - Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedSidePanel` or
   `FloatingSidePanel`. A Design uses the same parts (`ChatField`, `RequestCard`,
   the turns).
@@ -1176,9 +1177,10 @@ glyph gap, no border, no dot, and nothing in it moves. One size everywhere. A
 neutral label (a source, a kind) is the same shape on `--field` with `--muted`
 ink.
 
-**Key and value lists** inside a card or panel (read-only facts) take the table
-container's `--edge-raised` ring and `--hair` seams with 36px rows and no hover;
-they are not clickable, so nothing lights up.
+**Key and value lists** to read (`Facts`) have no lines and no frame: 28 a row, the names
+in one column as wide as the longest, the values in the next, and what belongs to a value in
+quiet ink under it. A value is cut at its end, or wraps where it has to be read whole.
+**Rows of a framed list** are 48 tall, with one line, with two, or with a 32px control.
 
 **Tables and comparable lists.** One container (`tm-table`, and the Inbox list):
 the `--edge-raised` ring drawn over the rows, `--r-md`, no fill of its own,
@@ -1930,7 +1932,7 @@ and fact as its facts; the section is left out while every action is paused.
 **The pull request record.** First in the record column while a task has a pull
 request: the platform's state icon, the number in `--muted` and the title at
 `--t-body`/500 (two lines at most, a link to the platform), the branch and its
-base in mono `--t-help`, then one `tm-props` row per gate — Checks, Reviews (a
+base in mono `--t-help`, then one `Fact` per gate — Checks, Reviews (a
 line per reviewer: the state follows the name,
 muted unless it has a tone, and wraps beneath it whole when the pair does not
 fit; on a person who answered and is not asked yet, an icon to ask them to

@@ -395,7 +395,7 @@ function TeamKey({ agent, runner, connection, steps, ops, keys, onConfirm, onErr
   return (
     <div className="tm-settings__part" role="group" aria-label={RUNNER_CONNECTION_WORDS.teamAccount}>
       <SourceArea key={connection.id} agent={agent} connection={connection} steps={keySteps}
-        lead={<span className="tm-settings__k">{RUNNER_CONNECTION_WORDS.teamAccount}</span>} onConfirm={onConfirm} />
+        lead={<span className="tm-row__name">{RUNNER_CONNECTION_WORDS.teamAccount}</span>} onConfirm={onConfirm} />
     </div>
   );
 }

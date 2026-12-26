@@ -3,8 +3,6 @@
 /* The Overview's Preview section: the state and since when (wrapping beneath it in the narrow record column, never cut off), then the serving addresses as property rows. */
 .tm-preview-overview__state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; margin: 0; color: var(--text); font-size: var(--t-body); }
 .tm-preview-overview__line { min-width: 0; color: var(--muted); font-size: var(--t-help); overflow-wrap: anywhere; }
-.tm-preview-overview .tm-props__row { align-items: center; }
-.tm-preview-overview .tm-props__row > dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-preview-overview__more { margin: 0; color: var(--muted); font-size: var(--t-help); }
 /* A runner's app opens in this client's window: its steps stand where a local preview's addresses do. */
 .tm-preview-overview__steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
@@ -56,8 +54,6 @@
 .tm-application-preview__services :is(th, td):last-child { width: 64px; text-align: right; }
 .tm-application-secrets__search { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tm-application-secrets__search .field { width: min(100%, 320px); }
-.tm-application-secrets__row { gap: 12px; }
-.tm-application-secrets__row > svg { flex: 0 0 auto; color: var(--muted); }
 .tm-application-secrets__identity { flex: 1; min-width: 0; font-size: var(--t-help); }
 .tm-application-secrets__identity code { font-family: var(--font-mono); }
 .tm-application-secrets__identity > code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -79,36 +75,6 @@
   display: grid;
   justify-items: start;
   gap: 12px;
-}
-
-.tm-preview-keyvalues {
-  display: grid;
-  margin: 8px 0 0;
-}
-
-.tm-preview-keyvalues > div {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  gap: 10px;
-  padding: 7px 0;
-  border-top: 1px solid var(--hair);
-}
-
-.tm-preview-keyvalues dt,
-.tm-preview-keyvalues dd {
-  margin: 0;
-  font-size: var(--t-meta);
-  line-height: 1.4;
-}
-
-.tm-preview-keyvalues dt {
-  color: var(--muted);
-}
-
-.tm-preview-keyvalues dd {
-  min-width: 0;
-  color: var(--text-soft);
-  overflow-wrap: anywhere;
 }
 
 /* Secret actions sit at the right of their row. */

@@ -2,7 +2,6 @@ import { createContext, useContext } from 'react';
 import type { DomainEvent } from '../../shared/contracts';
 import type {
   TaskActivityEvidence,
-  TaskActivityEvidenceRow,
   TaskActivityItem,
   TaskActivityViewModel
 } from '../model/taskActivity';
@@ -11,6 +10,7 @@ import { OverviewSection } from './TaskOverview';
 import { SectionHead } from './Heads';
 import { Empty } from './Empty';
 import { Disclosure } from './Disclosure';
+import { Fact, Facts } from './Fact';
 
 type PersonNamer = (person: NonNullable<TaskActivityItem['person']>) => string;
 
@@ -173,28 +173,12 @@ function TimelineEvidence({ evidence }: { evidence: TaskActivityEvidence }) {
 
   return (
     <Disclosure label={evidence.summary}>
-      <div className="tm-taskactivity__evidence-rows">
+      <Facts wraps>
         {evidence.rows.map((row, index) => (
-          <EvidenceRow key={`${row.label}:${index}`} row={row} />
+          <Fact key={`${row.label}:${index}`} label={row.href ? <a href={row.href} target="_blank" rel="noreferrer">{row.label}</a> : row.label}>{row.value}</Fact>
         ))}
-      </div>
+      </Facts>
     </Disclosure>
-  );
-}
-
-function EvidenceRow({ row }: { row: TaskActivityEvidenceRow }) {
-  const label = row.href ? (
-    <a href={row.href} target="_blank" rel="noreferrer">
-      {row.label}
-    </a>
-  ) : (
-    <span>{row.label}</span>
-  );
-  return (
-    <div className="tm-taskactivity__evidence-row">
-      {label}
-      {row.value ? <strong>{row.value}</strong> : null}
-    </div>
   );
 }
 

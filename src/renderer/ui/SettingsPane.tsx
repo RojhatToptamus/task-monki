@@ -41,10 +41,10 @@ export function SettingsRow({ ref, label, description, name, children }: {
   children?: ReactNode;
 }) {
   return (
-    <div ref={ref} className="tm-settings__row" {...(name ? { role: 'group', 'aria-label': name } : {})}>
-      <div className="tm-settings__label">
-        <span className="tm-settings__k">{label}</span>
-        {description ? <span className="tm-settings__description">{description}</span> : null}
+    <div ref={ref} className="tm-row" {...(name ? { role: 'group', 'aria-label': name } : {})}>
+      <div className="tm-row__words">
+        <span className="tm-row__name">{label}</span>
+        {description ? <span className="tm-row__detail">{description}</span> : null}
       </div>
       {children}
     </div>
@@ -53,7 +53,7 @@ export function SettingsRow({ ref, label, description, name, children }: {
 
 /** The rows of a list while it is read for the first time. */
 export function SettingsSkeleton() {
-  return <div aria-busy="true" data-reading=""><Skeleton><RowsSkeleton row="tm-settings__row" lines={2} /></Skeleton></div>;
+  return <div aria-busy="true" data-reading=""><Skeleton><RowsSkeleton row="tm-row" lines={2} /></Skeleton></div>;
 }
 
 /**
@@ -73,8 +73,8 @@ export function SettingsDisclosureRow({ name, label, state, tone, open, onToggle
   const bodyId = useId();
   return (
     <div className="tm-settings__item" role="group" aria-label={name}>
-      <button type="button" className="tm-settings__item-head" aria-expanded={open} {...(open ? { 'aria-controls': bodyId } : {})} onClick={onToggle}>
-        <span className="tm-settings__k">{label}</span>
+      <button type="button" className="tm-row" aria-expanded={open} {...(open ? { 'aria-controls': bodyId } : {})} onClick={onToggle}>
+        <span className="tm-row__name">{label}</span>
         {state ? <StateWord tone={tone}>{state}</StateWord> : null}
         <DisclosureChevron />
       </button>
@@ -96,8 +96,8 @@ export function SettingsItem({ ref, name, label, aside, children }: {
 }) {
   return (
     <div ref={ref} className="tm-settings__item" role="group" aria-label={name}>
-      <div className="tm-settings__item-head">
-        <span className="tm-settings__k">{label}</span>
+      <div className="tm-row">
+        <span className="tm-row__name">{label}</span>
         {aside}
       </div>
       {Children.toArray(children).length ? <div className="tm-settings__item-body">{children}</div> : null}

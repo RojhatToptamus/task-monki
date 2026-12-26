@@ -5,7 +5,6 @@
 /* Changed files — the run's captured diff, shared by the conversation and Overview. */
 .tm-changes { min-width: 0; }
 .tm-changes__note { overflow: hidden; color: var(--muted); font-size: var(--t-meta); text-overflow: ellipsis; white-space: nowrap; }
-.tm-changes__files .tm-change-summary__file { min-height: var(--h-compact); padding: 2px 0 2px 22px; border-top: 0; }
 
 /* Composer — the queue, the draft and the delivery controls are one field. */
 /* A grid track of minmax(0, 1fr): a long hint in the composer never widens it past the conversation. */
@@ -194,9 +193,9 @@
   display: grid;
   grid-template-columns: minmax(88px, 0.35fr) minmax(0, 1fr);
   gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--r-xs);
-  background: var(--well);
+  align-items: baseline;
+  min-height: var(--h-row-dense);
+  padding: 4px 0;
 }
 
 .structured-data__row dt {
@@ -329,12 +328,11 @@
 
 .provider-activity-row {
   display: grid;
+  align-content: center;
   gap: 4px;
   min-width: 0;
-  padding: 6px 8px;
-  border-radius: var(--r-xs);
-  background: var(--field);
-  font-size: var(--t-meta);
+  min-height: var(--h-row-dense);
+  font-size: var(--t-help);
 }
 
 .provider-activity-row__main {

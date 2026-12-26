@@ -71,12 +71,12 @@ export function ExecutableSetting({
 
   // The row's one line: a test under way once it lasts, the last test's result while it stands, else what was found and where.
   const line = testing.state().pending ? <span role="status">Testing…</span> : feedback ? (
-    <span className={feedback.state === 'failed' ? 'tm-settings__description--blocked' : undefined} role={feedback.state === 'failed' ? 'alert' : 'status'}>
+    <span className={feedback.state === 'failed' ? 'tm-row__detail--blocked' : undefined} role={feedback.state === 'failed' ? 'alert' : 'status'}>
       {feedback.state === 'passed' ? 'Test passed' : `Test failed: ${feedback.message}`}
     </span>
   ) : fact || resolvedPath ? (
     <span className="tm-fact-line">
-      {fact ? <span className={fact.blocked ? 'tm-settings__description--blocked' : undefined} title={fact.title}>{fact.text}</span> : null}
+      {fact ? <span className={fact.blocked ? 'tm-row__detail--blocked' : undefined} title={fact.title}>{fact.text}</span> : null}
       {resolvedPath ? <span className="tm-settings__path" title={resolvedPath}>{resolvedPath}</span> : null}
     </span>
   ) : test ? <Bone size="medium" /> : undefined;

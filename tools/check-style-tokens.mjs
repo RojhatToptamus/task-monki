@@ -49,7 +49,7 @@ const blockRules = [
 const CONTROL = /\.(?:(?:primary|outline|danger|ghost|link)-button|button--sm|tm-(?:iconbtn(?:--sm)?|chip|send|select|search|input|menu|switch|choices)|segmented(?:__btn)?)(?![\w-])/;
 const DRAWS = /(?:^|;)\s*((?:min-|max-)?height|padding(?:-\w+)*|background(?:-\w+)*|color|border(?:-\w+)*|box-shadow|font(?:-\w+)*|gap|line-height)\s*:/;
 // So are the shared parts of a page, in parts.css, and what each stands on, in surfaces.css.
-const PART = /\.tm-(?:dialog(?:__\w+)?|modal(?:__scrim)?|notice(?:__\w+)?|field-error|tabs?|(?:page|panel|section)head(?:__\w+)?|state|empty|disclosure(?:__\w+)?)(?![\w-])/;
+const PART = /\.tm-(?:dialog(?:__\w+)?|modal(?:__scrim)?|notice(?:__\w+)?|field-error|tabs?|(?:page|panel|section)head(?:__\w+)?|state|empty|disclosure(?:__\w+)?|row(?:__\w+)?|factlist(?:__\w+)?)(?![\w-])/;
 const OWNERS = [[CONTROL, ['controls.css', 'foundation.css', 'surfaces.css'], 'control'], [PART, ['parts.css', 'surfaces.css'], 'part']];
 const drawn = (name, selector, body) => (DRAWS.test(body) ? OWNERS.find(([shared, files]) => !files.includes(name) && draws(shared, selector))?.[2] : undefined);
 const draws = (shared, selector) => selector.split(/,(?![^(]*\))/).some((part) => {

@@ -6,7 +6,8 @@ import type { PullRequestRecordCheckRow, PullRequestRecordView, RecordTone } fro
 import { DisclosureChevron } from './DisclosureChevron';
 import { PullRequestStateIcon } from './PullRequestIcon';
 import { StatusGlyph } from './StatusBadge';
-import { OverviewSection, PropRow } from './TaskOverview';
+import { Fact, Facts } from './Fact';
+import { OverviewSection } from './TaskOverview';
 import { Tooltip } from './Tooltip';
 import { CodeSkeleton, Skeleton } from './Skeleton';
 import { ActionError, useAction, type ActionState } from './useAction';
@@ -104,8 +105,8 @@ export function PullRequestRecord({
       {/* The gates share one label column; the checks open under their own row. */}
       <div className="tm-prrecord__gates">
         {view.checks ? (
-          <dl className="tm-props">
-            <PropRow label="Checks" value={rows.length > 0 ? (
+          <Facts wraps>
+            <Fact label="Checks">{rows.length > 0 ? (
               <button type="button" className="tm-prrecord__toggle" aria-expanded={checksOpen} aria-controls={checksId}
                 onClick={() => setChecksOpen((open) => !open)}>
                 <span className="tm-prrecord__word" data-tone={view.checks.tone}>{view.checks.summary}</span>
@@ -113,17 +114,17 @@ export function PullRequestRecord({
               </button>
             ) : (
               <span className="tm-prrecord__word" data-tone={view.checks.tone}>{view.checks.summary}</span>
-            )} />
-          </dl>
+            )}</Fact>
+          </Facts>
         ) : null}
         {rows.length > 0 && checksOpen ? (
           <ul id={checksId} className="tm-prrecord__checks" aria-label="Checks">
             {rows.map((check) => <CheckRow key={`${check.name}-${check.workflow ?? ''}-${check.link ?? ''}`} check={check} />)}
           </ul>
         ) : null}
-        <dl className="tm-props">
+        <Facts wraps>
         {view.reviewers.length > 0 ? (
-          <PropRow label="Reviews" value={<>
+          <Fact label="Reviews">{<>
             <ul className="tm-prrecord__people">
               {view.reviewers.map((reviewer) => (
                 <li key={reviewer.name}>
@@ -143,21 +144,21 @@ export function PullRequestRecord({
               ))}
             </ul>
             <ActionError error={ask.error} />
-          </>} />
+          </>}</Fact>
         ) : view.review ? (
-          <PropRow label="Review" value={<span className="tm-prrecord__word" data-tone={view.review.tone}>{view.review.word}</span>} />
+          <Fact label="Review"><span className="tm-prrecord__word" data-tone={view.review.tone}>{view.review.word}</span></Fact>
         ) : null}
         {view.threads ? (
-          <PropRow label="Threads" value={view.threads.unresolved > 0 ? (
+          <Fact label="Threads">{view.threads.unresolved > 0 ? (
             <button type="button" className="link-button" onClick={onOpenThreads}>{view.threads.word}</button>
           ) : (
             <span className="tm-prrecord__word">{view.threads.word}</span>
-          )} />
+          )}</Fact>
         ) : null}
         {view.merge ? (
-          <PropRow label="Merge" value={<span className="tm-prrecord__word" data-tone={view.merge.tone}>{view.merge.word}</span>} />
+          <Fact label="Merge"><span className="tm-prrecord__word" data-tone={view.merge.tone}>{view.merge.word}</span></Fact>
         ) : null}
-        </dl>
+        </Facts>
       </div>
     </OverviewSection>
   );

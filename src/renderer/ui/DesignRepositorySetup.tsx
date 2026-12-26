@@ -8,6 +8,7 @@ import { Select } from './Select';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
 import { Disclosure } from './Disclosure';
+import { Fact, Facts } from './Fact';
 
 /**
  * Repository selection belongs to creation; application setup belongs to Preview. The Design's
@@ -82,7 +83,11 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
       <button className="primary-button" disabled={busy || active || Boolean(setup?.blocker)} title={setup?.blocker} onClick={() => void run(() => ops.startDesign({ designId: project.task.id }))}>Start Design</button>
     </div> : null}
     {project.currentWorktree ? <Disclosure label="Workspace details">
-      <dl className="tm-preview-keyvalues"><div><dt>Repository</dt><dd>{project.repository.name}</dd></div><div><dt>Base</dt><dd><code>{project.currentWorktree.baseRef ?? project.currentWorktree.baseSha.slice(0, 8)}</code></dd></div><div><dt>Branch</dt><dd><code>{project.currentWorktree.branchName}</code></dd></div></dl>
+      <Facts wraps>
+        <Fact label="Repository">{project.repository.name}</Fact>
+        <Fact label="Base"><code>{project.currentWorktree.baseRef ?? project.currentWorktree.baseSha.slice(0, 8)}</code></Fact>
+        <Fact label="Branch"><code>{project.currentWorktree.branchName}</code></Fact>
+      </Facts>
       {onOpenLocation && project.currentWorktree.status === 'PRESENT' ? <button className="outline-button" disabled={busy} onClick={() => void run(onOpenLocation)}>Open workspace</button> : null}
     </Disclosure> : null}
   </section>;

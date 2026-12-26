@@ -10,6 +10,7 @@ import { ActionButton, useAction } from './useAction';
 import { failureMessage } from './ErrorDetail';
 import { Select } from './Select';
 import { Notice } from './Notice';
+import { Fact, Facts } from './Fact';
 
 export function ExistingWorkModal({
   mode, worktree, onListCheckouts, onSubmit, onCancel, fallbackReturnFocusRef
@@ -151,22 +152,11 @@ export function CreateDraftPrModal({
       ) : null}
 
       {worktree ? (
-        <div className="tm-draftpr-modal__context">
-          <div>
-            <span>From</span>
-            <strong>{worktree.branchName}</strong>
-          </div>
-          {!external ? <div>
-            <span>Into</span>
-            <strong>{worktree.baseRef ?? 'main'}</strong>
-          </div> : null}
-          {attribution.map((row) => (
-            <div key={row.label}>
-              <span>{row.label}</span>
-              <strong className="tm-draftpr-modal__people">{row.value}</strong>
-            </div>
-          ))}
-        </div>
+        <Facts wraps>
+          <Fact label="From"><code>{worktree.branchName}</code></Fact>
+          {external ? null : <Fact label="Into"><code>{worktree.baseRef ?? 'main'}</code></Fact>}
+          {attribution.map((row) => <Fact key={row.label} label={row.label}>{row.value}</Fact>)}
+        </Facts>
       ) : null}
 
       {notes.map((note) => <Notice key={note} tone="waiting">{note}</Notice>)}

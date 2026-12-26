@@ -169,7 +169,6 @@ import {
   interactionHeadline,
   OverviewRequest,
   OverviewSection,
-  PropRow,
   SlotActions,
   SlotContent,
   SlotFacts,
@@ -226,6 +225,7 @@ import { failureMessage } from './ErrorDetail';
 import { Notice } from './Notice';
 import { SectionHead } from './Heads';
 import { Empty } from './Empty';
+import { Fact, Facts } from './Fact';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -2142,32 +2142,25 @@ export function TaskDetail(props: TaskDetailProps) {
   })();
 
   const detailsRows = (
-    <dl className="tm-props">
+    <Facts>
       {/* A shared task's place in its team first: where it runs and who works on it. */}
       {team ? <>
-        <PropRow label="Runner" value={facts.name} />
-        <PropRow label="Driver" value={nameOf(team.entry.driver) ?? 'None'} />
-        {team.entry.createdBy ? <PropRow label="Created by" value={nameOf(team.entry.createdBy)} /> : null}
+        <Fact label="Runner">{facts.name}</Fact>
+        <Fact label="Driver">{nameOf(team.entry.driver) ?? 'None'}</Fact>
+        {team.entry.createdBy ? <Fact label="Created by">{nameOf(team.entry.createdBy)}</Fact> : null}
       </> : null}
-      <PropRow label="Agent" value={runtimeName} />
-      {/* A setting's companion (effort, network) follows it in muted ink. */}
-      <PropRow label="Model" value={<>{model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
-        <span className="tm-props__sub">{humanizeEnum(effort)} effort</span></>} />
+      <Fact label="Agent">{runtimeName}</Fact>
+      <Fact label="Model" note={`${humanizeEnum(effort)} effort`}>
+        {model === 'unknown' ? 'Default' : props.chat?.agents ? modelWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId, model }).shown : model}
+      </Fact>
       {/* A runner's operator sets a shared task's access; only this computer's is a choice. */}
-      {team ? null : <PropRow label="Access" value={<>{props.agentsReading ? <Bone size="medium" /> : (props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
-        <span className="tm-props__sub">Network {isAgentNetworkAccessEnabled(displayedAgentSettings) ? 'on' : 'off'}</span></>} />}
-      {worktree ? (
-        <PropRow
-          label={externalWork ? 'Compared to' : 'Base'}
-          // A branch is a string to copy, set in mono as the pull request's record sets it.
-          value={<>{worktree.baseRef ? <code>{worktree.baseRef}</code> : 'Detached HEAD'} <code title={worktree.baseSha}>{worktree.baseSha.slice(0, 7)}</code></>}
-        />
-      ) : null}
-      {/* The branch is in the page header. */}
-      {externalWork && worktree ? (
-        <PropRow label="Checkout" value={<code title={worktree.worktreePath}>{repositoryDisplayPath(worktree.worktreePath)}</code>} />
-      ) : null}
-    </dl>
+      {team ? null : <Fact label="Access" note={`Network ${isAgentNetworkAccessEnabled(displayedAgentSettings) ? 'on' : 'off'}`}>
+        {props.agentsReading ? <Bone size="medium" /> : (props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
+      </Fact>}
+      {/* A branch is a string to copy, set in mono as the pull request's record sets it; the task's own is in the page's head. */}
+      {worktree ? <Fact label={externalWork ? 'Compared to' : 'Base'}>{worktree.baseRef ? <code>{worktree.baseRef}</code> : 'Detached HEAD'} <code title={worktree.baseSha}>{worktree.baseSha.slice(0, 7)}</code></Fact> : null}
+      {externalWork && worktree ? <Fact label="Checkout"><code title={worktree.worktreePath}>{repositoryDisplayPath(worktree.worktreePath)}</code></Fact> : null}
+    </Facts>
   );
   const repositoryUnavailable = props.repository && props.repository.status !== 'AVAILABLE';
   // The title row's steps and menu, in the page head at the decision height or

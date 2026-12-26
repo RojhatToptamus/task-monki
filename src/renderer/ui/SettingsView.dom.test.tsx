@@ -370,7 +370,7 @@ describe('Settings › Agents and Models', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
     const off = await screen.findAllByText('OpenCode is off');
     // Each role that follows Implementation's agent holds too.
-    expect(off.map((line) => line.closest('.tm-settings__row')?.querySelector('.tm-settings__k')?.textContent)).toEqual(['Implementation', 'Prompt refinement', 'Preview agent']);
+    expect(off.map((line) => line.closest('.tm-row')?.querySelector('.tm-row__name')?.textContent)).toEqual(['Implementation', 'Prompt refinement', 'Preview agent']);
     expect(off[0]!.className).toBe('tm-model-row__note');
     expect(screen.queryByText(/Defaults for implementation/u)).toBeNull();
   });

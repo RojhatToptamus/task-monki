@@ -46,6 +46,7 @@ import { Bone, Skeleton } from '../Skeleton';
 import { serves } from '../../api/hostClient';
 import { Notice } from '../Notice';
 import { Empty } from '../Empty';
+import { Fact, Facts } from '../Fact';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
 
@@ -189,14 +190,9 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
         {previewWindow ? windowSteps : application ? (
           <PreviewAddressActions name="Application" address={application} onOpen={open} />
         ) : services.length ? (
-          <dl className="tm-props">
-            {services.slice(0, 3).map((row) => (
-              <div className="tm-props__row" key={row.id}>
-                <dt>{row.id}</dt>
-                <dd><PreviewAddressActions name={row.id} address={row.address} onOpen={open} /></dd>
-              </div>
-            ))}
-          </dl>
+          <Facts>
+            {services.slice(0, 3).map((row) => <Fact key={row.id} label={row.id}><PreviewAddressActions name={row.id} address={row.address} onOpen={open} /></Fact>)}
+          </Facts>
         ) : null}
         {!previewWindow && services.length > 3 ? <p className="tm-preview-overview__more">{services.length - 3} more in Preview</p> : null}
       </OverviewSection>

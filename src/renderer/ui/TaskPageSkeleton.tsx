@@ -28,7 +28,7 @@ export function OverviewSkeleton() {
         </div></div>
       </div>
       <div className="tm-overview__side">
-        <OverviewSection title={<Bone size="short" />} inset className="tm-unframed"><div className="tm-props"><RowsSkeleton row="tm-props__row" /></div></OverviewSection>
+        <OverviewSection title={<Bone size="short" />} inset className="tm-unframed"><div className="tm-factlist"><RowsSkeleton row="tm-factlist__row" /></div></OverviewSection>
       </div>
     </div>
   );

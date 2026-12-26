@@ -180,7 +180,7 @@ export function PreviewSecretsSettings() {
             {page.ids.length ? (
               page.ids.map((id) => (
                 <div
-                  className="tm-settings__row tm-application-secrets__row"
+                  className="tm-row"
                   key={id}
                 >
                   <Icon name="secret" />

@@ -103,3 +103,32 @@ small.tm-field-error[role] { color: var(--blocked-ink); font-size: var(--t-help)
 .tm-disclosure__body > :is(p, dl) { margin: 0; }
 /* What a program wrote (DESIGN.md §10, wells). */
 .tm-disclosure__body > pre { max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: var(--r-sm); background: var(--well); color: var(--text-soft); font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+
+/* A row of a framed list: its name and a line under it, and at its end a value, a control or the chevron
+   that opens it. One height for one line, two lines or a control. */
+.tm-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: var(--h-row-tall); padding: 4px 16px; text-align: start; }
+.tm-row > svg { flex: none; color: var(--muted); }
+.tm-row > .tm-row__name { flex: 1 0 auto; }
+.tm-row__words { display: grid; min-width: 0; }
+.tm-row__name { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-body); }
+.tm-row__detail { display: block; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.tm-row__detail--blocked { color: var(--blocked-ink); }
+/* A row that opens lights up across the list, and what it opens to stands under it on its inset. */
+button.tm-row { transition: background-color var(--motion-fast) var(--ease-out); }
+button.tm-row:hover { background-color: var(--hover); }
+.tm-settings__item-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 8px 16px 16px; }
+/* A hairline between two rows, and the frame's corners on the first and the last. */
+.tm-settings__list > :is(.tm-row, .tm-settings__item) + * { border-top: 1px solid var(--hair); }
+.tm-settings__item:first-child > button.tm-row { border-radius: var(--r-md) var(--r-md) 0 0; }
+.tm-settings__item:last-child > button.tm-row[aria-expanded='false'] { border-radius: 0 0 var(--r-md) var(--r-md); }
+.tm-settings__item:only-child > button.tm-row[aria-expanded='false'] { border-radius: var(--r-md); }
+
+/* Facts to read, one under the other: the names share one column, as wide as the longest and at least as
+   wide as a short word, so a fact that comes later moves no value. */
+.tm-factlist { display: grid; grid-template-columns: minmax(48px, max-content) minmax(0, 1fr); column-gap: 12px; margin: 0; }
+.tm-factlist__row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; min-height: var(--h-row-dense); padding: 4px 0; line-height: var(--lh-body); }
+.tm-factlist__row > dt { color: var(--muted); font-size: var(--t-help); }
+.tm-factlist__row > dd { min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-body); text-overflow: ellipsis; white-space: nowrap; }
+.tm-factlist[data-wraps] > .tm-factlist__row > dd { overflow: visible; overflow-wrap: anywhere; white-space: pre-line; }
+.tm-factlist__row code { padding: 0; background: none; color: var(--text-soft); font-family: var(--font-mono); font-size: var(--t-help); }
+.tm-factlist__note { display: block; color: var(--muted); }
