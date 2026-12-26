@@ -10,6 +10,8 @@
 /* A sign that begins the line stands on it by its drawing, and one that ends it does too. */
 .p-line > svg:first-child { translate: calc(-1 * var(--air)); }
 :where(.p-line > svg) { color: var(--muted); }
+/* Tools have no ground, so the first one stands on the line by its words. */
+.p-line.p-quiet { --p-hang-start: 1; }
 .p-line__end { --p-hang: 1; }
 /* What opens beside a step opens under its own words, and the step stays. */
 .p-line:has(> details) { position: relative; display: block; }
@@ -21,6 +23,7 @@
 .p-line__end { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
 /* In a line of words, so where the words are cut they are cut as one. */
 .p-facts > span + span::before { display: inline-block; width: 8px; white-space: pre; content: ' '; }
+.p-facts svg { margin-inline: 4px 2px; color: var(--faint); vertical-align: -2px; }
 .p-facts > [data-owed] { color: var(--waiting-ink); }
 /* A search among tools is as wide as there is room, up to a line of words. */
 .p-line { --p-search-grow: 1; --p-search-width: 360px; }

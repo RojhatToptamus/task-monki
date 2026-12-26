@@ -16,3 +16,6 @@
 /* In a form it looks like the text fields beside it, and in a row it is a control: the place says it. */
 .tm-select { background-color: var(--p-select, var(--field)); box-shadow: var(--p-select-shadow, inset 0 0 0 1px var(--field-edge)); }
 .tm-select.tm-select:not(:disabled, :focus, [aria-expanded='true']):hover { background-color: var(--p-select-hover, var(--field-hover)); }
+
+/* The choices of a select in a form: one height, so the dialog stands still while they are read. */
+.tm-choices { --p-choice: var(--h-row-tall); display: flex; flex-direction: column; height: 280px; overflow: hidden; border-radius: var(--r-md); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }

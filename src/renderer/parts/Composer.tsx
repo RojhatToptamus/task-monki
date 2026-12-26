@@ -3,6 +3,7 @@ import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { Attachment } from './Attachment';
+import { FieldTie } from './Field';
 import { usePending } from './pending';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { piece, unseen } from './piece';
@@ -85,7 +86,7 @@ export function Composer({
           ))}
         </ul>
       ) : null}
-      <div className="tm-composer__toolbar p-quiet">
+      <FieldTie.Provider value={{}}><div className="tm-composer__toolbar p-quiet">
         {!compact ? <>
           {attachments && canAdd ? <>
             <input
@@ -107,7 +108,7 @@ export function Composer({
           <span className="tm-composer__hint" title={typeof hint === 'string' ? hint : undefined}>{hint}</span>
         </> : null}
         {toolbarAction}
-      </div>
+      </div></FieldTie.Provider>
       {attachments?.isDragging ? (
         <div className="task-attachment-drop" aria-hidden="true">
           <Icon name="plus" />

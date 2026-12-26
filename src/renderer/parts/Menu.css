@@ -1,5 +1,6 @@
 /* A quiet control that shows its value in a row of tools and opens a menu. */
 .tm-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; height: var(--h-toolbar); padding: 0 8px; border-radius: var(--r-sm); background: none; color: var(--text-soft); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; }
+.tm-chip:first-child { margin-inline-start: calc(-8px * var(--p-hang-start)); }
 .tm-chip:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
 .tm-chip:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 .tm-chip[data-tone='blocked'] { color: var(--blocked-ink); }
@@ -40,7 +41,7 @@
 @keyframes tm-menu-above { from { --tm-menu-above: 0px; } to { --tm-menu-above: 20px; } }
 @keyframes tm-menu-below { from { --tm-menu-below: 20px; } to { --tm-menu-below: 0px; } }
 
-.tm-menu__row { display: flex; align-items: center; gap: 8px; min-height: var(--h-row-dense); padding: 4px 10px; border-radius: var(--r-sm); outline: none; color: var(--text); cursor: default; }
+.tm-menu__row { display: flex; align-items: center; gap: 8px; min-height: var(--p-choice, var(--h-row-dense)); padding: 4px 10px; border-radius: var(--r-sm); outline: none; color: var(--text); cursor: default; }
 /* One row in it is lit at a time, by the pointer or by a key, as the chosen one of a list is. */
 .tm-menu__row:is([data-active='true'], [data-highlighted], [data-state='open']) { background-color: var(--sel); }
 .tm-menu__row:not([aria-disabled='true'], [data-disabled]):active { background-image: linear-gradient(var(--press), var(--press)); }
@@ -81,8 +82,5 @@ svg.tm-menu__more { --air: 33%; }
 /* A setting that belongs to the choice is one row like the others, and stays in view under the list. */
 .tm-menu__step { flex: none; padding: 0 4px 4px; }
 .tm-menu__step::before { display: block; height: 1px; margin: 0 -4px 4px; background: var(--hair); content: ''; }
-/* The same list inside a form: its own field, not a panel, and one height whatever it holds. */
-.tm-choices { display: flex; flex-direction: column; height: 280px; overflow: hidden; border-radius: var(--r-md); background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); }
-.tm-choices .tm-menu__row { min-height: var(--h-row-tall); }
 /* The point of a right click, that its menu opens from. */
 .tm-menu-anchor { position: fixed; width: 0; height: 0; pointer-events: none; }

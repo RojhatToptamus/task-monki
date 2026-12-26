@@ -269,7 +269,7 @@ A step as a sign. Its label is its tooltip, so no sign stands without words. `pr
 
 ### Field
 
-The name of a control in a form, its help, and in place of the help why its value cannot be taken. `end`: a step at the end of the name.
+The name of a control in a form, its help, and in place of the help why its value cannot be taken. `end`: a step at the end of the name. As a `group` it names several controls that belong together.
 
 | Property | Value | |
 | --- | --- | --- |
@@ -277,7 +277,8 @@ The name of a control in a form, its help, and in place of the help why its valu
 | `end` | `ReactNode` |  |
 | `help` | `ReactNode` |  |
 | `error` | `string \| undefined` |  |
-| `children *` | `ReactNode` |  |
+| `group` | `boolean` |  |
+| `children` | `ReactNode` |  |
 
 Also here: `FieldError`.
 
@@ -334,6 +335,8 @@ The one select: a field that shows its value and opens the list of choices. Besi
 | `invalid` | `boolean` |  |
 | `buttonRef` | `Ref<HTMLButtonElement>` |  |
 
+Also here: `SelectList`.
+
 ### Menu
 
 The one menu of steps, on Radix: a button and what it opens. With `trigger` the button shows its value (`chip` among tools, `field` in a form) or is a step in words (`step`), and without it a sign. A menu of choices that a person searches is a `Picker`.
@@ -372,6 +375,8 @@ Marks a thing, or a part of a form that is sent as a whole. A note under its wor
 | `disabled` | `boolean \| undefined` |  |
 | `onChange *` | `(checked: boolean) => void` |  |
 
+Also here: `Checkboxes`.
+
 ### Switch
 
 The one switch: applied on change, and disabled with its reason tied by `describedBy`.
@@ -400,6 +405,18 @@ One of a few, all in view: a value, or with `panel` which view that panel shows.
 | `disabled` | `boolean \| undefined` |  |
 | `held` | `string \| undefined` | Why none can be chosen now. |
 | `shortcut` | `string` | The key that goes to the next one from anywhere on the page. |
+
+### Swatches
+
+One color of a few, all in view as their marks. A tooltip says what each is.
+
+| Property | Value | |
+| --- | --- | --- |
+| `label` | `string` | Its name, where no `Field` gives it. |
+| `value *` | `Board['color']` |  |
+| `options *` | `readonly { value: Board['color']; label: string }[]` |  |
+| `disabled` | `boolean \| undefined` |  |
+| `onChange *` | `(value: Board['color']) => void` |  |
 
 ### Tabs
 
@@ -672,8 +689,9 @@ A dialog: its title, what it asks for, and its steps, the one that closes it fir
 | --- | --- | --- |
 | `and` | `Omit<HTMLAttributes<HTMLElement>, 'title' \| 'onSubmit'>` |  |
 | `title *` | `string` |  |
-| `width` | `'question' \| 'form' \| 'wide' \| 'large' \| 'find'` |  |
+| `width` | `'question' \| 'form' \| 'file' \| 'find'` |  |
 | `top` | `boolean` | Stands near the top, so what changes its height moves nothing above it. |
+| `expanded` | `boolean` | As high as the window lets it, for a long text: what takes that text takes the room. |
 | `busy` | `boolean` | Its step runs: nothing closes it. |
 | `onClose *` | `() => void` |  |
 | `onEscape` | `() => void` | What Escape does where it is not closing. |
@@ -684,6 +702,8 @@ A dialog: its title, what it asks for, and its steps, the one that closes it fir
 | `returnFocus` | `HTMLElement \| null \| undefined` |  |
 | `shouldReturnFocus` | `() => boolean` |  |
 | `onSubmit` | `() => void` |  |
+| `views` | `ReactNode` | A choice of what it asks for, in place of its title. The title is its name then. |
+| `steps` | `ReactNode` | What changes the dialog itself, at the end of its head. |
 | `detail` | `ReactNode` | What the title alone does not say. |
 | `step` | `Pick<Action, 'running' \| 'error'>` | The step it runs: while it runs nothing closes the dialog, and why it did not go stands last in the body. |
 | `action` | `ReactNode` | Its step's button, filled, at the end of the foot. |

@@ -43,7 +43,7 @@ export function RepositorySetupSheet({ client, organizationId, repository, canEd
   const saving = useAction();
   const busy = Boolean(saving.running);
   return (
-    <DialogFrame title={`Setup for ${repository.name}`} width="wide" busy={busy} onClose={onClose} returnFocus={returnFocus}>
+    <DialogFrame title={`Setup for ${repository.name}`} busy={busy} onClose={onClose} returnFocus={returnFocus}>
       <div className="tm-dialog__head"><h2>Setup for {repository.name}</h2></div>
       {!setup ? (
         <>

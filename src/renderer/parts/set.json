@@ -1,7 +1,7 @@
 {
   "Space": ["Window", "Page", "Pane", "SideList", "Columns", "Stack", "Line"],
   "Words": ["Text", "Link", "LongText", "Quote", "Prose", "Code", "Diff", "Frame"],
-  "Controls": ["Button", "IconButton", "Field", "TextField", "SearchField", "Select", "Menu", "Checkbox", "Switch", "Segmented", "Tabs", "Composer", "Attachment"],
+  "Controls": ["Button", "IconButton", "Field", "TextField", "SearchField", "Select", "Menu", "Checkbox", "Switch", "Segmented", "Swatches", "Tabs", "Composer", "Attachment"],
   "States": ["Icon", "Avatar", "Mark", "State", "Notice", "Empty", "Skeleton"],
   "Things": ["Card", "Group", "Section", "List", "Row", "Table", "Facts", "Disclosure", "Bubble"],
   "Over the page": ["Dialog", "Float", "Tooltip", "Toast"]

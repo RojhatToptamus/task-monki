@@ -1213,7 +1213,7 @@ export function NewTaskPanel({
       title={dialogName}
       {...(headingShown ? { 'aria-label': undefined, 'aria-labelledby': 'new-task-heading' } : {})}
       id="new-task-panel-content"
-      width={expanded ? 'large' : 'wide'}
+      width={expanded ? 'file' : 'form'}
       data-expanded={expanded || undefined}
       top
       busy={isSubmitting}

@@ -1,5 +1,5 @@
-import { useContext, useState, type Ref } from 'react';
-import type { ChoiceGroup } from './choiceList';
+import { useContext, useState, type ComponentProps, type Ref } from 'react';
+import { ChoiceList, type ChoiceGroup } from './choiceList';
 import { FieldTie } from './Field';
 import { Icon } from './Icon';
 import { Picker } from './picker';
@@ -53,4 +53,9 @@ export function Select<T extends string>({ label, value, options, onChange, plac
           <Icon name="chevron-down" size={13} />
         </button>
       } />;
+}
+
+/** The choices of a select in a form, all in view with their search, where a choice is made by reading them. */
+export function SelectList(props: ComponentProps<typeof ChoiceList>) {
+  return <div className="tm-choices"><ChoiceList {...props} /></div>;
 }

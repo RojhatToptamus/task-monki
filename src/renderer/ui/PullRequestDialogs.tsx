@@ -213,7 +213,7 @@ export function ReplyToReviewersModal({
     : `Post ${count} ${count === 1 ? 'reply' : 'replies'}`;
 
   return (
-    <Dialog title={`Reply on ${platform}`} width="wide" top step={post} onClose={onCancel} onSubmit={submit} close={posted.size > 0 ? 'Close' : 'Cancel'} fallbackReturnFocusRef={fallbackReturnFocusRef}
+    <Dialog title={`Reply on ${platform}`} top step={post} onClose={onCancel} onSubmit={submit} close={posted.size > 0 ? 'Close' : 'Cancel'} fallbackReturnFocusRef={fallbackReturnFocusRef}
       action={done ? null : <Button look="main" state={post.state()} busy="Posting…" submits held={reason}>{label}</Button>}>
       <Stack gap="sections" list>
         {shown.map((draft) => {

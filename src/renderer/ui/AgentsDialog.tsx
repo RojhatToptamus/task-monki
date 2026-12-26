@@ -11,5 +11,5 @@ export function AgentsDialog({ local, runtimeId, onClose }: {
   onClose(): void;
 }) {
   const rows = useOpenRow(runtimeId ? agentRowId(runtimeId) : undefined);
-  return <Dialog title="Connect an agent" width="wide" top close="Done" onClose={onClose}><AgentRows local={local} rows={rows} /></Dialog>;
+  return <Dialog title="Connect an agent" top close="Done" onClose={onClose}><AgentRows local={local} rows={rows} /></Dialog>;
 }
