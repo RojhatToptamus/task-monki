@@ -119,8 +119,8 @@ export function Composer({
         </> : null}
         {toolbarAction}
       </div></FieldTie.Provider> : null}
-      {error ? <div className="p-composer__note"><FieldError {...(errorId ? { id: errorId } : {})}>{error}</FieldError></div> : null}
-      {note ? <p className="p-composer__note">{note}</p> : null}
+      {error ? <div className="p-composer__note" data-words=""><FieldError {...(errorId ? { id: errorId } : {})}>{error}</FieldError></div> : null}
+      {note ? <p className="p-composer__note" data-words="">{note}</p> : null}
       {attachments?.isDragging ? (
         <div className="p-attachment-drop" aria-hidden="true">
           <Icon name="plus" />

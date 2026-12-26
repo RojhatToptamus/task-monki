@@ -5,7 +5,8 @@
 .p-textfield[data-code] { font-family: var(--font-mono); font-size: var(--t-help); }
 .p-textfield[data-code]::placeholder { font-family: var(--font-ui); font-size: var(--t-body); }
 /* Focus is the shared rule of text entry in foundation.css. */
-:is(.p-textfield, .p-select):not(:disabled, :focus, [aria-expanded='true']):hover { background-color: var(--p-field-hover, var(--field-hover)); }
+/* A text of more lines stays as it is under the pointer (DESIGN.md §7.3). */
+:is(input.p-textfield, .p-select):not(:disabled, :focus, [aria-expanded='true']):hover { background-color: var(--p-field-hover, var(--field-hover)); }
 :is(.p-textfield, .p-select):disabled { background-color: var(--field-disabled); color: var(--text-disabled); }
 :is(.p-textfield, .p-select)[aria-invalid='true'] { box-shadow: inset 0 0 0 1px var(--blocked); }
 /* More lines are as high as what is written in them. One line is as high as a control, and a long text has the air of a page. */

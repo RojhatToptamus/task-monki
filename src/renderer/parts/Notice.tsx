@@ -20,7 +20,7 @@ export function Notice({ tone = 'blocked', place, action, detail, id, children }
   if (!children) return null;
   return (
     <div id={id} className="p-notice p-quiet" data-tone={tone} data-place={place} role={tone === 'blocked' ? 'alert' : 'status'}>
-      <div className="p-notice__words">{children}{detail ? <ErrorDetail text={detail} /> : null}</div>
+      <div className="p-notice__words" data-words="">{children}{detail ? <ErrorDetail text={detail} /> : null}</div>
       {action}
     </div>
   );

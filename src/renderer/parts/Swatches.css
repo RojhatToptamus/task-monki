@@ -4,4 +4,5 @@
 .p-swatch > span { width: 16px; height: 16px; }
 .p-swatch:has(input:checked) { box-shadow: inset 0 0 0 1px var(--text-soft); }
 @media (hover: hover) { .p-swatch:not(:has(input:disabled)):hover { background-color: var(--hover); } }
-.app-shell[data-input-modality='keyboard'] .p-swatch:focus-within { box-shadow: var(--focus-halo); }
+.p-swatch:not(:has(input:disabled)):active { background-image: linear-gradient(var(--press), var(--press)); }
+:root[data-input-modality='keyboard'] .p-swatch:focus-within { box-shadow: var(--focus-halo); }

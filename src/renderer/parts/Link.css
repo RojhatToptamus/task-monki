@@ -1,8 +1,7 @@
 /* A step that reads as words in a line or at the end of a heading. */
-.p-link { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0; border-radius: var(--r-2xs); background: none; color: var(--text-soft); font: inherit; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; white-space: nowrap; }
+.p-link { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0; border-radius: var(--r-2xs); background: none; color: var(--text-soft); font: inherit; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; white-space: nowrap; }
 .p-link:not(:disabled):hover { color: var(--text); text-decoration-color: currentColor; }
 .p-link:disabled { text-decoration: none; }
 
-.p-term { border-radius: var(--r-2xs); text-decoration: underline dotted var(--faint); text-decoration-thickness: 1px; text-underline-offset: 3px; outline: none; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+.p-term { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); border-radius: var(--r-2xs); text-decoration: underline dotted var(--faint); text-decoration-thickness: 1px; text-underline-offset: 3px; outline: none; transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
 @media (hover: hover) { .p-term:hover { background-color: var(--hover); box-shadow: 0 0 0 2px var(--hover); text-decoration-color: var(--muted); } }
-.app-shell[data-input-modality='keyboard'] .p-term:focus { box-shadow: var(--focus-halo); }

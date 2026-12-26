@@ -13,7 +13,7 @@ export function Quote({ from, lines, opens, children }: { from?: ReactNode; line
   return (
     <figure className="p-quote">
       {from ? <figcaption className="p-quote__from">{from}</figcaption> : null}
-      <blockquote ref={words} className="p-quote__words" data-opens={opens || undefined} {...press} {...(lines && !open ? { 'data-lines': '', style: { WebkitLineClamp: lines } } : {})}>{children}</blockquote>
+      <blockquote ref={words} className="p-quote__words" data-words="" data-opens={opens || undefined} {...press} {...(lines && !open ? { 'data-lines': '', style: { WebkitLineClamp: lines } } : {})}>{children}</blockquote>
     </figure>
   );
 }

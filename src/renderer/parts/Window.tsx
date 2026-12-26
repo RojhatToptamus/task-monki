@@ -13,7 +13,6 @@ import { Tooltip } from './Tooltip';
  */
 export function Window(props: {
   rootRef?: Ref<HTMLDivElement>;
-  inputModality?: string;
   /** The desktop window's chrome: macOS keeps room for its traffic lights. A browser tab has none. */
   windowChrome?: WindowChromePlatform;
   /** A dialog lies over it, so it takes no input. */
@@ -30,8 +29,7 @@ export function Window(props: {
   overlays?: ReactNode;
 }) {
   return (
-    <div ref={props.rootRef} className="p-window app-shell" {...piece('app')} tabIndex={-1} data-input-modality={props.inputModality}
-      data-window-chrome={props.windowChrome}>
+    <div ref={props.rootRef} className="p-window app-shell" {...piece('app')} tabIndex={-1} data-window-chrome={props.windowChrome}>
       <div className="p-body" inert={props.inert ? true : undefined} aria-hidden={props.inert ? true : undefined}>
         <header className="p-titlebar p-low">
           {props.windowChrome === 'macos' ? <div className="p-titlebar__traffic-spacer" aria-hidden="true" /> : null}

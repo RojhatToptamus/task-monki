@@ -5,11 +5,12 @@ input[type='radio']:not(.p-visually-hidden):checked { box-shadow: inset 0 0 0 4p
 input[type='checkbox']:not(.p-visually-hidden):checked { background-color: var(--accent); box-shadow: none; }
 input[type='checkbox']:not(.p-visually-hidden):checked::after { position: absolute; inset: 0; background: var(--on-primary); content: ''; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.4l3.2 3.2L13 4.4'/%3E%3C/svg%3E") center / 12px no-repeat; }
 label:hover input:is([type='checkbox'], [type='radio']):not(.p-visually-hidden, :checked, :disabled) { background-color: var(--control-hover); }
+label:active input:is([type='checkbox'], [type='radio']):not(.p-visually-hidden, :disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 input[type='checkbox']:not(.p-visually-hidden):disabled { background-color: var(--field-disabled); }
 input[type='checkbox']:not(.p-visually-hidden):checked:disabled { background-color: var(--text-disabled); }
 input[type='radio']:not(.p-visually-hidden):checked:disabled { box-shadow: inset 0 0 0 4px var(--text-disabled); }
-.app-shell[data-input-modality='keyboard'] input:is([type='checkbox'], [type='radio']):not(.p-visually-hidden):focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-halo); }
-.app-shell[data-input-modality='keyboard'] input[type='radio']:not(.p-visually-hidden):checked:focus-visible { box-shadow: inset 0 0 0 4px var(--text), var(--focus-halo); }
+:root[data-input-modality='keyboard'] input:is([type='checkbox'], [type='radio']):not(.p-visually-hidden):focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-halo); }
+:root[data-input-modality='keyboard'] input[type='radio']:not(.p-visually-hidden):checked:focus-visible { box-shadow: inset 0 0 0 4px var(--text), var(--focus-halo); }
 
 .p-check { display: flex; align-items: flex-start; gap: 8px; min-width: 0; color: var(--text); font-size: var(--t-body); line-height: var(--lh-body); }
 .p-check.p-check > input[type='checkbox'] { margin-block: calc((var(--lh-body) - 16px) / 2); }
@@ -21,4 +22,4 @@ input[type='radio']:not(.p-visually-hidden):checked:disabled { box-shadow: inset
 .p-checksign { display: grid; flex: none; place-items: center; width: var(--p-control); height: var(--p-control); border-radius: var(--p-control-corner); }
 
 .p-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px 16px; min-width: 0; }
-.p-checks[data-notes] { grid-template-columns: minmax(0, 1fr); max-height: 240px; overflow-y: auto; }
+.p-checks[data-notes] { grid-template-columns: minmax(0, 1fr); max-height: 240px; margin: -3px; padding: 3px; overflow-y: auto; }

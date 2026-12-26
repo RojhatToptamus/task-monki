@@ -31,7 +31,7 @@
 .p-log__head > button { margin-left: auto; }
 .p-log__room { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .p-log__stream { flex: 1; min-height: 0; padding: 8px 12px 12px; overflow: auto; outline: 0; color: var(--text-soft); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
-.app-shell[data-input-modality='keyboard'] .p-log__stream:focus { box-shadow: var(--focus-halo-inset); }
+:root[data-input-modality='keyboard'] .p-log__stream:focus { box-shadow: var(--focus-halo-inset); }
 .p-log__line { min-height: var(--lh-code); }
 .p-log__stream[data-lanes] > .p-log__line { display: grid; grid-template-columns: var(--p-lane) minmax(0, 1fr); gap: 0 12px; }
 .p-log__lane { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }

@@ -26,6 +26,8 @@
 .p-facts svg { margin-inline: 4px 2px; color: var(--faint); vertical-align: -2px; }
 .p-facts > span:first-child > svg:first-child { margin-inline-start: 0; }
 .p-facts > [data-owed] { color: var(--waiting-ink); }
+/* Numbers of a change are as large as the words beside them. */
+.p-line { --p-stat: var(--t-body); }
 /* A search among tools is as wide as there is room, up to a line of words. */
 .p-line { --p-search-grow: 1; --p-search-width: 360px; }
 .p-line[data-fills] { align-items: flex-start; gap: 4px; }

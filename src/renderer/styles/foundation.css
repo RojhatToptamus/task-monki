@@ -287,12 +287,13 @@ summary,
   opacity: 1;
 }
 
-.app-shell[data-input-modality='pointer'] :where(
+:root[data-input-modality='pointer'] :where(
   button,
   a,
   select,
   summary,
   [role='menu'],
+  [role='button'],
   [role='separator']
 ):focus {
   outline: none;
@@ -306,7 +307,7 @@ summary,
   box-shadow: inset 0 0 0 1px var(--field-edge-focus);
 }
 
-.app-shell[data-input-modality='keyboard'] :where(
+:root[data-input-modality='keyboard'] :where(
   input:not([type='checkbox'], [type='radio'], .p-menu__search, .p-search > input),
   textarea:not(.p-composer textarea),
   .p-select
@@ -318,19 +319,19 @@ summary,
     var(--focus-halo);
 }
 
-.app-shell[data-input-modality='keyboard'] :where(
+:root[data-input-modality='keyboard'] :where(
   button:not(.p-select),
   a,
   summary,
-  [role='menu'],
-  [role='separator']
+  [role='button']
 ):focus {
-  outline: 0;
-  box-shadow: var(--focus-halo);
+  outline: var(--p-halo-line, 0);
+  outline-offset: 3px;
+  box-shadow: var(--p-halo, var(--focus-halo));
 }
 
 @media (forced-colors: active) {
-  .app-shell[data-input-modality='keyboard'] :where(
+  :root[data-input-modality='keyboard'] :where(
     button,
     a,
     input,

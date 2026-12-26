@@ -53,7 +53,7 @@ export function OpenLine({ lead, open, controls, label, wordsRef, live, end, onP
   onPress?(event: MouseEvent<HTMLButtonElement>): void;
   children: ReactNode;
 }) {
-  const content = <>{lead}<span ref={wordsRef} className="p-openline__words" aria-live={live ? 'polite' : undefined}>{children}</span>{end ? <span className="p-openline__end" aria-hidden={live || undefined}>{end}</span> : null}</>;
+  const content = <>{lead}<span ref={wordsRef} className="p-openline__words" data-words="" aria-live={live ? 'polite' : undefined}>{children}</span>{end ? <span className="p-openline__end" aria-hidden={live || undefined}>{end}</span> : null}</>;
   return onPress
     ? <button type="button" className="p-openline" data-live={live || undefined} {...piece('text-line')} aria-expanded={open} aria-controls={controls} aria-label={label} onClick={onPress}>{content}<DisclosureChevron /></button>
     : <div className="p-openline" {...piece('text-line')}>{content}</div>;

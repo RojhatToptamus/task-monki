@@ -9,6 +9,6 @@
 .p-segmented__btn[data-chosen]:not(:disabled) { color: var(--text); }
 /* Of a track it is the control. The halo of the keys is added to its height. */
 .p-segmented__btn[data-chosen] { background-color: var(--control); box-shadow: var(--shadow-control); }
-.app-shell[data-input-modality='keyboard'] .p-segmented__btn[data-chosen]:focus { background-color: var(--control); box-shadow: var(--shadow-control), var(--focus-halo); }
+:root[data-input-modality='keyboard'] .p-segmented__btn[data-chosen]:focus { background-color: var(--control); box-shadow: var(--shadow-control), var(--focus-halo); }
 .p-segmented__btn:is(:disabled, [aria-disabled='true']) { color: var(--text-disabled); }
 .p-segmented__count { color: var(--faint); font-variant-numeric: tabular-nums; }

@@ -374,7 +374,7 @@ interface AppViewShared {
 function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts | undefined }) {
   const { platform, view, shown, session, boards, refs } = shared;
   const notify = useNotify();
-  const inputModality = useInputModality();
+  useInputModality();
   const [taskTitlebarSlot, setTaskTitlebarSlot] = useState<HTMLDivElement | null>(null);
   const taskDetailHeadingRef = useRef<HTMLHeadingElement>(null);
   const newTaskReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -757,7 +757,6 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
     <GitHostLinksProvider {...(platform.local?.gitHosts ? { bridge: platform.local.gitHosts } : {})} openSettings={openRepositories}>
     <Window
       rootRef={refs.appRootRef}
-      inputModality={inputModality}
       {...(platform.window ? { windowChrome: platform.window.windowChromePlatform } : {})}
       inert={backgroundModalOpen || shared.newTaskOpen}
       back={{ shortcut: keysName(BACK_KEYS), disabled: !canGo(-1), onClick: () => go(-1) }}

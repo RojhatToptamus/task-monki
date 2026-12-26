@@ -63,7 +63,6 @@
 .p-menu__row:is([aria-disabled='true'], [data-disabled]) .p-menu__note { color: inherit; }
 .p-menu__check { flex: none; margin-left: auto; color: var(--text); }
 .p-menu__note ~ :is(.p-menu__check, .p-menu__more) { margin-left: 0; }
-svg.p-menu__more { --air: 33%; }
 .p-menu__more { flex: none; margin-left: auto; color: var(--muted); }
 /* A sentence under a row's words, where a step says what it does. */
 .p-menu__copy { display: grid; flex: 1; min-width: 0; }

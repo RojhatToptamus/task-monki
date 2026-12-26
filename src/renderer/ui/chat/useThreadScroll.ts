@@ -68,6 +68,8 @@ export function useThreadScroll(options: { onNearTop?(): void; startAt?: string 
     } else view.scrollTop = view.scrollHeight;
     height.current = inner.offsetHeight;
     settled();
+    setAtEnd(pinned.current);
+    mark();
     const settle = () => {
       const grown = inner.offsetHeight - height.current;
       const kept = Number.parseFloat(inner.style.paddingBottom) || 0;

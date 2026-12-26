@@ -86,4 +86,5 @@
 .p-addfiles { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-row); padding: 0 12px; border: 1px dashed var(--edge); border-radius: var(--r-sm); color: var(--text-soft); font-size: var(--t-body); }
 .p-addfiles > small { margin-left: auto; color: var(--muted); font-size: var(--t-help); }
 @media (hover: hover) { .p-addfiles:not(:disabled):hover { background-color: var(--hover); color: var(--text); } }
+.p-addfiles:not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 .p-addfiles[data-dragging] { border-color: var(--accent); background-color: var(--field-focus); }

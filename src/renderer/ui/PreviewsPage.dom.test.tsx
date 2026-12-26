@@ -63,6 +63,20 @@ it('filters real instances, opens the serving attempt after a failed update, and
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 });
 
+// Catches a page that takes the keyboard's place away each time it reads by itself.
+it('keeps the focus on Refresh while it reads by itself', async () => {
+  vi.useFakeTimers();
+  render(<Workspace />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  const refresh = screen.getByRole<HTMLButtonElement>('button', { name: 'Refresh previews' });
+  refresh.focus();
+  api.listApplicationPreviews.mockReturnValue(new Promise(() => undefined));
+  await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  expect(api.listApplicationPreviews).toHaveBeenCalledTimes(2);
+  expect(refresh.disabled).toBe(false);
+  expect(document.activeElement).toBe(refresh);
+});
+
 it('does not start another read after the page closes with a request pending', async () => {
   vi.useFakeTimers();
   let resolve: (value: ApplicationPreviewInstance[]) => void = () => undefined;

@@ -20,6 +20,7 @@ import { Notice } from '../parts/Notice';
 import { Page } from '../parts/Page';
 import { Empty } from '../parts/Empty';
 import { pieces } from '../parts/piece';
+import { useAction } from '../parts/useAction';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -41,21 +42,23 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   const { ops } = host;
   const [instances, setInstances] = useKept<ApplicationPreviewInstance[]>(host, 'previews');
   const [readError, setReadError] = useState<string>();
-  const [reading, setReading] = useState(false);
   const [openingId, setOpeningId] = useState<string>();
   const [actionError, setActionError] = useState<{ worktreeId: string; message: string }>();
   const search = useRef<HTMLInputElement>(null);
   const returnWorktreeId = useRef(state.selectedWorktreeId);
-  const refresh = useRef<() => void>(() => undefined);
+  // The page reads by itself too, and only a read that the person asked for shows on its button.
+  const again = useAction();
+  const refresh = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => {
     let disposed = false;
-    let inFlight = false;
+    let running: Promise<void> | undefined;
     let timer: ReturnType<typeof setTimeout>;
-    async function read() {
-      if (disposed || inFlight || document.visibilityState !== 'visible') return;
+    function read(): Promise<void> {
+      if (disposed || document.visibilityState !== 'visible') return Promise.resolve();
       clearTimeout(timer);
-      inFlight = true;
-      setReading(true);
+      return running ??= list();
+    }
+    async function list() {
       try {
         const result = await ops.listApplicationPreviews();
         if (!disposed) {
@@ -65,24 +68,21 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
       } catch (error) {
         if (!disposed) setReadError(message(error));
       } finally {
-        inFlight = false;
-        if (!disposed) {
-          setReading(false);
-          timer = setTimeout(() => void read(), 2000);
-        }
+        running = undefined;
+        if (!disposed) timer = setTimeout(() => void read(), 2000);
       }
     }
     const visible = () => {
       clearTimeout(timer);
       if (document.visibilityState === 'visible') void read();
     };
-    refresh.current = () => void read();
+    refresh.current = read;
     void read();
     document.addEventListener('visibilitychange', visible);
     return () => {
       disposed = true;
       clearTimeout(timer);
-      refresh.current = () => undefined;
+      refresh.current = async () => undefined;
       document.removeEventListener('visibilitychange', visible);
     };
   }, []);
@@ -114,14 +114,14 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   return (
     <Page
       title="Previews"
-      actions={<IconButton icon="again" label="Refresh previews" disabled={reading} onPress={() => refresh.current()} />}
+      actions={<IconButton icon="again" label="Refresh previews" busy={again.state().busy} onPress={() => void again.run(() => refresh.current())} />}
       tabs={<Line end={<SearchField ref={search} label="Search previews" value={state.query} onChange={(query) => onStateChange({ ...state, query })} />}>
         <Tabs label="Filter previews" value={state.filter} onChange={(filter) => onStateChange({ ...state, filter })}
           options={filters.map(([value, label]) => ({ value, label, id: `previews-${value}`, panelId: 'previews-list' }))} />
       </Line>}
       panel={{ id: 'previews-list', tab: `previews-${state.filter}` }}
       notice={readError ? (
-        <Notice action={<Button disabled={reading} onPress={() => refresh.current()}>Retry</Button>}>{readError}{instances?.length ? ' This was the last known state.' : ''}</Notice>
+        <Notice action={<Button state={again.state()} busy="Retrying…" onPress={() => void again.run(() => refresh.current())}>Retry</Button>}>{readError}{instances?.length ? ' This was the last known state.' : ''}</Notice>
       ) : failed ? <Notice>{`${failed.repositoryName}: ${actionError.message}`}</Notice> : undefined}
       busy={!loaded && !readError}
       keeps={scrollPosition}
