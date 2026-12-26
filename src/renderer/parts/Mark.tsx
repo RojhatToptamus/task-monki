@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import type { AgentId } from '../../shared/agent';
+import type { Board } from '../../shared/contracts';
 import { castTiles, markMovement, markPose, markScore, MARK_TEMPO, MARK_TILE, type MarkMovement, type WorkingMarkState } from '../model/chat/workingMark';
 import antigravityDark from '../assets/provider-marks/antigravity-symbol-one-color-reverse.svg';
 import antigravityLight from '../assets/provider-marks/antigravity-symbol-one-color.svg';
@@ -30,7 +31,7 @@ const PROVIDER_MARKS: Readonly<Record<AgentId, { light: string; dark: string; sc
 };
 
 /** The mark of an agent, in the list of agents alone (DESIGN.md 8.3). It takes an icon's box. */
-export function ProviderMark({ agentId }: { agentId: AgentId }) {
+function ProviderMark({ agentId }: { agentId: AgentId }) {
   const mark = PROVIDER_MARKS[agentId];
   const style = {
     '--provider-mark-light': `url("${mark.light}")`,
@@ -49,7 +50,7 @@ const LIGHT_WIDTH = 84;
  * The mark that shows that an agent works (DESIGN.md §12). `words`: the text beside it that carries
  * its light. It stops out of sight, and stands still where the person asked for less motion.
  */
-export function WorkingMark({ state, words }: { state: WorkingMarkState; words?: RefObject<HTMLElement | null> }) {
+function WorkingMark({ state, words }: { state: WorkingMarkState; words?: RefObject<HTMLElement | null> }) {
   const root = useRef<HTMLSpanElement>(null);
   const engine = useRef<MarkEngine>(undefined);
   useLayoutEffect(() => {
@@ -167,4 +168,11 @@ function lightFrames(ms: number, light: readonly number[]): Keyframe[] {
     frames.push({ offset: at / ms, backgroundPosition: off, easing: 'cubic-bezier(0.35, 0, 0.45, 1)' }, { offset: end, backgroundPosition: past }, { offset: end, backgroundPosition: off });
   }
   return [...frames, { offset: 1, backgroundPosition: off }];
+}
+
+/** One of three marks: the `agent` in the list of agents, the agent at `work` (with the words that carry its light), and the dot of a saved view in its `color`. */
+export function Mark(props: { agent: AgentId } | { work: WorkingMarkState; words?: RefObject<HTMLElement | null> } | { color: Board['color'] }) {
+  if ('agent' in props) return <ProviderMark agentId={props.agent} />;
+  if ('work' in props) return <WorkingMark state={props.work} {...(props.words ? { words: props.words } : {})} />;
+  return <span className="tm-board-color" data-board-color={props.color.toLowerCase()} aria-hidden="true" />;
 }

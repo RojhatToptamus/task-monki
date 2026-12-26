@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Icon } from './Icon';
+import { useEffect, useId, useState } from 'react';
+import { Icon, type IconName } from './Icon';
 import { Tooltip } from './Tooltip';
 
 /** Copies text and reports success for a moment, so the control that copied can say so itself. */
@@ -40,6 +40,31 @@ export function CopyIconButton({ value, label, size = 16, className = 'tm-iconbt
       <button type="button" className={className} aria-label={name} onClick={() => copy(typeof value === 'function' ? value() : value)}>
         <CopyGlyph copied={copied} size={size} />
       </button>
+    </Tooltip>
+  );
+}
+
+/** A step as a sign. Its label is its tooltip, so no sign stands without words. `pressed` is for something that stays on, and `held` says why it waits. */
+export function IconButton({ icon, label, shortcut, href, pressed, opens, controls, held, busy, onPress }: {
+  icon: IconName;
+  label: string;
+  shortcut?: string;
+  /** It opens a place out of the app. */
+  href?: string;
+  pressed?: boolean;
+  opens?: boolean;
+  controls?: string;
+  held?: string | undefined;
+  busy?: boolean;
+  onPress?(): void;
+}) {
+  const id = useId();
+  const sign = <><Icon name={icon} />{held ? <span id={id} hidden>{held}</span> : null}</>;
+  return (
+    <Tooltip label={held ?? label} {...(shortcut && !held ? { shortcut } : {})}>
+      {href ? <a className="p-iconbutton" href={href} target="_blank" rel="noreferrer" aria-label={label}>{sign}</a>
+        : <button type="button" className="p-iconbutton" aria-label={label} aria-pressed={pressed} aria-expanded={opens} aria-controls={controls} aria-busy={busy || undefined}
+          aria-disabled={held ? true : undefined} aria-describedby={held ? id : undefined} onClick={() => { if (!held && !busy) onPress?.(); }}>{sign}</button>}
     </Tooltip>
   );
 }

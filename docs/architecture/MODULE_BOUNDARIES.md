@@ -46,7 +46,12 @@ main.tsx ─> Renderer platform (api/platform) ─> Renderer API
   `HostOperations` type every client and host is checked against. An operation's
   `remote` part, `hubLink.ts`, `clientLink.ts` and `src/shared/collab` are what
   the Team screens read.
-- `src/renderer/ui` owns React presentation and interactions. It may use the
+- `src/renderer/parts` draws everything that a page is made of: a closed set
+  (`docs/design/PARTS.md`), each part with its stylesheet. It may use the renderer
+  model, the words of a host's failure (`hostTransports.ts`) and shared contracts, never the
+  UI that uses it. What the app adds to a part comes through a context, such as
+  `FailureStep`.
+- `src/renderer/ui` owns React presentation and interactions. It may use the parts, the
   renderer model and API, and only the types of `src/renderer/api/platform`.
   It reaches a host only through the client `HostContext` provides
   (`useHost()`), never core, Electron, or a transport; `HostContext` has no
@@ -121,8 +126,9 @@ its reason. The check also names a file in `src/core` that the app does not reac
 | Application preview runtime | Previewhost, embedded by `src/core/preview/ApplicationPreviewService.ts` | Owns configuration validation, processes, routing, data, and secrets. Task Monki owns worktree selection and user consent. |
 | Cross-process contracts | `src/shared` | Treat stored and transport shapes as durable. |
 | Derived UI state | `src/renderer/model` | Pure and directly testable; never a second workflow source of truth. |
+| What a page is made of | `src/renderer/parts` | The one place that draws. Each part has its rules in the stylesheet beside it. |
 | React composition and local interaction state | `src/renderer/ui` | Split by a meaningful user-facing feature or lifecycle owner, not by element count. |
-| Renderer styling | `src/renderer/styles.css`, `src/renderer/styles/*` | The root file defines the import order. Feature files preserve that cascade; move selectors with their responsive and accessibility rules intact. |
+| Renderer styling | `src/renderer/styles.css`, `src/renderer/parts/*.css`, `src/renderer/styles/*` | The root file defines the import order. Feature files preserve that cascade; move selectors with their responsive and accessibility rules intact. |
 | Host composition and operation dispatch | `src/host` | The pipeline: look up, size, parse, authorize (`src/host/policy.ts`), admit by host state, run; bounded attachment handling; event projection per session. |
 | Electron shell, host supervision and native services | `src/electron` | Retain sender validation; hand a host port only to the trusted main frame. |
 | Browser development HTTP/SSE route | `src/dev` | Retain origin, token, request-size, timeout, and concurrency gates. |

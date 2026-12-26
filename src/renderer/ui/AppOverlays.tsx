@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Icon } from '../parts/Icon';
+import { Mark } from '../parts/Mark';
 import {
   BOARD_COLORS,
   type Board,
@@ -140,11 +141,7 @@ export function BoardEditorModal({
                 aria-label={`${BOARD_COLOR_LABELS[option]} saved-view color`}
                 onChange={() => setColor(option)}
               />
-              <span
-                className="tm-board-color"
-                data-board-color={option.toLowerCase()}
-                aria-hidden="true"
-              />
+              <Mark color={option} />
             </label>
           ))}
         </div>

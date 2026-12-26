@@ -13,7 +13,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareRatchets } from './design-baseline.mjs';
 
-const stylesDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../src/renderer/styles');
+const rendererDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../src/renderer');
+const stylesheets = ['styles', 'parts'].flatMap((folder) => readdirSync(resolve(rendererDirectory, folder)).filter((name) => name.endsWith('.css')).map((name) => `${folder}/${name}`));
 
 // Each pattern is matched against a declaration source with comments blanked.
 const rules = [
@@ -44,23 +45,23 @@ const blockRules = [
   { test: (selector, body) => /:hover/.test(selector) && /--shadow-(?:pop|modal)/.test(body), message: 'hover crossing shadow tiers (DESIGN.md §7.5)' }
 ];
 
-// The shared controls are drawn in controls.css alone (DESIGN.md §10). A page places one; its height, padding, fill,
+// The shared controls are drawn by the parts alone (DESIGN.md §10). A page places one; its height, padding, fill,
 // corner and type are the control's.
 const CONTROL = /\.(?:(?:primary|outline|danger|ghost|link)-button|button--sm|tm-(?:iconbtn(?:--sm)?|chip|send|select|search|input|menu|switch|choices)|segmented(?:__btn)?)(?![\w-])/;
 const DRAWS = /(?:^|;)\s*((?:min-|max-)?height|padding(?:-\w+)*|background(?:-\w+)*|color|border(?:-\w+)*|box-shadow|font(?:-\w+)*|gap|line-height)\s*:/;
-// So are the shared parts of a page, in parts.css, and what each stands on, in surfaces.css.
+// So are the shared parts of a page. What the older ones stand on is in surfaces.css.
 const PART = /\.tm-(?:dialog(?:__\w+)?|modal(?:__scrim)?|notice(?:__\w+)?|field-error|tabs?|(?:page|panel|section)head(?:__\w+)?|state|empty|disclosure(?:__\w+)?|row(?:__\w+)?|factlist(?:__\w+)?)(?![\w-])/;
-const OWNERS = [[CONTROL, ['controls.css', 'foundation.css', 'surfaces.css'], 'control'], [PART, ['parts.css', 'surfaces.css'], 'part']];
-const drawn = (name, selector, body) => (DRAWS.test(body) ? OWNERS.find(([shared, files]) => !files.includes(name) && draws(shared, selector))?.[2] : undefined);
+const OWNERS = [[CONTROL, ['styles/foundation.css', 'styles/surfaces.css'], 'control'], [PART, ['styles/surfaces.css'], 'part']];
+const drawn = (name, selector, body) => (DRAWS.test(body) && !name.startsWith('parts/') ? OWNERS.find(([shared, files]) => !files.includes(name) && draws(shared, selector))?.[2] : undefined);
 const draws = (shared, selector) => selector.split(/,(?![^(]*\))/).some((part) => {
   // Only the element that the rule draws counts, not the one it stands in.
   const subject = part.replace(/::[\w-]+/g, '').trim().split(/[\s>+~]+(?![^(]*\))/).pop() ?? '';
   return shared.test(subject.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, ''));
 });
 
-// What a thing stands on has one owner for the pages, and the shared controls own theirs.
+// What a thing stands on has one owner for the pages, and the parts own theirs.
 const SURFACE = /(?:^|;)\s*(?:background|border|box-shadow)[\w-]*\s*:[^;]*var\(--(?:ground|surface|panel|card|card-hover|overlay|well|field|sel|edge|edge-raised|scrim|shadow-\w+)\)/;
-const STANDS = ['surfaces.css', 'controls.css', 'foundation.css'];
+const STANDS = (name) => name.startsWith('parts/') || ['styles/surfaces.css', 'styles/foundation.css'].includes(name);
 
 // Ratchets: counted, compared with the baseline, never allowed to grow.
 const ratchets = {
@@ -72,8 +73,8 @@ const ratchets = {
 const failures = [];
 const ratchetHits = Object.fromEntries(Object.keys(ratchets).map((name) => [name, []]));
 
-for (const filename of readdirSync(stylesDirectory).filter((name) => name.endsWith('.css'))) {
-  const source = readFileSync(resolve(stylesDirectory, filename), 'utf8').replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+for (const filename of stylesheets) {
+  const source = readFileSync(resolve(rendererDirectory, filename), 'utf8').replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
   const lineOf = (index) => source.slice(0, index).split('\n').length;
   for (const { pattern, message, allow } of rules) {
     for (const match of source.matchAll(pattern)) {
@@ -85,7 +86,7 @@ for (const filename of readdirSync(stylesDirectory).filter((name) => name.endsWi
     const [selector, body] = [block[1], block[2]];
     const copy = drawn(filename, selector, body);
     if (copy) failures.push(`${filename}:${lineOf(block.index + selector.length)} draws a shared ${copy}; place it only (DESIGN.md §10): ${selector.trim().split('\n').pop()}`);
-    if (!STANDS.includes(filename) && SURFACE.test(body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} sets a ground, an edge or a shadow; say its kind in surfaces.css (DESIGN.md §7): ${selector.trim().split('\n').pop()}`);
+    if (!STANDS(filename) && SURFACE.test(body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} sets a ground, an edge or a shadow; say its kind in surfaces.css (DESIGN.md §7): ${selector.trim().split('\n').pop()}`);
     for (const { test, message } of blockRules) {
       if (test(selector, body)) failures.push(`${filename}:${lineOf(block.index + selector.length)} ${message}: ${selector.trim().split('\n').pop()}`);
     }

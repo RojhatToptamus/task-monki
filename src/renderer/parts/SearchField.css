@@ -1,0 +1,8 @@
+/* The search of a page: no rim at rest, one step lighter with the caret in it. */
+.tm-search { position: relative; display: flex; align-items: center; min-width: 0; height: var(--h-control); border-radius: var(--r-sm); background-color: var(--field); transition: background-color var(--motion-fast) var(--ease-out); }
+.tm-search:hover { background-color: var(--field-hover); }
+.tm-search:focus-within { background-color: var(--field-focus); }
+.tm-search > svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.tm-search > input { flex: 1; min-width: 0; height: 100%; padding: 0 10px 0 34px; border: 0; outline: 0; background: none; color: var(--text); font: var(--w-regular) var(--t-body)/var(--lh-body) var(--font-ui); }
+.tm-search > input::-webkit-search-cancel-button { appearance: none; }
+.tm-search > .tm-iconbtn { margin-right: 4px; }

@@ -19,7 +19,7 @@ export function Notice({ tone = 'blocked', place, action, detail, id, children }
 }) {
   if (!children) return null;
   return (
-    <div id={id} className="tm-notice" data-tone={tone} data-place={place} role={tone === 'blocked' ? 'alert' : 'status'}>
+    <div id={id} className="tm-notice p-quiet" data-tone={tone} data-place={place} role={tone === 'blocked' ? 'alert' : 'status'}>
       <div className="tm-notice__words">{children}{detail ? <ErrorDetail text={detail} /> : null}</div>
       {action}
     </div>

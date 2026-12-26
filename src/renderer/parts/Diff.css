@@ -1,0 +1,6 @@
+/* The path, the code and the words about it start on one line, which the numbers and the marks stand before. */
+.p-diff { --p-diff-code: 102px; min-width: 0; overflow: clip; border: 1px solid var(--edge-raised); border-radius: var(--r-md); }
+.p-diff__head { display: flex; align-items: center; gap: 12px; min-height: var(--h-row); padding: 0 12px 0 var(--p-diff-code); background-color: var(--surface); }
+.p-diff__path { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-family: var(--font-mono); font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
+.p-diff__path > span { color: var(--muted); }
+.p-diff__band { padding: 12px 12px 12px var(--p-diff-code); background-color: var(--card); }

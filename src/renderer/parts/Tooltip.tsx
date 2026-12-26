@@ -10,16 +10,14 @@ export const SUBMIT_SHORTCUT = IS_MAC ? '⌘↵' : 'Ctrl+Enter';
 const TOOLTIP_SKIP_DELAY_MS = 300;
 const SharedProvider = createContext(false);
 
-/**
- * Tooltips name icon-only controls and show shortcuts (DESIGN.md 6.5). The
- * first one waits half a second; moving to a neighbour shows the next at once.
- */
+/** Lets the tooltips of the app follow each other: the first one waits, and a neighbor's shows at once. */
 export function TooltipProvider({ children }: { children: ReactNode }) {
   return <SharedProvider.Provider value>
     <RadixTooltip.Provider delayDuration={TOOLTIP_DELAY_MS} skipDelayDuration={TOOLTIP_SKIP_DELAY_MS}>{children}</RadixTooltip.Provider>
   </SharedProvider.Provider>;
 }
 
+/** The name of a sign and its key, or why a step waits. The first one waits half a second, and moving to a neighbor shows the next at once. */
 export function Tooltip({ label, shortcut, side = 'bottom', children }: {
   /** Without words it shows nothing and keeps the control, and its focus, where it is: a held step says only why it waits. */
   label: string | undefined;

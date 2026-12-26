@@ -1,0 +1,39 @@
+/* A row of a framed list: its name and a line under it, and at its end a value, a control or the chevron
+   that opens it. One height for one line, two lines or a control. */
+.tm-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: var(--h-row-tall); padding: 4px 16px; text-align: start; }
+.tm-row > svg { flex: none; color: var(--muted); }
+.tm-row > .tm-row__name { flex: 1 0 auto; }
+.tm-row__words { display: grid; min-width: 0; }
+.tm-row__name { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-body); }
+.tm-row__detail { display: block; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
+.tm-row__detail--blocked { color: var(--blocked-ink); }
+/* A row that opens lights up across the list, and what it opens to stands under it on its inset. */
+button.tm-row { transition: background-color var(--motion-fast) var(--ease-out); }
+button.tm-row:hover { background-color: var(--hover); }
+.tm-settings__item-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 8px 16px 16px; }
+/* A hairline between two rows, and the frame's corners on the first and the last. */
+.tm-settings__list > :is(.tm-row, .tm-settings__item) + * { border-top: 1px solid var(--hair); }
+.tm-settings__item:first-child > button.tm-row { border-radius: var(--r-md) var(--r-md) 0 0; }
+.tm-settings__item:last-child > button.tm-row[aria-expanded='false'] { border-radius: 0 0 var(--r-md) var(--r-md); }
+.tm-settings__item:only-child > button.tm-row[aria-expanded='false'] { border-radius: var(--r-md); }
+
+.p-row { --p-select: var(--control); --p-select-hover: var(--control-hover); --p-select-shadow: var(--shadow-control); min-width: 0; }
+.p-row + .p-row { border-top: var(--p-row-line) solid var(--hair); }
+.p-row__line { --p-hang: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: var(--p-row-inset); border-radius: var(--p-row-corner); transition: background-color var(--motion-fast) var(--ease-out); }
+.p-row__press { display: flex; flex: 1; align-items: var(--p-row-align); gap: 12px; min-width: 0; min-height: var(--p-row); padding: 4px 0 4px var(--p-row-inset); border-radius: inherit; color: inherit; font: inherit; text-align: start; text-decoration: none; }
+/* A sign stands in the middle of the first line, on the edges of the row by its drawing. A small one takes the place of
+   a full one, so the words after either start on one line. */
+.p-row__press > svg { flex: none; height: var(--lh-body); color: var(--muted); }
+.p-row__press > svg:first-child { translate: calc(-1 * var(--air)); }
+.p-row__press > svg[width='13']:first-child { margin-inline-end: 3px; }
+.p-row__words { display: grid; flex: 1; min-width: 0; }
+.p-row__name { min-width: 0; overflow: hidden; color: var(--text); font-size: var(--t-body); font-weight: var(--p-row-name); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
+.p-row__name[data-code] { font-family: var(--font-mono); font-size: var(--t-help); }
+.p-row__note { min-width: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
+.p-row__end { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: var(--lh-body); margin-left: auto; color: var(--muted); font-size: var(--t-help); }
+.p-row__line:has(> :is(button, a).p-row__press:hover) { background-color: var(--hover); }
+.p-row[data-current] > .p-row__line { background-color: var(--sel); }
+.app-shell[data-input-modality='keyboard'] .p-row__press:focus { box-shadow: var(--focus-halo-inset); }
+.p-row__press > svg.p-row__chevron { --air: 24%; translate: var(--air); transition: transform var(--motion-fast) var(--ease-out); }
+.p-row__press[aria-expanded='true'] > .p-row__chevron { transform: rotate(180deg); }
+.p-row__under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 8px var(--p-row-inset) 16px; }

@@ -1,0 +1,84 @@
+.tm-panel-resize {
+  position: relative;
+  z-index: var(--layer-handle);
+  width: 9px;
+  min-width: 9px;
+  margin: 0 -4px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  outline: 0;
+}
+
+/* The boundary's own hairline is the handle; hover and focus brighten that
+   line rather than painting a band over the panels. */
+.tm-panel-resize::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  background: transparent;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.tm-panel-resize span {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  width: 1px;
+  height: 100%;
+  background: var(--hair);
+}
+
+.app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus span {
+  background: var(--accent);
+}
+
+.tm-panel-resize--horizontal {
+  width: 100%;
+  min-width: 0;
+  height: 9px;
+  margin: -4px 0;
+  cursor: row-resize;
+}
+
+.tm-panel-resize--horizontal span,
+.tm-panel-resize--horizontal::before {
+  top: 4px;
+  bottom: auto;
+  left: 0;
+  width: 100%;
+  height: 1px;
+}
+
+.tm-panel-resize--horizontal::before {
+  height: 2px;
+}
+
+/* The head of a panel: as high as the page's tabs beside it, so the lines under the two meet. */
+.tm-panelhead { display: flex; flex: none; align-items: center; gap: 12px; height: var(--h-bar); padding: 0 16px; border-bottom: 1px solid var(--hair); }
+.tm-panelhead > h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
+.tm-panelhead__actions { --p-hang: 1; display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; }
+
+/* The sheet clips its overflow, so the handle lies along its inside edge; the sheet's own seam is the line. */
+.tm-side-sheet__resize { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; margin: 0; z-index: var(--layer-handle); }
+.tm-side-sheet__resize span { background: transparent; }
+/* Hover and focus draw a 2px line on the sheet's own edge, not a band. */
+.tm-side-sheet__resize::before { left: 0; width: 2px; }
+.tm-side-sheet--floating { position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: var(--layer-overlay); display: flex; width: min(380px, calc(100% - 48px)); border-radius: var(--r-md); overflow: hidden; }
+
+/* Expanded, the conversation takes the task page's place. Docked, the sheet
+   covers the page's sheet and its own as one sheet (the canvas rules are in
+   app-shell.css); floating, it fills the page it floated over and becomes its
+   sheet. Once covered, what is under it leaves the tab order and the
+   accessibility tree; it stays in view while the sheet grows over it and from
+   the moment the sheet shrinks. The page's parts are named: a rule that
+   reached every child would restyle the whole page whenever a row is added
+   anywhere in it. */
+.tm-side-sheet--floating[data-expanded] { inset: 0; width: auto; border-radius: 0; box-shadow: none; }
+
+.p-pane { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; background-color: var(--surface); box-shadow: inset 1px 0 0 var(--edge); }
+.p-pane__body { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; }
+.p-pane__foot { flex: none; padding: 0 16px 16px; }

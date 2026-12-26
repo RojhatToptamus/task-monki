@@ -19,7 +19,7 @@ import { ConfirmDialog } from '../parts/Dialog';
 import { CopyIconButton } from '../parts/IconButton';
 import { FactLine } from './FactLine';
 import { KeyForm } from './KeyForm';
-import { ProviderMark } from '../parts/Mark';
+import { Mark } from '../parts/Mark';
 import { BusyButton } from '../parts/Button';
 import { useAction } from '../parts/useAction';
 import { useNextStepFocus } from './useNextStepFocus';
@@ -101,7 +101,7 @@ export function ConfirmStep({ confirm, onClose }: { confirm: Confirmation | unde
 
 /** An agent's name led by its mark (DESIGN.md 8.3), the label of its row. */
 export function AgentName({ agent }: { agent: DeclaredAgent }) {
-  return <span className="tm-agent-name">{isAgentId(agent.id) ? <ProviderMark agentId={agent.id} /> : null}{agent.displayName}</span>;
+  return <span className="tm-agent-name">{isAgentId(agent.id) ? <Mark agent={agent.id} /> : null}{agent.displayName}</span>;
 }
 
 /**

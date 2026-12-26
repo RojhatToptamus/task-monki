@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Tone } from '../model/viewTypes';
 import { Icon, type IconName } from './Icon';
 import { piece } from './piece';
+import type { TextTone } from './Text';
 
 /** A badge: the state word on a tint of its tone. Nothing in it moves (DESIGN.md 6.6). */
 export function Chip({ tone, label }: { tone: Tone; label: string }) {
@@ -42,4 +43,12 @@ export function StatusGlyph({
 }) {
   if (kind === 'idle') return null;
   return <Icon name={GLYPHS[kind]} size={13} className={['tm-status-glyph', `tm-status-glyph--${kind}`, className].filter(Boolean).join(' ')} />;
+}
+
+const SIGNS: Partial<Record<TextTone, StatusGlyphKind>> = { waiting: 'waiting', failed: 'blocked', done: 'verified', info: 'working' };
+
+/** The state of a thing: one word in its tone, with its sign where it needs a person. On a card that opens, in a table and in a bar the place gives it a ground. */
+export function State({ tone = 'quiet', sign, children }: { tone?: TextTone; sign?: boolean; children: ReactNode }) {
+  const kind = sign ? SIGNS[tone] : undefined;
+  return <span className="p-state" {...piece('state')} data-tone={tone}>{kind ? <StatusGlyph kind={kind} /> : null}<span className="p-state__word">{children}</span></span>;
 }

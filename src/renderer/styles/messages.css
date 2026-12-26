@@ -1,83 +1,3 @@
-.tm-message-markdown {
-  color: var(--text-soft);
-  font-size: var(--t-body);
-  line-height: var(--lh-prose);
-  white-space: normal;
-}
-
-.tm-message-markdown > :first-child {
-  margin-top: 0;
-}
-
-.tm-message-markdown > :last-child {
-  margin-bottom: 0;
-}
-
-.tm-message-markdown p,
-.tm-message-markdown blockquote,
-.tm-message-markdown ul,
-.tm-message-markdown ol,
-.tm-message-markdown pre {
-  margin: 12px 0 0;
-}
-
-.tm-message-markdown h3,
-.tm-message-markdown h4 {
-  margin: 12px 0 0;
-  color: var(--text);
-  font-size: var(--t-heading);
-  line-height: var(--lh-body);
-}
-
-.tm-message-markdown ul,
-.tm-message-markdown ol {
-  padding-left: 20px;
-}
-
-.tm-message-markdown li + li {
-  margin-top: 4px;
-}
-
-/* A quotation takes the one quote rule: a 2px --edge-raised line on its left. */
-.tm-message-markdown blockquote {
-  padding-left: 12px;
-  color: var(--muted);
-}
-
-.tm-message-markdown code {
-  padding: 2px 4px;
-  border-radius: var(--r-2xs);
-  color: var(--text-soft);
-  font-family: var(--font-mono);
-  font-size: var(--t-help);
-}
-
-/* A code block is the shared well: --r-sm, mono meta on its 16px line at
-   400, padded 8 by 12. */
-.tm-message-markdown pre {
-  max-width: 100%;
-  padding: 8px 12px;
-  overflow-x: auto;
-  border-radius: var(--r-sm);
-  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
-}
-
-.tm-message-markdown pre code {
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  font: inherit;
-  white-space: pre;
-}
-
-.tm-message-markdown a {
-  color: var(--accent-ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.tm-message-markdown { user-select: text; }
-
 /* Opening a disclosure fades its content in; the height changes at once
    (DESIGN.md 12 animates opacity, never layout). Radix skips this when a
    disclosure mounts already open, so a tab switch shows it still. */
@@ -113,22 +33,6 @@
 :is(.tm-side-sheet, .tm-side-sheet__slot) > .tm-side-conversation { flex: 1; background: transparent; box-shadow: none; }
 /* Docked, the page makes room at once and the panel's content fades; floating,
    the sheet itself slides in (Surfaces enter and leave, base-components.css). */
-/* The sheet clips its overflow, so the handle lies along its inside edge; the sheet's own seam is the line. */
-.tm-side-sheet__resize { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; margin: 0; z-index: var(--layer-handle); }
-.tm-side-sheet__resize span { background: transparent; }
-/* Hover and focus draw a 2px line on the sheet's own edge, not a band. */
-.tm-side-sheet__resize::before { left: 0; width: 2px; }
-.tm-side-sheet--floating { position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: var(--layer-overlay); display: flex; width: min(380px, calc(100% - 48px)); border-radius: var(--r-md); overflow: hidden; }
-
-/* Expanded, the conversation takes the task page's place. Docked, the sheet
-   covers the page's sheet and its own as one sheet (the canvas rules are in
-   app-shell.css); floating, it fills the page it floated over and becomes its
-   sheet. Once covered, what is under it leaves the tab order and the
-   accessibility tree; it stays in view while the sheet grows over it and from
-   the moment the sheet shrinks. The page's parts are named: a rule that
-   reached every child would restyle the whole page whenever a row is added
-   anywhere in it. */
-.tm-side-sheet--floating[data-expanded] { inset: 0; width: auto; border-radius: 0; box-shadow: none; }
 .tm-detail:has(> .tm-side-sheet--floating[data-expanded]:not([data-expand-motion])) > :is(.tm-detail__chrome, .tm-detail__body) { visibility: hidden; }
 
 /* A review round: the request item by item in the person's message, and the

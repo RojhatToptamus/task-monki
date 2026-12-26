@@ -1,0 +1,27 @@
+/* An icon (DESIGN.md 8.3). It is drawn on a grid of its own, so its line is given in px and turned
+   into units of that grid. The rail's icons stand alone, and a screen that is not sharp needs more ink. */
+svg.tm-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: calc(var(--icon-line) * var(--icon-grid));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  --air: 15%;
+}
+
+svg.tm-icon [data-solid] {
+  fill: currentColor;
+  stroke: none;
+}
+
+.tm-rail {
+  --icon-line: 1;
+}
+
+@media (max-resolution: 1.2dppx) {
+  :root,
+  .tm-rail {
+    --icon-line: 1.1;
+  }
+}

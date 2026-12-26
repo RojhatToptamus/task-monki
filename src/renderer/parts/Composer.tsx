@@ -1,11 +1,27 @@
-import type { MouseEvent, ReactNode } from 'react';
+import type { ChangeEvent, DragEvent, MouseEvent, ReactNode, RefObject } from 'react';
+import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
 import { Icon } from './Icon';
-import type { TaskAttachmentController } from '../ui/useTaskAttachments';
 import { Attachment } from './Attachment';
 import { usePending } from './pending';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { piece, unseen } from './piece';
 
+/** The files of a message that is being written, and how they come and go. */
+export interface ComposerFiles {
+  items: readonly AttachmentComposerItem[];
+  isDragging: boolean;
+  interactionBlocked: boolean;
+  removeBlocked: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
+  selectFiles(event: ChangeEvent<HTMLInputElement>): void;
+  dragEnter(event: DragEvent<HTMLElement>): void;
+  dragOver(event: DragEvent<HTMLElement>): void;
+  dragLeave(event: DragEvent<HTMLElement>): void;
+  drop(event: DragEvent<HTMLElement>): void;
+  remove(clientId: string): unknown;
+}
+
+/** Where a person writes to an agent: the field, its files, and one row of tools with its button at the end. On a page it is an object, and in a form a field. */
 export function Composer({
   attachments,
   canAdd = true,
@@ -23,7 +39,7 @@ export function Composer({
   bindDropTarget = true
 }: {
   /** The composer's files; a composer that takes none (a request to the driver) leaves it out. */
-  attachments?: TaskAttachmentController;
+  attachments?: ComposerFiles;
   /** False shows the files, to be removed, with no way to add more. */
   canAdd?: boolean;
   children: ReactNode;

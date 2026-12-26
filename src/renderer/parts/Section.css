@@ -1,0 +1,6 @@
+/* The name of a group, as high as a step at its end, with one or without. All its words share a baseline. */
+.tm-sectionhead { display: flex; align-items: baseline; gap: 12px; min-width: 0; height: var(--h-toolbar); color: var(--muted); font-size: var(--t-help); }
+.tm-sectionhead > :is(h3, h4, h5) { flex: none; min-width: 0; max-width: 100%; margin: 0 auto 0 0; overflow: hidden; color: var(--muted); font-size: var(--t-group); font-weight: var(--w-medium); line-height: var(--h-toolbar); text-overflow: ellipsis; white-space: nowrap; }
+.tm-sectionhead > :is(svg, .tm-iconbtn) { align-self: center; }
+
+.p-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }

@@ -15,7 +15,7 @@ import { useHost } from '../hostContext';
 import { ActionButton } from '../../parts/Button';
 import { useAction, type Action } from '../../parts/useAction';
 import { IS_MAC, shortcut } from '../../parts/shortcut';
-import { WorkingMark } from '../../parts/Mark';
+import { Mark } from '../../parts/Mark';
 import { Select } from '../../parts/Select';
 import { Notice } from '../../parts/Notice';
 import { Disclosure } from '../../parts/Disclosure';
@@ -69,7 +69,7 @@ function OpenRequest({ request, more, worktreePath, held, agentDecides, respond 
   const warnings = request.type === 'USER_INPUT' ? [] : request.policyWarnings;
   return (
     <section ref={card} className="tm-chat-request" {...piece('request')} aria-labelledby={title} data-kind={request.type === 'USER_INPUT' ? 'question' : 'permission'} id="action-required">
-      <h2 id={title}><WorkingMark state="waiting" />{requestTitle(request, worktreePath)}</h2>
+      <h2 id={title}><Mark work="waiting" />{requestTitle(request, worktreePath)}</h2>
       {request.type === 'COMMAND_APPROVAL' ? <Command {...parts} warnings={warnings} />
         : request.type === 'FILE_CHANGE_APPROVAL' ? <FileChange {...parts} warnings={warnings} />
           : request.type === 'PERMISSION_APPROVAL' ? <Access {...parts} warnings={warnings} />

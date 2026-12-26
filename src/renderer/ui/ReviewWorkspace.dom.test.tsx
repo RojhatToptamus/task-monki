@@ -268,6 +268,19 @@ describe('ReviewWorkspace findings, comments and the request', () => {
     expect(screen.getAllByLabelText('Comment')).toHaveLength(1);
   });
 
+  it('gives the keys back to the file\'s menu when a comment on the whole file is closed', async () => {
+    api.readArtifact.mockResolvedValueOnce(`# Git diff evidence\n\n${section('Unstaged diff', fileDiff('src/a.ts', '@@ -1 +1 @@\n-gone\n+one'))}`);
+    render(<Harness findings={[]} />);
+    const menu = await screen.findByRole('button', { name: 'Options for src/a.ts' });
+    menu.focus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Comment on file' }));
+    const field = await screen.findByLabelText('Comment');
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(document.activeElement).toBe(menu);
+  });
+
   it('never loses what the person writes: Escape leaves written words and C returns to them, a wider range keeps them, and an empty comment closes', async () => {
     api.readArtifact.mockResolvedValueOnce(`# Git diff evidence\n\n${section('Unstaged diff', fileDiff('src/a.ts', '@@ -1,2 +1,3 @@\n-gone\n+one\n+two\n+three'))}`);
     render(<Harness findings={[]} />);

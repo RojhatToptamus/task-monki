@@ -1,0 +1,79 @@
+.tm-message-markdown {
+  color: var(--text-soft);
+  font-size: var(--t-body);
+  line-height: var(--lh-prose);
+  white-space: normal;
+}
+
+.tm-message-markdown > :first-child {
+  margin-top: 0;
+}
+
+.tm-message-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.tm-message-markdown p,
+.tm-message-markdown blockquote,
+.tm-message-markdown ul,
+.tm-message-markdown ol,
+.tm-message-markdown pre {
+  margin: 12px 0 0;
+}
+
+.tm-message-markdown h3,
+.tm-message-markdown h4 {
+  margin: 12px 0 0;
+  color: var(--text);
+  font-size: var(--t-heading);
+  line-height: var(--lh-body);
+}
+
+.tm-message-markdown ul,
+.tm-message-markdown ol {
+  padding-left: 20px;
+}
+
+.tm-message-markdown li + li {
+  margin-top: 4px;
+}
+
+/* A quotation takes the one quote rule: a 2px --edge-raised line on its left. */
+.tm-message-markdown blockquote {
+  padding-left: 12px;
+  color: var(--muted);
+}
+
+.tm-message-markdown code {
+  padding: 2px 4px;
+  border-radius: var(--r-2xs);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--t-help);
+}
+
+/* A code block is the shared well: --r-sm, mono meta on its 16px line at
+   400, padded 8 by 12. */
+.tm-message-markdown pre {
+  max-width: 100%;
+  padding: 8px 12px;
+  overflow-x: auto;
+  border-radius: var(--r-sm);
+  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
+}
+
+.tm-message-markdown pre code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  white-space: pre;
+}
+
+.tm-message-markdown a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tm-message-markdown { user-select: text; }

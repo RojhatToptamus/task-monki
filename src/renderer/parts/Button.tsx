@@ -1,5 +1,8 @@
-import type { ButtonHTMLAttributes, ComponentProps } from 'react';
+import { useContext, useId, useLayoutEffect, type ButtonHTMLAttributes, type ComponentProps } from 'react';
+import { Icon, type IconName } from './Icon';
 import { StackedLabel } from './stackedLabel';
+import { StepReasons } from './steps';
+import { Tooltip } from './Tooltip';
 import type { Action, ActionState } from './useAction';
 
 /**
@@ -30,4 +33,43 @@ export function ActionButton<K extends string>({ action, step, onRun, ...button 
     onRun?(): Promise<unknown>;
   }) {
   return <BusyButton {...button} state={action.state(step)} onClick={onRun ? () => void action.run(onRun, step) : undefined} />;
+}
+
+/**
+ * A step in words. A surface has one `main` step. The place decides how high it is and whether a plain one has a ground.
+ * `held` says why it waits: it keeps the focus and its place for the keyboard, and does nothing. `disabled` is for the moment
+ * in which another step runs, and `state` with its `busy` words for its own.
+ */
+export function Button({ look = 'plain', icon, state, busy, held, disabled = false, opens, controls, submits, onPress, children }: {
+  look?: 'main' | 'plain' | 'danger';
+  icon?: IconName;
+  state?: ActionState | undefined;
+  busy?: string;
+  held?: string | undefined;
+  disabled?: boolean;
+  opens?: boolean;
+  controls?: string;
+  /** It sends its form. */
+  submits?: boolean;
+  onPress?(): void;
+  children: string;
+}) {
+  const id = useId();
+  const say = useContext(StepReasons);
+  const runs = Boolean(state?.busy);
+  const waits = Boolean(held) && !runs;
+  useLayoutEffect(() => {
+    say?.(id, held);
+    return () => say?.(id, undefined);
+  }, [say, id, held]);
+  const button = (
+    <button type={submits ? 'submit' : 'button'} className="p-button" data-look={look} disabled={disabled && !runs} aria-disabled={waits || undefined} aria-busy={runs || undefined}
+      aria-expanded={opens} aria-controls={controls} aria-describedby={waits ? id : undefined} onClick={(event) => { if (waits || runs) event.preventDefault(); else onPress?.(); }}>
+      {icon ? <Icon name={icon} /> : null}
+      {busy ? <StackedLabel shown={state?.pending ? busy : children} labels={[children, busy]} centred /> : children}
+      {waits ? <span id={id} hidden>{held}</span> : null}
+    </button>
+  );
+  // Always in its tooltip: one that came with the reason would draw the button anew, and the focus would fall.
+  return <Tooltip label={say || !waits ? undefined : held}>{button}</Tooltip>;
 }

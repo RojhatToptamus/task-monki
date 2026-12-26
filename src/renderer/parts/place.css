@@ -1,0 +1,44 @@
+/* What a place decides (DESIGN.md §10). A part that holds others says here how high the rows and the controls in it are,
+   and whether a plain step has a ground. The parts read these and have no option for them. */
+:root {
+  --p-row: var(--h-row-tall);
+  --p-row-inset: 0px;
+  --p-row-line: 1px;
+  --p-row-align: center;
+  --p-row-corner: var(--r-sm);
+  --p-row-name: var(--w-regular);
+  --p-control: var(--h-control);
+  --p-step: var(--control);
+  --p-step-hover: var(--control-hover);
+  --p-step-shadow: var(--shadow-control);
+  --p-step-held: var(--field-disabled);
+  --p-step-held-shadow: inset 0 0 0 1px var(--field-edge);
+  --p-step-ink: var(--text);
+  --p-step-weight: var(--w-medium);
+  --p-step-hang: 0px;
+  --p-hang: 0;
+  --lh-note: var(--lh-ui);
+  --p-state-inset: 0px;
+  --p-state-weight: var(--w-regular);
+}
+/* A head, a bar, the tools of a field and a notice: a plain step has no ground there. The last control stands on the end
+   of the line by its words or its sign, and its hover ground hangs over it (DESIGN.md §9.2). */
+.p-quiet {
+  --p-hang: 1;
+  --p-step-hang: 12px;
+  --p-control: var(--h-toolbar);
+  --p-step: transparent;
+  --p-step-hover: var(--hover);
+  --p-step-shadow: 0 0 transparent;
+  --p-step-held: transparent;
+  --p-step-held-shadow: 0 0 transparent;
+  --p-step-ink: var(--text-soft);
+  --p-step-weight: var(--w-regular);
+}
+
+/* A card that opens, a table and a bar: a state is seen from afar there, so it has a ground. */
+.p-states {
+  --p-state-ground: 100%;
+  --p-state-inset: 8px;
+  --p-state-weight: var(--w-medium);
+}

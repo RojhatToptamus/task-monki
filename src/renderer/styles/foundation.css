@@ -171,7 +171,7 @@ body {
   height: 100%;
 }
 
-/* The one toast, at the window's bottom center; GlobalNotifier lifts it above
+/* The one toast, at the window's bottom center; Toasts lifts it above
    a composer or the Review foot under it. A replaced toast leaves from the
    same cell the new one enters. */
 .tm-notifier {
@@ -335,7 +335,7 @@ summary,
    the control's rest or hover fill, which is why those hover rules set
    background-color and never the shorthand. Only controls that own a fill take
    it. Ink-filled controls (the primary family) press with their own derived
-   fill (base-components.css). A tab, a segment, a text link, a disclosure row,
+   fill (Button.css). A tab, a segment, a text link, a disclosure row,
    a switch and a scrim have no fill to darken, and a menu trigger answers with
    its open state, so none of them ever shows a grey box. */
 :where(

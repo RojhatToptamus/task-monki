@@ -1,5 +1,7 @@
 import type { ReactNode, Ref } from 'react';
 import { Pending } from './pending';
+import { piece } from './piece';
+import { StepSide } from './steps';
 
 /**
  * A page's head (DESIGN.md §10): its title, what stands at the end of its line, and under it one quiet line or what the
@@ -26,5 +28,36 @@ export function PageHead({ title, titleRef, subtitle, status, actions, inert, ch
       {subtitle ? <p className="tm-pagehead__note">{subtitle}</p> : null}
       {children}
     </header>
+  );
+}
+
+/**
+ * What fills the window's sheet: its name, its tabs, one bar of tools, a list beside it, the content that scrolls, and a foot
+ * that stays. `read` keeps the lines of long words short, as in a chat, and `work` stops where rows get too wide to follow.
+ */
+export function Page({ title, titleRef, subtitle, status, actions, tabs, bar, side, foot, width, children }: {
+  title?: ReactNode;
+  titleRef?: Ref<HTMLHeadingElement>;
+  subtitle?: ReactNode;
+  status?: string;
+  actions?: ReactNode;
+  tabs?: ReactNode;
+  bar?: ReactNode;
+  side?: ReactNode;
+  foot?: ReactNode;
+  width?: 'read' | 'work';
+  children: ReactNode;
+}) {
+  return (
+    <main className="p-page">
+      {side}
+      <div className="p-page__main">
+        {title ? <PageHead title={title} {...(titleRef ? { titleRef } : {})} subtitle={subtitle} status={status} actions={actions} /> : null}
+        {tabs ? <div className="p-page__tabs">{tabs}</div> : null}
+        {bar ? <div className="p-page__bar p-quiet">{bar}</div> : null}
+        <div className="p-page__body" data-width={width}><StepSide.Provider value={width === 'read' ? 'end' : 'start'}><div className="p-page__content">{children}</div></StepSide.Provider></div>
+        {foot ? <div className="p-page__foot" {...piece('sheet-foot')}>{foot}</div> : null}
+      </div>
+    </main>
   );
 }

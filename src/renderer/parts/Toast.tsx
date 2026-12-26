@@ -58,7 +58,8 @@ export function Toasts({ notifications, onAction, onHold }: {
   );
 }
 
-function Toast({ notification, onAction, onHold }: {
+/** What happened somewhere else, in one sentence, with at most one step. It stands while the pointer or the focus is on it. */
+export function Toast({ notification, onAction, onHold }: {
   notification: AppNotification;
   onAction(id: string): void;
   onHold(id: string, held: boolean): void;

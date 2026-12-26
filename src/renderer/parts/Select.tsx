@@ -1,5 +1,6 @@
-import { useState, type Ref } from 'react';
+import { useContext, useState, type Ref } from 'react';
 import type { ChoiceGroup } from './choiceList';
+import { FieldTie } from './Field';
 import { Icon } from './Icon';
 import { Picker } from './picker';
 
@@ -39,6 +40,7 @@ export function Select<T extends string>({ label, value, options, onChange, plac
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
   const [open, setOpen] = useState(false);
+  const field = useContext(FieldTie);
   const now = options.find((option) => option.value === value);
   const widest = [placeholder, ...options.map((option) => option.label)].reduce((left, right) => (right.length > left.length ? right : left));
   const groups: ChoiceGroup[] = [{
@@ -50,7 +52,7 @@ export function Select<T extends string>({ label, value, options, onChange, plac
       onChoose={(next) => { if (next !== value) onChange?.(next as T); }}
       trigger={
         <button ref={buttonRef} type="button" role="combobox" id={id} className="tm-select" data-size={size} data-fills={fills} data-empty={now ? undefined : true} aria-label={label}
-          aria-expanded={open} aria-describedby={describedBy} aria-invalid={invalid || undefined} disabled={disabled}>
+          aria-expanded={open} aria-describedby={describedBy ?? field.help} aria-invalid={invalid || field.invalid || undefined} disabled={disabled}>
           <span className="tm-select__value" data-widest={fills ? undefined : widest}><span>{now?.label ?? placeholder}</span></span>
           {showsNote && now?.note ? <span className="tm-menu__note tm-select__note">{now.note}</span> : null}
           <Icon name="chevron-down" size={13} />

@@ -154,3 +154,8 @@ export function FloatingPane({ children }: { children: ReactNode }) {
 export function PanelHead({ title, id, children }: { title: ReactNode; id?: string; children?: ReactNode }) {
   return <header className="tm-panelhead"><h2 id={id}>{title}</h2><span className="tm-panelhead__actions">{children}</span></header>;
 }
+
+/** Another area of the window: its name with the buttons that change it, its content, and a foot that stays. `DockedPane` puts it beside the page, and `FloatingPane` over a page that has no room. */
+export function Pane({ title, steps, foot, children }: { title: string; steps?: ReactNode; foot?: ReactNode; children: ReactNode }) {
+  return <section className="p-pane" aria-label={title}><PanelHead title={title}>{steps}</PanelHead><div className="p-pane__body">{children}</div>{foot ? <div className="p-pane__foot">{foot}</div> : null}</section>;
+}

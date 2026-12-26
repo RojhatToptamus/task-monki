@@ -12,7 +12,7 @@ import { useSyntaxLines } from './useSyntaxLines';
 /** Opens a file that an answer names, in the chat's own folder; absent where a message has no files to open. */
 export const MarkdownFiles = createContext<((file: FileReference) => void) | undefined>(undefined);
 
-/** Parsed again only when its text changes: threads and conversations render it for every message. */
+/** Words in markdown, as an agent writes them. They are parsed again only when they change, because a thread draws them for every message. */
 export const Prose = memo(function Prose({ text }: { text: string }) {
   const { blocks, definitions } = useMemo(() => parse(text), [text]);
   return (

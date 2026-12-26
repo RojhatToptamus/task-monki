@@ -18,7 +18,7 @@ import { useBilledTo } from '../billingReader';
 import { branchItem } from './branchStep';
 import { useChatStep } from './useChatStep';
 import { useClock } from './useClock';
-import { WorkingMark } from '../../parts/Mark';
+import { Mark } from '../../parts/Mark';
 import { OpenLine, useChatContext } from './chatContext';
 import { piece, unseen } from '../../parts/piece';
 
@@ -279,7 +279,7 @@ function WorkingLine({ working, open, controls, onToggle }: { working: ChatWorki
   const clock = useClock(working.since);
   return (
     <OpenLine className="tm-chat-line--live" open={open} onToggle={onToggle} controls={controls}>
-      <WorkingMark state={working.state} words={words as RefObject<HTMLElement | null>} />
+      <Mark work={working.state} words={words as RefObject<HTMLElement | null>} />
       <span ref={words} className="tm-chat-line__words" aria-live="polite">{working.words}</span>
       <time aria-hidden="true">{clock}</time>
     </OpenLine>

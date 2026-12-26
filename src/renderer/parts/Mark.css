@@ -1,0 +1,30 @@
+/* An agent's mark (DESIGN.md 8.3): its owner's file for the surface's mode, never recoloured, in an
+   icon's box. */
+.tm-provider-mark {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  /* Centred on both axes in its box, whatever the file's canvas. */
+  background: var(--provider-mark-light) 50% 50% / var(--provider-mark-scale) auto no-repeat;
+  vertical-align: middle;
+}
+
+:root[data-mode='dark'] .tm-provider-mark {
+  background-image: var(--provider-mark-dark);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode='light']):not([data-mode='dark']) .tm-provider-mark {
+    background-image: var(--provider-mark-dark);
+  }
+}
+
+/* The dot of a saved view, in its color. */
+.tm-board-color { display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: var(--r-pill); }
+.tm-board-color[data-board-color='neutral'] { background: var(--id-1); }
+.tm-board-color[data-board-color='blue'] { background: var(--id-2); }
+.tm-board-color[data-board-color='amber'] { background: var(--id-3); }
+.tm-board-color[data-board-color='green'] { background: var(--id-4); }
+.tm-board-color[data-board-color='rose'] { background: var(--id-5); }
+.tm-board-color[data-board-color='violet'] { background: var(--id-6); }

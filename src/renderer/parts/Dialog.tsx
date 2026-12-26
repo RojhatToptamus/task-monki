@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useDialogFocusBoundary } from './dialogFocus';
 import { Icon } from './Icon';
 import { usePresenceProps } from './presence';
+import { StepSide } from './steps';
 import { Tooltip } from './Tooltip';
 import { ActionButton } from './Button';
 import { ActionError } from './Notice';
@@ -51,7 +52,7 @@ export function DialogFrame({ title, width = 'form', top, busy = false, onClose,
   const dialog = (
     <div {...presence} {...piece('modal')} className="tm-modal" data-top={top || undefined}>
       <div className="tm-modal__scrim" onClick={busy ? undefined : onClose} />
-      {onSubmit ? <form {...props} ref={ref as RefObject<HTMLFormElement | null>} onSubmit={onSubmit}>{children}</form> : <div {...props} ref={ref as RefObject<HTMLDivElement | null>}>{children}</div>}
+      <StepSide.Provider value="end">{onSubmit ? <form {...props} ref={ref as RefObject<HTMLFormElement | null>} onSubmit={onSubmit}>{children}</form> : <div {...props} ref={ref as RefObject<HTMLDivElement | null>}>{children}</div>}</StepSide.Provider>
     </div>
   );
   // Markup rendered without a document has no layer to stand in.

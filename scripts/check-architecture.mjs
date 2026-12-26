@@ -51,14 +51,25 @@ const LAYER_RULES = [
     detail: 'renderer transport adapters must stay independent of UI and view models'
   },
   {
+    prefix: 'src/renderer/parts/',
+    allowed: ['src/renderer/parts/', 'src/renderer/model/', 'src/renderer/api/hostTransports.ts', 'src/shared/'],
+    detail: 'a part draws what it is given and cannot reach into the UI that uses it'
+  },
+  {
     prefix: 'src/renderer/ui/',
     allowed: [
       'src/renderer/ui/',
+      'src/renderer/parts/',
       'src/renderer/model/',
       'src/renderer/api/',
       'src/shared/'
     ],
     detail: 'renderer UI cannot reach into core, Electron, or development hosts'
+  },
+  {
+    prefix: 'src/dev/parts.tsx',
+    allowed: ['src/renderer/parts/', 'src/renderer/model/', 'src/shared/'],
+    detail: 'the reference page shows the parts and nothing else of the renderer'
   },
   {
     prefix: 'src/dev/',

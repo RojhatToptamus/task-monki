@@ -1,6 +1,7 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { DiffLineKind } from '../model/diffEvidence';
 import type { TokenLine } from '../model/syntaxHighlight';
+import { CopyIconButton } from './IconButton';
 import { unseen } from './piece';
 
 /**
@@ -33,4 +34,16 @@ function runs(text: string, tokens: TokenLine): ReactNode[] {
   }
   if (at < text.length) parts.push(text.slice(at));
   return parts;
+}
+
+/** What a program wrote. A long one scrolls inside it: `from="end"` opens at its end, where the end matters, and `fixed` keeps its height while it is read. A command to run has a button that `copies` it. */
+export function Code({ label, from = 'start', fixed, copies, busy, children }: { label?: string; from?: 'start' | 'end'; fixed?: boolean; copies?: string; busy?: boolean; children: ReactNode }) {
+  const box = useRef<HTMLPreElement>(null);
+  useLayoutEffect(() => { if (from === 'end' && box.current) box.current.scrollTop = box.current.scrollHeight; }, [children, from]);
+  return (
+    <div className="p-code" data-copies={copies === undefined ? undefined : ''}>
+      <pre ref={box} className="p-code__text" data-fixed={fixed || undefined} {...(copies === undefined ? { tabIndex: 0 } : {})} aria-label={label} aria-busy={busy || undefined}>{children}</pre>
+      {copies === undefined ? null : <CopyIconButton value={copies} label="Copy command" size={13} />}
+    </div>
+  );
 }

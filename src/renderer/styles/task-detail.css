@@ -845,30 +845,6 @@
   background: transparent;
 }
 
-.tm-board-color[data-board-color='neutral'] {
-  background: var(--id-1);
-}
-
-.tm-board-color[data-board-color='blue'] {
-  background: var(--id-2);
-}
-
-.tm-board-color[data-board-color='amber'] {
-  background: var(--id-3);
-}
-
-.tm-board-color[data-board-color='green'] {
-  background: var(--id-4);
-}
-
-.tm-board-color[data-board-color='rose'] {
-  background: var(--id-5);
-}
-
-.tm-board-color[data-board-color='violet'] {
-  background: var(--id-6);
-}
-
 .tm-board-editor__color {
   min-width: 0;
   margin: 16px 0 0;
