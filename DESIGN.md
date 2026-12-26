@@ -973,8 +973,9 @@ but it opens at these values and never below the minimum.
 - **A thing has one inset, the same at both ends:** 16 in a panel, 12 in a control, a
   card and a file, 10 in a row of a list or a menu.
 - **Words after a sign start on one line.** A 13px sign takes the place of a 16px one.
-- **Words of two sizes in one group share a baseline.** Signs and controls beside them
-  are centered.
+- **Words of two sizes in one group share a baseline.** The box of a small word has the font
+  of the larger ones, and only the words in it are small (`.p-small`). Signs and controls
+  beside them are centered.
 - **The title bar belongs to the window:** its last control ends at the sheet's edge.
 
 ---

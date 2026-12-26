@@ -17,6 +17,7 @@
   --p-step-weight: var(--w-medium);
   --p-step-hang: 0px;
   --p-hang: 0;
+  --p-note-box: var(--t-help);
   --lh-note: var(--lh-ui);
   --p-state-inset: 0px;
   --p-state-weight: var(--w-regular);
@@ -36,6 +37,10 @@
   --p-step-weight: var(--w-regular);
 }
 
+/* Small words beside larger ones share their baseline (DESIGN.md §9.2): their box has the font of the larger ones, and only
+   the words in it are small. A place where such words stand on one line says so. */
+.p-small { font-size: var(--t-help); line-height: 1; }
+:is(.p-line, .p-page__bar, .p-page__foot, .p-row__end, .p-steps, .p-table) { --p-note-box: var(--t-body); --lh-note: var(--lh-body); }
 /* A card that opens, a table and a bar: a state is seen from afar there, so it has a ground. */
 .p-states {
   --p-state-ground: 100%;

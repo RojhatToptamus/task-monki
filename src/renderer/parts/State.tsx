@@ -50,5 +50,5 @@ const SIGNS: Partial<Record<TextTone, StatusGlyphKind>> = { waiting: 'waiting', 
 /** The state of a thing: one word in its tone, with its sign where it needs a person. On a card that opens, in a table and in a bar the place gives it a ground. */
 export function State({ tone = 'quiet', sign, children }: { tone?: TextTone; sign?: boolean; children: ReactNode }) {
   const kind = sign ? SIGNS[tone] : undefined;
-  return <span className="p-state" {...piece('state')} data-tone={tone}>{kind ? <StatusGlyph kind={kind} /> : null}<span className="p-state__word">{children}</span></span>;
+  return <span className="p-state" {...piece('state')} data-tone={tone}>{kind ? <StatusGlyph kind={kind} /> : null}<span className="p-state__word"><span className="p-small">{children}</span></span></span>;
 }

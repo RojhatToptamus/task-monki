@@ -25,7 +25,7 @@ export function Steps({ side, children }: { side?: 'end'; children: ReactNode })
     <StepReasons.Provider value={put}>
       <div className="p-steps" data-side={side ?? placed}>
         <div className="p-steps__all">{last ? steps.reverse() : steps}</div>
-        {said ? <p className="p-steps__reason" aria-hidden="true">{said}</p> : null}
+        {said ? <p className="p-steps__reason" aria-hidden="true"><span className="p-small">{said}</span></p> : null}
       </div>
     </StepReasons.Provider>
   );

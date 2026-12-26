@@ -16,5 +16,6 @@ export function Text({ role = 'body', tone, block, lines, title, id, children }:
   children: ReactNode;
 }) {
   const Element = block ? 'p' : 'span';
-  return <Element id={id} title={title} className="p-text" data-role={role} data-tone={tone} {...(lines ? { 'data-lines': '', style: { WebkitLineClamp: lines } as CSSProperties } : {})}>{children}</Element>;
+  const small = role === 'note' || role === 'code';
+  return <Element id={id} title={title} className="p-text" data-role={role} data-tone={tone} {...(lines ? { 'data-lines': '', style: { WebkitLineClamp: lines } as CSSProperties } : {})}>{small ? <span className="p-small">{children}</span> : children}</Element>;
 }

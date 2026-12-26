@@ -3,7 +3,7 @@ import { createContext, useContext, useId, type ReactNode } from 'react';
 /** The name of a group on a page, and at the end of its line a fact or the one step it has. It is as high with a step as without one. */
 export function SectionHead({ title, id, level = 3, children }: { title: ReactNode; id?: string; level?: 3 | 4 | 5; children?: ReactNode }) {
   const Heading = `h${level}` as const;
-  return <div className="tm-sectionhead p-quiet"><Heading id={id}>{title}</Heading>{children}</div>;
+  return <div className="tm-sectionhead p-quiet"><Heading id={id}><span className="p-small">{title}</span></Heading>{children}</div>;
 }
 
 /** How deep a heading stands: one step under the section around it. */

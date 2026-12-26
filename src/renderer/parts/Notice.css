@@ -11,5 +11,5 @@
 .tm-settings__list > .tm-notice { margin: 0 16px 8px; }
 .tm-notice[data-place='edge'] { border-radius: 0; }
 
-/* A step in it takes its ink, one step lower. */
-.tm-notice { --p-control: var(--h-compact); --p-step-ink: currentColor; --p-step-ink-hover: currentColor; }
+/* A step in it takes its ink, one step lower, and stands on the first line of the words. */
+.tm-notice { --p-control: var(--h-compact); --p-step-ink: currentColor; --p-step-ink-hover: currentColor; --p-step-block: calc((var(--lh-ui) - var(--h-compact)) / 2); }

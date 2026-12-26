@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon';
+import { Text } from './Text';
 
 /**
  * One thing of a list: a sign, its name, a line under it, and at its end a state, a time or controls. It opens a place
@@ -25,10 +26,10 @@ export function Row({ lead, name, code, note, end, steps, label, current, opens,
   const content = <>
     {lead}
     <span className="p-row__words">
-      <span className="p-row__name" data-code={code || undefined}>{name}</span>
+      <span className="p-row__name" data-code={code || undefined}>{code ? <span className="p-small">{name}</span> : name}</span>
       {note ? <span className="p-row__note">{note}</span> : null}
     </span>
-    {end ? <span className="p-row__end">{end}</span> : null}
+    {end ? <span className="p-row__end">{typeof end === 'string' ? <Text role="note">{end}</Text> : end}</span> : null}
     {opens === undefined ? null : <Icon name="chevron-down" size={13} className="p-row__chevron" />}
   </>;
   return (

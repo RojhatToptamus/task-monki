@@ -82,7 +82,7 @@ describe('Activity Timeline timestamp formatting', () => {
       />
     );
 
-    expect(html).toContain('>History</h3>');
+    expect(html).toMatch(/<h3[^>]*>(?:<[^>]+>)*History</u);
     // Every bounded entry is visible, oldest first; nothing hides behind a disclosure.
     expect(html.indexOf('Worktree ready')).toBeLessThan(html.indexOf('Review completed'));
     // Entries on the same day share one date line.
@@ -150,7 +150,7 @@ describe('Activity Timeline timestamp formatting', () => {
       />
     );
 
-    expect(html).toContain('<h3>Task activity</h3>');
+    expect(html).toMatch(/<h3[^>]*>(?:<[^>]+>)*Task activity</u);
     expect(html).toContain('CI / lint-and-test');
     expect(html).toContain('Blocks PR readiness');
     expect(html).toContain('Full event audit');
