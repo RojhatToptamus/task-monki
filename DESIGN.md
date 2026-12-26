@@ -130,7 +130,6 @@ surface beside it is built at this table, not at the mock.
 | Container | Height | Controls inside | Icon | Text |
 |---|---|---|---|---|
 | Page head | title line `--lh-title` | `--h-control` buttons, `--h-icon` icon buttons | 16 | 22/500 title |
-| New task's head | `--h-head` 48 | a 32px track, 28px icon buttons | 16 | 13 |
 | Tabs, and the head of a panel beside them or over the page | `--h-bar` 40 | `--h-toolbar` 28 | 16 | 13; a panel's name 13/500 |
 | Name of a group | `--h-toolbar` 28, with a step or without | a 28px step | 13 | 12/500 `--muted` |
 | Toolbar under a head (the Review bar) | `--h-bar` 40 | 28; a segmented track holds 24px segments | 16 | 13; meta 12 |
@@ -956,7 +955,7 @@ These are settled. Use the value, don't re-derive it.
 | Menu | 240 wide, 288 for choices, 400 for commands and files, under a field as wide as the field, 4 inset, rows 28 (4×10 padding around a 20 line; a two-line row grows) |
 | Pane status footer | 28 tall, 16 side pad |
 | Floating control (jump to latest, new responses) | 28 tall, `--r-sm`, `--overlay` with `--shadow-pop` |
-| Modal | 440 a question · 560 a form · 640 a form with writing or many rows · 880 a file, or New task expanded (remembered) |
+| Modal | 440 a question · 640 a form · 880 a file, or New task expanded (remembered) · 520 Find |
 | Side panel | 380 docked, resizable 320–560; floats over the content below a 560px content floor |
 | Settings section list | 212 |
 | Review index | 264 (224 when the task page is 1036 or narrower: the minimum window, or a docked side panel) |
@@ -1016,16 +1015,17 @@ component with logic, such as a menu of models, does the same.
 converted loses its old classes and styles in the same change. Until then its shared classes and
 components are these. Use the shared one for equivalent content, and never build a local copy.
 
-- Controls: `Button`, `IconButton`, `Link`, `Field` with `TextField` or `Select`, `Checkbox` and
-  `Segmented`. No page draws one, and `SendControl` sends and stops.
+- Controls: `Button`, `IconButton`, `Link`, `Field` with `TextField` or `Select`, `Checkbox`
+  (`Checkboxes` for any number of a few), `Swatches` for a color, and `Segmented`. A `Field` that is a
+  `group` names several controls. No page draws one, and `SendControl` sends and stops.
 - Menus of steps: `Menu` (`ContextMenu` at the pointer). Choices: `Select`,
-  or a `Picker` where the control is not a field, both on `ChoiceList`; `Segmented`
-  for a few. The parts of a page: `Tabs`.
+  or a `Picker` where the control is not a field, both on `ChoiceList`; `SelectList` where a
+  choice is made by reading them all, such as an issue; `Segmented` for a few. The parts of a page: `Tabs`.
 - Heads: `PageHead`, `PanelHead` and, for the name of a group, `SectionHead`. Search: `SearchField`. On or off:
   `Switch`, and the native checkbox in a form.
 - States: `State`, and `Chip` and `StateWord` until their pages are converted. A place that holds nothing: `Empty`. A line that opens what is under it: `Disclosure`. Comparable lists: a `Table` in a `Card`. Dialogs: `Dialog`, and
-  `ConfirmDialog` for a question; `DialogFrame` where the head and the foot are the
-  surface's own (New task, Find).
+  `ConfirmDialog` for a question; `DialogFrame` only for Find. A choice of what the dialog asks for
+  stands in place of its title (`views`), as in New task.
 - Settings: a `Page` with its places in a `SideList`, one `Section` for what is chosen there, and in it a `Card` with a
   `List` of `Row` (`SettingsList`). A row that opens has `opens`.
 - Facts to read, a name and its value: `Fact` in `Facts`.
@@ -1293,7 +1293,7 @@ outside, or the same control that opened it; the list stays live behind it and
 selection follows). A modal when the app genuinely cannot proceed —
 confirmation of something destructive, a short blocking form — or for focused
 creation such as New task: 640 wide, anchored near the top so a changing height
-never moves its header, dismissed by Escape, its close button or a click
+never moves its header, dismissed by Escape, Cancel or a click
 outside, with the draft text kept. A page for anything a user might link to,
 bookmark, or spend minutes in. Never stack two
 modals; never open a drawer from a modal. A modal is `--dialog` (white in light mode,
@@ -2391,20 +2391,21 @@ found, and its repository or "Archived" at the end. **Find in a chat** (Cmd+F) s
 which place of how many it is at, and marks each place in `--accent-soft`, the
 current one in `--accent`.
 
-**New task's repository.** The modal's head holds the source switch alone;
-Expand (while the fields show, or while the modal is expanded) and Close stay
-at the end. The body starts with one Repository picker, then the task's fields:
+**New task's repository.** The source switch stands in place of the modal's title, with
+Expand at the end (while the fields show, or while the modal is expanded). The body starts with one Repository picker, then the task's fields:
 the title, which is named by the first words when it stays empty, and the
 description in a composer with the model and access chips in its toolbar. Its
 footer has Cancel, **Create task** and the filled **Start work**, which also sends
 the first message. Work with no description (a pull request, a checkout) keeps the
-chips in a row of their own under the fields.
+chips in a row of their own under the fields. A checkout, an issue or a pull request that already
+has a task stays in its list with "Has task" in its row. Chosen, it asks for nothing more, and the
+filled step is **Open task**. A refined description is a `Card` under the field, with Revert and Accept.
 
 - **The picker's rows**: the name, then the owner on its Git host in the
   interface face, or a folder's path in mono; Local only, for a folder with
   no remote on a Git host Task Monki delivers to, as a muted span.
-- **Why both wait** sits in the footer's left in `.tm-form-reason`
-  (`--t-help`), the one style for every reason and note there:
+- **Why both wait** sits at the start of the footer, as in every dialog, unless a
+  notice over it says it already:
   - the text: "Needs a description", "Title too long", "Description too long";
   - the place: "Choose a repository";
   - what settles: "Connecting…", "Refining…", "Loading models…", "Models

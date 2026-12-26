@@ -3,7 +3,6 @@ import type { Repository, Task } from '../../shared/contracts';
 import {
   abbreviateHomePath,
   buildRepositoryOptions,
-  filterRepositoryOptions,
   resolveRepositorySetupState,
   resolveSelectedRepositoryId
 } from './repositories';
@@ -45,24 +44,6 @@ describe('repository selection model', () => {
       '…/one/work/project',
       '…/two/work/project'
     ]);
-  });
-
-  it('filters by repository name or full path without changing the options', () => {
-    const options = buildRepositoryOptions({
-      repositories: [
-        repositoryFixture('primary', '/Users/dev/primary'),
-        repositoryFixture('secondary', '/Volumes/work/repo-secondary')
-      ],
-      tasks: []
-    });
-
-    expect(filterRepositoryOptions(options, 'SECONDARY').map((option) => option.id)).toEqual([
-      'secondary'
-    ]);
-    expect(filterRepositoryOptions(options, '/users/dev').map((option) => option.id)).toEqual([
-      'primary'
-    ]);
-    expect(filterRepositoryOptions(options, '')).toEqual(options);
   });
 
   it('keeps a selected ID and falls back to the first available repository', () => {

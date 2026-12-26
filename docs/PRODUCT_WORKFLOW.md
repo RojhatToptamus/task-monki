@@ -319,7 +319,7 @@ A link to an issue or pull request that is closed or merged, and that no task
 holds, is not offered; the list says why.
 
 Choosing an issue or pull request that already has a task, including an
-archived one or a task that delivered that pull request, opens that task. One
+archived one or a task that delivered that pull request, offers **Open task**. One
 task holds each item; a task branched from it does not hold the item.
 
 A task opened from an issue opens its draft pull request in the issue's
@@ -381,8 +381,8 @@ result follows the existing AMBIGUOUS rules.
 The task composer can attach an existing primary checkout or registered linked
 worktree. Import keeps its named branch, files, index, Git configuration, and
 external agent sessions unchanged. It creates an idle In Progress task without
-starting an agent. A duplicate checkout or repository-and-branch selection opens
-the existing task, including an archived task. Separate clones remain distinct.
+starting an agent. A duplicate checkout or repository-and-branch selection offers
+to open the existing task, including an archived task. Separate clones remain distinct.
 
 The composer filters checkouts by branch or folder and keeps the selected checkout
 visible. Import uses a branch-derived title without requiring a description.

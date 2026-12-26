@@ -50,17 +50,6 @@ export function abbreviateHomePath(repositoryPath: string): string {
   return repositoryPath.replace(/^(?:\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[\\/]|$)/, '~');
 }
 
-export function filterRepositoryOptions(
-  options: readonly RepositoryOption[],
-  query: string
-): RepositoryOption[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  if (!normalizedQuery) return [...options];
-  return options.filter((option) =>
-    `${option.name}\n${option.path}`.toLocaleLowerCase().includes(normalizedQuery)
-  );
-}
-
 /** How many tasks each repository holds, by its id. */
 export function repositoryTaskCounts(tasks: ReadonlyArray<{ repositoryId: string }>): Map<string, number> {
   const taskCounts = new Map<string, number>();

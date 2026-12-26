@@ -335,8 +335,7 @@ describe('NewTaskPanel', () => {
 
     expect(discoverAgentRuntimeModels).not.toHaveBeenCalled();
     // With no choice in its head, the dialog is named by its visible title.
-    expect(html).toContain('aria-labelledby="new-task-heading"');
-    expect(html).toContain('<strong id="new-task-heading">New task</strong>');
+    expect(html).toMatch(/<h2[^>]*>New task<\/h2>/u);
     expect(html).toContain('aria-label="Access: Can edit, a reviewer approves"');
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toMatch(/role="combobox"[^>]*aria-label="Repository"/u);
