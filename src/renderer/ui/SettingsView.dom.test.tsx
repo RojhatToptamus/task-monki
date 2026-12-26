@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_TASK_MANAGER_APP_SETTINGS,
@@ -368,8 +368,8 @@ describe('Settings › Agents and Models', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
     const off = await screen.findAllByText('OpenCode is off');
     // Each role that follows Implementation's agent holds too.
-    expect(off.map((line) => line.parentElement!.querySelector('button')!.getAttribute('aria-label')!.split(':')[0])).toEqual(['Implementation', 'Prompt refinement', 'Preview agent']);
-    expect(off[0]!.getAttribute('role')).toBe('status');
+    expect(off.map((line) => within(line.closest('li')!).getByRole('button').getAttribute('aria-label')!.split(':')[0])).toEqual(['Implementation', 'Prompt refinement', 'Preview agent']);
+    expect(off[0]!.closest('[role="status"]')).toBeTruthy();
     expect(screen.queryByText(/Defaults for implementation/u)).toBeNull();
   });
 });

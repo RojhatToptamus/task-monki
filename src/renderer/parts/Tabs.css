@@ -1,6 +1,6 @@
 /* Tabs: words on the hairline of their bar. The chosen one changes its ink and takes the line under it. */
 .tm-tabs { display: flex; gap: 24px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.tm-tab { position: relative; display: inline-flex; flex: none; align-items: center; height: var(--h-bar); padding: 0; background: none; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; transition: color var(--motion-fast) var(--ease-out); }
+.tm-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 6px; height: var(--h-bar); padding: 0; background: none; color: var(--muted); font-size: var(--t-body); font-weight: var(--w-regular); white-space: nowrap; transition: color var(--motion-fast) var(--ease-out); }
 .tm-tab:is(:hover, [aria-selected='true']) { color: var(--text); }
 .tm-tab[aria-selected='true']::after { position: absolute; right: 0; bottom: 0; left: 0; height: 1px; background: var(--text); content: ''; }
 /* The row scrolls where it is narrow, so an outside halo would be cut. */

@@ -947,7 +947,7 @@ These are settled. Use the value, don't re-derive it.
 | Toolbar under a head | 40 tall (the Review bar) |
 | Page gutter | 24 at minimum width · 32 wide; the room of a scrollbar is part of it, so what scrolls ends on the line of what does not (`--tm-gutter-end`) |
 | Reading column (settings, prose) | 880 max; tables and lists go full width |
-| Row | 28 in rails, indexes and menus · 36 in content lists and table heads · 48 two-line and table rows · 60 Inbox items (title, detail and inline approvals) |
+| Row | 28 in indexes and menus · 36 in content lists and table heads · 32 in the list beside a page · 48 two-line, settings, Inbox and table rows |
 | Button | 32 tall with 12 horizontal pad and 64 min width; 28 tall with the same pad in a bar, a chat and a table; 24 with 8 on a line of words |
 | Icon button | 28 square (24 compact, `--h-compact`), 16 glyph (13 compact) |
 | Single-line field | 32 tall, 12 horizontal pad, value text 13/400 on `--lh-body` (field-style triggers and chips too) |
@@ -1023,10 +1023,11 @@ components are these. Use the shared one for equivalent content, and never build
   for a few. The parts of a page: `Tabs`.
 - Heads: `PageHead`, `PanelHead` and, for the name of a group, `SectionHead`. Search: `SearchField`. On or off:
   `Switch`, and the native checkbox in a form.
-- States: `Chip` and `StateWord`. A place that holds nothing: `Empty`. A line that opens what is under it: `Disclosure`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
+- States: `State`, and `Chip` and `StateWord` until their pages are converted. A place that holds nothing: `Empty`. A line that opens what is under it: `Disclosure`. Comparable lists: a `Table` in a `Card`. Dialogs: `Dialog`, and
   `ConfirmDialog` for a question; `DialogFrame` where the head and the foot are the
   surface's own (New task, Find).
-- Settings: `SettingsPane` and `SettingsRow` inside `tm-settings__list`; a row that opens, `SettingsDisclosureRow`.
+- Settings: a `Page` with its places in a `SideList`, one `Section` for what is chosen there, and in it a `Card` with a
+  `List` of `Row` (`SettingsList`). A row that opens has `opens`.
 - Facts to read, a name and its value: `Fact` in `Facts`.
 - Chats: `ChatView` with a `ChatHost`; `SideChat` holds one in `DockedPane` or
   `FloatingPane`. A Design uses the same parts (`ChatField`, `RequestCard`,
@@ -1054,7 +1055,7 @@ components are these. Use the shared one for equivalent content, and never build
 
 | Content | Container |
 |---|---|
-| Items compared against each other | rows in the `tm-table` container |
+| Items compared against each other | a `Table` in a `Card` |
 | The one step the sheet asks for | the Now panel, the sheet's only object |
 | Reference or record content | an inset group on `--panel`, no ring |
 | The story: request, result | a flat section, a quiet label then content |
@@ -1220,12 +1221,11 @@ in one column as wide as the longest, the values in the next, and what belongs t
 quiet ink under it. A value is cut at its end, or wraps where it has to be read whole.
 **Rows of a framed list** are 48 tall, with one line, with two, or with a 32px control.
 
-**Tables and comparable lists.** One container (`tm-table`, and the lists of
-Settings): an object (§7.2) at `--r-md` with `--hair` dividers, a 36px header in
-`--muted` `--t-help`, 48px rows that take `--hover` on hover, row actions in a menu
-revealed on hover and focus. A settings row is never a card. A list that is the whole
-page (the Inbox) has no container: its rows and lines start and end on the page's
-edges, and only the hover reaches 12px further.
+**Tables and comparable lists.** One raised card holds the list and is that list: a `Table`, a list of
+settings, or the Inbox. It is an object (§7.2) at `--r-md` with `--hair` dividers and 48px rows that take
+`--hover`, with a 36px header in `--muted` `--t-help` where it has columns. In a table the name takes the room
+that the facts leave, a menu shows with the pointer or the focus, and numbers stand under each other by their
+last digit. A settings row is never a card.
 
 **Tooltips.** The `Tooltip` component (Radix) in the float's frame
 (§7.2): 500ms before the first, instant between neighbours, the name and an
@@ -1277,14 +1277,12 @@ names what it searches. Focus is one step lighter with the caret. Escape clears 
 first and then leaves it. In a box over the page the box is
 the field: the search has no ground in it, and the box alone closes it.
 
-**Settings row.** A setting is a row, not a card: label left, control right,
-optional one-line description under the label (`SettingsRow`). Rows are
-separated by `--hair` inside one `tm-settings__list`, the table container
-with no fill of its own. The label is `--t-label`/500 and the description
-`--t-help` `--muted` on every pane; controls in a row share `--h-control`, so
-a button beside a select is a full-height button. Never wrap each setting in
-its own card. A pane that is unavailable says so in one muted line where its
-rows would be.
+**Settings row.** A setting is a row, not a card: its name at the left, its control at the right,
+and an optional line under the name, which also says why it cannot work. Rows are separated by `--hair`
+in one raised card. The name is `--t-label`/500 and the line under it `--t-help` `--muted` on every
+page; controls in a row share `--h-control`, so a button beside a select is a full-height button. In a
+narrow place the control gives way and the name stays whole. A page that is unavailable says so in one
+muted line where its rows would be.
 
 **Drawers, modals, sheets — pick by interruption cost.** A drawer for detail and
 editing alongside the list (right edge, full height, dismissed by Escape, a click
@@ -1706,8 +1704,7 @@ correct answer far more often than a border is).
 | Card, plan card, decision, request | `--card`, `--light-card` | — | `--shadow-card` |
 | Card, hover (clickable) | `--card-hover` | — | `--shadow-card` (unchanged: hover is a fill step) |
 | Card internal divider | — | `--hair` | — |
-| Framed list (Settings group, table) | `--card`, `--light-card` | — | `--shadow-card` |
-| List that is the page (Inbox) | — | `--hair` between rows, from the edge of the words | — |
+| Framed list (settings, a table, the Inbox) | `--card`, `--light-card` | — | `--shadow-card` |
 | Settings row separator | — | `--hair` | — |
 | Menu, popover, dropdown, context menu | `--overlay`, `--light-card` | — | `--shadow-pop` |
 | Menu item, pointed | `--sel` | — | — |
@@ -1846,7 +1843,7 @@ badge does not already say it, so "Checks failed" never sits beside "checks
 failing". No rule inside the card, no card inside a card. The whole card
 carries the hover fill and there is no separate "Open" link.
 
-**Inbox rows.** The Inbox is one list in the table container. Each row leads
+**Inbox rows.** The Inbox is one list on a raised card. Each row leads
 with a 28px tile: the glyph for the kind of decision (approval, question, retry,
 failure, checkout, Git, review, delivery, finish) on a tint of its tone; then the title
 with what it needs beneath it — the reason in its tone ink, then one recorded
@@ -1859,15 +1856,15 @@ decision), Review failed, Fixes ready for review (the agent answered a request
 and the code changed), Needs changes. A review that finishes also says so in a
 toast, wherever the person is.
 
-**Agents.** Settings › Agents follows Repositories. Its head keeps Recheck
-("Checking…"), which reads the runtimes again and checks every connection.
-- **One row per agent** in one settings list (`SettingsDisclosureRow`): its
+**Agents.** Settings › Agents follows Repositories. Its head keeps Recheck,
+a sign, which reads the runtimes again and checks every connection.
+- **One row per agent** in one settings list: its
   `Mark`, its name, its state in a few words, one row open at a time.
   The open row holds the ways the adapter declares as a segmented control, the
   chosen way's line and its step; the switch and Options sit at its foot.
 - **Models** keeps the five role defaults, each on its agent's active source.
   A role whose agent is off keeps it and says "{agent} is off" in the blocked
-  ink under its picker (`roleReadiness`); nothing falls back, and its work is
+  ink under its name (`roleReadiness`); nothing falls back, and its work is
   held with that reason. New task opens on Implementation's agent even while
   it is off; Create is held with that reason only while an agent that is off
   is chosen, and the picker shows that agent's models unavailable with it.
@@ -1912,7 +1909,7 @@ this computer, never its engine.
 
 **First-launch setup.** One column of Settings' rows on its reading column,
 under "Set up Task Monki" with no line beneath: "This computer", with Recheck
-on its label's line ("Checking…" while it runs), holds Repository (its folder
+at the end of its line, holds Repository (its folder
 in mono, or "No repository", and Choose folder), Agent (its name and version,
 or why it cannot start in the blocked ink with Go to Agents) and Git; then the
 foot, Finish setup alone, which only Git holds, described by its row. A folder that

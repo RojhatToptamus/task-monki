@@ -6,13 +6,19 @@ import type {
 import { abbreviateHomePath, type RepositorySetupState } from '../model/repositories';
 import { toolFact, type SettingFact } from '../model/toolFacts';
 import { GitInstall } from './GitInstall';
-import { SettingsRow, SettingsSubsection } from './SettingsPane';
 import { Button } from '../parts/Button';
 import { Bone } from '../parts/Skeleton';
 import { AgentRows, agentRowId, useOpenRow, type ThisComputerAgents } from './AgentsSettings';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
-import { StateWord, StatusGlyph } from '../parts/State';
+import { IconButton } from '../parts/IconButton';
+import { Line } from '../parts/Line';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
+import { State } from '../parts/State';
+import { Text } from '../parts/Text';
+import { SettingsList } from './settingsList';
 
 interface FirstLaunchSetupProps {
   state: RepositorySetupState;
@@ -60,52 +66,35 @@ export function FirstLaunchSetup({
   const canFinish = !loading && git?.status === 'ok' && !recheck.running;
   const repository = repositories[0];
 
-  return (
-    <div className="tm-setup tm-flow">
-      <SettingsSubsection title="This computer" action={(
-        <Button state={recheck.state()} busy="Checking…" onPress={() => void recheck.run(() => Promise.all([onRefreshExternalTools(), onRefreshAgentRuntimes()]))}>Recheck</Button>
-      )}>
-        <div className="tm-settings__list">
-          <SettingsRow label="Repository">
-            <div className="tm-settings__steps">
-              {repository
-                ? <span className="tm-settings__path" dir="ltr" title={repository.path}>{abbreviateHomePath(repository.path)}</span>
-                : <StateWord>No repository</StateWord>}
-              <Button disabled={addingRepository} onPress={() => void onAddRepository()}>Choose folder</Button>
-            </div>
-          </SettingsRow>
-          <SettingsRow label="Git">
-            <div className="tm-settings__steps">
-              <Fact id={gitId} fact={gitFact} />
-              {git?.install && !checking ? <GitInstall install={git.install} action={installGit} onInstall={onInstallGit} /> : null}
-            </div>
-          </SettingsRow>
-        </div>
-        <ActionError error={recheck.error} />
-        <ActionError error={installGit.error} />
-      </SettingsSubsection>
-      <SettingsSubsection title="Agents">
-        <AgentRows local={agents} rows={rows} />
-      </SettingsSubsection>
+  return <>
+    <Section title="This computer" steps={(
+      <IconButton icon="again" label="Recheck" busy={recheck.state().busy} onPress={() => void recheck.run(() => Promise.all([onRefreshExternalTools(), onRefreshAgentRuntimes()]))} />
+    )}>
+      <SettingsList>
+        <Row name="Repository" end={repository ? <Text role="code" tone="quiet" lines={1} title={repository.path}>{abbreviateHomePath(repository.path)}</Text> : <State>No repository</State>}
+          steps={<Button disabled={addingRepository} onPress={() => void onAddRepository()}>Choose folder</Button>} />
+        <Row name="Git" end={<Fact id={gitId} fact={gitFact} />}
+          steps={git?.install && !checking ? <GitInstall install={git.install} action={installGit} onInstall={onInstallGit} /> : null} />
+      </SettingsList>
+      <ActionError error={recheck.error} />
+      <ActionError error={installGit.error} />
+    </Section>
+    <Section title="Agents">
+      <AgentRows local={agents} rows={rows} />
+    </Section>
+    <Stack>
       <ActionError error={finish.error} />
-      <div className="tm-setup__foot">
-        <Button look="main" state={finish.state()} busy="Finishing…" describedBy={git && git.status !== 'ok' ? gitId : undefined} disabled={!canFinish} onPress={() => void finish.run(onFinishSetup)}>Finish setup</Button>
-      </div>
-    </div>
-  );
+      <Line end={<Button look="main" state={finish.state()} busy="Finishing…" describedBy={git && git.status !== 'ok' ? gitId : undefined} disabled={!canFinish} onPress={() => void finish.run(onFinishSetup)}>Finish setup</Button>} />
+    </Stack>
+  </>;
 }
 
 const CHECKING: SettingFact = { text: 'Checking…', blocked: false };
 
 /** A row's state in its ink, blocked when it keeps tasks from starting, with a check once it is ready. */
 function Fact({ id, fact }: { id?: string; fact?: SettingFact | undefined }) {
-  if (!fact) return <StateWord><Bone size="short" /></StateWord>;
+  if (!fact) return <State><Bone size="short" /></State>;
   // A fact that is being read again is no check.
   const ready = !fact.blocked && fact.text !== CHECKING.text;
-  return (
-    <>
-      <StateWord id={id} title={fact.title} tone={fact.blocked ? 'blocked' : undefined}>{fact.text}</StateWord>
-      {ready ? <StatusGlyph kind="verified" /> : null}
-    </>
-  );
+  return <State {...(id ? { id } : {})} title={fact.title} tone={fact.blocked ? 'failed' : ready ? 'done' : 'quiet'} sign={ready}>{fact.text}</State>;
 }

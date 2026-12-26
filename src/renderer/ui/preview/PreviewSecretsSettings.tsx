@@ -1,12 +1,10 @@
 import { useHost } from '../hostContext';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../parts/Button';
-import { Icon } from '../../parts/Icon';
 import type { RendererOperations } from '../../../shared/host/operations';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { ConfirmDialog } from '../../parts/Dialog';
 import { message } from './previewPresentation';
-import { SettingsPane, SettingsSkeleton } from '../SettingsPane';
 import { useKept } from '../kept';
 import { Menu } from '../../parts/Menu';
 import { Presence } from '../../parts/presence';
@@ -16,6 +14,12 @@ import { SearchField } from '../../parts/SearchField';
 import { Notice } from '../../parts/Notice';
 import { Empty } from '../../parts/Empty';
 import { Disclosure } from '../../parts/Disclosure';
+import { Card } from '../../parts/Card';
+import { Line } from '../../parts/Line';
+import { Row } from '../../parts/Row';
+import { Section } from '../../parts/Section';
+import { Text } from '../../parts/Text';
+import { SettingsList, SettingsSkeleton } from '../settingsList';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 type SecretPage = Awaited<ReturnType<RendererOperations['listPreviewSecrets']>>;
@@ -80,12 +84,11 @@ export function PreviewSecretsSettings() {
     action.clear();
   };
   return (
-    <SettingsPane
-      id="secrets"
+    <Section
       title="Secrets"
-      action={
+      steps={
         status?.state === 'unlocked' ? (
-          <div className="tm-application-preview__toolbar">
+          <>
             <Button ref={primaryAction} look="main" disabled={busy} onPress={() => {
                 setError(undefined);
                 setEditing({ id: '', create: true });
@@ -115,7 +118,7 @@ export function PreviewSecretsSettings() {
                   : [])
               ]}
             />
-          </div>
+          </>
         ) : undefined
       }
     >
@@ -124,31 +127,19 @@ export function PreviewSecretsSettings() {
       ) : !status ? (
         <SettingsSkeleton />
       ) : status.state !== 'unlocked' ? (
-        <div className="tm-settings__list">
-          <div className="tm-application-secrets__empty">
-            <Icon name="secret" size={18} />
-            <p role="status">
-              {status.warning ?? (status.state === 'new'
-                ? 'Keys and passwords for your previews, encrypted on this computer.'
-                : 'Your secrets are locked.')}
-            </p>
+        <Card label="Secrets" note={status.warning ?? (status.state === 'new' ? 'Keys and passwords for your previews, encrypted on this computer.' : 'Your secrets are locked.')}
+          steps={(
             <Button ref={primaryAction} look="main" disabled={busy} onPress={() => {
-                setError(undefined);
-                setUnlocking(true);
-              }}>{status.state === 'new' ? 'Set up secrets' : 'Unlock'}</Button>
-          </div>
-        </div>
+              setError(undefined);
+              setUnlocking(true);
+            }}>{status.state === 'new' ? 'Set up secrets' : 'Unlock'}</Button>
+          )} />
       ) : (
         <>
-          <form
-            className="tm-application-secrets__search"
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setCursors([undefined]);
-              setSearch(query);
-            }}
-          >
+          <Line label="Search secrets" onSubmit={() => {
+            setCursors([undefined]);
+            setSearch(query);
+          }} end={<Text role="note">{`${page.ids.length} shown`}</Text>}>
             <SearchField label="Search secrets" value={query} onChange={(next) => {
               setQuery(next);
               if (!next) {
@@ -157,34 +148,15 @@ export function PreviewSecretsSettings() {
               }
             }} />
             <Button submits disabled={busy || loading}>Search</Button>
-            <span className="tm-application-preview__muted" role="status">
-              {`${page.ids.length} shown`}
-            </span>
-          </form>
-          <div className="tm-settings__list" aria-busy={loading}>
-            {page.ids.length ? (
-              page.ids.map((id) => (
-                <div
-                  className="tm-row"
-                  key={id}
-                >
-                  <Icon name="secret" />
-                  <div className="tm-application-secrets__identity">
-                    <code title={id}>{id}</code>
-                    {page.usage[id]?.length ? (
-                      <Disclosure label={`Used in ${page.usage[id].length} source ${page.usage[id].length === 1 ? 'folder' : 'folders'}`}>
-                        {page.usage[id].map((source) => (
-                          <p key={source}>
-                            <code>{source}</code>
-                          </p>
-                        ))}
-                      </Disclosure>
-                    ) : null}
-                  </div>
+          </Line>
+          {page.ids.length ? (
+            <SettingsList>
+              {page.ids.map((id) => (
+                <Row key={id} code name={id} steps={<>
                   <Button disabled={busy} onPress={() => {
-                      setError(undefined);
-                      setEditing({ id, create: false });
-                    }}>Edit</Button>
+                    setError(undefined);
+                    setEditing({ id, create: false });
+                  }}>Edit</Button>
                   <Menu
                     label={`Actions for ${id}`}
                     tooltip="More actions"
@@ -200,20 +172,22 @@ export function PreviewSecretsSettings() {
                       }
                     ]}
                   />
-                </div>
-              ))
-            ) : (
-              <Empty>{search ? 'No matching secrets' : 'No secrets'}</Empty>
-            )}
-          </div>
-          <div className="tm-application-preview__toolbar">
-            {cursors.length > 1 ? (
-              <Button disabled={busy || loading} onPress={() => setCursors((value) => value.slice(0, -1))}>Previous</Button>
-            ) : null}
-            {page.next ? (
-              <Button disabled={busy || loading} onPress={() => setCursors((value) => [...value, page.next])}>Next</Button>
-            ) : null}
-          </div>
+                </>}>
+                  {page.usage[id]?.length ? (
+                    <Disclosure label={`Used in ${page.usage[id].length} source ${page.usage[id].length === 1 ? 'folder' : 'folders'}`}>
+                      {page.usage[id].map((source) => <Text key={source} block role="code" tone="quiet">{source}</Text>)}
+                    </Disclosure>
+                  ) : null}
+                </Row>
+              ))}
+            </SettingsList>
+          ) : <Empty>{search ? 'No matching secrets' : 'No secrets'}</Empty>}
+          {cursors.length > 1 || page.next ? (
+            <Line>
+              {cursors.length > 1 ? <Button disabled={busy || loading} onPress={() => setCursors((value) => value.slice(0, -1))}>Previous</Button> : null}
+              {page.next ? <Button disabled={busy || loading} onPress={() => setCursors((value) => [...value, page.next])}>Next</Button> : null}
+            </Line>
+          ) : null}
         </>
       )}
       <Notice tone="waiting">{status?.state === 'unlocked' ? status.warning : null}</Notice>
@@ -230,7 +204,7 @@ export function PreviewSecretsSettings() {
       /> : null}</Presence>
       <Presence>{removing && api ? (
         <ConfirmDialog title="Delete secret?" confirmLabel="Delete secret" busyLabel="Deleting…" action={action} fallbackReturnFocusRef={primaryAction}
-          body={<>Previews that use <code>{removing}</code> need a new value before they start again. Running ones keep it until they stop.</>}
+          body={<>Previews that use <Text role="code">{removing}</Text> need a new value before they start again. Running ones keep it until they stop.</>}
           onCancel={closeRemoval}
           onConfirm={async () => {
             await api.removePreviewSecret({ id: removing });
@@ -238,6 +212,6 @@ export function PreviewSecretsSettings() {
             setRefresh((value) => value + 1);
           }} />
       ) : null}</Presence>
-    </SettingsPane>
+    </Section>
   );
 }

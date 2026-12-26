@@ -23,8 +23,11 @@ The app's frame, the same on every platform: the window's top bar with Back, For
 | `titlebarSlot` | `Ref<HTMLDivElement>` | Where a page puts its title row (TaskDetail, a page with a list). |
 | `newTask` | `ReactNode` |  |
 | `rail *` | `ReactNode` |  |
+| `railFoot` | `ReactNode` | At the foot of the rail. |
 | `children *` | `ReactNode` |  |
 | `overlays` | `ReactNode` |  |
+
+Also here: `RailItem`.
 
 ### Page
 

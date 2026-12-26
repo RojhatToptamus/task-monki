@@ -9,14 +9,15 @@ import { Button } from '../../parts/Button';
 import { Menu } from '../../parts/Menu';
 import { ConfirmDialog } from '../../parts/Dialog';
 import { Presence } from '../../parts/presence';
-import { SettingsRow, SettingsSubsection } from '../SettingsPane';
 import { StackedLabel } from '../../parts/stackedLabel';
-import { Chip } from '../../parts/State';
 import { useReadAgainOnReturn } from '../useReadAgainOnReturn';
 import { ActionError } from '../../parts/Notice';
 import { useAction } from '../../parts/useAction';
 import type { TeamRepositoryLists } from './useTeamRepositories';
-import { unseen } from '../../parts/piece';
+import { Row } from '../../parts/Row';
+import { Section } from '../../parts/Section';
+import { State } from '../../parts/State';
+import { SettingsList } from '../settingsList';
 
 /**
  * Opens one of the hub's pages: on the desktop in the system browser, in the browser app in place.
@@ -48,14 +49,12 @@ export function GitHubAccountRow({ github, stepRef, openHubPage, unlink, onError
     }
   };
   return (
-    <SettingsRow label="GitHub" description={linked ? `Linked as @${linked.login}` : github.relinkNeeded ? 'Link expired' : 'Not linked'}>
-      {linked ? (
-        <Button state={unlinking.state()} busy="Unlinking…" onPress={() => void unlinking.run(() => run(unlink))}>Unlink</Button>
-      ) : (
-        // A step among the account's rows, not the pane's one primary; New task sends the person to it.
-        <Button ref={stepRef} onPress={() => void run(() => openHubPage('github-link'))}>Link GitHub</Button>
-      )}
-    </SettingsRow>
+    <Row name="GitHub" note={linked ? `Linked as @${linked.login}` : github.relinkNeeded ? 'Link expired' : 'Not linked'} steps={linked ? (
+      <Button state={unlinking.state()} busy="Unlinking…" onPress={() => void unlinking.run(() => run(unlink))}>Unlink</Button>
+    ) : (
+      // A step among the account's rows, not the pane's one primary; New task sends the person to it.
+      <Button ref={stepRef} onPress={() => void run(() => openHubPage('github-link'))}>Link GitHub</Button>
+    )} />
   );
 }
 
@@ -121,10 +120,9 @@ export function TeamGitHub({ team, github, repositories, openHubPage, change }: 
   };
 
   return (
-    <SettingsSubsection title="GitHub">
-      <div className="tm-settings__list">
-        <SettingsRow label="Installation" description={installation ? `On ${installation.accountLogin}` : lostWords(github.lost) ?? 'Not connected'}>
-          {!manages ? null : installation ? (
+    <Section title="GitHub">
+      <SettingsList>
+        <Row name="Installation" note={installation ? `On ${installation.accountLogin}` : lostWords(github.lost) ?? 'Not connected'} steps={!manages ? null : installation ? (
             <Button disabled={busy} onPress={() => setDisconnecting(true)}>Disconnect…</Button>
           ) : (
             // One step: it opens a menu only when the account has several installations to choose from.
@@ -135,30 +133,20 @@ export function TeamGitHub({ team, github, repositories, openHubPage, change }: 
                 ...(choices ?? []).map((choice) => ({ label: choice.accountLogin, onSelect: () => void act((client) => client.connectGitHub(organizationId, choice.installationId)) })),
                 { label: 'Install on another account', separated: Boolean(choices?.length), onSelect: () => void act(install) }
               ]} />
-          )}
-        </SettingsRow>
+          )} />
         {/* The reader's own GitHub link is their Account's, never a row of the team's. */}
         {installation && manages && list?.empty !== 'NOT_LINKED' ? (
-          <SettingsRow label={count ?? 'Repositories'} description={list?.empty ? emptyRepositoriesNote([list], () => false).words : repositories.error}>
-            {page ? <Button disabled={busy} onPress={chooseRepositories}>Choose repositories</Button> : null}
-          </SettingsRow>
+          <Row name={count ?? 'Repositories'} note={list?.empty ? emptyRepositoriesNote([list], () => false).words : repositories.error}
+            steps={page ? <Button disabled={busy} onPress={chooseRepositories}>Choose repositories</Button> : null} />
         ) : null}
         {blocked.map((candidate) => {
           const view = repositoryReachView(candidate.reach, { provider: 'GITHUB', owner: candidate.accountLogin });
           return view ? (
-            <SettingsRow key={candidate.installationId} label={candidate.accountLogin}>
-              {/* The chip beside the one step that resolves it, as the GitHub card groups its steps. */}
-              <div className="tm-settings__steps">
-                <Chip tone="action" label={view.label} />
-                <span {...unseen}>{view.words}</span>
-                {view.action ? (
-                  <Button onPress={() => void window.open(view.action!.url, '_blank', 'noopener,noreferrer')}>{view.action.label}</Button>
-                ) : null}
-              </div>
-            </SettingsRow>
+            <Row key={candidate.installationId} name={candidate.accountLogin} note={view.words} end={<State tone="waiting">{view.label}</State>}
+              steps={view.action ? <Button onPress={() => void window.open(view.action!.url, '_blank', 'noopener,noreferrer')}>{view.action.label}</Button> : null} />
           ) : null;
         })}
-      </div>
+      </SettingsList>
       <ActionError error={steps.error} />
       <Presence>{disconnecting ? (
         <ConfirmDialog
@@ -172,6 +160,6 @@ export function TeamGitHub({ team, github, repositories, openHubPage, change }: 
           }}
         />
       ) : null}</Presence>
-    </SettingsSubsection>
+    </Section>
   );
 }

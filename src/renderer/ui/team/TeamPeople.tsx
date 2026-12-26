@@ -12,12 +12,14 @@ import { Menu, type MenuItem } from '../../parts/Menu';
 import { Avatar } from '../../parts/Avatar';
 import { ConfirmDialog, Dialog } from '../../parts/Dialog';
 import { Presence } from '../../parts/presence';
-import { SettingsSubsection } from '../SettingsPane';
 import { useAction } from '../../parts/useAction';
 import { Select } from '../../parts/Select';
 import { Notice } from '../../parts/Notice';
 import { Segmented } from '../../parts/Segmented';
-import { unseen } from '../../parts/piece';
+import { Card } from '../../parts/Card';
+import { Section } from '../../parts/Section';
+import { Table } from '../../parts/Table';
+import { Text } from '../../parts/Text';
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 const INVITED_ROLES = ['member', 'admin'] as const;
@@ -70,86 +72,39 @@ export function TeamPeople({ team, personId, change, inviteButton }: {
   const manages = team.role !== 'member';
   const watches = managerWatches(team, personId);
   return (<>
-    <SettingsSubsection
+    <Section
       title="People"
-      action={manages ? (
+      steps={manages ? (
         <Button ref={inviteButton} icon="plus" onPress={() => setInviting(true)}>Invite</Button>
       ) : undefined}
     >
-      <div className="tm-table tm-team-table">
-        <table>
-          <colgroup>
-            <col />
-            <col className="tm-team-table__role" />
-            <col className="tm-team-table__access" />
-            {manages ? <col className="tm-team-table__actions" /> : null}
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">Person</th>
-              <th scope="col">Role</th>
-              <th scope="col">Access</th>
-              {manages ? <th scope="col"><span {...unseen}>Actions</span></th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {team.members.map((member) => {
-              const items = memberItems(member);
-              // An owner or admin who watches reads it in the waiting ink: they owe themself a step.
-              const waiting = watches && member.personId === personId;
-              return (
-                <tr key={member.memberId} className={items.length ? undefined : 'tm-table__row--static'}>
-                  <td>
-                    <span className="tm-team-person">
-                      <Avatar name={member.name} />
-                      <span className="tm-table__primary" title={member.name}>{member.personId === personId ? 'You' : personName(member.name)}</span>
-                      <span className="tm-team-person__sub" title={member.email}>{member.email}</span>
-                    </span>
-                  </td>
-                  <td>{ROLE_LABELS[member.role]}</td>
-                  <td><span className={waiting ? 'tm-team-word tm-team-word--waiting' : 'tm-team-word'}>{accessOf(member)}</span></td>
-                  {manages ? (
-                    <td className="tm-table__actions">
-                      {items.length ? (
-                        <Menu className="tm-table__menu" label={`Actions for ${personName(member.name)}`} tooltip="More actions" side="bottom"
-                          selection="single" choices="Access" items={items}
-                          {...(member.personId !== personId ? { note: 'Less access applies at once.' } : {})} />
-                      ) : null}
-                    </td>
-                  ) : null}
-                </tr>
-              );
-            })}
-            {team.invitations.map((invitation) => {
-              const expired = invitationExpired(invitation.expiresAt);
-              return (
-                <tr key={invitation.email}>
-                  <td>
-                    <span className="tm-team-person">
-                      <Avatar name={undefined} />
-                      <span className="tm-table__primary" title={invitation.email}>{invitation.email}</span>
-                      {/* Waiting for the invitee is no step of the reader's; an expired one waits on them to send it again. */}
-                      <span className={expired ? 'tm-team-person__sub tm-team-person__sub--waiting' : 'tm-team-person__sub'}>
-                        {expired ? 'Invitation expired' : `Invited, expires ${DAY.format(new Date(invitation.expiresAt))}`}
-                      </span>
-                    </span>
-                  </td>
-                  <td>{ROLE_LABELS[invitation.role]}</td>
-                  <td><span className="tm-team-word">{accessOf(invitation)}</span></td>
-                  {manages ? (
-                    <td className="tm-table__actions">
-                      <Menu className="tm-table__menu" label={`Actions for ${invitation.email}`} tooltip="More actions" side="bottom"
-                        items={invitationItems(invitation)} />
-                    </td>
-                  ) : null}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        <Table label="People" columns={['Person', 'Role', 'Access', ...(manages ? [{ label: 'Actions', kind: 'steps' as const }] : [])]} rows={[
+          ...team.members.map((member) => {
+            const items = memberItems(member);
+            // An owner or admin who watches reads it in the waiting ink: they owe themself a step.
+            const waiting = watches && member.personId === personId;
+            return {
+              key: member.memberId, lead: <Avatar name={member.name} />, note: member.email,
+              cells: [member.personId === personId ? 'You' : personName(member.name), ROLE_LABELS[member.role], waiting ? <Text key="access" tone="waiting">{accessOf(member)}</Text> : accessOf(member),
+                ...(manages ? [items.length ? (
+                  <Menu key="menu" label={`Actions for ${personName(member.name)}`} tooltip="More actions" side="bottom"
+                    selection="single" choices="Access" items={items}
+                    {...(member.personId !== personId ? { note: 'Less access applies at once.' } : {})} />
+                ) : null] : [])]
+            };
+          }),
+          ...team.invitations.map((invitation) => ({
+            key: invitation.email, lead: <Avatar name={undefined} />,
+            // Waiting for the invitee is no step of the reader's; an expired one waits on them to send it again.
+            note: invitationExpired(invitation.expiresAt) ? <Text role="note" tone="waiting">Invitation expired</Text> : `Invited, expires ${DAY.format(new Date(invitation.expiresAt))}`,
+            cells: [invitation.email, ROLE_LABELS[invitation.role], accessOf(invitation),
+              ...(manages ? [<Menu key="menu" label={`Actions for ${invitation.email}`} tooltip="More actions" side="bottom" items={invitationItems(invitation)} />] : [])]
+          }))
+        ]} />
+      </Card>
       <Notice>{error}</Notice>
-    </SettingsSubsection>
+    </Section>
     <Presence>{inviting ? (
       <InviteDialog
         teamName={team.organizationName}

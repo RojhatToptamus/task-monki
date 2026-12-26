@@ -48,7 +48,7 @@ import { Text, type TextTone } from '../renderer/parts/Text';
 import { TextField } from '../renderer/parts/TextField';
 import { Toast } from '../renderer/parts/Toast';
 import { Tooltip, TooltipProvider } from '../renderer/parts/Tooltip';
-import { Window } from '../renderer/parts/Window';
+import { RailItem, Window } from '../renderer/parts/Window';
 import SET from '../renderer/parts/set.json';
 import type { DiffLine } from '../renderer/model/diffEvidence';
 
@@ -155,7 +155,8 @@ function Stage({ name }: { name: string }) {
 export const EXAMPLES: Record<string, () => ReactNode> = {
   Window: () => (
     <Window inert={false} chromeInert={false} railInert={false} back={{ disabled: false, onClick: no }} forward={{ disabled: true, onClick: no }}
-      newTask={<Button icon="plus">New task</Button>} rail={<Stack gap="items"><IconButton icon="tasks" label="Tasks" pressed /><IconButton icon="chats" label="Chats" /><IconButton icon="settings" label="Settings" /></Stack>}>
+      newTask={<Button icon="plus">New task</Button>} rail={<><RailItem icon="inbox-waiting" label="Inbox" note="2 tasks waiting" onPress={no} /><RailItem icon="tasks" label="Tasks" current onPress={no} /><RailItem icon="chats" label="Chats" onPress={no} /></>}
+      railFoot={<><RailItem icon="failed" label="Update failed" dot failed onPress={no} /><RailItem icon="update" label="Downloading, 42%" dot progress={42} /><RailItem icon="settings" label="Settings" onPress={no} /></>}>
       <Page title="Tasks">{work}</Page>
     </Window>
   ),

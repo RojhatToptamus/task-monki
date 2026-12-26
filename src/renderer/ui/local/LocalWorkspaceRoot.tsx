@@ -73,7 +73,7 @@ import { setActiveConnection } from '../../api/connections';
 import type { LocalWorkspace } from './localWorkspace';
 import { useLocalDesigns } from './useLocalDesigns';
 import { Presence } from '../../parts/presence';
-import { SettingsSkeleton } from '../SettingsPane';
+import { SettingsSkeleton } from '../settingsList';
 
 const AUTHORITATIVE_REFRESH_DELAY_MS = 50;
 const unavailableSoftwareUpdateState: SoftwareUpdateState = {

@@ -15,12 +15,10 @@ import {
   type DeclaredAgent
 } from '../model/connections';
 import { runtimeReadinessView } from '../model/runtimeReadiness';
-import { AgentName, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
+import { agentMark, ConfirmStep, SourceArea, SourceWays, type Confirmation, type OpenRow, type SourceSteps } from './AgentRow';
 import { ExecutableSetting } from './ExecutableSetting';
-import { FactLine } from './FactLine';
-import { SettingsDisclosureRow, SettingsPane, SettingsRow, SettingsSkeleton, SettingsSubsection } from './SettingsPane';
+import { SettingsList, SettingsSkeleton, settingTone } from './settingsList';
 import { IconButton } from '../parts/IconButton';
-import { Button } from '../parts/Button';
 import { ActionError } from '../parts/Notice';
 import { useAction } from '../parts/useAction';
 import { TeamConnectionsSection, type TeamConnections } from './TeamConnections';
@@ -29,7 +27,14 @@ import { failureMessage } from '../model/failureMessage';
 import { Select } from '../parts/Select';
 import { Switch } from '../parts/Switch';
 import { Notice } from '../parts/Notice';
-import { StateWord } from '../parts/State';
+import { State } from '../parts/State';
+import { Code } from '../parts/Code';
+import { FactLine, Line } from '../parts/Line';
+import { List } from '../parts/List';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
+import { Text } from '../parts/Text';
 import { Disclosure } from '../parts/Disclosure';
 
 /** This computer's part of Settings › Agents, where the platform has This computer. */
@@ -66,35 +71,33 @@ export function AgentsSettings({ local, team }: {
   const recheck = useAction();
   const rows = useOpenRow();
   return (
-    <SettingsPane id="agents" title="Agents" action={local && !local.cover ? (
-      // Recheck reads the runtimes again and checks every connection, as after installing a CLI.
-      <Button state={recheck.state()} busy="Checking…" onPress={() => void recheck.run(() => Promise.all([local.onRecheck(), local.store.refresh({ check: true })]))}>Recheck</Button>
+    // Recheck reads the runtimes again and checks every connection, as after installing a CLI.
+    <Section title="Agents" steps={local && !local.cover ? (
+      <IconButton icon="again" label="Recheck" busy={recheck.state().busy} onPress={() => void recheck.run(() => Promise.all([local.onRecheck(), local.store.refresh({ check: true })]))} />
     ) : undefined}>
       <ActionError error={recheck.error} />
-      {local ? <SettingsSubsection title="This computer"><AgentRows local={local} rows={rows} /></SettingsSubsection> : null}
+      {local ? <Section title="This computer"><AgentRows local={local} rows={rows} /></Section> : null}
       {local && !local.cover ? <ChatSettings local={local} /> : null}
       {team ? <TeamConnectionsSection team={team} alone={!local} rows={rows} /> : null}
-    </SettingsPane>
+    </Section>
   );
 }
 
 /** How many agents work at once, what they may do in each other's chats, and when the computer says something. */
 function ChatSettings({ local: { settings, onSetAppSettings } }: { local: ThisComputerAgents }) {
   return (
-    <SettingsSubsection title="Chats">
-      <div className="tm-settings__list">
-        <SettingsRow label="Agents at once" description="One more waits until another is done.">
+    <Section title="Chats">
+      <SettingsList>
+        <Row name="Agents at once" note="One more waits until another is done." steps={(
           <Select label="Agents at once" value={String(settings.concurrentAgents)} onChange={(count) => void onSetAppSettings({ concurrentAgents: Number(count) })}
             options={Array.from({ length: MAX_CONCURRENT_AGENTS }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))} />
-        </SettingsRow>
-        <SettingsRow label="Agents use other chats" description="An agent can read and ask the other chats of its repository. What it writes there waits for your yes.">
-          <Switch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />
-        </SettingsRow>
-        <SettingsRow label="Notifications" description="When an agent needs you or is done, and you look elsewhere.">
-          <Switch label="Notifications" checked={settings.chatNotifications} onChange={(chatNotifications) => void onSetAppSettings({ chatNotifications })} />
-        </SettingsRow>
-      </div>
-    </SettingsSubsection>
+        )} />
+        <Row name="Agents use other chats" note="An agent can read and ask the other chats of its repository. What it writes there waits for your yes."
+          steps={<Switch label="Agents use other chats" checked={settings.agentsUseChats} onChange={(agentsUseChats) => void onSetAppSettings({ agentsUseChats })} />} />
+        <Row name="Notifications" note="When an agent needs you or is done, and you look elsewhere."
+          steps={<Switch label="Notifications" checked={settings.chatNotifications} onChange={(chatNotifications) => void onSetAppSettings({ chatNotifications })} />} />
+      </SettingsList>
+    </Section>
   );
 }
 
@@ -133,12 +136,12 @@ export function AgentRows({ local, rows }: { local: ThisComputerAgents; rows: Op
   const body = local.cover ?? (!connections || (runtimes.length === 0 && local.runtimesLoading)
     ? readError ? <Notice>{readError}</Notice> : <SettingsSkeleton />
     : (
-      <div className="tm-settings__list">
+      <SettingsList>
         {runtimes.map((runtime) => (
           <LocalAgentRow key={runtime.preflight.runtime.id} runtime={runtime} download={downloads[runtime.preflight.runtime.id]} connections={connections} active={active} local={local}
             {...(keys && keychain ? { keys } : {})} rows={rows} onConfirm={setConfirm} onError={setError} />
         ))}
-      </div>
+      </SettingsList>
     ));
   return <>
     {body}
@@ -253,28 +256,25 @@ function LocalAgentRow({ runtime, download, connections, active: kept, local, ke
     {...(heldOwn ? { held: { connectionId: systemConnectionId(agent.id), reason: heldOwn.join(' ') } } : {})} />;
   const id = agentRowId(agent.id);
   return (
-    <SettingsDisclosureRow name={agent.displayName} label={<AgentName agent={agent} />} state={state.text} tone={state.tone} open={rows.open === id} onToggle={() => rows.toggle(id)}>
-      {on && !missing && !blocked && replaced ? <p className="tm-settings__line tm-settings__line--waiting">{replaced.message}</p> : null}
+    <Row group={agent.displayName} lead={agentMark(agent)} name={agent.displayName} end={<State tone={settingTone(state.tone)}>{state.text}</State>} opens={rows.open === id} onPress={() => rows.toggle(id)}>
+      {on && !missing && !blocked && replaced ? <Text block role="note" tone="waiting">{replaced.message}</Text> : null}
       {on && !missing && !blocked && chosen
         ? <SourceArea key={chosen.id} agent={agent} connection={chosen} download={download} steps={steps} lead={ways} onConfirm={onConfirm} />
         : null}
-      {on && !missing && !blocked && heldOwn ? <p className="tm-settings__line"><FactLine facts={heldOwn} /></p> : null}
-      {on && !missing && !blocked && (chosen?.state !== 'connected' || download) ? <p className="tm-settings__line">You use your own account, under the provider's terms.</p> : null}
+      {on && !missing && !blocked && heldOwn ? <Text block role="note"><FactLine facts={heldOwn} /></Text> : null}
+      {on && !missing && !blocked && (chosen?.state !== 'connected' || download) ? <Text block role="note">You use your own account, under the provider's terms.</Text> : null}
       {on && sandbox ? (
-        <div className="tm-settings__open-line">
-          <p className="tm-settings__line tm-settings__line--waiting">{sandbox.message}{sandbox.detail ? <> <code>{sandbox.detail}</code></> : null}</p>
-          {sandbox.detail ? <IconButton copies={sandbox.detail} label="Copy command" /> : null}
-        </div>
+        <Stack gap="items">
+          <Text block role="note" tone="waiting">{sandbox.message}</Text>
+          {sandbox.detail ? <Code copies={sandbox.detail}>{sandbox.detail}</Code> : null}
+        </Stack>
       ) : null}
-      <div className="tm-settings__foot">
-        {on ? <AgentOptions runtime={runtime} agent={agent} executable={executable} open={Boolean(executable && blocked)} local={local} /> : <span />}
-        <div className="tm-settings__steps">
-          {held ? <StateWord id={heldId}>{held}</StateWord> : null}
-          <Switch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
-            onChange={(enabled) => void turn(enabled)} />
-        </div>
-      </div>
-    </SettingsDisclosureRow>
+      <Line end={<>
+        {held ? <State id={heldId}>{held}</State> : null}
+        <Switch label={agent.displayName} checked={on} disabled={switching || Boolean(held)} {...(held ? { describedBy: heldId } : {})}
+          onChange={(enabled) => void turn(enabled)} />
+      </>}>{on ? <AgentOptions runtime={runtime} agent={agent} executable={executable} open={Boolean(executable && blocked)} local={local} /> : null}</Line>
+    </Row>
   );
 }
 
@@ -296,28 +296,25 @@ function AgentOptions({ runtime, agent, executable, open, local }: {
   const heldId = useId();
   return (
     <Disclosure open={open} label="Options" end={executable ? 'Custom executable' : null}>
-      <div className="tm-settings__list">
+      <List label="Options">
         <ExecutableSetting title="Executable" label={`${agent.displayName} executable`} value={executable}
           onSetPath={(path) => void local.onSetAppSettings({ runtimeExecutablePaths: { [agent.id]: path } })} />
         {declared.map((option) => {
           // Under the browser development boundary, an option it does not allow keeps its default, with why (DESIGN.md 6.1).
           const held = option.browserDev ? undefined : runtime.optionsHeld;
           const reasonId = `${heldId}-${option.id}`;
-          const description = held ? <span id={reasonId}>{held}</span> : option.description;
           return (
-            <SettingsRow key={option.id} label={option.label} {...(description ? { description } : {})}>
-              {option.type === 'switch'
-                ? <Switch label={option.label} checked={values[option.id] === 'on'} disabled={Boolean(held)} {...(held ? { describedBy: reasonId } : {})}
-                  onChange={(checked) => void set(option, checked ? 'on' : 'off')} />
-                : (
-                  <Select label={option.label} value={values[option.id] ?? ''} options={option.choices ?? []} disabled={Boolean(held)}
-                    {...(held ? { describedBy: reasonId } : {})} onChange={(value) => void set(option, value)} />
-                )}
-            </SettingsRow>
+            <Row key={option.id} name={option.label} note={held ? <Text role="note" id={reasonId}>{held}</Text> : option.description} steps={option.type === 'switch'
+              ? <Switch label={option.label} checked={values[option.id] === 'on'} disabled={Boolean(held)} {...(held ? { describedBy: reasonId } : {})}
+                onChange={(checked) => void set(option, checked ? 'on' : 'off')} />
+              : (
+                <Select label={option.label} value={values[option.id] ?? ''} options={option.choices ?? []} disabled={Boolean(held)}
+                  {...(held ? { describedBy: reasonId } : {})} onChange={(value) => void set(option, value)} />
+              )} />
           );
         })}
-      </div>
-      {restart ? <p className="tm-settings__line tm-settings__line--waiting" role="status">{restart.message}</p> : null}
+      </List>
+      {restart ? <Line live><Text role="note" tone="waiting">{restart.message}</Text></Line> : null}
     </Disclosure>
   );
 }

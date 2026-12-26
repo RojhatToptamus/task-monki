@@ -4,10 +4,7 @@
 .tm-notice[data-tone='waiting'] { background: var(--waiting-bg); color: var(--waiting-ink); }
 .tm-notice__words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tm-notice[data-place='page'] { margin: 0 var(--tm-gutter-end) 8px var(--tm-gutter); }
-/* Under tabs it stands off their line, as the page's content does. */
-.tm-main__tabbar + .tm-notice[data-place='page'] { margin-top: 12px; }
 /* About one row of a list, it stands under it on the rows' inset. */
-.tm-settings__list > .tm-notice { margin: 0 16px 8px; }
 .tm-notice[data-place='edge'] { border-radius: 0; }
 
 /* A step in it takes its ink, one step lower, and stands on the first line of the words. */

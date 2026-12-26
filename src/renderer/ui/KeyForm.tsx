@@ -1,7 +1,8 @@
-import { useState, type FormEvent, type Ref } from 'react';
+import { useState, type Ref } from 'react';
 import { TextField } from '../parts/TextField';
 import { Button } from '../parts/Button';
 import type { ActionState } from '../parts/useAction';
+import { Line } from '../parts/Line';
 
 /**
  * A secret's field and its one step, in a settings row: an agent's API key, a Git host's access
@@ -25,17 +26,16 @@ export function KeyForm({ label, placeholder, submit, variant = 'primary', inval
   onSave(key: string): Promise<boolean>;
 }) {
   const [key, setKey] = useState('');
-  const send = (event: FormEvent) => {
-    event.preventDefault();
+  const send = () => {
     const typed = key.trim();
     if (!typed || disabled || state.busy) return;
     void onSave(typed).then((kept) => { if (kept) setKey(''); });
   };
   return (
-    <form className="tm-key-form" onSubmit={send}>
+    <Line onSubmit={send}>
       <TextField ref={fieldRef} type="password" label={label} placeholder={placeholder} invalid={invalid} describedBy={describedBy}
         value={key} disabled={disabled || state.busy} autoComplete="off" onChange={setKey} />
       <Button look={variant === 'primary' ? 'main' : 'plain'} state={state} busy={submit[1]} submits disabled={disabled || !key.trim()}>{submit[0]}</Button>
-    </form>
+    </Line>
   );
 }

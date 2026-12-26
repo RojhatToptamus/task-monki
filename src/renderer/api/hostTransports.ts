@@ -50,9 +50,9 @@ export const RECONNECTED: AppUpdateEvent = {
   at: new Date(0).toISOString()
 };
 
-/** The call found no host to answer it: the engine's own screen says why, so nothing else does. */
+/** The call found no host to answer it, or one on its way down: the engine's own screen says why, so nothing else does. */
 export function isHostOffline(error: unknown): boolean {
-  return error instanceof HostRequestError && error.code === 'HOST_OFFLINE';
+  return error instanceof HostRequestError && (error.code === 'HOST_OFFLINE' || error.code === 'HOST_STOPPING');
 }
 
 /**

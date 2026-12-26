@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { RUNNER_CONNECTION_WORDS, type ConnectionSignInMethod, type ConnectionSummary } from '../../shared/connections';
 import {
   actionLabel,
@@ -18,14 +18,17 @@ import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
 import { Menu } from '../parts/Menu';
 import { ConfirmDialog } from '../parts/Dialog';
-import { FactLine } from './FactLine';
 import { KeyForm } from './KeyForm';
 import { Mark } from '../parts/Mark';
 import { useAction } from '../parts/useAction';
 import { useNextStepFocus } from './useNextStepFocus';
 import { Presence } from '../parts/presence';
 import { Segmented } from '../parts/Segmented';
-import { unseen } from '../parts/piece';
+import { Code } from '../parts/Code';
+import { Line, FactLine } from '../parts/Line';
+import { Text } from '../parts/Text';
+import { Progress } from '../parts/progress';
+import { settingTone } from './settingsList';
 
 /**
  * One agent's row in Settings › Agents, the same on This computer and on each
@@ -99,10 +102,8 @@ export function ConfirmStep({ confirm, onClose }: { confirm: Confirmation | unde
   ) : null}</Presence>;
 }
 
-/** An agent's name led by its mark (DESIGN.md 8.3), the label of its row. */
-export function AgentName({ agent }: { agent: DeclaredAgent }) {
-  return <span className="tm-agent-name">{isAgentId(agent.id) ? <Mark agent={agent.id} /> : null}{agent.displayName}</span>;
-}
+/** An agent's mark, before its name in the list of agents (DESIGN.md 8.3). */
+export const agentMark = (agent: DeclaredAgent) => (isAgentId(agent.id) ? <Mark agent={agent.id} /> : undefined);
 
 /**
  * The ways an agent connects, as one segmented choice (DESIGN.md 10): its plan, an API key, its own
@@ -145,7 +146,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
   const { signIn, saveKey, forget } = steps;
   const view = sourceView(connection, agent, download);
   // The steps take the focus as the step changes; the ways before them never do.
-  const stepsRef = useRef<HTMLDivElement>(null);
+  const stepsRef = useRef<HTMLElement>(null);
   const lineId = useId();
   // One step at a time; why the last failed, the line says until another runs.
   const action = useAction<Pending>();
@@ -195,8 +196,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
       }
     }
   };
-  const submitCode = (event: FormEvent) => {
-    event.preventDefault();
+  const submitCode = () => {
     const typed = code.trim();
     if (!typed || pending || !signInId || !signIn) return;
     void act('SUBMIT_CODE', async () => {
@@ -229,13 +229,11 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
   const tone = blocked ? blocked.tone : failure ? 'blocked' : view.tone;
   // The line is a live region: a sign-in finishing in the browser, a code, an error, read out as they come.
   const line = (
-    <p id={lineId} className={tone ? `tm-settings__line tm-settings__line--${tone}` : 'tm-settings__line'} role="status">
+    <Text id={lineId} role="note" tone={tone ? settingTone(tone) : 'soft'}>
       {lineText.length ? <FactLine facts={lineText} /> : null}
-      {view.command ? <> <code>{view.command}</code></> : null}
-      {view.percent === undefined ? null : (
-        <span {...unseen} role="progressbar" aria-label={`${agent.displayName} download progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
-      )}
-    </p>
+      {view.command ? <> <Text role="code">{view.command}</Text></> : null}
+      {view.percent === undefined ? null : <Progress label={`${agent.displayName} download progress`} percent={view.percent} />}
+    </Text>
   );
   const trust = blocked?.onTrust;
   // The sign-in page's link, where its place did not open it (a runner's), or to open it again.
@@ -245,10 +243,8 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
   const stands = lineText.length > 0 || Boolean(trust || keyField || step || page || primary || forgets) || view.secondary.length > 0;
 
   return <>
-    {lead ? <div className="tm-settings__open-line">{lead}</div> : null}
-    {stands ? <div className="tm-settings__open-line">
-      {line}
-      <div ref={stepsRef} className="tm-settings__steps">
+    {lead ? <Line>{lead}</Line> : null}
+    <Line live wraps ref={stepsRef} {...(stands ? { end: <>
         {trust ? (
           <Button ref={next} disabled={busy} onPress={trust}>{RUNNER_CONNECTION_WORDS.trustNewIdentity}</Button>
         ) : null}
@@ -258,18 +254,15 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
         ) : null}
         {view.command ? <IconButton copies={view.command} label="Copy command" /> : null}
         {step?.kind === 'DEVICE_CODE' ? (
-          <span className="tm-team-settings__code">
-            <code className="tm-team-settings__user-code">{groupedCode(step.code)}</code>
-            <IconButton copies={step.code} label="Copy code" />
-          </span>
+          <Code copies={step.code} label="Copy code">{groupedCode(step.code)}</Code>
         ) : null}
         {view.secondary.map((action) => button(action, false))}
         {page ? <Button ref={next} href={page}>Open page</Button> : null}
         {step?.kind === 'PASTE_CODE' ? (
-          <form className="tm-key-form tm-key-form--code" onSubmit={submitCode}>
+          <Line onSubmit={submitCode}>
             <TextField ref={next} label="Code from the sign-in page" value={code} disabled={busy} invalid={Boolean(step.rejected)} describedBy={lineId} autoComplete="off" onChange={setCode} />
             <Button look="main" state={action.state('SUBMIT_CODE')} busy="Signing in…" submits disabled={busy || !code.trim()}>Sign in</Button>
-          </form>
+          </Line>
         ) : null}
         {primary ? button(primary, true) : null}
         {forgets ? (
@@ -279,8 +272,7 @@ export function SourceArea({ agent, connection, download, steps, lead, onConfirm
               run: () => void act('FORGET', () => forgets.run(id))
             }) }]} />
         ) : null}
-      </div>
-    </div> : line}
+      </> } : {})}>{line}</Line>
   </>;
 }
 

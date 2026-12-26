@@ -1,7 +1,6 @@
 import type { SoftwareUpdateState } from '../../shared/softwareUpdate';
-import { Tooltip } from '../parts/Tooltip';
-import { Icon } from '../parts/Icon';
-import { unseen } from '../parts/piece';
+import type { IconName } from '../parts/Icon';
+import { RailItem } from '../parts/Window';
 
 export interface SoftwareUpdateNoticeProps {
   state: SoftwareUpdateState;
@@ -9,47 +8,21 @@ export interface SoftwareUpdateNoticeProps {
   onInstall(): void;
 }
 
-/** The rail's update control: one icon, a dot while it needs the user, and the state in its tooltip. */
+/** The rail's update control: one sign, a dot while it needs the user, and the state in its tooltip. */
 export function SoftwareUpdateNotice({ state, onDownload, onInstall }: SoftwareUpdateNoticeProps) {
   const notice = buildSoftwareUpdateNotice(state);
   if (!notice) return null;
-  const label = notice.tone === 'downloading' ? `${notice.label}, ${notice.percent}%` : notice.label;
-  const icon = <>
-    <NoticeIcon tone={notice.tone} />
-    {notice.showDot ? <span className="tm-rail__dot" aria-hidden="true" /> : null}
-  </>;
-
-  if (notice.action === 'none') {
-    return <RailDownload label={label} progressLabel="Update download progress" percent={notice.percent} />;
-  }
-
-  return (
-    <Tooltip label={notice.title} side="right">
-      <button
-        type="button"
-        className="tm-rail__item tm-rail__update"
-        data-tone={notice.tone}
-        aria-label={notice.label}
-        onClick={notice.action === 'install' ? onInstall : onDownload}
-      >
-        {icon}
-      </button>
-    </Tooltip>
-  );
+  if (notice.action === 'none') return <RailDownload label={`${notice.label}, ${notice.percent}%`} progressLabel="Update download progress" percent={notice.percent} />;
+  return <RailItem icon={SIGNS[notice.tone]} label={notice.label} tooltip={notice.title} dot={notice.showDot} failed={notice.tone === 'failed'}
+    onPress={notice.action === 'install' ? onInstall : onDownload} />;
 }
 
-/** A download under way, in the rail: its icon with a dot, and what and how far in its tooltip. */
+/** A download under way, in the rail: its sign with a dot, and what and how far in its tooltip. */
 export function RailDownload({ label, progressLabel, percent }: { label: string; progressLabel: string; percent: number }) {
-  return (
-    <Tooltip label={label} side="right">
-      <div className="tm-rail__item tm-rail__update" data-tone="downloading" tabIndex={0} aria-label={label}>
-        <Icon name="update" size={18} />
-        <span className="tm-rail__dot" aria-hidden="true" />
-        <span {...unseen} role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} />
-      </div>
-    </Tooltip>
-  );
+  return <RailItem icon="update" label={label} dot progress={percent} progressLabel={progressLabel} />;
 }
+
+const SIGNS: Record<'available' | 'downloading' | 'ready' | 'failed', IconName> = { available: 'update', downloading: 'update', ready: 'again', failed: 'failed' };
 
 export function buildSoftwareUpdateNotice(state: SoftwareUpdateState): {
   tone: 'available' | 'downloading' | 'ready' | 'failed';
@@ -102,8 +75,4 @@ export function buildSoftwareUpdateNotice(state: SoftwareUpdateState): {
     };
   }
   return null;
-}
-
-function NoticeIcon({ tone }: { tone: 'available' | 'downloading' | 'ready' | 'failed' }) {
-  return <Icon name={tone === 'ready' ? 'again' : tone === 'failed' ? 'failed' : 'update'} size={18} />;
 }

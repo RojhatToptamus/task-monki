@@ -10,20 +10,11 @@
 .tm-table td:last-child { padding-right: 10px; }
 .tm-table td { height: var(--h-row-tall); padding: 0 12px; border-top: 1px solid var(--hair); color: var(--text-soft); vertical-align: middle; }
 /* A row the reader cannot act on does not light up (DESIGN.md 10). */
-.tm-table tbody tr:not(.tm-table__row--static):hover td { background: var(--hover); }
+.tm-table tbody tr:hover td { background: var(--hover); }
 .tm-table tbody tr:last-child td:first-child { border-bottom-left-radius: var(--r-md); }
 .tm-table tbody tr:last-child td:last-child { border-bottom-right-radius: var(--r-md); }
-.tm-table__primary { color: var(--text); font-weight: var(--w-medium); white-space: nowrap; }
-.tm-table__quiet { color: var(--muted); font-size: var(--t-help); }
 /* A quiet note beside a row's name: its own fact, in the name's cell. */
-.tm-table__primary .tm-table__aside { margin-left: 8px; font-weight: var(--w-regular); }
 .tm-table .tm-table__actions { width: 1%; text-align: right; }
-.tm-table__menu:not(:focus-visible, [aria-expanded='true']) { opacity: 0; }
-.tm-table tbody tr:hover .tm-table__menu { opacity: 1; }
-/* Where there is room, the Status column is as wide as its widest condition chip, so a chip arriving
-   does not move the columns; at the narrowest window every column keeps only what it shows. */
-.tm-table:has(.tm-table__status) { container-type: inline-size; }
-@container (min-width: 440px) { .tm-table__status { display: inline-block; min-width: 16ch; } }
 
 .p-table { min-width: 0; overflow-x: auto; }
 .p-table table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--t-body); }

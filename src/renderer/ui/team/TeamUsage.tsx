@@ -1,9 +1,12 @@
 import type { TeamUsage as RunnerUsage, TeamUsageRow } from '../../../shared/connections';
 import type { TeamView } from '../../../shared/teamAdmin';
 import { personName } from '../../model/formatting';
-import { SettingsSubsection } from '../SettingsPane';
 import type { HubSession } from './useHubSession';
 import { useRunnerAdminReads } from './useTeamSetup';
+import { Card } from '../../parts/Card';
+import { Section } from '../../parts/Section';
+import { Table } from '../../parts/Table';
+import { Text } from '../../parts/Text';
 
 const COUNT = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 const MONTH = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' });
@@ -31,40 +34,16 @@ export function TeamUsage({ team, session }: { team: TeamView; session: HubSessi
     return typeof limit === 'number' ? `${amount} of ${WHOLE_DOLLARS.format(limit)}` : amount;
   };
   return (
-    <SettingsSubsection title={`Usage in ${MONTH.format(new Date(`${month}-01T00:00:00.000Z`))}`}>
-      <div className="tm-table tm-team-table">
-        <table>
-          <colgroup>
-            <col />
-            <col className="tm-team-table__count" />
-            <col className="tm-team-table__count" />
-            <col className="tm-team-table__count" />
-            <col className="tm-team-table__spent" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">Person</th>
-              <th scope="col" className="tm-team-table__number">Requests</th>
-              <th scope="col" className="tm-team-table__number">Input tokens</th>
-              <th scope="col" className="tm-team-table__number">Output tokens</th>
-              <th scope="col" className="tm-team-table__number">Spent</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.personId ?? ''} className="tm-table__row--static">
-                <td><span className="tm-table__primary">{nameOf(row.personId)}</span></td>
-                <td className="tm-team-table__number">{COUNT.format(row.requests)}</td>
-                <td className="tm-team-table__number" title={`${row.cachedInputTokens} from the provider's cache`}>{COUNT.format(row.inputTokens)}</td>
-                <td className="tm-team-table__number">{COUNT.format(row.outputTokens)}</td>
-                <td className="tm-team-table__number">{spent(row)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="tm-team-settings__note">Estimated from list prices. Your provider's bill is the record, and its spend limit caps the team.</p>
-    </SettingsSubsection>
+    <Section title={`Usage in ${MONTH.format(new Date(`${month}-01T00:00:00.000Z`))}`}>
+      <Card>
+        <Table label="Usage" columns={['Person', ...['Requests', 'Input tokens', 'Output tokens', 'Spent'].map((label) => ({ label, kind: 'number' as const }))]}
+          rows={rows.map((row) => ({
+            key: row.personId ?? '',
+            cells: [nameOf(row.personId), COUNT.format(row.requests), <Text key="input" tone="soft" title={`${row.cachedInputTokens} from the provider's cache`}>{COUNT.format(row.inputTokens)}</Text>, COUNT.format(row.outputTokens), spent(row)]
+          }))} />
+      </Card>
+      <Text block role="note">Estimated from list prices. Your provider's bill is the record, and its spend limit caps the team.</Text>
+    </Section>
   );
 }
 

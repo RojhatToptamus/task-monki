@@ -1,11 +1,16 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import {
   AGENT_PROFILE_LIMITS,
   type CustomAgentProfile,
   type SaveAgentProfileRequest
 } from '../../shared/agentProfiles';
 import { AGENT_PROFILE_STARTERS } from '../model/agentProfileStarters';
-import { SettingsPane, SettingsRow } from './SettingsPane';
+import { SettingsList } from './settingsList';
+import { Card } from '../parts/Card';
+import { Line } from '../parts/Line';
+import { Row } from '../parts/Row';
+import { Section } from '../parts/Section';
+import { Stack } from '../parts/Stack';
 import { TextField } from '../parts/TextField';
 import { Field } from '../parts/Field';
 import { Button } from '../parts/Button';
@@ -38,8 +43,7 @@ export function AgentProfilesSettings({
     action.clear();
     setDeleting(false);
   };
-  const save = (event: FormEvent) => {
-    event.preventDefault();
+  const save = () => {
     if (!draft) return;
     void action.run(async () => {
       await onSaveAgentProfile(draft);
@@ -48,11 +52,11 @@ export function AgentProfilesSettings({
   };
   const full = profiles.length >= AGENT_PROFILE_LIMITS.maxProfiles ? 'Delete a profile before creating another.' : undefined;
   return (
-    <SettingsPane id="profiles" title="Profiles" action={!draft ? (
+    <Section title="Profiles" steps={!draft ? (
       <Button look="main" held={full} onPress={() => edit({ name: '', description: '', instructions: '' })}>New profile</Button>
     ) : undefined}>
       {draft ? (
-        <form className="tm-profile-editor" onSubmit={(event) => void save(event)}>
+        <Stack onSubmit={save}>
           {!draft.id ? (
             <Field label="Start from">
               <Select
@@ -80,49 +84,39 @@ export function AgentProfilesSettings({
           </Field>
           <Notice>{error}</Notice>
           {deleting ? (
-            <div
-              className="tm-profile-editor__delete"
-              role="group"
-              aria-label="Confirm profile deletion"
-            >
-              <p>
-                Delete {draft.name}? Tasks and Designs that use it keep their copy.
-              </p>
-              <Button disabled={busy} onPress={() => setDeleting(false)}>Keep profile</Button>
-              <Button look="danger" state={action.state('delete')} disabled={busy} onPress={() => void action.run(async () => {
-                  await onDeleteAgentProfile(draft.id!);
-                  edit(undefined);
-                }, 'delete')}>Delete profile</Button>
-            </div>
+            <Card title={`Delete ${draft.name}?`} note="Tasks and Designs that use it keep their copy." steps={[
+              <Button key="delete" look="danger" state={action.state('delete')} disabled={busy} onPress={() => void action.run(async () => {
+                await onDeleteAgentProfile(draft.id!);
+                edit(undefined);
+              }, 'delete')}>Delete profile</Button>,
+              <Button key="keep" disabled={busy} onPress={() => setDeleting(false)}>Keep profile</Button>
+            ]} />
           ) : null}
-          <div className="tm-profile-editor__actions">
-            {draft.id && !deleting ? (
-              <Button look="danger" disabled={busy} onPress={() => setDeleting(true)}>Delete profile</Button>
-            ) : null}
+          <Line end={<>
             <Button disabled={busy} onPress={() => edit(undefined)}>Cancel</Button>
             <Button look="main" state={action.state('save')} busy="Saving…" submits disabled={busy || !draft.name.trim() || !draft.instructions.trim()}>Save profile</Button>
-          </div>
-        </form>
+          </>}>
+            {draft.id && !deleting ? <Button look="danger" disabled={busy} onPress={() => setDeleting(true)}>Delete profile</Button> : null}
+          </Line>
+        </Stack>
       ) : profiles.length ? (
-        <div className="tm-settings__list">
+        <SettingsList>
           {profiles.map((profile) => (
-            <SettingsRow key={profile.id} label={profile.name} {...(profile.description ? { description: profile.description } : {})}>
-              <div className="tm-settings__steps">
-                <Button label={`Edit ${profile.name}`} onPress={() => edit({ ...profile })}>Edit</Button>
-                <Button label={`Duplicate ${profile.name}`} held={full} onPress={() =>
-                    edit({
-                      name: `${profile.name.slice(0, AGENT_PROFILE_LIMITS.nameCharacters - 5)} copy`,
-                      description: profile.description,
-                      instructions: profile.instructions
-                    })
-                  }>Duplicate</Button>
-              </div>
-            </SettingsRow>
+            <Row key={profile.id} name={profile.name} note={profile.description} steps={<>
+              <Button label={`Edit ${profile.name}`} onPress={() => edit({ ...profile })}>Edit</Button>
+              <Button label={`Duplicate ${profile.name}`} held={full} onPress={() =>
+                  edit({
+                    name: `${profile.name.slice(0, AGENT_PROFILE_LIMITS.nameCharacters - 5)} copy`,
+                    description: profile.description,
+                    instructions: profile.instructions
+                  })
+                }>Duplicate</Button>
+            </>} />
           ))}
-        </div>
+        </SettingsList>
       ) : (
         <Empty>No profiles</Empty>
       )}
-    </SettingsPane>
+    </Section>
   );
 }

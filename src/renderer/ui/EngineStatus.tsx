@@ -13,6 +13,8 @@ import {
 import { ErrorDetail } from '../parts/Notice';
 import { Pending, usePending } from '../parts/pending';
 import { Button } from '../parts/Button';
+import { Card } from '../parts/Card';
+import { Empty } from '../parts/Empty';
 import { Notice } from '../parts/Notice';
 
 const READY: HostStatus = { state: 'ready' };
@@ -47,7 +49,7 @@ export interface EngineSteps {
 export function engineView(status: EngineNotReady, steps: EngineSteps): EngineView {
   if (status.state !== 'stopped') {
     const words = engineWait(status);
-    return { content: <Pending><p className="tm-engine-wait" role="status">{words.line}</p></Pending>, mixed: { status: words.mixed } };
+    return { content: <Pending><Empty live>{words.line}</Empty></Pending>, mixed: { status: words.mixed } };
   }
   const view = engineStopped(status);
   const details = engineDetails(status);
@@ -67,21 +69,12 @@ export function engineView(status: EngineNotReady, steps: EngineSteps): EngineVi
  * helps, the output behind Details. Nothing takes the focus; the step leads the tab order.
  */
 export function StoppedBlock({ title, fact, step, details }: { title: string; fact?: string; step: ReactNode; details?: string }) {
-  return (
-    <div role="alert" className="tm-engine-stopped">
-      <div className="tm-engine-stopped__head">
-        <h2>{title}</h2>
-        {fact ? <p>{fact}</p> : null}
-      </div>
-      {step ? <div className="tm-engine-stopped__actions">{step}</div> : null}
-      {details ? <ErrorDetail text={details} /> : null}
-    </div>
-  );
+  return <Card urgent title={title} note={fact} steps={step}>{details ? <ErrorDetail text={details} /> : null}</Card>;
 }
 
 /** The same state on a page that holds the team's tasks too: one notice above them, which stay usable. */
 export function StoppedNotice({ title, step, details }: { title: string; step: ReactNode; details?: string }) {
-  return <Notice place="page" action={step} detail={details}>{title}</Notice>;
+  return <Notice action={step} detail={details}>{title}</Notice>;
 }
 
 /** The step itself: pending on the control until the state it starts replaces it (DESIGN.md 6.1). */

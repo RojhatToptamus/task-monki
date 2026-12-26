@@ -1,5 +1,5 @@
 /* An icon (DESIGN.md 8.3). It is drawn on a grid of its own, so its line is given in px and turned
-   into units of that grid. The rail's icons stand alone, and a screen that is not sharp needs more ink. */
+   into units of that grid. A place whose signs stand alone gives them more, and so does a screen that is not sharp. */
 svg.tm-icon {
   flex: none;
   fill: none;
@@ -17,13 +17,8 @@ svg.tm-icon [data-solid] {
   stroke: none;
 }
 
-.tm-rail {
-  --icon-line: 1;
-}
-
 @media (max-resolution: 1.2dppx) {
-  :root,
-  .tm-rail {
+  :root {
     --icon-line: 1.1;
   }
 }

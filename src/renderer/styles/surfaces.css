@@ -4,14 +4,7 @@
    The parts own theirs, and so does what answers the pointer. This file
    comes last, so it has the word over a page's own rule. */
 
-/* The window, which the page lies on. */
-.app-shell,
-.tm-app,
-.tm-titlebar,
-.tm-rail { background-color: var(--ground); }
-
 /* The page, and what covers what scrolls under it. */
-.tm-canvas__content > :not(.tm-rail),
 .tm-main,
 .tm-detail,
 .tm-detail__chrome,
@@ -28,7 +21,6 @@
 .tm-review-guide__line { background-color: var(--surface); }
 
 /* Beside or below the page: a list, a panel, a record, what is set aside. */
-.tm-settings__nav,
 .tm-canvas__content > .tm-chats__rail,
 .tm-review__rail,
 .tm-design-files,
@@ -48,7 +40,6 @@
 
 /* Rests on the page: an object of its own, a framed list, a message field. */
 .card,
-.tm-card,
 .tm-slot,
 .tm-plan-card,
 .tm-decision,
@@ -56,11 +47,9 @@
 .tm-chat-request,
 .tm-chat-field,
 .tm-composer,
-.tm-settings__list,
 .tm-table,
 .settings-table,
 .tm-repository-setup__facts { background: var(--light-card) var(--card); box-shadow: var(--shadow-card); }
-.tm-card:hover { background-color: var(--card-hover); }
 /* It shows another page, and on a plane that large the light would show as a gradient. */
 .tm-design-canvas__viewport { background-color: var(--card); box-shadow: var(--shadow-card); }
 
@@ -70,7 +59,6 @@
 .tm-review-comment-composer { background-color: var(--card); }
 .tm-review-general,
 .tm-review-file { border-color: var(--edge-raised); }
-.tm-theme-preview__window { box-shadow: 0 0 0 1px var(--edge-raised); }
 
 /* What a program wrote, or a string to copy. */
 .tm-chat-output,
@@ -95,8 +83,6 @@
 .tm-preview-excerpt pre,
 .import-work__preview,
 .tm-pointed__well,
-.tm-team-settings__code,
-.tm-team-registration__well,
 .tm-repository-setup__well,
 .provider-activity-section,
 .provider-item,
@@ -127,14 +113,14 @@
 /* Is pressed: one step out of its host. A select in a row of settings is one of these; in a form it looks
    like the text fields beside it. */
 .segmented__btn[data-chosen],
-:is(.tm-row, .settings-table__row) .tm-select:where(:not(:disabled)) { background-color: var(--control); box-shadow: var(--shadow-control); }
-:is(.tm-row .tm-select, .settings-table__row .tm-select):not(:disabled):is(:hover, [aria-expanded='true']) { background-color: var(--control-hover); }
-.app-shell[data-input-modality='keyboard'] :is(.segmented__btn[data-chosen], .tm-row .tm-select, .settings-table__row .tm-select):focus { background-color: var(--control); box-shadow: var(--shadow-control), var(--focus-halo); }
+.settings-table__row .tm-select:where(:not(:disabled)) { background-color: var(--control); box-shadow: var(--shadow-control); }
+.settings-table__row .tm-select:not(:disabled):is(:hover, [aria-expanded='true']) { background-color: var(--control-hover); }
+.app-shell[data-input-modality='keyboard'] :is(.segmented__btn[data-chosen], .settings-table__row .tm-select):focus { background-color: var(--control); box-shadow: var(--shadow-control), var(--focus-halo); }
 
 /* A row that is pressed (DESIGN.md §7.3). The ground comes by one step and the ink goes to full, words and signs
    together, and both come and go at once: a fade would leave a trail behind the pointer. Pressed, it goes one step
    further. A chosen one keeps its own ground. The parts say the same for themselves. */
-:is(.tm-rail__item, .tm-settings__nav-item, .tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head, .tm-inbox-row, .tm-row, .tm-repository-picker__option, .tm-board-editor__swatch, .tm-preview-entry--toggle, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button, .tm-review__index-file, .tm-review__index-fold, .tm-review__feedback, .tm-review__request-summary, .tm-review-file__toggle, .tm-review-checkpoint, .tm-review-gap__all, .tm-review-thread__fold, .tm-review-sheet__item, .tm-review-guide__fact, .tm-review-guide__map-row, .tm-review-guide__more-files, .tm-prrecord__toggle, .tm-prstep__comment, .tm-prstep__checktoggle) {
+:is(.tm-chats__row, .tm-chats__archive, .tm-chats__back > button, .tm-chat-line, .tm-chat-choice, .tm-plan-card__head, .tm-repository-picker__option, .tm-board-editor__swatch, .tm-preview-entry--toggle, .tm-design-reference-row, .tm-design-reference-add > button, .tm-design-canvas__versions button, .tm-review__index-file, .tm-review__index-fold, .tm-review__feedback, .tm-review__request-summary, .tm-review-file__toggle, .tm-review-checkpoint, .tm-review-gap__all, .tm-review-thread__fold, .tm-review-sheet__item, .tm-review-guide__fact, .tm-review-guide__map-row, .tm-review-guide__more-files, .tm-prrecord__toggle, .tm-prstep__comment, .tm-prstep__checktoggle) {
   transition: none;
   &:not(:disabled, [aria-disabled='true']):is(button, a, label, :has(> button, > a, > label)) {
     @media (hover: hover) {
@@ -146,15 +132,11 @@
   }
 }
 /* A button, what covers a whole card or row, and a control over a log or a diff. */
-:where(.tm-card__hit, .tm-inbox-row__hit, .tm-previews__identity, .tm-review-line__comment, .tm-review-sheet__title):not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
+:where(.tm-previews__identity, .tm-review-line__comment, .tm-review-sheet__title):not(:disabled):active { background-image: linear-gradient(var(--press), var(--press)); }
 
 /* The one that is chosen among others: two steps from its host, and no object of its own. */
-.tm-rail__item--active,
-.tm-rail__item--active:hover,
 .tm-chats__item.tm-chats__item > .tm-chats__row:is([aria-current], [aria-pressed='true']),
 .tm-chats__item[data-dragged] > .tm-chats__row,
-.tm-settings__nav-item--active,
-.tm-settings__nav-item--active:hover,
 .tm-review__feedback[aria-current],
 .tm-design-reference-row--selected,
 .tm-design-canvas__versions [aria-current='true'],
@@ -166,7 +148,6 @@
 /* A small mark: a state, a name, a picture's place, a line that is no code. */
 .status-pill,
 .tm-avatar,
-.tm-attention-tile,
 .tm-design-reference-row__preview,
 .provider-files details,
 .tm-diffhunk,
@@ -176,17 +157,12 @@
 .tm-diffline--meta code,
 .tm-diffline--meta .tm-diffline__num { background-color: var(--field); }
 .status-pill--success { background-color: var(--verified-bg); }
-.status-pill--action,
-.tm-attention-tile[data-tone='warning'] { background-color: var(--waiting-bg); }
-.status-pill--error,
-.tm-attention-tile[data-tone='error'] { background-color: var(--blocked-bg); }
+.status-pill--action { background-color: var(--waiting-bg); }
+.status-pill--error { background-color: var(--blocked-bg); }
 .status-pill--info { background-color: var(--accent-soft); }
 .tm-review-thread__avatar,
 .tm-panel-resize:hover::before,
 .app-shell[data-input-modality='keyboard'] .tm-panel-resize:focus::before { background-color: var(--edge); }
-/* A dot is cut out of what it stands on. */
-.tm-rail__dot { box-shadow: 0 0 0 2px var(--ground); }
-.tm-rail__item--active .tm-rail__dot { box-shadow: 0 0 0 2px var(--sel), 0 0 0 2px var(--ground); }
 
 /* Lies over what is there: a menu, a search, a word about a control, a toast, a panel over the page. */
 .tm-menu,

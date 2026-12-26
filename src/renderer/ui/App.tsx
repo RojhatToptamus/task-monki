@@ -19,7 +19,7 @@ import type { LocalNavigation, LocalParts, LocalPosition } from './local/LocalWo
 import { MainColumn, type ListsWait } from './MainColumn';
 import { NewTaskPanel, type NewTaskTextDraft } from './NewTaskPanel';
 import { TaskPageSkeleton } from './TaskPageSkeleton';
-import { PageHead } from '../parts/Page';
+import { Page } from '../parts/Page';
 import { Skeleton } from '../parts/Skeleton';
 import { useNotify } from './NotifyContext';
 import type { SettingsSection } from './SettingsView';
@@ -558,7 +558,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   // were while its engine is not ready, and changed once it is; the hub's do not wait for it.
   const storesWait = shared.viewsAtHub ? undefined : engine?.content;
   const ownPage = (title: string | undefined, content: ReactNode) => (
-    <main className="tm-main">{title ? <PageHead title={title} /> : null}<div className="tm-engine-page">{content}</div></main>
+    <Page title={title}>{content}</Page>
   );
   // The lists hold only This computer's tasks while no hub session lists the team's. With no engine
   // to wait for, they stand as their skeleton until their first read answers: This computer's, or
@@ -566,6 +566,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const listsWait: ListsWait | undefined = engine ? (session ? engine.mixed : { content: engine.content })
     : local?.loading && session?.loaded ? { status: engineWait({ state: 'starting' }).mixed }
       : (local ? local.loading : session && !session.loaded) ? { reading: true } : undefined;
+  const error = local?.error ?? session?.error;
   const showsView = !openTask;
   // Designs where a host offers them: This computer, or a runner of the person's team.
   const runnersOfferDesigns = Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
@@ -584,7 +585,10 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
           onClick={local ? local.rail.showDesigns : () => shared.showView('designs')} />
       ) : null}
       {local ? <LocalRailItems navigation={{ view, openTask, showView: shared.showView }} /> : null}
-      <div className="tm-rail__spacer" />
+    </>
+  );
+  const railFoot = (
+    <>
       {local?.railNotice}
       <RailItem
         {...RAIL.settings}
@@ -650,7 +654,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   ) : shown ? (
     <TaskPageSkeleton tab={shown.tab} titlebarSlot={taskTitlebarSlot} />
   ) : neverRead && local?.loading && !engine && view !== 'settings' && !isLocalView(view) ? (
-    <main className="tm-main" aria-busy="true"><Skeleton /></main>
+    <Page busy><Skeleton /></Page>
   ) : designsShow ? (
     <DesignsPage
       thisComputer={Boolean(platform.local)}
@@ -680,7 +684,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       })}
       items={visibleTasks}
       {...(personId ? { personId } : {})}
-      {...(local?.error ?? session?.error ? { error: local?.error ?? session?.error } : {})}
+      {...(error ? { error } : {})}
       onSelect={selectTask}
       {...(team ? { team } : {})}
       {...(platform.runnerIdentities ? { runnerIdentities: platform.runnerIdentities } : {})}
@@ -718,6 +722,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
         <Button ref={refs.newTaskButtonRef} look={newTaskLeads ? 'main' : 'plain'} icon="plus" held={newTaskWait} disabled={newTaskClosed && !newTaskWait} onPress={openNewTask}>New task</Button>
       )}
       rail={rail}
+      railFoot={railFoot}
       overlays={overlays}
     >
       {page}

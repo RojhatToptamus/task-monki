@@ -1,9 +1,12 @@
 import type { TaskCardVM } from '../model/taskView';
 import { Button } from '../parts/Button';
+import { Columns } from '../parts/Columns';
+import { Frame } from '../parts/Frame';
+import { Page } from '../parts/Page';
 import { Window } from '../parts/Window';
 import { RAIL, RailItem } from './AppNavigation';
 import { TaskCard } from './TaskLists';
-import { TasksHead } from './TasksHead';
+import { tasksHead } from './TasksHead';
 
 const CARDS: readonly TaskCardVM[] = [
   { id: 'theme-1', title: 'Rate-limit the public API', meta: 'acme-api', stateLabel: 'Ready for review', stateTone: 'action' },
@@ -18,25 +21,15 @@ const held = { disabled: true, onClick: nothing };
 export function ThemePreview({ preset, mode }: { preset: string; mode: 'light' | 'dark' }) {
   const { settings, ...pages } = RAIL;
   return (
-    <section className="tm-theme-preview" aria-label={`Preview of ${preset}, ${mode}`}>
-      <div className="tm-theme-preview__window" inert aria-hidden="true">
-        <Window inert={false} chromeInert={false} railInert={false} back={held} forward={held}
-          newTask={<Button look="main" icon="plus">New task</Button>}
-          rail={(
-            <>
-              {Object.entries(pages).map(([page, item]) => <RailItem key={page} {...item} active={page === 'tasks'} onClick={nothing} />)}
-              <div className="tm-rail__spacer" />
-              <RailItem {...settings} active={false} onClick={nothing} />
-            </>
-          )}>
-          <div className="tm-main">
-            <TasksHead view="review" boards={[]} onShowTasksView={nothing} />
-            <div className="tm-main__panel">
-              <div className="tm-grid"><div className="tm-grid__inner">{CARDS.map((card) => <TaskCard key={card.id} vm={card} onSelect={nothing} />)}</div></div>
-            </div>
-          </div>
-        </Window>
-      </div>
-    </section>
+    <Frame label={`Preview of ${preset}, ${mode}`} device="window">
+      <Window inert={false} chromeInert={false} railInert={false} back={held} forward={held}
+        newTask={<Button look="main" icon="plus">New task</Button>}
+        rail={Object.entries(pages).map(([page, item]) => <RailItem key={page} {...item} active={page === 'tasks'} onClick={nothing} />)}
+        railFoot={<RailItem {...settings} active={false} onClick={nothing} />}>
+        <Page {...tasksHead({ view: 'review', boards: [], onShowTasksView: nothing })}>
+          <Columns kind="grid">{CARDS.map((card) => <TaskCard key={card.id} vm={card} onSelect={nothing} />)}</Columns>
+        </Page>
+      </Window>
+    </Frame>
   );
 }

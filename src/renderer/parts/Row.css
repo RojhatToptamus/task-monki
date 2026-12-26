@@ -1,20 +1,3 @@
-/* A row of a framed list: its name and a line under it, and at its end a value, a control or the chevron
-   that opens it. One height for one line, two lines or a control. */
-.tm-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: var(--h-row-tall); padding: 4px 16px; text-align: start; }
-.tm-row > svg { flex: none; color: var(--muted); }
-.tm-row > .tm-row__name { flex: 1 0 auto; }
-.tm-row__words { display: grid; min-width: 0; }
-.tm-row__name { color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); line-height: var(--lh-body); }
-.tm-row__detail { display: block; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
-.tm-row__detail--blocked { color: var(--blocked-ink); }
-/* A row that opens lights up across the list, and what it opens to stands under it on its inset. */
-.tm-settings__item-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 8px 16px 16px; }
-/* A hairline between two rows, and the frame's corners on the first and the last. */
-.tm-settings__list > :is(.tm-row, .tm-settings__item) + * { border-top: 1px solid var(--hair); }
-.tm-settings__item:first-child > button.tm-row { border-radius: var(--r-md) var(--r-md) 0 0; }
-.tm-settings__item:last-child > button.tm-row[aria-expanded='false'] { border-radius: 0 0 var(--r-md) var(--r-md); }
-.tm-settings__item:only-child > button.tm-row[aria-expanded='false'] { border-radius: var(--r-md); }
-
 .p-row { --p-select-width: min(320px, 40cqw); --p-select: var(--control); --p-select-hover: var(--control-hover); --p-select-shadow: var(--shadow-control); min-width: 0; }
 .p-row + .p-row { border-top: var(--p-row-line) solid var(--hair); }
 /* The grounds of two that can be pressed do not touch. */

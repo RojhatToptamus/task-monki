@@ -1,6 +1,8 @@
 import { useRef, type ComponentProps, type ReactNode } from 'react';
 import { StepReasons, useStepReasons } from '../parts/steps';
 import { Button } from '../parts/Button';
+import { Line } from '../parts/Line';
+import { Text } from '../parts/Text';
 import { Icon } from '../parts/Icon';
 import { DecisionSlot, type SlotAction, type SlotFact, StepButton } from './TaskOverview';
 import { RequestDecision } from './TaskRequests';
@@ -28,14 +30,8 @@ export function RunnerPlace({ name, words }: { name: string; words: readonly str
  * Where a Runner task runs, where a list names a local task's repository: the runner's glyph, so its
  * name never reads as a repository's, and while it is away its state word after it.
  */
-export function RunnerTag({ name, state, className }: { name: string; state?: string; className?: string }) {
-  return (
-    <span className={className ? `${className} tm-runner-tag` : 'tm-runner-tag'}>
-      <Icon name="runner" size={13} label="Runner" />
-      <span className="tm-runner-tag__name">{name}</span>
-      {state ? <span className="tm-runner-tag__state">{state}</span> : null}
-    </span>
-  );
+export function RunnerTag({ name, state }: { name: string; state?: string }) {
+  return <Line><Icon name="runner" size={13} label="Runner" /><Text role="note" lines={1}>{name}</Text>{state ? <Text role="note" lines={1}>{state}</Text> : null}</Line>;
 }
 
 /**
