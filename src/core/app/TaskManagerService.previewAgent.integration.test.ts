@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ApplicationPreviewSnapshot } from '../../shared/applicationPreview';
 import type { ClientToolBridge } from '../agent/clientTools/ClientToolBridge';
 import { git } from '../git/gitCli';
 import { openTestPersistence } from '../../testSupport/persistenceFixture';
@@ -40,6 +41,15 @@ function bridgeOf(scenario: TaskMonkiScenario): ClientToolBridge {
   return (scenario.service as unknown as { clientToolBridge: ClientToolBridge }).clientToolBridge;
 }
 
+/** The preview of a task once it is as asked: read now, and each time the host says that it changed. A real process takes as long as it takes. */
+function previewWhen(scenario: TaskMonkiScenario, taskId: string, is: (preview: ApplicationPreviewSnapshot) => boolean): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const read = () => scenario.service.getApplicationPreview({ taskId }).then((preview) => { if (is(preview)) { stop(); resolve(); } }, (error: unknown) => { stop(); reject(error); });
+    const stop = scenario.events.on((event) => { if (event.type === 'preview.updated' && 'taskId' in event.scope && event.scope.taskId === taskId) void read(); });
+    void read();
+  });
+}
+
 /** The one Preview chat of a task: sends words to it, and answers their started run. */
 function previewChat(scenario: TaskMonkiScenario, taskId: string) {
   const chatId = randomUUID();
@@ -68,9 +78,9 @@ describe('TaskManagerService Preview agent', () => {
     }));
     const started = await scenario.service.startApplicationPreview({ taskId: task.id });
     const attemptId = started.status!.candidate!.id;
-    await expect.poll(async () => (await scenario.service.getApplicationPreview({ taskId: task.id })).approval?.attemptId).toBe(attemptId);
+    await previewWhen(scenario, task.id, (preview) => preview.approval?.attemptId === attemptId);
     await scenario.service.approveApplicationPreview({ taskId: task.id, attemptId });
-    await expect.poll(async () => (await scenario.service.getApplicationPreview({ taskId: task.id })).status?.latest?.state).toBe('failed');
+    await previewWhen(scenario, task.id, (preview) => preview.status?.latest?.state === 'failed');
     const run = await previewChat(scenario, task.id).turn('Investigate the web failure.');
     expect(scenario.agent.startedTurns.at(-1)!.prompt).toContain('last run failed');
     const logs = await bridgeOf(scenario).invoke({
@@ -78,7 +88,7 @@ describe('TaskManagerService Preview agent', () => {
     });
     expect(logs.text).toContain('Missing local setup for web');
     expect(logs.text).toContain('(failed,');
-  });
+  }, 30_000);
 
   it('tells the agent its run logs expired with the runtime instead of failing the tool call', async () => {
     const { scenario, task, worktree } = await previewScenario('preview-agent-expired-logs');
@@ -89,9 +99,9 @@ describe('TaskManagerService Preview agent', () => {
     }));
     const started = await scenario.service.startApplicationPreview({ taskId: task.id });
     const attemptId = started.status!.candidate!.id;
-    await expect.poll(async () => (await scenario.service.getApplicationPreview({ taskId: task.id })).approval?.attemptId).toBe(attemptId);
+    await previewWhen(scenario, task.id, (preview) => preview.approval?.attemptId === attemptId);
     await scenario.service.approveApplicationPreview({ taskId: task.id, attemptId });
-    await expect.poll(async () => (await scenario.service.getApplicationPreview({ taskId: task.id })).status?.latest?.state).toBe('failed');
+    await previewWhen(scenario, task.id, (preview) => preview.status?.latest?.state === 'failed');
     // A runtime restart keeps the run's record and configuration but not its output.
     const applications = (scenario.service as unknown as { applications: { close(): Promise<void>; init(): Promise<void> } }).applications;
     await applications.close();
