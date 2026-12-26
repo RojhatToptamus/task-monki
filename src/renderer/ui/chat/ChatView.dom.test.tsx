@@ -535,6 +535,56 @@ it('reads earlier messages until the chat fills its place, one page at a time', 
   vi.unstubAllGlobals();
 });
 
+// Catches a chat that let go of its end: the browser tells of the scroll that the app made itself a frame late, when more
+// words had come, and it read as a scroll of the person.
+it('stays at the end however fast words come, and where the person scrolled to once they went up', () => {
+  const settled: Array<() => void> = [];
+  vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { settled.push(callback); } observe() {} disconnect() {} });
+  show(answered());
+  const scroller = screen.getByRole('region', { name: 'Chat' });
+  let [height, top] = [2_000, 0];
+  Object.defineProperties(scroller, {
+    clientHeight: { value: 500 }, scrollHeight: { get: () => height },
+    scrollTop: { get: () => top, set: (next: number) => { top = Math.max(0, Math.min(next, height - 500)); } }
+  });
+  const draw = () => act(() => { for (const callback of settled) callback(); });
+  const tell = () => fireEvent.scroll(scroller);
+  const left = () => height - top - 500;
+  draw();
+  for (let word = 0; word < 5; word += 1) {
+    height += 200;
+    tell();
+    draw();
+    expect(left()).toBe(0);
+  }
+  expect(scroller.dataset.atEnd).toBe('true');
+
+  // Up by less than a line, while more comes: they stay there.
+  scroller.scrollTop -= 12;
+  tell();
+  const there = top;
+  height += 200;
+  draw();
+  tell();
+  expect([top, scroller.dataset.atEnd]).toEqual([there, 'false']);
+
+  // Back at the end that they see, with more words behind it already.
+  scroller.scrollTop = height - 500;
+  height += 200;
+  tell();
+  draw();
+  expect([left(), scroller.dataset.atEnd]).toEqual([0, 'true']);
+  // A thread that became shorter brings them to its end, and they stay there.
+  height -= 300;
+  scroller.scrollTop = top;
+  tell();
+  draw();
+  height += 100;
+  draw();
+  expect(left()).toBe(0);
+  vi.unstubAllGlobals();
+});
+
 describe('seeing a chat', () => {
   it('marks what ended as seen only while it is on the screen, and once', async () => {
     const read = (overrides: Partial<ChatViewProps>) => show(answered(), overrides).host.update;
