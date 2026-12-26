@@ -29,6 +29,9 @@
 .p-dialog__body > :is(p, ul, fieldset) { margin: 0; line-height: var(--lh-body); }
 /* What is good to know and changes nothing here. */
 .p-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
+/* Of the room between them the body has enough for the halo of its last control. */
+.p-dialog__body:has(+ .p-dialog__foot) { padding-bottom: 4px; }
+.p-dialog__body + .p-dialog__foot { padding-top: 16px; }
 .p-dialog__start { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; }
 .p-dialog__reason { min-width: 0; margin: 0; color: var(--muted); font-size: var(--t-help); }
 @media (prefers-reduced-motion: reduce) { .p-dialog { transform: none !important; } }
