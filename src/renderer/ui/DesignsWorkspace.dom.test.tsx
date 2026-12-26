@@ -1328,6 +1328,17 @@ describe('mounted Design workspace', () => {
     await waitFor(() => expect(props.onSaveDraft).toHaveBeenLastCalledWith('design-1', 'The next thought', [], undefined, 0));
   });
 
+  it('says no more that the words could not be kept, once their message is sent', async () => {
+    const onSaveDraft = vi.fn<DesignsWorkspaceProps['onSaveDraft']>(async () => { throw new Error('offline'); });
+    render(<DesignsWorkspace {...workspaceProps({ onSaveDraft })} />);
+    const composer = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Refine this Design' });
+    fireEvent.change(composer, { target: { value: 'Make the title larger' } });
+    expect(await screen.findByText(/The draft is not saved/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(screen.queryByText(/The draft is not saved/)).toBeNull());
+    expect(composer.value).toBe('');
+  });
+
   it('reads the page before while the chat does not fill its place', () => {
     const onLoadEarlier = vi.fn(async () => undefined);
     render(
