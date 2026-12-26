@@ -27,7 +27,8 @@
 /* Under a panel that covers it, the page leaves the order of the keys. */
 .p-canvas__content:has(> [data-expanded]:not([data-expand-motion])) > :not(.p-rail, [data-expanded]) { visibility: hidden; }
 
-.p-rail { --icon-line: 1; --icon-mark: var(--waiting); display: flex; flex: 0 0 var(--p-rail-w); flex-direction: column; align-items: center; gap: 4px; width: var(--p-rail-w); padding-bottom: 8px; }
+/* Its first place stands at the top of the clipped frame. */
+.p-rail { --p-halo: var(--focus-halo-inset); --icon-line: 1; --icon-mark: var(--waiting); display: flex; flex: 0 0 var(--p-rail-w); flex-direction: column; align-items: center; gap: 4px; width: var(--p-rail-w); padding-bottom: 8px; }
 .p-rail__foot { display: grid; gap: 4px; margin-top: auto; }
 .p-rail__item { position: relative; display: grid; flex: none; place-items: center; width: var(--h-row); height: var(--h-row); border-radius: var(--r); background: none; color: var(--muted); }
 @media (hover: hover) { button.p-rail__item:hover:not([aria-current]) { background-color: var(--hover); color: var(--text); } }

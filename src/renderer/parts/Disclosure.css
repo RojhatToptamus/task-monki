@@ -6,7 +6,7 @@ svg.p-disclosure__chevron { --air: 33%; }
 :is([aria-expanded='true'], [data-state='open']) > * > .p-disclosure__chevron { transform: rotate(90deg); }
 
 /* A line that opens what stands under it. */
-.p-disclosure > summary { display: flex; align-items: center; gap: 8px; min-height: var(--h-compact); border-radius: var(--r-xs); color: var(--muted); font: var(--w-regular) var(--t-help)/var(--lh-ui) var(--font-ui); list-style: none; }
+.p-disclosure > summary { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); display: flex; align-items: center; gap: 8px; min-height: var(--h-compact); border-radius: var(--r-xs); color: var(--muted); font: var(--w-regular) var(--t-help)/var(--lh-ui) var(--font-ui); list-style: none; }
 .p-disclosure > summary::-webkit-details-marker { display: none; }
 /* Words in a line have no ground to light: they answer with their ink, and the sign with them. */
 .p-disclosure > summary:hover { color: var(--text); }
@@ -22,7 +22,7 @@ svg.p-disclosure__chevron { --air: 33%; }
 .p-disclosure__body > pre { background-color: var(--well); max-height: 320px; margin: 0; padding: 8px 12px; overflow: auto; border-radius: var(--r-sm); color: var(--text-soft); font: var(--w-regular) var(--t-meta)/var(--lh-meta) var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 
 .p-fold { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; align-items: start; }
-.p-fold__press { display: flex; align-items: center; gap: 11px; min-width: 0; height: var(--h-toolbar); color: var(--muted); font-size: var(--t-body); text-align: start; }
+.p-fold__press { --p-halo: none; --p-halo-line: 2px solid var(--focus-ring); display: flex; align-items: center; gap: 11px; min-width: 0; height: var(--h-toolbar); border-radius: var(--r-2xs); color: var(--muted); font-size: var(--t-body); text-align: start; }
 .p-fold:not([data-open]) > .p-fold__press { grid-column: 1 / -1; }
 .p-fold__press > svg { color: inherit; translate: calc(-1 * var(--air)); }
 .p-fold__press > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

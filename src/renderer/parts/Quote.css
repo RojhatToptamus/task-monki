@@ -4,5 +4,5 @@
 .p-quote__words[data-lines] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
 /* Cut, its first words come without their line breaks. */
 .p-quote__words[data-opens][data-lines] { white-space: normal; }
-.p-quote__words[role='button'] { transition: color var(--motion-fast) var(--ease-out); }
+.p-quote__words[role='button'] { --p-halo: inset 2px 0 0 var(--edge-raised); --p-halo-line: 2px solid var(--focus-ring); border-radius: var(--r-2xs); transition: color var(--motion-fast) var(--ease-out); }
 @media (hover: hover) { .p-quote__words[role='button']:hover { color: var(--text); } }

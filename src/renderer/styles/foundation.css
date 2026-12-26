@@ -293,6 +293,7 @@ summary,
   select,
   summary,
   [role='menu'],
+  [role='button'],
   [role='separator']
 ):focus {
   outline: none;
@@ -322,10 +323,11 @@ summary,
   button:not(.p-select),
   a,
   summary,
-  [role='separator']
+  [role='button']
 ):focus {
-  outline: 0;
-  box-shadow: var(--focus-halo);
+  outline: var(--p-halo-line, 0);
+  outline-offset: 3px;
+  box-shadow: var(--p-halo, var(--focus-halo));
 }
 
 @media (forced-colors: active) {

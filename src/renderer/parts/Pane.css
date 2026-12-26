@@ -32,11 +32,8 @@
   background: var(--hair);
 }
 
-.p-panel-resize:hover::before,
-:root[data-input-modality='keyboard'] .p-panel-resize:focus::before { background-color: var(--edge); }
-:root[data-input-modality='keyboard'] .p-panel-resize:focus span {
-  background: var(--accent);
-}
+.p-panel-resize:hover::before { background-color: var(--edge); }
+:root[data-input-modality='keyboard'] .p-panel-resize:focus::before { background-color: var(--focus-ring); }
 
 .p-panel-resize--horizontal {
   width: 100%;
