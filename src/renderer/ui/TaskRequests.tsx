@@ -175,7 +175,7 @@ export function RequestDecision(props: {
         onClick={() => props.onJudge(request, 'CONFIRMED', '')}>Confirm change</button>
   ];
   const viewDiff = props.onViewDiff && !noting
-    ? <button key="diff" type="button" className="ghost-button button--sm tm-osection__link" onClick={props.onViewDiff}>View diff</button> : null;
+    ? <button key="diff" type="button" className="ghost-button button--sm" onClick={props.onViewDiff}>View diff</button> : null;
   const field = noting ? <>
     <label className="tm-visually-hidden" htmlFor={fieldId}>{deciding ? `Reply to ${author}` : 'What is still wrong'}</label>
     <textarea id={fieldId} className="interaction-question__input" rows={2} value={note} maxLength={NOTE_CHARACTERS}

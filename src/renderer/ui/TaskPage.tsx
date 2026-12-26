@@ -12,6 +12,7 @@ import { useHostTask } from './useHostTask';
 import { LiveOutputContext } from './liveOutputContext';
 import { useTaskActions, type TaskPageEffect } from './useTaskActions';
 import { Notice } from './Notice';
+import { PageHead } from './Heads';
 
 interface TaskPageProps {
   /** The task, by its host and its id: This computer's host id is `local`. */
@@ -94,12 +95,7 @@ function HostTaskPage(props: TaskPageProps & { client: HostClient; scope: HubSes
   if (!shared && !records) {
     return (
       <main className="tm-main" aria-live="polite">
-        <div className="tm-main__head">
-          <div>
-            <h1 className="tm-main__title">{listed?.task.title ?? 'Task'}</h1>
-            <span className="tm-main__subtitle">The task could not be loaded.</span>
-          </div>
-        </div>
+        <PageHead title={listed?.task.title ?? 'Task'} subtitle="The task could not be loaded." />
         <Notice place="page">{read.error}</Notice>
       </main>
     );

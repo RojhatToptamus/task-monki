@@ -285,7 +285,6 @@
   line-height: var(--lh-prose);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  text-wrap: pretty;
 }
 
 .tm-thread--muted .tm-thread__who,
@@ -346,10 +345,6 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-}
-
-.tm-thread__actions > .tm-osection__link {
-  margin-right: auto;
 }
 
 /* A reply or a note being written: one field on the words' column, then its steps. */

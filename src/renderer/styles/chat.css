@@ -29,7 +29,7 @@
 .tm-chat-me { display: flex; flex-direction: column; align-items: flex-end; }
 .tm-chat-turn > .tm-chat-me:not(:first-child) { margin-top: 16px; }
 .tm-chat-me__from { margin: 0 0 4px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: var(--lh-ui); }
-.tm-chat-me__text { max-width: 85%; padding: 8px 14px; border-radius: var(--r-lg); background: var(--bubble); color: var(--text); overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-wrap; }
+.tm-chat-me__text { max-width: 85%; padding: 8px 14px; border-radius: var(--r-lg); background: var(--bubble); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
 .tm-chat-me > .task-attachments { justify-content: flex-end; margin: 0 0 6px; }
 .tm-chat-me > .tm-round { max-width: 85%; padding: 8px 14px; border-radius: var(--r-lg); background: var(--bubble); }
 .tm-chat-me__under { display: flex; align-items: center; gap: 8px; min-height: var(--h-icon); margin-bottom: -4px; color: var(--muted); font-size: var(--t-help); }
@@ -228,7 +228,8 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 /* Two branches that collide, said above the field of both chats. */
 .tm-chat-conflict { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h-control); padding: 0 4px 6px 14px; color: var(--text-soft); font-size: var(--t-help); line-height: var(--lh-ui); }
 .tm-chat-conflict > span { min-width: 0; overflow-wrap: anywhere; }
-.tm-side-conversation .tm-side-conversation__title { max-width: 240px; margin-left: -8px; color: var(--text); font-weight: var(--w-medium); }
+/* The name with the menu of the others: its words stand where a name without a menu does. */
+.tm-side-conversation__title { max-width: 240px; margin-left: -8px; }
 
 /* A page with a list: the list stands on the ground beside the rail, and each chat is a sheet. */
 .tm-canvas__content > .tm-chats__rail.tm-chats__rail { position: relative; flex: 0 0 var(--w-list); margin: 0; border-radius: 0; background: none; box-shadow: none; transition: flex-basis var(--motion-modal) var(--ease-in-out), opacity var(--motion-modal) var(--ease-in-out), visibility 0s; }

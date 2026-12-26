@@ -12,6 +12,7 @@ import { Tooltip } from '../Tooltip';
 import type { ChatHost } from './chatHost';
 import { ChatView, type ChatViewHandle } from './ChatView';
 import { useChatStep } from './useChatStep';
+import { PanelHead } from '../Heads';
 
 /** A task's side chats, the newest first, with a new one and the end of the one that shows. */
 export function sideChatItems({ detail, host, chatId, onChat, act }: {
@@ -88,20 +89,16 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, bare = fa
   };
   return (
     <aside ref={root} className="tm-side-conversation" aria-label={title ?? 'Side chat'} tabIndex={-1} onKeyDown={onKeyDown}>
-      {bare ? null : <header className="tm-side-conversation__head">
-        {onChat && others.length ? (
-          <ActionMenu look="chip" className="tm-side-conversation__title" align="start" selection="single" label="Side chats"
-            trigger={name}
-            items={sideChatItems({ detail, host, chatId, onChat, act })} />
-        ) : <strong>{name}</strong>}
-        <span className="tm-side-conversation__actions">
-          {sheet.available ? <ExpandToggle expanded={sheet.expanded} onToggle={(animate) => sheet.setExpanded(!sheet.expanded, animate)} subject="side chat" /> : null}
-          <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label={`Close ${title ?? 'the side chat'}`} onClick={() => {
-            onClose();
-            returnFocusRef?.current?.focus({ preventScroll: true });
-          }}><Icon name="close" /></button></Tooltip>
-        </span>
-      </header>}
+      {bare ? null : <PanelHead title={onChat && others.length ? (
+        <ActionMenu look="chip" className="tm-side-conversation__title" align="start" selection="single" label="Side chats" trigger={name}
+          items={sideChatItems({ detail, host, chatId, onChat, act })} />
+      ) : name}>
+        {sheet.available ? <ExpandToggle expanded={sheet.expanded} onToggle={(animate) => sheet.setExpanded(!sheet.expanded, animate)} subject="side chat" /> : null}
+        <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label={`Close ${title ?? 'the side chat'}`} onClick={() => {
+          onClose();
+          returnFocusRef?.current?.focus({ preventScroll: true });
+        }}><Icon name="close" /></button></Tooltip>
+      </PanelHead>}
       <ChatView detail={detail} chatId={chatId} begins={kind} host={host} label={name} handle={view} seen autoFocus={!docked || Boolean(focusToken)}
         {...(subject ? { subject } : {})} onSubjectSent={() => onSubjectChange?.(undefined)} {...(answerStep ? { answerStep } : {})} {...(empty ? { empty } : {})}
         above={<>

@@ -1,6 +1,7 @@
 import { Children, useId, type ReactNode, type Ref } from 'react';
 import { DisclosureChevron } from './DisclosureChevron';
 import { RowsSkeleton, Skeleton } from './Skeleton';
+import { SectionHead } from './Heads';
 
 /** One Settings section: a heading, an optional action on its line, then rows or a table. */
 export function SettingsPane({
@@ -113,10 +114,7 @@ export function SettingsSubsection({ title, action, children }: { title: string;
   const headingId = useId();
   return (
     <section className="tm-settings__subsection" aria-labelledby={headingId}>
-      <header className="tm-settings__subsection-head">
-        <h3 id={headingId}>{title}</h3>
-        {action}
-      </header>
+      <SectionHead id={headingId} title={title}>{action}</SectionHead>
       {children}
     </section>
   );

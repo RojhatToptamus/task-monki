@@ -12,6 +12,7 @@ import { useKept } from './kept';
 import { SearchField } from './SearchField';
 import { RowsSkeleton, Skeleton } from './Skeleton';
 import { Notice } from './Notice';
+import { PageHead } from './Heads';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -109,17 +110,11 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   const visible = visiblePreviewInstances(instances ?? [], state.query, state.filter);
   return (
     <main className="tm-main tm-previews">
-      <header className="tm-main__head">
-        <div className="tm-main__head-copy">
-          <h1 className="tm-main__title">Previews</h1>
-        </div>
+      <PageHead title="Previews" actions={(
         <Tooltip label="Refresh">
-          <button type="button" className="tm-iconbtn" aria-label="Refresh previews"
-            disabled={reading} onClick={() => refresh.current()}>
-            <Icon name="again" />
-          </button>
+          <button type="button" className="tm-iconbtn" aria-label="Refresh previews" disabled={reading} onClick={() => refresh.current()}><Icon name="again" /></button>
         </Tooltip>
-      </header>
+      )} />
       <div className="tm-previews__toolbar">
         <Tabs label="Filter previews" value={state.filter} onChange={(filter) => onStateChange({ ...state, filter })}
           options={filters.map(([value, label]) => ({ value, label, id: `previews-${value}`, panelId: 'previews-list' }))} />

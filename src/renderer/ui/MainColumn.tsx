@@ -18,7 +18,7 @@ import { SettingsView, thisComputerAgents, type AppearanceSettingsProps, type Se
 import type { TeamSettingsProps } from './team/TeamSettings';
 import type { RunnerIdentities } from '../api/runnerConnections';
 import { FirstLaunchSetup } from './FirstLaunchSetup';
-import { HeadStatus, PageHead } from './PageHead';
+import { PageHead } from './Heads';
 import { EmptyBoard } from './team/EmptyBoard';
 import { isTasksView, type NavView, type TasksView } from '../model/taskView';
 import { Notice } from './Notice';
@@ -225,17 +225,9 @@ function TasksHead({
 }) {
   return (
     <>
-      <div className="tm-main__head">
-        <div className="tm-main__head-copy">
-          <h1 className="tm-main__title">Tasks</h1>
-        </div>
-        {status ? <HeadStatus status={status} /> : null}
-        {board && onEditBoard ? (
-          <button type="button" className="ghost-button button--sm tm-main__head-action" onClick={() => onEditBoard(board)}>
-            Edit view
-          </button>
-        ) : null}
-      </div>
+      <PageHead title="Tasks" status={status} actions={board && onEditBoard ? (
+        <button type="button" className="ghost-button button--sm" onClick={() => onEditBoard(board)}>Edit view</button>
+      ) : null} />
       <div className="tm-main__tabbar">
         <Tabs label="Task views" value={board ? tasksTabId('board', board) : tasksTabId(view)} onChange={(id) => {
           const saved = boards.find((candidate) => tasksTabId('board', candidate) === id);
@@ -247,7 +239,7 @@ function TasksHead({
         ].map((option) => ({ ...option, id: option.value, panelId: 'tasks-view-panel' }))} />
         {onNewBoard ? (
           <Tooltip label="New view">
-            <button type="button" className="tm-iconbtn tm-main__tab-add" aria-label="New view" onClick={onNewBoard}>
+            <button type="button" className="tm-iconbtn tm-iconbtn--sm tm-main__tab-add" aria-label="New view" onClick={onNewBoard}>
               <Icon name="plus" size={13} />
             </button>
           </Tooltip>

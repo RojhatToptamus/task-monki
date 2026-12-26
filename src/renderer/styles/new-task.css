@@ -361,7 +361,6 @@
   word-break: break-word;
   font: var(--t-body)/var(--lh-prose) var(--font-ui);
   color: var(--text-soft);
-  text-wrap: pretty;
 }
 
 .field__proposal-actions {

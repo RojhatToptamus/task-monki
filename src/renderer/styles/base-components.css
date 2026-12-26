@@ -305,27 +305,6 @@ svg.tm-icon [data-solid] {
   padding: 16px;
 }
 
-.card__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--hair);
-}
-
-.card__header h3 {
-  margin: 0;
-  font-size: var(--t-heading);
-  font-weight: var(--w-medium);
-}
-
-.card__header span {
-  color: var(--muted);
-  font-size: var(--t-help);
-}
-
 .count-pill {
   min-width: 18px;
   height: 18px;

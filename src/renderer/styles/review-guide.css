@@ -26,14 +26,14 @@
 /* The title's 24px line is centred where the byline's 20px line is. */
 .tm-review-guide__head { display: flex; align-items: flex-start; gap: 8px; margin-top: -2px; }
 /* An intent's title is a chapter heading: the walkthrough is read as a document. */
-.tm-review-guide__title { flex: 1; min-width: 0; margin: 0; color: var(--text); font-size: var(--t-chapter); font-weight: var(--w-medium); line-height: var(--lh-chapter); letter-spacing: -0.01em; text-wrap: pretty; }
+.tm-review-guide__title { flex: 1; min-width: 0; margin: 0; color: var(--text); font-size: var(--t-chapter); font-weight: var(--w-medium); line-height: var(--lh-chapter); letter-spacing: -0.01em; }
 /* Ask holds its place at rest and shows while the pointer or the keys are on the column, centred on the title's first line. */
 .tm-review-guide__ask { flex: 0 0 auto; margin: 0 -4px 0 0; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out); }
 .tm-review-guide__column:hover .tm-review-guide__ask,
 .tm-review-guide__ask:focus-visible { opacity: 1; }
 .tm-review-guide__meta { display: flex; align-items: center; gap: 8px; min-height: var(--lh-body); margin-top: 6px; }
 
-.tm-review-guide__explanation { margin: 12px 0 0; color: var(--text); font-size: var(--t-body); line-height: var(--lh-prose); text-wrap: pretty; }
+.tm-review-guide__explanation { margin: 12px 0 0; color: var(--text); font-size: var(--t-body); line-height: var(--lh-prose); }
 .tm-review-guide__more-words { margin-top: 2px; color: var(--accent-ink); font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-ui); }
 .tm-review-guide__more-words:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* Code in the walkthrough's words, as in a message. */
@@ -56,7 +56,7 @@
 .tm-review-guide__attention ol { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; }
 .tm-review-guide__fact { display: flex; flex-direction: column; width: calc(100% + 16px); margin: 0 -8px; padding: 4px 8px; border-radius: var(--r-xs); color: var(--text); text-align: left; }
 .tm-review-guide__fact:hover { background-color: var(--hover); }
-.tm-review-guide__fact-text { font-size: var(--t-body); line-height: var(--lh-body); text-wrap: pretty; }
+.tm-review-guide__fact-text { font-size: var(--t-body); line-height: var(--lh-body); }
 .tm-review-guide__fact .tm-review__severity { font-size: inherit; }
 .tm-review-guide__place { color: var(--muted); font-family: var(--font-mono); font-size: var(--t-meta); line-height: var(--lh-meta); }
 
@@ -68,7 +68,7 @@
 .tm-review-guide__byline { display: flex; align-items: center; gap: 8px; min-height: var(--lh-body); margin: 0; color: var(--muted); font-size: var(--t-help); }
 .tm-review-guide__byline > svg { flex: 0 0 auto; color: var(--text-soft); }
 .tm-review-guide__byline b { color: var(--text-soft); font-weight: var(--w-medium); }
-.tm-review-guide__summary { margin: 10px 0 0; padding-left: 12px; box-shadow: inset 2px 0 0 var(--edge-raised); color: var(--text); font-size: var(--t-body); line-height: var(--lh-prose); text-wrap: pretty; }
+.tm-review-guide__summary { margin: 10px 0 0; padding-left: 12px; box-shadow: inset 2px 0 0 var(--edge-raised); color: var(--text); font-size: var(--t-body); line-height: var(--lh-prose); }
 .tm-review-guide__summary + .tm-review-guide__explanation { margin-top: 12px; }
 .tm-review-guide__map-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-body); }
 .tm-review-guide__map-viewed { font-weight: var(--w-regular); }
@@ -78,7 +78,7 @@
 .tm-review-guide__map-number { color: var(--faint); font-variant-numeric: tabular-nums; text-align: right; }
 .tm-review-guide__map-title { min-width: 0; color: var(--text); font-weight: var(--w-medium); }
 .tm-review-guide__map-progress { grid-column: 3; grid-row: 1; color: var(--muted); font-size: var(--t-help); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tm-review-guide__map-lead { grid-column: 2; min-width: 0; color: var(--text-soft); text-wrap: pretty; }
+.tm-review-guide__map-lead { grid-column: 2; min-width: 0; color: var(--text-soft); }
 /* A stage whose files are all viewed reads as done. */
 .tm-review-guide__map-row[data-done] :is(.tm-review-guide__map-title, .tm-review-guide__map-lead) { color: var(--muted); }
 .tm-review-guide__outside { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 24px; }

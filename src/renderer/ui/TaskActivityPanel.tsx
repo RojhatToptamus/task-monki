@@ -9,6 +9,7 @@ import type {
 import { summarizeEvent } from '../model/eventSummary';
 import { DisclosureChevron } from './DisclosureChevron';
 import { OverviewSection } from './TaskOverview';
+import { SectionHead } from './Heads';
 
 type PersonNamer = (person: NonNullable<TaskActivityItem['person']>) => string;
 
@@ -74,7 +75,7 @@ function OverviewTaskActivity({
       className="tm-taskactivity-panel tm-taskactivity-panel--overview"
       aside={
         onToggleWhole ? (
-          <button type="button" className="ghost-button button--sm tm-osection__link" aria-expanded={whole} onClick={onToggleWhole}>
+          <button type="button" className="ghost-button button--sm" aria-expanded={whole} onClick={onToggleWhole}>
             {whole ? 'Show less' : 'Full history'}
           </button>
         ) : undefined
@@ -126,12 +127,7 @@ function DebugTaskActivity({
       className="card card--activity tm-taskactivity-panel tm-taskactivity-panel--debug"
       aria-label="Task activity"
     >
-      <div className="card__header">
-        <div>
-          <h3>Task activity</h3>
-        </div>
-        <span className="count-pill">{view.totalCount} key events</span>
-      </div>
+      <SectionHead title="Task activity"><span className="count-pill">{view.totalCount} key events</span></SectionHead>
       {view.items.length ? (
         <TaskActivityList items={view.items} />
       ) : (

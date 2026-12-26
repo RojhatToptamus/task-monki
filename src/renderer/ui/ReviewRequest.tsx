@@ -11,6 +11,7 @@ import { settledLabel, severityLabel } from './ReviewFindingThread';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { Presence, usePresenceProps } from './presence';
 import { ActionError, type ActionState } from './useAction';
+import { PanelHead, SectionHead } from './Heads';
 
 export interface ReviewRequestAction {
   disabledReason?: string;
@@ -200,14 +201,13 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
   let position = 0;
   return (
     <div ref={sheetRef} id={props.id} {...presence} className="tm-review-sheet" role="dialog" aria-label={verb}>
-      <div className="tm-review-sheet__head">
-        <h2>{verb}</h2>
-        <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Close" onClick={() => onSheetOpenChange(false)}><Icon name="close" size={13} /></button>
-      </div>
+      <PanelHead title={verb}>
+        <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label="Close" onClick={() => onSheetOpenChange(false)}><Icon name="close" /></button></Tooltip>
+      </PanelHead>
       <div className="tm-review-sheet__body">
         {findings.length ? (
           <section className="tm-review-sheet__group" aria-label="To fix">
-            <h3>To fix</h3>
+            <SectionHead title="To fix" />
             {findings.map((finding) => (
               <div key={finding.id} className="tm-review-sheet__item">
                 <span className="tm-review-sheet__n">{(position += 1)}</span>
@@ -230,7 +230,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
         ) : null}
         {discussions.length ? (
           <section className="tm-review-sheet__group" aria-label={`From ${platformName}`}>
-            <h3>From {platformName}</h3>
+            <SectionHead title={`From ${platformName}`} />
             {discussions.map((discussion) => {
               const location = formatDiscussionLocation(discussion);
               return (
@@ -256,7 +256,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
         ) : null}
         {comments.length ? (
           <section className="tm-review-sheet__group" aria-label="Your comments">
-            <h3>Your comments</h3>
+            <SectionHead title="Your comments" />
             {comments.map((comment) => (
               <div key={comment.id} className="tm-review-sheet__item tm-review-sheet__item--comment">
                 <span className="tm-review-sheet__n">{(position += 1)}</span>
@@ -273,7 +273,7 @@ function ReviewRequestSheet(props: ReviewOutcomeProps & { id: string; reasonId: 
         ) : null}
         {leftOut.length || plan.discussionsLeftOut.length ? (
           <section className="tm-review-sheet__group" aria-label="Left out">
-            <h3>Left out</h3>
+            <SectionHead title="Left out" />
             {plan.discussionsLeftOut.map((discussion) => (
               <div key={discussion.id} className="tm-review-sheet__item tm-review-sheet__item--out tm-review-sheet__item--discussion-out">
                 <span className="tm-review-sheet__who">{discussionAuthor(discussion) ?? 'Unknown'}</span>

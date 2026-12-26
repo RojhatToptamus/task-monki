@@ -43,6 +43,8 @@ const owners = [
   { pattern: /className=[^>]*\btm-(?:notice|field-error)\b/g, owner: 'Notice.tsx', message: 'a notice of its own; use Notice, FieldError or ActionError' },
   { pattern: /role="(?:tab|tablist)"/g, owner: 'Tabs.tsx', message: 'tabs of its own; use Tabs' },
   { pattern: /className=[^>]*\bsegmented\b/g, owner: 'Segmented.tsx', message: 'a segmented control of its own; use Segmented' },
+  { pattern: /className=[^>]*\btm-(?:page|panel|section)head\b/g, owner: 'Heads.tsx', message: 'a head of its own; use PageHead, PanelHead or SectionHead' },
+  { pattern: /<h1\b(?![^>]*tm-titlebar__title)/g, owner: 'Heads.tsx', message: 'a page title of its own; use PageHead' },
   { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
 ];
 const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'tm-iconbtn--panel', 'segmented__btn']);

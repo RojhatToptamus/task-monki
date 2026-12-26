@@ -22,6 +22,7 @@ import { humanizeEnum } from './display';
 import { useAction } from './useAction';
 import { Select } from './Select';
 import { Notice } from './Notice';
+import { SectionHead } from './Heads';
 
 interface ProviderOverviewPanelProps {
   task: Task;
@@ -79,11 +80,7 @@ export function ProviderOverviewPanel({
 
   return (
     <section className="card provider-overview">
-      <div className="card__header">
-        <div>
-          <h3>Reported by {runtime?.displayName ?? server?.runtimeId ?? task.runtimeId}</h3>
-        </div>
-      </div>
+      <SectionHead title={`Reported by ${runtime?.displayName ?? server?.runtimeId ?? task.runtimeId}`} />
 
       <div className="provider-section">
         <h4>Runtime</h4>
@@ -303,10 +300,7 @@ function NativeSessionControlsPanel({
 
   return (
     <div className="provider-native-controls">
-      <div className="provider-section__heading">
-        <h4>Native session controls</h4>
-        {!configurable ? <small>Available while the session is idle</small> : null}
-      </div>
+      <SectionHead title="Native session controls">{!configurable ? <small>Available while the session is idle</small> : null}</SectionHead>
       <div className="settings-table">
         {controls.controls.map((control) => (
           <label className="settings-table__row" key={control.id} title={control.description}>

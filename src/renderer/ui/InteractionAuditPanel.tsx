@@ -6,6 +6,7 @@ import type {
 import { RawProviderMessage } from './RawProviderMessage';
 import { DisclosureChevron } from './DisclosureChevron';
 import { StructuredData, humanizeEnum } from './display';
+import { SectionHead } from './Heads';
 
 export function InteractionAuditPanel({
   interactions,
@@ -25,13 +26,7 @@ export function InteractionAuditPanel({
 
   return (
     <section className="card interaction-audit">
-      <div className="card__header">
-        <div>
-          <h3>Interaction audit</h3>
-          <p className="provider-subtitle">Past provider requests.</p>
-        </div>
-        <span className="count-pill">{historical.length}</span>
-      </div>
+      <SectionHead title="Interaction audit"><span className="count-pill">{historical.length}</span></SectionHead>
       <div className="interaction-audit__list">
         {historical.map((interaction) => (
           <details key={interaction.id}>

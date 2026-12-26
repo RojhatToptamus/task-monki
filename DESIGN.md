@@ -128,7 +128,9 @@ surface beside it is built at this table, not at the mock.
 | Container | Height | Controls inside | Icon | Text |
 |---|---|---|---|---|
 | Page head | title line `--lh-title` | `--h-control` buttons, `--h-icon` icon buttons | 16 | 22/500 title |
-| Workspace, panel or side panel head | `--h-head` 48 | `--h-toolbar` 28 | 16 | 15/500 |
+| New task's head | `--h-head` 48 | a 32px track, 28px icon buttons | 16 | 13 |
+| Tabs, and the head of a panel beside them or over the page | `--h-bar` 40 | `--h-toolbar` 28 | 16 | 13; a panel's name 13/500 |
+| Name of a group | `--h-compact` 24 | a 28px ghost step that overlaps its edges | 13 | 12/500 `--muted` |
 | Toolbar under a head (the Review bar) | `--h-bar` 40 | 28; a segmented track holds 24px segments | 16 | 13; meta 12 |
 | Content row, table head, file head | `--h-row` 36 | `--h-compact` 24 | 13 | 12 to 13 |
 | Dense row: rail, index, menu, diff gap | `--h-row-dense` 28 | 24 at most, usually none | 13 | 12 to 13 |
@@ -174,7 +176,7 @@ Where a thing goes follows from what it acts on and who owns the fact.
 | Thing | Goes | Never |
 |---|---|---|
 | The page's title | the page head; on a task's working tabs (Agent, Review, Preview), and on a reading page scrolled past its head, the window's top bar | a second bar inside the page that repeats it |
-| The surface's one primary action | where the eye ends: the right end of the Now panel, a modal, the Review foot | among secondary actions in a toolbar |
+| The surface's one primary action | where the eye ends: the right end of the Now panel, a modal, the Review foot. New task in the top bar is filled only on the Tasks page, which has no other | among secondary actions in a toolbar |
 | An action on one item | on the item: its row's hover slot, its head, its ⋯ menu | in a page toolbar away from the item |
 | An action on a line of code | in the line-number gutter | in a new column that pushes the code right |
 | A link to another tab | the right end of its section's header | inside body text |
@@ -790,7 +792,7 @@ counts, dates, durations and setting values ("Can edit", "Low") are set in the
 interface face: a column of monospace values reads as a terminal, not as an app.
 Mono never sets prose, labels or buttons.
 
-Never centre a paragraph. `text-wrap: pretty` on prose. Truncate with ellipsis
+Never centre a paragraph. No word stands alone in a last line: the page wraps prose and titles so (`foundation.css`). Truncate with ellipsis
 and keep the full value in `title`; never wrap a machine value mid-token.
 
 ### 8.3 Icons
@@ -979,7 +981,8 @@ copy.
   ground while the panel is open. Icon-only controls wrap in `Tooltip`. `SendControl` sends and stops.
 - Menus of steps: `ActionMenu` (`ActionContextMenu` at the pointer). Choices: `Select`,
   or a `Picker` where the control is not a field, both on `ChoiceList`; `Segmented`
-  for a few. The parts of a page: `Tabs`. Search: `SearchField`. On or off:
+  for a few. The parts of a page: `Tabs`.
+- Heads: `PageHead`, `PanelHead` and, for the name of a group, `SectionHead`. Search: `SearchField`. On or off:
   `Switch`, and the native checkbox in a form.
 - Badges: `Chip`. Comparable lists: the `tm-table` container. Dialogs: `Dialog`, and
   `ConfirmDialog` for a question; `DialogFrame` where the head and the foot are the
@@ -1254,7 +1257,7 @@ is unrecoverable, and then name the object in the button ("Delete branch", not
 "OK") and put the cancel first.
 
 **The step of a section** ("Open conversation", "Open review", "View diff") is a
-small ghost button at the end of its heading's line (`tm-osection__link`), and its
+small ghost button at the end of its heading's line (`SectionHead`), and its
 words end on the section's edge.
 
 **The list beside a chat** is one component (`useListFrame`, `ChatList`) for chats
@@ -2294,7 +2297,7 @@ resize edge is the sheet's own left edge; hover and focus draw a 2px line there.
 
 With a panel docked, the two sheets read as one layout: the page's tab bar shares
 the panel head's line and hairline, and both message fields end on one bottom
-line. The panel's head is 48px: the chat's name with a menu of the others, Expand,
+line. The panel's head is as high as the tabs, 40px: the chat's name with a menu of the others, Expand,
 Close. On the Chats page it has no head: the bar over it closes it, and the menu beside the
 chat's name holds its side chats. Expanded, the panel covers the page as one sheet with its thread in the
 reading column; closing ends it. Escape closes it, and focus returns to the

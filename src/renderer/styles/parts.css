@@ -20,7 +20,7 @@
 /* A form inside the panel, where the panel itself is none. */
 .tm-dialog > form { display: contents; }
 .tm-dialog__head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 24px 0; }
-.tm-dialog__head > h2 { min-width: 0; margin: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); overflow-wrap: anywhere; text-wrap: balance; }
+.tm-dialog__head > h2 { min-width: 0; margin: 0; color: var(--text); font-size: var(--t-heading); font-weight: var(--w-medium); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .tm-dialog__body { display: grid; flex: 0 1 auto; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-height: 0; padding: 8px 24px 0; overflow-y: auto; color: var(--text-soft); }
 .tm-dialog__body > :is(p, ul, fieldset) { margin: 0; line-height: var(--lh-body); }
 .tm-dialog__body code { color: var(--text); font-family: var(--font-mono); font-size: var(--t-help); }
@@ -34,6 +34,24 @@
 .tm-dialog__check[data-disabled] { color: var(--text-disabled); }
 .tm-dialog__foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 20px 24px 24px; }
 .tm-dialog__aside { min-width: 0; margin-right: auto; color: var(--muted); font-size: var(--t-help); }
+
+/* The head of a page: its title on the page's text edge, and what it can do at the end of the line. */
+.tm-pagehead { position: relative; flex: none; padding: 20px var(--tm-gutter) 12px; }
+.tm-pagehead__line { display: flex; align-items: flex-start; gap: 12px; }
+.tm-pagehead h1 { min-width: 0; margin: 0; outline: 0; color: var(--text); font-size: var(--t-title); font-weight: var(--w-title); line-height: var(--lh-title); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.tm-pagehead__note { margin: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); font-variant-numeric: tabular-nums; }
+.tm-pagehead__line > .tm-pagehead__note { margin-top: 7px; }
+.tm-pagehead__actions { display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
+
+/* The head of a panel: as high as the page's tabs beside it, so the lines under the two meet. */
+.tm-panelhead { display: flex; flex: none; align-items: center; gap: 12px; height: var(--h-bar); padding: 0 8px 0 16px; border-bottom: 1px solid var(--hair); }
+.tm-panelhead > h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--text); font-size: var(--t-label); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
+.tm-panelhead__actions { display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; }
+
+/* The name of a group, as high with a step at its end as without one. The words of the step end on the group's edge. */
+.tm-sectionhead { display: flex; align-items: center; gap: 12px; min-width: 0; height: var(--h-compact); color: var(--muted); font-size: var(--t-help); }
+.tm-sectionhead > h3 { flex: none; min-width: 0; max-width: 100%; margin: 0 auto 0 0; overflow: hidden; color: var(--muted); font-size: var(--t-group); font-weight: var(--w-medium); text-overflow: ellipsis; white-space: nowrap; }
+.tm-sectionhead > .ghost-button:last-child { margin-right: -12px; }
 
 /* Tabs: words on the hairline of their bar. The chosen one changes its ink and takes the line under it. */
 .tm-tabs { display: flex; gap: 24px; min-width: 0; overflow-x: auto; scrollbar-width: none; }

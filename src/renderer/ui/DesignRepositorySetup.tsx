@@ -7,6 +7,7 @@ import { useHost } from './hostContext';
 import { failureMessage } from './ErrorDetail';
 import { Select } from './Select';
 import { Notice } from './Notice';
+import { SectionHead } from './Heads';
 
 /**
  * Repository selection belongs to creation; application setup belongs to Preview. The Design's
@@ -67,7 +68,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
         return result;
       } }} /> : null}
     {spec ? <section className="tm-design-repository-setup__application" aria-labelledby="design-application-title">
-      <h3 id="design-application-title" className="tm-panel__title">Design target</h3>
+      <SectionHead id="design-application-title" title="Design target" />
       <form key={JSON.stringify(project.task.designPreviewTarget)} className="field-grid tm-design-repository-fields" onSubmit={event => void selectTarget(event)}>
         <label className="field"><span>Application</span><Select label="Application" name="routeId" fills value={routeId} onChange={setRouteId} disabled={busy || active}
           options={[{ value: 'app', label: 'Primary application' }, ...services.filter((id) => id !== 'app').map((id) => ({ value: id, label: id }))]} /></label>

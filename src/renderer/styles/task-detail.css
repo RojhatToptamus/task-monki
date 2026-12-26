@@ -40,13 +40,6 @@
   scrollbar-gutter: stable;
 }
 
-.tm-detail__masthead {
-  position: relative;
-  flex: 0 0 auto;
-  padding: 22px var(--tm-gutter) 4px;
-  background: var(--surface);
-}
-
 /* The task's tabs stand on the same line as an open side panel's head, so the hairlines
    under the two meet; the side chat's button stands at its right end. */
 .tm-detail__nav {
@@ -62,40 +55,6 @@
 .tm-detail--agent,
 .tm-detail--review { overflow: hidden; }
 
-/* Title left, the task menu on the same line at the right edge. */
-.tm-detail__row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.tm-detail__title {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  font-size: var(--t-title);
-  font-weight: var(--w-title);
-  letter-spacing: -0.02em;
-  line-height: var(--lh-title);
-  color: var(--text);
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
-.tm-detail__title:focus {
-  outline: none;
-}
-
-.tm-detail__titleactions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-  /* Centre the controls on the title's first line. */
-  min-height: calc(var(--t-title) * 1.22);
-}
-
 .tm-detail__taskmenu {
   flex: 0 0 auto;
 }
@@ -106,7 +65,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 24px;
-  margin-top: 10px;
+  margin-top: 8px;
   min-width: 0;
 }
 
@@ -288,13 +247,24 @@
   min-width: 0;
 }
 
+/* The step's name, and a way to where it came from at the end of its line. */
+.tm-slot__line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tm-slot__line > .ghost-button {
+  margin: -4px -12px -4px 0;
+}
+
 .tm-slot__headline {
   margin: 0;
   color: var(--text);
   font-size: var(--t-heading);
   font-weight: var(--w-medium);
   line-height: var(--lh-body);
-  text-wrap: balance;
 }
 
 .tm-slot__detail,
@@ -417,7 +387,7 @@
    no rule runs under the label. */
 .tm-osection {
   display: grid;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -426,38 +396,10 @@
    ring or shadow, so the Now panel stays the page's one raised element. */
 .tm-osection--inset,
 .tm-workpanels > :is(.tm-prstatus, .tm-reviewcard) {
-  padding: 16px;
+  padding: 12px 16px 16px;
   border-radius: var(--r-md);
   background: var(--panel);
 }
-
-.tm-osection__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-}
-
-.tm-osection__title {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-.tm-osection__aside {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  min-width: 0;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-/* The step of a section stands at the end of its heading's line: its words end on the section's edge,
-   and it gives the line no height. */
-.tm-osection__link { margin: calc((var(--lh-ui) - var(--h-toolbar)) / 2) -10px calc((var(--lh-ui) - var(--h-toolbar)) / 2) auto; }
 
 /* PR Status keeps its own head; on the Overview that head takes the section
    label's place and style. */
@@ -686,18 +628,6 @@
   font-size: var(--t-help);
 }
 
-.tm-panel__title {
-  margin: 0 0 12px;
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  line-height: 1.2;
-  color: var(--text);
-}
-
-.tm-panel__title--flush {
-  margin: 0;
-}
-
 .tm-prstatus {
   display: grid;
   gap: 8px;
@@ -721,14 +651,6 @@
   color: var(--text-soft);
   font: var(--t-meta)/var(--lh-meta) var(--font-mono);
   overflow-wrap: anywhere;
-}
-
-.tm-prstatus__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
 }
 
 /* When the evidence was observed, or why it cannot be observed again now, beside the control that observes it. */
@@ -989,32 +911,7 @@
   }
 }
 
-/* Agent review gate: an Overview section, so its surface comes from the
-   inset record rule and its head takes the section label's place and style. */
-.tm-reviewcard__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tm-reviewcard__head .tm-panel__title {
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-}
-
-/* When the running RunHeader fills the head, the head's own padding + divider
-   handle spacing — drop the RunHeader's default bottom margin so it centers in
-   the head row and aligns with the padded body below. */
-.tm-reviewcard__head--run .tm-runheader {
-  flex: 1;
-  min-width: 0;
-  margin-bottom: 0;
-}
-
-.tm-reviewcard__spacer {
-  flex: 1;
-}
+.tm-reviewcard__run .tm-runheader { margin-bottom: 0; }
 
 /* The state word carries the review's tone. */
 .tm-reviewcard__status {
@@ -1843,36 +1740,12 @@
   border-radius: var(--r-md);
 }
 
-.tm-debug > .card > .card__header {
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom-color: var(--hair);
-}
-
-.tm-debug > .card > .card__header h3 {
-  font-size: var(--t-body);
-}
-
 /* A permanent fact is a plain muted caption, not a tinted full-width box
    (DESIGN.md §9). */
 
 .tm-healthfindings {
   display: grid;
   gap: 12px;
-}
-
-.tm-healthfindings__count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--hair);
-  border-radius: var(--r-pill);
-  color: var(--muted);
-  font: var(--w-medium) var(--t-meta)/1 var(--font-ui);
-  font-variant-numeric: tabular-nums;
 }
 
 .tm-healthfindings__list {
@@ -1890,28 +1763,8 @@
 
 @media (max-width: 720px) {
 
-  .tm-detail__masthead {
-    padding: 12px 14px 10px;
-  }
-
   .tm-detail__nav {
     padding: 0 14px;
-  }
-
-  .tm-detail__row {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .tm-detail__title {
-    font-size: var(--t-heading);
-  }
-
-  .tm-detail__titleactions {
-    align-self: flex-start;
-    justify-content: flex-start;
-    overflow: visible;
-    padding-bottom: 2px;
   }
 
   .tm-nextaction--task {
@@ -1977,12 +1830,6 @@
 
 .tm-detail__assistant { position: relative; margin-left: auto; }
 .tm-detail__assistant-dot { position: absolute; top: 5px; left: 21px; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
-
-/* The pull request in the task's record: what it is, where it goes, and each
-   gate a merge waits on. A record group like Details: recessed, no actions. */
-.tm-prrecord .tm-osection__title {
-  white-space: nowrap;
-}
 
 .tm-prrecord__identity {
   display: flex;

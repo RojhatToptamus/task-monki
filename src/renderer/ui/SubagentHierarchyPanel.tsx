@@ -11,6 +11,7 @@ import { RawProviderMessage } from './RawProviderMessage';
 import { DisclosureChevron } from './DisclosureChevron';
 import { humanizeEnum } from './display';
 import { Notice } from './Notice';
+import { SectionHead } from './Heads';
 
 interface SubagentHierarchyPanelProps {
   sessions: AgentSessionRecord[];
@@ -66,15 +67,7 @@ export function SubagentHierarchyPanel({
 
   return (
     <section className="card subagent-hierarchy">
-      <div className="card__header">
-        <div>
-          <h3>Subagent hierarchy</h3>
-          <p className="provider-subtitle">Observed child threads.</p>
-        </div>
-        <span className="count-pill">
-          {subagents.length} {subagents.length === 1 ? 'child' : 'children'}
-        </span>
-      </div>
+      <SectionHead title="Subagent hierarchy"><span className="count-pill">{subagents.length} {subagents.length === 1 ? 'child' : 'children'}</span></SectionHead>
       <Notice tone="waiting">
         {unresolvedCount > 0 ? `${unresolvedCount} relationship${unresolvedCount === 1 ? ' needs' : 's need'} review because provider identifiers were missing or contradictory.` : null}
       </Notice>

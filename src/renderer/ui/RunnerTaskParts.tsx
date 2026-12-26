@@ -92,11 +92,9 @@ export function RequestSlot({ title, author, link, error, ...decision }: {
   return (
     <DecisionSlot>
       <div className="tm-slot__head">
-        <div className="tm-osection__head">
+        <div className="tm-slot__line">
           <h3 ref={headline} className="tm-slot__headline" tabIndex={-1}>{title}</h3>
-          <div className="tm-osection__aside">
-            <button type="button" className="ghost-button button--sm tm-osection__link" onClick={link.onClick}>{link.label}</button>
-          </div>
+          <button type="button" className="ghost-button button--sm" onClick={link.onClick}>{link.label}</button>
         </div>
         <p className="tm-slot__reported tm-slot__reported--clamped"><span>{author}</span> {steps.request.text}</p>
       </div>

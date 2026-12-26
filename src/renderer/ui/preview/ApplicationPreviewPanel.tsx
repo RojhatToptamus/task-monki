@@ -179,7 +179,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
         title="Preview"
         inset
         className="tm-preview-overview"
-        aside={<button type="button" className="ghost-button button--sm tm-osection__link" onClick={onOpen}>Open preview</button>}
+        aside={<button type="button" className="ghost-button button--sm" onClick={onOpen}>Open preview</button>}
       >
         <p className="tm-preview-overview__state">
           <span>{error ? 'Unavailable' : applicationPreviewStatus(status, !!snapshot?.approval, reachable).label}</span>

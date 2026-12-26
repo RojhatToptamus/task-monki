@@ -147,7 +147,12 @@ body {
 body {
   background: var(--ground);
   font-size: var(--t-body);
+  /* No word stands alone in the last line; a title breaks into even lines. */
+  text-wrap-style: pretty;
 }
+
+:where(h1, h2, h3, h4) { text-wrap-style: balance; }
+:where(pre, code) { text-wrap-style: auto; }
 
 /* Code-like text is always the app's mono, never the browser's generic one. */
 :where(code, kbd, samp, pre) {

@@ -224,6 +224,7 @@ import type { DeliveryRequesters } from '../../shared/deliveryAttribution';
 import type { DeliveryAuthorship } from '../../shared/taskCommits';
 import { failureMessage } from './ErrorDetail';
 import { Notice } from './Notice';
+import { SectionHead } from './Heads';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -2389,7 +2390,7 @@ export function TaskDetail(props: TaskDetailProps) {
                     aside={
                       // The Now panel already offers the conversation while it holds a run's step.
                       nowOffersConversation ? undefined : (
-                        <button type="button" className="ghost-button button--sm tm-osection__link" onClick={() => setTab('agent')}>
+                        <button type="button" className="ghost-button button--sm" onClick={() => setTab('agent')}>
                           Open conversation
                         </button>
                       )
@@ -2451,7 +2452,7 @@ export function TaskDetail(props: TaskDetailProps) {
                 title="Details"
                 inset
                 aside={checkout && externalWork && worktree?.status === 'PRESENT' ? (
-                  <button type="button" className="ghost-button button--sm tm-osection__link"
+                  <button type="button" className="ghost-button button--sm"
                     disabled={reviewActionsPaused || reviewActionBusy}
                     title={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}
                     onClick={() => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'checkout')}>
@@ -2924,12 +2925,7 @@ function TaskHealthFindings({ findings }: { findings: Finding[] }) {
 
   return (
     <section className="card tm-healthfindings">
-      <div className="card__header">
-        <div>
-          <h3>Task health</h3>
-        </div>
-        <span className="tm-healthfindings__count">{findings.length}</span>
-      </div>
+      <SectionHead title="Task health"><span className="count-pill">{findings.length}</span></SectionHead>
       <div className="tm-reviewfindings__list tm-healthfindings__list">
         {sorted.map((finding, index) => {
           const tone = healthFindingTone(finding.severity);

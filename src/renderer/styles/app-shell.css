@@ -294,47 +294,6 @@
   background: var(--surface);
 }
 
-.tm-main__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 20px var(--tm-gutter) 12px;
-  flex: 0 0 auto;
-}
-
-.tm-main__head-copy {
-  min-width: 0;
-}
-
-.tm-main__title {
-  margin: 0;
-  font-size: var(--t-title);
-  font-weight: var(--w-title);
-  /* A whole-pixel line box: 22px type on 28px. */
-  line-height: var(--lh-title);
-  letter-spacing: -0.02em;
-  color: var(--text);
-}
-
-/* What is happening to the page, on the title's line. */
-.tm-main__head-status {
-  color: var(--muted);
-  font-size: var(--t-help);
-  line-height: var(--lh-ui);
-}
-
-.tm-main__subtitle {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: var(--t-help);
-  font-variant-numeric: tabular-nums;
-}
-
-.tm-main__head-action {
-  margin-left: auto;
-}
-
 /* The Tasks page's views: words on the bar's baseline, then one control that
    adds a saved view. */
 .tm-main__tabbar {
@@ -347,10 +306,7 @@
 }
 
 .tm-main__tab-add {
-  width: var(--h-compact);
-  height: var(--h-compact);
   margin-left: 14px;
-  border-radius: var(--r-xs);
 }
 
 .tm-tab .tm-board-color {
@@ -462,7 +418,7 @@
   align-items: center;
   gap: 8px;
   /* With the card list's 2px, the first card sits 12px below the label. */
-  padding: 6px 4px 10px;
+  padding: 6px 0 10px;
 }
 
 .tm-col__label {
@@ -483,6 +439,8 @@
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
+  /* Room for a card's shadow and halo, which the lane takes back: a card stands on the page's edge. */
+  margin-inline: -2px;
   padding: 2px 2px 16px;
   flex: 1;
   min-height: 0;
@@ -1007,19 +965,15 @@
   flex: 0 0 212px;
   flex-direction: column;
   gap: 2px;
-  /* Item text starts on the page gutter: the items carry 8px of their own. */
-  padding: 20px 12px 20px calc(var(--tm-gutter) - 8px);
+  /* Item text starts on the page gutter: the items carry 8px of their own, the head all of it. */
+  --nav-inset: calc(var(--tm-gutter) - 8px);
+  padding: 0 12px 20px var(--nav-inset);
   overflow-y: auto;
   background: var(--panel);
 }
 
-.tm-settings__title {
-  margin: 4px 8px 12px;
-  color: var(--text);
-  font-size: var(--t-title);
-  font-weight: var(--w-title);
-  line-height: var(--lh-title);
-  letter-spacing: -0.02em;
+.tm-settings__nav > .tm-pagehead {
+  margin-inline: calc(-1 * var(--nav-inset)) -12px;
 }
 
 /* A rail row, as in the Review index: 28 tall with 6px corners. */
@@ -1118,26 +1072,10 @@
   margin-top: 8px;
 }
 
-/* One height whether or not the label has an action beside it, so what follows starts alike. */
-.tm-settings__subsection-head {
-  display: flex;
-  min-height: var(--h-toolbar);
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
 /* Under its label, as a table would be: the subsection's gap places it, not a paragraph's margins. */
 .tm-settings__subsection > .tm-settings__empty {
   margin: 0;
   padding-top: 0;
-}
-
-.tm-settings__subsection-head h3 {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-group);
-  font-weight: var(--w-medium);
 }
 
 /* A table row (DESIGN.md 9.1): 48 tall, so a 32px control has 8px above and below. */

@@ -16,6 +16,7 @@ import { Tooltip } from './Tooltip';
 import { useTaskAttachments } from './useTaskAttachments';
 import { ActionButton, ActionError, useAction } from './useAction';
 import { FieldError } from './Notice';
+import { PanelHead, SectionHead } from './Heads';
 
 export function DesignFilesDrawer({
   project,
@@ -118,15 +119,11 @@ export function DesignFilesDrawer({
       onDragLeave={attachments.dragLeave}
       onDrop={attachments.drop}
     >
-      <header className="tm-design-files__head">
-        <div>
-          <h2 id="design-files-title">Files and references</h2>
-          <p>Selected files go with your next message.</p>
-        </div>
+      <PanelHead id="design-files-title" title="Files and references">
         <Tooltip label="Close files and references"><button type="button" className="tm-iconbtn" aria-label="Close files and references" onClick={onClose}>
           <Icon name="close" />
         </button></Tooltip>
-      </header>
+      </PanelHead>
 
       <div className="tm-design-files__body">
         <section className="tm-design-files__upload" aria-label="Add references">
@@ -182,23 +179,15 @@ export function DesignFilesDrawer({
         </section>
 
         <section className="tm-design-files__section" aria-labelledby="design-active-references-title">
-          <div className="tm-design-files__section-title">
-            <h3 id="design-active-references-title">In this task</h3>
+          <SectionHead id="design-active-references-title" title="In this task">
             {activeReferences.length > 0 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectionChange(
-                    selectedReferenceIds.length > 0
-                      ? []
-                      : activeReferences.map((reference) => reference.id)
-                  )
-                }
-              >
+              <button type="button" className="ghost-button button--sm"
+                onClick={() => onSelectionChange(selectedReferenceIds.length > 0 ? [] : activeReferences.map((reference) => reference.id))}>
                 {selectedReferenceIds.length > 0 ? 'Select none' : 'Select all'}
               </button>
             ) : null}
-          </div>
+          </SectionHead>
+          {activeReferences.length > 0 ? <p className="tm-design-files__note">Selected files go with your next message.</p> : null}
           {activeReferences.length === 0 ? (
             <p className="tm-design-files__empty">No references in this Design.</p>
           ) : (

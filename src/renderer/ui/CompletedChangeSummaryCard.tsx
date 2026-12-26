@@ -17,6 +17,7 @@ import { DisclosureChevron } from './DisclosureChevron';
 import { Bone, RowsSkeleton, Skeleton } from './Skeleton';
 import { useDiffArtifact } from './useDiffArtifact';
 import { plural, pluralize } from '../model/formatting';
+import { SectionHead } from './Heads';
 
 interface CompletedChangeSummaryPanelProps {
   run?: RunRecord;
@@ -150,15 +151,14 @@ export function CompletedChangeSummaryCard({
       incomplete ? 'Incomplete' : undefined
     ].filter(Boolean).join(', ');
     return <section className="tm-changes" aria-label="Changed files">
-      <header className="tm-changes__head">
-        <span className="tm-changes__title">{pluralize(summary.fileCount, 'file')} changed</span>
+      <SectionHead title={`${pluralize(summary.fileCount, 'file')} changed`}>
         {/* One file's row already carries its counts. */}
         {summary.fileCount > 1 ? <DiffStat additions={summary.additions} deletions={summary.deletions} /> : null}
         {note ? <span className="tm-changes__note" title={historical
           ? snapshot ? `As of ${formatCaptureTime(snapshot.capturedAt)}` : undefined
           : undefined}>{note}</span> : null}
-        {onViewDiff ? <button type="button" className="ghost-button button--sm tm-osection__link" onClick={onViewDiff}>View diff</button> : null}
-      </header>
+        {onViewDiff ? <button type="button" className="ghost-button button--sm" onClick={onViewDiff}>View diff</button> : null}
+      </SectionHead>
       <div className="tm-changes__files">
         {summary.previewFiles.map((file) => <ChangeFileRow key={file.path} file={file} />)}
         {summary.hiddenFileCount > 0 ? <details className="tm-changes__more">

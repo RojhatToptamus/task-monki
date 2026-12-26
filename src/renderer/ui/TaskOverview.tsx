@@ -20,6 +20,7 @@ import { MessageMarkdown } from './MessageMarkdown';
 import { BusyButton, ActionButton, ActionError, useAction, type ActionState } from './useAction';
 import { displayPlatformText } from '../../shared/remoteWork';
 import { abbreviateHomePath } from '../model/repositories';
+import { SectionHead } from './Heads';
 
 /**
  * The Overview's one raised element: what the task needs now. Every owner —
@@ -325,12 +326,7 @@ export function OverviewSection({
 }) {
   return (
     <section className={`tm-osection${inset ? ' tm-osection--inset' : ''} ${className}`.trim()}>
-      <div className="tm-osection__head">
-        <h3 className="tm-osection__title">
-          {title}
-        </h3>
-        {aside ? <div className="tm-osection__aside">{aside}</div> : null}
-      </div>
+      <SectionHead title={title}>{aside}</SectionHead>
       {children}
     </section>
   );

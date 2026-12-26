@@ -1,4 +1,5 @@
-import type { ReactNode, Ref } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { PageHead } from './Heads';
 import { Icon } from './Icon';
 import { Tabs } from './Tabs';
 
@@ -8,25 +9,8 @@ export type DetailTab = 'agent' | 'overview' | 'review' | 'preview' | 'debug' | 
  * The task page's head and tab bar, the same elements while the task is read and once it is: what
  * the lists already say of the task stands from the first frame, and the rest comes beside it.
  */
-export function TaskMasthead({ title, titleRef, actions, context, after, inert }: {
-  title: ReactNode;
-  titleRef?: Ref<HTMLHeadingElement>;
-  actions?: ReactNode;
-  context?: ReactNode;
-  after?: ReactNode;
-  /** A dialog holds the page still. */
-  inert?: boolean;
-}) {
-  return (
-    <div className="tm-detail__masthead" inert={inert ? true : undefined} aria-hidden={inert ? true : undefined}>
-      <div className="tm-detail__row">
-        <h1 ref={titleRef} className="tm-detail__title" tabIndex={-1}>{title}</h1>
-        {actions ? <div className="tm-detail__titleactions">{actions}</div> : null}
-      </div>
-      {context ? <div className="tm-detail__context">{context}</div> : null}
-      {after}
-    </div>
-  );
+export function TaskMasthead({ context, after, ...head }: Omit<ComponentProps<typeof PageHead>, 'children'> & { context?: ReactNode; after?: ReactNode }) {
+  return <PageHead {...head}>{context ? <div className="tm-detail__context">{context}</div> : null}{after}</PageHead>;
 }
 
 /** The repository's name after the lifecycle, with what follows it. */

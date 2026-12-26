@@ -14,6 +14,7 @@ import { reviewedCode, reviewedCodeText, type ReviewedCode } from '../model/revi
 import type { Tone } from '../model/viewTypes';
 import { ReportedQuote } from './ReportedQuote';
 import { Notice } from './Notice';
+import { SectionHead } from './Heads';
 
 export type ReviewActionPauseReason =
   | 'review-starting'
@@ -96,7 +97,7 @@ export function ReviewPanel({
   return (
     <section className={`tm-reviewcard tm-reviewcard--${ui.tone}`}>
       {reviewIsRunning ? (
-        <div className="tm-reviewcard__head tm-reviewcard__head--run">
+        <div className="tm-reviewcard__run">
           <RunHeader
             running={!away}
             tone="info"
@@ -110,20 +111,14 @@ export function ReviewPanel({
           />
         </div>
       ) : (
-        <div className="tm-reviewcard__head">
-          <div>
-            <h3 className="tm-panel__title tm-panel__title--flush">
-              Agent review
-            </h3>
-          </div>
-          <span className="tm-reviewcard__spacer" />
+        <SectionHead title="Agent review">
           {showVerdict ? (
             <span className={`tm-reviewcard__status tm-reviewcard__status--${ui.tone}`}>{ui.label}</span>
           ) : null}
           {onOpenReview && findings.length > 0 ? (
-            <button type="button" className="ghost-button button--sm tm-osection__link" onClick={onOpenReview}>Open review</button>
+            <button type="button" className="ghost-button button--sm" onClick={onOpenReview}>Open review</button>
           ) : null}
-        </div>
+        </SectionHead>
       )}
 
       <div className="tm-reviewcard__body">

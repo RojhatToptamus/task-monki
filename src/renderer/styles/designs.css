@@ -100,32 +100,6 @@
   background: var(--panel);
 }
 
-/* A panel head: 48px, its words 16px in, the close button a 28px icon button. */
-.tm-design-files__head {
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 8px 6px 16px;
-  border-bottom: 1px solid var(--hair);
-}
-
-.tm-design-files__head h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--t-label);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-ui);
-}
-
-.tm-design-files__head p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-}
-
 .tm-design-files__body {
   min-height: 0;
   overflow-y: auto;
@@ -139,31 +113,6 @@
 
 .tm-design-files__section {
   padding: 2px 0 12px;
-}
-
-.tm-design-files__section-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 2px 0 6px;
-}
-
-.tm-design-files__section-title h3 {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-group);
-  font-weight: var(--w-medium);
-}
-
-.tm-design-files__section-title > button {
-  min-height: var(--h-compact);
-  color: var(--accent-ink);
-  font-size: var(--t-meta);
-}
-
-.tm-design-files__section-title > button:hover {
-  color: var(--text);
 }
 
 .tm-design-files .task-attachments {

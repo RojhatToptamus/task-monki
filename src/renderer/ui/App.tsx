@@ -19,7 +19,7 @@ import type { LocalNavigation, LocalParts, LocalPosition } from './local/LocalWo
 import { MainColumn, type ListsWait } from './MainColumn';
 import { NewTaskPanel, type NewTaskTextDraft } from './NewTaskPanel';
 import { TaskPageSkeleton } from './TaskPageSkeleton';
-import { PageHead } from './PageHead';
+import { PageHead } from './Heads';
 import { Skeleton } from './Skeleton';
 import { useNotify } from './NotifyContext';
 import type { SettingsSection } from './SettingsView';
@@ -568,6 +568,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const runnersOfferDesigns = Boolean(session?.runners.length || session?.tasks.some((task) => task.kind === 'DESIGN'));
   const offersDesigns = Boolean(local) || runnersOfferDesigns;
   const designsShow = view === 'designs' && offersDesigns && (!engine || runnersOfferDesigns);
+  const newTaskLeads = !shown && isTasksView(view) && !engine;
   // A page with a list has its own bar and its own New.
   const listPage = !shown && (designsShow || (view === 'chats' && Boolean(local) && !engine));
   const rail = (
@@ -716,7 +717,8 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
           <button
             ref={refs.newTaskButtonRef}
             type="button"
-            className="primary-button button--sm tm-newtask"
+            // The top bar has no filled button where the page has its own main step (DESIGN.md §4).
+            className={`${newTaskLeads ? 'primary-button' : 'outline-button'} button--sm tm-newtask`}
             aria-disabled={newTaskWait ? true : undefined}
             disabled={newTaskClosed && !newTaskWait}
             onClick={newTaskWait ? undefined : openNewTask}

@@ -67,6 +67,7 @@ import { Picker } from './Picker';
 import { Switch } from './Switch';
 import { Notice } from './Notice';
 import { Segmented } from './Segmented';
+import { PageHead } from './Heads';
 
 type AppSection = 'repositories' | 'agents' | 'models' | 'profiles' | 'secrets' | 'tools' | 'appearance' | 'updates';
 
@@ -163,7 +164,7 @@ export function SettingsView(props: SettingsViewProps) {
   return (
     <div className="tm-settings">
       <nav className="tm-settings__nav" aria-label="Settings">
-        <h1 className="tm-settings__title">Settings</h1>
+        <PageHead title="Settings" />
         {items.map((item) => (
           <button
             key={item.id}
