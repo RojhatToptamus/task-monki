@@ -43,15 +43,18 @@ export interface Host {
   readonly persistence: ApplicationPersistence;
   readonly events: AppEventBus;
   readonly dispatcher: HostDispatcher;
-  /** Starts the service; the dispatcher then admits every caller. */
-  init(): Promise<void>;
+  /**
+   * Starts the service, and resolves once it recovered and every call is admitted. `opened` is
+   * called before that, once the stores are open and the dispatcher answers what reads only them.
+   */
+  init(opened?: () => void): Promise<void>;
   /** Refuses new calls, stops the service, then closes the profile, in that order. */
   shutdown(): Promise<void>;
 }
 
 /**
  * Opens the profile and builds the service and its dispatcher, without starting the service: a
- * caller connects its clients before `init`, and the dispatcher admits them once the service is ready.
+ * caller connects its clients before `init`, which opens the dispatcher to them.
  */
 export async function createHost(config: HostConfig): Promise<Host> {
   configureOwnedProcessLauncher({
@@ -91,8 +94,11 @@ export async function createHost(config: HostConfig): Promise<Host> {
       persistence,
       events,
       dispatcher,
-      async init() {
-        await service.init();
+      async init(opened) {
+        await service.init(() => {
+          dispatcher.open();
+          opened?.();
+        });
         dispatcher.ready();
       },
       shutdown: () => (shutdown ??= closeHost(dispatcher, service, persistence))

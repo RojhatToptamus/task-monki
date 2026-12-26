@@ -7,6 +7,7 @@ export const DEBUG_OPERATIONS = {
   /** Through a hub only the task's diff and walkthrough records and a review's own output, within a page's budget. */
   readArtifact: query<ReadArtifactRequest, string, RemoteArtifactInput>({
     parse: object('the request'),
+    fromStores: true,
     remote: { access: 'readCode' }
   }),
   /**

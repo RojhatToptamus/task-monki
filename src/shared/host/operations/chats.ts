@@ -122,7 +122,7 @@ export const CHATS_OPERATIONS = {
   /** A new task from one answer: its agent's memory until there, and the files as that turn left them. */
   branchChat: command<{ taskId: string; runId: string }, { taskId: string }>({ parse: object('the request') }),
   /** Every chat of this host with its state, archived ones too; with a query, those whose name, words, branch or repository hold it. */
-  listChats: query<{ query?: string }, ChatListEntry[]>({ parse: object('the request') }),
+  listChats: query<{ query?: string }, ChatListEntry[]>({ parse: object('the request'), fromStores: true }),
   /** The person's own order at the top of the list. */
   arrangeChats: command<ArrangeChatsRequest, void>({ parse: object('the request') }),
   /** Starts a chat about a repository without a task. */

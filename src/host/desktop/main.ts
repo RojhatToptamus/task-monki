@@ -184,12 +184,12 @@ async function start(configuration: DesktopHostConfiguration, shellPort: HostPor
   try {
     host = await openHost(desktopHostConfig(configuration), configuration.setAsideOlderData);
     serveMessagePort(shellPort, host, 'shell');
-    await host.init();
+    // Main hands renderers their ports from here on; what recovery holds, the dispatcher holds.
+    await host.init(() => parentPort.postMessage({ type: 'ready' }));
   } catch (error) {
-    await fail(error);
-    return;
+    // A stop ends recovery early, and exits by itself.
+    if (!stopping) await fail(error);
   }
-  parentPort.postMessage({ type: 'ready' });
 }
 
 /** Says why, closes what opened, and exits with the reason's code: main never restarts it. */
@@ -253,7 +253,9 @@ if (parentPort) {
       }
       case 'connection-key-added':
         if (host && !stopping) {
-          void host.service.connectionKeyAdded(data.connectionId).catch((error: unknown) => {
+          const { service } = host;
+          // Its check runs the agent's program, so it waits for recovery as a person's call does.
+          void host.init().then(() => service.connectionKeyAdded(data.connectionId)).catch((error: unknown) => {
             console.error('Task Monki could not check the added key.', error instanceof Error ? error.message : String(error));
           });
         }

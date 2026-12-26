@@ -127,7 +127,6 @@ export class ApplicationPersistence {
       await assertDatabaseInitializationIsSafe(paths);
       const managedFiles = new ManagedFileStore(paths.managedFilesRoot);
       await managedFiles.init();
-      await managedFiles.cleanupStaleTemporaryFiles();
       database = await AppDatabase.open(paths.databasePath, {
         acquireLease: false,
         ownershipLeasePath: paths.ownershipLeasePath

@@ -51,9 +51,9 @@
   gap: 16px;
   flex: 1;
   min-height: 0;
-  padding: 16px 16px 20px;
+  /* Fields keep their place when a choice makes the body scroll, and end on the line of the foot's steps. */
+  padding: 16px calc(16px - var(--scrollbar)) 20px 16px;
   overflow-y: auto;
-  /* Fields keep their place when a choice makes the body scroll. */
   scrollbar-gutter: stable;
 }
 

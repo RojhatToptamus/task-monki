@@ -379,7 +379,7 @@
   grid-template-columns: repeat(4, minmax(188px, 1fr));
   align-items: start;
   gap: 12px;
-  padding: 6px var(--tm-gutter) 24px;
+  padding: 6px var(--tm-gutter-end) 24px var(--tm-gutter);
   overflow-x: auto;
 }
 
@@ -454,14 +454,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px var(--tm-gutter) 24px;
-  scrollbar-gutter: stable;
-}
-
-.tm-board,
-.tm-inbox,
-.tm-setup{
-  scrollbar-gutter: stable;
+  padding: 6px var(--tm-gutter-end) 24px var(--tm-gutter);
 }
 
 /* Cards in a row share its height, so their footers line up. */
@@ -650,7 +643,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px var(--tm-gutter) 28px;
+  padding: 4px var(--tm-gutter-end) 28px var(--tm-gutter);
 }
 
 .tm-inbox__inner {
@@ -878,7 +871,7 @@
   align-content: start;
   gap: 24px;
   max-width: 880px;
-  padding: 0 var(--tm-gutter) 24px;
+  padding: 0 var(--tm-gutter-end) 24px var(--tm-gutter);
 }
 
 .tm-setup .tm-settings__subsection + .tm-settings__subsection {
@@ -957,8 +950,7 @@
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  padding: 24px var(--tm-gutter) 48px;
-  scrollbar-gutter: stable;
+  padding: 24px var(--tm-gutter-end) 48px var(--tm-gutter);
 }
 
 .tm-settings__pane {
@@ -1008,151 +1000,24 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A miniature of the shell in the chosen theme. It uses the live tokens, so it
-   can never disagree with the app around it. */
+/* The app itself in the chosen theme, drawn small from its own parts. */
 .tm-theme-preview {
   padding: 4px 0 16px;
 }
 
 .tm-theme-preview__window {
-  display: flex;
-  flex-direction: column;
+  height: 320px;
   overflow: hidden;
-  border-radius: var(--r);
+  border-radius: var(--r-md);
+  zoom: 0.7;
 }
 
-.tm-theme-preview__titlebar {
-  display: flex;
-  justify-content: flex-end;
-  padding: 6px 8px;
+.tm-theme-preview__window .tm-app {
+  height: 100%;
 }
 
-.tm-theme-preview__new {
-  padding: 2px 6px;
-  border-radius: var(--r-2xs);
-  background: var(--primary);
-  color: var(--on-primary);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-}
-
-.tm-theme-preview__body {
-  display: flex;
-  min-height: 0;
-}
-
-.tm-theme-preview__rail {
-  display: flex;
-  flex: 0 0 36px;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 0 8px;
-}
-
-.tm-theme-preview__rail-item {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--r-xs);
-  color: var(--muted);
-}
-
-.tm-theme-preview__rail-item--active {
-  color: var(--text);
-}
-
-.tm-theme-preview__rail-item i {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-pill);
-  background: var(--waiting);
-}
-
-.tm-theme-preview__sheet {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  margin: 0 6px 6px 0;
-  padding: 12px 14px;
-  border-radius: var(--r-sm);
-  box-shadow: 0 0 0 1px var(--hair);
-}
-
-.tm-theme-preview__title {
-  color: var(--text);
-  font-size: var(--t-body);
-  font-weight: var(--w-medium);
-}
-
-.tm-theme-preview__tabs {
-  display: flex;
-  gap: 14px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--hair);
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.tm-theme-preview__tab--active {
-  color: var(--text);
-}
-
-.tm-theme-preview__cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.tm-theme-preview__card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 8px 10px;
-  border-radius: var(--r-sm);
-}
-
-.tm-theme-preview__card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-}
-
-.tm-theme-preview__card strong {
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--t-help);
-  font-weight: var(--w-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-theme-preview__composer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 8px 8px 10px;
-  border-radius: var(--r-sm);
-  color: var(--placeholder);
-  font-size: var(--t-meta);
-}
-
-.tm-theme-preview__send {
-  width: 18px;
-  height: 18px;
-  border-radius: var(--r-2xs);
-  background: var(--primary);
+.tm-theme-preview__window .tm-titlebar {
+  -webkit-app-region: no-drag;
 }
 
 /* A part of an open row that is not the person's own choice (the team's key, its admins'): under a
@@ -1220,8 +1085,9 @@
   gap: 16px;
 }
 
-.tm-settings__foot > .tm-settings__steps {
-  min-height: var(--h-compact);
+/* The line that opens its options is as high as the switch beside it, and stays there while they are open. */
+.tm-settings__foot > .tm-disclosure > summary {
+  min-height: var(--h-toolbar);
 }
 
 /* A folder: a string the person copies, so mono, cut with an ellipsis, its whole path in its tooltip. */

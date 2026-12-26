@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AgentOrchestrator } from '../core/agent/AgentOrchestrator';
 import { execFileOwnedPortable } from '../core/process/ownedProcess';
 import { StoreOwnedElsewhereError } from '../core/storage/StoreOwnershipLease';
 import { createHost, type Host, type HostConfig } from './composeHost';
@@ -63,6 +64,34 @@ describe('createHost', () => {
     const next = await createHost(config(root));
     hosts.push(next);
     await next.init();
+  }, 60_000);
+
+  it('answers what the stores hold while an agent\'s program still starts, and holds a step until it has', async () => {
+    const root = await scratch();
+    const host = await createHost(config(root));
+    hosts.push(host);
+    let started!: () => void;
+    const agents = vi.spyOn(AgentOrchestrator.prototype, 'initialize').mockReturnValue(new Promise((resolve) => { started = resolve; }));
+    try {
+      const again = vi.fn();
+      host.events.on((event) => { if (event.type === 'projection.updated') again(); });
+      let recovered!: Promise<void>;
+      await new Promise<void>((opened) => { recovered = host.init(opened); });
+      await vi.waitFor(() => expect(agents).toHaveBeenCalled());
+      await expect(host.dispatcher.call('getBoardSnapshot', undefined, 'renderer')).resolves.toMatchObject({ tasks: [] });
+      await expect(host.dispatcher.call('getAppSettings', undefined, 'renderer')).resolves.toMatchObject({ firstLaunchSetupCompleted: false });
+
+      const step = host.dispatcher.call('updateAppSettings', { firstLaunchSetupCompleted: true }, 'renderer');
+      await expect(host.dispatcher.call('getAppSettings', undefined, 'renderer')).resolves.toMatchObject({ firstLaunchSetupCompleted: false });
+      expect(again).not.toHaveBeenCalled();
+      started();
+      await recovered;
+      await expect(step).resolves.toMatchObject({ firstLaunchSetupCompleted: true });
+      expect(again).toHaveBeenCalledOnce();
+    } finally {
+      started();
+      agents.mockRestore();
+    }
   }, 60_000);
 
   it('runs every owned child through the launcher executable it is given, never this process\'s own binary', async () => {

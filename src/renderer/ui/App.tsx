@@ -9,7 +9,7 @@ import { runnerTaskCreation } from '../model/runnerTaskCreation';
 import { boardTasks, listCounts, selectBoardItems } from '../model/taskList';
 import { appViewOf, isLocalView, isTasksView, type AppView, type TasksView } from '../model/taskView';
 import { AppFrame } from './AppFrame';
-import { RailItem } from './AppNavigation';
+import { RAIL, RailItem } from './AppNavigation';
 import { Icon } from './Icon';
 import { DesignsPage } from './DesignsPage';
 import { BoardEditorModal } from './AppOverlays';
@@ -573,19 +573,18 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
   const listPage = !shown && (designsShow || (view === 'chats' && Boolean(local) && !engine));
   const rail = (
     <>
-      <RailItem label="Inbox" icon="inbox" waiting="inbox-waiting" count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
-      <RailItem label="Tasks" icon="tasks" active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
-      {local ? <RailItem label="Chats" icon="chats" active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
+      <RailItem {...RAIL.inbox} count={navCounts.inbox} active={showsView && view === 'inbox'} onClick={() => shared.showView('inbox')} />
+      <RailItem {...RAIL.tasks} active={Boolean(openTask) || isTasksView(view)} onClick={showTasks} />
+      {local ? <RailItem {...RAIL.chats} active={showsView && view === 'chats'} onClick={() => shared.showView('chats')} /> : null}
       {offersDesigns ? (
-        <RailItem label="Designs" icon="designs" active={showsView && view === 'designs'}
+        <RailItem {...RAIL.designs} active={showsView && view === 'designs'}
           onClick={local ? local.rail.showDesigns : () => shared.showView('designs')} />
       ) : null}
       {local ? <LocalRailItems navigation={{ view, openTask, showView: shared.showView }} /> : null}
       <div className="tm-rail__spacer" />
       {local?.railNotice}
       <RailItem
-        label="Settings"
-        icon="settings"
+        {...RAIL.settings}
         count={invitations}
         countNoun="invitation"
         active={showsView && view === 'settings'}
