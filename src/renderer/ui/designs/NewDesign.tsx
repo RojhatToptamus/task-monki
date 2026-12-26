@@ -18,7 +18,7 @@ import { ChatField, type FieldMessage } from '../chat/ChatField';
 import type { ChatHost } from '../chat/chatHost';
 import { useWritingDesk } from '../chat/writing';
 import { useTeamRepositories } from '../team/useTeamRepositories';
-import { DESIGN_BROWSER, downloadWords, type ProgramDownload } from '../../../shared/programs';
+import { DESIGN_BROWSER, downloadWords, megabytes, type ProgramDownload } from '../../../shared/programs';
 import type { DownloadsStore } from '../../api/downloads';
 import { useAction } from '../../parts/useAction';
 import { useDownloads } from '../useDownloads';
@@ -80,13 +80,11 @@ const DRAFT = 'task-monki.new-design.draft';
  * runner, shown only where there is a choice) and what it starts from (Blank or a repository) are
  * chips in its toolbar, as the model is; a runner chooses its own agent and model and takes no files.
  */
-export function NewDesign({ head, local, runners, starts }: {
+export function NewDesign({ head, local, runners }: {
   /** The workspace's head: the history toggle, the title and Close, held while it sends. */
   head(busy: boolean): ReactNode;
   local?: LocalDesignPlace;
   runners?: RunnerDesignPlaces;
-  /** The person asked for it, so the field has the focus; for an empty list it only stands there. */
-  starts: boolean;
 }) {
   const places = useMemo(() => (runners?.runners ?? []).filter((runner) => runners?.teams.has(runner.organizationId)), [runners]);
   const [place, setPlace] = useState<string>(() => (local ? LOCAL : defaultRunner(places) ?? LOCAL));
@@ -188,7 +186,6 @@ export function NewDesign({ head, local, runners, starts }: {
   const reason = submitting ? 'The Design starts' : runner
     ? runnerAwayWords({ ...runner, lastSeenAt: runner.lastSeenAt ?? null }) ?? (teamLists.lists ? none : undefined)
     : (agentsReading ? undefined : runtimeReason ?? (!runtimeId || !model ? 'No agent supports Designs' : undefined))
-      ?? (browser ? 'Design needs its browser first' : undefined)
       ?? (inspecting ? 'Reading the repository…' : undefined)
       ?? (repositoryId && !base ? 'The repository has no branch to start from' : undefined);
 
@@ -260,8 +257,8 @@ export function NewDesign({ head, local, runners, starts }: {
   ) : null;
 
   return (
-    <Thread starts over={head(submitting)} foot={<>
-      <ChatField starts host={host} chatId={NEW} place={written} about={JSON.stringify([place, repositoryId, teamRow?.repository.id, base?.sha, agentProfileId, runtimeId, model?.id, reasoningEffort])} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})} held={agentsReading}
+    <Thread starts over={head(submitting)} foot={(
+      <ChatField starts host={host} chatId={NEW} place={written} about={JSON.stringify([place, repositoryId, teamRow?.repository.id, base?.sha, agentProfileId, runtimeId, model?.id, reasoningEffort])} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})} held={agentsReading || Boolean(browser)}
         settings={{ runtimeId, ...(model ? { model: model.model, modelProvider: model.modelProvider } : {}), reasoningEffort } as AgentExecutionSettings & { runtimeId: string }}
         // The field's own reason says why no agent can make a Design.
         limits={{ agent: (candidate) => designRuntimeUnavailableReason(candidate, models), model: (candidate, owner) => designModelUnavailableReason(owner, candidate) }}
@@ -271,16 +268,17 @@ export function NewDesign({ head, local, runners, starts }: {
           const effort = now && now.id !== model?.id ? designReasoningDefault(now) : next.reasoningEffort;
           setChosen({ runtimeId: next.runtimeId ?? runtimeId, modelId: now?.id ?? '', ...(effort ? { reasoningEffort: effort } : {}) });
         }}
-        working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus={starts}
+        working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus
         before={<>
           {placeChip}
           {repositoryChip}
           {local && !runner ? <AgentProfileSelect profiles={local.agentProfiles} value={agentProfileId} disabled={submitting} onChange={setAgentProfileId} /> : null}
         </>}
         onSend={send} onStop={() => undefined} />
+    )} under={error || (browser && downloads) ? <>
       <FieldError>{error}</FieldError>
       {browser && downloads ? <BrowserDownload download={browser} store={downloads.store} /> : null}
-    </>} />
+    </> : null} />
   );
 }
 
@@ -288,13 +286,13 @@ export function NewDesign({ head, local, runners, starts }: {
 function BrowserDownload({ download, store }: { download: ProgramDownload; store: DownloadsStore }) {
   const action = useAction<'START' | 'CANCEL'>();
   const running = download.percent !== undefined;
-  const words = downloadWords('Design\'s browser', download);
+  const said = running || download.error ? [downloadWords('Design\'s browser', download)] : ['Design needs its own browser', megabytes(download.bytes)];
   return (
     <Line live wraps end={running
       ? <Button state={action.state('CANCEL')} busy="Canceling…" onPress={() => void action.run(() => store.cancel(DESIGN_BROWSER), 'CANCEL')}>Cancel</Button>
       : <Button state={action.state('START')} busy="Starting…" onPress={() => void action.run(() => store.start(DESIGN_BROWSER), 'START')}>{download.error ? 'Try again' : 'Download'}</Button>}>
       <Text role="note" {...(action.error || download.error ? { tone: 'failed' } : {})}>
-        <FactLine facts={action.error ? [action.error.message] : running || download.error ? [words] : ['Design draws and checks in its own browser', words]} />
+        <FactLine facts={action.error ? [action.error.message] : said} />
       </Text>
       {running ? <Progress label="Browser download progress" percent={download.percent!} /> : null}
     </Line>

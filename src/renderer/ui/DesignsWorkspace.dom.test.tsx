@@ -302,6 +302,39 @@ describe('mounted Design workspace', () => {
     );
   });
 
+  it('takes the focus into a new Design as it shows, but not from a dialog or from words written elsewhere', () => {
+    const empty = <DesignsWorkspace {...workspaceProps({ hasDesigns: false, selectedDesignId: undefined, project: undefined })} />;
+    const { unmount } = render(empty);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'New Design' }));
+    unmount();
+    const other = document.body.appendChild(document.createElement('div'));
+    onTestFinished(() => other.remove());
+    for (const elsewhere of ['<input />', '<div role="dialog" aria-modal="true"><button></button></div>']) {
+      other.innerHTML = elsewhere;
+      const held = other.querySelector<HTMLElement>('input, button')!;
+      held.focus();
+      const page = render(empty);
+      expect(screen.getByRole('textbox', { name: 'New Design' })).toBeTruthy();
+      expect(document.activeElement).toBe(held);
+      page.unmount();
+    }
+  });
+
+  it('takes the words for a Design while its browser is missing, sends none, and says once why', async () => {
+    const startProgramDownload = vi.fn(async () => undefined);
+    const onCreateDesign = vi.fn(async () => undefined);
+    renderWithHost(testHost({ ...mockOperations(), listProgramDownloads: async () => ({ 'design-browser': { bytes: 212_000_000, diskBytes: 600_000_000 } }), startProgramDownload }))(
+      <DesignsWorkspace {...workspaceProps({ hasDesigns: false, selectedDesignId: undefined, project: undefined, onCreateDesign })} />
+    );
+    expect(await screen.findByText('212 MB')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'New Design' }), { target: { value: 'A calm receipt page' } });
+    expect(waits(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }))).toBe(true);
+    expect(screen.getAllByText(/browser/u)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await waitFor(() => expect(startProgramDownload).toHaveBeenCalledExactlyOnceWith({ id: 'design-browser' }));
+    expect(onCreateDesign).not.toHaveBeenCalled();
+  });
+
   it('starts a Design from the chosen repository\'s current branch and keeps the brief after a stale-base rejection', async () => {
     const repository = { ...designProject().repository, kind: 'FOLDER' as const,
       name: 'Shop', path: '/projects/shop', status: 'AVAILABLE' as const };

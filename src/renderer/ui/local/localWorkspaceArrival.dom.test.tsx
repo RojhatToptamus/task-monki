@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} }));
 });
 
-it('keeps the frame, the focus, and Designs asked for, as This computer\'s workspace arrives', async () => {
+it('keeps the frame and opens Designs asked for, ready to write in, as This computer\'s workspace arrives', async () => {
   const host = testHost({
     getAgentRuntimeCatalog: async () => ({ runtimes: [], models: [], defaultRuntimeId: 'codex', refreshedAt: '2026-10-31T00:00:00.000Z' }),
     getAppSettings: async () => DEFAULT_TASK_MANAGER_APP_SETTINGS,
@@ -37,8 +37,8 @@ it('keeps the frame, the focus, and Designs asked for, as This computer\'s works
   designs.focus();
   await act(async () => { arrival.open(); });
 
-  // Designs opens as the rail's Designs opens it, in the same frame, with the focus where it was.
+  // Designs opens as the rail's Designs opens it, in the same frame, and an empty one takes the focus into its field.
   await waitFor(() => expect(host.ops.listDesigns).toHaveBeenCalledTimes(2));
   expect(screen.getByRole('button', { name: 'Designs' })).toBe(designs);
-  expect(document.activeElement).toBe(designs);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'New Design' })));
 });

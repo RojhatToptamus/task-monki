@@ -358,7 +358,6 @@ export function DesignsWorkspace({
     return (
       <Page ref={workspaceRef} fills>
         <NewDesign
-          starts={creating}
           head={(busy) => bar({ name: 'New Design', end: hasDesigns ? (
             <IconButton icon="close" label="Close new Design" disabled={busy} onPress={done} />
           ) : null })}

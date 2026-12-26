@@ -161,6 +161,7 @@ What was said, from the first words to the newest, in one column that scrolls, a
 | `asks` | `boolean` | A step in the foot waits for the person, so sending is not the main one. |
 | `over` | `ReactNode` | Over its top, such as the search in it. |
 | `foot` | `ReactNode` |  |
+| `under` | `ReactNode` | What is said under the field, on the edge of its words. The field stands at one place with it and without. |
 | `inert` | `boolean` | It only stands in for one that is still read. |
 | `onToEnd` | `() => void` |  |
 | `onKeyDown` | `(event: KeyboardEvent) => void` |  |
