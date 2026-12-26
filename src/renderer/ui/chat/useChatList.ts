@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatListEntry } from '../../../shared/chat';
 import type { HostClient } from '../../api/hostClient';
+import { isHostReconnected } from '../../api/hostTransports';
 import { failureMessage } from '../../model/failureMessage';
 
 const READ_DELAY_MS = 250;
-const CHANGES = new Set(['chat.updated', 'run.state.updated', 'task.updated', 'task.deleted', 'interaction.updated', 'host.reconnected']);
+const CHANGES = new Set(['chat.updated', 'run.state.updated', 'task.updated', 'task.deleted', 'interaction.updated']);
 
 export interface ReadChats {
   entries?: ChatListEntry[];
@@ -18,7 +19,7 @@ interface ChatListStore {
   refresh(): Promise<void>;
 }
 
-/** One reading of a host's chats for everything in the window that shows them, again a moment after something about one changed. */
+/** One reading of a host's chats for everything in the window that shows them, again a moment after something about one changed, or after the host came back. */
 const stores = new WeakMap<HostClient, ChatListStore>();
 
 function storeOf(client: HostClient): ChatListStore {
@@ -52,7 +53,7 @@ function storeOf(client: HostClient): ChatListStore {
       listeners.add(listener);
       if (listeners.size === 1) {
         stop = client.onEvent((event) => {
-          if (!CHANGES.has(event.type)) return;
+          if (!CHANGES.has(event.type) && !isHostReconnected(event)) return;
           window.clearTimeout(timer);
           timer = window.setTimeout(() => void refresh(), READ_DELAY_MS);
         });
