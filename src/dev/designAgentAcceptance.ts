@@ -795,7 +795,7 @@ async function waitAndInspect(
   let detail = await service.getDesign(designId);
 
   for (;;) {
-    const pending = detail.interactions.filter(
+    const pending = detail.chat.interactions.filter(
       (interaction) => interaction.type === 'USER_INPUT' && interaction.status === 'PENDING'
     );
     for (const interaction of pending) {

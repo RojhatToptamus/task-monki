@@ -44,6 +44,7 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
 }) {
   const { ops } = host;
   const [designs, setDesigns] = useState<DesignListItem[]>([]);
+  const [listed, setListed] = useState<{ done: boolean; error?: string }>({ done: false });
   const [selectedDesignId, setSelectedDesignId] = useState<string | undefined>();
   const [designDetail, setDesignDetail] = useState<DesignDetailSnapshot>();
   const [designDraft, setDesignDraft] = useState<DesignDraftRecord | null>(null);
@@ -78,11 +79,12 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
   const refreshDesignList = useCallback(async () => {
     const generation = ++designListReadGenerationRef.current;
     try {
-      const next = await ops.listDesigns();
+      const next = await ops.listDesigns({});
       if (generation !== designListReadGenerationRef.current) {
         return undefined;
       }
       setDesigns(next);
+      setListed({ done: true });
       const currentDesignId = selectedDesignIdRef.current;
       if (
         currentDesignId &&
@@ -104,8 +106,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
       return next;
     } catch (caught) {
       if (generation === designListReadGenerationRef.current) {
-        const message =
-          failureMessage(caught, 'Could not load Designs.');
+        const message = failureMessage(caught, 'The Designs could not be read.');
+        setListed((known) => ({ ...known, error: message }));
         setDesignsError(message);
       }
       return undefined;
@@ -502,57 +504,6 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
       'Could not duplicate the Design.', 'Design duplicated.', true),
     [onceStep, ops]
   );
-  const renameDesign = useCallback(
-    async (designId: string, title: string) => {
-      await designStep(() => ops.renameDesign({ designId, title }), 'Could not rename the Design.');
-    },
-    [designStep, ops]
-  );
-  const archiveDesign = useCallback(
-    async (designId: string) => {
-      await designStep(() => ops.archiveDesign({ designId }), 'Could not archive the Design.', { success: 'Design archived.' });
-    },
-    [designStep, ops]
-  );
-  const deleteDesign = useCallback(
-    async (designId: string, removeWorktree = false) => {
-      try {
-        const result = await ops.deleteTask({ taskId: designId, removeWorktree });
-        designListReadGenerationRef.current += 1;
-        designReadGenerationRef.current += 1;
-        const remainingDesigns = designs.filter(
-          (candidate) => candidate.id !== designId
-        );
-        setDesigns(remainingDesigns);
-        if (pendingDesignTurnRef.current?.designId === designId) {
-          pendingDesignTurnRef.current = undefined;
-        }
-        if (selectedDesignIdRef.current === designId) {
-          selectedDesignIdRef.current = undefined;
-          setSelectedDesignId(undefined);
-          setDesignDetail(undefined);
-          setDesignDraft(null);
-          setExternalLinkRequest((current) =>
-            current?.designId === designId ? undefined : current
-          );
-          const nextDesign = remainingDesigns[0];
-          if (nextDesign) {
-            await loadDesign(nextDesign.id, { select: true, showLoading: true });
-          } else {
-            setDesignsLoading(false);
-            setDesignsError(undefined);
-          }
-        }
-        notify(result.retainedWorktrees?.length ? `Design deleted. Its files stay at ${result.retainedWorktrees.map((item) => item.path).join(', ')}.` : 'Design deleted.', 'success');
-        void refreshDesignList();
-      } catch (caught) {
-        const { message, action } = failureNotice(caught, 'Could not delete the Design.');
-        notify(message, 'error', action);
-        throw caught instanceof Error ? caught : new Error(message);
-      }
-    },
-    [designs, loadDesign, notify, ops, refreshDesignList]
-  );
   const reportDesignCanvasError = useCallback(
     (caught: unknown, fallback: string) => {
       const { message, action } = failureNotice(caught, fallback);
@@ -722,6 +673,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
 
   return {
     designs,
+    /** The list was read once, and why its last reading failed. */
+    listed,
     selectedDesignId,
     selectedDesignIdRef,
     /** The open Design's detail, once read. */
@@ -750,9 +703,6 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
     openDesignLocation,
     restoreDesignRevision,
     duplicateDesign,
-    renameDesign,
-    archiveDesign,
-    deleteDesign,
     ...(canvas ? { showDesignCanvas, hideDesignCanvas } : {}),
     refreshDesignCanvas,
     approveExternalLink,

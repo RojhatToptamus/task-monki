@@ -1,5 +1,5 @@
 import { ATTACHMENT_PATH_OMITTED } from '../../../shared/attachments';
-import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
+import { chatWaitCauses, isTurnUnderWay, type Chat, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import { clientToolDoneLabel } from '../../../shared/clientTools';
 import type { AgentUsageSnapshotRecord, InteractionRequestRecord, RunRecord, TaskDetailSnapshot } from '../../../shared/contracts';
 import type { ConnectionBilling } from '../../../shared/connections';
@@ -78,6 +78,8 @@ export interface ChatThreadOptions {
   hostCauses?: Readonly<Record<string, ChatWaitCause>>;
   /** Another person's turns, read as one row each. */
   summaryRunIds?: readonly string[];
+  /** What the page knows that holds the next message up. */
+  blocker?: ChatBlocker;
 }
 
 export function chatOf(detail: Pick<TaskDetailSnapshot, 'chats' | 'task'>, chatId: string): Chat | undefined {
@@ -121,7 +123,7 @@ export function chatThread(detail: ChatRecords, chat: Chat, options: ChatThreadO
     messages, ...(chat.pause ? { pause: chat.pause } : {}),
     ...(active ? { turn: active.run, asks: requests.length > 0 } : {}),
     takesNextStep: options.takesNextStep,
-    ...(chat.kind === 'MAIN' && reviewed ? { blocker: { kind: 'REVIEW' as const } } : {})
+    ...(options.blocker ? { blocker: options.blocker } : chat.kind === 'MAIN' && reviewed ? { blocker: { kind: 'REVIEW' as const } } : {})
   });
   for (const [id, cause] of Object.entries(options.hostCauses ?? {})) {
     if (causes.get(id)?.kind === 'STARTING' && cause.kind === 'CAPACITY') causes.set(id, cause);
@@ -303,6 +305,7 @@ export function causeWords(cause: ChatWaitCause, nameOf: (runtimeId: string) => 
     case 'AFTER_ANSWER': return { words: 'After your answer', needsPerson: false };
     case 'NEEDS_YES': return { words: 'An agent of another chat wrote this', needsPerson: true };
     case 'REVIEW': return { words: 'After the review', needsPerson: false };
+    case 'DESIGN': return { words: cause.waitsFor === 'SETUP' ? 'When the application is set up' : 'When the preview is ready', needsPerson: cause.waitsFor === 'SETUP' };
     case 'CAPACITY': return { words: `${pluralize(cause.working, 'agent')} ${cause.working === 1 ? 'works' : 'work'} now`, needsPerson: false };
     case 'PAUSED': switch (cause.pause?.cause) {
       case 'SIGNED_OUT': return { words: `${stopped} is signed out`, needsPerson: true };

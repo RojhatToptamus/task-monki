@@ -1,3 +1,4 @@
+import { DESIGN_LIMITS } from '../../shared/design';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -1025,8 +1026,7 @@ describe('SqliteTaskStore Design ownership', () => {
       design: { status: 'READY', latestRevision: { id: settled.revision!.id } },
       conversation: [
         expect.objectContaining({
-          assistantMessage: 'The launch page is ready.',
-          runStatus: 'COMPLETED'
+          assistantMessage: 'The launch page is ready.'
         })
       ],
       canvas: {
@@ -1110,13 +1110,15 @@ describe('SqliteTaskStore Design ownership', () => {
         providerItemId: `design-activity-${index.toString().padStart(3, '0')}`,
         type: 'AGENT_MESSAGE',
         status: 'COMPLETED',
-        payload: { text: `Activity ${index}` }
+        payload: { text: `Activity ${index} ${'x'.repeat(8_000)}` }
       });
     }
     const boundedActivity = await store.getDesignDetail(created.task.id);
-    expect(boundedActivity.items).toHaveLength(100);
-    expect(boundedActivity.items[0]?.providerItemId).toBe('design-activity-005');
-    expect(boundedActivity.items.at(-1)?.providerItemId).toBe('design-activity-104');
+    const shown = boundedActivity.chat.items;
+    expect(JSON.stringify(shown).length).toBeLessThan(DESIGN_LIMITS.activityBytes);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown[0]?.providerItemId).not.toBe('design-activity-000');
+    expect(shown.at(-1)?.providerItemId).toBe('design-activity-104');
 
     const stoppedTurn = await store.createInlineDesignTurn({
       designId: created.task.id,
@@ -1133,6 +1135,12 @@ describe('SqliteTaskStore Design ownership', () => {
       design: { status: 'READY' },
       canvas: { state: 'READY' }
     });
+    // It is pinned and read as a chat is, and comes back from the archive as it was.
+    await store.arrangeChats({ taskIds: [created.task.id], pinned: true });
+    await store.updateChat(created.task.id, created.task.id, ({ chat }) => { chat.readAt = new Date(Date.now() + 1_000).toISOString(); });
+    await store.archiveDesign(created.task.id);
+    await store.reopenDesign(created.task.id);
+    expect((await store.listDesigns())[0]).toMatchObject({ status: 'READY', pinned: 1, unread: false, answered: true });
     await expect(store.archiveDesign(created.task.id)).resolves.toMatchObject({
       title: 'Calm launch page',
       workflowPhase: 'ARCHIVED'

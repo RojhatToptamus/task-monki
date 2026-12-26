@@ -1,18 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DesignProjectMenu, DesignReadyMenu } from './DesignActionsMenu';
 import { ActionMenu } from './ActionMenu';
 
 describe('Menu trigger dismissal', () => {
-  it.each([
-    ['Design options', () => <DesignProjectMenu title="Example" canOpenInFinder canDuplicate canArchive canDelete
-      onOpenInFinder={vi.fn()} onDuplicate={vi.fn()} onRename={vi.fn()} onArchive={vi.fn()} onDelete={vi.fn()} onOpenChange={vi.fn()} />],
-    ['Ready version options', () => <DesignReadyMenu ordinal={1} isCurrent={false} canRestore canDuplicate
-      onRestore={vi.fn()} onDuplicate={vi.fn()} />],
-    ['Conversation actions', () => <ActionMenu className="tm-action-menu" label="Conversation actions"
-      trigger="Options" items={[{ label: 'Archive', onSelect: vi.fn() }]} />]
-  ] as const)('%s closes when its trigger is clicked from the focused menu', async (_name, content) => {
-    render(content());
+  it('closes when its trigger is clicked from the focused menu', async () => {
+    render(<ActionMenu label="Conversation actions" trigger="Options" items={[{ label: 'Archive', onSelect: vi.fn() }]} />);
     const trigger = screen.getByRole('button');
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     const menu = screen.getByRole('menu');

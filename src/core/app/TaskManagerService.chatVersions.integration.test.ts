@@ -286,7 +286,35 @@ describe('Chats of one repository', () => {
     const run = await sendTurn(s.service, { taskId: login.task.id, text: 'Go on.' });
     const all = await s.service.listChats({});
     expect(all.map((entry) => [entry.taskId, entry.state])).toEqual([[login.task.id, 'WORKING'], [dark.task.id, 'QUIET']]);
-    expect((await s.service.listChats({ query: 'cookie' })).map((entry) => entry.taskId)).toEqual([dark.task.id]);
+    expect((await s.service.listChats({ query: 'cookie' })).map((entry) => [entry.taskId, entry.match])).toEqual([[dark.task.id, { in: 'WORDS', text: 'Dark mode with a cookie.' }]]);
+    const { branchName } = (await s.service.getTaskDetail(dark.task.id)).worktrees[0]!;
+    expect((await s.service.listChats({ query: branchName })).map((entry) => entry.match)).toEqual([{ in: 'BRANCH', text: branchName }]);
     await s.completeRun(run.id);
+  }, TIMEOUT);
+
+  it('keeps the order of pinned chats, and a chat\'s place through the archive', async () => {
+    const s = await scenario();
+    const ids: string[] = [];
+    for (const name of ['one', 'two', 'three']) ids.push((await s.worked(name, `${name}.txt`, `${name}\n`)).task.id);
+    const [one, two, three] = ids as [string, string, string];
+    const pinned = async () => (await s.service.listChats({})).filter((entry) => entry.pinned).sort((left, right) => left.pinned! - right.pinned!).map((entry) => entry.taskId);
+    await s.service.arrangeChats({ taskIds: [one, two], pinned: true });
+    await s.service.arrangeChats({ taskIds: [three], pinned: true, before: two });
+    expect(await pinned()).toEqual([one, three, two]);
+    await s.service.transitionTask({ taskId: three, toPhase: 'ARCHIVED' });
+    expect((await s.service.listChats({})).find((entry) => entry.taskId === three)?.archived).toBe(true);
+    await s.service.reopenTask({ taskId: three });
+    await s.service.arrangeChats({ taskIds: [one], pinned: false });
+    expect(await pinned()).toEqual([three, two]);
+  }, TIMEOUT);
+
+  it('marks a chat that the person read as unread again', async () => {
+    const s = await scenario();
+    const { task } = await s.worked('Dark mode.', 'dark.txt', 'dark\n');
+    const unread = async () => (await s.service.listChats({}))[0]!.unread;
+    await s.service.updateChat({ taskId: task.id, read: true });
+    expect(await unread()).toBe(false);
+    await s.service.updateChat({ taskId: task.id, read: false });
+    expect(await unread()).toBe(true);
   }, TIMEOUT);
 });

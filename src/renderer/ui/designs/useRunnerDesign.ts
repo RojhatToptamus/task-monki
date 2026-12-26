@@ -20,7 +20,7 @@ export type RunnerDesignParts = Pick<DesignsWorkspaceProps,
   'project' | 'draft' | 'loading' | 'error' | 'onRetryLoad' | 'onLoadEarlier' | 'onReadAttachment' | 'onReadDesignDraftAttachment'
   | 'onSubmitRefinement' | 'onStageAttachmentBatch' | 'onDiscardAttachmentDraft' | 'onAddReferences' | 'onRemoveReference'
   | 'onImportReferenceAsset' | 'onStopTurn' | 'onSaveDraft' | 'onDeleteDraft' | 'onRespondToInteraction' | 'onRestartCanvas'
-  | 'onSelectRevision' | 'onRestoreRevision' | 'onDuplicateDesign' | 'onRenameDesign' | 'onArchiveDesign' | 'onUpdateProject'>;
+  | 'onSelectRevision' | 'onRestoreRevision' | 'onDuplicateDesign' | 'onUpdateProject'>;
 
 /**
  * A runner's Design read and acted on through its runner's client at the hub, as This
@@ -160,11 +160,9 @@ export function useRunnerDesign(input: {
       if (copy) onDuplicated(copy);
     },
     ...(rights.drives ? {
-      onRenameDesign: (_design: string, title: string) => step(() => remote.renameDesign({ designId, title }), 'Could not rename the Design.'),
       // Its setup, the driver's: the application to design and Start Design, read again after each step.
       onUpdateProject: (detail: DesignDetailSnapshot) => setHeld((current) => (current.designId === designId ? { ...current, detail } : current))
-    } : {}),
-    onArchiveDesign: () => step(() => remote.archiveDesign({ designId }), 'Could not archive the Design.', 'Design archived.')
+    } : {})
   };
   return parts;
 }

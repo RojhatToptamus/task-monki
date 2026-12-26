@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import type { DesignDetailSnapshot } from '../../../shared/contracts';
+import type { ConversationRecords, DesignDetailSnapshot } from '../../../shared/contracts';
 import type { HostClient } from '../../api/hostClient';
-import type { ChatRecords } from '../../model/chat/chatThread';
+import { designChatRecords } from '../../model/designs';
 import type { PreviewAgentChat } from '../preview/PreviewAgentProps';
 import type { useTaskDraftStore } from '../useTaskDraftStore';
 import type { ChatHost } from './chatHost';
@@ -16,7 +16,7 @@ export function useDesignPreviewChat(input: {
   refresh(): Promise<unknown>;
 }): PreviewAgentChat | undefined {
   const { client, detail } = input;
-  const records = useMemo(() => (detail ? recordsOf(detail) : undefined), [detail]);
+  const records = useMemo(() => (detail ? designChatRecords(detail, detail.previewAgent ?? NO_CHAT) : undefined), [detail]);
   const drafts = useChatDrafts(detail?.task.id ?? '', records, input.drafts);
   const host = useStableChatHost(records ? localChatHost({
     client, taskId: records.task.id, detail: records, drafts, agents: input.agents, refresh: input.refresh,
@@ -25,11 +25,4 @@ export function useDesignPreviewChat(input: {
   return useMemo(() => (host && records ? { host, detail: records } : undefined), [host, records]);
 }
 
-function recordsOf(detail: DesignDetailSnapshot): ChatRecords {
-  const agent = detail.previewAgent;
-  return {
-    task: detail.task, chats: agent?.chats ?? [], chatMessages: agent?.messages ?? [], chatDrafts: {}, runs: agent?.runs ?? [],
-    agentItems: agent?.items ?? [], agentPlanRevisions: agent?.plans ?? [], agentSessions: agent?.sessions ?? [], interactionRequests: agent?.interactions ?? [],
-    attachments: detail.attachments ?? [], worktrees: detail.currentWorktree ? [detail.currentWorktree] : [], events: []
-  };
-}
+const NO_CHAT: ConversationRecords = { runs: [], items: [], chats: [], messages: [], interactions: [], sessions: [], plans: [] };

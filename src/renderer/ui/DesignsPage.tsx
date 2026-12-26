@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { DesignListItem } from '../../shared/design';
 import type { HostClient } from '../api/hostClient';
 import type { DesignFrames } from '../api/platform/platform';
+import { designRow, keepRows, type ChatRow, type ListStep } from '../model/chat/chatList';
+import { sortedDesignProjects } from '../model/designs';
 import { listedDesigns, runnerDesignRights, type RunnerDesignRights } from '../model/runnerDesigns';
 import { runnerPresence, strandedExit } from '../model/team';
 import { teamLabel } from '../model/teamAdmin';
 import { ConfirmDialog } from './ConfirmDialog';
-import { focusedWorkspaceHistoryCollapsed, focusedWorkspaceUsesCompactHistory, persistFocusedWorkspaceHistoryCollapsed } from '../model/workspaceLayout';
+import { useListFrame, type BarSlots } from './chat/listFrame';
+import type { ListWords } from './chat/useListSteps';
 import { DesignExternalLinkModal } from './AppOverlays';
 import type { DesignFrameSource } from './DesignFrame';
 import { DesignsWorkspace, type DesignsWorkspaceProps } from './DesignsWorkspace';
@@ -20,9 +24,30 @@ import { failureMessage } from './ErrorDetail';
 
 /** This computer's Designs as its workspace serves them: the workspace's props, and its host. */
 export interface LocalDesigns {
-  workspace: DesignsWorkspaceProps;
+  workspace: Omit<DesignsWorkspaceProps, keyof Framed>;
   host: HostClient;
+  list: {
+    designs: readonly DesignListItem[];
+    /** The list was read once. */
+    read: boolean;
+    error?: string;
+    repositoryName(id: string): string | undefined;
+    open(designId: string): void;
+    find(): void;
+    refresh(): Promise<unknown>;
+  };
 }
+
+/** What the page around the workspace knows: the list beside it, and whether New Design stands. */
+type Framed = Pick<DesignsWorkspaceProps, 'bar' | 'creating' | 'onCreating' | 'hasDesigns'>;
+
+const WORDS: ListWords = {
+  One: 'Design', one: 'Design', many: 'Designs',
+  deleting: (rows) => `${rows.length === 1 ? 'Its' : 'Their'} messages, versions and references are deleted. What a repository holds of ${rows.length === 1 ? 'it' : 'them'} stays. This cannot be undone.`
+};
+
+/** Directory entries carry no time of their own, and their runner takes only these steps from the list. */
+const DRIVER_STEPS: readonly ListStep[] = ['rename', 'archive', 'restore'];
 
 /** A link a runner's Design asked to open from its frame. */
 type LinkRequest = { designId: string; host: string; url: string };
@@ -33,7 +58,7 @@ type LinkRequest = { designId: string; host: string; url: string };
  * acted on through that runner's client at the hub, by the person's rights, its preview in a
  * sandboxed frame on its preview origin.
  */
-export function DesignsPage({ thisComputer, local, session, frames, openLink, covered, fallbackFocusRef }: {
+export function DesignsPage({ thisComputer, local, session, frames, openLink, covered, slots, fallbackFocusRef }: {
   /** The page has This computer, whose Designs (`local`) come once its workspace is ready. */
   thisComputer: boolean;
   local?: LocalDesigns;
@@ -41,32 +66,18 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
   frames?: DesignFrames;
   openLink(url: string): void;
   covered: boolean;
+  slots: BarSlots;
   fallbackFocusRef: RefObject<HTMLElement | null>;
 }) {
   const [runnerDesignId, setRunnerDesignId] = useState<string | undefined>(() => frames?.designId);
-  // Without This computer's workspace, which keeps it, the page keeps the history's state as that workspace does.
-  const [historyCollapsed, setHistoryCollapsed] = useState(() =>
-    focusedWorkspaceHistoryCollapsed('designs') || focusedWorkspaceUsesCompactHistory(window.innerWidth));
-  const ownHistory = !local;
-  useEffect(() => {
-    if (!ownHistory) return undefined;
-    let compact = focusedWorkspaceUsesCompactHistory(window.innerWidth);
-    const resized = () => {
-      const next = focusedWorkspaceUsesCompactHistory(window.innerWidth);
-      if (next === compact) return;
-      compact = next;
-      setHistoryCollapsed(next || focusedWorkspaceHistoryCollapsed('designs'));
-    };
-    window.addEventListener('resize', resized);
-    return () => window.removeEventListener('resize', resized);
-  }, [ownHistory]);
+  const [creating, setCreating] = useState(false);
   const [link, setLink] = useState<LinkRequest>();
   // A Design being made, or refused, is never shown in place of the New Design form that sent it,
   // though the directory lists the place the hub reserved for it a moment.
   const [attempted, setAttempted] = useState<string>();
   const directory = session?.tasks;
   const designs = useMemo(
-    () => listedDesigns({ ...(local ? { localHostId: local.host.facts.hostId, local: local.workspace.designs } : {}), ...(directory ? { directory } : {}) }),
+    () => listedDesigns({ ...(local ? { localHostId: local.host.facts.hostId, local: local.list.designs } : {}), ...(directory ? { directory } : {}) }),
     [directory, local]
   );
   const entry = runnerDesignId ? directory?.find((task) => task.taskId === runnerDesignId && task.kind === 'DESIGN') : undefined;
@@ -87,11 +98,12 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
     else setRunnerDesignId(designId);
   };
   const select = (designId: string) => {
+    setCreating(false);
     const listed = designs.find((design) => design.id === designId);
     if (!listed) return;
     if (local && listed.hostId === local.host.facts.hostId) {
       setRunnerDesignId(undefined);
-      local.workspace.onSelectDesign(designId);
+      local.list.open(designId);
       return;
     }
     openRunnerDesign(designId);
@@ -105,23 +117,13 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
     onLink: (frameLink) => setLink({ designId: shownRunnerId, ...frameLink })
   } : undefined), [client, frames, shownRunnerId]);
 
-  const history = local ? {
-    historyCollapsed: local.workspace.historyCollapsed ?? false,
-    onHistoryCollapsedChange: local.workspace.onHistoryCollapsedChange
-  } : {
-    historyCollapsed,
-    onHistoryCollapsedChange: (collapsed: boolean) => {
-      setHistoryCollapsed(collapsed);
-      persistFocusedWorkspaceHistoryCollapsed('designs', collapsed);
-    }
-  };
   const runners = session?.runners ?? [];
   // The teams the person may create a Design in, whose repositories New Design lists.
-  const creating = new Map((session?.member?.memberships ?? []).filter((membership) => membership.canDrive && membership.repositoryRead)
+  const teams = new Map((session?.member?.memberships ?? []).filter((membership) => membership.canDrive && membership.repositoryRead)
     .map((membership) => [membership.organizationId, teamLabel(membership)]));
   // A runner's New Design: the teams' runners where the person may create, which New Design offers as places.
-  const runnerDesigns: RunnerDesignPlaces | undefined = session && runners.some((runner) => creating.has(runner.organizationId)) ? {
-    client: session.client, teams: creating, runners,
+  const runnerDesigns: RunnerDesignPlaces | undefined = session && runners.some((runner) => teams.has(runner.organizationId)) ? {
+    client: session.client, teams, runners,
     onCreate: async (created) => {
       setAttempted(created.designId);
       await session.host(created.hostId).remote.createDesign({
@@ -133,11 +135,54 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
     }
   } : undefined;
   const occluded = covered || Boolean(link);
-  const shared = {
-    ...history,
-    designs,
-    canvasOccluded: occluded,
-    onSelectDesign: select,
+  const offersNew = Boolean(runnerDesigns || local?.workspace.onCreateDesign);
+  const shownId = shownRunnerId ?? local?.workspace.project?.design.id ?? local?.workspace.selectedDesignId;
+  const member = session?.member;
+  const kept = useRef<ChatRow[]>([]);
+  const rows = useMemo(() => (local && !local.list.read ? undefined : kept.current = keepRows(kept.current, sortedDesignProjects(designs).map((design): ChatRow => {
+    if (design.runnerName === undefined) return designRow(design, design.repositoryId && local?.list.repositoryName(design.repositoryId));
+    const row = designRow(design, undefined);
+    const on = directory?.find((task) => task.taskId === design.id);
+    return {
+      ...row, steps: on && !design.stranded && runnerDesignRights(on, member).drives ? DRIVER_STEPS : [],
+      ...(design.stranded ? { note: { text: design.stranded.label, tone: 'blocked' as const } } : row.state === 'QUIET' && !row.archived ? { note: { text: design.runnerName } } : {})
+    };
+  }))), [designs, directory, local, member]);
+  /** Where a step on a Design goes: to This computer's host, or through the hub to its runner's. */
+  const on = <T,>(designId: string, here: (ops: HostClient['ops']) => Promise<T>, there: (remote: HubHostClient['remote']) => Promise<T>): Promise<T> => {
+    const listed = designs.find((design) => design.id === designId);
+    if (local && (!listed || listed.hostId === local.host.facts.hostId)) return here(local.host.ops);
+    if (!session || !listed) return Promise.reject(new Error('The Design is not in the list any more.'));
+    return there(session.host(listed.hostId).remote);
+  };
+  const notHere = () => Promise.reject(new Error('Its computer does not take this step from here.'));
+  const list = useListFrame({
+    place: 'designs', rows, ...(local?.list.error ? { error: local.list.error } : {}), words: WORDS, open: creating ? undefined : shownId, slots,
+    host: {
+      open: (designId) => { if (designId) select(designId); else setCreating(true); },
+      ...(offersNew ? { begin: () => setCreating(true) } : {}),
+      ...(local ? { find: local.list.find } : {}),
+      rename: (designId, title) => on<unknown>(designId, (ops) => ops.renameDesign({ designId, title }), (remote) => remote.renameDesign({ designId, title })),
+      pin: (taskIds, pinned, before) => local?.host.ops.arrangeChats({ taskIds: [...taskIds], pinned, ...(before ? { before } : {}) }) ?? notHere(),
+      mark: (taskId, read) => local?.host.ops.updateChat({ taskId, read }) ?? notHere(),
+      archive: (designId) => on<unknown>(designId, (ops) => ops.archiveDesign({ designId }), (remote) => remote.archiveDesign({ designId })),
+      restore: (designId) => on<unknown>(designId, (ops) => ops.reopenDesign({ designId }), (remote) => remote.reopenDesign({ designId })),
+      // A Design of its own keeps nothing.
+      remove: (designId, worktree) => on<unknown>(designId, (ops) => ops.deleteTask({ taskId: designId, removeWorktree: worktree || !designs.find((design) => design.id === designId)?.repositoryId }), notHere),
+      search: async (query) => {
+        const words = query.toLocaleLowerCase();
+        const named = designs.filter((design) => design.title.toLocaleLowerCase().includes(words)).map((design) => design.id);
+        return [...named, ...(local ? (await local.host.ops.listDesigns({ query })).map((design) => design.id) : [])];
+      },
+      refresh: () => Promise.all([local?.list.refresh(), session?.reload()])
+    }
+  });
+  const shared: SharedWorkspace = {
+    bar: list.bar,
+    creating,
+    onCreating: setCreating,
+    hasDesigns: designs.length > 0,
+    canvasOccluded: occluded || list.covers,
     ...(runnerDesigns ? { runnerDesigns } : {})
   };
 
@@ -175,13 +220,14 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
     />
   ) : local ? (
     <HostContext.Provider value={local.host}>
-      <DesignsWorkspace {...local.workspace} {...shared} canvasOccluded={occluded || Boolean(local.workspace.canvasOccluded)} />
+      <DesignsWorkspace {...local.workspace} {...shared} canvasOccluded={shared.canvasOccluded || Boolean(local.workspace.canvasOccluded)} />
     </HostContext.Provider>
   ) : (
     <DesignsWorkspace {...UNSELECTED} {...shared} models={[]} runtimes={[]} desktopCanvasAvailable={false} />
   );
   return (
     <>
+      {list.list}
       {workspace}
       <Presence>{deleting && stranded && exit === 'DELETE' ? (
         <ConfirmDialog title="Delete Design?" body="It is deleted from your team now." confirmLabel="Delete Design"
@@ -205,7 +251,7 @@ export function DesignsPage({ thisComputer, local, session, frames, openLink, co
   );
 }
 
-type SharedWorkspace = Pick<DesignsWorkspaceProps, 'designs' | 'historyCollapsed' | 'onHistoryCollapsedChange' | 'canvasOccluded' | 'onSelectDesign' | 'runnerDesigns'>;
+type SharedWorkspace = Framed & Pick<DesignsWorkspaceProps, 'canvasOccluded' | 'runnerDesigns'>;
 
 /** One runner's Design, read through its runner's client, in the Designs workspace. */
 function RunnerDesign({ host, designId, rights, onTakeWheel, online, frame, shared, onDuplicated }: {
@@ -273,6 +319,5 @@ const UNSELECTED: RunnerDesignParts & Pick<DesignsWorkspaceProps, 'onRefreshCanv
   onSelectRevision: unselected,
   onRestoreRevision: unselected,
   onDuplicateDesign: unselected,
-  onArchiveDesign: unselected,
   onRefreshCanvas: unselected
 };

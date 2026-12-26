@@ -41,7 +41,7 @@ const owners = [
   { pattern: /@radix-ui\/react-popover/g, owner: 'Picker.tsx', message: 'a panel of its own; use Picker' },
   { pattern: /role="switch"/g, owner: 'Switch.tsx', message: 'a switch of its own; use Switch' }
 ];
-const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'segmented__btn']);
+const BUTTONS = new Set(['primary-button', 'outline-button', 'danger-button', 'ghost-button', 'link-button', 'button--sm', 'tm-iconbtn', 'tm-iconbtn--sm', 'tm-iconbtn--panel', 'segmented__btn']);
 const BUTTON_CLASS = /(?<![\w-])[a-z][\w-]*?(?:btn|button)(?:--[\w-]+)?(?![\w-])/g;
 const ratchets = {
   'native-title-on-button': { pattern: /<button\b[^>]*\btitle=/g, message: 'native title on a button; name it with Tooltip and state a disabled reason beside the actions (DESIGN.md §4, §10)' }

@@ -40,13 +40,7 @@ import { agentOffReason } from '../../model/runtimeReadiness';
 import { createTaskDataReadCoordinator, type TaskDataReadCoordinator } from '../../model/taskDataReadCoordinator';
 import type { AppView, LocalView } from '../../model/taskView';
 import { createUpdateRefreshScheduler, taskDataRefreshPlan, type UpdateRefreshScheduler } from '../../model/updateRefreshScheduler';
-import {
-  focusedWorkspaceHistoryCollapsed,
-  focusedWorkspaceUsesCompactHistory,
-  persistFocusedWorkspaceHistoryCollapsed
-} from '../../model/workspaceLayout';
 import { DesignExternalLinkModal, RepositoryDisconnectModal, type NotificationTone } from '../AppOverlays';
-import type { DesignsWorkspaceProps } from '../DesignsWorkspace';
 import type { LocalDesigns } from '../DesignsPage';
 import { engineView, useEngineStatus, type EngineView } from '../EngineStatus';
 import { localNewTaskWait } from '../../model/localEngine';
@@ -59,6 +53,7 @@ import { draftChat, localChatAgents } from '../chat/chatHostBinding';
 import { useDesignPreviewChat } from '../chat/useDesignPreviewChat';
 import { ChatJump } from '../chat/ChatJump';
 import { ChatsPage, type ChatsPlace } from '../chat/ChatsPage';
+import type { BarSlots } from '../chat/listFrame';
 import { useChatNotices } from '../chat/useChatNotices';
 import { previewProposalActions, usePreviewProposal } from '../usePreviewProposal';
 import { PreviewsPage, type PreviewsPageState } from '../PreviewsPage';
@@ -152,7 +147,7 @@ export interface LocalParts {
   rail: { showDesigns(): void };
   railNotice: ReactNode;
   /** The page of one of its own views but Designs, which the app's own page shows. */
-  page(view: Exclude<LocalView, 'designs'>, frame?: { titlebarSlot?: HTMLElement | null }): ReactNode;
+  page(view: Exclude<LocalView, 'designs'>, slots?: BarSlots): ReactNode;
   /** Finds a chat, and begins a new one. */
   chats: { find(): void; begin(): void };
   /** Its Designs, once its workspace has loaded, which the Designs page lists beside runners'. */
@@ -229,9 +224,6 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const [runtimeCatalog, setRuntimeCatalog] = useState<AgentRuntimeCatalog>();
   const [previewsPageState, setPreviewsPageState] = useState<PreviewsPageState>({ query: '', filter: 'all' });
   const previewsScrollPosition = useRef(0);
-  const [designHistoryCollapsed, setDesignHistoryCollapsed] = useState(() =>
-    focusedWorkspaceHistoryCollapsed('designs') || focusedWorkspaceUsesCompactHistory(window.innerWidth));
-  const focusedHistoryCompactRef = useRef(focusedWorkspaceUsesCompactHistory(window.innerWidth));
   const saveAgentDraftText = useCallback((key: string, text: string) => ops.updateChat({ ...draftChat(key), draft: text }), [ops]);
   const saveReviewDraft = useCallback((taskId: string, draft: TaskReviewDraft) => ops.saveTaskReviewDraft({ taskId, draft }), [ops]);
   // A draft is written once the person pauses, not on every keystroke; sending writes it first.
@@ -302,20 +294,6 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   const checkForSoftwareUpdates = useCallback(() => softwareUpdate((window) => window.checkForSoftwareUpdates(), 'Could not check for updates.'), [softwareUpdate]);
   const downloadSoftwareUpdate = useCallback(() => softwareUpdate((window) => window.downloadSoftwareUpdate(), 'Could not download the update.'), [softwareUpdate]);
   const installSoftwareUpdate = useCallback(() => softwareUpdate((window) => window.installSoftwareUpdate(), 'Could not install the update.'), [softwareUpdate]);
-  useEffect(() => {
-    const handleFocusedHistoryResize = () => {
-      const compact = focusedWorkspaceUsesCompactHistory(window.innerWidth);
-      if (compact === focusedHistoryCompactRef.current) return;
-      focusedHistoryCompactRef.current = compact;
-      if (compact) {
-        setDesignHistoryCollapsed(true);
-        return;
-      }
-      setDesignHistoryCollapsed(focusedWorkspaceHistoryCollapsed('designs'));
-    };
-    window.addEventListener('resize', handleFocusedHistoryResize);
-    return () => window.removeEventListener('resize', handleFocusedHistoryResize);
-  }, []);
   // Recheck's reads: a failure goes back to the Recheck that asked.
   const refreshExternalToolStatus = useCallback(async () => {
     setExternalToolStatus(await ops.getExternalToolStatus());
@@ -763,17 +741,11 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
   };
 
   // This computer's Designs, which the Designs page lists beside runners'.
-  const designsWorkspace: DesignsWorkspaceProps = {
+  const designsWorkspace: LocalDesigns['workspace'] = {
     onUpdateProject: (detail) => designs.applyDesignActionDetail(detail, false),
     repositories: snapshot.repositories,
     onInspectRepository: (repositoryId) => ops.inspectDesignRepository({ repositoryId }),
     agentProfiles: appSettings.agentProfiles,
-    historyCollapsed: designHistoryCollapsed,
-    onHistoryCollapsedChange: (collapsed) => {
-        setDesignHistoryCollapsed(collapsed);
-        persistFocusedWorkspaceHistoryCollapsed('designs', collapsed);
-      },
-    designs: designs.designs,
     selectedDesignId: designs.selectedDesignId,
     project: designs.detail,
     ...(designPreviewChat ? { previewAgent: designPreviewChat } : {}),
@@ -785,10 +757,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     loading: designs.loading,
     error: designs.error,
     desktopCanvasAvailable: Boolean(canvas),
-    canvasOccluded: modalOpen,
-    onSelectDesign: (designId) => {
-        void designs.loadDesign(designId, { select: true, showLoading: true });
-      },
+    canvasOccluded: modalOpen || findingChat,
     onCreateDesign: designs.createDesign,
     onSubmitRefinement: designs.submitDesignRefinement,
     onStageAttachmentBatch: ops.stageTaskAttachmentBatch,
@@ -815,9 +784,11 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     onOpenDesignLocation: designs.openDesignLocation,
     onRestoreRevision: designs.restoreDesignRevision,
     onDuplicateDesign: designs.duplicateDesign,
-    onRenameDesign: designs.renameDesign,
-    onArchiveDesign: designs.archiveDesign,
-    onDeleteDesign: designs.deleteDesign,
+    onReadTurnDiff: async (designId, runId) => (await ops.readTurnDiff({ taskId: designId, runId })).diff,
+    onSeen: async (designId) => {
+      await ops.updateChat({ taskId: designId, read: true });
+      await designs.refreshDesignList();
+    },
     onShowCanvas: designs.showDesignCanvas,
     onHideCanvas: designs.hideDesignCanvas,
     onRetryLoad: designs.retryLoad
@@ -868,9 +839,9 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
       <ProgramDownloadNotices store={downloadsStore(host)} runtimes={runtimeCatalog?.runtimes ?? []} />
       <SoftwareUpdateNotice state={softwareUpdateState} onDownload={() => void downloadSoftwareUpdate()} onInstall={() => void installSoftwareUpdate()} />
     </>,
-    page: (view, frame) => (view === 'chats' ? (
+    page: (view, slots = {}) => (view === 'chats' ? (
       <ChatsPage client={host} repositories={snapshot.repositories} agents={designAgents} defaultSettings={defaultTaskSettings} place={chatsPlace} onPlace={setChatsPlace}
-          onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={() => setFindingChat(true)} titlebarSlot={frame?.titlebarSlot} fallbackFocus={nav.root}
+          onOpenTask={(taskId) => nav.showTask(taskId, { tab: 'agent' })} onFind={() => setFindingChat(true)} slots={slots} fallbackFocus={nav.root}
           onEffect={async (effect) => {
             if (effect.kind === 'changed') await refresh();
             else if (effect.kind === 'closed') setChatsPlace({});
@@ -883,7 +854,19 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
         nav.showView('chats');
       }
     },
-    designs: { workspace: designsWorkspace, host },
+    designs: {
+      workspace: designsWorkspace,
+      host,
+      list: {
+        designs: designs.designs,
+        read: designs.listed.done,
+        ...(designs.listed.error ? { error: designs.listed.error } : {}),
+        repositoryName: (id) => snapshot.repositories.find((repository) => repository.id === id)?.name,
+        open: (designId) => void designs.loadDesign(designId, { select: true, showLoading: true }),
+        find: () => setFindingChat(true),
+        refresh: designs.refreshDesignList
+      }
+    },
     column: {
       host,
       repositories: snapshot.repositories,
@@ -975,8 +958,13 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     overlays: (
       <>
         <Presence>{findingChat ? (
-          <ChatJump client={host} onClose={() => setFindingChat(false)} onChoose={(taskId) => {
-            setChatsPlace({ taskId });
+          <ChatJump client={host} repositories={snapshot.repositories} designsFirst={nav.now().view === 'designs'} onClose={() => setFindingChat(false)} onChoose={(id, kind) => {
+            if (kind === 'DESIGN') {
+              nav.showView('designs');
+              void designs.loadDesign(id, { select: true, showLoading: true });
+              return;
+            }
+            setChatsPlace({ taskId: id });
             nav.showView('chats');
           }} />
         ) : null}</Presence>

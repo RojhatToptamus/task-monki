@@ -57,7 +57,6 @@
   --w-message: min(80%, 560px);
   /* A chat: its reading column, the list of chats, and the side chat beside it. */
   --w-read: 640px;
-  --w-chats: 248px;
   /* A person's words stand on this ground: a step from the sheet in both modes. */
   --bubble: var(--field);
   --w-bone-short: 6em;
@@ -326,12 +325,11 @@ summary,
   .danger-button,
   .ghost-button,
   .tm-iconbtn,
-  .tm-listrail__new,
   .task-attachment__remove,
   .tm-preview-follow,
   .tm-rail__item,
   .tm-settings__nav-item,
-  .tm-listrail__item,
+  .tm-review__feedback,
   .tm-review__index-file,
   .tm-review__index-fold,
   .tm-card__hit,

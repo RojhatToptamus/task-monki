@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from '../Icon';
-import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
+import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
 import { agentName, chosenSettings } from '../../model/chat/chatAgents';
@@ -11,7 +11,7 @@ import { useLiveOutput } from '../liveOutputContext';
 import type { EarlierTurns } from '../useHostTask';
 import type { ChatHost, ChatWriting, GoingBack } from './chatHost';
 import { ChatFind } from './ChatFind';
-import { ChatField, type ChatFieldHandle, type FieldMessage } from './ChatField';
+import { ChatField, PREVIEW_LIMITS, type ChatFieldHandle, type ChatFieldProps, type FieldMessage } from './ChatField';
 import { ChatContext, type ChatViewContext } from './chatContext';
 import { AsideNote, ChatTurnView, PersonMessage } from './ChatTurnView';
 import { ChatTray, ConflictNotices, GoingBackStrip, KeptMessages } from './ChatTray';
@@ -69,6 +69,12 @@ export interface ChatViewProps {
   /** Changes when something elsewhere wants the field. */
   focusToken?: number;
   answerStep?(answer: string): ReactNode;
+  /** What a turn came to, at the end of its last row. */
+  turnMark?: ChatViewContext['turnMark'];
+  /** What the page knows that holds the next message up. */
+  blocker?: ChatBlocker;
+  /** What the place of the chat changes at its field. */
+  field?: Partial<Pick<ChatFieldProps, 'label' | 'placeholder' | 'away' | 'working' | 'choosesWhen' | 'onAdd' | 'top' | 'fileModel'>>;
   handle?: { current: ChatViewHandle | null };
   /** Whether the chat is on the screen, so what arrives counts as seen. */
   seen?: boolean;
@@ -121,9 +127,11 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
 
   const [hostCauses, setHostCauses] = useState<Record<string, ChatWaitCause>>();
   const known = useRef<KnownTurns>(new Map());
+  // One that says the same is the same, however often the page is drawn.
+  const blockerKey = JSON.stringify(props.blocker);
   const thread = useMemo(() => chatThread(detail, chat, {
-    live, takesNextStep, known: known.current, ...(hostCauses ? { hostCauses } : {}), ...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})
-  }), [detail, chat, live, takesNextStep, hostCauses, props.summaryRunIds]);
+    live, takesNextStep, known: known.current, ...(blockerKey ? { blocker: JSON.parse(blockerKey) as ChatBlocker } : {}), ...(hostCauses ? { hostCauses } : {}), ...(props.summaryRunIds ? { summaryRunIds: props.summaryRunIds } : {})
+  }), [detail, chat, live, takesNextStep, hostCauses, props.summaryRunIds, blockerKey]);
   const starts = thread.blocks.some((block) => block.kind === 'message' && block.starting) || thread.waiting.some(({ cause }) => cause.kind === 'CAPACITY');
   useEffect(() => {
     // Only the host sees that the agents of other tasks hold every place.
@@ -159,8 +167,12 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const ended = thread.turn?.run.endedAt;
   const { seen } = props;
   const visible = useSyncExternalStore(onVisibility, () => !document.hidden, () => true);
+  // Told once for each end, so a chat that the person marks as unread stays so while it is open.
+  const told = useRef<string>(undefined);
   useEffect(() => {
-    if (!seen || !visible || !ended || (chat.readAt && chat.readAt >= ended)) return;
+    if (!seen || !visible || !ended || told.current === ended) return;
+    told.current = ended;
+    if (chat.readAt && chat.readAt >= ended) return;
     void host.update({ chatId, read: true }).catch(() => undefined);
   }, [seen, visible, ended, chat.readAt, chatId, host]);
 
@@ -226,8 +238,8 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   const context = useMemo<ChatViewContext>(() => ({
     host, chatId, side: !main, agentName: nameOf, attachments: detail.attachments, time, hold,
     ...(main && writing ? { onEditFrom: editFrom } : {}), ...(main && task.kind === 'NORMAL' && writing?.versions?.branch ? { onBranch: writing.versions.branch } : {}), ...(writing ? { onEdit: edit, ...(quiet ? { onContinue: continueWork } : {}), ...(picksAgent ? { onChooseAgent: chooseAgent } : {}) } : {}),
-    ...(props.answerStep ? { answerStep: props.answerStep } : {})
-  }), [host, chatId, nameOf, detail.attachments, time, hold, main, task.kind, writing, editFrom, edit, quiet, continueWork, picksAgent, chooseAgent, props.answerStep]);
+    ...(props.answerStep ? { answerStep: props.answerStep } : {}), ...(props.turnMark ? { turnMark: props.turnMark } : {})
+  }), [host, chatId, nameOf, detail.attachments, time, hold, main, task.kind, writing, editFrom, edit, quiet, continueWork, picksAgent, chooseAgent, props.answerStep, props.turnMark]);
 
   const send = async (written: FieldMessage) => {
     if (!writing) return;
@@ -365,15 +377,16 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
                 {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
                 {writing ? (
                   <ChatField key={fieldKey} ref={field} host={fieldHost} {...(revision ? { apart: true } : {})} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
-                    placeholder={question ? 'Or write your own answer' : main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat'}
                     settings={settings} {...(fills !== undefined ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
                     {...(detail.chatDrafts[chatId] && !revision ? { draftFiles: detail.chatDrafts[chatId] } : {})}
                     working={thread.working} choosesWhen={thread.working && !revision && thread.requests.length === 0} agent={agent}
                     withAccess={main && task.kind !== 'TALK' && !host.operated} withEffort={main} picksAgent={picksAgent}
-                    {...(chat.kind === 'PREVIEW' ? { agentsFor: 'PREVIEW_AGENT' as const } : {})}
+                    {...(chat.kind === 'PREVIEW' ? { limits: PREVIEW_LIMITS } : {})}
                     {...(props.before ? { before: props.before } : {})}
                     {...(revision ? { after: <button type="button" className="ghost-button button--sm" onClick={leave}>Cancel</button> } : {})}
                     {...(lastWords ? { lastWords } : {})}
+                    {...props.field}
+                    placeholder={question ? 'Or write your own answer' : props.field?.placeholder ?? (main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat')}
                     onSend={send} onStop={stop}
                     onOwnCommand={(name) => { if (name === 'clear') act(host.update({ chatId, fresh: true })); }} />
                 ) : props.foot ?? null}

@@ -27,7 +27,7 @@ export interface FieldMessage {
 }
 
 /** Not every agent can do the Preview's work. */
-const PREVIEW_LIMITS: ModelLimits = {
+export const PREVIEW_LIMITS: ModelLimits = {
   agent: (runtime) => {
     const support = projectAgentExecutionSupport(runtime.preflight.capabilities, 'PREVIEW_AGENT');
     return support.supported ? undefined : support.reason;
@@ -43,11 +43,7 @@ export interface ChatFieldHandle {
   openModels(): void;
 }
 
-/**
- * Where a person writes. It takes words in every state: what the agent does now decides only when
- * they go out, which the button's menu says. Its button is an arrow, or a square that stops the agent.
- */
-export const ChatField = forwardRef<ChatFieldHandle, {
+export interface ChatFieldProps {
   host: ChatHost;
   chatId: string;
   /** Why nothing can be sent now. */
@@ -58,8 +54,8 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   onSettings(settings: AgentExecutionSettings): void;
   /** False where the host answers with its own choice of agent. */
   picksAgent?: boolean;
-  /** What the agent is for, where not every agent can do it. */
-  agentsFor?: 'PREVIEW_AGENT';
+  /** Which agents and models can do what this chat is for, where not every one can. */
+  limits?: ModelLimits;
   draftFiles?: AttachmentDraftSnapshot;
   /** Its words and files belong to an old message that is changed, not to the chat's draft. */
   apart?: boolean;
@@ -88,7 +84,13 @@ export const ChatField = forwardRef<ChatFieldHandle, {
   onStop(): void;
   /** A command of the app's own, such as /clear. */
   onOwnCommand?(name: string): void;
-}>(function ChatField(props, ref) {
+}
+
+/**
+ * Where a person writes. It takes words in every state: what the agent does now decides only when
+ * they go out, which the button's menu says. Its button is an arrow, or a square that stops the agent.
+ */
+export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function ChatField(props, ref) {
   const { host, chatId, settings } = props;
   const draft = host.draft(chatId);
   const text = draft.text;
@@ -193,7 +195,6 @@ export const ChatField = forwardRef<ChatFieldHandle, {
     { id: 'after', label: afterTurn, shortcut: SUBMIT_SHORTCUT, onSelect: () => send({ delivery: 'AFTER_TURN' }) },
     { id: 'stop', label: 'Stop and send', onSelect: () => send({ stopFirst: true }) }
   ];
-  const limits = props.agentsFor ? PREVIEW_LIMITS : undefined;
   const problem = error ?? files.overflowError ?? files.modelError ?? files.draftError ?? draft.error;
   return (
     <div className="tm-chat-field" data-dragging={files.isDragging || undefined}
@@ -220,7 +221,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
       {props.top}
       {hasFiles ? (
         <ul className="task-attachments" aria-label="Files of this message">
-          {files.items.map((item) => <AttachmentChip key={item.clientId} item={item} disabled={files.removeBlocked} onRemove={() => void files.remove(item.clientId)} />)}
+          {files.items.map((item) => <AttachmentChip key={item.clientId} item={item} disabled={files.removeBlocked} onRemove={() => void files.remove(item.clientId)} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
         </ul>
       ) : null}
       <textarea ref={area} rows={1} autoFocus={props.autoFocus} value={text} aria-label={props.label} placeholder={props.placeholder} spellCheck maxLength={CHAT_MESSAGE_MAX_LENGTH}
@@ -263,7 +264,7 @@ export const ChatField = forwardRef<ChatFieldHandle, {
           </Tooltip>
         </> : null}
         {props.before}
-        {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(limits ? { limits } : {})}
+        {host.agents && props.picksAgent !== false ? <ModelMenu agents={host.agents} value={settings} open={models} onOpenChange={setModels} {...(props.limits ? { limits: props.limits } : {})}
           onChange={(choice) => props.onSettings(withModel(host.agents!, settings, choice))} {...(props.withEffort === false ? {} : { onEffort: (reasoningEffort: string) => props.onSettings({ ...settings, reasoningEffort }) })}
           {...(props.fills !== undefined ? { note: `This chat fills ${props.fills}% of the model’s context` } : {})} /> : null}
         {access.length > 1 ? (

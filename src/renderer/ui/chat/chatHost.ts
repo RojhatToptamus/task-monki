@@ -78,6 +78,10 @@ export interface ChatHost {
   /** Why messages wait for something this page cannot see, such as the agents of other tasks. */
   waits?(input: Of<ChatRequest>): Promise<Record<string, ChatWaitCause>>;
   readAttachment?(attachmentId: string): Promise<AttachmentContent>;
+  /** A file covers the page while it is looked at. */
+  onFileShown?(open: boolean): void;
+  /** Its host keeps every message as it was written: one that waits can only be taken back. */
+  fixedWords?: true;
   readArtifact?(artifactId: string): Promise<string>;
   /** One turn's diff by its trees. */
   readTurnDiff?(runId: string): Promise<string | undefined>;

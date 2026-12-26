@@ -46,15 +46,3 @@ export function ComposerSkeleton({ className, field = 'tm-composer__input' }: { 
     <div className={field} />
   </AttachmentComposerShell>;
 }
-
-/** A list rail's rows (`.tm-listrail__item`): a title and a meta line each. */
-export function ListRailRowsSkeleton() {
-  return <>
-    {(['long', 'medium', 'long', 'medium'] as const).map((size, index) => (
-      <span key={index} className="tm-listrail__item" aria-hidden="true">
-        <span className="tm-listrail__item-title"><Bone size={size} /></span>
-        <span className="tm-listrail__item-meta"><Bone size="short" /></span>
-      </span>
-    ))}
-  </>;
-}

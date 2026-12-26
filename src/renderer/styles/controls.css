@@ -46,6 +46,8 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
 .tm-iconbtn--sm { width: var(--h-compact); height: var(--h-compact); border-radius: var(--r-xs); }
 .tm-iconbtn:is(:hover, [aria-expanded='true']):not(:disabled) { background-color: var(--hover); color: var(--text); }
 .tm-iconbtn[aria-pressed='true'] { background-color: var(--sel); color: var(--text); }
+/* It opens a panel beside the page, which itself shows that it is open. */
+.tm-iconbtn--panel:is([aria-pressed='true'], [aria-expanded='true']):not(:hover) { background-color: transparent; }
 .tm-iconbtn:disabled { color: var(--text-disabled); }
 
 /* The one button of a message field: an arrow that sends, a square that stops. Only an arrow that can
@@ -129,7 +131,7 @@ a:where(.primary-button, .outline-button, .danger-button, .ghost-button) { text-
    insets stay equal and a line reaches both edges. */
 .tm-menu__body { position: relative; display: flex; flex: 1; min-height: 0; timeline-scope: --tm-menu; }
 .tm-menu__scroll { flex: 1; min-width: 0; min-height: 0; padding: 4px; overflow-x: hidden; overflow-y: auto; scroll-timeline: --tm-menu block; scrollbar-width: none; outline: none; scroll-padding-block: 4px; overscroll-behavior: contain; mask-image: linear-gradient(to bottom, transparent, black var(--tm-menu-above), black calc(100% - var(--tm-menu-below)), transparent); animation: tm-menu-above linear both, tm-menu-below linear both; animation-timeline: scroll(self); animation-range: 0 20px, calc(100% - 20px) 100%; }
-.tm-menu__body::after { position: absolute; top: 4px; right: 1px; width: 2px; height: 40px; border-radius: var(--r-pill); background: var(--control-edge); content: ''; opacity: 0; pointer-events: none; animation: tm-menu-bar linear both; animation-timeline: --tm-menu; }
+.tm-menu__body::after { position: absolute; top: 4px; right: 1px; width: 2px; height: 40px; border-radius: var(--r-pill); background: var(--edge); content: ''; opacity: 0; pointer-events: none; animation: tm-menu-bar linear both; animation-timeline: --tm-menu; }
 @keyframes tm-menu-bar { from { top: 4px; opacity: 1; } to { top: calc(100% - 44px); opacity: 1; } }
 @property --tm-menu-above { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --tm-menu-below { syntax: '<length>'; inherits: false; initial-value: 0px; }

@@ -93,7 +93,7 @@ export function ModelMenu({ label = 'Model', look = 'chip', agents, value, onCha
       const reason = limits?.model?.(model, runtime);
       return {
         value: id, label: modelLabel(model).label, spoken: `${modelLabel(model).label} in ${group.name}`, finds: model.model, chosen: isChosen(model),
-        ...(model.isDefault && group.models.length > 1 ? { note: 'Default' } : {}), ...(reason ? { blocked: reason } : {})
+        ...(model.isDefault && group.models.length > 1 && !/\bdefault\b/iu.test(modelLabel(model).label) ? { note: 'Default' } : {}), ...(reason ? { blocked: reason } : {})
       };
     };
     const near = group.models.filter((model, index) => index < MODELS_SHOWN || isChosen(model) ||

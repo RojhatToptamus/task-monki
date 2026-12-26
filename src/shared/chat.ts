@@ -1,4 +1,4 @@
-import type { AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId } from './agent';
+import type { AgentCommandApprovalRequest, AgentExecutionSettings, AgentRunMode, AgentRunStatus, AgentRuntimeId, InteractionRequestRecord } from './agent';
 import type { PersonActor } from './collab/actor';
 import type { ReviewRequestRecord } from './reviewRounds';
 
@@ -88,6 +88,8 @@ export interface Chat {
   draftAttachmentId?: string;
   /** What the person has seen; a turn that ended after it is new. */
   readAt?: string;
+  /** Its place among the chats that the person keeps at the top of the list, from 1. */
+  pinned?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -215,7 +217,9 @@ export function isTurnUnderWay(status: AgentRunStatus): boolean {
 export type ChatBlocker =
   | { kind: 'REVIEW' }
   /** As many agents work as the person allows. */
-  | { kind: 'CAPACITY'; working: number };
+  | { kind: 'CAPACITY'; working: number }
+  /** A Design's application is not set up, or the page that its last turn made is not up yet. */
+  | { kind: 'DESIGN'; waitsFor: 'SETUP' | 'PREVIEW' };
 
 export interface ChatSituation {
   /** This chat's messages, in order. */
@@ -431,18 +435,55 @@ export interface ChatListEntry {
   repositoryId: string;
   /** A chat of a task on the board, or one without a task. */
   kind: 'TASK' | 'TALK';
-  state: 'NEEDS_PERSON' | 'WORKING' | 'QUIET';
-  /** What it waits for, in the words of the list. */
-  needs?: 'QUESTION' | 'PERMISSION' | 'FAILED' | 'WAITING' | 'YES';
+  /** WAITING: a message waits for something that comes by itself, such as a free place. */
+  state: 'NEEDS_PERSON' | 'WORKING' | 'WAITING' | 'QUIET';
+  /** What the person is asked for. HELD: a message goes out only after the person resumes the chat. */
+  needs?: 'QUESTION' | 'COMMAND' | 'FILES' | 'PERMISSION' | 'FAILED' | 'HELD' | 'YES';
+  /** The command that it asks to run. */
+  command?: string;
+  /** Why its messages are held. */
+  held?: ChatPauseCause;
+  /** The last turn did not finish, and nobody stopped it. */
+  failed?: true;
   /** Something ended here since the person looked. */
   unread: boolean;
+  /** An agent answered here, so the chat can be marked as unread. */
+  answered: boolean;
+  /** Its place among the pinned ones, from 1. */
+  pinned?: number;
+  archived?: true;
+  /** It has a folder of its own on this computer, made by Task Monki. */
+  worktree?: true;
   /** The last change that a person would notice. */
   at: string;
   /** When the turn under way began. */
   since?: string;
   sides: Array<{ chatId: string; title: string; state: ChatListEntry['state']; unread: boolean }>;
-  /** The words that a search found. */
-  match?: string;
+  /** Where a search found the words, when not in the name. */
+  match?: { in: 'WORDS' | 'BRANCH' | 'REPOSITORY'; text: string };
+}
+
+const COMMAND_SHOWN = 200;
+
+/** What a request asks the person for, as the list says it. */
+export function askedFor(request: Pick<InteractionRequestRecord, 'type' | 'request'>): Pick<ChatListEntry, 'needs' | 'command'> {
+  switch (request.type) {
+    case 'COMMAND_APPROVAL': {
+      const { command } = request.request as AgentCommandApprovalRequest;
+      return command ? { needs: 'COMMAND', command: command.slice(0, COMMAND_SHOWN) } : { needs: 'PERMISSION' };
+    }
+    case 'FILE_CHANGE_APPROVAL': return { needs: 'FILES' };
+    case 'PERMISSION_APPROVAL': return { needs: 'PERMISSION' };
+    default: return { needs: 'QUESTION' };
+  }
+}
+
+/** Pins chats, or takes them off. Designs are pinned the same way. */
+export interface ArrangeChatsRequest {
+  taskIds: string[];
+  pinned: boolean;
+  /** The pinned chat that they stand before; absent, they stand last. */
+  before?: string;
 }
 
 /** The most messages that agents may send or ask each other after one message of the person. */

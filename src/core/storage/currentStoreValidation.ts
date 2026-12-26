@@ -1396,6 +1396,7 @@ export function validateChat(chat: Record<string, unknown>): void {
   if (chat.settings !== undefined) settings(chat.settings, 'chats.settings');
   if (chat.fresh !== undefined && chat.fresh !== true) invalid(collection);
   optionalTimestamp(chat, 'readAt', collection);
+  if (chat.pinned !== undefined) integer(chat, 'pinned', collection, 1);
   for (const from of ['startsFrom', 'origin'] as const) {
     if (chat[from] === undefined) continue;
     const start = persistedRecord(chat[from], collection);

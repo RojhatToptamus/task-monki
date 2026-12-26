@@ -42,7 +42,7 @@ export function ChatTray({ waiting, chatId, host, agent, agentName, time, onEdit
         <div className="tm-chat-wait__row" data-asks={message.needsYes || undefined}>
           <span className="tm-chat-wait__words" tabIndex={message.needsYes ? 0 : undefined}>{from ? <span className="tm-chat-wait__from">{from}</span> : null}{message.text || 'Files'}</span>
           {writing && message.needsYes ? <button type="button" className="outline-button button--sm" onClick={() => act(writing.allow(message.id))}>Allow</button> : null}
-          {writing && !message.sender && (host.mayChange?.(message) ?? true) ? (
+          {writing && !message.sender && !host.fixedWords && (host.mayChange?.(message) ?? true) ? (
             <Tooltip label="Edit"><button type="button" className="tm-iconbtn" aria-label="Edit" onClick={() => onEdit(message)}><Icon name="edit" /></button></Tooltip>
           ) : null}
           {writing && (host.mayChange?.(message) ?? true) ? (

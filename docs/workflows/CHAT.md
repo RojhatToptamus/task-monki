@@ -3,7 +3,8 @@
 A chat is one conversation between the person and one agent. Every conversation
 in Task Monki uses the core that this document describes: a task's own chat, a
 side chat, the Preview's chat and a chat without a task. A Design keeps its own
-turns and versions, and shows them with the same parts.
+turns and versions. Its host gives them to the page as a chat (`projectDesignChat`),
+and the page shows that with the same view.
 
 ## Kinds
 
@@ -18,7 +19,7 @@ repository's own folder. Its agent works in its read-only mode and is told to
 change nothing. Task Monki does not compare the folder after a turn, because the
 person works there too: the count on the turn shows what changed meanwhile. **Make
 it a task** gives it a branch and a worktree (`makeTalkTask`). The next message goes
-on there with the agent's memory. **Delete chat** removes it with its messages.
+on there with the agent's memory. **Delete** removes it with its messages.
 
 A side chat begins on its host with the first thing that it keeps: an unsent word, a
 file, or a choice of agent (`updateChat` with `side`). Its first message gives it its
@@ -149,6 +150,27 @@ tools of Task Monki has none in a chat without a task, and is not told of them.
 After a turn that changed files, `ChatLinks.checkConflicts` merges the task's tree
 with the tree of each other open task of the repository, in memory. Both chats show
 a conflict, before either branch is merged.
+
+## The list
+
+`listChats` returns every chat of the host with its state, archived ones too. With a
+query it returns those whose name, words, branch or repository hold it, and the place
+where the words stand. `ChatLinks` decides the state:
+
+| State | Meaning |
+| --- | --- |
+| `NEEDS_PERSON` | The agent asks, the last turn failed and nobody looked since, a message is held for a reason that the person can end, or another chat's message waits for a yes |
+| `WORKING` | A turn is under way or is being started |
+| `WAITING` | A message waits for something that comes by itself, such as a free place |
+| `QUIET` | Nothing of these |
+
+A chat is unread when its last turn ended after `readAt`. The open chat sets `readAt`
+once for each end. **Mark as unread** removes it (`updateChat` with `read: false`).
+
+`pinned` on the main chat's record is its place among the pinned ones. `arrangeChats`
+moves chats and Designs, and numbers all of them again. An archived chat keeps its
+place, so **Restore** and Undo bring it back there. Archive is the task's own archive
+(`transitionTask`, `reopenTask`); a Design has `archiveDesign` and `reopenDesign`.
 
 ## Where it lives
 

@@ -61,7 +61,12 @@
 .tm-review__index-viewed { flex: 0 0 auto; color: var(--faint); }
 /* A feedback row is a list rail's row: what was said, then who said it (a finding's severity), its state and its
    place. On a short line the author gives way first, then the place; the state is cut last. */
-.tm-review__feedback { margin: 0; }
+/* A remark in the review's list: what was said, then who said it and where. Two lines and the gap between them fill the 48px row: 6 + 16 + 4 + 16 + 6. */
+.tm-review__feedback { display: grid; gap: 4px; width: 100%; min-height: var(--h-row-tall); padding: 6px 8px; border-radius: var(--r-xs); color: var(--text-soft); text-align: start; }
+.tm-review__feedback:hover { background-color: var(--hover); }
+.tm-review__feedback[aria-current] { background-color: var(--sel); color: var(--text); }
+.tm-review__feedback-title { min-width: 0; overflow: hidden; font-size: var(--t-help); font-weight: var(--w-medium); line-height: var(--lh-meta); text-overflow: ellipsis; white-space: nowrap; }
+.tm-review__feedback-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: var(--t-meta); line-height: var(--lh-meta); }
 .tm-review__feedback-lead,
 .tm-review__feedback-state,
 .tm-review__feedback-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

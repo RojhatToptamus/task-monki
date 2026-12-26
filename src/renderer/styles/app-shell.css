@@ -27,11 +27,12 @@
   align-items: center;
   gap: 8px;
   height: var(--tm-titlebar-h);
-  padding: 0 12px 0 10px;
-  padding-right: max(
+  position: relative;
+  --titlebar-end: max(
     12px,
     calc(12px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
   );
+  padding: 0 var(--titlebar-end) 0 10px;
   background: var(--ground);
   flex: 0 0 auto;
   -webkit-app-region: drag;
@@ -417,25 +418,6 @@
 }
 
 .tm-main__panel > .tm-engine-page {
-  padding-top: 16px;
-}
-
-/* Designs keeps its list rail's head (DESIGN.md 11.1); the line or block takes the
-   workspace's side. */
-.tm-engine-workspace {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
-}
-
-.tm-engine-workspace__rail {
-  min-width: 0;
-  background: var(--panel);
-  box-shadow: inset -1px 0 0 var(--hair);
-}
-
-.tm-engine-workspace > .tm-engine-page {
   padding-top: 16px;
 }
 

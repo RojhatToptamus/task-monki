@@ -217,8 +217,8 @@ function FeedbackRow({ text, lead, state, stateTone, place, current, onSelect }:
 }) {
   const content = (
     <>
-      <span className="tm-listrail__item-title">{text}</span>
-      <span className="tm-listrail__item-meta">
+      <span className="tm-review__feedback-title">{text}</span>
+      <span className="tm-review__feedback-meta">
         <span className="tm-review__feedback-lead" data-tone={lead.tone}>{lead.label}</span>
         {state ? <span className="tm-review__feedback-state" data-tone={stateTone}>{state}</span> : null}
         {place ? <span className="tm-review__feedback-place" title={place.full}>{place.short}</span> : null}
@@ -226,10 +226,10 @@ function FeedbackRow({ text, lead, state, stateTone, place, current, onSelect }:
     </>
   );
   return onSelect ? (
-    <button type="button" className={`tm-listrail__item tm-review__feedback${current ? ' tm-listrail__item--active' : ''}`} aria-current={current ? 'true' : undefined} onClick={onSelect}>
+    <button type="button" className="tm-review__feedback" aria-current={current ? 'true' : undefined} onClick={onSelect}>
       {content}
     </button>
-  ) : <div className="tm-listrail__item tm-review__feedback">{content}</div>;
+  ) : <div className="tm-review__feedback">{content}</div>;
 }
 
 /** Where an item is, short for the rail ("cli.js:69"), and whole for its title. */

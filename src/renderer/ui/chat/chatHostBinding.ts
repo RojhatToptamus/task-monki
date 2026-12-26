@@ -124,7 +124,7 @@ export function localChatHost(input: {
     suggest: {
       commands: (chatId) => ops.listChatCommands({ taskId, chatId }),
       files: (query) => ops.searchChatFiles({ taskId, query }),
-      chats: async (query) => (await ops.listChats({ query, limit: 6 })).filter((chat) => chat.taskId !== taskId).slice(0, 5)
+      chats: async (query) => (await ops.listChats({ query })).filter((chat) => chat.taskId !== taskId && !chat.archived).slice(0, 5)
         .map((chat) => ({ chatId: chat.chatId, title: chat.title }))
     }
   };

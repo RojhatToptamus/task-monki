@@ -273,7 +273,7 @@ export function BoardEditorModal({
 }
 
 /** What sits at a sheet's foot, which a toast is lifted above: a composer, the Review foot. */
-const SHEET_FEET = '.tm-composer, .tm-review__foot';
+const SHEET_FEET = '.tm-composer, .tm-chat-stack, .tm-review__foot';
 /** The toast's place at rest above the window's bottom edge. */
 const TOAST_INSET = 24;
 const TOAST_GAP = 8;

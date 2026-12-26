@@ -925,7 +925,8 @@ export interface TaskSnapshot {
 }
 
 /** The records of one task's Preview conversation, apart from its own agent work. */
-export interface PreviewAgentConversationRecords {
+/** A chat of a Design with everything its page shows of it: its own chat, or the one of its preview. */
+export interface ConversationRecords {
   runs: RunRecord[];
   items: AgentItemRecord[];
   chats: Chat[];
@@ -950,19 +951,17 @@ export interface DesignDetailSnapshot {
   readyContext: import('./design').DesignReadyContextEntry[];
   conversation: DesignConversationEntry[];
   previousConversationCursor?: string;
-  interactions: InteractionRequestRecord[];
-  sessions: AgentSessionRecord[];
-  items: AgentItemRecord[];
+  /** The shown turns as a chat. */
+  chat: ConversationRecords;
   currentIteration?: TaskIteration;
   currentWorktree?: WorktreeRecord;
   currentRun?: RunRecord;
-  currentSession?: AgentSessionRecord;
   currentPreview?: PreviewGenerationRecord;
   /**
    * The Design's detached Preview conversation on its workspace, which drafts `preview.yaml`.
-   * Its runs, questions and messages never appear in `turns`, `interactions` or `sessions`.
+   * Its runs, questions and messages never appear in `turns` or `chat`.
    */
-  previewAgent?: PreviewAgentConversationRecords;
+  previewAgent?: ConversationRecords;
   origin?: import('./design').DesignOrigin;
   canvas: DesignCanvasProjection;
   actions: DesignActionAvailability;

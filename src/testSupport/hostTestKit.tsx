@@ -25,6 +25,7 @@ export function testHost(ops: OperationStubs, overrides: Partial<Pick<HostClient
   // Most pages read these; a host that misses nothing and has no chats is the usual one.
   ops.listProgramDownloads ??= async () => ({});
   ops.listChats ??= async () => [];
+  ops.listDesigns ??= async () => [];
   const listeners = new Set<(event: AppUpdateEvent) => void>();
   return {
     facts: overrides.facts ?? LOCAL_FACTS,

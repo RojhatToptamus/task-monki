@@ -24,6 +24,8 @@ export interface ChatViewContext {
   onChooseAgent?(): void;
   /** What a side chat offers on its answers. */
   answerStep?(answer: string): ReactNode;
+  /** What a turn came to, where it is more than its answer and its files. */
+  turnMark?(runId: string): { row: ReactNode; detail?: string } | undefined;
 }
 
 export const ChatContext = createContext<ChatViewContext | undefined>(undefined);

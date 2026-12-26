@@ -3,41 +3,8 @@
 .tm-designs {
   position: relative;
   container-type: inline-size;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: var(--design-history-width, 268px) 1px minmax(0, 1fr);
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.tm-designs--history-collapsed {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* Design list */
-
-.tm-designs-rail {
-  min-width: 0;
-  min-height: 0;
   display: flex;
-  flex-direction: column;
-  background: var(--panel);
-}
-
-.tm-designs-rail__close {
-  display: none;
-}
-
-.tm-designs-rail__scrim {
-  display: none;
-  position: absolute;
-  inset: 0;
-  z-index: var(--layer-overlay);
-  border: 0;
-  border-radius: 0;
-  background: var(--scrim);
+  overflow: hidden;
 }
 
 /* The layout and device switches are the shared segmented control with icon
@@ -51,10 +18,11 @@
   padding: 0;
 }
 
-/* Main workspace and status header */
+/* The sheet of a Design: its chat and its canvas */
 
 .tm-designs-main {
   position: relative;
+  flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -63,106 +31,9 @@
   background: var(--surface);
 }
 
-/* A workspace head (Designs, New Design) is one 48px line: the panel
-   toggle, a 15px title with its state beside it, then the actions. */
-.tm-designs-header {
-  min-height: var(--h-head);
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--hair);
-  background: var(--surface);
-}
-
-.tm-designs-header__identity {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.tm-designs-header__leading,
-.tm-design-create__intro-leading {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tm-designs-header__identity h1 {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--t-heading);
-  font-weight: var(--w-title);
-  line-height: var(--lh-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-designs-header__identity p {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  line-height: var(--lh-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-designs-header__actions {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tm-design-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-}
-
-.tm-design-status[data-tone='working'] {
-  color: var(--accent-ink);
-}
-
-.tm-design-status[data-tone='waiting'] {
-  color: var(--waiting-ink);
-}
-
-.tm-design-status[data-tone='blocked'] {
-  color: var(--blocked-ink);
-}
-
-.tm-design-status[data-tone='verified'] {
-  color: var(--verified-ink);
-}
-
-/* References is a secondary button at toolbar height (outline-button
-   button--sm); open, it keeps the hover fill. */
-.tm-designs-header__files[aria-expanded='true'] {
-  background-color: var(--field-hover);
-}
-
-/* A count beside the label is plain text: a count pill on the button's own
-   field fill would have no edge. */
-.tm-designs-header__files > span {
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
+/* What only a Design has in the window's bar, after its name. */
+.tm-designs-tools { display: flex; align-items: center; gap: 8px; }
+.tm-designs-tools__count { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .tm-designs-content {
   display: flex;
@@ -201,15 +72,8 @@
   border-right: 0;
 }
 
-/* Conversation */
-
-.tm-design-conversation {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-}
+/* Its chat is the shared one. */
+.tm-design-chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 
 /* The toolbar under a head is 40px (DESIGN.md 9.1): 28px controls, words from
    the 16px edge of the stage below. */
@@ -226,83 +90,14 @@
   overflow: hidden;
 }
 
-.tm-design-conversation__log { flex: 1; min-height: 0; }
-.tm-design-conversation__transcript {
-  min-height: 0;
-  padding: 20px 16px 24px;
-}
-
-.tm-design-conversation__transcript > * {
-  width: min(640px, 100%);
-  margin-right: auto;
-  margin-left: auto;
-}
-
-.tm-design-technical-details {
-  margin-top: 12px;
-  border-top: 1px solid var(--hair);
-  color: var(--muted);
-}
-
-.tm-design-technical-details > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--h-toolbar);
-  padding: 8px 0 4px;
-  list-style: none;
-  font-size: var(--t-meta);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-meta);
-}
-
-.tm-design-technical-details > summary::-webkit-details-marker,
 .tm-design-reference-history > summary::-webkit-details-marker {
   display: none;
 }
 
-.tm-design-technical-details[open] > summary .tm-disclosure__chevron,
 .tm-design-reference-history[open] > summary .tm-disclosure__chevron {
   transform: rotate(90deg);
 }
 
-/* Like every composer, it ends 16px above the sheet; the composer's own edge
-   separates it from the transcript, so no rule runs above it. */
-.tm-design-composer {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 12px 16px 16px;
-  background: var(--surface);
-}
-
-.tm-design-composer > * {
-  width: min(640px, 100%);
-  margin-right: auto;
-  margin-left: auto;
-}
-
-/* The shell is a .tm-composer, which clears the textarea's own fill and rim. */
-.tm-design-composer textarea {
-  width: 100%;
-  min-height: 88px;
-  padding: 12px 12px 4px;
-  resize: none;
-  color: var(--text);
-  font: var(--t-body)/var(--lh-body) var(--font-ui);
-}
-
-.tm-design-composer > .task-attachment-message {
-  margin-top: 8px;
-}
-
-.tm-design-composer .tm-composer__toolbar > button:not(.tm-iconbtn, .tm-send) {
-  flex-shrink: 0;
-  height: var(--h-toolbar);
-  padding: 0 10px;
-  font-size: var(--t-help);
-}
-
-.tm-design-create__error,
 .tm-design-canvas__error {
   margin: 8px 0 0;
   color: var(--blocked-ink);
@@ -886,82 +681,11 @@
   flex: 1;
 }
 
-/* Blank Design */
-
 .tm-designs-state {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
   scrollbar-gutter: stable;
-}
-
-.tm-design-create {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--surface);
-  font-size: var(--t-body);
-}
-
-.tm-design-create__intro {
-  display: flex;
-  min-height: 48px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--hair);
-}
-
-.tm-design-create__intro h1 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--t-heading);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-body);
-}
-
-.tm-design-create__intro .tm-iconbtn {
-  flex: 0 0 auto;
-}
-
-/* One composer, at most 600px wide, centred and sitting a little above the
-   middle of the page, as the Agent tab's before its first run. */
-.tm-design-create__body {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  justify-content: safe center;
-  align-items: center;
-  overflow-y: auto;
-  padding: 32px var(--tm-gutter) 12vh;
-}
-
-.tm-design-create__composer {
-  width: min(600px, 100%);
-}
-
-/* Two lines at rest; it grows with the brief. */
-.tm-design-create__composer .tm-composer__input {
-  min-height: calc(2 * var(--lh-body) + 16px);
-  max-height: min(420px, 50vh);
-}
-
-.tm-design-create__composer .task-attachments {
-  padding-top: 2px;
-}
-
-.tm-design-create__error,
-.tm-design-create__browser {
-  width: min(600px, 100%);
-}
-
-.tm-design-create__browser {
-  margin-top: 8px;
 }
 
 /* Loading, errors, deletion, and compact mode */
@@ -981,12 +705,6 @@
   font-size: var(--t-body);
 }
 
-.tm-designs-state__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .tm-designs-state p {
   max-width: 360px;
   margin: 0;
@@ -996,15 +714,6 @@
 
 .tm-designs-state .outline-button {
   margin-top: 8px;
-}
-
-.tm-design-delete {
-  width: min(440px, 100%);
-}
-
-.tm-design-rename h3 {
-  margin-bottom: 16px;
-  font-size: var(--t-heading);
 }
 
 /* A field: its label above at --t-label/500, then a 32px input with the
@@ -1035,32 +744,6 @@
 
 .tm-modal__panel.tm-design-external {
   width: min(460px, 100%);
-}
-
-/* A payload well: where the file goes, as a path. */
-
-.tm-designs--compact {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.tm-designs--compact .tm-designs-rail__scrim,
-.tm-designs--compact .tm-designs-rail__close {
-  display: grid;
-}
-
-.tm-designs--compact .tm-designs-split {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.tm-designs--compact .tm-designs-split__conversation {
-  border-right: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tm-designs--compact .tm-designs-rail {
-    transition: none;
-  }
-
 }
 
 .tm-design-canvas__setup-title {

@@ -94,6 +94,7 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-line--live { min-width: 0; color: var(--text); }
 .tm-chat-line--live time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tm-chat-end__files { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+.tm-chat-end__mark { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 .tm-chat-end__detail { margin: 4px 0 0; color: var(--text-soft); overflow-wrap: anywhere; }
 .tm-chat-plus { color: var(--verified-ink); }
 .tm-chat-minus { color: var(--blocked-ink); }
@@ -227,36 +228,73 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chat-conflict > span { min-width: 0; overflow-wrap: anywhere; }
 .tm-side-conversation .tm-side-conversation__title { max-width: 240px; margin-left: -8px; color: var(--text); font-weight: var(--w-medium); }
 
-/* The Chats page: the list stands on the ground beside the rail, and each chat is a sheet. */
-.tm-canvas__content > .tm-chats__rail.tm-chats__rail { flex: 0 0 var(--w-chats); margin: 0; border-radius: 0; background: none; box-shadow: none; }
+/* A page with a list: the list stands on the ground beside the rail, and each chat is a sheet. */
+.tm-canvas__content > .tm-chats__rail.tm-chats__rail { position: relative; flex: 0 0 var(--w-list); margin: 0; border-radius: 0; background: none; box-shadow: none; transition: flex-basis var(--motion-modal) var(--ease-in-out), opacity var(--motion-modal) var(--ease-in-out), visibility 0s; }
+.tm-canvas__content > .tm-chats__rail[data-closed] { flex-basis: 0px; opacity: 0; visibility: hidden; transition: flex-basis var(--motion-modal) var(--ease-in-out), opacity var(--motion-modal) var(--ease-in-out), visibility 0s var(--motion-modal); }
+.tm-canvas__content > .tm-chats__rail[data-resizing] { transition: none; }
 .tm-canvas__content:has(> .tm-chats__rail) { position: relative; }
-.tm-canvas__content > .tm-chats__rail.tm-chats__rail[data-floating] { position: absolute; z-index: var(--layer-overlay); top: 0; bottom: 8px; left: 56px; width: 264px; border-radius: var(--r-md); background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); }
-.tm-chats__list { display: flex; flex-direction: column; height: 100%; padding: 0 8px 8px 0; }
-.tm-chats__rail[data-floating] .tm-chats__list { padding: 8px; }
-.tm-chats__head { display: flex; flex: none; align-items: center; gap: 2px; min-height: var(--h-control); padding: 0 2px 0 10px; }
-.tm-chats__head h2 { flex: 1; margin: 0; color: var(--text); font-size: var(--t-body); font-weight: var(--w-medium); line-height: var(--lh-body); }
-.tm-chats__rows { flex: 1; min-height: 0; overflow-y: auto; }
-.tm-chats__rows h3 { margin: 0; padding: 0 10px; color: var(--muted); font-size: var(--t-help); font-weight: var(--w-regular); line-height: var(--lh-chapter); }
-.tm-chats__rows > p { margin: 0; padding: 6px 10px; color: var(--muted); font-size: var(--t-body); }
+.tm-canvas__content > .tm-chats__rail.tm-chats__rail[data-floating] { position: absolute; z-index: var(--layer-overlay); top: 0; bottom: 8px; left: var(--tm-rail-w); width: calc(var(--w-list) + 8px); border-radius: var(--r-md); background: var(--overlay); box-shadow: inset 0 0 0 1px var(--edge-raised), var(--shadow-pop); }
+.tm-chats__resize { position: absolute; top: 0; right: 0; bottom: 8px; width: 8px; min-width: 8px; height: auto; margin: 0; }
+.tm-chats__resize span { background: transparent; }
+.tm-chats__resize::before { left: 3px; }
+.tm-chats__list { display: flex; flex-direction: column; width: var(--w-list); height: 100%; padding: 0 8px 8px 0; }
+.tm-chats__rail[data-floating] .tm-chats__list { width: 100%; padding: 8px; }
+.tm-chats__rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .tm-chats__rows ul { margin: 0 0 12px; padding: 0; list-style: none; }
-.tm-chats__row { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; width: 100%; min-height: var(--h-control); padding: 5px 10px; border-radius: var(--r-sm); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-body); text-align: start; }
-.tm-chats__row:hover { background-color: var(--hover); color: var(--text); }
-.tm-chats__row[aria-current] { background-color: var(--card); color: var(--text); }
+.tm-chats__rows li { content-visibility: auto; contain-intrinsic-size: auto var(--h-control); }
+.tm-chats__line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 0; padding: 0 10px; min-height: var(--h-control); color: var(--muted); font-size: var(--t-body); line-height: var(--lh-body); }
+.tm-chats__group { display: flex; align-items: center; }
+.tm-chats__group h3 { flex: 1; min-width: 0; margin: 0; font: inherit; }
+.tm-chats__group h3 > button { display: flex; align-items: center; gap: 4px; max-width: 100%; height: var(--h-toolbar); padding: 0 6px 0 10px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-help); }
+.tm-chats__group h3 > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-chats__group h3 > button:hover { color: var(--text); }
+.tm-chats__group h3 > button:focus-visible { box-shadow: var(--focus-halo-inset); }
+/* The sign that a group folds is there when it does, or when somebody comes to it. */
+.tm-chats__group .tm-disclosure__chevron { opacity: 0; }
+.tm-chats__group h3 > button:is(:hover, :focus-visible, [aria-expanded='false']) .tm-disclosure__chevron { opacity: 1; }
+.tm-chats__group h3 > button[aria-expanded='true'] .tm-disclosure__chevron { transform: rotate(90deg); }
+.tm-chats__order { margin-right: 4px; color: var(--muted); }
+.tm-chats__item { position: relative; }
+.tm-chats__row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-control); padding: 0 10px; border-radius: var(--r-sm); color: var(--text-soft); font-size: var(--t-body); line-height: var(--lh-ui); text-align: start; touch-action: none; }
+.tm-chats__row[data-two] { flex-wrap: wrap; gap: 0; padding: 6px 10px; }
+.tm-chats__row[data-two] > * { flex: 0 0 100%; }
+.tm-chats__item:hover > .tm-chats__row, .tm-chats__item[data-menu] > .tm-chats__row, .tm-chats__row--side:hover { background-color: var(--hover); color: var(--text); }
+.tm-chats__row[aria-current], .tm-chats__item:hover > .tm-chats__row[aria-current] { background-color: var(--card); color: var(--text); }
+.tm-chats__row[aria-pressed='true'], .tm-chats__item:hover > .tm-chats__row[aria-pressed='true'] { background-color: var(--press); color: var(--text); }
+.tm-chats__item[data-dragged] > .tm-chats__row { background-color: var(--press); color: var(--text); }
 .tm-chats__rail[data-floating] .tm-chats__row[aria-current] { background-color: var(--press); }
 .tm-chats__row:focus-visible { box-shadow: var(--focus-halo-inset); }
 .tm-chats__row--side { padding-left: 24px; color: var(--muted); }
 .tm-chats__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tm-chats__title[data-unread] { color: var(--text); font-weight: var(--w-medium); }
-.tm-chats__repo { flex: none; max-width: 96px; overflow: hidden; color: var(--muted); font-size: var(--t-help); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.tm-chats__needs { flex: 0 0 100%; font-size: var(--t-help); line-height: var(--lh-ui); }
+.tm-chats__title[data-new] { color: var(--text); }
+.tm-chats__word { flex: none; color: var(--muted); font-size: var(--t-help); }
+.tm-chats__word[data-tone='new'] { color: inherit; }
+.tm-chats__word[data-tone='waiting'], .tm-chats__needs { color: var(--waiting-ink); }
+.tm-chats__word[data-tone='blocked'] { color: var(--blocked-ink); }
+.tm-chats__needs { overflow: hidden; font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
+.tm-chats__needs[data-quiet] { color: var(--muted); }
+/* The row's steps take the place of its word while the pointer is on it. */
+.tm-chats__more { position: absolute; top: 50%; right: 4px; margin-top: calc(var(--h-compact) / -2); }
+.tm-chats__item[data-menu] > .tm-chats__row { padding-right: 36px; }
+.tm-chats__item[data-menu] .tm-chats__word { display: none; }
+.tm-chats__rename { width: 100%; height: var(--h-control); padding: 0 10px; border: 0; border-radius: var(--r-sm); background: var(--field); box-shadow: var(--focus-halo-inset); color: var(--text); font: inherit; font-size: var(--t-body); }
+.tm-chats__archive, .tm-chats__back > button { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 6px; min-height: var(--h-control); padding: 0 10px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-body); }
+.tm-chats__archive:hover, .tm-chats__back > button:hover { background-color: var(--hover); color: var(--text); }
+.tm-chats__archive:focus-visible, .tm-chats__back > button:focus-visible { box-shadow: var(--focus-halo-inset); }
+.tm-chats__back > button { padding-left: 6px; color: var(--text); }
+.tm-chats__list > .tm-search { flex: none; margin: 4px 0 8px; }
+.tm-chats__foot { display: flex; flex: none; align-items: center; gap: 2px; min-height: var(--h-control); padding: 0 4px 0 10px; color: var(--text); font-size: var(--t-body); }
+.tm-chats__foot > span { flex: 1; }
+.tm-chats__repo { flex: none; max-width: 160px; overflow: hidden; color: var(--muted); font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
 .tm-chats { display: flex; flex-direction: column; }
-/* Its row in the window's bar: the toggle of the list, the name, and the steps at the end. */
-.tm-titlebar__slot:has(> .tm-chats__bar) { flex: 1; }
-.tm-titlebar__slot:has(> .tm-chats__bar) + .tm-titlebar__spacer { flex: none; width: 8px; }
-.tm-chats__bar { display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; }
-.tm-chats__bar > .tm-titlebar__title { margin-left: 4px; }
-.tm-chats__bar > .tm-chats__repo { max-width: 160px; }
+/* The window's bar over a page with a list: the list's own tools end where the list does, and the name begins where the sheet does. The bar stays as it is when the list closes. */
+.tm-titlebar__slot:has(> .tm-chats__bar) { position: absolute; top: 0; right: var(--titlebar-end); bottom: 0; left: var(--tm-rail-w); pointer-events: none; }
+.tm-chats__bar { display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; padding-left: calc(var(--w-list) - 64px); }
+.tm-chats__bar > * { pointer-events: auto; }
+.tm-chats__bar > .tm-titlebar__title, .tm-chats__bar > .tm-chats__name { margin-left: 12px; }
+.tm-chats__bar > .tm-chats__repo { padding-left: 4px; font-size: var(--t-label); }
 .tm-chats__name { width: min(320px, 40vw); height: var(--h-compact); padding: 0 6px; border: 0; border-radius: var(--r-xs); background: var(--field); color: var(--text); font: inherit; font-size: var(--t-label); }
+.tm-chats__choice { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--text-soft); font-size: var(--t-body); }
 /* Finding a chat, over the page. */
 .tm-chat-jump { position: fixed; inset: 0; z-index: var(--layer-modal); background: var(--scrim); }
 .tm-chat-jump > .tm-menu { position: absolute; top: 14%; left: 50%; width: min(520px, 100% - 32px); margin-left: calc(min(520px, 100% - 32px) / -2); }

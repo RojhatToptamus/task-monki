@@ -5,7 +5,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type FormEvent,
   type ReactNode,
   type SetStateAction
 } from 'react';
@@ -27,15 +26,8 @@ import {
 } from '../../shared/attachments';
 import {
   designModelUnavailableReason,
-  designProjectStatus,
-  designStatusView,
   designWorkspaceLayout,
-  formatDesignUpdatedAt,
-  visibleDesignProjects,
-  type DesignHistoryFilter,
   type DesignProjectDetail,
-  type DesignProjectSummary,
-  type DesignProjectStatus,
   type DesignWorkspaceLayoutMode
 } from '../model/designs';
 import {
@@ -49,16 +41,11 @@ import type { DesignFrameSource } from './DesignFrame';
 import { DesignRepositorySetup } from './DesignRepositorySetup';
 import { Tooltip } from './Tooltip';
 import type { PreviewAgentChat, PreviewProposalActions } from './preview/PreviewAgentProps';
-import { DesignConversation } from './DesignConversation';
+import { DesignChat } from './designs/DesignChat';
 import { DesignFilesDrawer } from './DesignFilesDrawer';
 import { NewDesign, type CreateDesignInput, type RunnerDesignPlaces } from './designs/NewDesign';
-import { useDialogFocusBoundary } from './dialogFocus';
-import { Presence, usePresence, usePresenceProps } from './presence';
-import { Pending } from './pending';
-import { Bone, ComposerSkeleton, ConversationSkeleton, ListRailRowsSkeleton, Skeleton } from './Skeleton';
-import { ActionButton, ActionError, useAction } from './useAction';
-import { DesignProjectMenu } from './DesignActionsMenu';
-import { StatusGlyph } from './StatusBadge';
+import { ComposerSkeleton, ConversationSkeleton, Skeleton } from './Skeleton';
+import type { ListFrame } from './chat/listFrame';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import {
   focusedPanelWidth,
@@ -66,7 +53,6 @@ import {
   persistFocusedPanelWidth,
   savedDesignLayout
 } from '../model/workspaceLayout';
-import { SearchField } from './SearchField';
 
 export interface DesignsWorkspaceProps {
   onUpdateProject?(project: DesignProjectDetail): void;
@@ -74,10 +60,13 @@ export interface DesignsWorkspaceProps {
   onInspectRepository?(repositoryId: string): Promise<import('../../shared/contracts').DesignRepositoryInspection>;
 
   agentProfiles?: readonly CustomAgentProfile[];
-  historyCollapsed?: boolean;
-  onHistoryCollapsedChange?(collapsed: boolean): void;
-  /** `runnerName`: a runner's Design, listed with where it lives. */
-  designs: readonly (DesignProjectSummary & { runnerName?: string; stranded?: { label: string; tone: 'error' } })[];
+  /** The window's bar over the page, whose first part is the list's. */
+  bar: ListFrame['bar'];
+  /** New Design stands in place of the open one. */
+  creating: boolean;
+  onCreating(creating: boolean): void;
+  /** There are Designs to go back to from New Design. */
+  hasDesigns: boolean;
   /** The open runner's Design cannot continue: its runner was revoked. `action` is the hub's step out. */
   stranded?: { action?: { label: string; onClick(): void } };
   selectedDesignId?: string;
@@ -105,7 +94,6 @@ export interface DesignsWorkspaceProps {
   /** Beside the Design's own actions in its head: a runner's driver and its wheel. */
   headerExtra?: ReactNode;
   canvasOccluded?: boolean;
-  onSelectDesign(designId: string): void;
   /** This computer's New Design; absent where the page has no This computer. */
   onCreateDesign?(input: CreateDesignInput): Promise<void>;
   /** Where runners take Designs too: New Design offers them as places. */
@@ -150,11 +138,10 @@ export interface DesignsWorkspaceProps {
   onOpenDesignLocation?(designId: string, worktreeId: string): Promise<void>;
   onRestoreRevision(designId: string, revisionId: string): Promise<void>;
   onDuplicateDesign(designId: string, revisionId: string): Promise<void>;
-  /** Absent where the person may not rename it. */
-  onRenameDesign?(designId: string, title: string): Promise<void>;
-  onArchiveDesign(designId: string): Promise<void>;
-  /** Absent where the Design's host deletes none for the page (a runner's). */
-  onDeleteDesign?(designId: string, removeWorktree?: boolean): Promise<void>;
+  /** What one turn changed in the Design's files. */
+  onReadTurnDiff?(designId: string, runId: string): Promise<string | undefined>;
+  /** Keeps that the person saw how a Design's last turn ended; absent where nobody keeps it. */
+  onSeen?(designId: string): Promise<void>;
   onShowCanvas?(request: DesignCanvasShowRequest): void | Promise<void>;
   onHideCanvas?(request: DesignCanvasHideRequest): void;
   onRetryLoad?(): void;
@@ -165,9 +152,10 @@ export function DesignsWorkspace({
   repositories = [],
   onInspectRepository,
   agentProfiles = [],
-  historyCollapsed = false,
-  onHistoryCollapsedChange,
-  designs,
+  bar,
+  creating,
+  onCreating,
+  hasDesigns,
   selectedDesignId,
   project,
   previewAgent,
@@ -185,7 +173,6 @@ export function DesignsWorkspace({
   previewSetup = true,
   headerExtra,
   canvasOccluded = false,
-  onSelectDesign,
   onCreateDesign,
   runnerDesigns,
   onSubmitRefinement,
@@ -210,33 +197,21 @@ export function DesignsWorkspace({
   onOpenDesignLocation,
   onRestoreRevision,
   onDuplicateDesign,
-  onRenameDesign,
-  onArchiveDesign,
-  onDeleteDesign,
+  onReadTurnDiff,
+  onSeen,
   onShowCanvas,
   onHideCanvas,
   onRetryLoad
 }: DesignsWorkspaceProps) {
   const workspaceRef = useRef<HTMLElement>(null);
-  const historyRailRef = useRef<HTMLElement>(null);
-  const historySearchRef = useRef<HTMLInputElement>(null);
-  const [creatingBlank, setCreatingBlank] = useState(false);
   const [workspaceWidth, setWorkspaceWidth] = useState(0);
   const [layout, setLayout] = useState<DesignWorkspaceLayoutMode>(() => savedDesignLayout());
-  const [historyWidth, setHistoryWidth] = useState(() =>
-    focusedPanelWidth('design-history', 268, 220, 360)
-  );
   const [conversationWidth, setConversationWidth] = useState(() =>
     focusedPanelWidth('design-conversation', 380, 320, 640)
   );
-  const [historyQuery, setHistoryQuery] = useState('');
-  const [historyFilter, setHistoryFilter] = useState<DesignHistoryFilter>('active');
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [renameOpen, setRenameOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [previewSetupModalOpen, setPreviewSetupModalOpen] = useState(false);
   const [attachmentPreviewOpen, setAttachmentPreviewOpen] = useState(false);
-  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [referenceSelection, setReferenceSelection] = useState(() => ({
     designId: project?.design.id,
     draftRevision: draft?.recordRevision,
@@ -263,17 +238,12 @@ export function DesignsWorkspace({
     }));
   };
   const projectModelDiscoveryRef = useRef<string | undefined>(undefined);
-  const visibleDesigns = visibleDesignProjects(designs, historyQuery, historyFilter);
   const activeDesignId = project?.design.id ?? selectedDesignId;
-  const layoutView = designWorkspaceLayout(workspaceWidth, historyCollapsed, historyWidth);
   const filesWidth = filesOpen ? 300 : 0;
-  const contentLayout = designWorkspaceLayout(layoutView.mainWidth - filesWidth, true);
+  const contentLayout = designWorkspaceLayout(workspaceWidth - filesWidth);
   const renderedLayout = contentLayout.availableModes.includes(layout) ? layout : filesOpen ? 'canvas' : 'chat';
-  const compact = workspaceWidth > 0 && !layoutView.splitAvailable;
   const maxConversationWidth = Math.max(320, contentLayout.mainWidth - 485);
   const renderedConversationWidth = Math.min(conversationWidth, maxConversationWidth);
-  const historyModalOpen = compact && !historyCollapsed;
-  const historyScrim = usePresence(historyModalOpen);
   const projectRuntime = project
     ? runtimes.find(
         (runtime) => runtime.preflight.runtime.id === project.task.runtimeId
@@ -339,14 +309,6 @@ export function DesignsWorkspace({
     projectRuntime
   ]);
 
-  useDialogFocusBoundary({
-    dialogRef: historyRailRef,
-    initialFocusRef: historySearchRef,
-    busy: false,
-    onClose: () => onHistoryCollapsedChange?.(true),
-    active: historyModalOpen
-  });
-
   useLayoutEffect(() => {
     const workspace = workspaceRef.current;
     if (!workspace) return;
@@ -362,150 +324,24 @@ export function DesignsWorkspace({
   useLayoutEffect(() => {
     const workspace = workspaceRef.current;
     if (!workspace) return;
-    workspace.style.setProperty('--design-history-width', `${historyWidth}px`);
     workspace.style.setProperty('--design-conversation-width', `${renderedConversationWidth}px`);
     workspace.style.setProperty('--design-files-width', `${filesWidth}px`);
-  }, [historyWidth, renderedConversationWidth, filesWidth]);
+  }, [renderedConversationWidth, filesWidth]);
 
   // Only where the page may create: This computer's form, or a runner's.
   const showCreate = Boolean(onCreateDesign || runnerDesigns) &&
-    (creatingBlank || (!loading && !error && designs.length === 0 && !project));
+    (creating || (!loading && !error && !hasDesigns && !project));
   // The page stands as its skeleton while it is read, and says so.
   const reading = !showCreate && !error && loading;
 
   return (
-    <main
-      ref={workspaceRef}
-      className={`tm-designs ${compact ? 'tm-designs--compact' : ''} ${
-        historyCollapsed ? 'tm-designs--history-collapsed' : ''
-      }`}
-      aria-label="Designs workspace"
-    >
-      {historyScrim.mounted ? (
-        <button
-          {...historyScrim.props}
-          type="button"
-          className="tm-designs-rail__scrim"
-          aria-label="Dismiss Design history"
-          onClick={() => onHistoryCollapsedChange?.(true)}
-        />
-      ) : null}
-      {!historyCollapsed ? <aside
-        id="design-history-panel"
-        ref={historyRailRef}
-        className={`tm-designs-rail ${historyModalOpen ? 'tm-designs-rail--open' : ''}`}
-        aria-label="Designs"
-        aria-modal={historyModalOpen ? true : undefined}
-        role={historyModalOpen ? 'dialog' : undefined}
-        tabIndex={historyModalOpen ? -1 : undefined}
-      >
-        <header className="tm-listrail__head">
-          <h2>Designs</h2>
-          <div className="tm-listrail__head-actions">
-            {onCreateDesign || runnerDesigns ? (
-              <button
-                type="button"
-                className="tm-listrail__new"
-                onClick={() => {
-                  setCreatingBlank(true);
-                  if (historyModalOpen) onHistoryCollapsedChange?.(true);
-                }}
-              >
-                <Icon name="plus" size={13} />
-                <span>New</span>
-              </button>
-            ) : null}
-            {historyModalOpen ? (
-              <Tooltip label="Close Design history"><button
-                type="button"
-                className="tm-iconbtn tm-designs-rail__close"
-                aria-label="Close Design history"
-                onClick={() => onHistoryCollapsedChange?.(true)}
-              >
-                <Icon name="list" />
-              </button></Tooltip>
-            ) : null}
-          </div>
-        </header>
-
-        <SearchField ref={historySearchRef} label="Search Designs" value={historyQuery} onChange={setHistoryQuery} />
-        <div className="segmented segmented--fill tm-listrail__filter" role="group" aria-label="Design status">
-          {(['active', 'all', 'archived'] as const).map((filter) => (
-            <button
-              type="button"
-              className="segmented__btn"
-              key={filter}
-              aria-pressed={historyFilter === filter}
-              onClick={() => setHistoryFilter(filter)}
-            >
-              {filter === 'active' ? 'Recent' : filter === 'all' ? 'All' : 'Archive'}
-            </button>
-          ))}
-        </div>
-
-        <nav className="tm-listrail__list" aria-label="Recent Designs" aria-busy={loading && designs.length === 0 ? true : undefined}>
-          {visibleDesigns.length === 0 && loading && designs.length === 0 ? (
-            <Pending><ListRailRowsSkeleton /></Pending>
-          ) : visibleDesigns.length === 0 ? (
-            <p className="tm-listrail__empty">
-              {designs.length === 0 ? 'No Designs' : 'No Designs match this view'}
-            </p>
-          ) : (
-            visibleDesigns.map((design) => {
-              const displayStatus: DesignProjectStatus =
-                project?.design.id === design.id ? designProjectStatus(project) : design.status;
-              const status = design.stranded ?? designStatusView(displayStatus);
-              const selected = !showCreate && activeDesignId === design.id;
-              return (
-                <button
-                  type="button"
-                  className={`tm-listrail__item ${selected ? 'tm-listrail__item--active' : ''}`}
-                  aria-current={selected ? 'page' : undefined}
-                  key={design.id}
-                  onClick={() => {
-                    setCreatingBlank(false);
-                    onSelectDesign(design.id);
-                    if (historyModalOpen) onHistoryCollapsedChange?.(true);
-                  }}
-                >
-                  <span className="tm-listrail__item-title">{design.title}</span>
-                  <span className="tm-listrail__item-meta">
-                    <span data-tone={status.tone}>{status.label}</span>
-                    {design.runnerName ? (
-                      <span className="tm-listrail__item-place" title={design.runnerName}>{design.runnerName}</span>
-                    ) : (
-                      <time dateTime={design.updatedAt}>
-                        {formatDesignUpdatedAt(design.updatedAt)}
-                      </time>
-                    )}
-                  </span>
-                </button>
-              );
-            })
-          )}
-        </nav>
-      </aside> : null}
-      {!historyCollapsed && !compact ? (
-        <PanelResizeHandle
-          label="Resize Design history"
-          value={historyWidth}
-          min={220}
-          max={360}
-          defaultValue={268}
-          controls="design-history-panel"
-          onChange={(width) => {
-            setHistoryWidth(width);
-            persistFocusedPanelWidth('design-history', width);
-          }}
-        />
-      ) : null}
-
-      <section className="tm-designs-main" inert={historyModalOpen ? true : undefined} aria-busy={reading || undefined}>
+    <main ref={workspaceRef} className="tm-detail tm-designs" aria-label="Designs workspace">
+      <section className="tm-designs-main" aria-busy={reading || undefined}>
         {showCreate ? (() => {
-          const done = () => setCreatingBlank(false);
+          const done = () => onCreating(false);
           // A composer shown for an empty list stays while it sends: a Design listed meanwhile, such as
           // the place the hub reserves for it, does not take its place (DESIGN.md §6.3).
-          const hold = () => setCreatingBlank(true);
+          const hold = () => onCreating(true);
           const sent = async (create: () => Promise<void>) => {
             hold();
             await create();
@@ -513,19 +349,12 @@ export function DesignsWorkspace({
           };
           return (
             <NewDesign
-              head={(busy) => (
-                <header className="tm-design-create__intro">
-                  <div className="tm-design-create__intro-leading">
-                    <DesignHistoryToggle collapsed={historyCollapsed} onChange={onHistoryCollapsedChange} />
-                    <h1>New Design</h1>
-                  </div>
-                  {designs.length > 0 ? (
-                    <Tooltip label="Close new Design"><button type="button" className="tm-iconbtn" aria-label="Close new Design" disabled={busy} onClick={done}>
-                      <Icon name="close" />
-                    </button></Tooltip>
-                  ) : null}
-                </header>
-              )}
+              starts={creating}
+              head={(busy) => <>
+                {bar({ name: 'New Design', end: hasDesigns ? (
+                  <Tooltip label="Close new Design"><button type="button" className="tm-iconbtn" aria-label="Close new Design" disabled={busy} onClick={done}><Icon name="close" /></button></Tooltip>
+                ) : null })}
+              </>}
               {...(onCreateDesign ? { local: {
                 repositories, ...(onInspectRepository ? { onInspectRepository } : {}), agentProfiles, models, runtimes,
                 ...(defaultAgentSettings ? { defaultAgentSettings } : {}),
@@ -540,77 +369,51 @@ export function DesignsWorkspace({
           <WorkspaceState
             title="Runner removed"
             detail="This Design cannot continue"
-            historyCollapsed={historyCollapsed}
-            onHistoryCollapsedChange={onHistoryCollapsedChange}
+            bar={bar}
             action={stranded.action}
           />
         ) : error ? (
           <WorkspaceState
             title="Could not load this Design"
             detail={error}
-            historyCollapsed={historyCollapsed}
-            onHistoryCollapsedChange={onHistoryCollapsedChange}
+            bar={bar}
             action={onRetryLoad ? { label: 'Try again', onClick: onRetryLoad } : undefined}
           />
         ) : reading ? (
           <>
-            {/* Until the list is read, no Design is known to open: only the history toggle stands. */}
-            {activeDesignId ? (
-              <DesignHeader historyCollapsed={historyCollapsed} layout={renderedLayout} availableLayouts={contentLayout.availableModes}
-                filesOpen={filesOpen} {...(onHistoryCollapsedChange ? { onHistoryCollapsedChange } : {})} onLayoutChange={() => undefined}
-                onToggleFiles={() => undefined} onDuplicate={() => undefined} onArchive={() => undefined} onMenuOpenChange={setProjectMenuOpen} />
-            ) : (
-              <header className="tm-designs-header">
-                <div className="tm-designs-header__leading"><DesignHistoryToggle collapsed={historyCollapsed} onChange={onHistoryCollapsedChange} /></div>
-              </header>
-            )}
+            {bar({ name: '', end: activeDesignId ? <DesignLayouts layout={renderedLayout} available={contentLayout.availableModes} filesOpen={filesOpen} /> : null })}
             <Skeleton>{activeDesignId ? <DesignContentSkeleton layout={renderedLayout} /> : null}</Skeleton>
           </>
         ) : !project ? (
           <WorkspaceState
             title="Select a Design"
             detail="Choose a Design from the list or create a blank Design."
-            historyCollapsed={historyCollapsed}
-            onHistoryCollapsedChange={onHistoryCollapsedChange}
+            bar={bar}
           />
         ) : (
           <>
-            <DesignHeader
-              project={project}
-              historyCollapsed={historyCollapsed}
-              layout={renderedLayout}
-              availableLayouts={contentLayout.availableModes}
-              filesOpen={filesOpen}
-              onMenuOpenChange={setProjectMenuOpen}
-              onHistoryCollapsedChange={onHistoryCollapsedChange}
-              onLayoutChange={(nextLayout) => {
-                setLayout(nextLayout);
-                persistDesignLayout(nextLayout);
-              }}
-              onToggleFiles={() => setFilesOpen((open) => !open)}
-              {...(onOpenDesignLocation ? {
-                onOpenInFinder: () => {
-                  if (project.currentWorktree) {
-                    void onOpenDesignLocation(
-                      project.design.id,
-                      project.currentWorktree.id
-                    ).catch(() => undefined);
-                  }
-                }
-              } : {})}
-              extra={headerExtra}
-              onDuplicate={() => {
-                const revision = project.revisions.at(-1);
-                if (revision) {
-                  void onDuplicateDesign(project.design.id, revision.id).catch(() => undefined);
-                }
-              }}
-              {...(onRenameDesign ? { onRename: () => setRenameOpen(true) } : {})}
-              onArchive={() =>
-                void onArchiveDesign(project.design.id).catch(() => undefined)
-              }
-              {...(onDeleteDesign ? { onDelete: () => setDeleteOpen(true) } : {})}
-            />
+            {bar({
+              name: project.design.title, ...(isWorkRepository(project.repository) ? { repository: project.repository.name } : {}),
+              more: [
+                ...(onOpenDesignLocation ? [{ id: 'folder', label: 'Open in Finder', disabled: project.currentWorktree?.status !== 'PRESENT', onSelect: () => {
+                  if (project.currentWorktree) void onOpenDesignLocation(project.design.id, project.currentWorktree.id).catch(() => undefined);
+                } }] : []),
+                { id: 'duplicate', label: 'Duplicate this version', disabled: !project.actions.canDuplicate, onSelect: () => {
+                  const revision = project.revisions.at(-1);
+                  if (revision) void onDuplicateDesign(project.design.id, revision.id).catch(() => undefined);
+                } }
+              ],
+              end: <>
+                {headerExtra}
+                <DesignLayouts layout={renderedLayout} available={contentLayout.availableModes} filesOpen={filesOpen}
+                  references={project.references.filter((reference) => reference.state === 'ACTIVE').length}
+                  onLayout={(next) => {
+                    setLayout(next);
+                    persistDesignLayout(next);
+                  }}
+                  onFiles={() => setFilesOpen((open) => !open)} />
+              </>
+            })}
             <div className="tm-designs-content">
             <div
               className={`tm-designs-split tm-designs-split--${renderedLayout}`}
@@ -620,7 +423,7 @@ export function DesignsWorkspace({
                   className="tm-designs-split__conversation"
                   id="design-conversation-panel"
                 >
-                  <DesignConversation
+                  <DesignChat
                     key={project.design.id}
                     project={project}
                     draft={draft}
@@ -668,6 +471,8 @@ export function DesignsWorkspace({
                       onDuplicateDesign(project.design.id, revisionId)
                     }
                     onOpenReferences={() => setFilesOpen(true)}
+                    {...(onReadTurnDiff ? { onReadTurnDiff: (runId) => onReadTurnDiff(project.design.id, runId) } : {})}
+                    {...(onSeen ? { onSeen: () => onSeen(project.design.id) } : {})}
                   />
                 </div>
               ) : null}
@@ -702,7 +507,7 @@ export function DesignsWorkspace({
                     setupRequired={Boolean(project.repositorySetup?.blocker) || (project.revisions.length === 0 && project.turns.some((turn) => !turn.runId && !turn.outcome))}
                     desktopAvailable={desktopCanvasAvailable}
                     {...(frame ? { frame } : {})}
-                    occluded={projectMenuOpen || canvasOccluded || historyModalOpen || deleteOpen || renameOpen || previewSetupModalOpen || attachmentPreviewOpen}
+                    occluded={canvasOccluded || previewSetupModalOpen || attachmentPreviewOpen}
                     onShowCanvas={onShowCanvas}
                     onHideCanvas={onHideCanvas}
                     onRefresh={onRefreshCanvas}
@@ -758,27 +563,6 @@ export function DesignsWorkspace({
         )}
       </section>
 
-      <Presence>{deleteOpen && project && onDeleteDesign ? (
-        <DeleteDesignDialog
-          designTitle={project.design.title}
-          retainedWorkspace={isWorkRepository(project.repository) ? project.currentWorktree?.worktreePath : undefined}
-          onCancel={() => setDeleteOpen(false)}
-          onDelete={async (removeWorktree) => {
-            await onDeleteDesign(project.design.id, removeWorktree);
-            setDeleteOpen(false);
-          }}
-        />
-      ) : null}</Presence>
-      <Presence>{renameOpen && project && onRenameDesign ? (
-        <RenameDesignDialog
-          designTitle={project.design.title}
-          onCancel={() => setRenameOpen(false)}
-          onRename={async (title) => {
-            await onRenameDesign(project.design.id, title);
-            setRenameOpen(false);
-          }}
-        />
-      ) : null}</Presence>
     </main>
   );
 }
@@ -790,12 +574,10 @@ function DesignContentSkeleton({ layout }: { layout: DesignWorkspaceLayoutMode }
       <div className={`tm-designs-split tm-designs-split--${layout}`}>
         {layout !== 'canvas' ? (
           <div className="tm-designs-split__conversation">
-            <section className="tm-design-conversation">
-              <div className="tm-conversation tm-design-conversation__log"><div className="tm-conversation__viewport"><div className="tm-conversation__content">
-                <div className="tm-design-conversation__transcript"><ConversationSkeleton /></div>
-              </div></div></div>
-              <div className="tm-design-composer"><ComposerSkeleton /></div>
-            </section>
+            <section className="tm-design-chat"><div className="tm-chat">
+              <div className="tm-chat__scroll"><div className="tm-chat__thread"><ConversationSkeleton /></div></div>
+              <div className="tm-chat__dock"><div className="tm-chat__column"><ComposerSkeleton /></div></div>
+            </div></section>
           </div>
         ) : null}
         {layout === 'split' ? <span /> : null}
@@ -815,296 +597,42 @@ function DesignContentSkeleton({ layout }: { layout: DesignWorkspaceLayoutMode }
   );
 }
 
-function DesignHeader({
-  project,
-  historyCollapsed,
-  layout,
-  availableLayouts,
-  filesOpen,
-  onHistoryCollapsedChange,
-  onLayoutChange,
-  onToggleFiles,
-  onOpenInFinder,
-  onDuplicate,
-  onRename,
-  onArchive,
-  onDelete,
-  onMenuOpenChange,
-  extra
-}: {
-  /** The Design; while it is read, its title and status stand as bones and its controls wait. */
-  project?: DesignProjectDetail;
-  historyCollapsed: boolean;
+/** What only a Design has at the end of the bar: how its chat and its canvas share the sheet, and its references. Without steps they stand and wait. */
+function DesignLayouts({ layout, available, filesOpen, references, onLayout, onFiles }: {
   layout: DesignWorkspaceLayoutMode;
-  availableLayouts: readonly DesignWorkspaceLayoutMode[];
+  available: readonly DesignWorkspaceLayoutMode[];
   filesOpen: boolean;
-  onHistoryCollapsedChange?(collapsed: boolean): void;
-  onLayoutChange(layout: DesignWorkspaceLayoutMode): void;
-  onToggleFiles(): void;
-  onOpenInFinder?(): void;
-  onDuplicate(): void;
-  onRename?(): void;
-  onArchive(): void;
-  onDelete?(): void;
-  onMenuOpenChange(open: boolean): void;
-  extra?: ReactNode;
+  references?: number;
+  onLayout?(layout: DesignWorkspaceLayoutMode): void;
+  onFiles?(): void;
 }) {
-  const status = project ? designStatusView(designProjectStatus(project)) : undefined;
-  const revision = project?.revisions.at(-1)?.ordinal;
-  const activeReferenceCount = project?.references.filter((reference) => reference.state === 'ACTIVE').length;
   return (
-    <header className="tm-designs-header">
-      <div className="tm-designs-header__leading">
-        <DesignHistoryToggle
-          collapsed={historyCollapsed}
-          onChange={onHistoryCollapsedChange}
-        />
-        {project && status ? <div className="tm-designs-header__identity">
-          <h1>{project.design.title}</h1>
-          <p>
-            <span className="tm-design-status" data-tone={status.tone}>
-              <StatusGlyph kind={status.tone} />
-              {status.label}
-            </span>
-            {revision ? <span>Revision {revision}</span> : null}
-          </p>
-        </div> : <Pending><div className="tm-designs-header__identity" aria-hidden="true"><h1><Bone size="medium" /></h1><p><Bone size="short" /></p></div></Pending>}
+    <div className="tm-designs-tools" inert={onLayout ? undefined : true}>
+      <div className="segmented tm-design-layout" role="group" aria-label="Design layout">
+        {available.map((option) => (
+          <Tooltip key={option} label={LAYOUTS[option].label}>
+            <button type="button" className="segmented__btn" aria-pressed={layout === option} aria-label={LAYOUTS[option].label} onClick={() => onLayout?.(option)}><Icon name={LAYOUTS[option].icon} /></button>
+          </Tooltip>
+        ))}
       </div>
-      {/* Known before the Design is read, its controls stand from the start and wait for it. */}
-      <div className="tm-designs-header__actions" inert={project ? undefined : true}>
-        {extra}
-        <div className="segmented tm-design-layout" role="group" aria-label="Design layout">
-          {availableLayouts.map((option) => (
-            <Tooltip key={option} label={layoutLabel(option)}><button
-              type="button"
-              className="segmented__btn"
-              aria-pressed={layout === option}
-              aria-label={layoutLabel(option)}
-              onClick={() => onLayoutChange(option)}
-            >
-              <Icon name={LAYOUT_ICONS[option]} />
-            </button></Tooltip>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="outline-button button--sm tm-designs-header__files"
-          aria-expanded={filesOpen}
-          aria-controls="design-files-drawer"
-          onClick={onToggleFiles}
-        >
-          <Icon name="folder" />
-          References
-          {activeReferenceCount ? <span>{activeReferenceCount}</span> : null}
-        </button>
-        <DesignProjectMenu
-          title={project?.design.title ?? ''}
-          canOpenInFinder={project?.currentWorktree?.status === 'PRESENT'}
-          canDuplicate={Boolean(project?.actions.canDuplicate)}
-          canArchive={Boolean(project?.actions.canArchive)}
-          canDelete={Boolean(project?.actions.canDelete)}
-          {...(onOpenInFinder ? { onOpenInFinder } : {})}
-          onDuplicate={onDuplicate}
-          {...(onRename ? { onRename } : {})}
-          onArchive={onArchive}
-          {...(onDelete ? { onDelete } : {})}
-          onOpenChange={onMenuOpenChange}
-        />
-      </div>
-    </header>
-  );
-}
-
-function RenameDesignDialog({
-  designTitle,
-  onCancel,
-  onRename
-}: {
-  designTitle: string;
-  onCancel(): void;
-  onRename(title: string): Promise<void>;
-}) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [title, setTitle] = useState(designTitle);
-  const rename = useAction();
-  const saving = Boolean(rename.running);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef,
-    initialFocusRef: inputRef,
-    busy: saving,
-    onClose: onCancel
-  });
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (title.trim()) void rename.run(() => onRename(title));
-  };
-  return (
-    <div
-      ref={dialogRef}
-      {...presence} className="tm-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="rename-design-title"
-      tabIndex={-1}
-    >
-      <button
-        type="button"
-        className="tm-modal__scrim"
-        aria-label="Cancel Design rename"
-        disabled={saving}
-        onClick={onCancel}
-      />
-      <form className="tm-modal__panel tm-design-delete tm-design-rename" onSubmit={submit}>
-        <h3 id="rename-design-title">Rename Design</h3>
-        <label className="tm-modal__field" htmlFor="rename-design-input">
-          <span>Name</span>
-          <input
-            ref={inputRef}
-            id="rename-design-input"
-            value={title}
-            maxLength={120}
-            disabled={saving}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
-        <ActionError error={rename.error} className="tm-modal__error" />
-        <div className="tm-modal__actions">
-          <button type="button" className="outline-button" disabled={saving} onClick={onCancel}>
-            Cancel
-          </button>
-          <ActionButton action={rename} type="submit" className="primary-button" label="Rename" busyLabel="Saving…" disabled={!title.trim()} />
-        </div>
-      </form>
+      <button type="button" className="ghost-button button--sm" aria-expanded={filesOpen} aria-controls="design-files-drawer" onClick={onFiles}>
+        References{references ? <span className="tm-designs-tools__count">{references}</span> : null}
+      </button>
     </div>
   );
 }
 
-function DeleteDesignDialog({
-  designTitle,
-  retainedWorkspace,
-  onCancel,
-  onDelete
-}: {
-  designTitle: string;
-  retainedWorkspace?: string;
-  onCancel(): void;
-  onDelete(removeWorktree: boolean): Promise<void>;
-}) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const deletion = useAction();
-  const deleting = Boolean(deletion.running);
-  const [removeWorktree, setRemoveWorktree] = useState(!retainedWorkspace);
-  const presence = usePresenceProps();
-  useDialogFocusBoundary({
-    dialogRef,
-    initialFocusRef: cancelRef,
-    busy: deleting,
-    onClose: onCancel
-  });
-
-  return (
-    <div
-      ref={dialogRef}
-      {...presence} className="tm-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-design-title"
-      tabIndex={-1}
-    >
-      <button
-        type="button"
-        className="tm-modal__scrim"
-        aria-label="Cancel Design deletion"
-        disabled={deleting}
-        onClick={onCancel}
-      />
-      <div className="tm-modal__panel tm-design-delete">
-        <h3 id="delete-design-title">Delete “{designTitle}”?</h3>
-        {retainedWorkspace ? <>
-          <p>The repository and Design branch are kept. The workspace stays at <code>{retainedWorkspace}</code>.</p>
-          <label><input type="checkbox" checked={removeWorktree} disabled={deleting} onChange={(event) => setRemoveWorktree(event.target.checked)} /> Also remove the workspace if it has no unsaved, untracked, or ignored files.</label>
-        </> : <p>Its conversation and versions are deleted.</p>}
-        <ActionError error={deletion.error} className="tm-modal__error" />
-        <div className="tm-modal__actions">
-          <button
-            ref={cancelRef}
-            type="button"
-            className="outline-button"
-            disabled={deleting}
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          <ActionButton action={deletion} className="danger-button" label="Delete Design" busyLabel="Deleting…" onRun={() => onDelete(removeWorktree)} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function WorkspaceState({
-  title,
-  detail,
-  action,
-  historyCollapsed,
-  onHistoryCollapsedChange
-}: {
-  title: string;
-  detail: string;
-  action?: { label: string; onClick(): void };
-  historyCollapsed: boolean;
-  onHistoryCollapsedChange?(collapsed: boolean): void;
-}) {
+function WorkspaceState({ title, detail, action, bar }: { title: string; detail: string; action?: { label: string; onClick(): void }; bar: ListFrame['bar'] }) {
   return (
     <div className="tm-designs-state">
-      <div className="tm-designs-state__title">
-        <DesignHistoryToggle
-          collapsed={historyCollapsed}
-          onChange={onHistoryCollapsedChange}
-        />
-        <strong>{title}</strong>
-      </div>
+      {bar({ name: '' })}
+      <strong>{title}</strong>
       <p>{detail}</p>
-      {action ? (
-        <button type="button" className="outline-button" onClick={action.onClick}>
-          {action.label}
-        </button>
-      ) : null}
+      {action ? <button type="button" className="outline-button" onClick={action.onClick}>{action.label}</button> : null}
     </div>
   );
 }
 
-export function DesignHistoryToggle({
-  collapsed,
-  onChange
-}: {
-  collapsed: boolean;
-  onChange?(collapsed: boolean): void;
-}) {
-  const label = collapsed ? 'Show Design history' : 'Hide Design history';
-  return (
-    <Tooltip label={label}>
-      <button
-        type="button"
-        className="tm-iconbtn tm-mode-history-toggle"
-        aria-label={label}
-        aria-expanded={!collapsed}
-        aria-controls="design-history-panel"
-        onClick={() => onChange?.(!collapsed)}
-      >
-        <Icon name="list" />
-      </button>
-    </Tooltip>
-  );
-}
-
-const LAYOUT_ICONS: Record<DesignWorkspaceLayoutMode, IconName> = { chat: 'chats', split: 'side-by-side', canvas: 'designs' };
-
-function layoutLabel(layout: DesignWorkspaceLayoutMode): string {
-  if (layout === 'chat') return 'Conversation only';
-  if (layout === 'canvas') return 'Canvas only';
-  return 'Split view';
-}
+const LAYOUTS: Record<DesignWorkspaceLayoutMode, { icon: IconName; label: string }> = {
+  chat: { icon: 'chats', label: 'Chat only' }, split: { icon: 'side-by-side', label: 'Chat and canvas' }, canvas: { icon: 'designs', label: 'Canvas only' }
+};

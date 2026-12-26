@@ -262,6 +262,7 @@ import type {
   ChatRequest,
   ChatWaitCause,
   ChatCommand,
+  ArrangeChatsRequest,
   ChatListEntry,
   EditChatMessageRequest,
   GoBackInChatRequest,
@@ -2394,8 +2395,8 @@ export class TaskManagerService {
     });
   }
 
-  listDesigns(): Promise<DesignListItem[]> {
-    return this.store.listDesigns();
+  listDesigns(input: { query?: string } = {}): Promise<DesignListItem[]> {
+    return this.store.listDesigns(input.query);
   }
 
   async getDesign(designId: string): Promise<DesignDetailSnapshot> {
@@ -2912,6 +2913,14 @@ export class TaskManagerService {
         this.emitDesignUpdate(input.designId, { reason: 'archived' });
         return this.getDesign(input.designId);
       });
+    });
+  }
+
+  reopenDesign(input: ArchiveDesignRequest): Promise<DesignDetailSnapshot> {
+    return this.withTaskAction(input.designId, 'Design archive', async () => {
+      await this.store.reopenDesign(input.designId);
+      this.emitDesignUpdate(input.designId, { reason: 'reopened' });
+      return this.getDesign(input.designId);
     });
   }
 
@@ -3604,8 +3613,16 @@ export class TaskManagerService {
     return searchRepositoryFiles(folder, String(input.query ?? ''));
   }
 
-  listChats(input: { query?: string; limit?: number }): Promise<ChatListEntry[]> {
+  listChats(input: { query?: string }): Promise<ChatListEntry[]> {
     return this.chatLinks.list(input);
+  }
+
+  async arrangeChats(input: ArrangeChatsRequest): Promise<void> {
+    return this.withControlAction(async () => {
+      await this.store.arrangeChats(input);
+      const at = new Date().toISOString();
+      for (const taskId of input.taskIds) this.events.emit({ type: 'chat.updated', taskId, payload: { chatId: taskId }, at });
+    });
   }
 
   async renameTask(input: { taskId: string; title: string }): Promise<void> {

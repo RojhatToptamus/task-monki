@@ -77,7 +77,7 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
       <h3 className={from ? 'tm-chat-me__from' : 'tm-visually-hidden'}>{from ?? 'You'}</h3>
       {files.length ? (
         <ul className="task-attachments" aria-label="Files">
-          {files.map((file) => <StoredAttachmentChip key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} />)}
+          {files.map((file) => <StoredAttachmentChip key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
         </ul>
       ) : null}
       {message.reviewRequest ? <ReviewRequestItems request={message.reviewRequest} /> : null}
@@ -88,8 +88,8 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
         </span> : null}
         {unsent && writing ? <>
           <button type="button" className="link-button" onClick={() => act(writing.resend(message.id))}>Send again</button>
-          {words && onEdit ? <button type="button" className="link-button" onClick={() => onEdit(message)}>Edit</button> : null}
-          <button type="button" className="link-button" onClick={() => act(writing.edit({ id: message.id }))}>Remove</button>
+          {words && onEdit && !host.fixedWords ? <button type="button" className="link-button" onClick={() => onEdit(message)}>Edit</button> : null}
+          {host.fixedWords ? null : <button type="button" className="link-button" onClick={() => act(writing.edit({ id: message.id }))}>Remove</button>}
         </> : null}
         {!status && !starting && words ? <span className="tm-chat-me__acts">
           {onEditFrom && writing?.versions ? (
@@ -193,7 +193,7 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
  * Copy. On its right stand the files as Git counts them, which open the diff and never move.
  */
 function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: boolean }) {
-  const { host, time, onContinue, onChooseAgent, onBranch, answerStep } = useChatContext();
+  const { host, time, onContinue, onChooseAgent, onBranch, answerStep, turnMark } = useChatContext();
   const act = useChatStep();
   const [branching, setBranching] = useState(false);
   const [shown, setShown] = useState<'output' | 'files'>();
@@ -208,7 +208,8 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
     : words?.step === 'SIGN_IN' && host.signIn ? { label: 'Sign in', act: host.signIn }
       : (words?.step === 'MODEL' || words?.step === 'AGENT') && onChooseAgent ? { label: words.step === 'MODEL' ? 'Choose a model' : 'Use another agent', act: onChooseAgent } : undefined;
   const branch = onBranch && !working && answer;
-  if (!working && !words && !answer && !changes) return null;
+  const mark = working ? undefined : turnMark?.(run.id);
+  if (!working && !words && !answer && !changes && !mark) return null;
   return (
     <div className="tm-chat-end" data-last={last || undefined}>
       <div className="tm-chat-end__row">
@@ -230,6 +231,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
                 </span> : null}
         </span>
         {!working && answer && answerStep ? answerStep(answer) : null}
+        {mark ? <span className="tm-chat-end__mark">{mark.row}</span> : null}
         {changes ? (
           <OpenLine className="tm-chat-end__files" open={shown === 'files'} controls={filesId} onToggle={() => setShown(shown === 'files' ? undefined : 'files')}
             label={`${pluralize(changes.files, 'file')} changed, ${changes.additions} lines added, ${changes.deletions} removed`}>
@@ -240,6 +242,7 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
         ) : null}
       </div>
       {words?.detail && failure?.cause !== 'STOPPED' ? <p className="tm-chat-end__detail">{words.detail}</p> : null}
+      {mark?.detail ? <p className="tm-chat-end__detail">{mark.detail}</p> : null}
       {working ? <LiveOutput id={outputId} open={shown === 'output'} output={working.output} /> : null}
       <div id={filesId} hidden={shown !== 'files'}>{shown === 'files' && changes ? <TurnDiff run={run} /> : null}</div>
     </div>

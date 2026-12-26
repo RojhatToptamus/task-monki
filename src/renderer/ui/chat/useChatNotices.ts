@@ -15,7 +15,7 @@ export function useChatNotices({ client, enabled, watching, onOpen }: {
   watching(): string | undefined;
   onOpen(taskId: string): void;
 }): void {
-  const entries = useChatList(enabled ? client : undefined);
+  const { entries } = useChatList(enabled ? client : undefined);
   const before = useRef<readonly ChatListEntry[] | undefined>(undefined);
   const latest = useRef({ watching, onOpen });
   latest.current = { watching, onOpen };
