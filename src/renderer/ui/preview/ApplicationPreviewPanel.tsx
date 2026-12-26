@@ -47,6 +47,7 @@ import { serves } from '../../api/hostClient';
 import { Notice } from '../Notice';
 import { Empty } from '../Empty';
 import { Fact, Facts } from '../Fact';
+import { Tooltip } from '../Tooltip';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
 
@@ -689,8 +690,8 @@ export function ApplicationPreviewPanel({
               // Floating over the Preview, the panel steps aside for the review.
               if (!host.docked) closeAgent();
             }}>View changes</button>
-            <button type="button" className="primary-button button--sm" disabled={busy || !draft || draft.draftId !== proposal.id || agentWorking}
-              title={agentWorking ? 'Wait for the agent to finish before saving.' : undefined} onClick={actions['save-and-review']}>Save and review</button>
+            <Tooltip label={agentWorking ? 'Wait for the agent to finish before saving.' : undefined}><button type="button" className="primary-button button--sm" disabled={busy || !draft || draft.draftId !== proposal.id || agentWorking}
+              onClick={actions['save-and-review']}>Save and review</button></Tooltip>
           </div>
         </div>
       ) : undefined}
@@ -838,22 +839,21 @@ export function ApplicationPreviewPanel({
                 </button>
               ))}
               {row.reason ? (
-                <button type="button" className="ghost-button button--sm tm-preview-reason" title={row.primary?.disabledReason} onClick={showAttention}>
+                <Tooltip label={row.primary?.disabledReason}><button type="button" className="ghost-button button--sm tm-preview-reason" onClick={showAttention}>
                   {row.reason}
-                </button>
+                </button></Tooltip>
               ) : null}
               {pointButton}
               {primaryStep ? (
-                <button
+                <Tooltip label={waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryStep.disabledReason}><button
                   data-preview-primary
                   className="primary-button button--sm"
                   disabled={primaryDisabled}
-                  title={waitingForAgent ? 'Wait for the Preview agent to finish before saving its proposal.' : primaryStep.disabledReason}
                   aria-describedby={heldBy}
                   onClick={actions[primaryStep.action]}
                 >
                   {primaryStep.label}
-                </button>
+                </button></Tooltip>
               ) : null}
               {agent && !agentHost ? (
                 <button ref={ownAgentToggle} type="button" className="ghost-button button--sm tm-detail__assistant" aria-pressed={agentOpen}

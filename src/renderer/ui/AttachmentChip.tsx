@@ -161,11 +161,11 @@ function AttachmentPreview({ name, picture, read, disabled, onOpenChange }: Prev
   };
   return <>
     {picture ? <Tooltip label={name}><button type="button" className="task-attachment__picture" aria-label={`Preview ${name}`} disabled={disabled} onClick={() => void open()}>{picture}</button></Tooltip>
-      : <button type="button" className="task-attachment__name task-attachment__open" title={`Preview ${name}`} disabled={disabled} onClick={(event) => {
+      : <Tooltip label={`Preview ${name}`}><button type="button" className="task-attachment__name task-attachment__open" disabled={disabled} onClick={(event) => {
         const selection = window.getSelection();
         if (event.detail && selection?.toString() && event.currentTarget.contains(selection.anchorNode)) return;
         void open();
-      }}>{name}</button>}
+      }}>{name}</button></Tooltip>}
     <Presence>{preview ? <Dialog title={name} width="large" close={null} onClose={close} onOpenChange={onOpenChange}><div className="task-attachment-preview">
       {preview.loading ? <Skeleton><Bone size="long" /><Bone size="medium" /></Skeleton> : null}
       <Notice>{preview.error}</Notice>

@@ -1156,18 +1156,17 @@ export function NewTaskPanel({
         Restore original
       </button>
     ) : null}
-    <button
+    <Tooltip label={refineReason}><button
       className="ghost-button button--sm field__step"
       type="button"
       disabled={locked || isRefining || Boolean(refineReason) || !prompt.trim() || !workRepositoryId || Boolean(currentProposal)}
       aria-busy={isRefining}
-      title={refineReason}
       onClick={() => void refine()}
     >
       <span className={`field__refine-label${isRefining ? ' tm-shimmer' : ''}`}>
         {isRefining ? 'Refining' : 'Refine'}
       </span>
-    </button>
+    </button></Tooltip>
   </>;
   const proposalShown = currentProposal ? <RefinementProposal refined={currentProposal.prompt}
     onAccept={acceptProposal} onRevert={revertProposal} /> : null;

@@ -12,6 +12,7 @@ import { useNotify } from '../NotifyContext';
 import { useHost } from '../hostContext';
 import { serves } from '../../api/hostClient';
 import { Disclosure } from '../Disclosure';
+import { Tooltip } from '../Tooltip';
 
 /** The worktree is gone, broken or not yet created: the block carries the consent the restore needs. The primary is in the status row. */
 export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: WorktreeRecord; availability: Exclude<PreviewWorktreeAvailability, { state: 'available' }> }) {
@@ -341,8 +342,8 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
       summary={diagnosis.summary}
       actions={primary ? (
         <>
-          <button className="outline-button button--sm" disabled={primary.disabled} title={primary.disabledReason} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button>
-          {secondary ? <button className="ghost-button button--sm" disabled={secondary.disabled} title={secondary.disabledReason} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button> : null}
+          <Tooltip label={primary.disabledReason}><button className="outline-button button--sm" disabled={primary.disabled} aria-describedby={primary.disabled ? heldBy : undefined} onClick={primary.onSelect}>{primary.label}</button></Tooltip>
+          {secondary ? <Tooltip label={secondary.disabledReason}><button className="ghost-button button--sm" disabled={secondary.disabled} aria-describedby={secondary.disabled ? heldBy : undefined} onClick={secondary.onSelect}>{secondary.label}</button></Tooltip> : null}
           {more?.length ? <ActionMenu look="chip" label="More steps" trigger="More" items={more} /> : null}
         </>
       ) : undefined}

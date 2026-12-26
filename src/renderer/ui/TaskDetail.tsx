@@ -226,6 +226,7 @@ import { Notice } from './Notice';
 import { SectionHead } from './Heads';
 import { Empty } from './Empty';
 import { Fact, Facts } from './Fact';
+import { Tooltip } from './Tooltip';
 
 /**
  * The steps of the person who drives the task: on this computer, its person; through a runner, its
@@ -2167,17 +2168,15 @@ export function TaskDetail(props: TaskDetailProps) {
   // in the window's top bar at the toolbar height. Only the head states the
   // repository's state, so only there does a step point to it.
   const stepButton = (action: HeadAction, place: 'head' | 'titlebar') => (
-    <BusyButton
-      key={action.label}
+    <Tooltip key={action.label} label={action.title}><BusyButton
       className={place === 'head' ? 'outline-button' : 'outline-button button--sm'}
       state={action.state}
       label={action.label}
       busyLabel={action.busyLabel}
       disabled={action.disabled}
-      title={action.title}
       aria-describedby={place === 'head' && repositoryUnavailable ? repositoryContextId : undefined}
       onClick={action.onClick}
-    />
+    /></Tooltip>
   );
   const taskSubject = {
     id: task.id, title: task.title, archived: task.workflowPhase === 'ARCHIVED', repositoryId: task.repositoryId, projection: task.projection
@@ -2446,12 +2445,11 @@ export function TaskDetail(props: TaskDetailProps) {
                 title="Details"
                 inset
                 aside={checkout && externalWork && worktree?.status === 'PRESENT' ? (
-                  <button type="button" className="ghost-button button--sm"
+                  <Tooltip label={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}><button type="button" className="ghost-button button--sm"
                     disabled={reviewActionsPaused || reviewActionBusy}
-                    title={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}
                     onClick={() => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'checkout')}>
                     Refresh checkout
-                  </button>
+                  </button></Tooltip>
                 ) : undefined}
               >
                 <ActionError error={review.state('checkout').error} />

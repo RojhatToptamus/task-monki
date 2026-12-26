@@ -5,6 +5,6 @@
     "hover-background-shorthand": 2
   },
   "renderer": {
-    "native-title-on-button": 10
+    "native-title-on-button": 0
   }
 }

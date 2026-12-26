@@ -35,11 +35,11 @@ export function Segmented<T extends string>({ label, labelledBy, value, options,
 }) {
   const stop = options.some((option) => option.value === value && !option.disabled) ? value : options.find((option) => !option.disabled)?.value;
   return (
-    <div className="segmented" data-size={size} data-fills={fills || undefined} role="group" aria-label={label} aria-labelledby={labelledBy} title={hint} onKeyDown={moveChoice}>
+    <div className="segmented" data-size={size} data-fills={fills || undefined} role="group" aria-label={label} aria-labelledby={labelledBy} onKeyDown={moveChoice}>
       {options.map((option) => {
         const says = Boolean(option.icon || shortcut);
         return (
-          <Tooltip key={option.value} label={option.label} quiet={!says} {...(shortcut ? { shortcut } : {})}>
+          <Tooltip key={option.value} label={hint ?? (says ? option.label : undefined)} {...(shortcut ? { shortcut } : {})}>
             <button type="button" className="segmented__btn" aria-pressed={option.value === value} disabled={disabled || option.disabled} tabIndex={option.value === stop ? 0 : -1}
               aria-label={option.icon ? option.label : undefined} aria-describedby={option.describedBy} aria-keyshortcuts={shortcut} onClick={() => { if (option.value !== value) onChange(option.value); }}>
               {option.icon ? <Icon name={option.icon} /> : option.label}{option.count !== undefined ? <span className="segmented__count">{option.count}</span> : null}

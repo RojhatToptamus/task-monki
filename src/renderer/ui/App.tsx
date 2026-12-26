@@ -713,7 +713,7 @@ function AppView({ shared, local }: { shared: AppViewShared; local: LocalParts |
       {...(openTask || listPage ? { titlebarSlot: setTaskTitlebarSlot } : {})}
       {...(listPage ? { titlebarLead: setTitlebarLead } : {})}
       newTask={listPage ? undefined : (
-        <Tooltip label={newTaskWait ?? 'New task'} quiet={!newTaskWait}>
+        <Tooltip label={newTaskWait}>
           <button
             ref={refs.newTaskButtonRef}
             type="button"

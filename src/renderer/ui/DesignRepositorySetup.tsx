@@ -80,7 +80,7 @@ export function DesignRepositorySetup({ project, previewSetup, agent, proposals,
     <Notice>{error}</Notice>
     {project.turns.some(turn => !turn.runId && !turn.outcome) ? <div>
       {setup?.blocker && !setup.workspaceChanged ? <p className="tm-application-preview__notice">{setup.blocker}</p> : null}
-      <button className="primary-button" disabled={busy || active || Boolean(setup?.blocker)} title={setup?.blocker} onClick={() => void run(() => ops.startDesign({ designId: project.task.id }))}>Start Design</button>
+      <button className="primary-button" disabled={busy || active || Boolean(setup?.blocker)} onClick={() => void run(() => ops.startDesign({ designId: project.task.id }))}>Start Design</button>
     </div> : null}
     {project.currentWorktree ? <Disclosure label="Workspace details">
       <Facts wraps>
