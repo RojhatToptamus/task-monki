@@ -91,7 +91,11 @@ function StoredPicture({ read }: { read(): Promise<AttachmentContent> }) {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
       // Where it cannot be read, the sign of a picture stays, and the press on it says why.
-      void readNow().then((content) => (shown ? drawPicture(element, content) : undefined)).then(() => { if (shown) setDrawn(true); }, () => undefined);
+      inTurn(async () => {
+        if (!shown) return;
+        await drawPicture(element, await readNow());
+        if (shown) setDrawn(true);
+      });
     }, { rootMargin: '200px' });
     observer.observe(element);
     return () => {
@@ -100,6 +104,23 @@ function StoredPicture({ read }: { read(): Promise<AttachmentContent> }) {
     };
   }, []);
   return <><canvas ref={canvas} />{drawn ? null : <Icon name="picture" />}</>;
+}
+
+const READ_TRIES = 3;
+const READ_AGAIN_MS = 300;
+let reading: Promise<void> = Promise.resolve();
+
+/**
+ * One picture after another: the host lets few reads of files run at once, and one whole picture is in
+ * memory at a time. A read that the host refused, because the person's own files were on their way, comes again.
+ */
+function inTurn(work: () => Promise<void>): void {
+  reading = reading.then(async () => {
+    for (let left = READ_TRIES; left > 0; left -= 1) {
+      if (await work().then(() => true, () => false)) return;
+      await new Promise((resolve) => { window.setTimeout(resolve, READ_AGAIN_MS); });
+    }
+  });
 }
 
 async function drawPicture(canvas: HTMLCanvasElement, { bytes, mediaType }: AttachmentContent): Promise<void> {

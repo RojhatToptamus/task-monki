@@ -250,4 +250,3 @@
 @container application-preview (max-width: 500px) {
   .tm-application-preview__services tr > :nth-child(2) { display: none; }
 }
-
