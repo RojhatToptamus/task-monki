@@ -7,6 +7,7 @@ import {
   MessageChannelMain,
   powerMonitor,
   safeStorage,
+  screen,
   session,
   shell,
   utilityProcess,
@@ -43,7 +44,7 @@ import { HostSupervisor } from './hostSupervisor';
 import { NativeServices } from './nativeServices';
 import { desktopSurfaces } from './desktopSurfaces';
 import { resolveProviderRuntimeCwd } from './providerRuntimeCwd';
-import { DEFAULT_ZOOM_FACTOR, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlayHeight } from './windowChrome';
+import { firstWindowSize, firstZoomFactor, getMacTrafficLightPosition, getMainWindowChromeOptions, getTitleBarOverlayHeight, smallestWindowSize } from './windowChrome';
 import { shouldCreateWindowOnActivate } from './windowLifecycle';
 import { SoftwareUpdateController } from './SoftwareUpdateController';
 import {
@@ -174,12 +175,14 @@ if (!ownsSingleInstanceLock) {
   });
 }
 
-/** Keeps the native window controls in the renderer's titlebar at the page's zoom. */
+/** Keeps the native window controls in the renderer's titlebar, and the smallest window, at the page's zoom. */
 function syncWindowChrome(window: BrowserWindow): void {
   if (window.isDestroyed()) {
     return;
   }
   const zoomFactor = window.webContents.getZoomFactor();
+  const smallest = smallestWindowSize(zoomFactor, screen.getDisplayMatching(window.getBounds()).workAreaSize);
+  window.setMinimumSize(smallest.width, smallest.height);
   if (process.platform === 'darwin') {
     window.setWindowButtonPosition(getMacTrafficLightPosition(zoomFactor));
   } else {
@@ -194,17 +197,19 @@ function createWindow(): void {
     rendererFilePath,
     devServerUrl: process.env.VITE_DEV_SERVER_URL
   });
+  const display = screen.getPrimaryDisplay();
+  const zoomFactor = firstZoomFactor(display.size);
+  const smallest = smallestWindowSize(zoomFactor, display.workAreaSize);
   const window = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1100,
-    minHeight: 720,
+    ...firstWindowSize(zoomFactor, display.workAreaSize),
+    minWidth: smallest.width,
+    minHeight: smallest.height,
     title: 'Task Monki',
     backgroundColor: '#101217',
     // Shown once the page has drawn itself, in the person's own theme.
     show: false,
     ...(HIDDEN_WINDOW ? { focusable: false } : {}),
-    ...getMainWindowChromeOptions(process.platform),
+    ...getMainWindowChromeOptions(process.platform, zoomFactor),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -216,7 +221,7 @@ function createWindow(): void {
       allowRunningInsecureContent: false,
       navigateOnDragDrop: false,
       webviewTag: false,
-      zoomFactor: DEFAULT_ZOOM_FACTOR,
+      zoomFactor,
       // A hidden window's page keeps its timers and painting, as a shown one does.
       ...(HIDDEN_WINDOW ? { backgroundThrottling: false } : {})
     }
