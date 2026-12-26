@@ -136,10 +136,10 @@ it('describes a run to a read beside another read\'s passing grant, which releas
   expect(await runtime.sourceRoots()).toEqual(before);
 });
 
-it('says when an approved attempt is serving or has failed, which Previewhost does not announce', async () => {
+it('announces an approval once it can be read, and when an approved attempt is serving or has failed', async () => {
   const changes: string[] = [];
   const { service, worktree, approveAndWait } = await fixture({
-    onApproval: async () => { changes.push('approval'); },
+    onApproval: async (name) => { changes.push(service.hasPendingApproval(name) ? 'approval' : 'approval too early'); },
     onSettled: async (name) => { changes.push(`settled ${name}`); }
   });
   const tree = await worktree('first');
