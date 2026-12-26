@@ -10,7 +10,7 @@
 .p-page__main { --p-gutter-end: var(--p-gutter); position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .p-page__tabs { display: flex; flex: none; align-items: center; gap: 12px; min-width: 0; padding: 0 var(--p-gutter); box-shadow: inset 0 -1px 0 var(--hair); }
 .p-page__bar { display: flex; flex: none; align-items: center; gap: 12px; min-height: var(--h-bar); padding: 0 var(--p-gutter); border-bottom: 1px solid var(--hair); }
-.p-page__body { --p-gutter-end: calc(var(--p-gutter) - var(--scrollbar)); flex: 1; min-height: 0; padding: 16px var(--p-gutter-end) 32px var(--p-gutter); overflow-y: auto; scrollbar-gutter: stable; }
+.p-page__body { --p-gutter-end: calc(var(--p-gutter) - var(--scrollbar)); flex: 1; min-height: 0; padding: var(--p-page-inset, 16px var(--p-gutter-end) 32px var(--p-gutter)); overflow-y: var(--p-page-scroll, auto); scrollbar-gutter: stable; }
 .p-page__notice { display: grid; flex: none; gap: 8px; padding: 12px var(--p-gutter) 0; }
 .p-page__notice:empty { display: none; }
 .p-page__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; container-type: inline-size; }

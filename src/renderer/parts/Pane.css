@@ -94,6 +94,7 @@
 .p-side-sheet:not(.p-side-sheet--floating) .p-pane { transition: opacity var(--motion-small) var(--ease-out); }
 @starting-style { .p-side-sheet:not(.p-side-sheet--floating) .p-pane { opacity: 0; } }
 .p-side-sheet[data-state='closed']:not(.p-side-sheet--floating) .p-pane { opacity: 0; transition-duration: var(--motion-leave); }
-.p-pane__body { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; }
+/* It has the inset and it scrolls, so a page in it has neither. */
+.p-pane__body { --p-gutter: 0px; --p-page-inset: 16px 0 0; --p-page-scroll: visible; flex: 1; min-height: 0; padding: 16px; overflow-y: auto; }
 .p-pane__foot { flex: none; padding: 0 16px 16px; }
 @media (prefers-reduced-motion: reduce) { :root:not([data-last-input='key']) .p-side-sheet:not(.p-side-sheet--floating) .p-pane { transition: opacity var(--motion-fast) var(--ease-out) !important; } }
