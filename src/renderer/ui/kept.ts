@@ -24,6 +24,11 @@ export function keep(source: object, key: string, value: unknown): void {
   if (known.size > KEPT) known.delete(known.keys().next().value!);
 }
 
+/** The answer to `key` is known to be old: a surface opened again waits for a new one. */
+export function forget(source: object, key: string): void {
+  answers.get(source)?.delete(key);
+}
+
 /**
  * A surface's last answer from its host, and how it takes a newer one: a surface opened again shows
  * what it showed, in its first frame, while it reads again (DESIGN.md §6.3). Undefined until the

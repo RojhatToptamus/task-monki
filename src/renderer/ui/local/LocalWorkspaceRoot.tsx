@@ -764,6 +764,7 @@ export function LocalWorkspaceRoot({ local, shell, canvas, native, navigation: n
     draft: designs.draft,
     models: designRuntimeCatalog?.models ?? [],
     runtimes: designRuntimeCatalog?.runtimes ?? [],
+    agentsReading: runtimesReading,
     defaultAgentSettings: defaultDesignSettings,
     loading: designs.loading,
     error: designs.error,

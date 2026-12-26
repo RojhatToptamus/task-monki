@@ -77,7 +77,7 @@ export interface ChatViewProps {
   /** What the page knows that holds the next message up. */
   blocker?: ChatBlocker;
   /** What the place of the chat changes at its field. */
-  field?: Partial<Pick<ChatFieldProps, 'label' | 'placeholder' | 'away' | 'working' | 'choosesWhen' | 'onAdd' | 'top' | 'fileModel'>>;
+  field?: Partial<Pick<ChatFieldProps, 'label' | 'placeholder' | 'away' | 'held' | 'working' | 'choosesWhen' | 'onAdd' | 'top' | 'fileModel'>>;
   handle?: { current: ChatViewHandle | null };
   /** Opens the chat beside this one, for the command that asks for it. */
   onSideChat?(): void;
