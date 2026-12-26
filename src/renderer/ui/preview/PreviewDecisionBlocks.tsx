@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import type { PreviewStatus } from 'previewhost';
 import type { ApplicationPreviewSnapshot, PreviewDiagnosis, PreviewProjectFact } from '../../../shared/applicationPreview';
 import type { WorktreeRecord } from '../../../shared/contracts';
-import { previewFolderUsage, previewSecretsToResolve, type PreviewWorktreeAvailability } from '../../model/applicationPreviewPanel';
+import { previewFolderUsage, previewSecretsToResolve, previewStorageToOpen, type PreviewWorktreeAvailability } from '../../model/applicationPreviewPanel';
 import type { PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { Button } from '../../parts/Button';
 import { Menu, type MenuItem } from '../../parts/Menu';
@@ -93,13 +93,13 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
   // A secret the task's repository record lends at the start holds nothing up.
   const unavailable = previewSecretsToResolve(requirements.secrets);
   const storage = requirements.storage;
-  const storageNeeded = (!!storage && storage.state !== 'unlocked') || unavailable.some((secret) => secret.availability !== 'missing');
+  const storageNeeds = previewStorageToOpen(requirements);
   const storageFor = [
     ...(storage && storage.state !== 'unlocked' && storage.services.length ? ['database credentials'] : []),
     ...unavailable.filter((secret) => secret.availability !== 'missing').map((secret) => secret.id)
   ];
   const storageSecrets = storageFor.filter((item) => item.includes('/')).length;
-  const storageNeeds = [
+  const storageUses = [
     ...(storageFor.length > storageSecrets ? ['database credentials'] : []),
     ...(storageSecrets ? [`${storageSecrets} ${storageSecrets === 1 ? 'secret' : 'secrets'}`] : [])
   ].join(' and ');
@@ -109,7 +109,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
   const unverified = prerequisites.filter((item) => item.status !== 'missing');
   const openSecret = secretReferences?.length === 1 ? secretReferences[0] : undefined;
   const inlineSecret = secretReferences && (secretReferences.length === 0
-    ? storageNeeded
+    ? storageNeeds
     : !!openSecret && missingSecrets.some((secret) => secret.id === openSecret));
   // Several missing values are entered one after another in one form.
   const sequence = !!secretReferences && secretReferences.length > 1 && secretReferences.join('\0') === sequenceFor;
@@ -178,8 +178,8 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
           ) : null}
         </Section>
       ) : null}
-      {storageNeeded || missingSecrets.length ? (
-        <Section title="Secrets" steps={missingSecrets.length >= 2 && !storageNeeded && previewSecrets ? (
+      {storageNeeds || missingSecrets.length ? (
+        <Section title="Secrets" steps={missingSecrets.length >= 2 && !storageNeeds && previewSecrets ? (
           <Button opens={sequence} onPress={() => {
               const references = missingSecrets.map((secret) => secret.id);
               setSequenceFor(references.join('\0'));
@@ -187,11 +187,11 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
             }}>Add all values</Button>
         ) : undefined}>
           <List>
-            {storageNeeded ? (
+            {storageNeeds ? (
               <Row
                 name="Secrets storage"
-                end={<Text role="note" title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storage?.state === 'new' ? `Not set up on ${previewSecrets ? 'this computer' : facts.name}` : 'Locked'}{storageNeeds ? `, needed for ${storageNeeds}` : ''}</Text>}
-                steps={previewSecrets ? <Button onPress={() => onSecretReferences([])}>{storage?.state === 'new' ? 'Set up' : 'Unlock'}</Button> : undefined}
+                end={<Text role="note" title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storageNeeds === 'new' ? `Not set up on ${previewSecrets ? 'this computer' : facts.name}` : 'Locked'}{storageUses ? `, needed for ${storageUses}` : ''}</Text>}
+                steps={previewSecrets ? <Button onPress={() => onSecretReferences([])}>{storageNeeds === 'new' ? 'Set up' : 'Unlock'}</Button> : undefined}
               >
                 {secretReferences?.length === 0 ? secretForm : null}
               </Row>

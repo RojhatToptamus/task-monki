@@ -897,6 +897,22 @@ it('keeps start blockers in Activity only and leads there from the status row', 
   expect(api.startApplicationPreview).not.toHaveBeenCalled();
 });
 
+it('names a new secret storage in one way on its row and in its form', async () => {
+  api.getApplicationPreview.mockResolvedValue({ name: 'fixture', hasConfigurationFile: true,
+    requirements: { sources: [], connections: [], secrets: [{ id: 'fixture/dev/token', selected: false, bindings: [{ key: 'TOKEN' }], availability: 'new' }] } });
+  keystore.current = { status: vi.fn(async () => ({ state: 'new' })) } as unknown as PreviewSecretsMethods;
+  try {
+    render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} />);
+    expect(await screen.findByText(/^Not set up on this computer/)).toBeTruthy();
+    expect(screen.queryByText(/^Locked/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Set up' }));
+    expect(await screen.findByRole('form', { name: 'Set up secrets' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Unlock' })).toBeNull();
+  } finally {
+    keystore.current = undefined;
+  }
+});
+
 it('enters every missing value in one form, one reference after another', async () => {
   const references = ['fixture/dev/client-id', 'fixture/dev/client-secret'];
   const snapshot = (saved: number): ApplicationPreviewSnapshot => ({ name: 'fixture', hasConfigurationFile: true,

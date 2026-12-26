@@ -1,5 +1,5 @@
 import type { PreviewStatus } from 'previewhost';
-import type { ApplicationPreviewSnapshot } from '../../shared/applicationPreview';
+import type { ApplicationPreviewSnapshot, PreviewRequirements } from '../../shared/applicationPreview';
 import type { PreviewApproval } from '../../shared/collab/domain';
 import type { Tone } from './viewTypes';
 import { applicationPreviewStatus } from './applicationPreviewStatus';
@@ -191,13 +191,19 @@ export function previewBlockerCount(requirements: ApplicationPreviewSnapshot['re
   const folders = new Set(
     requirements.sources.filter((source) => !source.connected).map((source) => `${source.declaration}\0${source.directory}`)
   );
-  const unavailable = previewSecretsToResolve(requirements.secrets);
-  const storageNeeded =
-    (!!requirements.storage && requirements.storage.state !== 'unlocked') ||
-    unavailable.some((secret) => secret.availability !== 'missing');
-  const missingSecrets = unavailable.filter((secret) => secret.availability === 'missing').length;
+  const missingSecrets = previewSecretsToResolve(requirements.secrets).filter((secret) => secret.availability === 'missing').length;
   const prerequisites = requirements.description?.prerequisites?.filter((item) => item.status === 'missing').length ?? 0;
-  return folders.size + (storageNeeded ? 1 : 0) + missingSecrets + requirements.connections.length + prerequisites;
+  return folders.size + (previewStorageToOpen(requirements) ? 1 : 0) + missingSecrets + requirements.connections.length + prerequisites;
+}
+
+/**
+ * What the secret storage needs before a start: a password for a `new` one, or its password for a `locked` one. A managed
+ * database and a secret each say it, and both read the one storage.
+ */
+export function previewStorageToOpen({ storage, secrets }: Pick<PreviewRequirements, 'storage' | 'secrets'>): 'new' | 'locked' | undefined {
+  const held = previewSecretsToResolve(secrets).filter((secret) => secret.availability !== 'missing');
+  if (storage?.state === 'new' || held.some((secret) => secret.availability === 'new')) return 'new';
+  return storage?.state === 'locked' || held.length ? 'locked' : undefined;
 }
 
 /** The secrets a run names that something must resolve before it starts: neither bound already nor lent by the repository's record. */
