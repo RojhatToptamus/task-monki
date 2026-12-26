@@ -26,7 +26,7 @@ import { SideChat, sideChatItems, sideChats } from './SideChat';
 import { TaskStart } from './TaskStart';
 import { useChatStep } from './useChatStep';
 import { useChatList } from './useChatList';
-import { useListFrame, useWindowWidth, type BarSlots, type ListFrame } from './listFrame';
+import { useListFrame, useWindowWidth, type ListFrame } from './listFrame';
 import type { ListWords } from './useListSteps';
 import { Notice } from '../../parts/Notice';
 
@@ -55,7 +55,7 @@ export interface ChatsPlace {
  * Every chat of This computer in one place: the list beside the rail, the chat in its sheet and a
  * side chat in a second one. A chat of a task is the same one that the task's page shows.
  */
-export function ChatsPage({ client, repositories, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, slots, fallbackFocus }: {
+export function ChatsPage({ client, repositories, agents, agentsReading, defaultSettings, place, onPlace, onOpenTask, onFind, onEffect, slot, fallbackFocus }: {
   client: HostClient;
   /** Undefined until they are read. */
   repositories: readonly Repository[] | undefined;
@@ -67,7 +67,7 @@ export function ChatsPage({ client, repositories, agents, agentsReading, default
   onOpenTask(taskId: string): void;
   onFind(): void;
   onEffect(effect: TaskPageEffect): void | Promise<void>;
-  slots: BarSlots;
+  slot?: HTMLElement | null | undefined;
   fallbackFocus: RefObject<HTMLElement | null>;
 }) {
   const { entries, error, refresh } = useChatList(client);
@@ -84,7 +84,7 @@ export function ChatsPage({ client, repositories, agents, agentsReading, default
   const { ops } = client;
   const frame = useListFrame({
     place: 'chats', rows, ...(error ? { error } : {}), words: WORDS, open: place.taskId, ...(place.sideChatId ? { sideChatId: place.sideChatId } : {}),
-    squeezed: Boolean(place.sideChatId && layout.docked) && width < LIST_AND_SIDE, slots,
+    squeezed: Boolean(place.sideChatId && layout.docked) && width < LIST_AND_SIDE, slot,
     host: {
       open: (taskId, sideChatId) => onPlace({ ...(taskId ? { taskId } : {}), ...(sideChatId ? { sideChatId } : {}) }),
       begin: () => onPlace({}),

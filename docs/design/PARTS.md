@@ -20,7 +20,6 @@ The app's frame, the same on every platform: the window's top bar with Back, For
 | `railInert *` | `boolean` |  |
 | `back *` | `{ disabled: boolean; onClick(): void }` |  |
 | `forward *` | `{ disabled: boolean; onClick(): void }` |  |
-| `titlebarLead` | `Ref<HTMLDivElement>` | Before Back: where a page with a list puts what closes and opens it. |
 | `titlebarSlot` | `Ref<HTMLDivElement>` | Where a page puts its title row (TaskDetail, a page with a list). |
 | `newTask` | `ReactNode` |  |
 | `rail *` | `ReactNode` |  |

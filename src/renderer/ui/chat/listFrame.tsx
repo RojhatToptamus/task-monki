@@ -15,6 +15,7 @@ import { pieces } from '../../parts/piece';
 
 /** Below this width the list floats over the page. */
 const LIST_FLOATS = 1_000;
+const SLIDE = { duration: '--motion-move', easing: '--ease-in-out' } as const;
 
 const LIST_KEYS = {
   begin: { code: 'KeyN', name: 'N' },
@@ -25,16 +26,10 @@ const LIST_KEYS = {
   needs: { code: 'KeyA', name: 'A', alt: true }
 } satisfies Record<string, Keys>;
 
-/** The places in the window's bar that a page with a list fills: before Back, and after Forward. */
-export interface BarSlots {
-  lead?: HTMLElement | null;
-  bar?: HTMLElement | null;
-}
-
 export interface ListFrame {
   /** The list, beside the page or over it. */
   list: ReactNode;
-  /** The window's bar over the page: the list's own tools, what is open with its steps, and `end`. */
+  /** The window's bar over the page: the list's own tools, what is open with its steps, and `end`. Where nothing is open, `name` is only said. */
   bar(shown: { name: string; repository?: string; more?: readonly MenuItem[]; end?: ReactNode }): ReactNode;
   /** A menu, a dialog or the list itself lies over the page, which a part of the window's own cannot. */
   covers: boolean;
@@ -44,7 +39,7 @@ export interface ListFrame {
  * A page with a list beside it, the same for chats and Designs: the list's rows and steps come from
  * the page, its width, its keys and the bar over it from here.
  */
-export function useListFrame({ place, rows, error, note, host, words, open, sideChatId, squeezed = false, slots }: {
+export function useListFrame({ place, rows, error, note, host, words, open, sideChatId, squeezed = false, slot }: {
   place: ListPlace;
   rows: readonly ChatRow[] | undefined;
   error?: string;
@@ -55,7 +50,8 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
   sideChatId?: string;
   /** Another panel takes the list's place. */
   squeezed?: boolean;
-  slots: BarSlots;
+  /** The place in the window's bar that the page fills, after Forward. */
+  slot?: HTMLElement | null | undefined;
 }): ListFrame {
   const [view, setView] = useState<ListView>(() => savedListView(place));
   const change = useCallback((next: Partial<ListView>) => setView((known) => {
@@ -76,10 +72,13 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
   useEffect(() => { setFloating(false); }, [open, sideChatId, floats]);
   useEffect(() => { setRenamingTitle(false); }, [open]);
   const docked = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   const turn = () => {
     if (floats) setFloating((known) => !known);
-    // The page's sheet slides over the list, or off it, and its words are laid out once.
-    else changeWithMotion(docked.current?.nextElementSibling as HTMLElement | null, () => change({ closed: !view.closed }), { duration: '--motion-move', easing: '--ease-in-out', scale: true, centered: true });
+    // The page's sheet slides over the list, or off it, and its words are laid out once. The name in the bar goes with it.
+    else changeWithMotion(head.current, () => {
+      changeWithMotion(docked.current?.nextElementSibling as HTMLElement | null, () => change({ closed: !view.closed }), { ...SLIDE, scale: true, centered: true });
+    }, SLIDE);
   };
   const renameTitle = useCallback(() => setRenamingTitle(true), []);
   const live = steps.rows?.filter((row) => !row.archived) ?? [];
@@ -137,20 +136,20 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
       const own = [...items.filter((item) => !item.danger), ...more.map((item, index) => (index ? item : { ...item, separated: true })), ...items.filter((item) => item.danger)];
       return <>
         {steps.dialog}
-        {slots.lead ? createPortal(
-          <IconButton ref={toggle} icon="list" label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} shortcut={keysName(LIST_KEYS.toggle)} opens={shown} onPress={turn} />, slots.lead) : null}
-        {slots.bar ? createPortal(
-          <div className="tm-chats__bar" style={{ '--w-list': `${view.width}px` } as CSSProperties}>
-            {host.find ? <IconButton icon="search" label="Find" shortcut={keysName(LIST_KEYS.find)} onPress={host.find} /> : null}
-            {host.begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={host.begin} /> : null}
+        {slot ? createPortal(<>
+          <IconButton ref={toggle} icon="list" label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} shortcut={keysName(LIST_KEYS.toggle)} opens={shown} onPress={turn} />
+          {host.begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={host.begin} /> : null}
+          {host.find ? <IconButton icon="search" label="Find" shortcut={keysName(LIST_KEYS.find)} onPress={host.find} /> : null}
+          <div ref={head} className="tm-chats__bar" data-beside={(shown && !floats) || undefined} style={{ '--w-list': `${view.width}px` } as CSSProperties}>
             {renamingTitle && openRow ? (
               <NameField className="tm-chats__name" name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} />
-            ) : <h1 className="tm-titlebar__title" title={name} onDoubleClick={mayRename(openRow) ? renameTitle : undefined}>{openRow?.title ?? name}</h1>}
+            ) : <h1 className={open ? 'tm-titlebar__title' : 'tm-visually-hidden'} title={name} onDoubleClick={mayRename(openRow) ? renameTitle : undefined}>{openRow?.title ?? name}</h1>}
             {within ? <span className="tm-chats__repo">{within}</span> : null}
             {own.length ? <Menu label="More" tooltip="More" side="bottom" align="start" items={own} onOpenChange={setMenu} /> : null}
             <span className="tm-chat-tools__space" />
             {end}
-          </div>, slots.bar) : null}
+          </div>
+        </>, slot) : null}
       </>;
     }
   };

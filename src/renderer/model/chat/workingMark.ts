@@ -15,10 +15,10 @@ const SOFT = 'cubic-bezier(0.5, 0, 0.08, 1)';
 const HEAVY = 'cubic-bezier(0.62, 0, 0.12, 1)';
 /** A tile at rest has half its ink; one that moved keeps more for a moment, so the eye sees its way. */
 const REST_INK = 0.5;
-const FADE_MS = 1_300;
+const FADE_MS = 830;
 const REST_SCALE = 0.92;
 
-export const MARK_TEMPO: Partial<Record<WorkingMarkState, number>> = { thinking: 0.85, reading: 1, running: 1.3 };
+export const MARK_TEMPO: Partial<Record<WorkingMarkState, number>> = { thinking: 0.9, reading: 1, running: 1.3 };
 export type MarkMovement = 'flow' | 'write';
 
 interface Tile { x: number; y: number; opacity: number }
@@ -99,10 +99,10 @@ const FREE = 5;
 /** One tile comes down the slope beside the words, the others follow into the places it opened, and all flows back. */
 function flow(): MarkScore {
   const phrases = [
-    { at: 150, go: [2, 0, 1], light: true }, { at: 1_650, go: [3, 4, 5] }, { at: 3_150, go: [4, 3, 1, 0], light: true },
-    { at: 4_800, go: [2, 5] }, { at: 5_900, go: [2, 1, 4], light: true }, { at: 7_150, go: [5] }
+    { at: 100, go: [2, 0, 1], light: true }, { at: 1_050, go: [3, 4, 5] }, { at: 2_000, go: [4, 3, 1, 0], light: true },
+    { at: 3_060, go: [2, 5] }, { at: 3_760, go: [2, 1, 4], light: true }, { at: 4_560, go: [5] }
   ];
-  const step = 720;
+  const step = 460;
   const taken = SLOTS.map((_slot, slot) => slot).filter((slot) => slot !== FREE);
   const tileAt = new Map(taken.map((slot, tile) => [slot, tile]));
   let free = FREE;
@@ -110,28 +110,28 @@ function flow(): MarkScore {
   for (const phrase of phrases) {
     phrase.go.forEach((slot, order) => {
       const tile = tileAt.get(slot)!;
-      moves.push({ tile, at: phrase.at + order * 190, ms: step, ...SLOTS[free]! });
+      moves.push({ tile, at: phrase.at + order * 120, ms: step, ...SLOTS[free]! });
       tileAt.delete(slot);
       tileAt.set(free, tile);
       free = slot;
     });
   }
   const tiles = [...taken.map((slot) => ({ ...SLOTS[slot]!, opacity: 1 })), { ...SLOTS[FREE]!, opacity: 0 }];
-  return compose(tiles, moves, 8_200, phrases.filter((phrase) => phrase.light).map((phrase) => phrase.at + step * 0.45));
+  return compose(tiles, moves, 5_240, phrases.filter((phrase) => phrase.light).map((phrase) => phrase.at + step * 0.45));
 }
 
 /** Each row slides out from under the one above it, rests, and goes home again. The pile is never empty. */
 function write(): MarkScore {
   const above = [0, 0, 0, 1, 1, 2];
-  const out = [0, 150, 300, 760, 910, 1_060];
-  const home = [0, 3_960, 3_840, 3_360, 3_240, 3_120];
+  const out = [0, 100, 200, 490, 590, 690];
+  const home = [0, 2_530, 2_450, 2_150, 2_070, 1_990];
   const moves = SLOTS.flatMap((slot, tile): Move[] => tile === 0
-    ? [{ tile, at: 60, ms: 300, ...slot }, { tile, at: 4_060, ms: 300, ...slot }]
+    ? [{ tile, at: 40, ms: 190, ...slot }, { tile, at: 2_600, ms: 190, ...slot }]
     : [
-      { tile, at: out[tile]!, ms: 760, ...slot, opacity: 1, late: 0.2 },
-      { tile, at: home[tile]!, ms: 620, ...SLOTS[above[tile]!]!, opacity: 0, ease: HEAVY }
+      { tile, at: out[tile]!, ms: 490, ...slot, opacity: 1, late: 0.2 },
+      { tile, at: home[tile]!, ms: 400, ...SLOTS[above[tile]!]!, opacity: 0, ease: HEAVY }
     ]);
-  return compose(SLOTS.map((slot, tile) => (tile === 0 ? { ...slot, opacity: 1 } : { ...SLOTS[above[tile]!]!, opacity: 0 })), moves, 5_000, [1_390]);
+  return compose(SLOTS.map((slot, tile) => (tile === 0 ? { ...slot, opacity: 1 } : { ...SLOTS[above[tile]!]!, opacity: 0 })), moves, 3_200, [890]);
 }
 
 let scores: Record<MarkMovement, MarkScore> | undefined;

@@ -34,7 +34,6 @@ function show(first: DesignListItem[]) {
     const [designs, setDesigns] = useState(first);
     const [selected, setSelected] = useState(first[0]!.id);
     const [bar, setBar] = useState<HTMLElement | null>(null);
-    const [lead, setLead] = useState<HTMLElement | null>(null);
     const local: LocalDesigns = {
       host,
       workspace: { selectedDesignId: selected, models: [], runtimes: [], draft: null, loading: true, desktopCanvasAvailable: false, onCreateDesign: vi.fn() } as unknown as LocalDesigns['workspace'],
@@ -44,8 +43,8 @@ function show(first: DesignListItem[]) {
       }
     };
     return <NotifyProvider value={(message, _tone, action) => { notices.push({ message, ...(action ? { undo: action.onSelect } : {}) }); }}>
-      <header><div ref={setLead} /><div ref={setBar} /></header>
-      <DesignsPage thisComputer local={local} openLink={vi.fn()} covered={false} slots={{ lead, bar }} fallbackFocusRef={{ current: null }} />
+      <header ref={setBar} />
+      <DesignsPage thisComputer local={local} openLink={vi.fn()} covered={false} slot={bar} fallbackFocusRef={{ current: null }} />
     </NotifyProvider>;
   }
   render(<Page />);
