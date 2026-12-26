@@ -11,7 +11,6 @@ import { REVIEW_OUTCOME_LABELS, requestItemLocation, requestItemText } from '../
 import { MessageTime } from './Message';
 import { BAND } from './reviewPlace';
 import { Severity } from './Severity';
-import { Bubble } from '../parts/Bubble';
 import { FactLine, Line } from '../parts/Line';
 import { Link } from '../parts/Link';
 import { List } from '../parts/List';
@@ -27,7 +26,7 @@ import type { ReviewHold } from '../model/reviewRounds';
 /** A request sent from the Review tab, as it reads in the chat: item by item, then the note. */
 export function ReviewRequestItems({ request }: { request: ReviewRequestRecord }) {
   return (
-    <Bubble><Stack gap="items">
+    <Stack gap="items">
       <Text role="name" block>Requested changes</Text>
       <List ordered>
         {request.items.map((item) => (
@@ -37,7 +36,7 @@ export function ReviewRequestItems({ request }: { request: ReviewRequestRecord }
         ))}
       </List>
       {request.note ? <Text block>{request.note}</Text> : null}
-    </Stack></Bubble>
+    </Stack>
   );
 }
 

@@ -1,8 +1,19 @@
-import { memo, useId, useRef, useState, type RefObject } from 'react';
-import { Link } from '../../parts/Link';
-import { IconButton } from '../../parts/IconButton';
+import { memo, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Attachments, StoredAttachment } from '../../parts/Attachment';
+import { Bubble } from '../../parts/Bubble';
 import { Button } from '../../parts/Button';
+import { Code } from '../../parts/Code';
+import { DiffStat } from '../../parts/Diff';
+import { Opened, OpenLine } from '../../parts/Disclosure';
 import { Icon } from '../../parts/Icon';
+import { IconButton } from '../../parts/IconButton';
+import { Line } from '../../parts/Line';
+import { Link } from '../../parts/Link';
+import { Quote } from '../../parts/Quote';
+import { Stack } from '../../parts/Stack';
+import { StatusGlyph } from '../../parts/State';
+import { Text } from '../../parts/Text';
+import { LiveLines, Turn, TurnEnd as LastRow } from '../../parts/Thread';
 import type { ChatMessage } from '../../../shared/chat';
 import type { ReviewRequestRecord, RunRecord } from '../../../shared/contracts';
 import { failureWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
@@ -13,7 +24,6 @@ import { ContextMenu } from '../../parts/Menu';
 import { PlanCard } from '../Plan';
 import { Presence } from '../../parts/presence';
 import { ReviewAnswers, ReviewRequestItems } from '../ReviewRound';
-import { StoredAttachment } from '../../parts/Attachment';
 import { UserInputSummary } from '../UserInputSummary';
 import { TurnDiff } from './TurnDiff';
 import { useBilledTo } from '../billingReader';
@@ -21,8 +31,7 @@ import { branchItem } from './branchStep';
 import { useChatStep } from './useChatStep';
 import { useClock } from './useClock';
 import { Mark } from '../../parts/Mark';
-import { OpenLine, useChatContext } from './chatContext';
-import { piece, unseen } from '../../parts/piece';
+import { useChatContext, useHeld } from './chatContext';
 
 export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: ChatTurn; last: boolean }) {
   const context = useChatContext();
@@ -31,29 +40,22 @@ export const ChatTurnView = memo(function ChatTurnView({ turn, last }: { turn: C
   const { run } = turn;
   const agent = context.agentName(run.runtimeId);
   const billed = useBilledTo()(run.billing, turn.billedBefore);
-  if (turn.summary) {
-    return (
-      <article className="tm-chat-turn">
-        <p className="tm-chat-note">{turn.summary.from ?? 'Another person'} asked {agent}. They do not share this turn.{billed ? ` ${billed}` : ''}</p>
-        <TurnEnd turn={turn} agent={agent} last={last} />
-      </article>
-    );
-  }
+  const end = <TurnEnd turn={turn} agent={agent} last={last} />;
+  if (turn.summary) return <Turn end={end}><Note>{turn.summary.from ?? 'Another person'} asked {agent}. They do not share this turn.{billed ? ` ${billed}` : ''}</Note></Turn>;
   return (
-    <article className="tm-chat-turn" data-run={run.id} onContextMenu={turn.answer && !turn.working ? (event) => {
+    <Turn id={run.id} agent={agent} end={end} onContextMenu={turn.answer && !turn.working ? (event) => {
       event.preventDefault();
       setMenu({ x: event.clientX, y: event.clientY });
-    } : undefined}>
+    } : undefined} asked={<>
       {turn.message ? <PersonMessage message={turn.message} from={turn.opener?.from} />
-        : turn.opener?.kind === 'prompt' ? <Words text={turn.opener.text} from={turn.opener.from} />
-          : turn.opener ? <p className="tm-chat-note">{turn.opener.label}</p> : null}
-      {billed ? <p className="tm-chat-billed">{billed}</p> : null}
+        : turn.opener?.kind === 'prompt' ? <Bubble from={turn.opener.from}>{turn.opener.text}</Bubble>
+          : turn.opener ? <Note>{turn.opener.label}</Note> : null}
+      {billed ? <Line end={<Text role="note">{billed}</Text>} /> : null}
       {run.handover ? <HandoverNote run={run} agent={agent} /> : null}
-      <h3 {...unseen}>{agent}</h3>
+    </>}>
       {turn.parts.map((part) => <Part key={part.key} part={part} run={run} {...(turn.message?.reviewRequest ? { request: turn.message.reviewRequest } : {})} />)}
-      <TurnEnd turn={turn} agent={agent} last={last} />
       <Presence>{menu ? <AnswerMenu turn={turn} at={menu} act={act} onClose={() => setMenu(undefined)} /> : null}</Presence>
-    </article>
+    </Turn>
   );
 });
 
@@ -69,13 +71,9 @@ function AnswerMenu({ turn, at, act, onClose }: { turn: ChatTurn; at: { x: numbe
   ]} />;
 }
 
-function Words({ text, from }: { text: string; from?: string }) {
-  return (
-    <div className="tm-chat-me">
-      <h3 {...(from ? { className: 'tm-chat-me__from' } : unseen)}>{from ?? 'You'}</h3>
-      <div className="tm-chat-me__text" {...piece('text-line')}>{text}</div>
-    </div>
-  );
+/** A fact of the app between what was said, with its one step. */
+export function Note({ step, children }: { step?: ReactNode; children: ReactNode }) {
+  return <Text block tone="quiet">{children}{step ? <> {step}</> : null}</Text>;
 }
 
 /** What the person wrote, or an agent of another chat, with what it still says of its delivery. */
@@ -88,41 +86,28 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
   const { writing } = host;
   const words = message.reviewRequest ? undefined : message.text;
   if (message.sender) {
-    return (
-      <div className="tm-chat-from">
-        <h3 className="tm-chat-from__name">{host.openChat
-          ? <Link onPress={() => host.openChat!(message.sender!.chatId)}>{message.sender.title}</Link> : message.sender.title}</h3>
-        <Prose text={message.text} />
-      </div>
-    );
+    const { chatId, title } = message.sender;
+    return <Quote from={host.openChat ? <Link onPress={() => host.openChat!(chatId)}>{title}</Link> : title}><Prose text={message.text} /></Quote>;
   }
   return (
-    <div className="tm-chat-me" data-message={message.id}>
-      <h3 {...(from ? { className: 'tm-chat-me__from' } : unseen)}>{from ?? 'You'}</h3>
-      {files.length ? (
-        <ul className="task-attachments" aria-label="Files">
+    <Bubble id={message.id} from={from} failed={unsent}
+      files={files.length ? (
+        <Attachments label="Files">
           {files.map((file) => <StoredAttachment key={file.id} attachment={file} {...(host.readAttachment ? { onRead: () => host.readAttachment!(file.id) } : {})} {...(host.onFileShown ? { onPreviewOpenChange: host.onFileShown } : {})} />)}
-        </ul>
+        </Attachments>
       ) : null}
-      {message.reviewRequest ? <ReviewRequestItems request={message.reviewRequest} /> : null}
-      {words ? <div className="tm-chat-me__text" {...piece('text-line')}>{words}</div> : null}
-      <div className="tm-chat-me__under">
-        {status ? <span className={message.state === 'NOT_SENT' ? 'tm-chat-me__failed' : undefined} role={unsent ? 'alert' : undefined}>
-          {status}{message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}
-        </span> : null}
-        {unsent && writing ? <>
-          <Link onPress={() => act(writing.resend(message.id))}>Send again</Link>
-          {words && onEdit && !host.fixedWords ? <Link onPress={() => onEdit(message)}>Edit</Link> : null}
-          {host.fixedWords ? null : <Link onPress={() => act(writing.edit({ id: message.id }))}>Remove</Link>}
-        </> : null}
-        {!status && !starting && words ? <span className="tm-chat-me__acts">
-          {onEditFrom && writing?.versions ? (
-            <IconButton icon="edit" label="Edit and go back" onPress={() => onEditFrom(message)} />
-          ) : null}
-          <IconButton copies={words} label="Copy" />
-        </span> : null}
-      </div>
-    </div>
+      state={status ? `${status}${message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}` : null}
+      steps={unsent && writing ? <>
+        <Link onPress={() => act(writing.resend(message.id))}>Send again</Link>
+        {words && onEdit && !host.fixedWords ? <Link onPress={() => onEdit(message)}>Edit</Link> : null}
+        {host.fixedWords ? null : <Link onPress={() => act(writing.edit({ id: message.id }))}>Remove</Link>}
+      </> : null}
+      acts={!starting && words ? <>
+        {onEditFrom && writing?.versions ? <IconButton icon="edit" label="Edit and go back" onPress={() => onEditFrom(message)} /> : null}
+        <IconButton copies={words} label="Copy" />
+      </> : null}>
+      {message.reviewRequest ? <ReviewRequestItems request={message.reviewRequest} /> : words}
+    </Bubble>
   );
 }
 
@@ -130,10 +115,10 @@ function Part({ part, run, request }: { part: ChatPart; run: RunRecord; request?
   switch (part.kind) {
     case 'message': return part.author === 'You'
       ? <JoinedMessage part={part} />
-      : <div className="tm-chat-said">
+      : <Stack>
         {part.text ? <Prose text={part.text} /> : null}
         {part.answers && request ? <ReviewAnswers request={request} answers={part.answers} /> : null}
-      </div>;
+      </Stack>;
     case 'steps': return <Steps part={part} />;
     case 'interaction': return <UserInputSummary interaction={part.interaction} />;
     case 'plan': return <PlanCard steps={part.plan.steps} marker={planMarker(run, part.plan)} live={isActiveRunStatus(run.status)} />;
@@ -144,32 +129,23 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
   const { host } = useChatContext();
   const act = useChatStep();
   return (
-    <div className="tm-chat-me">
-      <h3 {...(part.from ? { className: 'tm-chat-me__from' } : unseen)}>{part.from ?? 'You'}</h3>
-      <div className="tm-chat-me__text" {...piece('text-line')}>{part.text}</div>
-      <div className="tm-chat-me__under">
-        {part.status ? <span role="status">{part.status}</span> : <span className="tm-chat-me__acts"><IconButton copies={part.text} label="Copy" /></span>}
-        {part.resendId && host.writing ? (
-          <Link onPress={() => act(host.writing!.resend(part.resendId!))}>Send again</Link>
-        ) : null}
-      </div>
-    </div>
+    <Bubble from={part.from} acts={<IconButton copies={part.text} label="Copy" />}
+      state={part.status} steps={part.resendId && host.writing ? <Link onPress={() => act(host.writing!.resend(part.resendId!))}>Send again</Link> : null}>{part.text}</Bubble>
   );
 }
 
 function Steps({ part }: { part: Extract<ChatPart, { kind: 'steps' }> }) {
   const [open, setOpen] = useState(false);
+  const held = useHeld();
   const id = useId();
   const [only, ...others] = part.steps;
   // One step that has no more to show than its line opens nothing.
-  if (only?.kind === 'tool' && !others.length && !shownOutput(only) && [only.row.label, only.row.detail].filter(Boolean).join(' ') === part.words) {
-    return <div className="tm-chat-steps"><div className="tm-chat-line" {...piece('text-line')}><span className="tm-chat-line__words">{part.words}</span></div></div>;
-  }
+  if (only?.kind === 'tool' && !others.length && !shownOutput(only) && [only.row.label, only.row.detail].filter(Boolean).join(' ') === part.words) return <OpenLine>{part.words}</OpenLine>;
   return (
-    <div className="tm-chat-steps">
-      <OpenLine open={open} onToggle={() => setOpen(!open)} controls={id}><span className="tm-chat-line__words">{part.words}</span></OpenLine>
-      <div id={id} className="tm-chat-steps__list" hidden={!open}>{open ? part.steps.map((step) => <StepLine key={step.key} step={step} />) : null}</div>
-    </div>
+    <Stack gap="items">
+      <OpenLine open={open} controls={id} onPress={(event) => held(event.currentTarget, () => setOpen(!open))}>{part.words}</OpenLine>
+      <Opened inner id={id} open={open}><Stack gap="items">{open ? part.steps.map((step) => <StepLine key={step.key} step={step} />) : null}</Stack></Opened>
+    </Stack>
   );
 }
 
@@ -182,19 +158,19 @@ function shownOutput(step: Extract<SessionStep, { kind: 'tool' }>): string {
 
 function StepLine({ step }: { step: SessionStep }) {
   const [open, setOpen] = useState(false);
+  const held = useHeld();
   const id = useId();
-  const words = step.kind === 'reasoning'
-    ? <span className="tm-chat-line__words">{reasoningLabel(step.seconds, step.active)}</span>
-    : <span className="tm-chat-line__words">{step.row.label}{step.row.detail ? <> <span className={step.row.detailKind === 'command' || step.row.detailKind === 'path' ? 'tm-mono' : undefined}>{step.row.detail.split('\n')[0]}</span></> : null}</span>;
+  const detail = step.kind === 'tool' ? step.row.detail?.split('\n')[0] : undefined;
+  const words = step.kind === 'reasoning' ? reasoningLabel(step.seconds, step.active)
+    : [step.row.label, detail].filter(Boolean).join(' ');
   const output = step.kind === 'tool' ? shownOutput(step) : '';
-  const inner = step.kind === 'reasoning' ? <div className="tm-chat-said tm-chat-said--quiet"><Prose text={step.text} /></div>
-    : output ? <pre className="tm-chat-output" tabIndex={0} role="group" aria-label="Output">{output}</pre> : undefined;
-  if (!inner) return <div className="tm-chat-line" {...piece('text-line')}>{words}</div>;
+  const inner = step.kind === 'reasoning' ? <Prose text={step.text} /> : output ? <Code label="Output">{output}</Code> : undefined;
+  if (!inner) return <OpenLine>{words}</OpenLine>;
   return (
-    <div>
-      <OpenLine open={open} onToggle={() => setOpen(!open)} controls={id}>{words}</OpenLine>
-      <div id={id} hidden={!open}>{open ? inner : null}</div>
-    </div>
+    <Stack gap="items">
+      <OpenLine open={open} controls={id} onPress={(event) => held(event.currentTarget, () => setOpen(!open))}>{words}</OpenLine>
+      <Opened id={id} open={open}>{inner}</Opened>
+    </Stack>
   );
 }
 
@@ -210,14 +186,13 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
   const goesOn = handover.fromRuntimeId ? `${agent} goes on from here, after ${agentName(handover.fromRuntimeId)}` : `${agent} started a new session here`;
   const got = whole ? 'It got all that was said' : `It got ${handover.messages} of your ${pluralize(handover.messagesTotal, 'message')}${handover.answersTotal ? ` and ${handover.answers} of ${pluralize(handover.answersTotal, 'answer')}` : ''}`;
   return (
-    <div className="tm-chat-note" {...piece('text-line')}>
-      <span>{goesOn}. {got}.</span>
-      {host.readArtifact ? <Link opens={open} controls={id} onPress={() => {
+    <Stack gap="items">
+      <Note step={host.readArtifact ? <Link opens={open} controls={id} onPress={() => {
         setOpen(!open);
         if (!text) void host.readArtifact!(run.promptArtifactId).then(setText, () => setText('The text could not be read.'));
-      }}>{open ? 'Hide' : 'Show'}</Link> : null}
-      <div id={id} hidden={!open}>{open && text ? <pre className="tm-chat-output" tabIndex={0}>{text}</pre> : null}</div>
-    </div>
+      }}>{open ? 'Hide' : 'Show'}</Link> : null}>{goesOn}. {got}.</Note>
+      <Opened id={id} open={open}>{text ? <Code label="What it got">{text}</Code> : null}</Opened>
+    </Stack>
   );
 }
 
@@ -228,6 +203,8 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
 function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: boolean }) {
   const { host, time, onContinue, onChooseAgent, answerStep, turnMark } = useChatContext();
   const [shown, setShown] = useState<'output' | 'files'>();
+  const held = useHeld();
+  const toggle = (what: 'output' | 'files') => setShown(shown === what ? undefined : what);
   const outputId = useId();
   const filesId = useId();
   const { run, working, failure, answer } = turn;
@@ -241,67 +218,42 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
   const mark = working ? undefined : turnMark?.(run.id);
   if (!working && !words && !answer && !changes && !mark) return null;
   const addsAnswer = !working && answer && answerStep ? answerStep(answer) : null;
-  // Copy alone takes no room under an older answer: it shows in the space before the next message.
-  const copyAlone = !last && !working && !words && !changes && !mark && !addsAnswer;
   return (
-    <div className="tm-chat-end" data-last={last || undefined} data-copy-alone={copyAlone || undefined}>
-      <div className="tm-chat-end__row">
-        <span className="tm-chat-end__left">
-          {working ? <WorkingLine working={working} open={shown === 'output'} controls={outputId} onToggle={() => setShown(shown === 'output' ? undefined : 'output')} />
-            : failure?.cause === 'STOPPED' ? <span className="tm-chat-end__quiet">Stopped</span>
-              : words ? <>
-                <span className="tm-chat-end__failed" role={last ? 'alert' : undefined}><Icon name="failed" /><span>{words.words}</span></span>
-                {step && last ? <Button onPress={step.act}>{step.label}</Button> : null}
-              </>
-                : answer ? <span className="tm-chat-end__acts">
-                  <IconButton copies={answer} label="Copy the answer" />
-                </span> : null}
-        </span>
+    <LastRow last={last}
+      now={working ? <WorkingLine working={working} open={shown === 'output'} controls={outputId} onPress={(press) => held(press, () => toggle('output'))} />
+        : failure?.cause === 'STOPPED' ? <Text block tone="quiet">Stopped</Text>
+          : words ? <><Failed live={last}>{words.words}</Failed>{step && last ? <Button onPress={step.act}>{step.label}</Button> : null}</> : null}
+      acts={answer && !working ? <IconButton copies={answer} label="Copy the answer" /> : null}
+      end={addsAnswer || mark || changes ? <>
         {addsAnswer}
-        {mark ? <span className="tm-chat-end__mark">{mark.row}</span> : null}
+        {mark?.row}
         {changes ? (
-          <OpenLine className="tm-chat-end__files" open={shown === 'files'} controls={filesId} onToggle={() => setShown(shown === 'files' ? undefined : 'files')}
-            label={`${pluralize(changes.files, 'file')} changed, ${changes.additions} lines added, ${changes.deletions} removed`}>
-            <span>{pluralize(changes.files, 'file')}</span>
-            {changes.additions ? <span className="tm-chat-plus">+{changes.additions}</span> : null}
-            {changes.deletions ? <span className="tm-chat-minus">−{changes.deletions}</span> : null}
-          </OpenLine>
+          <OpenLine open={shown === 'files'} controls={filesId} onPress={(event) => held(event.currentTarget, () => toggle('files'))} end={<DiffStat additions={changes.additions} deletions={changes.deletions} />}
+            label={`${pluralize(changes.files, 'file')} changed, ${changes.additions} lines added, ${changes.deletions} removed`}>{pluralize(changes.files, 'file')}</OpenLine>
         ) : null}
-      </div>
-      {words?.detail && failure?.cause !== 'STOPPED' ? <p className="tm-chat-end__detail">{words.detail}</p> : null}
-      {mark?.detail ? <p className="tm-chat-end__detail">{mark.detail}</p> : null}
-      {working ? <LiveOutput id={outputId} open={shown === 'output'} output={working.output} /> : null}
-      <div id={filesId} hidden={shown !== 'files'}>{shown === 'files' && changes ? <TurnDiff run={run} /> : null}</div>
-    </div>
+      </> : null}>
+      {words?.detail && failure?.cause !== 'STOPPED' ? <Text block tone="soft">{words.detail}</Text> : null}
+      {mark?.detail ? <Text block tone="soft">{mark.detail}</Text> : null}
+      {working ? <Opened id={outputId} open={shown === 'output'}><LiveLines text={working.output ?? ''} /></Opened> : null}
+      {changes ? <Opened id={filesId} open={shown === 'files'}><TurnDiff run={run} /></Opened> : null}
+    </LastRow>
   );
 }
 
-function WorkingLine({ working, open, controls, onToggle }: { working: ChatWorking; open: boolean; controls: string; onToggle(): void }) {
+/** What went wrong with a turn, in its last row. */
+export function Failed({ live, children }: { live?: boolean; children: string }) {
+  return <Line><StatusGlyph kind="blocked" /><Text block live={live ? 'now' : undefined}>{children}</Text></Line>;
+}
+
+function WorkingLine({ working, open, controls, onPress }: { working: ChatWorking; open: boolean; controls: string; onPress(press: HTMLElement): void }) {
   const words = useRef<HTMLSpanElement>(null);
   const clock = useClock(working.since);
-  return (
-    <OpenLine className="tm-chat-line--live" open={open} onToggle={onToggle} controls={controls}>
-      <Mark work={working.state} words={words as RefObject<HTMLElement | null>} />
-      <span ref={words} className="tm-chat-line__words" aria-live="polite">{working.words}</span>
-      <time aria-hidden="true">{clock}</time>
-    </OpenLine>
-  );
-}
-
-/** The last five lines of what the step writes, at one height whatever arrives, filled from the top. */
-function LiveOutput({ id, open, output }: { id: string; open: boolean; output?: string }) {
-  const lines = open ? (output ?? '').trimEnd().split('\n').slice(-5).join('\n') : '';
-  return <div id={id} className="tm-chat-live" hidden={!open}><div>{lines}</div></div>;
+  return <OpenLine live lead={<Mark work={working.state} words={words as RefObject<HTMLElement | null>} />} wordsRef={words} end={clock} open={open} controls={controls} onPress={(event) => onPress(event.currentTarget)}>{working.words}</OpenLine>;
 }
 
 export function AsideNote({ count, version }: { count: number; version: string }) {
   const { host } = useChatContext();
   const act = useChatStep();
   const versions = host.writing?.versions;
-  return (
-    <div className="tm-chat-note" {...piece('text-line')}>
-      <span>{pluralize(count, 'message')} in an older version</span>
-      {versions ? <Link onPress={() => act(versions.returnTo(version))}><Icon name="again" size={13} />Return to it</Link> : null}
-    </div>
-  );
+  return <Note step={versions ? <Link onPress={() => act(versions.returnTo(version))}>Return to it</Link> : null}>{pluralize(count, 'message')} in an older version</Note>;
 }

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import * as Collapsible from '@radix-ui/react-collapsible';
 import type { AgentPlanStep } from '../../shared/agent';
-import { DisclosureChevron } from '../parts/Disclosure';
+import { Card } from '../parts/Card';
 import { Icon, type IconName } from '../parts/Icon';
-import { StateWord } from '../parts/State';
-import { unseen } from '../parts/piece';
+import { List } from '../parts/List';
+import { Row } from '../parts/Row';
+import { State } from '../parts/State';
+import { Text } from '../parts/Text';
 
 export type PlanStepStatus = AgentPlanStep['status'];
 
@@ -53,26 +54,15 @@ export function PlanList({
   marker?: PlanListMarker;
 }) {
   return (
-    <ol className="tm-plan__steps">
+    <List ordered>
       {steps.map((step, index) => {
-        const stepMarker = marker?.index === index ? marker.kind : undefined;
-        return (
-          <li
-            className="tm-plan__step"
-            data-state={stepMarker ?? step.status.toLowerCase()}
-            key={`${step.status}:${step.step}:${index}`}
-          >
-            <Icon name={stepMarker ? MARKER_MARKS[stepMarker] : STEP_MARKS[step.status]} className="tm-plan__mark" size={13} />
-            <span className="tm-plan__label">{step.step}</span>
-            {stepMarker ? (
-              <StateWord tone={stepMarker === 'failed' ? 'error' : undefined}>{planStepStatusLabel(step, stepMarker)}</StateWord>
-            ) : (
-              <span {...unseen}>, {planStepStatusLabel(step)}</span>
-            )}
-          </li>
-        );
+        const mark = marker?.index === index ? marker.kind : undefined;
+        const word = planStepStatusLabel(step, mark);
+        return <Row key={`${step.status}:${step.step}:${index}`} whole lead={<Icon name={mark ? MARKER_MARKS[mark] : STEP_MARKS[step.status]} size={13} {...(mark ? {} : { label: word })} />}
+          name={<Text {...(mark ? {} : step.status === 'IN_PROGRESS' ? { role: 'name' } : { tone: step.status === 'COMPLETED' ? 'quiet' : 'soft' })}>{step.step}</Text>}
+          end={mark ? <State tone={mark === 'failed' ? 'failed' : 'waiting'}>{word}</State> : null} />;
       })}
-    </ol>
+    </List>
   );
 }
 
@@ -89,14 +79,8 @@ export function PlanCard({ steps: reported, marker, live = false }: {
   // An ended turn's plan is the agent's last report: a step it left under way is not under way now.
   const steps = live ? reported : reported.map((step) => (step.status === 'IN_PROGRESS' ? { ...step, status: 'PENDING' as const } : step));
   const done = steps.filter((step) => step.status === 'COMPLETED').length;
-  return <Collapsible.Root className="tm-plan-card" open={userOpen ?? (live || Boolean(marker))} onOpenChange={setUserOpen}>
-    <Collapsible.Trigger className="tm-plan-card__head" data-disclosure="">
-      <span className="tm-plan-card__title">Plan</span>
-      <span className="tm-plan-card__count">{done} of {steps.length} done</span>
-      <DisclosureChevron />
-    </Collapsible.Trigger>
-    <Collapsible.Content className="tm-plan-card__body"><PlanList steps={steps} marker={marker} /></Collapsible.Content>
-  </Collapsible.Root>;
+  const open = userOpen ?? (live || Boolean(marker));
+  return <Card><List><Row name="Plan" end={`${done} of ${steps.length} done`} opens={open} onPress={() => setUserOpen(!open)}><PlanList steps={steps} marker={marker} /></Row></List></Card>;
 }
 
 function planStepStatusLabel(step: PlanListStep, marker?: PlanStepMarker): string {

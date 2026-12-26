@@ -44,7 +44,7 @@ function give<T>(ref: Ref<T> | undefined, element: T | null): (() => void) | und
  * scrolls, and a foot that stays. `read` keeps the lines of long words short, as in a chat, `form` keeps a name near its control,
  * as in settings, and `work` stops where rows get too wide to follow. Beside a list with a name it has none: its first section
  * says what the person chose there. With a `label` it is a part of another page, such as the preview of a task: its bar is its
- * head, and stands over its tabs. With `titleScrolls` only its tabs stay while a person reads. What `fills` it scrolls itself.
+ * head, and stands over its tabs. With `titleScrolls` only its tabs stay while a person reads. What `fills` it, as a chat does, scrolls itself.
  */
 export function Page({ id, label, title, titleRef, subtitle, about, status, actions, tabs, panel, bar, notice, side, foot, width, titleScrolls, fills, busy, keeps, scroller, onKeyDown, children }: {
   /** Of its content, for the switch that changes it. */
@@ -88,7 +88,7 @@ export function Page({ id, label, title, titleRef, subtitle, about, status, acti
   const head = bar ? <div className="p-page__bar p-quiet p-states">{bar}</div> : null;
   const under = isValidElement<{ title?: string }>(side) && Boolean(side.props.title);
   return (
-    <Element className="p-page" aria-label={label} data-within={label ? '' : undefined} data-under={under || undefined} data-title-scrolls={titleScrolls || undefined} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
+    <Element className="p-page" aria-label={label} data-within={label ? '' : undefined} data-fills={fills || undefined} data-under={under || undefined} data-title-scrolls={titleScrolls || undefined} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
       {side}
       <div className="p-page__main">
         {title ? <PageHead title={title} {...(titleRef ? { titleRef } : {})} subtitle={subtitle} status={status} actions={actions}>{about ? <div className="p-page__about">{about}</div> : null}</PageHead> : null}

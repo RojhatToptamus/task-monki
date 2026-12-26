@@ -27,17 +27,6 @@
   }
 }
 
-/* ----------------------------------------------------------------------- */
-/* Main detail                                                             */
-/* ----------------------------------------------------------------------- */
-
-.interaction-answer { min-width: 0; padding: 12px; border-radius: var(--r-sm); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
-.interaction-answer dl { display: grid; gap: 12px; margin: 0; }
-.interaction-answer dl > div + div { padding-top: 12px; border-top: 1px solid var(--hair); }
-.interaction-answer dt { color: var(--muted); }
-.interaction-answer dd { margin: 5px 0 0; color: var(--text); white-space: pre-wrap; }
-.interaction-answer__status { margin: 10px 0 0; color: var(--muted); font-size: var(--t-label); }
-
 /* A control inside a composer toolbar (the model, access, a mode) reads as part
    of the composer: no fill or rim of its own until it is hovered or open. A
    row of the same chips outside a composer is a .tm-chip-row. */
@@ -68,16 +57,13 @@
    at once and only the panel's content fades, on the sheet that stays. */
 .tm-side-sheet--floating { --presence-in: var(--motion-slow); --presence-ease: var(--ease-drawer); --presence-from: translateX(8%); }
 .tm-side-sheet[data-presence]:not(.tm-side-sheet--floating) { opacity: 1; transform: none; transition: none; }
-.tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation { transition: opacity var(--motion-standard) var(--ease-out); }
-@starting-style { .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation { opacity: 0; } }
-.tm-side-sheet[data-state='closed']:not(.tm-side-sheet--floating) .tm-side-conversation { opacity: 0; transition-duration: var(--motion-leave); }
 /* The toast rises in and leaves downward. */
 .tm-notifier__item { --presence-in: var(--motion-toast); --presence-from: translateY(8px); --presence-to: translateY(4px); }
 @media (prefers-reduced-motion: reduce) {
   /* Movement goes; a surface still fades as it comes and leaves. */
   [data-presence],
   .tm-dialog { transform: none !important; }
-  :root:not([data-last-input='key']) :is([data-presence], .tm-side-sheet:not(.tm-side-sheet--floating) .tm-side-conversation) { transition: opacity var(--motion-fast) var(--ease-out) !important; }
+  :root:not([data-last-input='key']) :is([data-presence], .tm-side-sheet:not(.tm-side-sheet--floating) .p-pane) { transition: opacity var(--motion-fast) var(--ease-out) !important; }
 }
 
 /* A page that scrolls keeps room for its scrollbar inside the gutter, so what it holds ends on the
@@ -89,10 +75,9 @@
    it by --hang. A head or a bar ends on its line with one of these or with a button that has a ground. */
 .tm-chip { --hang: 8px; }
 :is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-notice, .tm-detail__nav) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
-.tm-side-conversation__title { margin-inline-start: calc(-1 * var(--hang)); }
 /* A sign has air inside its box (--air, a share of its width). At the start or the end of a line it moves
    by that, so its drawing stands on the line and nothing beside it moves. */
 :is(.tm-disclosure > summary, .tm-lifecycle__step:first-child) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
 /* A small sign takes the place of a full one, so the words after either start on one line. */
 :is(.tm-disclosure > summary) > svg.tm-icon[width='13']:first-child { margin-inline-end: 3px; }
-:is(.tm-menu__row, .tm-chats__archive) > svg.tm-icon:last-child { translate: var(--air); }
+.tm-menu__row > svg.tm-icon:last-child { translate: var(--air); }

@@ -1,5 +1,7 @@
 import { isValidElement, useContext, useId, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
 import { List } from './List';
+import { Mark } from './Mark';
+import { piece } from './piece';
 import { Level } from './Section';
 import { Steps } from './steps';
 import { Table } from './Table';
@@ -7,14 +9,21 @@ import { Table } from './Table';
 /**
  * A raised object: what a person acts on, or sets something in. Its steps stand under its text, the main one first, on the
  * side that its place gives. With `onOpen` it opens as a whole: over its title stands where it belongs and its state, and its
- * menu shows with the pointer or the focus. A card that holds only a list or a table is that list.
+ * menu shows with the pointer or the focus. A card that holds only a list or a table is that list. One that `waits` asks the
+ * person something: its title says what, beside the mark of what waits.
  */
-export function Card({ title, titleRef, urgent, place, state, menu, note, steps, label, reading, pressRef, press, onOpen, children }: {
+export function Card({ ref, id: named, title, titleRef, urgent, waits, live, place, state, menu, note, steps, label, reading, pressRef, press, onOpen, children }: {
+  ref?: Ref<HTMLElement>;
+  id?: string;
   title?: ReactNode;
   /** Its title takes the focus where nothing else in it does. */
   titleRef?: Ref<HTMLHeadingElement>;
   /** It says at once that something failed. */
   urgent?: boolean;
+  /** It waits for an answer. */
+  waits?: boolean;
+  /** A screen reader says it as it comes. */
+  live?: boolean;
   /** Where it belongs, in quiet words over its title. */
   place?: ReactNode;
   /** Its state, at the end of that line. */
@@ -37,11 +46,11 @@ export function Card({ title, titleRef, urgent, place, state, menu, note, steps,
   const Heading = `h${useContext(Level)}` as const;
   const flush = isValidElement(children) && (children.type === List || children.type === Table);
   return (
-    <section role={urgent ? 'alert' : undefined} className={onOpen ? 'p-card p-states' : 'p-card'} data-flush={flush || undefined} data-opens={onOpen ? '' : undefined} data-reading={reading || undefined} aria-hidden={reading || undefined} {...(label || !title ? { 'aria-label': label } : { 'aria-labelledby': id })}>
+    <section ref={ref} id={named} role={urgent ? 'alert' : live ? 'status' : undefined} {...(waits ? piece('request') : {})} data-waits={waits || undefined} className={onOpen ? 'p-card p-states' : 'p-card'} data-flush={flush || undefined} data-opens={onOpen ? '' : undefined} data-reading={reading || undefined} aria-hidden={reading || undefined} {...(label || !title ? { 'aria-label': label } : { 'aria-labelledby': id })}>
       {onOpen && !reading ? <button type="button" ref={pressRef} className="p-card__open" {...(label ? { 'aria-label': `Open ${label}` } : { 'aria-labelledby': id })} {...press} onClick={(event) => onOpen(event.currentTarget)} /> : null}
       {place || state ? <div className="p-card__top">{place ? <span className="p-card__place">{place}</span> : null}{state}</div> : null}
       {title || note ? <header className="p-card__head">
-        {title ? <div className="p-card__line p-quiet"><Heading ref={titleRef} id={id} className="p-card__title" tabIndex={titleRef ? -1 : undefined}>{title}</Heading>{menu}</div> : null}
+        {title ? <div className="p-card__line p-quiet"><Heading ref={titleRef} id={id} className="p-card__title" tabIndex={titleRef ? -1 : undefined}>{waits ? <><Mark work="waiting" /><span>{title}</span></> : title}</Heading>{menu}</div> : null}
         {note ? <div className="p-card__note">{note}</div> : null}
       </header> : null}
       {children}

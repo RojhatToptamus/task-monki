@@ -1,7 +1,8 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { focusedPanelWidth, persistFocusedPanelWidth } from '../model/workspaceLayout';
 import { changeWithMotion, type ExpandMotion } from './expandMotion';
 import { PanelResizeHandle } from './resizeHandle';
+import { piece } from './piece';
 import { usePresenceProps } from './presence';
 
 const PANEL_DEFAULT_WIDTH = 360;
@@ -155,7 +156,31 @@ export function PanelHead({ title, id, children }: { title: ReactNode; id?: stri
   return <header className="tm-panelhead"><h2 id={id}>{title}</h2><span className="tm-panelhead__actions">{children}</span></header>;
 }
 
-/** Another area of the window: its name with the buttons that change it, its content, and a foot that stays. `DockedPane` puts it beside the page, and `FloatingPane` over a page that has no room. */
-export function Pane({ title, steps, foot, children }: { title: string; steps?: ReactNode; foot?: ReactNode; children: ReactNode }) {
-  return <section className="p-pane" aria-label={title}><PanelHead title={title}>{steps}</PanelHead><div className="p-pane__body">{children}</div>{foot ? <div className="p-pane__foot">{foot}</div> : null}</section>;
+/**
+ * Another area of the window: its name with the buttons that change it, its content, and a foot that stays. One that `fills` is
+ * filled by its content, which scrolls by itself, as a chat does, and without a `title` the page's own bar names it (`label`).
+ * `DockedPane` puts it beside the page, and `FloatingPane` over a page that has no room.
+ */
+export function Pane({ ref, title, label, steps, foot, fills, onKeyDown, children }: {
+  ref?: Ref<HTMLElement>;
+  title?: ReactNode;
+  label?: string;
+  steps?: ReactNode;
+  foot?: ReactNode;
+  fills?: boolean;
+  onKeyDown?(event: KeyboardEvent<HTMLElement>): void;
+  children: ReactNode;
+}) {
+  return (
+    <aside ref={ref} className="p-pane" {...(fills ? piece('side-chat') : {})} aria-label={label ?? (typeof title === 'string' ? title : undefined)} tabIndex={ref ? -1 : undefined} onKeyDown={onKeyDown}>
+      {title ? <PanelHead title={title}>{steps}</PanelHead> : null}
+      {fills ? children : <div className="p-pane__body">{children}</div>}
+      {foot ? <div className="p-pane__foot">{foot}</div> : null}
+    </aside>
+  );
+}
+
+/** Holds the place of a pane that another part of the page fills, and has no box itself. */
+export function PaneSlot({ ref }: { ref: Ref<HTMLDivElement> }) {
+  return <div ref={ref} className="tm-side-sheet__slot" />;
 }

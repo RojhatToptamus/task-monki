@@ -5,6 +5,7 @@
 @import './Icon.css';
 @import './Mark.css';
 @import './Pane.css';
+@import './Attachment.css';
 @import './Composer.css';
 @import './Tooltip.css';
 @import './Table.css';
@@ -47,4 +48,5 @@
 @import './Group.css';
 @import './List.css';
 @import './Bubble.css';
+@import './Thread.css';
 @import './Float.css';

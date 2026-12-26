@@ -1,9 +1,9 @@
-import type { ChangeEvent, DragEvent, MouseEvent, ReactNode, RefObject } from 'react';
+import type { ChangeEvent, DragEvent, MouseEvent, ReactNode, Ref, RefObject } from 'react';
 import type { AttachmentComposerItem } from '../model/taskAttachmentComposer';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
-import { Attachment } from './Attachment';
-import { FieldTie } from './Field';
+import { Attachment, Attachments } from './Attachment';
+import { FieldError, FieldTie } from './Field';
 import { usePending } from './pending';
 import { SUBMIT_SHORTCUT, Tooltip } from './Tooltip';
 import { piece, unseen } from './piece';
@@ -23,8 +23,18 @@ export interface ComposerFiles {
   remove(clientId: string): unknown;
 }
 
-/** Where a person writes to an agent: the field, its files, and one row of tools with its button at the end. On a page it is an object, and in a form a field. */
+/**
+ * Where a person writes to an agent: the files, the words in a `TextField`, and one row of tools with its button at the end. On
+ * a page it is an object, and in a form a field. `over` is what the word at the caret brings up, and `note` or `error` stands
+ * under the tools.
+ */
 export function Composer({
+  message,
+  over,
+  top,
+  note,
+  error,
+  errorId,
   attachments,
   canAdd = true,
   children,
@@ -40,6 +50,16 @@ export function Composer({
   removeDisabled = false,
   bindDropTarget = true
 }: {
+  /** It is a message field of its own, so its menus stand clear of all of it. */
+  message?: boolean;
+  over?: ReactNode;
+  /** What the words are about, and files that are kept already. */
+  top?: ReactNode;
+  /** Why nothing can be sent now. */
+  note?: ReactNode;
+  /** Why the words did not go. */
+  error?: ReactNode;
+  errorId?: string;
   /** The composer's files; a composer that takes none (a request to the driver) leaves it out. */
   attachments?: ComposerFiles;
   /** False shows the files, to be removed, with no way to add more. */
@@ -62,19 +82,18 @@ export function Composer({
 }) {
   return (
     <div
-      {...piece('sheet-foot')}
-      className={`tm-composer field__prompt-shell ${className} ${compact ? 'tm-composer--paused' : ''} ${
-        attachments?.isDragging ? 'field__prompt-shell--dragging' : ''
-      }`.trim()}
+      {...(message ? piece('chat-field') : {})}
+      data-dragging={attachments?.isDragging || undefined}
+      className={`tm-composer ${className} ${compact ? 'tm-composer--paused' : ''}`.trim()}
       onDragEnter={attachments && bindDropTarget ? attachments.dragEnter : undefined}
       onDragOver={attachments && bindDropTarget ? attachments.dragOver : undefined}
       onDragLeave={attachments && bindDropTarget ? attachments.dragLeave : undefined}
       onDrop={attachments && bindDropTarget ? attachments.drop : undefined}
     >
-      {children}
-      {compact ? <span {...unseen}>{hint}</span> : null}
+      {over ? <div className="tm-menu tm-composer__over" {...piece('menu')}>{over}</div> : null}
+      {top ? <div className="tm-composer__top">{top}</div> : null}
       {attachments && attachments.items.length > 0 ? (
-        <ul className="task-attachments" aria-label={attachmentLabel}>
+        <Attachments label={attachmentLabel}>
           {attachments.items.map((item) => (
             <Attachment
               key={item.clientId}
@@ -84,8 +103,11 @@ export function Composer({
               onRemove={() => void attachments.remove(item.clientId)}
             />
           ))}
-        </ul>
+        </Attachments>
       ) : null}
+      {children}
+      {compact ? <span {...unseen}>{hint}</span> : null}
+      {/* In a form its words have the name of the field, and its tools have their own. */}
       {attachments || toolbarStart || toolbarAction || hint ? <FieldTie.Provider value={{}}><div className="tm-composer__toolbar p-quiet">
         {!compact ? <>
           {attachments && canAdd ? <>
@@ -109,6 +131,8 @@ export function Composer({
         </> : null}
         {toolbarAction}
       </div></FieldTie.Provider> : null}
+      {error ? <div className="tm-composer__note"><FieldError {...(errorId ? { id: errorId } : {})}>{error}</FieldError></div> : null}
+      {note ? <p className="tm-composer__note">{note}</p> : null}
       {attachments?.isDragging ? (
         <div className="task-attachment-drop" aria-hidden="true">
           <Icon name="plus" />
@@ -117,6 +141,11 @@ export function Composer({
       ) : null}
     </div>
   );
+}
+
+/** A composer with what waits over it, on one ground: `List`s of `Row`s. */
+export function ComposerStack({ waiting, children }: { waiting?: ReactNode; children: ReactNode }) {
+  return <div className="tm-composer-stack" {...piece('sheet-foot')}><div className="tm-composer-stack__waiting p-low">{waiting}</div>{children}</div>;
 }
 
 /** What a composer's one control does now (DESIGN.md 6.5, one control per action). */

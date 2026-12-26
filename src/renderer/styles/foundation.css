@@ -346,7 +346,7 @@ summary,
 
 /* Text entry is exempt from modality suppression: on a dark theme a caret alone
    does not show which field holds it. */
-.app-shell :where(input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input), textarea:not(.tm-composer textarea, .tm-chat-field > textarea), .tm-select):is(:focus, [aria-expanded='true']) {
+.app-shell :where(input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input), textarea:not(.tm-composer textarea), .tm-select):is(:focus, [aria-expanded='true']) {
   outline: 0;
   background-color: var(--field-focus);
   box-shadow: inset 0 0 0 1px var(--field-edge-focus);
@@ -354,7 +354,7 @@ summary,
 
 .app-shell[data-input-modality='keyboard'] :where(
   input:not([type='checkbox'], [type='radio'], .tm-menu__search, .tm-search > input),
-  textarea:not(.tm-composer textarea, .tm-chat-field > textarea),
+  textarea:not(.tm-composer textarea),
   .tm-select
 ):focus {
   outline: 0;

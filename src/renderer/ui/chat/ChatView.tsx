@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link } from '../../parts/Link';
 import { Button } from '../../parts/Button';
-import { Icon } from '../../parts/Icon';
+import { ComposerStack } from '../../parts/Composer';
+import { Thread, ThreadBlock } from '../../parts/Thread';
 import { carriedSettings, choiceMoved, isTurnUnderWay, type AskSubject, type ChatBlocker, type ChatMessage, type ChatWaitCause } from '../../../shared/chat';
 import type { AgentExecutionSettings, AgentItemRecord, RunRecord } from '../../../shared/contracts';
 import { projectAgentExecutionSupport } from '../../../shared/agentExecutionSupport';
@@ -10,7 +11,6 @@ import { chatThread, contextShare, type ChatRecords, type ChatThread, type Known
 import { pluralize } from '../../model/formatting';
 import { chatsNamedByTools } from '../../model/runActivity';
 import { MarkdownFiles } from '../../parts/Prose';
-import { Tooltip } from '../../parts/Tooltip';
 import { useLiveOutput } from '../liveOutputContext';
 import type { EarlierTurns } from '../useHostTask';
 import type { ChatHost, GoingBack } from './chatHost';
@@ -18,7 +18,7 @@ import { ChatFind } from './ChatFind';
 import { ChatField, type ChatFieldHandle, type ChatFieldProps, type FieldMessage } from './ChatField';
 import { branchFrom } from './branchStep';
 import { ChatContext, type ChatViewContext } from './chatContext';
-import { AsideNote, ChatTurnView, PersonMessage } from './ChatTurnView';
+import { AsideNote, ChatTurnView, Note, PersonMessage } from './ChatTurnView';
 import { ChatTray, ConflictNotices, GoingBackStrip, KeptMessages } from './ChatTray';
 import { chatReferences } from './chatHostBinding';
 import { questionInField, RequestCard } from './RequestCard';
@@ -26,7 +26,6 @@ import { useLatest } from './useLatest';
 import { useChatStep } from './useChatStep';
 import { useThreadScroll } from './useThreadScroll';
 import { useLeaving, type OutgoingMessage, type Revising } from './writing';
-import { piece } from '../../parts/piece';
 
 function isFindKey(event: globalThis.KeyboardEvent): boolean {
   return (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f';
@@ -41,8 +40,8 @@ const onVisibility = (changed: () => void) => {
 const ESCAPE_TWICE_MS = 600;
 /** The host lets a message go after ten minutes, unless it hears that the person still changes it. */
 const HOLD_AGAIN_MS = 5 * 60_000;
-/** A message that is stored sooner is not shown on its way. */
-const SHOW_SENDING_MS = 400;
+/** A message that is stored sooner is not shown on its way (`--motion-wait`). */
+const SHOW_SENDING_MS = 300;
 
 export interface ChatViewHandle {
   focus(): void;
@@ -416,72 +415,59 @@ function OpenChat({ chat, ...props }: ChatViewProps & { chat: ChatThread['chat']
   return (
     <ChatContext.Provider value={context}>
       <MarkdownFiles.Provider value={host.openFile}>
-        <div className="tm-chat" {...piece('chat')} onKeyDown={onKeyDown} data-kind={chat.kind.toLowerCase()}>
-          {finding ? <ChatFind thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
-          <div ref={scroller} className="tm-chat__scroll" tabIndex={0} role="region" aria-label={props.label} data-at-end={atEnd}>
-            <div ref={content} className="tm-chat__thread">
-              {/* It keeps its line while there are earlier messages, so nothing moves as they are read. */}
-              {props.earlier ? <p className="tm-chat-note">{props.earlier.loading ? 'Reading earlier messages' : null}</p> : null}
-              {props.cameFrom && !props.earlier ? (
-                <p className="tm-chat-note"><span>This chat goes on from an answer in {props.cameFrom.title}</span>
-                  {props.cameFrom.onOpen ? <Link onPress={props.cameFrom.onOpen}>Open</Link> : null}</p>
-              ) : null}
-              {thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom ? props.empty : null}
-              {thread.blocks.map((block, index) => (
-                <div key={block.key} className="tm-chat__block" {...piece('chat-block')} data-aside={from >= 0 && index >= from ? true : undefined} inert={from >= 0 && index >= from ? true : undefined}>
-                  {block.kind === 'turn' ? <ChatTurnView turn={block.turn} last={block.key === lastTurnKey} />
-                    : block.kind === 'message' ? <PersonMessage message={block.message} starting={block.starting} />
-                      : <AsideNote count={block.count} version={block.version} />}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="tm-chat__dock">
-            <div className="tm-chat__column">
-              {stuck && writing ? (
-                <div className="tm-chat-note" {...piece('text-line')}><span>{agent} does not stop.</span>
-                  <Link onPress={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>{stuck.others ? `End it and ${pluralize(stuck.others, 'other chat')}` : 'End it'}</Link></div>
-              ) : null}
-              {main && chat.conflicts ? <ConflictNotices conflicts={chat.conflicts} onOpen={host.openChat} /> : null}
-              {props.above}
-              {thread.requests.length ? (
-                <RequestCard requests={thread.requests} sessions={detail.agentSessions} {...(host.away ? { unavailable: host.away } : {})}
-                  {...(writing ? {} : { readOnly: host.answersWith ?? 'Someone else answers this' })}
-                  onRespond={async (request, decision, reason) => {
-                    await writing?.answer(request, decision);
-                    // The reason stands in the chat, and is the next thing the agent reads after the refusal.
-                    // One that was not sent comes into the field: the No itself was taken.
-                    if (reason) void place.tell(reason, ({ id, text }) => writing!.send({ chatId, id, text }));
-                    field.current?.focus();
-                  }} />
-              ) : null}
-              <div className="tm-chat-stack" {...piece('sheet-foot')}>
-                <div className="tm-chat-tray">{back && going?.messageId === back.id ? <GoingBackStrip going={going.preview} restore={revising!.restore} onRestore={(restore) => place.revise({ ...revising!, restore })} />
-                  : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} onEdit={edit} chosen={settings.runtimeId} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
-                {slow && onWay.length ? <KeptMessages kept={onWay} words="Sending" /> : null}
-                {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}</div>
-                {writing ? (
-                  <ChatField key={fieldKey} ref={field} host={fieldHost} place={fieldPlace} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
-                    settings={settings} {...(fills !== undefined ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
-                    working={thread.working && thread.requests.length === 0} choosesWhen={thread.working && !old && thread.requests.length === 0} agent={agent}
-                    withAccess={main && task.kind !== 'TALK' && !host.operated} withEffort={main} picksAgent={picksAgent} {...(chat.kind === 'SIDE' ? { offersFiles: false } : {})}
-                    {...(props.before ? { before: props.before } : {})}
-                    {...(old ? { after: <Button onPress={cancel}>Cancel</Button> } : {})}
-                    {...(lastWords ? { lastWords } : {})}
-                    {...props.field}
-                    placeholder={asked && !old ? 'Or write your own answer' : props.field?.placeholder ?? (main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat')}
-                    about={about} onSend={send} onLeft={() => (old ? leave() : toEnd())} onStop={stop}
-                    onOwnCommand={ownCommand} />
-                ) : props.foot ?? null}
-              </div>
-              {chat.fresh ? <p className="tm-chat-note tm-chat-note--under"><span>The next message starts without the earlier words.</span>
-                {writing ? <Link onPress={() => act(host.update({ chatId, fresh: false }))}>Keep them</Link> : null}</p> : null}
-            </div>
-            <Tooltip label="Go to the end" side="top">
-              <button type="button" className="tm-chat-latest" aria-label="Go to the end" data-shown={!atEnd} inert={atEnd ? true : undefined} onClick={toEnd}><Icon name="down" /></button>
-            </Tooltip>
-          </div>
-        </div>
+        <Thread label={props.label} scroller={scroller} column={content} atEnd={atEnd} onToEnd={toEnd} asks={thread.requests.length > 0} onKeyDown={onKeyDown}
+          over={finding ? <ChatFind thread={content} scroller={scroller} {...(props.earlier ? { earlier: props.earlier } : {})} onClose={stopFinding} /> : null}
+          foot={<>
+            {stuck && writing ? (
+              <Note step={<Link onPress={() => act(writing.stop(chatId, { force: true }), 'The agent could not be ended.')}>{stuck.others ? `End it and ${pluralize(stuck.others, 'other chat')}` : 'End it'}</Link>}>{agent} does not stop.</Note>
+            ) : null}
+            {main && chat.conflicts ? <ConflictNotices conflicts={chat.conflicts} onOpen={host.openChat} /> : null}
+            {props.above}
+            {thread.requests.length ? (
+              <RequestCard requests={thread.requests} sessions={detail.agentSessions} {...(host.away ? { unavailable: host.away } : {})}
+                {...(writing ? {} : { readOnly: host.answersWith ?? 'Someone else answers this' })}
+                onRespond={async (request, decision, reason) => {
+                  await writing?.answer(request, decision);
+                  // The reason stands in the chat, and is the next thing the agent reads after the refusal.
+                  // One that was not sent comes into the field: the No itself was taken.
+                  if (reason) void place.tell(reason, ({ id, text }) => writing!.send({ chatId, id, text }));
+                  field.current?.focus();
+                }} />
+            ) : null}
+            <ComposerStack waiting={<>
+              {back && going?.messageId === back.id ? <GoingBackStrip going={going.preview} restore={revising!.restore} onRestore={(restore) => place.revise({ ...revising!, restore })} />
+                : <ChatTray waiting={thread.waiting.filter(({ message }) => message.id !== editing?.id && !sending.some(({ of }) => of === message.id))} chatId={chatId} host={host} agent={agent} agentName={nameOf} time={time} onEdit={edit} chosen={settings.runtimeId} {...(picksAgent ? { onSendWith: sendWith } : {})} />}
+              {slow && onWay.length ? <KeptMessages kept={onWay} words="Sending" /> : null}
+              {main && host.kept?.length ? <KeptMessages kept={host.kept} words={host.keeps ?? 'Not sent'} onDismiss={host.onDismissKept} /> : null}
+            </>}>
+              {writing ? (
+                <ChatField key={fieldKey} ref={field} host={fieldHost} place={fieldPlace} away={away} chatId={chatId} label={main ? 'Message' : 'Message in the side chat'}
+                  settings={settings} {...(fills !== undefined ? { fills } : {})} onSettings={(next: AgentExecutionSettings) => act(host.update({ chatId, settings: next }))}
+                  working={thread.working && thread.requests.length === 0} choosesWhen={thread.working && !old && thread.requests.length === 0} agent={agent}
+                  withAccess={main && task.kind !== 'TALK' && !host.operated} withEffort={main} picksAgent={picksAgent} {...(chat.kind === 'SIDE' ? { offersFiles: false } : {})}
+                  {...(props.before ? { before: props.before } : {})}
+                  {...(old ? { after: <Button onPress={cancel}>Cancel</Button> } : {})}
+                  {...(lastWords ? { lastWords } : {})}
+                  {...props.field}
+                  placeholder={asked && !old ? 'Or write your own answer' : props.field?.placeholder ?? (main ? 'Write a message' : chat.kind === 'PREVIEW' ? 'Ask about the preview' : 'Ask about this chat')}
+                  about={about} onSend={send} onLeft={() => (old ? leave() : toEnd())} onStop={stop}
+                  onOwnCommand={ownCommand} />
+              ) : props.foot ?? null}
+            </ComposerStack>
+            {chat.fresh ? <Note step={writing ? <Link onPress={() => act(host.update({ chatId, fresh: false }))}>Keep them</Link> : null}>The next message starts without the earlier words.</Note> : null}
+          </>}>
+          {/* It keeps its line while there are earlier messages, so nothing moves as they are read. */}
+          {props.earlier ? <Note>{props.earlier.loading ? 'Reading earlier messages' : '\u00a0'}</Note> : null}
+          {props.cameFrom && !props.earlier ? <Note step={props.cameFrom.onOpen ? <Link onPress={props.cameFrom.onOpen}>Open</Link> : null}>This chat goes on from an answer in {props.cameFrom.title}</Note> : null}
+          {thread.blocks.length === 0 && thread.waiting.length === 0 && !props.cameFrom ? props.empty : null}
+          {thread.blocks.map((block, index) => (
+            <ThreadBlock key={block.key} aside={from >= 0 && index >= from}>
+              {block.kind === 'turn' ? <ChatTurnView turn={block.turn} last={block.key === lastTurnKey} />
+                : block.kind === 'message' ? <PersonMessage message={block.message} starting={block.starting} />
+                  : <AsideNote count={block.count} version={block.version} />}
+            </ThreadBlock>
+          ))}
+        </Thread>
       </MarkdownFiles.Provider>
     </ChatContext.Provider>
   );

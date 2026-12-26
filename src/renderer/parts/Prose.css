@@ -1,79 +1,29 @@
-.tm-message-markdown {
-  color: var(--text-soft);
-  font-size: var(--t-body);
-  line-height: var(--lh-prose);
-  white-space: normal;
-}
-
-.tm-message-markdown > :first-child {
-  margin-top: 0;
-}
-
-.tm-message-markdown > :last-child {
-  margin-bottom: 0;
-}
-
-.tm-message-markdown p,
-.tm-message-markdown blockquote,
-.tm-message-markdown ul,
-.tm-message-markdown ol,
-.tm-message-markdown pre {
-  margin: 12px 0 0;
-}
-
-.tm-message-markdown h3,
-.tm-message-markdown h4 {
-  margin: 12px 0 0;
-  color: var(--text);
-  font-size: var(--t-heading);
-  line-height: var(--lh-body);
-}
-
-.tm-message-markdown ul,
-.tm-message-markdown ol {
-  padding-left: 20px;
-}
-
-.tm-message-markdown li + li {
-  margin-top: 4px;
-}
-
-/* A quotation takes the one quote rule: a 2px --edge-raised line on its left. */
-.tm-message-markdown blockquote {
-  padding-left: 12px;
-  color: var(--muted);
-}
-
-.tm-message-markdown code {
-  padding: 2px 4px;
-  border-radius: var(--r-2xs);
-  color: var(--text-soft);
-  font-family: var(--font-mono);
-  font-size: var(--t-help);
-}
-
-/* A code block is the shared well: --r-sm, mono meta on its 16px line at
-   400, padded 8 by 12. */
-.tm-message-markdown pre {
-  max-width: 100%;
-  padding: 8px 12px;
-  overflow-x: auto;
-  border-radius: var(--r-sm);
-  font: var(--t-meta)/var(--lh-meta) var(--font-mono);
-}
-
-.tm-message-markdown pre code {
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  font: inherit;
-  white-space: pre;
-}
-
-.tm-message-markdown a {
-  color: var(--accent-ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.tm-message-markdown { user-select: text; }
+/* How large it is read, and in which ink, says its place: 13 on a page, 14 in a chat. */
+.p-prose { min-width: 0; color: var(--p-read-ink, var(--text-soft)); font-size: var(--p-read, var(--t-body)); line-height: var(--p-read-line, var(--lh-prose)); overflow-wrap: anywhere; white-space: normal; user-select: text; }
+.p-prose > :first-child { margin-top: 0; }
+.p-prose > :last-child { margin-bottom: 0; }
+.p-prose :is(p, blockquote, ul, ol) { margin: 12px 0 0; }
+.p-prose > div { margin-top: 12px; }
+.p-prose :is(h3, h4) { margin: 20px 0 0; color: var(--text); font-size: var(--t-heading); line-height: inherit; }
+.p-prose :is(ul, ol) { padding-left: 22px; }
+.p-prose li + li { margin-top: 4px; }
+.p-prose li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* An item of a checklist has its box where the others have their dot. */
+.p-prose li[data-task] { position: relative; list-style: none; }
+.p-prose__box { position: absolute; top: calc((1lh - 14px) / 2); left: -20px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: var(--r-2xs); box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--text); }
+.p-prose blockquote { padding-left: 12px; box-shadow: inset 2px 0 0 var(--edge-raised); color: var(--muted); }
+.p-prose :not(pre) > code { padding: 1px 4px; border-radius: var(--r-2xs); background-color: var(--well); color: inherit; font-family: var(--font-mono); font-size: calc(1em - 1px); }
+.p-prose a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+.p-prose__path { padding: 0; border-radius: var(--r-2xs); background: none; color: var(--accent-ink); font-family: var(--font-mono); font-size: calc(1em - 1px); line-height: inherit; overflow-wrap: anywhere; text-align: start; user-select: text; }
+.p-prose__path:hover { text-decoration: underline; text-underline-offset: 3px; }
+.p-prose hr { height: 0; margin: 24px 0; border: 0; border-top: 1px solid var(--hair); }
+/* A wide table scrolls in its own frame. */
+.p-prose__table { max-width: 100%; overflow-x: auto; }
+.p-prose table { width: 100%; border-collapse: collapse; font-size: var(--t-body); line-height: var(--lh-body); }
+.p-prose :is(th, td) { padding: 8px 16px 8px 0; text-align: start; vertical-align: top; white-space: nowrap; }
+.p-prose :is(th, td):last-child { padding-right: 0; font-variant-numeric: tabular-nums; }
+.p-prose :is(th, td):last-child:not([align]),
+.p-prose :is(th, td)[align='right'] { text-align: end; }
+.p-prose :is(th, td)[align='center'] { text-align: center; }
+.p-prose tbody tr { border-top: 1px solid var(--hair); }
+.p-prose th { color: var(--muted); font-weight: var(--w-regular); }

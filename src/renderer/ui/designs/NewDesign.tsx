@@ -25,6 +25,7 @@ import { useAction } from '../../parts/useAction';
 import { useDownloads } from '../useDownloads';
 import { failureMessage } from '../../model/failureMessage';
 import { FieldError } from '../../parts/Field';
+import { Thread } from '../../parts/Thread';
 import { unseen } from '../../parts/piece';
 
 /** A new Design on a runner, as its hub takes one: in one of its team's repositories, from a brief. */
@@ -258,32 +259,27 @@ export function NewDesign({ head, local, runners, starts }: {
   ) : null;
 
   return (
-    <div className="tm-chat" data-new="">
-      {head(submitting)}
-      <div className="tm-chat__dock">
-        <div className="tm-chat__column">
-          <ChatField host={host} chatId={NEW} place={written} about={JSON.stringify([place, repositoryId, teamRow?.repository.id, base?.sha, agentProfileId, runtimeId, model?.id, reasoningEffort])} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})} held={agentsReading}
-            settings={{ runtimeId, ...(model ? { model: model.model, modelProvider: model.modelProvider } : {}), reasoningEffort } as AgentExecutionSettings & { runtimeId: string }}
-            // The field's own reason says why no agent can make a Design.
-            limits={{ agent: (candidate) => designRuntimeUnavailableReason(candidate, models), model: (candidate, owner) => designModelUnavailableReason(owner, candidate) }}
-            onSettings={(next) => {
-              const now = selectModel(models, next.model, next.runtimeId, next.modelProvider);
-              // Another model begins with the effort that Designs take when none is chosen.
-              const effort = now && now.id !== model?.id ? designReasoningDefault(now) : next.reasoningEffort;
-              setChosen({ runtimeId: next.runtimeId ?? runtimeId, modelId: now?.id ?? '', ...(effort ? { reasoningEffort: effort } : {}) });
-            }}
-            working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus={starts}
-            before={<>
-              {placeChip}
-              {repositoryChip}
-              {local && !runner ? <AgentProfileSelect profiles={local.agentProfiles} value={agentProfileId} disabled={submitting} onChange={setAgentProfileId} /> : null}
-            </>}
-            onSend={send} onStop={() => undefined} />
-          <FieldError>{error}</FieldError>
-          {browser && downloads ? <BrowserDownload download={browser} store={downloads.store} /> : null}
-        </div>
-      </div>
-    </div>
+    <Thread starts over={head(submitting)} foot={<>
+      <ChatField starts host={host} chatId={NEW} place={written} about={JSON.stringify([place, repositoryId, teamRow?.repository.id, base?.sha, agentProfileId, runtimeId, model?.id, reasoningEffort])} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})} held={agentsReading}
+        settings={{ runtimeId, ...(model ? { model: model.model, modelProvider: model.modelProvider } : {}), reasoningEffort } as AgentExecutionSettings & { runtimeId: string }}
+        // The field's own reason says why no agent can make a Design.
+        limits={{ agent: (candidate) => designRuntimeUnavailableReason(candidate, models), model: (candidate, owner) => designModelUnavailableReason(owner, candidate) }}
+        onSettings={(next) => {
+          const now = selectModel(models, next.model, next.runtimeId, next.modelProvider);
+          // Another model begins with the effort that Designs take when none is chosen.
+          const effort = now && now.id !== model?.id ? designReasoningDefault(now) : next.reasoningEffort;
+          setChosen({ runtimeId: next.runtimeId ?? runtimeId, modelId: now?.id ?? '', ...(effort ? { reasoningEffort: effort } : {}) });
+        }}
+        working={false} choosesWhen={false} agent="The agent" withAccess={false} autoFocus={starts}
+        before={<>
+          {placeChip}
+          {repositoryChip}
+          {local && !runner ? <AgentProfileSelect profiles={local.agentProfiles} value={agentProfileId} disabled={submitting} onChange={setAgentProfileId} /> : null}
+        </>}
+        onSend={send} onStop={() => undefined} />
+      <FieldError>{error}</FieldError>
+      {browser && downloads ? <BrowserDownload download={browser} store={downloads.store} /> : null}
+    </>} />
   );
 }
 

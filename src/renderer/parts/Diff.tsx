@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { memo, useId, useMemo, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { diffLineCode, type DiffLine as Line } from '../model/diffEvidence';
 import type { TokenLine } from '../model/syntaxHighlight';
 import { Avatar } from './Avatar';
@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { piece, unseen } from './piece';
 import { sends } from './sends';
 import { Tooltip } from './Tooltip';
+import { useDiffSyntax } from './useSyntaxLines';
 
 /** Shared line presentation for Evidence and configuration review. */
 export function DiffLines({ lines, path, onOpenPathMenu }: {
@@ -73,17 +74,49 @@ export function DiffStat({ additions, deletions }: { additions: number; deletion
   );
 }
 
-/** The changed lines of one file under its name, the same in a chat and in a review. What is said about the lines stands under them as a band. Where its place has named the file it has a `label` in place of the `path`. */
-export function Diff({ path = '', label = path, additions = 0, deletions = 0, steps, lines, children }: { path?: string; label?: string; additions?: number; deletions?: number; steps?: ReactNode; lines: Line[]; children?: ReactNode }) {
+/**
+ * The changed lines of one file under its name, the same in a chat and in a review. What is said about the lines stands under
+ * them as a band. With `onOpen` its name opens and closes them. Where its place has named the file it has a `label` in place of
+ * the `path`.
+ */
+export function Diff({ path = '', label = path, additions = 0, deletions = 0, steps, open = true, onOpen, lines, children }: { path?: string; label?: string; additions?: number; deletions?: number; steps?: ReactNode; open?: boolean; onOpen?(press: HTMLElement): void; lines: Line[]; children?: ReactNode }) {
+  const id = useId();
   const name = path.slice(path.lastIndexOf('/') + 1);
+  const words = <span className="p-diff__path" title={path}><span>{path.slice(0, -name.length)}</span>{name}</span>;
   return (
-    <section className="p-diff" aria-label={label}>
-      {path ? <header className="p-diff__head p-quiet"><span className="p-diff__path" title={path}><span>{path.slice(0, -name.length)}</span>{name}</span><DiffStat additions={additions} deletions={deletions} />{steps}</header> : null}
-      <DiffLines lines={lines} />
-      {children ? <div className="p-diff__band">{children}</div> : null}
+    <section className="p-diff" aria-label={label} data-open={open || undefined}>
+      {path ? <header className="p-diff__head p-quiet">
+        {onOpen ? <button type="button" className="p-diff__press" aria-expanded={open} aria-controls={id} onClick={(event) => onOpen(event.currentTarget)}><DisclosureChevron />{words}</button> : words}
+        <DiffStat additions={additions} deletions={deletions} />{steps}
+      </header> : null}
+      <div id={id} hidden={!open}>{open ? <FileLines path={path} lines={lines} /> : null}{open && children ? <div className="p-diff__band">{children}</div> : null}</div>
     </section>
   );
 }
+
+function FileLines({ path, lines: all }: { path: string; lines: Line[] }) {
+  const lines = useMemo(() => all.filter((line) => line.kind !== 'meta'), [all]);
+  const tokens = useDiffSyntax(path, lines);
+  if (!lines.length) return <p className="p-diff__none">No lines to show</p>;
+  return (
+    <div className="p-diff__lines" tabIndex={0} role="group" aria-label={`Changes in ${path}`}>
+      {lines.map((line, index) => (line.kind === 'hunk'
+        ? (index ? <div key={index} className="p-diff__gap" aria-hidden="true" /> : null)
+        : <PlainLine key={index} line={line} tokens={tokens[index]} />))}
+    </div>
+  );
+}
+
+const PlainLine = memo(function PlainLine({ line, tokens }: { line: Line; tokens: TokenLine | undefined }) {
+  return (
+    <div className="p-diff__line" data-kind={line.kind}>
+      <span>{line.oldLine ?? ''}</span>
+      <span>{line.newLine ?? ''}</span>
+      <span aria-hidden="true">{line.kind === 'addition' ? '+' : line.kind === 'deletion' ? '−' : ''}</span>
+      <SyntaxCode text={diffLineCode(line)} {...(tokens ? { tokens } : {})} kind={line.kind} />
+    </div>
+  );
+});
 
 /** The files of a change in the order in which they are read. `numbers` is as wide as their largest line number needs, the same for all, so their code starts on one line. */
 export function DiffFiles({ numbers, children }: { numbers: number; children: ReactNode }) {

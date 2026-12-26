@@ -29,6 +29,8 @@ import { useChatList } from './useChatList';
 import { useListFrame, useWindowWidth, type ListFrame } from './listFrame';
 import type { ListWords } from './useListSteps';
 import { Notice } from '../../parts/Notice';
+import { Page } from '../../parts/Page';
+import { Text } from '../../parts/Text';
 
 /** Below this width a side chat takes the list's place. */
 const LIST_AND_SIDE = 1_360;
@@ -107,10 +109,10 @@ export function ChatsPage({ client, repositories, agents, agentsReading, default
       <OpenChat key={place.taskId} client={client} taskId={place.taskId} bar={frame.bar} repositoryName={nameOf} place={place} onPlace={onPlace} layout={layout}
         onOpenTask={onOpenTask} onEffect={onEffect} fallbackFocus={fallbackFocus} />
     ) : (
-      <main className="tm-detail tm-chats">
+      <Page fills>
         {frame.bar({ name: 'New chat' })}
         <NewChat client={client} repositories={repositories} agents={agents} agentsReading={agentsReading} defaultSettings={defaultSettings} onStarted={(taskId) => onPlace({ taskId })} />
-      </main>
+      </Page>
     )}
   </HostContext.Provider>;
 }
@@ -167,7 +169,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
   ) : null;
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>
-    <main className="tm-detail tm-chats" aria-busy={detail || read.error ? undefined : true}>
+    <Page fills busy={!detail && !read.error}>
       {bar({
         name: task?.title ?? '', ...(task ? { repository: repositoryName(task.repositoryId) ?? '' } : {}),
         more: started && task && detail ? [
@@ -176,7 +178,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
           ...(chat && sides.length ? [{ id: 'sides', label: 'Side chats', items: sideChatItems({ detail, host: chat, chatId: place.sideChatId, onChat: openSide, act }) }] : [])
         ] : [],
         end: task ? <>
-          {step.error ? <span className="tm-chat-needs" role="alert">{failureMessage(step.error, 'That did not work.')}</span> : null}
+          {step.error ? <Text role="note" tone="failed" live>{failureMessage(step.error, 'That did not work.')}</Text> : null}
           {talk ? (
             <Button state={step.state('task')} busy="Making a branch…" disabled={!started || Boolean(step.running)} onPress={() => void step.run(async () => {
               await client.ops.makeTalkTask({ taskId });
@@ -200,7 +202,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
       ) : read.error ? <Notice place="page">{read.error}</Notice> : <Skeleton><ChatSkeleton placeholder="Write a message" /></Skeleton>}
       {modal}
       <Presence key={String(layout.docked)}>{side && !layout.docked ? <FloatingPane>{side}</FloatingPane> : null}</Presence>
-    </main>
+    </Page>
     <Presence key={String(layout.docked)}>{side && layout.docked ? (
       <DockedPane width={layout.width} maxWidth={layout.maxWidth} onWidthChange={layout.setWidth} label="Side chat">{side}</DockedPane>
     ) : null}</Presence>

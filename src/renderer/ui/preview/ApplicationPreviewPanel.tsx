@@ -27,7 +27,6 @@ import { State } from '../../parts/State';
 import { ApplicationActivity } from './ApplicationActivity';
 import { ApplicationConfiguration, type ConfigurationView, type PreviewEditorDraft } from './ApplicationConfiguration';
 import { ApplicationLogs } from './ApplicationLogs';
-import { ChatAsk, ChatAskSteps } from '../chat/ChatAsk';
 import { SideChat } from '../chat/SideChat';
 import { Card } from '../../parts/Card';
 import { Code } from '../../parts/Code';
@@ -684,17 +683,14 @@ export function ApplicationPreviewPanel({
       docked={host.docked}
       focusToken={host.autoFocus ? 1 : 0}
       above={proposal ? (
-        <ChatAsk role="status" title={proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`}>
-          {proposalSummary(proposal.yaml) ? <Text role="note">{proposalSummary(proposal.yaml)}</Text> : null}
-          <ChatAskSteps>
-            <Button onPress={() => {
-              showConfiguration('Changes');
-              // Floating over the Preview, the panel steps aside for the review.
-              if (!host.docked) closeAgent();
-            }}>View changes</Button>
-            <Button look="main" held={agentWorking ? 'Wait for the agent to finish before saving.' : held} disabled={busy || !draft || draft.draftId !== proposal.id} onPress={actions['save-and-review']}>Save and review</Button>
-          </ChatAskSteps>
-        </ChatAsk>
+        <Card waits live title={proposal.replacesExistingFile ? `Proposed changes to ${proposal.fileName}` : `Proposed ${proposal.fileName}`} steps={[
+          <Button key="save" look="main" held={agentWorking ? 'Wait for the agent to finish before saving.' : held} disabled={busy || !draft || draft.draftId !== proposal.id} onPress={actions['save-and-review']}>Save and review</Button>,
+          <Button key="view" onPress={() => {
+            showConfiguration('Changes');
+            // Floating over the Preview, the panel steps aside for the review.
+            if (!host.docked) closeAgent();
+          }}>View changes</Button>
+        ]}>{proposalSummary(proposal.yaml) ? <Text block role="note">{proposalSummary(proposal.yaml)}</Text> : null}</Card>
       ) : undefined}
     />
   ) : null;

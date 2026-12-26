@@ -8,12 +8,12 @@
 /* Back's sign stands on the line of the page's words, or its ground begins where the window's buttons end. */
 .tm-titlebar__traffic-spacer { flex: 0 0 max(54px, calc(env(titlebar-area-x, 0px) - 18px)); height: 100%; pointer-events: none; }
 .tm-titlebar__nav { display: inline-flex; align-items: center; gap: 2px; }
-.tm-titlebar__slot { display: flex; min-width: 0; }
+.tm-titlebar__slot { display: flex; flex: 1; min-width: 0; }
 .tm-titlebar__spacer { flex: 1; }
 
 /* A page is one sheet, inset from the edges of the window (DESIGN.md 11.2). A hairline keeps its corner clear where the step
    to the ground is small. */
-.tm-canvas__content { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.tm-canvas__content { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .tm-canvas__content > :not(.tm-rail) { flex: 1; min-width: 0; margin: 0 8px 8px 0; border-radius: var(--r-md); background-color: var(--surface); box-shadow: 0 0 0 1px var(--hair); overflow: hidden; }
 
 .tm-rail { --icon-line: 1; --icon-mark: var(--waiting); display: flex; flex: 0 0 var(--tm-rail-w); flex-direction: column; align-items: center; gap: 4px; width: var(--tm-rail-w); padding-bottom: 8px; }

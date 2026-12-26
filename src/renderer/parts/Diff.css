@@ -1,9 +1,36 @@
 /* The path, the code and the words about it start on one line, which the numbers and the marks stand before. */
-.p-diff { --p-diff-code: 102px; min-width: 0; overflow: clip; border: 1px solid var(--edge-raised); border-radius: var(--r-md); }
-.p-diff__head { display: flex; align-items: center; gap: 12px; min-height: var(--h-row); padding: 0 12px 0 var(--p-diff-code); background-color: var(--surface); }
-.p-diff__path { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-family: var(--font-mono); font-size: var(--t-help); text-overflow: ellipsis; white-space: nowrap; }
+.p-diff { --p-diff-code: 102px; min-width: 0; overflow: clip; border: 1px solid var(--edge-raised); border-radius: var(--r-sm); }
+.p-diff__head { --p-hang: 0; display: flex; align-items: center; gap: 12px; min-height: var(--h-row); padding: 0 12px 0 var(--p-diff-code); background-color: var(--surface); font-size: var(--t-help); }
+.p-diff__path { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-family: var(--font-mono); font-size: var(--t-help); line-height: var(--lh-code); text-overflow: ellipsis; white-space: nowrap; }
 .p-diff__path > span { color: var(--muted); }
+/* The whole head is the press, and its sign stands before the path. */
+.p-diff__head:has(> .p-diff__press) { position: relative; }
+.p-diff__press { display: flex; flex: 1; align-items: center; min-width: 0; min-height: var(--h-row); text-align: start; }
+.p-diff__press::after { position: absolute; inset: 0; content: ''; }
+.p-diff__press > svg:first-child { position: absolute; left: 12px; translate: calc(-1 * var(--air)); }
+.p-diff__press ~ * { position: relative; pointer-events: none; }
+.p-diff__press ~ button { pointer-events: auto; }
+@media (hover: hover) { .p-diff__press:hover::after { background-color: var(--hover); } .p-diff__press:hover > svg { color: var(--text); } }
+.p-diff__press:active::after { background-image: linear-gradient(var(--press), var(--press)); }
+.app-shell[data-input-modality='keyboard'] .p-diff__press:focus::after { box-shadow: var(--focus-halo-inset); }
+.p-diff__lines { overflow-x: auto; padding: 4px 0 8px; background-color: var(--well); font: var(--w-regular) var(--t-help)/var(--lh-code) var(--font-mono); user-select: text; }
+.p-diff__line { display: grid; grid-template-columns: 40px 40px 22px minmax(max-content, 1fr); padding-right: 12px; min-width: max-content; white-space: pre; }
+.p-diff__line > span { color: var(--muted); user-select: none; }
+.p-diff__line > span:nth-child(-n + 2) { padding-right: 8px; text-align: end; }
+.p-diff__line > span:nth-child(3) { padding-left: 8px; }
+.p-diff__line > code { font: inherit; }
+.p-diff__line[data-kind='addition'] { background-color: var(--diff-added-bg); }
+.p-diff__line[data-kind='addition'] > span { color: var(--verified-ink); }
+.p-diff__line[data-kind='deletion'] { background-color: var(--diff-removed-bg); }
+.p-diff__line[data-kind='deletion'] > span { color: var(--blocked-ink); }
+.p-diff__gap { height: 8px; }
+.p-diff__none { margin: 0; padding: 0 12px 8px var(--p-diff-code); color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); }
 .p-diff__band { padding: 12px 12px 12px var(--p-diff-code); background-color: var(--card); }
+
+/* Lines added and removed, as large as the words beside them say (--p-stat). */
+.tm-diffstat { display: inline-flex; flex: none; gap: 6px; color: var(--muted); font: var(--w-regular) var(--p-stat, var(--t-help))/var(--lh-ui) var(--font-ui); font-variant-numeric: tabular-nums; }
+.tm-diffstat__added { color: var(--verified-ink); }
+.tm-diffstat__removed { color: var(--blocked-ink); }
 
 .p-files { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 /* The code, what is said about it and the path start after the number and the sign. The edge is a border, so the grounds of the lines end at it. */

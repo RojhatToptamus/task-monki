@@ -1,1 +1,3 @@
 .p-list { min-width: 0; margin: 0; padding: 0; list-style: none; }
+/* Steps and items in their order stand close together, whatever holds them. */
+ol.p-list { --p-row: var(--h-row-dense); --p-row-air: 4px; --p-row-inset: 0px; --p-row-line: 0px; --p-row-gap: 0px; --p-row-name: var(--w-regular); }

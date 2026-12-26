@@ -41,14 +41,14 @@ function runs(text: string, tokens: TokenLine): ReactNode[] {
   return parts;
 }
 
-/** What a program wrote. A long one scrolls inside it: `from="end"` opens at its end, where the end matters, and `fixed` keeps its height while it is read. A command to run has a button that `copies` it. */
-export function Code({ id, label, from = 'start', fixed, copies, busy, children }: { id?: string; label?: string; from?: 'start' | 'end'; fixed?: boolean; copies?: string; busy?: boolean; children: ReactNode }) {
+/** What a program wrote. A long one scrolls inside it: `from="end"` opens at its end, where the end matters, and `fixed` keeps its height while it is read. With `whole` it is part of what a person reads: it shows to its end, and a wide line scrolls. Code to take along has a button that `copies` it. */
+export function Code({ id, label, from = 'start', fixed, whole, copies, busy, children }: { id?: string; label?: string; from?: 'start' | 'end'; fixed?: boolean; whole?: boolean; copies?: string; busy?: boolean; children: ReactNode }) {
   const box = useRef<HTMLPreElement>(null);
   useLayoutEffect(() => { if (from === 'end' && box.current) box.current.scrollTop = box.current.scrollHeight; }, [children, from]);
   return (
     <div className="p-code" data-copies={copies === undefined ? undefined : ''}>
-      <pre ref={box} id={id} className="p-code__text" data-fixed={fixed || undefined} {...(copies === undefined ? { tabIndex: 0 } : {})} aria-label={label} aria-busy={busy || undefined}>{children}</pre>
-      {copies === undefined ? null : <IconButton copies={copies} label={label ?? 'Copy command'} />}
+      <pre ref={box} id={id} className="p-code__text" data-fixed={fixed || undefined} data-whole={whole || undefined} {...(copies === undefined || whole ? { tabIndex: 0 } : {})} {...(label ? { role: 'group', 'aria-label': label } : {})} aria-busy={busy || undefined}>{children}</pre>
+      {copies === undefined ? null : <IconButton copies={copies} label={whole ? 'Copy code' : label ?? 'Copy command'} />}
     </div>
   );
 }

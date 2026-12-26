@@ -1,0 +1,83 @@
+/* The files of one message. */
+.task-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One file is one tile: its sign, its name and one fact, or the picture itself. */
+.task-attachment {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: min(220px, 100%);
+  height: var(--h-row-tall);
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: var(--press);
+  font-size: var(--t-body);
+  line-height: var(--lh-ui);
+}
+
+.task-attachment:has(> .task-attachment__remove) { padding-right: 34px; }
+.task-attachment > svg { flex: none; color: var(--muted); }
+.task-attachment__body { display: grid; min-width: 0; }
+
+.task-attachment :is(.task-attachment__name, .task-attachment__meta) {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-attachment__name { color: var(--text); font-weight: var(--w-regular); user-select: text; }
+.task-attachment__meta { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+/* What the file is here, then its size, each its own fact. */
+.task-attachment__label { margin-right: 8px; }
+
+/* A reason is read in full, however long it is. */
+.task-attachment[data-failed] { max-width: min(320px, 100%); height: auto; min-height: var(--h-row-tall); padding-block: 6px; }
+.task-attachment[data-failed] .task-attachment__meta { color: var(--blocked-ink); white-space: normal; }
+
+.task-attachment[data-picture] { flex: none; width: 72px; padding: 0; }
+
+.task-attachment__picture {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  color: var(--muted);
+}
+
+.task-attachment__picture > * { grid-area: 1 / 1; }
+.task-attachment__picture > :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; }
+
+.task-attachment__remove { position: absolute; top: 2px; right: 2px; border-radius: var(--r-xs); }
+/* On a picture it needs a ground. */
+.task-attachment[data-picture] > .task-attachment__remove { background-color: var(--card); }
+.task-attachment[data-picture] > .task-attachment__remove:hover { background-color: var(--overlay); }
+
+.task-attachment__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: var(--lh-ui);
+  text-align: start;
+}
+
+.task-attachment__open:hover { text-decoration: underline; }
+/* One size whatever the file, so the dialog stands still while it is read. */
+.task-attachment-preview { display: grid; align-content: safe center; height: 65vh; margin-bottom: 24px; overflow: auto; user-select: text; }
+.task-attachment-preview > :not(img) { align-self: start; }
+.task-attachment-preview__image { display: block; max-width: 100%; max-height: 65vh; margin: auto; object-fit: contain; }
+.task-attachment-preview__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-help); }

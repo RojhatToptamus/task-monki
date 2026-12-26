@@ -1,9 +1,7 @@
-import { createContext, useContext, useRef, type ReactNode } from 'react';
-import { DisclosureChevron } from '../../parts/Disclosure';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { ChatMessage } from '../../../shared/chat';
 import type { TaskAttachmentRecord } from '../../../shared/contracts';
 import type { ChatHost } from './chatHost';
-import { piece } from '../../parts/piece';
 
 /** What every part of a thread reads of its chat. */
 export interface ChatViewContext {
@@ -37,21 +35,12 @@ export function useChatContext(): ChatViewContext {
   return context;
 }
 
-/** A line that opens what stands under it, keeping itself where it is. */
-export function OpenLine({ className = '', open, onToggle, controls, children, label }: {
-  className?: string; open: boolean; onToggle(): void; controls: string; children: ReactNode; label?: string;
-}) {
+/** Opens or closes something under a press that keeps its place meanwhile. */
+export function useHeld(): (press: HTMLElement, change: () => void) => void {
   const { hold } = useChatContext();
-  const button = useRef<HTMLButtonElement>(null);
-  return (
-    <button ref={button} type="button" {...piece('text-line')} className={`tm-chat-line ${className}`.trim()} aria-expanded={open} aria-controls={controls} aria-label={label}
-      onClick={() => {
-        const keep = button.current ? hold(button.current) : undefined;
-        onToggle();
-        if (keep) requestAnimationFrame(keep);
-      }}>
-      {children}
-      <DisclosureChevron />
-    </button>
-  );
+  return (press, change) => {
+    const keep = hold(press);
+    change();
+    requestAnimationFrame(keep);
+  };
 }

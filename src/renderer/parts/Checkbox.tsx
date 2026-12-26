@@ -5,11 +5,11 @@ import { FieldTie } from './Field';
 import { SearchField } from './SearchField';
 import { Tooltip } from './Tooltip';
 
-/** Marks a thing, or a part of a form that is sent as a whole. A note under its words explains it. */
-export function Checkbox({ label, note, checked, disabled, onChange }: { label: ReactNode; note?: ReactNode; checked: boolean; disabled?: boolean | undefined; onChange(checked: boolean): void }) {
+/** Marks a thing, or a part of a form that is sent as a whole. A note under its words explains it. With `among` it is one of several under that name, of which one is marked. */
+export function Checkbox({ label, note, among, checked, disabled, onChange }: { label: ReactNode; note?: ReactNode; among?: string; checked: boolean; disabled?: boolean | undefined; onChange(checked: boolean): void }) {
   return (
     <label className="p-check" data-disabled={disabled || undefined}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      <input type={among ? 'radio' : 'checkbox'} name={among} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <span>{label}{note ? <small>{note}</small> : null}</span>
     </label>
   );

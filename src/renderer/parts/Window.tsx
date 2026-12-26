@@ -43,8 +43,7 @@ export function Window(props: {
             <IconButton icon="forward" label="Forward" {...(props.forward.shortcut ? { shortcut: props.forward.shortcut } : {})} disabled={props.forward.disabled} onPress={props.forward.onClick} />
           </div>
           {/* The task page renders its title row here (TaskDetail). */}
-          {props.titlebarSlot ? <div ref={props.titlebarSlot} className="tm-titlebar__slot" /> : null}
-          <div className="tm-titlebar__spacer" />
+          {props.titlebarSlot ? <div ref={props.titlebarSlot} className="tm-titlebar__slot" /> : <div className="tm-titlebar__spacer" />}
           {props.newTask}
         </header>
         <div className="tm-canvas__content">

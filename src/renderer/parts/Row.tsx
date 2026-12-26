@@ -1,13 +1,15 @@
-import { Children, useId, type ReactNode, type Ref } from 'react';
+import { Children, useId, type ButtonHTMLAttributes, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Icon } from './Icon';
+import { piece } from './piece';
 import { Text } from './Text';
+import { Tooltip } from './Tooltip';
 
 /**
  * One thing of a list: a sign, its name, a line under it, and at its end a state, a time or controls. It opens a place
  * (`onPress`, `href`), or with `opens` what stands under it, and then it ends in a chevron that turns. The whole line is its
  * press, and its steps stand on it. Its name is one line, and `whole` where a person has to read all of it.
  */
-export function Row({ ref, lead, name, code, whole, note, end, steps, label, current, opens, href, group, and, onPress, children }: {
+export function Row({ ref, lead, name, code, whole, tip, note, end, steps, label, current, chosen, lifted, inner, disabled, opens, href, group, and, press, on, field, onPress, children }: {
   ref?: Ref<HTMLLIElement>;
   lead?: ReactNode;
   name: ReactNode;
@@ -15,6 +17,8 @@ export function Row({ ref, lead, name, code, whole, note, end, steps, label, cur
   code?: boolean;
   /** Its name goes on in the next line. */
   whole?: boolean;
+  /** The whole name, where it is cut. */
+  tip?: string | undefined;
   note?: ReactNode;
   /** What is read at its end. A long state gives way to the name, and a path to what stands there. */
   end?: ReactNode;
@@ -22,19 +26,33 @@ export function Row({ ref, lead, name, code, whole, note, end, steps, label, cur
   steps?: ReactNode;
   label?: string;
   current?: boolean;
+  /** It is one of several that a step is for. */
+  chosen?: boolean;
+  /** The pointer holds it, to move it in its list. */
+  lifted?: boolean;
+  /** It belongs to the one above it. */
+  inner?: boolean;
+  disabled?: boolean;
   opens?: boolean;
   href?: string;
   /** What it holds belongs together, under this name. */
   group?: string;
   /** Marks of its press, by which its page finds it. */
   and?: Readonly<Record<`data-${string}`, string>>;
-  onPress?(press: HTMLElement): void;
+  /** What its press does besides, in a list that is worked with. */
+  press?: Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'tabIndex' | 'autoFocus' | 'onDoubleClick' | 'onPointerDown' | 'aria-current'>;
+  /** What the whole row answers to. */
+  on?: Pick<HTMLAttributes<HTMLElement>, 'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur' | 'onContextMenu'>;
+  /** Stands in its place while its name is changed. */
+  field?: ReactNode;
+  onPress?(press: HTMLElement, event: MouseEvent<HTMLButtonElement>): void;
   children?: ReactNode;
 }) {
   const content = <>
     {lead}
     <span className="p-row__words">
-      <span className="p-row__name" data-code={code || undefined}>{code ? <span className="p-small">{name}</span> : name}</span>
+      {/* The tooltip lies on the name and does not wrap it: a press on an element that is replaced is no click. */}
+      <span className="p-row__name" {...piece('list-name')} data-code={code || undefined}>{code ? <span className="p-small">{name}</span> : name}{tip ? <Tooltip label={tip} side="right"><span className="p-row__tip" /></Tooltip> : null}</span>
       {note ? <span className="p-row__note" data-words="">{note}</span> : null}
     </span>
     {end ? <span className="p-row__end" data-gives={typeof end === 'string' || code ? undefined : ''}>{typeof end === 'string' ? <Text role="note">{end}</Text> : end}</span> : null}
@@ -44,12 +62,13 @@ export function Row({ ref, lead, name, code, whole, note, end, steps, label, cur
   const under = opens !== false && Children.toArray(children).length > 0;
   const all = <>
     <div className="p-row__line">
-      {href ? <a className="p-row__press" {...and} href={href} target="_blank" rel="noreferrer" aria-label={label}>{content}</a>
-        : onPress ? <button type="button" className="p-row__press" aria-label={label} aria-current={current || undefined} aria-expanded={opens} aria-controls={opens && under ? underId : undefined} {...and} onClick={(event) => onPress(event.currentTarget)}>{content}</button>
+      {field ? <div className="p-row__field">{field}</div>
+        : href ? <a className="p-row__press" {...and} href={href} target="_blank" rel="noreferrer" aria-label={label}>{content}</a>
+        : onPress ? <button type="button" className="p-row__press" aria-label={label} aria-current={current || undefined} aria-pressed={chosen || undefined} aria-expanded={opens} disabled={disabled} aria-controls={opens && under ? underId : undefined} {...and} {...press} onClick={(event) => onPress(event.currentTarget, event)}>{content}</button>
         : <div className="p-row__press">{content}</div>}
-      {steps ? <div className="p-row__steps">{steps}</div> : null}
+      {steps && !field ? <div className="p-row__steps">{steps}</div> : null}
     </div>
     {under ? <div id={underId} className="p-row__under">{children}</div> : null}
   </>;
-  return <li ref={ref} className="p-row" data-current={current || undefined} data-whole={whole || undefined}>{group ? <div role="group" aria-label={group}>{all}</div> : all}</li>;
+  return <li ref={ref} className="p-row" data-current={current || chosen || lifted || undefined} data-whole={whole || undefined} data-inner={inner || undefined} {...on}>{group ? <div role="group" aria-label={group}>{all}</div> : all}</li>;
 }

@@ -42,3 +42,6 @@
 /* What sticks in it sticks to its edge, so the space around its content is the content's. */
 .p-page__body[data-sized] { container: p-scroller / size; padding-block: 0; outline: none; }
 .p-page__body[data-sized]:not([data-width='edge']) > .p-page__content { padding-block: 16px 32px; }
+/* What fills a page of its own stands from top to bottom in it, and an expanded panel covers it, from its left edge on (Pane.css). */
+.p-page[data-fills]:not([data-within]) { anchor-name: --tm-task-page; }
+.p-page[data-fills]:not([data-within]) > .p-page__main > .p-page__body > .p-page__content { flex-direction: column; }

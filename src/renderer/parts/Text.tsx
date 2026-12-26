@@ -16,15 +16,15 @@ export function Text({ role = 'body', tone, strong, struck, block, lines, live, 
   block?: boolean;
   /** The most lines that show. */
   lines?: number;
-  /** It changes by itself, and a screen reader reads it out. */
-  live?: boolean | undefined;
+  /** It changes by itself, and a screen reader reads it out, or `now` breaks in with it. */
+  live?: boolean | 'now' | undefined;
   title?: string | undefined;
   id?: string;
   children: ReactNode;
 }) {
   const Element = block ? 'p' : 'span';
   const small = role === 'note' || role === 'code';
-  return <Element id={id} title={title} className="p-text" data-role={role} data-tone={tone} data-strong={strong || undefined} data-struck={struck || undefined} aria-live={live ? 'polite' : undefined} {...(lines ? { 'data-lines': lines, style: { WebkitLineClamp: lines } as CSSProperties } : {})}>{role === 'code' ? <code className="p-small">{children}</code> : small ? <span className="p-small">{children}</span> : children}</Element>;
+  return <Element id={id} title={title} className="p-text" data-role={role} data-tone={tone} data-strong={strong || undefined} data-struck={struck || undefined} role={live === 'now' ? 'alert' : live ? 'status' : undefined} {...(lines ? { 'data-lines': lines, style: { WebkitLineClamp: lines } as CSSProperties } : {})}>{role === 'code' ? <code className="p-small">{children}</code> : small ? <span className="p-small">{children}</span> : children}</Element>;
 }
 
 /** Short signs, such as "3/8", which a screen reader says in `words`. */

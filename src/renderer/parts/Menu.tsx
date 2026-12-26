@@ -128,6 +128,11 @@ function MenuItems({ items, options }: { items: MenuItem[]; options: MenuBodyOpt
   return <>{rendered}</>;
 }
 
+/** A value among the tools of a field that cannot be changed there. */
+export function StillChip({ icon, children }: { icon?: IconName; children: ReactNode }) {
+  return <span className="tm-chip tm-chip--still">{icon ? <Icon name={icon} /> : null}{children}</span>;
+}
+
 /**
  * The one menu of steps (DESIGN.md 10), on Radix: a button and what it opens. With `trigger` the button shows its value
  * (`chip` among tools, `field` in a form) or is a step in words (`step`), and without it a sign. A menu of choices that a person

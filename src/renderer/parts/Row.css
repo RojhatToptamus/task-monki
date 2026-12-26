@@ -1,7 +1,7 @@
 .p-row { --p-select-width: min(320px, 40cqw); --p-select: var(--control); --p-select-hover: var(--control-hover); --p-select-shadow: var(--shadow-control); min-width: 0; }
 .p-row + .p-row { border-top: var(--p-row-line) solid var(--hair); }
 /* The grounds of two that can be pressed do not touch. */
-.p-row:has(.p-row__line > :is(button, a)) + .p-row:has(.p-row__line > :is(button, a)) { margin-top: var(--p-row-gap); }
+.p-row:has(.p-row__line > :is(button, a, .p-row__field)) + .p-row:has(.p-row__line > :is(button, a, .p-row__field)) { margin-top: var(--p-row-gap); }
 .p-row__line { --p-hang: 1; position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: var(--p-row-inset); border-radius: var(--p-row-corner); }
 .p-row__press { display: flex; flex: 1; align-items: var(--p-row-align); gap: 12px; min-width: 96px; min-height: var(--p-row); padding: var(--p-row-air) 0 var(--p-row-air) var(--p-row-inset); border-radius: inherit; color: inherit; font: inherit; text-align: start; text-decoration: none; }
 /* A sign stands in the middle of the first line, on the edges of the row by its drawing. A small one takes the place of
@@ -25,7 +25,7 @@
 /* A time ends the line, and what stands before it keeps its column. */
 .p-row__steps > span:last-child { min-width: 28px; text-align: end; }
 .p-row__words { display: grid; flex: 1 1 auto; min-width: 0; }
-.p-row__words:has(+ .p-row__end[data-gives]) { flex: 1 0 auto; max-width: 70%; }
+.p-row__words:has(+ .p-row__end[data-gives]) { flex: var(--p-row-words, 1 0 auto); max-width: var(--p-row-most, 70%); }
 .p-row__name { min-width: 0; overflow: hidden; color: var(--p-row-ink); font-size: var(--t-body); font-weight: var(--p-row-name); line-height: var(--lh-body); text-overflow: ellipsis; white-space: nowrap; }
 .p-row__name[data-code] > span { font-family: var(--font-mono); }
 .p-row__note { min-width: 0; color: var(--muted); font-size: var(--t-help); line-height: var(--lh-ui); overflow-wrap: anywhere; }
@@ -53,3 +53,14 @@
 .p-row[data-whole] > .p-row__line > .p-row__press { align-items: flex-start; }
 /* A number that leads is as wide as the others, so the names start on one line. */
 .p-row__press > [data-role]:first-child { font-variant-numeric: tabular-nums; }
+/* While the pointer is on the steps of a row, a list that is worked with keeps the row's ground. */
+@media (hover: hover) { .p-row:not([data-current]) > .p-row__line:has(> :is(button, a).p-row__press:not(:disabled) ~ .p-row__steps:hover) { background-color: var(--p-row-held, transparent); } }
+.p-row[data-inner] { --p-row-ink: var(--muted); }
+.p-row[data-inner] > .p-row__line > .p-row__press { padding-left: calc(var(--p-row-inset) + 14px); }
+.p-row__press:disabled :is(.p-row__name, .p-row__note) { color: var(--text-disabled); }
+.p-row__name:has(> .p-row__tip) { position: relative; }
+.p-row__tip { position: absolute; z-index: var(--layer-sticky); inset: 0; }
+/* In a long list a row that is out of sight costs no layout (--p-row-away). */
+.p-row { content-visibility: var(--p-row-away, visible); contain-intrinsic-size: auto var(--p-row); }
+/* A name that is changed keeps the place and the edge of the row. */
+.p-row__field { --p-control: var(--p-row); --p-control-inset: var(--p-row-inset); --p-control-corner: var(--p-row-corner); flex: 1; min-width: 0; margin-right: calc(-1 * var(--p-row-inset)); }

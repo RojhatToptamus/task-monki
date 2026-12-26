@@ -99,7 +99,8 @@ import { appendToDraft, discussionSubjectName, quotedAnswer, type AskSubjectName
 import { persistPreviewAgentOpen, previewAgentOpen as storedPreviewAgentOpen } from '../model/workspaceLayout';
 import { type AskSubject, type ChatMessage } from '../../shared/chat';
 import { taskGoal } from '../../shared/promptTemplates';
-import { DockedPane, FloatingPane, useTaskSidePanelLayout } from '../parts/Pane';
+import { DockedPane, FloatingPane, useTaskSidePanelLayout, PaneSlot } from '../parts/Pane';
+import { Text } from '../parts/Text';
 import { Presence } from '../parts/presence';
 import { OverviewSkeleton } from './TaskPageSkeleton';
 import { TaskMasthead, TaskNav, TaskRepository, type DetailTab } from './TaskHead';
@@ -237,7 +238,6 @@ import { List } from '../parts/List';
 import { Quote } from '../parts/Quote';
 import { Stack } from '../parts/Stack';
 import { Steps } from '../parts/steps';
-import { Text } from '../parts/Text';
 import { Empty } from '../parts/Empty';
 import { Fact, Facts } from '../parts/Facts';
 import { Tooltip } from '../parts/Tooltip';
@@ -2262,7 +2262,7 @@ export function TaskDetail(props: TaskDetailProps) {
   const pointed = team && drives && team.preview.window.pointed ? { element: team.preview.window.pointed, onDismiss: team.preview.onDismissPointed } : undefined;
   const previewChat = chat?.writing && !chat.mainIsRead && props.previewProposals ? chat : undefined;
   const previewAgentSheet = tab === 'preview' && previewAgentOpen && previewChat
-    ? <div ref={setPreviewAgentSlot} className="tm-side-sheet__slot" />
+    ? <PaneSlot ref={setPreviewAgentSlot} />
     : null;
   const sidePanel = askPanel
     ? { label: 'Side chat', element: askPanel }
@@ -2456,7 +2456,7 @@ export function TaskDetail(props: TaskDetailProps) {
             above={pointed ? <PointedContext pointed={pointed.element} onDismiss={pointed.onDismiss} /> : undefined}
             {...(pointed ? { quoted: { wrap: (text: string) => withPointedElement(text, pointed.element), onSent: pointed.onDismiss } } : {})}
             {...(!drives && readerSteps ? { foot: driveBar(readerSteps) } : {})}
-          /> : <p className="tm-chat-note">The chat is not shown to you.</p>}
+          /> : <Text block tone="quiet">The chat is not shown to you.</Text>}
         </> : null}
 
         {tab === 'preview' ? <TaskPreviewPanel key={task.id} taskId={task.id} projectName={props.repository?.name}

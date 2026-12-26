@@ -3,7 +3,7 @@ import { FieldTie } from './Field';
 
 /** What a text field does like any other of the browser: its limits, what fills it in, and what it answers to. */
 type Native<Element> = Pick<InputHTMLAttributes<Element> & TextareaHTMLAttributes<Element>,
-  'autoComplete' | 'id' | 'inputMode' | 'max' | 'maxLength' | 'min' | 'minLength' | 'name' | 'onBlur' | 'onFocus' | 'onKeyDown' | 'onPaste' | 'pattern' | 'readOnly' | 'required' | 'step'>;
+  'aria-activedescendant' | 'aria-autocomplete' | 'aria-controls' | 'aria-expanded' | 'autoComplete' | 'defaultValue' | 'id' | 'inputMode' | 'max' | 'maxLength' | 'min' | 'minLength' | 'name' | 'onBlur' | 'onFocus' | 'onKeyDown' | 'onPaste' | 'pattern' | 'readOnly' | 'onSelect' | 'required' | 'role' | 'spellCheck' | 'step'>;
 
 /**
  * Takes words: one line, or as many as are written, from `lines` on. `code` is for paths and names, which are set in the code
@@ -29,7 +29,7 @@ export function TextField({ label, value, onChange, lines, code, type = 'text', 
   const field = useContext(FieldTie);
   const props = {
     ...native, id: native.id ?? field.control, ref: ref as Ref<HTMLInputElement & HTMLTextAreaElement>, className: 'p-textfield', 'data-code': code || undefined, 'aria-label': label, 'aria-describedby': describedBy ?? field.help, 'aria-invalid': invalid || field.invalid || undefined,
-    value, placeholder, disabled, autoFocus: starts, spellCheck: code ? false : undefined
+    value, placeholder, disabled, autoFocus: starts, spellCheck: native.spellCheck ?? (code ? false : undefined)
   } as const;
   return lines
     ? <textarea {...props} rows={lines} style={{ '--p-lines': lines } as CSSProperties} onChange={(event) => onChange?.(event.target.value)} />
