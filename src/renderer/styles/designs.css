@@ -21,7 +21,6 @@
 
 /* What only a Design has in the window's bar, after its name. */
 .tm-designs-tools { display: flex; align-items: center; gap: 8px; }
-.tm-designs-tools__count { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .tm-designs-content {
   display: flex;
@@ -148,7 +147,7 @@
   font-size: var(--t-meta);
 }
 
-.tm-design-reference-add__submit {
+.tm-design-files__upload > button {
   width: 100%;
   margin-top: 8px;
 }
@@ -444,7 +443,7 @@
   line-height: var(--lh-meta);
 }
 
-.tm-design-canvas__placeholder .primary-button {
+.tm-design-canvas__placeholder > button {
   margin-top: 4px;
 }
 
@@ -479,7 +478,7 @@
   line-height: var(--lh-ui);
 }
 
-.tm-designs-state .outline-button {
+.tm-designs-state > button {
   margin-top: 8px;
 }
 
@@ -539,10 +538,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.tm-design-repository-setup > .primary-button {
-  align-self: flex-start;
 }
 
 @container design-canvas (max-width: 600px) {

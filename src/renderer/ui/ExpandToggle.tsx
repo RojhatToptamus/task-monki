@@ -1,7 +1,6 @@
 import type { KeyboardEvent } from 'react';
-import { Icon } from '../parts/Icon';
+import { IconButton } from '../parts/IconButton';
 import { shortcut } from '../parts/shortcut';
-import { Tooltip } from '../parts/Tooltip';
 
 /** The expand shortcut as the platform writes it: the same chord enters and leaves. */
 export const EXPAND_SHORTCUT = shortcut('F', { shift: true });
@@ -12,36 +11,22 @@ export function isExpandShortcut(event: KeyboardEvent | globalThis.KeyboardEvent
 }
 
 /**
- * The control that gives a surface the room around it and takes it back: an
- * icon button at the end of the surface's head, before Close when there is
- * one. `onToggle` is told whether to animate: a keyboard press is instant.
+ * The control that gives a surface the room around it and takes it back: a sign at the end of the
+ * surface's head, before Close when there is one. `onToggle` is told whether to animate: a keyboard
+ * press is instant.
  */
-export function ExpandToggle({ expanded, onToggle, subject, labels, ariaLabel, compact = false, className }: {
+export function ExpandToggle({ expanded, onToggle, subject, labels }: {
   expanded: boolean;
   onToggle(animate: boolean): void;
-  /** What expands, for the accessible name beside the verb ("Expand Side question"). */
+  /** What expands, beside the verb ("Expand side chat"). */
   subject?: string;
-  /** Tooltip names where Expand and Collapse already name another control in the head. */
+  /** Its names, where Expand and Collapse already name another control in the head. */
   labels?: { expand: string; collapse: string };
-  /** The accessible name, when it says more than the tooltip. */
-  ariaLabel?: string;
-  /** In a 36px head: the 24px button and the 13px glyph. */
-  compact?: boolean;
-  className?: string;
 }) {
   const label = expanded ? labels?.collapse ?? 'Collapse' : labels?.expand ?? 'Expand';
   return (
-    <Tooltip label={label} shortcut={EXPAND_SHORTCUT}>
-      <button
-        type="button"
-        className={className ? `tm-iconbtn ${className}` : 'tm-iconbtn'}
-        aria-label={ariaLabel ?? (subject ? `${label} ${subject}` : label)}
-        aria-keyshortcuts="Meta+Shift+F Control+Shift+F"
-        // A pointer press animates; Enter or Space (detail 0) is a keyboard action and is instant.
-        onClick={(event) => onToggle(event.detail !== 0)}
-      >
-        <Icon name={expanded ? 'shrink' : 'expand'} size={compact ? 13 : 16} />
-      </button>
-    </Tooltip>
+    <IconButton icon={expanded ? 'shrink' : 'expand'} label={subject ? `${label} ${subject}` : label} shortcut={EXPAND_SHORTCUT}
+      // A pointer press animates; Enter or Space (detail 0) is a keyboard action and is instant.
+      onPress={(event) => onToggle(event.detail !== 0)} />
   );
 }

@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { Icon } from '../../parts/Icon';
 import { textMatches } from '../../model/chat/textMatches';
-import { Tooltip } from '../../parts/Tooltip';
 import type { EarlierTurns } from '../useHostTask';
+import { SearchField } from '../../parts/SearchField';
+import { IconButton } from '../../parts/IconButton';
 import { pieces } from '../../parts/piece';
 
 /** Text is read again this long after the thread changed under the search. */
@@ -89,11 +89,11 @@ export function ChatFind({ thread, scroller, earlier, onClose }: {
   const count = !query.trim() ? '' : places.length ? `${Math.min(at, places.length - 1) + 1} of ${places.length}` : reads ? 'Reading…' : 'Not found';
   return (
     <div className="tm-chat-find" role="search" aria-label="Find in this chat" onKeyDown={onKeyDown}>
-      <input ref={input} value={query} placeholder="Find" aria-label="Find in this chat" onChange={(event) => setQuery(event.target.value)} />
+      <SearchField ref={input} label="Find in this chat" value={query} onChange={setQuery} onKeyDown={(event) => { if (event.key === 'Escape') event.preventDefault(); }} />
       <span className="tm-chat-find__count" role="status">{count}</span>
-      <Tooltip label="Previous" shortcut="⇧↵"><button type="button" className="tm-iconbtn" aria-label="Previous" disabled={!places.length} onClick={() => move(-1)}><Icon name="chevron-up" /></button></Tooltip>
-      <Tooltip label="Next" shortcut="↵"><button type="button" className="tm-iconbtn" aria-label="Next" disabled={!places.length} onClick={() => move(1)}><Icon name="chevron-down" /></button></Tooltip>
-      <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label="Close the search" onClick={onClose}><Icon name="close" /></button></Tooltip>
+      <IconButton icon="chevron-up" label="Previous" shortcut="⇧↵" disabled={!places.length} onPress={() => move(-1)} />
+      <IconButton icon="chevron-down" label="Next" shortcut="↵" disabled={!places.length} onPress={() => move(1)} />
+      <IconButton icon="close" label="Close the search" onPress={onClose} />
     </div>
   );
 }

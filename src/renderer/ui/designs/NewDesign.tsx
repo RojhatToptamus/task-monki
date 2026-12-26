@@ -11,6 +11,7 @@ import { defaultRunner } from '../../model/runnerTask';
 import { runnerAwayWords, runnerPresenceWord } from '../../model/team';
 import { emptyRepositoriesNote, teamRepositoryRows } from '../../model/teamRepositories';
 import { creationRequiresUnchangedRetry } from '../../model/taskAttachmentComposer';
+import { Button } from '../../parts/Button';
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { AgentProfileSelect } from '../AgentProfileSelect';
 import { ChatField, type FieldMessage } from '../chat/ChatField';
@@ -20,7 +21,6 @@ import { useTeamRepositories } from '../team/useTeamRepositories';
 import { DESIGN_BROWSER, downloadWords, type ProgramDownload } from '../../../shared/programs';
 import type { DownloadsStore } from '../../api/downloads';
 import { FactLine } from '../FactLine';
-import { ActionButton } from '../../parts/Button';
 import { useAction } from '../../parts/useAction';
 import { useDownloads } from '../useDownloads';
 import { failureMessage } from '../../model/failureMessage';
@@ -301,8 +301,8 @@ function BrowserDownload({ download, store }: { download: ProgramDownload; store
         ) : null}
       </p>
       {running
-        ? <ActionButton action={action} step="CANCEL" className="outline-button" label="Cancel" busyLabel="Canceling…" onRun={() => store.cancel(DESIGN_BROWSER)} />
-        : <ActionButton action={action} step="START" className="outline-button" label={download.error ? 'Try again' : 'Download'} busyLabel="Starting…" onRun={() => store.start(DESIGN_BROWSER)} />}
+        ? <Button state={action.state('CANCEL')} busy="Canceling…" onPress={() => void action.run(() => store.cancel(DESIGN_BROWSER), 'CANCEL')}>Cancel</Button>
+        : <Button state={action.state('START')} busy="Starting…" onPress={() => void action.run(() => store.start(DESIGN_BROWSER), 'START')}>{download.error ? 'Try again' : 'Download'}</Button>}
     </div>
   );
 }

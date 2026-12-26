@@ -1,14 +1,13 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { Icon } from '../../parts/Icon';
 import type { AskSubject } from '../../../shared/chat';
 import type { ChatRecords } from '../../model/chat/chatThread';
 import { chatTitleFrom, isTurnUnderWay } from '../../../shared/chat';
 import { askSubjectLabel, type AskSubjectNames } from '../../model/sideQuestions';
+import { IconButton } from '../../parts/IconButton';
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { useDialogFocusBoundary } from '../../parts/dialogFocus';
 import { ExpandToggle, isExpandShortcut } from '../ExpandToggle';
 import { useSideSheetExpansion } from '../../parts/Pane';
-import { Tooltip } from '../../parts/Tooltip';
 import type { ChatHost } from './chatHost';
 import { ChatView, type ChatViewHandle } from './ChatView';
 import { useChatStep } from './useChatStep';
@@ -95,10 +94,10 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, bare = fa
           items={sideChatItems({ detail, host, chatId, onChat, act })} />
       ) : name}>
         {sheet.available ? <ExpandToggle expanded={sheet.expanded} onToggle={(animate) => sheet.setExpanded(!sheet.expanded, animate)} subject="side chat" /> : null}
-        <Tooltip label="Close"><button type="button" className="tm-iconbtn" aria-label={`Close ${title ?? 'the side chat'}`} onClick={() => {
+        <IconButton icon="close" label={`Close ${title ?? 'the side chat'}`} onPress={() => {
           onClose();
           returnFocusRef?.current?.focus({ preventScroll: true });
-        }}><Icon name="close" /></button></Tooltip>
+        }} />
       </PanelHead>}
       <ChatView detail={detail} chatId={chatId} begins={kind} host={host} label={name} handle={view} seen autoFocus={!docked || Boolean(focusToken)}
         {...(subject ? { subject } : {})} onSubjectSent={() => onSubjectChange?.(undefined)} {...(answerStep ? { answerStep } : {})} {...(empty ? { empty } : {})}
@@ -107,7 +106,7 @@ export function SideChat({ detail, host, chatId, kind = 'SIDE', title, bare = fa
           {subject && subjectNames ? (
             <p className="tm-ask__subject">
               <span>About {askSubjectLabel(subject, subjectNames)}</span>
-              <button type="button" className="tm-iconbtn tm-iconbtn--sm" aria-label="Ask about the whole task" onClick={() => onSubjectChange?.(undefined)}><Icon name="close" size={13} /></button>
+              <IconButton icon="close" label="Ask about the whole task" onPress={() => onSubjectChange?.(undefined)} />
             </p>
           ) : null}
         </>} />

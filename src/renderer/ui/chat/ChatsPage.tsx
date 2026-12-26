@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, type RefObject } from 'react';
-import { Icon } from '../../parts/Icon';
 import type { AgentExecutionSettings, Repository } from '../../../shared/contracts';
 import { taskGoal } from '../../../shared/promptTemplates';
 import type { HostClient } from '../../api/hostClient';
@@ -8,10 +7,11 @@ import { taskDetailRecords } from '../../model/taskDetailRecords';
 import { failureMessage } from '../../model/failureMessage';
 import { HostContext } from '../hostContext';
 import { LiveOutputContext } from '../liveOutputContext';
+import { IconButton } from '../../parts/IconButton';
+import { Button } from '../../parts/Button';
 import { Presence } from '../../parts/presence';
 import { DockedPane, FloatingPane, useTaskSidePanelLayout } from '../../parts/Pane';
 import { shortcut } from '../../parts/shortcut';
-import { Tooltip } from '../../parts/Tooltip';
 import { useAction } from '../../parts/useAction';
 import { useHostTask } from '../useHostTask';
 import { ChatSkeleton } from '../ChatSkeleton';
@@ -29,7 +29,6 @@ import { useChatList } from './useChatList';
 import { useListFrame, useWindowWidth, type BarSlots, type ListFrame } from './listFrame';
 import type { ListWords } from './useListSteps';
 import { Notice } from '../../parts/Notice';
-import { piece } from '../../parts/piece';
 
 /** Below this width a side chat takes the list's place. */
 const LIST_AND_SIDE = 1_360;
@@ -164,7 +163,7 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
   }, []);
   const side = place.sideChatId && chat && detail ? (
     <SideChat bare detail={detail} host={chat} chatId={place.sideChatId} onChat={openSide} onClose={() => onPlace({ taskId })} docked={layout.docked} returnFocusRef={sideToggle} focusToken={1}
-      answerStep={(answer) => <button type="button" {...piece('text-line')} className="tm-chat-line tm-chat-end__add" onClick={() => chat.place(taskId).append(quotedAnswer(answer))}>Add to my message</button>} />
+      answerStep={(answer) => <Button onPress={() => chat.place(taskId).append(quotedAnswer(answer))}>Add to my message</Button>} />
   ) : null;
   const origin = detail?.chats.find((candidate) => candidate.id === taskId)?.cameFrom;
   return <LiveOutputContext.Provider value={read.live}>
@@ -179,17 +178,14 @@ function OpenChat({ client, taskId, bar, repositoryName, place, onPlace, layout,
         end: task ? <>
           {step.error ? <span className="tm-chat-needs" role="alert">{failureMessage(step.error, 'That did not work.')}</span> : null}
           {talk ? (
-            <button type="button" className="ghost-button button--sm" disabled={!started || Boolean(step.running)} onClick={() => void step.run(async () => {
+            <Button state={step.state('task')} busy="Making a branch…" disabled={!started || Boolean(step.running)} onPress={() => void step.run(async () => {
               await client.ops.makeTalkTask({ taskId });
               await read.refresh();
               await onEffect({ kind: 'changed' });
-            }, 'task')}>{step.running === 'task' ? 'Making a branch…' : 'Make it a task'}</button>
-          ) : <button type="button" className="ghost-button button--sm" onClick={() => onOpenTask(taskId)}>Open task</button>}
+            }, 'task')}>Make it a task</Button>
+          ) : <Button onPress={() => onOpenTask(taskId)}>Open task</Button>}
           {started ? (
-            <Tooltip label={place.sideChatId ? 'Close the side chat' : 'Side chat'} shortcut={shortcut('B', { shift: true })}>
-              <button ref={sideToggle} type="button" className="tm-iconbtn tm-iconbtn--panel" aria-label="Side chat" aria-pressed={Boolean(place.sideChatId)}
-                onClick={toggleSide}><Icon name="side-chat" /></button>
-            </Tooltip>
+            <IconButton ref={sideToggle} icon="side-chat" label="Side chat" shortcut={shortcut('B', { shift: true })} opens={Boolean(place.sideChatId)} onPress={toggleSide} />
           ) : null}
         </> : null
       })}

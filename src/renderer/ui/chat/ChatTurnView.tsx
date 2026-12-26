@@ -1,17 +1,19 @@
 import { memo, useId, useRef, useState, type RefObject } from 'react';
+import { Link } from '../../parts/Link';
+import { IconButton } from '../../parts/IconButton';
+import { Button } from '../../parts/Button';
 import { Icon } from '../../parts/Icon';
 import type { ChatMessage } from '../../../shared/chat';
 import type { ReviewRequestRecord, RunRecord } from '../../../shared/contracts';
 import { failureWords, type ChatPart, type ChatTurn, type ChatWorking } from '../../model/chat/chatThread';
 import { isActiveRunStatus, messageStatus, planMarker, reasoningLabel, type SessionStep } from '../../model/agentSession';
 import { pluralize } from '../../model/formatting';
-import { CopyButton, Prose } from '../../parts/Prose';
+import { Prose } from '../../parts/Prose';
 import { ContextMenu } from '../../parts/Menu';
 import { PlanCard } from '../Plan';
 import { Presence } from '../../parts/presence';
 import { ReviewAnswers, ReviewRequestItems } from '../ReviewRound';
 import { StoredAttachment } from '../../parts/Attachment';
-import { Tooltip } from '../../parts/Tooltip';
 import { UserInputSummary } from '../UserInputSummary';
 import { TurnDiff } from './TurnDiff';
 import { useBilledTo } from '../billingReader';
@@ -89,7 +91,7 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
     return (
       <div className="tm-chat-from">
         <h3 className="tm-chat-from__name">{host.openChat
-          ? <button type="button" className="link-button" onClick={() => host.openChat!(message.sender!.chatId)}>{message.sender.title}</button> : message.sender.title}</h3>
+          ? <Link onPress={() => host.openChat!(message.sender!.chatId)}>{message.sender.title}</Link> : message.sender.title}</h3>
         <Prose text={message.text} />
       </div>
     );
@@ -109,15 +111,15 @@ export function PersonMessage({ message, from, starting = false }: { message: Ch
           {status}{message.detail && message.state === 'NOT_SENT' ? `: ${message.detail}` : ''}
         </span> : null}
         {unsent && writing ? <>
-          <button type="button" className="link-button" onClick={() => act(writing.resend(message.id))}>Send again</button>
-          {words && onEdit && !host.fixedWords ? <button type="button" className="link-button" onClick={() => onEdit(message)}>Edit</button> : null}
-          {host.fixedWords ? null : <button type="button" className="link-button" onClick={() => act(writing.edit({ id: message.id }))}>Remove</button>}
+          <Link onPress={() => act(writing.resend(message.id))}>Send again</Link>
+          {words && onEdit && !host.fixedWords ? <Link onPress={() => onEdit(message)}>Edit</Link> : null}
+          {host.fixedWords ? null : <Link onPress={() => act(writing.edit({ id: message.id }))}>Remove</Link>}
         </> : null}
         {!status && !starting && words ? <span className="tm-chat-me__acts">
           {onEditFrom && writing?.versions ? (
-            <Tooltip label="Edit and go back"><button type="button" className="tm-iconbtn" aria-label="Edit and go back" onClick={() => onEditFrom(message)}><Icon name="edit" /></button></Tooltip>
+            <IconButton icon="edit" label="Edit and go back" onPress={() => onEditFrom(message)} />
           ) : null}
-          <CopyButton text={words} label="Copy" />
+          <IconButton copies={words} label="Copy" />
         </span> : null}
       </div>
     </div>
@@ -146,9 +148,9 @@ function JoinedMessage({ part }: { part: Extract<ChatPart, { kind: 'message' }> 
       <h3 {...(part.from ? { className: 'tm-chat-me__from' } : unseen)}>{part.from ?? 'You'}</h3>
       <div className="tm-chat-me__text" {...piece('text-line')}>{part.text}</div>
       <div className="tm-chat-me__under">
-        {part.status ? <span role="status">{part.status}</span> : <span className="tm-chat-me__acts"><CopyButton text={part.text} label="Copy" /></span>}
+        {part.status ? <span role="status">{part.status}</span> : <span className="tm-chat-me__acts"><IconButton copies={part.text} label="Copy" /></span>}
         {part.resendId && host.writing ? (
-          <button type="button" className="link-button" onClick={() => act(host.writing!.resend(part.resendId!))}>Send again</button>
+          <Link onPress={() => act(host.writing!.resend(part.resendId!))}>Send again</Link>
         ) : null}
       </div>
     </div>
@@ -210,10 +212,10 @@ function HandoverNote({ run, agent }: { run: RunRecord; agent: string }) {
   return (
     <div className="tm-chat-note" {...piece('text-line')}>
       <span>{goesOn}. {got}.</span>
-      {host.readArtifact ? <button type="button" className="link-button" aria-expanded={open} aria-controls={id} onClick={() => {
+      {host.readArtifact ? <Link opens={open} controls={id} onPress={() => {
         setOpen(!open);
         if (!text) void host.readArtifact!(run.promptArtifactId).then(setText, () => setText('The text could not be read.'));
-      }}>{open ? 'Hide' : 'Show'}</button> : null}
+      }}>{open ? 'Hide' : 'Show'}</Link> : null}
       <div id={id} hidden={!open}>{open && text ? <pre className="tm-chat-output" tabIndex={0}>{text}</pre> : null}</div>
     </div>
   );
@@ -249,10 +251,10 @@ function TurnEnd({ turn, agent, last }: { turn: ChatTurn; agent: string; last: b
             : failure?.cause === 'STOPPED' ? <span className="tm-chat-end__quiet">Stopped</span>
               : words ? <>
                 <span className="tm-chat-end__failed" role={last ? 'alert' : undefined}><Icon name="failed" /><span>{words.words}</span></span>
-                {step && last ? <button type="button" className="outline-button button--sm" onClick={step.act}>{step.label}</button> : null}
+                {step && last ? <Button onPress={step.act}>{step.label}</Button> : null}
               </>
                 : answer ? <span className="tm-chat-end__acts">
-                  <CopyButton text={answer} label="Copy the answer" />
+                  <IconButton copies={answer} label="Copy the answer" />
                 </span> : null}
         </span>
         {addsAnswer}
@@ -299,7 +301,7 @@ export function AsideNote({ count, version }: { count: number; version: string }
   return (
     <div className="tm-chat-note" {...piece('text-line')}>
       <span>{pluralize(count, 'message')} in an older version</span>
-      {versions ? <button type="button" className="link-button" onClick={() => act(versions.returnTo(version))}><Icon name="again" size={13} />Return to it</button> : null}
+      {versions ? <Link onPress={() => act(versions.returnTo(version))}><Icon name="again" size={13} />Return to it</Link> : null}
     </div>
   );
 }

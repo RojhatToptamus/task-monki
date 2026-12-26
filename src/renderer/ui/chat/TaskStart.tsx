@@ -1,8 +1,9 @@
 import type { AttachmentContent, TaskAttachmentRecord } from '../../../shared/attachments';
 import type { Task, WorktreeSetup } from '../../../shared/contracts';
+import { StepSide, Steps } from '../../parts/steps';
+import { Button } from '../../parts/Button';
 import { StoredAttachment } from '../../parts/Attachment';
 import { ActionError } from '../../parts/Notice';
-import { BusyButton } from '../../parts/Button';
 import { useAction, type ActionState } from '../../parts/useAction';
 import { Notice } from '../../parts/Notice';
 import { unseen } from '../../parts/piece';
@@ -42,12 +43,11 @@ export function TaskStart({ task, attachments, setup, connect, action, onReadAtt
       ) : null}
       {setup?.setup.status === 'FAILED' ? <FailedSetup {...setup} /> : null}
       {connect ? (
-        <div className="tm-chat-start__acts"><span>{connect.note}</span><button type="button" className="primary-button button--sm" onClick={connect.onClick}>{connect.label}</button></div>
+        <div className="tm-chat-start__acts"><span>{connect.note}</span><Button look="main" onPress={connect.onClick}>{connect.label}</Button></div>
       ) : action ? (
-        <div className="tm-chat-start__acts">
-          {action.reason ? <span>{action.reason}</span> : null}
-          <BusyButton className="primary-button button--sm" state={action.state} label={action.label} busyLabel={action.busyLabel} disabled={action.disabled} onClick={action.onClick} />
-        </div>
+        <StepSide.Provider value="end">
+          <Steps><Button look="main" state={action.state} busy={action.busyLabel} held={action.reason} disabled={action.disabled} onPress={action.onClick}>{action.label}</Button></Steps>
+        </StepSide.Provider>
       ) : null}
       <ActionError error={action?.state.error} />
     </div>
@@ -64,10 +64,12 @@ function FailedSetup({ setup, onRun }: { setup: WorktreeSetup; onRun?(intent: 'R
       {setup.log ? <pre className="tm-chat-output" tabIndex={0} aria-label="Setup output">{setup.log}</pre> : null}
       <ActionError error={action.error} />
       {onRun ? (
-        <div className="tm-chat-start__acts">
-          <BusyButton className="ghost-button button--sm" state={action.state('SKIP')} label="Go on without setup" disabled={Boolean(action.running)} onClick={() => run('SKIP')} />
-          <BusyButton className="outline-button button--sm" state={action.state('RUN')} label="Run setup again" busyLabel="Running…" disabled={Boolean(action.running)} onClick={() => run('RUN')} />
-        </div>
+        <StepSide.Provider value="end">
+          <Steps>
+            <Button state={action.state('RUN')} busy="Running…" disabled={Boolean(action.running)} onPress={() => run('RUN')}>Run setup again</Button>
+            <Button state={action.state('SKIP')} disabled={Boolean(action.running)} onPress={() => run('SKIP')}>Go on without setup</Button>
+          </Steps>
+        </StepSide.Provider>
       ) : null}
     </div>
   );

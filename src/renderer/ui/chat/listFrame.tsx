@@ -2,13 +2,12 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSPrope
 import { createPortal } from 'react-dom';
 import { chatGroups, mayRename, type ChatRow } from '../../model/chat/chatList';
 import { LIST_WIDTH, persistListView, savedListView, type ListPlace, type ListView } from '../../model/workspaceLayout';
+import { IconButton } from '../../parts/IconButton';
 import { Menu, type MenuItem } from '../../parts/Menu';
-import { Icon } from '../../parts/Icon';
 import { PanelResizeHandle } from '../../parts/resizeHandle';
 import { changeWithMotion } from '../../parts/expandMotion';
 import { Presence, usePresenceProps } from '../../parts/presence';
 import { keysName, keysPressed, type Keys } from '../../parts/shortcut';
-import { Tooltip } from '../../parts/Tooltip';
 import { ChatList } from './ChatList';
 import { NameField } from './NameField';
 import { useListSteps, type ListHost, type ListWords } from './useListSteps';
@@ -139,18 +138,16 @@ export function useListFrame({ place, rows, error, note, host, words, open, side
       return <>
         {steps.dialog}
         {slots.lead ? createPortal(
-          <Tooltip label={shown ? 'Hide the list' : 'Show the list'} shortcut={keysName(LIST_KEYS.toggle)}>
-            <button ref={toggle} type="button" className="tm-iconbtn tm-iconbtn--panel" aria-label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} aria-expanded={shown} onClick={turn}><Icon name="list" /></button>
-          </Tooltip>, slots.lead) : null}
+          <IconButton ref={toggle} icon="list" label={`${shown ? 'Hide' : 'Show'} the list of ${words.many}`} shortcut={keysName(LIST_KEYS.toggle)} opens={shown} onPress={turn} />, slots.lead) : null}
         {slots.bar ? createPortal(
           <div className="tm-chats__bar" style={{ '--w-list': `${view.width}px` } as CSSProperties}>
-            {host.find ? <Tooltip label="Find" shortcut={keysName(LIST_KEYS.find)}><button type="button" className="tm-iconbtn" aria-label="Find" onClick={host.find}><Icon name="search" /></button></Tooltip> : null}
-            {host.begin ? <Tooltip label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)}><button type="button" className="tm-iconbtn" aria-label={`New ${words.one}`} onClick={host.begin}><Icon name="plus" /></button></Tooltip> : null}
+            {host.find ? <IconButton icon="search" label="Find" shortcut={keysName(LIST_KEYS.find)} onPress={host.find} /> : null}
+            {host.begin ? <IconButton icon="plus" label={`New ${words.one}`} shortcut={keysName(LIST_KEYS.begin)} onPress={host.begin} /> : null}
             {renamingTitle && openRow ? (
               <NameField className="tm-chats__name" name={openRow.title} onDone={(next) => { setRenamingTitle(false); if (next !== undefined) steps.rename(openRow.id, next); }} />
             ) : <h1 className="tm-titlebar__title" title={name} onDoubleClick={mayRename(openRow) ? renameTitle : undefined}>{openRow?.title ?? name}</h1>}
             {within ? <span className="tm-chats__repo">{within}</span> : null}
-            {own.length ? <Menu label="More" tooltip="More" trigger={<Icon name="more" />} side="bottom" align="start" items={own} onOpenChange={setMenu} /> : null}
+            {own.length ? <Menu label="More" tooltip="More" side="bottom" align="start" items={own} onOpenChange={setMenu} /> : null}
             <span className="tm-chat-tools__space" />
             {end}
           </div>, slots.bar) : null}

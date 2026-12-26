@@ -13,6 +13,7 @@ import { ChatView, type ChatViewProps } from './ChatView';
 import type { ChatHost } from './chatHost';
 import { NotifyProvider } from '../NotifyContext';
 import { pieces } from '../../parts/piece';
+import { waits } from '../../test/rank';
 
 afterEach(() => vi.useRealTimers());
 
@@ -528,7 +529,7 @@ it('reads earlier messages until the chat fills its place, one page at a time', 
   view.rerender(page({ earlier: { loading: false, failed: true, onLoad } }));
   grow();
   fireEvent.keyDown(scroller, { key: 'f', metaKey: true });
-  fireEvent.change(screen.getByRole('textbox', { name: 'Find in this chat' }), { target: { value: 'nowhere' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Find in this chat' }), { target: { value: 'nowhere' } });
   expect(onLoad).toHaveBeenCalledTimes(2);
   expect(screen.getByText('Not found')).toBeTruthy();
   vi.unstubAllGlobals();
@@ -550,7 +551,7 @@ describe('seeing a chat', () => {
     expect(screen.getByText('Waiting for Dana')).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit and go back' })).toBeNull();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Yes' }).disabled).toBe(true);
+    expect(waits(screen.getByRole<HTMLButtonElement>('button', { name: 'Yes' }))).toBe(true);
   });
 });
 
