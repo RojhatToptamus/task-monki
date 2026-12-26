@@ -40,7 +40,8 @@ import {
   AgentMutationAmbiguousError,
   AgentProviderSessionMissingError,
   AgentRuntimeDeliveryError,
-  type AgentRuntimeAdapter
+  type AgentRuntimeAdapter,
+  type ForkAgentSession
 } from './AgentRuntimeAdapter';
 import { redactCredentialText } from './AgentCredentialRedaction';
 import { AgentRuntimeRegistry } from './AgentRuntimeRegistry';
@@ -2257,7 +2258,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
         runtimeId,
         role,
         requestedSettings: settings,
-        ...(copied ? { forkedFromSessionId: copied.id } : {}),
         ...(input.standingRules ? { standingRules: input.standingRules } : {}),
         executionContext: taskExecutionContext({
           sessionId,
@@ -2274,7 +2274,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       });
       await this.store.recordAgentSessionCreated(session);
       if (input.copyOf) {
-        const forked = copied ? await adapter.forkSession!({
+        const forked = copied ? await this.copySession(adapter, {
           sourceSession: { localSessionId: copied.id, providerSessionId: copied.providerSessionId },
           localSessionId: session.id,
           settings,
@@ -3037,7 +3037,6 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       requestedSettings: input.settings,
       ...(input.input.standingRules ? { standingRules: input.input.standingRules } : {}),
       parentSessionId: input.sourceSession.id,
-      ...(forks ? { forkedFromSessionId: input.sourceSession.id } : {}),
       executionContext: taskExecutionContext({
         sessionId: replacementSessionId,
         operationId: replacementSessionOperation,
@@ -3054,7 +3053,7 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
     });
     await this.store.recordAgentSessionCreated(replacementSession);
     // The agent's own copy keeps its memory, so only a session without one gets the chat's story.
-    const copied = forks ? await input.adapter.forkSession!({
+    const copied = forks ? await this.copySession(input.adapter, {
       sourceSession: {
         localSessionId: input.sourceSession.id,
         providerSessionId: input.sourceSession.providerSessionId!
@@ -3510,6 +3509,12 @@ export class AgentOrchestrator implements AgentRuntimeCoordinator {
       },
       at: new Date().toISOString()
     });
+  }
+
+  /** The agent's own copy of a session. It is stored as one once it exists: without it, the session starts from the chat's story. */
+  private async copySession(adapter: AgentRuntimeAdapter, input: ForkAgentSession): Promise<AgentSessionRecord> {
+    const copy = await adapter.forkSession!(input);
+    return this.taskRuntime.updateAgentSession(copy.id, { forkedFromSessionId: input.sourceSession.localSessionId, relationshipState: 'RESOLVED' }, `session-copied:${copy.id}`);
   }
 
   private async resolveRecoveryRun(run: RunRecord, terminalReason: string): Promise<void> {

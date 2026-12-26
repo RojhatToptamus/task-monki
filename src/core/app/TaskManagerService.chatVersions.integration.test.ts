@@ -262,6 +262,23 @@ describe('A chat without a task', () => {
     expect((await fs.stat(s.repositoryPath)).isDirectory()).toBe(true);
   }, TIMEOUT);
 
+  it('names a session as a copy only where its agent made one', async () => {
+    const s = await scenario();
+    const chat = await s.worked('Write one.', 'a.txt', 'one\n');
+    const aside = async () => {
+      const id = randomUUID();
+      await s.service.sendSideChatMessage({ taskId: chat.task.id, chatId: randomUUID(), side: 'SIDE', id, text: 'What is in it?' });
+      const run = (await s.store.getRun((await settledMessage(s.service, chat.task.id, id)).runId!))!;
+      const { forkedFromSessionId, relationshipState } = (await chat.detail()).agentSessions.find((session) => session.id === run.sessionId)!;
+      const { prompt } = s.agent.startedTurns.at(-1)!;
+      await s.completeRun(run.id);
+      return { from: forkedFromSessionId, relationshipState, knowsByStory: prompt.includes('Write one.') };
+    };
+    s.copies().mockRejectedValueOnce(new Error('It cannot copy now.'));
+    expect(await aside()).toEqual({ from: undefined, relationshipState: 'ROOT', knowsByStory: true });
+    expect(await aside()).toEqual({ from: chat.run.sessionId, relationshipState: 'RESOLVED', knowsByStory: false });
+  }, TIMEOUT);
+
   it('tells an agent that remembers the chat where its new folder is', async () => {
     const s = await scenario();
     s.copies();
