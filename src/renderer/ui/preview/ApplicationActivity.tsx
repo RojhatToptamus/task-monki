@@ -1,10 +1,17 @@
 import type { AttemptSummary, PreviewStatus, ServiceStatus } from 'previewhost';
 import { previewAddress, previewRunRows, type PreviewAddress } from '../../model/applicationPreviewRuns';
 import { PreviewAddressActions } from './PreviewAddress';
-import { clock, GroupLabel, Row, serviceTypeLabel, ServiceState } from './previewPresentation';
+import { clock, serviceTypeLabel, ServiceState } from './previewPresentation';
 import { Button } from '../../parts/Button';
+import { Card } from '../../parts/Card';
 import { Empty } from '../../parts/Empty';
-import { unseen } from '../../parts/piece';
+import { Link } from '../../parts/Link';
+import { List } from '../../parts/List';
+import { Row } from '../../parts/Row';
+import { Section } from '../../parts/Section';
+import { Stack } from '../../parts/Stack';
+import { Table } from '../../parts/Table';
+import { Text } from '../../parts/Text';
 
 const hasLogs = (service: Pick<ServiceStatus, 'type'>) => ['command', 'worker', 'job', 'compose'].includes(service.type);
 
@@ -41,97 +48,66 @@ export function ApplicationActivity({ status, restoredRun, onLogs, onAsRun, onCo
     hasLogs(service) ? (
       <Button label={`Logs for ${id ?? 'the application'}`} onPress={() => onLogs(attempt.id, id, service.state === 'failed')}>Logs</Button>
     ) : null;
+  const since = `${serving ? 'Serving' : attempt === status?.candidate ? 'Starting' : 'Last run'} ${clock(attempt.startedAt)}`;
   return (
-    <>
+    <Stack gap="sections">
       {showTable ? (
-        <section aria-label="Preview services">
-          <GroupLabel>
-            Services
-            <span className="tm-preview-group__meta">{serving ? 'serving' : attempt === status?.candidate ? 'starting' : 'last run'} <time dateTime={attempt.startedAt}>{clock(attempt.startedAt)}</time></span>
-          </GroupLabel>
-          <div className="tm-application-preview__table-wrap">
-            <table className="tm-application-preview__table tm-application-preview__services">
-              <thead>
-                <tr>
-                  <th scope="col">Service</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Status</th>
-                  {addresses ? <th scope="col">Address</th> : null}
-                  <th scope="col"><span {...unseen}>Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {(services.length || jobs.length ? services : [['Application', { type: attempt.type, state: attempt.state } as ServiceStatus] as const]).map(([id, service]) => {
-                  const address = serving ? previewAddress(status, id === 'Application' ? undefined : id) : undefined;
-                  return (
-                    <tr key={id}>
-                      <th scope="row"><span className="tm-application-preview__service-name" title={id}>{id}</span></th>
-                      <td>{serviceTypeLabel(service.type)}</td>
-                      <td><ServiceState service={service} /></td>
-                      {addresses ? (
-                        <td className="tm-application-preview__endpoint">
-                          {address ? (
-                            <PreviewAddressActions name={id} address={address} onOpen={onOpenAddress} />
-                          ) : retained(id) ? 'Data kept' : null}
-                        </td>
-                      ) : null}
-                      <td>{logsFor(id === 'Application' ? undefined : id, service)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        <Section title="Services" steps={since}>
+          <Card>
+            <Table
+              label="Services"
+              columns={['Service', 'Type', 'Status', ...(addresses ? [{ label: 'Address', kind: 'more' as const }] : []), { label: 'Actions', kind: 'steps' }]}
+              rows={(services.length || jobs.length ? services : [['Application', { type: attempt.type, state: attempt.state } as ServiceStatus] as const]).map(([id, service]) => {
+                const address = serving ? previewAddress(status, id === 'Application' ? undefined : id) : undefined;
+                return { key: id, cells: [
+                  id,
+                  serviceTypeLabel(service.type),
+                  <ServiceState service={service} />,
+                  ...(addresses ? [address ? <PreviewAddressActions name={id} address={address} onOpen={onOpenAddress} /> : retained(id) ? 'Data kept' : null] : []),
+                  logsFor(id === 'Application' ? undefined : id, service)
+                ] };
+              })}
+            />
+          </Card>
           {external.length ? (
-            <p className="tm-preview-help">
+            <Text role="note" block>
               {external.join(', ')} {external.length === 1 ? 'runs' : 'run'} outside this preview, so its logs are not here.
-              {onConfigureLogs ? <> <Button onPress={() => onConfigureLogs(external)}>Ask agent to enable logs</Button></> : null}
-            </p>
+              {onConfigureLogs ? <> <Link onPress={() => onConfigureLogs(external)}>Ask agent to enable logs</Link></> : null}
+            </Text>
           ) : null}
-        </section>
+        </Section>
       ) : null}
       {jobs.length ? (
-        <section aria-label="Setup steps">
-          <GroupLabel>Setup steps</GroupLabel>
-          <div className="tm-preview-rows">
-            {jobs.map(([id, service]) => (
-              <Row key={id} name={id} detail={<ServiceState service={service} />} end={logsFor(id, service)} />
-            ))}
-          </div>
-        </section>
+        <Section title="Setup steps">
+          <Card>
+            <Table label="Setup steps" columns={['Step', 'Status', { label: 'Actions', kind: 'steps' }]}
+              rows={jobs.map(([id, service]) => ({ key: id, cells: [id, <ServiceState service={service} />, logsFor(id, service)] }))} />
+          </Card>
+        </Section>
       ) : null}
       {unlisted.length ? (
-        <section aria-label="Kept data">
-          <GroupLabel>Kept data</GroupLabel>
-          <div className="tm-preview-rows">
-            {unlisted.map((resource) => (
-              <Row key={resource.name} name={resource.name} detail={`${serviceTypeLabel(resource.type)}, data kept across Stop`} />
-            ))}
-          </div>
-        </section>
+        <Section title="Kept data">
+          <Card>
+            <List>{unlisted.map((resource) => <Row key={resource.name} name={resource.name} end={serviceTypeLabel(resource.type)} />)}</List>
+          </Card>
+        </Section>
       ) : null}
-      <section aria-label="Preview runs">
-        <GroupLabel>Runs</GroupLabel>
-        <div className="tm-preview-runs">
-          {runs.map((run) => (
-            <div className="tm-preview-run" key={run.attempt.id}>
-              <span className="tm-preview-run__when">{run.time}</span>
-              <span className="tm-preview-run__outcome">
-                {run.outcome}
-                {run.cause ? <span className="tm-preview-run__cause">{run.cause}</span> : null}
-              </span>
-              <span className="tm-preview-run__end">
-                {run.logsAvailable ? (
-                  <Button label={`Logs for the run at ${run.time}`} onPress={() => onLogs(run.attempt.id, undefined, run.attempt.state === 'failed')}>Logs</Button>
-                ) : null}
-                {onAsRun ? (
-                  <Button label={`Run configuration at ${run.time}`} onPress={() => onAsRun(run.attempt)}>Run configuration</Button>
-                ) : null}
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-    </>
+      <Section title="Runs">
+        <Card>
+          <Table label="Runs" columns={['Result', 'Started', { label: 'Actions', kind: 'steps' }]}
+            rows={runs.map((run) => ({
+              key: run.attempt.id,
+              // A run opens what it was started with; without that, it is only read.
+              ...(onAsRun ? { label: `Run configuration at ${run.time}`, onOpen: () => onAsRun(run.attempt) } : {}),
+              note: run.cause,
+              cells: [
+                run.outcome,
+                run.time,
+                run.logsAvailable ? <Button label={`Logs for the run at ${run.time}`} onPress={(event) => { event.stopPropagation(); onLogs(run.attempt.id, undefined, run.attempt.state === 'failed'); }}>Logs</Button> : null
+              ]
+            }))} />
+        </Card>
+      </Section>
+    </Stack>
   );
 }

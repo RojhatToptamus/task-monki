@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import type { PreviewStatus } from 'previewhost';
 import type { ApplicationPreviewSnapshot, PreviewDiagnosis, PreviewProjectFact } from '../../../shared/applicationPreview';
 import type { WorktreeRecord } from '../../../shared/contracts';
@@ -6,16 +6,32 @@ import { previewFolderUsage, previewSecretsToResolve, type PreviewWorktreeAvaila
 import type { PreviewConfigurationChange } from '../../model/previewConfigurationChanges';
 import { Button } from '../../parts/Button';
 import { Menu, type MenuItem } from '../../parts/Menu';
-import { DecisionBlock } from '../DecisionBlock';
-import { basename, CopyPath, expected, GroupLabel, message, parentPath, PreviewRunReview, Row, shortenPath } from './previewPresentation';
+import { basename, CopyPath, expected, message, parentPath, PreviewRunReview, secretUses, shortenPath } from './previewPresentation';
 import { PreviewSecretDialog } from './PreviewSecretDialog';
 import { useNotify } from '../NotifyContext';
 import { useHost } from '../hostContext';
 import { serves } from '../../api/hostClient';
+import { Card } from '../../parts/Card';
+import { Code } from '../../parts/Code';
 import { Disclosure } from '../../parts/Disclosure';
+import { Fact, Facts } from '../../parts/Facts';
+import { FactLine, Line } from '../../parts/Line';
+import { Link } from '../../parts/Link';
+import { List } from '../../parts/List';
+import { Notice } from '../../parts/Notice';
+import { Row } from '../../parts/Row';
+import { Section } from '../../parts/Section';
+import { Stack } from '../../parts/Stack';
+import { State } from '../../parts/State';
+import { Text } from '../../parts/Text';
+
+/** What holds the preview can take the focus by its title, when a step leads there. */
+interface Attention {
+  titleRef: RefObject<HTMLHeadingElement | null>;
+}
 
 /** The worktree is gone, broken or not yet created: the block carries the consent the restore needs. The primary is in the status row. */
-export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: WorktreeRecord; availability: Exclude<PreviewWorktreeAvailability, { state: 'available' }> }) {
+export function PreviewWorktreeBlock({ worktree, availability, titleRef }: { worktree?: WorktreeRecord; availability: Exclude<PreviewWorktreeAvailability, { state: 'available' }> } & Attention) {
   const commit = (worktree?.headSha ?? worktree?.baseSha)?.slice(0, 7);
   const external = availability.state !== 'absent' && availability.external;
   const failed = availability.state === 'failed';
@@ -26,27 +42,21 @@ export function PreviewWorktreeBlock({ worktree, availability }: { worktree?: Wo
       ? 'Its folder moved or was deleted. Reconnecting copies and changes nothing.'
       : `${failed && worktree?.error ? `${worktree.error.replace(/\.?$/, '.')} ` : ''}Uncommitted changes${failed ? '' : ', such as a new preview.yaml,'} cannot be restored. Git hooks in this repository can run.`;
   return (
-    <DecisionBlock
-      kind={kind}
-      tone={availability.pending ? 'info' : 'error'}
-      meta={worktree ? `${worktree.branchName}${commit ? ` at ${commit}` : ''}` : undefined}
-      summary={summary}
-      details={
-        worktree ? (
-          <ul className="tm-preview-facts">
-            <li><span className="tm-preview-facts__key">Branch</span><code>{worktree.branchName}</code></li>
-            <li><span className="tm-preview-facts__key">Base</span><code>{worktree.baseRef ?? 'Detached HEAD'} @ {worktree.baseSha.slice(0, 12)}</code></li>
-            {worktree.headSha ? <li><span className="tm-preview-facts__key">Commit</span><code>{worktree.headSha.slice(0, 12)}</code></li> : null}
-            <li><span className="tm-preview-facts__key">Folder</span><code title={worktree.worktreePath}>{worktree.worktreePath}</code></li>
-          </ul>
-        ) : undefined
-      }
-    />
+    <Card title={kind} titleRef={titleRef} place={worktree ? `${worktree.branchName}${commit ? ` at ${commit}` : ''}` : undefined} note={summary}>
+      {worktree ? (
+        <Disclosure label="Details"><Facts wraps>
+          <Fact label="Branch"><Text role="code">{worktree.branchName}</Text></Fact>
+          <Fact label="Base"><Text role="code">{worktree.baseRef ?? 'Detached HEAD'} @ {worktree.baseSha.slice(0, 12)}</Text></Fact>
+          {worktree.headSha ? <Fact label="Commit"><Text role="code">{worktree.headSha.slice(0, 12)}</Text></Fact> : null}
+          <Fact label="Folder"><Text role="code">{worktree.worktreePath}</Text></Fact>
+        </Facts></Disclosure>
+      ) : null}
+    </Card>
   );
 }
 
 /** Only what blocks a start, each as one row with its own control. */
-export function PreviewRequirementsBlock({ taskId, requirements, status, busy, held, run, onEditFile, secretReferences, onSecretReferences, refresh }: {
+export function PreviewRequirementsBlock({ taskId, requirements, status, busy, held, run, onEditFile, secretReferences, onSecretReferences, refresh, titleRef }: {
   taskId: string;
   requirements: NonNullable<ApplicationPreviewSnapshot['requirements']>;
   status?: PreviewStatus;
@@ -59,7 +69,7 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
   secretReferences?: string[];
   onSecretReferences(references: string[] | undefined): void;
   refresh(): void;
-}) {
+} & Attention) {
   const { ops, native, facts, previewSecrets } = useHost();
   // A folder of the person's own machine, and the keystore, are This computer's: elsewhere
   // a requirement is said, and resolved where the host is.
@@ -97,8 +107,6 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
   const prerequisites = requirements.description?.prerequisites ?? [];
   const missingTools = prerequisites.filter((item) => item.status === 'missing');
   const unverified = prerequisites.filter((item) => item.status !== 'missing');
-  const recipients = (secret: (typeof requirements.secrets)[number]) =>
-    secret.bindings.map((binding) => `${binding.key} in ${binding.service ?? 'the application'}`).join(', ');
   const openSecret = secretReferences?.length === 1 ? secretReferences[0] : undefined;
   const inlineSecret = secretReferences && (secretReferences.length === 0
     ? storageNeeded
@@ -128,25 +136,25 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
     />
   ) : null;
   return (
-    <DecisionBlock kind="Before this runs" tone="action">
+    <Card title="Before this runs" titleRef={titleRef}>
       {folders.size ? (
-        <div className="tm-preview-requirement-group">
-          <GroupLabel>Folders</GroupLabel>
-          <div className="tm-preview-rows tm-preview-source-rows">
+        <Section title="Folders">
+          <List>
             {[...folders.values()].map(({ source, services }) => {
               const key = `${source.service}:${source.declaration}`;
               const directory = chosenFolders[key] ?? source.directory;
               const missing = source.missing && !chosenFolders[key];
+              const usage = <Text title={services.join(', ')}>{previewFolderUsage(services, typeOf)}</Text>;
               return (
                 <Row
                   key={key}
+                  code
                   // Where folders are not connected here, the row names the folder as the file does: its host keeps where it is.
-                  name={<code>{connectsFolders ? basename(directory) : source.declaration}</code>}
-                  {...(connectsFolders ? { title: directory } : {})}
-                  detail={connectsFolders
-                    ? <span className="tm-preview-path" title={directory}>{missing ? 'Not found in ' : ''}{shortenPath(parentPath(directory))}</span>
-                    : missing ? 'Not found' : undefined}
-                  end={
+                  name={connectsFolders ? <Text title={directory}>{basename(directory)}</Text> : source.declaration}
+                  note={<FactLine facts={connectsFolders
+                    ? [`${missing ? 'Not found in ' : 'In '}${shortenPath(parentPath(directory))}`, usage]
+                    : [...(missing ? ['Not found'] : []), usage]} />}
+                  steps={
                     !connectsFolders ? undefined : missing ? (
                       <Button held={held} disabled={busy} onPress={() =>
                           void run(async () => {
@@ -160,91 +168,78 @@ export function PreviewRequirementsBlock({ taskId, requirements, status, busy, h
                         }>Connect</Button>
                     )
                   }
-                >
-                  <span title={services.join(', ')}>{previewFolderUsage(services, typeOf)}</span>
-                </Row>
+                />
               );
             })}
-          </div>
-          {offersConnect && connectsFolders ? <p className="tm-preview-help">Preview commands can change files in these folders until Task Monki quits.</p> : null}
+          </List>
+          {offersConnect && connectsFolders ? <Text role="note" block>Preview commands can change files in these folders until Task Monki quits.</Text> : null}
           {!connectsFolders && [...folders.values()].some(({ source }) => source.outsideWorktree) ? (
-            <p className="tm-preview-help">{facts.name} runs no preview from a folder outside the task’s worktree.</p>
+            <Text role="note" block>{facts.name} runs no preview from a folder outside the task’s worktree.</Text>
           ) : null}
-        </div>
+        </Section>
       ) : null}
       {storageNeeded || missingSecrets.length ? (
-        <div className="tm-preview-requirement-group">
-          <div className="tm-preview-group-head">
-            <GroupLabel>Secrets</GroupLabel>
-            {missingSecrets.length >= 2 && !storageNeeded && previewSecrets ? (
-              <Button opens={sequence} onPress={() => {
-                  const references = missingSecrets.map((secret) => secret.id);
-                  setSequenceFor(references.join('\0'));
-                  onSecretReferences(references);
-                }}>Add all values</Button>
-            ) : null}
-          </div>
-          <div className="tm-preview-rows tm-preview-secret-rows">
+        <Section title="Secrets" steps={missingSecrets.length >= 2 && !storageNeeded && previewSecrets ? (
+          <Button opens={sequence} onPress={() => {
+              const references = missingSecrets.map((secret) => secret.id);
+              setSequenceFor(references.join('\0'));
+              onSecretReferences(references);
+            }}>Add all values</Button>
+        ) : undefined}>
+          <List>
             {storageNeeded ? (
               <Row
-                className="tm-preview-row--line"
                 name="Secrets storage"
-                expansion={secretReferences?.length === 0 ? secretForm : undefined}
-                detail={<span title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storage?.state === 'new' ? `Not set up on ${previewSecrets ? 'this computer' : facts.name}` : 'Locked'}{storageNeeds ? `, needed for ${storageNeeds}` : ''}</span>}
-                end={previewSecrets ? (
-                  <Button onPress={() => onSecretReferences([])}>{storage?.state === 'new' ? 'Set up' : 'Unlock'}</Button>
-                ) : undefined}
-              />
+                end={<Text role="note" title={storageFor.length ? `Needed for ${storageFor.join(', ')}` : undefined}>{storage?.state === 'new' ? `Not set up on ${previewSecrets ? 'this computer' : facts.name}` : 'Locked'}{storageNeeds ? `, needed for ${storageNeeds}` : ''}</Text>}
+                steps={previewSecrets ? <Button onPress={() => onSecretReferences([])}>{storage?.state === 'new' ? 'Set up' : 'Unlock'}</Button> : undefined}
+              >
+                {secretReferences?.length === 0 ? secretForm : null}
+              </Row>
             ) : null}
             {shownSecrets.map((secret) => (
               <Row
                 key={secret.id}
-                className="tm-preview-row--line"
-                name={<code title={secret.id}>{secret.id}</code>}
-                detail={<span className="tm-preview-row__muted" title={recipients(secret)}>{recipients(secret)}</span>}
-                end={previewSecrets ? <Button label={`Add value for ${secret.id}`} opens={openSecret === secret.id} onPress={() => onSecretReferences([secret.id])}>Add</Button> : undefined}
-                expansion={openSecret === secret.id && inlineSecret ? secretForm : undefined}
-              />
+                code
+                name={<Text title={secret.id}>{secret.id}</Text>}
+                end={secretUses(secret.bindings)}
+                steps={previewSecrets ? <Button label={`Add value for ${secret.id}`} opens={openSecret === secret.id} onPress={() => onSecretReferences([secret.id])}>Add</Button> : undefined}
+              >
+                {openSecret === secret.id && inlineSecret ? secretForm : null}
+              </Row>
             ))}
-          </div>
-          {!previewSecrets && missingSecrets.length ? <p className="tm-preview-help">An owner or admin adds missing secrets in Settings, in the repository’s setup.</p> : null}
+          </List>
+          {!previewSecrets && missingSecrets.length ? <Text role="note" block>An owner or admin adds missing secrets in Settings, in the repository’s setup.</Text> : null}
           {shownSecrets.length < missingSecrets.length ? (
-            <Button onPress={() => setAllSecrets(true)}>{`Show ${missingSecrets.length - shownSecrets.length} more`}</Button>
+            <Text role="note" block><Link onPress={() => setAllSecrets(true)}>{`Show ${missingSecrets.length - shownSecrets.length} more`}</Link></Text>
           ) : null}
           {secretReferences && !inlineSecret ? secretForm : null}
-        </div>
+        </Section>
       ) : secretReferences && !inlineSecret ? secretForm : null}
       {requirements.connections.length ? (
-        <div className="tm-preview-requirement-group">
-          <GroupLabel>Connections</GroupLabel>
-          <div className="tm-preview-rows">
+        <Section title="Connections">
+          <List>
             {requirements.connections.map((service) => (
-              <Row key={service} name={service} detail="Needs its address" end={<Button held={held} disabled={busy} onPress={onEditFile}>Set address</Button>} />
+              <Row key={service} name={service} end="Needs its address" steps={<Button held={held} disabled={busy} onPress={onEditFile}>Set address</Button>} />
             ))}
-          </div>
-        </div>
+          </List>
+        </Section>
       ) : null}
       {missingTools.length ? (
-        <div className="tm-preview-requirement-group">
-          <GroupLabel>Tools</GroupLabel>
-          <div className="tm-preview-rows">
-            {missingTools.map((item, i) => <Row key={i} name={item.service ?? item.requirement} detail={item.message} />)}
-          </div>
-        </div>
+        <Section title="Tools">
+          <Facts wraps>{missingTools.map((item, i) => <Fact key={i} label={item.service ?? item.requirement}>{item.message}</Fact>)}</Facts>
+        </Section>
       ) : null}
       {unverified.length ? (
-        <Disclosure label={`${unverified.length} other ${unverified.length === 1 ? 'check' : 'checks'}`}>
-          <div className="tm-preview-rows">
-            {unverified.map((item, i) => <Row key={i} name={item.service ?? item.requirement} detail={item.message} end="Checked at start" />)}
-          </div>
+        <Disclosure label={`${unverified.length} ${unverified.length === 1 ? 'check' : 'checks'} at the start`}>
+          <Facts wraps>{unverified.map((item, i) => <Fact key={i} label={item.service ?? item.requirement}>{item.message}</Fact>)}</Facts>
         </Disclosure>
       ) : null}
-    </DecisionBlock>
+    </Card>
   );
 }
 
 /** The one explicit approval, bound to this attempt: what runs, where, and what a restart rewrites while something is live. */
-export function PreviewRunApprovalBlock({ review, restart, projectDirectory, busy, held, changes, onViewChanges }: {
+export function PreviewRunApprovalBlock({ review, restart, projectDirectory, busy, held, changes, onViewChanges, titleRef }: {
   review: NonNullable<ApplicationPreviewSnapshot['approval'] | ApplicationPreviewSnapshot['restartReview']>;
   restart: boolean;
   projectDirectory?: string;
@@ -254,55 +249,36 @@ export function PreviewRunApprovalBlock({ review, restart, projectDirectory, bus
   /** Service-level changes since the serving run started; absent when the texts cannot be compared. */
   changes?: PreviewConfigurationChange[];
   onViewChanges(): void;
-}) {
+} & Attention) {
   const affected = review.affected ?? [];
   const everything = <PreviewRunReview description={review.description} projectDirectory={projectDirectory} />;
+  const view = <Button held={held} disabled={busy} onPress={onViewChanges}>View changes</Button>;
   return (
-    <DecisionBlock
-      kind={restart ? 'Approve this restart' : 'Approve this run'}
-      tone="action"
-      summary={restart ? 'The app stops until the new version is ready.' : undefined}
-      actions={restart && !changes ? <Button held={held} disabled={busy} onPress={onViewChanges}>View changes</Button> : undefined}
-    >
+    <Card title={restart ? 'Approve this restart' : 'Approve this run'} titleRef={titleRef} note={restart ? 'The app stops until the new version is ready.' : undefined} steps={restart && !changes ? view : undefined}>
       {restart && changes ? (
-        <>
-          <GroupLabel>Changes</GroupLabel>
-          <div className="tm-preview-rows">
-            {changes.length ? (
-              changes.map((change, i) => (
-                <Row key={i} name={change.service} detail={change.change} end={change.concealed ? 'value concealed' : <Button held={held} disabled={busy} onPress={onViewChanges}>View</Button>} />
-              ))
-            ) : (
-              <Row name="preview.yaml" detail="Only comments or formatting changed." end={<Button held={held} disabled={busy} onPress={onViewChanges}>View</Button>} />
-            )}
-          </div>
-        </>
+        <Section title="Changes" steps={view}>
+          {changes.length
+            ? <Facts wraps>{changes.map((change, i) => <Fact key={i} label={change.service} note={change.concealed ? 'The value is not shown.' : undefined}>{change.change}</Fact>)}</Facts>
+            : <Text role="note" block>Only comments or formatting changed.</Text>}
+        </Section>
       ) : null}
       {affected.length ? (
-        <>
-          <GroupLabel>Changes files in your folders</GroupLabel>
-          <div className="tm-preview-rows">
+        <Section title="Changes files in your folders">
+          <List>
             {affected.map((row) => (
-              <Row key={row.job} name={row.job} detail={<code className="tm-preview-path" title={row.directory}>{shortenPath(row.directory)}</code>} end={<CopyPath path={row.directory} />}>
-                Shared with {row.previews.join(', ')}; this step can change files they use.
-              </Row>
+              <Row key={row.job} name={row.job} note={`Shared with ${row.previews.join(', ')}. This step can change files they use.`}
+                end={<Text role="code" tone="soft" lines={1} title={row.directory}>{shortenPath(row.directory)}</Text>} steps={<CopyPath path={row.directory} />} />
             ))}
-          </div>
-        </>
+          </List>
+        </Section>
       ) : null}
-      {restart ? (
-        <Disclosure label="Everything that will run">
-          {everything}
-        </Disclosure>
-      ) : (
-        everything
-      )}
-    </DecisionBlock>
+      {restart ? <Disclosure label="Everything that will run">{everything}</Disclosure> : everything}
+    </Card>
   );
 }
 
 /** What failed, from the evidence, with the recommended next step first. */
-export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, more, held, onOpenLogs }: {
+export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, more, held, onOpenLogs, titleRef }: {
   diagnosis: Omit<PreviewDiagnosis, 'command'>;
   meta: string;
   /** Why the panel's steps wait, such as a runner that is away. */
@@ -312,39 +288,36 @@ export function PreviewDiagnosisBlock({ diagnosis, meta, primary, secondary, mor
   secondary?: { label: string; onSelect(): void; disabled?: boolean; disabledReason?: string };
   more?: MenuItem[];
   onOpenLogs(): void;
-}) {
+} & Attention) {
+  const logs = <Button onPress={onOpenLogs}>Open in Logs</Button>;
   return (
-    <DecisionBlock
-      kind={`${diagnosis.service ?? 'Application'} failed`}
-      meta={meta}
-      tone="error"
+    <Card
+      label={`${diagnosis.service ?? 'Application'} failed`}
+      place={<FactLine facts={[<State tone="failed">{diagnosis.service ?? 'Application'} failed</State>, meta]} />}
       title={diagnosis.title}
-      summary={diagnosis.summary}
-      actions={primary ? (
+      titleRef={titleRef}
+      note={diagnosis.summary}
+      steps={primary ? (
         <>
           <Button held={primary.disabled ? held ?? primary.disabledReason : undefined} disabled={primary.disabled} onPress={primary.onSelect}>{primary.label}</Button>
           {secondary ? <Button held={secondary.disabled ? held ?? secondary.disabledReason : undefined} disabled={secondary.disabled} onPress={secondary.onSelect}>{secondary.label}</Button> : null}
           {more?.length ? <Menu look="chip" label="More steps" trigger="More" items={more} /> : null}
         </>
       ) : undefined}
-      details={
-        <ul className="tm-preview-facts">
-          <li><span className="tm-preview-facts__key">Error</span><span>{diagnosis.observed}</span></li>
-          <li><span className="tm-preview-facts__key">Check</span><span>{diagnosis.unknown}</span></li>
-          {!diagnosis.excerpt ? <li><span className="tm-preview-facts__key">Logs</span><span><Button onPress={onOpenLogs}>Open in Logs</Button></span></li> : null}
-        </ul>
-      }
     >
       {diagnosis.excerpt ? (
-        <div className="tm-preview-excerpt">
-          <div className="tm-preview-excerpt__bar">
-            <span>{diagnosis.service ? `Last output from ${diagnosis.service}` : 'Last output'}</span>
-            <Button onPress={onOpenLogs}>Open in Logs</Button>
-          </div>
-          <pre>{diagnosis.excerpt}</pre>
-        </div>
+        <Section title="Last output" steps={logs}>
+          <Code from="end" label={diagnosis.service ? `Last output from ${diagnosis.service}` : 'Last output'}>{diagnosis.excerpt}</Code>
+        </Section>
       ) : null}
-    </DecisionBlock>
+      <Disclosure label="Details">
+        <Facts wraps>
+          <Fact label="Error">{diagnosis.observed}</Fact>
+          <Fact label="Check">{diagnosis.unknown}</Fact>
+        </Facts>
+        {diagnosis.excerpt ? null : <Line>{logs}</Line>}
+      </Disclosure>
+    </Card>
   );
 }
 
@@ -368,17 +341,14 @@ export function PreviewProjectFacts({ taskId, lead }: { taskId: string; lead: Re
     };
   }, [taskId]);
   return (
-    <div className="tm-preview-setup">
-      <p className="tm-preview-help">{lead}</p>
+    <Stack>
+      <Text tone="soft" block>{lead}</Text>
       {facts?.length ? (
-        <>
-          <GroupLabel>From the project files</GroupLabel>
-          <div className="tm-preview-rows">
-            {facts.map((fact, i) => <Row key={i} name={fact.label} detail={fact.detail} end={<code>{fact.source}</code>} />)}
-          </div>
-        </>
+        <Section title="From the project files">
+          <Facts wraps>{facts.map((fact, i) => <Fact key={i} label={fact.label}><FactLine facts={[fact.detail, <Text role="code" tone="quiet">{fact.source}</Text>]} /></Fact>)}</Facts>
+        </Section>
       ) : null}
-      {error ? <p className="tm-preview-help">The project files could not be read: {error}</p> : null}
-    </div>
+      {error ? <Notice>{`The project files could not be read: ${error}`}</Notice> : null}
+    </Stack>
   );
 }

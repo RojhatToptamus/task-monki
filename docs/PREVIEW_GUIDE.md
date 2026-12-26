@@ -76,8 +76,8 @@ with a serving application; **Open app** continues to open that application.
 Setup jobs still modify live folders. When a job overlaps a serving source, Preview reviews the restart before stopping.
 Cancel keeps the serving preview. Approval stops it and starts the captured configuration once.
 Jobs can write outside their working folders; this warning does not guarantee isolation.
-Expand **Source folders** to see compact rows with folder names and shortened
-locations. Hover a name or location for the full path. **Open folder**
+Open a run in **Runs** to see the configuration that it started with. **Folders** has a row for each
+source folder, with its name and its shortened location. Hover the location for the full path. **Open folder**
 opens it in the file manager. The folder menu offers installed editors, including
 VS Code, and **Copy path** for the full location.
 
@@ -153,13 +153,13 @@ Do not use production databases for local preview verification.
 
 ## Failure and recovery
 
-If the task folder is missing, the Preview tab shows a **Worktree missing** block
+If the task folder is missing, the Preview tab shows **Checkout missing**
 with the recorded commit and branch, and **Restore worktree** is its only action.
 Restoration checks the branch out again at that commit; uncommitted files,
 including a preview configuration file in that folder, cannot be recovered. The
 task, retained run configuration, data, and secrets are kept. An external checkout
-uses **Reconnect checkout** instead. The runs list stays readable; **Run configuration** opens
-the configuration each run started with.
+uses **Reconnect checkout** instead. The runs list stays readable, and a run in it opens
+the configuration that it started with.
 
 Use a failed service or job's **Logs** action to inspect that exact attempt.
 Readiness errors include the probe path, deadline, and last observed response.

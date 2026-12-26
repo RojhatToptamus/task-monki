@@ -8,7 +8,11 @@ import { message, ServiceState } from './previewPresentation';
 import { SourceFolderActions } from './PreviewSourceFolder';
 import { useHost } from '../hostContext';
 import { Button } from '../../parts/Button';
+import { Line } from '../../parts/Line';
 import { Notice } from '../../parts/Notice';
+import { RowsSkeleton, Skeleton } from '../../parts/Skeleton';
+import { Stack } from '../../parts/Stack';
+import { Text } from '../../parts/Text';
 
 /** The configuration one run started with, read-only, in the same groups and rows as the file view. */
 export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDirectory, onBack }: {
@@ -46,29 +50,24 @@ export function PreviewAttemptConfiguration({ taskId, attempt, status, projectDi
     attempt.sources.map((source, sourceIndex): [string, OpenTargetRef] => [source, { type: 'previewSource', taskId, attemptId: attempt.id, sourceIndex }])
   );
   return (
-    <div className="tm-preview-configuration" aria-label="Configuration used for this run">
-      <div className="tm-preview-configuration__toolbar">
-        <span className="tm-preview-configuration__file">
-          <strong>Run configuration</strong>
-          <span>{run ? `${run.time}, ${run.outcome.toLowerCase()}, read-only` : 'read-only'}</span>
-        </span>
-        <div className="tm-preview-configuration__views">
-          <Button onPress={onBack}>Back to preview.yaml</Button>
-        </div>
-      </div>
+    <Stack label="Configuration used for this run">
+      <Line tools end={<Button onPress={onBack}>Back to preview.yaml</Button>}>
+        <Text role="name">Run configuration</Text>
+        <Text role="note" lines={1}>{run ? `${run.time}, ${run.outcome.toLowerCase()}, read-only` : 'read-only'}</Text>
+      </Line>
       <Notice>{error}</Notice>
-      {!inspection && !error ? <p className="tm-preview-help" role="status">Reading the run’s configuration…</p> : null}
+      {!inspection && !error ? <Skeleton><RowsSkeleton lines={2} /></Skeleton> : null}
       {overview ? (
         <ConfigurationGroups
           overview={overview}
           projectDirectory={projectDirectory}
           entry={(entry) => {
             const outcome = attempt.services?.[entry.id];
-            return <EntryRow entry={entry} projectDirectory={projectDirectory} end={outcome ? <ServiceState service={outcome} /> : undefined} />;
+            return <EntryRow key={entry.id} entry={entry} projectDirectory={projectDirectory} state={outcome ? <ServiceState service={outcome} /> : undefined} />;
           }}
           folderEnd={(path) => (sourceTargets[path] ? <SourceFolderActions source={path} target={sourceTargets[path]!} /> : null)}
         />
       ) : null}
-    </div>
+    </Stack>
   );
 }

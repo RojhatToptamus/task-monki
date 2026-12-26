@@ -5,16 +5,21 @@ import { visiblePreviewInstances, type PreviewInstanceFilter } from '../model/pr
 import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
 import { Tabs } from '../parts/Tabs';
-import { Chip } from '../parts/State';
+import { Card } from '../parts/Card';
+import { FactLine, Line } from '../parts/Line';
+import { State } from '../parts/State';
+import { Table } from '../parts/Table';
+import { Text } from '../parts/Text';
+import { inkOf } from './ink';
 import { message } from './preview/previewPresentation';
 import { useHost } from './hostContext';
 import { useKept } from './kept';
 import { SearchField } from '../parts/SearchField';
 import { RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import { Notice } from '../parts/Notice';
-import { PageHead } from '../parts/Page';
+import { Page } from '../parts/Page';
 import { Empty } from '../parts/Empty';
-import { pieces, unseen } from '../parts/piece';
+import { pieces } from '../parts/piece';
 
 const filters = [
   ['all', 'All'], ['active', 'Active'], ['attention', 'Needs attention'], ['inactive', 'Inactive']
@@ -39,7 +44,6 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   const [reading, setReading] = useState(false);
   const [openingId, setOpeningId] = useState<string>();
   const [actionError, setActionError] = useState<{ worktreeId: string; message: string }>();
-  const scroll = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const returnWorktreeId = useRef(state.selectedWorktreeId);
   const refresh = useRef<() => void>(() => undefined);
@@ -84,15 +88,11 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
   }, []);
   const loaded = instances !== undefined;
   useLayoutEffect(() => {
-    if (!loaded || !scroll.current) return;
-    scroll.current.scrollTop = scrollPosition.current;
+    const id = returnWorktreeId.current;
     const focused = document.activeElement;
-    const appRoot = scroll.current.closest(pieces('app'));
-    if (focused !== document.body && focused !== appRoot) return;
-    const target = Array.from(scroll.current.querySelectorAll<HTMLButtonElement>('[data-worktree-id]'))
-      .find(button => button.dataset.worktreeId === returnWorktreeId.current);
-    target?.focus({ preventScroll: true });
-  }, [loaded, scrollPosition]);
+    if (!loaded || !id || (focused !== document.body && focused !== document.querySelector(pieces('app')))) return;
+    [...document.querySelectorAll<HTMLElement>('[data-worktree-id]')].find((press) => press.dataset.worktreeId === id)?.focus({ preventScroll: true });
+  }, [loaded]);
   function openOwner(instance: ApplicationPreviewInstance, trigger: HTMLElement) {
     onStateChange({ ...state, selectedWorktreeId: instance.worktreeId });
     onOpen(instance, trigger);
@@ -110,46 +110,48 @@ export function PreviewsPage({ state, onStateChange, scrollPosition, onOpen }: {
     }
   }
   const visible = visiblePreviewInstances(instances ?? [], state.query, state.filter);
+  const failed = actionError && visible.find((instance) => instance.worktreeId === actionError.worktreeId);
   return (
-    <main className="tm-main tm-previews">
-      <PageHead title="Previews" actions={(
-        <IconButton icon="again" label="Refresh previews" disabled={reading} onPress={() => refresh.current()} />
-      )} />
-      <div className="tm-previews__toolbar">
+    <Page
+      title="Previews"
+      actions={<IconButton icon="again" label="Refresh previews" disabled={reading} onPress={() => refresh.current()} />}
+      tabs={<Line end={<SearchField ref={search} label="Search previews" value={state.query} onChange={(query) => onStateChange({ ...state, query })} />}>
         <Tabs label="Filter previews" value={state.filter} onChange={(filter) => onStateChange({ ...state, filter })}
           options={filters.map(([value, label]) => ({ value, label, id: `previews-${value}`, panelId: 'previews-list' }))} />
-        <SearchField ref={search} label="Search previews" value={state.query} onChange={(query) => onStateChange({ ...state, query })} />
-      </div>
-      {readError ? <Notice place="page" action={<Button disabled={reading} onPress={() => refresh.current()}>Retry</Button>}>
-        {readError}{instances?.length ? ' This was the last known state.' : ''}
-      </Notice> : null}
-      <div ref={scroll} className="tm-previews__list" id="previews-list" role="tabpanel" aria-busy={!loaded && !readError ? true : undefined}
-        aria-labelledby={`previews-${state.filter}`}
-        onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
-        {!loaded && !readError ? <Skeleton><RowsSkeleton lines={2} /></Skeleton>
-          : !instances?.length && !readError ? <Empty>No previews</Empty> : !visible.length && loaded ? <Empty action={<Button onPress={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</Button>}>No previews match</Empty> : visible.length ? <div className="tm-table tm-previews__table"><table>
-            <thead><tr><th scope="col">Project</th><th scope="col" className="tm-previews__status-col">Status</th><th scope="col" className="tm-table__actions"><span {...unseen}>Actions</span></th></tr></thead>
-            <tbody>{visible.map((instance) => {
+      </Line>}
+      panel={{ id: 'previews-list', tab: `previews-${state.filter}` }}
+      notice={readError ? (
+        <Notice action={<Button disabled={reading} onPress={() => refresh.current()}>Retry</Button>}>{readError}{instances?.length ? ' This was the last known state.' : ''}</Notice>
+      ) : failed ? <Notice>{`${failed.repositoryName}: ${actionError.message}`}</Notice> : undefined}
+      busy={!loaded && !readError}
+      keeps={scrollPosition}
+    >
+      {!loaded ? (readError ? null : <Skeleton><RowsSkeleton lines={2} /></Skeleton>)
+        : !instances.length ? <Empty>No previews</Empty>
+        : !visible.length ? <Empty action={<Button onPress={() => { onStateChange({ ...state, query: '', filter: 'all' }); search.current?.focus(); }}>Clear filters</Button>}>No previews match</Empty>
+        : <Card>
+          <Table
+            label="Previews"
+            columns={['Project', 'Status', { label: 'Actions', kind: 'steps' }]}
+            rows={visible.map((instance) => {
               const status = applicationPreviewStatus(instance.status, instance.approvalPending);
               const owner = instance.kind === 'design' ? 'Design' : instance.isCurrentWorktree ? 'preview' : 'task';
-              const context = `${instance.title}${instance.isCurrentWorktree ? '' : ` (${instance.branch})`}`;
-              return <tr key={instance.worktreeId}>
-                <td><button type="button" className="tm-previews__identity" data-task-id={instance.taskId} data-worktree-id={instance.worktreeId}
-                  aria-label={`Open ${owner}: ${context}`}
-                  onClick={(event) => openOwner(instance, event.currentTarget)}>
-                  <span className="tm-previews__project"><span title={instance.repositoryName}>{instance.repositoryName}</span><span className="tm-previews__kind">{!instance.isCurrentWorktree ? 'Earlier worktree' : instance.kind === 'design' ? 'Design' : null}</span></span>
-                  <span className="tm-previews__context"><code title={instance.branch}>{instance.branch}</code><span title={instance.title}>{instance.title}</span></span>
-                </button></td>
-                <td><div className="tm-previews__status"><Chip label={status.label} tone={status.tone} />
-                  {status.note ? <span>{status.note}</span> : null}</div></td>
-                <td className="tm-table__actions"><div className="tm-previews__actions">
-                  {instance.status.active && instance.status.url ? <Button disabled={Boolean(openingId)} onPress={() => void openApp(instance)}>Open app</Button> : null}
-                  <IconButton icon="chevron-right" label={`View ${owner}: ${context}`} onPress={(event) => openOwner(instance, event.currentTarget)} />
-                </div><Notice>{actionError?.worktreeId === instance.worktreeId ? actionError.message : null}</Notice></td>
-              </tr>;
-            })}</tbody>
-          </table></div> : null}
-      </div>
-    </main>
+              const kind = !instance.isCurrentWorktree ? 'Earlier worktree' : instance.kind === 'design' ? 'Design' : undefined;
+              return {
+                key: instance.worktreeId,
+                label: `Open ${owner}: ${instance.title}${instance.isCurrentWorktree ? '' : ` (${instance.branch})`}`,
+                and: { 'data-task-id': instance.taskId, 'data-worktree-id': instance.worktreeId },
+                onOpen: (press) => openOwner(instance, press),
+                note: <FactLine facts={[instance.title, <Text role="code" title={instance.branch}>{instance.branch}</Text>]} />,
+                cells: [
+                  kind ? <FactLine facts={[instance.repositoryName, <Text role="note">{kind}</Text>]} /> : instance.repositoryName,
+                  <Line><State tone={inkOf(status.tone)}>{status.label}</State>{status.note ? <Text role="note">{status.note}</Text> : null}</Line>,
+                  instance.status.active && instance.status.url ? <Button disabled={Boolean(openingId)} onPress={(event) => { event.stopPropagation(); void openApp(instance); }}>Open app</Button> : null
+                ]
+              };
+            })}
+          />
+        </Card>}
+    </Page>
   );
 }

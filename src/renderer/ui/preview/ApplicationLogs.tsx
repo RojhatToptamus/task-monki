@@ -1,10 +1,8 @@
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
-  useState,
-  type RefObject
+  useState
 } from 'react';
 import type {
   AttemptSummary,
@@ -26,16 +24,19 @@ import { IconButton } from '../../parts/IconButton';
 import { Button } from '../../parts/Button';
 import { Menu, type MenuItem } from '../../parts/Menu';
 import { applicationAttempts, previewRunRows, runTime } from '../../model/applicationPreviewRuns';
-import { ApplicationLogStream } from './ApplicationLogStream';
 import { PreviewLogUnavailable } from '../../api/previewReads';
 import { usePreviewData } from './previewData';
-import { PanelResizeHandle } from '../../parts/resizeHandle';
 import { message } from './previewPresentation';
 import { SearchField } from '../../parts/SearchField';
 import { Notice } from '../../parts/Notice';
 import { Empty } from '../../parts/Empty';
-import { StateWord } from '../../parts/State';
+import { Log } from '../../parts/Code';
+import { Line } from '../../parts/Line';
+import { Stack } from '../../parts/Stack';
+import { State } from '../../parts/State';
+import { Text } from '../../parts/Text';
 import { pieces } from '../../parts/piece';
+import { useSize } from '../../parts/useSize';
 
 const TERMINAL_MARKERS = new Set([
   'failed',
@@ -59,12 +60,6 @@ const TOOLBAR_FULL = 420;
 const TOOLBAR_FULL_SEARCHING = 660;
 const TOOLBAR_RUN_MENU = 120;
 const SIDE_BY_SIDE_REASON = 'Choose two to four sources';
-/** Smallest pane a seam can be dragged to. */
-const MIN_COLUMN = 160;
-const MIN_ROW = 120;
-/** Surface widths below which side-by-side panes stack instead of splitting. */
-const STACK_BELOW: Record<number, number> = { 2: 560, 3: 900, 4: 640 };
-
 export interface LogSelection {
   attemptId: string;
   source?: string;
@@ -141,13 +136,9 @@ function RunLogs({
   const [matchesOnly, setMatchesOnly] = useState(false);
   const [matchIndex, setMatchIndex] = useState(-1);
   const [markers, setMarkers] = useState<ApplicationLogLine[]>([]);
-  const panel = useRef<HTMLDivElement>(null);
-  const toolbar = useRef<HTMLDivElement>(null);
-  const surface = useRef<HTMLDivElement>(null);
+  const toolbar = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const toolbarWidth = useSize(toolbar)?.width;
-  const surfaceSize = useSize(surface);
-  const height = useRemainingHeight(surface, active);
   const data = usePreviewData();
   const activeRef = useRef(active);
   // A run that ended holds all it will print: a source that answers with the whole log reads it once more, then stops.
@@ -189,16 +180,6 @@ function RunLogs({
   const sideBySideAvailable = chosen.length >= 2 && chosen.length <= 4;
   const side = sideBySide && sideBySideAvailable;
   const atPaneLimit = side && chosen.length >= 4;
-  const stacked =
-    side && !!surfaceSize && surfaceSize.width < STACK_BELOW[chosen.length]!;
-  // Pane sizes belong to one set of chosen sources; choosing others starts equal.
-  const splitKey = side ? chosen.join('\0') : '';
-  const columnCount = chosen.length === 4 ? 2 : chosen.length;
-  const [split, setSplit] = useState<{ key: string; columns?: number[]; row?: number }>();
-  const columns =
-    (split?.key === splitKey && split.columns) ||
-    Array.from({ length: columnCount }, () => 1 / columnCount);
-  const row = (split?.key === splitKey && split.row) || 0.5;
   const sourceState = (source: string) =>
     attempt.services?.[source]?.state ?? attempt.state;
   const stateWord = (source: string) => {
@@ -456,14 +437,6 @@ function RunLogs({
     !matchesOnly || logLineText(line).toLowerCase().includes(query.toLowerCase());
   const singleFailed =
     chosen.length === 1 && sourceState(chosen[0]!) === 'failed';
-  // Size the lane column for the sources that have output in view, not for
-  // every chosen source.
-  const laneSources = new Set<string>();
-  for (const line of visible) if (!line.marker) laneSources.add(line.source);
-  const laneWidth = Math.min(
-    16,
-    Math.max(4, ...[...laneSources].map((source) => displayName(source).length))
-  );
   const hasOutput = visible.some((line) => !line.marker);
   const surfaceEmpty = expired
     ? expired
@@ -519,9 +492,9 @@ function RunLogs({
       : [])
   ];
   return (
-    <div
-      ref={panel}
-      className="tm-preview-logs"
+    <Stack
+      gap="items"
+      fills
       onKeyDown={(event) => {
         if (
           (event.metaKey || event.ctrlKey) &&
@@ -533,7 +506,37 @@ function RunLogs({
         }
       }}
     >
-      <div ref={toolbar} className="tm-preview-logs__toolbar">
+      <Line ref={toolbar} tools end={<>
+          {query ? (
+            <>
+              <Text role="note" live>
+                {matches.length
+                  ? `${matchIndex < 0 ? 0 : (matchIndex % matches.length) + 1} of ${matches.length}`
+                  : 'No matches'}
+              </Text>
+              <IconButton icon="chevron-up" label="Previous log match" shortcut="Shift+Enter" disabled={!matches.length} onPress={() => navigateMatch(-1)} />
+              <IconButton icon="chevron-down" label="Next log match" shortcut="Enter" disabled={!matches.length} onPress={() => navigateMatch(1)} />
+              {full ? (
+                <Button pressed={matchesOnly} onPress={() => setMatchesOnly((value) => !value)}>Matches only</Button>
+              ) : null}
+            </>
+          ) : null}
+          {full && sources.length > 1 ? (
+            <IconButton icon="side-by-side" label="Side by side" pressed={side} held={sideBySideAvailable ? undefined : SIDE_BY_SIDE_REASON} onPress={toggleSideBySide} />
+          ) : null}
+          <IconButton icon={allPaused ? 'play' : 'pause'} label={followLabel} onPress={() => followAll(followKeys, allPaused)} />
+          {full ? (
+            <IconButton copies={visibleText} label="Copy visible logs" />
+          ) : null}
+          {more.length ? (
+            <Menu
+              label="More log actions"
+              tooltip="More actions"
+              side="bottom"
+              items={more}
+            />
+          ) : null}
+      </>}>
         {attempts.length > 1 ? (
           <Menu
             look="chip"
@@ -581,246 +584,45 @@ function RunLogs({
             ]}
           />
         ) : null}
-        <div className="tm-preview-log-search">
-          <SearchField ref={search} label="Search logs" value={query} onChange={(next) => {
-            setQuery(next);
-            setMatchesOnly(false);
-            setMatchIndex(-1);
-          }} onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              navigateMatch(event.shiftKey ? -1 : 1);
-            }
-            if (event.key === 'Escape' && !query) {
-              event.preventDefault();
-              panel.current?.querySelector<HTMLElement>(pieces('log-stream'))?.focus();
-            }
-          }} />
-        </div>
-        <div className="tm-preview-logs__tools">
-          {query ? (
-            <span className="tm-preview-logs__matches">
-              <span className="tm-preview-log-count" aria-live="polite">
-                {matches.length
-                  ? `${matchIndex < 0 ? 0 : (matchIndex % matches.length) + 1} of ${matches.length}`
-                  : 'No matches'}
-              </span>
-              <IconButton icon="chevron-up" label="Previous log match" shortcut="Shift+Enter" disabled={!matches.length} onPress={() => navigateMatch(-1)} />
-              <IconButton icon="chevron-down" label="Next log match" shortcut="Enter" disabled={!matches.length} onPress={() => navigateMatch(1)} />
-              {full ? (
-                <Button pressed={matchesOnly} onPress={() => setMatchesOnly((value) => !value)}>Matches only</Button>
-              ) : null}
-            </span>
-          ) : null}
-          {full && sources.length > 1 ? (
-            <IconButton icon="side-by-side" label="Side by side" pressed={side} held={sideBySideAvailable ? undefined : SIDE_BY_SIDE_REASON} onPress={toggleSideBySide} />
-          ) : null}
-          <IconButton icon={allPaused ? 'play' : 'pause'} label={followLabel} onPress={() => followAll(followKeys, allPaused)} />
-          {full ? (
-            <IconButton copies={visibleText} label="Copy visible logs" />
-          ) : null}
-          {more.length ? (
-            <Menu
-              label="More log actions"
-              tooltip="More actions"
-              side="bottom"
-              items={more}
-            />
-          ) : null}
-        </div>
-      </div>
+        <SearchField ref={search} label="Search logs" value={query} onChange={(next) => {
+          setQuery(next);
+          setMatchesOnly(false);
+          setMatchIndex(-1);
+        }} onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            navigateMatch(event.shiftKey ? -1 : 1);
+          }
+          if (event.key === 'Escape' && !query) {
+            event.preventDefault();
+            document.querySelector<HTMLElement>(pieces('log-stream'))?.focus();
+          }
+        }} />
+      </Line>
       {error ? (
         <Notice action={error.retry ? <Button disabled={!active} onPress={() => setRetry((value) => value + 1)}>Reconnect logs</Button> : null}>{error.message}</Notice>
       ) : null}
-      <div
-        ref={surface}
-        className={`tm-preview-log-surface${side ? ` tm-preview-log-surface--${chosen.length}` : ''}${stacked ? ' tm-preview-log-surface--stacked' : ''}`}
-        style={{
-          ['--lane' as string]: `${laneWidth}ch`,
-          ...(height ? { height } : {}),
-          ...(side && !stacked
-            ? {
-                gridTemplateColumns: columns.map((size) => `minmax(0, ${size}fr)`).join(' '),
-                ...(chosen.length === 4
-                  ? { gridTemplateRows: `minmax(0, ${row}fr) minmax(0, ${1 - row}fr)` }
-                  : {})
-              }
-            : {})
-        }}
-      >
-        {expired
-          ? null
-          : (side ? chosen : ['all']).map((source) => (
-              <section
-                key={source}
-                className="tm-preview-log-pane"
-                aria-label={
-                  side ? `${displayName(source)} log pane` : 'Combined log pane'
-                }
-              >
-                {side ? (
-                  <header className="tm-preview-log-pane__head">
-                    <span className="tm-preview-log-pane__name">{displayName(source)}</span>
-                    <StateWord tone={sourceState(source) === 'failed' ? 'error' : undefined}>{stateWord(source)}</StateWord>
-                    <IconButton icon={paused.includes(source) ? 'play' : 'pause'} label={`${paused.includes(source) ? 'Resume' : 'Pause'} ${displayName(source)} logs`} onPress={() => follow(source, paused.includes(source))} />
-                  </header>
-                ) : null}
-                <ApplicationLogStream
-                  name={side ? displayName(source) : 'Application'}
-                  lines={(side
-                    ? visible.filter((line) => line.source === source)
-                    : visible
-                  )
-                    .filter(keep)
-                    .map(shown)}
-                  lanes={!side && chosen.length > 1}
-                  query={query}
-                  currentMatch={
-                    matchIndex >= 0
-                      ? matches[matchIndex % matches.length]
-                      : undefined
-                  }
-                  follow={!paused.includes(source)}
-                  onFollow={(value) => follow(source, value)}
-                  truncated={buffer.truncated}
-                  failureTarget={
-                    selection?.failure
-                      ? `${selection.attemptId}:${selection.source}`
-                      : undefined
-                  }
-                  active={active}
-                />
-              </section>
-            ))}
-        {side && !stacked && !expired && surfaceSize
-          ? columns.slice(0, -1).map((_, seam) => {
-              const width = surfaceSize.width;
-              const before = columns.slice(0, seam).reduce((sum, size) => sum + size, 0);
-              const pair = columns[seam]! + columns[seam + 1]!;
-              const at = (before + columns[seam]!) * width;
-              const min = Math.min(at, before * width + MIN_COLUMN);
-              const max = Math.max(at, (before + pair) * width - MIN_COLUMN);
-              return (
-                <PanelResizeHandle
-                  key={`column:${seam}`}
-                  className="tm-preview-log-resize"
-                  style={{ left: at }}
-                  label={
-                    chosen.length === 4
-                      ? 'Resize log columns'
-                      : `Resize ${displayName(chosen[seam]!)} and ${displayName(chosen[seam + 1]!)} panes`
-                  }
-                  value={at}
-                  min={min}
-                  max={max}
-                  defaultValue={(before + pair / 2) * width}
-                  onChange={(value) => {
-                    const next = [...columns];
-                    next[seam] = value / width - before;
-                    next[seam + 1] = before + pair - value / width;
-                    setSplit({ key: splitKey, columns: next, row });
-                  }}
-                  onReset={() => setSplit({ key: splitKey, row })}
-                />
-              );
-            })
-          : null}
-        {side && !stacked && !expired && surfaceSize && chosen.length === 4 ? (
-          <PanelResizeHandle
-            className="tm-preview-log-resize tm-preview-log-resize--rows"
-            orientation="horizontal"
-            style={{ top: row * surfaceSize.height }}
-            label="Resize log rows"
-            value={row * surfaceSize.height}
-            min={Math.min(row * surfaceSize.height, MIN_ROW)}
-            max={Math.max(row * surfaceSize.height, surfaceSize.height - MIN_ROW)}
-            defaultValue={surfaceSize.height / 2}
-            onChange={(value) =>
-              setSplit({ key: splitKey, columns, row: value / surfaceSize.height })
-            }
-            onReset={() => setSplit({ key: splitKey, columns })}
-          />
-        ) : null}
-        {surfaceEmpty ? (
-          <p className="tm-preview-log-surface__empty">{surfaceEmpty}</p>
-        ) : null}
-      </div>
-    </div>
+      <Log
+        panes={expired ? [] : (side ? chosen : ['all']).map((source) => ({
+          key: source,
+          label: side ? displayName(source) : 'Application',
+          ...(side ? { head: {
+            name: displayName(source),
+            state: <State tone={sourceState(source) === 'failed' ? 'failed' : 'quiet'}>{stateWord(source)}</State>,
+            steps: <IconButton icon={paused.includes(source) ? 'play' : 'pause'} label={`${paused.includes(source) ? 'Resume' : 'Pause'} ${displayName(source)} logs`} onPress={() => follow(source, paused.includes(source))} />
+          } } : {}),
+          lines: (side ? visible.filter((line) => line.source === source) : visible).filter(keep).map(shown),
+          lanes: !side && chosen.length > 1,
+          follow: !paused.includes(source),
+          onFollow: (value) => follow(source, value)
+        }))}
+        empty={surfaceEmpty}
+        query={query}
+        match={matchIndex >= 0 ? matches[matchIndex % matches.length] : undefined}
+        cut={buffer.truncated ? 'Earlier output dropped at the 64 KB limit' : undefined}
+        failure={selection?.failure ? `${selection.attemptId}:${selection.source}` : undefined}
+        active={active}
+      />
+    </Stack>
   );
-}
-
-/** The element's content size, observed; undefined until measured. */
-function useSize(element: RefObject<HTMLElement | null>) {
-  const [size, setSize] = useState<{ width: number; height: number }>();
-  useLayoutEffect(() => {
-    const node = element.current;
-    if (!node || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => {
-      const width = Math.round(entry!.contentRect.width);
-      const height = Math.round(entry!.contentRect.height);
-      // A hidden tab measures zero; keep the last real layout.
-      if (width > 0)
-        setSize((current) =>
-          current?.width === width && current.height === height ? current : { width, height }
-        );
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [element]);
-  return size;
-}
-
-/**
- * Height that lets the log surface end at the bottom of its scroll owner, so the
- * streams scroll instead of the page. Undefined leaves the stylesheet's clamp.
- */
-function useRemainingHeight(element: RefObject<HTMLElement | null>, active: boolean) {
-  const [height, setHeight] = useState<number>();
-  useLayoutEffect(() => {
-    const node = element.current;
-    if (!active || !node || typeof ResizeObserver === 'undefined') return;
-    let owner = node.parentElement;
-    while (owner && !/(auto|scroll)/.test(getComputedStyle(owner).overflowY))
-      owner = owner.parentElement;
-    if (!owner) return;
-    const scroller = owner;
-    const measure = () => {
-      if (!node.getClientRects().length) return;
-      const top =
-        node.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top -
-        scroller.clientTop +
-        scroller.scrollTop;
-      // Space the layout keeps below the surface: following content, gaps and
-      // padding of every container up to the scroll owner. Free space from a
-      // stretched container is not counted, so this cannot feed back on itself.
-      let below = 0;
-      for (let child: Element = node; child !== scroller && child.parentElement; child = child.parentElement) {
-        const parent = child.parentElement;
-        const bottom = child.getBoundingClientRect().bottom;
-        let end = bottom + (parseFloat(getComputedStyle(child).marginBottom) || 0);
-        for (let next = child.nextElementSibling; next; next = next.nextElementSibling) {
-          const style = getComputedStyle(next);
-          if (!next.getClientRects().length || style.position === 'absolute' || style.position === 'fixed') continue;
-          end = Math.max(end, next.getBoundingClientRect().bottom + (parseFloat(style.marginBottom) || 0));
-        }
-        const style = getComputedStyle(parent);
-        below +=
-          end - bottom +
-          (parseFloat(style.paddingBottom) || 0) +
-          (parent === scroller ? 0 : parseFloat(style.borderBottomWidth) || 0);
-      }
-      setHeight(Math.max(280, Math.floor(scroller.clientHeight - top - below)));
-    };
-    measure();
-    // Content above the surface moves it without resizing it; every container
-    // up to the scroll owner changes size when that happens.
-    const observer = new ResizeObserver(measure);
-    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
-      observer.observe(parent);
-      if (parent === scroller) break;
-    }
-    return () => observer.disconnect();
-  }, [element, active]);
-  return height;
 }

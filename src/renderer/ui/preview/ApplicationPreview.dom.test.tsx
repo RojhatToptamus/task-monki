@@ -648,7 +648,8 @@ it('opens the selected source through desktop actions and keeps a failed open re
     services: { web: { type: 'command' as const, state: 'skipped' as const }, api: { type: 'command' as const, state: 'failed' as const, error: { code: 'START_FAILED', message: 'api exited with code 127' } as never } } };
   render(<PreviewAttemptConfiguration taskId="task" attempt={attempt} status={{ ...initial, active: undefined, latest: attempt }} projectDirectory="/project" onBack={() => undefined} />);
   expect((await screen.findByLabelText('Configuration used for this run')).textContent).toContain('read-only');
-  expect(screen.getByText('Failed').parentElement?.textContent).toContain('exit 127');
+  expect(screen.getByText('Failed')).toBeTruthy();
+  expect(screen.getByText('exit 127')).toBeTruthy();
   expect(screen.getByText('Not started')).toBeTruthy();
   const target = { type: 'previewSource', taskId: 'task', attemptId: 'attempt', sourceIndex: 1 };
   fireEvent.click(screen.getByRole('button', { name: 'Open folder backend' }));
@@ -892,7 +893,7 @@ it('keeps start blockers in Activity only and leads there from the status row', 
   expect(block.closest('[hidden]')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '1 to resolve' }));
   expect(screen.getByRole('tab', { name: 'Activity' }).getAttribute('aria-selected')).toBe('true');
-  await waitFor(() => expect(document.activeElement).toBe(block.closest('[data-preview-attention]')));
+  await waitFor(() => expect(document.activeElement).toBe(within(block).getByRole('heading', { name: 'Before this runs' })));
   expect(api.startApplicationPreview).not.toHaveBeenCalled();
 });
 
@@ -955,7 +956,7 @@ it('opens and copies each service at its own routed host name, and Open app uses
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   try {
     render(<ApplicationPreviewPanel taskId="task" worktree={worktree('PRESENT')} />);
-    const table = await screen.findByRole('region', { name: 'Preview services' });
+    const table = await screen.findByRole('region', { name: 'Services' });
     for (const name of ['api', 'web', 'queue']) {
       expect(within(table).getByTitle(host(name)).textContent).toBe(`tm-6ef7…--${name}.localhost:62492`);
       fireEvent.click(within(table).getByRole('button', { name: `Open ${name}` }));

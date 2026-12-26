@@ -14,7 +14,13 @@ import { Button } from '../../parts/Button';
 import { Dialog, type DialogProps } from '../../parts/Dialog';
 import { message } from './previewPresentation';
 import { Select } from '../../parts/Select';
+import { Columns } from '../../parts/Columns';
+import { Line } from '../../parts/Line';
 import { Notice } from '../../parts/Notice';
+import { Bone, Skeleton } from '../../parts/Skeleton';
+import { Stack } from '../../parts/Stack';
+import { Steps } from '../../parts/steps';
+import { Text } from '../../parts/Text';
 
 type VaultStatus = Awaited<ReturnType<RendererOperations['getPreviewSecretsStatus']>>;
 
@@ -205,9 +211,10 @@ export function PreviewSecretDialog({
         </Field>
       ) : null}
       {sequence && reference ? (
-        <p className="tm-preview-secret-form__progress">
-          <code>{reference}</code> <span>{position + 1} of {references!.length}</span>
-        </p>
+        <Line>
+          <Text role="code">{reference}</Text>
+          <Text role="note">{position + 1} of {references!.length}</Text>
+        </Line>
       ) : null}
       {reference && !creating && !referenceKnown ? (
         <Field label="Name">
@@ -229,19 +236,12 @@ export function PreviewSecretDialog({
         </Field>
       ) : null}
       {recipients?.[reference]?.length && !inline ? (
-        <p>Used by {recipients[reference].join(', ')}.</p>
+        <Text block>Used by {recipients[reference].join(', ')}.</Text>
       ) : null}
-      {status?.warning ? <p role="status">{status.warning}</p> : null}
-      {!status ? (
-        <p role="status">Loading…</p>
-      ) : locked ? (
+      <Notice tone="waiting">{status?.warning}</Notice>
+      {!status ? <Skeleton><Bone size="medium" /></Skeleton> : locked ? (
         <>
-          <p>
-            {status.state === 'new'
-              ? 'Choose a password. It encrypts your secrets on this computer.'
-              : 'Enter the password you chose for your secrets.'}
-          </p>
-          <Field label="Password">
+          <Field label="Password" help={status.state === 'new' ? 'It encrypts your secrets on this computer.' : undefined}>
             <TextField ref={attachPassword} type="password" required minLength={status.state === 'new' ? 12 : 1} autoComplete={status.state === 'new' ? 'new-password' : 'current-password'} />
           </Field>
           {status.state === 'new' ? (
@@ -250,18 +250,11 @@ export function PreviewSecretDialog({
           {status.canRemember ? <Checkbox label="Remember on this computer" checked={remember} onChange={setRemember} /> : null}
         </>
       ) : unlockOnly ? (
-        <p>
-          Your secrets are unlocked.
-        </p>
-      ) : exists === undefined ? (
-        <p role="status">Checking…</p>
-      ) : (
+        <Text block>Your secrets are unlocked.</Text>
+      ) : exists === undefined ? <Skeleton><Bone size="medium" /></Skeleton> : (
         <>
           {exists ? (
-            <p>
-              Every preview that uses <code>{reference}</code> gets the new value
-              when it next starts.
-            </p>
+            <Text block>Every preview that uses <Text role="code">{reference}</Text> gets the new value when it next starts.</Text>
           ) : null}
           <Field label={labels?.[reference] || (exists ? 'New value' : 'Secret value')} help={multiline ? 'Several lines pasted. Paste again to replace them.' : inline ? undefined : 'You can paste several lines.'}>
             <TextField ref={attachValue} type="password" readOnly={multiline} required autoComplete="off" onPaste={(event) => {
@@ -277,10 +270,10 @@ export function PreviewSecretDialog({
               }} />
           </Field>
           {multiline ? (
-            <Button onPress={() => {
+            <Steps><Button onPress={() => {
                 clearValue();
                 value.current?.focus();
-              }}>Clear</Button>
+              }}>Clear</Button></Steps>
           ) : null}
         </>
       )}
@@ -298,13 +291,10 @@ export function PreviewSecretDialog({
 /** The same form in the page, where one secret is all that is missing. */
 function InlineSecretForm({ title, children, action, close, onSubmit, onClose, busy }: DialogProps) {
   return (
-    <form
-      className="tm-preview-secret-form"
-      aria-label={title}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit?.();
-      }}
+    <Stack
+      gap="items"
+      label={title}
+      onSubmit={() => onSubmit?.()}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !busy) {
           event.stopPropagation();
@@ -312,12 +302,11 @@ function InlineSecretForm({ title, children, action, close, onSubmit, onClose, b
         }
       }}
     >
-      <h4>{title}</h4>
-      {children}
-      <div className="tm-preview-secret-actions">
-        <Button disabled={busy} onPress={onClose}>{close ?? 'Cancel'}</Button>
+      <Columns kind="grid"><Stack gap="items">{children}</Stack></Columns>
+      <Steps>
         {action}
-      </div>
-    </form>
+        <Button disabled={busy} onPress={onClose}>{close ?? 'Cancel'}</Button>
+      </Steps>
+    </Stack>
   );
 }
