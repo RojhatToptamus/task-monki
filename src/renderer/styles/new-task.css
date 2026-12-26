@@ -445,10 +445,6 @@
 
 }
 
-.muted {
-  color: var(--muted);
-  font-size: var(--t-help);
-}
 .task-attachment__open {
   padding: 0;
   border: 0;

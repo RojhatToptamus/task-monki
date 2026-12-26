@@ -7,6 +7,9 @@ import type {
 } from '../../shared/contracts';
 import { ReviewPanel } from './ReviewPanel';
 
+/** What a person reads of it. */
+const words = (html: string) => html.replace(/<[^>]*>/gu, '');
+
 describe('ReviewPanel', () => {
   it('renders current review activity while the detached review is running', () => {
     const html = renderToStaticMarkup(
@@ -32,10 +35,10 @@ describe('ReviewPanel', () => {
 
     expect(html).toContain('Agent review');
     // What the review reads: the commit and the worktree's uncommitted changes, never a fingerprint.
-    expect(html).toContain('abc1234 and uncommitted changes');
+    expect(words(html)).toContain('abc1234 and uncommitted changes');
     expect(html).not.toContain('fingerprint-current');
     // Review activity comes from the provider, so it is attributed.
-    expect(html).toContain('Reviewer reported');
+    expect(words(html)).toContain('ReviewerReading src/renderer/ui/TaskDetail.tsx.');
     expect(html).toContain('Reading src/renderer/ui/TaskDetail.tsx.');
     expect(html).toContain('Stop');
   });
@@ -78,7 +81,7 @@ describe('ReviewPanel', () => {
     expect(html).toContain('The code changed since this review, which asked for changes.');
     // The reviewed commit is named; the dirty-tree fingerprint stays in Debug.
     // Without the snapshot it read, the worktree's changes now are not claimed for it.
-    expect(html).toContain('Reviewed <code>feedfac</code>, ');
+    expect(words(html)).toContain('Reviewed feedfac, ');
     expect(html).not.toContain('fingerprint-old');
     // The Overview names what the earlier review found; the findings live in the Review tab.
     expect(html).toContain('Earlier: ');
@@ -100,8 +103,8 @@ describe('ReviewPanel', () => {
       />
     );
 
-    expect(reviewed(gitSnapshotFixture())).toContain('Reviewed <code>f390644</code> and uncommitted changes, ');
-    expect(reviewed({ ...gitSnapshotFixture(), stagedCount: 0, unstagedCount: 0, untrackedCount: 0 })).toContain('Reviewed <code>f390644</code>, ');
+    expect(words(reviewed(gitSnapshotFixture()))).toContain('Reviewed f390644 and uncommitted changes, ');
+    expect(words(reviewed({ ...gitSnapshotFixture(), stagedCount: 0, unstagedCount: 0, untrackedCount: 0 }))).toContain('Reviewed f390644, ');
   });
 
   it('keeps the pending review scope without an empty result row', () => {
@@ -115,7 +118,7 @@ describe('ReviewPanel', () => {
       />
     );
 
-    expect(html).toContain('Will review <code>abc1234</code> and uncommitted changes');
+    expect(words(html)).toContain('Will review abc1234 and uncommitted changes');
     expect(html).not.toContain('Run a review before marking done or shipping this diff.');
     expect(html).not.toContain('Last result');
     expect(html).not.toContain('>none<');

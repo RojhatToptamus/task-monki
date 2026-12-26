@@ -39,10 +39,10 @@
 /* A chat, a table and a row with more than words: a plain step keeps its ground, one step lower and as light as the words beside it. */
 .p-low,
 :is(.tm-repository-setup__variables, .tm-repository-setup__entry-actions),
-:is(.tm-previews__actions, .tm-thread__actions, .tm-runheader, .tm-drivebar),
+:is(.tm-previews__actions, .tm-thread__actions, .tm-drivebar),
 :is(.tm-review-guide__step, .tm-design-canvas__tools, .tm-design-canvas__revision-actions),
 :is(.tm-chat-wait, .tm-chat-conflict, .tm-chat-start, .tm-chat-end__left, .tm-chat-request),
-:is(.tm-decision__actions, .tm-preview-overview, .tm-preview-row__end, .tm-preview-entry__end, .tm-preview-file-conflict, .tm-preview-reconciliation, .tm-preview-secret-form, .tm-preview-env, .tm-preview-entry-editor__actions) {
+:is(.tm-decision__actions, .tm-preview-row__end, .tm-preview-entry__end, .tm-preview-file-conflict, .tm-preview-reconciliation, .tm-preview-secret-form, .tm-preview-env, .tm-preview-entry-editor__actions) {
   --p-hang: 0;
   --p-control: var(--h-toolbar);
   --p-segment: var(--t-help);
@@ -62,8 +62,8 @@
 .p-quiet,
 .tm-main .tm-pagehead__actions,
 .tm-preview-requirement-group > button,
-:is(.tm-panelhead, .tm-detail__nav, .tm-slot__line, .tm-chats__bar, .tm-designs-tools, .field__header-actions, .newtask-modal__head-actions),
-:is(.tm-prstatus__refreshline, .tm-prrecord__people, .tm-prrecord__check, .tm-prstep__check, .tm-pointed__row, .import-work__preview-summary, .tm-repository-setup__add, .tm-repository-setup__secret-actions),
+:is(.tm-panelhead, .tm-detail__nav, .tm-chats__bar, .tm-designs-tools, .field__header-actions, .newtask-modal__head-actions),
+:is(.tm-pointed__row, .import-work__preview-summary, .tm-repository-setup__add, .tm-repository-setup__secret-actions),
 :is(.tm-review__bar, .tm-review__rail-switch, .tm-review-brief__label, .tm-review-file__head, .tm-review-gap__steps, .tm-review-guide__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-thread__reply-tools, .tm-review-thread__dismiss, .tm-review-answer__actions, .tm-review-sheet__item, .tm-review-sheet__foot),
 :is(.tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-chat-find, .tm-chat-stack, .tm-chat-tools, .tm-chat-me__under, .tm-chat-end__row, .tm-ask__subject, .tm-design-reference-row__actions),
 :is(.tm-preview-statusrow__actions, .tm-preview-address, .tm-preview-group-head, .tm-preview-facts, .tm-preview-excerpt__bar, .tm-preview-help, .tm-application-preview__services, .tm-preview-run__end, .tm-preview-configuration__toolbar, .tm-preview-entry-editor__other, .tm-preview-env__add, .tm-preview-logs__toolbar, .tm-preview-log-pane__head, .tm-preview-follow) {
@@ -83,9 +83,9 @@
 }
 /* On a line of words: the lowest control, with the small sign. */
 .p-tight,
-:is(.tm-prstatus__refreshline, .tm-prrecord__people, .tm-prrecord__check, .tm-prstep__check, .tm-pointed__row),
+:is(.tm-pointed__row),
 :is(.tm-review-file__head, .tm-review-gap__steps, .tm-review-guide__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item),
-:is(.tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-ask__subject, .tm-command, .tm-design-reference-row__actions, .tm-preview-address, .tm-preview-follow, .tm-preview-log-pane__head) {
+:is(.tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-ask__subject, .tm-design-reference-row__actions, .tm-preview-address, .tm-preview-follow, .tm-preview-log-pane__head) {
   --p-control: var(--h-compact);
   --p-control-inset: 8px;
   --p-control-corner: var(--r-xs);
@@ -97,7 +97,7 @@
 .tm-preview-requirement-group > button,
 :is(.tm-review-thread__reply-tools, .tm-review-answer__actions, .tm-preview-env__add, .tm-repository-setup__add) { --p-hang-start: 1; }
 /* These end before the end of their line. */
-:is(.tm-search, .tm-command, .tm-preview-configuration__toolbar, .tm-preview-logs__matches, .tm-preview-log-pane__head, .tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-chat-end__row, .tm-chat-me__under, .tm-chat-stack, .tm-chat-tools, .tm-chat-find, .tm-review-gap__steps, .tm-review-guide__head, .tm-ask__subject, .tm-pointed__row, .tm-preview-follow, .tm-preview-help, .tm-preview-facts, .tm-notifier__item, .tm-prrecord__people, .tm-chats__bar, .tm-designs-tools) { --p-hang: 0; }
+:is(.tm-search, .tm-preview-configuration__toolbar, .tm-preview-logs__matches, .tm-preview-log-pane__head, .tm-chats__group, .tm-chats__foot, .tm-chats__item, .tm-chat-end__row, .tm-chat-me__under, .tm-chat-stack, .tm-chat-tools, .tm-chat-find, .tm-review-gap__steps, .tm-review-guide__head, .tm-ask__subject, .tm-pointed__row, .tm-preview-follow, .tm-preview-help, .tm-preview-facts, .tm-notifier__item, .tm-chats__bar, .tm-designs-tools) { --p-hang: 0; }
 .tm-previews__actions { --p-hang: 1; }
 
 /* A box over the page with a search in it is the field itself, and has its own way to close. */

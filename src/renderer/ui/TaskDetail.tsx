@@ -18,6 +18,8 @@ import {
 import { createPortal } from 'react-dom';
 import { Link } from '../parts/Link';
 import { State } from '../parts/State';
+import { inkOf } from './ink';
+import { OpenRow } from './OpenRow';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import {
@@ -109,11 +111,10 @@ import { SubagentHierarchyPanel } from './SubagentHierarchyPanel';
 import { TaskActionsMenu } from './TaskActionsMenu';
 import { TaskLifecycleTrack } from './TaskLifecycleTrack';
 import { phaseLifecycle } from '../model/taskLifecycle';
-import { FindingRow } from './Findings';
 import { buildReviewRequestInstruction, buildReviewRequestRecord, planReviewRequest, requestRepeatsTitle, reviewRequestInput, type ReviewRequestInput } from '../model/reviewFollowUp';
 import { reviewChangesSince as reviewChangesSinceFor } from '../model/reviewScope';
 import { buildDiscussionViews, buildReplyDrafts, changedPaths, repliedDiscussions, sentDiscussions, unaddressedDiscussions, type DiscussionView } from '../model/pullRequestFeedback';
-import { buildPullRequestRecord, rerunnableCheck, type PullRequestRecordCheckRow } from '../model/pullRequestRecord';
+import { buildPullRequestRecord, rerunnableCheck, restingFact, type PullRequestRecordCheckRow } from '../model/pullRequestRecord';
 import { baseMovedLine, personName } from '../model/formatting';
 import { AskedComments, FailingChecks, PullRequestRecord } from './PullRequestRecord';
 import { PrStatusCard } from './PrStatusCard';
@@ -168,14 +169,13 @@ import {
 } from './ReviewPanel';
 import { TaskActivityPanel, formatTaskActivityTimestamp } from './TaskActivityPanel';
 import {
-  DecisionSlot,
   InteractionDecision,
   interactionHeadline,
+  NowTitle,
   OverviewRequest,
-  OverviewSection,
-  SlotActions,
-  SlotContent,
-  SlotFacts,
+  StepCard,
+  StepFacts,
+  stepsOf,
   type SlotAction,
   type SlotFact
 } from './TaskOverview';
@@ -195,7 +195,6 @@ import {
   ExistingWorkModal,
   MarkDoneModal
 } from './TaskDetailModals';
-import { ReportedQuote } from './ReportedQuote';
 import { useArtifactReading } from './useArtifactReading';
 import { useWalkthrough } from './useWalkthrough';
 import { useReviewChanges } from './useReviewChanges';
@@ -204,7 +203,6 @@ import { remoteSourceView } from '../model/remoteWork';
 import { deliveryNoun, deliveryProvider } from '../model/deliveryWords';
 import { gitHostRepositoryOf } from '../model/repositories';
 import { pushYourself } from '../model/pushYourself';
-import { CommandWell } from './CommandWell';
 import { useGitHostLinks } from './gitHostLinks';
 import { buildMergeConflictPromptTemplate, startsFromExistingWork } from '../../shared/promptTemplates';
 import { worktreeSetupHold } from '../../shared/repositorySetup';
@@ -228,7 +226,18 @@ import type { DeliveryRequesters } from '../../shared/deliveryAttribution';
 import type { DeliveryAuthorship } from '../../shared/taskCommits';
 import { failureMessage } from '../model/failureMessage';
 import { Notice } from '../parts/Notice';
-import { SectionHead } from '../parts/Section';
+import { Section } from '../parts/Section';
+import { Code } from '../parts/Code';
+import { Columns } from '../parts/Columns';
+import { Group } from '../parts/Group';
+import { Line } from '../parts/Line';
+import { LongText } from '../parts/LongText';
+import { Prose } from '../parts/Prose';
+import { List } from '../parts/List';
+import { Quote } from '../parts/Quote';
+import { Stack } from '../parts/Stack';
+import { Steps } from '../parts/steps';
+import { Text } from '../parts/Text';
 import { Empty } from '../parts/Empty';
 import { Fact, Facts } from '../parts/Facts';
 import { Tooltip } from '../parts/Tooltip';
@@ -540,6 +549,8 @@ export function TaskDetail(props: TaskDetailProps) {
   // person pressed is gone, once the driver's page is on screen (its detail may be read again
   // first). Losing the race leaves the focus where it was; so does a focus the person moved.
   const droveBefore = useRef(drives);
+  /** The title of the step card, which takes the focus where nothing in the card does. */
+  const nowTitle = useRef<HTMLHeadingElement>(null);
   const leadFocusPending = useRef(false);
   useLayoutEffect(() => {
     if (drives && !droveBefore.current) leadFocusPending.current = true;
@@ -558,7 +569,7 @@ export function TaskDetail(props: TaskDetailProps) {
     const root = detailRootRef.current;
     // Its first step in page order: a decision's panel puts declining first, so no approval is a keystroke away.
     const lead = tab === 'agent' ? root?.querySelector<HTMLElement>(`${pieces('chat-field')} textarea`)
-      : root?.querySelector<HTMLElement>(`${pieces('now')} ${pieces('steps')} button:not(:disabled, [aria-haspopup])`) ?? root?.querySelector<HTMLElement>(pieces('now-title'));
+      : nowTitle.current?.closest('section')?.querySelector<HTMLElement>(`${pieces('steps')} button:not(:disabled, [aria-haspopup])`) ?? nowTitle.current;
     if (!lead) return;
     lead.focus({ preventScroll: true });
     leadFocusPending.current = false;
@@ -566,6 +577,7 @@ export function TaskDetail(props: TaskDetailProps) {
   // A request decided in the Now panel keeps the focus on the panel's title (RequestSlot) until it
   // has gone; then, if the focus fell with it, the title of what holds the panel next takes it.
   const decidedRequest = useRef<string | undefined>(undefined);
+
   const shownRequest = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const decided = decidedRequest.current;
@@ -573,7 +585,7 @@ export function TaskDetail(props: TaskDetailProps) {
     decidedRequest.current = undefined;
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    detailRootRef.current?.querySelector<HTMLElement>(pieces('now-title'))?.focus({ preventScroll: true });
+    nowTitle.current?.focus({ preventScroll: true });
   });
   const bodyRef = useRef<HTMLDivElement>(null);
   const [wholeHistory, setWholeHistory] = useState(false);
@@ -990,8 +1002,7 @@ export function TaskDetail(props: TaskDetailProps) {
         <div className="tm-detail__body">
           <div className="tm-requests-column">
             {detail.lead}
-            {detail.waiting ? <p className="tm-detail__waiting" role="status">{detail.waiting}</p>
-              : reason ? <p className="tm-requests__reason">{reason}</p> : null}
+            {detail.waiting ? <Text role="note" live>{detail.waiting}</Text> : reason ? <Text role="note">{reason}</Text> : null}
             {requests && list ? <TaskRequests list={list} delivery={detail.delivery} heading={detail.heading}
               pending={requests.pending} errors={requests.errors}
               onAccept={(request) => { if (detail.delivery && 'mode' in detail.delivery) requests.onAccept(request, detail.delivery); }}
@@ -1031,10 +1042,8 @@ export function TaskDetail(props: TaskDetailProps) {
     const steps = stranded ? [] : [...(deletion.keep ? [deletion.keep] : []), ...(take && readerSteps?.driver ? [take] : [])];
     const primary = exit ?? (take && !readerSteps?.driver ? take : undefined);
     const standing = standingFacts.length ? (
-      <DecisionSlot>
-        <SlotContent headline={teamCardStatus(shared.entry).label} facts={standingFacts} liveFacts
+      <StepCard title={teamCardStatus(shared.entry).label} facts={standingFacts} live
           {...(primary ? { primary } : {})} secondary={steps} />
-      </DecisionSlot>
     ) : null;
     return detailPage(null,
       <main ref={detailRootRef} className="tm-detail tm-detail--overview" tabIndex={-1}>
@@ -1058,7 +1067,7 @@ export function TaskDetail(props: TaskDetailProps) {
               // A host that is away cannot show the task, but the hub holds its requests.
               : stranded ? teamRequests({ heading: true, lead: standing })
                 : !online ? teamRequests({ heading: true, waiting: 'The rest of the task shows when the runner is back', lead: standing })
-                : <div className="tm-detail__body" aria-busy="true"><Skeleton><OverviewSkeleton /></Skeleton></div>}
+                : <div className="tm-detail__body"><OverviewSkeleton /></div>}
         </>}
         <Presence>{deletionDialog}</Presence>
         <Presence>{props.modal}</Presence>
@@ -1700,15 +1709,13 @@ export function TaskDetail(props: TaskDetailProps) {
       ...(moveState.state ? { state: moveState.state } : {}), onClick: () => onNextAction('move-to-review')
     }] : [];
     return (
-      <DecisionSlot>
-        <SlotContent
-          headline={runFailure?.title ?? 'Interrupted'}
+      <StepCard
+          title={runFailure?.title ?? 'Interrupted'}
           detail={runFailure?.detail}
           reported={runFailure?.reportedReason ? { source: runtimeName, text: runFailure.reportedReason } : undefined}
           primary={connectAgent ?? resume}
           secondary={[...take, conversationAction, ...(connectAgent ? [resume] : [])]}
         />
-      </DecisionSlot>
     );
   };
 
@@ -1726,21 +1733,18 @@ export function TaskDetail(props: TaskDetailProps) {
       const back = `Sends when ${facts.name} is back`;
       const kept = Boolean(team?.kept.messages.some((message) => !message.error));
       return (
-        <DecisionSlot>
-          <SlotContent headline={away.headline} detail={away.detail}
+        <StepCard title={away.headline} detail={away.detail}
             {...(interrupted ? {
               primary: { label: 'Continue work', disabled: kept || reviewActionBusy, reason: kept ? back : taskActionBusyTitle, note: back,
                 ...startTaskAction('continue', () => tell('Continue')) }
             } : {})} />
-        </DecisionSlot>
       );
     }
     if (reviewIsRunning || reviewPending) {
       const canStop = Boolean(reviewRun && reviewIsRunning);
       return (
-        <DecisionSlot>
-          <SlotContent
-            headline={reviewPending ? 'Starting the agent review' : `${reviewerName} is reviewing`}
+        <StepCard
+            title={reviewPending ? 'Starting the agent review' : `${reviewerName} is reviewing`}
             reported={!reviewPending && reviewActivity?.label ? { text: reviewActivity.label } : undefined}
             secondary={canStop ? [{
               label: 'Stop review',
@@ -1750,16 +1754,13 @@ export function TaskDetail(props: TaskDetailProps) {
               onClick: () => reviewRun && void stopReview(reviewRun.id)
             }] : []}
           />
-        </DecisionSlot>
       );
     }
     const status = activeImplementationRun?.status;
     if (status === 'AWAITING_APPROVAL' || status === 'AWAITING_USER_INPUT') {
       // The run still waits, but its request was withdrawn or expired.
       return (
-        <DecisionSlot>
-          <SlotContent headline="Request no longer open" secondary={[conversationAction]} />
-        </DecisionSlot>
+        <StepCard title="Request no longer open" secondary={[conversationAction]} />
       );
     }
     const headline =
@@ -1768,13 +1769,11 @@ export function TaskDetail(props: TaskDetailProps) {
           : status === 'INTERRUPTING' ? `Stopping ${runtimeName}`
             : `${runtimeName} is working`;
     return (
-      <DecisionSlot>
-        <SlotContent
-          headline={headline}
+      <StepCard
+          title={headline}
           reported={overviewPreview ? { text: overviewPreview } : undefined}
           secondary={[conversationAction]}
         />
-      </DecisionSlot>
     );
   };
 
@@ -1784,9 +1783,8 @@ export function TaskDetail(props: TaskDetailProps) {
       const paused = reviewActionsPaused || reviewActionBusy;
       const reason = reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined);
       return (
-        <DecisionSlot>
-          <SlotContent
-            headline={failed ? 'Checkout unavailable' : 'Checkout missing'}
+        <StepCard
+            title={failed ? 'Checkout unavailable' : 'Checkout missing'}
             detail={checkout.error}
             primary={{
               label: 'Reconnect checkout',
@@ -1802,15 +1800,13 @@ export function TaskDetail(props: TaskDetailProps) {
               onClick: () => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'check')
             }]}
           />
-        </DecisionSlot>
       );
     }
     // Task Monki restores a missing or prunable task worktree in any open phase; a runner's while it is online.
     const blocked = away ?? repositoryBlockedReason ?? reviewActionPauseTitle;
     return (
-      <DecisionSlot>
-        <SlotContent
-          headline={failed ? 'Worktree setup failed' : 'Checkout missing'}
+      <StepCard
+          title={failed ? 'Worktree setup failed' : 'Checkout missing'}
           detail={checkout.error}
           primary={{
             label: props.worktreePreparationPending ? 'Inspecting base…' : failed ? 'Retry worktree setup' : 'Restore worktree',
@@ -1819,7 +1815,6 @@ export function TaskDetail(props: TaskDetailProps) {
             onClick: () => void props.onPrepareWorktree?.(task.id)
           }}
         />
-      </DecisionSlot>
     );
   };
 
@@ -1837,9 +1832,8 @@ export function TaskDetail(props: TaskDetailProps) {
       prSectionVisible && (prActionState.createOrPushDisabled || Boolean(prStatus.leadLine || prStatus.freshnessLine));
     const attentionDetail = prStatesProblem ? undefined : attention?.detail;
     return (
-      <DecisionSlot>
-        <SlotContent
-          headline={attention ? headerState.label : ready ? 'Worktree ready' : 'No worktree yet'}
+      <StepCard
+          title={attention ? headerState.label : ready ? 'Worktree ready' : 'No worktree yet'}
           detail={attentionDetail}
           primary={chatOrigin && ready ? { label: 'Open the chat', onClick: () => setTab('agent') } : {
             label: setup.label,
@@ -1849,7 +1843,6 @@ export function TaskDetail(props: TaskDetailProps) {
           }}
           secondary={ready && !externalWork && !chatOrigin ? [{ label: 'Edit setup', onClick: () => setTab('agent') }] : []}
         />
-      </DecisionSlot>
     );
   };
 
@@ -1860,15 +1853,13 @@ export function TaskDetail(props: TaskDetailProps) {
     // A shared task an admin asked to delete goes on its day, unless an admin keeps it.
     const deletion = team ? deletionSay(team.entry) : { facts: [] };
     return (
-      <DecisionSlot>
-        <SlotContent
-          headline={closedHeadline}
+      <StepCard
+          title={closedHeadline}
           detail={task.workflowPhase === 'DONE' ? closure?.detail : undefined}
           meta={closure?.at ? formatTaskActivityTimestamp(closure.at).label : undefined}
-          facts={deletion.facts}
+          facts={[...(task.workflowPhase === 'DONE' ? resting(closedHeadline).facts : []), ...deletion.facts]}
           secondary={deletion.keep ? [deletion.keep] : []}
         />
-      </DecisionSlot>
     );
   };
 
@@ -2028,22 +2019,27 @@ export function TaskDetail(props: TaskDetailProps) {
     return { actions, fact, tone, failing: lead?.failing ?? [], comments: lead?.comments ?? [] };
   })();
 
+  /** A pull request that asks nothing here: what its record says of it, and its page. */
+  const resting = (title: string): { facts: SlotFact[]; steps: SlotAction[] } => {
+    const fact = prRecord ? restingFact(prRecord, title) : undefined;
+    return { facts: fact ? [{ text: fact }] : [], steps: prRecord?.url ? [{ label: `Open on ${remoteProviderName(provider)}`, href: prRecord.url, onClick: () => undefined }] : [] };
+  };
   // PR Status holds the Now panel when the pull request's step is the task's next one.
   const deliveryStep = (title: string) => {
     const { actions, failing, fact, tone, comments } = deliveryChoices;
-    const facts = fact ? [{ text: fact, tone }] : [];
+    // Where nothing can be done here, the card says what the pull request waits for, and where to read it.
+    const rests = !fact && !actions.length && !failing.length && !comments.length ? resting(title) : undefined;
+    const facts = fact ? [{ text: fact, tone }] : rests?.facts ?? [];
     return (
-      <DecisionSlot>
-        <SlotContent headline={title} facts={facts} primary={actions[0]} secondary={actions.slice(1)}>
+      <StepCard title={title} facts={facts} primary={actions[0]} secondary={rests?.steps ?? actions.slice(1)}>
           {failing.length > 0 ? (
             // An open log was its attempt's failure; a new head's or a re-run's checks start closed.
             <FailingChecks key={failedChecksAttempt} rows={failing} logs={checkLogs?.attempt === failedChecksAttempt ? checkLogs : undefined}
               onLoadLogs={() => void loadCheckLogs()} />
           ) : null}
           {comments.length > 0 ? <AskedComments discussions={comments} onShow={revealDiscussion} /> : null}
-          {ownPush?.command ? <CommandWell command={ownPush.command} /> : null}
-        </SlotContent>
-      </DecisionSlot>
+          {ownPush?.command ? <Code copies={ownPush.command}>{ownPush.command}</Code> : null}
+        </StepCard>
     );
   };
 
@@ -2055,13 +2051,8 @@ export function TaskDetail(props: TaskDetailProps) {
     if (actions.every((action) => action.disabled && !action.state?.busy)) return null;
     const tone = prStatus.tone === 'error' || prStatus.tone === 'action' || prStatus.tone === 'info' ? prStatus.tone : undefined;
     return (
-      <OverviewSection title="Delivery" className="tm-nextaction">
-        <ul className="tm-facts" aria-label="Delivery state">
-          <li className={`tm-facts__item${tone ? ` tm-facts__item--${tone}` : ''}`}>{prStatus.headline}</li>
-          {fact && fact !== prStatus.headline ? <li className="tm-facts__item">{fact}</li> : null}
-        </ul>
-        <SlotActions primary={actions[0]} secondary={actions.slice(1)} quiet />
-      </OverviewSection>
+      <StepSection title="Delivery" label="Delivery state" primary={actions[0]} secondary={actions.slice(1)}
+        facts={[{ text: prStatus.headline, ...(tone ? { tone } : {}) }, ...(fact && fact !== prStatus.headline ? [{ text: fact }] : [])]} />
     );
   };
 
@@ -2113,11 +2104,9 @@ export function TaskDetail(props: TaskDetailProps) {
   // Someone who does not drive reads where the task stands and who drives, with their own steps;
   // their own request, back from the agent, is theirs to check first.
   const readerDecision = () => decisionOwner === 'closed' ? closedDecision() : requestTake ? requestPanel(requestTake) : (
-    <DecisionSlot>
-      <SlotContent headline={pendingInteraction ? interactionHeadline(pendingInteraction, runtimeName) : headerState.label}
-        facts={readerSteps?.facts ?? []} liveFacts
+    <StepCard title={pendingInteraction ? interactionHeadline(pendingInteraction, runtimeName) : headerState.label}
+        facts={readerSteps?.facts ?? []} live
         {...(readerSteps?.primary ? { primary: readerSteps.primary } : {})} secondary={readerSteps?.secondary ?? []} />
-    </DecisionSlot>
   );
   // The Overview's Request: none where it would only repeat the title, or a pull request's link.
   const requestHidden = remoteSource?.kind === 'PULL_REQUEST'
@@ -2150,7 +2139,7 @@ export function TaskDetail(props: TaskDetailProps) {
       case 'delivery':
         return deliveryStep(statusIsStage ? prStatus.headline : headerState.label);
       case 'finish':
-        return <DecisionSlot>{finishing('slot')}</DecisionSlot>;
+        return finishing('slot');
       case 'setup':
         return primaryAction ? setupDecision(primaryAction) : null;
       default:
@@ -2175,8 +2164,8 @@ export function TaskDetail(props: TaskDetailProps) {
         {props.agentsReading ? <Bone size="medium" /> : (props.chat?.agents && accessWords(props.chat.agents, { ...displayedAgentSettings, runtimeId: displayedAgentSettings.runtimeId ?? task.runtimeId })) ?? 'Own access'}
       </Fact>}
       {/* A branch is a string to copy, set in mono as the pull request's record sets it; the task's own is in the page's head. */}
-      {worktree ? <Fact label={externalWork ? 'Compared to' : 'Base'}>{worktree.baseRef ? <code>{worktree.baseRef}</code> : 'Detached HEAD'} <code title={worktree.baseSha}>{worktree.baseSha.slice(0, 7)}</code></Fact> : null}
-      {externalWork && worktree ? <Fact label="Checkout"><code title={worktree.worktreePath}>{repositoryDisplayPath(worktree.worktreePath)}</code></Fact> : null}
+      {worktree ? <Fact label={externalWork ? 'Compared to' : 'Base'}>{worktree.baseRef ? <Text role="code" tone="soft">{worktree.baseRef}</Text> : 'Detached HEAD'} <Text role="code" tone="soft" title={worktree.baseSha}>{worktree.baseSha.slice(0, 7)}</Text></Fact> : null}
+      {externalWork && worktree ? <Fact label="Checkout"><Text role="code" tone="soft" title={worktree.worktreePath}>{repositoryDisplayPath(worktree.worktreePath)}</Text></Fact> : null}
     </Facts>
   );
   const repositoryUnavailable = props.repository && props.repository.status !== 'AVAILABLE';
@@ -2351,11 +2340,10 @@ export function TaskDetail(props: TaskDetailProps) {
         ))}
 
         {/* The step and the request turn on what was said on the pull request and in the issue. */}
-        {tab === 'overview' && (remoteReading || feedbackReading) ? <Skeleton><OverviewSkeleton /></Skeleton> : tab === 'overview' ? (
-          <div className="tm-overview">
+        {tab === 'overview' && (remoteReading || feedbackReading) ? <OverviewSkeleton /> : tab === 'overview' ? (
+          <NowTitle.Provider value={nowTitle}><Columns kind="aside">
             {/* The story: the step the task needs now, what was asked, what came of it. */}
-            <div className="tm-overview__main">
-              <TaskWorkPanels>
+            <Stack gap="sections" label="Current work">
                 {decision}
                 {/* While requests hold the panel, finishing's step waits right under it, quieter. */}
                 {decisionOwner === 'requests' && finishSectionVisible && drives ? finishing('section') : null}
@@ -2367,22 +2355,17 @@ export function TaskDetail(props: TaskDetailProps) {
                 )}
                 {/* What the last completed turn left behind: one that was stopped after it takes nothing away. */}
                 {resultRun ? (
-                  <OverviewSection
-                    title="Result"
-                    aside={
-                      // The Now panel already offers the conversation while it holds a run's step.
-                      nowOffersConversation ? undefined : (
-                        <Button onPress={() => setTab('agent')}>Open conversation</Button>
-                      )
-                    }
-                  >
-                    {resultReport ? (
-                      <ReportedQuote source={runtimeName}>{resultReport}</ReportedQuote>
-                    ) : null}
-                    <CompletedChangeSummaryPanel compact run={resultRun}
-                      capturePending={props.postRunEvidencePendingRunIds?.includes(resultRun.id)} gitSnapshots={gitSnapshots} artifacts={props.artifacts}
-                      onViewDiff={(snapshotId) => { setEvidenceGitSnapshotId(snapshotId); setTab('review'); }} />
-                  </OverviewSection>
+                  <Section title="Result" steps={
+                    // The step card already offers the conversation while it holds a run's step.
+                    nowOffersConversation ? undefined : <Button onPress={() => setTab('agent')}>Open conversation</Button>
+                  }>
+                    <Stack>
+                      {resultReport ? <Quote from={runtimeName}><LongText><Prose text={resultReport} /></LongText></Quote> : null}
+                      <CompletedChangeSummaryPanel run={resultRun}
+                        capturePending={props.postRunEvidencePendingRunIds?.includes(resultRun.id)} gitSnapshots={gitSnapshots} artifacts={props.artifacts}
+                        onViewDiff={(snapshotId) => { setEvidenceGitSnapshotId(snapshotId); setTab('review'); }} />
+                    </Stack>
+                  </Section>
                 ) : null}
                 {/* The Now panel offers a first review; a section appears once one exists. */}
                 {hasHistoricalReviewContext && !reviewInSlot ? reviewPanel : null}
@@ -2398,12 +2381,10 @@ export function TaskDetail(props: TaskDetailProps) {
                     actionState={nextActionState}
                   />
                 ) : null}
-              </TaskWorkPanels>
-            </div>
+            </Stack>
 
             {/* The record: how the task runs, its preview, and what happened. */}
-            <div className="tm-overview__side tm-flow">
-              <h2 {...unseen}>Details and history</h2>
+            <Stack gap="items" label="Details and history">
               {prRecord ? (
                 <PullRequestRecord
                   view={prRecord}
@@ -2428,16 +2409,13 @@ export function TaskDetail(props: TaskDetailProps) {
                   }}
                 />
               ) : null}
-              <OverviewSection
-                title="Details"
-                inset
-                aside={checkout && externalWork && worktree?.status === 'PRESENT' ? (
-                  <Tooltip label={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)}><Button disabled={reviewActionsPaused || reviewActionBusy} onPress={() => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'checkout')}>Refresh checkout</Button></Tooltip>
-                ) : undefined}
-              >
+              <Group title="Details" steps={checkout && externalWork && worktree?.status === 'PRESENT' ? (
+                <Button held={reviewActionPauseTitle ?? (reviewActionBusy ? taskActionBusyTitle : undefined)} disabled={reviewActionsPaused || reviewActionBusy}
+                  state={review.state('checkout')} onPress={() => void review.run(async () => { await props.onRefreshEvidence?.(task.id); }, 'checkout')}>Refresh checkout</Button>
+              ) : undefined}>
                 <ActionError error={review.state('checkout').error} />
                 {detailsRows}
-              </OverviewSection>
+              </Group>
               {checkout && worktree?.status === 'PRESENT' ? (
                 <ApplicationPreviewOverview key={task.id} taskId={task.id} onOpen={() => setTab('preview')} />
               ) : team && teamPreviewButtons ? (
@@ -2453,8 +2431,8 @@ export function TaskDetail(props: TaskDetailProps) {
                 whole={wholeHistory}
                 onToggleWhole={wholeHistory || overviewActivity.hiddenCount > 0 ? () => setWholeHistory((shown) => !shown) : undefined}
               />
-            </div>
-          </div>
+            </Stack>
+          </Columns></NowTitle.Provider>
         ) : null}
 
         {tab === 'agent' ? <>
@@ -2641,7 +2619,7 @@ export function TaskDetail(props: TaskDetailProps) {
         {tab === 'requests' && team ? teamRequests({ delivery: requestHeld, heading: false, onViewDiff: (request) => viewRequestDiff(request.id) }) : null}
 
         {tab === 'debug' && readable ? (
-          <div className="tm-debug">
+          <Stack label="Debug">
             <TaskActivityPanel
               view={debugActivity}
               variant="debug"
@@ -2676,7 +2654,7 @@ export function TaskDetail(props: TaskDetailProps) {
               {...(away ? { held: away } : {})}
             />
             <InteractionAuditPanel interactions={interactions} sessions={sessions} />
-          </div>
+          </Stack>
         ) : null}
       </div>
 
@@ -2780,17 +2758,6 @@ export function TaskDetail(props: TaskDetailProps) {
   );
 }
 
-export function TaskWorkPanels({ children }: { children: ReactNode }) {
-  return (
-    <section className="tm-workpanels tm-flow" aria-labelledby="task-work-panels-title">
-      <h2 id="task-work-panels-title" {...unseen}>
-        Current work
-      </h2>
-      {children}
-    </section>
-  );
-}
-
 /**
  * The one place a task answers "what should I do next?": a factual title, the
  * Git and GitHub facts that bear on finishing, then the actions. In the Now
@@ -2850,38 +2817,39 @@ export function NextActionPanel({
       })),
     ...extraFacts
   ].filter((fact) => fact.text !== title).sort((a, b) => Number(Boolean(b.tone)) - Number(Boolean(a.tone))).slice(0, 1);
-  const factList = placement !== 'task' && facts.length > 0 ? <SlotFacts facts={facts} label="Finish requirements" /> : null;
-  const body = (
-    <>
-      {/* As a section the label already names it; the title would restate the Now panel. */}
-      {placement === 'slot' ? (
-        <div className="tm-slot__head">
-          <h3 className="tm-slot__headline" {...piece('now-title')} tabIndex={-1}>{title}</h3>
-          {factList}
-        </div>
-      ) : placement === 'task' ? (
-        <p className="tm-nextaction__title">{title}</p>
-      ) : factList}
-      {/* Ways forward first; marking done despite open evidence is the override, under More. */}
-      <SlotActions
-        primary={model.primary ? toAction(model.primary) : undefined}
-        secondary={[
-          ...model.secondaries.filter((choice) => !isMarkDone(choice.id)).map(toAction),
-          ...extraActions,
-          ...model.secondaries.filter((choice) => choice.id === 'mark-done').map(toAction)
-        ]}
-        overrides={model.secondaries.filter((choice) => choice.id === 'mark-done-anyway').map(toAction)}
-        quiet={placement === 'section'}
-      />
-    </>
-  );
-  if (placement === 'section') {
-    return <OverviewSection title="Finishing" className="tm-nextaction">{body}</OverviewSection>;
-  }
+  const choices = {
+    primary: model.primary ? toAction(model.primary) : undefined,
+    // Ways forward first; marking done despite open evidence is the override, under More.
+    secondary: [
+      ...model.secondaries.filter((choice) => !isMarkDone(choice.id)).map(toAction),
+      ...extraActions,
+      ...model.secondaries.filter((choice) => choice.id === 'mark-done').map(toAction)
+    ],
+    overrides: model.secondaries.filter((choice) => choice.id === 'mark-done-anyway').map(toAction)
+  };
+  if (placement === 'slot') return <StepCard title={title} facts={facts} factsLabel="Finish requirements" {...choices} />;
+  // As a section its name says it; the title would restate the step card.
+  if (placement === 'section') return <StepSection title="Finishing" label="Finish requirements" facts={facts} {...choices} />;
+  const { steps, errors } = stepsOf(choices);
   return (
-    <section className={`tm-nextaction tm-nextaction--${placement}`} aria-label="Next action">
-      {body}
-    </section>
+    <Stack gap="items" label="Next action">
+      <Line end={<Steps side="end">{steps}</Steps>}><Text role="name">{title}</Text></Line>
+      {errors}
+    </Stack>
+  );
+}
+
+/** Steps that stand on the page beside the step card: its facts, then the steps, none of them the page's main one. */
+function StepSection({ title, facts, label, ...choices }: { title: string; facts: readonly SlotFact[]; label: string } & Parameters<typeof stepsOf>[0]) {
+  const { steps, errors } = stepsOf(choices, true);
+  return (
+    <Section title={title}>
+      <Stack gap="items">
+        <StepFacts facts={facts} label={label} />
+        {steps ? <Steps>{steps}</Steps> : null}
+        {errors}
+      </Stack>
+    </Section>
   );
 }
 
@@ -2899,26 +2867,19 @@ function TaskHealthFindings({ findings }: { findings: Finding[] }) {
   );
 
   return (
-    <section className="card tm-healthfindings">
-      <SectionHead title="Task health"><span>{findings.length}</span></SectionHead>
-      <div className="tm-reviewfindings__list tm-healthfindings__list">
-        {sorted.map((finding, index) => {
-          const tone = healthFindingTone(finding.severity);
-          const view = describeHealthFinding(finding);
-          return (
-            <FindingRow
-              key={finding.id}
-              tone={tone}
-              severityLabel={humanizeEnum(finding.severity)}
-              title={view.title}
-              reference={view.meta}
-              open={index === 0}
-              detail={<p>{view.detail}</p>}
-            />
-          );
-        })}
-      </div>
-    </section>
+    <Group title="Task health" steps={<Text role="note">{findings.length}</Text>}>
+      <List>{sorted.map((finding, index) => <HealthFinding key={finding.id} finding={finding} open={index === 0} />)}</List>
+    </Group>
+  );
+}
+
+function HealthFinding({ finding, open }: { finding: Finding; open: boolean }) {
+  const view = describeHealthFinding(finding);
+  return (
+    <OpenRow begins={open} name={view.title} note={<Text role="code">{view.meta}</Text>}
+      end={<State tone={inkOf(healthFindingTone(finding.severity))}>{humanizeEnum(finding.severity)}</State>}>
+      <Text block tone="soft">{view.detail}</Text>
+    </OpenRow>
   );
 }
 

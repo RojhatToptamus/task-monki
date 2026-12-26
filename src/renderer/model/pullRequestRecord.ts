@@ -104,6 +104,24 @@ export function buildPullRequestRecord(input: {
   };
 }
 
+/**
+ * What the record says of a pull request on which nothing can be done here, in the words of its gates: what it waits for, or
+ * where it went. For a card that would otherwise hold only its title.
+ */
+export function restingFact(view: PullRequestRecordView, title: string): string | undefined {
+  if (view.state === 'merged') return view.base ? `Into ${view.base}` : undefined;
+  const open = view.threads?.unresolved ?? 0;
+  const checks = view.checks && view.checks.tone !== 'success' ? view.checks.summary : undefined;
+  const facts = [
+    /check/iu.test(title) ? view.checks?.summary : undefined,
+    open ? `${open} unresolved ${open === 1 ? 'thread' : 'threads'}` : undefined,
+    view.merge && view.merge.tone !== 'success' ? view.merge.word : undefined,
+    view.review?.word === 'Required' ? 'Review required' : undefined,
+    checks ? `Checks: ${checks}` : undefined
+  ];
+  return facts.find((fact) => fact && fact !== title);
+}
+
 function checksOf(
   rollup: CiRollupRecord | undefined,
   current: CiRollupRecord | undefined,

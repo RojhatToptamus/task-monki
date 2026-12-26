@@ -272,7 +272,6 @@
 .tm-review-answer__actions { display: flex; align-items: center; gap: 4px; }
 .tm-review-answer__settled { color: var(--muted); }
 .tm-review-thread--folded > :is(.tm-review-answer__settled, .tm-review-thread__struck) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tm-reply > .tm-review-answer__quote { margin-left: 24px; }
 
 /* Writing in the diff is a field on the code column, then its choices and the primary under it. A reply
    is the thread's last row, a field that grows into a composer; a comment being written is the comment it

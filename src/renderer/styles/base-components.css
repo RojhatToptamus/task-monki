@@ -31,13 +31,6 @@
 /* Main detail                                                             */
 /* ----------------------------------------------------------------------- */
 
-/* Card primitive */
-
-.card {
-  border-radius: var(--r-md);
-  padding: 16px;
-}
-
 .interaction-answer { min-width: 0; padding: 12px; border-radius: var(--r-sm); font-size: var(--t-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .interaction-answer dl { display: grid; gap: 12px; margin: 0; }
 .interaction-answer dl > div + div { padding-top: 12px; border-top: 1px solid var(--hair); }
@@ -96,12 +89,12 @@
 /* What has no ground at rest stands on a line by its words or its sign, and its hover ground hangs over
    it by --hang. A head or a bar ends on its line with one of these or with a button that has a ground. */
 .tm-chip { --hang: 8px; }
-:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-prstatus__refreshline, .tm-notice, .tm-detail__nav, .tm-slot__line, .tm-prstep__check, .tm-previews__actions, .tm-preview-statusrow__actions, .tm-review__bar, .tm-review-file__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item, .newtask-modal__head-actions, .field__header-actions) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
+:is(.tm-pagehead__actions, .tm-panelhead, .tm-panelhead__actions, .tm-sectionhead, .tm-notice, .tm-detail__nav, .tm-previews__actions, .tm-preview-statusrow__actions, .tm-review__bar, .tm-review-file__head, .tm-review-thread__actions, .tm-review-thread--folded, .tm-review-sheet__item, .newtask-modal__head-actions, .field__header-actions) > .tm-chip:last-child { margin-inline-end: calc(-1 * var(--hang)); }
 :is(.tm-review-thread__reply-tools, .tm-review-answer__actions, .tm-review-guide__step, .tm-preview-env__add, .tm-repository-setup__add) > .tm-chip:first-child,
 .tm-side-conversation__title { margin-inline-start: calc(-1 * var(--hang)); }
 /* A sign has air inside its box (--air, a share of its width). At the start or the end of a line it moves
    by that, so its drawing stands on the line and nothing beside it moves. */
-:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-prrecord__identity, .tm-prrecord__check, .tm-prstep__checktoggle, .tm-prstep__comment, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
+:is(.tm-disclosure > summary, .tm-lifecycle__step:first-child, .tm-review-brief__toggle, .tm-review-file__toggle, .import-work__existing-label) > svg.tm-icon:first-child { translate: calc(-1 * var(--air)); }
 /* A small sign takes the place of a full one, so the words after either start on one line. */
 :is(.tm-disclosure > summary, .tm-review__index-file) > svg.tm-icon[width='13']:first-child { margin-inline-end: 3px; }
 :is(.tm-menu__row, .tm-chats__archive) > svg.tm-icon:last-child { translate: var(--air); }

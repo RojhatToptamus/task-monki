@@ -1963,7 +1963,7 @@ many threads are open, what is not pushed, the base it is behind. Failed checks
 are listed instead, three at most and then how many more failed; each row is its
 own disclosure (the mark, the name, a chevron, how long it ran), with an icon
 link to the check's page beside it. An open row shows the end of its log in a
-well under the list: 15 lines, long ones wrapped, that scroll and open at the
+well under it: 15 lines, long ones wrapped, that scroll and open at the
 end; reading holds that height. Address comments lists what it sends, one row
 per comment (its author, its place and its first line), and a row opens that
 thread in Review.
@@ -1995,7 +1995,8 @@ nothing. A head whose checks are not listed yet reads Not reported yet. The
 Checks summary opens into 28px rows under its own row: the mark, the name, its
 state in neutral words, the time it ran, and an icon link to the platform. The
 refresh control and "Updated" time sit in the group's head. The group holds no
-action.
+action. The groups of Debug are the same parts: a `Group` for each source, its
+entries as `Row`s with the time at the end, and names with values as `Facts`.
 
 Provider text is quoted, never set as Task Monki's own: under a title or caption
 that names the agent, with a 2px `--edge-raised` rule along its left edge.
@@ -2004,16 +2005,16 @@ Everything else on the page is a section: a quiet label (`--t-help`/500,
 `--muted`), then content. Space separates sections; no rule runs under a label.
 The story's sections (request, result) are flat: no card, no fill. Record
 content — the pull request, Details, the preview, History, and the agent review
-in the story — is an inset group: `--panel` fill, `--r-md` corners, a 16px
-inset, no ring or shadow. Recessed reads as reference and raised as "act", so
-the groups never compete with the Now panel. Record groups sit 12px apart. The panel's primary is the page's primary; actions in a
+in the story — is a `Group`: the quiet ground `--reference`, a 16px
+inset, no edge or shadow. It reads as reference and what is raised as "act", so
+the groups never compete with the Now panel. Record groups sit 8px apart. The panel's primary is the page's primary; actions in a
 section stay secondary. A disabled action keeps its place, and its reason is
 stated once beside the actions and tied with `aria-describedby` (a disabled
 button cannot take focus, so a tooltip alone never reaches the keyboard).
 
 **A task page reads in lifecycle order.** The work column is the story: the Now
 panel, the request (omitted when it only repeats the title; a long one opens
-in place from "Show full request" under its text, and an issue's or pull
+in place from "Show more" under its text, and an issue's or pull
 request's own text is quoted under its author), the result (what the agent
 reported, attributed, above the files Task Monki captured, or "No file changes"
 when the run left the worktree as it found it), and the agent review once one

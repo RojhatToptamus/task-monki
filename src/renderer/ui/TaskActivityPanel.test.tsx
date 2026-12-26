@@ -87,7 +87,7 @@ describe('Activity Timeline timestamp formatting', () => {
     expect(html.indexOf('Worktree ready')).toBeLessThan(html.indexOf('Review completed'));
     // Entries on the same day share one date line.
     const day = formatTaskActivityTimestamp('2026-07-02T10:05:00.000Z').day;
-    expect(html.split(`>${day}</h4>`)).toHaveLength(2);
+    expect(html.split(`>${day}</span>`)).toHaveLength(2);
     expect(html).not.toContain('<details');
     expect(html).toContain('Full history');
   });

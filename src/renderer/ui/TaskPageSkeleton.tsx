@@ -6,7 +6,9 @@ import { IconButton } from '../parts/IconButton';
 import { Bone, RowsSkeleton, Skeleton } from '../parts/Skeleton';
 import { TaskMasthead, TaskNav, TaskRepository, type DetailTab } from './TaskHead';
 import { TaskLifecycleTrack } from './TaskLifecycleTrack';
-import { OverviewSection } from './TaskOverview';
+import { Card } from '../parts/Card';
+import { Columns } from '../parts/Columns';
+import { Group } from '../parts/Group';
 
 /** What the lists already say of a task, while its page reads the rest. */
 export interface ListedTaskFacts {
@@ -20,17 +22,12 @@ export interface ListedTaskFacts {
  */
 export function OverviewSkeleton() {
   return (
-    <div className="tm-overview" aria-hidden="true">
-      <div className="tm-overview__main">
-        <div className="tm-slot tm-unframed"><div className="tm-slot__head">
-          <h3 className="tm-slot__headline"><Bone size="medium" /></h3>
-          <p className="tm-slot__detail"><Bone size="long" /></p>
-        </div></div>
-      </div>
-      <div className="tm-overview__side">
-        <OverviewSection title={<Bone size="short" />} inset className="tm-unframed"><div className="tm-factlist"><RowsSkeleton row="tm-factlist__row" /></div></OverviewSection>
-      </div>
-    </div>
+    <Skeleton open>
+      <Columns kind="aside">
+        <Card title={<Bone size="medium" />} note={<Bone size="long" />} />
+        <Group title={<Bone size="short" />}><RowsSkeleton /></Group>
+      </Columns>
+    </Skeleton>
   );
 }
 

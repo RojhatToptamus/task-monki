@@ -32,7 +32,6 @@ import { ChatAsk, ChatAskSteps } from '../chat/ChatAsk';
 import { SideChat } from '../chat/SideChat';
 import { FloatingPane } from '../../parts/Pane';
 import { Presence } from '../../parts/presence';
-import { OverviewSection } from '../TaskOverview';
 import type { PreviewAgentChat, PreviewAgentHost, PreviewProposalActions } from './PreviewAgentProps';
 import { PreviewAttemptConfiguration } from './PreviewAttemptConfiguration';
 import { PreviewDiagnosisBlock, PreviewProjectFacts, PreviewRequirementsBlock, PreviewRunApprovalBlock, PreviewWorktreeBlock } from './PreviewDecisionBlocks';
@@ -49,6 +48,9 @@ import { serves } from '../../api/hostClient';
 import { Notice } from '../../parts/Notice';
 import { Empty } from '../../parts/Empty';
 import { Fact, Facts } from '../../parts/Facts';
+import { Group } from '../../parts/Group';
+import { Line } from '../../parts/Line';
+import { Text } from '../../parts/Text';
 import { pieces } from '../../parts/piece';
 
 const STATIC_DRAFT = '# Describe the services this project needs.\nname: application\ntype: static\ndirectory: .\n';
@@ -136,7 +138,7 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
   const reads = runner ? runner.online && runner.state !== 'UNAVAILABLE' : true;
   const { reading, snapshot, error } = usePreviewReading(taskId, reads, runner?.state);
   const notify = useNotify();
-  if (reads && !reading && !error) return <div aria-busy="true" data-reading=""><Skeleton><Bone size="medium" /></Skeleton></div>;
+  if (reads && !reading && !error) return <Skeleton open><Bone size="medium" /></Skeleton>;
   if (!snapshot?.status && !error) return null;
   // A runner's preview read before it went away, or before its setup went, is not where it stands now.
   if (runner && (!runner.online || runner.state === 'UNAVAILABLE')) return null;
@@ -175,25 +177,20 @@ export function ApplicationPreviewOverview({ taskId, onOpen, runner, window: pre
     </Steps>
   ) : null;
   return (
-      <OverviewSection
-        title="Preview"
-        inset
-        className="tm-preview-overview"
-        aside={<Button onPress={onOpen}>Open preview</Button>}
-      >
-        <p className="tm-preview-overview__state">
-          <span>{error ? 'Unavailable' : applicationPreviewStatus(status, !!snapshot?.approval, reachable).label}</span>
-          {line ? <span className="tm-preview-overview__line">{line}</span> : null}
-        </p>
-        {previewWindow ? windowSteps : application ? (
-          <PreviewAddressActions name="Application" address={application} onOpen={open} />
-        ) : services.length ? (
-          <Facts>
-            {services.slice(0, 3).map((row) => <Fact key={row.id} label={row.id}><PreviewAddressActions name={row.id} address={row.address} onOpen={open} /></Fact>)}
-          </Facts>
-        ) : null}
-        {!previewWindow && services.length > 3 ? <p className="tm-preview-overview__more">{services.length - 3} more in Preview</p> : null}
-      </OverviewSection>
+    <Group title="Preview" steps={<Button onPress={onOpen}>Open preview</Button>}>
+      <Line wraps>
+        <Text>{error ? 'Unavailable' : applicationPreviewStatus(status, !!snapshot?.approval, reachable).label}</Text>
+        {line ? <Text role="note">{line}</Text> : null}
+      </Line>
+      {previewWindow ? windowSteps : application ? (
+        <PreviewAddressActions name="Application" address={application} onOpen={open} />
+      ) : services.length ? (
+        <Facts>
+          {services.slice(0, 3).map((row) => <Fact key={row.id} label={row.id}><PreviewAddressActions name={row.id} address={row.address} onOpen={open} /></Fact>)}
+        </Facts>
+      ) : null}
+      {!previewWindow && services.length > 3 ? <Text role="note">{services.length - 3} more in Preview</Text> : null}
+    </Group>
   );
 }
 

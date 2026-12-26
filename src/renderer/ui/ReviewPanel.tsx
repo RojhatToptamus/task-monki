@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type {
   AgentReviewGateProjection,
   ClientTextExcerpt,
@@ -8,14 +9,20 @@ import { effectiveReviewFindings, type EffectiveReviewFinding } from '../../shar
 import type { ReviewActivityViewModel } from '../model/reviewActivity';
 import { FINDING_LEVELS } from '../model/findings';
 import { formatTaskActivityTimestamp } from './TaskActivityPanel';
-import { RunHeader } from './RunHeader';
 import { reviewedCode, reviewedCodeText, type ReviewedCode } from '../model/reviewedCode';
 import type { Tone } from '../model/viewTypes';
-import { ReportedQuote } from './ReportedQuote';
+import { useClock } from './chat/useClock';
+import { inkOf } from './ink';
 import { Button } from '../parts/Button';
 import { Notice } from '../parts/Notice';
-import { SectionHead } from '../parts/Section';
-import { StateWord } from '../parts/State';
+import { State } from '../parts/State';
+import { Code } from '../parts/Code';
+import { Group } from '../parts/Group';
+import { Line } from '../parts/Line';
+import { Quote } from '../parts/Quote';
+import { Stack } from '../parts/Stack';
+import { Steps } from '../parts/steps';
+import { Text } from '../parts/Text';
 import { Disclosure } from '../parts/Disclosure';
 
 export type ReviewActionPauseReason =
@@ -72,103 +79,49 @@ export function ReviewPanel({
 }) {
   const effectiveStatus = reviewPending ? 'RUNNING' : reviewGate.status;
   const ui = reviewGateUi(effectiveStatus);
-  const canStopReview = Boolean(reviewRun && effectiveStatus === 'RUNNING' && !reviewPending);
   // What the review read, recorded when it started; one not yet run, or just requested, reads the worktree as it is now.
   const code = reviewPending || effectiveStatus === 'NOT_RUN'
     ? reviewedCode(undefined, gitSnapshot)
     : reviewedCode(reviewGate.reviewedHeadSha, reviewedSnapshot);
-  const reviewIsRunning = effectiveStatus === 'RUNNING';
+  if (effectiveStatus === 'RUNNING') {
+    const held = actionBusy ? 'Review action is in progress.' : reviewPending ? 'Review is starting.' : reviewRun ? undefined : 'No running review is available.';
+    return (
+      <Group title="Agent review" steps={away ? <Text role="note">{away}</Text> : <>
+        {reviewRun ? <Elapsed since={reviewRun.startedAt} /> : null}
+        {onStopReview ? <Button held={held} disabled={Boolean(held)} onPress={() => { if (reviewRun) onStopReview(reviewRun.id); }}>Stop</Button> : null}
+      </>}>
+        {code ? <Text role="note">Reads <ReviewedCodeLabel code={code} /></Text> : null}
+        <Quote from={reviewerName}><Text tone="soft" live>{reviewActivity?.label ?? 'Reading the changes.'}</Text></Quote>
+      </Group>
+    );
+  }
   const body = reviewBody(reviewGate, reviewRun);
   const findings = effectiveReviewFindings(reviewGate.result, reviewGate.findingDecisions ?? []);
-  const hasRawReviewOutput = Boolean(reviewRun?.finalMessage || loadedReviewOutput);
-  const stopReviewDisabledTitle = (): string | undefined => {
-    if (actionBusy) {
-      return 'Review action is in progress.';
-    }
-    if (reviewPending) {
-      return 'Review is starting.';
-    }
-    if (!reviewRun) {
-      return 'No running review is available.';
-    }
-    if (!canStopReview) {
-      return 'The current review cannot be stopped.';
-    }
-    return undefined;
-  };
   return (
-    <section className={`tm-reviewcard tm-reviewcard--${ui.tone}`}>
-      {reviewIsRunning ? (
-        <div className="tm-reviewcard__run">
-          <RunHeader
-            running={!away}
-            tone="info"
-            operationName="Agent review"
-            scope={code ? reviewedCodeText(code) : undefined}
-            startedAt={reviewRun?.startedAt}
-            onStop={onStopReview ? () => reviewRun && onStopReview(reviewRun.id) : undefined}
-            stopDisabled={!canStopReview || actionBusy || !reviewRun}
-            stopTitle={stopReviewDisabledTitle()}
-            {...(away ? { trailingLabel: away } : {})}
-          />
-        </div>
-      ) : (
-        <SectionHead title="Agent review">
-          {showVerdict ? (
-            <StateWord tone={ui.tone}>{ui.label}</StateWord>
+    <Group title="Agent review" steps={<>
+      {showVerdict ? <State tone={inkOf(ui.tone)}>{ui.label}</State> : null}
+      {onOpenReview && findings.length > 0 ? <Button onPress={onOpenReview}>Open review</Button> : null}
+    </>}>
+      <Stack gap="items">
+        {body?.source === 'reviewer' ? <Quote from={reviewerName} lines={5}>{body.text}</Quote>
+          : body ? <Text block tone="soft">{body.text}</Text> : null}
+        {effectiveStatus !== 'NOT_RUN' ? (
+          // When the review ran; the gate's own time moves when it goes out of date or back.
+          <Text role="note">Reviewed {code ? <><ReviewedCodeLabel code={code} />, </> : null}{formatReviewTime(reviewRun?.endedAt ?? reviewGate.updatedAt)}</Text>
+        ) : code ? <Text role="note">Will review <ReviewedCodeLabel code={code} /></Text> : null}
+        {findings.length > 0 ? <SeverityDistribution findings={findings} earlier={effectiveStatus === 'STALE'} />
+          : reviewRun?.finalMessage || loadedReviewOutput ? (
+            <RawReviewOutput
+              textExcerpt={textExcerpt}
+              loadedReviewOutput={loadedReviewOutput}
+              fallbackOutput={reviewRun?.finalMessage}
+              loading={reviewOutputLoading}
+              error={reviewOutputError}
+              onLoad={onLoadReviewOutput}
+            />
           ) : null}
-          {onOpenReview && findings.length > 0 ? (
-            <Button onPress={onOpenReview}>Open review</Button>
-          ) : null}
-        </SectionHead>
-      )}
-
-      <div className="tm-reviewcard__body">
-        {reviewIsRunning ? (
-          <div className="tm-reviewcard__runningstate">
-            <div className="tm-reviewcard__activity" aria-live="polite">
-              <span className="tm-reviewcard__activity-k">Reviewer reported</span>
-              <div className="tm-reviewcard__activity-row">
-                <span className="tm-reviewcard__activity-text">
-                  {reviewActivity?.label ?? 'Reading the changes.'}
-                </span>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="tm-reviewcard__summary">
-            {body?.source === 'reviewer' ? (
-              <ReportedQuote source={reviewerName}>{body.text}</ReportedQuote>
-            ) : body ? (
-              <p>{body.text}</p>
-            ) : null}
-            {effectiveStatus === 'NOT_RUN' ? (
-              code ? <p className="tm-reviewcard__meta">Will review <ReviewedCodeLabel code={code} /></p> : null
-            ) : (
-              <p className="tm-reviewcard__meta">
-                Reviewed {code ? <><ReviewedCodeLabel code={code} />, </> : null}
-                {/* When the review ran; the gate's own time moves when it goes out of date or back. */}
-                {formatReviewTime(reviewRun?.endedAt ?? reviewGate.updatedAt)}
-              </p>
-            )}
-            {findings.length > 0 ? (
-              <p className="tm-reviewcard__findings">
-                <SeverityDistribution findings={findings} earlier={effectiveStatus === 'STALE'} />
-              </p>
-            ) : hasRawReviewOutput ? (
-                <RawReviewOutput
-                  textExcerpt={textExcerpt}
-                  loadedReviewOutput={loadedReviewOutput}
-                  fallbackOutput={reviewRun?.finalMessage}
-                  loading={reviewOutputLoading}
-                  error={reviewOutputError}
-                  onLoad={onLoadReviewOutput}
-                />
-            ) : null}
-          </div>
-        )}
-      </div>
-    </section>
+      </Stack>
+    </Group>
   );
 }
 
@@ -189,22 +142,14 @@ function RawReviewOutput({
 }) {
   return (
     <Disclosure label={textExcerpt && loadedReviewOutput === undefined ? 'Raw review output excerpt' : 'Raw review output'}>
-      <pre>{loadedReviewOutput ?? fallbackOutput}</pre>
-      {textExcerpt ? (
-        <div>
-          <p>
-            Displayed {textExcerpt.displayedByteCount.toLocaleString()} of{' '}
-            {textExcerpt.originalByteCount.toLocaleString()} bytes.
-          </p>
-          {textExcerpt.availableContent.kind === 'BOUNDED_ARTIFACT' &&
-          loadedReviewOutput === undefined ? (
-            <Button state={{ busy: loading, pending: loading }} onPress={onLoad}>Show all of it</Button>
-          ) : textExcerpt.availableContent.kind === 'NOT_AVAILABLE' ? (
-            <p>The rest was not kept.</p>
-          ) : null}
-          <Notice>{error}</Notice>
-        </div>
-      ) : null}
+      <Code>{loadedReviewOutput ?? fallbackOutput}</Code>
+      {textExcerpt ? <>
+        <Text role="note">Displayed {textExcerpt.displayedByteCount.toLocaleString()} of {textExcerpt.originalByteCount.toLocaleString()} bytes.</Text>
+        {textExcerpt.availableContent.kind === 'BOUNDED_ARTIFACT' && loadedReviewOutput === undefined
+          ? <Steps><Button state={{ busy: loading, pending: loading }} onPress={onLoad}>Show all of it</Button></Steps>
+          : textExcerpt.availableContent.kind === 'NOT_AVAILABLE' ? <Text role="note">The rest was not kept.</Text> : null}
+        <Notice>{error}</Notice>
+      </> : null}
     </Disclosure>
   );
 }
@@ -212,7 +157,7 @@ function RawReviewOutput({
 /** The commit in mono, then the uncommitted changes in words when they came with it. */
 function ReviewedCodeLabel({ code }: { code: ReviewedCode }) {
   if (!code.head) return <>uncommitted changes</>;
-  return <><code>{code.head}</code>{code.uncommitted ? ' and uncommitted changes' : null}</>;
+  return <><Text role="code">{code.head}</Text>{code.uncommitted ? ' and uncommitted changes' : null}</>;
 }
 
 /**
@@ -227,16 +172,20 @@ function SeverityDistribution({ findings, earlier }: { findings: EffectiveReview
     count: open.filter((finding) => finding.severity === level.severity).length
   })).filter((level) => level.count > 0);
   return (
-    <span className="tm-reviewcard__counts" data-earlier={earlier || undefined}>
-      {earlier ? 'Earlier: ' : null}
-      {counts.length === 0 ? 'No open findings' : counts.map((level, index) => (
-        <span key={level.severity} data-severity={level.severity}>
-          {index > 0 ? ', ' : null}{level.count} {level.label.toLowerCase()}
-        </span>
-      ))}
-      {closed > 0 ? <span className="tm-reviewcard__closed">{closed} closed</span> : null}
-    </span>
+    <Line wraps>
+      <Text>
+        {earlier ? 'Earlier: ' : null}
+        {counts.length === 0 ? 'No open findings' : counts.map((level, index) => (
+          <Fragment key={level.severity}>{index > 0 ? ', ' : null}<Text tone={earlier ? 'soft' : level.severity === 'BLOCKER' || level.severity === 'MAJOR' ? 'failed' : 'soft'}>{level.count} {level.label.toLowerCase()}</Text></Fragment>
+        ))}
+      </Text>
+      {closed > 0 ? <Text role="note">{closed} closed</Text> : null}
+    </Line>
   );
+}
+
+function Elapsed({ since }: { since: string }) {
+  return <Text role="note">{useClock(since)}</Text>;
 }
 
 /** The same absolute time the History beside it uses. */

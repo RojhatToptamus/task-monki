@@ -1,5 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Steps } from '../parts/steps';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { TextField } from '../parts/TextField';
 import { IconButton } from '../parts/IconButton';
 import { Button } from '../parts/Button';
@@ -103,8 +102,18 @@ function RequestRow(props: TaskRequestsProps & { request: TeamRequest }) {
         <p>{request.reply}</p>
       </div> : null}
       {action ? <RequestDecision place="row" request={request} action={action} delivery={props.delivery} pending={pending}
-        onAccept={props.onAccept} onDecline={props.onDecline} onJudge={props.onJudge}
-        {...(action === 'judge' && props.onViewDiff ? { onViewDiff: () => props.onViewDiff!(request) } : {})} /> : null}
+        onAccept={props.onAccept} onDecline={props.onDecline} onJudge={props.onJudge}>
+        {(field, steps) => (
+          <div className="tm-thread__note">
+            {field}
+            <div className="tm-thread__actions" {...piece('steps')}>
+              {/* What the turn that carried the author's request changed, at the steps' left. */}
+              {action === 'judge' && props.onViewDiff && !field ? <Button onPress={() => props.onViewDiff!(request)}>View diff</Button> : null}
+              {steps}
+            </div>
+          </div>
+        )}
+      </RequestDecision> : null}
       <Notice>{error}</Notice>
     </ThreadRow>
   );
@@ -117,7 +126,10 @@ function RequestRow(props: TaskRequestsProps & { request: TeamRequest }) {
  * sends it; Escape or Cancel closes it with nothing lost and gives the focus back to the step.
  */
 export function RequestDecision(props: {
-  place: 'row' | 'slot';
+  /** On a row of the list every step is a plain one: the page's one main step is the card's. */
+  place: 'row' | 'card';
+  /** Puts the field of a reply and the steps where the place has them. */
+  children(field: ReactNode, steps: ReactNode[]): ReactNode;
   request: TeamRequest;
   action: 'decide' | 'judge';
   /** How a passed-on request reaches the agent, or why it cannot now. */
@@ -126,8 +138,6 @@ export function RequestDecision(props: {
   onAccept(request: TeamRequest): void;
   onDecline(request: TeamRequest, reply: string): void;
   onJudge(request: TeamRequest, verdict: RequestVerdict, followUp: string): void;
-  /** The row's link to what the turn that carried the author's request changed, at the steps' left. */
-  onViewDiff?(): void;
 }) {
   const { request, pending, place } = props;
   const [noting, setNoting] = useState(false);
@@ -144,7 +154,6 @@ export function RequestDecision(props: {
   const author = personName(request.authorName);
   const delivery = props.delivery && 'mode' in props.delivery ? props.delivery : undefined;
   const reason = props.delivery && 'reason' in props.delivery ? props.delivery.reason : undefined;
-  // On a row every step is a plain one: the page's one main step is the Now panel's.
   const lead = place === 'row' ? 'plain' : 'main';
   const close = () => {
     closed.current = true;
@@ -165,8 +174,6 @@ export function RequestDecision(props: {
       ? <Button key="lead" look={lead} disabled={pending || !delivery} held={pending ? undefined : reason} onPress={() => props.onAccept(request)}>{delivery?.label ?? 'Send to agent'}</Button>
       : <Button key="lead" look={lead} disabled={pending} onPress={() => props.onJudge(request, 'CONFIRMED', '')}>Confirm change</Button>
   ];
-  const viewDiff = props.onViewDiff && !noting
-    ? <Button key="diff" onPress={props.onViewDiff}>View diff</Button> : null;
   const field = noting ? <>
     <label {...unseen} htmlFor={fieldId}>{deciding ? `Reply to ${author}` : 'What is still wrong'}</label>
     <TextField id={fieldId} lines={2} value={note} maxLength={NOTE_CHARACTERS}
@@ -177,17 +184,7 @@ export function RequestDecision(props: {
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !pending) { event.preventDefault(); secondary(); }
       }} />
   </> : null;
-  return place === 'row' ? (
-    <div className="tm-thread__note">
-      {field}
-      <div className="tm-thread__actions" {...piece('steps')}>{viewDiff}{steps}</div>
-    </div>
-  ) : (
-    <div className="tm-slot__footer">
-      {field}
-      <Steps>{steps}</Steps>
-    </div>
-  );
+  return props.children(field, steps);
 }
 
 /**
