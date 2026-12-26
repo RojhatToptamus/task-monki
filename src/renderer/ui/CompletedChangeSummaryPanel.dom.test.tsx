@@ -52,6 +52,15 @@ describe('CompletedChangeSummaryPanel', () => {
     expect(onViewDiff).toHaveBeenCalledWith('git-1');
   });
 
+  it('does not say that the files changed since once the same files are committed', async () => {
+    api.readArtifact.mockResolvedValue(diffEvidence());
+    const written = gitSnapshotFixture({ dirtyFingerprint: 'one file not committed', treeSha: 'tree-1' });
+    const committed = gitSnapshotFixture({ id: 'committed', capturedAt: '2026-07-07T11:00:00Z', headSha: 'c'.repeat(40), dirtyFingerprint: 'clean', treeSha: 'tree-1' });
+    render(<CompletedChangeSummaryPanel compact run={runFixture()} artifacts={[artifactFixture()]} gitSnapshots={[committed, written]} />);
+    expect(await screen.findByText('1 file changed')).toBeDefined();
+    expect(screen.queryByText('Changed since')).toBeNull();
+  });
+
   it('says a run that left the worktree as it found it changed no files, without listing the branch it started on', async () => {
     api.readArtifact.mockResolvedValue(diffEvidence());
     const before = gitSnapshotFixture({ id: 'before', capturedAt: '2026-07-07T10:00:00.000Z', diffArtifactId: undefined });

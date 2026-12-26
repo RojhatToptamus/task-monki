@@ -1,4 +1,5 @@
 import type { GitSnapshotRecord, RunRecord } from '../../shared/contracts';
+import { sameFiles } from '../../shared/gitContent';
 import type { DiffFile } from './diffEvidence';
 import { pluralize } from './formatting';
 
@@ -52,20 +53,16 @@ export function buildCompletedChangeSummary(
   };
 }
 
-export function hasNewerGitEvidence(
+/** Whether the worktree holds other files now than when `captured` was read. */
+export function filesChangedSince(
   captured: GitSnapshotRecord,
   gitSnapshots: GitSnapshotRecord[]
 ): boolean {
-  return gitSnapshots.some(
-    (snapshot) =>
-      snapshot.id !== captured.id &&
-      snapshot.taskId === captured.taskId &&
-      snapshot.iterationId === captured.iterationId &&
-      snapshot.worktreeId === captured.worktreeId &&
-      snapshot.capturedAt > captured.capturedAt &&
-      (snapshot.headSha !== captured.headSha ||
-        snapshot.dirtyFingerprint !== captured.dirtyFingerprint)
-  );
+  const now = gitSnapshots
+    .filter((snapshot) => snapshot.taskId === captured.taskId && snapshot.iterationId === captured.iterationId &&
+      snapshot.worktreeId === captured.worktreeId && snapshot.capturedAt > captured.capturedAt)
+    .reduce<GitSnapshotRecord | undefined>((latest, snapshot) => (!latest || snapshot.capturedAt > latest.capturedAt ? snapshot : latest), undefined);
+  return Boolean(now && !sameFiles(captured, now));
 }
 
 export function selectCompletedRunChangeSnapshot(
@@ -85,13 +82,12 @@ export function selectCompletedRunChangeSnapshot(
 }
 
 /**
- * A run that left the worktree as it found it: the same head and the same
- * uncommitted changes. What its captured diff lists against the base was there
- * before it, such as an opened pull request's own changes.
+ * A run that left the files as it found them. What its captured diff lists
+ * against the base was there before it, such as an opened pull request's own changes.
  */
 export function runChangedNothing(run: RunRecord | undefined, gitSnapshots: readonly GitSnapshotRecord[]): boolean {
   if (!run?.beforeGitSnapshotId || !run.afterGitSnapshotId) return false;
   const before = gitSnapshots.find((snapshot) => snapshot.id === run.beforeGitSnapshotId);
   const after = gitSnapshots.find((snapshot) => snapshot.id === run.afterGitSnapshotId);
-  return Boolean(before && after && before.headSha === after.headSha && before.dirtyFingerprint === after.dirtyFingerprint);
+  return Boolean(before && after && sameFiles(before, after));
 }

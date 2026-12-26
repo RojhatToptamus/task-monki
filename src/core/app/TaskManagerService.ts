@@ -173,7 +173,7 @@ import path from 'node:path';
 import { commitIdentityEnvironment } from '../git/commitIdentity';
 import { UNTRUSTED_CHECKOUT_GIT_ENV, configureGitExecutablePath, git, gitSucceeds, isGitObjectId, type GitExecutionOptions } from '../git/gitCli';
 import { GitIgnoreChecks } from '../git/gitIgnores';
-import { buildDiffEvidence, captureExistingWorkEvidence, inspectExistingWorkSnapshot, inspectGitSnapshot, inspectGitWorkingTreeFingerprint, type PullRequestHead } from '../git/GitSnapshotService';
+import { buildDiffEvidence, captureExistingWorkEvidence, inspectExistingWorkSnapshot, inspectGitSnapshot, inspectGitWorkingTreeFingerprint, type GitObservation, type PullRequestHead } from '../git/GitSnapshotService';
 import { ReviewSnapshotStore, type ReviewChangeIndex } from '../git/ReviewSnapshotStore';
 import { isTaskCommit, listTaskCommits, readTaskCommitDiff } from '../git/TaskCommits';
 import type { ReadTaskCommitDiffRequest, ReadTaskCommitsRequest, TaskCommitDiffResult, TaskCommitsResult } from '../../shared/taskCommits';
@@ -247,6 +247,7 @@ import type { AgentReviewOutput } from '../review/AgentReviewContract';
 import { checkReviewWalkthrough } from '../review/ReviewWalkthrough';
 import { chatTitleFrom, isTurnUnderWay } from '../../shared/chat';
 import { lastCompletedTurn } from '../../shared/finishedWork';
+import { sameFiles } from '../../shared/gitContent';
 import { searchRepositoryFiles } from '../git/searchRepositoryFiles';
 import { ChatLinks } from '../chat/ChatLinks';
 import { ChatService, type ChatMessageOrigin } from '../chat/ChatService';
@@ -4754,16 +4755,15 @@ export class TaskManagerService {
       ...await inspectExistingWorkSnapshot(storedWorktree),
       taskId: task.id, iterationId: storedWorktree.iterationId, worktreeId: storedWorktree.id
     } : await inspectGitSnapshot(storedWorktree, { pullRequestHead: await this.pullRequestHead(task) });
-    if (options.persistOnlyIfChanged) {
-      const latest = await this.store.getLatestGitSnapshot(task.id);
-      if (latest?.iterationId === storedWorktree.iterationId && sameGitObservation(latest, snapshot)) {
-        return latest;
-      }
+    const latest = await this.store.getLatestGitSnapshot(task.id);
+    if (options.persistOnlyIfChanged && latest?.iterationId === storedWorktree.iterationId && sameGitObservation(latest, snapshot)) {
+      return latest;
     }
+    const treeSha = await this.readTree(snapshot, latest);
     const diffEvidence = external
       ? (await captureExistingWorkEvidence(storedWorktree, snapshot)).diffEvidence
       : await buildDiffEvidence(storedWorktree);
-    const storedSnapshot = await this.store.recordGitSnapshot(snapshot, diffEvidence);
+    const storedSnapshot = await this.store.recordGitSnapshot({ ...snapshot, ...(treeSha ? { treeSha } : {}) }, diffEvidence);
     this.events.emit({
       type: 'git.updated',
       taskId: task.id,
@@ -4773,6 +4773,25 @@ export class TaskManagerService {
       at: new Date().toISOString()
     });
     return storedSnapshot;
+  }
+
+  /**
+   * The files of a worktree as one tree. Nothing is captured for it unless they moved and are not committed:
+   * the last reading knows them where nothing moved, and the commit where all is committed.
+   */
+  private async readTree(now: GitObservation & { worktreeId: string }, latest: GitSnapshotRecord | undefined): Promise<string | undefined> {
+    if (latest?.treeSha && latest.worktreeId === now.worktreeId && latest.headSha === now.headSha && latest.dirtyFingerprint === now.dirtyFingerprint) {
+      return latest.treeSha;
+    }
+    const committed = now.stagedCount === 0 && now.unstagedCount === 0 && now.untrackedCount === 0 && now.conflictedCount === 0;
+    try {
+      return committed
+        ? (await git(now.worktreePath, ['rev-parse', '--verify', 'HEAD^{tree}'])).trim()
+        : await this.reviewSnapshots.capture(now.worktreePath);
+    } catch {
+      // Files that Git cannot put into a tree now, as in a conflict, are compared by their state.
+      return undefined;
+    }
   }
 
   async createDeliveryCommit(input: CreateDeliveryCommitRequest): Promise<GitSnapshotRecord> {
@@ -5965,12 +5984,12 @@ export class TaskManagerService {
     }
     const before = state.gitSnapshots.find((candidate) => candidate.id === run.beforeGitSnapshotId);
     if (!before) throw new Error(`Run ${run.id} is missing its pre-run Git evidence.`);
-    const turnChanged = before.headSha !== after.headSha || before.dirtyFingerprint !== after.dirtyFingerprint;
+    const turnChanged = !sameFiles(before, after);
     if (turnChanged) await this.recordTurnFilesChanged(run);
     if (run.status !== 'COMPLETED') {
       const done = lastCompletedTurn(task, state.runs.filter((candidate) => candidate.taskId === task.id));
       const left = state.gitSnapshots.find((candidate) => candidate.id === done?.afterGitSnapshotId);
-      if (!left || left.headSha !== after.headSha || left.dirtyFingerprint !== after.dirtyFingerprint) return;
+      if (!left || !sameFiles(left, after)) return;
     }
     // A turn that only answered moves nothing: there is still nothing to review, or it was reviewable before.
     const current = await this.requireTask(task.id);
@@ -6965,6 +6984,7 @@ function sameGitObservation(
     id: _id,
     capturedAt: _capturedAt,
     diffArtifactId: _diffArtifactId,
+    treeSha: _treeSha,
     ...storedObservation
   } = stored;
   const normalizedObserved = Object.fromEntries(

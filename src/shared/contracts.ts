@@ -571,6 +571,8 @@ export interface GitSnapshotRecord {
   workingDiffFileCount: number;
   diffStat: string;
   dirtyFingerprint: string;
+  /** All files as one Git tree, those not committed too: the same files give the same tree (`sameFiles`). Absent where it could not be read. */
+  treeSha?: string;
   status: GitStatus;
   capturedAt: string;
   diffArtifactId?: string;

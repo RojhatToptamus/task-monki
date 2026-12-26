@@ -6,7 +6,7 @@ import type {
 } from '../../shared/contracts';
 import {
   buildCompletedChangeSummary,
-  hasNewerGitEvidence,
+  filesChangedSince,
   runChangedNothing,
   selectCompletedRunChangeSnapshot,
   type CompletedChangeFile,
@@ -114,7 +114,7 @@ export function CompletedChangeSummaryPanel({
       {...(diff.away ? { away: diff.away } : {})}
       snapshot={snapshot}
       incomplete={completeness === 'INCOMPLETE'}
-      historical={snapshot ? hasNewerGitEvidence(snapshot, gitSnapshots) : false}
+      historical={snapshot ? filesChangedSince(snapshot, gitSnapshots) : false}
       onViewDiff={snapshot && onViewDiff ? () => onViewDiff(snapshot.id) : undefined}
     />
   );
