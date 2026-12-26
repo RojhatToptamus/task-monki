@@ -93,6 +93,8 @@ export interface DesignsWorkspaceProps {
   frame?: DesignFrameSource;
   /** The Design's host checks its agent when a turn starts, as a runner does: the page lists none. */
   agentCheckedByHost?: boolean;
+  /** The agents are still being read: nothing is known of what this Design's can do. */
+  agentsReading?: boolean;
   /**
    * The Preview panel in a repository Design's setup, where the person sets its application up and
    * approves its runs: This computer's; a runner sets its up and approves them itself.
@@ -181,6 +183,7 @@ export function DesignsWorkspace({
   desktopCanvasAvailable,
   frame,
   agentCheckedByHost = false,
+  agentsReading = false,
   previewSetup = true,
   headerExtra,
   canvasOccluded = false,
@@ -265,7 +268,7 @@ export function DesignsWorkspace({
             model.modelProvider === project.task.agentSettings.modelProvider)
       )
     : undefined;
-  const refineUnavailableReason = project && !agentCheckedByHost
+  const refineUnavailableReason = project && !agentCheckedByHost && !agentsReading
     ? !projectRuntime
       ? 'This Design’s agent is not available.'
       : !projectRuntime.preflight.readiness.canStart
@@ -277,7 +280,7 @@ export function DesignsWorkspace({
     : undefined;
   const latestEntry = project?.conversation.at(-1);
   const retryEntry =
-    project?.actions.canRefine && !refineUnavailableReason && latestEntry &&
+    project?.actions.canRefine && !agentsReading && !refineUnavailableReason && latestEntry &&
     ['FAILED', 'NEEDS_ATTENTION', 'CANCELED'].includes(latestEntry.turn.outcome ?? '')
       ? latestEntry
       : undefined;
@@ -363,7 +366,7 @@ export function DesignsWorkspace({
                 ) : null })}
               </>}
               {...(onCreateDesign ? { local: {
-                repositories, ...(onInspectRepository ? { onInspectRepository } : {}), agentProfiles, models, runtimes,
+                repositories, ...(onInspectRepository ? { onInspectRepository } : {}), agentProfiles, models, runtimes, agentsReading,
                 ...(defaultAgentSettings ? { defaultAgentSettings } : {}),
                 ...(onDiscoverAgentRuntimeModels ? { onDiscoverAgentRuntimeModels } : {}),
                 onStageAttachmentBatch, onDiscardAttachmentDraft, ...(onReadClipboardImage ? { onReadClipboardImage } : {}),
@@ -436,6 +439,7 @@ export function DesignsWorkspace({
                     place={place}
                     model={projectModel}
                     refineUnavailableReason={refineUnavailableReason}
+                    held={agentsReading}
                     onSubmit={(id, message, referenceIds, attachmentDraftId) =>
                       onSubmitRefinement(
                         project.design.id,

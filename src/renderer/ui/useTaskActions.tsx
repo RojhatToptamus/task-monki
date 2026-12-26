@@ -151,7 +151,11 @@ export function useTaskActions(client: HostClient, taskId: string, context: {
   // A runner task's drafts are the person's own on its host, written once they pause.
   const { remote } = client as Partial<HubHostClient>;
   const writeAgentDraft = useCallback((key: string, { text }: KeptWords) => remote!.updateChat({ ...draftChat(key), draft: text }), [remote]);
-  const writeReviewDraft = useCallback((id: string, draft: TaskReviewDraft) => remote!.saveTaskReviewDraft({ taskId: id, draft }), [remote]);
+  const { reviewDraftSaved } = read;
+  const writeReviewDraft = useCallback(async (id: string, draft: TaskReviewDraft) => {
+    await remote!.saveTaskReviewDraft({ taskId: id, draft });
+    reviewDraftSaved(draft);
+  }, [remote, reviewDraftSaved]);
   // While the runner is away its drafts wait as written, and nothing is said of them; the
   // session keeps those of this task's chats, for this page alone, until the runner takes them.
   const hubSession = useContext(HubSessionContext)?.session;

@@ -93,6 +93,43 @@ describe('mounted Design workspace', () => {
     view.unmount();
   });
 
+  it('opens the newest Design of the list that is read as Designs opens', async () => {
+    onTestFinished(() => { vi.restoreAllMocks(); });
+    const project = designProject();
+    const at = '2026-08-20T10:00:00.000Z';
+    vi.spyOn(host.ops, 'getBoardSnapshot').mockResolvedValue({
+      schemaVersion: TASK_STORE_SCHEMA_VERSION, repositories: [], boards: [], tasks: [], interactionRequests: []
+    });
+    vi.spyOn(host.ops, 'getAppSettings').mockResolvedValue(DEFAULT_TASK_MANAGER_APP_SETTINGS);
+    vi.spyOn(host.ops, 'getExternalToolStatus').mockResolvedValue(toolStatus(at));
+    vi.spyOn(host.ops, 'getAgentRuntimeCatalog').mockResolvedValue({ defaultRuntimeId: 'codex', runtimes: [designRuntime], models: [designModel], refreshedAt: at });
+    // Nothing was listed as the app started; a Design came since.
+    let listed: DesignListItem[] = [];
+    const listDesigns = vi.spyOn(host.ops, 'listDesigns').mockClear().mockImplementation(async () => listed);
+    vi.spyOn(host.ops, 'getDesign').mockResolvedValue(project);
+    vi.spyOn(host.ops, 'getDesignDraft').mockResolvedValue(null);
+    renderApp(localTestPlatform(host));
+    await waitFor(() => expect(listDesigns).toHaveBeenCalled());
+    await act(async () => undefined);
+    listed = [project.design];
+    fireEvent.click(screen.getByRole('button', { name: 'Designs' }));
+    expect(await screen.findByRole('textbox', { name: 'Refine this Design' })).toBeTruthy();
+  });
+
+  it('says nothing of the agents, and sends nothing, while they are still being read', () => {
+    const reading = { models: [], runtimes: [], agentsReading: true };
+    const said = 'Make it calmer.';
+    const view = render(<DesignsWorkspace {...workspaceProps(reading)} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Refine this Design' }), { target: { value: said } });
+    expect(screen.queryByText(/not available/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBe('true');
+    view.unmount();
+    render(<DesignsWorkspace {...workspaceProps({ ...reading, hasDesigns: false, selectedDesignId: undefined, project: undefined })} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'New Design' }), { target: { value: said } });
+    expect(screen.queryByText('No agent supports Designs')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('drafts and saves preview.yaml for a repository Design through the shared Preview agent without starting it', async () => {
     onTestFinished(() => { vi.restoreAllMocks(); });
     const at = '2026-08-20T10:00:00.000Z';

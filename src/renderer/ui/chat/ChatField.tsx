@@ -68,6 +68,8 @@ export interface ChatFieldProps {
   /** False where files come by paste and drop alone. */
   offersFiles?: boolean;
   autoFocus?: boolean;
+  /** Nothing can be sent yet, and there is nothing to say about it: what decides is still being read. */
+  held?: boolean;
   /** The model that takes the files, where the field has no choice of one. */
   fileModel?: AgentModel;
   /** The words sent last, which the arrow up brings back into an empty field. */
@@ -105,7 +107,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   useEffect(() => place.settle());
   const hasFiles = files.items.length > 0;
   const has = Boolean(text.trim()) || hasFiles;
-  const can = has && !props.away && Boolean(host.writing) && !files.hasErrors && !files.modelError;
+  const can = has && !props.held && !props.away && Boolean(host.writing) && !files.hasErrors && !files.modelError;
   const access = catalog && props.withAccess ? accessChoices(catalog, settings) : [];
   const { write } = place;
 

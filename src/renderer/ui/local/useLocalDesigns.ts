@@ -51,8 +51,6 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
   const [designDraft, setDesignDraft] = useState<DesignDraftRecord | null>(null);
   // Until the list was read once, whether there is a Design to open is not known.
   const [designsLoading, setDesignsLoading] = useState(true);
-  /** The list as last read; undefined until then. */
-  const listRef = useRef<DesignListItem[]>(undefined);
   const [designsError, setDesignsError] = useState<string | undefined>();
   const [externalLinkRequest, setExternalLinkRequest] = useState<DesignCanvasExternalLinkRequest>();
   const selectedDesignIdRef = useRef<string | undefined>(undefined);
@@ -84,9 +82,8 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
     const generation = ++designListReadGenerationRef.current;
     try {
       const next = await ops.listDesigns({});
-      if (generation !== designListReadGenerationRef.current) {
-        return undefined;
-      }
+      // A newer read decides what the list shows; this one still says which Designs there are.
+      if (generation !== designListReadGenerationRef.current) return next;
       setDesigns(next);
       setListed({ done: true });
       const currentDesignId = selectedDesignIdRef.current;
@@ -213,18 +210,17 @@ export function useLocalDesigns({ host, canvas, notify, showing }: {
     setDesignsError(undefined);
     // The Design shown last still stands and is read again under it; else the newest one known opens
     // at once. Neither waits for the list, which is read beside them.
-    const listed = refreshDesignList();
+    const reading = refreshDesignList();
     const held = selectedDesignIdRef.current !== undefined && designDetail?.design.id === selectedDesignIdRef.current;
     const known = selectedDesignIdRef.current ?? designs[0]?.id;
     if (known) await loadDesign(known, held ? {} : { select: true, showLoading: true });
-    else setDesignsLoading(!listRef.current);
+    else setDesignsLoading(!listed.done);
     // Nothing was known, or what was is gone: the newest the list holds.
-    await listed;
-    const newest = listRef.current?.[0]?.id;
+    const newest = (await reading)?.[0]?.id;
     if (selectedDesignIdRef.current) return;
     if (newest) await loadDesign(newest, { select: true, showLoading: true });
     else setDesignsLoading(false);
-  }, [designDetail, designs, loadDesign, refreshDesignList]);
+  }, [designDetail, designs, listed.done, loadDesign, refreshDesignList]);
   const createDesign = useCallback(
     async (
       input: Pick<

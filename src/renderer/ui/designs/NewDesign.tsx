@@ -52,6 +52,8 @@ export interface LocalDesignPlace {
   agentProfiles: readonly CustomAgentProfile[];
   models: AgentModel[];
   runtimes: AgentRuntimeState[];
+  /** The agents are still being read: nothing is known of what they can do. */
+  agentsReading?: boolean;
   defaultAgentSettings?: AgentExecutionSettings;
   onDiscoverAgentRuntimeModels?(runtimeId: string): Promise<void>;
   onStageAttachmentBatch(input: StageTaskAttachmentBatchRequest): Promise<AttachmentDraftSnapshot>;
@@ -147,6 +149,7 @@ export function NewDesign({ head, local, runners, starts }: {
   const reasoningEffort = (chosen?.reasoningEffort !== undefined ? resolveReasoningEffort(model, chosen.reasoningEffort)
     : model && designReasoningDefault(model)) ?? '';
   const runtime = runtimes.find((candidate) => candidate.preflight.runtime.id === runtimeId);
+  const agentsReading = Boolean(local?.agentsReading) && !runner;
   const runtimeReason = runtime ? designRuntimeUnavailableReason(runtime, models) : undefined;
   const takesFiles = !runner && Boolean(runtime && runtime.preflight.capabilities.attachmentDelivery.maturity !== 'unsupported');
   const { onDiscoverAgentRuntimeModels: discover } = local ?? {};
@@ -155,7 +158,7 @@ export function NewDesign({ head, local, runners, starts }: {
   const agents = useMemo(() => (local && !runner ? { models, runtimes, ...(discover ? { discover } : {}) } : undefined), [Boolean(local), Boolean(runner), models, runtimes, discover]);
   const host = useMemo<ChatHost>(() => ({
     taskId: NEW, place: () => written,
-    ...(agents ? { agents } : {}),
+    ...(agents && !agentsReading ? { agents } : {}), agentsReading,
     update: async () => undefined,
     removeChat: async () => undefined,
     writing: {
@@ -168,7 +171,7 @@ export function NewDesign({ head, local, runners, starts }: {
         readDraft: () => Promise.reject(new Error('A new Design has no kept files.'))
       } } : {})
     }
-  }), [agents, written, takesFiles]);
+  }), [agents, agentsReading, written, takesFiles]);
 
   // Design's own browser, which This computer downloads once.
   const downloads = useDownloads();
@@ -180,7 +183,7 @@ export function NewDesign({ head, local, runners, starts }: {
     : teamLists.error;
   const reason = submitting ? 'The Design starts' : runner
     ? runnerAwayWords({ ...runner, lastSeenAt: runner.lastSeenAt ?? null }) ?? (teamLists.lists ? none : undefined)
-    : runtimeReason ?? (!runtimeId || !model ? 'No agent supports Designs' : undefined)
+    : (agentsReading ? undefined : runtimeReason ?? (!runtimeId || !model ? 'No agent supports Designs' : undefined))
       ?? (browser ? 'Design needs its browser first' : undefined)
       ?? (inspecting ? 'Reading the repository…' : undefined)
       ?? (repositoryId && !base ? 'The repository has no branch to start from' : undefined);
@@ -257,7 +260,7 @@ export function NewDesign({ head, local, runners, starts }: {
       {head(submitting)}
       <div className="tm-chat__dock">
         <div className="tm-chat__column">
-          <ChatField host={host} chatId={NEW} place={written} about={JSON.stringify([place, repositoryId, teamRow?.repository.id, base?.sha, agentProfileId, runtimeId, model?.id, reasoningEffort])} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})}
+          <ChatField host={host} chatId={NEW} place={written} about={JSON.stringify([place, repositoryId, teamRow?.repository.id, base?.sha, agentProfileId, runtimeId, model?.id, reasoningEffort])} label="New Design" placeholder="Describe what to design" {...(reason ? { away: reason } : {})} held={agentsReading}
             settings={{ runtimeId, ...(model ? { model: model.model, modelProvider: model.modelProvider } : {}), reasoningEffort } as AgentExecutionSettings & { runtimeId: string }}
             // The field's own reason says why no agent can make a Design.
             limits={{ agent: (candidate) => designRuntimeUnavailableReason(candidate, models), model: (candidate, owner) => designModelUnavailableReason(owner, candidate) }}

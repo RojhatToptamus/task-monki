@@ -40,8 +40,9 @@ export function useReviewChanges(taskId: string, reviewRunId: string | undefined
   const data = useReviewData();
   // Two captures compared never change, so the answer to a key stands.
   const [value, take] = useKept<ReviewChangesResult>(useHost(), `changes ${key ?? ''}`);
-  const [failed, setFailed] = useState<string>();
-  const known = Boolean(value) || (key !== undefined && failed === key);
+  // A source that is new, such as a runner that came back, is asked again.
+  const [failed, setFailed] = useState<{ key: string; data: ReviewData }>();
+  const known = Boolean(value) || (key !== undefined && failed?.key === key && failed.data === data);
 
   useEffect(() => {
     if (!key || !reviewRunId || known) return;
@@ -49,7 +50,7 @@ export function useReviewChanges(taskId: string, reviewRunId: string | undefined
     void readReviewChanges(data, key, taskId, reviewRunId).then((value) => {
       if (canceled) return;
       if (value) take(value);
-      else setFailed(key);
+      else setFailed({ key, data });
     });
     return () => { canceled = true; };
   }, [key, known, reviewRunId, take, taskId, data]);
