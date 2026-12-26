@@ -261,7 +261,8 @@ button.tm-chat-line:hover { background-color: var(--hover); color: var(--text); 
 .tm-chats__rail[data-floating] .tm-chats__row[aria-current] { background-color: var(--press); }
 .tm-chats__row:focus-visible { box-shadow: var(--focus-halo-inset); }
 .tm-chats__row--side { padding-left: 24px; color: var(--muted); }
-.tm-chats__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-chats__title { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-chats__whole { position: absolute; inset: 0; }
 .tm-chats__title[data-new] { color: var(--text); }
 .tm-chats__word { flex: none; color: var(--muted); font-size: var(--t-help); }
 .tm-chats__word[data-tone='new'] { color: inherit; }
