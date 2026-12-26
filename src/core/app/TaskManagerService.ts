@@ -5718,7 +5718,7 @@ export class TaskManagerService {
         if (blockedReason) throw new UserFacingError(blockedReason);
 
         if (input.removeWorktree && snapshot.worktrees.some(
-          (worktree) => worktree.taskId === task.id && worktree.ownership === 'EXTERNAL'
+          (worktree) => worktree.taskId === task.id && worktree.ownership === 'EXTERNAL' && worktree.status !== 'REMOVED'
         )) {
           throw new UserFacingError('An external checkout cannot be removed. Delete only the Task Monki task.');
         }
@@ -5741,7 +5741,7 @@ export class TaskManagerService {
         let removedWorktree = false;
         if (input.removeWorktree) {
           const worktrees = snapshot.worktrees.filter(
-            (worktree) => worktree.taskId === task.id
+            (worktree) => worktree.taskId === task.id && worktree.ownership === 'MANAGED'
           );
           for (const worktree of worktrees) {
             const repository = await this.requireAvailableRepository(

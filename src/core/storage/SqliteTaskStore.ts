@@ -2626,16 +2626,23 @@ export class SqliteTaskStore {
         currentIterationId: undefined, currentWorktreeId: undefined, currentAgentSessionId: undefined, currentRunId: undefined,
         projection: createInitialProjection(new Date().toISOString())
       };
+    }, {
+      // The person's own folder was never the task's: it is not removed with it, and an import of it finds no task here.
+      worktrees: (worktree) => (worktree.ownership === 'EXTERNAL' ? { ...worktree, status: 'REMOVED', updatedAt: new Date().toISOString() } : worktree)
     });
   }
 
-  private async changeTask(taskId: string, change: (task: Task) => Partial<Task>): Promise<void> {
+  /** `worktrees`: what becomes of the task's worktree records in the same write. */
+  private async changeTask(taskId: string, change: (task: Task) => Partial<Task>, also: { worktrees?(worktree: WorktreeRecord): WorktreeRecord } = {}): Promise<void> {
     return this.serializeMutation(async () => {
       await this.init();
       const task = this.state.tasks.find((record) => record.id === taskId);
       if (!task) throw new Error('Task not found.');
       const updated = { ...task, ...change(task), updatedAt: new Date().toISOString() };
-      this.state = { ...this.state, tasks: this.state.tasks.map((record) => record.id === taskId ? updated : record) };
+      this.state = {
+        ...this.state, tasks: this.state.tasks.map((record) => record.id === taskId ? updated : record),
+        ...(also.worktrees ? { worktrees: this.state.worktrees.map((worktree) => (worktree.taskId === taskId ? also.worktrees!(worktree) : worktree)) } : {})
+      };
       await this.persistSnapshot();
     });
   }

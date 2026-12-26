@@ -6,6 +6,7 @@ import { sendTurn, settledMessage } from '../../testSupport/chatTurn';
 import { TaskMonkiScenarioRegistry } from '../../testSupport/taskMonkiScenario';
 import type { CreateAgentSession, ForkAgentSession } from '../agent/AgentRuntimeAdapter';
 import type { ChatLinks } from '../chat/ChatLinks';
+import { git } from '../git/gitCli';
 
 const scenarios = new TaskMonkiScenarioRegistry();
 afterEach(() => scenarios.dispose());
@@ -243,6 +244,22 @@ describe('A chat without a task', () => {
     expect(next.worktreeId).toBe(worktree.id);
     expect(s.agent.startedTurns.at(-1)!.prompt).toContain('How does sync work?');
     expect(s.agent.startedTurns.at(-1)!.prompt).toContain('This chat has a task now');
+  }, TIMEOUT);
+
+  it('leaves the person\'s own folder as it becomes a task, so its worktree goes with it and the folder stays', async () => {
+    const s = await scenario();
+    const id = randomUUID();
+    const { taskId } = await s.service.startTalk({ repositoryId: s.repositoryId, id, text: 'How does sync work?' });
+    await s.completeRun((await settledMessage(s.service, taskId, id)).runId!);
+    await s.service.makeTalkTask({ taskId });
+    const own = await s.store.getCurrentWorktree(taskId);
+    const branchName = (await git(s.repositoryPath, ['branch', '--show-current'])).trim();
+    const gitCommonDir = path.join(await fs.realpath(s.repositoryPath), '.git');
+    // The person's own checkout is nobody's work, so an import of it finds no task.
+    expect(await s.store.findTaskForExistingWork({ repositoryId: s.repositoryId, worktreePath: s.repositoryPath, gitCommonDir, branchName })).toBeUndefined();
+    expect(await s.service.deleteTask({ taskId, removeWorktree: true })).toEqual({ taskId, removedWorktree: true });
+    await expect(fs.access(own!.worktreePath)).rejects.toThrow();
+    expect((await fs.stat(s.repositoryPath)).isDirectory()).toBe(true);
   }, TIMEOUT);
 
   it('tells an agent that remembers the chat where its new folder is', async () => {
